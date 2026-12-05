@@ -9,9 +9,11 @@ import type { PluginNavPanelChromeEntry } from "@/lib/plugin-nav-panel-chrome";
 import {
   AUTOMATIONS_PLUGIN_ID,
   getPluginPanelRoutePath,
-  getPluginsRoutePath,
+  getInstalledPluginsRoutePath,
+  SKILLS_PLUGIN_ID,
   getSkillsRoutePath,
   isToolsRoutePath,
+  isSkillsRoutePath,
 } from "@/lib/route-paths";
 import type { PaneContent } from "@/lib/split-layout";
 import {
@@ -72,9 +74,6 @@ const HOST_ROWS: readonly SidebarNavigationRow[] = [
   hostRow(PLUGINS_NAVIGATION_ITEM_ID, "Plugins", "extensions", {
     kind: "open-extensions",
   }),
-  hostRow(SKILLS_NAVIGATION_ITEM_ID, "Skills", "skills", {
-    kind: "open-skills",
-  }),
 ];
 
 export function createSidebarNavigationRows(
@@ -86,21 +85,25 @@ export function createSidebarNavigationRows(
       .filter((entry) => !entry.chrome.hideFromNavigation)
       .map((entry): SidebarNavigationRow => {
         const { chrome } = entry;
+        const isSkills =
+          chrome.pluginId === SKILLS_PLUGIN_ID && chrome.path === "library";
         const isAutomations = chrome.pluginId === AUTOMATIONS_PLUGIN_ID;
         return {
-          pluginId: isAutomations ? "__bb__" : chrome.pluginId,
-          id: isAutomations ? "automations" : chrome.id,
+          pluginId: isSkills || isAutomations ? "__bb__" : chrome.pluginId,
+          id: isSkills ? "skills" : isAutomations ? "automations" : chrome.id,
           label: chrome.title,
           icon: {
             kind: "plugin",
             pluginId: chrome.pluginId,
             icon: chrome.icon,
           },
-          action: {
-            kind: "open-plugin-panel",
-            pluginId: chrome.pluginId,
-            panelId: chrome.id,
-          },
+          action: isSkills
+            ? { kind: "open-skills" }
+            : {
+                kind: "open-plugin-panel",
+                pluginId: chrome.pluginId,
+                panelId: chrome.id,
+              },
           ownerPluginId: chrome.pluginId,
           panelEntry: entry,
         };
@@ -112,7 +115,6 @@ export function getSidebarNavigationRowContent(
   row: SidebarNavigationRow,
 ): PaneContent | null {
   if (row.action.kind === "new-thread") return NEW_THREAD_CONTENT;
-  if (row.action.kind !== "open-plugin-panel") return null;
   const chrome = row.panelEntry?.chrome;
   return chrome
     ? {
@@ -206,8 +208,7 @@ export function resolveActiveSidebarNavigationItemId({
 }): string | null {
   if (pathname === "/") return NEW_THREAD_NAVIGATION_ITEM_ID;
   if (isToolsRoutePath(pathname)) {
-    return pathname === getSkillsRoutePath() ||
-      pathname.startsWith(`${getSkillsRoutePath()}/`)
+    return isSkillsRoutePath(pathname)
       ? SKILLS_NAVIGATION_ITEM_ID
       : PLUGINS_NAVIGATION_ITEM_ID;
   }
@@ -228,7 +229,7 @@ export function resolveActiveSidebarNavigationItemId({
 export function getResourceNavigationRoutePath(
   action: ExperimentalSidebarNavigationAction,
 ): string | null {
-  if (action.kind === "open-extensions") return getPluginsRoutePath();
+  if (action.kind === "open-extensions") return getInstalledPluginsRoutePath();
   if (action.kind === "open-skills") return getSkillsRoutePath();
   return null;
 }

@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { changedQueryFiles } from "./lib/pr-query-functions.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -23,6 +24,7 @@ const full = {
       mobile: matchesFilter("@bb/mobile", entry.filter),
     })),
   },
+  queryFunctions: true,
   foundation: true,
   packaging: true,
   providers: true,
@@ -104,9 +106,6 @@ function select() {
     renderInvariants: false,
     reason,
   });
-  // bb-box/ is a pnpm workspace of its own that nothing here builds, imports
-  // or tests. Its own workflow (.github/workflows/bb-box.yml) checks it, so
-  // its paths select nothing here.
   const paths = changed.filter(
     (path) => !/^(?:bb-box\/|\.github\/workflows\/bb-box\.yml$)/u.test(path),
   );
@@ -221,7 +220,10 @@ function select() {
 }
 
 try {
-  process.stdout.write(`${JSON.stringify(select())}\n`);
+  const selection = select();
+  const queryFunctions =
+    values.full || changedQueryFiles(values.base).length > 0;
+  process.stdout.write(`${JSON.stringify({ ...selection, queryFunctions })}\n`);
 } catch (error) {
   console.error(
     `Change selection unavailable; running full CI: ${error instanceof Error ? error.message : String(error)}`,

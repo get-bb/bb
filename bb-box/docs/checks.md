@@ -10,11 +10,11 @@ another engineer's block. In the page loop the frame lanes use +60/+66/+72/+78 a
 | ------------------------------------ | ----------------------------------------------------------------------------------------- |
 | Platform                             | `pnpm loop platform` (or `pnpm loop platform test/shell-guard.test.ts` for that boundary) |
 | Machines                             | `pnpm loop machines`                                                                      |
-| Do Code platform app                 | `pnpm loop app`                                                                           |
-| Do Code server and plugins           | `pnpm loop server` (includes types, and gives tests private homes)                        |
+| Agents platform app                  | `pnpm loop app`                                                                           |
+| Agents server and plugins            | `pnpm loop server` (includes types, and gives tests private homes)                        |
 | Page across the shell/frame boundary | `pnpm loop page` (or `pnpm loop page blocking-files` for uploads)                         |
 
-`pnpm check:do-code-web` also checks the web, client and shared types and unit/component tests.
+`pnpm check:agents-web` also checks the web, client and shared types and unit/component tests.
 `pnpm check:all` runs the four suites from one build. These use Chromium unless explicitly told
 otherwise. No permissions, privacy, pairing, masking or sandbox assertion is optional in the
 blocking Chromium suite for its area.
@@ -26,8 +26,8 @@ something under `bb-box/` changed. A change to this folder alone runs none of th
 repository's CI (`scripts/plan-ci.mjs`), and a change elsewhere runs none of this.
 
 Eight jobs run side by side on Linux, each from a clean install: format, lint and types; the
-platform's and app-kit's tests; Machines' tests; the Do Code app's tests; Do Code's backend
-(`do-code/check.ts`); the web app's unit and component tests; the page in the frame; and the
+platform's and app-kit's tests; Machines' tests; the Agents app's tests; Agents' backend
+(`agents/check.ts`); the web app's unit and component tests; the page in the frame; and the
 package check. The whole workflow takes about two minutes. Keep it there: split a job that
 grows past two minutes rather than letting it lengthen.
 
@@ -52,7 +52,7 @@ Before handing over your hash, search for the **old** words in the frame and pac
 From `bb-box/`:
 
 ```sh
-git grep -n -F -- 'old words' do-code/apps/web/test/frame/join-suite.ts package/test
+git grep -n -F -- 'old words' agents/apps/web/test/frame/join-suite.ts package/test
 ```
 
 Do this for headings, menu items, navigation labels, empty states and errors. Update a
@@ -65,20 +65,20 @@ for the lead's packaged check. A string edit does not need a suite restructure.
 ## Remote gates
 
 Install `tools/gate.sh` alongside (not over) the original `check-on-omarchy.sh` on bee. Use
-`gate.sh <worktree> <rev> <tag> [check package docode web]`. Explicit suites override mapping.
+`gate.sh <worktree> <rev> <tag> [check package agents web]`. Explicit suites override mapping.
 Default selection reads `tools/gate-map.sh` at the **candidate hash** and diffs both sides of
 renames and deletions against the local `origin/bb-box` ref. The lead updates that ref before
 gating. A missing base, non-ancestor, empty diff, or unknown path runs all four suites.
 
-| Changed path                                                                 | Suites              |
-| ---------------------------------------------------------------------------- | ------------------- |
-| `apps/machines/`, `apps/hello/`, `package/`                                  | check, package      |
-| `apps/do-code/`, `do-code/apps/web/`, `do-code/check-web.ts`                 | check, package, web |
-| `do-code/check.ts`, `do-code/plugins/test/`, `do-code/packages/server/test/` | check, docode       |
-| Shared code, platform, dependencies, config, runner, anything unclassified   | all four            |
+| Changed path                                                               | Suites              |
+| -------------------------------------------------------------------------- | ------------------- |
+| `apps/machines/`, `apps/hello/`, `package/`                                | check, package      |
+| `apps/agents/`, `agents/apps/web/`, `agents/check-web.ts`                  | check, package, web |
+| `agents/check.ts`, `agents/plugins/test/`, `agents/packages/server/test/`  | check, agents       |
+| Shared code, platform, dependencies, config, runner, anything unclassified | all four            |
 
 Use the union for mixed changes. The tradeoff for Machines-only changes is that a change in a
-Machines UI assumed by the Do Code frame might not be seen before merge; the packaged two-user
+Machines UI assumed by the Agents frame might not be seen before merge; the packaged two-user
 journey and the app tests still block. Explicitly request `web` for cross-app UI changes. Treat
 code used outside its classified directory as shared when editing this map.
 
@@ -94,7 +94,7 @@ hash with separate source trees, ports, temp files and logs, inside _one_ nice-1
 `-peer-status.log`. The normal gate still queues fairly with users of the old runner. Queue time
 is an explicit field, not an improvement in suite execution time.
 
-On omarchy, each clean copy reserves 300 ports: platform +0, package +60, web fixtures +96..133, Machines +160 and Do Code app +230. The latter two no longer queue for the platform suite's eight random blocks. Remote test workers are bounded (platform 4, Machines 2, app 3); local per-area loops still use only their assigned 100 ports.
+On omarchy, each clean copy reserves 300 ports: platform +0, package +60, web fixtures +96..133, Machines +160 and Agents app +230. The latter two no longer queue for the platform suite's eight random blocks. Remote test workers are bounded (platform 4, Machines 2, app 3); local per-area loops still use only their assigned 100 ports.
 
 **Paired gates are not cleared for merges.** The first paired round on `6d51297811` failed in
 `platform/test/publish.test.ts`: three body-deadline tests got their expected timeout response,

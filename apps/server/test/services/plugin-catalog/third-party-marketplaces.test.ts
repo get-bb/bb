@@ -223,18 +223,34 @@ describe("third-party marketplaces", () => {
     repo: string,
     path: string,
   ): Promise<void> {
+    await run("git", ["-c", "core.excludesFile=/dev/null", "add", "."], {
+      cwd: repo,
+    });
     await mkdir(join(repo, ...path.split("/").slice(0, -1)), {
       recursive: true,
     });
     await writeFile(join(repo, ...path.split("/")), "x".repeat(4096));
-    await run("git", ["-c", "core.excludesFile=/dev/null", "add", "."], {
+    await run("git", ["update-index", "--add", "--info-only", "--", path], {
       cwd: repo,
     });
-    await run("git", ["commit", "-qm", "unreachable blob"], { cwd: repo });
-    const blob = (
-      await run("git", ["rev-parse", `HEAD:${path}`], { cwd: repo })
-    ).stdout.trim();
-    await rm(join(repo, ".git", "objects", blob.slice(0, 2), blob.slice(2)));
+    const tree = await run("git", ["write-tree", "--missing-ok"], {
+      cwd: repo,
+    });
+    const commit = await run(
+      "git",
+      [
+        "commit-tree",
+        tree.stdout.trim(),
+        "-p",
+        "HEAD",
+        "-m",
+        "unreachable blob",
+      ],
+      { cwd: repo },
+    );
+    await run("git", ["update-ref", "HEAD", commit.stdout.trim()], {
+      cwd: repo,
+    });
     await expect(
       run("git", [
         "clone",

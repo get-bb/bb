@@ -1,6 +1,6 @@
 /**
  * Builds the npm package in `dist/`: `node build.ts`, after the workspace's own builds (the
- * shell, and Do Code's catalog, daemon and page).
+ * shell, and Agents' catalog, daemon and page).
  * `npm pack` in `dist/` makes the tarball.
  *
  * Every program is one JavaScript file with its dependencies inside, made by rolldown, so the
@@ -11,7 +11,7 @@
  *   platform/src/main.js            the platform
  *   platform/src/supervise.js       what runs each backend
  *   platform/shell/dist/            the shell's page
- *   apps/do-code/                   app.json (start: node src/main.js), api.json, src/main.js,
+ *   apps/agents/                   app.json (start: node src/main.js), api.json, src/main.js,
  *                                   icon.svg, dist/ (its page)
  *   apps/machines/                  app.json, api.json, src/main.js, daemon.cjs (the daemon it
  *                                   runs on this computer and serves to others), icon.svg,
@@ -24,10 +24,10 @@
  *   README.md                       for whoever installed it (package/src/README.md)
  *   third-party-licenses.txt        the licenses of the code inside the files
  *
- * Do Code's backend goes into one file as the platform does. What it leaves out at run time, each
+ * Agents' backend goes into one file as the platform does. What it leaves out at run time, each
  * loaded only where it is there and done without otherwise: cbor-x's native decoder
  * (`cbor-extract`, a `.node` file; cbor-x decodes in JavaScript without it), and fdir's
- * `picomatch` (its globs, which Do Code does not use).
+ * `picomatch` (its globs, which Agents does not use).
  */
 import {
   copyFileSync,
@@ -55,7 +55,7 @@ const programs = [
   ["package/src/cli.ts", "cli.js"],
   ["platform/src/main.ts", "platform/src/main.js"],
   ["platform/src/supervise.ts", "platform/src/supervise.js"],
-  ["apps/do-code/src/main.ts", "apps/do-code/src/main.js"],
+  ["apps/agents/src/main.ts", "apps/agents/src/main.js"],
   ["apps/machines/src/main.ts", "apps/machines/src/main.js"],
 ] as const;
 
@@ -92,13 +92,13 @@ const copy = (from: string, to: string) => {
   cpSync(join(root, from), join(out, to), { recursive: true });
 };
 copy("platform/shell/dist", "platform/shell/dist");
-copy("apps/do-code/api.json", "apps/do-code/api.json");
-copy("apps/do-code/icon.svg", "apps/do-code/icon.svg");
-copy("apps/do-code/dist", "apps/do-code/dist");
+copy("apps/agents/api.json", "apps/agents/api.json");
+copy("apps/agents/icon.svg", "apps/agents/icon.svg");
+copy("apps/agents/dist", "apps/agents/dist");
 copy("apps/machines/api.json", "apps/machines/api.json");
 copy("apps/machines/icon.svg", "apps/machines/icon.svg");
 copy("apps/machines/dist", "apps/machines/dist");
-copy("do-code/apps/daemon/dist/daemon.cjs", "apps/machines/daemon.cjs");
+copy("agents/apps/daemon/dist/daemon.cjs", "apps/machines/daemon.cjs");
 for (const file of ["starter.tgz", "guide.md", "kit"])
   copy(`packages/starter/dist/${file}`, `packages/starter/dist/${file}`);
 copyFileSync(join(here, "src/bin.cjs"), join(out, "bin.cjs"));
@@ -121,7 +121,7 @@ const startBuilt = (app: string, start: string) => {
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
 };
-for (const app of ["do-code", "machines"]) {
+for (const app of ["agents", "machines"]) {
   startBuilt(
     app,
     "node --experimental-transform-types --disable-warning=ExperimentalWarning src/main.ts",
@@ -151,10 +151,10 @@ const licenses = [...bundled]
         : readFileSync(join(dir, file), "utf8");
     return `${name} ${about.version}\n\n${text.trim()}\n`;
   });
-// Do Code's page lists what is inside it, as its own build found it.
+// Agents' page lists what is inside it, as its own build found it.
 const page = JSON.parse(
   readFileSync(
-    join(root, "apps/do-code/dist/third-party-licenses.json"),
+    join(root, "apps/agents/dist/third-party-licenses.json"),
     "utf8",
   ),
 ) as {
@@ -199,5 +199,5 @@ writeFileSync(
 
 console.log(
   `built ${relative(process.cwd(), out)}: ${bundled.size} packages inside the programs, ` +
-    `${inPage.length} more in Do Code's page`,
+    `${inPage.length} more in Agents' page`,
 );

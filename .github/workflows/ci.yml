@@ -24,6 +24,7 @@ jobs:
       contents: read
     outputs:
       selection: ${{ steps.select.outputs.selection }}
+      query-functions: ${{ github.event_name == 'pull_request' && fromJSON(steps.select.outputs.selection).queryFunctions }}
       base: ${{ steps.comparison.outputs.base }}
       dependencies: ${{ steps.dependencies.outputs.required }}
     steps:
@@ -112,14 +113,18 @@ jobs:
         with:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
       - name: Prepare missing dependency image
         id: dependencies
         timeout-minutes: 1
         uses: ./.github/actions/windows-dependency-cache
         with:
           seed: "true"
+      - name: Install pinned pnpm on the dependency disk
+        if: steps.dependencies.outputs.active == 'true'
+        run: |
+          npm install --global --prefix 'P:\pnpm-cli' "pnpm@$env:PNPM_VERSION" --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          'P:\pnpm-cli' >> $env:GITHUB_PATH
       - name: Populate dependency image
         if: steps.dependencies.outputs.active == 'true'
         timeout-minutes: 5
@@ -156,13 +161,15 @@ jobs:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
 
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
-
       - name: Restore Windows dependency disk
+        id: dependencies
         timeout-minutes: 2
         continue-on-error: true
         uses: ./.github/actions/windows-dependency-cache
+
+      - name: Install pnpm when the dependency disk is unavailable
+        if: steps.dependencies.outputs.active != 'true'
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
 
       - name: Restore workspace caches
         id: cache
@@ -227,13 +234,15 @@ jobs:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
 
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
-
       - name: Restore Windows dependency disk
+        id: dependencies
         timeout-minutes: 2
         continue-on-error: true
         uses: ./.github/actions/windows-dependency-cache
+
+      - name: Install pnpm when the dependency disk is unavailable
+        if: steps.dependencies.outputs.active != 'true'
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
 
       - name: Restore React Compiler cache
         timeout-minutes: 1
@@ -314,13 +323,15 @@ jobs:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
 
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
-
       - name: Restore Windows dependency disk
+        id: dependencies
         timeout-minutes: 2
         continue-on-error: true
         uses: ./.github/actions/windows-dependency-cache
+
+      - name: Install pnpm when the dependency disk is unavailable
+        if: steps.dependencies.outputs.active != 'true'
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
 
       - name: Restore React Compiler cache
         timeout-minutes: 1
@@ -389,13 +400,15 @@ jobs:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
 
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
-
       - name: Restore Windows dependency disk
+        id: dependencies
         timeout-minutes: 2
         continue-on-error: true
         uses: ./.github/actions/windows-dependency-cache
+
+      - name: Install pnpm when the dependency disk is unavailable
+        if: steps.dependencies.outputs.active != 'true'
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
 
       - name: Restore React Compiler cache
         if: ${{ contains(matrix.filter, '--filter=@bb/demo-server') }}
@@ -730,6 +743,12 @@ jobs:
           fi
           bash .github/actions/setup-workspace/install-dependencies.sh "${filters[@]}"
 
+      - name: Restore native prebuilds
+        if: ${{ startsWith(matrix.shard, 'app-') }}
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/cache-native-prebuilds
+
       - name: Setup Bun
         if: ${{ startsWith(matrix.shard, 'packages-') || startsWith(matrix.shard, 'plugins-') }}
         timeout-minutes: 4
@@ -756,13 +775,13 @@ jobs:
         run: xvfb-run -a pnpm exec turbo run smoke:browser-address --filter=@bb/desktop --output-logs=new-only
 
       - name: List query functions
-        if: ${{ contains(matrix.filter, '--filter=@bb/db') }}
+        if: ${{ needs.plan.outputs.query-functions == 'true' && contains(matrix.filter, '--filter=@bb/db') }}
         run: |
           mkdir -p packages/db/.query-plan
           pnpm --filter @bb/db --silent list:query-functions > packages/db/.query-plan/query-functions.json
 
       - name: Upload executed query functions
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.plan.outputs.query-functions == 'true' }}
         continue-on-error: true
         timeout-minutes: 1
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -861,7 +880,7 @@ jobs:
   query-functions:
     name: Query functions run in tests
     needs: [plan, tests]
-    if: ${{ github.event_name == 'pull_request' && needs.tests.result == 'success' }}
+    if: ${{ needs.plan.outputs.query-functions == 'true' && needs.tests.result == 'success' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:

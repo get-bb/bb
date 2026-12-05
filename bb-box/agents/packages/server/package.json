@@ -1,0 +1,31 @@
+{
+  "name": "@bb-box/agents-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/platform.node.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@bb-box/agents-computers": "workspace:*",
+    "@bb-box/agents-plugin": "workspace:*",
+    "@bb-box/agents-protocol": "workspace:*",
+    "@bb-box/agents-runtime": "workspace:*",
+    "@earendil-works/chord": "catalog:backend",
+    "@earendil-works/pi-ai": "catalog:backend",
+    "@earendil-works/pi-durable": "catalog:backend",
+    "croner": "^11.0.1",
+    "typebox": "catalog:backend"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:backend",
+    "typescript": "catalog:backend",
+    "vitest": "catalog:backend"
+  }
+}

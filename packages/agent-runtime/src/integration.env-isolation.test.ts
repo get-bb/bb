@@ -201,6 +201,7 @@ it("codex provider applies rotated and removed contributions on the next turn", 
       value,
       reason: "Verify next-turn rotation",
       source: { core: "machine-git" as const },
+      recordValue: false,
     },
   ];
   try {

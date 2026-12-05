@@ -11,17 +11,7 @@ import {
   pluginRuntimeStatusPresentation,
 } from "./plugin-status";
 import { PluginRowSignalView, PluginSignalLogo } from "./PluginRowSignal";
-import {
-  PluginCard,
-  PluginCardGrid,
-  PluginCardAuthor,
-  PluginAuthorByline,
-} from "./PluginCard";
-import { installedPluginCatalogEntry } from "./installed-plugin-catalog";
-import {
-  usePluginCatalogSearch,
-  type PluginCatalogSearchEntry,
-} from "@/hooks/queries/plugin-catalog-queries";
+import { PluginCard, PluginCardGrid } from "./PluginCard";
 import { UpdatePluginDialog } from "./UpdatePluginDialog";
 import { PluginLogo } from "./plugin-ui";
 
@@ -32,7 +22,6 @@ export function InstalledPluginsTab({
   plugins: readonly PluginListItem[];
   onOpenPlugin: (pluginId: string, trigger: HTMLButtonElement) => void;
 }) {
-  const catalogQuery = usePluginCatalogSearch("", { enabled: true });
   const [updateTargetId, setUpdateTargetId] = useState<string | null>(null);
   const updateTarget =
     updateTargetId === null
@@ -41,7 +30,7 @@ export function InstalledPluginsTab({
 
   if (plugins.length === 0) {
     return (
-      <EmptyState message="No plugins installed. Browse the catalog, create a plugin, or run bb plugin install <source>." />
+      <EmptyState message="No plugins installed. Create a plugin or run bb plugin install <source>." />
     );
   }
 
@@ -52,10 +41,6 @@ export function InstalledPluginsTab({
           <InstalledPluginRow
             key={plugin.id}
             plugin={plugin}
-            catalogEntry={installedPluginCatalogEntry(
-              plugin,
-              catalogQuery.data?.entries ?? [],
-            )}
             onUpdateClick={() => setUpdateTargetId(plugin.id)}
             onOpenPlugin={onOpenPlugin}
           />
@@ -77,11 +62,9 @@ export function InstalledPluginsTab({
 export function InstalledPluginRow({
   plugin,
   onUpdateClick,
-  catalogEntry,
   onOpenPlugin,
 }: {
   plugin: PluginListItem;
-  catalogEntry?: PluginCatalogSearchEntry;
   onUpdateClick: () => void;
   onOpenPlugin: (pluginId: string, trigger: HTMLButtonElement) => void;
 }) {
@@ -114,27 +97,7 @@ export function InstalledPluginRow({
           </PluginSignalLogo>
         }
         title={plugin.name ?? plugin.id}
-        byline={
-          isLocal ? (
-            "Local"
-          ) : catalogEntry !== undefined ? (
-            <PluginCardAuthor entry={catalogEntry} />
-          ) : plugin.publisherLabel !== null ? (
-            <PluginAuthorByline
-              name={
-                plugin.provenance === "builtin"
-                  ? "BB Official"
-                  : plugin.publisherLabel
-              }
-              github={null}
-              official={plugin.provenance === "builtin"}
-            >
-              {plugin.provenance === "builtin"
-                ? "BB Official"
-                : plugin.publisherLabel}
-            </PluginAuthorByline>
-          ) : null
-        }
+        byline={isLocal ? "Local" : plugin.publisherLabel}
         description={
           runtimeStatus === null ? (
             plugin.description

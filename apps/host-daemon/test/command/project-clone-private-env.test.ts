@@ -29,6 +29,7 @@ it("strips daemon-private inherited variables and returns clone failures as-is",
     value,
     source: { core: "machine-environment" as const },
     reason: "test",
+    recordValue: false,
   }));
   let failure = "";
   try {

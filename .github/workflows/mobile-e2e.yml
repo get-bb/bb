@@ -262,21 +262,20 @@ jobs:
         run: |
           set -x
           mkdir -p e2e-artifacts
-          # `--log-order=stream` because turbo groups task output in CI and
-          # only flushes it when the task ends — a persistent task would keep
-          # its readiness line buffered forever.
+          export BB_MOBILE_E2E_READY_FILE="$PWD/e2e-artifacts/ready.json"
+          rm -f "$BB_MOBILE_E2E_READY_FILE"
           pnpm exec turbo run e2e:mobile-backend --filter=@bb/integration-tests --output-logs=full --log-order=stream > e2e-artifacts/backend.log 2>&1 &
           echo $! > e2e-artifacts/backend.pid
           # The server listens (and answers /health) before it finishes seeding
-          # the project and threads the flows look for; the details JSON line is
-          # printed once seeding is done, so that is the readiness signal.
+          # the project and threads the flows look for; the ready file is
+          # published once seeding is done, so that is the readiness signal.
           #
           # `$!` is the `pnpm exec` wrapper, which exits on macOS while turbo
           # and the backend keep running, so its death alone does not mean the
           # backend died — only give up when the backend process is gone too.
           ready=0
           for _ in $(seq 1 240); do
-            if grep -q '"serverUrl"' e2e-artifacts/backend.log 2>/dev/null; then
+            if [ -f "$BB_MOBILE_E2E_READY_FILE" ]; then
               ready=1
               break
             fi
@@ -291,7 +290,6 @@ jobs:
             cat e2e-artifacts/backend.log
             exit 1
           fi
-          grep -m1 '"serverUrl"' e2e-artifacts/backend.log
           curl -fsS "http://127.0.0.1:$BB_MOBILE_E2E_PORT/health"
 
       - name: Run Maestro flows
@@ -303,7 +301,7 @@ jobs:
           # The first run installs the XCUITest driver on the simulator.
           MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000"
         run: |
-          SERVER_DATA_DIR="$(apps/mobile/e2e/scripts/backend-data-dir.sh e2e-artifacts/backend.log)"
+          SERVER_DATA_DIR="$(apps/mobile/e2e/scripts/backend-data-dir.sh e2e-artifacts/ready.json)"
           export SERVER_DATA_DIR
           # shellcheck disable=SC2086
           apps/mobile/e2e/scripts/ci-run-flows.sh "$SIMULATOR_UDID" "$GITHUB_WORKSPACE/e2e-artifacts/maestro" $FLOWS

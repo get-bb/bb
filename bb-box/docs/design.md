@@ -125,7 +125,7 @@ subscribed to, and raw routes passed straight through. `docs/protocol/` has the 
 flowchart TB
   subgraph GW["Your server, as gateway: shell and frontends"]
     SHELL["Shell<br/>your connected workspaces, rail of apps"]
-    FC["Code frontend"]
+    FC["Agents frontend"]
     FD["Docs frontend"]
   end
 
@@ -155,14 +155,13 @@ flowchart TB
 
 ## What each thing becomes
 
-| Thing                     | Backend API                                                         | Frontend                             |
-| ------------------------- | ------------------------------------------------------------------- | ------------------------------------ |
-| Agents (the agent server) | Kinds, threads, standing agents, asks. Built in to every workspace. | None of its own                      |
-| Code (bb, Do Code)        | Uses the agents API; adds its coding kinds                          | Thread list, diff, terminal          |
-| Assistant (Do Computer)   | Uses the agents API; adds its kinds and a process for triggers      | One main chat                        |
-| Docs                      | Its own: documents and their revisions                              | The editor                           |
-| GitHub, Slack             | Its own: the integration                                            | None. Agents and other apps call it. |
-| A team's notes app        | Its own                                                             | Its own                              |
+| Thing                   | Backend API                                                    | Frontend                             |
+| ----------------------- | -------------------------------------------------------------- | ------------------------------------ |
+| Agents                  | Kinds, threads, standing agents, asks; includes coding kinds   | Thread list, diff, terminal          |
+| Assistant (Do Computer) | Uses the agents API; adds its kinds and a process for triggers | One main chat                        |
+| Docs                    | Its own: documents and their revisions                         | The editor                           |
+| GitHub, Slack           | Its own: the integration                                       | None. Agents and other apps call it. |
+| A team's notes app      | Its own                                                        | Its own                              |
 
 ## What the one API buys
 

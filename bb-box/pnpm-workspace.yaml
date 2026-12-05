@@ -6,16 +6,16 @@ packages:
   - package
   # A spike with a page of its own: the mockups of bb box in BB's look.
   - spikes/bb-look-opus
-  # Do Code's backend, carried from its own repository (do-code/README.md).
-  - do-code/packages/*
-  - do-code/apps/*
-  - do-code/plugins
+  # Agents' backend, carried from its own repository (agents/README.md).
+  - agents/packages/*
+  - agents/apps/*
+  - agents/plugins
 # pi-ai brings @google/genai, which brings protobufjs; its install script only prints a notice.
 # Astryx's core (the shell's components) only prints a nudge to run its setup tool.
 allowBuilds:
   "@astryxdesign/core": false
   protobufjs: false
-  # Do Code's daemon is bundled with esbuild.
+  # Agents' daemon is bundled with esbuild.
   esbuild: true
   "@google/genai": false
   sharp: false
@@ -43,7 +43,7 @@ catalog:
   react: 19.3.1
   react-dom: 19.3.1
 
-# The versions Do Code's backend packages name as `catalog:backend`: bb box's, where bb box has
+# The versions Agents' backend packages name as `catalog:backend`: bb box's, where bb box has
 # the package too.
 catalogs:
   backend:
@@ -55,8 +55,8 @@ catalogs:
     "@earendil-works/chord": 1.8.0
     "@earendil-works/pi-mcp": 1.8.0
     typebox: ^1.4.7
-  # Do Code's web app (do-code/apps/web, packages/shared): its own versions, as Do Code had them
-  # in its default catalog at f3861796.
+  # The web app (agents/apps/web, packages/shared) keeps the versions from the source project's
+  # default catalog at f3861796.
   web:
     "@effect/atom-react": 4.1.5
     "@effect/vitest": 4.1.5
@@ -88,7 +88,7 @@ catalogs:
     remark-rehype: 11.1.2
     unified: 11.0.5
 
-# For the web app's packages, as Do Code had them. Left out: Do Code's overrides of `effect` and
+# For the web app's packages, as Agents had them. Left out: Agents' overrides of `effect` and
 # of `vitest@5>vite`, which would change what bb box's own packages resolve (its platform's
 # Effect 4.1.7, its vitest's vite 8.4.0); the web app names its own through the catalog.
 overrides:
@@ -131,17 +131,17 @@ minimumReleaseAgeExclude:
 patchedDependencies:
   # A model fallback that Anthropic's API makes after output has started is continued on the
   # same stream (pi-ai 1.8.0 still fails the reply: "unsupported mid-output model fallback").
-  "@earendil-works/pi-ai@1.8.0": do-code/patches/@earendil-works__pi-ai@1.8.0.patch
-  # The web app's, as Do Code has them.
-  mdast-util-math@3.0.0: do-code/patches/mdast-util-math@3.0.0.patch
-  micromark-extension-llm-math@3.1.1-20250610: do-code/patches/micromark-extension-llm-math@3.1.1-20250610.patch
-  micromark-extension-gfm-table@2.1.2: do-code/patches/micromark-extension-gfm-table@2.1.2.patch
+  "@earendil-works/pi-ai@1.8.0": agents/patches/@earendil-works__pi-ai@1.8.0.patch
+  # The web app's, as Agents has them.
+  mdast-util-math@3.0.0: agents/patches/mdast-util-math@3.0.0.patch
+  micromark-extension-llm-math@3.1.1-20250610: agents/patches/micromark-extension-llm-math@3.1.1-20250610.patch
+  micromark-extension-gfm-table@2.1.2: agents/patches/micromark-extension-gfm-table@2.1.2.patch
   # Imports vite-plus/test in place of vitest, and drops the vitest peer.
-  "@effect/vitest@4.1.5": do-code/patches/@effect__vitest@4.1.5.patch
+  "@effect/vitest@4.1.5": agents/patches/@effect__vitest@4.1.5.patch
   # Measures rows by offset size, so an ancestor transform (a popup's zoom-in) does not skew them.
   # Reorders rows with moveBefore where there is one, and otherwise does not move a row that
   # holds an open popover or focus (a row's open menu closed in WebKit).
-  "@legendapp/list@3.3.5": do-code/patches/@legendapp__list@3.3.5.patch
+  "@legendapp/list@3.3.5": agents/patches/@legendapp__list@3.3.5.patch
   # Exports the dependency-light subpaths the web diff parser imports, and keeps
   # measured wrapped-row heights above an edit (fileEditorVirtualization.test.ts).
-  "@pierre/diffs@1.5.2": do-code/patches/@pierre%2Fdiffs@1.5.2.patch
+  "@pierre/diffs@1.5.2": agents/patches/@pierre%2Fdiffs@1.5.2.patch

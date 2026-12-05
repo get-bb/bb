@@ -1,0 +1,6128 @@
+import { WIRE_ENVIRONMENT_ID } from "~/wireEnvironmentId";
+import type { Root, RootContent } from "mdast";
+import { MessageAuthor } from "../agents/people/hooks"; // agents
+import { whereLabel } from "../../agentsWhere"; // agents
+import { shallow } from "zustand/vanilla/shallow";
+import { shouldPreserveAssistantLineBreaks } from "@bb-box/agents-shared/markdownPipeline";
+import { MarkdownFindContext, findRevealRef } from "./markdownFindContext";
+import { useChatCanvas } from "./ChatCanvasContext";
+import {
+  WorkLogBlock,
+  WorkLogDetails,
+  WorkLogList,
+  WorkLogNestedCtx,
+  WorkLogRow,
+} from "./WorkLog";
+import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
+import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
+import { useRightPanelStore } from "~/rightPanelStore";
+import {
+  getQuestionAnswerPreview,
+  getQuestionAnswerText,
+  getQuestionTextPreview,
+  hasQuestionAnswer,
+} from "~/model/work-log/userInput";
+import {
+  deriveTimelineMinimapItems,
+  resolveTimelineMinimapPreview,
+  type TimelineMinimapItem,
+} from "./timelineMinimapItems";
+import {
+  COMPOSER_CONTEXT_KINDS,
+  type AssistantCitation,
+  type MessageId,
+  type OrchestrationV2TurnItem,
+  type RunAttemptId,
+  type ScopedThreadRef,
+  type ServerProviderSkill,
+  type RunId,
+  ThreadId,
+  type ToolActivityIcon,
+} from "@bb-box/agents-shared/types";
+import { parseScopedThreadKey, scopeThreadRef } from "~/model/environment";
+import { useAtomValue } from "@effect/atom-react";
+import { threadSubthreadsFamily } from "../../state/threadViews";
+import { resolveUserMessagePresentation } from "~/model/userMessage";
+import { replaceComposerContextReferences } from "@bb-box/agents-shared/composerContextReferences";
+import {
+  liveThoughtLine,
+  resolveWorkEntryToolPresentation,
+  resolveViewedImageAsset,
+  workEntryViewedImagePath,
+} from "~/model/work-log/presentation";
+import { resolveWorkGroupScrollAnchor } from "~/model/work-log/scrollAnchor";
+import {
+  turnItemHasDetail,
+  turnItemNeedsDetailFetch,
+} from "~/model/work-log/itemDetail";
+import { formatAttachmentSize } from "~/model/state/attachments";
+import {
+  subagentGroupSummary,
+  summarizeSubagentStatuses,
+} from "~/model/state/subagentDisplay";
+import type { WorkflowOpening } from "../../threadWorkflowOpening";
+import { observeResize } from "~/lib/observeResize";
+import { useStableCallback } from "~/hooks/useStableCallback";
+
+const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
+const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
+
+import { resolveChatListAnchoredEndSpace } from "@bb-box/agents-shared/chatList";
+import { toolActivityFaviconUrl } from "@bb-box/agents-shared/favicon";
+import { formatDuration } from "@bb-box/agents-shared/orchestrationTiming";
+import { getProjectFaviconCacheKey } from "@bb-box/agents-shared/projectFavicon";
+import {
+  claudeSkillInvocation,
+  isJavaScriptReplTool,
+} from "@bb-box/agents-shared/toolActivity";
+import { observeVisibleAnimation } from "../../lib/visibleAnimation";
+import { workHeadlineBasename, type WorkHeadline } from "./workHeadline";
+import {
+  createContext,
+  Fragment,
+  memo,
+  Suspense,
+  use,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import {
+  LegendList,
+  type LegendListRef,
+  type MaintainScrollAtEndOptions,
+} from "@legendapp/list/react";
+import {
+  type TimelineEntry,
+  providerErrorPresentation,
+  createMessageAttachmentPreviewProjector,
+  selectMessageImageResources,
+  workEntryDisplayIndicatesToolFailure,
+  workEntrySignalsSevereFailure,
+  workLogEntryIsToolLike,
+} from "../../session-logic";
+import type { CodexArtifactTemplate } from "@bb-box/agents-shared/codexArtifactTemplates";
+import {
+  type ChatMessage,
+  type ChatFileAttachment,
+  type ChatImageAttachment,
+  isFileAttachment,
+  isImageAttachment,
+  isVideoAttachment,
+  type TurnDiffSummary,
+} from "../../types";
+import { lazyWithPreload } from "../../lib/lazyWithPreload"; // agents
+import ChatMarkdown, { ChatMarkdownAssetImage } from "../ChatMarkdown";
+import { AgentsMark } from "../AgentsMark";
+import { ThreadContextChip } from "../ThreadContextChip";
+import {
+  ArrowRightIcon,
+  BotIcon,
+  BrainIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  CircleAlertIcon,
+  DownloadIcon,
+  EyeIcon,
+  GitForkIcon,
+  GlobeIcon,
+  type AppIcon,
+  MapPinIcon,
+  MessageCircleIcon,
+  MousePointerClickIcon,
+  PaintbrushIcon,
+  MinusIcon,
+  Redo2Icon,
+  Minimize2Icon,
+  SearchIcon,
+  SquarePenIcon,
+  TerminalIcon,
+  HammerIcon,
+  WrenchIcon,
+  Code2Icon,
+  XIcon,
+  ZapIcon,
+} from "~/lib/icons";
+import { ChevronDown, ChevronRight } from "~/lib/iconNodes";
+import type {
+  ComposerContextId,
+  ComposerContextRecord,
+  KnownComposerContextRecord,
+  OrchestrationV2NotificationSource,
+} from "@bb-box/agents-shared/types";
+import { Button } from "@astryxdesign/core/Button";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { Link as TextLink } from "@astryxdesign/core/Link";
+import { MorphIcon } from "~/components/MorphIcon";
+import {
+  useAssetUrlRefresh,
+  useAssetUrls,
+  useAssetUrlState,
+} from "../../assets/assetUrls";
+import { AttachmentImage } from "../media/AttachmentImage";
+import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
+import { getVirtualizedScrollFadeClassName } from "../common/scrollFade";
+import {
+  buildAttachmentVideoAsset,
+  buildAttachmentVideoPreview,
+  buildExpandedImagePreview,
+  ExpandedImagePreview,
+} from "./ExpandedImagePreview";
+import {
+  SNAP_SHOT_ATTACHMENT_FRAME_CLASS,
+  SnapShotAttachmentDetails,
+} from "./SnapShotAttachmentDetails";
+import { HtmlRenderFrame } from "./HtmlRenderFrame";
+import { ChangedFilesCard } from "./ChangedFilesTree";
+import {
+  CHAT_TIMELINE_ANCHOR_OFFSET,
+  readTimelinePosition,
+  type RememberedTimelinePosition,
+  rememberTimelinePosition,
+  timelineContentOverflowsViewport,
+} from "./timelineScrollAnchoring";
+import { MessageCopyButton } from "./MessageCopyButton";
+import { PierreEntryIcon } from "./PierreEntryIcon";
+import {
+  WorkspaceEntryIcon,
+  WorkspaceEntryTooltip,
+} from "./WorkspaceEntryIcon";
+import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
+import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
+import {
+  AssistantCitationSource,
+  type AssistantCitationRequest,
+  type AssistantCitationTarget,
+} from "./AssistantCitationSource";
+import {
+  useAssistantCitationTarget,
+  type CitationHistoryPage,
+} from "./useAssistantCitationTarget";
+import {
+  computeStableMessagesTimelineRows,
+  deriveMessagesTimelineRowsWithState,
+  type MessagesTimelineRowsProjection,
+  liveWorkEntryLabel,
+  resolveAssistantMessageCopyState,
+  resolveTimelineIsAtEnd,
+  resolveTimelineMinimapHasPersistentGutter,
+  resolveTimelineMinimapCurrentIndex,
+  isTimelineMinimapRowVisible,
+  resolveTimelineMinimapVisibleRange,
+  resolveTimelineMinimapHeightStyle,
+  resolveTimelineMinimapHitStripWidth,
+  resolveTimelineMinimapIndexFromPointer,
+  resolveTimelineMinimapInteractiveWidth,
+  resolveTimelineMinimapNavigationInteractive,
+  resolveTimelineMinimapTopPercent,
+  resolveWorkGroupScrollIndex,
+  shouldCollapseUserMessage,
+  shouldFollowWorkGroupAppend,
+  timelineTurnFoldRunIdsByEntryId,
+  toolGroupAction,
+  workEntryDisplayLabel,
+  workEntryReadOutput,
+  workEntryIsVisibleInGroup,
+  timelineRowIsWorkLog,
+  type StableMessagesTimelineRowsState,
+  type MessagesTimelineRow,
+  TIMELINE_MINIMAP_MIN_ITEMS,
+  type TimelineLatestRun,
+  type WorkGroupScrollAnchor,
+} from "./MessagesTimeline.logic";
+import { type ThreadFindMatch } from "./threadFind";
+import { useThreadFindNavigation } from "./useThreadFindNavigation";
+import { readThreadFindPosition } from "./threadFindPosition";
+import type { ThreadFindPositionReader } from "./threadFind";
+import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
+import { LazyTooltip } from "../common/LazyTooltip";
+import {
+  ContextChipPopover as UserMessageContextPopover,
+  ContextChipShell,
+  FileChip,
+  ImageChipButton,
+  PULL_REQUEST_CHIP_KINDS,
+  PullRequestChip,
+  UnresolvedChip,
+} from "../contextChipParts";
+import {
+  asKnownContextRecord,
+  isPullRequestSummaryContext,
+  pullRequestContextDisplayState,
+  pullRequestContextKindLabel,
+  resolveUserMessageContext,
+  reviewCommentContextLabel,
+  selectedMessageContextFragment,
+} from "~/lib/composerContextRecords";
+import {
+  collectComposerContextReferences,
+  formatComposerContextReference,
+} from "@bb-box/agents-shared/composerContextReferences";
+import {
+  COMPOSER_CONTEXT_CLIPBOARD_MIME,
+  encodeComposerContextClipboardHtml,
+  encodeComposerContextFragment,
+} from "@bb-box/agents-shared/composerContextClipboard";
+import { chatMarkdownClipboardPayload } from "../../markdown-clipboard";
+import {
+  ContextChip,
+  ContextChipLabel,
+  type ContextChipKind,
+} from "../ContextChip";
+import { createContextPresentationRegistry } from "../contextPresentationRegistry";
+import { useOpenPrLink } from "~/lib/openPullRequestLink";
+import { useClientSettings } from "~/hooks/useSettings";
+import type { ChatMarkdownContextReference } from "../ChatMarkdown";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { cn } from "~/lib/utils";
+import { useUiStateStore } from "~/uiStateStore";
+import { type TimestampFormat } from "@bb-box/agents-shared/types/settings";
+import {
+  formatChatTimestampTooltip,
+  formatDayAwareTimestamp,
+  formatUpcomingTimestamp,
+} from "../../timestampFormat";
+import { FetchedToolOutput, V2ItemInspector } from "./V2ItemInspector";
+import {
+  isV2LifecycleItem,
+  SubagentElapsed,
+  SubagentNotificationLink,
+  V2LifecycleRow,
+} from "./V2LifecycleRow";
+import { SecretRequestCard } from "./SecretRequestCard";
+import { TimelineSystemDivider } from "./TimelineSystemDivider";
+import { WorkflowOpeningBlock } from "./WorkflowOpeningBlock";
+
+import { SkillChipIcon } from "./SkillInlineText";
+import * as DateTime from "effect/DateTime";
+import { formatWorkspaceRelativePath } from "../../filePathDisplay";
+import { forwardWheelToTimeline } from "./timelineMinimapWheel";
+import {
+  formatReviewCommentFence,
+  type ReviewCommentContext,
+  reviewCommentWhere,
+} from "../../reviewCommentContext";
+
+/** The child thread a notification is about, where it is about one. */
+function notificationChildThreadId(
+  source: OrchestrationV2NotificationSource,
+): ThreadId | undefined {
+  switch (source.kind) {
+    case "subagent":
+    case "delegated_task":
+      return source.childThreadId;
+    case "command":
+    case "monitor":
+    case "background_task":
+    case "system":
+      return undefined;
+    default:
+      source satisfies never;
+      return undefined;
+  }
+}
+
+// agents: the diff viewer loads only for a message with a review comment's diff.
+const ReviewCommentPatch = lazyWithPreload(
+  () => import("./ReviewCommentPatch"),
+);
+
+interface TimelineRowSharedState {
+  citationRequest: AssistantCitationTarget | null;
+  listRef: React.RefObject<LegendListRef | null>;
+  timestampFormat: TimestampFormat;
+  routeThreadKey: string;
+  threadRef: ScopedThreadRef | null;
+  markdownCwd: string | undefined;
+  resolvedTheme: "light" | "dark";
+  workspaceRoot: string | undefined;
+  skills: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
+  onUseArtifactTemplate: (template: CodexArtifactTemplate) => void;
+  onSendAppMessage: ((text: string) => Promise<void>) | undefined;
+  onAppFullscreenChange: (rowId: string, fullscreen: boolean) => void;
+  onRunShellCommand: ((command: string) => void) | undefined;
+  findActive: boolean;
+  onImageExpand: (preview: ExpandedImagePreview) => void;
+  displayThreadKey?: string;
+  onOpenTurnDiff: (runId: RunId, filePath?: string) => void;
+  onOpenThread: (threadId: OrchestrationV2TurnItem["threadId"]) => void;
+  workflowOpening: WorkflowOpening | null;
+  onToggleTurnFold: (runId: RunId) => void;
+  onToggleAttemptFold: (attemptId: RunAttemptId) => void;
+  onFileOpen: (attachment: ChatFileAttachment) => void;
+  onFileDownload: (attachment: ChatFileAttachment) => void;
+  openPullRequest: (event: MouseEvent<HTMLElement>, url: string) => void;
+  onToggleWorkGroup: (groupId: string, anchorKey: string) => void;
+  onToggleWorkEntry: (anchorKey: string, collapsed: boolean) => void;
+  workGroupViewState: WorkGroupViewState;
+}
+
+interface TimelineRowActivityState {
+  isWorking: boolean;
+  isCompacting: boolean;
+  activeTurnInProgress: boolean;
+  awaitingUser: boolean;
+  isPreparingWorktree: boolean;
+  latestRunId: RunId | null;
+}
+
+const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);
+const TimelineRowActivityCtx = createContext<TimelineRowActivityState>(null!);
+
+interface WorkGroupViewState {
+  scrollPositions: Map<string, WorkGroupScrollAnchor>;
+  expandedEntries: Set<string>;
+}
+
+const WorkGroupViewCtx = createContext<{
+  state: WorkGroupViewState;
+  onToggleEntry: (collapsed: boolean) => void;
+} | null>(null);
+function timelineListStateFor(identity: string): {
+  readonly identity: string;
+  readonly rememberedPosition: RememberedTimelinePosition | undefined;
+  readonly workGroupViewState: WorkGroupViewState;
+} {
+  const rememberedPosition = readTimelinePosition(identity);
+  return {
+    identity,
+    rememberedPosition,
+    workGroupViewState: rememberedPosition?.disclosures?.workGroupState ?? {
+      scrollPositions: new Map(),
+      expandedEntries: new Set(),
+    },
+  };
+}
+
+const TIMELINE_LIST_HEADER = <div className="h-3 sm:h-4" />;
+const TIMELINE_LIST_FADE_HEADER = (
+  <div className="h-[var(--workspace-titlebar-scroll-fade-height)]" />
+);
+function TimelineListFooter({
+  composerInset,
+  children,
+}: {
+  readonly composerInset: number;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div>
+      {children}
+      <div aria-hidden style={{ height: composerInset }} />
+      <div aria-hidden className="h-3 sm:h-4" />
+    </div>
+  );
+}
+
+const EMPTY_TIMELINE_SKILLS: ReadonlyArray<
+  Pick<ServerProviderSkill, "name" | "displayName">
+> = [];
+const TIMELINE_MAINTAIN_SCROLL_AT_END = {
+  animated: false,
+  on: {
+    dataChange: true,
+    footerLayout: false,
+    itemLayout: true,
+    layout: true,
+  },
+} as const satisfies MaintainScrollAtEndOptions;
+const TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH = {
+  ...TIMELINE_MAINTAIN_SCROLL_AT_END,
+  animated: true,
+} as const satisfies MaintainScrollAtEndOptions;
+
+export interface MessagesTimelineHistoryControls {
+  readonly hasMoreHistory: boolean;
+  readonly loading: boolean;
+  readonly error: string | null;
+  readonly onLoadEarlier: (throughEntryId?: string) => void;
+}
+
+interface MessagesTimelineProps {
+  citationRequest?: AssistantCitationRequest | null;
+  citationHistoryLoading?: boolean;
+  onCiteAssistantText?: (
+    citation: AssistantCitation,
+    sourceAnchor: AssistantCitationSourceAnchor,
+  ) => boolean;
+  isWorking: boolean;
+  runlessWorkActive?: boolean;
+  activeTurnInProgress: boolean;
+  activeTurnStartedAt?: string | null;
+  isPreparingWorktree?: boolean;
+  isCompacting?: boolean;
+  awaitingUser?: boolean;
+  footer?: ReactNode;
+
+  listRef: React.RefObject<LegendListRef | null>;
+  timelineEntries: ReadonlyArray<TimelineEntry>;
+  latestRun: TimelineLatestRun | null;
+  runningRunId?: RunId | null;
+  turnDiffSummaries: ReadonlyArray<TurnDiffSummary>;
+  routeThreadKey: string;
+  displayThreadKey?: string;
+  paintOnly?: boolean;
+  onOpenTurnDiff: (runId: RunId, filePath?: string) => void;
+  onOpenThread: (threadId: OrchestrationV2TurnItem["threadId"]) => void;
+  parentThreadLink?: {
+    readonly threadId: ThreadId;
+    readonly title: string;
+  } | null;
+  /** Set on a workflow coordinator's thread: its script message renders as this opening. */
+  workflowOpening?: WorkflowOpening | null;
+  onUseArtifactTemplate?: (template: CodexArtifactTemplate) => void;
+  onSendAppMessage?: (text: string) => Promise<void>;
+  onRunShellCommand?: (command: string) => void;
+  onImageExpand: (preview: ExpandedImagePreview) => void;
+  onFileOpen?: (attachment: ChatFileAttachment) => void;
+  onFileDownload?: (attachment: ChatFileAttachment) => void;
+  markdownCwd: string | undefined;
+  resolvedTheme: "light" | "dark";
+  timestampFormat: TimestampFormat;
+  workspaceRoot: string | undefined;
+  skills?: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
+  anchorMessageId: MessageId | null;
+  onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
+  onAnchorSizeChanged: (messageId: MessageId, size: number) => void;
+  contentInsetEndAdjustment: number;
+  onIsAtEndChange: (isAtEnd: boolean) => void;
+  /**
+   * Off while the user is reading history; LegendList's own maintainScrollAtEnd
+   * would otherwise re-pin regardless of ChatView's scroll-mode refs whenever
+   * the user drifts near the bottom.
+   */
+  liveFollowEnabled: boolean;
+  onContentOverflowChange?: (overflows: boolean) => void;
+  onToolOutputCollapsedAtEnd?: () => void;
+  onManualNavigation: () => void;
+  findOpen?: boolean;
+  cancelPositionRestoreRef?: React.RefObject<(() => void) | null> | undefined;
+  hideEmptyPlaceholder?: boolean;
+  /** Composer space to center the empty state against; held steady through collapse. */
+  emptyPlaceholderInset: number;
+  topFadeEnabled?: boolean;
+  historyControls?: MessagesTimelineHistoryControls | undefined;
+  loadEarlier?: CitationHistoryPage | null;
+  findPositionReaderRef?: React.RefObject<ThreadFindPositionReader | null>;
+  findExpanded?: boolean;
+  findQuery?: string;
+  activeFindMatch?: ThreadFindMatch | null;
+  findNavigationId?: number;
+}
+
+export function MessagesTimeline(props: MessagesTimelineProps) {
+  const findOpen = props.findOpen;
+  const { onManualNavigation } = props;
+  useEffect(() => {
+    if (findOpen) onManualNavigation();
+  }, [findOpen, onManualNavigation]);
+  return (
+    <ConversationTimeline
+      {...props}
+      liveFollowEnabled={!findOpen && props.liveFollowEnabled}
+    />
+  );
+}
+
+const ConversationTimeline = memo(function ConversationTimeline({
+  citationRequest = null,
+  citationHistoryLoading = false,
+  onCiteAssistantText,
+  isWorking,
+  runlessWorkActive = false,
+  activeTurnInProgress,
+  activeTurnStartedAt = null,
+  footer = null,
+  isPreparingWorktree = false,
+  isCompacting = false,
+  awaitingUser = false,
+  listRef,
+  timelineEntries,
+  findExpanded = false,
+  findQuery = "",
+  activeFindMatch = null,
+  findNavigationId = 0,
+  findPositionReaderRef,
+  latestRun,
+  runningRunId = null,
+  turnDiffSummaries,
+  routeThreadKey,
+  displayThreadKey,
+  paintOnly = false,
+  onOpenTurnDiff,
+  onOpenThread,
+  parentThreadLink = null,
+  workflowOpening = null,
+  onUseArtifactTemplate = NOOP_USE_ARTIFACT_TEMPLATE,
+  onSendAppMessage,
+  onRunShellCommand,
+  onImageExpand,
+  onFileOpen = NOOP_OPEN_ATTACHMENT,
+  onFileDownload = NOOP_OPEN_ATTACHMENT,
+  markdownCwd,
+  resolvedTheme,
+  timestampFormat,
+  workspaceRoot,
+  skills = EMPTY_TIMELINE_SKILLS,
+  anchorMessageId,
+  onAnchorReady,
+  onAnchorSizeChanged,
+  contentInsetEndAdjustment,
+  onIsAtEndChange,
+  onContentOverflowChange,
+  liveFollowEnabled,
+  onToolOutputCollapsedAtEnd,
+  onManualNavigation,
+  cancelPositionRestoreRef,
+  hideEmptyPlaceholder = false,
+  emptyPlaceholderInset,
+  topFadeEnabled = false,
+  historyControls,
+  loadEarlier = null,
+}: MessagesTimelineProps) {
+  const listIdentityKey = displayThreadKey ?? routeThreadKey;
+  // The remembered position is a snapshot taken when the list identity changes;
+  // scrolling keeps rewriting the stored entry, which must not move the restore.
+  const [listState, setListState] = useState(() =>
+    timelineListStateFor(listIdentityKey),
+  );
+  const [expandedRunIds, setExpandedRunIds] = useState<ReadonlySet<RunId>>(
+    () => listState.rememberedPosition?.disclosures?.runs ?? new Set(),
+  );
+  const [expandedWorkGroupIds, setExpandedWorkGroupIds] = useState<
+    ReadonlySet<string>
+  >(() => listState.rememberedPosition?.disclosures?.workGroups ?? new Set());
+  const [expandedAttemptIds, setExpandedAttemptIds] = useState<
+    ReadonlySet<RunAttemptId>
+  >(() => listState.rememberedPosition?.disclosures?.attempts ?? new Set());
+  const [positionedThreadKey, setPositionedThreadKey] = useState<string | null>(
+    () =>
+      listState.rememberedPosition?.atEnd === false ? null : listIdentityKey,
+  );
+  const restoringThreadPosition = positionedThreadKey !== listIdentityKey;
+  const prefersReducedMotion = useMediaQuery(
+    "(prefers-reduced-motion: reduce)",
+  );
+  const [settlingListIdentity, setSettlingListIdentity] = useState<
+    string | null
+  >(listIdentityKey);
+  let paintedExpandedRunIds = expandedRunIds;
+  let paintedExpandedWorkGroupIds = expandedWorkGroupIds;
+  let paintedExpandedAttemptIds = expandedAttemptIds;
+  const identityChanged = listState.identity !== listIdentityKey;
+  const { rememberedPosition, workGroupViewState } = identityChanged
+    ? timelineListStateFor(listIdentityKey)
+    : listState;
+  if (identityChanged) {
+    setListState({
+      identity: listIdentityKey,
+      rememberedPosition,
+      workGroupViewState,
+    });
+    setPositionedThreadKey(null);
+    setSettlingListIdentity(listIdentityKey);
+    paintedExpandedRunIds = rememberedPosition?.disclosures?.runs ?? new Set();
+    paintedExpandedWorkGroupIds =
+      rememberedPosition?.disclosures?.workGroups ?? new Set();
+    paintedExpandedAttemptIds =
+      rememberedPosition?.disclosures?.attempts ?? new Set();
+    setExpandedRunIds(paintedExpandedRunIds);
+    setExpandedWorkGroupIds(paintedExpandedWorkGroupIds);
+    setExpandedAttemptIds(paintedExpandedAttemptIds);
+  }
+  const citationThreadRef = parseScopedThreadKey(routeThreadKey);
+  const openPullRequest = useOpenPrLink(citationThreadRef ?? undefined);
+  const expandCitedRun = (runId: RunId) => {
+    setExpandedRunIds((current) =>
+      current.has(runId) ? current : new Set([...current, runId]),
+    );
+  };
+  const [minimapStripMap] = useState(() => new Map<string, HTMLSpanElement>());
+  const [disclosureToggleSettling, setDisclosureToggleSettling] =
+    useState(false);
+  const disclosureAnchorKeyRef = useRef<string | null>(null);
+  const disclosureSettleFrameRef = useRef<number | null>(null);
+  const disclosureSettleSecondFrameRef = useRef<number | null>(null);
+  const normalizedFindQuery = findQuery.trim();
+  const findActive = findExpanded;
+
+  useEffect(() => {
+    return () => {
+      if (disclosureSettleFrameRef.current !== null) {
+        cancelAnimationFrame(disclosureSettleFrameRef.current);
+      }
+      if (disclosureSettleSecondFrameRef.current !== null) {
+        cancelAnimationFrame(disclosureSettleSecondFrameRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (settlingListIdentity === null) return;
+    let second: number | null = null;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        setSettlingListIdentity((current) =>
+          current === settlingListIdentity ? null : current,
+        );
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      if (second !== null) cancelAnimationFrame(second);
+    };
+  }, [settlingListIdentity]);
+
+  const disclosurePinsEndRef = useRef(false);
+  const disclosureCollapsedRef = useRef(false);
+  const pinDisclosureToEnd = () => {
+    if (!disclosurePinsEndRef.current) return;
+    const element = listRef.current?.getScrollableNode();
+    if (element) element.scrollTop = element.scrollHeight;
+  };
+
+  const scheduleDisclosureSettle = () => {
+    if (disclosureSettleFrameRef.current !== null) {
+      cancelAnimationFrame(disclosureSettleFrameRef.current);
+    }
+    if (disclosureSettleSecondFrameRef.current !== null) {
+      cancelAnimationFrame(disclosureSettleSecondFrameRef.current);
+    }
+    disclosureSettleFrameRef.current = requestAnimationFrame(() => {
+      pinDisclosureToEnd();
+      disclosureSettleSecondFrameRef.current = requestAnimationFrame(() => {
+        pinDisclosureToEnd();
+        disclosurePinsEndRef.current = false;
+        disclosureAnchorKeyRef.current = null;
+        setDisclosureToggleSettling(false);
+        disclosureSettleFrameRef.current = null;
+        disclosureSettleSecondFrameRef.current = null;
+        if (
+          disclosureCollapsedRef.current &&
+          resolveTimelineIsAtEnd(listRef.current?.getState()) === true
+        ) {
+          onToolOutputCollapsedAtEnd?.();
+        }
+      });
+    });
+  };
+
+  const suspendEndScrollMaintenanceForDisclosure = (
+    anchorKey: string,
+    collapsed = false,
+  ) => {
+    disclosureAnchorKeyRef.current = anchorKey;
+    disclosureCollapsedRef.current = collapsed;
+    disclosurePinsEndRef.current =
+      resolveTimelineIsAtEnd(listRef.current?.getState()) === true;
+    setDisclosureToggleSettling(true);
+    scheduleDisclosureSettle();
+  };
+
+  const shouldRestoreVisibleContentPosition = (row: MessagesTimelineRow) => {
+    if (disclosurePinsEndRef.current) return false;
+    const disclosureAnchorKey = disclosureAnchorKeyRef.current;
+    return disclosureAnchorKey === null || row.id === disclosureAnchorKey;
+  };
+
+  const onToggleTurnFold = (runId: RunId) => {
+    suspendEndScrollMaintenanceForDisclosure(`turn-fold:${runId}`);
+    setExpandedRunIds((existing) => {
+      const next = new Set(existing);
+      if (next.has(runId)) {
+        next.delete(runId);
+      } else {
+        next.add(runId);
+      }
+      return next;
+    });
+  };
+  const onToggleWorkGroup = (groupId: string, anchorKey: string) => {
+    suspendEndScrollMaintenanceForDisclosure(
+      anchorKey,
+      expandedWorkGroupIds.has(groupId),
+    );
+    setExpandedWorkGroupIds((existing) => {
+      const next = new Set(existing);
+      if (next.has(groupId)) {
+        next.delete(groupId);
+      } else {
+        next.add(groupId);
+      }
+      return next;
+    });
+  };
+  const onToggleAttemptFold = (attemptId: RunAttemptId) => {
+    suspendEndScrollMaintenanceForDisclosure(`attempt-fold:${attemptId}`);
+    setExpandedAttemptIds((existing) => {
+      const next = new Set(existing);
+      if (next.has(attemptId)) {
+        next.delete(attemptId);
+      } else {
+        next.add(attemptId);
+      }
+      return next;
+    });
+  };
+
+  const previousLatestRunRef = useRef({
+    identity: listIdentityKey,
+    run: latestRun,
+  });
+  useEffect(() => {
+    const { identity, run: previous } = previousLatestRunRef.current;
+    previousLatestRunRef.current = {
+      identity: listIdentityKey,
+      run: latestRun,
+    };
+    if (
+      identity !== listIdentityKey ||
+      !latestRun ||
+      previous?.runId === undefined
+    ) {
+      return;
+    }
+    if (latestRun.runId === previous.runId) {
+      if (previous.status === "running" && latestRun.status === "interrupted") {
+        setExpandedRunIds((existing) => {
+          const next = new Set(existing);
+          next.add(latestRun.runId);
+          return next;
+        });
+      }
+      return;
+    }
+    setExpandedRunIds((existing) => {
+      if (!existing.has(previous.runId)) {
+        return existing;
+      }
+      const next = new Set(existing);
+      next.delete(previous.runId);
+      return next;
+    });
+  }, [latestRun, listIdentityKey]);
+
+  // Imported turns fold under synthetic keys rather than the entries' own run ids.
+  const findFoldRunIds = findActive
+    ? timelineTurnFoldRunIdsByEntryId({
+        timelineEntries,
+        latestRun,
+        runningRunId,
+        isWorking,
+        runlessWorkActive,
+      })
+    : null;
+  const activeFindRunId =
+    findActive && activeFindMatch
+      ? findFoldRunIds?.get(activeFindMatch.entryId)
+      : undefined;
+  const [expandedFindRunId, setExpandedFindRunId] = useState<
+    RunId | undefined
+  >();
+  if (expandedFindRunId !== activeFindRunId) {
+    setExpandedFindRunId(activeFindRunId);
+    if (activeFindRunId) {
+      setExpandedRunIds((previous) =>
+        previous.has(activeFindRunId)
+          ? previous
+          : new Set(previous).add(activeFindRunId),
+      );
+    }
+  }
+  const visibleExpandedRunIds =
+    !activeFindRunId || paintedExpandedRunIds.has(activeFindRunId)
+      ? paintedExpandedRunIds
+      : new Set(paintedExpandedRunIds).add(activeFindRunId);
+
+  const activeFindAttemptId = activeFindMatch
+    ? timelineEntries.find((entry) => entry.id === activeFindMatch.entryId)
+        ?.attempt?.id
+    : undefined;
+  const [expandedFindAttemptId, setExpandedFindAttemptId] = useState<
+    RunAttemptId | undefined
+  >();
+  if (expandedFindAttemptId !== activeFindAttemptId) {
+    setExpandedFindAttemptId(activeFindAttemptId);
+    if (activeFindAttemptId) {
+      setExpandedAttemptIds((previous) =>
+        previous.has(activeFindAttemptId)
+          ? previous
+          : new Set(previous).add(activeFindAttemptId),
+      );
+    }
+  }
+  const visibleExpandedAttemptIds =
+    activeFindAttemptId && !paintedExpandedAttemptIds.has(activeFindAttemptId)
+      ? new Set(paintedExpandedAttemptIds).add(activeFindAttemptId)
+      : paintedExpandedAttemptIds;
+
+  const rawRows = useIncrementalTimelineRows(
+    `${listIdentityKey}\0${workspaceRoot ?? ""}`,
+    {
+      timelineEntries,
+      latestRun,
+      runningRunId,
+      expandedRunIds: visibleExpandedRunIds,
+      expandedAttemptIds: visibleExpandedAttemptIds,
+      expandedWorkGroupIds,
+      isWorking,
+      runlessWorkActive,
+      activeTurnStartedAt,
+      turnDiffSummaries,
+    },
+  );
+  const rows = useStableRows(rawRows, listIdentityKey);
+  // Run status/timestamps churn on every stream event; the shared row context
+  // must not change with them or every timeline row re-renders per event.
+  const minimapItems = deriveTimelineMinimapItems(rows);
+  const minimapRowIndices = minimapItems.map((item) => item.rowIndex);
+  // Preserve initialScrollAtEnd's measured target until the list is reused
+  // for another thread; scrollToEnd would replace it with an estimated offset.
+  const listOpenedOnRef = useRef<{
+    readonly list: LegendListRef;
+    identity: string | null;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const opened = listOpenedOnRef.current;
+    if (!list) return;
+    if (opened?.list !== list) {
+      listOpenedOnRef.current = { list, identity: listIdentityKey };
+    } else if (opened.identity !== listIdentityKey) {
+      opened.identity = null;
+    }
+  });
+  const restoreRowIndex =
+    restoringThreadPosition && rememberedPosition?.atEnd === false
+      ? rows.findIndex((row) => row.id === rememberedPosition.rowId)
+      : -1;
+  const restoringAlwaysRender =
+    restoringThreadPosition && restoreRowIndex >= 0
+      ? { indices: [restoreRowIndex] }
+      : undefined;
+  useLayoutEffect(() => {
+    if (!restoringThreadPosition || rows.length === 0) return;
+    const list = listRef.current;
+    if (!list) return;
+    if (citationRequest !== null) {
+      // oxlint-disable-next-line react/set-state-in-effect -- The citation scroll owns positioning once the list has mounted.
+      setPositionedThreadKey(listIdentityKey);
+      return;
+    }
+    let cancelled = false;
+    let settleFrame: number | null = null;
+    const viewport: HTMLElement | null = list.getScrollableNode();
+    const cancelRestoration = () => {
+      if (cancelled) return;
+      cancelled = true;
+      if (settleFrame !== null) cancelAnimationFrame(settleFrame);
+      if (viewport)
+        void list.scrollToOffset({
+          offset: viewport.scrollTop,
+          animated: false,
+        });
+      setPositionedThreadKey(listIdentityKey);
+    };
+    const cancelForNavigation = () => {
+      cancelRestoration();
+      onManualNavigation();
+    };
+    const onScrollKey = (event: globalThis.KeyboardEvent) => {
+      if (
+        [
+          "ArrowUp",
+          "ArrowDown",
+          "PageUp",
+          "PageDown",
+          "Home",
+          "End",
+          " ",
+        ].includes(event.key) &&
+        !(
+          event.target instanceof Element &&
+          event.target.closest("input, textarea, [contenteditable=true]")
+        )
+      )
+        cancelForNavigation();
+    };
+    viewport?.addEventListener("wheel", cancelForNavigation, { passive: true });
+    viewport?.addEventListener("touchmove", cancelForNavigation, {
+      passive: true,
+    });
+    viewport?.addEventListener("pointerdown", cancelForNavigation, {
+      passive: true,
+    });
+    viewport?.ownerDocument.addEventListener("keydown", onScrollKey);
+    const position = rememberedPosition;
+    const index = position
+      ? rows.findIndex((row) => row.id === position.rowId)
+      : -1;
+    if (position?.atEnd === false) onManualNavigation();
+    if (cancelPositionRestoreRef)
+      cancelPositionRestoreRef.current = cancelRestoration;
+    const scrolling =
+      position?.atEnd === false
+        ? index >= 0
+          ? list.scrollToIndex({
+              index,
+              animated: false,
+              viewPosition: 0,
+              viewOffset: -position.offsetWithinRow,
+            })
+          : list.scrollToOffset({
+              offset: position.scrollOffset,
+              animated: false,
+            })
+        : listOpenedOnRef.current?.identity === listIdentityKey
+          ? undefined
+          : list.scrollToEnd({ animated: false });
+    void Promise.resolve(scrolling).then(() => {
+      if (cancelled) return;
+      if (position?.atEnd !== false || index < 0) {
+        setPositionedThreadKey(listIdentityKey);
+        return;
+      }
+      // Index scrolling starts from estimates. Keep the saved row mounted
+      // until its measured position and the DOM agree for two layout frames.
+      let stableFrames = 0;
+      const reconcile = () => {
+        if (cancelled) return;
+        const state = list.getState();
+        const rowIndex = state.indexByKey(position.rowId);
+        const row =
+          rowIndex === undefined ? undefined : state.elementAtIndex(rowIndex);
+        const element = list.getScrollableNode();
+        if (!row || !element) return;
+        const offset = Math.max(
+          0,
+          Math.min(
+            element.scrollTop +
+              row.getBoundingClientRect().top -
+              element.getBoundingClientRect().top +
+              position.offsetWithinRow,
+            element.scrollHeight - element.clientHeight,
+          ),
+        );
+        if (Math.abs(element.scrollTop - offset) > 1) {
+          stableFrames = 0;
+          void list.scrollToOffset({ offset, animated: false }).then(() => {
+            if (!cancelled) settleFrame = requestAnimationFrame(reconcile);
+          });
+          return;
+        }
+        stableFrames += 1;
+        if (stableFrames >= 2) {
+          setPositionedThreadKey(listIdentityKey);
+        } else {
+          settleFrame = requestAnimationFrame(reconcile);
+        }
+      };
+      settleFrame = requestAnimationFrame(reconcile);
+    });
+    return () => {
+      cancelled = true;
+      if (cancelPositionRestoreRef?.current === cancelRestoration) {
+        cancelPositionRestoreRef.current = null;
+      }
+      if (settleFrame !== null) cancelAnimationFrame(settleFrame);
+      viewport?.removeEventListener("wheel", cancelForNavigation);
+      viewport?.removeEventListener("touchmove", cancelForNavigation);
+      viewport?.removeEventListener("pointerdown", cancelForNavigation);
+      viewport?.ownerDocument.removeEventListener("keydown", onScrollKey);
+    };
+  }, [
+    citationRequest,
+    cancelPositionRestoreRef,
+    listIdentityKey,
+    listRef,
+    onManualNavigation,
+    rememberedPosition,
+    restoringThreadPosition,
+    rows,
+  ]);
+
+  const [timelineViewportElement, setTimelineViewportElement] =
+    useState<HTMLDivElement | null>(null);
+  const chatWidth = useClientSettings((settings) => settings.chatWidth);
+  const {
+    target: readyCitationRequest,
+    positioning: citationPositioning,
+    onListLoad: onCitationListLoad,
+    alwaysRender: citationAlwaysRender,
+  } = useAssistantCitationTarget({
+    request: citationRequest,
+    entries: timelineEntries,
+    rows,
+    listRef,
+    viewport: timelineViewportElement,
+    historyLoading: citationHistoryLoading,
+    loadEarlier,
+    getTurnFoldRunId: (entryId) =>
+      (
+        findFoldRunIds ??
+        timelineTurnFoldRunIdsByEntryId({
+          timelineEntries,
+          latestRun,
+          runningRunId,
+          isWorking,
+          runlessWorkActive,
+        })
+      ).get(entryId),
+    onExpandTurn: expandCitedRun,
+    onManualNavigation,
+  });
+  const [findListReady, setFindListReady] = useState(false);
+  const handleListLoad = () => {
+    onCitationListLoad();
+    setFindListReady(true);
+  };
+  const [minimapHasPersistentGutter, setMinimapHasPersistentGutter] =
+    useState(false);
+  const [fullscreenAppRowId, setFullscreenAppRowId] = useState<string | null>(
+    null,
+  );
+  const onAppFullscreenChange = (rowId: string, fullscreen: boolean) => {
+    setFullscreenAppRowId((current) =>
+      fullscreen ? rowId : current === rowId ? null : current,
+    );
+  };
+  const alwaysRenderIndices = restoringAlwaysRender?.indices ?? [];
+  const alwaysRenderKeys = [
+    ...(citationAlwaysRender?.keys ?? []),
+    ...(fullscreenAppRowId === null ? [] : [fullscreenAppRowId]),
+  ];
+  const alwaysRender =
+    alwaysRenderIndices.length === 0 && alwaysRenderKeys.length === 0
+      ? undefined
+      : {
+          ...(alwaysRenderIndices.length === 0
+            ? {}
+            : { indices: alwaysRenderIndices }),
+          ...(alwaysRenderKeys.length === 0 ? {} : { keys: alwaysRenderKeys }),
+        };
+  const [minimapHitStripWidth, setMinimapHitStripWidth] = useState(0);
+  const [minimapCurrentIndex, setMinimapCurrentIndex] = useState<number | null>(
+    null,
+  );
+  const handleAnchorReady = (info: { anchorIndex: number | undefined }) => {
+    if (anchorMessageId !== null && info.anchorIndex !== undefined) {
+      onAnchorReady(anchorMessageId, info.anchorIndex);
+    }
+  };
+  const handleAnchorSizeChanged = (size: number) => {
+    if (anchorMessageId !== null) {
+      onAnchorSizeChanged(anchorMessageId, size);
+    }
+  };
+  const anchoredEndSpaceConfig = resolveChatListAnchoredEndSpace(
+    rows,
+    anchorMessageId,
+    (row) =>
+      row.kind === "message" && row.message.role === "user"
+        ? row.message.id
+        : null,
+    { anchorOffset: CHAT_TIMELINE_ANCHOR_OFFSET },
+  );
+  const anchoredEndSpace = anchoredEndSpaceConfig
+    ? {
+        ...anchoredEndSpaceConfig,
+        onReady: handleAnchorReady,
+        onSizeChanged: handleAnchorSizeChanged,
+      }
+    : undefined;
+  const maintainVisibleContentPosition = {
+    data: true,
+    size: true,
+    shouldRestorePosition: shouldRestoreVisibleContentPosition,
+  };
+  const timelineListFooter = (
+    <TimelineListFooter
+      composerInset={anchoredEndSpace ? 0 : contentInsetEndAdjustment}
+    >
+      {footer}
+    </TimelineListFooter>
+  );
+
+  const measureContentOverflow = () =>
+    timelineContentOverflowsViewport(listRef.current?.getState?.(), {
+      composerInset: contentInsetEndAdjustment,
+      anchorOffset: CHAT_TIMELINE_ANCHOR_OFFSET,
+    });
+  // LegendList lays rows out from layout effects, so a read on the next frame
+  // sees the settled positions.
+  const contentOverflowFrameRef = useRef<number | null>(null);
+  const cancelContentOverflowFrame = () => {
+    if (contentOverflowFrameRef.current !== null) {
+      cancelAnimationFrame(contentOverflowFrameRef.current);
+      contentOverflowFrameRef.current = null;
+    }
+  };
+  const reportContentOverflow = () => {
+    if (!onContentOverflowChange || contentOverflowFrameRef.current !== null)
+      return;
+    contentOverflowFrameRef.current = requestAnimationFrame(() => {
+      contentOverflowFrameRef.current = null;
+      onContentOverflowChange(measureContentOverflow());
+    });
+  };
+  useEffect(() => cancelContentOverflowFrame, [cancelContentOverflowFrame]);
+  useLayoutEffect(() => {
+    cancelContentOverflowFrame();
+    onContentOverflowChange?.(measureContentOverflow());
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Added or removed rows change the content height.
+  }, [
+    cancelContentOverflowFrame,
+    measureContentOverflow,
+    onContentOverflowChange,
+    rows.length,
+  ]);
+
+  const refreshMinimap = useStableCallback(() => {
+    const state = listRef.current?.getState?.();
+    if (restoringThreadPosition || state?.data !== rows) return;
+    if (!state || minimapItems.length === 0) {
+      return;
+    }
+
+    const firstBufferedIndex = state.startBuffered;
+    const firstBufferedRow: HTMLElement | undefined =
+      firstBufferedIndex == null
+        ? undefined
+        : state.elementAtIndex(firstBufferedIndex);
+    const firstBufferedTop =
+      firstBufferedIndex == null
+        ? undefined
+        : state.positionAtIndex(firstBufferedIndex);
+    const viewport: HTMLElement | undefined =
+      listRef.current?.getScrollableNode();
+    // Cached row positions exclude the header and pending scroll adjustments.
+    const scroll =
+      firstBufferedRow && viewport && firstBufferedTop !== undefined
+        ? firstBufferedTop +
+          viewport.getBoundingClientRect().top -
+          firstBufferedRow.getBoundingClientRect().top
+        : state.scroll;
+    const visibleRange = resolveTimelineMinimapVisibleRange({
+      ...state,
+      scroll,
+    });
+    for (const item of minimapItems) {
+      const strip = minimapStripMap.get(item.id);
+      const inView = isTimelineMinimapRowVisible(
+        item.rowIndex,
+        visibleRange.start,
+        visibleRange.end,
+      );
+      const next = inView ? "true" : "false";
+      // Avoid dirtying style state on every scroll tick for unchanged strips.
+      if (strip && strip.dataset.inView !== next) {
+        strip.dataset.inView = next;
+      }
+    }
+    const nextCurrentIndex = resolveTimelineMinimapCurrentIndex({
+      visibleStart: visibleRange.start,
+      visibleEnd: visibleRange.end,
+      rowIndices: minimapRowIndices,
+    });
+    setMinimapCurrentIndex((current) =>
+      current === nextCurrentIndex ? current : nextCurrentIndex,
+    );
+  });
+
+  const minimapRefreshFrameRef = useRef<number | null>(null);
+  const scheduleMinimapRefresh = () => {
+    if (minimapRefreshFrameRef.current !== null) return;
+    // LegendList recycles row containers before React commits their positions.
+    minimapRefreshFrameRef.current = requestAnimationFrame(() => {
+      minimapRefreshFrameRef.current = null;
+      refreshMinimap();
+    });
+  };
+
+  const handleScroll = () => {
+    const state = listRef.current?.getState?.();
+    if (restoringThreadPosition || state?.data !== rows) return;
+    const isAtEnd = resolveTimelineIsAtEnd(state);
+    const position = state?.data?.length
+      ? resolveWorkGroupScrollAnchor(state)
+      : undefined;
+    if (position && state && isAtEnd !== undefined && !paintOnly) {
+      const index = state.indexByKey(position.rowId);
+      const row = index === undefined ? undefined : state.elementAtIndex(index);
+      const element = listRef.current?.getScrollableNode();
+      if (row && element) {
+        rememberTimelinePosition(
+          listIdentityKey,
+          {
+            ...position,
+            offsetWithinRow:
+              element.getBoundingClientRect().top -
+              row.getBoundingClientRect().top,
+            scrollOffset: element.scrollTop,
+            atEnd: isAtEnd,
+            disclosures: {
+              runs: paintedExpandedRunIds,
+              workGroups: paintedExpandedWorkGroupIds,
+              attempts: paintedExpandedAttemptIds,
+              workGroupState: workGroupViewState,
+            },
+          },
+          liveFollowEnabled && !anchoredEndSpace,
+        );
+      }
+    }
+    if (isAtEnd !== undefined && !citationPositioning) {
+      onIsAtEndChange(isAtEnd);
+    }
+    reportContentOverflow();
+    scheduleMinimapRefresh();
+  };
+
+  const handleItemSizeChanged = () => {
+    if (disclosurePinsEndRef.current) {
+      queueMicrotask(pinDisclosureToEnd);
+      scheduleDisclosureSettle();
+    }
+    reportContentOverflow();
+    scheduleMinimapRefresh();
+  };
+
+  useEffect(
+    () => () => {
+      if (minimapRefreshFrameRef.current !== null) {
+        cancelAnimationFrame(minimapRefreshFrameRef.current);
+        minimapRefreshFrameRef.current = null;
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(handleScroll);
+    return () => cancelAnimationFrame(frame);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Added or removed rows move the scroll position.
+  }, [handleScroll, rows.length]);
+
+  const savedLiveFollowEnabledRef = useRef(liveFollowEnabled);
+  useLayoutEffect(() => {
+    const wasFollowing = savedLiveFollowEnabledRef.current;
+    savedLiveFollowEnabledRef.current = liveFollowEnabled;
+    if (wasFollowing && !liveFollowEnabled) handleScroll();
+  }, [handleScroll, liveFollowEnabled]);
+
+  useEffect(() => {
+    if (!timelineViewportElement) {
+      return;
+    }
+
+    const measure = () => {
+      const viewportWidth =
+        timelineViewportElement.getBoundingClientRect().width;
+      const contentWidth =
+        timelineViewportElement
+          .querySelector<HTMLElement>("[data-timeline-root]")
+          ?.getBoundingClientRect().width ?? viewportWidth;
+      const nextHasPersistentGutter = resolveTimelineMinimapHasPersistentGutter(
+        viewportWidth,
+        contentWidth,
+      );
+      setMinimapHasPersistentGutter((current) =>
+        current === nextHasPersistentGutter ? current : nextHasPersistentGutter,
+      );
+      setMinimapHitStripWidth(
+        resolveTimelineMinimapHitStripWidth(viewportWidth, contentWidth),
+      );
+      reportContentOverflow();
+    };
+
+    const frame = requestAnimationFrame(measure);
+
+    const stopObserving = observeResize(timelineViewportElement, measure);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      stopObserving();
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Rows and chat width resize the content without resizing the viewport.
+  }, [timelineViewportElement, rows.length, reportContentOverflow, chatWidth]);
+
+  const sharedState: TimelineRowSharedState = {
+    citationRequest: readyCitationRequest,
+    listRef,
+    timestampFormat,
+    routeThreadKey,
+    threadRef: citationThreadRef,
+    markdownCwd,
+    resolvedTheme,
+    workspaceRoot,
+    skills,
+    onRunShellCommand,
+    findActive,
+    onImageExpand,
+    onFileOpen,
+    onUseArtifactTemplate,
+    onSendAppMessage,
+    onAppFullscreenChange,
+    onFileDownload,
+    openPullRequest,
+    onOpenTurnDiff,
+    onOpenThread,
+    workflowOpening,
+    onToggleTurnFold,
+    onToggleAttemptFold,
+    onToggleWorkGroup,
+    onToggleWorkEntry: suspendEndScrollMaintenanceForDisclosure,
+    workGroupViewState,
+  };
+  const compactionAwaitingRow =
+    isCompacting &&
+    !rows.some((row) => row.kind === "context-compaction" && row.active);
+  const activityState: TimelineRowActivityState = {
+    isWorking,
+    isCompacting: compactionAwaitingRow,
+    activeTurnInProgress,
+    awaitingUser,
+    isPreparingWorktree,
+    latestRunId: latestRun?.runId ?? null,
+  };
+  const listHeaderLeadingContent =
+    parentThreadLink === null ? (
+      topFadeEnabled ? (
+        TIMELINE_LIST_FADE_HEADER
+      ) : (
+        TIMELINE_LIST_HEADER
+      )
+    ) : (
+      <div className="messages-timeline-row-frame">
+        <div className="chat-content-lane pt-1 sm:pt-2">
+          <TimelineSystemDivider
+            label="Subagent of"
+            detail={parentThreadLink.title}
+            icon={BotIcon}
+            actionLabel="Open parent thread"
+            onAction={() => onOpenThread(parentThreadLink.threadId)}
+          />
+        </div>
+      </div>
+    );
+  const listHeader = (
+    <>
+      {parentThreadLink === null ? listHeaderLeadingContent : null}
+      {historyControls ? <TimelineHistoryControl {...historyControls} /> : null}
+      {parentThreadLink !== null ? listHeaderLeadingContent : null}
+    </>
+  );
+
+  const canvas = useChatCanvas();
+  const registerTimeline = canvas?.registerTimeline;
+  const setTimelineList = (list: LegendListRef | null) => {
+    listRef.current = list;
+    registerTimeline?.(list?.getScrollableNode() ?? null);
+  };
+
+  useLayoutEffect(() => {
+    if (!findPositionReaderRef || !timelineViewportElement) return;
+    const read: ThreadFindPositionReader = (query) => {
+      const foldRunIds =
+        findFoldRunIds ??
+        timelineTurnFoldRunIdsByEntryId({
+          timelineEntries,
+          latestRun,
+          runningRunId,
+          isWorking,
+          runlessWorkActive,
+        });
+      const entryById = new Map(
+        timelineEntries.map((entry) => [entry.id, entry]),
+      );
+      return readThreadFindPosition(
+        timelineViewportElement,
+        query,
+        (rowId) => {
+          const rowIndex = rows.findIndex((row) => row.id === rowId);
+          for (const row of rows.slice(Math.max(0, rowIndex))) {
+            if (row.kind !== "turn-fold" && row.kind !== "attempt-fold") {
+              const entry = entryById.get(
+                row.kind === "assistant-meta" ? row.message.id : row.id,
+              );
+              if (entry?.kind === "message") return entry.id;
+              continue;
+            }
+            const entry = timelineEntries.find((entry) => {
+              const runId =
+                row.kind === "turn-fold"
+                  ? foldRunIds.get(entry.id)
+                  : entry.kind === "message"
+                    ? entry.message.runId
+                    : null;
+              return (
+                runId === row.runId &&
+                (entry.kind !== "message" ||
+                  entry.message.role === "assistant") &&
+                (row.kind !== "attempt-fold" ||
+                  entry.attempt?.id === row.attemptId)
+              );
+            });
+            if (entry?.kind === "message") return entry.id;
+          }
+          return undefined;
+        },
+        contentInsetEndAdjustment,
+      );
+    };
+    findPositionReaderRef.current = read;
+    return () => {
+      if (findPositionReaderRef.current === read)
+        findPositionReaderRef.current = null;
+    };
+  }, [
+    contentInsetEndAdjustment,
+    findFoldRunIds,
+    findPositionReaderRef,
+    isWorking,
+    latestRun,
+    rows,
+    runlessWorkActive,
+    runningRunId,
+    timelineEntries,
+    timelineViewportElement,
+  ]);
+
+  useThreadFindNavigation({
+    listReady: findListReady,
+    historyControls,
+    entries: timelineEntries,
+    container: timelineViewportElement,
+    query: normalizedFindQuery,
+    match: activeFindMatch,
+    navigationId: findNavigationId,
+    rowIndex: activeFindMatch
+      ? rows.findIndex((row) => row.id === activeFindMatch.entryId)
+      : -1,
+    listRef,
+    contentInsetEndAdjustment,
+  });
+
+  // Each row carries its own provider. LegendList moves rows into their
+  // containers one commit after this component renders, so a provider around
+  // the list would re-render the outgoing thread's rows with the incoming
+  // thread's context just before they unmount. extraData hands a changed
+  // sharedState to the rows that stay.
+  const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
+    <TimelineRowCtx value={sharedState}>
+      <div className="messages-timeline-row-frame">
+        <div
+          className="@container/chat-lane chat-content-lane overflow-x-clip"
+          data-timeline-root="true"
+        >
+          <TimelineRowContent row={item} />
+        </div>
+      </div>
+    </TimelineRowCtx>
+  );
+  const listExtraData = {
+    identity: listIdentityKey,
+    rowCount: rows.length,
+    sharedState,
+  };
+
+  const forwardMinimapWheel = (event: WheelEvent) => {
+    const scrollNode = listRef.current?.getScrollableNode();
+    if (scrollNode) forwardWheelToTimeline(event, scrollNode);
+  };
+
+  if (
+    rows.length === 0 &&
+    !isWorking &&
+    parentThreadLink === null &&
+    historyControls === undefined &&
+    footer === null
+  ) {
+    if (hideEmptyPlaceholder) {
+      return <div className="h-full min-h-0" data-timeline-loading="true" />;
+    }
+    return (
+      <div
+        className="flex h-full items-center justify-center ps-(--chat-lane-inset-start) pe-(--chat-lane-inset-end)"
+        style={{ paddingBottom: emptyPlaceholderInset }}
+      >
+        <p className="text-sm text-placeholder">
+          Send a message to start the conversation.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <MarkdownFindContext value={findActive}>
+      <TimelineRowActivityCtx value={activityState}>
+        <div
+          ref={setTimelineViewportElement}
+          className="relative h-full min-h-0"
+          data-assistant-citation-viewport="true"
+        >
+          {onCiteAssistantText && citationThreadRef ? (
+            <AssistantSelectionToolbar
+              viewport={timelineViewportElement}
+              threadRef={citationThreadRef}
+              onCite={onCiteAssistantText}
+            />
+          ) : null}
+          <LegendList<MessagesTimelineRow>
+            ref={setTimelineList}
+            data={rows}
+            extraData={listExtraData}
+            keyExtractor={keyExtractor}
+            getItemType={getItemType}
+            renderItem={renderItem}
+            estimatedItemSize={90}
+            initialScrollAtEnd={
+              !findActive &&
+              citationRequest === null &&
+              rememberedPosition?.atEnd !== false
+            }
+            // Legend needs a data refresh to mount new pins without a scroll event.
+            dataVersion={readyCitationRequest?.key ?? listIdentityKey}
+            {...(alwaysRender ? { alwaysRender } : {})}
+            onLoad={handleListLoad}
+            {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
+            contentInsetEndAdjustment={
+              anchoredEndSpace ? contentInsetEndAdjustment : 0
+            }
+            maintainScrollAtEnd={
+              citationPositioning ||
+              (restoringThreadPosition &&
+                rememberedPosition?.atEnd === false) ||
+              anchoredEndSpace ||
+              !liveFollowEnabled ||
+              fullscreenAppRowId !== null ||
+              disclosureToggleSettling
+                ? false
+                : isWorking &&
+                    !prefersReducedMotion &&
+                    settlingListIdentity === null
+                  ? TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
+                  : TIMELINE_MAINTAIN_SCROLL_AT_END
+            }
+            maintainVisibleContentPosition={
+              findActive ||
+              citationPositioning ||
+              (restoringThreadPosition && rememberedPosition?.atEnd === false)
+                ? false
+                : maintainVisibleContentPosition
+            }
+            maintainScrollAtEndThreshold={1}
+            onScroll={handleScroll}
+            onItemSizeChanged={handleItemSizeChanged}
+            className={cn(
+              "messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]",
+              topFadeEnabled && "topbar-scroll-fade",
+            )}
+            ListHeaderComponent={listHeader}
+            ListFooterComponent={timelineListFooter}
+          />
+          <TimelineMinimap
+            items={minimapItems}
+            hasPersistentGutter={minimapHasPersistentGutter}
+            hitStripWidth={minimapHitStripWidth}
+            currentIndex={minimapCurrentIndex}
+            stripMap={minimapStripMap}
+            onWheel={forwardMinimapWheel}
+            onSelect={(item) => {
+              onManualNavigation();
+              void listRef.current?.scrollToIndex({
+                index: item.rowIndex,
+                animated: !window.matchMedia("(prefers-reduced-motion: reduce)")
+                  .matches,
+                viewOffset: 24,
+              });
+            }}
+          />
+        </div>
+      </TimelineRowActivityCtx>
+    </MarkdownFindContext>
+  );
+});
+
+// How near the top of the list the reader comes before earlier turns are loaded.
+const LOAD_EARLIER_MARGIN_PX = 600;
+// Only a reader's own scrolling loads earlier turns: the list shows its top for a moment while
+// it is laid out and scrolled to the end, which must not load every page of a long thread.
+const READER_INPUT_EVENTS = [
+  "wheel",
+  "touchmove",
+  "keydown",
+  "pointerdown",
+] as const;
+const READER_INPUT_FRESH_MS = 10_000;
+let lastReaderInputAt = Number.NEGATIVE_INFINITY;
+const noteReaderInput = () => {
+  lastReaderInputAt = performance.now();
+};
+const isEditableTarget = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    target.closest("input, textarea, select, [contenteditable]") !== null);
+const readerIsScrolling = () =>
+  performance.now() - lastReaderInputAt < READER_INPUT_FRESH_MS;
+
+function TimelineHistoryControl(props: MessagesTimelineHistoryControls) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const loadEarlier = useEffectEvent(() => props.onLoadEarlier());
+  // Scrolling up to the top loads the turns before it, as the button does. Not again after a
+  // failure: the button and the error stay for the reader to retry.
+  const autoLoad =
+    props.hasMoreHistory && !props.loading && props.error === null;
+  useEffect(() => {
+    const node = buttonRef.current;
+    if (
+      !autoLoad ||
+      node === null ||
+      typeof IntersectionObserver === "undefined"
+    )
+      return;
+    let near = false;
+    const maybeLoad = () => {
+      if (near && readerIsScrolling()) loadEarlier();
+    };
+    const onInput = (event: Event) => {
+      // Typing in the composer (or pressing in it) is not reading: with a short window of a
+      // long thread on screen it loaded every earlier page, a page a key.
+      if (
+        event.type !== "wheel" &&
+        event.type !== "touchmove" &&
+        isEditableTarget(event.target)
+      )
+        return;
+      noteReaderInput();
+      maybeLoad();
+    };
+    for (const type of READER_INPUT_EVENTS) {
+      window.addEventListener(type, onInput, { capture: true, passive: true });
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        near = entries.some((entry) => entry.isIntersecting);
+        maybeLoad();
+      },
+      { rootMargin: `${LOAD_EARLIER_MARGIN_PX}px 0px 0px 0px` },
+    );
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      for (const type of READER_INPUT_EVENTS) {
+        window.removeEventListener(type, onInput, { capture: true });
+      }
+    };
+  }, [autoLoad]);
+  if (!props.hasMoreHistory && props.error === null) {
+    return null;
+  }
+  return (
+    <div className="messages-timeline-row-frame">
+      <div className="chat-content-lane flex flex-col gap-1.5 pb-2">
+        {props.hasMoreHistory ? (
+          <button
+            ref={buttonRef}
+            type="button"
+            disabled={props.loading}
+            aria-label="Load earlier turns"
+            onClick={() => props.onLoadEarlier()}
+            className="flex w-full cursor-pointer items-center gap-3 py-1.5 text-muted-foreground text-xs hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default"
+          >
+            <span aria-hidden="true" className="h-px flex-1 bg-border/70" />
+            <span className="shrink-0">
+              {props.loading ? "Loading earlier turns…" : "Load earlier turns"}
+            </span>
+            <span aria-hidden="true" className="h-px flex-1 bg-border/70" />
+          </button>
+        ) : null}
+        {props.error !== null ? (
+          <p
+            role="status"
+            className="text-center text-muted-foreground text-xs"
+          >
+            {props.error}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function keyExtractor(item: MessagesTimelineRow) {
+  return item.id;
+}
+
+// LegendList estimates unmeasured rows from the running average size of their
+// type. One type for every assistant reply lets a few very long replies, or
+// one that is streaming, lift the estimate for short replies to thousands of
+// pixels. Rows then mount one at a time, each measurement shrinks the list
+// and mounts the next row in the same commit, and scrolling into unmeasured
+// history exceeds React's nested update limit. Doubling-length buckets keep
+// each average within about 2x of the rows it estimates.
+function getItemType(item: MessagesTimelineRow) {
+  if (item.kind !== "message") return item.kind;
+  const lengthBucket = Math.max(
+    0,
+    Math.floor(Math.log2(item.message.text.length / 1000)),
+  );
+  return `message:${item.message.role}:${lengthBucket}`;
+}
+
+function timelineMinimapEventTargetsPreview(target: EventTarget): boolean {
+  return (
+    target instanceof Element &&
+    target.closest("[data-minimap-preview]") !== null
+  );
+}
+
+// A release outside the window can skip `mouseup`, so the next button-free
+// `mousemove` also counts.
+function onMouseButtonsReleased(onRelease: () => void): () => void {
+  const check = (event: globalThis.MouseEvent) => {
+    if (event.buttons !== 0) return;
+    stop();
+    onRelease();
+  };
+  const stop = () => {
+    window.removeEventListener("mouseup", check);
+    window.removeEventListener("mousemove", check);
+  };
+  window.addEventListener("mouseup", check);
+  window.addEventListener("mousemove", check);
+  return stop;
+}
+
+function TimelineMinimap({
+  hasPersistentGutter,
+  hitStripWidth,
+  currentIndex,
+  items,
+  stripMap,
+  onWheel,
+  onSelect,
+}: {
+  hasPersistentGutter: boolean;
+  hitStripWidth: number;
+  currentIndex: number | null;
+  items: ReadonlyArray<TimelineMinimapItem>;
+  stripMap: Map<string, HTMLSpanElement>;
+  onWheel: (event: WheelEvent) => void;
+  onSelect: (item: TimelineMinimapItem) => void;
+}) {
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const wheelTargetRef = (node: HTMLDivElement | null) => {
+    if (!node) return;
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => node.removeEventListener("wheel", onWheel);
+  };
+
+  const pressedOnStripRef = useRef(false);
+  const [passThrough, setPassThrough] = useState(false);
+
+  useEffect(() => {
+    if (!passThrough) return;
+    return onMouseButtonsReleased(() => setPassThrough(false));
+  }, [passThrough]);
+
+  const resolvedActiveIndex =
+    activeIndex !== null && activeIndex < items.length ? activeIndex : null;
+  const activeItem = resolveTimelineMinimapPreview(
+    resolvedActiveIndex === null ? null : (items[resolvedActiveIndex] ?? null),
+  );
+  const navigationInteractive =
+    resolveTimelineMinimapNavigationInteractive(hitStripWidth) && !passThrough;
+  const activeTopPercent =
+    resolvedActiveIndex === null
+      ? 0
+      : resolveTimelineMinimapTopPercent(resolvedActiveIndex, items.length);
+  const activeTooltipTranslate =
+    resolvedActiveIndex === null
+      ? "-50%"
+      : resolvedActiveIndex === 0
+        ? "0%"
+        : resolvedActiveIndex === items.length - 1
+          ? "-100%"
+          : "-50%";
+  const resolvedCurrentIndex =
+    currentIndex !== null && currentIndex >= 0 && currentIndex < items.length
+      ? currentIndex
+      : null;
+  const previousItem =
+    resolvedCurrentIndex === null
+      ? null
+      : (items[resolvedCurrentIndex - 1] ?? null);
+  const nextItem =
+    resolvedCurrentIndex === null
+      ? null
+      : (items[resolvedCurrentIndex + 1] ?? null);
+
+  const resolveActiveIndexFromPointer = (event: MouseEvent<HTMLElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return resolveTimelineMinimapIndexFromPointer({
+      itemCount: items.length,
+      railTop: rect.top,
+      railHeight: rect.height,
+      pointerY: event.clientY,
+    });
+  };
+
+  const updateActiveIndexFromPointer = (event: MouseEvent<HTMLElement>) => {
+    const nextIndex = resolveActiveIndexFromPointer(event);
+    setActiveIndex(nextIndex);
+  };
+
+  const moveActiveIndex = (delta: number) => {
+    setActiveIndex((current) => {
+      const base = current ?? 0;
+      return Math.max(0, Math.min(items.length - 1, base + delta));
+    });
+  };
+
+  if (items.length < TIMELINE_MINIMAP_MIN_ITEMS) {
+    return null;
+  }
+
+  return (
+    <div
+      className={cn(
+        "group/minimap pointer-events-none absolute inset-y-0 left-0 z-40 hidden w-18 [@media(pointer:fine)]:block",
+        // agents: the ticks show where the pointer is, not all the time: at rest they read as
+        // a stray menu icon beside the transcript.
+        "opacity-0 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100",
+      )}
+      data-testid="timeline-minimap"
+      data-persistent-gutter={hasPersistentGutter ? "true" : "false"}
+      ref={wheelTargetRef}
+    >
+      <div className="relative h-full w-full select-none">
+        <div
+          className={cn(
+            "absolute top-1/2 left-3 -translate-y-1/2",
+            hitStripWidth > 0 && !passThrough
+              ? "pointer-events-auto"
+              : "pointer-events-none",
+          )}
+          onMouseDown={() => {
+            if (pressedOnStripRef.current) return;
+            pressedOnStripRef.current = true;
+            onMouseButtonsReleased(() => {
+              pressedOnStripRef.current = false;
+            });
+          }}
+          onMouseMove={(event) => {
+            if (event.buttons !== 0 && !pressedOnStripRef.current)
+              setPassThrough(true);
+          }}
+          style={{
+            height: resolveTimelineMinimapHeightStyle(items.length),
+            width: resolveTimelineMinimapInteractiveWidth(
+              hitStripWidth,
+              activeItem !== null,
+            ),
+          }}
+        >
+          <TimelineMinimapNavigationButton
+            direction="previous"
+            disabled={previousItem === null}
+            interactive={navigationInteractive}
+            onClick={() => {
+              if (previousItem) onSelect(previousItem);
+            }}
+          />
+          <button
+            aria-label={`Jump to message: ${activeItem?.userText ?? "User message"}`}
+            className="absolute inset-y-0 left-0 w-full cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+            onBlur={() => setActiveIndex(null)}
+            onClick={(event) => {
+              if (timelineMinimapEventTargetsPreview(event.target)) {
+                return;
+              }
+              const nextIndex = resolveActiveIndexFromPointer(event);
+              const selectedItem =
+                nextIndex === null ? null : (items[nextIndex] ?? null);
+              if (selectedItem) {
+                onSelect(selectedItem);
+              }
+              event.currentTarget.blur();
+            }}
+            onFocus={() =>
+              setActiveIndex((current) => current ?? resolvedCurrentIndex ?? 0)
+            }
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                moveActiveIndex(1);
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                moveActiveIndex(-1);
+              } else if (event.key === "Home") {
+                event.preventDefault();
+                setActiveIndex(0);
+              } else if (event.key === "End") {
+                event.preventDefault();
+                setActiveIndex(items.length - 1);
+              } else if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                if (activeItem) {
+                  onSelect(activeItem);
+                }
+              }
+            }}
+            onMouseLeave={() => setActiveIndex(null)}
+            onMouseMove={(event) => {
+              if (event.buttons !== 0 && !pressedOnStripRef.current) return;
+              updateActiveIndexFromPointer(event);
+            }}
+            onMouseDown={(event) => {
+              if (timelineMinimapEventTargetsPreview(event.target)) {
+                return;
+              }
+              event.preventDefault();
+            }}
+            type="button"
+          >
+            <div className="absolute top-0 left-3 h-full w-px bg-border/15" />
+            {items.map((item, index) => {
+              const top = `${resolveTimelineMinimapTopPercent(index, items.length)}%`;
+              const activeDistance =
+                resolvedActiveIndex === null
+                  ? null
+                  : Math.abs(index - resolvedActiveIndex);
+              return (
+                // Compositor-friendly on purpose: in-view state and the hover
+                // fisheye animate constantly (every scroll tick and streaming
+                // update flips a band of strips), so the strip animates only
+                // transform and opacity.
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "group/strip pointer-events-none absolute left-0 h-0.5 w-6 origin-left -translate-y-1/2 rounded-full transition-transform duration-150",
+                    activeDistance === 0
+                      ? "bg-muted-foreground/75"
+                      : "bg-muted-foreground/35",
+                    activeDistance === 0
+                      ? "scale-x-100"
+                      : activeDistance === 1
+                        ? "scale-x-[0.667]"
+                        : activeDistance === 2
+                          ? "scale-x-[0.417]"
+                          : "scale-x-[0.333]",
+                  )}
+                  data-in-view="false"
+                  data-minimap-strip
+                  key={item.id}
+                  ref={(node) => {
+                    if (node) {
+                      stripMap.set(item.id, node);
+                    } else {
+                      stripMap.delete(item.id);
+                    }
+                  }}
+                  style={{ top }}
+                >
+                  <span className="absolute inset-0 rounded-full bg-foreground/90 opacity-0 transition-opacity duration-150 group-data-[in-view=true]/strip:opacity-100" />
+                </span>
+              );
+            })}
+            {activeItem ? (
+              <span
+                className="pointer-events-auto absolute left-8 w-80 cursor-text select-text"
+                data-minimap-preview
+                onMouseMove={(event) => event.stopPropagation()}
+                style={{
+                  top: `${activeTopPercent}%`,
+                  transform: `translateY(${activeTooltipTranslate})`,
+                }}
+              >
+                <span className="block rounded-xl border border-border bg-popover p-3 text-left text-popover-foreground shadow-[var(--shadow-med)]">
+                  <span className="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium leading-5">
+                    {activeItem.userText ?? "User message"}
+                  </span>
+                  {activeItem.assistantText ? (
+                    <span
+                      className="mt-1 max-h-[3.75rem] overflow-hidden text-muted-foreground text-sm leading-5"
+                      style={{
+                        display: "-webkit-box",
+                        WebkitBoxOrient: "vertical",
+                        WebkitLineClamp: 3,
+                      }}
+                    >
+                      {activeItem.assistantText}
+                    </span>
+                  ) : null}
+                </span>
+              </span>
+            ) : null}
+          </button>
+          <TimelineMinimapNavigationButton
+            direction="next"
+            disabled={nextItem === null}
+            interactive={navigationInteractive}
+            onClick={() => {
+              if (nextItem) onSelect(nextItem);
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TimelineMinimapNavigationButton({
+  direction,
+  disabled,
+  interactive,
+  onClick,
+}: {
+  direction: "previous" | "next";
+  disabled: boolean;
+  interactive: boolean;
+  onClick: () => void;
+}) {
+  const previous = direction === "previous";
+  const label = previous ? "Previous turn" : "Next turn";
+  const Icon = previous ? ChevronUpIcon : ChevronDownIcon;
+
+  return (
+    <LazyTooltip content={label} placement={previous ? "above" : "below"}>
+      <span
+        className={cn(
+          "absolute left-1 z-10 inline-flex -translate-x-1/2 opacity-0 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100",
+          interactive ? "pointer-events-auto" : "pointer-events-none",
+          previous ? "bottom-[calc(100%+2px)]" : "top-[calc(100%+2px)]",
+        )}
+      >
+        <IconButton
+          label={label}
+          variant="ghost"
+          size="sm"
+          isDisabled={disabled}
+          icon={<Icon className="size-4 text-foreground/90" />}
+          onClick={onClick}
+        />
+      </span>
+    </LazyTooltip>
+  );
+}
+
+type TimelineWorkEntry = Extract<
+  MessagesTimelineRow,
+  { kind: "work" }
+>["groupedEntries"][number];
+type TimelineRow = MessagesTimelineRow;
+
+const TimelineRowContent = memo(function TimelineRowContent({
+  row,
+}: {
+  row: TimelineRow;
+}) {
+  const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
+  const isWorkLogRow = timelineRowIsWorkLog(row);
+  const isExpandedToolGroupHeader =
+    (row.kind === "work-toggle" ||
+      row.kind === "work-live" ||
+      row.kind === "thinking") &&
+    row.expanded === true;
+
+  return (
+    <div
+      className={cn(
+        isWorkLogRow
+          ? undefined
+          : row.kind === "turn-fold"
+            ? // One rhythm for the work log: its lines stack at their own height (24px), and
+              // the last of them stands 8px over the reply, as a work line under it does.
+              row.continuesWorkLog
+              ? "pb-0"
+              : "pb-2"
+            : row.kind === "working"
+              ? "pb-1.5"
+              : row.kind === "message" && row.message.role === "assistant"
+                ? // agents: the hover actions under a reply are the gap to the next row.
+                  row.showAssistantMeta
+                  ? "pb-1"
+                  : "pb-2"
+                : row.kind === "assistant-meta"
+                  ? "pb-1"
+                  : row.kind === "event" ||
+                      row.kind === "attempt-fold" ||
+                      row.kind === "html-render" ||
+                      // agents: work and replies sit close under the message that asked for them.
+                      (row.kind === "message" && row.message.role === "user")
+                    ? "pb-2"
+                    : "pb-4",
+        (row.kind === "message" && row.message.role === "assistant") ||
+          row.kind === "assistant-meta"
+          ? "group/assistant"
+          : null,
+      )}
+      data-timeline-row-id={row.id}
+      data-timeline-row-kind={row.kind}
+      data-message-id={
+        row.kind === "message" || row.kind === "assistant-meta"
+          ? row.message.id
+          : undefined
+      }
+      data-message-role={row.kind === "message" ? row.message.role : undefined}
+    >
+      {isWorkLogRow ? (
+        <WorkLogBlock
+          continues={row.continuesWorkLog}
+          nested={row.inTurnFold}
+          layout={
+            isExpandedToolGroup
+              ? "group-content"
+              : isExpandedToolGroupHeader
+                ? "group-header"
+                : "standalone"
+          }
+        >
+          {row.kind === "work" ? (
+            <WorkGroupSection
+              anchorKey={row.id}
+              groupedEntries={row.groupedEntries}
+              isExpandedToolGroup={row.isExpandedToolGroup}
+              displayLabel={row.displayLabel}
+              headline={row.headline}
+            />
+          ) : null}
+          {row.kind === "work-live" ? (
+            <LiveWorkEntryTimelineRow row={row} />
+          ) : null}
+          {row.kind === "work-toggle" ? (
+            <WorkGroupToggleTimelineRow row={row} />
+          ) : null}
+          {row.kind === "thinking" ? <ThinkingTimelineRow row={row} /> : null}
+          {row.kind === "event" ? <V2EventTimelineRow row={row} /> : null}
+        </WorkLogBlock>
+      ) : null}
+      {row.kind === "turn-fold" ? <TurnFoldTimelineRow row={row} /> : null}
+      {row.kind === "attempt-fold" ? (
+        <AttemptFoldTimelineRow row={row} />
+      ) : null}
+      {row.kind === "context-compaction" ? (
+        <ContextCompactionTimelineRow row={row} />
+      ) : null}
+      {row.kind === "message" && row.message.role === "user" ? (
+        <UserMessageRow row={row} />
+      ) : null}
+      {row.kind === "message" && row.message.role === "assistant" ? (
+        <AssistantTimelineRow row={row} />
+      ) : null}
+      {row.kind === "message" && row.activityBelow === true ? (
+        <ThinkingUnderReply />
+      ) : null}
+      {row.kind === "assistant-meta" ? (
+        <AssistantMetaTimelineRow row={row} />
+      ) : null}
+      {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
+      {row.kind === "working" ? <WorkingTimelineRow row={row} /> : null}
+      {row.kind === "event" && !isWorkLogRow ? (
+        <V2EventTimelineRow row={row} />
+      ) : null}
+    </div>
+  );
+});
+
+function ContextCompactionTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "context-compaction" }>;
+}) {
+  const content = (
+    <span className="flex items-center gap-1.5">
+      <Minimize2Icon aria-hidden="true" className="size-3" />
+      {row.tokenCounts ? (
+        <>
+          Context compacted {row.tokenCounts.before}
+          <ArrowRightIcon aria-hidden="true" className="size-3" />
+          {row.tokenCounts.after} tokens
+        </>
+      ) : (
+        row.label
+      )}
+    </span>
+  );
+  return (
+    <div
+      role="separator"
+      aria-label={row.label}
+      className="mx-auto flex w-full max-w-(--chat-content-max-width) items-center gap-3 py-1 text-muted-foreground text-xs"
+    >
+      <span className="h-px flex-1 bg-border/70" />
+      <span
+        ref={row.active ? observeVisibleAnimation : undefined}
+        className="relative shrink-0 overflow-hidden"
+      >
+        {content}
+        {row.active ? (
+          <ActivityShimmerOverlay>{content}</ActivityShimmerOverlay>
+        ) : null}
+      </span>
+      <span className="h-px flex-1 bg-border/70" />
+    </div>
+  );
+}
+
+function UserVideoAttachment({ file }: { readonly file: ChatFileAttachment }) {
+  const ctx = use(TimelineRowCtx);
+  // Row updates rebuild attachment objects, so the asset follows only the
+  // fields it reads.
+  const { downloadable, id, mimeType, name } = file;
+  const asset =
+    downloadable === false
+      ? null
+      : buildAttachmentVideoAsset({ id, mimeType, name });
+  const resource = asset?.resource ?? null;
+  const assetUrl = useAssetUrlState(resource);
+  const refreshAssetUrl = useAssetUrlRefresh(resource);
+  const src =
+    assetUrl._tag === "Success" ? assetUrl.url : (file.previewUrl ?? null);
+
+  if (asset === null && src === null) {
+    return (
+      <div className="flex aspect-[4/3] w-full items-center justify-center rounded-lg border border-border/80 bg-black px-2 py-3 text-center text-2xs text-white/70">
+        {file.name}
+      </div>
+    );
+  }
+
+  return (
+    <MediaVideoPlayer
+      src={src}
+      sourceFailed={
+        file.previewUrl === undefined &&
+        resource !== null &&
+        assetUrl._tag === "Failure"
+      }
+      label={file.name}
+      preload="visible"
+      onOpen={() => {
+        const preview = buildAttachmentVideoPreview(file);
+        if (preview) ctx.onImageExpand(preview);
+      }}
+      className="block aspect-[4/3] w-full"
+      videoClassName="aspect-auto size-full rounded-lg border border-border/80"
+      stateClassName="aspect-auto min-h-full rounded-lg border border-border/80 bg-black text-white"
+      onRetry={asset ? refreshAssetUrl : undefined}
+      actionsSource={
+        asset ? { kind: "video", name: file.name, src, asset } : undefined
+      }
+    />
+  );
+}
+
+const MESSAGE_HEADING_LEVEL = 3;
+
+function MessageAuthorHeading({ children }: { children: string }) {
+  return <h3 className="sr-only select-none">{children}</h3>;
+}
+
+function UserMessageRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  return ctx.workflowOpening?.messageId === row.message.id ? (
+    <WorkflowOpeningBlock opening={ctx.workflowOpening} />
+  ) : (
+    <UserTimelineRow row={row} />
+  );
+}
+
+function UserTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const { onImageExpand, onFileOpen } = ctx;
+  const senderThreadId = row.message.senderThreadId;
+  const resources = selectMessageImageResources(row.message.attachments);
+  const previewUrls = useAssetUrls(resources);
+  const [projectPreviews] = useState(createMessageAttachmentPreviewProjector);
+  const previewUrlsById = new Map(
+    resources.flatMap((resource, index) => {
+      const url = previewUrls[index];
+      return url ? [[resource.attachmentId, url] as const] : [];
+    }),
+  );
+  const messageWithPreviews = projectPreviews(row.message, (attachment) =>
+    previewUrlsById.get(attachment.id),
+  );
+  const userImages = (messageWithPreviews.attachments ?? []).filter(
+    isImageAttachment,
+  );
+  const userFiles = (row.message.attachments ?? []).filter(isFileAttachment);
+  const userVideos = userFiles.filter(isVideoAttachment);
+  const otherUserFiles = userFiles.filter((file) => !isVideoAttachment(file));
+  const unknownAttachments = (row.message.attachments ?? []).filter(
+    (attachment) =>
+      !isImageAttachment(attachment) && !isFileAttachment(attachment),
+  );
+  const userMessage = resolveUserMessagePresentation(row.message);
+  const resolvedContext = resolveUserMessageContext(row.message);
+  const previewImages = userImages.filter((image) =>
+    image.name.startsWith("preview-annotation-"),
+  );
+  const chippedAttachmentIds = new Set(
+    collectComposerContextReferences(resolvedContext.text).flatMap(
+      (occurrence) => {
+        const record = asKnownContextRecord(
+          resolvedContext.recordsById.get(occurrence.contextId),
+        );
+        return record?.kind === "file" || record?.kind === "image"
+          ? [record.attachmentId]
+          : [];
+      },
+    ),
+  );
+  const regularImages = userImages.filter(
+    (image) => !image.name.startsWith("preview-annotation-"),
+  );
+  const unchippedFiles = otherUserFiles.filter(
+    (file) => !chippedAttachmentIds.has(file.id),
+  );
+  const annotationRecordIds = resolvedContext.records
+    .filter((record) => record.kind === "preview-annotation")
+    .map((record) => record.contextId);
+  const plainText = replaceComposerContextReferences(
+    resolvedContext.text,
+    (reference) => reference.label,
+  );
+  const contextClipboardFragment =
+    resolvedContext.records.length === 0
+      ? null
+      : encodeComposerContextFragment({
+          version: 1,
+          source: {
+            environmentId: WIRE_ENVIRONMENT_ID,
+            ...(ctx.threadRef ? { threadId: ctx.threadRef.threadId } : {}),
+            messageId: row.message.id,
+          },
+          records: resolvedContext.records,
+        });
+  const onBodyCopyCapture = (event: React.ClipboardEvent<HTMLDivElement>) => {
+    if (resolvedContext.records.length === 0 || !event.clipboardData) return;
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) return;
+    const copiedMarkdown: string[] = [];
+    for (let index = 0; index < selection.rangeCount; index += 1) {
+      const container = document.createElement("div");
+      container.appendChild(selection.getRangeAt(index).cloneContents());
+      // Diagram source is copied text, not authority to export context records.
+      for (const element of container.querySelectorAll(
+        "[data-markdown-copy]:not([data-markdown-mermaid])",
+      )) {
+        copiedMarkdown.push(element.getAttribute("data-markdown-copy") ?? "");
+      }
+    }
+    const fragment = selectedMessageContextFragment({
+      markdown: copiedMarkdown.join("\n"),
+      records: resolvedContext.records,
+      ...(ctx.threadRef ? { threadId: ctx.threadRef.threadId } : {}),
+      messageId: row.message.id,
+    });
+    if (!fragment) return;
+    // Claim the copy: without preventDefault the browser default overwrites the
+    // custom MIME type. The default content must then be written back explicitly.
+    const payload = chatMarkdownClipboardPayload(selection);
+    event.preventDefault();
+    event.clipboardData.setData(
+      "text/plain",
+      payload?.text ?? selection.toString(),
+    );
+    if (payload) {
+      event.clipboardData.setData(
+        "text/html",
+        encodeComposerContextClipboardHtml(
+          payload.text,
+          fragment,
+          payload.html,
+        ),
+      );
+    }
+    event.clipboardData.setData(COMPOSER_CONTEXT_CLIPBOARD_MIME, fragment);
+  };
+  const renderContextReference = (reference: ChatMarkdownContextReference) => {
+    const record = asKnownContextRecord(
+      resolvedContext.recordsById.get(reference.contextId),
+    );
+    const annotationImage =
+      record?.kind === "preview-annotation"
+        ? resolvePreviewAnnotationImage({
+            record,
+            recordsById: resolvedContext.recordsById,
+            userImages,
+            previewImages,
+            annotationRecordIds,
+          })
+        : null;
+    const attachment =
+      record?.kind === "image"
+        ? (userImages.find((image) => image.id === record.attachmentId) ?? null)
+        : record?.kind === "file"
+          ? (userFiles.find((file) => file.id === record.attachmentId) ?? null)
+          : null;
+    return (
+      <span data-thread-find-ignore>
+        <UserMessageContextReferenceChip
+          reference={reference}
+          record={record}
+          annotationImage={annotationImage}
+          attachment={attachment}
+          onExpandImage={(image) => {
+            const preview = buildExpandedImagePreview(userImages, image.id);
+            if (preview) onImageExpand(preview);
+          }}
+          onOpenFile={onFileOpen}
+          onExpandVideo={(file) => {
+            const preview = buildAttachmentVideoPreview(file);
+            if (preview) onImageExpand(preview);
+          }}
+        />
+      </span>
+    );
+  };
+
+  return (
+    <div className="group flex flex-col items-end gap-1">
+      {/* agents: who wrote it. */}
+      <MessageAuthor messageId={row.message.id} />
+      {userMessage.attribution === "automation" ? (
+        <p
+          className="me-1 text-2xs text-muted-foreground"
+          data-user-message-attribution="automation"
+        >
+          Sent by automation
+        </p>
+      ) : userMessage.attribution === "agents" ? (
+        <p
+          className="me-1 text-2xs text-muted-foreground"
+          data-user-message-attribution="agents"
+        >
+          {/* agents: the product's name. */}
+          Sent by Agents
+        </p>
+      ) : userMessage.attribution === "agent" ? (
+        <p
+          className="me-1 text-2xs text-muted-foreground"
+          data-user-message-attribution="agent"
+        >
+          {senderThreadId ? (
+            <TextLink
+              label="Open sending thread"
+              color="secondary"
+              size="xsm"
+              onClick={() => ctx.onOpenThread(senderThreadId)}
+            >
+              Sent by another agent
+            </TextLink>
+          ) : (
+            "Sent by another agent"
+          )}
+        </p>
+      ) : null}
+      {row.message.inputIntent === "steer" ||
+      row.message.inputIntent === "promoted_queued_to_steer" ? (
+        <UserMessageIntentMarker intent={row.message.inputIntent} />
+      ) : null}
+      {/* agents: bb's message bubble: 12px corners, a hairline, 13px text. */}
+      <div className="relative max-w-[85%] rounded-xl bg-message px-4 py-2.5 text-sm leading-relaxed text-message-foreground sm:max-w-[70%]">
+        <MessageAuthorHeading>You</MessageAuthorHeading>
+        {(regularImages.length > 0 || userVideos.length > 0) && (
+          <div className="mb-2 grid max-w-[210px] grid-cols-2 gap-2">
+            {regularImages.map((image) => (
+              <div
+                key={image.id}
+                className={cn(
+                  "bg-background/70",
+                  image.source?.kind === "snap-shot" && image.previewUrl
+                    ? cn(SNAP_SHOT_ATTACHMENT_FRAME_CLASS, "col-span-2")
+                    : "aspect-[4/3] overflow-hidden rounded-lg border border-border/80",
+                )}
+              >
+                {image.previewUrl ? (
+                  <button
+                    type="button"
+                    className="block h-full w-full cursor-zoom-in"
+                    aria-label={`Preview ${image.name}`}
+                    onClick={() => {
+                      const preview = buildExpandedImagePreview(
+                        regularImages,
+                        image.id,
+                      );
+                      if (!preview) return;
+                      ctx.onImageExpand(preview);
+                    }}
+                  >
+                    <AttachmentImage
+                      name={image.name}
+                      mimeType={image.mimeType}
+                      src={image.previewUrl}
+                      alt={image.name}
+                      decoding="async"
+                      className="block size-full object-cover"
+                    />
+                  </button>
+                ) : (
+                  <div className="flex min-h-[72px] items-center justify-center px-2 py-3 text-center text-2xs text-muted-foreground">
+                    {image.name}
+                  </div>
+                )}
+                {image.previewUrl && image.source?.kind === "snap-shot" ? (
+                  <SnapShotAttachmentDetails source={image.source} />
+                ) : null}
+              </div>
+            ))}
+            {userVideos.map((file) => (
+              <UserVideoAttachment key={file.id} file={file} />
+            ))}
+          </div>
+        )}
+        {unchippedFiles.length > 0 || unknownAttachments.length > 0 ? (
+          <div className="mb-2 flex flex-col gap-1">
+            {unchippedFiles.map((file) => {
+              const fileIdentity = (
+                <>
+                  <PierreEntryIcon
+                    pathValue={file.name}
+                    kind="file"
+                    theme={ctx.resolvedTheme}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                </>
+              );
+              if (file.downloadable !== false) {
+                return (
+                  <div
+                    key={file.id}
+                    className="flex min-w-0 items-center gap-1"
+                  >
+                    <button
+                      type="button"
+                      aria-label={`Preview ${file.name}`}
+                      onClick={() => ctx.onFileOpen(file)}
+                      className="focus-visible:ring-ring/70 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md py-1 text-left text-sm hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-none"
+                    >
+                      {fileIdentity}
+                      <EyeIcon className="size-4 shrink-0" />
+                    </button>
+                    <LazyTooltip content={<>Download {file.name}</>}>
+                      <IconButton
+                        label={`Download ${file.name}`}
+                        variant="ghost"
+                        size="sm"
+                        icon={<DownloadIcon className="size-3.5" />}
+                        onClick={() => ctx.onFileDownload(file)}
+                      />
+                    </LazyTooltip>
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  key={file.id}
+                  className="flex min-w-0 items-center gap-2 py-1 text-sm"
+                >
+                  {fileIdentity}
+                </div>
+              );
+            })}
+            {unknownAttachments.map((attachment) => (
+              <div
+                key={attachment.id}
+                className="flex min-w-0 items-center gap-2 py-1 text-sm"
+              >
+                <PierreEntryIcon
+                  pathValue={attachment.name}
+                  kind="file"
+                  theme={ctx.resolvedTheme}
+                />
+                <span className="min-w-0 flex-1 truncate">
+                  {attachment.name}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <div onCopyCapture={onBodyCopyCapture}>
+          <CollapsibleUserMessageBody
+            text={resolvedContext.text}
+            renderContextReference={renderContextReference}
+            skills={ctx.skills}
+            markdownCwd={ctx.markdownCwd}
+          />
+        </div>
+      </div>
+      {/* agents: where its sender would have the thread work, as the model was told with it. */}
+      {row.message.agentsWhere ? (
+        <div
+          className="me-1 flex items-center gap-1.5 text-xs text-muted-foreground"
+          data-where-hint-sent={whereLabel(row.message.agentsWhere)}
+        >
+          <MapPinIcon aria-hidden className="size-3.5 shrink-0" />
+          <span>Hint: {whereLabel(row.message.agentsWhere)}</span>
+        </div>
+      ) : null}
+      {row.projectedItem &&
+      row.projectedItem.item.status !== "completed" &&
+      row.projectedItem.item.status !== "pending" &&
+      row.projectedItem.item.status !== "waiting" ? (
+        <div className="me-1 flex items-center gap-1.5">
+          <span className="rounded-full border border-destructive/25 bg-destructive/8 px-1.5 py-0.5 text-3xs font-medium text-destructive">
+            {row.projectedItem.item.status}
+          </span>
+        </div>
+      ) : null}
+      <div className="flex w-full max-w-[85%] items-center justify-end pe-1 text-xs tabular-nums sm:max-w-[70%] opacity-0 transition-opacity duration-200 pointer-coarse:group-[:hover]:opacity-100 focus-within:opacity-100 group-hover:opacity-100">
+        <div className="flex shrink-0 items-center gap-2">
+          <LazyTooltip
+            content={formatChatTimestampTooltip(
+              row.message.createdAt,
+              ctx.timestampFormat,
+            )}
+          >
+            <p className="text-muted-foreground text-xs tabular-nums pointer-coarse:hidden">
+              {formatDayAwareTimestamp(
+                row.message.createdAt,
+                ctx.timestampFormat,
+              )}
+            </p>
+          </LazyTooltip>
+          <div className="flex items-center gap-0.5">
+            {resolvedContext.text && (
+              <MessageCopyButton
+                text={
+                  contextClipboardFragment ? resolvedContext.text : plainText
+                }
+                {...(contextClipboardFragment
+                  ? {
+                      extraFlavors: {
+                        [COMPOSER_CONTEXT_CLIPBOARD_MIME]:
+                          contextClipboardFragment,
+                      },
+                    }
+                  : {})}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function UserMessageIntentMarker({
+  intent,
+}: {
+  readonly intent: "steer" | "promoted_queued_to_steer";
+}) {
+  return (
+    <LazyTooltip
+      content={
+        intent === "promoted_queued_to_steer"
+          ? "Originally queued, then promoted to steer the active turn"
+          : "Steered the active turn"
+      }
+    >
+      <div
+        className="me-1 flex items-center justify-end gap-1 text-xs leading-none text-muted-foreground"
+        data-user-message-intent={intent}
+      >
+        <Redo2Icon aria-hidden="true" className="size-3" />
+        Steer
+      </div>
+    </LazyTooltip>
+  );
+}
+
+function resolvePreviewAnnotationImage(input: {
+  record: Extract<KnownComposerContextRecord, { kind: "preview-annotation" }>;
+  recordsById: ReadonlyMap<string, ComposerContextRecord>;
+  userImages: ReadonlyArray<ChatImageAttachment>;
+  previewImages: ReadonlyArray<ChatImageAttachment>;
+  annotationRecordIds: ReadonlyArray<string>;
+}): ChatImageAttachment | null {
+  const screenshotRecord = input.record.screenshotContextId
+    ? asKnownContextRecord(
+        input.recordsById.get(input.record.screenshotContextId),
+      )
+    : undefined;
+  return (
+    (screenshotRecord?.kind === "image"
+      ? input.userImages.find(
+          (image) => image.id === screenshotRecord.attachmentId,
+        )
+      : undefined) ??
+    input.previewImages.find(
+      (image) =>
+        image.name === `preview-annotation-${input.record.annotationId}.png`,
+    ) ??
+    input.previewImages[
+      input.annotationRecordIds.indexOf(input.record.contextId)
+    ] ??
+    null
+  );
+}
+
+function TimelineRowTimestamp({
+  createdAt,
+  timestampFormat,
+  className,
+  alwaysVisible = false,
+}: {
+  createdAt: string;
+  timestampFormat: TimestampFormat;
+  className?: string;
+  alwaysVisible?: boolean;
+}) {
+  return (
+    <LazyTooltip
+      content={formatChatTimestampTooltip(createdAt, timestampFormat)}
+    >
+      <span
+        className={cn(
+          "pointer-events-none absolute me-1 shrink-0 whitespace-nowrap rounded-md text-muted-foreground text-xs tabular-nums opacity-0 group-hover/timeline-row:pointer-events-auto group-hover/timeline-row:static group-hover/timeline-row:opacity-100 group-has-[:focus-visible]/timeline-row:pointer-events-auto group-has-[:focus-visible]/timeline-row:static group-has-[:focus-visible]/timeline-row:opacity-100",
+          alwaysVisible && "pointer-events-auto static opacity-100",
+          className,
+        )}
+      >
+        {formatDayAwareTimestamp(createdAt, timestampFormat)}
+      </span>
+    </LazyTooltip>
+  );
+}
+
+function TurnFoldTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "turn-fold" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  // agents: a settled turn's work reads as one quiet line saying what it did (bb's timeline
+  // headers); how long it took and when are there on hover.
+  const headline = row.interrupted ? null : row.headline;
+  return (
+    <TimelineDisclosureHeader
+      label={headline?.text ?? row.label}
+      description={headline ? row.label : undefined}
+      icon={
+        <WorkEntryIcon
+          name={
+            row.interrupted
+              ? "x"
+              : headline
+                ? toolGroupSummaryIconName(headline.action)
+                : "check"
+          }
+          className="size-3.5 shrink-0 stroke-2"
+        />
+      }
+      expanded={row.expanded}
+      onToggle={() => ctx.onToggleTurnFold(row.runId)}
+      scrollAnchorIgnore
+      hasLinks={headline !== null && headline.files.length > 0}
+      trailing={
+        <>
+          {headline ? (
+            <span className="whitespace-nowrap text-xs text-muted-foreground tabular-nums opacity-0 transition-opacity group-hover/timeline-row:opacity-100 group-has-[:focus-visible]/timeline-row:opacity-100">
+              {row.label}
+            </span>
+          ) : null}
+          <TimelineRowTimestamp
+            createdAt={row.createdAt}
+            timestampFormat={ctx.timestampFormat}
+          />
+        </>
+      }
+    >
+      {headline ? (
+        <WorkHeadlineText headline={headline} runId={row.runId} />
+      ) : (
+        row.label
+      )}
+    </TimelineDisclosureHeader>
+  );
+}
+
+/**
+ * agents: bb's collapsible timeline header. One line of muted 13px text after a 14px icon, that
+ * brightens on hover, with a chevron 6px after its label, as on every line of the work log that
+ * unfolds (and on none that does not). The whole line toggles; file names in it stay buttons of
+ * their own.
+ */
+function TimelineDisclosureHeader(props: {
+  label: string;
+  description?: string | undefined;
+  icon: ReactNode;
+  expanded: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+  trailing?: ReactNode;
+  hasLinks?: boolean;
+  failed?: boolean | undefined;
+  active?: boolean | undefined;
+  scrollAnchorIgnore?: boolean;
+}) {
+  const shine = props.active && !props.failed;
+  // Under the line it was unfolded from, a header has no icon of its own (WorkLogNestedCtx).
+  const nested = use(WorkLogNestedCtx);
+  return (
+    <div
+      ref={shine ? observeVisibleAnimation : undefined}
+      className={cn(
+        "group/timeline-row relative flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-md px-0.5 py-0.5 text-[13px] leading-5 transition-colors",
+        // agents: one tone for a line of the work log, open or folded; the chevron says which.
+        "text-muted-foreground hover:text-foreground has-[:focus-visible]:text-foreground",
+      )}
+    >
+      <button
+        type="button"
+        aria-label={
+          props.failed ? `${props.label}, tool call failed` : props.label
+        }
+        aria-description={props.description}
+        aria-expanded={props.expanded}
+        data-scroll-anchor-ignore={props.scrollAnchorIgnore ? true : undefined}
+        onClick={props.onToggle}
+        className="absolute inset-0 cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      />
+      {nested && !props.failed ? null : (
+        <span
+          aria-hidden
+          className={cn(
+            "pointer-events-none flex size-3.5 shrink-0 items-center justify-center [&_img]:size-3.5 [&_svg]:size-3.5",
+            props.failed ? failedToolIconClassName : "opacity-80",
+          )}
+        >
+          {props.icon}
+        </span>
+      )}
+      <span
+        aria-hidden={props.hasLinks ? undefined : true}
+        className={cn(
+          "pointer-events-none min-w-0 truncate select-none",
+          shine && "live-tool-shine",
+        )}
+      >
+        {props.children}
+      </span>
+      <WorkLogChevron
+        expanded={props.expanded}
+        className="pointer-events-none"
+      />
+      {props.trailing ? (
+        <span className="relative ms-auto flex shrink-0 items-center gap-2 ps-2">
+          {props.trailing}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The mark of a work-log line that unfolds: one chevron, in the faint tone, 6px after the label
+ * (the line's own gap), pointing right while folded and down while open. A line that does not
+ * unfold has none.
+ */
+function WorkLogChevron({
+  expanded,
+  className,
+}: {
+  expanded: boolean;
+  className?: string;
+}) {
+  return (
+    <ChevronRightIcon
+      aria-hidden
+      data-work-log-chevron
+      className={cn(
+        "size-3 shrink-0 self-center text-faint transition-[rotate] duration-200",
+        // The glyph is 4px of its 12px box while it points right and 8px while it points down:
+        // a step back while folded, so the mark is the same distance from the label either way.
+        expanded ? "rotate-90" : "-ms-0.5",
+        className,
+      )}
+    />
+  );
+}
+
+/** What a group of work did, with the files it named as buttons that open them. */
+function WorkHeadlineText({
+  headline,
+  runId,
+}: {
+  headline: WorkHeadline;
+  runId?: RunId | null | undefined;
+}) {
+  const ctx = use(TimelineRowCtx);
+  if (headline.files.length === 0) return <>{headline.text}</>;
+  const last = headline.files.length - 1;
+  return (
+    <>
+      {headline.verb}{" "}
+      {headline.files.map((path, index) => {
+        const relative = formatWorkspaceRelativePath(path, ctx.workspaceRoot);
+        const open =
+          headline.action === "edit" && runId
+            ? () => ctx.onOpenTurnDiff(runId, relative)
+            : ctx.threadRef
+              ? () =>
+                  useRightPanelStore
+                    .getState()
+                    .openFile(ctx.threadRef!, relative)
+              : null;
+        const name = workHeadlineBasename(path);
+        return (
+          <Fragment key={path}>
+            {index === 0
+              ? null
+              : index === last && headline.moreFiles === 0
+                ? " and "
+                : ", "}
+            {open ? (
+              <button
+                type="button"
+                title={relative}
+                aria-label={`Open ${relative}`}
+                // In the line's own tone and barely firmer than it (at 500 the names read as bold
+                // and led the line): a name to press, not a second colour.
+                className="pointer-events-auto relative cursor-pointer rounded-sm font-[450] hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  open();
+                }}
+                onKeyDown={stopRowToggle}
+              >
+                {name}
+              </button>
+            ) : (
+              <span className="font-[450]">{name}</span>
+            )}
+          </Fragment>
+        );
+      })}
+      {headline.moreFiles > 0 ? ` and ${headline.moreFiles} more` : null}
+      {headline.then ? `, ${headline.then}` : null}
+    </>
+  );
+}
+
+function AttemptFoldTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "attempt-fold" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+
+  return (
+    <button
+      type="button"
+      aria-expanded={row.expanded}
+      data-scroll-anchor-ignore
+      data-superseded-attempt-id={row.attemptId}
+      onClick={() => ctx.onToggleAttemptFold(row.attemptId)}
+      className="flex w-full cursor-pointer select-none items-center gap-2 rounded-md border border-border/60 bg-muted/20 px-2.5 py-2 text-left transition-colors hover:bg-muted/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+    >
+      <MorphIcon
+        className="size-3.5 shrink-0 text-muted-foreground"
+        icon={row.expanded ? ChevronDown : ChevronRight}
+      />
+      <span className="text-xs font-medium text-foreground/80">
+        {row.label}
+      </span>
+      <span className="text-2xs text-muted-foreground">Cut off by a steer</span>
+    </button>
+  );
+}
+
+function AssistantTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "message" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const messageText =
+    row.message.text || (row.message.streaming ? "" : "(empty response)");
+
+  return (
+    <>
+      <div className="relative min-w-0 px-1 py-0.5">
+        {/* agents: the product's name. */}
+        <MessageAuthorHeading>Agents</MessageAuthorHeading>
+        <div data-thread-find-text="true">
+          <AssistantCitationSource
+            messageId={row.message.id}
+            {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
+            itemKey={row.id}
+            request={ctx.citationRequest}
+            listRef={ctx.listRef}
+          >
+            <ChatMarkdown
+              text={messageText}
+              cwd={ctx.markdownCwd}
+              threadRef={ctx.threadRef ?? undefined}
+              isStreaming={Boolean(row.message.streaming)}
+              lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}
+              skills={ctx.skills}
+              headingLevelOffset={MESSAGE_HEADING_LEVEL}
+              onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+              onRunShellCommand={ctx.onRunShellCommand}
+              onImageExpand={ctx.onImageExpand}
+            />
+          </AssistantCitationSource>
+        </div>
+        <AssistantChangedFilesSection
+          turnSummary={row.assistantTurnDiffSummary}
+          routeThreadKey={ctx.routeThreadKey}
+          resolvedTheme={ctx.resolvedTheme}
+          onOpenTurnDiff={ctx.onOpenTurnDiff}
+        />
+        {row.showAssistantMeta ? (
+          <AssistantMessageMeta
+            className="mt-1"
+            projectedItem={row.projectedItem}
+            message={row.message}
+            showCopyButton={row.showAssistantCopyButton}
+            copyStreaming={row.assistantCopyStreaming}
+          />
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+function AssistantMetaTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "assistant-meta" }>;
+}) {
+  return (
+    <div className="px-1">
+      <AssistantMessageMeta
+        className="mt-0.5"
+        projectedItem={row.projectedItem}
+        message={row.message}
+        showCopyButton={row.showAssistantCopyButton}
+        copyStreaming={row.assistantCopyStreaming}
+        alwaysVisible
+      />
+    </div>
+  );
+}
+
+function AssistantMessageMeta({
+  className,
+  projectedItem,
+  message,
+  showCopyButton,
+  copyStreaming,
+  alwaysVisible = false,
+}: {
+  className?: string;
+  projectedItem?: Extract<TimelineRow, { kind: "message" }>["projectedItem"];
+  message: ChatMessage;
+  showCopyButton: boolean;
+  copyStreaming: boolean;
+  alwaysVisible?: boolean;
+}) {
+  const ctx = use(TimelineRowCtx);
+
+  return (
+    <div
+      className={cn(
+        // agents: a 20px slot, like bb; the 28px buttons overhang it evenly.
+        "flex h-5 items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
+        alwaysVisible
+          ? "opacity-100"
+          : // On a touch screen the actions show under the message that was touched (index.css),
+            // not under every message.
+            "opacity-0 pointer-coarse:group-[:hover]/assistant:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
+        className,
+      )}
+    >
+      {projectedItem && projectedItem.item.status !== "completed" ? (
+        <span className="rounded-full border border-border/70 px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
+          {projectedItem.item.status}
+        </span>
+      ) : null}
+      <AssistantCopyButton
+        message={message}
+        showCopyButton={showCopyButton}
+        streaming={copyStreaming}
+      />
+      {!message.streaming && (
+        <LazyTooltip
+          content={formatChatTimestampTooltip(
+            message.updatedAt,
+            ctx.timestampFormat,
+          )}
+        >
+          <p className="text-muted-foreground text-xs tabular-nums pointer-coarse:hidden">
+            {formatDayAwareTimestamp(message.updatedAt, ctx.timestampFormat)}
+          </p>
+        </LazyTooltip>
+      )}
+    </div>
+  );
+}
+
+function AssistantCopyButton({
+  message,
+  showCopyButton,
+  streaming,
+}: {
+  message: ChatMessage;
+  showCopyButton: boolean;
+  streaming: boolean;
+}) {
+  const assistantCopyState = resolveAssistantMessageCopyState({
+    text: message.text ?? null,
+    showCopyButton,
+    streaming,
+  });
+
+  if (!assistantCopyState.visible) {
+    return null;
+  }
+
+  return <MessageCopyButton text={assistantCopyState.text ?? ""} />;
+}
+
+function HtmlRenderTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "html-render" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const { onAppFullscreenChange } = ctx;
+  const onFullscreenChange = (fullscreen: boolean) =>
+    onAppFullscreenChange(row.id, fullscreen);
+
+  return (
+    <div className="min-w-0 px-1">
+      <HtmlRenderFrame
+        key={row.htmlRender.attachmentId}
+        htmlRender={row.htmlRender}
+        threadRef={ctx.threadRef ?? undefined}
+        onFullscreenChange={onFullscreenChange}
+      />
+    </div>
+  );
+}
+
+type V2EventTone = "muted" | "warning" | "danger" | "success";
+
+function v2EventPresentation(item: OrchestrationV2TurnItem): {
+  readonly label: string;
+  readonly detail: string | null;
+  readonly tone: V2EventTone;
+  readonly icon: AppIcon;
+} {
+  switch (item.type) {
+    case "error": {
+      const presentation = providerErrorPresentation(item);
+      return {
+        ...presentation,
+        tone:
+          item.status === "completed"
+            ? "success"
+            : item.status === "running" || item.failure.class === "usage_limit"
+              ? "warning"
+              : "danger",
+        icon: CircleAlertIcon,
+      };
+    }
+    case "run_interrupt_request":
+      return {
+        label: "Interrupt requested",
+        detail: item.message,
+        tone: "warning",
+        icon: CircleAlertIcon,
+      };
+    case "run_interrupt_result":
+      return {
+        label: "Run interrupted",
+        detail: item.message,
+        tone: "danger",
+        icon: XIcon,
+      };
+    case "handoff":
+      return {
+        label: "Context handoff",
+        detail:
+          item.summary ??
+          `${item.fromProviderInstanceIds.join(", ")} → ${item.toProviderInstanceId}`,
+        tone: item.status === "failed" ? "danger" : "muted",
+        icon: ZapIcon,
+      };
+    case "fork":
+      return {
+        label: "Conversation fork",
+        detail: `Continues in ${item.targetThreadId}`,
+        tone: "muted",
+        icon: GitForkIcon,
+      };
+    case "compaction": {
+      const tokenSummary =
+        item.beforeTokenCount === undefined &&
+        item.afterTokenCount === undefined
+          ? null
+          : `${item.beforeTokenCount ?? "?"} → ${item.afterTokenCount ?? "?"} tokens`;
+      return {
+        label: "Context compacted",
+        detail: item.summary ?? tokenSummary,
+        tone: item.status === "failed" ? "danger" : "muted",
+        icon: MinusIcon,
+      };
+    }
+    case "todo_list": {
+      const steps = item.steps
+        .map((step) => `${step.status}: ${step.text}`)
+        .join("\n");
+      return {
+        label: "Plan updated",
+        detail: [item.explanation, steps].filter(Boolean).join("\n\n") || null,
+        tone: item.status === "failed" ? "danger" : "success",
+        icon: CheckIcon,
+      };
+    }
+    default:
+      return {
+        label: item.title?.trim() || item.type.replaceAll("_", " "),
+        detail: null,
+        tone: item.status === "failed" ? "danger" : "muted",
+        icon: WrenchIcon,
+      };
+  }
+}
+
+function V2EventTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "event" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const { item, visibility, sourceThreadId } = row.projectedItem;
+  if (item.type === "subagent" && (row.subagents?.length ?? 1) > 1) {
+    return <V2SubagentGroup key={row.id} row={row} />;
+  }
+  if (item.type === "secret_request") {
+    return <SecretRequestCard item={item} visibility={visibility} />;
+  }
+  if (isV2LifecycleItem(item)) {
+    return (
+      <V2LifecycleRow
+        item={item}
+        resourceSummary={row.resourceSummary}
+        createdAt={row.createdAt}
+        timestampFormat={ctx.timestampFormat}
+        onOpenThread={ctx.onOpenThread}
+      />
+    );
+  }
+  const presentation = v2EventPresentation(item);
+  const Icon = presentation.icon;
+  if (item.type === "error") {
+    return (
+      <details
+        className={cn(
+          "group rounded-md border",
+          presentation.tone === "warning" && "border-warning/25 bg-warning/5",
+          presentation.tone === "danger" &&
+            "border-destructive/25 bg-destructive/5",
+          presentation.tone === "success" && "border-success/20 bg-success/5",
+        )}
+        data-v2-item-type={item.type}
+        data-v2-item-visibility={visibility}
+        data-v2-event-disclosure="true"
+      >
+        <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 text-xs [&::-webkit-details-marker]:hidden">
+          <Icon
+            className={cn(
+              "size-3.5 shrink-0",
+              presentation.tone === "warning" && "text-warning",
+              presentation.tone === "danger" && "text-destructive",
+              presentation.tone === "success" && "text-success",
+            )}
+          />
+          <span className="shrink-0 font-medium text-foreground/90">
+            {presentation.label}
+          </span>
+          {item.status !== "completed" ? (
+            <span
+              className={cn(
+                "shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-3xs",
+                item.status === "failed"
+                  ? "border-destructive/40 text-destructive"
+                  : "border-border/70 text-muted-foreground",
+              )}
+            >
+              {item.status}
+            </span>
+          ) : null}
+          {presentation.detail ? (
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">
+              {presentation.detail}
+            </span>
+          ) : null}
+          {visibility !== "local" ? (
+            <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground">
+              {visibility === "inherited" ? "Inherited" : "Synthetic"}
+            </span>
+          ) : null}
+          <ChevronDownIcon className="size-3 shrink-0 text-faint transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="border-t border-border/45 px-3 py-2 ps-8">
+          {presentation.detail ? (
+            <div className="text-xs leading-relaxed text-muted-foreground">
+              <ChatMarkdown
+                text={presentation.detail}
+                cwd={ctx.markdownCwd}
+                threadRef={ctx.threadRef ?? undefined}
+                skills={ctx.skills}
+                lineBreaks
+              />
+            </div>
+          ) : null}
+          {visibility === "inherited" ? (
+            <p className="mt-1 font-mono text-3xs text-muted-foreground">
+              From {sourceThreadId}
+            </p>
+          ) : null}
+          <div className={presentation.detail ? "mt-2" : undefined}>
+            <V2ItemInspector
+              projectedItem={row.projectedItem}
+              cwd={ctx.markdownCwd}
+              workspaceRoot={ctx.workspaceRoot}
+              onOpenThread={ctx.onOpenThread}
+              onOpenTurnDiff={ctx.onOpenTurnDiff}
+              onImageExpand={ctx.onImageExpand}
+            />
+          </div>
+        </div>
+      </details>
+    );
+  }
+  return (
+    <section
+      className={cn(
+        "rounded-lg border px-3 py-2",
+        presentation.tone === "warning" && "border-warning/25 bg-warning/5",
+        presentation.tone === "danger" &&
+          "border-destructive/25 bg-destructive/5",
+        presentation.tone === "success" && "border-success/20 bg-success/5",
+        presentation.tone === "muted" && "border-border/60 bg-card/30",
+      )}
+      data-v2-item-type={item.type}
+      data-v2-item-visibility={visibility}
+    >
+      <div className="flex items-start gap-2.5">
+        <Icon
+          className={cn(
+            "mt-0.5 size-3.5 shrink-0",
+            presentation.tone === "warning" && "text-warning",
+            presentation.tone === "danger" && "text-destructive",
+            presentation.tone === "success" && "text-success",
+            presentation.tone === "muted" && "text-muted-foreground",
+          )}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-xs font-medium text-foreground/90">
+              {presentation.label}
+            </span>
+            {item.status !== "completed" ? (
+              <span
+                className={cn(
+                  "rounded-full border px-1.5 py-0.5 font-mono text-3xs",
+                  item.status === "failed"
+                    ? "border-destructive/40 text-destructive"
+                    : "border-border/70 text-muted-foreground",
+                )}
+              >
+                {item.status}
+              </span>
+            ) : null}
+            {visibility !== "local" ? (
+              <span className="rounded-full bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground">
+                {visibility === "inherited" ? "Inherited" : "Synthetic"}
+              </span>
+            ) : null}
+          </div>
+          {presentation.detail ? (
+            <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              <ChatMarkdown
+                text={presentation.detail}
+                cwd={ctx.markdownCwd}
+                threadRef={ctx.threadRef ?? undefined}
+                skills={ctx.skills}
+                lineBreaks
+              />
+            </div>
+          ) : null}
+          {visibility === "inherited" ? (
+            <p className="mt-1 font-mono text-3xs text-muted-foreground">
+              From {sourceThreadId}
+            </p>
+          ) : null}
+          <div className="mt-2">
+            <V2ItemInspector
+              projectedItem={row.projectedItem}
+              cwd={ctx.markdownCwd}
+              workspaceRoot={ctx.workspaceRoot}
+              onOpenThread={ctx.onOpenThread}
+              onOpenTurnDiff={ctx.onOpenTurnDiff}
+              onImageExpand={ctx.onImageExpand}
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function subagentGroupTiming(
+  agents: ReadonlyArray<{
+    status: OrchestrationV2TurnItem["status"];
+    startedAt: DateTime.Utc | null;
+    completedAt: DateTime.Utc | null;
+  }>,
+) {
+  let startMs: number | null = null;
+  let endMs: number | null = null;
+  let endUnknown = false;
+  for (const agent of agents) {
+    if (agent.startedAt) {
+      const ms = DateTime.toEpochMillis(agent.startedAt);
+      startMs = startMs === null ? ms : Math.min(startMs, ms);
+    }
+    if (agent.completedAt) {
+      const ms = DateTime.toEpochMillis(agent.completedAt);
+      endMs = endMs === null ? ms : Math.max(endMs, ms);
+    } else {
+      endUnknown = true;
+    }
+  }
+  const live = agents.some(
+    ({ status }) =>
+      status === "pending" || status === "running" || status === "waiting",
+  );
+  return {
+    status: live ? ("running" as const) : ("completed" as const),
+    startedAt: startMs === null ? null : new Date(startMs).toISOString(),
+    completedAt:
+      live || endUnknown || endMs === null
+        ? null
+        : new Date(endMs).toISOString(),
+  };
+}
+
+const V2SubagentGroup = memo(function V2SubagentGroup({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "event" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const groupId = `subagent-group:${row.id}`;
+  const [expanded, setExpanded] = useState(() =>
+    ctx.workGroupViewState.expandedEntries.has(groupId),
+  );
+  const members = (row.subagents ?? [row.projectedItem]).flatMap(({ item }) =>
+    item.type === "subagent" ? [item] : [],
+  );
+  const liveAgents = useAtomValue(
+    threadSubthreadsFamily(row.projectedItem.item.threadId),
+  );
+  const agents = members.map((item) => {
+    const live = liveAgents.find((agent) => agent.id === item.subagentId);
+    return {
+      item,
+      model: live?.model,
+      status: live?.status ?? item.status,
+      startedAt: live?.startedAt ?? item.startedAt,
+      completedAt: live?.completedAt ?? item.completedAt,
+    };
+  });
+  const summary = subagentGroupSummary(agents);
+  const label = `${members.length} ${members.length === 1 ? "subagent" : "subagents"}`;
+  const statusSummary = summarizeSubagentStatuses(
+    agents.map(({ status }) => status),
+  );
+  const toggleExpanded = (open: boolean) => {
+    ctx.onToggleWorkEntry(row.id, expanded);
+    if (open) ctx.workGroupViewState.expandedEntries.add(groupId);
+    else ctx.workGroupViewState.expandedEntries.delete(groupId);
+    setExpanded(open);
+  };
+  return (
+    <div data-subagent-group data-open={expanded ? "" : undefined}>
+      {/* agents: one quiet header line, as bb draws work; the agents nest under a hairline. */}
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={expanded ? `${groupId}:panel` : undefined}
+        onClick={() => toggleExpanded(!expanded)}
+        aria-label={label}
+        aria-description={statusSummary}
+        className={cn(
+          "group/timeline-row flex min-h-6 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-0.5 py-0.5 text-left text-[13px] leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          expanded || summary.active
+            ? "text-foreground"
+            : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        <WorkEntryIcon
+          name="bot"
+          className="size-3.5 shrink-0 stroke-2 opacity-80"
+        />
+        <span className="shrink-0">{label}</span>
+        <span
+          className={cn(
+            "min-w-0 truncate",
+            summary.failed && !summary.active
+              ? "text-destructive"
+              : "opacity-70",
+          )}
+        >
+          {statusSummary.toLowerCase()}
+        </span>
+        <WorkLogChevron expanded={expanded} />
+        <span className="ms-auto shrink-0 ps-2 text-xs text-muted-foreground tabular-nums opacity-0 transition-opacity group-hover/timeline-row:opacity-100">
+          <SubagentElapsed agent={subagentGroupTiming(agents)} />
+        </span>
+      </button>
+      {/* Virtualized rows must settle before disclosure scroll anchoring resumes. */}
+      {expanded ? (
+        <div id={`${groupId}:panel`} className="ms-5 mb-1 flex flex-col">
+          {members.map((item) => (
+            <V2LifecycleRow
+              key={item.id}
+              item={item}
+              createdAt={row.createdAt}
+              timestampFormat={ctx.timestampFormat}
+              onOpenThread={ctx.onOpenThread}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+});
+
+const WorkGroupSection = memo(function WorkGroupSection({
+  anchorKey,
+  disclosureAnchorKey = anchorKey,
+  groupedEntries,
+  isExpandedToolGroup,
+  displayLabel,
+  headline,
+}: {
+  anchorKey: string;
+  disclosureAnchorKey?: string;
+  groupedEntries: Extract<
+    MessagesTimelineRow,
+    { kind: "work" }
+  >["groupedEntries"];
+  isExpandedToolGroup: boolean;
+  displayLabel?: string | undefined;
+  headline?: WorkHeadline | undefined;
+}) {
+  const { workspaceRoot, routeThreadKey, onToggleWorkEntry } =
+    use(TimelineRowCtx);
+  const onToggleStandaloneEntry = (collapsed: boolean) =>
+    onToggleWorkEntry(disclosureAnchorKey, collapsed);
+  const nonEmptyEntries = groupedEntries.filter((entry) =>
+    workEntryIsVisibleInGroup(entry, isExpandedToolGroup),
+  );
+
+  if (nonEmptyEntries.length === 0) return null;
+  if (
+    isExpandedToolGroup &&
+    nonEmptyEntries.every((entry) => entry.itemType === "reasoning")
+  ) {
+    return <ReasoningTraceContent entries={nonEmptyEntries} />;
+  }
+  if (isExpandedToolGroup) {
+    return (
+      <ExpandedWorkGroupEntries
+        key={`${routeThreadKey}:${anchorKey}`}
+        anchorKey={anchorKey}
+        disclosureAnchorKey={disclosureAnchorKey}
+        entries={nonEmptyEntries}
+        workspaceRoot={workspaceRoot}
+      />
+    );
+  }
+
+  return (
+    <section aria-label="Activity">
+      {nonEmptyEntries.map((workEntry) => (
+        <SimpleWorkEntryRow
+          key={workEntry.id}
+          workEntry={workEntry}
+          workspaceRoot={workspaceRoot}
+          displayLabel={displayLabel}
+          headline={headline}
+          onToggleEntry={onToggleStandaloneEntry}
+        />
+      ))}
+    </section>
+  );
+});
+
+function formatWorkingTimer(startIso: string, endIso: string): string | null {
+  const startedAtMs = Date.parse(startIso);
+  const endedAtMs = Date.parse(endIso);
+  if (!Number.isFinite(startedAtMs) || !Number.isFinite(endedAtMs)) {
+    return null;
+  }
+
+  const elapsedSeconds = Math.max(
+    0,
+    Math.floor((endedAtMs - startedAtMs) / 1000),
+  );
+  if (elapsedSeconds < 60) {
+    return `${elapsedSeconds}s`;
+  }
+
+  return formatDuration(elapsedSeconds * 1_000);
+}
+
+function formatWorkingTimerNow(startIso: string): string {
+  return formatWorkingTimer(startIso, new Date().toISOString()) ?? "0s";
+}
+
+function WorkingTimer({ createdAt }: { createdAt: string }) {
+  const textRef = useRef<HTMLSpanElement>(null);
+  const initialText = formatWorkingTimerNow(createdAt);
+
+  useEffect(() => {
+    const updateText = () => {
+      if (textRef.current) {
+        textRef.current.textContent = formatWorkingTimerNow(createdAt);
+      }
+    };
+    updateText();
+    const id = setInterval(updateText, 1000);
+    return () => clearInterval(id);
+  }, [createdAt]);
+
+  return (
+    <span ref={textRef} className="tabular-nums">
+      {initialText}
+    </span>
+  );
+}
+
+const compactWorkEntryHeight = 24;
+
+function ExpandedWorkGroupEntries({
+  anchorKey,
+  disclosureAnchorKey,
+  entries,
+  workspaceRoot,
+}: {
+  anchorKey: string;
+  disclosureAnchorKey: string;
+  entries: TimelineWorkEntry[];
+  workspaceRoot: string | undefined;
+}) {
+  const { workGroupViewState: viewState, onToggleWorkEntry } =
+    use(TimelineRowCtx);
+  const [initialScrollIndex] = useState(() =>
+    resolveWorkGroupScrollIndex(
+      entries,
+      viewState.scrollPositions.get(anchorKey),
+    ),
+  );
+  const [restoringPosition, setRestoringPosition] = useState(
+    initialScrollIndex !== undefined,
+  );
+  const listRef = useRef<LegendListRef>(null);
+  const [expandedContentHeight, setExpandedContentHeight] = useState(0);
+  const [fades, setFades] = useState({
+    top: false,
+    bottom: false,
+    viewportHeight: 0,
+  });
+  const [appendState, setAppendState] = useState({ entries, follow: false });
+  // Capture the pre-change edge once per incoming array, before new layout
+  // metrics arrive. Edge/viewport changes never turn a status update into a follow.
+  if (appendState.entries !== entries) {
+    setAppendState({
+      entries,
+      follow:
+        fades.viewportHeight > 0 &&
+        shouldFollowWorkGroupAppend(
+          appendState.entries,
+          entries,
+          fades.bottom ? Infinity : 0,
+        ),
+    });
+  }
+
+  const groupView = {
+    state: viewState,
+    onToggleEntry: (collapsed: boolean) =>
+      onToggleWorkEntry(disclosureAnchorKey, collapsed),
+  };
+  const updateScrollFades = () => {
+    const element = listRef.current?.getScrollableNode();
+    if (!element) return;
+    const distanceFromEnd =
+      element.scrollHeight - element.clientHeight - element.scrollTop;
+    const viewportHeight = element.clientHeight;
+    const top = element.scrollTop > 1;
+    const bottom = distanceFromEnd > 1;
+    setFades((previous) =>
+      previous.top === top &&
+      previous.bottom === bottom &&
+      previous.viewportHeight === viewportHeight
+        ? previous
+        : { top, bottom, viewportHeight },
+    );
+  };
+
+  const handleScroll = () => {
+    const state = listRef.current?.getState();
+    const position = state && resolveWorkGroupScrollAnchor(state);
+    if (position) {
+      viewState.scrollPositions.set(anchorKey, {
+        entryId: position.rowId,
+        offset: position.offsetWithinRow,
+      });
+    }
+    updateScrollFades();
+  };
+
+  const handleLoad = () => {
+    const list = listRef.current;
+    const element = list?.getScrollableNode();
+    if (initialScrollIndex && list && element) {
+      // Bootstrap can report the restored target before the DOM has applied it.
+      // Reconcile once at load, before releasing the measured anchor row.
+      const offset = Math.max(
+        0,
+        Math.min(
+          list.getState().scroll,
+          element.scrollHeight - element.clientHeight,
+        ),
+      );
+      if (Math.abs(element.scrollTop - offset) > 1) {
+        void list.scrollToOffset({ offset, animated: false });
+      }
+    }
+    setRestoringPosition(false);
+  };
+
+  useLayoutEffect(() => {
+    const element = listRef.current?.getScrollableNode();
+    if (!element) return;
+    updateScrollFades();
+    const content = element.firstElementChild;
+    return observeResize(
+      content ? [element, content] : element,
+      updateScrollFades,
+    );
+  }, [updateScrollFades]);
+
+  const renderEntry = ({ item }: { item: TimelineWorkEntry }) => (
+    <SimpleWorkEntryRow
+      key={item.id}
+      workEntry={item}
+      workspaceRoot={workspaceRoot}
+    />
+  );
+
+  const updateExpandedContentHeight = () => {
+    const state = listRef.current?.getState();
+    let height = 0;
+    for (const entryId of viewState.expandedEntries) {
+      if (state?.indexByKey(entryId) === undefined) continue;
+      height += Math.max(
+        0,
+        (state.sizes.get(entryId) ?? compactWorkEntryHeight) -
+          compactWorkEntryHeight,
+      );
+    }
+    setExpandedContentHeight(height);
+  };
+
+  useLayoutEffect(updateExpandedContentHeight, [
+    entries,
+    updateExpandedContentHeight,
+  ]);
+
+  return (
+    <WorkGroupViewCtx value={groupView}>
+      <WorkLogList>
+        <LegendList
+          ref={listRef}
+          data={entries}
+          extraData={workspaceRoot}
+          keyExtractor={workEntryKey}
+          renderItem={renderEntry}
+          estimatedItemSize={compactWorkEntryHeight}
+          drawDistance={240}
+          recycleItems
+          {...(initialScrollIndex ? { initialScrollIndex } : {})}
+          maintainScrollAtEnd={
+            appendState.follow
+              ? { animated: false, on: { dataChange: true } }
+              : false
+          }
+          maintainScrollAtEndThreshold={1 / Math.max(1, fades.viewportHeight)}
+          // Measure the restored row even when an intra-row offset puts its
+          // estimated bounds outside the list's small bootstrap render window.
+          {...(restoringPosition && initialScrollIndex
+            ? { alwaysRender: { indices: [initialScrollIndex.index] } }
+            : {})}
+          maintainVisibleContentPosition
+          onLoad={handleLoad}
+          onScroll={handleScroll}
+          onLayout={updateScrollFades}
+          onItemSizeChanged={updateExpandedContentHeight}
+          tabIndex={0}
+          role="region"
+          aria-label="Tool calls"
+          data-tool-group-scroll
+          style={{
+            maxHeight: `calc(min(18rem, 50dvh) + ${expandedContentHeight}px)`,
+          }}
+          className={cn(
+            "scrollbar-gutter-stable scroll-py-6 overflow-x-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+            getVirtualizedScrollFadeClassName(fades),
+          )}
+        />
+      </WorkLogList>
+    </WorkGroupViewCtx>
+  );
+}
+
+const workEntryKey = (entry: TimelineWorkEntry) => entry.id;
+
+function ActivityShimmerOverlay({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden
+      className="live-activity-focus pointer-events-none absolute inset-y-0 select-none"
+    >
+      <span className="live-activity-focus-counter block">
+        <span className="live-activity-focus-aligned block text-foreground">
+          {children}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+const failedToolIconClassName = "text-tool-error-icon/40";
+
+function toolIconAcceptsTint(toolIcon: ToolActivityIcon | undefined): boolean {
+  return toolIcon === undefined;
+}
+
+function WorkingTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "working" }>;
+}) {
+  const { isCompacting, isPreparingWorktree } = use(TimelineRowActivityCtx);
+  const shimmer = isPreparingWorktree || isCompacting;
+  const label = isPreparingWorktree ? (
+    "Setting up worktree…"
+  ) : isCompacting ? (
+    <CompactingLabel />
+  ) : row.createdAt ? (
+    <>
+      Working for <WorkingTimer createdAt={row.createdAt} />
+    </>
+  ) : (
+    "Working..."
+  );
+  // agents: bb's working label, a highlight moving across muted text (still when motion is
+  // reduced); no rule under it.
+  return (
+    <div className="flex min-h-6 min-w-0 items-center px-0.5 py-0.5 text-[13px] leading-5 text-muted-foreground tabular-nums">
+      <span
+        ref={observeVisibleAnimation}
+        className={cn(
+          "relative shrink-0 whitespace-nowrap",
+          shimmer ? "overflow-hidden" : "live-tool-shine",
+        )}
+      >
+        {label}
+        {shimmer ? (
+          <ActivityShimmerOverlay>{label}</ActivityShimmerOverlay>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+function CompactingLabel() {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Minimize2Icon aria-hidden="true" className="size-3" />
+      Compacting…
+    </span>
+  );
+}
+
+/**
+ * agents: the run's "Thinking" line under a reply being written, in the reply's own row, so
+ * that it moves with the reply as it grows (MessagesTimeline.logic.ts, `activityBelow`).
+ */
+function ThinkingUnderReply() {
+  const { isCompacting, isPreparingWorktree } = use(TimelineRowActivityCtx);
+  if (isPreparingWorktree || isCompacting) return null;
+  return (
+    <div className="mt-2" data-thinking-under-reply="true">
+      <LiveActivityRow label="Thinking" iconName="brain" active shimmer />
+    </div>
+  );
+}
+
+function ThinkingTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "thinking" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const { isCompacting, isPreparingWorktree } = use(TimelineRowActivityCtx);
+  if (isPreparingWorktree || isCompacting) return <WorkLogRow label="" />;
+  const activity = (
+    <LiveActivityRow label="Thinking" iconName="brain" active shimmer />
+  );
+  const { groupId } = row;
+  if (groupId === undefined) return activity;
+  return (
+    <button
+      type="button"
+      className="group/live-work flex min-h-6 w-full max-w-full cursor-pointer items-center rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      aria-expanded={row.expanded === true}
+      onClick={() => ctx.onToggleWorkGroup(groupId, row.id)}
+    >
+      {activity}
+    </button>
+  );
+}
+
+function LiveActivityRow({
+  label,
+  iconName,
+  toolIcon,
+  failed = false,
+  active = false,
+  shimmer = false,
+}: {
+  label: ReactNode;
+  iconName?: WorkEntryIconName;
+  toolIcon?: ToolActivityIcon | undefined;
+  failed?: boolean;
+  active?: boolean;
+  shimmer?: boolean;
+}) {
+  const animated = active && !failed;
+  const showShimmer = animated && shimmer;
+  return (
+    <div
+      ref={animated ? observeVisibleAnimation : undefined}
+      className="relative min-h-6 w-fit max-w-full min-w-0 overflow-hidden rounded-md text-[13px] leading-5"
+    >
+      <LiveActivityContent
+        label={label}
+        iconName={iconName}
+        toolIcon={toolIcon}
+        failed={failed}
+        announceFailure={failed}
+        active={animated && !shimmer}
+      />
+      {showShimmer ? (
+        <ActivityShimmerOverlay>
+          <LiveActivityContent
+            label={label}
+            iconName={iconName}
+            toolIcon={toolIcon}
+            highlighted
+          />
+        </ActivityShimmerOverlay>
+      ) : null}
+    </div>
+  );
+}
+
+function LiveActivityContent({
+  label,
+  iconName,
+  toolIcon,
+  failed = false,
+  announceFailure = false,
+  active = false,
+  highlighted = false,
+}: {
+  label: ReactNode;
+  iconName: WorkEntryIconName | undefined;
+  toolIcon?: ToolActivityIcon | undefined;
+  failed?: boolean;
+  announceFailure?: boolean;
+  active?: boolean;
+  highlighted?: boolean;
+}) {
+  const showTrailingFailureMark =
+    failed && iconName !== undefined && !toolIconAcceptsTint(toolIcon);
+
+  return (
+    <WorkLogRow
+      keepIcon={failed}
+      icon={
+        iconName ? (
+          <span
+            className={cn(
+              "flex size-4 items-center justify-center",
+              failed
+                ? failedToolIconClassName
+                : highlighted
+                  ? "text-foreground"
+                  : "text-icon-muted",
+            )}
+            role={announceFailure ? "img" : undefined}
+            aria-label={announceFailure ? "Tool call failed" : undefined}
+          >
+            <ToolActivityIconView
+              icon={toolIcon}
+              fallbackName={iconName}
+              className="block size-4 shrink-0 stroke-2"
+              muted={!highlighted}
+            />
+          </span>
+        ) : null
+      }
+      label={
+        <span
+          className={cn(
+            "block truncate",
+            highlighted && "text-foreground",
+            active && "live-tool-shine",
+          )}
+        >
+          {label}
+        </span>
+      }
+      trailing={
+        showTrailingFailureMark ? (
+          <XIcon
+            aria-hidden
+            className={cn("size-3 shrink-0", failedToolIconClassName)}
+          />
+        ) : null
+      }
+    />
+  );
+}
+
+function LiveWorkEntryTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "work-live" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const questionHeading = row.entry.questionAnswer
+    ? getQuestionTextPreview(row.entry.questionAnswer)
+    : "";
+  const label =
+    questionHeading ||
+    liveWorkEntryLabel(row.entry, ctx.workspaceRoot, row.active);
+
+  const failed = workEntryDisplayIndicatesToolFailure(row.entry);
+  const thoughtLine =
+    row.thought && !row.expanded
+      ? liveThoughtLine(row.thought.detail ?? "")
+      : "";
+  const thoughtIsStatus = thoughtLine !== "" && row.entry === row.thought;
+
+  return (
+    <button
+      type="button"
+      className={cn(
+        "group/live-work flex w-full max-w-full cursor-pointer rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        thoughtLine ? "flex-col items-start" : "min-h-6 items-center",
+      )}
+      aria-label={
+        failed
+          ? `${thoughtLine ? `${thoughtLine} ` : ""}${label}, tool call failed`
+          : undefined
+      }
+      aria-expanded={row.expanded}
+      onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
+    >
+      {thoughtLine ? (
+        <WorkLogRow
+          icon={
+            <span className="flex size-4 items-center justify-center text-icon-muted">
+              <ToolActivityIconView
+                icon={undefined}
+                fallbackName="brain"
+                className="block size-4 shrink-0 stroke-2"
+                muted
+              />
+            </span>
+          }
+          label={
+            <span className="line-clamp-4">
+              <ChatMarkdown
+                inline
+                text={thoughtLine}
+                cwd={ctx.markdownCwd}
+                parseRawHtml={false}
+                extraRemarkPlugins={[[remarkThoughtPreview, "Thought"]]}
+              />
+            </span>
+          }
+          wrapLabel
+        />
+      ) : null}
+      <LiveActivityRow
+        label={
+          thoughtIsStatus ? (
+            row.active ? (
+              "Thinking"
+            ) : (
+              "Thought"
+            )
+          ) : row.entry.questionAnswer &&
+            hasQuestionAnswer(row.entry.questionAnswer) ? (
+            <span className="flex min-w-0 gap-1.5">
+              <span className="min-w-0 truncate">{label}</span>
+              <span className="min-w-0 truncate text-foreground">
+                {getQuestionAnswerPreview(row.entry.questionAnswer)}
+              </span>
+            </span>
+          ) : row.entry.itemType === "reasoning" ? (
+            <ChatMarkdown
+              inline
+              text={row.entry.detail ?? label}
+              cwd={ctx.markdownCwd}
+              parseRawHtml={false}
+              extraRemarkPlugins={[
+                [remarkThoughtPreview, row.active ? "Thinking" : "Thought"],
+              ]}
+            />
+          ) : (
+            label
+          )
+        }
+        iconName={workEntryIconName(row.entry)}
+        toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon}
+        failed={failed}
+        active={row.active}
+      />
+    </button>
+  );
+}
+
+function toolGroupSummaryIconName(
+  kind: Extract<TimelineRow, { kind: "work-toggle" }>["summaryKind"],
+): WorkEntryIconName {
+  switch (kind) {
+    case "read":
+      return "eye";
+    case "edit":
+      return "square-pen";
+    case "command":
+      return "terminal";
+    case "thread-create":
+      return "agents";
+    case "search":
+      return "globe";
+    case "code-search":
+      return "search";
+    case "other":
+      return "wrench";
+    case "dynamic-tool":
+      return "hammer";
+    case "reasoning":
+      return "brain";
+    case "agent-tool":
+      return "bot";
+    case "tone-tool":
+      return "zap";
+    case "update":
+    case "mixed":
+      return "hammer";
+  }
+}
+
+function WorkGroupToggleTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "work-toggle" }>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const headline = row.headline;
+  return (
+    <TimelineDisclosureHeader
+      label={headline?.text ?? row.summary}
+      icon={
+        <ToolActivityIconView
+          icon={row.toolIcon}
+          fallbackName={
+            row.summaryToolIcon ??
+            row.toolSurface ??
+            (headline
+              ? toolGroupSummaryIconName(headline.action)
+              : toolGroupSummaryIconName(row.summaryKind))
+          }
+          className="size-3.5 shrink-0 stroke-2"
+          muted={false}
+        />
+      }
+      failed={row.hasFailure}
+      expanded={row.expanded}
+      onToggle={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
+      hasLinks={headline !== undefined && headline.files.length > 0}
+      trailing={
+        <TimelineRowTimestamp
+          createdAt={row.createdAt}
+          timestampFormat={ctx.timestampFormat}
+        />
+      }
+    >
+      {headline ? (
+        <WorkHeadlineText headline={headline} runId={row.runId} />
+      ) : (
+        row.summary
+      )}
+    </TimelineDisclosureHeader>
+  );
+}
+
+/** Subscribes directly to the UI state store for expand/collapse state,
+ *  so toggling re-renders only this component — not the entire list. */
+const AssistantChangedFilesSection = memo(
+  function AssistantChangedFilesSection({
+    turnSummary,
+    routeThreadKey,
+    resolvedTheme,
+    onOpenTurnDiff,
+  }: {
+    turnSummary: TurnDiffSummary | undefined;
+    routeThreadKey: string;
+    resolvedTheme: "light" | "dark";
+    displayThreadKey?: string;
+    onOpenTurnDiff: (runId: RunId, filePath?: string) => void;
+  }) {
+    if (!turnSummary) return null;
+    const checkpointFiles = turnSummary.files;
+    if (checkpointFiles.length === 0) return null;
+
+    return (
+      <AssistantChangedFilesSectionInner
+        turnSummary={turnSummary}
+        checkpointFiles={checkpointFiles}
+        routeThreadKey={routeThreadKey}
+        resolvedTheme={resolvedTheme}
+        onOpenTurnDiff={onOpenTurnDiff}
+      />
+    );
+  },
+);
+
+function AssistantChangedFilesSectionInner({
+  turnSummary,
+  checkpointFiles,
+  routeThreadKey,
+  resolvedTheme,
+  onOpenTurnDiff,
+}: {
+  turnSummary: TurnDiffSummary;
+  checkpointFiles: TurnDiffSummary["files"];
+  routeThreadKey: string;
+  resolvedTheme: "light" | "dark";
+  displayThreadKey?: string;
+  onOpenTurnDiff: (runId: RunId, filePath?: string) => void;
+}) {
+  const persistedExpanded = useUiStateStore(
+    (store) =>
+      store.threadChangedFilesExpandedById[routeThreadKey]?.[turnSummary.runId],
+  );
+  const setExpanded = useUiStateStore(
+    (store) => store.setThreadChangedFilesExpanded,
+  );
+  const allDirectoriesExpanded = persistedExpanded ?? false;
+
+  return (
+    <ChangedFilesCard
+      runId={turnSummary.runId}
+      files={checkpointFiles}
+      allDirectoriesExpanded={allDirectoriesExpanded}
+      resolvedTheme={resolvedTheme}
+      onToggleAllDirectories={() =>
+        setExpanded(routeThreadKey, turnSummary.runId, !allDirectoriesExpanded)
+      }
+      onOpenTurnDiff={onOpenTurnDiff}
+    />
+  );
+}
+
+function UserMessageMentionChip(props: {
+  record: Extract<KnownComposerContextRecord, { kind: "mention" }>;
+  copyMarkdown: string;
+}) {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <LazyTooltip
+      content={
+        <>
+          <WorkspaceEntryTooltip
+            path={props.record.path}
+            cwd={ctx.workspaceRoot}
+          />
+        </>
+      }
+    >
+      <ContextChip
+        kind="mention"
+        render={<button type="button" />}
+        aria-label={`Preview ${props.record.path}`}
+        data-markdown-copy={props.copyMarkdown}
+        onClick={() => {
+          if (ctx.threadRef)
+            useRightPanelStore
+              .getState()
+              .openFile(ctx.threadRef, props.record.path);
+        }}
+      >
+        <WorkspaceEntryIcon
+          path={props.record.path}
+          cwd={ctx.workspaceRoot}
+          theme={ctx.resolvedTheme}
+        />
+        <ContextChipLabel>{props.record.label}</ContextChipLabel>
+      </ContextChip>
+    </LazyTooltip>
+  );
+}
+
+function UserMessageContextChip(props: {
+  icon: ReactNode;
+  label: string;
+  kindLabel?: string;
+  copyMarkdown: string;
+  tooltip?: string;
+  kind: ContextChipKind;
+}) {
+  return (
+    <ContextChipShell
+      kind={props.kind}
+      icon={props.icon}
+      label={props.label}
+      aria-label={
+        props.kindLabel ? `${props.kindLabel}, ${props.label}` : undefined
+      }
+      data-markdown-copy={props.copyMarkdown}
+      tooltip={props.tooltip}
+    />
+  );
+}
+
+function UserMessagePullRequestContextChip(props: {
+  record: Extract<KnownComposerContextRecord, { kind: "review-comment" }>;
+  copyMarkdown: string;
+  kind: ContextChipKind;
+}) {
+  const { openPullRequest } = use(TimelineRowCtx);
+  const metadata = props.record.pullRequest;
+  if (metadata === undefined) return null;
+  return (
+    <PullRequestChip
+      metadata={metadata}
+      label={reviewCommentContextLabel(props.record)}
+      kindLabel={pullRequestContextKindLabel(props.record)}
+      kind={props.kind}
+      copyMarkdown={props.copyMarkdown}
+      onOpen={openPullRequest}
+    />
+  );
+}
+
+function UserMessagePreviewAnnotationDetails(props: {
+  record: Extract<KnownComposerContextRecord, { kind: "preview-annotation" }>;
+  image: ChatImageAttachment | null;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const visibleElements = props.record.elements ?? [];
+  return (
+    <div className="max-w-full overflow-hidden rounded-lg border border-border/70 bg-background/70">
+      {props.image?.previewUrl ? (
+        <button
+          type="button"
+          className="block max-h-64 w-full cursor-zoom-in overflow-hidden border-b border-border/70 bg-muted"
+          aria-label={`Preview ${props.image.name}`}
+          onClick={() => {
+            if (!props.image) return;
+            const preview = buildExpandedImagePreview(
+              [props.image],
+              props.image.id,
+            );
+            if (preview) ctx.onImageExpand(preview);
+          }}
+        >
+          <img
+            src={props.image.previewUrl}
+            alt="Annotated preview crop"
+            className="max-h-64 w-full object-contain"
+          />
+        </button>
+      ) : (
+        <div className="border-b border-border/70 bg-muted/40 px-3 py-2 text-secondary-label text-xs">
+          Screenshot unavailable
+        </div>
+      )}
+      <div className="min-w-0 px-3 py-2.5">
+        <div className="text-message-foreground text-xs font-medium">
+          {props.record.pageTitle?.trim() ||
+            props.record.pageUrl ||
+            "Preview annotation"}
+        </div>
+        {props.record.comment ? (
+          <div className="mt-1 whitespace-pre-wrap wrap-break-word text-sm">
+            {props.record.comment}
+          </div>
+        ) : null}
+        <div className="mt-1 flex items-center gap-2 text-secondary-label text-3xs">
+          {props.record.targetSummary ? (
+            <span className="truncate">{props.record.targetSummary}</span>
+          ) : null}
+          {(props.record.styleChanges?.length ?? 0) > 0 ? (
+            <span className="inline-flex shrink-0 items-center gap-1">
+              <PaintbrushIcon className="size-3" />
+              {props.record.styleChanges?.length ?? 0}
+            </span>
+          ) : null}
+        </div>
+        {visibleElements.length > 0 ? (
+          <div className="mt-2 space-y-2 border-t border-border/60 pt-2">
+            {visibleElements.map((element) => {
+              const source = element.source;
+              const sourceLabel = source?.fileName
+                ? `${source.fileName}${source.lineNumber === null ? "" : `:${source.lineNumber}`}`
+                : null;
+              return (
+                <div
+                  key={`${element.selector}\u0000${element.tagName}\u0000${sourceLabel ?? ""}\u0000${element.htmlPreview}`}
+                  className="min-w-0"
+                >
+                  <div className="flex min-w-0 items-center gap-2 text-xs">
+                    <code className="truncate text-message-foreground">
+                      {element.selector || `<${element.tagName}>`}
+                    </code>
+                    {sourceLabel ? (
+                      <span className="ml-auto shrink-0 text-secondary-label">
+                        {sourceLabel}
+                      </span>
+                    ) : null}
+                  </div>
+                  {element.htmlPreview?.trim() ? (
+                    <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap rounded bg-muted/60 px-2 py-1.5 text-3xs leading-relaxed">
+                      {element.htmlPreview.trim()}
+                    </pre>
+                  ) : null}
+                </div>
+              );
+            })}
+            {(props.record.elements?.length ?? 0) > visibleElements.length ? (
+              <div className="text-secondary-label text-3xs">
+                {(props.record.elements?.length ?? 0) - visibleElements.length}{" "}
+                more selected elements
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function UserMessageElementDetails({
+  record,
+}: {
+  record: Extract<KnownComposerContextRecord, { kind: "element" }>;
+}) {
+  const sourceLabel = record.source?.fileName
+    ? `${record.source.fileName}${record.source.lineNumber === null ? "" : `:${record.source.lineNumber}`}`
+    : null;
+  return (
+    <div className="max-w-full overflow-hidden rounded-lg border border-border/70 bg-background/70">
+      <div className="border-b border-border/70 px-3 py-2.5">
+        <div className="truncate text-message-foreground text-xs font-medium">
+          {record.pageTitle?.trim() || record.pageUrl}
+        </div>
+        <div className="mt-0.5 truncate text-secondary-label text-3xs">
+          {record.pageUrl}
+        </div>
+      </div>
+      <div className="space-y-2 px-3 py-2.5">
+        <div className="flex min-w-0 items-center gap-2 text-xs">
+          <code className="truncate text-message-foreground">
+            {record.selector || `<${record.tagName}>`}
+          </code>
+          {sourceLabel ? (
+            <span className="ml-auto shrink-0 text-secondary-label">
+              {sourceLabel}
+            </span>
+          ) : null}
+        </div>
+        {record.htmlPreview?.trim() ? (
+          <div className="flex h-40 flex-col overflow-hidden rounded border border-border">
+            <ReadOnlySourcePreview
+              name="element.html"
+              text={record.htmlPreview}
+            />
+          </div>
+        ) : null}
+        {record.styles?.trim() ? (
+          <div className="flex h-32 flex-col overflow-hidden rounded border border-border">
+            <ReadOnlySourcePreview name="styles.css" text={record.styles} />
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+interface UserMessageContextRenderContext {
+  reference: ChatMarkdownContextReference;
+  annotationImage: ChatImageAttachment | null;
+  attachment: ChatImageAttachment | ChatFileAttachment | null;
+  resolvedTheme: "light" | "dark";
+  copyMarkdown: string;
+  onExpandImage: (image: ChatImageAttachment) => void;
+  onExpandVideo: (file: ChatFileAttachment) => void;
+  onOpenFile: (file: ChatFileAttachment) => void;
+}
+
+function UnavailableUserMessageContextChip(
+  props: UserMessageContextRenderContext,
+) {
+  return (
+    <UnresolvedChip
+      label={props.reference.label}
+      copyMarkdown={props.copyMarkdown}
+      tooltip="This context is no longer available."
+    />
+  );
+}
+
+const userMessageContextPresentationRegistry =
+  createContextPresentationRegistry<
+    KnownComposerContextRecord,
+    UserMessageContextRenderContext,
+    ReactNode
+  >({
+    requiredKinds: COMPOSER_CONTEXT_KINDS,
+    handlers: [
+      {
+        kind: "mention",
+        canRender: (record) => record.kind === "mention",
+        render: (record, context) =>
+          record.kind === "mention" ? (
+            <UserMessageMentionChip
+              record={record}
+              copyMarkdown={context.copyMarkdown}
+            />
+          ) : (
+            <UnavailableUserMessageContextChip {...context} />
+          ),
+      },
+      {
+        kind: "skill",
+        canRender: (record) => record.kind === "skill",
+        render: (record, context) =>
+          record.kind === "skill" ? (
+            <UserMessageContextChip
+              icon={<SkillChipIcon />}
+              label={record.label || record.name}
+              kindLabel="Skill"
+              tooltip={`$${record.name}`}
+              copyMarkdown={context.copyMarkdown}
+              kind="skill"
+            />
+          ) : (
+            <UnavailableUserMessageContextChip {...context} />
+          ),
+      },
+      {
+        kind: "thread",
+        canRender: (record) => record.kind === "thread",
+        render: (record, context) =>
+          record.kind === "thread" ? (
+            <ThreadContextChip
+              record={record}
+              copyMarkdown={context.copyMarkdown}
+            />
+          ) : (
+            <UnavailableUserMessageContextChip {...context} />
+          ),
+      },
+      {
+        kind: "image",
+        canRender: (record, context) =>
+          record.kind === "image" &&
+          context.attachment !== null &&
+          isImageAttachment(context.attachment),
+        render: (record, context) => {
+          if (
+            record.kind !== "image" ||
+            context.attachment === null ||
+            !isImageAttachment(context.attachment)
+          ) {
+            return <UnavailableUserMessageContextChip {...context} />;
+          }
+          const attachment = context.attachment;
+          return (
+            <ImageChipButton
+              name={record.name}
+              previewUrl={attachment.previewUrl}
+              size={formatAttachmentSize(record.sizeBytes)}
+              data-markdown-copy={context.copyMarkdown}
+              onClick={() => context.onExpandImage(attachment)}
+            />
+          );
+        },
+      },
+      {
+        kind: "file",
+        canRender: (record, context) =>
+          record.kind === "file" &&
+          context.attachment !== null &&
+          context.attachment.type === "file",
+        render: (record, context) => {
+          if (
+            record.kind !== "file" ||
+            context.attachment === null ||
+            context.attachment.type !== "file"
+          ) {
+            return <UnavailableUserMessageContextChip {...context} />;
+          }
+          const attachment = context.attachment;
+          const isVideo = isVideoAttachment(attachment);
+          const disabled =
+            attachment.downloadable === false &&
+            (!isVideo || attachment.previewUrl === undefined);
+          const size = formatAttachmentSize(record.sizeBytes);
+          return (
+            <FileChip
+              name={record.name}
+              size={size}
+              isVideo={isVideo}
+              theme={context.resolvedTheme}
+              disabled={disabled}
+              accessibleLabel={`${isVideo ? "Video" : "File"} attachment, ${record.name}, ${size}`}
+              copyMarkdown={context.copyMarkdown}
+              onOpen={() =>
+                isVideo
+                  ? context.onExpandVideo(attachment)
+                  : context.onOpenFile(attachment)
+              }
+              tooltip={`${record.name}\n${size}`}
+            />
+          );
+        },
+      },
+      {
+        kind: "terminal",
+        canRender: (record) => record.kind === "terminal",
+        render: (record, context, definition) =>
+          record.kind === "terminal" ? (
+            <span data-markdown-copy={context.copyMarkdown}>
+              <TerminalContextInlineChip
+                label={record.label}
+                terminalLabel={record.terminalLabel}
+                lineStart={record.lineStart}
+                lineEnd={record.lineEnd}
+                text={record.text}
+                detailsMode={definition.capabilities.details}
+              />
+            </span>
+          ) : (
+            <UnavailableUserMessageContextChip {...context} />
+          ),
+      },
+      {
+        kind: "element",
+        canRender: (record) => record.kind === "element",
+        render: (record, context) =>
+          record.kind === "element" ? (
+            <UserMessageContextPopover
+              copyMarkdown={context.copyMarkdown}
+              accessibleLabel={`Browser element, ${record.label}`}
+              kind="element"
+              icon={<MousePointerClickIcon />}
+              label={record.label}
+            >
+              <UserMessageElementDetails record={record} />
+            </UserMessageContextPopover>
+          ) : (
+            <UnavailableUserMessageContextChip {...context} />
+          ),
+      },
+      {
+        kind: "review-comment",
+        canRender: (record) => record.kind === "review-comment",
+        render: (record, context) => {
+          if (record.kind !== "review-comment") {
+            return <UnavailableUserMessageContextChip {...context} />;
+          }
+          const isPullRequest = isPullRequestSummaryContext(record);
+          const label = reviewCommentContextLabel(record);
+          const kindLabel = isPullRequest
+            ? pullRequestContextKindLabel(record)
+            : "Review comment";
+          const pullRequestState =
+            pullRequestContextDisplayState(record) ?? "unknown";
+          if (isPullRequest && record.pullRequest !== undefined) {
+            return (
+              <UserMessagePullRequestContextChip
+                record={record}
+                copyMarkdown={context.copyMarkdown}
+                kind={PULL_REQUEST_CHIP_KINDS[pullRequestState]}
+              />
+            );
+          }
+          return (
+            <UserMessageContextPopover
+              copyMarkdown={context.copyMarkdown}
+              accessibleLabel={`${kindLabel}, ${label}${record.pullRequest ? `, ${record.pullRequest.title}` : ""}`}
+              kind={
+                isPullRequest
+                  ? PULL_REQUEST_CHIP_KINDS[pullRequestState]
+                  : "review-comment"
+              }
+              icon={
+                isPullRequest ? (
+                  <PullRequestGlyph.pullRequest />
+                ) : (
+                  <MessageCircleIcon />
+                )
+              }
+              label={label}
+            >
+              <UserMessageReviewCommentCard
+                comment={{
+                  id: record.contextId,
+                  sectionId: record.sectionId,
+                  sectionTitle: record.sectionTitle,
+                  filePath: record.filePath,
+                  startIndex: record.startIndex,
+                  endIndex: record.endIndex,
+                  rangeLabel: record.rangeLabel,
+                  text: record.text,
+                  diff: record.diff,
+                  ...(record.fenceLanguage !== undefined
+                    ? { fenceLanguage: record.fenceLanguage }
+                    : {}),
+                  ...(record.pullRequest !== undefined
+                    ? { pullRequest: record.pullRequest }
+                    : {}),
+                }}
+              />
+            </UserMessageContextPopover>
+          );
+        },
+      },
+      {
+        kind: "preview-annotation",
+        canRender: (record) => record.kind === "preview-annotation",
+        render: (record, context) =>
+          record.kind === "preview-annotation" ? (
+            <UserMessageContextPopover
+              copyMarkdown={context.copyMarkdown}
+              accessibleLabel={`Preview annotation, ${record.label}`}
+              kind="preview-annotation"
+              icon={<MousePointerClickIcon />}
+              label={record.label}
+            >
+              <UserMessagePreviewAnnotationDetails
+                record={record}
+                image={context.annotationImage}
+              />
+            </UserMessageContextPopover>
+          ) : (
+            <UnavailableUserMessageContextChip {...context} />
+          ),
+      },
+    ],
+    fallback: (_kind, _record, context) => (
+      <UnavailableUserMessageContextChip {...context} />
+    ),
+  });
+
+function UserMessageContextReferenceChip(props: {
+  reference: ChatMarkdownContextReference;
+  record: KnownComposerContextRecord | undefined;
+  annotationImage: ChatImageAttachment | null;
+  attachment: ChatImageAttachment | ChatFileAttachment | null;
+  onExpandImage: (image: ChatImageAttachment) => void;
+  onExpandVideo: (file: ChatFileAttachment) => void;
+  onOpenFile: (file: ChatFileAttachment) => void;
+}) {
+  const { resolvedTheme } = use(TimelineRowCtx);
+  const copyMarkdown = formatComposerContextReference({
+    kind: props.reference.kind,
+    contextId: props.reference.contextId as ComposerContextId,
+    label: props.reference.label,
+  });
+  return userMessageContextPresentationRegistry.render(
+    props.reference.kind,
+    props.record,
+    {
+      reference: props.reference,
+      annotationImage: props.annotationImage,
+      attachment: props.attachment,
+      resolvedTheme,
+      copyMarkdown,
+      onExpandImage: props.onExpandImage,
+      onExpandVideo: props.onExpandVideo,
+      onOpenFile: props.onOpenFile,
+    },
+  );
+}
+
+const COLLAPSED_USER_MESSAGE_FADE_HEIGHT_REM = 1.75;
+const COLLAPSED_USER_MESSAGE_FADE_MASK = `linear-gradient(to bottom, black calc(100% - ${COLLAPSED_USER_MESSAGE_FADE_HEIGHT_REM}rem), transparent)`;
+
+const CollapsibleUserMessageBody = memo(
+  function CollapsibleUserMessageBody(props: {
+    text: string;
+    renderContextReference: (
+      reference: ChatMarkdownContextReference,
+    ) => ReactNode;
+    skills: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
+    markdownCwd: string | undefined;
+    footer?: ReactNode;
+  }) {
+    const [expanded, setExpanded] = useState(false);
+    const revealForFind = () => setExpanded(true);
+    const revealRef = findRevealRef(revealForFind);
+    const hasVisibleBody = props.text.trim().length > 0;
+    const canCollapse = hasVisibleBody && shouldCollapseUserMessage(props.text);
+    const isCollapsed = canCollapse && !expanded;
+    const showCollapseControl = canCollapse;
+
+    return (
+      <div>
+        {hasVisibleBody ? (
+          <div
+            ref={revealRef}
+            className={cn(
+              "relative",
+              isCollapsed && "max-h-44 overflow-hidden",
+            )}
+            data-user-message-body="true"
+            data-thread-find-text="true"
+            data-thread-find-fold={isCollapsed ? "" : undefined}
+            data-user-message-collapsed={isCollapsed ? "true" : "false"}
+            data-user-message-collapsible={canCollapse ? "true" : "false"}
+            data-user-message-fade={isCollapsed ? "true" : "false"}
+            style={
+              isCollapsed
+                ? {
+                    WebkitMaskImage: COLLAPSED_USER_MESSAGE_FADE_MASK,
+                    maskImage: COLLAPSED_USER_MESSAGE_FADE_MASK,
+                  }
+                : undefined
+            }
+          >
+            <UserMessageBody
+              text={props.text}
+              renderContextReference={props.renderContextReference}
+              skills={props.skills}
+              markdownCwd={props.markdownCwd}
+            />
+          </div>
+        ) : null}
+        {showCollapseControl || props.footer ? (
+          <div
+            className={cn(
+              "mt-1.5 flex items-center gap-2",
+              showCollapseControl && props.footer
+                ? "justify-between"
+                : "justify-end",
+            )}
+            data-user-message-footer="true"
+          >
+            {showCollapseControl ? (
+              <Button
+                label={expanded ? "Show less" : "Show full message"}
+                size="sm"
+                variant="ghost"
+                aria-expanded={expanded}
+                data-scroll-anchor-ignore
+                onClick={() => setExpanded((value) => !value)}
+                className="-ms-2"
+              />
+            ) : null}
+            {props.footer ? (
+              <div className="ml-auto flex items-center gap-2">
+                {props.footer}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
+  },
+);
+
+const UserMessageBody = memo(function UserMessageBody(props: {
+  text: string;
+  renderContextReference?: (
+    reference: ChatMarkdownContextReference,
+  ) => ReactNode;
+  skills: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
+  markdownCwd: string | undefined;
+}) {
+  const ctx = use(TimelineRowCtx);
+  if (props.text.length === 0) {
+    return null;
+  }
+  return (
+    <ChatMarkdown
+      text={props.text}
+      cwd={props.markdownCwd}
+      threadRef={ctx.threadRef ?? undefined}
+      skills={props.skills}
+      className="text-[13px] text-foreground"
+      lineBreaks
+      parseRawHtml={false}
+      renderContextReference={props.renderContextReference}
+      headingLevelOffset={MESSAGE_HEADING_LEVEL}
+    />
+  );
+});
+
+function UserMessageReviewCommentCard({
+  comment,
+}: {
+  comment: ReviewCommentContext;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const fenceLanguage = comment.fenceLanguage ?? "diff";
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border/70 bg-background/70 p-3">
+      <div className="space-y-1">
+        <div className="text-xs font-medium text-foreground">
+          {formatWorkspaceRelativePath(comment.filePath, ctx.workspaceRoot)}
+        </div>
+        <div className="text-2xs text-muted-foreground">
+          {reviewCommentWhere(comment)}
+        </div>
+      </div>
+      {comment.text.length > 0 && (
+        <div className="wrap-break-word text-sm">
+          <ChatMarkdown
+            text={comment.text}
+            cwd={ctx.markdownCwd}
+            skills={ctx.skills}
+            parseRawHtml={false}
+            lineBreaks
+          />
+        </div>
+      )}
+      {fenceLanguage !== "diff" && comment.diff.trim().length > 0 && (
+        <ChatMarkdown
+          text={formatReviewCommentFence(fenceLanguage, comment.diff)}
+          cwd={ctx.markdownCwd}
+          threadRef={ctx.threadRef ?? undefined}
+          skills={ctx.skills}
+          className="text-foreground"
+        />
+      )}
+      {fenceLanguage === "diff" && comment.diff.trim().length > 0 && (
+        <Suspense fallback={null}>
+          <ReviewCommentPatch comment={comment} />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
+type MessagesTimelineRowsInput = MessagesTimelineRowsProjection["input"];
+
+// Expanded-id sets can be rebuilt during render; comparing them by content keeps
+// the render-time state update below from repeating forever.
+function sameRowsInput(
+  left: MessagesTimelineRowsInput,
+  right: MessagesTimelineRowsInput,
+): boolean {
+  for (const key of Object.keys(right) as Array<
+    keyof MessagesTimelineRowsInput
+  >) {
+    const previous = left[key];
+    const next = right[key];
+    if (Object.is(previous, next)) continue;
+    if (
+      previous instanceof Set &&
+      next instanceof Set &&
+      shallow(previous, next)
+    )
+      continue;
+    return false;
+  }
+  return Object.keys(left).length === Object.keys(right).length;
+}
+
+/**
+ * Rows derived from the previous projection of the same list, so a streamed
+ * text update patches its message rows instead of deriving every row again.
+ */
+function useIncrementalTimelineRows(
+  identity: string,
+  input: MessagesTimelineRowsInput,
+): MessagesTimelineRow[] {
+  const [state, setState] = useState(() => ({
+    identity,
+    input,
+    projection: deriveMessagesTimelineRowsWithState(input),
+  }));
+  if (state.identity === identity && sameRowsInput(state.input, input)) {
+    return state.projection.rows;
+  }
+  const projection = deriveMessagesTimelineRowsWithState(
+    input,
+    state.identity === identity ? state.projection : null,
+  );
+  setState({ identity, input, projection });
+  return projection.rows;
+}
+
+function useStableRows(
+  rows: MessagesTimelineRow[],
+  identity: string,
+): MessagesTimelineRow[] {
+  const [state, setState] = useState<{
+    readonly identity: string;
+    readonly source: MessagesTimelineRow[] | null;
+    readonly stable: StableMessagesTimelineRowsState;
+  }>({ identity, source: null, stable: { byId: new Map(), result: [] } });
+  if (state.identity === identity && state.source === rows)
+    return state.stable.result;
+  const stable = computeStableMessagesTimelineRows(
+    rows,
+    state.identity === identity
+      ? state.stable
+      : { byId: new Map(), result: [] },
+  );
+  setState({ identity, source: rows, stable });
+  return stable.result;
+}
+
+type WorkEntryIconName =
+  | "bot"
+  | "brain"
+  | "browser"
+  | "check"
+  | "circle-alert"
+  | "computer"
+  | "code"
+  | "eye"
+  | "globe"
+  | "hammer"
+  | "message-circle"
+  | "search"
+  | "square-pen"
+  | "terminal"
+  | "pull-request"
+  | "agents"
+  | "wrench"
+  | "x"
+  | "zap";
+
+function BrowserAppIcon({ className }: { className: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M8.5 19H7.2C4.4 19 3 17.5 3 14.6V7.4C3 4.5 4.5 3 7.4 3h8.2C18.5 3 20 4.5 20 7.4v2.4" />
+      <circle cx="7.4" cy="7.2" r="0.75" fill="currentColor" stroke="none" />
+      <path d="M11.2 7.2h4.3" />
+      <path
+        d="m12.4 11.4 7.5 2.6-3.4 1.6-1.5 3.6z"
+        fill="currentColor"
+        stroke="none"
+      />
+    </svg>
+  );
+}
+
+function ToolActivityIconView(props: {
+  icon: ToolActivityIcon | undefined;
+  fallbackName: WorkEntryIconName;
+  className: string;
+  muted: boolean;
+}) {
+  const { resolvedTheme } = use(TimelineRowCtx);
+  const fallbackClassName = cn(
+    props.className,
+    props.muted && "opacity-70 light:brightness-60",
+  );
+  if (!props.icon) {
+    return (
+      <WorkEntryIcon name={props.fallbackName} className={fallbackClassName} />
+    );
+  }
+  if (props.icon._tag === "website") {
+    const src = toolActivityFaviconUrl(props.icon, resolvedTheme, 32);
+    return src ? (
+      <ToolActivityImageIcon
+        key={src}
+        cacheKey={src}
+        src={src}
+        fallbackName={props.fallbackName}
+        className={props.className}
+        muted={props.muted}
+      />
+    ) : (
+      <WorkEntryIcon name={props.fallbackName} className={fallbackClassName} />
+    );
+  }
+  if (props.icon._tag === "themed-logo") {
+    const src =
+      resolvedTheme === "dark"
+        ? (props.icon.logoUrlDark ?? props.icon.logoUrl)
+        : props.icon.logoUrl;
+    return (
+      <ToolActivityImageIcon
+        key={src}
+        cacheKey={src}
+        src={src}
+        fallbackName={props.fallbackName}
+        className={props.className}
+        muted={props.muted}
+      />
+    );
+  }
+  return (
+    <NativeAppToolActivityIcon
+      app={props.icon.app}
+      fallbackName={props.fallbackName}
+      className={cn(props.className, "size-5")}
+      muted={props.muted}
+    />
+  );
+}
+
+function NativeAppToolActivityIcon(props: {
+  app: Extract<ToolActivityIcon, { readonly _tag: "native-app" }>["app"];
+  fallbackName: WorkEntryIconName;
+  className: string;
+  muted: boolean;
+}) {
+  const asset = useAssetUrlState({
+    _tag: "native-app-icon",
+    app: props.app,
+  });
+  if (asset._tag !== "Success") {
+    return (
+      <WorkEntryIcon
+        name={props.fallbackName}
+        className={cn(
+          props.className,
+          props.muted && "opacity-70 light:brightness-60",
+        )}
+      />
+    );
+  }
+  const cacheKey = getProjectFaviconCacheKey(
+    JSON.stringify(props.app),
+    asset.url,
+  );
+  return (
+    <ToolActivityImageIcon
+      key={cacheKey}
+      cacheKey={cacheKey}
+      src={asset.url}
+      fallbackName={props.fallbackName}
+      className={props.className}
+      muted={props.muted}
+    />
+  );
+}
+
+const loadedToolActivityIconSrcs = new Map<string, string>();
+
+function ToolActivityImageIcon(props: {
+  cacheKey: string;
+  src: string;
+  fallbackName: WorkEntryIconName;
+  className: string;
+  muted: boolean;
+}) {
+  const [displayedSrc, setDisplayedSrc] = useState<string | null>(
+    () => loadedToolActivityIconSrcs.get(props.cacheKey) ?? null,
+  );
+  const isLoading = displayedSrc !== props.src;
+  const handleLoadError = (failedSrc: string) => {
+    if (loadedToolActivityIconSrcs.get(props.cacheKey) === failedSrc) {
+      loadedToolActivityIconSrcs.delete(props.cacheKey);
+    }
+    setDisplayedSrc((currentSrc) =>
+      currentSrc === failedSrc ? null : currentSrc,
+    );
+  };
+  return (
+    <>
+      {displayedSrc === null ? (
+        <WorkEntryIcon
+          name={props.fallbackName}
+          className={cn(
+            props.className,
+            props.muted && "opacity-70 light:brightness-60",
+          )}
+        />
+      ) : null}
+      {displayedSrc ? (
+        <span
+          className={cn(
+            props.className,
+            "inline-block overflow-hidden rounded-xs bg-background",
+            props.muted && "opacity-70",
+          )}
+        >
+          <img
+            src={displayedSrc}
+            alt=""
+            aria-hidden
+            decoding="async"
+            referrerPolicy="no-referrer"
+            className={cn(
+              "block size-full object-contain",
+              props.muted && "light:brightness-60",
+            )}
+            onError={() => handleLoadError(displayedSrc)}
+          />
+        </span>
+      ) : null}
+      {isLoading ? (
+        <img
+          src={props.src}
+          alt=""
+          aria-hidden
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="hidden"
+          onLoad={() => {
+            loadedToolActivityIconSrcs.set(props.cacheKey, props.src);
+            setDisplayedSrc(props.src);
+          }}
+          onError={() => handleLoadError(props.src)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function WorkEntryIcon({
+  name,
+  className,
+}: {
+  name: WorkEntryIconName;
+  className: string;
+}) {
+  switch (name) {
+    case "pull-request":
+      return <PullRequestGlyph.pullRequest className={className} aria-hidden />;
+    case "bot":
+      return <BotIcon className={className} aria-hidden />;
+    case "brain":
+      return <BrainIcon className={className} aria-hidden />;
+    case "browser":
+    case "computer":
+      return <BrowserAppIcon className={className} />;
+    case "code":
+      return <Code2Icon className={className} aria-hidden />;
+    case "agents":
+      return <AgentsMark className={className} aria-hidden />;
+    case "check":
+      return <CheckIcon className={className} aria-hidden />;
+    case "circle-alert":
+      return <CircleAlertIcon className={className} aria-hidden />;
+    case "eye":
+      return <EyeIcon className={className} aria-hidden />;
+    case "globe":
+      return <GlobeIcon className={className} aria-hidden />;
+    case "hammer":
+      return <HammerIcon className={className} aria-hidden />;
+    case "search":
+      return <SearchIcon className={className} aria-hidden />;
+    case "message-circle":
+      return <MessageCircleIcon className={className} aria-hidden />;
+    case "square-pen":
+      return <SquarePenIcon className={className} aria-hidden />;
+    case "terminal":
+      return <TerminalIcon className={className} aria-hidden />;
+    case "wrench":
+      return <WrenchIcon className={className} aria-hidden />;
+    case "x":
+      return <XIcon className={className} aria-hidden />;
+    case "zap":
+      return <ZapIcon className={className} aria-hidden />;
+  }
+}
+
+function workToneIcon(tone: TimelineWorkEntry["tone"]): {
+  iconName: WorkEntryIconName;
+  className: string;
+} {
+  if (tone === "error") {
+    return {
+      iconName: "circle-alert",
+      className: "text-foreground/92",
+    };
+  }
+  if (tone === "thinking") {
+    return {
+      iconName: "brain",
+      className: "text-icon-muted",
+    };
+  }
+  if (tone === "info") {
+    return {
+      iconName: "check",
+      className: "text-muted-foreground",
+    };
+  }
+  return {
+    iconName: "zap",
+    className: "text-foreground/92",
+  };
+}
+
+function workEntryRawCommand(
+  workEntry: Pick<TimelineWorkEntry, "command" | "rawCommand">,
+): string | null {
+  const rawCommand = workEntry.rawCommand?.trim();
+  if (!rawCommand || !workEntry.command) {
+    return null;
+  }
+  return rawCommand === workEntry.command.trim() ? null : rawCommand;
+}
+
+function buildToolCallExpandedBody(
+  workEntry: TimelineWorkEntry,
+  workspaceRoot: string | undefined,
+  visibleLabel: string,
+  viewedImagePath: string | null,
+): string | null {
+  const blocks: string[] = [];
+  const seen = new Set<string>([visibleLabel.trim()]);
+  const addBlock = (value: string | null | undefined) => {
+    const text = value?.trim();
+    if (!text || seen.has(text)) return;
+    seen.add(text);
+    blocks.push(text);
+  };
+  if (
+    workEntry.itemType === "dynamic_tool" &&
+    workEntry.toolData !== undefined
+  ) {
+    const input =
+      workEntry.structuredPayload?.type === "dynamic_tool"
+        ? workEntry.structuredPayload.input
+        : workEntry.toolData !== null &&
+            typeof workEntry.toolData === "object" &&
+            "input" in workEntry.toolData
+          ? workEntry.toolData.input
+          : undefined;
+    if (input !== undefined)
+      addBlock(`Tool input\n${JSON.stringify(input, null, 2)}`);
+  }
+  const command = workEntry.command?.trim();
+  const raw = workEntryRawCommand(workEntry);
+  if (command === visibleLabel.trim()) {
+    seen.add(command);
+  } else {
+    addBlock(raw ?? command);
+  }
+  const detail = workEntry.detail?.trim();
+  if (detail !== viewedImagePath?.trim()) {
+    addBlock(detail);
+  }
+  const viewedImagePaths = new Set(
+    viewedImagePath
+      ? [
+          viewedImagePath.trim(),
+          formatWorkspaceRelativePath(viewedImagePath, workspaceRoot),
+        ]
+      : [],
+  );
+  const changedFiles = (workEntry.changedFiles ?? []).flatMap((filePath) => {
+    const formattedPath = formatWorkspaceRelativePath(filePath, workspaceRoot);
+    return viewedImagePaths.has(filePath) ||
+      viewedImagePaths.has(formattedPath) ||
+      filePath.trim() === detail ||
+      formattedPath === detail
+      ? []
+      : [formattedPath];
+  });
+  if (changedFiles.length > 0) {
+    addBlock([...new Set(changedFiles)].join("\n"));
+  }
+  return blocks.length > 0 ? blocks.join("\n\n") : null;
+}
+
+const toolCallExpandedBodyClassName =
+  "max-h-64 cursor-text overflow-auto whitespace-pre-wrap break-words font-mono text-secondary-label text-(length:--font-size-code,var(--text-2xs)) leading-relaxed select-text";
+
+function workEntryIconName(workEntry: TimelineWorkEntry): WorkEntryIconName {
+  if (workEntry.structuredPayload?.type === "notification") {
+    if (workEntry.structuredPayload.outcome === "failed") return "circle-alert";
+    const source = workEntry.structuredPayload.source;
+    switch (source.kind) {
+      case "subagent":
+      case "delegated_task":
+        return "bot";
+      case "command":
+        return "terminal";
+      case "monitor":
+        return "eye";
+      case "background_task":
+        return "zap";
+      case "system":
+        return "agents";
+      default:
+        source satisfies never;
+        return "zap";
+    }
+  }
+  if (
+    workEntry.itemType === "user_input_request" ||
+    workEntry.itemType === "approval_request"
+  ) {
+    return "message-circle";
+  }
+  if (workEntry.toolSurface) return workEntry.toolSurface;
+  if (
+    workEntry.structuredPayload?.type === "dynamic_tool" &&
+    isJavaScriptReplTool(workEntry.structuredPayload.toolName)
+  )
+    return "code";
+  const toolPresentation = resolveWorkEntryToolPresentation(workEntry);
+  if (toolPresentation) return toolPresentation.icon;
+  const action = toolGroupAction(workEntry);
+  if (action !== "other") return toolGroupSummaryIconName(action);
+
+  switch (workEntry.itemType) {
+    case "dynamic_tool":
+      return "wrench";
+    case "subagent":
+      return "bot";
+  }
+
+  return workToneIcon(workEntry.tone).iconName;
+}
+
+const stopRowToggle = (e: { stopPropagation: () => void }) =>
+  e.stopPropagation();
+
+/** Compact reasoning keeps formulas while flattening other Markdown into label text. */
+export function remarkThoughtPreview(fallback: string) {
+  return (tree: Root) => {
+    const children: RootContent[] = [];
+    const append = (value: string) => {
+      const last = children.at(-1);
+      const text = value.replace(/\s+/g, " ");
+      if (last?.type === "text")
+        last.value = (last.value + text).replace(/\s+/g, " ");
+      else children.push({ type: "text", value: text });
+    };
+    const visit = (node: Root | RootContent) => {
+      if (node.type === "html" || node.type === "definition") return;
+      if (node.type === "math" || node.type === "inlineMath") {
+        children.push({
+          type: "inlineMath",
+          value: node.value,
+          position: node.position,
+          data: {
+            hName: "code",
+            hProperties: { className: ["language-math", "math-inline"] },
+            hChildren: [{ type: "text", value: node.value }],
+          },
+        });
+      } else if ("alt" in node) append(node.alt ?? "");
+      else if ("value" in node) append(node.value);
+      else if ("children" in node) {
+        node.children.forEach((child, index) => {
+          if (
+            index &&
+            [
+              "root",
+              "blockquote",
+              "list",
+              "listItem",
+              "table",
+              "tableRow",
+            ].includes(node.type)
+          )
+            append(" ");
+          visit(child);
+        });
+      } else if (node.type === "break") append(" ");
+    };
+    visit(tree);
+    const first = children[0];
+    const last = children.at(-1);
+    if (first?.type === "text") first.value = first.value.trimStart();
+    if (last?.type === "text") last.value = last.value.trimEnd();
+    tree.children = children.some(
+      (child) => child.type !== "text" || child.value,
+    )
+      ? children
+      : [{ type: "text", value: fallback }];
+  };
+}
+
+function ReasoningTraceContent({
+  entries,
+}: {
+  entries: ReadonlyArray<TimelineWorkEntry>;
+}) {
+  const ctx = use(TimelineRowCtx);
+  const { isWorking, latestRunId } = use(TimelineRowActivityCtx);
+  const isStreaming = (entry: TimelineWorkEntry) =>
+    isWorking &&
+    entry.runId === latestRunId &&
+    entry.toolLifecycleStatus === "inProgress";
+  return (
+    <WorkLogDetails followLive={entries.some(isStreaming)}>
+      {entries.map((entry) => (
+        <ChatMarkdown
+          key={entry.id}
+          className="text-foreground"
+          text={entry.detail ?? ""}
+          cwd={ctx.markdownCwd}
+          threadRef={ctx.threadRef ?? undefined}
+          skills={ctx.skills}
+          isStreaming={isStreaming(entry)}
+          headingLevelOffset={MESSAGE_HEADING_LEVEL}
+          onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+          onImageExpand={ctx.onImageExpand}
+          lineBreaks
+        />
+      ))}
+    </WorkLogDetails>
+  );
+}
+
+type WorkEntryRowProps = {
+  workEntry: TimelineWorkEntry;
+  workspaceRoot: string | undefined;
+  displayLabel?: string | undefined;
+  headline?: WorkHeadline | undefined;
+  onToggleEntry?: ((collapsed: boolean) => void) | undefined;
+};
+
+const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(
+  props: WorkEntryRowProps,
+) {
+  const ctx = use(TimelineRowCtx);
+  const item = props.workEntry.projectedItem?.item;
+  const childThreadId =
+    item?.type === "notification"
+      ? notificationChildThreadId(item.source)
+      : undefined;
+  if (item?.type !== "notification" || childThreadId === undefined) {
+    return <WorkEntryLogRow {...props} />;
+  }
+  return (
+    <SubagentNotificationLink
+      parentRef={scopeThreadRef(item.threadId)}
+      childThreadId={childThreadId}
+      outcome={item.outcome}
+      createdAt={props.workEntry.createdAt}
+      timestampFormat={ctx.timestampFormat}
+      onOpenThread={ctx.onOpenThread}
+      fallback={<WorkEntryLogRow {...props} />}
+    />
+  );
+});
+
+function WorkEntryLogRow(props: WorkEntryRowProps) {
+  const { workEntry, workspaceRoot, displayLabel } = props;
+  const ctx = use(TimelineRowCtx);
+  const { threadRef, onImageExpand, timestampFormat } = ctx;
+  const createdThread =
+    workEntry.projectedItem?.item.type === "thread_created"
+      ? workEntry.projectedItem.item
+      : undefined;
+  const notifiedSubagentThreadId =
+    workEntry.projectedItem?.item.type === "notification"
+      ? notificationChildThreadId(workEntry.projectedItem.item.source)
+      : undefined;
+  const groupView = use(WorkGroupViewCtx);
+  const [expanded, setExpanded] = useState(
+    () => groupView?.state.expandedEntries.has(workEntry.id) ?? false,
+  );
+  const toggleExpanded = () => {
+    const next = !expanded;
+    if (groupView) {
+      groupView.onToggleEntry(!next);
+      if (next) groupView.state.expandedEntries.add(workEntry.id);
+      else groupView.state.expandedEntries.delete(workEntry.id);
+    } else {
+      props.onToggleEntry?.(!next);
+    }
+    setExpanded(next);
+  };
+  const failureItem = workEntry.projectedItem?.item;
+  if (failureItem?.type === "error" && failureItem.status === "failed") {
+    const warning = failureItem.failure.class === "usage_limit";
+    const resetAt = failureItem.failure.resetAt;
+    const resetTime = resetAt
+      ? formatUpcomingTimestamp(resetAt, timestampFormat)
+      : null;
+    const label = warning
+      ? `Usage limit reached.${resetTime ? ` Retry after ${resetTime}.` : ""}`
+      : workEntry.label;
+    return (
+      <WorkLogRow
+        data-v2-item-type="error"
+        data-v2-item-visibility={workEntry.projectedItem?.visibility}
+        wrapLabel
+        keepIcon
+        icon={
+          <CircleAlertIcon
+            className={cn(
+              "size-4",
+              warning ? "text-warning" : "text-destructive",
+            )}
+          />
+        }
+        label={
+          <span
+            className={cn(
+              "text-sm font-medium",
+              warning ? "text-warning" : "text-destructive",
+            )}
+          >
+            {label}
+          </span>
+        }
+        trailing={
+          <TimelineRowTimestamp
+            createdAt={workEntry.createdAt}
+            timestampFormat={timestampFormat}
+            alwaysVisible
+          />
+        }
+      >
+        {!warning ? (
+          <p className="ms-5 whitespace-pre-wrap break-words py-1 text-sm leading-relaxed text-foreground/80">
+            {failureItem.failure.message}
+          </p>
+        ) : null}
+      </WorkLogRow>
+    );
+  }
+  const iconConfig = workToneIcon(workEntry.tone);
+  const showWarningIndicator =
+    workEntry.sourceActivityKind === "runtime.warning";
+  const showFailedIndicator =
+    !showWarningIndicator && workEntryDisplayIndicatesToolFailure(workEntry);
+  const showDestructiveRowStyle =
+    !showWarningIndicator &&
+    showFailedIndicator &&
+    (workEntrySignalsSevereFailure(workEntry) ||
+      !workLogEntryIsToolLike(workEntry));
+  const entryIconName =
+    showWarningIndicator || showDestructiveRowStyle
+      ? "circle-alert"
+      : workEntryIconName(workEntry);
+  const entryToolIcon =
+    showWarningIndicator || showDestructiveRowStyle
+      ? undefined
+      : (workEntry.toolIcon ?? workEntry.toolSource?.icon);
+  const isReasoning = workEntry.itemType === "reasoning";
+  const questionHeading = workEntry.questionAnswer
+    ? getQuestionTextPreview(workEntry.questionAnswer)
+    : "";
+  const previewText =
+    isReasoning && expanded
+      ? workEntry.toolLifecycleStatus === "inProgress"
+        ? "Thinking"
+        : "Thought"
+      : questionHeading ||
+        (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot));
+  const answerPreview =
+    workEntry.questionAnswer && hasQuestionAnswer(workEntry.questionAnswer)
+      ? getQuestionAnswerPreview(workEntry.questionAnswer)
+      : null;
+  const viewedImagePath = workEntryViewedImagePath(workEntry);
+  const payload = workEntry.structuredPayload;
+  const skill =
+    payload?.type === "dynamic_tool"
+      ? claudeSkillInvocation(payload.toolName, payload.input)
+      : undefined;
+  const plainOutput =
+    toolGroupAction(workEntry) === "read"
+      ? workEntryReadOutput(workEntry, workspaceRoot)
+      : skill
+        ? (skill.args ?? null)
+        : undefined;
+  const viewedImage =
+    viewedImagePath && threadRef
+      ? resolveViewedImageAsset(viewedImagePath, {
+          threadId: threadRef.threadId,
+          workspaceRoot,
+        })
+      : null;
+  const canExpand =
+    previewText.trim().length > 0 ||
+    (workEntry.itemType === "dynamic_tool" &&
+      workEntry.toolData !== undefined) ||
+    Boolean(
+      workEntryRawCommand(workEntry) ||
+      workEntry.command?.trim() ||
+      workEntry.detail?.trim() ||
+      workEntry.changedFiles?.length ||
+      viewedImage,
+    );
+  const expandedBody =
+    expanded && !isReasoning
+      ? plainOutput !== undefined
+        ? plainOutput
+        : buildToolCallExpandedBody(
+            workEntry,
+            workspaceRoot,
+            previewText,
+            viewedImage ? viewedImagePath : null,
+          )
+      : null;
+  const plainOutputFetches =
+    plainOutput !== undefined &&
+    workEntry.projectedItem !== undefined &&
+    turnItemNeedsDetailFetch(workEntry.projectedItem.item);
+  const canExpandProjectedItem =
+    plainOutput !== undefined
+      ? Boolean(
+          plainOutput ||
+          viewedImage ||
+          workEntry.questionAnswer ||
+          plainOutputFetches,
+        )
+      : workEntry.projectedItem === undefined
+        ? canExpand
+        : isReasoning
+          ? Boolean(workEntry.detail?.trim())
+          : Boolean(
+              viewedImage ||
+              workEntry.questionAnswer ||
+              turnItemHasDetail(workEntry.projectedItem.item),
+            );
+  const iconWrapperClass = cn(
+    "flex size-4 items-center justify-center",
+    showWarningIndicator
+      ? "text-warning"
+      : showDestructiveRowStyle
+        ? "text-destructive"
+        : showFailedIndicator
+          ? failedToolIconClassName
+          : workEntry.tone === "tool"
+            ? "text-icon-muted"
+            : iconConfig.className,
+  );
+  const headingClass = showWarningIndicator
+    ? "font-medium text-warning"
+    : showDestructiveRowStyle
+      ? "font-medium text-destructive"
+      : // One tone for every line of the work log, whatever made it.
+        "text-secondary-label";
+  const accessiblePreview = [previewText, answerPreview]
+    .filter(Boolean)
+    .join(": ");
+  const accessibleDisplayText = showFailedIndicator
+    ? `${accessiblePreview}, tool call failed`
+    : accessiblePreview;
+  const rowToggleProps = canExpandProjectedItem
+    ? {
+        role: "button" as const,
+        tabIndex: 0 as const,
+        "aria-label": accessibleDisplayText,
+        "aria-expanded": expanded,
+        onClick: toggleExpanded,
+        onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+          if (
+            e.target === e.currentTarget &&
+            (e.key === "Enter" || e.key === " ")
+          ) {
+            e.preventDefault();
+            toggleExpanded();
+          }
+        },
+      }
+    : {};
+
+  return (
+    <WorkLogRow
+      data-v2-item-type={workEntry.projectedItem?.item.type}
+      data-v2-item-visibility={workEntry.projectedItem?.visibility}
+      {...rowToggleProps}
+      keepIcon={
+        showWarningIndicator || showFailedIndicator || showDestructiveRowStyle
+      }
+      icon={
+        <span
+          className={iconWrapperClass}
+          role={showFailedIndicator ? "img" : undefined}
+          aria-label={showFailedIndicator ? "Tool call failed" : undefined}
+        >
+          <ToolActivityIconView
+            icon={entryToolIcon}
+            fallbackName={entryIconName}
+            className="block size-4 shrink-0 stroke-2"
+            muted
+          />
+        </span>
+      }
+      label={
+        <div className="min-w-0 flex-1 overflow-hidden">
+          <p className="flex min-w-0 w-full items-baseline gap-1.5 text-[13px] leading-5">
+            <span className={cn("min-w-0 truncate", headingClass)}>
+              {isReasoning && !expanded ? (
+                <ChatMarkdown
+                  inline
+                  text={workEntry.detail ?? previewText}
+                  cwd={ctx.markdownCwd}
+                  parseRawHtml={false}
+                  extraRemarkPlugins={[
+                    [
+                      remarkThoughtPreview,
+                      workEntry.toolLifecycleStatus === "inProgress"
+                        ? "Thinking"
+                        : "Thought",
+                    ],
+                  ]}
+                />
+              ) : props.headline && !expanded ? (
+                <WorkHeadlineText
+                  headline={props.headline}
+                  runId={workEntry.runId}
+                />
+              ) : workEntry.command !== undefined &&
+                previewText.trim() === workEntry.command.trim() ? (
+                // A command is shown as code is everywhere else: in the mono face.
+                <span className="font-mono text-xs">{previewText}</span>
+              ) : (
+                previewText
+              )}
+            </span>
+            {answerPreview ? (
+              <span
+                className={cn(
+                  "min-w-0 truncate",
+                  !expanded &&
+                    workEntry.questionAnswer &&
+                    hasQuestionAnswer(workEntry.questionAnswer)
+                    ? "text-foreground"
+                    : "text-muted-foreground",
+                )}
+              >
+                {answerPreview}
+              </span>
+            ) : null}
+            {/* agents: the chevron follows its label, as a group's does; at the row's far end
+              it was a column away from what it opens. */}
+            {canExpandProjectedItem ? (
+              <WorkLogChevron expanded={expanded} />
+            ) : null}
+          </p>
+        </div>
+      }
+      trailing={
+        <>
+          {createdThread ? (
+            <button
+              type="button"
+              className="shrink-0 rounded-sm text-sm text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              aria-label={`Open ${createdThread.title ?? "created thread"}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                ctx.onOpenThread(createdThread.targetThreadId);
+              }}
+              onKeyDown={stopRowToggle}
+            >
+              Open chat
+            </button>
+          ) : null}
+          {notifiedSubagentThreadId ? (
+            <TextLink
+              label="Open subagent thread"
+              color="primary"
+              size="sm"
+              weight="medium"
+              className="shrink-0"
+              onClick={(event) => {
+                event.stopPropagation();
+                ctx.onOpenThread(notifiedSubagentThreadId);
+              }}
+              onKeyDown={stopRowToggle}
+            >
+              Open subagent
+            </TextLink>
+          ) : null}
+          {showFailedIndicator &&
+          !showDestructiveRowStyle &&
+          !toolIconAcceptsTint(entryToolIcon) ? (
+            <XIcon
+              aria-hidden
+              className={cn("size-3 shrink-0", failedToolIconClassName)}
+            />
+          ) : null}
+          <TimelineRowTimestamp
+            createdAt={workEntry.createdAt}
+            timestampFormat={timestampFormat}
+          />
+        </>
+      }
+    >
+      {expanded && viewedImage && threadRef ? (
+        <WorkLogDetails kind="media">
+          <ChatMarkdownAssetImage
+            resource={viewedImage.resource}
+            alt={viewedImage.alt}
+            srcFragment={viewedImage.srcFragment}
+            workspaceRoot={workspaceRoot}
+            maxHeightRem={16}
+            onImageExpand={onImageExpand}
+          />
+        </WorkLogDetails>
+      ) : null}
+      {expanded && workEntry.questionAnswer ? (
+        <QuestionAnswerHistory answer={workEntry.questionAnswer} />
+      ) : null}
+      {expanded && isReasoning ? (
+        <ReasoningTraceContent entries={[workEntry]} />
+      ) : null}
+      {expanded &&
+      !isReasoning &&
+      !workEntry.questionAnswer &&
+      canExpandProjectedItem &&
+      (expandedBody ||
+        plainOutputFetches ||
+        (workEntry.projectedItem && plainOutput === undefined)) ? (
+        <WorkLogDetails kind="panel">
+          {workEntry.projectedItem && plainOutput === undefined ? (
+            <V2ItemInspector
+              projectedItem={workEntry.projectedItem}
+              cwd={ctx.markdownCwd}
+              workspaceRoot={workspaceRoot}
+              onOpenThread={ctx.onOpenThread}
+              onOpenTurnDiff={ctx.onOpenTurnDiff}
+              onImageExpand={ctx.onImageExpand}
+            />
+          ) : (
+            <>
+              {expandedBody ? (
+                <pre className={toolCallExpandedBodyClassName}>
+                  {expandedBody}
+                </pre>
+              ) : null}
+              {plainOutputFetches && workEntry.projectedItem ? (
+                <FetchedToolOutput
+                  projectedItem={workEntry.projectedItem}
+                  onImageExpand={onImageExpand}
+                />
+              ) : null}
+            </>
+          )}
+        </WorkLogDetails>
+      ) : null}
+    </WorkLogRow>
+  );
+}
+
+function QuestionAnswerHistory({
+  answer,
+}: {
+  answer: import("@bb-box/agents-shared/types").UserInputAttachmentAnswerPayload;
+}) {
+  use(TimelineRowCtx);
+  const attachments = Object.values(answer.attachmentsByQuestionId).flat();
+  const resources = attachments.map((attachment) => ({
+    _tag: "attachment" as const,
+    attachmentId: attachment.id,
+  }));
+  const urls = useAssetUrls(resources);
+  return (
+    <div className="ms-5 mt-2 space-y-2" onClick={stopRowToggle}>
+      {[
+        ...new Set([
+          ...Object.keys(answer.questionTextById ?? {}),
+          ...Object.keys(answer.answers),
+          ...Object.keys(answer.attachmentsByQuestionId),
+        ]),
+      ].map((questionId) => (
+        <div key={questionId} className="space-y-1">
+          {answer.questionTextById?.[questionId] ? (
+            <p className="whitespace-pre-wrap text-sm text-muted-foreground">
+              {answer.questionTextById[questionId]}
+            </p>
+          ) : null}
+          {getQuestionAnswerText(answer.answers[questionId]) ? (
+            <p className="ms-3 whitespace-pre-wrap text-sm text-muted-foreground">
+              {getQuestionAnswerText(answer.answers[questionId])}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {(answer.attachmentsByQuestionId[questionId] ?? []).map(
+              (attachment) => {
+                const url = urls[attachments.indexOf(attachment)];
+                return (
+                  <a
+                    key={attachment.id}
+                    href={url ?? undefined}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm underline"
+                  >
+                    {attachment.type === "image" && url ? (
+                      <img
+                        src={url}
+                        alt={attachment.name}
+                        className="h-20 max-w-32 rounded object-contain"
+                      />
+                    ) : (
+                      attachment.name
+                    )}
+                  </a>
+                );
+              },
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

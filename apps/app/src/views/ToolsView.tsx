@@ -38,7 +38,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { matchPath, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import "@bb/shared-ui/icon-extended";
 import { useMutation } from "@tanstack/react-query";
 import { buildPluginEditThreadPrompt } from "@/lib/resource-edit-prompt";
@@ -50,7 +50,6 @@ import {
   ConfirmDeleteDialog,
   ConfirmDeleteDialogContent,
 } from "@bb/shared-ui/confirm-delete-dialog";
-import { AddPluginDialog } from "@/components/plugin/management/AddPluginDialog";
 import { resolvePluginDetailKey } from "@/components/plugin/management/installed-plugin-catalog";
 import {
   parsePluginDetailKey,
@@ -62,18 +61,13 @@ import { ResourceListState } from "@bb/shared-ui/resource-list";
 import { Skeleton } from "@bb/shared-ui/skeleton";
 import { PluginsOverview } from "@/components/plugin/PluginsOverview";
 import {
-  CatalogPluginDetail,
-  CatalogPluginDetailBanner,
   PluginDetail,
   PluginDetailBanners,
   pluginIsLocalSource,
   pluginRemovalDescription,
   pluginRemovalLabel,
 } from "@/components/tools/PluginDetail";
-import {
-  usePluginCatalogSearch,
-  type PluginCatalogSearchEntry,
-} from "@/hooks/queries/plugin-catalog-queries";
+import { usePluginCatalogSearch } from "@/hooks/queries/plugin-catalog-queries";
 import {
   removePlugin,
   usePluginList,
@@ -82,14 +76,13 @@ import {
 import { useLocalOpenTargets } from "@/hooks/useLocalOpenTargets";
 import { pluginAdminErrorMessage } from "@/lib/plugin-admin-error";
 import {
-  REGISTRY_SKILLS_ROUTE_PATH,
-  SKILLS_ROUTE_PATH,
+  MARKETPLACE_PLUGIN_ID,
+  getMarketplaceEntryRoutePath,
   getPluginDetailRoutePath,
   getPluginsRoutePath,
+  getInstalledPluginsRoutePath,
 } from "@/lib/route-paths";
-import { getToolsOwnedCollectionRoutePath } from "@/components/tools/tools-navigation";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { SkillsLibrary } from "@/components/tools/SkillsLibrary";
 import { pluginToast } from "@/components/plugin/PluginNotificationDescription";
 import {
   SecondaryPanelLayout,
@@ -180,7 +173,7 @@ function PluginDetailToolView({ detailKey }: { detailKey: string }) {
   const navigate = useNavigate();
   const openNewThread = useOpenNewThread();
   const location = useLocation();
-  const { pluginId: detailPluginId } = parsePluginDetailKey(detailKey);
+  const { pluginId: detailPluginId, listing } = parsePluginDetailKey(detailKey);
   const routeOwnsDetail =
     pluginDetailKeyFromRoute(detailPluginId, location.search) === detailKey &&
     (location.pathname ===
@@ -225,8 +218,6 @@ function PluginDetailToolView({ detailKey }: { detailKey: string }) {
     routeOwnsDetail,
   ]);
   const [deleteTarget, setDeleteTarget] = useState<PluginListItem | null>(null);
-  const [installTarget, setInstallTarget] =
-    useState<PluginCatalogSearchEntry | null>(null);
   const listQuery = usePluginList({ enabled: true });
   const catalogQuery = usePluginCatalogSearch("", { enabled: true });
   const plugins = useMemo(
@@ -268,7 +259,7 @@ function PluginDetailToolView({ detailKey }: { detailKey: string }) {
         "catalog",
       );
       setDeleteTarget(null);
-      void navigate(getToolsOwnedCollectionRoutePath("plugins"));
+      void navigate(getInstalledPluginsRoutePath());
       return listQuery.refetch();
     },
     onError: (error, plugin) => {
@@ -321,12 +312,33 @@ function PluginDetailToolView({ detailKey }: { detailKey: string }) {
     },
     [canOpenPreferredDirectoryTarget, openPathInPreferredDirectoryTarget],
   );
-  const handleOpenCatalogPlugin = useCallback(
-    (nextDetailKey: string) => {
-      void navigate(pluginDetailLocation(nextDetailKey, location.search));
-    },
-    [location.search, navigate],
+  const marketplaceEnabled = plugins.some(
+    (plugin) => plugin.id === MARKETPLACE_PLUGIN_ID && plugin.enabled,
   );
+  const matchingEntries = (catalogQuery.data?.entries ?? []).filter(
+    (entry) => entry.pluginId === detailPluginId,
+  );
+  const marketplaceEntry =
+    selectedCatalogEntry ??
+    matchingEntries.find((entry) => entry.conflictingInstallSource !== null);
+  const disambiguateListing =
+    marketplaceEntry &&
+    (marketplaceEntry.conflictingInstallSource !== null ||
+      marketplaceEntry.listings.length > 1 ||
+      matchingEntries.length > 1);
+  const listingName =
+    listing ??
+    (disambiguateListing
+      ? ((selectedCatalogEntry && selectedPlugin?.catalogMarketplaceName) ??
+        marketplaceEntry.marketplace)
+      : null);
+  const marketplacePath =
+    marketplaceEnabled && marketplaceEntry
+      ? getMarketplaceEntryRoutePath(marketplaceEntry.pluginId) +
+        (listingName === null
+          ? ""
+          : `?${new URLSearchParams({ listing: listingName })}`)
+      : undefined;
 
   let detailContent: ReactNode;
   if (listQuery.isError) {
@@ -368,20 +380,28 @@ function PluginDetailToolView({ detailKey }: { detailKey: string }) {
         onDelete={setDeleteTarget}
         onConfigure={() => setConfigurationOpen(true)}
         configurationPath={configurationPath}
-        catalogEntry={selectedCatalogEntry ?? undefined}
-        catalogEntries={catalogQuery.data?.entries ?? []}
-        onOpenPlugin={handleOpenCatalogPlugin}
+        marketplacePath={marketplacePath}
       />
     );
   } else if (selectedCatalogEntry !== null && !selectedCatalogEntry.installed) {
-    detailContent = (
-      <CatalogPluginDetail
-        entry={selectedCatalogEntry}
-        onInstall={setInstallTarget}
-        catalogEntries={catalogQuery.data?.entries ?? []}
-        onOpenPlugin={handleOpenCatalogPlugin}
-      />
-    );
+    detailContent =
+      marketplacePath === undefined ? (
+        <ResourceListState
+          state="empty"
+          message="This plugin is not installed. Enable Marketplace in Settings to view its listing."
+          layout="detail"
+          maxWidthClassName="max-w-5xl"
+        />
+      ) : routeOwnsDetail ? (
+        <Navigate to={marketplacePath} replace />
+      ) : (
+        <Link
+          to={marketplacePath}
+          className="text-sm underline underline-offset-2"
+        >
+          View in marketplace
+        </Link>
+      );
   } else if (catalogQuery.isError) {
     detailContent = (
       <ResourceListState
@@ -428,14 +448,6 @@ function PluginDetailToolView({ detailKey }: { detailKey: string }) {
         <PluginDetailBanners
           plugin={selectedPlugin}
           configurationPath={configurationPath}
-          catalogEntry={selectedCatalogEntry}
-          catalogEntries={catalogQuery.data?.entries ?? []}
-          onOpenPlugin={handleOpenCatalogPlugin}
-        />
-      ) : selectedCatalogEntry !== null && !selectedCatalogEntry.installed ? (
-        <CatalogPluginDetailBanner
-          entry={selectedCatalogEntry}
-          onOpenPlugin={handleOpenCatalogPlugin}
         />
       ) : null}
       <div className="min-h-0 flex-1">
@@ -462,13 +474,6 @@ function PluginDetailToolView({ detailKey }: { detailKey: string }) {
               />
             ) : null}
           </ConfirmDeleteDialog>
-          <AddPluginDialog
-            open={installTarget !== null}
-            initial={installTarget}
-            onOpenChange={(open) => {
-              if (!open) setInstallTarget(null);
-            }}
-          />
         </ResourceScrollPage>
       </div>
     </div>
@@ -599,6 +604,7 @@ export function PluginsView({ detailKey }: { detailKey?: string } = {}) {
     }));
     const params = new URLSearchParams(withoutPluginListing(location.search));
     params.delete("configure");
+    params.set("view", "installed");
     void navigate({
       pathname: getPluginsRoutePath(),
       search: params.toString(),
@@ -737,24 +743,5 @@ export function PluginsView({ detailKey }: { detailKey?: string } = {}) {
         />
       </div>
     </AppNavigationSurfaceProvider>
-  );
-}
-
-export function SkillsView() {
-  const location = useLocation();
-  const isCollection =
-    matchPath(SKILLS_ROUTE_PATH, location.pathname) !== null ||
-    location.pathname === REGISTRY_SKILLS_ROUTE_PATH;
-
-  return (
-    <div className="-mx-4 -mb-4 -mt-4 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:-mx-5 md:-mb-5 md:-mt-5">
-      <div className="min-h-0 flex-1 overflow-hidden">
-        <Suspense fallback={<ResourceBodyFallback />}>
-          <ResourceScrollPage fillViewport={isCollection}>
-            <SkillsLibrary />
-          </ResourceScrollPage>
-        </Suspense>
-      </div>
-    </div>
   );
 }

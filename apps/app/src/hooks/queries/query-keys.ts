@@ -73,8 +73,6 @@ const SYSTEM_PROVIDER_STATES_QUERY_KEY = "systemProviderStates";
 const HOST_PROVIDER_STATE_QUERY_KEY = "hostProviderState";
 const HOST_PATH_EXISTENCE_QUERY_KEY = "hostPathExistence";
 const PROJECT_SKILLS_QUERY_KEY = "projectSkills";
-export const SKILL_CONTENT_QUERY_KEY = "skillContent";
-export const SKILL_FILES_QUERY_KEY = "skillFiles";
 const PLUGIN_LIST_QUERY_KEY = "plugin-list";
 const PLUGIN_SAFE_MODE_QUERY_KEY = "plugin-safe-mode";
 const PLUGIN_SETTINGS_VIEW_QUERY_KEY = "plugin-settings-view";
@@ -82,7 +80,6 @@ const PLUGIN_CONTRIBUTIONS_QUERY_KEY = "plugin-contributions";
 const PLUGIN_SDK_SETTINGS_QUERY_KEY = "plugin-settings";
 const PLUGIN_SOURCE_QUERY_KEY = "plugin-source";
 const PLUGIN_CATALOG_SEARCH_QUERY_KEY = "plugin-catalog-search";
-const PLUGIN_CATALOG_INSTALL_PLAN_QUERY_KEY = "plugin-catalog-install-plan";
 const PLUGIN_MARKETPLACES_QUERY_KEY = "plugin-marketplaces";
 const PLUGIN_INSTALL_JOBS_QUERY_KEY = "plugin-install-jobs";
 export interface ThreadListQueryFilters {
@@ -1165,18 +1162,6 @@ export function projectSkillsQueryKey(projectId: string) {
   return [PROJECT_SKILLS_QUERY_KEY, projectId] as const;
 }
 
-export function skillContentQueryKey(
-  projectId: string,
-  skillId: string,
-  path: string,
-) {
-  return [SKILL_CONTENT_QUERY_KEY, projectId, skillId, path] as const;
-}
-
-export function skillFilesQueryKey(projectId: string, skillId: string) {
-  return [SKILL_FILES_QUERY_KEY, projectId, skillId] as const;
-}
-
 export function pluginListQueryKey(enabled: boolean) {
   return [PLUGIN_LIST_QUERY_KEY, enabled] as const;
 }
@@ -1231,17 +1216,6 @@ export function pluginCatalogSearchQueryKey(query: string) {
 
 export function allPluginCatalogSearchQueryKeyPrefix() {
   return [PLUGIN_CATALOG_SEARCH_QUERY_KEY] as const;
-}
-
-export function pluginCatalogInstallPlanQueryKey(args: {
-  entryId: string;
-  marketplace?: string;
-}) {
-  return [
-    PLUGIN_CATALOG_INSTALL_PLAN_QUERY_KEY,
-    args.marketplace ?? "",
-    args.entryId,
-  ] as const;
 }
 
 export function pluginMarketplacesQueryKey() {

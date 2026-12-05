@@ -34,6 +34,7 @@ export interface AgentRuntimeContributedEnvEntry {
     | { plugin: string }
     | { core: "machine-git" | "machine-environment" | "project-environment" };
   reason: string;
+  recordValue: boolean;
 }
 
 export type AgentRuntimeExecutionOptions = RuntimeThreadExecutionOptions;

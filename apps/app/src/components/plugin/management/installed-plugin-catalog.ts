@@ -3,10 +3,7 @@ import {
   catalogEntryListings,
   type PluginCatalogSearchEntry,
 } from "@/hooks/queries/plugin-catalog-queries";
-import {
-  parsePluginDetailKey,
-  pluginDetailKey,
-} from "@/components/plugin/plugin-detail-key";
+import { parsePluginDetailKey } from "@/components/plugin/plugin-detail-key";
 import { isOfficialMarketplace } from "@/lib/official-plugins";
 
 function catalogEntryListedBy(
@@ -75,18 +72,6 @@ export function installedPluginCatalogEntry<
   );
 }
 
-export function catalogEntryDetailKey(
-  entry: Pick<
-    PluginCatalogSearchEntry,
-    "pluginId" | "marketplace" | "conflictingInstallSource"
-  >,
-): string {
-  return pluginDetailKey({
-    pluginId: entry.pluginId,
-    listing: entry.conflictingInstallSource === null ? null : entry.marketplace,
-  });
-}
-
 export function resolvePluginDetailKey<
   Plugin extends Pick<
     PluginListItem,
@@ -124,19 +109,4 @@ export function resolvePluginDetailKey<
       ) ?? plugins.find((candidate) => candidate.id === entry.pluginId))
     : undefined;
   return { plugin: plugin ?? null, entry };
-}
-
-export function catalogEntryInstallBlocker(
-  entry: Pick<
-    PluginCatalogSearchEntry,
-    "pluginId" | "incompatibleReason" | "conflictingInstallSource"
-  >,
-): string | null {
-  if (entry.incompatibleReason !== null) return entry.incompatibleReason;
-  if (entry.conflictingInstallSource === null) return null;
-  return `Another plugin with the ID “${entry.pluginId}” is installed from ${conflictingInstallLocation(entry.conflictingInstallSource)}. Remove it to install this one.`;
-}
-
-function conflictingInstallLocation(source: string): string {
-  return source.startsWith("path:") ? source.slice("path:".length) : source;
 }

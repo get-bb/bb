@@ -3,7 +3,7 @@
   "ignorePatterns": ["node_modules/", "dist/"],
   "overrides": [
     {
-      "files": ["do-code/**"],
+      "files": ["agents/**"],
       "rules": {
         "unicorn/no-useless-spread": "off",
         "unicorn/no-useless-fallback-in-spread": "off",
@@ -13,7 +13,7 @@
       }
     },
     {
-      "files": ["do-code/apps/web/**"],
+      "files": ["agents/apps/web/**"],
       "rules": {
         "no-unused-vars": [
           "warn",

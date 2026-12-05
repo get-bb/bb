@@ -57,6 +57,24 @@ describe("mixed page navigation", () => {
     expect(focusedPaneRoute(after)).toBe("/");
   });
 
+  it("reconciles query-only navigation and clears search on return to the bare panel", () => {
+    const panel = {
+      kind: "plugin-panel",
+      pluginId: "notes",
+      panelPath: "notes",
+      subPath: "",
+    } as const;
+    const before = splitPane(twoPaneLayout(), "pane-1", "bottom", panel);
+    const filtered = reconcileLayoutForContent(before, {
+      ...panel,
+      search: "?q=word",
+    });
+    expect(focusedPaneRoute(filtered)).toBe("/plugins/notes/notes?q=word");
+    const cleared = reconcileLayoutForContent(filtered, panel);
+    expect(focusedPaneRoute(cleared)).toBe("/plugins/notes/notes");
+    expect(listPanes(cleared.root)).toHaveLength(3);
+  });
+
   it("updates a plugin pane's subpath without duplicating the panel", () => {
     const plugin = {
       kind: "plugin-panel",

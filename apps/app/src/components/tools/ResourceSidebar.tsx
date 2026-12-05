@@ -1,48 +1,35 @@
-import type { MouseEvent as ReactMouseEvent } from "react";
-import { useLocation } from "react-router-dom";
 import {
   SectionSidebar,
   SectionSidebarRow,
 } from "@/components/sidebar/SectionSidebar";
+import type { RouteSidebarProps } from "@/components/layout/routeSidebar";
 import {
-  PLUGIN_PAGES,
-  resolveToolsActivePage,
-  SKILL_PAGES,
-  type ToolsSectionId,
-} from "./tools-navigation";
+  getInstalledPluginsRoutePath,
+  getMarketplaceRoutePath,
+  MARKETPLACE_PLUGIN_ID,
+} from "@/lib/route-paths";
+import { usePluginNavPanelChrome } from "@/lib/plugin-nav-panel-chrome";
 
-export function ResourceSidebar({
-  workspace,
-  backTo,
-  isResizing,
-  onResizeMouseDown,
-}: {
-  workspace: ToolsSectionId;
-  backTo: string | null;
-  isResizing: boolean;
-  onResizeMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
-}) {
-  const location = useLocation();
-  const activePage = resolveToolsActivePage(location.pathname, location.search);
-  const pages = workspace === "plugins" ? PLUGIN_PAGES : SKILL_PAGES;
-
+export function ResourceSidebar(props: RouteSidebarProps) {
+  const marketplace = usePluginNavPanelChrome().some(
+    ({ chrome }) =>
+      chrome.pluginId === MARKETPLACE_PLUGIN_ID && chrome.path === "browse",
+  );
   return (
-    <SectionSidebar
-      backTo={backTo}
-      title={workspace === "plugins" ? "Plugins" : "Skills"}
-      isResizing={isResizing}
-      onResizeMouseDown={onResizeMouseDown}
-      testIdPrefix={workspace}
-    >
+    <SectionSidebar title="Plugins" testIdPrefix="plugins" {...props}>
       <div className="mt-1 space-y-0.5">
-        {pages.map((page) => (
+        {marketplace ? (
           <SectionSidebarRow
-            key={page.id}
-            active={activePage === page.id}
-            label={page.label}
-            to={page.to}
+            active={false}
+            label="Browse plugins"
+            to={getMarketplaceRoutePath()}
           />
-        ))}
+        ) : null}
+        <SectionSidebarRow
+          active
+          label="Installed plugins"
+          to={getInstalledPluginsRoutePath()}
+        />
       </div>
     </SectionSidebar>
   );

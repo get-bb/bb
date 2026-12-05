@@ -297,7 +297,7 @@ the shell's too; the search is Astryx's `CommandPalette` and `Kbd` as they are.
   session and which returns rows (a label, a line, a link into the app); an app without one is
   found by its name only. The same rows, newest first, fill Home's Recent. The apps list on Home
   is the installed apps the platform already knows, with a status line each app may answer.
-- **Agents** (`do-code/apps/web`, Tailwind beside Astryx): its token bridge
+- **Agents** (`agents/apps/web`, Tailwind beside Astryx): its token bridge
   (`apps/web/src/index.css`) already speaks BB's names (`--canvas`, `--ink`, `--sidebar`,
   `--border-seam`) and derives them from Astryx's tokens, so with the bb theme most of its colors
   follow by themselves. Then its own choices that differ from BB's: the view as a raised panel in

@@ -20,14 +20,12 @@ import {
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
 import { PluginDetail } from "./PluginDetail";
-import { SkillDetailView } from "./SkillDetailView";
 import { projectSkillsQueryKey } from "@/hooks/queries/query-keys";
 import { sdk } from "@/lib/sdk";
 import {
   makePluginListItem,
   makePluginRegistrationSet,
 } from "@/test/fixtures/plugins";
-import { buildMarkdownFileRouting } from "@/components/ui/markdown-file-routing";
 
 afterEach(() => {
   cleanup();
@@ -59,10 +57,30 @@ const PLUGIN: PluginListItem = makePluginListItem({
 
 function renderPlugin(
   plugin: PluginListItem,
-  options?: { skills?: SkillSummary[]; seedSkillsCache?: boolean },
+  options?: {
+    skills?: SkillSummary[];
+    seedSkillsCache?: boolean;
+    skillsPanel?: boolean;
+  },
 ) {
   const { wrapper: QueryClientWrapper, queryClient } =
     createQueryClientTestHarness();
+  if (options?.skillsPanel) {
+    setPluginSlotRegistrations(
+      "bb--skills",
+      makePluginRegistrationSet({
+        navPanels: [
+          {
+            id: "library",
+            path: "library",
+            title: "Skills",
+            icon: "BookOpen",
+            component: () => null,
+          },
+        ],
+      }),
+    );
+  }
   if (options?.seedSkillsCache !== false) {
     queryClient.setQueryData(projectSkillsQueryKey(PERSONAL_PROJECT_ID), {
       skills: options?.skills ?? [],
@@ -80,8 +98,6 @@ function renderPlugin(
           onEdit={() => {}}
           onOpenSource={() => {}}
           onDelete={() => {}}
-          catalogEntries={[]}
-          onOpenPlugin={() => undefined}
         />
       </QueryClientWrapper>
     </MemoryRouter>,
@@ -309,6 +325,7 @@ describe("Plugin detail recipe", () => {
         ],
       },
       {
+        skillsPanel: true,
         skills: [
           {
             id: `skill_${"a".repeat(64)}`,
@@ -332,7 +349,7 @@ describe("Plugin detail recipe", () => {
       ["GitHub threads", "/settings/appearance"],
       ["Markdown viewer", "/settings/files"],
       ["GitHub Dark", "/settings/appearance"],
-      ["review", `/skills/library/skill_${"a".repeat(64)}`],
+      ["review", `/plugins/bb--skills/library/skill/skill_${"a".repeat(64)}`],
     ] as const;
     for (const [name, href] of destinations) {
       expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(
@@ -349,6 +366,17 @@ describe("Plugin detail recipe", () => {
     expect(screen.queryByRole("link", { name: "Inspect issue" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Sync status" })).toBeNull();
     expect(listSkills).not.toHaveBeenCalled();
+  });
+
+  it("shows contributed skills without a dead link when the Skills panel is disabled", () => {
+    renderPlugin({
+      ...PLUGIN,
+      capabilities: [
+        { kind: "skill", id: "review", label: "review", detail: null },
+      ],
+    });
+    expect(screen.getByText("review")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "review" })).toBeNull();
   });
 
   it("links uncached plugin skills to the library without discovering skills", () => {
@@ -368,12 +396,12 @@ describe("Plugin detail recipe", () => {
           },
         ],
       },
-      { seedSkillsCache: false },
+      { seedSkillsCache: false, skillsPanel: true },
     );
 
     expect(
       screen.getByRole("link", { name: "review" }).getAttribute("href"),
-    ).toBe("/skills?view=library");
+    ).toBe("/plugins/bb--skills/library/my-skills");
     expect(listSkills).not.toHaveBeenCalled();
   });
 
@@ -393,11 +421,11 @@ describe("Plugin detail recipe", () => {
           },
         ],
       },
-      { seedSkillsCache: false },
+      { seedSkillsCache: false, skillsPanel: true },
     );
     expect(
       screen.getByRole("link", { name: "review" }).getAttribute("href"),
-    ).toBe("/skills?view=library");
+    ).toBe("/plugins/bb--skills/library/my-skills");
 
     act(() => {
       queryClient.setQueryData(projectSkillsQueryKey(PERSONAL_PROJECT_ID), {
@@ -420,7 +448,7 @@ describe("Plugin detail recipe", () => {
     await waitFor(() => {
       expect(
         screen.getByRole("link", { name: "review" }).getAttribute("href"),
-      ).toBe(`/skills/library/skill_${"b".repeat(64)}`);
+      ).toBe(`/plugins/bb--skills/library/skill/skill_${"b".repeat(64)}`);
     });
     expect(listSkills).not.toHaveBeenCalled();
   });
@@ -514,137 +542,5 @@ describe("Plugin detail recipe", () => {
     expect(renderedRecipe(container).map(([, label]) => label)).not.toContain(
       "Capabilities",
     );
-  });
-});
-
-function renderSkill(files: readonly string[]) {
-  return render(
-    <SkillDetailView
-      title="writing-voice"
-      path="/skills/writing-voice/SKILL.md"
-      files={files}
-      selectedPath="/skills/writing-voice/SKILL.md"
-      onSelectFile={() => {}}
-      contentState={{ kind: "ready", content: "# writing-voice" }}
-    />,
-  );
-}
-
-describe("Skill detail recipe", () => {
-  it("routes relative images from Markdown skill files", () => {
-    const markdownLinkRouting = buildMarkdownFileRouting({
-      hostId: null,
-      path: "/skills/writing-voice/SKILL.md",
-      rootPath: "/skills/writing-voice",
-      threadId: null,
-      resolveRelativeSrc: (path) => `/skill-preview/${path}`,
-    });
-    render(
-      <SkillDetailView
-        title="writing-voice"
-        path="/skills/writing-voice/SKILL.md"
-        files={["SKILL.md"]}
-        selectedPath="SKILL.md"
-        onSelectFile={() => {}}
-        contentState={{
-          kind: "ready",
-          content: "![example](assets/example.png)",
-        }}
-        markdownLinkRouting={markdownLinkRouting}
-      />,
-    );
-
-    expect(
-      screen.getByRole("img", { name: "example" }).getAttribute("src"),
-    ).toBe("/skill-preview/assets/example.png");
-  });
-
-  it("shows only Definition for a single-file skill", () => {
-    const { container } = renderSkill(["/skills/writing-voice/SKILL.md"]);
-
-    expect(renderedRecipe(container)).toEqual([
-      ["definition", "/skills/writing-voice/SKILL.md"],
-    ]);
-  });
-
-  it("puts Files ahead of Definition for a multi-file skill", () => {
-    const { container } = renderSkill([
-      "/skills/writing-voice/SKILL.md",
-      "/skills/writing-voice/reference.md",
-    ]);
-
-    expect(renderedRecipe(container)).toEqual([
-      ["includes", "Files"],
-      ["definition", "/skills/writing-voice/SKILL.md"],
-    ]);
-  });
-
-  it("keeps short skill content in one chunk with no sentinel or pager", () => {
-    const { container } = renderSkill(["/skills/writing-voice/SKILL.md"]);
-    const viewport = container.querySelector<HTMLElement>(
-      "[data-skill-content-viewport]",
-    );
-    expect(viewport).not.toBeNull();
-    expect(
-      screen.queryByRole("navigation", { name: "Skill content pagination" }),
-    ).toBeNull();
-    expect(
-      container.querySelector("[data-resource-infinite-sentinel]"),
-    ).toBeNull();
-  });
-
-  it("loads more chunks as the sentinel is reached, with no page buttons", () => {
-    const intersectionCallbacks = new Set<IntersectionObserverCallback>();
-    vi.stubGlobal(
-      "IntersectionObserver",
-      class IntersectionObserverMock {
-        constructor(private readonly callback: IntersectionObserverCallback) {
-          intersectionCallbacks.add(this.callback);
-        }
-        observe() {}
-        unobserve() {}
-        disconnect() {
-          intersectionCallbacks.delete(this.callback);
-        }
-      },
-    );
-    try {
-      const section = (marker: string) =>
-        `## ${marker}\n${Array.from({ length: 125 }, (_, i) => `${marker} line ${i}`).join("\n")}\n`;
-      const content = `${section("alpha")}\n${section("omega")}`;
-      const { container } = render(
-        <SkillDetailView
-          title="writing-voice"
-          path="/skills/writing-voice/SKILL.md"
-          files={["/skills/writing-voice/SKILL.md"]}
-          selectedPath="/skills/writing-voice/SKILL.md"
-          onSelectFile={() => {}}
-          contentState={{ kind: "ready", content }}
-        />,
-      );
-
-      expect(screen.getByText(/alpha line 0/)).toBeTruthy();
-      expect(screen.queryByText(/omega line 0/)).toBeNull();
-      expect(
-        container.querySelector("[data-resource-infinite-sentinel]"),
-      ).not.toBeNull();
-      expect(screen.queryByRole("button", { name: /Next/ })).toBeNull();
-
-      act(() => {
-        for (const callback of intersectionCallbacks) {
-          callback(
-            [{ isIntersecting: true } as IntersectionObserverEntry],
-            {} as IntersectionObserver,
-          );
-        }
-      });
-
-      expect(screen.getByText(/omega line 0/)).toBeTruthy();
-      expect(
-        container.querySelector("[data-resource-infinite-sentinel]"),
-      ).toBeNull();
-    } finally {
-      vi.unstubAllGlobals();
-    }
   });
 });

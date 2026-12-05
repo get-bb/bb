@@ -180,7 +180,7 @@ import {
   type SourceCodeProps,
   type JsonValue,
 } from "@get-bb/plugin-sdk";
-import { matchesAppShortcutKey } from "@bb/domain";
+import { matchesAppShortcutKey, pluginIdSchema } from "@bb/domain";
 import {
   assertTestMessageSeq,
   assertTestSettingsTarget,
@@ -281,7 +281,7 @@ export type NavigateCall =
   | {
       method: "toPluginPanel";
       path: string;
-      options?: { subPath?: string; replace?: boolean };
+      options?: Parameters<BbNavigate["toPluginPanel"]>[1];
     }
   | {
       method: "toCompose";
@@ -300,6 +300,7 @@ export type NavigateCall =
       method: "experimental_openTerminal";
       options: Parameters<BbNavigate["experimental_openTerminal"]>[0];
     }
+  | { method: "experimental_toPluginManagement"; pluginId: string }
   | {
       method: "experimental_toSettings";
       target?: ExperimentalSettingsTarget;
@@ -3586,6 +3587,12 @@ export function renderSlot<
         options: terminalOptions,
       });
       return options.openTerminal?.(terminalOptions) ?? false;
+    },
+    experimental_toPluginManagement(pluginId) {
+      navigateCalls.push({
+        method: "experimental_toPluginManagement",
+        pluginId: pluginIdSchema.parse(pluginId),
+      });
     },
     experimental_toSettings(target) {
       assertTestSettingsTarget(target);

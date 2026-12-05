@@ -993,8 +993,15 @@ describe.skipIf(process.platform === "win32")(
         id: hostId,
         dataDir: daemonData,
       });
-      await waitFor("the command to be killed", () => !sleeping("32.7"), SLOW);
-      expect(machine.methods).toContain("commandKill");
+      await expect
+        .poll(
+          () => ({
+            killReceived: machine.methods.includes("commandKill"),
+            commandRunning: sleeping("32.7"),
+          }),
+          { timeout: SLOW },
+        )
+        .toEqual({ killReceived: true, commandRunning: false });
       expect(machine.methods).not.toContain("commandStart");
       expect(existsSync(marker)).toBe(false);
       expect(completedTurns(harness, threadId)).toEqual(["interrupted"]);

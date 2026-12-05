@@ -117,12 +117,8 @@ describe("repo rules scan", () => {
 });
 
 describe("check-repo-rules CLI", () => {
-  it("fails on a new violation with the rule's guidance, passes once baselined", () => {
-    put("apps/app/src/A.tsx", '<p className="text-sm" />');
-    git("add", "-A");
-    expect(run("--write").code).toBe(0);
-    commitAll();
-
+  it("reports a new violation and refuses to baseline it without approval", () => {
+    put("scripts/repo-rules-baseline.json", "{}");
     put("apps/app/src/A.tsx", '<p className="text-[13px]" />');
     git("add", "-A");
     const failed = run();
@@ -130,26 +126,21 @@ describe("check-repo-rules CLI", () => {
     expect(failed.out).toContain("typography token");
 
     expect(run("--write").code).toBe(1);
-    expect(run("--write", "--allow-increase").code).toBe(0);
-    expect(run().code).toBe(0);
   });
 
   it("rejects a baseline raised relative to the base ref", () => {
     put("apps/app/src/A.tsx", '<p className="text-sm" />');
     git("add", "-A");
-    run("--write");
+    expect(run("--write").code).toBe(0);
     commitAll();
-    git("branch", "base");
 
     put("apps/app/src/A.tsx", '<p className="text-[13px]" />');
-    git("add", "-A");
-    run("--write", "--allow-increase");
-    git("add", "-A");
+    expect(run("--write", "--allow-increase").code).toBe(0);
 
     expect(run().code).toBe(0);
-    const failed = run("--base", "base");
+    const failed = run("--base", "HEAD");
     expect(failed.code).toBe(1);
-    expect(failed.out).toContain("baseline raised vs base");
+    expect(failed.out).toContain("baseline raised vs HEAD");
   });
 
   it("asks to lock in an improvement", () => {

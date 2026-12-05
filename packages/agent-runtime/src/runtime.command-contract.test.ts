@@ -232,12 +232,14 @@ describe("createAgentRuntime command contracts", () => {
             value: { serverPath: "/pool/v1" },
             source: { plugin: "account-pool" },
             reason: "pooled",
+            recordValue: false,
           },
           {
             name: "CODEX_POOL_AUTH_TOKEN",
             value: "machine-token",
             source: { plugin: "account-pool" },
             reason: "pooled",
+            recordValue: false,
           },
         ],
       });

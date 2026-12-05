@@ -468,6 +468,7 @@ describe("createHostDaemonApp", () => {
             value: "configured",
             source: { core: "machine-environment" },
             reason: "test",
+            recordValue: false,
           },
         ],
       },

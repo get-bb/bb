@@ -3,10 +3,10 @@
 A workspace for a team and its agents, run by one command on your own computer. A workspace is a
 set of apps: each app is a backend with a declared API and, if it has one, a frontend shown in
 the workspace's page. Apps use each other's public APIs, and every call carries who made it. The
-package holds two apps: Do Code (a coding agent that lives on the server, its threads shared by
+package holds two apps: Agents (a coding agent that lives on the server, its threads shared by
 everyone in the workspace) and Machines (the computers its threads run commands on, the server's
-own among them). It is not published; the tarball has a README of its own
-(`package/src/README.md`).
+own among them). The tarball is published to the [bb-box-main prerelease](https://github.com/get-bb/bb/releases/tag/bb-box-main),
+not to npm. It has a README of its own (`package/src/README.md`).
 
 ## Run it
 
@@ -43,14 +43,14 @@ Open http://127.0.0.1:4500/setup/<token> to make the owner's account.
   `BB_BOX_GITHUB_CLIENT_SECRET` of a GitHub OAuth app whose callback is
   `<BB_BOX_URL>/shell/auth/callback/github` (one app per server: it has one callback). The
   setup link and invitations still decide who gets in; the package's README has the steps.
-- **Do Code**: open Do Code, start a thread, send a message. Everyone sees a shared thread and
+- **Agents**: open Agents, start a thread, send a message. Everyone sees a shared thread and
   the reply as it is written. With no model, an echo model answers `You said: ...`.
-- **A real model**: sign in to one in Do Code's settings (Models), or start it with
+- **A real model**: sign in to one in Agents' settings (Models), or start it with
   `OPENROUTER_API_KEY` set.
 - **The data** is in `~/.bb-box` (`BB_BOX_DATA` moves it): accounts, the signing key, each
   app's own data in `apps/<app>/`, and the versions of apps the owner installed in
   `versions/<app>/<n>/`.
-- **Apps**: Do Code and Machines come installed, as ordinary apps: the owner can replace, roll
+- **Apps**: Agents and Machines come installed, as ordinary apps: the owner can replace, roll
   back or remove them, and install others while it runs (docs/installing-apps.md; step 1 is the
   platform's side, with the shell's routes and no page yet). `BB_BOX_APPS` names another folder
   of apps that come with it, in place of the package's.
@@ -76,11 +76,11 @@ pnpm install
 pnpm check            # oxfmt check, oxlint, typecheck, build, tests (about 3 minutes)
 pnpm check:package    # packs the package, installs it with npm outside the repository, and
                       # runs its tests against it: the command, and the two-person scenario
-                      # on Do Code in three browsers
+                      # on Agents in three browsers
                       # BB_BOX_ENGINES=chromium before either: browser tests in Chromium
                       # only, but for those that exist because engines differ (AGENTS.md)
 pnpm check:all        # the formatting, lint and types once, one build, then the tests of
-                      # check, check:package, check:do-code and check:do-code-web
+                      # check, check:package, check:agents and check:agents-web
 pnpm pack:package     # writes package/bb-box-0.1.0.tgz
 pnpm format           # oxfmt, in place
 ```
@@ -90,13 +90,13 @@ Ports: `pnpm check` takes sixty from `BB_BOX_TEST_PORT` (default 20900), and
 different bases.
 
 From source, without packing: `pnpm build`, then `pnpm start` in `platform/` (it runs the
-TypeScript directly, with `hello` beside Do Code).
+TypeScript directly, with `hello` beside Agents).
 
 | Folder                                 | What                                                                                                 |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | [platform/](platform/)                 | Sign-in, members, running apps, the router, events, the shell                                        |
-| [apps/do-code/](apps/do-code/)         | Do Code as an app: its backend (`../do-code/`) and its page                                          |
-| [do-code/](do-code/)                   | Do Code's own packages, carried from its repository                                                  |
+| [apps/agents/](apps/agents/)           | Agents as an app: its backend (`../agents/`) and its page                                            |
+| [agents/](agents/)                     | Agents' own packages, carried from its repository                                                    |
 | [apps/hello/](apps/hello/)             | The proof app the platform's tests use; not in the package                                           |
 | [packages/app-kit/](packages/app-kit/) | For apps in TypeScript: declare an API, check identity, typed calls and events                       |
 | [packages/ui/](packages/ui/)           | bb box's look for a page, the shell's and every app's: Astryx set up once, and the pieces they share |

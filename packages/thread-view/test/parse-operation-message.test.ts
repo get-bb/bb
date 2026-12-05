@@ -76,7 +76,7 @@ function ownershipTitle(
 }
 
 describe("parseOperationMessage operation titles", () => {
-  it("renders provider environment provenance without revealing masked values", () => {
+  it("renders provider environment provenance and only opted-in values", () => {
     const event: ThreadEvent = {
       type: "provider.env-resolved",
       threadId: THREAD_ID,
@@ -86,8 +86,13 @@ describe("parseOperationMessage operation titles", () => {
         {
           name: "PLUGIN_TOKEN",
           source: { plugin: "auth-proxy" },
-          value: { masked: true },
           reason: "Authenticate provider traffic",
+        },
+        {
+          name: "PROXY_URL",
+          source: { plugin: "auth-proxy" },
+          value: "http://127.0.0.1:3334/proxy",
+          reason: "Route provider traffic",
         },
       ],
     };
@@ -107,8 +112,10 @@ describe("parseOperationMessage operation titles", () => {
     expect(message).toMatchObject({
       kind: "operation",
       title: "Provider environment resolved",
-      detail:
-        "PLUGIN_TOKEN=•••••• (auth-proxy) — Authenticate provider traffic",
+      detail: [
+        "PLUGIN_TOKEN (auth-proxy) — Authenticate provider traffic",
+        "PROXY_URL=http://127.0.0.1:3334/proxy (auth-proxy) — Route provider traffic",
+      ].join("\n"),
     });
   });
 
@@ -281,5 +288,7 @@ describe("parseOperationMessage operation titles", () => {
 });
 
 it("explains an intentional machine removal without suggesting a daemon failure", () => {
-  expect(interruptedTitle("host-removed", THREAD_NAME)).toBe("Stopped because the machine was removed");
+  expect(interruptedTitle("host-removed", THREAD_NAME)).toBe(
+    "Stopped because the machine was removed",
+  );
 });

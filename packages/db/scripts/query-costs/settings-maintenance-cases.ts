@@ -67,6 +67,7 @@ import {
   type StoredProviderModelCatalog,
 } from "../../src/data/provider-model-catalogs.js";
 import { pruneRateLimitSnapshotWindow } from "../../src/data/rate-limit-pruning.js";
+import { pruneProviderEnvValueWindow } from "../../src/data/provider-env-value-pruning.js";
 import {
   advanceLiveEventPruning,
   rewindResolvedItemPruning,
@@ -134,6 +135,7 @@ const EXPERIMENTS = `${DATA}/experiments.ts`;
 const UI_PREFERENCES = `${DATA}/ui-preferences.ts`;
 const MAINTENANCE = `${DATA}/maintenance.ts`;
 const RATE_LIMIT_PRUNING = `${DATA}/rate-limit-pruning.ts`;
+const PROVIDER_ENV_VALUE_PRUNING = `${DATA}/provider-env-value-pruning.ts`;
 const RESOLVED_ITEM_PRUNING = `${DATA}/resolved-item-pruning.ts`;
 const RETAINED_EVENT_OUTPUTS = `${DATA}/retained-event-outputs.ts`;
 const SWEEPS = `${DATA}/sweeps.ts`;
@@ -572,6 +574,18 @@ const MAINTENANCE_CASES: readonly Case[] = [
           threadId: seed.rateLimitThreadId,
           afterSequence: 0,
           throughSequence: seed.rateLimitLatestSequence - 1,
+          limit: RATE_LIMIT_CHUNK_SIZE,
+        }),
+      ),
+  },
+  {
+    name: `${PROVIDER_ENV_VALUE_PRUNING}#pruneProviderEnvValueWindow`,
+    run: (db, _fixture, seed) =>
+      db.transaction((tx) =>
+        pruneProviderEnvValueWindow(tx, {
+          threadId: seed.rateLimitThreadId,
+          afterSequence: 0,
+          throughSequence: seed.rateLimitLatestSequence,
           limit: RATE_LIMIT_CHUNK_SIZE,
         }),
       ),

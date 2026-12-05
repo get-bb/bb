@@ -23,9 +23,12 @@ import {
   PONG_FRAME,
   REVOKED_CLOSE_CODE,
   SUPERSEDED_CLOSE_CODE,
-} from "@do-code/protocol";
-import { DAEMONS_FOLDER, daemonFolderName } from "@do-code/computers/folder";
-import { LinkCore } from "@do-code/computers/link";
+} from "@bb-box/agents-protocol";
+import {
+  DAEMONS_FOLDER,
+  daemonFolderName,
+} from "@bb-box/agents-computers/folder";
+import { LinkCore } from "@bb-box/agents-computers/link";
 import type { OpenHandlers } from "@bb-box/app-kit";
 import { addressKey, remoteAddress } from "@bb-box/app-kit/address";
 import { Context, Effect, Layer } from "effect";
@@ -771,7 +774,7 @@ export class Links extends Context.Service<Links, LinksShape>()(
             }
             const server = settings.openUrl;
             // This server's own folder, as the daemon finds it from the same address: nothing
-            // of Do Code's own daemon (~/.do-code) is read or written.
+            // of Agents' own daemon (~/.agents) is read or written.
             const folder = `$HOME/${DAEMONS_FOLDER.join("/")}/${daemonFolderName(server)}`;
             response.writeHead(200, {
               "content-type": "text/x-shellscript; charset=utf-8",

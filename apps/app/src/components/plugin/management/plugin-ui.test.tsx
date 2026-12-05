@@ -2,13 +2,7 @@
 
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { PLUGIN_CATALOG_CATEGORIES } from "@bb/domain";
-import {
-  CatalogEntryIcon,
-  CatalogEntryIconChip,
-  pluginCatalogCategoryIconName,
-  pluginInstallCountPresentation,
-} from "./plugin-ui";
+import { CatalogEntryIcon, CatalogEntryIconChip } from "./plugin-ui";
 
 afterEach(cleanup);
 
@@ -90,33 +84,4 @@ it("uses one glyph box for host and marketplace catalog icons", () => {
     expect(glyph.parentElement?.classList.contains("size-10")).toBe(true);
     expect(glyph.firstElementChild?.classList.contains("size-full")).toBe(true);
   }
-});
-
-it("gives every built-in category its own icon and unknowns none", () => {
-  const icons = PLUGIN_CATALOG_CATEGORIES.map((category) =>
-    pluginCatalogCategoryIconName(category.id),
-  );
-  expect(icons).not.toContain(undefined);
-  expect(new Set(icons).size).toBe(icons.length);
-  expect(pluginCatalogCategoryIconName("future-category")).toBeUndefined();
-});
-
-it("labels built-in, new, and counted plugins", () => {
-  const now = Date.parse("2026-10-02T00:00:00Z");
-  const label = (entry: Parameters<typeof pluginInstallCountPresentation>[0]) =>
-    pluginInstallCountPresentation(entry, now);
-  expect(label({ installedByDefault: true, installs: 2 })?.display).toBe(
-    "Built in",
-  );
-  expect(
-    label({
-      installedByDefault: false,
-      installs: 3,
-      publishedAt: "2026-09-20T00:00:00Z",
-    })?.display,
-  ).toBe("New");
-  expect(
-    label({ installedByDefault: false, installs: 1 })?.accessibleLabel,
-  ).toBe("1 install");
-  expect(label({ installedByDefault: false, installs: null })).toBeUndefined();
 });

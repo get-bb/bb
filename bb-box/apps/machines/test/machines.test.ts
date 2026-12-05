@@ -308,7 +308,7 @@ describe("Machines", () => {
     expect((await other.ok("list", {}, true)).machines).toEqual([]);
   });
 
-  test("a value split across two polls stays masked by Do Code's masker", async () => {
+  test("a value split across two polls stays masked by Agents' masker", async () => {
     const { platform, ada, workspace } = await start();
     const via = new Via(platform, ada, workspace);
     const server = await online(via, (one) => one.server);

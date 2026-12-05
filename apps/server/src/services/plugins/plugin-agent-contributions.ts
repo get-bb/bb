@@ -80,6 +80,7 @@ export async function resolvePluginProviderEnv(args: {
     value: entry.value,
     source: entry.source,
     reason: entry.reason,
+    recordValue: entry.recordValue,
   }));
 }
 

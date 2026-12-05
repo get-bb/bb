@@ -65,35 +65,41 @@ describe("split layout persistence", () => {
     expect(deserializeSplitLayout(serialized)).toEqual(layout);
   });
 
-  it("round-trips mixed new-thread and plugin panel content", () => {
-    const mixed: SplitLayout = {
-      root: {
-        type: "split",
-        dir: "row",
-        sizes: [0.5, 0.5],
-        children: [
-          {
-            type: "pane",
-            paneId: "pane-1",
-            content: { kind: "new-thread" },
-          },
-          {
-            type: "pane",
-            paneId: "pane-2",
-            content: {
-              kind: "plugin-panel",
-              pluginId: "notes",
-              panelPath: "notes",
-              subPath: "work/today.md",
+  it.each([undefined, "?q=a%26b"])(
+    "round-trips plugin panel content with search %s",
+    (search) => {
+      const mixed: SplitLayout = {
+        root: {
+          type: "split",
+          dir: "row",
+          sizes: [0.5, 0.5],
+          children: [
+            {
+              type: "pane",
+              paneId: "pane-1",
+              content: { kind: "new-thread" },
             },
-          },
-        ],
-      },
-      focusedPaneId: "pane-2",
-    };
+            {
+              type: "pane",
+              paneId: "pane-2",
+              content: {
+                kind: "plugin-panel",
+                pluginId: "notes",
+                panelPath: "notes",
+                subPath: "work/today.md",
+                ...(search ? { search } : {}),
+              },
+            },
+          ],
+        },
+        focusedPaneId: "pane-2",
+      };
 
-    expect(deserializeSplitLayout(serializeSplitLayout(mixed))).toEqual(mixed);
-  });
+      expect(deserializeSplitLayout(serializeSplitLayout(mixed))).toEqual(
+        mixed,
+      );
+    },
+  );
 
   it("round-trips and restores all eight panes with focus and sizes intact", () => {
     const eightPanes = layoutWithPaneCount(8);

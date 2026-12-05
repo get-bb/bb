@@ -72,7 +72,7 @@ export interface AgentCaller {
   readonly appId: string;
   /** The token's `jti`. */
   readonly tokenId: string;
-  /** What the app said the token is for (Do Code: the thread). */
+  /** What the app said the token is for (Agents: the thread). */
   readonly label: string;
   /**
    * What the token holds open is tracked and counted under (`token:<jti>`, access.ts), as a

@@ -11,7 +11,7 @@
     "build:workspace": "node build.ts"
   },
   "devDependencies": {
-    "@bb-box/do-code": "workspace:*",
+    "@bb-box/agents": "workspace:*",
     "@bb-box/platform": "workspace:*",
     "@bb-box/starter": "workspace:*",
     "@types/node": "^24",

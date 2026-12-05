@@ -1,7 +1,7 @@
 /**
- * The two-person scenario, on Do Code in the installed package (`pnpm check:package`, which
+ * The two-person scenario, on Agents in the installed package (`pnpm check:package`, which
  * sets `BB_BOX_PACKAGE_DIR`), in Chromium, Firefox and WebKit at once: the package started with
- * its own apps; Ada makes the owner's account and invites Bea; each lands on Do Code, the first app; a thread
+ * its own apps; Ada makes the owner's account and invites Bea; each lands on Agents, the first app; a thread
  * Ada starts on the echo model reaches Bea's page without a reload, and so does what Ada writes
  * next; only a thread's creator writes in it, so Bea starts one of her own, which has no machine
  * and is answered all the same, and it reaches Ada's page; Ada removes Bea, and Bea's page is
@@ -22,7 +22,7 @@ if (packageDir === undefined)
 
 /** The scenario's name, which check.ts looks for once in each engine. */
 const scenario =
-  "Ada invites Bea; a thread in Do Code reaches each of them live";
+  "Ada invites Bea; a thread in Agents reaches each of them live";
 
 afterAll(cleanUp);
 
@@ -37,7 +37,7 @@ const composer = (one: Someone) => app(one).getByRole("textbox").first();
 
 /**
  * Sends what the composer holds, pressing Enter again until it has left the composer: in WebKit
- * a press made just after the page was opened can be lost (do-code/apps/web/test/frame/join.test.ts
+ * a press made just after the page was opened can be lost (agents/apps/web/test/frame/join.test.ts
  * says the same). A press that sent empties the composer, so nothing is sent twice.
  */
 const send = async (expect: ExpectStatic, one: Someone, text: string) => {
@@ -85,7 +85,7 @@ for (const engine of engines) {
       });
       let browser: Browser | undefined;
       try {
-        await platform.waitFor(/\[do-code\] ready/, 60_000);
+        await platform.waitFor(/\[agents\] ready/, 60_000);
         browser = await launch(engine);
         const someone = async (): Promise<Someone> => {
           const context = await browser!.newContext({
@@ -100,10 +100,10 @@ for (const engine of engines) {
 
         await ada.page.goto(`${platform.url}/setup/${platform.setupToken}`);
         await signUp(ada.page, "Ada", "ada@example.com");
-        // A new workspace opens on its first app: Do Code, first on the rail (Machines after it).
+        // A new workspace opens on its first app: Agents, first on the rail (Machines after it).
         await shows(app(ada).getByText("What should we work on?"));
-        // Where in the app is the app's own business (Do Code moves on to a draft's address).
-        expect(new URL(ada.page.url()).pathname.startsWith("/a/do-code/")).toBe(
+        // Where in the app is the app's own business (Agents moves on to a draft's address).
+        expect(new URL(ada.page.url()).pathname.startsWith("/a/agents/")).toBe(
           true,
         );
         await rail(ada.page, "Settings").click();
@@ -120,12 +120,12 @@ for (const engine of engines) {
           .getByRole("button", { name: "Bea (member)", exact: true })
           .waitFor();
 
-        // Bea lands on Do Code as she joins; Ada goes back to it from Settings.
+        // Bea lands on Agents as she joins; Ada goes back to it from Settings.
         await shows(app(bea).getByText("No threads yet"));
-        expect(new URL(bea.page.url()).pathname.startsWith("/a/do-code/")).toBe(
+        expect(new URL(bea.page.url()).pathname.startsWith("/a/agents/")).toBe(
           true,
         );
-        await rail(ada.page, "Do Code").click();
+        await rail(ada.page, "Agents").click();
         await shows(app(ada).getByText("What should we work on?"));
         await shows(app(ada).getByText("Echo", { exact: true }));
 

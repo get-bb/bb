@@ -42,6 +42,7 @@ export function githubGitConfiguration(): HostDaemonContributedEnvEntry[] {
       value,
       source: { core: "machine-git" },
       reason: "GitHub HTTPS authentication",
+      recordValue: false,
     }),
   );
 }
@@ -74,6 +75,7 @@ async function loadGitCredentials(
         value,
         source: { core: "machine-git" },
         reason: "GitHub credentials from the server gh login",
+        recordValue: false,
       })),
     ];
   } catch {

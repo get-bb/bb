@@ -154,6 +154,7 @@ function contributed(value: string): AgentRuntimeContributedEnvEntry[] {
       value,
       reason: "Conformance settings probe",
       source: { core: "machine-environment" },
+      recordValue: false,
     },
   ];
 }

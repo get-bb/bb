@@ -142,6 +142,7 @@ const pluginProviderEnvEntrySchema = z
       z.object({ serverPath: z.string().startsWith("/") }).strict(),
     ]),
     reason: z.string(),
+    recordValue: z.boolean().optional(),
   })
   .strict();
 

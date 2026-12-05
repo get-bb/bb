@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { environments } from "@bb/db";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   archiveThread,
   deleteThread,
@@ -89,20 +89,22 @@ describe.sequential("fake provider environment-isolation multi-thread integratio
             .set({ retireAt: Date.now() - 1 })
             .where(eq(environments.id, worktreeThread.environment.id))
             .run();
-          await expect
-            .poll(
-              async () => {
-                await harness.server.sweepEnvironments();
-                return (
-                  await getEnvironment(
-                    harness.api,
-                    worktreeThread.environment.id,
-                  )
-                ).lifecycle.teardown?.status;
-              },
-              { timeout: REBUILD_TIMEOUT_MS },
-            )
-            .toBe("removed");
+          await vi.waitUntil(
+            async () => {
+              await harness.server.sweepEnvironments();
+              const { lifecycle } = await getEnvironment(
+                harness.api,
+                worktreeThread.environment.id,
+              );
+              if (lifecycle.teardown?.status === "failed") {
+                throw new Error(
+                  `Worktree teardown attempt ${lifecycle.teardown.attempt} failed: ${lifecycle.teardown.message}`,
+                );
+              }
+              return lifecycle.teardown?.status === "removed";
+            },
+            { timeout: REBUILD_TIMEOUT_MS },
+          );
           await waitForPathRemoval(originalWorkspacePath, DEFAULT_TIMEOUT_MS);
           await deleteThread(harness.api, unrelatedThread.thread.id);
           await waitForEnvironmentStatus(

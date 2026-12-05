@@ -1,7 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import {
   appendFileSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -190,9 +189,8 @@ describe("spawnLoggedProcess", () => {
   it("trims an oversized previous capture left by an earlier run", async () => {
     const logDir = scratchDir();
     const previousPath = join(logDir, "server-stdio.1.log");
-    mkdirSync(logDir, { recursive: true });
     writeFileSync(previousPath, "older capture");
-    truncateSync(previousPath, 600 * 1024 * 1024);
+    truncateSync(previousPath, 10 * 1024 * 1024);
     appendFileSync(previousPath, "last line\n");
 
     const child = spawnLoggedProcess({

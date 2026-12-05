@@ -38,7 +38,8 @@ import {
   getPluginPanelRoutePath,
   getRootComposeRoutePath,
   getSkillDetailRoutePath,
-  getSkillsRoutePath,
+  SKILLS_PLUGIN_ID,
+  getSkillsLibraryRoutePath,
 } from "@/lib/route-paths";
 import { getPluginHomepageSectionAnchor } from "@/lib/plugin-homepage-section";
 import { projectSkillsQueryKey } from "@/hooks/queries/query-keys";
@@ -497,14 +498,18 @@ export function PluginIncludes({
   }).data;
   const appItems = pluginAppSurfaceItems(plugin, slots, configurationPath);
 
-  const skillDestination = (capabilityId: string): string => {
+  const hasSkillsPanel = slots.navPanels.some(
+    (panel) => panel.pluginId === SKILLS_PLUGIN_ID && panel.path === "library",
+  );
+  const skillDestination = (capabilityId: string): string | undefined => {
+    if (!hasSkillsPanel) return undefined;
     const installedSkill = cachedSkills?.skills.find((skill) => {
       if (skill.pluginId !== plugin.id) return false;
       const segments = skill.filePath.split(/[\\/]/u);
       return segments.at(-2) === capabilityId || skill.name === capabilityId;
     });
     return installedSkill === undefined
-      ? `${getSkillsRoutePath()}?view=library`
+      ? getSkillsLibraryRoutePath()
       : getSkillDetailRoutePath({ skillId: installedSkill.id });
   };
 

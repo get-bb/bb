@@ -14,6 +14,20 @@ question.
 [provider-bridge-protocol.md](provider-bridge-protocol.md). An entry without
 a "Docs:" line has no owning doc, so it keeps the essential contract itself.
 
+## Navigation panel query (`experimental_search`)
+
+`BbNavigate.toPluginPanel(path, { subPath, experimental_search, replace })`
+takes a serialized URLSearchParams string with or without its leading `?`.
+Navigation pushes by default, replaces on request and clears the query when
+omitted. The panel body and its page-title hook receive
+`PluginNavPanelProps.experimental_search` for that pane, with its leading `?` or undefined when absent. Panel
+identity and the percent-encoded `subPath` are independent of the query.
+Marketplace uses this for Browse filters and choosing a listing by source.
+
+Docs: `frontend-core-slots.md`, Plugin Guide → Full-page panels. Before
+stabilization, review query encoding, history and split focus restoration, and
+whether header/sidebar/tab consumers need the same pane-scoped value.
+
 ## Host paths (`@get-bb/plugin-sdk`)
 
 `experimental_normalizeHostPath(path)`,
@@ -905,7 +919,8 @@ Registers one resolver per provider per plugin that returns up to 32
 environment entries for each session and turn, and for model catalog listing
 with a `null` thread and project. Each entry is a literal or a
 server-relative path the host expands. Conflicts resolve in plugin load
-order, and the values override the shell environment.
+order, and the values override the shell environment. `provider.env-resolved`
+events leave values out unless an entry sets `recordValue: true`.
 
 Docs: `providers.md`.
 
@@ -922,6 +937,9 @@ Docs: `providers.md`.
    stable machine-readable purpose beside it.
 6. Decide whether the context and entry types should stabilize with the method
    or remain experimental for a longer compatibility window.
+7. Confirm `recordValue` should stay a per-entry opt-in that defaults to
+   leaving the value out, and whether a `serverPath` value's server URL
+   belongs in the recorded value.
 
 ## Compatibility windows
 
@@ -2486,6 +2504,17 @@ Docs: `frontend-hooks-and-ui.md`.
    whose host is disconnected.
 4. Decide whether a nav panel should also declare a default terminal scope so
    the native "+ Terminal" button follows the page's worktree.
+
+## Installed plugin management (`BbNavigate.experimental_toPluginManagement`)
+
+`experimental_toPluginManagement(pluginId)` opens the host's management page
+for the given installed plugin, not the calling plugin's settings form or a
+marketplace listing. It takes an installed id, rejects malformed ids, and
+does not query the installed list or change plugin state. The SDK bridge and
+core's installed list share `openPluginManagement`, which uses the installed
+detail route builder. Docs: `frontend-navigation.md`. Before stabilizing,
+check whether callers need an href for ordinary anchor behavior or a result
+when an installation disappears between rendering and clicking.
 
 ## Thread, message and settings locations (`BbNavigate.experimental_toSettings`, `BbNavigate.experimental_threadHref`, `BbNavigate.experimental_settingsHref`, and `ExperimentalMessageMetadataContext.messageSeq`)
 
@@ -5430,12 +5459,19 @@ still hydrate it. `detail-limit` means that read exceeded its byte budget.
 ## Document Markdown (`MarkdownProps.experimental_document`)
 
 The Markdown component accepts explicit `{ target, rootPath, threadId }`
-document context. `target` is a workspace or thread-storage live-file
-identity, and `rootPath` is its resolved root. Relative links and images
-resolve from the document's directory within that root. Thread-storage targets
-must name the same thread. Malformed context never falls back to the ambient
-workspace. Omitting it keeps message routing.
+document context. For a workspace or thread-storage target, pass its resolved
+root and a thread id. Relative links and images resolve from the document's
+directory within that root. Thread-storage targets must name the same thread.
 
+For a host document such as an installed skill, pass `threadId: null`, the
+skill directory as `rootPath`, and `target: { kind: "host", hostId, path }`
+with the absolute path of the selected document inside that directory. Only
+image paths lexically inside the root are rewritten to host file URLs. This
+is a routing rule, not a filesystem access grant. bb does not install a
+local-file link opener or route other media to that host. Malformed context
+never falls back to the ambient workspace. Omitting context keeps message routing.
+
+Docs: `frontend-components.md`, Plugin Guide → Host components.
 Stabilize after plugin consumers verify nested paths, source identity, missing
 files, containment and line locations.
 

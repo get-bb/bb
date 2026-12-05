@@ -61,6 +61,10 @@ try {
   if ($Operation -eq 'mount' -and (!(Test-Path 'P:\store') -or !(Test-Path 'P:\virtual-store'))) {
     throw 'Dependency image is missing its pnpm stores'
   }
+  if ($Operation -eq 'mount') {
+    if (!(Test-Path 'P:\pnpm-cli\pnpm.cmd')) { throw 'Dependency image is missing pnpm' }
+    'P:\pnpm-cli' | Out-File -Append $env:GITHUB_PATH
+  }
   'npm_config_store_dir=P:\store' | Out-File -Append $env:GITHUB_ENV
   'npm_config_virtual_store_dir=P:\virtual-store' | Out-File -Append $env:GITHUB_ENV
   'active=true' | Out-File -Append $env:GITHUB_OUTPUT

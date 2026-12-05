@@ -1,11 +1,11 @@
 /* The shell's own rules. bb box's look (Astryx, the neutral theme, Inter, the tokens, the sheet
    and the page's pieces) is @bb-box/ui's, which every app's page shares. */
 :root {
-  /* The rail's width: a button and the gap each side, as Do Code's rail. */
+  /* The rail's width: a button and the gap each side, as Agents' rail. */
   --rail-width: calc(2rem + 2 * var(--shell-gap) + 0.25rem);
 }
 
-/* Every icon's lines at one width in screen pixels, whatever its size, as in Do Code. */
+/* Every icon's lines at one width in screen pixels, whatever its size, as in Agents. */
 svg[data-app-icon] * {
   vector-effect: non-scaling-stroke;
   stroke-width: var(--icon-stroke, 1.25px);
@@ -16,7 +16,7 @@ body {
 }
 
 /* The pages before the workspace (setup, sign-in, join, an error): one small card on the body
-   wash, as Do Code's sign-in page. */
+   wash, as Agents' sign-in page. */
 .card-page {
   height: 100%;
   overflow-y: auto;
@@ -63,8 +63,8 @@ body {
 }
 
 /* The workspace: the rail at the far left, a step darker than the window's own background, as
-   Do Code's own rail is beside its sidebar; beside it an app's frame, edge to edge, so that an app
-   drawn as Do Code is (a sidebar on the window's background, its view on a sheet in front) looks
+   Agents' own rail is beside its sidebar; beside it an app's frame, edge to edge, so that an app
+   drawn as Agents is (a sidebar on the window's background, its view on a sheet in front) looks
    as it does on its own; or a page of the shell's (Members) on a sheet of its own. */
 .shell {
   display: flex;
@@ -79,7 +79,7 @@ body {
   width: var(--rail-width);
   height: 100%;
   box-sizing: border-box;
-  /* The first button is centred on a 52px title bar inside the sheet's edge, as Do Code's. */
+  /* The first button is centred on a 52px title bar inside the sheet's edge, as Agents'. */
   padding: calc(var(--shell-gap) + 1px + 10px) 0 calc(var(--shell-gap) + 0.5rem);
   overflow-y: auto;
   scrollbar-width: none;
@@ -267,7 +267,7 @@ body {
 }
 
 /* A phone: no rail. The sheet takes the screen, and the same entries are a row at its foot, in
-   reach of a thumb, as at the foot of Do Code's phone sidebar. */
+   reach of a thumb, as at the foot of Agents' phone sidebar. */
 .shell[data-phone] {
   flex-direction: column;
 }

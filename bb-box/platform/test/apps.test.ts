@@ -142,8 +142,8 @@ describe("loading", () => {
         "app.json": { id: "x", name: "X", backend: { start: "true", env } },
       });
     expect(
-      withEnv(["ANTHROPIC_API_KEY", "DOCODE_*"]).apps[0]?.backend?.env,
-    ).toEqual(["ANTHROPIC_API_KEY", "DOCODE_*"]);
+      withEnv(["ANTHROPIC_API_KEY", "AGENTS_*"]).apps[0]?.backend?.env,
+    ).toEqual(["ANTHROPIC_API_KEY", "AGENTS_*"]);
     for (const [env, problem] of [
       ["ANTHROPIC_API_KEY", "must be a list of variable names"],
       [["*"], "must be a list of variable names"],
