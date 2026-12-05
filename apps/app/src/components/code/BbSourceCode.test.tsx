@@ -57,10 +57,14 @@ const pierreHarness = vi.hoisted(() => {
   const stats: WorkerStats = {
     activeTasks: 0,
     busyWorkers: 0,
+    configuredWorkers: 1,
     diffCacheSize: 0,
+    failedWorkerSlots: 0,
     fileCacheSize: 0,
     managerState: "initialized",
     queuedTasks: 0,
+    readyWorkers: 1,
+    retryingWorkerSlots: 0,
     themeSubscribers: 0,
     totalWorkers: 1,
     workersFailed: false,
@@ -74,6 +78,10 @@ const pierreHarness = vi.hoisted(() => {
 
   const workerPool = {
     isWorkingPool: () => true,
+    shouldHighlightOnMainThread: () => false,
+    didHighlightFail: () => false,
+    renderWhenLocalThemeLoads: () => false,
+    cancelLocalThemeRender: () => undefined,
     getFileRenderOptions: () => renderOptions,
     getFileResultCache: (file: FileContents) =>
       file.cacheKey != null ? fileCache.get(file.cacheKey) : undefined,
@@ -106,7 +114,7 @@ const pierreHarness = vi.hoisted(() => {
     fileCache,
     recordedFiles,
     workerPool,
-    setRenderOptions: (options: FileOptions<undefined>) => {
+    setRenderOptions: (options: FileOptions<undefined, undefined>) => {
       renderOptions = {
         theme: options.theme ?? { dark: "pierre-dark", light: "pierre-light" },
         useTokenTransformer: false,
@@ -130,19 +138,19 @@ vi.mock("@pierre/diffs/react", async () => {
       options,
     }: {
       file: FileContents;
-      options: FileOptions<undefined>;
+      options: FileOptions<undefined, undefined>;
     }) => {
       pierreHarness.recordedFiles.push(file);
       pierreHarness.setRenderOptions(options);
       const renderer = new FileRenderer(
         options,
         undefined,
+        undefined,
         pierreHarness.workerPool as unknown as WorkerPoolManager,
       );
       const output = renderer.renderFile(file);
       const renderedLines =
-        output?.contentAST.map((lineNode) => extractRenderedText(lineNode)) ??
-        [];
+        output?.column.map((row) => extractRenderedText(row.content)) ?? [];
       return React.createElement(
         "pre",
         { "data-testid": "pierre-file" },

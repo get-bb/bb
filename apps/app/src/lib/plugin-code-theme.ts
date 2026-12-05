@@ -21,7 +21,8 @@ async function loadCodeThemeData(name: string): Promise<PluginCodeThemeData> {
     fg: resolved.fg,
     bg: resolved.bg,
     colors: resolved.colors ?? {},
-    tokenColors: resolved.settings ?? resolved.tokenColors ?? [],
+    tokenColors:
+      resolved.textmate?.settings ?? resolved.textmate?.tokenColors ?? [],
   };
   cache.set(name, data);
   return data;

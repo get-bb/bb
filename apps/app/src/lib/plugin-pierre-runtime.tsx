@@ -1,6 +1,8 @@
 import * as pierreDiffs from "@pierre/diffs";
 import {
   CodeView,
+  EditContext,
+  EditProvider,
   File,
   FileDiff,
   GutterUtilitySlotStyles,
@@ -15,6 +17,7 @@ import {
   renderDiffChildren,
   renderFileChildren,
   templateRender,
+  useCreateEditor,
   useFileDiffInstance,
   useFileInstance,
   useStableCallback,
@@ -95,6 +98,8 @@ function HostWorkerPoolContextProvider({ children }: { children: ReactNode }) {
 function createGatedPierreDiffsReact(): Record<string, unknown> {
   return {
     CodeView: GatedCodeView,
+    EditContext,
+    EditProvider,
     File: GatedFile,
     FileDiff: gatePierreDiffComponent(FileDiff, "FileDiff"),
     GutterUtilitySlotStyles,
@@ -110,6 +115,7 @@ function createGatedPierreDiffsReact(): Record<string, unknown> {
     renderDiffChildren,
     renderFileChildren,
     templateRender,
+    useCreateEditor,
     useFileDiffInstance,
     useFileInstance,
     useStableCallback,
