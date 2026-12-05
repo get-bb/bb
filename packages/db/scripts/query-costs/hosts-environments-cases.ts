@@ -495,7 +495,12 @@ const ENVIRONMENT_CASES: readonly Case[] = [
   {
     name: `${ENVIRONMENTS}#listWorkEnvironmentIdsByThreadIds`,
     run: (db, fixture) =>
-      listWorkEnvironmentIdsByThreadIds(db, { threadIds: [fixture.threadId] }),
+      listWorkEnvironmentIdsByThreadIds(db, {
+        threadIds: [
+          fixture.threadId,
+          ...Array.from({ length: 99 }, (_, index) => `thr_page_${index}`),
+        ],
+      }),
   },
   {
     name: `${ENVIRONMENTS}#environmentHasLiveThreads`,
