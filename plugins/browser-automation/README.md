@@ -130,16 +130,58 @@ Acquiring control opens the side panel and selects its browser tab only when
 the owning thread is already focused. New or activated controller pages follow
 the same rule. Automation does not switch threads or bring the desktop window
 forward. While controlled, a desktop tab never takes keyboard focus from the
-composer or other apps; press Take over to type into it. Pass
-`--tab <tab-id>` only to take over an existing tab; `close` preserves that tab.
+composer or other apps; the user presses Take over, or the agent runs `stop`,
+before the user types into it. Pass `--tab <tab-id>` only to take over an
+existing tab, including one a stopped session handed to the user; `close`
+preserves that tab.
 The plugin records every tab opened under the session's control lease, and
 `close` disposes the plugin-created tab and those pages. A foreground tab that a
 controlled page opens itself, for example with `window.open` and no popup
 features, joins the lease and keeps its opener. A controlled tab closing,
 including a page closing itself, leaves control of the remaining tabs in place;
-control ends when the last one closes. `stop` releases
-control and preserves desktop tabs, including plugin-created ones, until close
-or cleanup.
+control ends when the last one closes.
+
+Stopping a desktop session hands its tabs to the user. A session stops through
+the agent's `stop`, or in the background through the user's Stop or Take over,
+a lease lost before the session's deadline, a run timeout or error, or a lost
+tab subscription. A lease that ends at the deadline closes the session instead.
+A stop runs in a fixed order:
+
+1. List the tabs. The agent's `stop` lists while control is still held. If
+   listing fails, nothing is released and `stop` fails with control still
+   held; run `stop` again. A background stop whose listing fails releases
+   control anyway and hands off every tab the session tracked, unlisted: each
+   gets its `Tab N` label and an empty `origin`.
+2. Close the session's plugin-created tab if it is still `about:blank`, but
+   only while the list shows a tab still under the session's lease. Take over
+   and an early lease loss give control to the user first, so they close no
+   tab. A blank tab that is kept, after Take over or a failed close, is left
+   out of `tabs`. A failed close is not retried.
+3. Save the handoff: the released tab IDs and their labels.
+4. Release control. If the release fails, `stop` says control is not released
+   yet; run `stop` again, which retries only the release.
+
+The host worker closes in parallel, so releasing control does not wait for it.
+After that, nothing lists or relabels the tabs again, including after a restart.
+
+The session record keeps the stop as a handoff intent from its first attempt.
+Once set, no later path closes the session's tabs: a repeated `stop`, `close`,
+expiry, archive or restart cleanup continues the handoff instead, even when the
+first attempt failed. A `close` that fails on this path says to run `close`
+again.
+
+**Behavior change:** `close` after `stop` no longer closes tabs the session
+opened. Expiry, thread archive/delete/failure, and plugin reload cleanup of a
+stopped session keep them open too. Run `close` without `stop` to dispose them.
+
+`stop` returns the session with `tabs`, listing `{tabId,label,origin}` for up to
+100 released tabs. `label` is a neutral position (`Tab 1`, `Tab 2`) and `origin`
+is the site only; page titles, paths, queries and fragments are never returned
+or stored. A repeated `stop` after a successful one, including after Take over,
+returns the saved list at once without contacting the browser host. An agent names
+the tab from the list and resumes with `open --tab <tabId>`. After that `open`,
+run `pages` and pass the `id` of the entry with `name: null` to
+`browser.getPage(id)`; `getPage("main")` creates a new tab.
 
 Local sessions own a Chrome process and a separate, empty profile. Each session owns a
 fresh `DEV_BROWSER_HOME` and socket under the worker's temporary directory.
@@ -185,11 +227,13 @@ child owns a process group. Closing the worker pipe also stops those groups, so
 a worker crash does not leave browsers running. Stop sends TERM then KILL after
 1.5 seconds. The plugin does not discover or kill processes from PID files.
 `stop` and `close` retire the session before cleanup starts, so it accepts no
-more commands and an `open` still starting is aborted. They succeed only once
-the host has released the browser processes and session directory and the
-desktop lease and tabs are released. Otherwise they fail with the reason,
-including a host that does not answer within 10 seconds. Concurrent closes
-share one outcome, and closing again retries cleanup. A host worker repeats a
+more commands and an `open` still starting is aborted. `close`, and `stop` on a
+local session, succeed only once the host has released the browser processes
+and session directory and the desktop lease and tabs are released. Otherwise
+they fail with the reason, including a host that does not answer within 10
+seconds; run the same command again to retry. A desktop `stop` succeeds once
+control is released: a worker cleanup failure is logged and retried by the next
+`close`. Concurrent closes share one outcome. A host worker repeats a
 session's close outcome until that worker exits, and refuses to reopen a
 session it already closed.
 Server metadata persists ownership and cleanup needs; restart reconciles active
