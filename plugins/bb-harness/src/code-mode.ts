@@ -16,6 +16,7 @@ import {
   createCodemodeExtension,
 } from "@earendil-works/pi-durable/codemode";
 import { obj, opt, str } from "@earendil-works/pi-schema";
+import { withScriptPictures } from "./read-pictures.js";
 
 export const CODE_MODES = ["code-only", "both", "direct"] as const;
 export type CodeMode = (typeof CODE_MODES)[number];
@@ -155,6 +156,7 @@ export const SCRIPT_TOOL_NAME = CODEMODE_TOOL_NAME;
 
 export const SCRIPT_DESCRIPTION_ARGUMENT = "description";
 export const SCRIPT_DESCRIPTION_MAX_CHARS = 80;
+export const SCRIPT_TOOLS_BUDGET_TOKENS = 6000;
 const SCRIPT_LABEL = { pending: "Running script", completed: "Ran script" };
 const OPTIONS_LINE = "// @options:";
 
@@ -229,7 +231,11 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
     memoryLimitBytes: SCRIPT_MEMORY_BYTES,
     ...sandboxAssets(dirname(fileURLToPath(import.meta.url))),
   });
-  const original = createCodemodeExtension({ sandbox, models: false });
+  const original = createCodemodeExtension({
+    sandbox,
+    models: false,
+    inlineBudget: SCRIPT_TOOLS_BUDGET_TOKENS,
+  });
   let codemodeTool: ToolRegistration | undefined;
   const tools = (original.tools ?? []).map((tool): ToolRegistration => {
     if (tool.name !== CODEMODE_TOOL_NAME) {
@@ -247,7 +253,13 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
         args.scripts.ended(api.callId);
         return "kind" in result && result.kind !== undefined
           ? result
-          : explainResult(result as ToolExecutionResult);
+          : explainResult(
+              await withScriptPictures(
+                result as ToolExecutionResult,
+                api,
+                context,
+              ),
+            );
       },
     };
     codemodeTool = limited;

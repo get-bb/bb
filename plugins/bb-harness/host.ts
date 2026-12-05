@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { open, readFile, stat } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { experimental_defineHostEntry } from "@get-bb/plugin-sdk/host";
@@ -13,7 +13,13 @@ import {
 import { createCommandStore, type CommandStore } from "./src/command-store.js";
 import { createFilePuts, type FilePuts } from "./src/file-put.js";
 import { findProjectSkills } from "./src/host-skills.js";
-import { machineHostContract, MAX_READ_CHARS } from "./src/machine-contract.js";
+import {
+  machineHostContract,
+  MAX_READ_CHARS,
+  PICTURE_FILE_MAX_BYTES,
+} from "./src/machine-contract.js";
+import { pictureType } from "./src/picture-type.js";
+import { preparePicture, type ImageLimits } from "./src/pictures.js";
 
 function resolvePath(path: string): string {
   if (path === "~") {
@@ -23,6 +29,58 @@ function resolvePath(path: string): string {
     return join(homedir(), path.slice(2));
   }
   return isAbsolute(path) ? path : resolve(homedir(), path);
+}
+
+const HEAD_BYTES = 16;
+const LARGE_PICTURE_HEAD_BYTES = 64 * 1024;
+
+async function readHead(
+  path: string,
+  length = HEAD_BYTES,
+): Promise<Uint8Array> {
+  const file = await open(path, "r");
+  try {
+    const head = new Uint8Array(length);
+    const { bytesRead } = await file.read(head, 0, length, 0);
+    return head.subarray(0, bytesRead);
+  } finally {
+    await file.close();
+  }
+}
+
+async function readPicture(path: string, limits: ImageLimits | null) {
+  const size = (await stat(path)).size;
+  const tooLarge = size > PICTURE_FILE_MAX_BYTES;
+  const bytes = new Uint8Array(
+    tooLarge
+      ? await readHead(path, LARGE_PICTURE_HEAD_BYTES)
+      : await readFile(path),
+  );
+  const prepared = preparePicture(bytes, tooLarge ? null : limits);
+  if (prepared === null) {
+    throw new Error(`${path} changed while it was read`);
+  }
+  return {
+    status: "picture" as const,
+    path,
+    bytes: size,
+    mimeType: prepared.mimeType,
+    width: prepared.width,
+    height: prepared.height,
+    shown:
+      prepared.shown === null
+        ? null
+        : {
+            data: Buffer.from(prepared.shown.bytes).toString("base64"),
+            mimeType: prepared.shown.mimeType,
+            width: prepared.shown.width,
+            height: prepared.shown.height,
+          },
+    refusal:
+      tooLarge && limits !== null
+        ? `It is ${(size / 1_000_000).toFixed(1)} MB, more than the ${PICTURE_FILE_MAX_BYTES / 1024 / 1024} MB a picture file may be to be made smaller on the machine.`
+        : prepared.refusal,
+  };
 }
 
 const commandStores = new Map<string, CommandStore>();
@@ -89,6 +147,10 @@ export default experimental_defineHostEntry({
     read: async (input) => {
       const path = resolvePath(input.path);
       try {
+        const head = await readHead(path);
+        if (pictureType(head) !== null) {
+          return await readPicture(path, input.picture ?? null);
+        }
         const content = await readFile(path, "utf8");
         return {
           status: "read" as const,

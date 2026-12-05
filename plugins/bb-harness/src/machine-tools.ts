@@ -22,6 +22,7 @@ import {
   type ThreadEnvironmentSource,
 } from "./thread-environments.js";
 import {
+  PICTURES_PER_MESSAGE,
   SAVE_ATTACHMENT_TOOL,
   sizeText,
   type ConversationAttachments,
@@ -39,6 +40,7 @@ import {
   type Machine,
   type Machines,
 } from "./machines.js";
+import { pictureResult, sightOf } from "./read-pictures.js";
 import { pause, type AgentTool } from "./tools.js";
 import {
   CUT_OFF_CODE,
@@ -798,13 +800,22 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
   });
   const read = defineTool<typeof readParameters>({
     name: "read",
-    description: "Read a text file on a machine.",
+    description: `Read a file on a machine. A text file gives its text. A picture (PNG, JPEG, GIF or WebP, told by its bytes) is shown to you as an image, made smaller on the machine to what you can see, with a note on how it was changed; in a script it is shown after the script's output, at most ${PICTURES_PER_MESSAGE} a script, and the script gets the note as \`content\` and the file's type, size and whether it was shown as \`picture\`, never its bytes.`,
     parameters: readParameters,
     replay: "safe",
     structuredOutputSchema: obj({
       path: str(),
       content: str(),
       truncated: bool(),
+      picture: opt(
+        obj({
+          mimeType: str(),
+          width: nullable(int()),
+          height: nullable(int()),
+          bytes: int(),
+          shown: bool(),
+        }),
+      ),
     }),
     execute: async (input, api, context): Promise<ToolExecutionResult> => {
       const work = await workMemo(
@@ -819,12 +830,13 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       }
       const { memo, first } = work;
       const signal = context.abortSignal;
+      const sight = await sightOf(api, context);
       let result;
       try {
         result = await reach(memo.machineName, signal, waitFor(first), () =>
           client.call(
             "read",
-            { path: input.path },
+            { path: input.path, picture: sight.sees ? sight.limits : null },
             { hostId: memo.machineId, signal, timeoutMs: FILE_CALL_TIMEOUT_MS },
           ),
         );
@@ -846,6 +858,14 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
           isError: true,
           details: { machine: memo.machineName, path: input.path },
         };
+      }
+      if (result.status === "picture") {
+        return pictureResult({
+          picture: result,
+          machineName: memo.machineName,
+          sight,
+          nested: api.callId.includes("/"),
+        });
       }
       return {
         output: text(

@@ -4,27 +4,31 @@ bb harness is the provider this plugin registers: an agent that runs inside the 
 needs no project or machine to start, and reaches machines only through tool calls. This file is
 the inventory of what it still lacks, measured against Do Code's agent, which it is modelled on.
 
-Last updated 2026-12-04 (run J, the join of runs G, H and I). Keep it current: move an item when
-its state changes, and delete it when it ships.
+Last updated 2026-12-05. Keep it current: move an item when its state changes, and delete it
+when it ships.
 
-## Required before this merges
+## Not yet proven
 
 | Item                                                                          | State                                        |
 | ----------------------------------------------------------------------------- | -------------------------------------------- |
 | A first run against a real model provider (sign-in, a request, token renewal) | not done; every proof so far used a stand-in |
+| A real model reading a picture, searching the web, describing a script        | not done                                     |
+| A thread making a machine with a real machine provider                        | not done; proven with stand-in providers     |
 
 ## Follow-ups
 
 Agreed as later work, in rough order of value.
 
-- **The agent looking at a picture on a machine.** `read` returns text only, so a screenshot
-  a command makes is out of the model's sight. Close: `read` can return an image block when the
-  bytes are a picture, and the request rule in `src/attachments.ts` already bounds pictures.
 - **Pictures in the agent's replies.** The agent cannot show a picture to the person. Farther:
   it needs a way to put bytes into bb's attachment store from the server and a reply item that
   shows one; a server bridge has neither.
-- **Resizing pictures.** A picture over 3.5 MB is not shown and the model is told. Do Code
-  shrinks it instead; the plugin would need an image library that bundles (pi's Photon is wasm).
+- **Resizing pictures.** A picture `read` from a machine is made smaller on that machine (PNG
+  and JPEG, with `jpeg-js` and `pngjs`, as Do Code does). A picture a person attaches is not: one
+  over 3.5 MB is not shown and the model is told. Doing it in the server would mean decoding on
+  the server's event loop and keeping the smaller copy somewhere, since the conversation keeps
+  only a reference to an attachment. A PNG or JPEG over 25 megapixels, and a GIF or WebP over
+  3.5 MB, are refused by `read`; Do Code asks ImageMagick, `sips` or `ffmpeg` on the machine for
+  the first, bb harness does not.
 - **PDFs as documents.** pi-ai takes only text and pictures, so a PDF is named, not read; the
   agent can put it on a machine with `save_attachment` and read it there.
 - **The slash-command menu with no machine.** Typing `/` in the composer of a bb-harness
@@ -49,7 +53,10 @@ Agreed as later work, in rough order of value.
   plugins that register a CLI: 22 never read the working directory, 5 use it only to resolve a
   relative file path, and 9 read the calling thread or project. A tool that takes an argv and
   sends the thread and project itself would cover most of them. The file-taking commands read
-  on the calling thread's host, which a server thread does not have.
+  on the calling thread's host, which a server thread does not have. Until then the agent can
+  run such a command with `bash` on a connected machine that has the `bb` CLI, which is how
+  bb's tasks, memory, automations, secrets and browser plugins are reached; nobody has tried
+  that with this agent, and the command is not told which thread called it.
 - **Secrets.** `bb secret request` needs the calling thread to have a host and a working
   directory. No design yet for a thread with neither.
 - **Attaching an environment to a thread.** A server thread has no diff, terminal or files
@@ -64,8 +71,11 @@ Agreed as later work, in rough order of value.
   path (`bb-harness-thread-made.test.ts`, with stand-in providers). Not done: a
   first run against a real machine provider, binding one of these environments to the thread
   (the item above), showing them in the app, asking for a machine, previewing a port.
-- **Timers and schedules.** None, and a timer waking a thread after a restart is unproven.
-- **A to-do list** the person can see.
+- **Timers and schedules.** None of its own. bb's automations plugin has them, reached through
+  its CLI (the item above) and perhaps its RPC through `plugins.callRpc`; neither is tried, and
+  a timer waking a thread after a restart is unproven.
+- **A to-do list** the person can see. bb's tasks plugin has one, reached through its CLI (the
+  item above); untried.
 - **Approvals.** Full access only. `bash`, `write` and `edit` are refused on a machine capped
   below full access; the plugin enforces that cap itself, where core should.
 - **Fork** of a thread.
@@ -78,9 +88,9 @@ Agreed as later work, in rough order of value.
 - **A steer in the middle of a script.** In code mode one script is one model round, so a message
   sent while a script runs is read when the whole script has ended, however long it is. Nothing
   interrupts a script for a steer, and the model cannot check for one from inside a script.
-- **A picture or file in a steer.** A steer is sent to the model as text only until this is
-  joined with the attachments work; `piInputFor` in `src/bridge.ts` is the one place both a
-  fresh message and a steer are built.
+- **What a closed stretch of scripts says.** While a turn runs the rolled-up line reads the
+  current script's description; once closed, several scripts read "Ran N tools" and the
+  descriptions are seen only by opening it.
 - **Sub-threads from direct tools.** In the mode with direct tools only there is no `bb` tool, so
   the agent cannot start a thread and is told nothing about it. A thread started for it by
   something else still reports to it.

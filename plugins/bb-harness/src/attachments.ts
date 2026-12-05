@@ -15,6 +15,9 @@ import type {
   experimental_PluginServerBridgeHost as BridgeHost,
   experimental_PluginServerBridgeTurnStartParams as TurnStartParams,
 } from "@get-bb/plugin-sdk";
+import { pictureType } from "./picture-type.js";
+
+export { pictureType };
 
 export const SAVE_ATTACHMENT_TOOL = "save_attachment";
 export const PICTURE_TYPES: ReadonlySet<string> = new Set([
@@ -90,29 +93,6 @@ export function sizeText(bytes: number): string {
 
 function base64Length(bytes: number): number {
   return Math.ceil(bytes / 3) * 4;
-}
-
-function startsWith(bytes: Uint8Array, prefix: readonly number[], at = 0) {
-  return prefix.every((value, index) => bytes[at + index] === value);
-}
-
-export function pictureType(bytes: Uint8Array): string | null {
-  if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
-    return "image/png";
-  }
-  if (startsWith(bytes, [0xff, 0xd8, 0xff])) {
-    return "image/jpeg";
-  }
-  if (startsWith(bytes, [0x47, 0x49, 0x46, 0x38])) {
-    return "image/gif";
-  }
-  if (
-    startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) &&
-    startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8)
-  ) {
-    return "image/webp";
-  }
-  return null;
 }
 
 export function textOf(bytes: Uint8Array): string | null {
@@ -330,6 +310,7 @@ export async function messageOf(
 }
 
 interface Found {
+  role: Message["role"];
   message: number;
   block: number;
   size: number;
@@ -348,6 +329,7 @@ function found(messages: readonly Message[]): Found[] {
     message.content.forEach((block, at) => {
       if (block.type === "image") {
         pictures.push({
+          role: message.role,
           message: index,
           block: at,
           size: block.data.length,
@@ -359,6 +341,7 @@ function found(messages: readonly Message[]): Found[] {
         const marker = pictureOfMarker(block.text);
         if (marker !== null) {
           pictures.push({
+            role: message.role,
             message: index,
             block: at,
             size: base64Length(marker.sizeBytes),
@@ -437,7 +420,7 @@ export async function shapeRequest(
     if (!args.sees) {
       put(picture, {
         type: "text",
-        text: `[${describe(picture, mimeType)} was attached here. The model in use cannot see pictures, so it is not shown.]`,
+        text: `[${describe(picture, mimeType)} was ${picture.role === "toolResult" ? "read" : "attached"} here. The model in use cannot see pictures, so it is not shown.]`,
       });
       continue;
     }

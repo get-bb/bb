@@ -76,6 +76,18 @@ function contentOf(context: ScriptContext): string {
   return `content: ${JSON.stringify(users)}`;
 }
 
+function picturesOf(context: ScriptContext): string {
+  const pictures = context.messages.flatMap((message) =>
+    Array.isArray(message.content)
+      ? message.content
+          .map(blockOf)
+          .filter((block) => block.type === "image")
+          .map((block) => ({ role: message.role, ...block }))
+      : [],
+  );
+  return `pictures: ${JSON.stringify(pictures)}`;
+}
+
 function toolLines(text: string): ToolLine[] {
   const lines: ToolLine[] = [];
   for (const line of text.split("\n")) {
@@ -121,6 +133,11 @@ function echoAnswer(context: ScriptContext): AssistantMessage {
   }
   if (/^\/content\b/mu.test(said)) {
     return fauxAssistantMessage(contentOf(context));
+  }
+  if (/^\/pictures\b/mu.test(said)) {
+    return fauxAssistantMessage(
+      `${picturesOf(context)}\n\nThe tool returned:\n\n${messageText(results.at(-1)?.content)}`,
+    );
   }
   if (tools.length > 0) {
     return fauxAssistantMessage(
