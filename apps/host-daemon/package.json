@@ -64,7 +64,7 @@
     "@types/node": "^22.20.5",
     "@types/semver": "^7.8.0",
     "esbuild": "^0.28.2",
-    "hono": "^4.13.16",
+    "hono": "^4.13.23",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "tsx": "^4.23.15",
     "typescript": "npm:@typescript/typescript6@^6.0.2"

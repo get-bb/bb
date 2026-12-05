@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@bb/tunnel-contract": "workspace:*",
-    "hono": "^4.13.16",
+    "hono": "^4.13.23",
     "ws": "^8.23.1"
   },
   "devDependencies": {

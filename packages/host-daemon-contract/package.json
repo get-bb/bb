@@ -42,7 +42,7 @@
     "@bb/domain": "workspace:*",
     "@bb/hono-typed-routes": "workspace:*",
     "@bb/provider-bridge-protocol": "workspace:*",
-    "hono": "^4.13.16",
+    "hono": "^4.13.23",
     "zod": "^4.6.7"
   },
   "devDependencies": {
