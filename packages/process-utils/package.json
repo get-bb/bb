@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "cross-spawn": "^7.1.2",
-    "execa": "9.6.1",
+    "execa": "10.2.1",
     "npm": "11.21.2",
     "which-command": "0.1.0"
   },
