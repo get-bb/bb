@@ -5,16 +5,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Icon, type IconName } from "@bb/shared-ui/icon";
+import { Icon, type IconName } from "./icon";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@bb/shared-ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@bb/shared-ui/popover";
-import { cn } from "@bb/shared-ui/lib/utils";
+} from "./dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "./popover";
+import { cn } from "../../lib/utils";
 import {
   ResourceControlButton,
   ResourceMultiSelectMenu,
@@ -23,14 +23,14 @@ import {
   ResourceSortMenuItems,
   ResourceToolbar,
   type ResourceOption,
-} from "@bb/shared-ui/resource-list";
-import { useLatestRef } from "@/hooks/useLatestRef";
-import { useScrollOverflowState } from "@bb/shared-ui/use-scroll-overflow-state";
+} from "./resource-list";
+import { useLatestRef } from "../../hooks/useLatestRef";
+import { useScrollOverflowState } from "./use-scroll-overflow-state";
 import type {
   PluginBrowseSort,
   PluginBrowseCategoryOption,
   PluginBrowseSortDirection,
-} from "./plugin-browse-discovery";
+} from "../../lib/plugin-browse";
 
 const PLUGIN_BROWSE_SORTS = [
   "name",

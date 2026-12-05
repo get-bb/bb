@@ -14,11 +14,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PluginBrowseCategoryFilter,
   PluginCollectionToolbar,
-} from "./PluginBrowseControls";
-import type { PluginBrowseCategoryOption } from "./plugin-browse-discovery";
+} from "./plugin-browse-controls";
+import type { PluginBrowseCategoryOption } from "../../lib/plugin-browse";
 
 const viewport = vi.hoisted(() => ({ compact: false }));
-vi.mock("@bb/shared-ui/hooks/use-compact-viewport", () => ({
+vi.mock("./hooks/use-compact-viewport", () => ({
   useIsCompactViewport: () => viewport.compact,
 }));
 
