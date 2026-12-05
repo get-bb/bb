@@ -1,12 +1,19 @@
 import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const turbo = createRequire(import.meta.url).resolve("turbo/bin/turbo");
 
-function testHashes(workers: string, shard: string): Map<string, string> {
+function testHashes(
+  cwd: string,
+  workers: string,
+  shard: string,
+): Map<string, string> {
   const output = execFileSync(
     process.execPath,
     [
@@ -19,7 +26,7 @@ function testHashes(workers: string, shard: string): Map<string, string> {
       "--env-mode=strict",
     ],
     {
-      cwd: repoRoot,
+      cwd,
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
       env: {
@@ -36,10 +43,40 @@ function testHashes(workers: string, shard: string): Map<string, string> {
 }
 
 it("shares every test cache key across worker limits but not app test keys across shards", () => {
-  const baseline = testHashes("1", "1/2");
+  // Other Turbo tasks can create files between dry runs in the live workspace.
+  // Only package discovery and task configuration matter for this comparison.
+  const workspace = mkdtempSync(join(tmpdir(), "bb-test-hashes-"));
+  onTestFinished(() => rmSync(workspace, { recursive: true, force: true }));
+  const files = execFileSync(
+    "git",
+    [
+      "ls-files",
+      "-z",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "--",
+      "package.json",
+      "*/package.json",
+      "turbo.json",
+      "*/turbo.json",
+      "pnpm-workspace.yaml",
+      "pnpm-lock.yaml",
+      ".gitattributes",
+    ],
+    { cwd: repoRoot, encoding: "utf8" },
+  )
+    .split("\0")
+    .filter(Boolean);
+  for (const file of files) {
+    const target = join(workspace, file);
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(join(repoRoot, file), target);
+  }
+  const baseline = testHashes(workspace, "1", "1/2");
   expect(baseline.get("@bb/app#test")).toEqual(expect.any(String));
-  expect(testHashes("3", "1/2")).toEqual(baseline);
-  expect(testHashes("1", "2/2").get("@bb/app#test")).not.toBe(
+  expect(testHashes(workspace, "3", "1/2")).toEqual(baseline);
+  expect(testHashes(workspace, "1", "2/2").get("@bb/app#test")).not.toBe(
     baseline.get("@bb/app#test"),
   );
 }, 45_000);
