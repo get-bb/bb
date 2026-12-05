@@ -11,11 +11,23 @@ export interface Me {
   me: Person;
   workspace: { id: string; name: string };
 }
-export type SignUp =
+export type SignUp = (
   | { signUp: "setup" }
   | { signUp: "needs-setup" }
   | { signUp: "invitation"; workspace: string }
-  | { signUp: "closed" };
+  | { signUp: "closed" }
+) & {
+  /** Whether one may sign in, and up, with GitHub here. */
+  github: boolean;
+};
+/** How a person signs in to their account (`GET /shell/ways-in`). */
+export interface WaysIn {
+  password: boolean;
+  /** Their GitHub account, if one is connected. */
+  github: { login: string | null } | null;
+  /** Whether this server offers GitHub at all. */
+  githubOffered: boolean;
+}
 export interface AppInfo {
   id: string;
   name: string;
@@ -222,6 +234,20 @@ export const api = {
     ),
   signIn: (input: { email: string; password: string }) =>
     call("POST", "/shell/auth/sign-in/email", input),
+  /**
+   * Starts a trip to GitHub, to sign in (or up, with the link the page was opened with) or to
+   * connect GitHub to the account signed in: GitHub's page, to send the browser to.
+   */
+  github: (kind: "sign-in" | "link", link?: Link) =>
+    call<{ url: string }>(
+      "POST",
+      `/shell/auth/${kind}/github`,
+      undefined,
+      link ? { [`bb-${link.kind}`]: link.token } : {},
+    ),
+  waysIn: () => call<WaysIn>("GET", "/shell/ways-in"),
+  disconnectGitHub: () =>
+    call<Omit<WaysIn, "githubOffered">>("DELETE", "/shell/ways-in/github"),
   signOut: () => call("POST", "/shell/auth/sign-out", {}),
   me: () => call<Me>("GET", "/shell/me"),
   /**

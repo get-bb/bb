@@ -1,6 +1,7 @@
 // The shell's few icons: Hugeicons (free, stroke-rounded), the set Do Code's web app draws with,
 // under the names it gives them there (apps/web/src/lib/icons.tsx), drawn at one stroke width.
 import {
+  GithubIcon as GithubGlyph,
   LogOutIcon as LogOutGlyph,
   SettingsIcon as SettingsGlyph,
 } from "@hugeicons/core-free-icons";
@@ -13,5 +14,6 @@ const icon = (glyph: IconSvgElement) =>
     );
   };
 
+export const GithubIcon = icon(GithubGlyph);
 export const LogOutIcon = icon(LogOutGlyph);
 export const SettingsIcon = icon(SettingsGlyph);

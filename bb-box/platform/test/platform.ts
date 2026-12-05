@@ -262,6 +262,15 @@ export interface Running {
 export interface StartOptions {
   /** Use the test-only entry point with short body, publish-idle and answer deadlines. */
   readonly shortDeadlines?: boolean;
+  /**
+   * Sign-in with GitHub, against this stand-in (test/github.ts): the test-only entry point that
+   * sends the platform's requests to GitHub there, with the stand-in's OAuth app set.
+   */
+  readonly github?: {
+    readonly url: string;
+    readonly clientId: string;
+    readonly clientSecret: string;
+  };
   readonly dataDir?: string;
   readonly apps?: string;
   readonly env?: Record<string, string>;
@@ -388,6 +397,13 @@ export async function startPlatform(
       ...process.env,
       BB_BOX_DATA: dataDir,
       BB_BOX_APPS: apps,
+      ...(options.github === undefined
+        ? {}
+        : {
+            BB_BOX_TEST_GITHUB: options.github.url,
+            BB_BOX_GITHUB_CLIENT_ID: options.github.clientId,
+            BB_BOX_GITHUB_CLIENT_SECRET: options.github.clientSecret,
+          }),
       ...options.env,
     };
     // npx and the shell it starts the command with do not pass a signal on: the package's
@@ -397,7 +413,11 @@ export async function startPlatform(
         ? spawn(
             process.execPath,
             [
-              options.shortDeadlines ? fixture("deadlines.ts") : main,
+              options.shortDeadlines
+                ? fixture("deadlines.ts")
+                : options.github
+                  ? fixture("github.ts")
+                  : main,
               "--port",
               String(port),
             ],
@@ -515,6 +535,16 @@ export class Person {
     return other;
   }
 
+  /** Keeps the cookies an answer sets, and forgets those it ends, as a browser does. */
+  keep(response: Response) {
+    for (const line of response.headers.getSetCookie()) {
+      const [pair] = line.split(";");
+      const [name, value] = pair!.split("=");
+      if (value === "" || /Max-Age=0/i.test(line)) this.cookies.delete(name!);
+      else this.cookies.set(name!, value!);
+    }
+  }
+
   cookieHeader() {
     return [...this.cookies]
       .map(([name, value]) => `${name}=${value}`)
@@ -549,12 +579,7 @@ export class Person {
             ? (body as string | Uint8Array<ArrayBuffer>)
             : JSON.stringify(body),
     });
-    for (const line of response.headers.getSetCookie()) {
-      const [pair] = line.split(";");
-      const [name, value] = pair!.split("=");
-      if (value === "" || /Max-Age=0/i.test(line)) this.cookies.delete(name!);
-      else this.cookies.set(name!, value!);
-    }
+    this.keep(response);
     const text = await response.text();
     let parsed: any = {};
     try {

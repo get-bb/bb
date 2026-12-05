@@ -162,10 +162,12 @@ Opening threads and files in the app:
   pane and dims the others; clear-spotlight focuses it and removes split dimming.
   The app command `pane.maximize.toggle` (default `Mod+Shift+E`) maximizes or
   restores the focused split pane and can be rebound with `bb settings keyboard set`.
-  Paths can be thread-relative workspace paths, or absolute paths inside the
-  target thread workspace. Absolute paths under BB_THREAD_STORAGE open as
-  thread-storage files for the current thread. Use this for Markdown or HTML
-  artifacts you create for the user so they open in the BB IDE.
+  Paths can be thread-relative workspace paths or absolute paths. Absolute
+  paths inside the target thread workspace open as workspace files, absolute
+  paths under BB_THREAD_STORAGE open as thread-storage files for the current
+  thread, and any other absolute path opens from the thread's host, the same
+  way a file link in chat does. Use this for Markdown or HTML artifacts you
+  create for the user so they open in the BB IDE.
 
 Persisted panel tabs:
 

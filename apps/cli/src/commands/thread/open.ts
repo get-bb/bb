@@ -43,7 +43,10 @@ export function registerOpenCommand(
       "[id]",
       "Thread ID. Inside a BB thread, omit it to target the current thread; a lone argument that is not a thread ID opens that file in the current thread",
     )
-    .argument("[path]", "Thread-relative or absolute file path to open")
+    .argument(
+      "[path]",
+      "Thread-relative or absolute file path to open; absolute paths outside the workspace open from the thread's host",
+    )
     .option("--line <number>", "Line number to focus")
     .option(
       "--split <placement>",
@@ -195,10 +198,7 @@ async function resolveThreadOpenFileRequest(args: {
     };
   }
 
-  const acceptedRoots = threadStorageRoot
-    ? "the target thread workspace or BB_THREAD_STORAGE"
-    : "the target thread workspace";
-  throw new Error(`Absolute path must be inside ${acceptedRoots}.`);
+  return { source: "host", path: inputPath };
 }
 
 async function resolveThreadWorkspaceRoot(

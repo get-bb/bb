@@ -1,7 +1,7 @@
 import { NodeRuntime } from "@effect/platform-node";
 import { Cause, Context, Effect, Exit, Layer } from "effect";
 import { createServer } from "node:net";
-import { Auth } from "./auth.ts";
+import { Auth, githubCallback } from "./auth.ts";
 import { CannotStart } from "./errors.ts";
 import { stopNow } from "./backends.ts";
 import { claimDataDir, inUse } from "./lock.ts";
@@ -57,6 +57,9 @@ export async function boot(settings: SettingsShape) {
       process.stdout.write(
         `bb box platform at ${settings.publicUrl} (data in ${settings.dataDir})\n` +
           insecureAddressWarning(settings) +
+          (settings.github === undefined
+            ? ""
+            : `Sign-in with GitHub is on: its OAuth app's callback address must be ${githubCallback(settings.publicUrl)}\n`) +
           (setupLink === undefined
             ? ""
             : `Open ${setupLink} to make the owner's account.\n`),

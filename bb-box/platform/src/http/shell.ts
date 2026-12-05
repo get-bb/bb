@@ -1,8 +1,12 @@
 /**
  * The shell's own calls, with the session cookie. Never called by a frame.
  *
- *   GET    /shell/sign-up?setup=&invitation=   who may sign up now
+ *   GET    /shell/sign-up?setup=&invitation=   who may sign up now, and `github`: whether one may
+ *                                               sign in (and up) with GitHub here
  *   GET    /shell/me                           { me, workspace }
+ *   GET    /shell/ways-in                      { password, github, githubOffered }: how one signs
+ *                                               in; `github` is { login } or null
+ *   DELETE /shell/ways-in/github               disconnects GitHub, unless it is the only way in
  *   GET    /shell/members                      { members }
  *   POST   /shell/invitations                  owner only: { token, path }
  *   DELETE /shell/members/<id>                 owner only
@@ -161,20 +165,42 @@ export const ShellRoutes = HttpRouter.use((router) =>
       shell((request) =>
         Effect.sync(() => {
           const query = urlOf(request).searchParams;
-          return HttpServerResponse.jsonUnsafe(
-            members.signUp({
+          return HttpServerResponse.jsonUnsafe({
+            ...members.signUp({
               ...(query.get("setup") ? { setup: query.get("setup")! } : {}),
               ...(query.get("invitation")
                 ? { invitation: query.get("invitation")! }
                 : {}),
             }),
-          );
+            github: settings.github !== undefined,
+          });
         }),
       ),
     );
 
     yield* route("GET", "/shell/me", (member) =>
       Effect.succeed({ me: view(member), workspace: members.workspace() }),
+    );
+
+    yield* route("GET", "/shell/ways-in", (member) =>
+      Effect.sync(() => ({
+        ...auth.waysIn(member.id),
+        githubOffered: settings.github !== undefined,
+      })),
+    );
+
+    yield* route("DELETE", "/shell/ways-in/github", (member) =>
+      Effect.suspend(() => {
+        if (auth.waysIn(member.id).github === null)
+          return Effect.fail(notFound("No GitHub account is connected."));
+        if (!auth.disconnectGitHub(member.id))
+          return Effect.fail(
+            invalidInput(
+              "GitHub is the only way you sign in here, so it stays connected.",
+            ),
+          );
+        return Effect.succeed({ ...auth.waysIn(member.id) });
+      }),
     );
 
     // With `after` (the version of the list the page has) and `wait` (seconds, 25 at most), the

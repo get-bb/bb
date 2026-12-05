@@ -55,6 +55,37 @@ function relativePathWithinRoot(path: string, rootPath: string): string | null {
   return relativePath === null || relativePath === "" ? null : relativePath;
 }
 
+export type ThreadLocalFilePath =
+  | { source: "workspace"; path: string }
+  | { source: "thread-storage"; path: string }
+  | { source: "host"; path: string };
+
+export function resolveThreadLocalFilePath({
+  path,
+  threadStorage,
+  workspace,
+}: {
+  path: string;
+  threadStorage: { rootPath: string } | null;
+  workspace: { rootPath: string } | null;
+}): ThreadLocalFilePath {
+  const workspacePath =
+    workspace === null
+      ? null
+      : relativePathWithinRoot(path, workspace.rootPath);
+  if (workspacePath !== null) {
+    return { source: "workspace", path: workspacePath };
+  }
+  const storagePath =
+    threadStorage === null
+      ? null
+      : relativePathWithinRoot(path, threadStorage.rootPath);
+  if (storagePath !== null) {
+    return { source: "thread-storage", path: storagePath };
+  }
+  return { source: "host", path };
+}
+
 export function resolveThreadLocalFileLink({
   fileOpenTargetIds,
   hostId,
@@ -87,18 +118,15 @@ export function resolveThreadLocalFileLink({
   }
 
   const location = toFileOpenLocation(link.lineRange);
-  const workspacePath =
-    workspace === null
-      ? null
-      : relativePathWithinRoot(path, workspace.rootPath);
-  if (workspace !== null && workspacePath !== null) {
+  const local = resolveThreadLocalFilePath({ path, threadStorage, workspace });
+  if (local.source === "workspace" && workspace !== null) {
     return {
       kind: "preview",
       options: {
         target: {
           kind: "workspace",
           environmentId: workspace.environmentId,
-          path: workspacePath,
+          path: local.path,
           ...(workspace.experimental_ref === undefined
             ? {}
             : { experimental_ref: workspace.experimental_ref }),
@@ -107,19 +135,14 @@ export function resolveThreadLocalFileLink({
       },
     };
   }
-
-  const storagePath =
-    threadStorage === null
-      ? null
-      : relativePathWithinRoot(path, threadStorage.rootPath);
-  if (threadStorage !== null && storagePath !== null) {
+  if (local.source === "thread-storage" && threadStorage !== null) {
     return {
       kind: "preview",
       options: {
         target: {
           kind: "thread-storage",
           threadId: threadStorage.threadId,
-          path: storagePath,
+          path: local.path,
         },
         location,
       },

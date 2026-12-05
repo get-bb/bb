@@ -30,6 +30,8 @@ beforeAll(async () => {
       BB_ENVIRON_SETTING: "mine",
       BB_OTHER_SETTING: "another app's",
       BB_BOX_FRAME_TOKEN_SECONDS: "300",
+      BB_BOX_GITHUB_CLIENT_ID: "Iv1.not-for-backends",
+      BB_BOX_GITHUB_CLIENT_SECRET: "github-secret-not-for-backends",
       SOME_SECRET: "secret",
       LC_TIME: "C",
       HTTPS_PROXY: "",
@@ -67,9 +69,13 @@ test("a backend gets the platform's variables, the usual few and what its manife
     "BB_BOX_DATA",
     "BB_BOX_APPS",
     "BB_BOX_FRAME_TOKEN_SECONDS",
+    "BB_BOX_GITHUB_CLIENT_ID",
+    "BB_BOX_GITHUB_CLIENT_SECRET",
   ]) {
     expect(own[name], name).toBeUndefined();
   }
+  // Nor under another name.
+  expect(JSON.stringify(own)).not.toContain("github-secret-not-for-backends");
   const allowed =
     /^(PORT|BB_(APP|WORKSPACE|PLATFORM_URL|PUBLIC_URL|OPEN_URL|JWKS_URL|DATA_DIR)|PATH|HOME|USER|LOGNAME|SHELL|TMPDIR|TZ|LANG|LANGUAGE|LC_.*|XDG_.*|(HTTPS?|ALL|NO)_PROXY|(https?|all|no)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_(FILE|DIR)|BB_TEST_WANTED|BB_TEST_GROUP_.*|BB_ENVIRON_.*)$/;
   // Node and the shell add a few of their own as a command starts.

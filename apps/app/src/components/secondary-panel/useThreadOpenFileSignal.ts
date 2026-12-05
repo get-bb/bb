@@ -18,21 +18,28 @@ function toOpenRequest(file: ThreadOpenFile): OpenSecondaryPanelTabRequest {
           startLineNumber: file.lineNumber,
           endLineNumber: file.lineNumber,
         });
-  if (file.source === "workspace") {
-    return {
-      kind: "workspace-file-preview",
-      tab: {
-        lineRange,
-        path: file.path,
-        source: { kind: "working-tree" },
-        statusLabel: null,
-      },
-    };
+  switch (file.source) {
+    case "workspace":
+      return {
+        kind: "workspace-file-preview",
+        tab: {
+          lineRange,
+          path: file.path,
+          source: { kind: "working-tree" },
+          statusLabel: null,
+        },
+      };
+    case "thread-storage":
+      return {
+        kind: "thread-storage-file-preview",
+        tab: { lineRange, path: file.path },
+      };
+    case "host":
+      return {
+        kind: "host-file-preview",
+        tab: { lineRange, path: file.path },
+      };
   }
-  return {
-    kind: "thread-storage-file-preview",
-    tab: { lineRange, path: file.path },
-  };
 }
 
 export function useThreadOpenFileSignal({

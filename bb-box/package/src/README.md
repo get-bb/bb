@@ -60,6 +60,28 @@ example `tailscale serve 4500`, or a reverse proxy, and start bb box with:
   a computer. Without it, every caller behind the proxy counts as one.
 - `BB_BOX_HOSTS`: more host names to answer to, comma-separated, if people use more than one.
 
+## Signing in with GitHub
+
+People can sign in with GitHub as well as with an email and password. Who may make an account
+does not change: the setup link makes the owner's, an invitation link a member's, and a GitHub
+account with neither is refused.
+
+1. On GitHub, open Settings, Developer settings, OAuth Apps, and choose New OAuth App. (An
+   organisation's own OAuth Apps work the same.)
+2. Homepage URL: your `BB_BOX_URL`. Authorization callback URL:
+   `<BB_BOX_URL>/shell/auth/callback/github`, for example
+   `https://bb.example.com/shell/auth/callback/github`. bb box prints it as it starts.
+3. Register it, then generate a client secret.
+4. Start bb box with `BB_BOX_GITHUB_CLIENT_ID` and `BB_BOX_GITHUB_CLIENT_SECRET` set, both of
+   them; one alone is refused. Apps and builds are never given either.
+
+An OAuth app sends people back to one address only, so each server needs its own app, and
+GitHub sign-in works from `BB_BOX_URL`, not from a name in `BB_BOX_HOSTS`. Someone who already
+has a password account here, with the same email as their GitHub account, signs in with the
+password and connects GitHub in Settings: accounts are never joined because their emails match.
+A GitHub account with no verified email cannot make an account here, but can be connected to
+one.
+
 ## Running no commands on this computer
 
 Where agents' commands should not run on the computer bb box runs on (a server that also runs

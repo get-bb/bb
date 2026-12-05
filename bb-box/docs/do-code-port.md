@@ -180,6 +180,14 @@ A command for a computer that is offline is not tried: "Nothing ran: <name> is o
 Nothing runs there until its program is running again." The new thread's picker and the card
 say which computers are offline, and whose.
 
+Signing in: an email and a password, and GitHub when the server is started with a GitHub OAuth
+app's `BB_BOX_GITHUB_CLIENT_ID` and `BB_BOX_GITHUB_CLIENT_SECRET`. Make the app on GitHub
+(Settings, Developer settings, OAuth Apps) with the callback address
+`<BB_BOX_URL>/shell/auth/callback/github`, which the server prints as it starts. An OAuth app has
+one callback address, so each server needs its own. GitHub does not change who gets in: the
+setup link makes the owner, an invitation a member, and nobody else. Neither setting reaches an
+app's backend or a build.
+
 ## Left out of the first pass
 
 Deferred, not deleted: the code comes over and waits.
