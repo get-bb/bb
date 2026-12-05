@@ -37,7 +37,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@radix-ui/react-compose-refs": "^1.1.6",
     "@radix-ui/react-slot": "^1.5.1",
-    "jotai": "^2.20.3",
+    "jotai": "^3.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
