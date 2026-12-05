@@ -19,29 +19,13 @@ import {
 const CUSTOM_AGENTS_SETTING_DESCRIPTION =
   "A JSON array of ACP agents to add. Each entry needs id, displayName and command; see the guide for the optional fields.";
 
-const PROBEABLE_ACP_AGENTS = KNOWN_ACP_AGENTS.filter(
-  (agent) => (agent.fork ?? "none") !== "none",
+const PROBEABLE_ACP_AGENTS = new Map(
+  KNOWN_ACP_AGENTS.filter((agent) => (agent.fork ?? "none") !== "none").map(
+    (agent) => [agent.id, agent],
+  ),
 );
 
-const HOST_POLL_INTERVAL_MS = 5_000;
-
 const REGISTRY_PROVIDER_IDS_OF_SHIPPED_AGENTS = ["acp-grok-build"];
-
-async function sleepUntilAbort(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) {
-    return;
-  }
-  await new Promise<void>((resolve) => {
-    const finish = (): void => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", finish);
-      resolve();
-    };
-    const timer = setTimeout(finish, ms);
-    timer.unref?.();
-    signal.addEventListener("abort", finish, { once: true });
-  });
-}
 
 export default async function acpProvidersPlugin(
   bb: BbPluginApi,
@@ -164,49 +148,39 @@ export default async function acpProvidersPlugin(
     return pending;
   }
 
-  async function probeAgents(
+  async function probeAgent(
+    shipped: AcpAgentDefinition,
     hostId: string,
     signal: AbortSignal,
   ): Promise<void> {
-    const disabledIds = new Set(
-      (await bb.sdk.providers.catalog())
-        .filter((provider) => !provider.enabled)
-        .map((provider) => provider.id),
-    );
-    const configuredIds = new Set(configuredAgents.map((agent) => agent.id));
-    for (const shipped of PROBEABLE_ACP_AGENTS) {
-      if (signal.aborted) return;
-      if (configuredIds.has(shipped.id) || disabledIds.has(shipped.id))
-        continue;
-      const agent = narrowed.get(shipped.id) ?? shipped;
-      if ((agent.fork ?? "none") === "none") continue;
-      let probe: AcpAgentProbe;
-      try {
-        probe = await host.call(
-          "probeAgent",
-          {
-            command: agent.launch.command,
-            args: agent.launch.args,
-            env: agent.launch.env,
-          },
-          { hostId, signal },
-        );
-      } catch (error) {
-        bb.log.debug(
-          `Could not probe ${agent.id} on host ${hostId}: ${String(error)}`,
-        );
-        continue;
-      }
-      const applied = applyAcpAgentProbe(agent, probe);
-      if (applied === null) {
-        continue;
-      }
-      bb.log.info(
-        `${agent.id} on host ${hostId}: ${applied.reason}; re-registering.`,
+    const agent = narrowed.get(shipped.id) ?? shipped;
+    if ((agent.fork ?? "none") === "none") return;
+    let probe: AcpAgentProbe;
+    try {
+      probe = await host.call(
+        "probeAgent",
+        {
+          command: agent.launch.command,
+          args: agent.launch.args,
+          env: agent.launch.env,
+        },
+        { hostId, signal },
       );
-      narrowed.set(agent.id, applied.agent);
-      reconcile(desiredAgents());
+    } catch (error) {
+      bb.log.debug(
+        `Could not probe ${agent.id} on host ${hostId}: ${String(error)}`,
+      );
+      return;
     }
+    const applied = applyAcpAgentProbe(agent, probe);
+    if (applied === null) {
+      return;
+    }
+    bb.log.info(
+      `${agent.id} on host ${hostId}: ${applied.reason}; re-registering.`,
+    );
+    narrowed.set(agent.id, applied.agent);
+    reconcile(desiredAgents());
   }
 
   for (const agent of desiredAgents()) {
@@ -223,31 +197,41 @@ export default async function acpProvidersPlugin(
     });
   });
 
-  bb.background.service("acp-capability-probe", {
-    async start(signal: AbortSignal): Promise<void> {
-      const probed = new Set<string>();
-      while (!signal.aborted) {
-        const hosts = await bb.sdk.hosts.list();
-        const connected = new Set(
-          hosts
-            .filter((available) => available.status === "connected")
-            .map((available) => available.id),
-        );
-        for (const hostId of [...probed]) {
-          if (!connected.has(hostId)) probed.delete(hostId);
-        }
-        for (const hostId of connected) {
-          if (signal.aborted || probed.has(hostId)) continue;
-          probed.add(hostId);
-          await probeAgents(hostId, signal);
-        }
-        if (signal.aborted) break;
-        await sleepUntilAbort(HOST_POLL_INTERVAL_MS, signal);
-      }
-    },
+  const probeAbort = new AbortController();
+  const probedAgentIdsByHostId = new Map<string, Set<string>>();
+  bb.events.on("thread.active", async ({ thread }) => {
+    const shipped = PROBEABLE_ACP_AGENTS.get(thread.providerId);
+    if (
+      shipped === undefined ||
+      thread.environmentId === null ||
+      configuredAgents.some((agent) => agent.id === shipped.id)
+    ) {
+      return;
+    }
+    let hostId: string;
+    try {
+      ({ hostId } = await bb.sdk.environments.get({
+        environmentId: thread.environmentId,
+      }));
+    } catch (error) {
+      bb.log.debug(
+        `Could not resolve the host of thread ${thread.id} to probe ${shipped.id}: ${String(error)}`,
+      );
+      return;
+    }
+    const probedAgentIds =
+      probedAgentIdsByHostId.get(hostId) ?? new Set<string>();
+    if (probeAbort.signal.aborted || probedAgentIds.has(shipped.id)) return;
+    probedAgentIds.add(shipped.id);
+    probedAgentIdsByHostId.set(hostId, probedAgentIds);
+    await probeAgent(shipped, hostId, probeAbort.signal);
+  });
+  bb.events.on("experimental_host.deleted", ({ host: deleted }) => {
+    probedAgentIdsByHostId.delete(deleted.id);
   });
 
   bb.onDispose(() => {
+    probeAbort.abort();
     for (const [, entry] of registered) {
       entry.dispose();
     }
