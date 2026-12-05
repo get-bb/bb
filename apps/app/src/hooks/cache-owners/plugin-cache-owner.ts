@@ -18,6 +18,21 @@ import {
 } from "../queries/query-keys";
 import { setQueryDataOverInFlightFetch } from "./cache-effect-utils";
 
+export function readEnabledPluginListState(args: { queryClient: QueryClient }) {
+  return args.queryClient.getQueryState<InstalledPlugin[]>(
+    pluginListQueryKey(true),
+  );
+}
+
+export function getPendingEnabledPluginListFetch(args: {
+  queryClient: QueryClient;
+}): Promise<InstalledPlugin[]> | undefined {
+  const query = args.queryClient
+    .getQueryCache()
+    .find<InstalledPlugin[]>({ queryKey: pluginListQueryKey(true) });
+  return query?.state.fetchStatus === "fetching" ? query.promise : undefined;
+}
+
 export function applyPluginSettingsView(args: {
   queryClient: QueryClient;
   pluginId: string;
