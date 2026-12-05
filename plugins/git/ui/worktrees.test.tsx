@@ -24,6 +24,7 @@ import { gitRpcContract } from "../rpc-contract.js";
 import { makeWorkspaceStatus, makeWorkspaceWorkingTree } from "../testing.js";
 import { WorktreesContextCardSection } from "./context-card/WorktreesContextCardSection.js";
 import { DiffTab } from "./diff/DiffTab.js";
+import { useDiffTabVisible } from "./diff/diff-tab-visible.js";
 import { WorktreesInfoSection } from "./info/WorktreesInfoSection.js";
 
 vi.mock("@tanstack/react-virtual", () => ({
@@ -337,6 +338,29 @@ describe("the Worktrees section of the thread context card", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(empty.container.textContent).toBe("");
     expect(empty.rpcCalls).toEqual([]);
+  });
+
+  it("checks the Diff tab of a thread that runs in an environment with that environment's status alone, whatever worktrees it also made", async () => {
+    function Visible() {
+      const visible = useDiffTabVisible({
+        threadId: THREAD_ID,
+        environment: { id: "env-ui" },
+      });
+      return <output>{String(visible)}</output>;
+    }
+    const rendered = renderSlot(
+      { component: Visible },
+      {},
+      options(["env-flaky", "env-multi"]),
+    );
+    await waitFor(() =>
+      expect(rendered.rpcCalls.map((call) => call.method)).toContain("status"),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByRole("status").textContent).toBe("true");
+    expect(rendered.rpcCalls).toEqual([
+      { method: "status", input: { keys: ["env-ui"] } },
+    ]);
   });
 });
 
