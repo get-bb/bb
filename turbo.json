@@ -1816,7 +1816,7 @@
       ]
     },
     "bb-plugin-bb--skills#test": {
-      "dependsOn": ["@get-bb/plugin-sdk#build", "topo"],
+      "dependsOn": ["@bb/sdk#build", "@get-bb/plugin-sdk#build", "topo"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
@@ -1830,7 +1830,7 @@
       ]
     },
     "bb-plugin-bb--marketplace#test": {
-      "dependsOn": ["@get-bb/plugin-sdk#build", "topo"],
+      "dependsOn": ["@bb/sdk#build", "@get-bb/plugin-sdk#build", "topo"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/plugin-registry/flavors/**"
