@@ -553,7 +553,7 @@ before; only what it could never call is left out.
 
 ```
 POST /mcp
-Authorization: Bearer <a token that acts as a person>
+Authorization: Bearer <a token that acts as a person, or an MCP client's access token>
 Content-Type: application/json
 Accept: application/json, text/event-stream
 
@@ -581,12 +581,14 @@ and a call is the router's own (checks 3 to 7, then Hop 2).
   `{ "name": "bb-box", "title": "bb box", "version": "1" }`, and `instructions` say in a few
   sentences what the box is, how the three tools go together, and that the operation
   `app.bb.box/guide` says how to write and deploy an app.
-- **Check 1, on every request:** a token that acts as a person, and only that. No token, an
-  ended one, a frame's token or a backend's own `BB_APP_TOKEN`: `401 Unauthenticated` with the
-  platform's body (a sentence that says which) and `WWW-Authenticate: Bearer`. Sign-in for
-  clients outside the box is later (it will say where to sign in, in that header); meanwhile a
-  person makes a token of their own in Settings, Tokens, and gives it to the client. The workspace,
-  the member and the app whose reach it is are the token's. The guard on `Host` applies as
+- **Check 1, on every request:** a token that acts as a person (a backend's, or a person's own),
+  or an access token an MCP client was given by signing in (below, "Signing in an MCP client"),
+  and only that. No token, an ended one, a frame's token or a backend's own `BB_APP_TOKEN`: `401
+Unauthenticated` with the platform's body (a sentence that says which) and
+  `WWW-Authenticate: Bearer resource_metadata="<public address>/.well-known/oauth-protected-resource/mcp"`,
+  where a client finds how to sign in (RFC 9728); when a token was sent, also
+  `error="invalid_token"` and the same sentence as `error_description`. The workspace, the member
+  and the app whose reach it is are the token's. The guard on `Host` applies as
   everywhere; any `Origin` is taken, as on `/api` (a page on another name is refused by the
   `Host` guard, and a browser never sends the token on its own). Calls in flight count per token
   together with its HTTP calls.
@@ -640,6 +642,102 @@ writes the JSON out as a string all the same (`"{\"text\": \"hi\"}"`): when the 
 not take that string as it is, and it is JSON of an object or a list, the value inside is the
 input. Describing a private operation answers the refusal a call
 would; an API no app serves, "No app here serves <api>.", as the catalog route does.
+
+### Signing in an MCP client
+
+An MCP client outside the box (Claude, Claude Code, Cursor, ChatGPT, VS Code) is given only
+`<public address>/mcp`. The box is its own authorization server, for its own MCP server and
+nothing else, as the MCP authorization specification says (revision 2025-11-25, which the
+clients implement; 2026-07-28 keeps it and deprecates registration in favour of documents): OAuth
+2.1's authorization code with PKCE, and refresh tokens. Every address below is on the public
+address (`BB_BOX_URL`), never the request's `Host`, and works only there.
+
+| Route                                           | Answer                                                                                                                                                                                                                                                   |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /.well-known/oauth-protected-resource/mcp` | `{ resource: "<public>/mcp", authorization_servers: ["<public>"], bearer_methods_supported: ["header"], resource_name: "bb box" }` (RFC 9728); the same at `/.well-known/oauth-protected-resource`                                                       |
+| `GET /.well-known/oauth-authorization-server`   | RFC 8414: `issuer` the public address; the four endpoints below; `code` only; `authorization_code` and `refresh_token`; PKCE `S256` only; `none` only; `client_id_metadata_document_supported` and `authorization_response_iss_parameter_supported` true |
+| `POST /oauth/register` (JSON)                   | RFC 7591: `201 { client_id: "oc_...", client_id_issued_at, client_name, redirect_uris, grant_types, response_types, token_endpoint_auth_method: "none" }`: a public client, no secret                                                                    |
+| `GET /oauth/authorize`                          | `302` to the shell's page that asks the person, `/approve/<id>`; or back to the client with an error                                                                                                                                                     |
+| `POST /oauth/token` (form)                      | `{ access_token: "bbma_...", token_type: "Bearer", expires_in: 3600, refresh_token: "bbmr_..." }`, `Cache-Control: no-store`                                                                                                                             |
+| `POST /oauth/revoke` (form: `token`)            | `200`: the token's grant has ended, if it was one (RFC 7009)                                                                                                                                                                                             |
+
+Any other `/.well-known/` address is `404` (OpenID Connect's included: none is offered). These
+take any `Origin` and no cookie: nothing here acts as the person whose browser it is.
+
+**How a client becomes known.** By a document at an https address that is its id (OAuth Client
+ID Metadata Documents, which Claude, Claude Code, ChatGPT and VS Code use when offered): the box
+fetches it when the client asks, https on the default port, only from public addresses (the
+connection's own lookup drops loopback, private, link-local, shared and reserved ones), no
+redirect followed, 5 seconds and 5 KB at most, kept as its `Cache-Control` says (an hour at
+most). It must name itself as its `client_id`, list `redirect_uris`, have no secret, and let the
+client authenticate with nothing (`token_endpoint_auth_method` `none`, or `none` among
+`token_endpoint_auth_methods_supported`). Or by registering (RFC 7591, which Cursor uses): up to
+10 `redirect_uris`, `client_name` up to 100 characters (control characters and those that turn
+text around are taken out). A registered client nobody approved is forgotten after a day; one
+approved, 30 days after its last grant is gone; at most 1000 are kept, the oldest nobody approved
+making room for a new one. A redirect address is https, `http` on `127.0.0.1`, `[::1]` or
+`localhost` (a program on the person's computer, any port: RFC 8252), or an app's own scheme
+(`cursor://`), never `javascript:`, `data:` and the like, and with no fragment.
+
+**The authorization request** takes `response_type=code`, `client_id`, `redirect_uri` (matched
+exactly to one the client has, but for the port of a loopback address), `code_challenge` with
+`code_challenge_method=S256`, `state`, and `resource`: the MCP server's address, or the box's (it
+serves one MCP server); left out, the same. A client the box does not know, a missing
+`redirect_uri` or one that does not match, or a parameter sent twice, is said on the shell's page
+(`/approve/<id>` shows the sentence to anyone) and the browser is not sent to the client. Anything
+else wrong goes back to the client as RFC 6749 says, with `error`, `error_description`, `state`
+and `iss`: `unsupported_response_type`, `invalid_request` (no PKCE, a method other than `S256`),
+`invalid_target` (another resource).
+
+**The person's answer.** The page shows the name the client gave, said to be its own word; where
+it is described, for a client known by its document; where it sends the person back to (a site's
+host; a program on this computer, with a warning that any program there can listen; an app's
+scheme, with the same warning); and what approving gives: what the person can do here, through
+the box's APIs, until they end it. A person who is not signed in signs in first (with a password,
+or through GitHub, which comes back to the page) and is asked the same question. It is asked
+every time a client asks: an earlier approval of the same client is never taken as this one. The
+page answers with the shell's routes, the cookie and the shell's origin only (another origin,
+`null` included, is `403`), and cannot be framed:
+
+| Route                                  | Answer                                                                                                                                                                                             |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /shell/approvals/<id>`            | `{ client: { name?, documentHost? }, redirect: { uri, kind, host }, expiresAt }`; `400 InvalidInput` with the sentence for a request refused on the page; `404` once answered or after ten minutes |
+| `POST /shell/approvals/<id> {approve}` | `{ url }`: where the page sends the browser, the client's address with `code`, `state` and `iss`, or `error=access_denied`. Once                                                                   |
+| `GET /shell/clients`                   | `{ clients, mcp }`: the grants that hold, newest first, the owner's list every member's; `mcp` the address to give a client                                                                        |
+| `DELETE /shell/clients/<id>`           | `{}`: it ends at once; `404` for one that is not there for this member                                                                                                                             |
+
+A client in the list is `{ id: "og_...", client, redirect, member: { id, name }, approvedAt,
+lastUsedAt }`.
+
+**The token endpoint.** A form (`application/x-www-form-urlencoded`), with `client_id` and no
+secret (a `client_secret`, or `Authorization: Basic`, is `401 invalid_client`: the box gives
+none). `grant_type=authorization_code` takes `code`, `code_verifier` and, if sent,
+`redirect_uri` and `resource`: a code works once, for a minute, for the client and the way back
+it was given for, with the verifier of its challenge; turned in a second time, the grant it gave
+ends. `grant_type=refresh_token` takes `refresh_token`: a new access token and a new refresh
+token, the one turned in spent; a spent one turned in again ends the grant, whoever holds the
+other copy. Refusals are RFC 6749's, `400` with `{ error, error_description }`: `invalid_grant`
+(a code or refresh token that is unknown, spent, past its time, another client's, of a grant that
+ended, or whose person is gone; a verifier that does not match), `invalid_request`,
+`invalid_client` (`401`), `invalid_target`, `unsupported_grant_type`.
+
+**A grant** acts as the person who approved it, with their reach, as a person's own token does:
+every public API through the platform's own app (`box`, `via: "personal"` to a backend), on
+`/mcp` only. Its tokens on the API, raw routes, git or the shell are `401 Unauthenticated`, "This
+token was given to an MCP client, and is taken on /mcp only: for anything else, make a token in
+Settings, Tokens." Its access token lives an hour; its refresh token 90 days, and each refresh
+gives another 90. It ends when its person or the owner ends it in Settings, when the client
+revokes it, after 90 days without a refresh, and when its member is removed (at once: each use
+checks). An access token of a grant that ended is `401` "This client's approval has ended: it was
+ended in Settings or by the client, it went unused for 90 days, or the person who approved it is
+no longer in the workspace. Connect the client again." Only the tokens' SHA-256 are kept, so a
+copy of `platform.sqlite` gives none; they are never written to the log. What it holds open is
+tracked as a token's, under `token:<grant id>`.
+
+**Limits per address** (as every limit counts it: behind a proxy with `BB_BOX_TRUST_PROXY`, the
+caller's): 20 registrations an hour; 60 requests a minute to the token and revocation endpoints
+together; 60 authorization requests a minute (each may fetch a document). Over the limit: `429`
+with `temporarily_unavailable` and `Retry-After`.
 
 ## Retries
 

@@ -46,8 +46,11 @@ settle first.
    public APIs over HTTP and over the box's MCP server (`/mcp`, three tools
    made from the catalog, step 2 of installing apps), and so does a token a
    person makes for themselves in Settings, Tokens, for git, an MCP client or a
-   script. Not built: sign-in for MCP clients outside the box, and a narrower
-   reach a person chooses for a token.
+   script. An MCP client outside the box (Claude, Claude Code, Cursor, ChatGPT)
+   signs in with OAuth on `/mcp` alone, and the person approves it on a page of
+   the shell. Not built: a narrower reach a person chooses, for a token or for a
+   client they approve (both reach every public API as the person; a choice
+   would go on the approval page and in the grant's row, `oauth_grants`).
 3. **Agents beyond a coding thread.** The platform has no idea of an agent: Do
    Code's lives inside Do Code. Not built: agent kinds as configuration,
    standing agents that outlive a thread, triggers (schedules, Slack, webhooks),
@@ -75,6 +78,19 @@ settle first.
   `BB_BOX_HOSTS` gets a sentence pointing there.
 - Organisations and teams on GitHub decide nothing: an account still needs the
   setup link or an invitation.
+- An MCP client signs in on the public address (`BB_BOX_URL`) only, and only
+  when the box is reachable from the internet for clients that call from their
+  own servers (Claude on the web and desktop, ChatGPT): a box on a home network
+  or a tailnet works with Claude Code, Cursor and other clients that run on the
+  person's computer. A question the person has not answered, and a code not yet
+  turned in, are kept in memory: a restart loses them, and the client asks again.
+- A client's name and where it sends the person back to are its own word,
+  shown as that. The box does not check a client known by registration against
+  anything, and a client known by its document is only as trusted as the site
+  that serves it. Only public clients (no secret, no signed assertion): ChatGPT
+  offers one and is taken without it.
+- The MCP server speaks the protocol up to revision 2025-11-25, which clients
+  use; 2026-07-28 is not offered yet.
 - A workspace's owner cannot see a member's private threads.
 
 **Isolation**

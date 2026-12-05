@@ -37,6 +37,8 @@ Environment:
   BB_BOX_GITHUB_CLIENT_ID, BB_BOX_GITHUB_CLIENT_SECRET  a GitHub OAuth app's, both or neither:
                      people may also sign in with GitHub; its callback address is
                      <BB_BOX_URL>/shell/auth/callback/github
+  BB_BOX_MCP_ACCESS_SECONDS  how long the access token an MCP client signs in for lives
+                     (default 3600); MCP clients sign in at <BB_BOX_URL>/mcp
   BB_MACHINES_SERVER_COMPUTER  0 so that this computer is not one of the machines: no
                      thread runs commands here, and each person pairs a computer of their own
                      in Machines (default 1: the owner's threads run commands here)
