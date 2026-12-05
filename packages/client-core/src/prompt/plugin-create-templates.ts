@@ -1,8 +1,6 @@
-import type { IconName } from "@bb/shared-ui/icon";
-import type { ShowcaseArchetype } from "@/components/showcase-hero/showcase-archetype";
-import { CREATE_PLUGIN_PROMPT } from "@bb/client-core";
+import { CREATE_PLUGIN_PROMPT } from "./create-resource-prompts.js";
 
-const ARCHETYPE_SOURCE: readonly Omit<ShowcaseArchetype, "id">[] = [
+const ARCHETYPE_SOURCE = [
   {
     noun: "a kanban board",
     title: "Kanban board",
@@ -63,26 +61,18 @@ const ARCHETYPE_SOURCE: readonly Omit<ShowcaseArchetype, "id">[] = [
     brief:
       "adds a support inbox that pulls in bug reports, clusters duplicates, drafts replies for my review, and opens a fix thread for each confirmed bug",
   },
-];
+] as const;
 
-export const BROWSE_ARCHETYPES: readonly ShowcaseArchetype[] =
-  ARCHETYPE_SOURCE.map((archetype) => ({
-    ...archetype,
-    id: archetype.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-  }));
+export const BROWSE_ARCHETYPES = ARCHETYPE_SOURCE.map((archetype) => ({
+  ...archetype,
+  id: archetype.title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+}));
 
 export function briefPrompt({ brief }: { brief: string }): string {
   return `${CREATE_PLUGIN_PROMPT}${brief}.`;
 }
 
-interface UtilityExample {
-  id: string;
-  label: string;
-  icon: IconName;
-  brief: string;
-}
-
-export const UTILITY_EXAMPLES: readonly UtilityExample[] = [
+export const UTILITY_EXAMPLES = [
   {
     id: "panel",
     label: "Panel",
@@ -124,14 +114,23 @@ export const UTILITY_EXAMPLES: readonly UtilityExample[] = [
     icon: "MessageCirclePlus",
     brief: "connects Linear issues to the prompt box as searchable @-mentions",
   },
-];
+] as const;
 
-const COMPOSER_REQUEST_NONCE_KEY = "__bbBrowseComposerRequestNonce";
-export function nextComposerRequestNonce(): number {
-  const holder = globalThis as typeof globalThis & {
-    [COMPOSER_REQUEST_NONCE_KEY]?: number;
-  };
-  const next = (holder[COMPOSER_REQUEST_NONCE_KEY] ?? 0) + 1;
-  holder[COMPOSER_REQUEST_NONCE_KEY] = next;
-  return next;
-}
+export const pluginCreateExamples = BROWSE_ARCHETYPES.map((example) => ({
+  label: example.title,
+  icon: example.icon,
+  description: example.hook,
+  prompt: briefPrompt(example),
+}));
+export const pluginCreateTemplateGroups = [
+  { label: "Examples", templates: pluginCreateExamples },
+  {
+    label: "Capabilities",
+    templates: UTILITY_EXAMPLES.map((example) => ({
+      label: example.label,
+      icon: example.icon,
+      description: example.brief,
+      prompt: briefPrompt(example),
+    })),
+  },
+];
