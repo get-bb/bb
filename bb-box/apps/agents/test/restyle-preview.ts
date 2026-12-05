@@ -8,10 +8,10 @@
  *   PREVIEW_PORT=21300 PREVIEW_URL=https://... node --experimental-transform-types \
  *     test/restyle-preview.ts
  *
- * With PREVIEW_URL, a preview behind a proxy (a port share): seeded on its own address (the
- * shell's seed connects an MCP client there), it is started again with that address as its
- * public one (BB_BOX_URL) and BB_BOX_TRUST_PROXY, then Agents' threads are seeded. Run pnpm
- * build first: the platform serves the built shell, and Agents its built page.
+ * The shell's seed runs on the platform's own address (it connects an MCP client there); the
+ * platform is then started again, with PREVIEW_URL as its public address (BB_BOX_URL) and
+ * BB_BOX_TRUST_PROXY when it is behind a proxy (a port share); then Agents' threads are seeded.
+ * Run pnpm build first: the platform serves the built shell, and Agents its built page.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -70,14 +70,38 @@ const start = async (behind: boolean) => {
   await running.waitFor(/\[machines\] ready/, 60_000);
   return running;
 };
+/**
+ * Moves a thread back to `at` in Agents' store: no call takes a time in the past, so only rows
+ * of this disposable store are changed, with what the list shows of it (its facts).
+ */
+const moveBack = (db: DatabaseSync, id: string, at: number) => {
+  const row = db
+    .prepare("SELECT updated_at, facts FROM agents_threads WHERE id = ?")
+    .get(id) as { updated_at: number; facts: string | null };
+  const by = at - row.updated_at;
+  const shifted = JSON.stringify(
+    JSON.parse(row.facts ?? "{}"),
+    (key, value: unknown) =>
+      (key === "at" || key.endsWith("At")) && typeof value === "number"
+        ? value + by
+        : value,
+  );
+  db.prepare(
+    "UPDATE agents_threads SET created_at = ?, updated_at = ?, archived_at = CASE WHEN archived_at IS NULL THEN NULL ELSE ? END, facts = ? WHERE id = ?",
+  ).run(at - 60_000, at, at, row.facts === null ? null : shifted, id);
+  db.prepare(
+    "UPDATE agents_thread_users SET visited_at = CASE WHEN visited_at IS NULL THEN NULL ELSE ? END, inbox_at = CASE WHEN inbox_at IS NULL THEN NULL ELSE ? END, settled_at = CASE WHEN settled_at IS NULL THEN NULL ELSE ? END, snoozed_at = CASE WHEN snoozed_at IS NULL THEN NULL ELSE ? END, created_at = ?, updated_at = ? WHERE thread_id = ?",
+  ).run(at + 1000, at - 60_000, at + 2000, at + 2000, at - 60_000, at, id);
+};
+
 let platform = await start(false);
 
 // The shell's sample content: Ada (the owner), Grace and Linus, apps, computers, threads.
 const demo = await seedDemo(platform);
-if (publicUrl !== undefined) {
-  await platform.stop();
-  platform = await start(true);
-}
+// Started again, behind the proxy with PREVIEW_URL. (The shell's seed's threads keep their own
+// times in Agents' list: it moves them back in Agents' directory alone.)
+await platform.stop();
+platform = await start(true);
 // Signed in again: behind the proxy, the session's cookie has another name.
 const signIn = async (email: string) => {
   const person = new Person(platform.url);
@@ -111,7 +135,7 @@ const atRest = (state: ThreadState) =>
   state.messages.at(-1)?.role === "assistant";
 
 // The shell's threads that were at work, or asking, when it was started again: asked again.
-if (publicUrl !== undefined) {
+{
   const store = new DatabaseSync(
     join(platform.dataDir, "apps/agents/app.sqlite"),
   );
@@ -174,43 +198,12 @@ for (const seed of before) {
 // No call takes a time in the past: only these rows of a disposable store are moved back.
 const db = new DatabaseSync(join(platform.dataDir, "apps/agents/app.sqlite"));
 const now = Date.now();
-const moveBack = (id: string, at: number) => {
-  const row = db
-    .prepare("SELECT updated_at, facts FROM agents_threads WHERE id = ?")
-    .get(id) as { updated_at: number; facts: string | null };
-  const by = at - row.updated_at;
-  const shifted = JSON.stringify(
-    JSON.parse(row.facts ?? "{}"),
-    (key, value: unknown) =>
-      (key === "at" || key.endsWith("At")) && typeof value === "number"
-        ? value + by
-        : value,
-  );
-  db.prepare(
-    "UPDATE agents_threads SET created_at = ?, updated_at = ?, archived_at = CASE WHEN archived_at IS NULL THEN NULL ELSE ? END, facts = ? WHERE id = ?",
-  ).run(at - 60_000, at, at, row.facts === null ? null : shifted, id);
-  db.prepare(
-    "UPDATE agents_thread_users SET visited_at = CASE WHEN visited_at IS NULL THEN NULL ELSE ? END, inbox_at = CASE WHEN inbox_at IS NULL THEN NULL ELSE ? END, settled_at = CASE WHEN settled_at IS NULL THEN NULL ELSE ? END, snoozed_at = CASE WHEN snoozed_at IS NULL THEN NULL ELSE ? END, created_at = ?, updated_at = ? WHERE thread_id = ?",
-  ).run(at + 1000, at - 60_000, at + 2000, at + 2000, at - 60_000, at, id);
-};
 for (const [index, seed] of before.entries())
   moveBack(
+    db,
     ids.get(seed.title)!,
     now - seed.daysAgo * day - index * 7 * 60 * 1000,
   );
-// The shell's seed moves its own threads back in the directory alone; the list goes by what
-// each person last saw of them, so those move back too (those still at work stay today).
-for (const [title, days] of [
-  ["Draft the API docs", 10],
-  ["Check the release build", 6],
-  ["Speed up the search index", 4],
-  ["Measure machine startup", 3],
-] as const) {
-  const row = db
-    .prepare("SELECT id FROM agents_threads WHERE title = ?")
-    .get(title) as { id: string } | undefined;
-  if (row !== undefined) moveBack(row.id, now - days * day);
-}
 db.close();
 
 // Today's: a finished one, one that never answers, a failed one, and the mockup's open thread
