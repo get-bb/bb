@@ -28,7 +28,7 @@ export interface SavedReadingPosition {
 
 export interface ScrollWindowList {
   itemAt: (viewportTop: number) => { key: string; top: number } | null;
-  onPositionChange: (urgent: boolean) => void;
+  onPositionChange: (urgent: boolean) => "layout-changed" | void;
 }
 
 interface ScrollPositionKeeperOptions {
@@ -551,17 +551,16 @@ export class ScrollPositionKeeper {
       }
     } else {
       if (position.kind === "anchor") this.apply(scrollElement, false);
-      const current = this.position;
-      if (current.kind !== "anchor" || !this.isInView(scrollElement, current)) {
-        this.setPosition(this.capture(scrollElement) ?? FREE);
-      }
-      this.notifyLists();
-      if (this.position.kind === "anchor") this.apply(scrollElement, false);
       this.setPosition(this.capture(scrollElement) ?? FREE);
     }
     if (this.deferred !== 0) this.scheduleDeferredWrite();
-    this.attachIfAtEnd(scrollElement);
-    this.notifyLists();
+    if (this.attachIfAtEnd(scrollElement)) return;
+    const layoutChanged = this.notifyLists();
+    if (position.kind !== "bottom" && layoutChanged) {
+      if (this.position.kind === "anchor") this.apply(scrollElement, false);
+      this.setPosition(this.capture(scrollElement) ?? FREE);
+      if (!this.attachIfAtEnd(scrollElement)) this.notifyLists();
+    }
   }
 
   remeasure(): void {
@@ -655,17 +654,6 @@ export class ScrollPositionKeeper {
     if (restored || navigated) this.attachIfAtEnd(scrollElement);
     else this.scheduleAttachAtEnd(scrollElement);
     if (notify) this.notifyLists(urgent);
-  }
-
-  private isInView(
-    scrollElement: HTMLElement,
-    position: Extract<ReadingPosition, { kind: "anchor" }>,
-  ): boolean {
-    const element = position.element;
-    if (element === null || !element.isConnected) return false;
-    const height = element.getBoundingClientRect().height;
-    const viewportHeight = this.viewportHeight || scrollElement.clientHeight;
-    return position.offset > -height && position.offset < viewportHeight;
   }
 
   private advancePendingRestore(scrollElement: HTMLElement): boolean {
@@ -996,10 +984,11 @@ export class ScrollPositionKeeper {
     );
   }
 
-  private attachIfAtEnd(scrollElement: HTMLElement): void {
-    if (!this.isDetachedAtEnd(scrollElement)) return;
+  private attachIfAtEnd(scrollElement: HTMLElement): boolean {
+    if (!this.isDetachedAtEnd(scrollElement)) return false;
     this.setPosition({ kind: "bottom" });
     this.reconcile();
+    return true;
   }
 
   private scheduleAttachAtEnd(scrollElement: HTMLElement): void {
@@ -1074,9 +1063,15 @@ export class ScrollPositionKeeper {
     }
   }
 
-  private notifyLists(urgent = true): void {
-    for (const list of this.lists) list.onPositionChange(urgent);
+  private notifyLists(urgent = true): boolean {
+    let layoutChanged = false;
+    for (const list of this.lists) {
+      if (list.onPositionChange(urgent) === "layout-changed") {
+        layoutChanged = true;
+      }
+    }
     for (const listener of this.positionListeners) listener();
+    return layoutChanged;
   }
 
   private edgeTop(

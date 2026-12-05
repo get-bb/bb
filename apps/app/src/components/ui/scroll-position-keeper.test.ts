@@ -836,6 +836,25 @@ describe("ScrollPositionKeeper", () => {
     expect(timeline.topOf("row-3")).toBe(before + 10);
   });
 
+  it("updates the window once when a detached reader scrolls to another mounted row", () => {
+    const timeline = createTimeline(rowsOf(12));
+    timeline.userScrollTo(1_050);
+    const windows: Array<string | undefined> = [];
+    timeline.keeper.registerList({
+      itemAt: () => null,
+      onPositionChange: () => {
+        const position = timeline.keeper.getPosition();
+        windows.push(position.kind === "anchor" ? position.key : undefined);
+      },
+    });
+
+    timeline.userScrollTo(250);
+
+    expect(windows).toEqual(["row-2"]);
+    expect(timeline.layout.scrollTop).toBe(250);
+    expect(timeline.keeper.isAttached()).toBe(false);
+  });
+
   it("corrects a row above the reading row that grows while the lists re-render for a scroll", () => {
     const timeline = createTimeline(rowsOf(10));
     timeline.userScrollTo(450);
@@ -846,6 +865,7 @@ describe("ScrollPositionKeeper", () => {
         if (grown) return;
         grown = true;
         timeline.resize("row-1", 220);
+        return "layout-changed";
       },
     });
     const before = timeline.topOf("row-3");
@@ -867,6 +887,7 @@ describe("ScrollPositionKeeper", () => {
         if (timeline.content.firstElementChild !== spacer) return;
         spacer.remove();
         timeline.setRows(rowsOf(20));
+        return "layout-changed";
       },
     });
 
