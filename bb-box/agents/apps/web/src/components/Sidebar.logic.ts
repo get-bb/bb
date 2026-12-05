@@ -97,9 +97,10 @@ export type SidebarListMarker =
   | "snoozed-header"
   | "settled-header"
   // agents: the headings of the single-line sidebar's groups (agentsSidebarLines.ts).
-  | "lines-needs-input"
-  | "lines-working"
-  | "lines-completed";
+  | "lines-pinned"
+  | "lines-today"
+  | "lines-yesterday"
+  | "lines-earlier";
 
 export function sidebarMarkerId(marker: SidebarListMarker): string {
   return `${SIDEBAR_MARKER_PREFIX}${marker}`;

@@ -45,6 +45,7 @@ import {
 } from "../chat/threadDetailsPanelStyles";
 import { ThreadPullRequestsMiniList } from "../ThreadStatusIndicators";
 import { MiddleTruncate } from "~/components/common/MiddleTruncate";
+import { ComposerSurface } from "../chat/ComposerSurface";
 import { RepositoryTile } from "./RepositoryTile";
 
 /** A row that says something and does nothing: an icon, then the words, and a line under. */
@@ -266,6 +267,57 @@ export function ThreadPlaceRows(props: {
         />
       ) : null}
     </>
+  );
+}
+
+/**
+ * agents: the line under a thread's message box, as BB's: the computer it works on and the
+ * folder it works in, quiet, from what its card says (ThreadPlaceRows). Nothing for a thread
+ * whose computer is not known to this person.
+ */
+export function ThreadPlaceChin(props: { threadId: ThreadId }) {
+  const thread = useThreadShell(scopeThreadRef(props.threadId));
+  const place = parseAgentsPlace(thread?.worktreePath);
+  const { computer, directory } = useThreadComputer(
+    props.threadId,
+    place?.machine ?? null,
+    thread?.worktreePath ?? null,
+  );
+  if (computer === null || computer === "none") return null;
+  const path = place === null ? directory : (place.path ?? directory);
+  const folder =
+    thread?.agentsRepository ?? path?.split("/").filter(Boolean).at(-1) ?? null;
+  return (
+    <div className="pointer-events-auto">
+      <ComposerSurface.ContextStrip
+        data-thread-place-chin
+        className="gap-3 pt-1.5 text-xs font-medium text-foreground"
+      >
+        <span
+          className="flex h-7 min-w-0 items-center gap-1.5 px-1"
+          data-thread-place-chin-machine={computer.name}
+        >
+          <ServerIcon
+            className="size-3.5 shrink-0 text-muted-foreground"
+            aria-hidden
+          />
+          <span className="truncate">On {computer.name}</span>
+        </span>
+        {folder === null ? null : (
+          <span
+            className="flex h-7 min-w-0 items-center gap-1.5 px-1"
+            title={path ?? folder}
+            data-thread-place-chin-folder={folder}
+          >
+            <FolderIcon
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="truncate">{folder}</span>
+          </span>
+        )}
+      </ComposerSurface.ContextStrip>
+    </div>
   );
 }
 

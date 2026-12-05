@@ -12,7 +12,11 @@ import { useState } from "react";
 
 import { toastManager } from "~/toasts";
 import { refreshAppSettings } from "../../state/appSettings";
-import { DefaultModelRow, type AccountModelOption } from "./DefaultModelRow";
+import {
+  DefaultModelRow,
+  DefaultReasoningRow,
+  type AccountModelOption,
+} from "./DefaultModelRow";
 import { api, errorMessage, useApiQuery } from "./api";
 import {
   DisabledReason,
@@ -552,6 +556,7 @@ export function ModelSignInsPage({
           {scope === "personal" && state.me !== null ? (
             <SettingsSection title="New threads">
               <DefaultModelRow me={state.me} reload={state.reload} />
+              <DefaultReasoningRow me={state.me} reload={state.reload} />
             </SettingsSection>
           ) : null}
           <SignIns key={scope} scope={scope} state={state} />

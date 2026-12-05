@@ -31,7 +31,9 @@ import { useThreadVisitedMigration } from "../hooks/useThreadVisitedMigration";
 import ThreadSidebar from "./Sidebar";
 import { SettingsSidebarNav } from "./settings/SettingsSidebarNav";
 import {
+  BackToThreads,
   SidebarBrandWidthProbe,
+  SidebarChromeFooter,
   SidebarChromeHeader,
 } from "./sidebar/SidebarChrome";
 import { MainAppLocationTracker } from "./sidebar/mainAppLocation";
@@ -97,8 +99,9 @@ function SidebarControl() {
     };
   }, [keybindings, toggleSidebar, usagePageOpen]);
 
-  // agents: the toggle is at the start of the sidebar's header while the sidebar is open; with
-  // it closed, this one is at the top left of the main view. The shortcut above is everyone's.
+  // agents: an open sidebar has no toggle of its own, as BB's (its header is New thread, back
+  // and forward); closed, this one is at the top left of the main view, and on a phone it opens
+  // the drawer. The shortcut above is everyone's.
   if (isMobile ? openMobile : open) return null;
   return (
     <div
@@ -246,15 +249,18 @@ function AppShellFrame({ children }: { children: ReactNode }) {
         <SidebarBrandWidthProbe onWidthChange={setBrandWidth} />
         <ProjectProjectionRetention />
         <ShellSidebar
-          label={isOnSettings ? "Settings" : "Inbox"}
+          label={isOnSettings ? "Settings" : "Threads"}
           minWidth={sidebarMinimumWidth}
           maxWidth={sidebarMaximumWidth}
           animate={routePanelAnimationsActive}
         >
           {isOnSettings ? (
             <>
-              <SidebarChromeHeader />
+              <SidebarChromeHeader>
+                <BackToThreads />
+              </SidebarChromeHeader>
               <SettingsSidebarNav pathname={pathname} />
+              <SidebarChromeFooter archived={false} />
             </>
           ) : (
             <ThreadSidebar />

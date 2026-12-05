@@ -82,7 +82,8 @@ at once, and its browser test (`packages/ui/test/pieces.test.ts`) holds them to 
 - **(c) Agents**: its token bridge (`agents/apps/web/src/index.css`) onto the theme, the view
   flat on the canvas, its sidebar (Archived as a `Shelf` in the sidebar's pinned part, the
   `WorkspaceFoot`, `ThreadStatusSlot` at the end of each row), the thread view and composer as
-  BB's, and its own settings page behind the workspace row.
+  BB's, and its own settings page behind the workspace row. Its screens beside the mockups,
+  and where they still differ: [restyle/agents](restyle/agents/README.md).
 
 Each ends with its screens (`platform/test/restyle-shots.ts`, and each app's own screenshot
 script) beside the mockups, light and dark, and `pnpm check`.

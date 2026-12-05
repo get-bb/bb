@@ -179,8 +179,9 @@ const EMPTY_THREAD_STATE: ThreadRightPanelState = {
   surfaces: [],
 };
 
+// agents: the details card waits for its pane toggle, as BB's thread opens on the messages alone.
 const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
-  inlineOpen: true,
+  inlineOpen: false,
   popoverOpen: false,
 };
 
@@ -269,7 +270,11 @@ const updateThreadPanelVisibilityMap = (
 ): Record<string, ThreadPanelVisibility> => {
   const current = byThreadKey[threadKey] ?? DEFAULT_THREAD_PANEL_VISIBILITY;
   const next = updater(current);
-  if (next.inlineOpen && !next.popoverOpen) {
+  // agents: what is as by default is not kept (the default is the card closed).
+  if (
+    next.inlineOpen === DEFAULT_THREAD_PANEL_VISIBILITY.inlineOpen &&
+    !next.popoverOpen
+  ) {
     if (!(threadKey in byThreadKey)) return byThreadKey;
     const { [threadKey]: _removed, ...rest } = byThreadKey;
     return rest;
@@ -504,8 +509,15 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
           ).flatMap(([threadKey, value]) => {
             if (!value || typeof value !== "object" || !("inlineOpen" in value))
               return [];
-            return value.inlineOpen === false
-              ? [[threadKey, { inlineOpen: false, popoverOpen: false }]]
+            // agents: a choice other than the default, and never an open popover.
+            return typeof value.inlineOpen === "boolean" &&
+              value.inlineOpen !== DEFAULT_THREAD_PANEL_VISIBILITY.inlineOpen
+              ? [
+                  [
+                    threadKey,
+                    { inlineOpen: value.inlineOpen, popoverOpen: false },
+                  ],
+                ]
               : [];
           }),
         )
@@ -1031,9 +1043,15 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         threadPanelVisibilityByThreadKey: Object.fromEntries(
           Object.entries(state.threadPanelVisibilityByThreadKey).flatMap(
             ([threadKey, visibility]) =>
-              visibility.inlineOpen
+              visibility.inlineOpen ===
+              DEFAULT_THREAD_PANEL_VISIBILITY.inlineOpen
                 ? []
-                : [[threadKey, { inlineOpen: false, popoverOpen: false }]],
+                : [
+                    [
+                      threadKey,
+                      { inlineOpen: visibility.inlineOpen, popoverOpen: false },
+                    ],
+                  ],
           ),
         ),
       }),

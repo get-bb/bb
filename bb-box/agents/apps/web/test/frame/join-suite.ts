@@ -485,6 +485,16 @@ const turn = async (one: Someone, name: string, on: boolean) => {
     .poll(() => toggle.getAttribute("aria-pressed"), { timeout: 30_000 })
     .toBe(String(on));
 };
+/** The thread's details card, opened from its pane toggle (it starts closed, as BB's). */
+const details = async (one: Someone) => {
+  const toggle = app(one).getByRole("button", {
+    name: "Toggle thread details panel",
+    exact: true,
+  });
+  await toggle.waitFor({ timeout: 30_000 });
+  if ((await toggle.getAttribute("aria-pressed")) !== "true")
+    await toggle.click();
+};
 /** The thread is at rest: nothing to stop. */
 const idle = async (one: Someone, timeout = 30_000) => {
   await app(one).getByRole("button", { name: "Stop generation" }).waitFor({
@@ -778,7 +788,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       // Bea has Agents open, with nothing in it yet.
       await rail(bea.page, "Agents").click();
       await app(bea)
-        .getByRole("navigation", { name: "Inbox" })
+        .getByRole("navigation", { name: "Threads" })
         .waitFor({ timeout: 30_000 });
       await app(bea).getByText("No threads yet").waitFor({ timeout: 30_000 });
       await rail(ada.page, "Agents").click();
@@ -899,7 +909,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
             .getByRole("button", { name: "Toggle main sidebar" })
             .first()
             .click();
-          await app(ada).getByRole("navigation", { name: "Inbox" }).waitFor();
+          await app(ada).getByRole("navigation", { name: "Threads" }).waitFor();
           await ada.page.mouse.move(200, 400);
           await shot(ada, "9-phone-drawer");
           await shot(ada, "/tmp/bbn-footer-2-phone-drawer.png");
@@ -949,6 +959,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
       "the thread's card names the computer it ran its command on: to Ada whose it is and what it can do there, to Bea nothing it does not know",
       async () => {
         // Ada's thread tracked nothing, and ran `echo hi` on the server's computer: hers.
+        await details(ada);
         const card = app(ada).locator("[data-thread-detail='machine']").first();
         await card.waitFor({ timeout: 30_000 });
         await expect
@@ -1035,6 +1046,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
           `/tool resources ${JSON.stringify({ action: "track", kind: "repository", title: "proj", machine: computer.name, path: repository })}`,
         );
         await idle(ada);
+        await details(ada);
         const card = app(ada).locator("[data-thread-detail='machine']").first();
         await card.waitFor({ timeout: 30_000 });
         expect(await card.textContent()).toContain(computer.name);
@@ -1109,6 +1121,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
         // The Repository panel: what changed against the base, opened from the card's Changes
         // (shown while the right panel is closed), as a person does.
         await turn(ada, "Toggle right panel", false);
+        await details(ada);
         await app(ada)
           .locator("[data-thread-detail='changes']")
           .first()
@@ -1132,6 +1145,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
         expect(
           bea.requests.asked.filter((one) => one.url.endsWith("/git.status")),
         ).toEqual([]);
+        await details(bea);
         const beaCard = app(bea)
           .locator("[data-thread-detail='machine']")
           .first();
@@ -1213,14 +1227,18 @@ export function joinSuite(engine: Engine, lane?: Lane) {
             for (let frames = 0; frames < 4; frames++)
               await new Promise((drawn) => requestAnimationFrame(drawn));
             const one = document.activeElement;
-            return one?.getAttribute("aria-label") ?? one?.tagName ?? "";
+            return (
+              one?.getAttribute("aria-label") ??
+              (one?.textContent?.trim() || one?.tagName) ??
+              ""
+            );
           });
-        // The sidebar's toggle comes first; the composer once took focus from it.
-        expect(await focused()).toBe("Toggle main sidebar");
+        // The sidebar's New thread comes first, as BB's; the composer once took focus from it.
+        expect(await focused()).toBe("New thread");
         await page.keyboard.press("Tab");
-        expect(await focused()).toBe("Show threads as single lines");
+        expect(await focused()).toBe("Back");
         await page.keyboard.press("Shift+Tab");
-        expect(await focused()).toBe("Toggle main sidebar");
+        expect(await focused()).toBe("New thread");
       },
     );
 
@@ -1482,6 +1500,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
         stall.off();
         await idle(bea);
         // She has no computer yet: her card says so, and offers where to connect one (Machines).
+        await details(bea);
         const none = app(bea)
           .locator("[data-thread-detail='no-machine']")
           .first();
@@ -2386,21 +2405,21 @@ export function joinSuite(engine: Engine, lane?: Lane) {
         await app(ada).locator("[data-thread-item]").nth(1).waitFor();
         await shot(ada, "1-inbox");
         await shot(ada, "/tmp/bbn-footer-1-inbox.png");
-        // Agents' own Settings, from the link in its footer under "Settled"; Back returns.
+        // Agents' own settings, from the workspace's row at the sidebar's foot; Back to threads
+        // returns.
         await quiet(ada);
         await app(ada)
-          .locator("[data-sidebar-footer] a[data-sidebar-settings]")
+          .locator("[data-sidebar-footer] [data-sidebar-settings]")
           .click();
         await expect
           .poll(() => new URL(ada.page.url()).pathname)
-          .toBe("/a/agents/settings/general");
+          .toBe("/a/agents/settings/models");
         await app(ada)
-          .getByText("Response streaming")
+          .getByText("Default model")
           .first()
           .waitFor({ timeout: 30_000 });
         await app(ada)
-          .locator("[data-slot=sidebar-footer]")
-          .getByRole("button", { name: "Back" })
+          .getByRole("button", { name: "Back to threads", exact: true })
           .click();
         // Back to where she was: the new thread's draft that the Inbox opened on.
         await expect
@@ -2409,8 +2428,8 @@ export function joinSuite(engine: Engine, lane?: Lane) {
         await app(ada)
           .getByText("What should we work on?")
           .waitFor({ timeout: 30_000 });
-        // An address that is no page: said in the product's name, with the Inbox as it is
-        // everywhere (its rows say who sees them).
+        // An address that is no page: said in the product's name, with the threads' sidebar as
+        // it is everywhere.
         await beforeLeaving(ada);
         await ada.page.goto(`${platform.url}/a/agents/no/such/page`);
         await app(ada)
@@ -2420,10 +2439,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
           .getByText("There is no page at this address in Agents.")
           .waitFor();
         expect(new URL(ada.page.url()).pathname).toBe("/a/agents/no/such/page");
-        await app(ada)
-          .locator("[data-thread-no-project]", { hasText: "Shared" })
-          .first()
-          .waitFor();
+        await app(ada).locator("[data-thread-item]").first().waitFor();
         await quiet(ada);
         // API (tokens, webhooks, Agents' own MCP server): none of it served here, and the page
         // says so in one sentence and offers nothing.
@@ -2545,8 +2561,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
           await beforeLeaving(ada);
           await ada.page.goto(`${platform.url}/a/agents/settings/${name}`);
           await app(ada)
-            .locator("[data-slot=sidebar-footer]")
-            .getByRole("button", { name: "Back" })
+            .getByRole("button", { name: "Back to threads", exact: true })
             .waitFor({ timeout: 30_000 });
           await quiet(ada);
           await ada.page.waitForTimeout(500);
@@ -2910,7 +2925,7 @@ export function joinSuite(engine: Engine, lane?: Lane) {
 
         // Back in the app, without a reload: the composer offers the account's model.
         await app(ada)
-          .getByRole("button", { name: "Back", exact: true })
+          .getByRole("button", { name: "Back to threads", exact: true })
           .click();
         await app(ada)
           .getByText("What should we work on?")

@@ -2497,8 +2497,6 @@ function UserTimelineRow({
 
   return (
     <div className="group flex flex-col items-end gap-1">
-      {/* agents: who wrote it. */}
-      <MessageAuthor messageId={row.message.id} />
       {userMessage.attribution === "automation" ? (
         <p
           className="me-1 text-2xs text-muted-foreground"
@@ -2686,8 +2684,10 @@ function UserTimelineRow({
           </span>
         </div>
       ) : null}
-      <div className="flex w-full max-w-[85%] items-center justify-end pe-1 text-xs tabular-nums sm:max-w-[70%] opacity-0 transition-opacity duration-200 pointer-coarse:group-[:hover]:opacity-100 focus-within:opacity-100 group-hover:opacity-100">
-        <div className="flex shrink-0 items-center gap-2">
+      {/* agents: as BB's: who wrote it and when, always under it; its copy under the pointer. */}
+      <div className="flex w-full max-w-[85%] items-center justify-end pe-1 text-xs tabular-nums text-muted-foreground sm:max-w-[70%]">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <MessageAuthor messageId={row.message.id} />
           <LazyTooltip
             content={formatChatTimestampTooltip(
               row.message.createdAt,
@@ -2701,7 +2701,7 @@ function UserTimelineRow({
               )}
             </p>
           </LazyTooltip>
-          <div className="flex items-center gap-0.5">
+          <div className="order-first flex items-center gap-0.5 opacity-0 transition-opacity duration-200 pointer-coarse:group-[:hover]:opacity-100 focus-within:opacity-100 group-hover:opacity-100">
             {resolvedContext.text && (
               <MessageCopyButton
                 text={

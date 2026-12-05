@@ -15,6 +15,7 @@ import { threadRowsStore } from "../../../state/threadRows";
 import { threadViewsStore } from "../../../state/threadViews";
 import { isLostThread, subscribeLostThreads } from "../../../state/lostThreads";
 import type { TeammateThreadAnswer } from "../../../threadRoutes";
+import { Initials } from "./marks";
 
 // Replaced, never changed in place: what a component reads is the snapshot it was given.
 let authors: ReadonlyMap<string, { id: string; name: string }> = new Map();
@@ -95,13 +96,17 @@ export function MessageAuthor({ messageId }: { messageId: string }) {
   const people = usePeople();
   const author = known.get(messageId);
   if (author === undefined) return null;
+  // agents: as BB's message: under it, their initials and first name, before its time.
+  const you = author.id === people.me?.id;
   return (
-    <p
-      className="me-1 text-2xs text-muted-foreground"
+    <span
+      className="inline-flex items-center gap-1.5"
       data-people-author={author.name}
+      title={you ? `${author.name} (you)` : author.name}
     >
-      {author.id === people.me?.id ? `${author.name} (you)` : author.name}
-    </p>
+      <Initials name={author.name} className="size-4 text-[8px]" />
+      {author.name.split(" ")[0] ?? author.name}
+    </span>
   );
 }
 

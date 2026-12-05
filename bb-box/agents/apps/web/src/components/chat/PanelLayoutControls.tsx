@@ -1,4 +1,4 @@
-import { InfoIcon, PanelRightIcon, TerminalIcon } from "~/lib/icons";
+import { PaneIcon, PanelRightIcon, TerminalIcon } from "~/lib/icons";
 import { Maximize2, Minimize2 } from "~/lib/iconNodes";
 import { MorphIcon } from "~/components/MorphIcon";
 import { memo } from "react";
@@ -61,7 +61,8 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
             "Toggle thread details",
             threadPanelShortcutLabel,
           )}
-          icon={<InfoIcon className="size-4" />}
+          // agents: BB's pane toggle, the header's last control (as the mock's).
+          icon={<PaneIcon className="size-4" />}
           size="sm"
           isPressed={threadPanelOpen}
           onPressedChange={onToggleThreadPanel}

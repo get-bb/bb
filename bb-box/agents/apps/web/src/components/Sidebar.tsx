@@ -2,7 +2,6 @@ import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import type { ContextMenuItem } from "@bb-box/agents-shared/types";
 import { serves, servesAll } from "~/served";
 import { HoverCard } from "@astryxdesign/core/HoverCard";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import {
   PEOPLE_STOP_WATCHING,
@@ -243,19 +242,14 @@ import {
 } from "./Sidebar.snooze";
 import { parseAgentsPlace } from "../agentsPlace"; // agents
 import { RepositoryTile } from "./agents/RepositoryTile"; // agents
+import { LoadingIcon } from "~/lib/icons"; // agents
 import {
-  LaptopIcon,
-  LayoutListIcon,
-  LoadingIcon,
-  Rows3Icon,
-  TriangleAlertIcon,
-} from "~/lib/icons"; // agents
-import {
-  sidebarLineEnd,
   SIDEBAR_LINE_GROUP_LABEL,
   sidebarLineItems,
   type SidebarLineGroup,
 } from "../agentsSidebarLines"; // agents
+import { ThreadStatusSlot, threadIndicator } from "@bb-box/ui"; // agents
+import { useSidebarLines } from "../hooks/useSidebarLines"; // agents
 import { SidebarNoThreads } from "./agents/ServerUnreached"; // agents
 import {
   confirmWithWorktrees,
@@ -318,8 +312,6 @@ const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 const SETTLED_TAIL_INITIAL_COUNT = 10;
 const SETTLED_TAIL_PAGE_COUNT = 25;
 const SETTLED_SHELF_EXPANDED_KEY = "agents:sidebar:settled-expanded";
-// agents: whether the sidebar is the single-line one (agentsSidebarLines.ts), kept by the browser.
-const AGENTS_SIDEBAR_LINES_KEY = "agents:sidebar:lines";
 const SNOOZED_SHELF_EXPANDED_KEY = "agents:sidebar:snoozed-expanded";
 
 type SidebarOptimisticDrop = {
@@ -1662,11 +1654,19 @@ const SidebarThreadRow = memo(function SidebarThreadRow(
   const modelLabel =
     props.modelNames?.get(thread.model.model) ?? thread.model.model;
 
-  // agents: where the thread works: the machine, for the end of a single line, and the
-  // repository, for a card's second line.
-  const place = parseAgentsPlace(thread.worktreePath);
-  const lineEnd = sidebarLineEnd(status, place?.machine ?? null);
+  // agents: the repository, for a card's second line.
   const repository = thread.agentsRepository ?? null;
+  // agents: a line ends with the thread's state as BB draws it (ThreadStatusGlyph): what it waits
+  // on a person for, a failure or a finish not yet read, its work, an unsent draft.
+  const indicator = threadIndicator({
+    unreadError: (status === "failed" || status === "limited") && isUnread,
+    waitingForInput: status === "approval" || status === "input",
+    draft: hasUnsentDraft,
+    working: status === "working" || status === "waiting",
+    unreadSuccess:
+      status !== "failed" && status !== "limited" && (isUnread || isWoke),
+    backgroundCommand: terminalProcessCount > 0,
+  });
 
   const detailsTooltip = (
     <SidebarThreadTooltip
@@ -2125,34 +2125,8 @@ const SidebarThreadRow = memo(function SidebarThreadRow(
                       </button>
                     </Tooltip>
                   ) : props.lines && variantAction === "settle" ? (
-                    // agents: at the end of a line, what the thread waits on a person for, or
-                    // that it failed; else the computer it works on (`sidebarLineEnd`).
-                    lineEnd === "approval" || lineEnd === "input" ? (
-                      <TriangleAlertIcon
-                        role="img"
-                        aria-label={
-                          lineEnd === "approval"
-                            ? "Needs approval"
-                            : "Needs input"
-                        }
-                        data-thread-line-mark="needs-input"
-                        className="size-4 text-warning-foreground"
-                      />
-                    ) : lineEnd === "failed" ? (
-                      <CircleAlertIcon
-                        role="img"
-                        aria-label="Failed"
-                        data-thread-line-mark="failed"
-                        className="size-4 text-destructive"
-                      />
-                    ) : lineEnd === "computer" ? (
-                      <LaptopIcon
-                        role="img"
-                        aria-label={`On ${place?.machine}`}
-                        data-thread-line-mark="computer"
-                        className="size-4 text-muted-foreground"
-                      />
-                    ) : null
+                    // agents: at the end of a line, the thread's state as BB draws it.
+                    <ThreadStatusSlot indicator={indicator} />
                   ) : (
                     <span className="text-xs">
                       <RelativeTimeLabel
@@ -2802,13 +2776,9 @@ export default function Sidebar() {
     optimisticDrop,
     routeThreadRef,
   });
-  // agents: a card a thread (the default), or one line a thread (agentsSidebarLines.ts).
-  const [agentsLines, setAgentsLines] = useLocalStorage(
-    AGENTS_SIDEBAR_LINES_KEY,
-    false,
-    Schema.Boolean,
-  );
-  const toggleAgentsLines = () => setAgentsLines((value) => !value);
+  // agents: one line a thread (the default, agentsSidebarLines.ts), or a card a thread.
+  const [agentsLines] = useSidebarLines();
+  const nowMinute = useNowMinute();
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const threadSearchMatchByKey = new Map(
     threadSearch.matches.map((match) => [match.threadId, match] as const),
@@ -3425,7 +3395,8 @@ export default function Sidebar() {
             })),
           ],
           keyOf: (thread) => scopedThreadKey(scopeThreadRef(thread.id)),
-          statusOf: resolveSidebarThreadStatus,
+          changedAtOf: (thread) => Date.parse(inboxTimeOf(thread)),
+          now: Date.parse(nowMinute),
         }),
       );
     } else {
@@ -4499,35 +4470,6 @@ export default function Sidebar() {
       <SidebarChromeHeader>
         <SidebarThreadHeader
           searchFieldRef={headerSearchRef}
-          controls={
-            // agents: the switch between cards and single lines.
-            <>
-              <IconButton
-                label={
-                  agentsLines
-                    ? "Show threads as cards"
-                    : "Show threads as single lines"
-                }
-                tooltip={
-                  agentsLines
-                    ? "Show threads as cards"
-                    : "Show threads as single lines"
-                }
-                variant="ghost"
-                size="sm"
-                aria-pressed={agentsLines}
-                data-sidebar-lines-toggle={agentsLines ? "lines" : "cards"}
-                onClick={toggleAgentsLines}
-                icon={
-                  agentsLines ? (
-                    <LayoutListIcon className="size-4" />
-                  ) : (
-                    <Rows3Icon className="size-4" />
-                  )
-                }
-              />
-            </>
-          }
           onNewThread={handleNewThreadClick}
           newThreadDisabled={project === null}
           newThreadShortcutLabel={newThreadShortcutLabel}
@@ -4762,10 +4704,12 @@ export default function Sidebar() {
                           continue;
                         }
                         switch (item.marker) {
-                          // agents: the single-line sidebar's headings.
-                          case "lines-needs-input":
-                          case "lines-working":
-                          case "lines-completed": {
+                          // agents: the single-line sidebar's groups, each under BB's small
+                          // label (@bb-box/ui's SidebarLabel), every one alike.
+                          case "lines-pinned":
+                          case "lines-today":
+                          case "lines-yesterday":
+                          case "lines-earlier": {
                             const group = item.marker.slice(
                               "lines-".length,
                             ) as SidebarLineGroup;
@@ -4773,9 +4717,11 @@ export default function Sidebar() {
                               <li
                                 key={item.marker}
                                 data-sidebar-lines-group={group}
-                                className="list-none px-2.5 pt-4 pb-1 text-sm font-medium text-sidebar-foreground select-none first:pt-1"
+                                className="list-none pt-3 select-none first:pt-0"
                               >
-                                <h3>{SIDEBAR_LINE_GROUP_LABEL[group]}</h3>
+                                <h3 className="bbx-sidebar-label">
+                                  {SIDEBAR_LINE_GROUP_LABEL[group]}
+                                </h3>
                               </li>,
                             );
                             break;

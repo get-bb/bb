@@ -1,8 +1,8 @@
 /**
  * agents: what the chat column stands on, in the top of the column and fading out down it
  * (index.css, `.chat-backdrop`). Which one is a setting (Appearance, "Chat backdrop"): fine
- * strands on a current ("threads", the default), the mesh gradient the app once had behind its
- * panels, three more, or none. Each is a fragment shader of our own (chatBackdropShaders.ts),
+ * strands on a current ("threads"), the mesh gradient the app once had behind its panels, three
+ * more, or none (the default: BB's canvas is flat). Each is a fragment shader of our own (chatBackdropShaders.ts),
  * and all are smooth: no grain.
  *
  * The page paints a still wash in CSS first. The shader is not on the way to the first paint:

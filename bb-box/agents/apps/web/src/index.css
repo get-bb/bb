@@ -10,6 +10,9 @@
 @import "@astryxdesign/core/reset.css";
 @import "@astryxdesign/core/astryx.css";
 @import "@bb-box/ui/theme.css";
+/* @bb-box/ui's pieces (a sidebar's rows and labels, its shelf, the workspace's row, a thread's
+   status glyph): BB's layout, unlayered, for the classes this app's sidebar draws with. */
+@import "@bb-box/ui/pieces.css";
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @custom-variant dark (&:is(.dark, .dark *));
@@ -116,7 +119,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(agents-m
      docked sheets, then the floating preview player (47–49, see
      previewMiniPlayerLayout.ts), then dialogs and popovers (50 and up). */
   --z-sheet: 46;
-  --workspace-topbar-height: 52px;
+  /* BB's header and the sidebar's top row: 48px. */
+  --workspace-topbar-height: 48px;
   --workspace-controls-top: 0px;
   --workspace-controls-left: calc(env(safe-area-inset-left) + 0.75rem);
   --workspace-controls-right: calc(env(safe-area-inset-right) + 0.75rem);
@@ -2612,42 +2616,39 @@ html[data-theme-id] .chat-backdrop {
 
 @media (min-width: 768px) {
   :root {
-    --shell-gap: 0.5rem;
-    /* What is fixed to the window's top sits on the main view's title bar, inside its 1px edge. */
-    --workspace-controls-top: calc(
-      env(titlebar-area-y, 0px) + var(--shell-gap) + 1px
-    );
+    /* What is fixed to the window's top sits on the main view's title bar. */
+    --workspace-controls-top: env(titlebar-area-y, 0px);
   }
 
-  /* The scrollers that run the main view's full height (the timeline, the settings pages) keep
-     their scrollbar off its rounded corners, which would cut the thumb off at either end. */
-  .shell-main .messages-timeline-scroll::-webkit-scrollbar-track,
-  .shell-main .topbar-scroll-fade::-webkit-scrollbar-track {
-    margin-block: var(--radius-container);
-  }
-
+  /* agents: BB's view is flat (docs/restyle.md): the canvas, edge to edge, told from the
+     sidebar by a faint seam, with no gap, border, corners or shadow round it. */
   .shell-main {
-    height: calc(100dvh - 2 * var(--shell-gap));
-    margin: var(--shell-gap) var(--shell-gap) var(--shell-gap) 0;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-container);
-    box-shadow: var(--shadow-low);
+    height: 100dvh;
+    border-left: 1px solid var(--bb-border-seam, var(--border-seam));
   }
 
-  /* The sidebar's column: its header row lines up with the main view's title bar. */
-  [data-app-sidebar] {
-    padding-block: calc(var(--shell-gap) + 1px) var(--shell-gap);
-  }
-
-  /* With the sidebar closed the main view stands in from the window's left edge too, and what
-     is fixed to its title bar (the sidebar toggle) inside its edge. */
   [data-sidebar-state="collapsed"] .shell-main {
-    margin-left: var(--shell-gap);
+    border-left: 0;
+  }
+
+  /* agents: BB's view header: 48px over a faint seam, on the canvas's scrim. A new thread's
+     has no title, and so no seam, as BB's home. */
+  [data-chat-header],
+  [data-page-header] {
+    border-bottom: 1px solid
+      color-mix(
+        in oklab,
+        var(--bb-border-seam, var(--border-seam)) 60%,
+        transparent
+      );
+    background: var(--bb-scrim, transparent);
+  }
+  [data-chat-header][data-bare] {
+    border-bottom-color: transparent;
+    background: transparent;
   }
   [data-sidebar-state="collapsed"] {
-    --workspace-controls-left: calc(
-      env(safe-area-inset-left) + var(--shell-gap) + 1px + 0.75rem
-    );
+    --workspace-controls-left: calc(env(safe-area-inset-left) + 0.75rem);
     --workspace-titlebar-content-left: calc(
       var(--workspace-controls-left) + var(--workspace-titlebar-control-size) +
         var(--workspace-titlebar-control-gap)

@@ -4,6 +4,10 @@
  */
 import { useMemo, useState } from "react";
 
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@astryxdesign/core/SegmentedControl";
 import { Selector, type SelectorOptionType } from "@astryxdesign/core/Selector";
 
 import { api, errorMessage, useApiQuery } from "./api";
@@ -52,6 +56,75 @@ function groupModels(models: ReadonlyArray<AccountModelOption>) {
     groups.set(label, group);
   }
   return [...groups.values()];
+}
+
+/**
+ * agents: how long a new thread of the person's thinks before it answers
+ * (`users.updateDefaults` with `thinking`), as BB's settings offer it: Low, Medium or High. A
+ * level chosen elsewhere (a thread's composer keeps its own) is not one of these, and none of
+ * the three shows chosen.
+ */
+const REASONING_LEVELS = [
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+] as const;
+
+export function DefaultReasoningRow({
+  me,
+  reload,
+}: {
+  readonly me: CurrentUser;
+  readonly reload: () => Promise<void>;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // The server's own default when none is chosen (DEFAULT_THINKING).
+  const chosen = me.defaults.thinking ?? "medium";
+  const save = async (thinking: string) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api.patch<CurrentUser>("/users/me/defaults", { thinking });
+      await reload();
+      refreshAppSettings();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+    setSaving(false);
+  };
+  return (
+    <SettingsRow
+      title="Reasoning"
+      description="More thinks longer before it answers, and costs more. A model that does not reason ignores it."
+      status={
+        error === null ? null : (
+          <span className="text-destructive" role="alert">
+            {error}
+          </span>
+        )
+      }
+      control={
+        <SegmentedControl
+          label="Reasoning"
+          size="sm"
+          value={chosen}
+          isDisabled={saving}
+          onChange={(value) => {
+            if (value !== chosen) void save(value);
+          }}
+        >
+          {REASONING_LEVELS.map((level) => (
+            <SegmentedControlItem
+              key={level.value}
+              value={level.value}
+              label={level.label}
+            />
+          ))}
+        </SegmentedControl>
+      }
+    />
+  );
 }
 
 export function DefaultModelRow({

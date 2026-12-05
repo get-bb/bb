@@ -154,6 +154,12 @@ import {
   WrenchIcon as WrenchGlyph,
   XIcon as XGlyph,
   ZapIcon as ZapGlyph,
+  // agents: BB's own, for the restyle (docs/restyle.md).
+  ArrowLeft01Icon as BackGlyph,
+  ArrowRight01Icon as ForwardGlyph,
+  Mic01Icon as MicGlyph,
+  PlusSignCircleIcon as NewThreadGlyph,
+  SidebarRightIcon as PaneGlyph,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
@@ -569,3 +575,12 @@ export const WrenchIcon = /* @__PURE__ */ icon(WrenchGlyph, "WrenchIcon");
 export const X = /* @__PURE__ */ icon(XGlyph, "X");
 export const XIcon = /* @__PURE__ */ icon(XGlyph, "XIcon");
 export const ZapIcon = /* @__PURE__ */ icon(ZapGlyph, "ZapIcon");
+// agents: BB's own, for the restyle (docs/restyle.md).
+export const BackIcon = /* @__PURE__ */ icon(BackGlyph, "BackIcon");
+export const ForwardIcon = /* @__PURE__ */ icon(ForwardGlyph, "ForwardIcon");
+export const MicIcon = /* @__PURE__ */ icon(MicGlyph, "MicIcon");
+export const NewThreadIcon = /* @__PURE__ */ icon(
+  NewThreadGlyph,
+  "NewThreadIcon",
+);
+export const PaneIcon = /* @__PURE__ */ icon(PaneGlyph, "PaneIcon");

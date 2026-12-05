@@ -153,24 +153,25 @@ for (const engine of engines) {
       await rail(page, "Agents").click();
       expect(new URL(page.url()).pathname).toBe("/a/agents/");
 
-      // The Inbox's chrome. Who is signed in is the shell's rail's, not the sidebar's. Agents'
-      // own Settings is in its footer, a gear and the word (the rail's gear is the workspace's).
+      // The threads' chrome. Who is signed in is the shell's rail's, not the sidebar's. Agents'
+      // own settings are the workspace's row at its foot, as BB's: the workspace, the app and a
+      // gear (the rail's gear is the workspace's).
       await app()
-        .getByRole("navigation", { name: "Inbox" })
+        .getByRole("navigation", { name: "Threads" })
         .waitFor({ timeout: 30_000 });
       await page
         .getByRole("button", { name: "Ada (owner)", exact: true })
         .waitFor();
       expect(await app().locator("[data-sidebar-person]").count()).toBe(0);
       const footerSettings = app().locator(
-        "[data-sidebar-footer] a[data-sidebar-settings]",
+        "[data-sidebar-footer] [data-sidebar-settings]",
       );
       await footerSettings.waitFor();
-      expect(await footerSettings.innerText()).toBe("Settings");
-      // Nothing else in the foot: no avatar, no name.
-      expect(
-        (await app().locator("[data-sidebar-footer]").innerText()).trim(),
-      ).toBe("Settings");
+      expect(await footerSettings.getAttribute("aria-label")).toMatch(
+        /^Agents settings, in ./,
+      );
+      expect(await footerSettings.innerText()).toContain("Agents");
+      // No avatar and no person's name: those are the rail's.
       expect(await footerSettings.locator("svg").count()).toBe(1);
       // Agents' server is not there: said as it is, in the sidebar and on the page.
       await app()
@@ -190,7 +191,7 @@ for (const engine of engines) {
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.goto(`${platform.url}/a/agents/`);
         await app()
-          .getByRole("navigation", { name: "Inbox" })
+          .getByRole("navigation", { name: "Threads" })
           .waitFor({ timeout: 30_000 });
         await settled();
       }
@@ -199,7 +200,7 @@ for (const engine of engines) {
       await page.goto(`${platform.url}/a/agents/`);
       const drawer = app().locator("[data-slot=sidebar][data-mobile=true]");
       await openDrawer();
-      await app().getByRole("navigation", { name: "Inbox" }).waitFor();
+      await app().getByRole("navigation", { name: "Threads" }).waitFor();
       // The pointer stays where it opened it, over the drawer's own toggle, as the drawer comes
       // to rest. That toggle's tooltip once opened there and took the first Escape.
       await expect
@@ -229,43 +230,51 @@ for (const engine of engines) {
       // The drawer's foot has Agents' Settings too: it opens them, and the drawer closes.
       await openDrawer();
       await drawer
-        .locator("[data-sidebar-footer] a[data-sidebar-settings]")
+        .locator("[data-sidebar-footer] [data-sidebar-settings]")
         .click();
       await expect
         .poll(() => new URL(page.url()).pathname)
-        .toBe("/a/agents/settings/general");
+        .toBe("/a/agents/settings/models");
       await expect.poll(() => drawer.getAttribute("data-open")).toBeNull();
       await app()
-        .getByText("Response streaming")
+        .getByRole("heading", { name: "Models and sign-ins" })
         .first()
         .waitFor({ timeout: 30_000 });
       await settled();
     };
 
-    test("opens its settings from the footer's link, and Back returns to the threads", async () => {
+    test("opens its settings from the workspace's row, and Back to threads returns", async () => {
       const frameDocument = await appFrame().evaluate(
         () => performance.timeOrigin,
       );
       await app()
-        .locator("[data-sidebar-footer] a[data-sidebar-settings]")
+        .locator("[data-sidebar-footer] [data-sidebar-settings]")
         .click();
       await expect
         .poll(() => new URL(page.url()).pathname)
-        .toBe("/a/agents/settings/general");
+        .toBe("/a/agents/settings/models");
       await app()
-        .getByText("Response streaming")
+        .getByRole("heading", { name: "Models and sign-ins" })
         .first()
         .waitFor({ timeout: 30_000 });
-      // In Settings the footer has the way back, and no Settings link.
-      expect(await app().locator("[data-sidebar-settings]").count()).toBe(0);
+      // In Settings the workspace's row is lit, and the way back is at the top, as BB's.
+      await expect
+        .poll(() =>
+          app().locator("[data-sidebar-settings]").getAttribute("aria-current"),
+        )
+        .toBe("page");
       await app()
-        .locator("[data-slot=sidebar-footer]")
-        .getByRole("button", { name: "Back" })
+        .getByRole("button", { name: "Back to threads", exact: true })
         .click();
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/agents/");
       await app()
-        .locator("[data-sidebar-footer] a[data-sidebar-settings]")
+        .locator("[data-sidebar-footer] [data-sidebar-settings]")
         .waitFor();
+      expect(
+        await app()
+          .locator("[data-sidebar-settings]")
+          .getAttribute("aria-current"),
+      ).toBeNull();
       expect(await appFrame().evaluate(() => performance.timeOrigin)).toBe(
         frameDocument,
       );
@@ -278,7 +287,7 @@ for (const engine of engines) {
       );
       // Ctrl K belongs to the workspace, including while this frame has focus.
       await app()
-        .getByRole("navigation", { name: "Inbox" })
+        .getByRole("navigation", { name: "Threads" })
         .click({ position: { x: 5, y: 5 } });
       await page.keyboard.press("ControlOrMeta+k");
       await page
@@ -290,7 +299,7 @@ for (const engine of engines) {
         .click();
       await expect
         .poll(() => new URL(page.url()).pathname)
-        .toBe("/a/agents/settings/general");
+        .toBe("/a/agents/settings/models");
       await app()
         .getByRole("link", { name: "Back" })
         .or(app().getByRole("button", { name: "Back" }))
@@ -300,11 +309,11 @@ for (const engine of engines) {
 
       await page.goBack();
       await expect.poll(() => new URL(page.url()).pathname).toBe("/a/agents/");
-      await app().getByRole("navigation", { name: "Inbox" }).waitFor();
+      await app().getByRole("navigation", { name: "Threads" }).waitFor();
       await page.goForward();
       await expect
         .poll(() => new URL(page.url()).pathname)
-        .toBe("/a/agents/settings/general");
+        .toBe("/a/agents/settings/models");
       await app()
         .getByRole("link", { name: "Back" })
         .or(app().getByRole("button", { name: "Back" }))
@@ -317,6 +326,7 @@ for (const engine of engines) {
     });
 
     test("General settings: every select sits in its row, on one line", async () => {
+      await page.goto(`${platform.url}/a/agents/settings/general`);
       await app()
         .getByText("Response streaming")
         .first()
@@ -388,7 +398,7 @@ for (const engine of engines) {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`${platform.url}/a/agents/`);
       await openDrawer();
-      await app().getByRole("navigation", { name: "Inbox" }).waitFor();
+      await app().getByRole("navigation", { name: "Threads" }).waitFor();
       await page.mouse.move(200, 700);
       await page.waitForTimeout(800); // the drawer slides in, and the toggle's tooltip goes
       await shot("4-phone");
