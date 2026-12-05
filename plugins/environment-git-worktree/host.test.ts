@@ -25,7 +25,9 @@ import {
   expect,
   it,
   type TestContext,
+  vi,
 } from "vitest";
+import * as hostGit from "bb-environment-provider-host/git";
 import { withGitRefMutationLock } from "bb-environment-provider-host/locks";
 import { createWorktreeHostEntry } from "./host.js";
 
@@ -1896,21 +1898,24 @@ describe("warm worktree handoff", () => {
       await warmWorktree(onTestFinished);
     const upstream = await commitIn(sourcePath, "upstream.txt");
     await git(clone, "fetch", "--quiet", "origin");
-    const commonDir = (
-      await git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    ).trim();
-    await mkdir(join(commonDir, "hooks"), { recursive: true });
-    await writeFile(
-      join(commonDir, "hooks", "post-merge"),
-      "#!/bin/sh\nsleep 3\n",
-      { mode: 0o755 },
-    );
+    const deadline = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValueOnce(deadline.signal);
+    onTestFinished(() => timeout.mockRestore());
+    const runGit = hostGit.runGit;
+    const gitSpy = vi
+      .spyOn(hostGit, "runGit")
+      .mockImplementation((args, options) => {
+        if (args[0] === "merge") deadline.abort();
+        return runGit(args, options);
+      });
+    onTestFinished(() => gitSpy.mockRestore());
+
     expect(
-      await harness.experimental_call(
-        "claimPoolMember",
-        claim(base(upstream), 1_500),
-      ),
+      await harness.experimental_call("claimPoolMember", claim(base(upstream))),
     ).toEqual({ status: "usable", base: base(upstream), head });
+    expect(deadline.signal.aborted).toBe(true);
     expect((await git(path, "rev-parse", "HEAD")).trim()).toBe(upstream);
   });
 
