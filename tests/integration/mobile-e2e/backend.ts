@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
+import { rename, writeFile } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getAppSettings, setAppSettings } from "@bb/db";
+import { getAppSettings, setAppSettings, setRequireSignIn } from "@bb/db";
 import type { PendingInteraction } from "@bb/domain";
 import { createIntegrationHarness } from "../helpers/harness.js";
 import type { IntegrationHarness } from "../helpers/harness.js";
@@ -187,6 +188,7 @@ async function main(): Promise<void> {
     serverPort,
     staticDir: readStaticDir(),
     builtinPlugins: ["composer"],
+    experiments: { serverRoutes: true },
   });
 
   const shutdown = async (signal: string) => {
@@ -197,6 +199,7 @@ async function main(): Promise<void> {
   process.on("SIGINT", () => void shutdown("SIGINT"));
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
+  setRequireSignIn(harness.db, true);
   setAppSettings(harness.db, {
     ...getAppSettings(harness.db),
     onboardingCompletedAt: new Date().toISOString(),
@@ -300,6 +303,11 @@ async function main(): Promise<void> {
       rows: rowsThread.id,
     },
   };
+  const readyFile = process.env.BB_MOBILE_E2E_READY_FILE;
+  if (readyFile) {
+    await writeFile(`${readyFile}.tmp`, JSON.stringify(details));
+    await rename(`${readyFile}.tmp`, readyFile);
+  }
   process.stdout.write(`${JSON.stringify(details)}\n`);
   process.stderr.write(
     `mobile-e2e backend ready at ${harness.serverUrl} (Ctrl-C to stop)\n`,
