@@ -633,6 +633,7 @@ describe("createServerClient", () => {
       expect.objectContaining({
         attempt: 1,
         retriesLeft: expect.any(Number),
+        err: expect.any(ServerResponseError),
       }),
       "interactive request registration failed, retrying",
     );
