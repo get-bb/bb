@@ -70,10 +70,13 @@ Agreed as later work, in rough order of value.
   (`bb terminal create --thread <id> --environment <environment-id>`; a thread that links
   several must name one). The git and pull request plugins refresh them when a turn ends
   (`apps/server/test/app/thread-work-environments.test.ts`). The thread still runs in none:
-  `environmentId` stays null. Not done: the app shows none of it yet, so a server thread
-  still has no diff, files or terminal view; nothing attaches an environment by itself, so
-  the project's own checkout a thread ran commands in is listed only once it is attached; one
-  pull request per environment, no stacks.
+  `environmentId` stays null. The app lists them under "Worktrees" in the thread context
+  card and the Info tab, with the state of any that cannot be used, and the Diff tab shows
+  the changes of one, picked in the tab when there are several. Not done: the changed-files
+  line and pull request row above the composer, and a terminal or file search from the app,
+  do not cover them yet; nothing attaches an environment by itself, so the project's
+  own checkout a thread ran commands in is listed only once it is attached; one pull request
+  per environment, no stacks.
 - **Machines and environments of its own.** A script can start a machine
   (`hosts.experimental_create`) and make an environment of a project on a machine
   (`environments.experimental_create`, also on a new machine in the same call). The `bb` tool

@@ -17,9 +17,13 @@ const LOADING: ExperimentalThreadState = { status: "loading", thread: null };
 const NOT_FOUND: ExperimentalThreadState = { status: "notFound", thread: null };
 const ERROR: ExperimentalThreadState = { status: "error", thread: null };
 
-const stateBySource = new WeakMap<ThreadWithRuntime, ExperimentalThreadState>();
+type ThreadSource = ThreadWithRuntime & {
+  workEnvironmentIds: readonly string[];
+};
 
-function stateOf(source: ThreadWithRuntime): ExperimentalThreadState {
+const stateBySource = new WeakMap<ThreadSource, ExperimentalThreadState>();
+
+function stateOf(source: ThreadSource): ExperimentalThreadState {
   if (source.deletedAt !== null) return NOT_FOUND;
   const cached = stateBySource.get(source);
   if (cached !== undefined) return cached;
@@ -47,6 +51,7 @@ function stateOf(source: ThreadWithRuntime): ExperimentalThreadState {
     createdAt: source.createdAt,
     updatedAt: source.updatedAt,
     runtime: source.runtime,
+    workEnvironmentIds: source.workEnvironmentIds,
   };
   const state: ExperimentalThreadState = { status: "ready", thread };
   stateBySource.set(source, state);
@@ -91,7 +96,7 @@ function useTrackedSidebarEntry(threadId: string): TrackedEntry | null {
 }
 
 interface ThreadFetch {
-  data: ThreadWithRuntime | undefined;
+  data: ThreadSource | undefined;
   error: unknown;
 }
 
@@ -99,7 +104,7 @@ export type ThreadRead =
   | { status: "loading" | "notFound" | "error" }
   | {
       status: "ready";
-      thread: ThreadWithRuntime;
+      thread: ThreadSource;
       entry: ThreadListEntry | null;
     };
 
@@ -107,7 +112,7 @@ const READ_LOADING: ThreadRead = { status: "loading" };
 const READ_NOT_FOUND: ThreadRead = { status: "notFound" };
 const READ_ERROR: ThreadRead = { status: "error" };
 const readByEntry = new WeakMap<ThreadListEntry, ThreadRead>();
-const readByFetched = new WeakMap<ThreadWithRuntime, ThreadRead>();
+const readByFetched = new WeakMap<ThreadSource, ThreadRead>();
 
 function readEntry(entry: ThreadListEntry): ThreadRead {
   if (entry.deletedAt !== null) return READ_NOT_FOUND;
@@ -119,7 +124,7 @@ function readEntry(entry: ThreadListEntry): ThreadRead {
   return read;
 }
 
-function readFetched(thread: ThreadWithRuntime): ThreadRead {
+function readFetched(thread: ThreadSource): ThreadRead {
   if (thread.deletedAt !== null) return READ_NOT_FOUND;
   let read = readByFetched.get(thread);
   if (read === undefined) {
@@ -152,7 +157,7 @@ export function threadReadSource(
   const tracked = trackedEntrySource(store, threadId);
   const queryHash = hashKey(threadQueryKey(threadId));
   const fetchOf = (): ThreadFetch => {
-    const state = queryClient.getQueryState<ThreadWithRuntime>(
+    const state = queryClient.getQueryState<ThreadSource>(
       threadQueryKey(threadId),
     );
     return { data: state?.data, error: state?.error ?? null };

@@ -26,6 +26,7 @@ import DirectoryRow from "../thread-info/directory-row";
 import EnvironmentRow from "../thread-info/environment-row";
 import ParentRow from "../thread-info/parent-row";
 import ThreadStorageSection from "../thread-info/thread-storage-section";
+import workEnvironments from "../thread-info/work-environments";
 
 const PARENT_NOTIFICATIONS_OPTIONS = [
   {
@@ -275,4 +276,5 @@ export default {
   ParentRow,
   ProjectRow,
   ThreadStorageSection,
+  WorkEnvironmentsSection: workEnvironments.InfoTabSection,
 };

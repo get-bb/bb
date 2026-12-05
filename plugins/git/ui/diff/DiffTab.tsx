@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   experimental_useFixedTabTarget as useFixedTabTarget,
+  experimental_useEnvironment as useEnvironment,
   experimental_useTabVisible as useTabVisible,
+  experimental_useThread as useThread,
   useBbNavigate,
   type ExperimentalThreadTabProps,
 } from "@get-bb/plugin-sdk/app";
@@ -46,6 +48,7 @@ import {
 import { DIFF_TOOLBAR_CHROME_CLASS } from "./panel-chrome.js";
 import { useGitDiffPanelState } from "./useGitDiffPanelState.js";
 import { useResponsiveGitDiffPanelDisplay } from "./useResponsiveGitDiffPanelDisplay.js";
+import { resolveShownWorktree, WorktreeSelector } from "./WorktreeSelector.js";
 
 const EMPTY_DIFF_FILES: readonly DiffFileEntry[] = [];
 const REPOS_ONLY_TARGET = { type: "uncommitted" } as const;
@@ -59,14 +62,68 @@ function readBorderBoxWidth(element: HTMLElement): number {
 
 const diffFiltersByEnvironment = new Map<string, DiffFileFilters>();
 
-export function DiffTab({ environment }: ExperimentalThreadTabProps) {
-  if (environment === null) return null;
+const NO_WORK_ENVIRONMENTS: readonly string[] = [];
+const pickedWorktreeByThread = new Map<string, string>();
+
+export function DiffTab({ threadId, environment }: ExperimentalThreadTabProps) {
+  if (environment === null) {
+    return <WorktreesDiffTab key={threadId} threadId={threadId} />;
+  }
   return (
     <EnvironmentDiffTabGate
       key={environment.id}
       environmentId={environment.id}
     />
   );
+}
+
+function WorktreesDiffTab({ threadId }: { threadId: string }) {
+  const environmentIds =
+    useThread(threadId).thread?.workEnvironmentIds ?? NO_WORK_ENVIRONMENTS;
+  const [picked, setPicked] = useState(
+    () => pickedWorktreeByThread.get(threadId) ?? null,
+  );
+  const pick = useCallback(
+    (environmentId: string) => {
+      pickedWorktreeByThread.set(threadId, environmentId);
+      setPicked(environmentId);
+    },
+    [threadId],
+  );
+  const shown = resolveShownWorktree(environmentIds, picked);
+  if (shown === null) return null;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {environmentIds.length > 1 ? (
+        <WorktreeSelector
+          environmentIds={environmentIds}
+          value={shown}
+          onChange={pick}
+        />
+      ) : null}
+      <WorktreeDiff key={shown} environmentId={shown} />
+    </div>
+  );
+}
+
+function WorktreeDiff({ environmentId }: { environmentId: string }) {
+  const { status, environment } = useEnvironment(environmentId);
+  if (status === "loading") return <GitDiffLoadingSkeleton />;
+  const unavailable =
+    environment === null ? "Removed" : environment.unavailableLabel;
+  if (unavailable !== null) {
+    return (
+      <EmptyStatePanel className="m-4 rounded-lg" role="status">
+        <div className="flex flex-col items-center gap-1 text-center">
+          <span>{unavailable}</span>
+          <span className="text-muted-foreground">
+            bb reads this worktree's changes once it is available.
+          </span>
+        </div>
+      </EmptyStatePanel>
+    );
+  }
+  return <EnvironmentDiffTabGate environmentId={environmentId} />;
 }
 
 function EnvironmentDiffTabGate({ environmentId }: { environmentId: string }) {
