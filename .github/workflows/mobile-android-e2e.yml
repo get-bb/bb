@@ -37,7 +37,7 @@ jobs:
         uses: ./.github/actions/setup-workspace
         with:
           node-version: 22.x
-          pnpm-version: 9.15.9
+          pnpm-version: 10.34.9
           cache-prefix: mobile-android-e2e
 
       - name: Install Java 17
