@@ -88,13 +88,23 @@ export const lastServerMoveFileSchema = lastServerMoveSchema
   .strict();
 export type LastServerMoveFile = z.infer<typeof lastServerMoveFileSchema>;
 
-export const serverConnectHoldFileSchema = z
-  .object({
-    version: z.literal(1),
-    reason: z.literal("manual-import"),
-    createdAt: timestampSchema,
-  })
-  .strict();
+export const serverConnectHoldFileSchema = z.discriminatedUnion("reason", [
+  z
+    .object({
+      version: z.literal(1),
+      reason: z.literal("manual-import"),
+      createdAt: timestampSchema,
+    })
+    .strict(),
+  z
+    .object({
+      version: z.literal(1),
+      reason: z.literal("copied-data-dir"),
+      sourceDataDir: z.string().min(1),
+      createdAt: timestampSchema,
+    })
+    .strict(),
+]);
 export type ServerConnectHoldFile = z.infer<typeof serverConnectHoldFileSchema>;
 
 export function readServerMovedFile(

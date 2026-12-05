@@ -1,6 +1,13 @@
 import { serve } from "@hono/node-server";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,8 +16,10 @@ import {
   getAppSettings,
   getHost,
   noopNotifier,
+  getServerDataDir,
   setAppSettings,
   setPluginKvValue,
+  setServerDataDir,
   updateHost,
   upsertHost,
   upsertInstalledPlugin,
@@ -19,6 +28,7 @@ import {
 import { HOST_DAEMON_PROTOCOL_VERSION } from "@bb/host-daemon-contract";
 import {
   readLastServerMoveFile,
+  readServerConnectHoldFile,
   readServerImportFile,
   SERVER_IMPORT_FILE_NAME,
   SERVER_IMPORT_JOURNAL_FILE_NAME,
@@ -29,6 +39,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initDb } from "../../src/db.js";
 import { createApp } from "../../src/server.js";
+import { holdConnectForCopiedDataDir } from "../../src/services/server-move/connect-hold.js";
 import {
   applyServerImportAtBoot,
   applyServerImportFixups,
@@ -154,6 +165,7 @@ describe("imported server boot", () => {
     const { dataDir, db, registrationPath } = await openImportedDataDir();
     try {
       await writeServerImportFile(dataDir, moveMarker());
+      setServerDataDir(db, SOURCE_DATA_DIR);
 
       const boot = await applyServerImportAtBoot({
         dataDir,
@@ -161,6 +173,14 @@ describe("imported server boot", () => {
         logger: testLogger,
         now: 5_000,
       });
+      await holdConnectForCopiedDataDir({
+        dataDir,
+        db,
+        logger: testLogger,
+        now: 5_000,
+      });
+      expect(getServerDataDir(db)).toBe(await realpath(dataDir));
+      expect(await readServerConnectHoldFile(dataDir)).toBeNull();
 
       expect(boot).toEqual({
         importedDaemonSessions: [],
