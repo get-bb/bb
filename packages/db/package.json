@@ -50,7 +50,7 @@
     "@bb/text-utils": "workspace:*",
     "better-sqlite3": "12.11.1",
     "drizzle-orm": "^0.45.4",
-    "nanoid": "^5.1.16"
+    "nanoid": "^6.0.2"
   },
   "devDependencies": {
     "@bb/tsconfig": "workspace:*",
