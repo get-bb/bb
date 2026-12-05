@@ -164,6 +164,7 @@ it("selects app checks without provisioning unrelated Windows or package smoke j
   );
   expect(plan.packaging).toBe(false);
   expect(plan.foundation).toBe(false);
+  expect(plan.queryFunctions).toBe(false);
   expect(plan.forks).toBe(false);
   expect(plan.staticFilters).toContain("--filter=@bb/app");
   expect(plan.staticFilters).not.toContain("@bb/text-utils");
@@ -245,6 +246,7 @@ it("falls back to full coverage for unknown paths", () => {
   const plan = fixture().plan("new-tooling/settings.json");
   expect(plan.packaging).toBe(true);
   expect(plan.providers).toBe(true);
+  expect(plan.queryFunctions).toBe(false);
   expect(
     plan["windows-tests"].include.some((entry) => entry.shard === "server-3"),
   ).toBe(true);
@@ -326,6 +328,7 @@ it.each(["missing base", "malformed query"])(
     );
     const plan = JSON.parse(output);
     expect(plan.reason).toBe("Full cross-platform coverage");
+    expect(plan.queryFunctions).toBe(true);
     expect(plan.foundation).toBe(true);
     expect(plan.packaging).toBe(true);
   },
@@ -383,6 +386,7 @@ it("compares a refreshed PR merge against its actual base without treating unrel
   f.git("branch", "feature");
   f.git("checkout", "-b", "updated-main", f.base);
   f.put("unrelated-root-config.json", "{}\n");
+  f.put("packages/db/src/data/main-only.ts", "export const query = 1;\n");
   f.git("add", ".");
   f.git("commit", "-m", "advance main after the PR event");
   const currentBase = f.git("rev-parse", "HEAD");
@@ -427,8 +431,11 @@ it("compares a refreshed PR merge against its actual base without treating unrel
       ),
     );
   };
-  expect(plan(f.base).packaging).toBe(true);
+  const stale = plan(f.base);
+  expect(stale.packaging).toBe(true);
+  expect(stale.queryFunctions).toBe(true);
   const selected = plan(resolveBase(f.base, head));
+  expect(selected.queryFunctions).toBe(false);
   expect(selected.packaging).toBe(false);
   expect(selected["windows-tests"].include).toEqual([]);
   expect(

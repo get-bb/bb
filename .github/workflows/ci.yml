@@ -873,7 +873,7 @@ jobs:
   query-functions:
     name: Query functions run in tests
     needs: [plan, tests]
-    if: ${{ github.event_name == 'pull_request' && needs.tests.result == 'success' }}
+    if: ${{ github.event_name == 'pull_request' && needs.tests.result == 'success' && fromJSON(needs.plan.outputs.selection).queryFunctions }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
