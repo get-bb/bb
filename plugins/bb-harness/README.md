@@ -54,7 +54,11 @@ one is titled from a leading `//` comment, else "Running script".
   RPC (`src/sign-ins/`) and an AI service for thread titles
   (`src/ai-service.ts`).
 - `host.ts`: the part that runs on a machine and carries out `bash`, `read`,
-  `write`, `edit` and `save_attachment` there.
+  `write`, `edit` and `save_attachment` there. A `read` of a picture (PNG,
+  JPEG, GIF or WebP, told by its bytes) is made smaller there to what the
+  thread's model takes (`src/pictures.ts`) and shown to the model as an image;
+  in a script the picture follows the script's output and the script gets a
+  description of it (`src/read-pictures.ts`).
 - `app.tsx`, `settings-section.tsx`: the Model sign-ins section of the
   plugin's settings page.
 - `src/system-prompt.ts`: what the agent is told, one text per tool mode.

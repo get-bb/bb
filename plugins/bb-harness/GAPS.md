@@ -17,14 +17,16 @@ its state changes, and delete it when it ships.
 
 Agreed as later work, in rough order of value.
 
-- **The agent looking at a picture on a machine.** `read` returns text only, so a screenshot
-  a command makes is out of the model's sight. Close: `read` can return an image block when the
-  bytes are a picture, and the request rule in `src/attachments.ts` already bounds pictures.
 - **Pictures in the agent's replies.** The agent cannot show a picture to the person. Farther:
   it needs a way to put bytes into bb's attachment store from the server and a reply item that
   shows one; a server bridge has neither.
-- **Resizing pictures.** A picture over 3.5 MB is not shown and the model is told. Do Code
-  shrinks it instead; the plugin would need an image library that bundles (pi's Photon is wasm).
+- **Resizing pictures.** A picture `read` from a machine is made smaller on that machine (PNG
+  and JPEG, with `jpeg-js` and `pngjs`, as Do Code does). A picture a person attaches is not: one
+  over 3.5 MB is not shown and the model is told. Doing it in the server would mean decoding on
+  the server's event loop and keeping the smaller copy somewhere, since the conversation keeps
+  only a reference to an attachment. A PNG or JPEG over 25 megapixels, and a GIF or WebP over
+  3.5 MB, are refused by `read`; Do Code asks ImageMagick, `sips` or `ffmpeg` on the machine for
+  the first, bb harness does not.
 - **PDFs as documents.** pi-ai takes only text and pictures, so a PDF is named, not read; the
   agent can put it on a machine with `save_attachment` and read it there.
 - **The slash-command menu with no machine.** Typing `/` in the composer of a bb-harness
