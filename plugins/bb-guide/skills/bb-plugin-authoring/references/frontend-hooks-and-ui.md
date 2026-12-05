@@ -302,16 +302,6 @@ and follow-up composers.
   `@pierre/diffs` import. The shim stays for compatibility, but hand-rolled
   Pierre usage means owning patch normalization and the code theme yourself,
   and it opts you out of any installed renderer replacement.
-- The host's `@pierre/diffs` is 1.7. It no longer exports `codeToHtml`,
-  `createTransformerWithState`, `ShikiStreamTokenizer`, `AttachedThemes`,
-  `EMPTY_RENDER_RANGE`, `DIFFS_DEVELOPMENT_BUILD`,
-  `ALTERNATE_FILE_NAMES_GIT` or `FILENAME_HEADER_REGEX_GIT`. A plugin built
-  before this gets `undefined` for them at runtime, and `bb plugin build`
-  now fails with "No matching export". Render through
-  `experimental_SourceCode` / `experimental_Diff` instead, or bundle your
-  own highlighter. `FileOptions` and `FileDiffOptions` take a second type
-  parameter (`FileOptions<undefined, undefined>`), and your type-only
-  `@pierre/diffs` devDependency should move to the host's `~1.7.2`.
 - Everything else bundles from YOUR `node_modules` (lucide,
   non-portal radix, form/calendar/chart libs): run `npm install`
   after adding components (`bb plugin new` runs the first one; `shadcn add`

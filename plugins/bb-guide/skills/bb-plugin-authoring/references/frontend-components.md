@@ -163,6 +163,16 @@ Host components:
   not, so code there renders unhighlighted rather than broken.
   Experimental: see `docs/api_to_audit.md`.
 
+  Prefer these to importing the host's `@pierre/diffs` yourself. It is now
+  1.7, which no longer exports `codeToHtml`, `createTransformerWithState`,
+  `ShikiStreamTokenizer`, `AttachedThemes`, `EMPTY_RENDER_RANGE`,
+  `DIFFS_DEVELOPMENT_BUILD`, `ALTERNATE_FILE_NAMES_GIT` or
+  `FILENAME_HEADER_REGEX_GIT`: a plugin built earlier gets `undefined` for
+  them, and `bb plugin build` fails with "No matching export". Its
+  `FileOptions` and `FileDiffOptions` take a second type parameter
+  (`FileOptions<undefined, undefined>`); repin the type-only devDependency
+  to the host's `~1.7.2` with `bb plugin types`.
+
 - `experimental_InfoSection`, `experimental_DetailRow`, `experimental_InfoList`,
   `experimental_InfoListRow` — the thread Info tab's building blocks, the ones
   bb's own rows and sections use. `experimental_InfoSection` takes
