@@ -704,6 +704,8 @@
         "$TURBO_ROOT$/.github/actions/setup-workspace/**",
         "$TURBO_ROOT$/.github/actions/setup-workspace-tools/**",
         "$TURBO_ROOT$/.github/actions/cache-workspace/**",
+        "$TURBO_ROOT$/.github/actions/windows-dependency-cache/action.yml",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
         "$TURBO_ROOT$/.github/workflows/ci.yml",
         "$TURBO_ROOT$/.github/workflows/ci-cache-maintenance.yml",
         "$TURBO_ROOT$/scripts/lib/**",
