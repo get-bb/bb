@@ -803,8 +803,6 @@ class Run {
     let last = this.fingerprint();
     let stable = 0;
     const deadline = performance.now() + QUIESCE_TIMEOUT_MS;
-    // A slow filesystem request can outlast thousands of event-loop turns.
-    // Only expose the next set of choices after the stability check succeeds.
     while (stable < 3) {
       if (performance.now() >= deadline) {
         throw new Error(
