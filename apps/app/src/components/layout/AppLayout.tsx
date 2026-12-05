@@ -1,4 +1,9 @@
 import { useCorePageTitle } from "./core-page-title";
+import {
+  NATIVE_CHROME_PLACEHOLDER_CLASS,
+  NATIVE_CHROME_PLACEHOLDER_PROPS,
+  useNativeChromeSlot,
+} from "@/lib/native-chrome";
 import { type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -93,6 +98,7 @@ import {
   getLegacyProjectComposeRoutePath,
   getRootComposeRoutePath,
   getThreadLocationPath,
+  getThreadRouteThreadId,
   isPluginsRoutePath,
   isProjectlessProjectId,
   SETTINGS_ROUTE_PATH,
@@ -250,12 +256,26 @@ function SidebarTriggerOverlay({
     isSidebarDrawerOpen: openMobile,
   });
   const shortcut = useAppCommandShortcut("sidebar.toggle");
+  const { pathname } = useLocation();
+  const onThreadRoute = getThreadRouteThreadId(pathname) !== null;
   const triggerProps = {
     "aria-label": shortcut
       ? `Toggle sidebar (${shortcut.label})`
       : "Toggle sidebar",
     "aria-keyshortcuts": shortcut?.ariaKeyshortcuts,
   };
+  const { active: sidebarGlass, attach: attachSidebarSlot } =
+    useNativeChromeSlot<HTMLButtonElement>(
+      "sidebar-toggle",
+      isFramed || usesDesktopChrome || !onThreadRoute
+        ? null
+        : {
+            label: "Toggle sidebar",
+            symbol: "sidebar.left",
+            order: 0,
+            target: "app",
+          },
+    );
   if (isFramed) {
     return (
       <div
@@ -324,7 +344,12 @@ function SidebarTriggerOverlay({
         BROWSER_SIDEBAR_TRIGGER_INSET_CLASS,
       )}
     >
-      <SidebarTrigger {...triggerProps} />
+      <SidebarTrigger
+        ref={attachSidebarSlot}
+        {...triggerProps}
+        {...(sidebarGlass ? NATIVE_CHROME_PLACEHOLDER_PROPS : {})}
+        className={sidebarGlass ? NATIVE_CHROME_PLACEHOLDER_CLASS : undefined}
+      />
     </div>
   );
 }
@@ -816,6 +841,10 @@ function AppLayoutContent({ children }: AppLayoutProps) {
                 settingsRoutePath={settingsRoutePath}
                 backToAppRoutePath={backToAppRoutePath}
               />
+              <SidebarTriggerOverlay
+                reserveMacosTrafficLights={reserveMacosTrafficLights}
+                usesDesktopChrome={usesDesktopChrome}
+              />
               <SidebarInset>
                 <div
                   ref={setContentShell}
@@ -841,10 +870,6 @@ function AppLayoutContent({ children }: AppLayoutProps) {
                   </main>
                 </div>
               </SidebarInset>
-              <SidebarTriggerOverlay
-                reserveMacosTrafficLights={reserveMacosTrafficLights}
-                usesDesktopChrome={usesDesktopChrome}
-              />
             </SidebarStateBridge>
             <PluginAppOverlays />
             <ThreadRowMetadataCollectors />

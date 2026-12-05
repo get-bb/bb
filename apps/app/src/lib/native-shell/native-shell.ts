@@ -6,7 +6,9 @@ import {
   parseNativeShellHandshake,
   parseShellToPageEvent,
   safeAreaInsetsSchema,
+  type ActionSheet,
   type BridgeServer,
+  type ChromeSnapshot,
   type NativeScreen,
   type NativeCapability,
   type NativeShellHandshake,
@@ -159,4 +161,34 @@ export function shellSetBadge(count: number): void {
   const shell = getNativeShell();
   if (shell === null || !shell.has("badge")) return;
   shell.post({ type: "badge", count });
+}
+
+export function shellSupportsGlassChrome(): boolean {
+  const shell = getNativeShell();
+  return shell !== null && shell.has("glass-chrome");
+}
+
+export function shellPublishChrome(snapshot: ChromeSnapshot): boolean {
+  const shell = getNativeShell();
+  if (shell === null || !shell.has("glass-chrome")) return false;
+  shell.post({ type: "chrome", snapshot });
+  return true;
+}
+
+let nextActionSheetId = 0;
+
+export function shellPresentActionSheet(
+  sheet: Omit<ActionSheet, "id">,
+): Promise<string | null> | null {
+  const shell = getNativeShell();
+  if (shell === null || !shell.has("glass-chrome")) return null;
+  const id = `sheet-${String(nextActionSheetId++)}`;
+  return new Promise((resolve) => {
+    const unsubscribe = shell.subscribe((event) => {
+      if (event.type !== "action-sheet-result" || event.id !== id) return;
+      unsubscribe();
+      resolve(event.entryId);
+    });
+    shell.post({ type: "action-sheet", sheet: { ...sheet, id } });
+  });
 }

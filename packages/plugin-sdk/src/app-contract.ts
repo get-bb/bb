@@ -2833,6 +2833,22 @@ export interface PluginThreadAction {
    */
   detail?: string;
   icon: BbIconName;
+  /**
+   * SF Symbol name (for example `"sparkles"`) the iPhone app draws when it
+   * renders this action as native Liquid Glass chrome: a glass toolbar button
+   * for `placement: "header"`, a row of the native thread menu otherwise.
+   * Defaults to bb's symbol for `icon`, or a plain circle when bb has none.
+   * Browsers and desktop ignore it. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_sfSymbol?: string;
+  /**
+   * A shorter label for surfaces that cannot truncate a row, such as the
+   * iPhone app's native thread menu, which wraps long labels onto a second
+   * line. `label` stays the row's accessible name there. A menu with a row
+   * that is measured not to fit one line, or contains a line break, opens as
+   * the web menu instead. Other surfaces show `label`. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_shortLabel?: string;
   variant?: "default" | "destructive";
   disabled?: boolean;
   choices?: PluginThreadActionChoices;
@@ -2953,7 +2969,9 @@ export interface PluginThreadActionRegistration<Data = undefined> {
  *   header actions share one split button, the first as its main action and
  *   the rest as menu rows drawn like the thread menu's. At
  *   compact width and in narrow split panes the buttons fold into the
- *   header's thread menu as rows at its top, after Open. `group` and `order`
+ *   header's thread menu as rows at its top, after Open, except in the iPhone
+ *   app with native glass chrome, where each is a Liquid Glass toolbar button
+ *   drawn with `experimental_sfSymbol`. `group` and `order`
  *   sort header actions among themselves. Header actions never appear in
  *   other menus, selection menus, `experimental_useThreadActions`, or the
  *   quick-action picker, and an action that returns `choices` is left out
