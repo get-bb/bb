@@ -98,6 +98,7 @@ export interface TestSeam {
   crashOnClose?: boolean;
   unreachableAfterMs?: number;
   startWithinMs?: number;
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
 export function setSeam(seam: TestSeam): void {
