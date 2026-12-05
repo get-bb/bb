@@ -8,7 +8,7 @@ export function environmentUnavailableLabel(
   if (environment.hostLifecycle === "removed") return "Machine removed";
   if (environment.status === "destroyed") return "Removed";
   if (environment.status === "error") return "Failed";
-  if (environment.status !== "ready") return "Provisioning";
+  if (environment.status !== "ready") return "Setting up";
   if (host === null) {
     if (environment.hostLifecycle === "removing") return "Removing";
     if (environment.hostLifecycle === "cleanup-failed") return "Cleanup failed";

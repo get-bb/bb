@@ -2125,7 +2125,7 @@ export type ExperimentalEnvironment = Environment & {
   workspaceTag: string;
   /**
    * bb's word for why this working copy cannot be used right now, null when
-   * it is ready on a connected, running machine: "Provisioning", "Failed" or
+   * it is ready on a connected, running machine: "Setting up", "Failed" or
    * "Removed" for the environment itself, else "Paused", "Pausing",
    * "Resuming", "Removing", "Cleanup failed", "Machine removed" or "Offline"
    * for its machine. bb runs nothing on a machine in one of those states and

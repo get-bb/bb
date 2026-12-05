@@ -70,9 +70,11 @@ Agreed as later work, in rough order of value.
   (`bb terminal create --thread <id> --environment <environment-id>`; a thread that links
   several must name one). The git and pull request plugins refresh them when a turn ends
   (`apps/server/test/app/thread-work-environments.test.ts`). The thread still runs in none:
-  `environmentId` stays null. The app lists them under "Worktrees" in the thread context
-  card and the Info tab, with the state of any that cannot be used, and the Diff tab shows
-  the changes of one, picked in the tab when there are several. Not done: the changed-files
+  `environmentId` stays null. The Git plugin lists them under "Worktrees" in the thread context
+  card and, grouped by machine, in the Info tab, each with its uncommitted lines or the state
+  that stops bb reading it (a paused machine gets a Resume button and is never resumed
+  otherwise), and the Diff tab shows the changes of one, picked in a selector beside the
+  changes selector when there are several. Not done: the changed-files
   line and pull request row above the composer, and a terminal or file search from the app,
   do not cover them yet; nothing attaches an environment by itself, so the project's
   own checkout a thread ran commands in is listed only once it is attached; one pull request

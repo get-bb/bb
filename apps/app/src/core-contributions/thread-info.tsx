@@ -44,11 +44,6 @@ const ChildThreadsSection = experimental_lazy(() =>
 const ForksSection = experimental_lazy(() =>
   loadEntries().then((module) => ({ default: module.default.ForksSection })),
 );
-const WorkEnvironmentsSection = experimental_lazy(() =>
-  loadEntries().then((module) => ({
-    default: module.default.WorkEnvironmentsSection,
-  })),
-);
 const ThreadStorageSection = experimental_lazy(() =>
   loadEntries().then((module) => ({
     default: module.default.ThreadStorageSection,
@@ -123,12 +118,6 @@ export default definePluginApp((app) => {
     group: SECTION_GROUPS.related,
     order: 20,
     component: ForksSection,
-  });
-  app.slots.experimental_threadInfoSection({
-    id: "workEnvironments",
-    group: SECTION_GROUPS.related,
-    order: 30,
-    component: WorkEnvironmentsSection,
   });
   app.slots.experimental_threadInfoSection({
     id: "threadStorage",

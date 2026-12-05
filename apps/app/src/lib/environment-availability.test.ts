@@ -24,8 +24,8 @@ describe("environmentUnavailableLabel", () => {
     ["Pausing", READY, hostIn("suspending")],
     ["Resuming", READY, hostIn("resuming")],
     ["Removing", READY, hostIn("removing")],
-    ["Provisioning", makeEnvironment({ status: "provisioning" }), RUNNING],
-    ["Provisioning", makeEnvironment({ status: "creating" }), RUNNING],
+    ["Setting up", makeEnvironment({ status: "provisioning" }), RUNNING],
+    ["Setting up", makeEnvironment({ status: "creating" }), RUNNING],
     ["Failed", makeEnvironment({ status: "error" }), RUNNING],
     ["Removed", makeEnvironment({ status: "destroyed" }), RUNNING],
     [
@@ -43,6 +43,6 @@ describe("environmentUnavailableLabel", () => {
         makeEnvironment({ status: "provisioning" }),
         hostIn("suspended"),
       ),
-    ).toBe("Provisioning");
+    ).toBe("Setting up");
   });
 });

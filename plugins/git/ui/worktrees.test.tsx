@@ -1,0 +1,393 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  ExperimentalEnvironmentState,
+  ExperimentalThreadState,
+} from "@get-bb/plugin-sdk/app";
+import {
+  renderSlot,
+  type PluginRpcTestHandlers,
+} from "@get-bb/plugin-sdk/testing/app";
+import {
+  makeEnvironment,
+  makeThreadWithRuntime,
+} from "@bb/test-helpers/domain-fixtures";
+import { GIT_DIFF_TAB_ID, type GitStatusRow } from "../contract.js";
+import { gitRpcContract } from "../rpc-contract.js";
+import { makeWorkspaceStatus, makeWorkspaceWorkingTree } from "../testing.js";
+import { WorktreesContextCardSection } from "./context-card/WorktreesContextCardSection.js";
+import { DiffTab } from "./diff/DiffTab.js";
+import { WorktreesInfoSection } from "./info/WorktreesInfoSection.js";
+
+vi.mock("@tanstack/react-virtual", () => ({
+  useVirtualizer: ({ count }: { count: number }) => ({
+    range: { startIndex: 0, endIndex: count - 1 },
+    getVirtualItems: () =>
+      Array.from({ length: count }, (_, index) => ({
+        index,
+        start: index * 40,
+      })),
+    getTotalSize: () => count * 40,
+    measureElement: () => {},
+    scrollToIndex: () => {},
+  }),
+}));
+
+afterEach(cleanup);
+
+let threadCount = 0;
+let THREAD_ID = "thr-worktrees-0";
+const resume = vi.fn(async () => ({}));
+
+beforeEach(() => {
+  threadCount += 1;
+  THREAD_ID = `thr-worktrees-${threadCount}`;
+  resume.mockClear();
+});
+
+function dirty(files: number, insertions: number, deletions: number) {
+  return makeWorkspaceStatus({
+    workingTree: makeWorkspaceWorkingTree({
+      hasUncommittedChanges: true,
+      state: "dirty_uncommitted",
+      insertions,
+      deletions,
+      files: Array.from({ length: files }, (_, index) => ({
+        path: `src/file-${index}.ts`,
+        status: "M" as const,
+        insertions: 1,
+        deletions: 0,
+      })),
+    }),
+  });
+}
+
+interface Fixture {
+  machine: string;
+  name: string;
+  unavailable?: string;
+  status?: GitStatusRow;
+}
+
+const FIXTURES: Readonly<Record<string, Fixture>> = {
+  "env-ui": {
+    machine: "bee",
+    name: "bb/auth-ui",
+    status: { outcome: "available", workspace: dirty(3, 48, 6) },
+  },
+  "env-flaky": {
+    machine: "chinamax",
+    name: "bb/flaky",
+    status: { outcome: "available", workspace: dirty(4, 12, 4) },
+  },
+  "env-clean": {
+    machine: "bee",
+    name: "bb/clean",
+    status: { outcome: "available", workspace: makeWorkspaceStatus() },
+  },
+  "env-paused": { machine: "xmimea", name: "bb/e2e", unavailable: "Paused" },
+  "env-setup": {
+    machine: "chinamax",
+    name: "bb/retry",
+    unavailable: "Setting up",
+  },
+  "env-offline": {
+    machine: "macbook",
+    name: "docs/auth",
+    unavailable: "Offline",
+  },
+};
+
+function environments(): Record<string, ExperimentalEnvironmentState> {
+  return Object.fromEntries(
+    Object.entries(FIXTURES).map(
+      ([id, fixture]): [string, ExperimentalEnvironmentState] => [
+        id,
+        {
+          status: "ready",
+          environment: {
+            ...makeEnvironment({ id, path: `/work/${id}` }),
+            label: "Worktree",
+            workspaceTag: `${fixture.machine}:${fixture.name}`,
+            unavailableLabel: fixture.unavailable ?? null,
+            host: {
+              id: `host-${fixture.machine}`,
+              name: fixture.machine,
+              connected: fixture.unavailable !== "Offline",
+              local: false,
+              named: true,
+              machineProvider: null,
+            },
+          },
+        },
+      ],
+    ),
+  );
+}
+
+function threads(
+  workEnvironmentIds: readonly string[],
+): Record<string, ExperimentalThreadState> {
+  return {
+    [THREAD_ID]: {
+      status: "ready",
+      thread: {
+        ...makeThreadWithRuntime({ id: THREAD_ID, environmentId: null }),
+        workEnvironmentIds,
+      },
+    },
+  };
+}
+
+function options(workEnvironmentIds: readonly string[]) {
+  const rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {
+    status: ({ keys }) =>
+      Object.fromEntries(
+        keys.map((key): [string, GitStatusRow] => [
+          key,
+          FIXTURES[key]?.status ?? { outcome: "failed", message: "unknown" },
+        ]),
+      ),
+    repos: () => ({ repos: [] }),
+    files: () => ({
+      outcome: "available",
+      files: [],
+      truncated: false,
+      shortstat: "",
+      mergeBaseRef: null,
+      initialPatches: [],
+      repos: [],
+    }),
+    viewed: () => ({ files: [] }),
+    branches: () => ({
+      branches: [],
+      branchesTruncated: false,
+      remoteBranches: [],
+      remoteBranchesTruncated: false,
+      selectedBranch: null,
+    }),
+  };
+  return {
+    rpc: rpc as PluginRpcTestHandlers<typeof gitRpcContract>,
+    experimental_rpcContract: gitRpcContract,
+    pluginId: "bb--git",
+    sdk: {
+      environments: { get: async () => ({ path: "/work/app" }) },
+      hosts: { experimental_resume: resume },
+    } as never,
+    threads: threads(workEnvironmentIds),
+    environments: environments(),
+  };
+}
+
+interface RecordedRpcCalls {
+  rpcCalls: readonly { method: string; input: unknown }[];
+}
+
+function callsAbout(rendered: RecordedRpcCalls, environmentId: string) {
+  return rendered.rpcCalls.filter((call) =>
+    JSON.stringify(call.input).includes(`"${environmentId}"`),
+  );
+}
+
+function rows(): string[] {
+  return [...document.querySelectorAll("[data-worktree]")].map(
+    (row) => row.textContent ?? "",
+  );
+}
+
+function dots(): (string | null)[] {
+  return [...document.querySelectorAll("[data-worktree]")].map(
+    (row) =>
+      row
+        .querySelector("[data-worktree-dot]")
+        ?.getAttribute("data-worktree-dot") ?? null,
+  );
+}
+
+function renderCard(workEnvironmentIds: readonly string[]) {
+  return renderSlot(
+    { component: WorktreesContextCardSection },
+    { threadId: THREAD_ID, projectId: "proj-1", environment: null },
+    options(workEnvironmentIds),
+  );
+}
+
+function renderDiff(workEnvironmentIds: readonly string[]) {
+  return renderSlot(
+    { component: DiffTab },
+    { threadId: THREAD_ID, environment: null },
+    options(workEnvironmentIds),
+  );
+}
+
+describe("the Worktrees section of the thread context card", () => {
+  it("lists usable worktrees first, each with its machine, and its uncommitted lines or the state that stops bb reading it", async () => {
+    const rendered = renderCard([
+      "env-paused",
+      "env-ui",
+      "env-setup",
+      "env-clean",
+      "env-flaky",
+    ]);
+
+    await waitFor(() =>
+      expect(rows()).toEqual([
+        "bee:bb/auth-ui+48 -6",
+        "bee:bb/clean",
+        "chinamax:bb/flaky+12 -4",
+        "xmimea:bb/e2ePaused",
+        "chinamax:bb/retrySetting up",
+      ]),
+    );
+    expect(dots()).toEqual(["Online", "Online", "Online", "Paused", null]);
+    expect(screen.getByText("Worktrees")).toBeTruthy();
+    expect(callsAbout(rendered, "env-paused")).toEqual([]);
+    expect(callsAbout(rendered, "env-setup")).toEqual([]);
+  });
+
+  it("opens the Diff tab on the worktree whose row is clicked", async () => {
+    const card = renderCard(["env-ui", "env-flaky"]);
+    fireEvent.click(await screen.findByRole("button", { name: /bb\/flaky/ }));
+
+    expect(card.experimental_panelCalls).toMatchObject([
+      { method: "openTab", options: { tab: { id: GIT_DIFF_TAB_ID } } },
+    ]);
+    cleanup();
+    renderDiff(["env-ui", "env-flaky"]);
+    expect(
+      (await screen.findByRole("button", { name: "Worktree" })).textContent,
+    ).toBe("chinamax:bb/flaky");
+  });
+
+  it("draws nothing and reads nothing for a thread that runs in an environment or made no worktree", async () => {
+    const bound = renderSlot(
+      { component: WorktreesContextCardSection },
+      {
+        threadId: THREAD_ID,
+        projectId: "proj-1",
+        environment: { id: "env-ui" },
+      },
+      options(["env-flaky"]),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(bound.container.textContent).toBe("");
+    expect(bound.rpcCalls).toEqual([]);
+    cleanup();
+
+    const empty = renderCard([]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(empty.container.textContent).toBe("");
+    expect(empty.rpcCalls).toEqual([]);
+  });
+});
+
+describe("the Worktrees section of the Info tab", () => {
+  it("groups worktrees by machine with the machine's state, and resumes a paused machine only when asked", async () => {
+    const rendered = renderSlot(
+      { component: WorktreesInfoSection },
+      { threadId: THREAD_ID, projectId: "proj-1", environment: null },
+      options([
+        "env-ui",
+        "env-clean",
+        "env-flaky",
+        "env-paused",
+        "env-offline",
+      ]),
+    );
+
+    await waitFor(() => expect(rows()).toHaveLength(5));
+    expect(
+      [...document.querySelectorAll("[data-worktree-machine]")].map(
+        (line) => line.textContent,
+      ),
+    ).toEqual([
+      "beeOnline",
+      "chinamaxOnline",
+      "xmimeaPausedResume",
+      "macbookOffline",
+    ]);
+    expect(screen.getByText("on 4 machines")).toBeTruthy();
+    expect(rows()[0]).toBe("bb/auth-ui/work/env-ui3 files +48 -6");
+    expect(rows()[3]).toBe("bb/e2e/work/env-pausedPaused");
+    expect(resume).not.toHaveBeenCalled();
+    expect(callsAbout(rendered, "env-paused")).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(resume).toHaveBeenCalledWith({ hostId: "host-xmimea" });
+  });
+
+  it("opens a worktree's row to its git rows and a way to its diff", async () => {
+    const rendered = renderSlot(
+      { component: WorktreesInfoSection },
+      { threadId: THREAD_ID, projectId: "proj-1", environment: null },
+      options(["env-ui", "env-paused"]),
+    );
+    const row = await screen.findByRole("button", { name: /bb\/auth-ui/ });
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      (screen.getByRole("button", { name: /bb\/e2e/ }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+
+    fireEvent.click(row);
+    fireEvent.click(await screen.findByRole("button", { name: "Show diff" }));
+    expect(rendered.experimental_panelCalls).toHaveLength(1);
+  });
+});
+
+describe("the Diff tab's worktree selector", () => {
+  it("opens on the first worktree with changes, lists every worktree with its changes or state, and remembers the pick", async () => {
+    const rendered = renderDiff([
+      "env-clean",
+      "env-flaky",
+      "env-ui",
+      "env-paused",
+    ]);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
+        "chinamax:bb/flaky",
+      ),
+    );
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "Worktree" }), {
+      key: "Enter",
+    });
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "bee:bb/clean",
+      "chinamax:bb/flaky4 files +12 -4",
+      "bee:bb/auth-ui3 files +48 -6",
+      "xmimea:bb/e2ePaused",
+    ]);
+
+    const paused = items[3];
+    if (paused === undefined) throw new Error("no paused worktree listed");
+    fireEvent.click(paused);
+    expect(await screen.findByText("xmimea is paused")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
+      "xmimea:bb/e2e",
+    );
+    expect(callsAbout(rendered, "env-paused")).toEqual([]);
+    expect(resume).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(resume).toHaveBeenCalledWith({ hostId: "host-xmimea" });
+  });
+
+  it("puts the selector in the toolbar, beside the changes selector, and leaves a single worktree's toolbar as it is", async () => {
+    renderDiff(["env-ui", "env-flaky"]);
+    const slot = await screen.findByTestId("git-diff-toolbar-worktree-slot");
+    expect(slot.parentElement).toBe(
+      screen.getByTestId("git-diff-toolbar-selector-slot").parentElement,
+    );
+    cleanup();
+
+    THREAD_ID = `${THREAD_ID}-single`;
+    renderDiff(["env-ui"]);
+    await screen.findByTestId("git-diff-toolbar-selector-slot");
+    expect(screen.queryByTestId("git-diff-toolbar-worktree-slot")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Worktree" })).toBeNull();
+  });
+});

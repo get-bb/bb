@@ -1,4 +1,4 @@
-import { experimental_useEnvironment as useEnvironment } from "@get-bb/plugin-sdk/app";
+import { createContext, useContext, type ReactNode } from "react";
 import { Button } from "@bb/shared-ui/button";
 import {
   COARSE_POINTER_COMPACT_ICON_SIZE_CLASS,
@@ -9,97 +9,106 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@bb/shared-ui/dropdown-menu";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
+import {
+  StateDot,
+  WorktreeLabel,
+  WorktreeState,
+  worktreeTitle,
+  type Worktree,
+  type WorktreeTallies,
+} from "../worktrees.js";
 import { DIFF_TOOLBAR_CHROME_CLASS } from "./panel-chrome.js";
 
-export function resolveShownWorktree(
-  environmentIds: readonly string[],
-  picked: string | null,
-): string | null {
-  if (picked !== null && environmentIds.includes(picked)) return picked;
-  return environmentIds[0] ?? null;
+const ToolbarLeadingContext = createContext<ReactNode>(null);
+
+export const DiffToolbarLeadingProvider = ToolbarLeadingContext.Provider;
+
+export function useDiffToolbarLeading(): ReactNode {
+  return useContext(ToolbarLeadingContext);
 }
 
-function WorktreeName({ environmentId }: { environmentId: string }) {
-  const { environment } = useEnvironment(environmentId);
-  const name = environment?.workspaceTag ?? environmentId;
+export function DiffToolbarLeadingRow() {
+  const leading = useDiffToolbarLeading();
+  if (leading === null) return null;
   return (
-    <span className="truncate" title={environment?.path ?? name}>
-      {name}
-    </span>
+    <div className={cn(DIFF_TOOLBAR_CHROME_CLASS, "px-4 pt-3")}>{leading}</div>
   );
 }
 
 export function WorktreeSelector({
-  environmentIds,
+  worktrees,
+  tallies,
   value,
   onChange,
 }: {
-  environmentIds: readonly string[];
-  value: string;
+  worktrees: readonly Worktree[];
+  tallies: WorktreeTallies;
+  value: Worktree;
   onChange: (environmentId: string) => void;
 }) {
   return (
-    <div
-      className={cn(DIFF_TOOLBAR_CHROME_CLASS, "px-4 pt-3")}
-      data-git-diff-worktree-selector
-    >
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label="Worktree"
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label="Worktree"
+          data-git-diff-worktree-selector
+          className={cn(
+            "h-8 w-full min-w-0 justify-between gap-2 rounded-lg border border-border bg-transparent px-2.5 font-normal max-md:pointer-coarse:h-10",
+            COARSE_POINTER_TEXT_SM_CLASS,
+          )}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <StateDot state={value.unavailable} />
+            <WorktreeLabel worktree={value} />
+          </span>
+          <Icon
+            name="ChevronDown"
             className={cn(
-              "h-8 w-full min-w-0 justify-between gap-2 rounded-lg border border-border bg-transparent px-2.5 font-normal max-md:pointer-coarse:h-10",
-              COARSE_POINTER_TEXT_SM_CLASS,
+              COARSE_POINTER_COMPACT_ICON_SIZE_SHRINK_CLASS,
+              "text-muted-foreground",
             )}
+          />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="min-w-[max(var(--radix-dropdown-menu-trigger-width),18rem)]"
+      >
+        <DropdownMenuLabel>Worktrees</DropdownMenuLabel>
+        {worktrees.map((worktree) => (
+          <DropdownMenuItem
+            key={worktree.id}
+            onSelect={() => onChange(worktree.id)}
+            title={worktreeTitle(worktree)}
+            className="flex items-center gap-2"
           >
-            <span className="flex min-w-0 items-center gap-2">
-              <Icon
-                name="GitBranch"
-                className={cn(
-                  COARSE_POINTER_COMPACT_ICON_SIZE_SHRINK_CLASS,
-                  "text-muted-foreground",
-                )}
-              />
-              <WorktreeName environmentId={value} />
+            <StateDot state={worktree.unavailable} />
+            <span className="flex min-w-0 flex-1">
+              <WorktreeLabel worktree={worktree} />
             </span>
+            <WorktreeState
+              worktree={worktree}
+              tally={tallies.get(worktree.id)}
+              showFiles
+            />
             <Icon
-              name="ChevronDown"
+              name="Check"
               className={cn(
-                COARSE_POINTER_COMPACT_ICON_SIZE_SHRINK_CLASS,
-                "text-muted-foreground",
+                COARSE_POINTER_COMPACT_ICON_SIZE_CLASS,
+                worktree.id === value.id ? "opacity-100" : "opacity-0",
               )}
             />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="start"
-          className="min-w-[var(--radix-dropdown-menu-trigger-width)]"
-        >
-          {environmentIds.map((environmentId) => (
-            <DropdownMenuItem
-              key={environmentId}
-              onSelect={() => onChange(environmentId)}
-              className="flex items-center justify-between gap-2"
-            >
-              <WorktreeName environmentId={environmentId} />
-              <Icon
-                name="Check"
-                className={cn(
-                  COARSE_POINTER_COMPACT_ICON_SIZE_CLASS,
-                  environmentId === value ? "opacity-100" : "opacity-0",
-                )}
-              />
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

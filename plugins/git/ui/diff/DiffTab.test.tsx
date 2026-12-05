@@ -259,7 +259,7 @@ describe("a thread that runs in no environment", () => {
   it("shows the diff of its first worktree, and of the one picked in the tab's own selector", async () => {
     const rendered = renderServerThreadTab(["env-new", "env-old"]);
     await waitFor(() => expect(filesReadFor(rendered, "env-new")).toBe(true));
-    expect(callsAbout(rendered, "env-old")).toEqual([]);
+    expect(filesReadFor(rendered, "env-old")).toBe(false);
     const selector = screen.getByRole("button", { name: "Worktree" });
     expect(selector.textContent).toBe("app/bb/new");
 
