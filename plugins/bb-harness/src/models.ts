@@ -2,6 +2,7 @@ import type {
   Api,
   AssistantMessage,
   AssistantMessageEvent,
+  Credential,
   Model,
   ModelThinkingLevel,
 } from "@earendil-works/pi-ai";
@@ -78,6 +79,10 @@ export interface AgentModels {
     reasoningLevel?: string | undefined;
   }): AgentSettings;
   contextWindowOf(model: ModelRef): number | null;
+  credentialFor(
+    providerId: string,
+    signal?: AbortSignal,
+  ): Promise<Credential | undefined>;
 }
 
 export interface AgentModelsArgs {
@@ -357,6 +362,18 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
       }
       sync();
       return inner.getModel(ref.provider, ref.modelId)?.contextWindow ?? null;
+    },
+
+    async credentialFor(providerId, signal) {
+      sync();
+      if (
+        inner.getProvider(providerId) === undefined ||
+        args.store.records()[providerId] === undefined
+      ) {
+        return undefined;
+      }
+      const auth = await inner.getAuth(providerId, signal ? { signal } : {});
+      return auth === undefined ? undefined : args.store.read(providerId);
     },
   };
 }

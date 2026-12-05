@@ -35,6 +35,7 @@ import { createNestedCalls, parentCallIdOf } from "./src/nested-calls.js";
 import { createPluginTools } from "./src/plugin-tools.js";
 import { createSkillTool } from "./src/skill-tool.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
+import { createWebSearchTool } from "./src/web-search.js";
 
 export default function plugin(bb: BbPluginApi): void {
   const on = bb.experimental_experiment(EXPERIMENT_KEY);
@@ -129,8 +130,14 @@ export default function plugin(bb: BbPluginApi): void {
     machines,
     client: hostClient,
   });
+  const webSearch = createWebSearchTool({
+    signIn: (providerId, signal) =>
+      agentModels.credentialFor(providerId, signal),
+    fetch: (url, init) => (testSeam().fetch ?? fetch)(url, init),
+  });
   const tools: AgentTool[] = [
     waitTool,
+    webSearch,
     ...machineTools.tools,
     bbTool,
     skillTool,
@@ -219,6 +226,7 @@ export default function plugin(bb: BbPluginApi): void {
               ...pluginToolExtensions,
             ]),
             instructions: systemPromptFor(mode, {
+              webSearch: true,
               pluginTools: pluginToolExtensions.length > 0,
               more: instructions,
             }),
