@@ -223,8 +223,35 @@ function parseMixOperand(input: string): MixOperand | null {
   };
 }
 
+const RELATIVE_OKLCH =
+  /^oklch\(\s*from\s+(.+?)\s+(l|calc\(\s*l\s*\*\s*([\d.]+)\s*\))\s+c\s+h(?:\s*\/\s*([\d.]+)(%?))?\s*\)$/s;
+
+function parseRelativeOklch(value: string): Color | null {
+  const match = value.match(RELATIVE_OKLCH);
+  if (!match) return null;
+  const [, originText, , scaleText, alphaText, alphaPercent] = match;
+  const origin = parseColorValue(originText ?? "");
+  if (origin === null) {
+    throw new Error(`Relative oklch() origin is not a color: ${value}`);
+  }
+  const base = toOklch(origin);
+  const scale = scaleText === undefined ? 1 : Number(scaleText);
+  const alpha =
+    alphaText === undefined
+      ? base.alpha
+      : Number(alphaText) / (alphaPercent === "%" ? 100 : 1);
+  return { ...base, l: base.l * scale, alpha };
+}
+
 function parseColorValue(input: string): Color | null {
   const value = input.trim();
+  if (value.startsWith("oklch(from ")) {
+    const relative = parseRelativeOklch(value);
+    if (relative === null) {
+      throw new Error(`Unsupported relative oklch() shape: ${value}`);
+    }
+    return relative;
+  }
   const mix = value.match(/^color-mix\((.*)\)$/s);
   if (!mix) {
     const parsed = parse(value);

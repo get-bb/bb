@@ -63,6 +63,7 @@
   --color-surface-raised: var(--surface-raised);
   --color-surface-raised-solid: var(--surface-raised-solid);
   --color-surface-scrim: var(--surface-scrim);
+  --color-surface-dim: var(--surface-dim);
   --color-surface-destructive: var(--surface-destructive);
   --color-surface-destructive-border: var(--surface-destructive-border);
   --color-surface-attention: var(--surface-attention);
