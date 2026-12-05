@@ -274,19 +274,20 @@ function copiedSpelling(
   spellings: ReadonlyMap<string, string | null>,
   relativePath: string,
 ): string {
+  let match: string | undefined;
   for (
     let end = relativePath.length;
     end > 0;
     end = relativePath.lastIndexOf("/", end - 1)
   ) {
     const spelling = spellings.get(relativePath.slice(0, end).toLowerCase());
-    if (spelling !== undefined) {
-      return spelling === null
-        ? relativePath
-        : `${spelling}${relativePath.slice(end)}`;
+    if (spelling === null) {
+      match = undefined;
+    } else if (spelling !== undefined && match === undefined) {
+      match = `${spelling}${relativePath.slice(end)}`;
     }
   }
-  return relativePath;
+  return match ?? relativePath;
 }
 
 export function createHostPathRerooter({
