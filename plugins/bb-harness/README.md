@@ -20,6 +20,21 @@ file, `harness.sqlite` in the plugin's data directory on the server, holds every
 thread's conversation, and a turn cut off by a server restart carries on from
 it.
 
+The New thread composer keeps its project picker and its environment picker for
+a bb harness thread, and you pick a project, a machine and a checkout, worktree
+or existing environment as for any other agent. The project files the thread.
+The rest is a hint and nothing more, because the thread has no environment: the
+agent is told once, with the first message, in one sentence that names the
+project, the machine, what you picked there and the git remote when bb knows
+it. The sentence is for the agent and is not shown in the thread. No worktree
+is made and nothing is started, cloned or reserved. The pickers remember what
+you picked as they do for any agent. The project picker's no-project option
+reads "Agent chooses" here: with it the thread is filed under no project, the
+environment picker is not shown and no hint is sent. From the
+CLI the same flags as for any agent say it (`bb thread spawn --machine`,
+`--environment`, `--new-environment`, `--environment-provider`); from the
+SDK, `environment` on `threads.spawn`.
+
 ## Web search
 
 `web_search({ query })` runs in the server and needs no machine. It tries, in

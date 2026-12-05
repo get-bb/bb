@@ -126,6 +126,21 @@ Spawning:
   project's source when the primary host has none. A child of a live thread
   in the same project gets a worktree on its parent's machine; a child of an
   unmanaged non-Git folder reuses its parent's environment.
+  A provider that runs in the bb server (bb harness) has no environment: its
+  thread is filed under --project and nothing is provisioned for it. For such
+  a provider the flags above are a hint and are not acted on. What --machine,
+  --environment, --new-environment (with --base-branch) or
+  --environment-provider names is told to the agent once, with the first
+  message, as one sentence naming the project, the machine, the checkout,
+  worktree or environment, and the git remote when bb knows it. The sentence
+  is for the agent and is not shown in the thread. No worktree is made,
+  nothing is cloned or reserved, and the thread still has no environment: the
+  agent starts there unless the message says otherwise. With none of those
+  flags the agent chooses. A machine or environment bb does not know is
+  refused. `threads.spawn` in the SDK reads `environment` the same way, and
+  so do the project and environment pickers of the app's New thread composer:
+  there the no-project option reads "Agent chooses" for such a provider and
+  sends no hint.
   Before selecting a provider, run `bb environment providers --project <id>
   --machine <id-or-name>` to see whether it is available, needs setup, or is
   unavailable and why. The first-party providers are Project checkout,

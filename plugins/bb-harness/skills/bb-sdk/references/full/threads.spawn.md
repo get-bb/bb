@@ -1,5 +1,7 @@
 # threads.spawn
 
+Start a thread with its first message. `environment` says where it works. A provider that runs in the bb server (`placement: "server"`, such as bb harness) has no environment, so for it `environment` is not made or reused: anything but `project-default` is a hint the agent is told once, with the first message, and `project-default` leaves the agent to decide.
+
 The whole shape of its arguments.
 
 `args`:

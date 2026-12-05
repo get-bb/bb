@@ -95,6 +95,7 @@ describe("ProjectSelector", () => {
       screen.getByRole("option", { name: "Don't work in a project" }),
     );
     const trigger = screen.getByRole("button", { name: "Project: No project" });
+    expect(trigger.querySelector('[data-icon="FolderMinus"]')).not.toBeNull();
     expect(
       trigger.querySelector("[data-promptbox-full-label]")?.textContent,
     ).toBe("No project");
@@ -361,5 +362,50 @@ describe("ProjectSelector", () => {
       { target: { value: "Project 19" } },
     );
     expect(list.scrollTop).toBe(0);
+  });
+
+  it("reads the no-project option and its trigger as the label and icon it is given", () => {
+    function Picker() {
+      const [value, setValue] = useState<string | null>("proj_alpha");
+      return (
+        <ProjectSelector
+          projects={PROJECTS}
+          value={value}
+          onChange={setValue}
+          allowNoProject
+          noProjectLabel="Agent chooses"
+          noProjectIcon="FolderSearch"
+          defaultOpen
+          modal={false}
+        />
+      );
+    }
+    render(<Picker />);
+
+    expect(
+      screen.queryByRole("option", { name: "Don't work in a project" }),
+    ).toBeNull();
+    const option = screen.getByRole("option", { name: "Agent chooses" });
+    expect(option.querySelector('[data-icon="FolderSearch"]')).not.toBeNull();
+    expect(option.querySelector('[data-icon="FolderMinus"]')).toBeNull();
+    fireEvent.click(option);
+
+    const trigger = screen.getByRole("button", {
+      name: "Project: Agent chooses",
+    });
+    expect(
+      ["full", "compact"].map(
+        (layout) =>
+          trigger.querySelector(`[data-promptbox-${layout}-label]`)
+            ?.textContent,
+      ),
+    ).toEqual(["Agent chooses", "Agent chooses"]);
+    expect(trigger.querySelector('[data-icon="FolderSearch"]')).not.toBeNull();
+    fireEvent.click(trigger);
+    expect(
+      screen
+        .getByRole("option", { name: "Agent chooses" })
+        .getAttribute("aria-current"),
+    ).toBe("true");
   });
 });

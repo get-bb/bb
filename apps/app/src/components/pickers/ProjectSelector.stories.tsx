@@ -40,6 +40,19 @@ export function Overview() {
         />
       </StoryRow>
       <StoryRow
+        label="no project selected — its own label and icon"
+        hint='noProjectLabel + noProjectIcon: what a provider that runs in the bb server shows, "Agent chooses" + FolderSearch icon'
+      >
+        <ProjectSelector
+          projects={projects}
+          value={null}
+          onChange={noop}
+          allowNoProject
+          noProjectLabel="Agent chooses"
+          noProjectIcon="FolderSearch"
+        />
+      </StoryRow>
+      <StoryRow
         label="open menu"
         hint="defaultOpen + modal=false (allowNoProject=true — shows the no-project item below a separator)"
       >
