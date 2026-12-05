@@ -5,15 +5,10 @@
  * person presses Confirm: opening the link does nothing by itself.
  */
 import { Button } from "@astryxdesign/core/Button";
-import {
-  MetadataList,
-  MetadataListItem,
-} from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
-import { Text } from "@astryxdesign/core/Text";
 import { BbError, type Client } from "@bb-box/app-kit/frontend";
 import { useCall } from "@bb-box/app-kit/react";
-import { Page, Refusal } from "@bb-box/ui";
+import { Card, MetaLine, Note, Page, Refusal, Row } from "@bb-box/ui";
 import { useState } from "react";
 import type { MachinesApi } from "../api.ts";
 import { platformLabel, type Machine, type Pairing } from "./words.ts";
@@ -31,17 +26,25 @@ export function Pair({
   const lookup = useCall(machines, "pairing.get", { code });
   const [paired, setPaired] = useState<Machine | undefined>(undefined);
   const back = (
-    <Button label="Go to Computers" variant="secondary" onClick={done} />
+    <Button
+      size="sm"
+      label="Go to Computers"
+      variant="secondary"
+      onClick={done}
+    />
   );
 
   if (paired !== undefined) {
     return (
-      <Page
-        data-pair-state="connected"
-        title={`${paired.name} is connected`}
-        description={`Your threads can work on it while the program on it is running.${paired.readOnly ? " It is read-only: they can read files but not change them." : ""} To rename it, share it or remove it, go to Computers.`}
-      >
-        <div className="mx-actions">{back}</div>
+      <Page data-pair-state="connected" title={`${paired.name} is connected`}>
+        <Card>
+          <Row
+            title="Ready for your threads"
+            strong
+            description={`Your threads can work on it while the program on it is running.${paired.readOnly ? " It is read-only: they can read files but not change them." : ""} To rename it, share it or remove it, go to Computers.`}
+            under={<div className="mx-actions">{back}</div>}
+          />
+        </Card>
       </Page>
     );
   }
@@ -49,9 +52,14 @@ export function Pair({
   if (lookup.data === undefined) {
     if (lookup.error === undefined) {
       return (
-        <div className="mx-waiting">
-          <Spinner size="md" label="Looking up the code" />
-        </div>
+        <Page title="Connect a computer">
+          <Card>
+            <Row
+              start={<Spinner size="sm" label="Looking up the code" />}
+              title="Looking up the code"
+            />
+          </Card>
+        </Page>
       );
     }
     const unknown =
@@ -62,27 +70,32 @@ export function Pair({
         title={
           unknown ? "This code is not valid" : "The code could not be looked up"
         }
-        description={
-          <span role="alert">
-            {unknown
-              ? "That code is not valid or has expired. Codes last ten minutes and work once. Run the command on the computer again for a new one."
-              : lookup.error.message}
-          </span>
-        }
       >
-        <Text as="p" type="body" color="secondary" className="mx-mono">
-          {code}
-        </Text>
-        <div className="mx-actions">
-          {unknown ? null : (
-            <Button
-              label="Try again"
-              variant="primary"
-              onClick={lookup.reload}
-            />
-          )}
-          {back}
-        </div>
+        <Card>
+          <Row
+            title={<code className="mx-mono">{code}</code>}
+            description={
+              <span role="alert">
+                {unknown
+                  ? "That code is not valid or has expired. Codes last ten minutes and work once. Run the command on the computer again for a new one."
+                  : lookup.error.message}
+              </span>
+            }
+            under={
+              <div className="mx-actions">
+                {back}
+                {!unknown && (
+                  <Button
+                    size="sm"
+                    label="Try again"
+                    variant="primary"
+                    onClick={lookup.reload}
+                  />
+                )}
+              </div>
+            }
+          />
+        </Card>
       </Page>
     );
   }
@@ -108,7 +121,7 @@ function Asking({
   readonly onPaired: (machine: Machine) => void;
   readonly cancel: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"confirm" | "cancel" | undefined>();
   const [error, setError] = useState<string | undefined>(undefined);
 
   /**
@@ -117,7 +130,7 @@ function Asking({
    */
   const refuse = async () => {
     if (busy) return;
-    setBusy(true);
+    setBusy("cancel");
     setError(undefined);
     try {
       await machines.call("pairing.refuse", { code: pairing.code });
@@ -126,7 +139,7 @@ function Asking({
         setError(
           failure instanceof Error ? failure.message : "Something went wrong.",
         );
-        setBusy(false);
+        setBusy(undefined);
         return;
       }
     }
@@ -135,7 +148,7 @@ function Asking({
 
   const confirm = async () => {
     if (busy) return;
-    setBusy(true);
+    setBusy("confirm");
     setError(undefined);
     try {
       onPaired(await machines.call("pairing.confirm", { code: pairing.code }));
@@ -143,7 +156,7 @@ function Asking({
       setError(
         failure instanceof Error ? failure.message : "Something went wrong.",
       );
-      setBusy(false);
+      setBusy(undefined);
     }
   };
 
@@ -153,51 +166,62 @@ function Asking({
       title="Connect this computer?"
       description="A computer is asking to be paired with your account. Confirm only if you started this yourself and the code matches the one it printed."
     >
-      <div className="bbx-group-box mx-facts">
-        <MetadataList
-          aria-label="Computer asking to be paired"
-          columns="single"
-          label={{ position: "start", width: 112 }}
-        >
-          <MetadataListItem label="Name">{pairing.name}</MetadataListItem>
-          <MetadataListItem label="Host name">
-            {pairing.hostname}
-          </MetadataListItem>
-          <MetadataListItem label="System">
-            {platformLabel(pairing.platform)}
-          </MetadataListItem>
-          <MetadataListItem label="Home folder">
-            <span className="mx-mono">{pairing.home}</span>
-          </MetadataListItem>
-          <MetadataListItem label="Access">
-            {pairing.readOnly
-              ? "Read-only: agents can read files, but not change them or run commands."
-              : "Full: threads can run commands there and read and change files, as the user who started its program."}
-          </MetadataListItem>
-          <MetadataListItem label="Code">
-            <span className="mx-mono">{pairing.code}</span>
-          </MetadataListItem>
-        </MetadataList>
-      </div>
-      <Text as="p" type="body" color="secondary">
-        Only threads you start use it, until you share it under Computers.
-        Sharing it shares what is on it: whoever you share it with runs commands
-        there as that user.
-      </Text>
-      {error !== undefined && <Refusal>{error}</Refusal>}
-      <div className="mx-actions">
-        <Button
-          label="Confirm"
-          variant="primary"
-          isLoading={busy}
-          onClick={() => void confirm()}
-        />
-        <Button
-          label="Cancel"
-          variant="ghost"
-          isDisabled={busy}
-          onClick={() => void refuse()}
-        />
+      <div className="mx-pair">
+        <Note title="Who can use it">
+          Only threads you start use it, until you share it under Computers.
+          Sharing it shares what is on it: whoever you share it with runs
+          commands there as that user.
+        </Note>
+        <Card>
+          <Row
+            title={pairing.name}
+            strong
+            description={
+              <MetaLine>
+                {pairing.hostname !== pairing.name && (
+                  <span>{pairing.hostname}</span>
+                )}
+                <span>{platformLabel(pairing.platform)}</span>
+                <span>home {pairing.home}</span>
+              </MetaLine>
+            }
+          />
+          <Row
+            title="Access"
+            description={
+              pairing.readOnly
+                ? "Read-only: threads can read files, but not change them or run commands."
+                : "Threads can run commands and read and change files as the user who started the program."
+            }
+          />
+          <Row
+            title="Pairing code"
+            description={<code className="mx-mono">{pairing.code}</code>}
+            under={
+              <>
+                {error !== undefined && <Refusal>{error}</Refusal>}
+                <div className="mx-actions">
+                  <Button
+                    size="sm"
+                    label="Cancel"
+                    variant="secondary"
+                    isLoading={busy === "cancel"}
+                    isDisabled={busy === "confirm"}
+                    onClick={() => void refuse()}
+                  />
+                  <Button
+                    size="sm"
+                    label="Confirm"
+                    variant="primary"
+                    isLoading={busy === "confirm"}
+                    isDisabled={busy === "cancel"}
+                    onClick={() => void confirm()}
+                  />
+                </div>
+              </>
+            }
+          />
+        </Card>
       </div>
     </Page>
   );

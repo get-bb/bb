@@ -9,36 +9,43 @@
  * when events were missed, when the frame gets the focus back, and after each change made here.
  */
 import { Button } from "@astryxdesign/core/Button";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { Client, Me } from "@bb-box/app-kit/frontend";
 import { useCall } from "@bb-box/app-kit/react";
 import {
+  Card,
   ConfirmDialog,
   CopyLine,
   EmptyRow,
-  Group,
-  ListRow,
   Mark,
+  MetaDot,
+  MetaLine,
+  Note,
   Page,
   Refusal,
   Row,
+  Section,
   TaskDialog,
-  UnderRow,
 } from "@bb-box/ui";
+import {
+  LaptopIcon,
+  PlusSignIcon,
+  ServerStack01Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useState, type FormEvent } from "react";
 import type { MachinesApi } from "../api.ts";
 import { browserPage, followFresh } from "./follow.ts";
 import {
-  cameInWords,
-  capabilitiesInWords,
-  TURNED_OFF,
   NAME_HINT,
   nameOf,
   RUNS_AS,
   sharedInWords,
-  whereInWords,
+  platformLabel,
+  TURNED_OFF,
   type Machine,
 } from "./words.ts";
 
@@ -48,6 +55,8 @@ import {
  * button is offered again.
  */
 const UPDATE_GIVEN_MS = 16 * 60_000;
+const CONNECT_DESCRIPTION =
+  "It needs Node.js 20 or newer. Run it as the user whose files threads should work with: commands run as that user.";
 const UPDATE_OFFLINE =
   "This computer is offline. It updates by itself when it next connects.";
 
@@ -93,9 +102,11 @@ export function Computers({
   readonly pair: (code: string) => void;
 }) {
   const list = useCall(machines, "list", {});
+  const install = useCall(machines, "install", {});
   const { reload } = list;
   useKeptFresh(machines, me.id, reload);
 
+  const [adding, setAdding] = useState(false);
   const [renaming, setRenaming] = useState<Machine | undefined>(undefined);
   const [sharingId, setSharingId] = useState<string | undefined>(undefined);
   const [removing, setRemoving] = useState<Machine | undefined>(undefined);
@@ -113,7 +124,11 @@ export function Computers({
     (machine) => machine.owner !== undefined,
   );
   const mine = all.filter((machine) => machine.owner === me.id);
-  const theirs = all.filter((machine) => machine.owner !== me.id);
+  const ordered = [
+    ...all.filter((machine) => machine.server),
+    ...mine.filter((machine) => !machine.server),
+    ...all.filter((machine) => !machine.server && machine.owner !== me.id),
+  ];
   const sharing = mine.find((machine) => machine.id === sharingId);
 
   const setReadOnly = async (machine: Machine, readOnly: boolean) => {
@@ -158,138 +173,213 @@ export function Computers({
     setAskingUpdate(undefined);
   };
 
+  const connect = {
+    command: install.data?.command,
+    error: install.error?.message,
+    pair,
+  };
+  const openShare = (machine: Machine) => {
+    setRowError(undefined);
+    setSharingId(machine.id);
+  };
+
   return (
-    <Page title="Computers" description={RUNS_AS}>
-      {list.error !== undefined && <Refusal>{list.error.message}</Refusal>}
-      {list.data === undefined ? null : mine.length === 0 ? (
-        <Group title="Your computers">
-          <EmptyRow>
-            No computers yet. Connect one below to let your threads work on it.
-          </EmptyRow>
-        </Group>
-      ) : (
-        <Group title="Your computers" list>
-          {mine.map((machine) => {
-            const behind =
-              machine.daemon === "updating" || machine.daemon === "outdated";
-            // Told, and not yet back as the current one: it restarts once it is not busy.
-            const updating =
-              behind &&
-              Date.now() - (toldAt.get(machine.id) ?? 0) < UPDATE_GIVEN_MS;
-            const shared = sharedInWords(machine, members);
-            return (
-              <ListRow
-                key={machine.id}
-                data-machine-row={machine.name}
-                name={machine.name}
-                marks={
-                  <>
-                    <Online machine={machine} />
-                    {machine.readOnly && <Mark tone="warning">Read-only</Mark>}
-                    {shared !== null && <Mark>{shared}</Mark>}
-                    {behind && (
-                      <Mark tone="warning">
-                        {updating ? "Updating" : "Update available"}
-                      </Mark>
-                    )}
-                  </>
-                }
-                lines={[
-                  whereInWords(machine),
-                  cameInWords(machine),
-                  machine.off !== null
-                    ? TURNED_OFF
-                    : machine.readOnly
-                      ? "Threads can read files here but not change them or run commands."
-                      : capabilitiesInWords(machine),
-                  updating
-                    ? "Updating the program on this computer. It restarts as soon as no thread is waiting on it."
-                    : machine.daemon === "outdated"
-                      ? "The program on this computer is out of date and does not update itself. Run the install command below on it again."
-                      : null,
-                  rowError?.id === machine.id ? (
-                    <Refusal inline>{rowError.message}</Refusal>
-                  ) : null,
-                ]}
-                end={
-                  <>
-                    {machine.daemon === "updating" && (
-                      <Button
-                        size="sm"
-                        label={`Update ${machine.name} now`}
-                        {...(machine.online ? {} : { tooltip: UPDATE_OFFLINE })}
-                        isDisabled={!machine.online || updating}
-                        isLoading={updating || askingUpdate === machine.id}
-                        onClick={() => void update(machine)}
-                      >
-                        {updating ? "Updating" : "Update now"}
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      label={`Share ${machine.name}`}
-                      onClick={() => {
-                        setRowError(undefined);
-                        setSharingId(machine.id);
-                      }}
-                    >
-                      Share
-                    </Button>
-                  </>
-                }
-                menu={[
-                  { label: "Rename", onClick: () => setRenaming(machine) },
-                  machine.readOnly
-                    ? {
-                        label: "Let threads change files",
-                        onClick: () => void setReadOnly(machine, false),
+    <Page title="Machines">
+      <Section
+        title="Computers"
+        end={
+          <Button
+            size="sm"
+            variant="secondary"
+            label="Add a computer"
+            icon={<HugeiconsIcon icon={PlusSignIcon} size={16} aria-hidden />}
+            onClick={() => setAdding(true)}
+          />
+        }
+      >
+        <Note title="Where threads run">{RUNS_AS}</Note>
+        {list.error !== undefined && <Refusal>{list.error.message}</Refusal>}
+        {list.data === undefined ? null : ordered.length === 0 ? (
+          <Card data-computers-empty="">
+            <EmptyRow>
+              No computers yet. Connect one to let your threads work on it.
+            </EmptyRow>
+          </Card>
+        ) : (
+          <ul className="mx-computers" aria-label="Computers" role="list">
+            {ordered.map((machine) => {
+              const owned = machine.owner === me.id;
+              const share = owned ? sharedInWords(machine, members) : null;
+              const updating =
+                machine.daemon === "updating" &&
+                Date.now() - (toldAt.get(machine.id) ?? 0) < UPDATE_GIVEN_MS;
+              return (
+                <li key={machine.id}>
+                  <Card>
+                    <Row
+                      strong
+                      data-machine-row={machine.name}
+                      start={
+                        <HugeiconsIcon
+                          icon={machine.server ? ServerStack01Icon : LaptopIcon}
+                          size={16}
+                          aria-hidden
+                        />
                       }
-                    : {
-                        label: "Make read-only",
-                        onClick: () => void setReadOnly(machine, true),
-                      },
-                  { type: "divider" },
-                  {
-                    label: "Remove",
-                    variant: "destructive",
-                    onClick: () => setRemoving(machine),
-                  },
-                ]}
-              />
-            );
-          })}
-        </Group>
-      )}
+                      title={
+                        <>
+                          <span>{machine.name}</span>
+                          {machine.server && (
+                            <span title="The computer bb box runs on">
+                              <Mark>this one</Mark>
+                            </span>
+                          )}
+                        </>
+                      }
+                      description={
+                        <>
+                          <ComputerFacts
+                            machine={machine}
+                            sharing={
+                              owned
+                                ? (share ?? "Only you")
+                                : `${nameOf(members, machine.owner)}'s computer`
+                            }
+                            privateComputer={owned && share === null}
+                            update={
+                              owned &&
+                              (machine.daemon === "updating" ||
+                                machine.daemon === "outdated")
+                                ? updating
+                                  ? "Updating"
+                                  : "Update available"
+                                : undefined
+                            }
+                          />
+                          <span className="mx-row-message">
+                            {machine.off !== null
+                              ? TURNED_OFF
+                              : machine.readOnly
+                                ? "Threads can read files here but not change them or run commands."
+                                : owned
+                                  ? null
+                                  : "Your threads run commands here as the user its program was started by."}
+                            {owned && updating && (
+                              <span>
+                                It restarts as soon as no thread is waiting on
+                                it.
+                              </span>
+                            )}
+                            {owned && machine.daemon === "outdated" && (
+                              <span>
+                                Run the install command below to update the
+                                program on this computer.
+                              </span>
+                            )}
+                            {rowError?.id === machine.id && (
+                              <Refusal inline>{rowError.message}</Refusal>
+                            )}
+                          </span>
+                        </>
+                      }
+                      end={
+                        owned ? (
+                          <>
+                            {machine.daemon === "updating" && (
+                              <Button
+                                size="sm"
+                                label={`Update ${machine.name} now`}
+                                {...(machine.online
+                                  ? {}
+                                  : { tooltip: UPDATE_OFFLINE })}
+                                isDisabled={!machine.online || updating}
+                                isLoading={
+                                  updating || askingUpdate === machine.id
+                                }
+                                onClick={() => void update(machine)}
+                              >
+                                {updating ? "Updating" : "Update now"}
+                              </Button>
+                            )}
+                            {!machine.shared && (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                label={`Share ${machine.name}`}
+                                onClick={() => openShare(machine)}
+                              >
+                                Share
+                              </Button>
+                            )}
+                            <MoreMenu
+                              size="sm"
+                              label={`More actions for ${machine.name}`}
+                              alignment="end"
+                              items={[
+                                {
+                                  label: "Rename",
+                                  onClick: () => setRenaming(machine),
+                                },
+                                ...(machine.shared
+                                  ? [
+                                      {
+                                        label: "Share",
+                                        onClick: () => openShare(machine),
+                                      },
+                                    ]
+                                  : []),
+                                machine.readOnly
+                                  ? {
+                                      label: "Let threads change files",
+                                      onClick: () =>
+                                        void setReadOnly(machine, false),
+                                    }
+                                  : {
+                                      label: "Make read-only",
+                                      onClick: () =>
+                                        void setReadOnly(machine, true),
+                                    },
+                                { type: "divider" },
+                                {
+                                  label: "Remove",
+                                  variant: "destructive",
+                                  onClick: () => setRemoving(machine),
+                                },
+                              ]}
+                            />
+                          </>
+                        ) : undefined
+                      }
+                    />
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Section>
 
-      {theirs.length > 0 && (
-        <Group title="Shared with you" list>
-          {theirs.map((machine) => (
-            <ListRow
-              key={machine.id}
-              data-machine-row={machine.name}
-              name={machine.name}
-              marks={
-                <>
-                  <Online machine={machine} />
-                  {machine.readOnly && <Mark tone="warning">Read-only</Mark>}
-                </>
-              }
-              lines={[
-                `${nameOf(members, machine.owner)}'s computer`,
-                whereInWords(machine),
-                machine.off !== null
-                  ? TURNED_OFF
-                  : machine.readOnly
-                    ? "Your threads can read files here but not change them or run commands."
-                    : "Your threads run commands here as the user its program was started by.",
-              ]}
+      <Section title="Connect a computer" description={CONNECT_DESCRIPTION}>
+        <Connect {...connect} />
+      </Section>
+
+      {adding && (
+        <TaskDialog
+          title="Add a computer"
+          subtitle={CONNECT_DESCRIPTION}
+          footer={
+            <Button
+              size="sm"
+              variant="secondary"
+              label="Close"
+              onClick={() => setAdding(false)}
             />
-          ))}
-        </Group>
+          }
+          onClose={() => setAdding(false)}
+        >
+          <Connect {...connect} />
+        </TaskDialog>
       )}
-
-      <Connect machines={machines} pair={pair} />
 
       {renaming !== undefined && (
         <RenameDialog
@@ -328,24 +418,39 @@ export function Computers({
   );
 }
 
-/**
- * Whether its program is connected now: a well mark while it is, a quiet one while not. The
- * server's own computer, turned off on this server, is said so: it is not waiting for its program.
- */
-function Online({ machine }: { readonly machine: Machine }) {
-  if (machine.off !== null) {
-    return (
-      <span data-machine-status="turned-off">
-        <Mark tone="neutral">Turned off</Mark>
-      </span>
-    );
-  }
+/** Status first, then the system, home folder, and access, as one wrapped line. */
+function ComputerFacts({
+  machine,
+  sharing,
+  privateComputer,
+  update,
+}: {
+  readonly machine: Machine;
+  readonly sharing: string;
+  readonly privateComputer: boolean;
+  readonly update: string | undefined;
+}) {
+  const status =
+    machine.off !== null ? "turned-off" : machine.online ? "on" : "off";
   return (
-    <span data-machine-status={machine.online ? "on" : "off"}>
-      <Mark tone={machine.online ? "success" : "neutral"}>
-        {machine.online ? "Online" : "Offline"}
-      </Mark>
-    </span>
+    <MetaLine>
+      <span data-machine-status={status}>
+        <MetaDot tone={status === "on" ? "on" : "off"}>
+          {status === "turned-off"
+            ? "Turned off"
+            : machine.online
+              ? "Online"
+              : "Offline"}
+        </MetaDot>
+      </span>
+      {machine.platform !== null && (
+        <span>{platformLabel(machine.platform)}</span>
+      )}
+      {machine.home !== null && <span>home {machine.home}</span>}
+      <span data-tone={privateComputer ? "warning" : undefined}>{sharing}</span>
+      {machine.readOnly && <span data-tone="warning">Read-only</span>}
+      {update !== undefined && <span data-tone="warning">{update}</span>}
+    </MetaLine>
   );
 }
 
@@ -386,7 +491,9 @@ function ShareDialog({
     <TaskDialog
       title={`Share ${machine.name}`}
       subtitle={machine.sharing}
-      footer={<Button variant="primary" label="Done" onClick={onClose} />}
+      footer={
+        <Button size="sm" variant="primary" label="Done" onClick={onClose} />
+      }
       onClose={onClose}
       data-share-dialog={machine.name}
     >
@@ -437,14 +544,14 @@ function ShareDialog({
  * page and a code; the code can also be typed here.
  */
 function Connect({
-  machines,
+  command,
+  error,
   pair,
 }: {
-  readonly machines: Client<MachinesApi>;
+  readonly command: string | undefined;
+  readonly error: string | undefined;
   readonly pair: (code: string) => void;
 }) {
-  const install = useCall(machines, "install", {});
-  const command = install.data?.command;
   const [code, setCode] = useState("");
   const typed = code.trim();
 
@@ -454,49 +561,45 @@ function Connect({
   };
 
   return (
-    <Group title="Connect a computer">
+    <Card>
       <Row
         title="Run this on the computer"
-        description="It needs Node.js 20 or newer. Run it as the user whose files threads should work with: commands run as that user. It prints a link and a code: open the link while signed in and confirm."
+        description="It prints a link and a code: open the link while signed in and confirm."
+        under={
+          error !== undefined ? (
+            <Refusal>{error}</Refusal>
+          ) : command !== undefined ? (
+            <CopyLine label="Command to connect a computer" value={command} />
+          ) : undefined
+        }
       />
-      {install.error !== undefined && (
-        <UnderRow>
-          <Refusal>{install.error.message}</Refusal>
-        </UnderRow>
-      )}
-      {command !== undefined && (
-        <UnderRow>
-          <CopyLine label="Command to connect a computer" value={command} />
-        </UnderRow>
-      )}
       <Row
         title="Pairing code"
         description="If the link cannot be opened on this device, type the code the computer printed."
+        under={
+          <form className="mx-code" onSubmit={open}>
+            <TextInput
+              size="sm"
+              label="Pairing code"
+              isLabelHidden
+              placeholder="ABCD-EFGH"
+              autoCapitalize="characters"
+              autoComplete="off"
+              hasSpellCheck={false}
+              value={code}
+              onChange={setCode}
+            />
+            <Button
+              size="sm"
+              type="submit"
+              variant="primary"
+              label="Continue"
+              isDisabled={typed.length === 0}
+            />
+          </form>
+        }
       />
-      {/* Under its row, as the command is: beside it, a narrow window left the row's words a
-          column one letter wide. */}
-      <UnderRow>
-        <form className="mx-code" onSubmit={open}>
-          <TextInput
-            size="sm"
-            label="Pairing code"
-            isLabelHidden
-            placeholder="ABCD-EFGH"
-            autoCapitalize="characters"
-            autoComplete="off"
-            hasSpellCheck={false}
-            value={code}
-            onChange={setCode}
-          />
-          <Button
-            size="sm"
-            type="submit"
-            label="Continue"
-            isDisabled={typed.length === 0}
-          />
-        </form>
-      </UnderRow>
-    </Group>
+    </Card>
   );
 }
 
@@ -541,12 +644,14 @@ function RenameDialog({
       footer={
         <>
           <Button
+            size="sm"
             variant="ghost"
             label="Cancel"
             isDisabled={busy}
             onClick={onClose}
           />
           <Button
+            size="sm"
             type="submit"
             variant="primary"
             label="Rename"
