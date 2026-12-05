@@ -317,8 +317,6 @@ describe("machine and environment provider composition", () => {
         startedOnBehalfOf: null,
       });
 
-      // The failure lands about a second after create; vitest 5 fails a poll
-      // that only passes after its 1s default timeout.
       await expect
         .poll(() => getThread(harness.db, thread.id)?.status, {
           timeout: 5_000,
