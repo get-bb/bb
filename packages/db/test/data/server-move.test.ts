@@ -1,4 +1,5 @@
 import { posix, win32 } from "node:path";
+import { createHostPathRerooter } from "@bb/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   countAppliedMigrations,
@@ -197,10 +198,11 @@ describe("server move data helpers", () => {
       const to = (path: string) => targetPath.join(toRoot, path);
       const siblingPath = sourcePath.join(`${sourceRoot}-other`, "plugin");
 
-      const result = rerootServerOwnedPluginPaths(db, {
+      const args = {
         fromRoot,
-        toRoot,
-      });
+        reroot: createHostPathRerooter({ fromRoot, toRoot, copiedPaths: [] }),
+      };
+      const result = rerootServerOwnedPluginPaths(db, args);
 
       expect(result).toEqual({
         plugins: 2,
@@ -259,10 +261,7 @@ describe("server move data helpers", () => {
       });
 
       expect(
-        rerootServerOwnedPluginPaths(db, {
-          fromRoot,
-          toRoot,
-        }),
+        rerootServerOwnedPluginPaths(db, args),
       ).toEqual({
         plugins: 0,
         pluginArtifacts: 0,
@@ -283,8 +282,8 @@ describe("server move data helpers", () => {
       const newPath = path.join(toRoot, "plugins", "local-copy");
       upsertInstalledPlugin(db, pathPlugin("server-owned", oldPath, oldPath));
 
-      rerootServerOwnedPluginPaths(db, { fromRoot, toRoot });
-      rerootServerOwnedPluginPaths(db, { fromRoot, toRoot });
+      rerootServerOwnedPluginPaths(db, { fromRoot, toRoot, copiedPaths: [] });
+      rerootServerOwnedPluginPaths(db, { fromRoot, toRoot, copiedPaths: [] });
 
       expect(pluginPaths(db)).toEqual([
         { id: "server-owned", rootDir: newPath, sourcePath: newPath },

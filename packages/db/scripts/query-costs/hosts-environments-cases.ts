@@ -1,3 +1,4 @@
+import { createHostPathRerooter } from "@bb/domain";
 import {
   applyEnvironmentLifecycleEvent,
   applyEnvironmentLifecycleEventInTransaction,
@@ -1154,7 +1155,11 @@ const SERVER_MOVE_CASES: readonly Case[] = [
     run: (db) =>
       rerootServerOwnedPluginPaths(db, {
         fromRoot: "/Users/dev/.bb",
-        toRoot: "/Volumes/next/.bb",
+        reroot: createHostPathRerooter({
+          fromRoot: "/Users/dev/.bb",
+          toRoot: "/Volumes/next/.bb",
+          copiedPaths: [],
+        }),
       }),
   },
   {
