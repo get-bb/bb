@@ -3,6 +3,11 @@ import { dirname, join, relative, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { listQueuedThreadMessages } from "@bb/db";
+import {
+  encodeClientTurnRequestIdNumber,
+  threadScope,
+  turnScope,
+} from "@bb/domain";
 import type {
   PendingInteractionCreate,
   Thread,
@@ -16,6 +21,7 @@ import {
   type PluginHookRegistration,
 } from "../../src/services/plugins/plugin-hook-registry.js";
 import { setPluginThreadEventEmitter } from "../../src/services/plugins/plugin-thread-events.js";
+import { appendThreadEvent } from "../../src/services/threads/thread-events.js";
 import { internalAuthHeaders } from "../helpers/commands.js";
 import { readJson } from "../helpers/json.js";
 import {
@@ -344,5 +350,144 @@ describe("interaction creation ownership", () => {
     expect(callers).toEqual([
       "apps/server/src/services/interactions/pending-interactions.ts",
     ]);
+  });
+});
+
+describe("sender thread needs-attention notifications", () => {
+  it("notifies the turn sender thread for a root target thread and for a child thread with parentNotifications off", async () => {
+    await withTestHarness(async (harness) => {
+      holdParentDeliveries();
+      const { host, session } = seedHostSession(harness.deps);
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+      });
+      const environment = seedEnvironment(harness.deps, {
+        hostId: host.id,
+        projectId: project.id,
+      });
+      const sender = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: environment.id,
+        status: "idle",
+      });
+      seedThreadRuntimeState(harness.deps, {
+        environmentId: environment.id,
+        providerThreadId: `provider-${sender.id}`,
+        threadId: sender.id,
+      });
+      const otherParent = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: environment.id,
+        status: "idle",
+      });
+      seedThreadRuntimeState(harness.deps, {
+        environmentId: environment.id,
+        providerThreadId: `provider-${otherParent.id}`,
+        threadId: otherParent.id,
+      });
+      const rootTarget = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: environment.id,
+        status: "active",
+      });
+      const mutedChildTarget = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: environment.id,
+        parentThreadId: otherParent.id,
+        parentNotifications: "off",
+        status: "active",
+      });
+
+      const triggerAgentTurnInteraction = async (
+        target: Thread,
+        requestValue: number,
+        turnId: string,
+      ) => {
+        const providerThreadId = `provider-${target.id}`;
+        const clientRequestId = encodeClientTurnRequestIdNumber({
+          value: requestValue,
+        });
+        appendThreadEvent(harness.deps, {
+          threadId: target.id,
+          environmentId: environment.id,
+          type: "client/turn/requested",
+          scope: threadScope(),
+          data: {
+            direction: "outbound",
+            requestId: clientRequestId,
+            input: [{ type: "text", text: "Run command", mentions: [] }],
+            target: { kind: "new-turn" },
+            execution: {
+              model: "gpt-5",
+              reasoningLevel: "medium",
+              permissionMode: "auto",
+              serviceTier: "default",
+              source: "client/turn/requested",
+            },
+            initiator: "agent",
+            senderThreadId: sender.id,
+            request: { method: "turn/start", params: {} },
+            source: "tell",
+          },
+        });
+        seedTurnStarted(harness.deps, {
+          threadId: target.id,
+          turnId,
+          providerThreadId,
+        });
+        appendThreadEvent(harness.deps, {
+          threadId: target.id,
+          environmentId: environment.id,
+          type: "turn/input/accepted",
+          providerThreadId,
+          scope: turnScope(turnId),
+          data: { clientRequestId, providerThreadId },
+        });
+        const response = await harness.app.request(
+          "/internal/session/interactive-request",
+          {
+            method: "POST",
+            headers: internalAuthHeaders(harness),
+            body: JSON.stringify({
+              sessionId: session.id,
+              interaction: {
+                threadId: target.id,
+                turnId,
+                providerId: "codex",
+                providerThreadId,
+                providerRequestId: `request-${target.id}`,
+                payload: createCommandApprovalPayload({
+                  itemId: `item-${target.id}`,
+                  command: "rm -rf build",
+                  cwd: "/tmp/project",
+                }),
+              },
+            }),
+          },
+        );
+        expect(response.status).toBe(200);
+        await expect(readJson(response)).resolves.toMatchObject({
+          outcome: "created",
+        });
+      };
+
+      await triggerAgentTurnInteraction(rootTarget, 901, "turn-root-agent");
+      await triggerAgentTurnInteraction(
+        mutedChildTarget,
+        902,
+        "turn-child-agent",
+      );
+
+      await settleParentNotices(harness, sender.id, 2);
+      const senderNotices = parentAttentionNotices(harness, sender.id);
+      expect(senderNotices).toHaveLength(2);
+      expect(
+        senderNotices.map((notice) => notice.content).join("\n"),
+      ).toContain(`@thread:${rootTarget.id}`);
+      expect(
+        senderNotices.map((notice) => notice.content).join("\n"),
+      ).toContain(`@thread:${mutedChildTarget.id}`);
+      expect(parentAttentionNotices(harness, otherParent.id)).toEqual([]);
+    });
   });
 });

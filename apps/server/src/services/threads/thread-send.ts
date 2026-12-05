@@ -657,6 +657,7 @@ async function sendThreadMessageWithoutContextClear(
   // conversation, not new work a limiter admits.
   const permissionEscalation = resolvePermissionEscalation({
     initiator,
+    senderThreadId,
   });
 
   const reprovisionDispatch = await dispatchTurnDuringReprovision({
