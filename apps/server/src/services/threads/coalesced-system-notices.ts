@@ -86,6 +86,7 @@ export function postCoalescedSystemNotice<State>(
       return {
         kind: "created",
         row: createQueuedThreadMessageInTransaction(tx, {
+          presentation: "message",
           threadId: args.threadId,
           content: next.input,
           senderThreadId: null,

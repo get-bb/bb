@@ -69,6 +69,8 @@ function UserMessage({
     <TimelineStage revealMessageActions={revealMessageActions}>
       <ConversationMessageContent
         role="user"
+        compact={false}
+        originPluginId={null}
         initiator="user"
         senderThreadId={null}
         senderThreadTitle={null}

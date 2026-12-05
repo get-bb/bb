@@ -19,6 +19,7 @@ function queuedMessage(
     id: "queued-1",
     origin: null,
     originPluginId: null,
+    presentation: "message",
     initiator: "user",
     senderThreadId: null,
     threadId: "thread-1",

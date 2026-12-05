@@ -42,6 +42,11 @@ import {
   MessageTime,
 } from "@bb/shared-ui/message-time";
 import { useIsOverflowing } from "./conversation-message-overflow.js";
+import {
+  compactLineStart,
+  compactLineText,
+  lineStartsWithSenderTaskKey,
+} from "./compact-line-text.js";
 import { PromptMentionPill } from "./ConversationMessageMentions.js";
 import { useThreadTitleDisplayText } from "@/components/thread/ThreadTitleMentions.js";
 import {
@@ -51,6 +56,7 @@ import {
   GENERATED_MESSAGE_COLLAPSED_PREVIEW_CHAR_CAP,
 } from "@bb/client-core";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
+import { OverflowFade } from "@bb/shared-ui/overflow-fade";
 import { sliceUtf16Head } from "@bb/text-utils";
 
 interface AutomationLink {
@@ -58,9 +64,10 @@ interface AutomationLink {
   projectId: string;
 }
 
-interface GeneratedConversationMessageProps {
+export interface GeneratedConversationMessageProps {
   attachmentItems: ConversationAttachmentItems;
   automationLink: AutomationLink | null;
+  compact: boolean;
   mentions: readonly PromptTextMention[];
   projectId?: string;
   resolveMentionLink?: PromptMentionLinkResolver;
@@ -82,6 +89,7 @@ type GeneratedConversationSourceKind =
   | "agent"
   | "agent-recipient"
   | "automation"
+  | "plugin"
   | "system";
 
 interface GeneratedConversationBodyTextArgs {
@@ -290,7 +298,9 @@ export function generatedConversationTitle({
       ? null
       : ({ kind: "thread", threadId: sourceThreadId } as const);
   const segments: TimelineTitleSegment[] =
-    sourceKind === "agent" || sourceKind === "agent-recipient"
+    sourceKind === "agent" ||
+    sourceKind === "agent-recipient" ||
+    (sourceKind === "plugin" && sourceName !== "")
       ? [
           timelineTitleSegment({
             em: false,
@@ -309,7 +319,9 @@ export function generatedConversationTitle({
         ]
       : sourceKind === "automation"
         ? [verbSegment("Automation")]
-        : systemMessageTitleSegments(systemMessageKind, systemMessageSubject);
+        : sourceKind === "plugin" && sourceName === ""
+          ? [verbSegment("Notification")]
+          : systemMessageTitleSegments(systemMessageKind, systemMessageSubject);
 
   return {
     action: sideChatAction,
@@ -331,6 +343,8 @@ function generatedConversationEmptyText(
       return "Sent an agent message";
     case "automation":
       return "Ran an automation";
+    case "plugin":
+      return "Sent a plugin message";
     case "system":
       return "Sent a BB system message";
   }
@@ -376,6 +390,8 @@ function generatedConversationIconName(
       return "Sent";
     case "automation":
       return "Repeat";
+    case "plugin":
+      return "Plug02";
     case "system":
       return systemMessageIconName(systemMessageKind);
   }
@@ -500,6 +516,11 @@ function systemMessageIsTitleOnly(
   );
 }
 
+const COMPACT_ROW_HEADER_CLASS =
+  "@container/incoming max-md:pointer-coarse:min-h-11";
+const COMPACT_LINE_CLASS =
+  "block min-w-0 flex-1 overflow-hidden whitespace-nowrap";
+
 const COLLAPSED_MARKDOWN_PREVIEW_CLASS = cn(
   "[&_p]:!m-0 [&_p]:inline",
   "[&_ul]:!m-0 [&_ol]:!m-0 [&_ul]:!pl-0 [&_ol]:!pl-0 [&_li]:!m-0 [&_li]:inline",
@@ -510,10 +531,90 @@ const COLLAPSED_MARKDOWN_PREVIEW_CLASS = cn(
   "[&_blockquote]:!m-0 [&_blockquote]:inline [&_blockquote]:!border-0 [&_blockquote]:!pl-0",
 );
 
+interface CompactLine {
+  sender: string;
+  text: string;
+}
+
+function compactLineSource(
+  text: string,
+  mentions: readonly PromptTextMention[],
+): string {
+  const trimStartLength = text.length - text.trimStart().length;
+  const messageText = text.trim();
+  const lineStart = compactLineStart(messageText);
+  const preview = generatedConversationCollapsedPreview(
+    messageText.slice(lineStart),
+  );
+  const visible = clipMentionTextToVisibleRange({
+    mentions: shiftMentionsToTextRange({
+      mentions,
+      rangeStart: trimStartLength + lineStart,
+      rangeEnd: trimStartLength + messageText.length,
+    }),
+    rangeStart: 0,
+    text: preview.text,
+  });
+  return compactLineText(visible.text, visible.mentions);
+}
+
+function compactSenderSource({
+  sourceKind,
+  sourceName,
+}: Pick<GeneratedConversationMessageProps, "sourceKind" | "sourceName">) {
+  return sourceKind === "agent" ||
+    sourceKind === "agent-recipient" ||
+    sourceKind === "plugin"
+    ? sourceName
+    : "";
+}
+
+function CompactGeneratedConversationMessage(
+  props: GeneratedConversationMessageProps,
+) {
+  const lineSource = useMemo(
+    () => compactLineSource(props.text, props.mentions),
+    [props.mentions, props.text],
+  );
+  const line =
+    useThreadTitleDisplayText(lineSource) ||
+    generatedConversationEmptyText(props.sourceKind);
+  const senderName = useThreadTitleDisplayText(compactSenderSource(props));
+  const compactLine = useMemo(
+    () => ({
+      sender: lineStartsWithSenderTaskKey(props.text, props.sourceName)
+        ? ""
+        : senderName,
+      text: line,
+    }),
+    [line, props.sourceName, props.text, senderName],
+  );
+  return (
+    <GeneratedConversationMessageView {...props} compactLine={compactLine} />
+  );
+}
+
 export const GeneratedConversationMessage = memo(
-  function GeneratedConversationMessage({
+  function GeneratedConversationMessage(
+    props: GeneratedConversationMessageProps,
+  ) {
+    return props.compact ? (
+      <CompactGeneratedConversationMessage {...props} />
+    ) : (
+      <GeneratedConversationMessageView {...props} compactLine={null} />
+    );
+  },
+);
+
+interface GeneratedConversationMessageViewProps extends GeneratedConversationMessageProps {
+  compactLine: CompactLine | null;
+}
+
+const GeneratedConversationMessageView = memo(
+  function GeneratedConversationMessageView({
     attachmentItems,
     automationLink,
+    compactLine,
     mentions,
     projectId,
     resolveMentionLink,
@@ -529,7 +630,7 @@ export const GeneratedConversationMessage = memo(
     threadId,
     timestamp,
     turnRequest,
-  }: GeneratedConversationMessageProps) {
+  }: GeneratedConversationMessageViewProps) {
     const trimStartLength = text.length - text.trimStart().length;
     const messageText = text.trim();
     const messageMentions = useMemo(
@@ -567,28 +668,49 @@ export const GeneratedConversationMessage = memo(
         systemMessageSubject,
       ],
     );
-    const sourceTitleContent =
-      sourceKind === "agent" || sourceKind === "agent-recipient" ? (
-        <GeneratedAgentSourceTitle
-          onTitleAction={onTitleAction}
-          sourceIsPluginSideChat={sourceIsPluginSideChat}
-          sourceName={sourceName}
-          sourceProjectId={sourceProjectId}
-          sourceThreadId={sourceThreadId}
-          title={title}
-        />
-      ) : sourceKind === "automation" ? (
-        <GeneratedAutomationTitle
-          automationLink={automationLink}
-          requestLabel={titleRequestLabel}
-          timestamp={timestamp}
-        />
-      ) : undefined;
+    const sourceTitleContent = useMemo(
+      () =>
+        sourceKind === "agent" ||
+        sourceKind === "agent-recipient" ||
+        (sourceKind === "plugin" && sourceName !== "") ? (
+          <GeneratedAgentSourceTitle
+            onTitleAction={onTitleAction}
+            sourceIsPluginSideChat={sourceIsPluginSideChat}
+            sourceName={sourceName}
+            sourceProjectId={sourceProjectId}
+            sourceThreadId={sourceThreadId}
+            title={title}
+          />
+        ) : sourceKind === "automation" ? (
+          <GeneratedAutomationTitle
+            automationLink={automationLink}
+            requestLabel={titleRequestLabel}
+            timestamp={timestamp}
+          />
+        ) : sourceKind === "plugin" ? (
+          <span className="text-sm leading-5 text-muted-foreground">
+            {title.plain}
+          </span>
+        ) : undefined,
+      [
+        automationLink,
+        onTitleAction,
+        sourceIsPluginSideChat,
+        sourceKind,
+        sourceName,
+        sourceProjectId,
+        sourceThreadId,
+        timestamp,
+        title,
+        titleRequestLabel,
+      ],
+    );
     const leadingIcon = generatedConversationIconName(
       sourceKind,
       systemMessageKind,
     );
     const titleOnly = systemMessageIsTitleOnly(sourceKind, systemMessageKind);
+    const isCompact = compactLine !== null;
     const hasExpandedOnlyContent =
       attachmentItems.filePaths.length > 0 ||
       attachmentItems.imageItems.length > 0 ||
@@ -602,18 +724,40 @@ export const GeneratedConversationMessage = memo(
       },
       [],
     );
+    const compactSenderTextRef = useRef<HTMLElement | null>(null);
+    const setCompactSenderTextRef = useCallback(
+      (element: HTMLElement | null) => {
+        compactSenderTextRef.current = element;
+      },
+      [],
+    );
+    const compactSenderOverflows = useIsOverflowing({
+      axis: "horizontal",
+      elementRef: compactSenderTextRef,
+      enabled: compactLine !== null && compactLine.sender !== "",
+      measurementKey: compactLine?.sender ?? "",
+    });
     const collapsedPreviewOverflows = useIsOverflowing({
       axis: "horizontal",
       elementRef: collapsedPreviewTextRef,
       enabled: !titleOnly && messageText.length > 0,
-      measurementKey: messageText,
+      measurementKey: compactLine?.text ?? messageText,
     });
+    const compactLineIsWholeMessage =
+      compactLine !== null &&
+      sourceKind === "plugin" &&
+      sourceName === "" &&
+      compactLine.text === messageText &&
+      !hasExpandedOnlyContent &&
+      !collapsedPreviewOverflows;
     const expandable =
-      !titleOnly &&
-      (hasExpandedOnlyContent ||
-        collapsedPreviewSource.hasAdditionalBodyLines ||
-        collapsedPreviewSource.wasCapped ||
-        collapsedPreviewOverflows);
+      (isCompact && !compactLineIsWholeMessage) ||
+      (!isCompact &&
+        !titleOnly &&
+        (hasExpandedOnlyContent ||
+          collapsedPreviewSource.hasAdditionalBodyLines ||
+          collapsedPreviewSource.wasCapped ||
+          collapsedPreviewOverflows));
     const hideManualContinuation = collapsedPreviewOverflows;
     const collapsedPreviewBody = clipMentionTextToVisibleRange({
       mentions: messageMentions,
@@ -628,34 +772,33 @@ export const GeneratedConversationMessage = memo(
     const suppressGeneratedAgentImages =
       (sourceKind === "agent" || sourceKind === "agent-recipient") &&
       !sourceIsPluginSideChat;
+    const firstLineContent = collapsedPreviewSource.parseAsMarkdown ? (
+      <MarkdownPreview
+        allowHtml
+        content={collapsedPreviewMarkdown}
+        imagePolicy={suppressGeneratedAgentImages ? "alt-text" : "render"}
+        linkRouting={linkRouting}
+        promptMentions={{
+          mentions: collapsedPreviewBody.mentions,
+          resolveMentionLink,
+        }}
+        threadMentions={{
+          mentions: collapsedPreviewBody.mentions,
+          preserveSoftBreaks: true,
+        }}
+        className={COLLAPSED_MARKDOWN_PREVIEW_CLASS}
+      />
+    ) : (
+      <span>{collapsedPreviewBody.text}</span>
+    );
     const collapsedPreview =
-      !titleOnly && collapsedPreviewBody.text ? (
+      !isCompact && !titleOnly && collapsedPreviewBody.text ? (
         <div
           className={`${NESTED_TIMELINE_GROUP_LINE_CLASS_NAME} max-w-full min-w-0`}
         >
           <div className="flex min-w-0 items-baseline truncate pl-2 text-sm leading-relaxed text-foreground">
             <div ref={setCollapsedPreviewTextRef} className="min-w-0 truncate">
-              {collapsedPreviewSource.parseAsMarkdown ? (
-                <MarkdownPreview
-                  allowHtml
-                  content={collapsedPreviewMarkdown}
-                  imagePolicy={
-                    suppressGeneratedAgentImages ? "alt-text" : "render"
-                  }
-                  linkRouting={linkRouting}
-                  promptMentions={{
-                    mentions: collapsedPreviewBody.mentions,
-                    resolveMentionLink,
-                  }}
-                  threadMentions={{
-                    mentions: collapsedPreviewBody.mentions,
-                    preserveSoftBreaks: true,
-                  }}
-                  className={COLLAPSED_MARKDOWN_PREVIEW_CLASS}
-                />
-              ) : (
-                <span>{collapsedPreviewBody.text}</span>
-              )}
+              {firstLineContent}
             </div>
             {expandable ? (
               <span
@@ -670,10 +813,49 @@ export const GeneratedConversationMessage = memo(
           </div>
         </div>
       ) : null;
+    const compactTitle =
+      compactLine === null
+        ? null
+        : compactLine.sender === ""
+          ? compactLine.text
+          : `${compactLine.sender}: ${compactLine.text}`;
+    const compactTitleContent =
+      compactLine === null ? null : (
+        <span
+          className="relative flex min-w-0 items-baseline gap-1 text-sm leading-5"
+          title={compactTitle ?? undefined}
+        >
+          {compactLine.sender === "" ? null : (
+            <span className="flex min-w-0 max-w-[40cqw] shrink-0">
+              <span className="relative min-w-0">
+                <span
+                  ref={setCompactSenderTextRef}
+                  className="block overflow-hidden whitespace-nowrap"
+                >
+                  {compactLine.sender}
+                </span>
+                {compactSenderOverflows ? (
+                  <OverflowFade placement="right" tone="background" />
+                ) : null}
+              </span>
+              <span className="shrink-0">:</span>
+            </span>
+          )}
+          <span ref={setCollapsedPreviewTextRef} className={COMPACT_LINE_CLASS}>
+            {compactLine.text}
+          </span>
+          {collapsedPreviewOverflows ? (
+            <OverflowFade placement="right" tone="background" />
+          ) : null}
+        </span>
+      );
     const renderBody = useCallback(
       () => (
         <div className={NESTED_TIMELINE_GROUP_LINE_CLASS_NAME}>
           <div className="pl-2 text-sm leading-relaxed text-foreground">
+            {isCompact ? (
+              <div className="mb-1 flex min-w-0">{sourceTitleContent}</div>
+            ) : null}
             {messageText ? (
               <MarkdownPreview
                 allowHtml
@@ -715,12 +897,14 @@ export const GeneratedConversationMessage = memo(
         attachmentItems.filePaths,
         attachmentItems.fileDetails,
         attachmentItems.imageItems,
-        linkRouting,
-        messageText,
+        isCompact,
         messageMentions,
+        messageText,
+        linkRouting,
         projectId,
         resolveMentionLink,
         sourceKind,
+        sourceTitleContent,
         suppressGeneratedAgentImages,
         bodyRequestLabel,
         turnRequest,
@@ -730,9 +914,15 @@ export const GeneratedConversationMessage = memo(
     return (
       <ExpandableTimelineRow
         title={title}
-        titleContent={sourceTitleContent}
+        titleContent={compactTitleContent ?? sourceTitleContent}
         collapsedPreview={collapsedPreview}
         expandable={expandable}
+        headerAriaLabel={
+          compactLine === null
+            ? undefined
+            : `${title.plain}: ${compactLine.text}`
+        }
+        headerClassName={isCompact ? COMPACT_ROW_HEADER_CLASS : undefined}
         leadingIcon={leadingIcon}
         onTitleAction={onTitleAction}
         renderBody={renderBody}

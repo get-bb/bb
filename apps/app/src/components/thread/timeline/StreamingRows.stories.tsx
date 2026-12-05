@@ -45,6 +45,7 @@ function PinnedTimelineStage({
       >
         <ConversationTimeline className="flex-1">
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             key={`cycle-${cycle}`}
             {...baseProps}
             timelineRows={rows.slice()}
@@ -142,6 +143,8 @@ function buildOptimisticUserRow(id: string): TimelineRow {
     role: "user",
     initiator: "user",
     senderThreadId: null,
+    originPluginId: null,
+    presentation: "message",
     systemMessageKind: "unlabeled",
     systemMessageSubject: null,
     text: OPTIMISTIC_USER_PROMPT_TEXT,
@@ -256,6 +259,8 @@ function conversationRowFromStep(
       role: "user",
       initiator: "user",
       senderThreadId: null,
+      originPluginId: null,
+      presentation: "message",
       systemMessageKind: "unlabeled",
       systemMessageSubject: null,
       mentions: [],
@@ -375,6 +380,8 @@ function AssistantContentStreaming({
     initiator: "user",
     mentions: [],
     senderThreadId: null,
+    originPluginId: null,
+    presentation: "message",
     systemMessageKind: "unlabeled",
     systemMessageSubject: null,
     text: ASSISTANT_STREAMING_USER_PROMPT.text,

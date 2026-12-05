@@ -26,6 +26,7 @@ import {
   threadScope,
   turnRequestEventDataSchema,
   WORKSPACE_PROVISIONING_STEP_KEYS,
+  type ThreadMessagePresentation,
 } from "@bb/domain";
 import { randomBytes } from "node:crypto";
 import type {
@@ -88,6 +89,7 @@ interface ClientTurnRequestedEventArgs {
   input: PromptInput[];
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
+  presentation: ThreadMessagePresentation;
   requestMethod: "thread/start" | "turn/start";
   senderThreadId: string | null;
   senderUserId: string | null;
@@ -216,6 +218,7 @@ function buildClientTurnRequestedEventData(
     ...(args.originPluginId !== null
       ? { originPluginId: args.originPluginId }
       : {}),
+    presentation: args.presentation,
     ...(args.systemMessageKind !== undefined
       ? { systemMessageKind: args.systemMessageKind }
       : {}),

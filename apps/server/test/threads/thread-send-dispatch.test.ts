@@ -320,6 +320,7 @@ describe("user message telemetry", () => {
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           input: textInput("telemetry user send"),
@@ -361,6 +362,7 @@ describe("user message telemetry", () => {
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           input: textInput("automation run into an existing thread"),
@@ -400,6 +402,7 @@ describe("user message telemetry", () => {
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           input: textInput("telemetry agent send"),
@@ -495,6 +498,134 @@ describe("active thread admission before host readiness", () => {
       });
       expect(listQueuedThreadMessages(harness.db, thread.id)).toHaveLength(1);
       expect(readiness).toHaveBeenCalledWith(harness.deps, environment.hostId);
+    });
+  });
+});
+
+describe("message presentation", () => {
+  it("records a notification's presentation on the turn request", async () => {
+    await withTestHarness(async (harness) => {
+      const { thread } = seedColdIdleThreadFixture({ harness, value: 4101 });
+
+      await acceptThreadSendRequest(harness.deps, {
+        senderUserId: null,
+        thread,
+        payload: {
+          input: textInput("[captain] a820 answered"),
+          mode: "start",
+          model: "gpt-5",
+          permissionMode: "full",
+          reasoningLevel: "medium",
+          serviceTier: "default",
+          originPluginId: "captain",
+          presentation: "notification",
+        },
+      });
+
+      const request = listEvents(harness.db, { threadId: thread.id })
+        .filter((event) => event.type === "client/turn/requested")
+        .at(-1);
+      expect(JSON.parse(request?.data ?? "{}")).toMatchObject({
+        originPluginId: "captain",
+        presentation: "notification",
+      });
+    });
+  });
+
+  it("records a plugin send without a presentation as a plain message", async () => {
+    await withTestHarness(async (harness) => {
+      const { thread } = seedColdIdleThreadFixture({ harness, value: 4102 });
+
+      await acceptThreadSendRequest(harness.deps, {
+        senderUserId: null,
+        thread,
+        payload: {
+          input: textInput("relayed reply"),
+          mode: "start",
+          model: "gpt-5",
+          permissionMode: "full",
+          reasoningLevel: "medium",
+          serviceTier: "default",
+          originPluginId: "bulk-reply",
+        },
+      });
+
+      const request = listEvents(harness.db, { threadId: thread.id })
+        .filter((event) => event.type === "client/turn/requested")
+        .at(-1);
+      expect(JSON.parse(request?.data ?? "{}")).toMatchObject({
+        presentation: "message",
+      });
+    });
+  });
+
+  it("keeps a queued notification's presentation on its queued row", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, thread } = seedProviderThreadFixture({
+        harness,
+        value: 4103,
+      });
+      updateHost(harness.db, harness.hub, environment.hostId, {
+        phase: "suspended",
+        suspendedAt: Date.now(),
+      });
+      moveThreadStatus(harness.deps, {
+        move: "run.started",
+        threadId: thread.id,
+      });
+      vi.spyOn(
+        queuedDispatch,
+        "requestQueuedMachineReadiness",
+      ).mockImplementation(() => {});
+
+      await expect(
+        acceptThreadSendRequest(harness.deps, {
+          senderUserId: null,
+          thread,
+          payload: {
+            input: textInput("[captain] routine check"),
+            mode: "queue-if-active",
+            originPluginId: "captain",
+            presentation: "notification",
+          },
+        }),
+      ).resolves.toMatchObject({ delivery: "queued" });
+      expect(
+        listQueuedThreadMessages(harness.db, thread.id).map(
+          (row) => row.presentation,
+        ),
+      ).toEqual(["notification"]);
+    });
+  });
+});
+
+describe("queued notification drain", () => {
+  it("dispatches a drained notification with its presentation", async () => {
+    await withTestHarness(async (harness) => {
+      const { thread } = seedProviderThreadFixture({
+        harness,
+        status: "idle",
+        value: 4104,
+      });
+      seedQueuedMessage(harness.deps, {
+        content: textInput("[captain] routine check"),
+        threadId: thread.id,
+        presentation: "notification",
+        waitingOn: { kind: "turn-starting" },
+      });
+
+      await runQueuedMessageDispatch(harness.deps, {
+        kind: "thread-ready",
+        threadId: thread.id,
+      });
+
+      expect(listQueuedThreadMessages(harness.db, thread.id)).toEqual([]);
+      const request = listEvents(harness.db, { threadId: thread.id })
+        .filter((event) => event.type === "client/turn/requested")
+        .at(-1);
+      expect(JSON.parse(request?.data ?? "{}")).toMatchObject({
+        presentation: "notification",
+      });
     });
   });
 });
@@ -1275,6 +1406,7 @@ describe("turn submit failure settlement", () => {
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           input: textInput("failed steer"),
@@ -1333,6 +1465,7 @@ describe("turn submit failure settlement", () => {
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           input: textInput("late failed steer"),
@@ -1399,6 +1532,7 @@ describe("turn submit failure settlement", () => {
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           input: textInput("accepted steer"),
@@ -1481,6 +1615,7 @@ describe("unconfirmed steers", () => {
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
       originPluginId: null,
+      presentation: "message",
       environment: fixture.environment,
       payload: {
         input: textInput("steer while the provider is unresponsive"),
@@ -1592,6 +1727,7 @@ describe("unconfirmed turn starts", () => {
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
       originPluginId: null,
+      presentation: "message",
       environment: fixture.environment,
       payload: {
         input: textInput("start while the provider is unresponsive"),
@@ -1724,6 +1860,7 @@ describe("idle cold-start activation", () => {
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           input: textInput("cold start from idle"),
@@ -1807,6 +1944,7 @@ describe("idle cold-start activation", () => {
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment: targetEnvironment,
         payload: {
           input: textInput("start after switch"),
@@ -2238,6 +2376,7 @@ describe("competing turn refusals", () => {
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
       originPluginId: null,
+      presentation: "message",
       environment: fixture.environment,
       payload: {
         input: textInput("send while the daemon runs a turn"),
@@ -2356,6 +2495,7 @@ describe("competing turn refusals", () => {
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
       originPluginId: null,
+      presentation: "message",
       environment: fixture.environment,
       payload: {
         input: args.input,

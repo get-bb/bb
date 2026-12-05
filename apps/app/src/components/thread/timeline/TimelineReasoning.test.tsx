@@ -47,6 +47,7 @@ function Fixture({
             />
           ) : (
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               timelineRows={[
                 nested
                   ? {
@@ -163,6 +164,7 @@ it("reveals interleaved reasoning inside an exploration group", () => {
       <MemoryRouter>
         <TimelineReasoningExpansionProvider>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             timelineRows={[
               fileReadRow({ id: "read-a", path: "a.ts", seq: 1 }),
               thought,

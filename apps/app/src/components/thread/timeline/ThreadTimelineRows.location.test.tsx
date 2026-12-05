@@ -65,6 +65,7 @@ function PaneTimeline({ threadId }: { threadId: string }) {
   ]);
   return (
     <ThreadTimelineRows
+      incomingMessageDisplay="full"
       threadId={threadId}
       timelineRows={rows}
       threadRuntimeDisplayStatus="idle"

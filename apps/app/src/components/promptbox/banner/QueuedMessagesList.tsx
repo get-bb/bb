@@ -70,12 +70,13 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Transform } from "@dnd-kit/utilities";
-import type {
-  PromptInput,
-  PromptTextMention,
-  QueuedMessageSystemNotice,
-  ThreadQueuedMessage,
-  ThreadStatus,
+import {
+  queuedMessagePresentationsCanGroup,
+  type PromptInput,
+  type PromptTextMention,
+  type QueuedMessageSystemNotice,
+  type ThreadQueuedMessage,
+  type ThreadStatus,
 } from "@bb/domain";
 import { Button } from "@bb/shared-ui/button";
 import { ActivityMotion } from "@bb/shared-ui/activity-motion";
@@ -343,6 +344,17 @@ export function resolveQueuedMessageDrag({
     const boundaryIndex = Math.max(dividerIndex - 1, 0);
     const groupBoundaryQueuedMessageId = nextMessages[boundaryIndex]?.id;
     if (!groupBoundaryQueuedMessageId) {
+      return null;
+    }
+    const groupedMessages = nextMessages.slice(0, boundaryIndex + 1);
+    const lead = groupedMessages[0];
+    if (
+      lead !== undefined &&
+      groupedMessages.some(
+        (queuedMessage) =>
+          !queuedMessagePresentationsCanGroup(lead, queuedMessage),
+      )
+    ) {
       return null;
     }
     return {

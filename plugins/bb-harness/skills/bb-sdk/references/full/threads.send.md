@@ -87,6 +87,7 @@ The whole shape of its arguments.
     data: unknown;
     pluginId: string;
   };
+  presentation?: "message" | "notification";
   reasoningLevel?: string;
   sendAt?: number;
   senderThreadId?: string;
@@ -182,6 +183,7 @@ The whole shape of its arguments.
     data: unknown;
     pluginId: string;
   };
+  presentation?: "message" | "notification";
   reasoningLevel?: string;
   sendAt?: number;
   senderThreadId?: string;
@@ -190,4 +192,4 @@ The whole shape of its arguments.
 }
 ```
 
-Returns: `{ ok: true; delivery: "sent"; messageSequence: number | null; } | { ok: true; delivery: "queued"; queuedMessage: { id: string; origin: "plugin" | "app" | "cli" | "sdk" | null; originPluginId: string | null; initiator: "user" | "agent" | "system"; senderThreadId: string | null; threadId: string; con…`
+Returns: `{ ok: true; delivery: "sent"; messageSequence: number | null; } | { ok: true; delivery: "queued"; queuedMessage: { id: string; origin: "plugin" | "app" | "cli" | "sdk" | null; originPluginId: string | null; presentation: "message" | "notification"; initiator: "user" | "agent" | "system"; senderThre…`

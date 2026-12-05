@@ -443,6 +443,7 @@ describe("prompt history service", () => {
     });
     createQueuedThreadMessage(db, noopNotifier, {
       senderUserId: null,
+      presentation: "message",
       threadId: thread.id,
       content: textInput("Add regression coverage"),
       model: "gpt-5",

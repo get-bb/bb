@@ -171,8 +171,84 @@ describe("user message parsing", () => {
       kind: "user",
       initiator: "user",
       senderThreadId: null,
+      originPluginId: null,
+      presentation: "message",
       turnRequest: { isGrouped: false, kind: "message", status: "pending" },
       text: "Hello",
+    });
+  });
+
+  it("shows a plugin's message as a plain message unless it asks to be a notification", () => {
+    const factory = createTimelineEventFactory({ threadId: "thread-1" });
+    const { event, meta } = decodeThreadEventRow(
+      factory.clientTurnRequested({
+        initiator: "user",
+        originPluginId: "captain",
+        target: { kind: "new-turn" },
+        text: "[captain] a820 answered",
+      }),
+    );
+
+    expect(
+      parseUsersFromClientRequest({
+        decoded: event,
+        meta,
+        options: standardProjectionOptions,
+      })[0],
+    ).toMatchObject({
+      initiator: "user",
+      originPluginId: "captain",
+      presentation: "message",
+    });
+  });
+
+  it("keeps a notification's presentation", () => {
+    const factory = createTimelineEventFactory({ threadId: "thread-1" });
+    const { event, meta } = decodeThreadEventRow(
+      factory.clientTurnRequested({
+        initiator: "user",
+        originPluginId: "captain",
+        presentation: "notification",
+        target: { kind: "new-turn" },
+        text: "[captain] a820 answered",
+      }),
+    );
+
+    expect(
+      parseUsersFromClientRequest({
+        decoded: event,
+        meta,
+        options: standardProjectionOptions,
+      })[0],
+    ).toMatchObject({
+      originPluginId: "captain",
+      presentation: "notification",
+    });
+  });
+
+  it("keeps a notification's presentation when it steers into a running turn", () => {
+    const factory = createTimelineEventFactory({ threadId: "thread-1" });
+    const { event, meta } = decodeThreadEventRow(
+      factory.clientTurnRequested({
+        initiator: "user",
+        originPluginId: "automations",
+        presentation: "notification",
+        target: { kind: "auto", expectedTurnId: "turn-1" },
+        text: "Daily check",
+      }),
+    );
+
+    expect(
+      parseAcceptedSteersFromClientRequest({
+        acceptedClientRequest: acceptedClientRequest(),
+        decoded: event,
+        meta,
+        options: standardProjectionOptions,
+      })[0],
+    ).toMatchObject({
+      originPluginId: "automations",
+      presentation: "notification",
+      turnRequest: { kind: "steer", status: "accepted" },
     });
   });
 

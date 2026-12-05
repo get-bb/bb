@@ -102,6 +102,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             threadRuntimeDisplayStatus="active"
             timelineRows={[running]}
@@ -111,6 +112,7 @@ export function Overview() {
       <StoryRow label="completed" hint="terminal summary embeds the exit code">
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([completed.id])}
             timelineRows={[completed]}
@@ -120,6 +122,7 @@ export function Overview() {
       <StoryRow label="failed" hint="non-zero exit reads as a failed command">
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([failed.id])}
             timelineRows={[failed]}
@@ -131,7 +134,11 @@ export function Overview() {
         hint="session ended while the command was still running"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[interrupted]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[interrupted]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -140,6 +147,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             threadRuntimeDisplayStatus="active"
             initialExpanded={new Set(["thr_fixture:bg:build:completed"])}

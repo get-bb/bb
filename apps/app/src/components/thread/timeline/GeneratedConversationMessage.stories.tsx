@@ -162,6 +162,8 @@ export function Overview() {
           <TimelineStage>
             <ConversationMessageContent
               role="user"
+              compact={false}
+              originPluginId={null}
               initiator="system"
               senderThreadId={null}
               senderThreadTitle={null}
@@ -185,6 +187,8 @@ export function Overview() {
         <TimelineStage>
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="agent"
             senderThreadId="thr_worker2"
             senderThreadTitle="Worker 2"
@@ -207,6 +211,8 @@ export function Overview() {
         <TimelineStage>
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="system"
             senderThreadId={null}
             senderThreadTitle={null}
@@ -236,6 +242,8 @@ export function ClippedAgentMessage() {
         <div className="w-full max-w-[560px]">
           <ConversationMessageContent
             role="user"
+            compact={false}
+            originPluginId={null}
             initiator="agent"
             senderThreadId="thr_host_hermes"
             senderThreadTitle="Host Hermes on Flue"
@@ -347,6 +355,7 @@ export function MarkdownBody() {
         <StoryRow key={row.id} label={label} hint={hint}>
           <TimelineStage>
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               projectId="proj_demo"
               threadRuntimeDisplayStatus="idle"
               initialExpanded={new Set([row.id])}

@@ -330,6 +330,7 @@ async function sendUserMessage(
     pluginSubmission: null,
     origin: null,
     originPluginId: null,
+    presentation: "message",
     startedOnBehalfOf: null,
     trigger: "user",
   });

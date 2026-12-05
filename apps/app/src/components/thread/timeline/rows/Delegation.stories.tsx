@@ -1502,6 +1502,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             threadRuntimeDisplayStatus="active"
             initialExpanded={new Set([subagentDeduplicationDelegation.id])}
@@ -1515,6 +1516,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([completedDelegation.id])}
             timelineRows={[completedDelegation]}
@@ -1527,6 +1529,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[runningDelegation]}
           />
@@ -1537,7 +1540,11 @@ export function Overview() {
         hint="test quality review (real dispatch, status synthesized as error; childRows are real)"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[errorDelegation]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[errorDelegation]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -1546,6 +1553,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[interruptedDelegation]}
           />

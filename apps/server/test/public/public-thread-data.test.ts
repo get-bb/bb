@@ -3211,6 +3211,51 @@ describe("public thread data routes", () => {
     });
   });
 
+  it("rejects grouping a queued notification with a message", async () => {
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps, {
+        id: "host-thread-queued-message-group-notification",
+      });
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: "/tmp/thread-queued-message-group-notification-source",
+      });
+      const thread = seedThread(harness.deps, {
+        projectId: project.id,
+      });
+      const wake = seedQueuedMessage(harness.deps, {
+        threadId: thread.id,
+        content: textInput("[captain] wake"),
+        presentation: "notification",
+      });
+      const note = seedQueuedMessage(harness.deps, {
+        threadId: thread.id,
+        content: textInput("My note"),
+      });
+
+      const response = await harness.app.request(
+        `/api/v1/threads/${thread.id}/queued-messages/group-boundary`,
+        {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            expectedGroupedPrefixQueuedMessageIds: [wake.id, note.id],
+            groupBoundaryQueuedMessageId: note.id,
+          }),
+        },
+      );
+
+      expect(response.status).toBe(409);
+      await expect(readJson(response)).resolves.toMatchObject({
+        code: "invalid_request",
+        message:
+          "A queued notification can only be grouped with notifications from the same plugin",
+      });
+    });
+  });
+
   it("rejects a stale queued-message group boundary prefix", async () => {
     await withTestHarness(async (harness) => {
       const { host } = seedHostSession(harness.deps, {

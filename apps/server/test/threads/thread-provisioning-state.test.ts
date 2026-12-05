@@ -50,6 +50,7 @@ describe("thread provisioning state", () => {
       {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         author: { initiator: "user", senderThreadId: null },
         thread,
         environmentIntent: {

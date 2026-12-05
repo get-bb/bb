@@ -8,6 +8,7 @@ import {
 } from "../src/index.js";
 import {
   rewindHostMachineKindColumns,
+  rewindIncomingMessageDisplayColumns,
   dropThreadEnvironmentLinksTable,
   rewindPluginSourceInstalls,
 } from "./helpers/rewind.js";
@@ -23,6 +24,7 @@ it("records bundled installs, including rows written before source columns exist
       .run(PLUGIN_SOURCE_INSTALLS_MIGRATION_TIMESTAMP);
     rewindPluginSourceInstalls(db);
     rewindHostMachineKindColumns(db);
+    rewindIncomingMessageDisplayColumns(db);
     dropThreadEnvironmentLinksTable(db);
     const insert = db.$client.prepare(
       `INSERT INTO plugins

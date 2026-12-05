@@ -343,6 +343,7 @@ function ScrollbackTimeline() {
   const timeline = useThreadTimelineController({ threadId: THREAD_ID });
   return (
     <ThreadTimelineSurface
+      incomingMessageDisplay="full"
       activeThinking={timeline.activeThinking}
       contextBoundarySeq={timeline.contextBoundarySeq}
       hasOlderTimelineRows={timeline.hasOlderTimelineRows}

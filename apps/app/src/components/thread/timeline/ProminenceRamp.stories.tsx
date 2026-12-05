@@ -242,7 +242,11 @@ export function Overview() {
         hint="full foreground — most prominent"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[proseRow]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[proseRow]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -250,7 +254,11 @@ export function Overview() {
         hint="running tool stays full strength; finished tool / command / file-change recede"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={leafRampRows} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={leafRampRows}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -258,7 +266,11 @@ export function Overview() {
         hint="idle scope — the rolled-up bundle recedes with the rest of the past layer"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={commandBundleRows} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={commandBundleRows}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -267,6 +279,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             threadRuntimeDisplayStatus="active"
             timelineRows={activeCommandBundleRows}
@@ -278,7 +291,11 @@ export function Overview() {
         hint="an assistant boundary collapses the step into a receded recap"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={stepSummaryRows} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={stepSummaryRows}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -286,7 +303,11 @@ export function Overview() {
         hint="a pending operation stays prominent; the completed one recedes"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={systemRampRows} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={systemRampRows}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -295,6 +316,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             threadRuntimeDisplayStatus="active"
             timelineRows={fullStackRows}

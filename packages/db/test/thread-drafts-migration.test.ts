@@ -30,6 +30,7 @@ import {
   rewindThreadFailureKindColumn,
   rewindHostOwnerThreadColumn,
   rewindHostMachineKindColumns,
+  rewindIncomingMessageDisplayColumns,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -74,6 +75,7 @@ it.each([false, true])(
       ) =>
         createQueuedThreadMessage(db, noopNotifier, {
           senderUserId: null,
+          presentation: "message",
           threadId,
           content,
           model: "test-model",
@@ -162,6 +164,7 @@ it.each([false, true])(
       rewindThreadFailureKindColumn(db);
       rewindHostOwnerThreadColumn(db);
       rewindHostMachineKindColumns(db);
+      rewindIncomingMessageDisplayColumns(db);
       rewindThreadPurgeStartedColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
       migrate(db);
@@ -173,7 +176,11 @@ it.each([false, true])(
           .prepare("SELECT * FROM queued_thread_messages ORDER BY id")
           .all(),
       ).toEqual(
-        queueBefore.map((row) => ({ ...row, sender_user_id: ownerId })),
+        queueBefore.map((row) => ({
+          ...row,
+          sender_user_id: ownerId,
+          presentation: "message",
+        })),
       );
       expect(
         db.$client.prepare("SELECT * FROM plugins ORDER BY id").all(),

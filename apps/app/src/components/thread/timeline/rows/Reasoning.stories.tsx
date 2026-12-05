@@ -70,6 +70,7 @@ export function Lifecycle() {
         <TimelineReasoningExpansionProvider>
           {phase === "completed" ? (
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               {...baseProps}
               timelineRows={[{ ...thought, id: `reasoning-${cycle}` }]}
             />
@@ -91,11 +92,13 @@ export function Completed() {
   return (
     <div className="mx-auto max-w-2xl p-8 space-y-6">
       <ThreadTimelineRows
+        incomingMessageDisplay="full"
         {...baseProps}
         timelineRows={[thought]}
         initialExpanded={new Set([thought.id])}
       />
       <ThreadTimelineRows
+        incomingMessageDisplay="full"
         {...baseProps}
         timelineRows={[
           { ...thought, id: "interrupted", status: "interrupted" },
@@ -126,6 +129,7 @@ export function Grouped() {
       </Button>
       <TimelineReasoningExpansionProvider>
         <ThreadTimelineRows
+          incomingMessageDisplay="full"
           {...baseProps}
           timelineRows={
             closed

@@ -655,6 +655,7 @@
     data: unknown;
     pluginId: string;
   };
+  presentation?: "message" | "notification";
   reasoningLevel?: string;
   sendAt?: number;
   senderThreadId?: string;
@@ -807,6 +808,7 @@
 
 ```ts
 {
+  incomingMessageDisplay?: "compact" | "full";
   model?: string | null;
   parentNotifications?: "auto" | "off" | "stuck";
   parentThreadId?: string | null;

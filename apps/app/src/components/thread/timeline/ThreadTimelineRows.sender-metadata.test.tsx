@@ -78,6 +78,7 @@ describe("ThreadTimelineRows sender thread titles", () => {
       <MemoryRouter>
         <QueryClientProvider client={queryClient}>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             threadId="thr_main"
             timelineRows={SENDERS.map(senderRow)}
             threadRuntimeDisplayStatus="idle"

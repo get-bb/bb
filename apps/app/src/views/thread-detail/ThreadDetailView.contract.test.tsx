@@ -176,6 +176,7 @@ vi.mock("./ThreadDetailPromptArea", async () => {
         </PluginContext.Provider>
       ) : fixtures.probeHost === "messageAction" ? (
         <ThreadTimelineRows
+          incomingMessageDisplay="full"
           threadId="thr_contract"
           timelineRows={[
             conversationRow({

@@ -1,3 +1,4 @@
+import type { ThreadMessagePresentation } from "@bb/domain";
 import type {
   PromptInput,
   ResolvedThreadExecutionOptions,
@@ -35,6 +36,7 @@ interface DispatchTurnDuringReprovisionArgs {
   input: PromptInput[];
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
+  presentation: ThreadMessagePresentation;
   retryOf?: TurnRequestRetryMarker;
   senderThreadId: string | null;
   senderUserId: string | null;
@@ -91,6 +93,7 @@ export async function dispatchTurnDuringReprovision(
       input: args.input,
       inputGroups: args.inputGroups,
       originPluginId: args.originPluginId,
+      presentation: args.presentation,
       ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
       senderThreadId: args.senderThreadId,
       senderUserId: args.senderUserId,

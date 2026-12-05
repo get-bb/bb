@@ -230,6 +230,7 @@ async function reuseTargetThreadForRun(
   await bb.sdk.threads.send({
     threadId: args.targetThreadId,
     mode: "steer-if-active",
+    presentation: "notification",
     input: [
       {
         type: "text",

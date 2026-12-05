@@ -34,9 +34,11 @@ import {
   threadTimelinePendingTodosSchema,
   threadEventTypeValues,
   threadParentNotificationsSchema,
+  threadIncomingMessageDisplaySchema,
   threadVisibilitySchema,
   threadWithRuntimeSchema,
   threadWorkEnvironmentIdsSchema,
+  threadMessagePresentationSchema,
 } from "@bb/domain";
 import type { CallerExecutionInputSource } from "@bb/domain";
 import { THREAD_EVENT_LIST_PAGE_SIZE } from "../common.js";
@@ -299,6 +301,7 @@ const sendMessageRequestFieldsSchema = z.object({
   mode: sendMessageModeSchema,
   senderThreadId: z.string().min(1).optional(),
   originPluginId: pluginIdSchema.optional(),
+  presentation: threadMessagePresentationSchema.optional(),
   pluginSubmission: z
     .object({ pluginId: pluginIdSchema, data: jsonValueSchema })
     .optional(),
@@ -366,6 +369,7 @@ export const editMessageRequestSchema = sendMessageRequestFieldsSchema
     sendAt: true,
     pluginSubmission: true,
     compactFirst: true,
+    presentation: true,
   })
   .extend({
     operationId: z.string().min(1),
@@ -902,11 +906,13 @@ export const updateThreadRequestSchema = z
     ),
     visibility: threadVisibilitySchema,
     parentNotifications: threadParentNotificationsSchema,
+    incomingMessageDisplay: threadIncomingMessageDisplaySchema,
   })
   .partial()
   .refine(
     (value) =>
       value.parentNotifications !== undefined ||
+      value.incomingMessageDisplay !== undefined ||
       value.title !== undefined ||
       value.sectionId !== undefined ||
       value.parentThreadId !== undefined ||

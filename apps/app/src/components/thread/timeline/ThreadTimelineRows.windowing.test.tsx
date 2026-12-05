@@ -69,6 +69,7 @@ function renderDelegation() {
     <MemoryRouter>
       <QueryClientProvider client={queryClient}>
         <ThreadTimelineRows
+          incomingMessageDisplay="full"
           initialExpanded={new Set(["large-delegation"])}
           timelineRows={[
             delegationRow({
@@ -204,6 +205,7 @@ describe("ThreadTimelineRows windowing", () => {
             <BottomAnchorContext.Provider value={bottomAnchor}>
               <CompactViewportOverrideProvider isCompactViewport={compact}>
                 <ThreadTimelineRows
+                  incomingMessageDisplay="full"
                   timelineRows={rows}
                   threadRuntimeDisplayStatus="idle"
                 />
@@ -265,6 +267,7 @@ describe("ThreadTimelineRows windowing", () => {
           <BottomAnchorContext.Provider value={bottomAnchor}>
             <CompactViewportOverrideProvider isCompactViewport>
               <ThreadTimelineRows
+                incomingMessageDisplay="full"
                 threadId="thr_steer_window"
                 timelineRows={rows}
                 threadRuntimeDisplayStatus="idle"
@@ -335,6 +338,7 @@ describe("ThreadTimelineRows windowing", () => {
           <BottomAnchorContext.Provider value={bottomAnchor}>
             <CompactViewportOverrideProvider isCompactViewport>
               <ThreadTimelineRows
+                incomingMessageDisplay="full"
                 threadId="thr_large_search"
                 timelineRows={rows}
                 threadRuntimeDisplayStatus="idle"
@@ -407,6 +411,7 @@ describe("ThreadTimelineRows windowing", () => {
           <BottomAnchorContext.Provider value={bottomAnchor}>
             <CompactViewportOverrideProvider isCompactViewport>
               <ThreadTimelineRows
+                incomingMessageDisplay="full"
                 threadId="thr_large_search"
                 timelineRows={rows}
                 threadRuntimeDisplayStatus="idle"

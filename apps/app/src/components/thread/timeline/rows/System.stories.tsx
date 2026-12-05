@@ -355,6 +355,7 @@ export function Operations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([provisioningPending.id])}
             timelineRows={[provisioningPending]}
@@ -367,6 +368,7 @@ export function Operations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[provisioningCompleted]}
           />
@@ -378,6 +380,7 @@ export function Operations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[compactionPending]}
           />
@@ -389,6 +392,7 @@ export function Operations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[compactionCompleted]}
           />
@@ -399,7 +403,11 @@ export function Operations() {
         hint="thread/context/cleared → standalone completed operation"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[contextCleared]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[contextCleared]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -408,6 +416,7 @@ export function Operations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[threadInterruptedManualStop]}
           />
@@ -419,6 +428,7 @@ export function Operations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[providerUnhandled]}
           />
@@ -429,7 +439,11 @@ export function Operations() {
         hint="provider/warning, category=general, status=completed"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[providerWarning]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[providerWarning]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -438,6 +452,7 @@ export function Operations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[deprecationNotice]}
           />
@@ -449,6 +464,7 @@ export function Operations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[parentChangeAssign]}
           />
@@ -460,6 +476,7 @@ export function Operations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[parentChangeRelease]}
           />
@@ -471,6 +488,7 @@ export function Operations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[parentChangeTransfer]}
           />
@@ -489,6 +507,7 @@ export function NonOperations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([debugSystemRow.id])}
             timelineRows={[debugSystemRow]}
@@ -501,6 +520,7 @@ export function NonOperations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([errorSystemRow.id])}
             timelineRows={[errorSystemRow]}
@@ -513,6 +533,7 @@ export function NonOperations() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[reconnectSystemRow]}
           />
@@ -532,7 +553,11 @@ export function IconAlignment() {
         parentChangeAssign,
       ].map((row) => (
         <section key={row.id} className="w-full max-w-[760px]">
-          <ThreadTimelineRows {...baseProps} timelineRows={[row]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[row]}
+          />
         </section>
       ))}
     </StoryCard>
@@ -564,6 +589,7 @@ export function SummaryOverflow() {
           style={label === "Two lines" ? { maxWidth: 220 } : undefined}
         >
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[
               systemRow({

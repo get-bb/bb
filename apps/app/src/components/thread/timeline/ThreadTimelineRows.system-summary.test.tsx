@@ -22,6 +22,7 @@ function rowTree(row: TimelineRow, queryClient = new QueryClient()) {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <ThreadTimelineRows
+          incomingMessageDisplay="full"
           timelineRows={[row]}
           threadRuntimeDisplayStatus="idle"
         />
@@ -61,6 +62,7 @@ describe("system summary overflow", () => {
             threadById={new Map([[targetThread.id, targetThread]])}
           >
             <ThreadTimelineRows
+              incomingMessageDisplay="full"
               projectId="proj_current"
               timelineRows={[
                 systemRow({

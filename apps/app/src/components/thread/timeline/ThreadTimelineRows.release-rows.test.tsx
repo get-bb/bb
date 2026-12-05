@@ -65,6 +65,7 @@ function renderRows({
       <QueryClientProvider client={client}>
         <BottomAnchorContext.Provider value={bottomAnchor}>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             threadId="thr_release"
             timelineRows={timelineRows}
             threadRuntimeDisplayStatus="active"

@@ -44,6 +44,27 @@ describe("bb thread tell command output", () => {
     });
   });
 
+  it("bb thread tell --notification sends notification presentation", async () => {
+    const post = vi.fn(async (_request: { json: unknown }) => ({
+      ok: true,
+      delivery: "sent",
+    }));
+    stubServerApi({ "v1.threads.:id.send.$post": post });
+
+    await runCommand(
+      ["thread", "tell", "thread-notify", "routine check", "--notification"],
+      register,
+    );
+    await runCommand(["thread", "tell", "thread-notify", "typed"], register);
+
+    expect(post.mock.calls[0]?.[0].json).toMatchObject({
+      presentation: "notification",
+    });
+    expect(post.mock.calls[1]?.[0].json).toMatchObject({
+      presentation: undefined,
+    });
+  });
+
   it("bb thread tell --message-file sends shell-active text untouched", async () => {
     const dir = await mkdtemp(join(tmpdir(), "bb-tell-file-"));
     const path = join(dir, "message.md");

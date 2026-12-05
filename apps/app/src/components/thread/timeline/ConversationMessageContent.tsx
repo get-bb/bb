@@ -39,7 +39,9 @@ import {
 import {
   GeneratedConversationMessage,
   generatedConversationBodySlice,
+  type GeneratedConversationMessageProps,
 } from "./GeneratedConversationMessage.js";
+import { usePluginDisplayName } from "@/lib/plugin-logos";
 import {
   clipMentionTextToVisibleRange,
   shiftMentionsToTextRange,
@@ -91,11 +93,13 @@ interface ConversationMessageContentBaseProps {
 
 interface ConversationMessageContentUserProps extends ConversationMessageContentBaseProps {
   role: "user";
+  compact: boolean;
   mobileActionDisplay?: "inline" | "overflow";
   initiator: TimelineUserConversationRow["initiator"];
   mentions: readonly PromptTextMention[];
   resolveMentionLink?: PromptMentionLinkResolver;
   onTitleAction?: TimelineTitleActionResolver;
+  originPluginId: TimelineUserConversationRow["originPluginId"];
   senderThreadId: TimelineUserConversationRow["senderThreadId"];
   senderThreadProjectId?: string;
   senderThreadTitle: string | null;
@@ -133,6 +137,7 @@ type ConversationMessageContentProps =
 
 interface UserConversationMessageProps {
   actionMetadata?: ReactNode;
+  compact: boolean;
   attachmentItems: ConversationAttachmentItems;
   actions: MessageActions;
   initiator: TimelineUserConversationRow["initiator"];
@@ -141,6 +146,7 @@ interface UserConversationMessageProps {
   projectId?: string;
   resolveMentionLink?: PromptMentionLinkResolver;
   onTitleAction?: TimelineTitleActionResolver;
+  originPluginId: TimelineUserConversationRow["originPluginId"];
   senderThreadId: TimelineUserConversationRow["senderThreadId"];
   senderThreadProjectId: string | null;
   senderThreadTitle: string | null;
@@ -304,8 +310,21 @@ export function buildAddToChatAttachments(
   ];
 }
 
+interface PluginGeneratedConversationMessageProps extends GeneratedConversationMessageProps {
+  pluginId: string;
+}
+
+function PluginGeneratedConversationMessage({
+  pluginId,
+  ...props
+}: PluginGeneratedConversationMessageProps) {
+  const pluginName = usePluginDisplayName(pluginId);
+  return <GeneratedConversationMessage {...props} sourceName={pluginName} />;
+}
+
 function UserConversationMessage({
   actionMetadata,
+  compact,
   attachmentItems,
   actions,
   initiator,
@@ -314,6 +333,7 @@ function UserConversationMessage({
   projectId,
   resolveMentionLink,
   onTitleAction,
+  originPluginId,
   senderThreadId,
   senderThreadProjectId,
   senderThreadTitle,
@@ -355,7 +375,15 @@ function UserConversationMessage({
               sourceThreadId: null,
               sourceIsPluginSideChat: false,
             }
-          : null;
+          : compact
+            ? {
+                sourceKind: "plugin" as const,
+                sourceName: "",
+                sourceProjectId: null,
+                sourceThreadId: null,
+                sourceIsPluginSideChat: false,
+              }
+            : null;
   if (generatedSource !== null) {
     const body =
       automationDue === null
@@ -369,26 +397,33 @@ function UserConversationMessage({
       rangeStart: body.startOffset,
       rangeEnd: body.startOffset + body.text.length,
     });
-    return (
-      <GeneratedConversationMessage
-        {...generatedSource}
-        attachmentItems={attachmentItems}
-        automationLink={
-          automationDue === null || projectId === undefined
-            ? null
-            : { projectId, automationId: automationDue.automationId }
-        }
-        mentions={bodyMentions}
-        projectId={projectId}
-        resolveMentionLink={resolveMentionLink}
-        onTitleAction={onTitleAction}
-        systemMessageKind={systemMessageKind}
-        systemMessageSubject={systemMessageSubject}
-        text={body.text}
-        threadId={threadId}
-        timestamp={timestamp}
-        turnRequest={turnRequest}
+    const generatedProps: GeneratedConversationMessageProps = {
+      ...generatedSource,
+      attachmentItems,
+      compact,
+      automationLink:
+        automationDue === null || projectId === undefined
+          ? null
+          : { projectId, automationId: automationDue.automationId },
+      mentions: bodyMentions,
+      projectId,
+      resolveMentionLink,
+      onTitleAction,
+      systemMessageKind,
+      systemMessageSubject,
+      text: body.text,
+      threadId,
+      timestamp,
+      turnRequest,
+    };
+    return generatedSource.sourceKind === "plugin" &&
+      originPluginId !== null ? (
+      <PluginGeneratedConversationMessage
+        {...generatedProps}
+        pluginId={originPluginId}
       />
+    ) : (
+      <GeneratedConversationMessage {...generatedProps} />
     );
   }
 
@@ -565,6 +600,7 @@ export function ConversationMessageContent(
     return (
       <UserConversationMessage
         actionMetadata={props.actionMetadata}
+        compact={props.compact}
         attachmentItems={attachmentItems}
         actions={props.actions ?? NO_MESSAGE_ACTIONS}
         initiator={props.initiator}
@@ -573,6 +609,7 @@ export function ConversationMessageContent(
         projectId={projectId}
         resolveMentionLink={props.resolveMentionLink}
         onTitleAction={props.onTitleAction}
+        originPluginId={props.originPluginId}
         senderThreadId={props.senderThreadId}
         senderThreadProjectId={props.senderThreadProjectId ?? null}
         senderThreadTitle={props.senderThreadTitle}

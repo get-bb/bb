@@ -71,6 +71,7 @@ function target(
     projectId: "proj-1",
     parentThreadId: null,
     parentNotifications: "auto",
+    incomingMessageDisplay: "full",
     archivedAt: null,
     pinnedAt: null,
     sectionId: null,

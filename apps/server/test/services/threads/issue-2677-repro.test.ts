@@ -118,6 +118,7 @@ describe("child outcome reconciliation", () => {
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment: fixture.environment,
         payload: {
           input: textInput("continue"),

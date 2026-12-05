@@ -334,6 +334,7 @@ function makeThread(
     originPluginId: null,
     visibility: "visible",
     parentNotifications: "auto",
+    incomingMessageDisplay: "full",
     archivedAt: null,
     pinnedAt: null,
     pinSortKey: null,

@@ -8,6 +8,8 @@ import {
   type PromptInput,
   serviceTierSchema,
   type ServiceTier,
+  threadIncomingMessageDisplaySchema,
+  type ThreadIncomingMessageDisplay,
   threadParentNotificationsSchema,
   type ThreadParentNotifications,
 } from "@bb/domain";
@@ -27,6 +29,10 @@ export const PERMISSION_MODE_HELP =
   "Permission mode: accept-edits, auto, or full";
 export const PARENT_NOTIFICATIONS_HELP =
   "Which turn outcomes wake the parent thread: auto (every outcome), stuck (failed, interrupted, or blocked on an approval or question), or off";
+export const INCOMING_MESSAGE_DISPLAY_HELP =
+  "How messages other threads send in, and notifications, show in this thread's timeline: full (the default) or compact (one line with no message buttons that expands on click)";
+export const NOTIFICATION_HELP =
+  "Send as a notification: in a thread with compact incoming messages it shows as one line with no message buttons";
 export const PLAN_HELP =
   "Send the message as the provider's /plan action so the agent proposes a plan for approval before executing";
 
@@ -36,6 +42,14 @@ export function parseParentNotifications(
   return value === undefined
     ? undefined
     : threadParentNotificationsSchema.parse(value);
+}
+
+export function parseIncomingMessageDisplay(
+  value: string | undefined,
+): ThreadIncomingMessageDisplay | undefined {
+  return value === undefined
+    ? undefined
+    : threadIncomingMessageDisplaySchema.parse(value);
 }
 
 export function buildPromptInputs(args: {

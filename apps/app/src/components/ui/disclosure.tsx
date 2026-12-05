@@ -62,6 +62,7 @@ export function getCollapsibleHeaderToneClass(isExpanded: boolean): string {
 }
 
 interface CollapsibleHeaderProps {
+  ariaLabel?: string;
   summaryContent: ReactNode;
   toneClassName: string;
   summaryClassName?: string;
@@ -72,6 +73,7 @@ interface CollapsibleHeaderProps {
 }
 
 export function CollapsibleHeader({
+  ariaLabel,
   summaryContent,
   toneClassName,
   summaryClassName,
@@ -100,6 +102,7 @@ export function CollapsibleHeader({
     <button
       type="button"
       aria-expanded={isExpanded}
+      aria-label={ariaLabel}
       onClick={onToggle}
       className={rootClassName}
     >
@@ -135,6 +138,7 @@ interface ExpandablePanelProps {
   onToggle?: () => void;
   collapsedContent?: ReactNode;
   forceHeaderChevronVisible?: boolean;
+  headerAriaLabel?: string;
   summaryContentClassName?: string;
   children?: ReactNode;
   renderBody?: () => ReactNode;
@@ -246,6 +250,7 @@ export function ExpandablePanel({
   onToggle,
   collapsedContent,
   forceHeaderChevronVisible = false,
+  headerAriaLabel,
   summaryContentClassName,
   children,
   renderBody,
@@ -337,6 +342,7 @@ export function ExpandablePanel({
       {}
       <div className="group/timeline-row">
         <CollapsibleHeader
+          ariaLabel={headerAriaLabel}
           isExpanded={isExpanded}
           forceChevronVisible={forceHeaderChevronVisible}
           onToggle={onToggle}

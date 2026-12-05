@@ -20,6 +20,7 @@ Messaging:
     --model <model>                        Model override for this turn
     --reasoning-level <level>              Reasoning level override
     --plan                                 Send the message as the provider's /plan action
+    --notification                         Send as a notification (one line in compact threads)
     --send-at <when>                       Dispatch at an ISO 8601 timestamp or a duration from now (30s, 10m, 2h, 7d)
     --compact-first                        Compact the idle thread's context, then send when compaction finishes
     --file <path>                          CLI-local absolute path, file: URL, or uploaded file path
@@ -69,6 +70,27 @@ Ownership:
     --reasoning-level <level>              Set the sticky reasoning level (provider-dependent)
     --visibility <visibility>              Set visible or hidden
     --parent-notifications <value>         Set auto, stuck, or off (applies to later outcomes)
+    --incoming-message-display <value>     Set full or compact (how incoming messages show)
+
+  --incoming-message-display compact shows two kinds of incoming message as
+  one line with no message buttons: the first line, led by the sender's name
+  unless it starts with the task key that begins the sender thread's title:
+
+  - a message another thread sends in (`bb thread tell` from an agent, or
+    `threads.send` with `senderThreadId`)
+  - a message sent as a notification (`threads.send` with
+    `presentation: "notification"`, or `bb thread tell --notification`).
+    Automation runs send their due message this way.
+    A queued notification groups only with notifications from the same
+    plugin, and editing one turns it into a normal message.
+
+  Clicking the line expands it to the sender and the whole message.
+  Everything else keeps its normal rendering, including text a plugin relays
+  for the user (it sends with the default `presentation: "message"`), and
+  the turn's Worked for row. Rendering only: the agent still receives every
+  message in full. full (the default) restores today's rendering. Set it
+  with `threads.update({ threadId, incomingMessageDisplay })` or the thread
+  menu's Incoming messages picker.
 
   Clearing a parent inherits the former parent's section unless --section or
   --clear-section is also supplied. Children released by environment archiving

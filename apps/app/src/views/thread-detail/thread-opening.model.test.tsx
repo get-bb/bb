@@ -96,6 +96,7 @@ function OpenedThread() {
       scrollAnchorThreadId={THREAD_ID}
     >
       <ThreadTimelineSurface
+        incomingMessageDisplay="full"
         activeThinking={null}
         contextBoundarySeq={null}
         hasOlderTimelineRows={timeline.hasOlderTimelineRows}

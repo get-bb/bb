@@ -77,72 +77,95 @@ async function runForEach(
   }
 }
 
-type ParentNotifications = PluginThreadActionTarget["parentNotifications"];
-
-const PARENT_NOTIFICATIONS_LABELS = {
-  auto: "Auto",
-  stuck: "When stuck",
-  off: "Off",
-} satisfies Record<ParentNotifications, string>;
-
-function isParentNotifications(
-  value: string | undefined,
-): value is ParentNotifications {
-  return (
-    value !== undefined && Object.hasOwn(PARENT_NOTIFICATIONS_LABELS, value)
-  );
+interface ThreadChoiceSpec<Value extends string> {
+  label: string;
+  icon: PluginThreadAction["icon"];
+  hint?: string;
+  labels: Record<Value, string>;
+  read: (thread: PluginThreadActionTarget) => Value;
+  write: (thread: PluginThreadActionTarget, value: Value) => Promise<unknown>;
+  failureMessage: { one: string; many: string };
 }
 
-const PARENT_NOTIFICATIONS_VALUES = Object.keys(
-  PARENT_NOTIFICATIONS_LABELS,
-).filter(isParentNotifications);
+function threadChoiceAction<Value extends string>(
+  targets: readonly PluginThreadActionTarget[],
+  spec: ThreadChoiceSpec<Value>,
+): PluginThreadAction | null {
+  const [first] = targets;
+  if (first === undefined) return null;
+  const firstValue = spec.read(first);
+  const shared = targets.every((thread) => spec.read(thread) === firstValue)
+    ? firstValue
+    : null;
+  const values = Object.keys(spec.labels).filter((value): value is Value =>
+    Object.hasOwn(spec.labels, value),
+  );
+  return {
+    label: spec.label,
+    detail: shared === null ? "Mixed" : spec.labels[shared],
+    icon: spec.icon,
+    choices: {
+      ...(spec.hint === undefined ? {} : { hint: spec.hint }),
+      items: values.map((value) => ({
+        id: value,
+        label: spec.labels[value],
+        selected: value === shared,
+      })),
+    },
+    run: async ({ value }) => {
+      const chosen = values.find((candidate) => candidate === value);
+      if (chosen === undefined) return;
+      await runForEach(
+        targets.filter((thread) => spec.read(thread) !== chosen),
+        (thread) => spec.write(thread, chosen),
+        targets.length === 1
+          ? spec.failureMessage.one
+          : spec.failureMessage.many,
+      );
+    },
+  };
+}
+
+function incomingMessageDisplayAction(
+  threads: readonly PluginThreadActionTarget[],
+  sdk: PluginThreadActionItemInput<unknown>["sdk"],
+): PluginThreadAction | null {
+  return threadChoiceAction(threads, {
+    label: "Incoming messages",
+    icon: "MessageSquare",
+    labels: { full: "Full", compact: "Compact" },
+    read: (thread) => thread.incomingMessageDisplay,
+    write: (thread, incomingMessageDisplay) =>
+      sdk.threads.update({ threadId: thread.id, incomingMessageDisplay }),
+    failureMessage: {
+      one: "Failed to change how incoming messages show.",
+      many: "Failed to change how incoming messages show for some threads.",
+    },
+  });
+}
 
 function parentNotificationsAction(
   threads: readonly PluginThreadActionTarget[],
   children: readonly PluginThreadActionTarget[],
   sdk: PluginThreadActionItemInput<unknown>["sdk"],
 ): PluginThreadAction | null {
-  const [first] = children;
-  if (first === undefined) return null;
-  const shared = children.every(
-    (thread) => thread.parentNotifications === first.parentNotifications,
-  )
-    ? first.parentNotifications
-    : null;
-  return {
+  return threadChoiceAction(children, {
     label: "Notify parent",
-    detail: shared === null ? "Mixed" : PARENT_NOTIFICATIONS_LABELS[shared],
     icon: "Megaphone02",
-    choices: {
-      ...(children.length < threads.length
-        ? {
-            hint: `Applies to ${describeThreadCount(children.length)} with a parent`,
-          }
-        : {}),
-      items: PARENT_NOTIFICATIONS_VALUES.map((parentNotifications) => ({
-        id: parentNotifications,
-        label: PARENT_NOTIFICATIONS_LABELS[parentNotifications],
-        selected: parentNotifications === shared,
-      })),
+    ...(children.length < threads.length
+      ? {
+          hint: `Applies to ${describeThreadCount(children.length)} with a parent`,
+        }
+      : {}),
+    labels: { auto: "Auto", stuck: "When stuck", off: "Off" },
+    read: (thread) => thread.parentNotifications,
+    write: (thread, parentNotifications) =>
+      sdk.threads.update({ threadId: thread.id, parentNotifications }),
+    failureMessage: {
+      one: "Failed to change parent notifications.",
+      many: "Failed to change parent notifications for some threads.",
     },
-    run: async ({ value }) => {
-      if (!isParentNotifications(value)) return;
-      const parentNotifications = value;
-      await runForEach(
-        children.filter(
-          (thread) => thread.parentNotifications !== parentNotifications,
-        ),
-        (thread) =>
-          sdk.threads.update({
-            threadId: thread.id,
-            parentNotifications,
-          }),
-        children.length === 1
-          ? "Failed to change parent notifications."
-          : "Failed to change parent notifications for some threads.",
-      );
-    },
-  };
+  });
 }
 
 function childThreads(
@@ -333,6 +356,16 @@ export default definePluginApp((app) => {
       parentNotificationsAction([thread], childThreads([thread]), sdk),
     experimental_bulkItem: ({ threads, sdk }) =>
       parentNotificationsAction(threads, childThreads(threads), sdk),
+  });
+  app.slots.experimental_threadAction({
+    id: "incomingMessageDisplay",
+    group: GROUPS.state,
+    order: 65,
+    title: "Incoming messages",
+    icon: "MessageSquare",
+    item: ({ thread, sdk }) => incomingMessageDisplayAction([thread], sdk),
+    experimental_bulkItem: ({ threads, sdk }) =>
+      incomingMessageDisplayAction(threads, sdk),
   });
   app.slots.experimental_threadAction({
     id: "rename",

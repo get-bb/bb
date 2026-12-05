@@ -2,6 +2,7 @@ import { z } from "zod";
 import { convertLegacyStoredThreadEvent } from "./legacy-thread-events.js";
 import { threadEventSchema } from "./provider-event.js";
 import { threadEventTypeSchema } from "./thread-event-types.js";
+import { threadMessagePresentationSchema } from "./thread-incoming-message-display.js";
 import {
   systemMessageKindSchema,
   systemMessageSubjectSchema,
@@ -95,6 +96,7 @@ const LEGACY_TURN_REQUEST_TARGET = {
 const storedTurnRequestEventDataSchema = turnRequestEventDataSchema
   .extend({
     senderThreadId: z.string().nullable().default(null),
+    presentation: threadMessagePresentationSchema.default("message"),
     target: turnRequestTargetSchema.default(LEGACY_TURN_REQUEST_TARGET),
     systemMessageKind: systemMessageKindSchema.default("unlabeled"),
     systemMessageSubject: systemMessageSubjectSchema.nullable().default(null),

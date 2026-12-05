@@ -15,6 +15,7 @@ import { TimelineImageGallery } from "./TimelineImageGallery";
 import type {
   ActiveTurnDisplay,
   PromptInput,
+  ThreadIncomingMessageDisplay,
   ThreadRuntimeDisplayStatus,
 } from "@bb/domain";
 import type {
@@ -131,6 +132,7 @@ import {
 } from "./timeline-row-containment.js";
 import { NESTED_TIMELINE_GROUP_LINE_CLASS_NAME } from "./timeline-nested-group-line.js";
 import { GeneratedConversationMessage } from "./GeneratedConversationMessage.js";
+import { isCompactInputRow } from "./incoming-message-display.js";
 import { useThreadTimelineTurnSummaryDetails } from "@/hooks/queries/thread-detail-queries";
 import { useThreadTimelineNavigation } from "./ThreadTimelineNavigationContext.js";
 import { type ThreadTimelineTurnSummaryDetailsQueryIdentity } from "@/hooks/queries/query-keys";
@@ -171,6 +173,7 @@ import {
 
 export interface ThreadTimelineRowsProps {
   activeTurnDisplay?: ActiveTurnDisplay;
+  incomingMessageDisplay: ThreadIncomingMessageDisplay;
   initialExpanded?: ReadonlySet<string>;
   onEditMessage?: ThreadTimelineEditMessageHandler;
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
@@ -194,6 +197,7 @@ export interface ThreadTimelineRowsProps {
 }
 
 interface TimelineRendererStaticContextValue {
+  incomingMessageDisplay: ThreadIncomingMessageDisplay;
   getViewRows: GetTimelineViewRows;
   onEditMessage: ThreadTimelineEditMessageHandler | undefined;
   inlineMessageEditor: ThreadTimelineInlineMessageEditor | undefined;
@@ -850,6 +854,7 @@ const ConversationRowContent = memo(function ConversationRowContent({
 }: ConversationRowContentProps) {
   const composerHost = usePluginComposerHost();
   const {
+    incomingMessageDisplay,
     inlineMessageEditor,
     onEditMessage,
     messageActionSlots,
@@ -935,6 +940,9 @@ const ConversationRowContent = memo(function ConversationRowContent({
       <>
         <MessageMetadata placement="above" {...metadata} />
         <ConversationMessageContent
+          compact={
+            incomingMessageDisplay === "compact" && isCompactInputRow(row)
+          }
           attachments={row.attachments}
           initiator={row.initiator}
           mentions={row.mentions}
@@ -944,6 +952,7 @@ const ConversationRowContent = memo(function ConversationRowContent({
           resolveUserAttachmentImageSrc={resolveUserAttachmentImageSrc}
           role="user"
           onTitleAction={onTitleAction}
+          originPluginId={row.originPluginId}
           senderThreadId={row.senderThreadId}
           senderThreadProjectId={senderThreadMetadata?.projectId}
           senderThreadTitle={senderThreadMetadata?.title ?? null}
@@ -1628,6 +1637,7 @@ function SentThreadMessageRow({
   const recipient = useSenderThreadMetadata(message.threadId);
   return (
     <GeneratedConversationMessage
+      compact={false}
       attachmentItems={NO_ATTACHMENTS}
       automationLink={null}
       mentions={NO_MENTIONS}
@@ -2372,6 +2382,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   const rollUpOpenStep = scopeActive && props.activeTurnDisplay === "rollup";
   const getViewRows = useTimelineViewRowsCache(rollUpOpenStep);
   const [windowingMeasurements] = useState(() => new Map<string, number>());
+  const incomingMessageDisplay = props.incomingMessageDisplay;
   const rows = useMemo(
     () => getViewRows(props.timelineRows, { rollUpOpenStep }),
     [getViewRows, props.timelineRows, rollUpOpenStep],
@@ -2535,6 +2546,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
   ]);
   const staticContextValue = useMemo<TimelineRendererStaticContextValue>(
     () => ({
+      incomingMessageDisplay,
       getViewRows,
       onEditMessage: props.onEditMessage,
       inlineMessageEditor: props.inlineMessageEditor,
@@ -2550,6 +2562,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
       threadId: props.threadId,
     }),
     [
+      incomingMessageDisplay,
       getViewRows,
       props.onEditMessage,
       props.inlineMessageEditor,

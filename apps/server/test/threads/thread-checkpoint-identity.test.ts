@@ -126,6 +126,7 @@ describe("checkpoint identity through runtime, ingestion, and editing", () => {
             const request = appendClientTurnEvent(harness.deps, {
               type: "client/turn/requested",
               originPluginId: null,
+              presentation: "message",
               threadId: source.id,
               environmentId: environment.id,
               execution,

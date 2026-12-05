@@ -353,6 +353,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([toolSearchTool.id])}
             timelineRows={[toolSearchTool]}
@@ -365,6 +366,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([longOutputTool.id])}
             timelineRows={[longOutputTool]}
@@ -377,6 +379,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([notifyUserShort.id])}
             timelineRows={[notifyUserShort]}
@@ -389,6 +392,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([notifyUserLong.id])}
             timelineRows={[notifyUserLong]}
@@ -400,7 +404,11 @@ export function Overview() {
         hint="status=pending, output empty, completedAt null"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[runningTool]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[runningTool]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -408,7 +416,11 @@ export function Overview() {
         hint="status=error, real toolArgs, error result string"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[errorTool]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[errorTool]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -417,6 +429,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[waitingApprovalTool]}
           />
@@ -427,7 +440,11 @@ export function Overview() {
         hint="status=interrupted, user steered before tool returned"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[interruptedTool]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[interruptedTool]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -435,7 +452,11 @@ export function Overview() {
         hint="approvalStatus=denied, user rejected the approval request"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[deniedTool]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[deniedTool]}
+          />
         </TimelineStage>
       </StoryRow>
     </StoryCard>
@@ -448,7 +469,11 @@ export function SkillReads() {
       {skillReadStoryStates.map((state) => (
         <StoryRow key={state.row.id} label={state.label} hint={state.hint}>
           <TimelineStage>
-            <ThreadTimelineRows {...baseProps} timelineRows={[state.row]} />
+            <ThreadTimelineRows
+              incomingMessageDisplay="full"
+              {...baseProps}
+              timelineRows={[state.row]}
+            />
           </TimelineStage>
         </StoryRow>
       ))}
@@ -464,7 +489,11 @@ export function NativeSkillCall() {
         hint="provider presentation uses the established lightning glyph"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[nativeSkillTool]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[nativeSkillTool]}
+          />
         </TimelineStage>
       </StoryRow>
     </StoryCard>

@@ -49,6 +49,11 @@
       "types": "./src/queued-message-lifecycle.ts",
       "default": "./src/queued-message-lifecycle.ts"
     },
+    "./thread-incoming-message-display": {
+      "source": "./src/thread-incoming-message-display.ts",
+      "types": "./src/thread-incoming-message-display.ts",
+      "default": "./src/thread-incoming-message-display.ts"
+    },
     "./thread-parent-notifications": {
       "source": "./src/thread-parent-notifications.ts",
       "types": "./src/thread-parent-notifications.ts",

@@ -153,7 +153,11 @@ export function Overview() {
         hint="production-default — header only, click to expand. Real unified diff."
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[updateApiTypes]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[updateApiTypes]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -162,6 +166,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[addFormatHelpersTest]}
           />
@@ -173,6 +178,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[deleteActiveThinking]}
           />
@@ -184,6 +190,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[runningFileChange]}
           />
@@ -191,7 +198,11 @@ export function Overview() {
       </StoryRow>
       <StoryRow label="collapsed — error" hint="status=error, stderr populated">
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[errorFileChange]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[errorFileChange]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -200,6 +211,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[interruptedFileChange]}
           />
@@ -211,6 +223,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[waitingApprovalFileChange]}
           />
@@ -222,6 +235,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[deniedFileChange]}
           />
@@ -233,6 +247,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={new Set([largeRefactorComposer.id])}
             timelineRows={[largeRefactorComposer]}

@@ -1695,6 +1695,7 @@ describe("environment providers are asked inside provisioning", () => {
         pluginSubmission: null,
         origin: null,
         originPluginId: null,
+        presentation: "message",
         startedOnBehalfOf: null,
         trigger: "user",
       });

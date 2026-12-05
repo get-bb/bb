@@ -94,6 +94,7 @@ describe("ThreadTimelineSurface load-older control", () => {
     const surface = (contextBoundarySeq: number | null) => (
       <BottomAnchorContext.Provider value={anchor}>
         <ThreadTimelineSurface
+          incomingMessageDisplay="full"
           activeThinking={null}
           contextBoundarySeq={contextBoundarySeq}
           hasOlderTimelineRows
@@ -141,6 +142,7 @@ describe("ThreadTimelineSurface thinking status line", () => {
           <ThreadTimelineSurface
             activeThinking={null}
             contextBoundarySeq={null}
+            incomingMessageDisplay="full"
             isThreadTimelinePending={false}
             showOngoingIndicator={true}
             threadId="thread-1"

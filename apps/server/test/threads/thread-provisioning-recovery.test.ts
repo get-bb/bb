@@ -635,6 +635,7 @@ it.each(["metadata", "workspace"])(
       });
       const { context: requested } = requestThreadProvision(harness.deps, {
         senderUserId: null,
+        presentation: "message",
         originPluginId: null,
         author: { initiator: "user", senderThreadId: null },
         thread,
@@ -744,6 +745,7 @@ it("rejects an older startup checkpoint after a new attempt has been persisted",
     };
     const { context: first } = requestThreadProvision(harness.deps, {
       senderUserId: null,
+      presentation: "message",
       originPluginId: null,
       author: { initiator: "user", senderThreadId: null },
       ...args,
@@ -751,6 +753,7 @@ it("rejects an older startup checkpoint after a new attempt has been persisted",
     });
     const { context: second } = requestThreadProvision(harness.deps, {
       senderUserId: null,
+      presentation: "message",
       originPluginId: null,
       author: { initiator: "user", senderThreadId: null },
       ...args,
@@ -797,6 +800,7 @@ it("retries failed setup on the same environment without reallocating its worksp
     const dispatched = await dispatchTurnDuringReprovision({
       senderUserId: null,
       originPluginId: null,
+      presentation: "message",
       deps: harness.deps,
       thread,
       environment,
@@ -858,6 +862,7 @@ it.each(["success", "failure"])(
       });
       requestThreadProvision(harness.deps, {
         senderUserId: null,
+        presentation: "message",
         originPluginId: null,
         author: { initiator: "user", senderThreadId: null },
         thread,
@@ -928,6 +933,7 @@ it("waits for the host to reconnect before recovering workspace setup", async ()
     });
     requestThreadProvision(harness.deps, {
       senderUserId: null,
+      presentation: "message",
       originPluginId: null,
       author: { initiator: "user", senderThreadId: null },
       thread,
@@ -981,6 +987,7 @@ it("resumes workspace setup when the same daemon reconnects", async () => {
     });
     requestThreadProvision(harness.deps, {
       senderUserId: null,
+      presentation: "message",
       originPluginId: null,
       author: { initiator: "user", senderThreadId: null },
       thread,
@@ -1063,6 +1070,7 @@ it("keeps workspace setup waiting while the host stays disconnected", async () =
     });
     requestThreadProvision(harness.deps, {
       senderUserId: null,
+      presentation: "message",
       originPluginId: null,
       author: { initiator: "user", senderThreadId: null },
       thread,
@@ -1125,6 +1133,7 @@ it.each(["pending", "starting"] as const)(
       } else {
         requestThreadProvision(harness.deps, {
           senderUserId: null,
+          presentation: "message",
           originPluginId: null,
           author: { initiator: "user", senderThreadId: null },
           ...startup,

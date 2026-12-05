@@ -49,6 +49,7 @@ describe("errored thread correction", () => {
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           input: textInput("corrective text"),
@@ -87,6 +88,7 @@ describe("errored thread correction", () => {
         sendThreadMessage(harness.deps, {
           senderUserId: null,
           originPluginId: null,
+          presentation: "message",
           environment,
           payload: {
             input: textInput("explicit steer"),

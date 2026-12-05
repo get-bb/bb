@@ -137,7 +137,11 @@ export function Overview() {
         hint="url only, status=completed (default)"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[urlOnlyFetch]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[urlOnlyFetch]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -145,12 +149,20 @@ export function Overview() {
         hint="status=pending, completedAt null"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[runningFetch]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[runningFetch]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow label="collapsed — error" hint="status=error">
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[erroredFetch]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[erroredFetch]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -159,6 +171,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[interruptedFetch]}
           />
@@ -169,7 +182,11 @@ export function Overview() {
         hint="no prompt, no pattern (Codex provider default)"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[tanstackFetch]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[tanstackFetch]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -177,7 +194,11 @@ export function Overview() {
         hint="Anthropic web_fetch with a long natural-language prompt"
       >
         <TimelineStage>
-          <ThreadTimelineRows {...baseProps} timelineRows={[fetchWithPrompt]} />
+          <ThreadTimelineRows
+            incomingMessageDisplay="full"
+            {...baseProps}
+            timelineRows={[fetchWithPrompt]}
+          />
         </TimelineStage>
       </StoryRow>
       <StoryRow
@@ -186,6 +207,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={[fetchWithPattern]}
           />

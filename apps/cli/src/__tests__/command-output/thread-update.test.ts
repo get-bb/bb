@@ -53,6 +53,55 @@ describe("bb thread update command output", () => {
     );
   });
 
+  it("bb thread update sets how incoming messages show", async () => {
+    const thread = fixtures.makeThread({
+      id: "thread-update-agent-messages",
+      projectId: "proj-1",
+      providerId: "codex",
+      incomingMessageDisplay: "compact",
+    });
+    const patch = vi.fn(async () => thread);
+    stubServerApi({ "v1.threads.:id.$patch": patch });
+
+    await runCommand(
+      [
+        "thread",
+        "update",
+        "thread-update-agent-messages",
+        "--incoming-message-display",
+        "compact",
+      ],
+      register,
+    );
+
+    expect(patch).toHaveBeenCalledWith({
+      param: { id: "thread-update-agent-messages" },
+      json: { incomingMessageDisplay: "compact" },
+    });
+    expect(collectLogLines(vi.mocked(console.log))).toContain(
+      "Incoming message display: compact",
+    );
+  });
+
+  it("bb thread update rejects an unknown incoming message display before calling the API", async () => {
+    const patch = vi.fn();
+    stubServerApi({ "v1.threads.:id.$patch": patch });
+
+    await expect(
+      runCommand(
+        [
+          "thread",
+          "update",
+          "thread-update-agent-messages",
+          "--incoming-message-display",
+          "hidden",
+        ],
+        register,
+      ),
+    ).rejects.toThrow("process.exit:1");
+    expect(patch).not.toHaveBeenCalled();
+  });
+
   it("bb thread update rejects invalid parent-thread values", async () => {
     const patch = vi.fn(async () =>
       fixtures.makeThread({

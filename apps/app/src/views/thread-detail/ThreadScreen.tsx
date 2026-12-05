@@ -648,6 +648,7 @@ export function ThreadScreen({
         <ThreadTimelineSurface
           activeThinking={timeline.activeThinking}
           activeTurnDisplay={activeTurnDisplay}
+          incomingMessageDisplay={thread.incomingMessageDisplay}
           contextBoundarySeq={timeline.contextBoundarySeq}
           hasOlderTimelineRows={timeline.hasOlderTimelineRows}
           hostConnectionNotice={buildHostConnectionNotice(

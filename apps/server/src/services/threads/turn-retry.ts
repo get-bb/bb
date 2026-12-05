@@ -400,6 +400,7 @@ async function dispatchRetry(
       origin: null,
       originPluginId: null,
       senderUserId: failed.request.senderUserId ?? null,
+      presentation: "message",
       startedOnBehalfOf: null,
       trigger: "user",
     });

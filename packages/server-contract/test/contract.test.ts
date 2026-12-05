@@ -409,8 +409,9 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
   },
   {
     reason:
-      "Follow-up and queued messages may omit execution fields so the thread's current/default execution settings are reused.",
+      "Follow-up and queued messages may omit execution fields so the thread's current/default execution settings are reused, and presentation so the server sends a plain message.",
     fields: [
+      "sendMessageRequestSchema.presentation",
       "createQueuedMessageRequestSchema.model",
       "createQueuedMessageRequestSchema.reasoningLevel",
       "createQueuedMessageRequestSchema.permissionMode",
@@ -482,6 +483,7 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
       "updateThreadRequestSchema.title",
       "updateThreadRequestSchema.visibility",
       "updateThreadRequestSchema.parentNotifications",
+      "updateThreadRequestSchema.incomingMessageDisplay",
     ],
   },
   {
@@ -1168,6 +1170,7 @@ describe("server-contract canonical schemas", () => {
           originPluginId: null,
           visibility: "visible",
           parentNotifications: "auto",
+          incomingMessageDisplay: "full",
           archivedAt: null,
           pinnedAt: null,
           pinSortKey: null,

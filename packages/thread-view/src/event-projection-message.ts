@@ -20,6 +20,7 @@ import type {
   ThreadEventSearchMode,
   ThreadTurnInitiator,
   WorkflowProgressSnapshot,
+  ThreadMessagePresentation,
 } from "@bb/domain";
 import type { TimelineConversationAttachments } from "@bb/server-contract";
 import type { EventProjection } from "./event-projection.js";
@@ -105,6 +106,8 @@ export interface EventProjectionUserMessage extends EventProjectionMessageBase {
   messageSeq: number;
   initiator: ThreadTurnInitiator;
   senderThreadId: string | null;
+  originPluginId: string | null;
+  presentation: ThreadMessagePresentation;
   systemMessageKind: SystemMessageKind;
   systemMessageSubject: SystemMessageSubject | null;
   turnRequest: EventProjectionTurnRequest;

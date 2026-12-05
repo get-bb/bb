@@ -81,6 +81,7 @@ describe("ThreadTimelineRows row containment", () => {
       <MemoryRouter>
         <QueryClientProvider client={new QueryClient()}>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             threadId="thr_main"
             timelineRows={rows}
             threadRuntimeDisplayStatus="idle"
@@ -136,6 +137,7 @@ describe("ThreadTimelineRows row containment", () => {
       <MemoryRouter>
         <QueryClientProvider client={new QueryClient()}>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             threadId="thr_main"
             timelineRows={followed}
             threadRuntimeDisplayStatus="active"
@@ -199,6 +201,7 @@ describe("ThreadTimelineRows row containment", () => {
       <MemoryRouter>
         <QueryClientProvider client={new QueryClient()}>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             threadId="thr_main"
             timelineRows={rows}
             threadRuntimeDisplayStatus="idle"

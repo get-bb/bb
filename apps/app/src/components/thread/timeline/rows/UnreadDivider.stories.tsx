@@ -39,6 +39,8 @@ function userRow(args: {
     role: "user",
     initiator: "user",
     senderThreadId: null,
+    originPluginId: null,
+    presentation: "message",
     systemMessageKind: "unlabeled",
     systemMessageSubject: null,
     text: args.text,
@@ -119,6 +121,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             timelineRows={conversationRows}
             unreadDividerPlacement={afterCutoffPlacement}

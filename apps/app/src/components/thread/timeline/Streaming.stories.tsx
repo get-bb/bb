@@ -141,6 +141,7 @@ function ProvisioningStreaming({ restartKey }: { restartKey: number }) {
   return (
     <TimelineStage>
       <ThreadTimelineRows
+        incomingMessageDisplay="full"
         {...baseProps}
         initialExpanded={new Set([row.id])}
         timelineRows={[row]}
@@ -215,6 +216,7 @@ function RunningCommandStreaming({ restartKey }: { restartKey: number }) {
   return (
     <TimelineStage>
       <ThreadTimelineRows
+        incomingMessageDisplay="full"
         {...baseProps}
         initialExpanded={new Set([row.id])}
         timelineRows={[row]}
@@ -334,7 +336,11 @@ function ExploringBundleStreaming({ restartKey }: { restartKey: number }) {
   );
   return (
     <TimelineStage>
-      <ThreadTimelineRows {...baseProps} timelineRows={rows} />
+      <ThreadTimelineRows
+        incomingMessageDisplay="full"
+        {...baseProps}
+        timelineRows={rows}
+      />
     </TimelineStage>
   );
 }

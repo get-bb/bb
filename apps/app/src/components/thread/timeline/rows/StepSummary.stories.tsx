@@ -415,6 +415,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={
               new Set([workSummaryId(mixedThreeBundlesRows.slice(0, -1))])
@@ -429,6 +430,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={
               new Set([workSummaryId(commandsThenFilesRows.slice(0, -1))])
@@ -443,6 +445,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={
               new Set([workSummaryId(exploreThenEditRows.slice(0, -1))])
@@ -457,6 +460,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={
               new Set([workSummaryId(explorationOnlyRows.slice(0, -1))])
@@ -471,6 +475,7 @@ export function Overview() {
       >
         <TimelineStage>
           <ThreadTimelineRows
+            incomingMessageDisplay="full"
             {...baseProps}
             initialExpanded={
               new Set([workSummaryId(allCommandsRows.slice(0, -1))])

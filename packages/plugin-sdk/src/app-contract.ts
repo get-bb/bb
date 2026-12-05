@@ -30,6 +30,7 @@ import type {
   SessionOptionSelections,
   EnvironmentWorkspaceDisplayKind,
   ThreadParentNotifications,
+  ThreadIncomingMessageDisplay,
   ThreadQueuedWork,
   ThreadRuntimeDisplayStatus,
   ThreadStatus,
@@ -2815,6 +2816,11 @@ export interface PluginThreadActionTarget {
   parentThreadId: string | null;
   /** Which of this child's outcomes wake its parent; see `PluginSidebarThread`. */
   parentNotifications: ThreadParentNotifications;
+  /**
+   * How messages from other threads, and notifications from plugins, show in
+   * this thread's timeline: "full", or "compact" one-line rows.
+   */
+  incomingMessageDisplay: ThreadIncomingMessageDisplay;
   archivedAt: number | null;
   pinnedAt: number | null;
   sectionId: string | null;

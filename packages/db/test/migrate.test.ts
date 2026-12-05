@@ -23,6 +23,7 @@ import {
   rewindThreadFailureKindColumn,
   rewindHostOwnerThreadColumn,
   rewindHostMachineKindColumns,
+  rewindIncomingMessageDisplayColumns,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -797,6 +798,7 @@ function rewindEnvironmentProvisioningMigration(db: DbConnection): void {
   rewindThreadFailureKindColumn(db);
   rewindHostOwnerThreadColumn(db);
   rewindHostMachineKindColumns(db);
+  rewindIncomingMessageDisplayColumns(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   db.$client.exec("DROP TRIGGER IF EXISTS threads_lifecycle_owner_insert");
@@ -863,6 +865,7 @@ function dropQueuedMessageAttemptColumns(db: DbConnection): void {
   rewindThreadFailureKindColumn(db);
   rewindHostOwnerThreadColumn(db);
   rewindHostMachineKindColumns(db);
+  rewindIncomingMessageDisplayColumns(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   const columns = db.$client
@@ -961,6 +964,7 @@ function rewindMachineProvidersMigration(db: DbConnection): void {
   rewindThreadFailureKindColumn(db);
   rewindHostOwnerThreadColumn(db);
   rewindHostMachineKindColumns(db);
+  rewindIncomingMessageDisplayColumns(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   db.$client.exec("DROP TABLE IF EXISTS ui_preference_defaults");
@@ -2574,6 +2578,7 @@ describe("migrate", () => {
       });
       const workspaceWriteQueue = createQueuedThreadMessage(db, noopNotifier, {
         senderUserId: null,
+        presentation: "message",
         threadId: regularThread.id,
         content: [
           { type: "text", text: "legacy workspace write", mentions: [] },
@@ -2589,6 +2594,7 @@ describe("migrate", () => {
       });
       const inheritedQueue = createQueuedThreadMessage(db, noopNotifier, {
         senderUserId: null,
+        presentation: "message",
         threadId: sideChatWithHistory.id,
         content: [{ type: "text", text: "legacy side chat", mentions: [] }],
         model: "gpt-5",
@@ -2602,6 +2608,7 @@ describe("migrate", () => {
       });
       const fallbackQueue = createQueuedThreadMessage(db, noopNotifier, {
         senderUserId: null,
+        presentation: "message",
         threadId: sideChatWithoutHistory.id,
         content: [{ type: "text", text: "legacy fallback", mentions: [] }],
         model: "gpt-5",
@@ -2795,6 +2802,7 @@ describe("migrate", () => {
       rewindThreadFailureKindColumn(db);
       rewindHostOwnerThreadColumn(db);
       rewindHostMachineKindColumns(db);
+      rewindIncomingMessageDisplayColumns(db);
       rewindThreadPurgeStartedColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
       restoreDiffViewedFilesTable(db);
@@ -3650,6 +3658,7 @@ describe("migrate", () => {
       rewindThreadFailureKindColumn(db);
       rewindHostOwnerThreadColumn(db);
       rewindHostMachineKindColumns(db);
+      rewindIncomingMessageDisplayColumns(db);
       rewindThreadPurgeStartedColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
       db.$client.prepare("DROP INDEX projects_deleted_idx").run();
@@ -4083,6 +4092,7 @@ describe("migrate", () => {
       rewindThreadFailureKindColumn(db);
       rewindHostOwnerThreadColumn(db);
       rewindHostMachineKindColumns(db);
+      rewindIncomingMessageDisplayColumns(db);
       rewindThreadPurgeStartedColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
 

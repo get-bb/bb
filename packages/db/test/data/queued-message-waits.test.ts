@@ -61,6 +61,7 @@ function queue(
 ) {
   return createQueuedThreadMessage(db, noopNotifier, {
     senderUserId: null,
+    presentation: "message",
     threadId,
     content: textInput(text),
     model: "gpt-5",

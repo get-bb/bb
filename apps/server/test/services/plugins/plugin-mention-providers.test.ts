@@ -545,6 +545,7 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
       originPluginId: null,
+      presentation: "message",
       environment,
       payload: {
         input: pluginMentionInput({
@@ -603,6 +604,7 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
       originPluginId: null,
+      presentation: "message",
       environment,
       payload: {
         input: pluginMentionInput({
@@ -700,6 +702,7 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
       sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           input: pluginMentionInput({
@@ -748,6 +751,7 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
       sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           ...basePayload,
@@ -771,6 +775,7 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
       sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           ...basePayload,
@@ -790,6 +795,7 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
       sendThreadMessage(harness.deps, {
         senderUserId: null,
         originPluginId: null,
+        presentation: "message",
         environment,
         payload: {
           ...basePayload,

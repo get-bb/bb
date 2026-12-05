@@ -14,6 +14,7 @@ import {
   rewindThreadFailureKindColumn,
   rewindHostOwnerThreadColumn,
   rewindHostMachineKindColumns,
+  rewindIncomingMessageDisplayColumns,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -44,6 +45,7 @@ function databaseBeforeHandoff(
   rewindThreadFailureKindColumn(db);
   rewindHostOwnerThreadColumn(db);
   rewindHostMachineKindColumns(db);
+  rewindIncomingMessageDisplayColumns(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   db.$client.pragma("foreign_keys = OFF");

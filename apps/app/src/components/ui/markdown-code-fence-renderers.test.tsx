@@ -234,6 +234,8 @@ describe("code fence renderers in assistant messages", () => {
           <CodeFenceRendererRegistryProvider registry={registry}>
             <ConversationMessageContent
               role="user"
+              compact={false}
+              originPluginId={null}
               attachments={null}
               initiator="user"
               mentions={[]}
@@ -475,6 +477,7 @@ describe("code fence renderers in assistant messages", () => {
     render(
       <MemoryRouter>
         <ThreadTimelineRows
+          incomingMessageDisplay="full"
           threadId="thr_main"
           projectId="proj_main"
           timelineRows={[
@@ -755,6 +758,7 @@ describe("the loading deadline for code fence renderers", () => {
     return (
       <MemoryRouter>
         <ThreadTimelineRows
+          incomingMessageDisplay="full"
           threadId="thr_main"
           projectId="proj_main"
           timelineRows={[

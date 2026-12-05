@@ -36,6 +36,7 @@ import type {
   SystemMessageKind,
   SystemMessageSubject,
   ThreadTurnInitiator,
+  ThreadMessagePresentation,
 } from "@bb/domain";
 
 interface RowBaseOverrideArgs {
@@ -56,6 +57,8 @@ interface ConversationRowArgs extends RowBaseOverrideArgs {
   attachments?: TimelineConversationAttachments | null;
   id?: string;
   initiator?: ThreadTurnInitiator;
+  originPluginId?: string | null;
+  presentation?: ThreadMessagePresentation;
   role?: TimelineConversationRow["role"];
   senderThreadId?: string | null;
   seq?: number;
@@ -451,6 +454,8 @@ export function conversationRow({
   createdAt,
   id = DEFAULT_CONVERSATION_ID,
   initiator,
+  originPluginId = null,
+  presentation = "message",
   role = "assistant",
   senderThreadId,
   seq,
@@ -491,6 +496,8 @@ export function conversationRow({
           : resolvedInitiator === "agent"
             ? "thr_sender"
             : null,
+      originPluginId,
+      presentation,
       systemMessageKind,
       systemMessageSubject,
       turnRequest: turnRequest ?? {

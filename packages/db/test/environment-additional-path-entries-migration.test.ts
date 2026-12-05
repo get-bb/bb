@@ -14,6 +14,7 @@ import {
   dropThreadEnvironmentLinksTable,
   rewindHostOwnerThreadColumn,
   rewindHostMachineKindColumns,
+  rewindIncomingMessageDisplayColumns,
 } from "./helpers/rewind.js";
 
 const ADDITIONAL_PATH_ENTRIES_MIGRATION_TIMESTAMP = 1795550504908;
@@ -45,6 +46,7 @@ it("turns each recorded additional path into an entry that replaces nothing, in 
     rewindPluginSourceInstalls(db);
     rewindHostOwnerThreadColumn(db);
     rewindHostMachineKindColumns(db);
+    rewindIncomingMessageDisplayColumns(db);
     dropThreadEnvironmentLinksTable(db);
     dropAccessCredentialsTable(db);
     db.$client

@@ -22,6 +22,7 @@ function TimelineStage({ children }: TimelineStageProps) {
 }
 
 const baseProps: TimelineRowsBaseProps = {
+  incomingMessageDisplay: "full",
   threadRuntimeDisplayStatus: "idle",
 };
 

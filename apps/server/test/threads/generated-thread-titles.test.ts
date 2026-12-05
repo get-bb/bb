@@ -250,6 +250,7 @@ describe("generated thread titles", () => {
       const input = textInput("Stop during metadata inference before setup");
       requestThreadProvision(harness.deps, {
         senderUserId: null,
+        presentation: "message",
         originPluginId: null,
         author: { initiator: "user", senderThreadId: null },
         environmentIntent: {
@@ -680,6 +681,7 @@ describe("generated thread titles", () => {
 
       requestThreadProvision(harness.deps, {
         senderUserId: null,
+        presentation: "message",
         originPluginId: null,
         author: { initiator: "user", senderThreadId: null },
         environmentIntent: {
@@ -795,6 +797,7 @@ describe("generated thread titles", () => {
 
       requestThreadProvision(harness.deps, {
         senderUserId: null,
+        presentation: "message",
         originPluginId: null,
         author: { initiator: "user", senderThreadId: null },
         environmentIntent: {
