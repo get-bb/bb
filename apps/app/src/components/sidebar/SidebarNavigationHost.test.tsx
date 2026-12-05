@@ -30,7 +30,7 @@ import {
 } from "@/lib/plugin-slots";
 import {
   getPluginPanelRoutePath,
-  getInstalledPluginsRoutePath,
+  getPluginsRoutePath,
   getSkillsRoutePath,
   getThreadLocationPath,
 } from "@/lib/route-paths";
@@ -224,8 +224,8 @@ describe("sidebar navigation providers", () => {
     "%s destination activation",
     (layout) => {
       it.each([
-        ["Plugins", getInstalledPluginsRoutePath(), { metaKey: true }],
-        ["Plugins", getInstalledPluginsRoutePath(), { ctrlKey: true }],
+        ["Plugins", getPluginsRoutePath(), { metaKey: true }],
+        ["Plugins", getPluginsRoutePath(), { ctrlKey: true }],
         ["Skills", getSkillsRoutePath(), { metaKey: true }],
         ["Skills", getSkillsRoutePath(), { ctrlKey: true }],
       ])("opens %s (%s) in a browser tab with %j", (label, path, modifier) => {
@@ -262,7 +262,7 @@ describe("sidebar navigation providers", () => {
       });
 
       it.each([
-        ["Plugins", getInstalledPluginsRoutePath()],
+        ["Plugins", getPluginsRoutePath()],
         ["Skills", getSkillsRoutePath()],
       ])("opens %s in place without a modifier", (label, path) => {
         const open = vi.spyOn(window, "open").mockReturnValue(null);
@@ -277,9 +277,9 @@ describe("sidebar navigation providers", () => {
   );
 
   it.each([
-    ["Plugins", getInstalledPluginsRoutePath(), true],
+    ["Plugins", getPluginsRoutePath(), true],
     ["Skills", getSkillsRoutePath(), true],
-    ["Plugins", getInstalledPluginsRoutePath(), false],
+    ["Plugins", getPluginsRoutePath(), false],
     [
       "Docs",
       getPluginPanelRoutePath({ pluginId: "garden", path: "docs" }),
@@ -452,7 +452,7 @@ describe("sidebar navigation providers", () => {
       fireEvent.click(screen.getByRole("button", { name: label }));
       const path =
         label === "Plugins"
-          ? getInstalledPluginsRoutePath()
+          ? getPluginsRoutePath()
           : getPluginPanelRoutePath({ pluginId: "garden", path: "docs" });
       if (result === "tab") {
         expect(open).toHaveBeenCalledExactlyOnceWith(

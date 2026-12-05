@@ -1,35 +1,25 @@
+import { useLocation } from "react-router-dom";
 import {
   SectionSidebar,
   SectionSidebarRow,
 } from "@/components/sidebar/SectionSidebar";
 import type { RouteSidebarProps } from "@/components/layout/routeSidebar";
-import {
-  getInstalledPluginsRoutePath,
-  getMarketplaceRoutePath,
-  MARKETPLACE_PLUGIN_ID,
-} from "@/lib/route-paths";
-import { usePluginNavPanelChrome } from "@/lib/plugin-nav-panel-chrome";
+import { PLUGIN_PAGES, resolveToolsActivePage } from "./tools-navigation";
 
 export function ResourceSidebar(props: RouteSidebarProps) {
-  const marketplace = usePluginNavPanelChrome().some(
-    ({ chrome }) =>
-      chrome.pluginId === MARKETPLACE_PLUGIN_ID && chrome.path === "browse",
-  );
+  const location = useLocation();
+  const activePage = resolveToolsActivePage(location.pathname, location.search);
   return (
     <SectionSidebar title="Plugins" testIdPrefix="plugins" {...props}>
       <div className="mt-1 space-y-0.5">
-        {marketplace ? (
+        {PLUGIN_PAGES.map((page) => (
           <SectionSidebarRow
-            active={false}
-            label="Browse plugins"
-            to={getMarketplaceRoutePath()}
+            key={page.id}
+            active={activePage === page.id}
+            label={page.label}
+            to={page.to}
           />
-        ) : null}
-        <SectionSidebarRow
-          active
-          label="Installed plugins"
-          to={getInstalledPluginsRoutePath()}
-        />
+        ))}
       </div>
     </SectionSidebar>
   );

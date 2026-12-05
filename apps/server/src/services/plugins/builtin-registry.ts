@@ -193,11 +193,6 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: true,
   },
   {
-    name: "marketplace",
-    pluginId: "bb--marketplace",
-    defaultEnabled: true,
-  },
-  {
     name: "skills",
     pluginId: "bb--skills",
     defaultEnabled: true,

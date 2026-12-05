@@ -30,6 +30,7 @@ import {
 } from "@/components/thread/ThreadTitleMentions";
 import { CommandPalette } from "@/components/commands/CommandPalette";
 import { NotificationCenter } from "@/components/notifications/NotificationCenter";
+import { resolvePluginsWorkspaceHeaderMeta } from "@/components/tools/tools-navigation";
 import { AppBreadcrumbs } from "./AppBreadcrumbs";
 import { PageTitleHeader } from "./PageTitleHeader";
 import {
@@ -93,7 +94,6 @@ import {
   getLegacyProjectComposeRoutePath,
   getRootComposeRoutePath,
   getThreadLocationPath,
-  isPluginsRoutePath,
   isProjectlessProjectId,
   SETTINGS_ROUTE_PATH,
 } from "@/lib/route-paths";
@@ -618,34 +618,45 @@ function AppLayoutContent({ children }: AppLayoutProps) {
     : threadId
       ? `Thread ${threadId.slice(0, 8)}`
       : "Thread";
-  const isPluginsWorkspace = isPluginsRoutePath(location.pathname);
-  const meta = isPluginsWorkspace
-    ? { title: "Plugins" }
-    : isArchivedView && projectId
-      ? isProjectlessProjectId(projectId)
+  const resourceWorkspaceHeaderMeta = resolvePluginsWorkspaceHeaderMeta(
+    location.pathname,
+    location.search,
+  );
+  const meta =
+    resourceWorkspaceHeaderMeta?.kind === "section-title"
+      ? { title: resourceWorkspaceHeaderMeta.title }
+      : resourceWorkspaceHeaderMeta?.kind === "breadcrumbs"
         ? {
             title: "",
-            breadcrumbs: [
-              { label: "Threads", to: getRootComposeRoutePath() },
-              ...(archivedSectionName ? [{ label: archivedSectionName }] : []),
-              { label: "Archived" },
-            ],
+            breadcrumbs: resourceWorkspaceHeaderMeta.breadcrumbs,
           }
-        : {
-            title: "",
-            breadcrumbs: [
-              {
-                label: projectLabel ?? projectId,
-                to: getLegacyProjectComposeRoutePath(projectId),
-              },
-              { label: "Archived" },
-            ],
-          }
-      : projectId
-        ? {
-            title: projectLabel ?? projectId,
-          }
-        : (resolveRouteTitle(location.pathname) ?? { title: "" });
+        : isArchivedView && projectId
+          ? isProjectlessProjectId(projectId)
+            ? {
+                title: "",
+                breadcrumbs: [
+                  { label: "Threads", to: getRootComposeRoutePath() },
+                  ...(archivedSectionName
+                    ? [{ label: archivedSectionName }]
+                    : []),
+                  { label: "Archived" },
+                ],
+              }
+            : {
+                title: "",
+                breadcrumbs: [
+                  {
+                    label: projectLabel ?? projectId,
+                    to: getLegacyProjectComposeRoutePath(projectId),
+                  },
+                  { label: "Archived" },
+                ],
+              }
+          : projectId
+            ? {
+                title: projectLabel ?? projectId,
+              }
+            : (resolveRouteTitle(location.pathname) ?? { title: "" });
 
   const documentTitle = (() => {
     if (focusedPageTitle) {
@@ -825,7 +836,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
                 >
                   {showHeader ? (
                     <AppHeader
-                      isPluginsWorkspace={isPluginsWorkspace}
+                      isPluginsWorkspace={resourceWorkspaceHeaderMeta !== null}
                       usesDesktopChrome={usesDesktopChrome}
                       usesProjectChromeStyle={isRootView || isArchivedView}
                       projectId={projectId}

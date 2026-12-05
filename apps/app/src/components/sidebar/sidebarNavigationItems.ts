@@ -9,7 +9,7 @@ import type { PluginNavPanelChromeEntry } from "@/lib/plugin-nav-panel-chrome";
 import {
   AUTOMATIONS_PLUGIN_ID,
   getPluginPanelRoutePath,
-  getInstalledPluginsRoutePath,
+  getPluginsRoutePath,
   SKILLS_PLUGIN_ID,
   getSkillsRoutePath,
   isToolsRoutePath,
@@ -229,7 +229,7 @@ export function resolveActiveSidebarNavigationItemId({
 export function getResourceNavigationRoutePath(
   action: ExperimentalSidebarNavigationAction,
 ): string | null {
-  if (action.kind === "open-extensions") return getInstalledPluginsRoutePath();
+  if (action.kind === "open-extensions") return getPluginsRoutePath();
   if (action.kind === "open-skills") return getSkillsRoutePath();
   return null;
 }

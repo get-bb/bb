@@ -16,6 +16,7 @@ import { invalidatePluginList } from "../cache-owners/plugin-cache-owner";
 import { createPluginsClient } from "./plugin-client";
 import { toEpochMs } from "./plugin-settings-queries";
 import {
+  pluginCatalogInstallPlanQueryKey,
   pluginCatalogSearchQueryKey,
   pluginMarketplacesQueryKey,
   pluginSourceQueryKey,
@@ -76,6 +77,20 @@ export function usePluginSource(
     queryFn: () => fetchPluginSource(fetch, pluginId),
     enabled: options.enabled,
     staleTime: 30_000,
+  });
+}
+
+export function useCatalogInstallPlan(
+  args: { entryId: string; marketplace?: string } | null,
+) {
+  const request = args ?? { entryId: "" };
+  return useQuery({
+    queryKey: pluginCatalogInstallPlanQueryKey(request),
+    queryFn: () => createPluginsClient(fetch).catalog.installPlan(request),
+    enabled: args !== null,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
   });
 }
 

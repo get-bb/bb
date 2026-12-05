@@ -4,11 +4,12 @@ import type {
   PluginNavPanelProps,
 } from "@get-bb/plugin-sdk/app";
 import { usePluginList } from "@/hooks/queries/plugin-settings-queries";
-import {
-  PLUGIN_DETAIL_ROUTE_PATH,
-  PLUGINS_ROUTE_PATH,
-  getInstalledPluginsRoutePath,
-} from "@/lib/route-paths";
+import { usePluginCatalogSearch } from "@/hooks/queries/plugin-catalog-queries";
+import { PLUGIN_DETAIL_ROUTE_PATH } from "@/lib/route-paths";
+import { resolveToolsBreadcrumbs } from "@/components/tools/tools-navigation";
+import { pluginDetailKeyFromRoute } from "@/components/plugin/plugin-detail-key";
+import { resolvePluginDetailKey } from "@/components/plugin/management/installed-plugin-catalog";
+import { pluginBrowseShelves } from "@/components/plugin/management/plugin-browse-discovery";
 
 function routeParameter(pattern: string, key: string, pathname: string) {
   const value = matchPath(pattern, pathname)?.params[key];
@@ -30,23 +31,36 @@ export function useCorePageTitle({
     pathname,
   );
   const plugins = usePluginList({ enabled: pluginId !== undefined });
-  if (pluginId !== undefined) {
-    const label =
-      plugins.data?.plugins.find((plugin) => plugin.id === pluginId)?.name ??
-      pluginId;
-    return {
-      breadcrumbs: [
-        { label: "Installed", to: getInstalledPluginsRoutePath() },
-        { label },
-      ],
-      windowTitle: `${label} · Plugins`,
-    };
-  }
-  if (
-    matchPath(PLUGINS_ROUTE_PATH, pathname) &&
-    new URLSearchParams(search).get("view") === "installed"
-  ) {
-    return { title: "Installed", windowTitle: "Installed · Plugins" };
-  }
-  return null;
+  const shelfKey = new URLSearchParams(search).get("shelf");
+  const catalog = usePluginCatalogSearch("", {
+    enabled: pluginId !== undefined || shelfKey !== null,
+  });
+  const detail = pluginId
+    ? resolvePluginDetailKey(
+        pluginDetailKeyFromRoute(pluginId, search),
+        plugins.data?.plugins ?? [],
+        catalog.data?.entries ?? [],
+        { allowSourceFallback: false },
+      )
+    : null;
+  const label =
+    detail?.plugin?.name ?? detail?.plugin?.id ?? detail?.entry?.displayName;
+  const breadcrumbs = resolveToolsBreadcrumbs(pathname, search, label);
+  if (!breadcrumbs) return null;
+  const shelf =
+    shelfKey && catalog.data
+      ? pluginBrowseShelves({
+          ...catalog.data,
+          entries: catalog.data.entries.filter((entry) => entry.compatible),
+        }).find((shelf) => shelf.key === shelfKey)
+      : null;
+  const trail = breadcrumbs.slice(1);
+  if (shelf && trail.length === 1) trail.push({ label: shelf.label });
+  const sectionLabel = breadcrumbs[0]?.label ?? "BB";
+  const leaf = trail.at(-1)?.label ?? sectionLabel;
+  return {
+    ...(trail.length === 1 ? { title: leaf } : { breadcrumbs: trail }),
+    windowTitle:
+      leaf === sectionLabel ? sectionLabel : `${leaf} · ${sectionLabel}`,
+  };
 }
