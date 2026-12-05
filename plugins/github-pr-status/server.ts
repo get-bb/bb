@@ -35,6 +35,7 @@ const ENVIRONMENT_POSITIONAL = [
   },
 ] as const;
 
+const BACKGROUND_REFRESH_MIN_AGE_MS = 15_000;
 const LOAD_BATCH_QUIET_MS = 50;
 const LOAD_BATCH_MAX_MS = 250;
 
@@ -580,8 +581,12 @@ export default function githubPrStatusPlugin(bb: BbPluginApi): void {
         );
         return Object.fromEntries(results);
       },
-      async refresh({ environmentId }) {
-        await store.reread(environmentId);
+      async refresh({ environmentId, background }) {
+        if (background === true) {
+          store.scheduleReread(environmentId, BACKGROUND_REFRESH_MIN_AGE_MS);
+        } else {
+          await store.reread(environmentId);
+        }
         return { ok: true } as const;
       },
       markReady: ({ environmentId }) => markReady(environmentId),

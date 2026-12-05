@@ -39,7 +39,9 @@ export function useEnvironmentPullRequest(
     refetch: query.refetch,
     refreshOnShow: () => {
       if (shown !== null)
-        refresh.mutate({ environmentId: shown }).catch(() => {});
+        refresh
+          .mutate({ environmentId: shown, background: true })
+          .catch(() => {});
     },
   });
 

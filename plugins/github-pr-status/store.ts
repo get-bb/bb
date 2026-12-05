@@ -47,6 +47,7 @@ export function createPullRequestStore(options: {
   const watches = new Map<string, Set<AbortSignal>>();
   const served = new Map<string, string>();
   const inflight = new Map<string, Promise<void>>();
+  const backgroundRefreshes = new Map<string, string>();
   const settling = new Map<string, number>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let watchReadTimer: ReturnType<typeof setTimeout> | undefined;
@@ -99,12 +100,21 @@ export function createPullRequestStore(options: {
   function publishChanges() {
     if (disposed) return;
     const changed: string[] = [];
-    for (const environmentId of watches.keys()) {
+    for (const environmentId of new Set([
+      ...watches.keys(),
+      ...backgroundRefreshes.keys(),
+    ])) {
       const content = JSON.stringify(resultFor(environmentId));
-      const previous = served.get(environmentId);
+      const watched = watches.has(environmentId);
+      const backgroundPrevious = backgroundRefreshes.get(environmentId);
+      const previous = watched
+        ? (served.get(environmentId) ?? backgroundPrevious)
+        : backgroundPrevious;
       if (previous !== undefined && previous !== content)
         changed.push(environmentId);
-      served.set(environmentId, content);
+      if (watched) served.set(environmentId, content);
+      if (backgroundPrevious !== undefined)
+        backgroundRefreshes.set(environmentId, content);
     }
     if (changed.length === 0) return;
     if (unpublished.size === 0)
@@ -307,6 +317,19 @@ export function createPullRequestStore(options: {
       const cached = lookups.get(environmentId);
       if (cached) cached.fetchedAt = Number.NEGATIVE_INFINITY;
       await read(environmentId, { viewer: false });
+    },
+    scheduleReread(environmentId: string, minAgeMs: number): void {
+      if (disposed || backgroundRefreshes.has(environmentId)) return;
+      const cached = lookups.get(environmentId);
+      if (cached && Date.now() - cached.fetchedAt < minAgeMs) return;
+
+      backgroundRefreshes.set(
+        environmentId,
+        JSON.stringify(resultFor(environmentId)),
+      );
+      void load(environmentId, currentUrl(environmentId))
+        .finally(() => backgroundRefreshes.delete(environmentId))
+        .catch(() => {});
     },
     pushed(environmentId: string) {
       const url = currentUrl(environmentId);
