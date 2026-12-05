@@ -108,22 +108,22 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        env: &windows-checkout
-          GIT_CONFIG_COUNT: "1"
-          GIT_CONFIG_KEY_0: checkout.workers
-          GIT_CONFIG_VALUE_0: "0"
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
       - name: Prepare missing dependency image
         id: dependencies
         timeout-minutes: 1
         uses: ./.github/actions/windows-dependency-cache
         with:
           seed: "true"
+      - name: Install pinned pnpm on the dependency disk
+        if: steps.dependencies.outputs.active == 'true'
+        run: |
+          npm install --global --prefix 'P:\pnpm-cli' "pnpm@$env:PNPM_VERSION" --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          'P:\pnpm-cli' >> $env:GITHUB_PATH
       - name: Populate dependency image
         if: steps.dependencies.outputs.active == 'true'
         timeout-minutes: 5
@@ -153,7 +153,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        env: *windows-checkout
 
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
@@ -161,13 +160,15 @@ jobs:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
 
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
-
       - name: Restore Windows dependency disk
+        id: dependencies
         timeout-minutes: 2
         continue-on-error: true
         uses: ./.github/actions/windows-dependency-cache
+
+      - name: Install pnpm when the dependency disk is unavailable
+        if: steps.dependencies.outputs.active != 'true'
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
 
       - name: Restore workspace caches
         id: cache
@@ -225,7 +226,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        env: *windows-checkout
 
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
@@ -233,13 +233,15 @@ jobs:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
 
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
-
       - name: Restore Windows dependency disk
+        id: dependencies
         timeout-minutes: 2
         continue-on-error: true
         uses: ./.github/actions/windows-dependency-cache
+
+      - name: Install pnpm when the dependency disk is unavailable
+        if: steps.dependencies.outputs.active != 'true'
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
 
       - name: Restore React Compiler cache
         timeout-minutes: 1
@@ -313,7 +315,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        env: *windows-checkout
 
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
@@ -321,13 +322,15 @@ jobs:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
 
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
-
       - name: Restore Windows dependency disk
+        id: dependencies
         timeout-minutes: 2
         continue-on-error: true
         uses: ./.github/actions/windows-dependency-cache
+
+      - name: Install pnpm when the dependency disk is unavailable
+        if: steps.dependencies.outputs.active != 'true'
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
 
       - name: Restore React Compiler cache
         timeout-minutes: 1
@@ -389,7 +392,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        env: *windows-checkout
 
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
@@ -397,13 +399,15 @@ jobs:
           node-version: ${{ env.PRIMARY_NODE_VERSION }}
           package-manager-cache: false
 
-      - name: Setup pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
-
       - name: Restore Windows dependency disk
+        id: dependencies
         timeout-minutes: 2
         continue-on-error: true
         uses: ./.github/actions/windows-dependency-cache
+
+      - name: Install pnpm when the dependency disk is unavailable
+        if: steps.dependencies.outputs.active != 'true'
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
 
       - name: Restore React Compiler cache
         if: ${{ contains(matrix.filter, '--filter=@bb/demo-server') }}
