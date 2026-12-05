@@ -18,7 +18,9 @@
  *   `BB_BOX_AGENT_TOKEN_SECONDS`, how long a token that acts as a person lives (default 3600), and
  *   `BB_BOX_PERSONAL_TOKEN_SECONDS`, how long a person's own token lives, whatever life was picked,
  *   `BB_BOX_MCP_ACCESS_SECONDS`, how long an access token an MCP client is given lives (default
- *   3600), and `BB_BOX_MCP_CODE_SECONDS`, how long the code it is sent back with does (default 60)
+ *   3600), `BB_BOX_MCP_CODE_SECONDS`, how long the code it is sent back with does (default 60),
+ *   and `BB_BOX_MCP_REFRESH_GRACE_SECONDS`, for how long a refresh token just turned in is taken
+ *   again (default 30; 0 for never)
  */
 import { Context, Layer } from "effect";
 import { homedir } from "node:os";
@@ -61,6 +63,12 @@ export interface SettingsShape {
   readonly mcpAccessSeconds: number;
   /** How long the code an MCP client is sent back with lives: a minute, shorter only in tests. */
   readonly mcpCodeSeconds: number;
+  /**
+   * For how long after a refresh token was turned in it is taken again, and given a pair again
+   * (oauth.ts): half a minute, for a client whose answer was lost or that asks from two processes
+   * at once. After it, a second use ends the grant. 0: a second use always ends it.
+   */
+  readonly mcpRefreshGraceSeconds: number;
   /**
    * Where a client's metadata document is fetched from instead of its own address (oauth.ts,
    * client-metadata.ts): set only by the tests' entry point, never from the environment.
@@ -178,6 +186,15 @@ export const readSettings = (
       `BB_BOX_MCP_CODE_SECONDS must be a whole number of seconds.`,
     );
   }
+  const mcpGraceText = env["BB_BOX_MCP_REFRESH_GRACE_SECONDS"];
+  if (
+    mcpGraceText &&
+    !(Number.isInteger(Number(mcpGraceText)) && Number(mcpGraceText) >= 0)
+  ) {
+    throw new Error(
+      `BB_BOX_MCP_REFRESH_GRACE_SECONDS must be a whole number of seconds, 0 or more.`,
+    );
+  }
   const largeText = env["BB_BOX_LARGE_BODY_SECONDS"];
   if (
     largeText &&
@@ -246,6 +263,7 @@ export const readSettings = (
     personalTokenSeconds: personalText ? Number(personalText) : undefined,
     mcpAccessSeconds: Number(mcpAccessText || 3600),
     mcpCodeSeconds: Number(mcpCodeText || 60),
+    mcpRefreshGraceSeconds: Number(mcpGraceText || 30),
     openPerAddress,
     largeBodyMs: Number(largeText || 600) * 1000,
     openAnswerMs: 60_000,

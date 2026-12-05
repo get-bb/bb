@@ -715,8 +715,10 @@ none). `grant_type=authorization_code` takes `code`, `code_verifier` and, if sen
 `redirect_uri` and `resource`: a code works once, for a minute, for the client and the way back
 it was given for, with the verifier of its challenge; turned in a second time, the grant it gave
 ends. `grant_type=refresh_token` takes `refresh_token`: a new access token and a new refresh
-token, the one turned in spent; a spent one turned in again ends the grant, whoever holds the
-other copy. Refusals are RFC 6749's, `400` with `{ error, error_description }`: `invalid_grant`
+token, the one turned in spent. A spent one turned in again within half a minute is given a
+pair again (a client whose answer was lost, or two of its processes asking at once;
+`BB_BOX_MCP_REFRESH_GRACE_SECONDS`, 0 for never); later than that it ends the grant, whoever
+holds the other copy. Refusals are RFC 6749's, `400` with `{ error, error_description }`: `invalid_grant`
 (a code or refresh token that is unknown, spent, past its time, another client's, of a grant that
 ended, or whose person is gone; a verifier that does not match), `invalid_request`,
 `invalid_client` (`401`), `invalid_target`, `unsupported_grant_type`.

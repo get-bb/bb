@@ -246,7 +246,10 @@ describe("registration", () => {
 
 describe("the whole trip by hand", () => {
   test("a code for an approval, tokens for the code, /mcp as the person, a refresh that rotates, and a refresh token turned in twice ends the grant", async () => {
-    const { platform, ada } = await start();
+    // No grace for a second use: what it is given within one is the next test's.
+    const { platform, ada } = await start({
+      BB_BOX_MCP_REFRESH_GRACE_SECONDS: "0",
+    });
     const clientId = await register(platform, ["http://127.0.0.1/callback"]);
     // On any port, as a native client picks one as it starts.
     const redirectUri = "http://127.0.0.1:51234/callback";
@@ -317,6 +320,45 @@ describe("the whole trip by hand", () => {
     expect(challengeOf(after.response)).toContain('error="invalid_token"');
     const latest = await refresh(platform, clientId, second.body.refresh_token);
     expect(latest.body.error).toBe("invalid_grant");
+    expect((await ada.call("GET", "/shell/clients")).body.clients).toEqual([]);
+  });
+
+  test("a refresh token turned in again within the grace is given a pair again; after it, the grant ends", async () => {
+    const { platform, ada } = await start({
+      BB_BOX_MCP_REFRESH_GRACE_SECONDS: "1",
+    });
+    const { clientId, tokens } = await connect(platform, ada);
+    const one = await refresh(platform, clientId, tokens.refresh_token);
+    expect(one.status).toBe(200);
+    // The client's answer was lost, or another of its processes asks: the same token, at once.
+    const two = await refresh(platform, clientId, tokens.refresh_token);
+    expect(two.status).toBe(200);
+    expect(two.body.refresh_token).not.toBe(one.body.refresh_token);
+    for (const pair of [one.body, two.body])
+      expect(
+        (await mcp(platform, pair.access_token, "tools/list")).status,
+      ).toBe(200);
+    // Each pair goes on by itself.
+    const next = await refresh(platform, clientId, two.body.refresh_token);
+    expect(next.status).toBe(200);
+    expect((await ada.call("GET", "/shell/clients")).body.clients).toHaveLength(
+      1,
+    );
+
+    // Past the grace, the same token once more is someone else's copy: every pair ends.
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    const late = await refresh(platform, clientId, tokens.refresh_token);
+    expect(late.status).toBe(400);
+    expect(late.body.error).toBe("invalid_grant");
+    expect(late.body.error_description).toContain("turned in before");
+    for (const pair of [one.body, next.body]) {
+      const after = await mcp(platform, pair.access_token, "tools/list");
+      expect(after.status).toBe(401);
+      expect(after.body.error.message).toBe(grantEnded);
+    }
+    expect(
+      (await refresh(platform, clientId, next.body.refresh_token)).body.error,
+    ).toBe("invalid_grant");
     expect((await ada.call("GET", "/shell/clients")).body.clients).toEqual([]);
   });
 
@@ -972,6 +1014,39 @@ describe("limits", () => {
     expect(tooMany.body.error_description).toContain("Wait a minute");
     expect(tooMany.response.headers.get("retry-after")).toBe("60");
     expect((await ask("100.64.0.5")).status).toBe(400);
+  });
+
+  test("the authorization endpoint is limited per address, and a request over the limit is held for no page", async () => {
+    const { platform } = await start({ BB_BOX_TRUST_PROXY: "1" });
+    const from = (address: string) => ({ "x-forwarded-for": address });
+    const clientId = await register(
+      platform,
+      undefined,
+      "c",
+      from("100.64.2.1"),
+    );
+    const { url } = authorizeUrl(
+      platform,
+      clientId,
+      "http://127.0.0.1:1/callback",
+    );
+    const ask = (address: string) =>
+      fetch(url, { redirect: "manual", headers: from(address) });
+    for (let i = 0; i < limits.authorize.max; i++) {
+      const asked = await ask("100.64.2.2");
+      expect(asked.status).toBe(302);
+      await asked.arrayBuffer();
+    }
+    const over = await ask("100.64.2.2");
+    expect(over.status).toBe(429);
+    expect(over.headers.get("location")).toBeNull();
+    expect(over.headers.get("retry-after")).toBe("60");
+    expect(await over.json()).toEqual({
+      error: "temporarily_unavailable",
+      error_description:
+        "Too many requests to connect from your address. Wait a minute and try again.",
+    });
+    expect((await ask("100.64.2.3")).status).toBe(302);
   });
 
   test(`at most ${maxClients} clients are kept: the oldest never approved makes room, one approved is kept; one never approved is forgotten after a day`, async () => {

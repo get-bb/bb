@@ -187,14 +187,18 @@ export const OAuthRoutes = HttpRouter.use((router) =>
     );
 
     yield* router.add("GET", "/oauth/authorize", (request) =>
-      Effect.map(
-        oauth.authorize(urlOf(request).searchParams, address(request)),
-        (to) =>
-          HttpServerResponse.redirect(to, {
-            status: 302,
-            headers: { ...noStore, "referrer-policy": "no-referrer" },
-          }),
-      ),
+      Effect.gen(function* () {
+        const to = yield* Effect.result(
+          oauth.authorize(urlOf(request).searchParams, address(request)),
+        );
+        // Only too many requests from one address fails: everything else is a page or a way back.
+        return to._tag === "Failure"
+          ? failure(to.failure)
+          : HttpServerResponse.redirect(to.success, {
+              status: 302,
+              headers: { ...noStore, "referrer-policy": "no-referrer" },
+            });
+      }),
     );
 
     yield* router.add("POST", "/oauth/token", (request) =>

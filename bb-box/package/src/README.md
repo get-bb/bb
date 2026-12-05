@@ -123,7 +123,10 @@ What it needs from the way bb box is reached:
   holds up the rest.
 
 `BB_BOX_MCP_ACCESS_SECONDS` sets how long the access token a client is given lives (an hour by
-default); it refreshes on its own. Its approval ends after 90 days without use.
+default); it refreshes on its own. Its approval ends after 90 days without use. A refresh token
+is spent when it is turned in; the same one again within half a minute is still answered (a
+client whose answer was lost, or two of its processes at once), and later than that ends the
+approval. `BB_BOX_MCP_REFRESH_GRACE_SECONDS` changes the half minute; 0 ends it on any second use.
 
 ## Running no commands on this computer
 

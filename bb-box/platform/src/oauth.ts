@@ -11,8 +11,9 @@
  * A grant acts as the person who approved it, with their reach, as a person's own token does
  * (personal-tokens.ts): every public API, through the platform's own app `box`, a backend told
  * `via: "personal"`. It is taken on `/mcp` only. Its access token (`bbma_`) lives an hour; its
- * refresh token (`bbmr_`) is turned in for a new pair, and a refresh token turned in a second
- * time ends the grant (whoever holds the other copy, it is not safe to go on). Only their SHA-256
+ * refresh token (`bbmr_`) is turned in for a new pair, and a refresh token turned in again
+ * later than half a minute after ends the grant (whoever holds the other copy, it is not safe to
+ * go on; within the half minute it is a client asking twice, and is given a pair again). Only their SHA-256
  * is kept, as for personal tokens. A grant ends when its person or the owner ends it in Settings,
  * when the client revokes it, when 90 days pass without a refresh, and when its member is removed
  * (each use checks the member, as for personal tokens: access.ts). What it holds open is tracked
@@ -413,7 +414,7 @@ export interface OAuthShape {
   readonly authorize: (
     query: URLSearchParams,
     address: string,
-  ) => Effect.Effect<string>;
+  ) => Effect.Effect<string, OAuthError>;
   /** A question waiting on the page; a sentence for one that was refused; undefined if none. */
   readonly ask: (
     id: string,
@@ -701,8 +702,10 @@ export class OAuth extends Context.Service<OAuth, OAuthShape>()(
 
       const authorize = (query: URLSearchParams, address: string) =>
         Effect.gen(function* () {
+          // Over the limit, nothing is held for the page: a flood must not push out the
+          // questions people are still reading.
           const limited = tooMany("authorize", address, "requests to connect");
-          if (limited !== undefined) return refusedAsk(limited.description);
+          if (limited !== undefined) return yield* limited;
           for (const name of [
             "client_id",
             "redirect_uri",
@@ -978,23 +981,26 @@ export class OAuth extends Context.Service<OAuth, OAuthShape>()(
             );
           if (!grantHolds(row.grant_id, row.member))
             return yield* invalidGrant(grantEnded);
-          // Turned in once already, or by another request this moment: the grant ends.
-          const turnedIn =
-            row.used_at === null &&
-            row.expires_at > Date.now() &&
+          const now = Date.now();
+          if (row.expires_at <= now) return yield* invalidGrant(grantEnded);
+          if (row.used_at === null) {
             db.run(
               "update oauth_tokens set used_at = ? where hash = ? and used_at is null",
-              Date.now(),
+              now,
               hashOf(token),
-            ) === 1;
-          if (!turnedIn) {
-            if (row.used_at !== null) yield* endGrant(row.grant_id);
+            );
+          } else if (
+            now - row.used_at >
+            settings.mcpRefreshGraceSeconds * 1000
+          ) {
+            // Turned in before, and not a moment ago: someone else has a copy, so the grant ends.
+            yield* endGrant(row.grant_id);
             return yield* invalidGrant(
-              row.used_at !== null
-                ? "This refresh token was turned in before, so its approval has ended to be safe. Connect the client again and approve it."
-                : grantEnded,
+              "This refresh token was turned in before, so its approval has ended to be safe. Connect the client again and approve it.",
             );
           }
+          // Turned in again within the grace (`mcpRefreshGraceSeconds`): a client whose answer
+          // was lost on the way, or two of its processes asking at once. It is given a pair too.
           return issue(row.grant_id);
         });
 
