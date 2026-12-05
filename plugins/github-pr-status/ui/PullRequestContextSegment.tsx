@@ -41,6 +41,15 @@ import {
   summarizePullRequests,
 } from "./display";
 import { GithubFaviconIcon } from "./GithubFaviconIcon";
+import { listPullRequestLines } from "./pull-request-list";
+import {
+  PullRequestLineLabel,
+  PullRequestLineStatus,
+  pullRequestLineKey,
+  useOpenPullRequest,
+  usePullRequestLineTitle,
+  type PullRequestLine,
+} from "./PullRequestListParts";
 import { PullRequestNextStepLabel } from "./PullRequestNextStepLabel";
 import { PullRequestStatusPill } from "./PullRequestStatusPill";
 import {
@@ -329,6 +338,21 @@ function PullRequestAction({
   );
 }
 
+function PullRequestMenuLine({ line }: { line: PullRequestLine }) {
+  const { pullRequest } = line.entry;
+  return (
+    <DropdownMenuItem
+      textValue={`#${pullRequest.number} ${pullRequest.title}`}
+      title={usePullRequestLineTitle(line)}
+      onSelect={useOpenPullRequest(pullRequest.url)}
+      className="flex w-80 max-w-full items-center gap-2 text-xs"
+    >
+      <PullRequestLineLabel line={line} />
+      <PullRequestLineStatus pullRequest={pullRequest} />
+    </DropdownMenuItem>
+  );
+}
+
 export function PullRequestsMenu({
   entries,
   segments,
@@ -336,7 +360,6 @@ export function PullRequestsMenu({
   entries: readonly EnvironmentPullRequestEntry[];
   segments: readonly ExperimentalThreadContextSegmentReference[];
 }) {
-  const navigate = useBbNavigate();
   const summary = summarizePullRequests(
     entries.map((entry) => entry.pullRequest),
   );
@@ -376,23 +399,8 @@ export function PullRequestsMenu({
         sideOffset={2}
         mobileTitle="Pull requests"
       >
-        {entries.map(({ pullRequest }) => (
-          <DropdownMenuItem
-            key={pullRequest.url}
-            textValue={`#${pullRequest.number} ${pullRequest.title}`}
-            onSelect={() => {
-              if (!navigate.openUrl(pullRequest.url)) {
-                window.open(pullRequest.url, "_blank", "noopener,noreferrer");
-              }
-            }}
-            className="flex max-w-80 items-center gap-2"
-          >
-            <PullRequestStatusPill pullRequest={pullRequest} className="h-4" />
-            <span className="shrink-0 text-muted-foreground">
-              #{pullRequest.number}
-            </span>
-            <span className="min-w-0 truncate">{pullRequest.title}</span>
-          </DropdownMenuItem>
+        {listPullRequestLines(entries).map((line) => (
+          <PullRequestMenuLine key={pullRequestLineKey(line)} line={line} />
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

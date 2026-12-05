@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   getPullRequestGithubCheckStatus,
   describePullRequestStatus,
+  getPullRequestMark,
   getPullRequestNextStep,
+  getPullRequestShortStatus,
   getPullRequestStateDisplay,
   isPullRequestAutoMergeOn,
 } from "./display";
@@ -36,6 +38,67 @@ function pullRequest(overrides: Partial<PullRequest> = {}): PullRequest {
     ...overrides,
   };
 }
+
+describe("pull request list line", () => {
+  it.each([
+    ["checks_failed", "failing", "open", "2 failing", "action", "blocked"],
+    [
+      "changes_requested",
+      "passing",
+      "open",
+      "Changes requested",
+      "action",
+      "blocked",
+    ],
+    ["conflicts", "passing", "open", "Conflicts", "action", "blocked"],
+    ["blocked", "passing", "open", "Blocked", "action", "blocked"],
+    ["checks_pending", "pending", "open", "3 running", "waiting", "running"],
+    [
+      "review_requested",
+      "passing",
+      "open",
+      "Review requested",
+      "waiting",
+      null,
+    ],
+    ["queued", "passing", "open", "Queued", "waiting", null],
+    ["ready_to_merge", "passing", "open", "Ready", "ready", null],
+    ["draft", "failing", "draft", "2 failing", "action", "blocked"],
+    ["draft", "pending", "draft", "3 running", "waiting", "running"],
+    ["draft", "passing", "draft", "Passing", "waiting", null],
+    ["merged", "failing", "merged", "Merged", "waiting", null],
+    ["closed", "pending", "closed", "Closed", "waiting", null],
+  ] as const)(
+    "says %s with %s checks on a %s pull request in a few words, and marks it",
+    (attention, checksState, state, label, tone, mark) => {
+      const pr = pullRequest({ attention, state });
+      pr.checks = {
+        state: checksState,
+        totalCount: 6,
+        passedCount: 1,
+        failedCount: 2,
+        pendingCount: 3,
+      };
+      expect(getPullRequestShortStatus(pr)).toEqual({ label, tone });
+      expect(getPullRequestMark(pr)).toBe(mark);
+    },
+  );
+
+  it("says nothing when there are no checks to speak of, and keeps the words when a count is missing", () => {
+    const quiet = pullRequest({ attention: "none" });
+    quiet.checks.state = "no_checks";
+    expect(getPullRequestShortStatus(quiet)).toBeNull();
+    expect(getPullRequestMark(quiet)).toBeNull();
+
+    const failing = pullRequest({ attention: "checks_failed" });
+    failing.checks = { ...failing.checks, state: "failing", failedCount: 0 };
+    expect(getPullRequestShortStatus(failing)?.label).toBe("Checks failing");
+
+    const behind = pullRequest({ attention: "blocked" });
+    behind.mergeability.mergeStateStatus = "BEHIND";
+    expect(getPullRequestShortStatus(behind)?.label).toBe("Behind main");
+  });
+});
 
 describe("pull request signals", () => {
   it.each([

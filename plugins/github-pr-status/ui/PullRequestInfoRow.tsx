@@ -68,9 +68,9 @@ export function PullRequestInfoRow({
   threadId,
   environment,
 }: ExperimentalThreadInfoProps) {
-  return useThreadPullRequests({ threadId, environment }).map(
-    ({ environmentId, pullRequest }) => (
-      <PullRequestRow key={environmentId} pullRequest={pullRequest} />
-    ),
-  );
+  const entries = useThreadPullRequests({ threadId, environment });
+  if (entries.length > 1) return null;
+  return entries.map(({ environmentId, pullRequest }) => (
+    <PullRequestRow key={environmentId} pullRequest={pullRequest} />
+  ));
 }

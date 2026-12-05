@@ -1,7 +1,6 @@
 import {
   experimental_copyToClipboard as copyToClipboard,
   experimental_ThreadContextCardRow as ThreadContextCardRow,
-  useBbNavigate,
   useSettings,
   type ExperimentalThreadContextCardProps,
 } from "@get-bb/plugin-sdk/app";
@@ -28,18 +27,14 @@ import {
 import {
   describePullRequestStatus,
   getPullRequestGithubCheckStatus,
-  summarizePullRequests,
 } from "./display";
 import { GithubFaviconIcon } from "./GithubFaviconIcon";
 import {
   MERGE_ACTIONS,
   PullRequestSummaryLabel,
 } from "./PullRequestContextSegment";
-import {
-  usePullRequestActions,
-  useThreadPullRequests,
-  type EnvironmentPullRequestEntry,
-} from "./queries";
+import { useOpenPullRequest } from "./PullRequestListParts";
+import { usePullRequestActions, useThreadPullRequests } from "./queries";
 
 export interface PullRequestRowHandlers {
   isPending: boolean;
@@ -50,14 +45,17 @@ export interface PullRequestRowHandlers {
   onMerge(method: PullRequestMergeMethod): void;
 }
 
-function PullRequestRowMenu({
+export function PullRequestRowMenu({
   pullRequest,
   handlers,
+  offersMerge = true,
 }: {
   pullRequest: PullRequest;
   handlers: PullRequestRowHandlers;
+  offersMerge?: boolean;
 }) {
   const canMerge =
+    offersMerge &&
     pullRequest.state === "open" &&
     pullRequest.mergeability.state === "mergeable";
   const canChangeStatus =
@@ -178,6 +176,22 @@ export function PullRequestContextCardRowView({
   );
 }
 
+export function usePullRequestRowHandlers(
+  environmentId: string,
+  pullRequest: PullRequest,
+): PullRequestRowHandlers {
+  const onOpen = useOpenPullRequest(pullRequest.url);
+  const actions = usePullRequestActions(environmentId);
+  return {
+    isPending: actions.isPending,
+    onOpen,
+    onCopyLink: () => void copyToClipboard({ text: pullRequest.url }),
+    onMarkReady: () => void actions.markReady(),
+    onMarkDraft: () => void actions.markDraft(),
+    onMerge: (method) => void actions.merge(method),
+  };
+}
+
 function PullRequestRow({
   environmentId,
   pullRequest,
@@ -185,121 +199,10 @@ function PullRequestRow({
   environmentId: string;
   pullRequest: PullRequest;
 }) {
-  const navigate = useBbNavigate();
-  const actions = usePullRequestActions(environmentId);
   return (
     <PullRequestContextCardRowView
       pullRequest={pullRequest}
-      handlers={{
-        isPending: actions.isPending,
-        onOpen: () => {
-          if (!navigate.openUrl(pullRequest.url)) {
-            window.open(pullRequest.url, "_blank", "noopener,noreferrer");
-          }
-        },
-        onCopyLink: () => void copyToClipboard({ text: pullRequest.url }),
-        onMarkReady: () => void actions.markReady(),
-        onMarkDraft: () => void actions.markDraft(),
-        onMerge: (method) => void actions.merge(method),
-      }}
-    />
-  );
-}
-
-function PullRequestsTotalMenu({
-  entries,
-}: {
-  entries: readonly EnvironmentPullRequestEntry[];
-}) {
-  const navigate = useBbNavigate();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [offsets, setOffsets] = useState<ThreadContextCardMenuOffsets>({
-    sideOffset: 0,
-    alignOffset: 0,
-  });
-  return (
-    <DropdownMenu
-      onOpenChange={(open) => {
-        if (open && triggerRef.current !== null) {
-          setOffsets(getThreadContextCardMenuOffsets(triggerRef.current));
-        }
-      }}
-    >
-      <DropdownMenuTrigger asChild>
-        <button
-          ref={triggerRef}
-          type="button"
-          aria-label="Pull requests"
-          className={THREAD_CONTEXT_CARD_MENU_TRIGGER_CLASS}
-        >
-          <Icon name="MoreHorizontal" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        alignOffset={offsets.alignOffset}
-        sideOffset={offsets.sideOffset}
-        className={THREAD_CONTEXT_CARD_MENU_CONTENT_CLASS}
-        mobileTitle="Pull requests"
-      >
-        {entries.map(({ pullRequest }) => (
-          <DropdownMenuItem
-            key={pullRequest.url}
-            textValue={`#${pullRequest.number} ${pullRequest.title}`}
-            onSelect={() => {
-              if (!navigate.openUrl(pullRequest.url)) {
-                window.open(pullRequest.url, "_blank", "noopener,noreferrer");
-              }
-            }}
-            className="flex max-w-80 items-center gap-2"
-          >
-            <GithubFaviconIcon
-              status={getPullRequestGithubCheckStatus(pullRequest)}
-              className="size-3.5"
-            />
-            <span className="shrink-0 text-muted-foreground">
-              #{pullRequest.number}
-            </span>
-            <span className="min-w-0 truncate">{pullRequest.title}</span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-export function PullRequestsTotalRow({
-  entries,
-}: {
-  entries: readonly EnvironmentPullRequestEntry[];
-}) {
-  const pullRequests = entries.map((entry) => entry.pullRequest);
-  const summary = summarizePullRequests(pullRequests);
-  return (
-    <ThreadContextCardRow
-      leading={
-        <GithubFaviconIcon status={summary.checkStatus} className="size-3.5" />
-      }
-      label={
-        <span className="min-w-0 truncate" data-pull-requests-total="">
-          {summary.count} PRs
-          {summary.failingCount > 0 ? (
-            <>
-              {" · "}
-              <span className="text-destructive-text">
-                {summary.failingCount} failing
-              </span>
-            </>
-          ) : null}
-        </span>
-      }
-      title={pullRequests
-        .map(
-          (pullRequest) =>
-            `#${pullRequest.number} ${pullRequest.title} (${describePullRequestStatus(pullRequest)})`,
-        )
-        .join("\n")}
-      action={<PullRequestsTotalMenu entries={entries} />}
+      handlers={usePullRequestRowHandlers(environmentId, pullRequest)}
     />
   );
 }
@@ -310,7 +213,7 @@ export function PullRequestContextCardRow({
 }: ExperimentalThreadContextCardProps) {
   const enabled = useSettings().values?.[SHOW_PULL_REQUEST_SETTING] === true;
   const entries = useThreadPullRequests({ threadId, environment }, { enabled });
-  if (entries.length > 1) return <PullRequestsTotalRow entries={entries} />;
+  if (entries.length > 1) return null;
   return entries.map(({ environmentId, pullRequest }) => (
     <PullRequestRow
       key={environmentId}
