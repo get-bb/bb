@@ -1183,6 +1183,73 @@ describe("createAgentRuntime process lifecycle", () => {
     }
   });
 
+  it("reports the earliest eligible idle provider session timestamp", async () => {
+    const events: ThreadEvent[] = [];
+    const { runtime } = createCodexRuntime({
+      events,
+    });
+    try {
+      expect(runtime.getEarliestIdleProviderSessionSinceMs()).toBeNull();
+
+      await runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t1",
+        projectId: "p1",
+        providerId: "codex",
+        options: fullRuntimeOptions,
+      });
+      await runtime.runTurn({
+        additionalWorkspaceWriteRoots: [],
+        clientRequestId: "creq_222222226c",
+        threadId: "t1",
+        input: [promptTextInput({ text: "first idle" })],
+        options: fullRuntimeOptions,
+      });
+      await waitForThreadAgentMessageText({
+        events,
+        providerId: "codex",
+        runtime,
+        text: "first idle",
+        threadId: "t1",
+      });
+      const firstIdleSinceMs = runtime.getEarliestIdleProviderSessionSinceMs();
+      expect(firstIdleSinceMs).toEqual(expect.any(Number));
+
+      await runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t2",
+        projectId: "p1",
+        providerId: "codex",
+        options: fullRuntimeOptions,
+      });
+      await runtime.runTurn({
+        additionalWorkspaceWriteRoots: [],
+        clientRequestId: "creq_222222226d",
+        threadId: "t2",
+        input: [promptTextInput({ text: "second idle" })],
+        options: fullRuntimeOptions,
+      });
+      await waitForThreadAgentMessageText({
+        events,
+        providerId: "codex",
+        runtime,
+        text: "second idle",
+        threadId: "t2",
+      });
+      expect(runtime.getEarliestIdleProviderSessionSinceMs()).toBe(
+        firstIdleSinceMs,
+      );
+
+      await runtime.reapIdleProviderSessions({
+        idleForMs: 0,
+        nowMs: Date.now() + 60_000,
+      });
+      expect(runtime.getEarliestIdleProviderSessionSinceMs()).toBeNull();
+    } finally {
+      await runtime.shutdown();
+    }
+  });
+
   it("does not reap a codex thread process while a turn is active", async () => {
     const events: ThreadEvent[] = [];
     const { processLog, runtime } = createCodexRuntime({ events });

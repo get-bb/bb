@@ -922,35 +922,43 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     }
   }
 
-  function findReapableIdleProviderSession(
-    args: FindReapableIdleProviderSessionArgs,
+  function findEligibleIdleProviderSession(
+    threadId: string,
   ): ReapIdleProviderSessionCandidate | null {
     if (
-      threadHasInFlightOperation(args.threadId) ||
-      pendingTurnStarts.has(args.threadId) ||
-      turnState.getActiveTurnId(args.threadId) !== null
+      threadHasInFlightOperation(threadId) ||
+      pendingTurnStarts.has(threadId) ||
+      turnState.getActiveTurnId(threadId) !== null
     ) {
       return null;
     }
 
-    const runtimeConfig = threadRuntimeConfigs.get(args.threadId);
+    const runtimeConfig = threadRuntimeConfigs.get(threadId);
     if (!runtimeConfig?.sessionRestorable) {
       return null;
     }
 
-    const providerThreadId = threadIdentityRegistry.getProviderThreadId(
-      args.threadId,
-    );
+    const providerThreadId =
+      threadIdentityRegistry.getProviderThreadId(threadId);
     if (!providerThreadId) {
       return null;
     }
 
-    const idleSinceMs = idleProviderSessionSinceMsByThreadId.get(args.threadId);
+    const idleSinceMs = idleProviderSessionSinceMsByThreadId.get(threadId);
     if (idleSinceMs === undefined) {
       return null;
     }
 
-    if (args.nowMs - idleSinceMs < args.idleForMs) {
+    try {
+      providerProcesses.requireProviderProcess({
+        processKey: runtimeConfig.processKey,
+        providerId: runtimeConfig.providerId,
+      });
+    } catch {
+      return null;
+    }
+
+    if (backgroundWorkState.hasOpenThreadWork(threadId)) {
       return null;
     }
 
@@ -958,8 +966,19 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       idleSinceMs,
       providerThreadId,
       runtimeConfig,
-      threadId: args.threadId,
+      threadId,
     };
+  }
+
+  function findReapableIdleProviderSession(
+    args: FindReapableIdleProviderSessionArgs,
+  ): ReapIdleProviderSessionCandidate | null {
+    const candidate = findEligibleIdleProviderSession(args.threadId);
+    if (!candidate || args.nowMs - candidate.idleSinceMs < args.idleForMs) {
+      return null;
+    }
+
+    return candidate;
   }
 
   function requireProviderThreadId(threadId: string): string {
@@ -2751,6 +2770,20 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       return threadIdentityRegistry.getProviderSession(threadId);
     },
 
+    getEarliestIdleProviderSessionSinceMs() {
+      let earliest: number | null = null;
+      for (const threadId of idleProviderSessionSinceMsByThreadId.keys()) {
+        const candidate = findEligibleIdleProviderSession(threadId);
+        if (
+          candidate &&
+          (earliest === null || candidate.idleSinceMs < earliest)
+        ) {
+          earliest = candidate.idleSinceMs;
+        }
+      }
+      return earliest;
+    },
+
     async reapIdleProviderSessions({ idleForMs, nowMs, runThreadExclusive }) {
       const reapedSessions: ReapedIdleProviderSession[] = [];
       for (const threadId of [...threadRuntimeConfigs.keys()]) {
@@ -2761,18 +2794,6 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             threadId,
           });
           if (!candidate) {
-            return null;
-          }
-
-          try {
-            providerProcesses.requireProviderProcess({
-              processKey: candidate.runtimeConfig.processKey,
-              providerId: candidate.runtimeConfig.providerId,
-            });
-          } catch {
-            return null;
-          }
-          if (backgroundWorkState.hasOpenThreadWork(candidate.threadId)) {
             return null;
           }
 

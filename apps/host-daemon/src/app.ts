@@ -83,7 +83,7 @@ interface SessionState {
 
 const INTERACTIVE_INTERRUPT_RETRY_DELAY_MS = 1_000;
 const INTERACTIVE_INTERRUPT_MAX_RETRY_DELAY_MS = 60_000;
-const IDLE_PROVIDER_SESSION_REAP_INTERVAL_MS = 5 * 60 * 1000;
+const IDLE_PROVIDER_SESSION_REAP_RETRY_DELAY_MS = 60_000;
 const RUNTIME_SHELL_ENV_REFRESH_TTL_MS = 10_000;
 const ENDED_INTERACTIVE_REQUEST_REASON =
   "The question was closed while the host was disconnected";
@@ -118,17 +118,19 @@ interface IdleProviderSessionReaperTimer {
   unref(): void;
 }
 
-type IdleProviderSessionReaperIntervalFn = (
+type IdleProviderSessionReaperTimeoutFn = (
   callback: () => void,
-  intervalMs: number,
+  delayMs: number,
 ) => IdleProviderSessionReaperTimer;
 
 interface IdleProviderSessionReaper {
+  schedule(): void;
   setTimeoutMinutes(value: number): void;
   stop(): void;
 }
 
 interface IdleProviderSessionReaperRuntimeManager {
+  getEarliestIdleProviderSessionSinceMs(): number | null;
   reapIdleProviderSessions(
     args: RuntimeManagerReapIdleProviderSessionsArgs,
   ): Promise<RuntimeManagerReapIdleProviderSessionsResult>;
@@ -138,7 +140,7 @@ interface StartIdleProviderSessionReaperArgs {
   logger: HostDaemonLogger;
   nowMs: () => number;
   runtimeManager: IdleProviderSessionReaperRuntimeManager;
-  setIntervalFn: IdleProviderSessionReaperIntervalFn;
+  setTimeoutFn: IdleProviderSessionReaperTimeoutFn;
 }
 
 interface CreateHostDaemonAppOptions {
@@ -204,15 +206,32 @@ export function startIdleProviderSessionReaper(
 ): IdleProviderSessionReaper {
   let timeoutMinutes: number | null = null;
   let running = false;
-  const timer = args.setIntervalFn(() => {
-    if (running || timeoutMinutes === null) {
+  let stopped = false;
+  let timer: IdleProviderSessionReaperTimer | null = null;
+  let scheduledDeadlineMs: number | null = null;
+  let retryAfterMs: number | null = null;
+
+  const clearTimer = (): void => {
+    if (timer === null) {
+      return;
+    }
+    timer.clear();
+    timer = null;
+    scheduledDeadlineMs = null;
+  };
+
+  const runSweep = (): void => {
+    clearTimer();
+    if (stopped || running || timeoutMinutes === null) {
       return;
     }
     running = true;
+    const sweepTimeoutMinutes = timeoutMinutes;
+    const sweepNowMs = args.nowMs();
     void args.runtimeManager
       .reapIdleProviderSessions({
-        idleForMs: timeoutMinutes * 60_000,
-        nowMs: args.nowMs(),
+        idleForMs: sweepTimeoutMinutes * 60_000,
+        nowMs: sweepNowMs,
       })
       .then((result) => {
         if (result.reapedSessions.length === 0) {
@@ -241,15 +260,69 @@ export function startIdleProviderSessionReaper(
       })
       .finally(() => {
         running = false;
+        if (stopped || timeoutMinutes === null) {
+          return;
+        }
+        if (timeoutMinutes === sweepTimeoutMinutes) {
+          const earliestIdleSinceMs =
+            args.runtimeManager.getEarliestIdleProviderSessionSinceMs();
+          if (
+            earliestIdleSinceMs !== null &&
+            earliestIdleSinceMs + timeoutMinutes * 60_000 <= sweepNowMs
+          ) {
+            retryAfterMs =
+              args.nowMs() + IDLE_PROVIDER_SESSION_REAP_RETRY_DELAY_MS;
+          } else {
+            retryAfterMs = null;
+          }
+        } else {
+          retryAfterMs = null;
+        }
+        schedule();
       });
-  }, IDLE_PROVIDER_SESSION_REAP_INTERVAL_MS);
-  timer.unref();
+  };
+
+  const schedule = (): void => {
+    if (stopped || running) {
+      return;
+    }
+    if (timeoutMinutes === null) {
+      clearTimer();
+      return;
+    }
+    const earliestIdleSinceMs =
+      args.runtimeManager.getEarliestIdleProviderSessionSinceMs();
+    if (earliestIdleSinceMs === null) {
+      retryAfterMs = null;
+      clearTimer();
+      return;
+    }
+    const deadlineMs = earliestIdleSinceMs + timeoutMinutes * 60_000;
+    const effectiveDeadlineMs =
+      retryAfterMs === null ? deadlineMs : Math.max(deadlineMs, retryAfterMs);
+    if (timer !== null && scheduledDeadlineMs === effectiveDeadlineMs) {
+      return;
+    }
+    clearTimer();
+    scheduledDeadlineMs = effectiveDeadlineMs;
+    const delayMs = Math.max(0, effectiveDeadlineMs - args.nowMs());
+    timer = args.setTimeoutFn(runSweep, delayMs);
+    timer.unref();
+  };
+
   return {
+    schedule,
     setTimeoutMinutes(value) {
+      const previous = timeoutMinutes;
       timeoutMinutes = value;
+      if (previous === null || value < previous) {
+        retryAfterMs = null;
+      }
+      schedule();
     },
     stop() {
-      timer.clear();
+      stopped = true;
+      clearTimer();
     },
   };
 }
@@ -620,6 +693,7 @@ export async function createHostDaemonApp(
         request: () => serverClient.fetchSkillTreeContent(treeHash, paths),
       }),
   };
+  let idleProviderSessionReaper: IdleProviderSessionReaper | null = null;
   runtimeManager = new RuntimeManager({
     bridgeBundleDir: options.bridgeBundleDir,
     createRuntime: options.createRuntime,
@@ -631,6 +705,8 @@ export async function createHostDaemonApp(
     shellEnv: options.runtimeShellEnv,
     applyMachineEnvironment: (shell) =>
       machineEnvironment.shellEnvironment(shell),
+    onIdleProviderSessionStateChanged: () =>
+      idleProviderSessionReaper?.schedule(),
     onEvent: ({ environmentId, event }) => {
       try {
         eventSink.emit({
@@ -809,15 +885,15 @@ export async function createHostDaemonApp(
       request,
     );
   };
-  const idleProviderSessionReaper = startIdleProviderSessionReaper({
+  idleProviderSessionReaper = startIdleProviderSessionReaper({
     logger: options.logger,
-    nowMs: Date.now,
+    nowMs,
     runtimeManager,
-    setIntervalFn: (callback, intervalMs) => {
-      const timer = setInterval(callback, intervalMs);
+    setTimeoutFn: (callback, delayMs) => {
+      const timer = setTimeout(callback, delayMs);
       return {
         clear() {
-          clearInterval(timer);
+          clearTimeout(timer);
         },
         unref() {
           timer.unref();
