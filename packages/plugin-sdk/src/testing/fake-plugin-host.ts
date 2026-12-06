@@ -2142,7 +2142,10 @@ function createFakePluginHostInternal(
       const app = new Hono();
       app.on(route.method, route.path, async (context) => {
         try {
-          callers.set(context, init?.experimental_caller ?? { kind: "owner" });
+          callers.set(
+            context,
+            init?.experimental_caller ?? { kind: "owner", serverHostId: null },
+          );
           return adoptHttpRouteResponse(await route.handler(context));
         } catch (error) {
           const message = errorMessage(error);

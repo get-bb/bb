@@ -312,7 +312,16 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
         ...gate,
         authorization: await localAuthorization(harness.config.dataDir),
       }),
-    ).toEqual({ kind: "owner" });
+    ).toEqual({ kind: "owner", serverHostId: null });
+    await writeFile(
+      join(harness.config.dataDir, "host-id"),
+      "server-local-host\n",
+    );
+    expect(
+      await caller({
+        authorization: await localAuthorization(harness.config.dataDir),
+      }),
+    ).toEqual({ kind: "owner", serverHostId: "server-local-host" });
     expect(
       await caller({
         ...gate,

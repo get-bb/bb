@@ -874,7 +874,7 @@ whether a deadline belongs next to it.
 
 ## `bb.http.experimental_caller(context)`
 
-Reports the caller of a plugin HTTP route from the same resolved request access core uses for authorization. It does not authenticate requests by itself or expose the underlying credential. The result is `{ kind: "owner" }` (including open access when sign-in is optional), `{ kind: "machine", hostId }`, or `{ kind: "other" }` (including anonymous and OAuth). Direct machine requests use the verified host key. A trusted Connect verdict uses the unique non-destroyed host enrolled with the gate machine ID. Missing or ambiguous enrollment gives a machine with a null host ID, never an owner.
+Reports the caller of a plugin HTTP route from the same resolved request access core uses for authorization. It does not authenticate requests by itself or expose the underlying credential. The result is `{ kind: "owner", serverHostId }` (including open access when sign-in is optional; the ID identifies the server's local daemon, **not** the owner's device, and is null when the daemon's identity file is absent or unreadable), `{ kind: "machine", hostId }`, or `{ kind: "other" }` (including anonymous and OAuth). Direct machine requests use the verified host key. A trusted Connect verdict uses the unique non-destroyed host enrolled with the gate machine ID. Missing or ambiguous enrollment gives a machine with a null host ID, never an owner.
 
 Before stabilizing, audit whether scoped OAuth clients need a distinct identity, and whether a nullable host ID should be a separate unmapped-machine variant. Docs: `backend-events.md`.
 

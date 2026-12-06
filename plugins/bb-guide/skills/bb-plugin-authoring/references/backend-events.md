@@ -357,7 +357,7 @@ Auth modes:
 - `"none"` — no checks. ONLY for webhooks that verify their own signature
   (e.g. Slack's `x-slack-signature` HMAC) inside the handler.
 
-Inside an HTTP route, `bb.http.experimental_caller(context)` reports core's caller: `{ kind: "owner" }`, `{ kind: "machine", hostId }`, or `{ kind: "other" }`. A Connect machine without one matching enrolled host has a null `hostId`. Check a non-null host ID when binding a credential to a machine. This adds no authorization to the route itself.
+Inside an HTTP route, `bb.http.experimental_caller(context)` reports core's caller: `{ kind: "owner", serverHostId }`, `{ kind: "machine", hostId }`, or `{ kind: "other" }`. For an owner, `serverHostId` identifies the daemon sharing the server data directory (null if unknown), not the owner device. A Connect machine without one matching enrolled host has a null `hostId`. Check a non-null host ID when binding a credential to a machine. This adds no authorization to the route itself.
 
 `bb.http.experimental_websocket(path, handler, { auth? })` uses the same path
 namespace and auth modes. A plain GET does not invoke it, so HTTP and WebSocket

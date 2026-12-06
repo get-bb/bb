@@ -881,7 +881,7 @@ export function createPluginApi(options: {
   const http: PluginHttp = {
     experimental_caller(context) {
       assertLive();
-      return requestCaller(context, db);
+      return requestCaller(context, db, dataDir);
     },
     route(method, path, handler, opts) {
       assertLive();

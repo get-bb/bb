@@ -259,12 +259,14 @@ export function setUpGateway(
   const serve = (context: Context): Response | Promise<Response> => {
     const principal = tokens.verify(context.req.header(TOKEN_HEADER));
     const caller = bb.http.experimental_caller(context);
-    if (
-      principal === null ||
-      (principal.hostId === null
-        ? caller.kind !== "owner"
-        : caller.kind !== "machine" || caller.hostId !== principal.hostId)
-    ) {
+    const allowed =
+      principal !== null &&
+      (caller.kind === "machine"
+        ? principal.hostId !== null && principal.hostId === caller.hostId
+        : caller.kind === "owner" &&
+          (principal.hostId === null ||
+            principal.hostId === caller.serverHostId));
+    if (!allowed) {
       return Response.json(
         {
           jsonrpc: "2.0",

@@ -1,3 +1,4 @@
+import { readPrimaryHostIdFromDataDir } from "./services/hosts/primary-host.js";
 import { hostIdForConnectMachine, type DbConnection } from "@bb/db";
 import type { ExperimentalPluginHttpCaller } from "@get-bb/plugin-sdk";
 import { isLoopbackAddress } from "@bb/config/loopback";
@@ -318,9 +319,14 @@ export function getRequestAccess(context: RequestAccessReader): RequestAccess {
 export function requestCaller(
   context: RequestAccessReader,
   db: DbConnection,
+  dataDir: string,
 ): ExperimentalPluginHttpCaller {
   const access = getRequestAccess(context);
-  if (access.kind === "owner") return { kind: "owner" };
+  if (access.kind === "owner")
+    return {
+      kind: "owner",
+      serverHostId: readPrimaryHostIdFromDataDir({ dataDir }),
+    };
   if (access.kind !== "machine") return { kind: "other" };
   if (access.via === "host-key")
     return { kind: "machine", hostId: access.hostId };

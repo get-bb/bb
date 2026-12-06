@@ -983,7 +983,7 @@ export interface PluginHttpRouteOptions {
 
 export type ExperimentalPluginHttpCaller =
   | { kind: "machine"; hostId: string | null }
-  | { kind: "owner" }
+  | { kind: "owner"; serverHostId: string | null }
   | { kind: "other" };
 
 export interface PluginHttp {

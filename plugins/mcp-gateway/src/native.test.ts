@@ -343,7 +343,8 @@ describe("handing the gateway to agents", () => {
     for (const caller of [
       { kind: "machine", hostId: "other-host" },
       { kind: "machine", hostId: null },
-      { kind: "owner" },
+      { kind: "owner", serverHostId: null },
+      { kind: "owner", serverHostId: "another-host" },
       { kind: "other" },
     ] as const) {
       const refused = await initialize(host, token, caller);
@@ -352,10 +353,26 @@ describe("handing the gateway to agents", () => {
         error: { message: expect.stringContaining("calling machine") },
       });
     }
-    expect((await initialize(host, manual, machine)).status).toBe(401);
-    expect((await initialize(host, manual, { kind: "owner" })).status).toBe(
-      200,
+    expect(
+      (
+        await initialize(host, token, {
+          kind: "owner",
+          serverHostId: machine.hostId,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await initialize(host, manual, { kind: "other" })).status).toBe(
+      401,
     );
+    expect(
+      (await initialize(host, manual, { kind: "machine", hostId: null }))
+        .status,
+    ).toBe(401);
+    expect((await initialize(host, manual, machine)).status).toBe(401);
+    expect(
+      (await initialize(host, manual, { kind: "owner", serverHostId: null }))
+        .status,
+    ).toBe(200);
     const sessionB = (
       await initialize(host, await nativeToken(host, "b"), machine)
     ).headers.get("mcp-session-id");
@@ -429,9 +446,10 @@ describe("handing the gateway to agents", () => {
           })
         ).status,
       ).toBe(401);
-      expect((await initialize(host, manual, { kind: "owner" })).status).toBe(
-        401,
-      );
+      expect(
+        (await initialize(host, manual, { kind: "owner", serverHostId: null }))
+          .status,
+      ).toBe(401);
       expect((await initialize(host, other, machine)).status).toBe(200);
     },
   );
