@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { Context } from "@earendil-works/chord/context";
 import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { CodemodeOutputItem } from "@earendil-works/pi-codemode";
+import { CodemodeStoreDoc } from "@earendil-works/pi-durable/codemode";
 import {
   defineDoc,
   defineDocFamily,
@@ -18,7 +19,7 @@ import {
   type ToolExecutionResult,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import { obj, str } from "@earendil-works/pi-schema";
+import { equal, obj, opt, str } from "@earendil-works/pi-schema";
 import { PI_CONTEXT } from "./harness.js";
 import type { ScriptSpool, SpoolPage } from "./script-spool.js";
 
@@ -39,10 +40,30 @@ export const SPOOL_MAX_BYTES = 1024 * 1024;
 export const HAND_OFF_OUTPUT_BYTES = 8 * 1024;
 export const NOTICE_MAX_CHARS = 1024;
 
+export type ScriptLimit = "call" | "job";
+
+export interface StoreWrites {
+  set: Readonly<Record<string, unknown>>;
+  delete: readonly string[];
+}
+
 export interface ScriptRunHooks {
+  limit: ScriptLimit;
   onOutput(item: CodemodeOutputItem): void;
   onSignal(name: "notify" | "yield", data: string): void;
+  onStore(
+    atStart: Readonly<Record<string, unknown>>,
+    writes: StoreWrites,
+  ): Promise<void>;
 }
+
+export const NOTICE_GRACE_MS = 2_000;
+export const PROGRESS_WAKE_EVERY_MS = 60_000;
+export const NOTICE_RESULT_CHARS = 4_000;
+export const ENDED_JOBS_KEPT = 20;
+export const JOB_OUTPUT_PAGE_BYTES = 16 * 1024;
+export const JOB_OUTPUT_PAGE_MAX_BYTES = 256 * 1024;
+export const JOB_OUTPUT_WAIT_MAX_MS = 60_000;
 
 export const scriptRunHooks = new AsyncLocalStorage<ScriptRunHooks>();
 
@@ -50,8 +71,13 @@ export type ScriptJobStatus =
   | "running"
   | "succeeded"
   | "failed"
+  | "timed_out"
   | "stopped"
   | "lost";
+
+export type ScriptJobCompletion = "none" | "owed" | "posted" | "collected";
+
+export type ScriptJobPosting = { key: string; text: string };
 
 export type ScriptJobAttachment = "attached" | "inline" | "detached";
 
@@ -67,7 +93,7 @@ export type ScriptJobSeed = {
 
 export type ScriptJobHandOff = { at: number; outputBytes: number };
 
-export type ScriptJobNotice = { at: number; text: string };
+export type ScriptJobNotice = { seq: number; at: number; text: string };
 
 export type ScriptJobRecord = ScriptJobSeed & {
   attachment: ScriptJobAttachment;
@@ -80,6 +106,10 @@ export type ScriptJobRecord = ScriptJobSeed & {
   handOff: ScriptJobHandOff | null;
   notices: ScriptJobNotice[];
   noticeCount: number;
+  completion: ScriptJobCompletion;
+  progressPosted: number;
+  posting: ScriptJobPosting | null;
+  conflicts: string[];
 };
 
 function fresh(): Omit<ScriptJobRecord, keyof ScriptJobSeed> {
@@ -94,24 +124,44 @@ function fresh(): Omit<ScriptJobRecord, keyof ScriptJobSeed> {
     handOff: null,
     notices: [],
     noticeCount: 0,
+    completion: "none",
+    progressPosted: 0,
+    posting: null,
+    conflicts: [],
   };
 }
 
 export const ScriptJobDoc = defineDocFamily<ScriptJobRecord, ScriptJobSeed>({
   kind: "bb.script-job",
-  version: 2,
+  version: 3,
   scope: "session",
   family: true,
   initial: (seed) => ({ ...seed, ...fresh() }),
-  migrate: (value) => ({ ...fresh(), ...value }) as ScriptJobRecord,
+  migrate: (value) => {
+    const job = { ...fresh(), ...value } as ScriptJobRecord;
+    return {
+      ...job,
+      notices: job.notices.map((notice, index) => ({
+        ...notice,
+        seq: notice.seq ?? job.noticeCount - job.notices.length + index + 1,
+      })),
+    };
+  },
   checkpointWhen: () => true,
 });
 
-export const ScriptJobsDoc = defineDoc<{ jobs: Record<string, number> }>({
+export const ScriptJobsDoc = defineDoc<{
+  jobs: Record<string, number>;
+  wakes: Record<string, number>;
+}>({
   kind: "bb.script-jobs",
-  version: 1,
+  version: 2,
   scope: "session",
-  initial: () => ({ jobs: {} }),
+  initial: () => ({ jobs: {}, wakes: {} }),
+  migrate: (value) => ({
+    jobs: (value.jobs ?? {}) as Record<string, number>,
+    wakes: (value.wakes ?? {}) as Record<string, number>,
+  }),
   checkpointWhen: (_value, _ops, { deltasSinceBase }) =>
     deltasSinceBase >= INDEX_CHECKPOINT_EVERY,
 });
@@ -122,6 +172,7 @@ interface ScriptJobInput {
   code: string;
   description: string | null;
   startedAt: number;
+  limit?: ScriptLimit;
 }
 
 type ScriptJobCheckpoint =
@@ -164,6 +215,18 @@ function missingSeed(
     taskId: api.taskId,
     description: null,
     startedAt: api.now(),
+  };
+}
+
+function lostSeed(jobId: string): ScriptJobSeed {
+  return {
+    id: jobId,
+    conversationId: 0,
+    callId: "",
+    callerTaskId: 0,
+    taskId: Number(jobId.slice(2)),
+    description: null,
+    startedAt: 0,
   };
 }
 
@@ -224,7 +287,11 @@ export const ScriptJobTask = defineTask<
                 type: "toolCall",
                 id: task.input.callId,
                 name: SCRIPT_JOB_TOOL_NAME,
-                arguments: { job: seed.id, code: task.input.code },
+                arguments: {
+                  job: seed.id,
+                  code: task.input.code,
+                  limit: task.input.limit ?? "call",
+                },
               },
               progress: false,
             },
@@ -255,6 +322,9 @@ export const ScriptJobTask = defineTask<
         if (job.status === "running") {
           job.status = "lost";
           job.endedAt = runtime.now();
+          if (job.attachment === "detached") {
+            job.completion = "owed";
+          }
           job.result = stored(
             errorResult(
               `The script ended without a result: ${errorTextOf(ran?.result) ?? "the call that ran it was cut off"}. Calls it had finished are not undone.`,
@@ -319,17 +389,58 @@ export interface ScriptRun {
   yieldAfterMs: number | null;
 }
 
+export function limitOf(script: Pick<ScriptRun, "yieldAfterMs">): ScriptLimit {
+  return script.yieldAfterMs === null ? "call" : "job";
+}
+
 export type ScriptRunner = (
   code: string,
   api: ToolExecutionApi,
   context: Context,
-) => Promise<ToolExecutionResult>;
+) => Promise<{ result: ToolExecutionResult; timedOut: boolean }>;
+
+export interface ScriptJobNotices {
+  deliver(
+    conversationId: ConversationId,
+    key: string,
+    text: string,
+  ): Promise<void>;
+  busy(conversationId: ConversationId): boolean | Promise<boolean>;
+}
+
+export interface JobSummary {
+  id: string;
+  description: string | null;
+  status: ScriptJobStatus;
+  startedAt: number;
+  endedAt: number | null;
+  outputBytes: number;
+  lastNotice: string | null;
+}
+
+export interface JobOutputAsk {
+  offset: number;
+  maxBytes: number;
+  waitMs: number;
+  signal?: AbortSignal;
+}
+
+export interface JobOutput extends JobSummary {
+  output: string;
+  offset: number;
+  nextOffset: number;
+  more: boolean;
+  droppedBytes: number;
+  result: string | null;
+}
 
 export interface ScriptJobsArgs {
   spool: ScriptSpool;
   harness(conversationId: ConversationId): Promise<Harness>;
   stopRequested(conversationId: ConversationId): boolean;
   log(message: string, detail?: unknown): void;
+  notices?: ScriptJobNotices;
+  timing?: { graceMs?: number; wakeEveryMs?: number };
 }
 
 export interface ScriptJobs {
@@ -342,6 +453,18 @@ export interface ScriptJobs {
   ): Promise<ToolExecutionResult>;
   handOff(jobId: string): boolean;
   stopRequested(callId: string): boolean | undefined;
+  list(conversationId: ConversationId): Promise<JobSummary[]>;
+  output(
+    conversationId: ConversationId,
+    jobId: string,
+    ask: JobOutputAsk,
+  ): Promise<JobOutput | undefined>;
+  stop(
+    conversationId: ConversationId,
+    jobId: string,
+  ): Promise<JobSummary | undefined>;
+  stopAll(conversationId: ConversationId): Promise<void>;
+  dispose(): void;
   read(
     harness: Harness,
     jobId: string,
@@ -371,6 +494,103 @@ type Captured =
 interface Capture extends ScriptRunHooks {
   begin(): Promise<void>;
   flush(): Promise<void>;
+  conflicts(): readonly string[];
+}
+
+function textOfResult(result: JsonValue | null): string {
+  if (typeof result !== "object" || result === null || Array.isArray(result)) {
+    return "";
+  }
+  const { output } = result;
+  if (!Array.isArray(output)) {
+    return "";
+  }
+  return output
+    .flatMap((block) =>
+      typeof block === "object" &&
+      block !== null &&
+      !Array.isArray(block) &&
+      block.type === "text" &&
+      typeof block.text === "string"
+        ? [block.text]
+        : [],
+    )
+    .join("");
+}
+
+export function elapsedText(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) {
+    return `${minutes}m ${seconds % 60}s`;
+  }
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+export const NOTICE_PREFIX = "[bb background script";
+
+function nameOf(job: { id: string; description: string | null }): string {
+  return `${NOTICE_PREFIX} ${job.id}${job.description === null ? "" : `: ${job.description}`}]`;
+}
+
+function unposted(job: Readonly<ScriptJobRecord>): string {
+  const kept = job.notices.filter((notice) => notice.seq > job.progressPosted);
+  const missing = job.noticeCount - job.progressPosted - kept.length;
+  return [
+    ...(missing > 0 ? [`- (${missing} earlier ones are not kept)`] : []),
+    ...kept.map((notice) => `- ${notice.text}`),
+  ].join("\n");
+}
+
+const ENDED_AS: Record<Exclude<ScriptJobStatus, "running">, string> = {
+  succeeded: "Finished",
+  failed: "Failed",
+  timed_out: "Timed out",
+  stopped: "Was stopped",
+  lost: "Was lost",
+};
+
+export function endedNotice(job: Readonly<ScriptJobRecord>): string {
+  const status = job.status === "running" ? "lost" : job.status;
+  const said = unposted(job);
+  const result = textOfResult(job.result);
+  const cut = result.length > NOTICE_RESULT_CHARS;
+  return [
+    `${nameOf(job)} ${ENDED_AS[status]} after ${elapsedText((job.endedAt ?? job.startedAt) - job.startedAt)}.`,
+    ...(said === "" ? [] : [`Before that it said (notify):\n${said}`]),
+    cut ? `${result.slice(0, NOTICE_RESULT_CHARS)}…` : result,
+    ...(cut
+      ? [
+          `[The result is cut here. All of it: jobs_output({ id: "${job.id}" })]`,
+        ]
+      : []),
+  ].join("\n\n");
+}
+
+export function progressNotice(
+  job: Readonly<ScriptJobRecord>,
+  now: number,
+): string {
+  return `${nameOf(job)} Still running after ${elapsedText(now - job.startedAt)}. It said (notify):\n${unposted(job)}`;
+}
+
+export function conflictNote(keys: readonly string[]): string {
+  return `\n\nNote: ${keys.length === 1 ? "the stored key" : "the stored keys"} ${keys.map((key) => JSON.stringify(key)).join(", ")} ${keys.length === 1 ? "was" : "were"} also changed by another script while this one ran. What this script stored under ${keys.length === 1 ? "it" : "them"} replaced that; every other key both scripts stored is kept.`;
+}
+
+function summaryOf(job: Readonly<ScriptJobRecord>): JobSummary {
+  return {
+    id: job.id,
+    description: job.description,
+    status: job.status,
+    startedAt: job.startedAt,
+    endedAt: job.endedAt,
+    outputBytes: job.output.bytes,
+    lastNotice: job.notices.at(-1)?.text ?? null,
+  };
 }
 
 export interface HandOffCall {
@@ -485,16 +705,214 @@ function isTerminal(status: ScriptJobStatus): boolean {
   return status !== "running";
 }
 
-const scriptJobParameters = obj({ job: str(), code: str() });
+const scriptJobParameters = obj({
+  job: str(),
+  code: str(),
+  limit: opt(str()),
+});
 
 export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
   const attached = new Map<string, Attached>();
   const stopping = new Map<string, boolean>();
   const capturing = new Map<string, Capture>();
+  const readers = new Map<string, Set<() => void>>();
+  const pumps = new Map<
+    ConversationId,
+    { at: number; timer: ReturnType<typeof setTimeout> }
+  >();
+  const pumping = new Map<ConversationId, Promise<void>>();
+  const watched = new Set<string>();
+  const graceMs = args.timing?.graceMs ?? NOTICE_GRACE_MS;
+  const wakeEveryMs = args.timing?.wakeEveryMs ?? PROGRESS_WAKE_EVERY_MS;
   let runner: ScriptRunner | undefined;
+  let disposed = false;
+
+  function wakeReaders(jobId: string): void {
+    for (const wake of readers.get(jobId) ?? []) {
+      wake();
+    }
+  }
+
+  function pumpLater(conversationId: ConversationId, delayMs: number): void {
+    if (disposed || args.notices === undefined) {
+      return;
+    }
+    const at = Date.now() + delayMs;
+    const planned = pumps.get(conversationId);
+    if (planned !== undefined) {
+      if (planned.at <= at) {
+        return;
+      }
+      clearTimeout(planned.timer);
+    }
+    const timer = setTimeout(() => {
+      pumps.delete(conversationId);
+      const next = (pumping.get(conversationId) ?? Promise.resolve())
+        .then(() => pump(conversationId))
+        .catch((error: unknown) => {
+          args.log(
+            `the notices of the background scripts of conversation ${conversationId} were not delivered`,
+            error,
+          );
+        });
+      pumping.set(conversationId, next);
+    }, delayMs);
+    timer.unref();
+    pumps.set(conversationId, { at, timer });
+  }
+
+  async function post(
+    harness: Harness,
+    conversationId: ConversationId,
+    jobId: string,
+    posting: ScriptJobPosting,
+  ): Promise<void> {
+    await args.notices?.deliver(conversationId, posting.key, posting.text);
+    await harness.commit(async (tx) => {
+      const index = await tx.doc(ScriptJobsDoc);
+      if (jobId in index.jobs) {
+        const job = await tx.doc(ScriptJobDoc, jobId, lostSeed(jobId));
+        if (job.posting?.key === posting.key) {
+          job.posting = null;
+        }
+      }
+    }, PI_CONTEXT);
+  }
+
+  async function pump(conversationId: ConversationId): Promise<void> {
+    if (disposed || args.notices === undefined) {
+      return;
+    }
+    const harness = await args.harness(conversationId);
+    const jobs = (await listOf(harness, conversationId)).filter(
+      (job) => job.attachment === "detached",
+    );
+    for (const job of jobs) {
+      if (job.posting !== null) {
+        await post(harness, conversationId, job.id, job.posting);
+      }
+    }
+    for (const job of jobs) {
+      if (job.completion !== "owed") {
+        continue;
+      }
+      const posting = await harness.commit(async (tx) => {
+        const current = await tx.doc(ScriptJobDoc, job.id, lostSeed(job.id));
+        if (current.completion !== "owed") {
+          return undefined;
+        }
+        current.posting = {
+          key: `${current.id}:ended`,
+          text: endedNotice(current),
+        };
+        current.completion = "posted";
+        current.progressPosted = current.noticeCount;
+        return { ...current.posting };
+      }, PI_CONTEXT);
+      if (posting !== undefined) {
+        await post(harness, conversationId, job.id, posting);
+      }
+    }
+    const saying = jobs.filter(
+      (job) => job.status === "running" && job.noticeCount > job.progressPosted,
+    );
+    if (saying.length === 0) {
+      return;
+    }
+    const busy = await args.notices.busy(conversationId);
+    const now = Date.now();
+    if (!busy) {
+      const index = await harness.snapshot(ScriptJobsDoc, PI_CONTEXT);
+      const since = now - (index?.wakes[String(conversationId)] ?? 0);
+      if (since < wakeEveryMs) {
+        pumpLater(conversationId, wakeEveryMs - since);
+        return;
+      }
+    }
+    for (const job of saying) {
+      const posting = await harness.commit(async (tx) => {
+        const index = await tx.doc(ScriptJobsDoc);
+        const current = await tx.doc(ScriptJobDoc, job.id, lostSeed(job.id));
+        if (
+          current.status !== "running" ||
+          current.noticeCount <= current.progressPosted
+        ) {
+          return undefined;
+        }
+        current.posting = {
+          key: `${current.id}:progress:${current.noticeCount}`,
+          text: progressNotice(current, now),
+        };
+        current.progressPosted = current.noticeCount;
+        if (!busy) {
+          index.wakes[String(conversationId)] = now;
+        }
+        return { ...current.posting };
+      }, PI_CONTEXT);
+      if (posting !== undefined) {
+        await post(harness, conversationId, job.id, posting);
+      }
+    }
+  }
+
+  function watchEnd(conversationId: ConversationId, taskId: number): void {
+    const jobId = scriptJobIdOf(taskId);
+    if (watched.has(jobId) || disposed) {
+      return;
+    }
+    watched.add(jobId);
+    void (async () => {
+      const harness = await args.harness(conversationId);
+      await harness.waitForTask(taskId as TaskId, PI_CONTEXT);
+    })()
+      .catch(() => undefined)
+      .finally(() => {
+        watched.delete(jobId);
+        wakeReaders(jobId);
+        pumpLater(conversationId, graceMs);
+      });
+  }
+
+  async function listOf(
+    harness: Harness,
+    conversationId: ConversationId,
+  ): Promise<Readonly<ScriptJobRecord>[]> {
+    const index = await harness.snapshot(ScriptJobsDoc, PI_CONTEXT);
+    const jobs: Readonly<ScriptJobRecord>[] = [];
+    for (const [jobId, owner] of Object.entries(index?.jobs ?? {})) {
+      if (owner !== conversationId) {
+        continue;
+      }
+      const job = await harness.snapshot(ScriptJobDoc, jobId, PI_CONTEXT);
+      if (job !== undefined) {
+        jobs.push(job);
+      }
+    }
+    return jobs.sort((a, b) => a.startedAt - b.startedAt);
+  }
+
+  async function prune(
+    harness: Harness,
+    conversationId: ConversationId,
+  ): Promise<void> {
+    const ended = (await listOf(harness, conversationId)).filter(
+      (job) =>
+        job.attachment === "detached" &&
+        isTerminal(job.status) &&
+        job.completion !== "owed" &&
+        job.posting === null,
+    );
+    for (const job of ended.slice(
+      0,
+      Math.max(0, ended.length - ENDED_JOBS_KEPT),
+    )) {
+      await retire(harness, job.id);
+    }
+  }
 
   function capture(
     jobId: string,
+    limit: ScriptLimit,
     api: ToolExecutionApi,
     context: Context,
   ): Capture {
@@ -504,6 +922,7 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
     let dropped = 0;
     let dead = false;
     let pending: Captured[] = [];
+    let conflicts: string[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
     let writing: Promise<void> = Promise.resolve();
 
@@ -520,11 +939,11 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
         );
         bytes += written;
         dropped += wanted - written;
-        const notices = batch.flatMap((event) =>
+        const said = batch.flatMap((event) =>
           event.kind === "notify" ? [{ at: api.now(), text: event.text }] : [],
         );
         const yields = batch.some((event) => event.kind === "yield");
-        await api.commit(async (tx) => {
+        const detached = await api.commit(async (tx) => {
           const job = await tx.doc(
             ScriptJobDoc,
             jobId,
@@ -533,16 +952,25 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
           job.output.events += batch.length;
           job.output.bytes = bytes;
           job.output.dropped = dropped;
-          if (notices.length > 0) {
+          if (said.length > 0) {
+            const notices = said.map((notice, index) => ({
+              ...notice,
+              seq: job.noticeCount + index + 1,
+            }));
             job.noticeCount += notices.length;
             job.notices = [...job.notices, ...notices].slice(-NOTICES_KEPT);
           }
           if (yields) {
             job.yieldRequested = true;
           }
+          return job.attachment === "detached";
         }, context);
         if (yields) {
           attached.get(jobId)?.wake();
+        }
+        wakeReaders(jobId);
+        if (detached && said.length > 0) {
+          pumpLater(api.conversationId, graceMs);
         }
       }
     }
@@ -591,6 +1019,21 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
         await args.spool.cut(jobId, bytes);
       },
       flush,
+      limit,
+      conflicts: () => conflicts,
+      onStore: async (atStart, writes) => {
+        const keys = [...Object.keys(writes.set), ...writes.delete];
+        if (keys.length === 0) {
+          return;
+        }
+        const stored = await api.snapshot(
+          CodemodeStoreDoc,
+          api.conversationId,
+          context,
+        );
+        const values: Readonly<Record<string, unknown>> = stored?.values ?? {};
+        conflicts = keys.filter((key) => !equal(atStart[key], values[key]));
+      },
       onOutput: (item) => {
         take(capturedOf(item));
       },
@@ -617,18 +1060,34 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
       }
       stopping.set(api.callId, stopping.get(api.callId) ?? false);
       const run = runner;
-      const captured = capture(input.job, api, context);
+      const captured = capture(
+        input.job,
+        input.limit === "job" ? "job" : "call",
+        api,
+        context,
+      );
       await captured.begin();
       capturing.set(input.job, captured);
-      let result: ToolExecutionResult;
+      let ran: Awaited<ReturnType<ScriptRunner>>;
       try {
-        result = await scriptRunHooks.run(captured, () =>
+        ran = await scriptRunHooks.run(captured, () =>
           run(input.code, api, context),
         );
       } finally {
         await captured.flush();
         capturing.delete(input.job);
       }
+      const conflicts = [...captured.conflicts()];
+      const result: ToolExecutionResult =
+        conflicts.length === 0 || ran.result.isError === true
+          ? ran.result
+          : {
+              ...ran.result,
+              output: [
+                ...(ran.result.output ?? []),
+                { type: "text", text: conflictNote(conflicts) },
+              ],
+            };
       const status = await api.commit(async (tx) => {
         const job = await tx.doc(
           ScriptJobDoc,
@@ -636,13 +1095,22 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
           missingSeed(input.job, api),
         );
         if (job.status === "running") {
-          job.status = result.isError === true ? "failed" : "succeeded";
+          job.status = ran.timedOut
+            ? "timed_out"
+            : result.isError === true
+              ? "failed"
+              : "succeeded";
           job.endedAt = api.now();
           job.result = stored(result);
+          job.conflicts = result.isError === true ? [] : conflicts;
+          if (job.attachment === "detached") {
+            job.completion = "owed";
+          }
         }
         return job.status;
       }, context);
       stopping.delete(api.callId);
+      wakeReaders(input.job);
       return { output: [{ type: "text", text: status }] };
     },
   }) as ToolRegistration;
@@ -703,6 +1171,7 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
         code: script.code,
         description: script.description,
         startedAt,
+        limit: limitOf(script),
       };
       const taskId = await api.createTask(
         ScriptJobTask,
@@ -758,7 +1227,9 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
             }
             if (due || (mayYield && job.yieldRequested)) {
               job.attachment = "detached";
+              (await tx.doc(ScriptJobsDoc)).jobs[seed.id] = api.conversationId;
               job.handOff = { at: api.now(), outputBytes: job.output.bytes };
+              job.progressPosted = job.noticeCount;
               return { kind: "detached", handOff: { ...job.handOff } };
             }
             return { kind: "wait" };
@@ -776,6 +1247,13 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
               : decision.result;
           }
           if (decision.kind === "detached") {
+            watchEnd(api.conversationId, taskId);
+            void args
+              .harness(api.conversationId)
+              .then((harness) => prune(harness, api.conversationId))
+              .catch((error: unknown) => {
+                args.log("the records of ended scripts were not pruned", error);
+              });
             const [page, live] = await Promise.all([
               args.spool.read(
                 seed.id,
@@ -824,19 +1302,129 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
 
     read: (harness, jobId) => harness.snapshot(ScriptJobDoc, jobId, PI_CONTEXT),
 
-    async listOf(harness, conversationId) {
-      const index = await harness.snapshot(ScriptJobsDoc, PI_CONTEXT);
-      const jobs: Readonly<ScriptJobRecord>[] = [];
-      for (const [jobId, owner] of Object.entries(index?.jobs ?? {})) {
-        if (owner !== conversationId) {
-          continue;
-        }
+    listOf,
+
+    async list(conversationId) {
+      const harness = await args.harness(conversationId);
+      return (await listOf(harness, conversationId))
+        .filter((job) => job.attachment === "detached")
+        .map(summaryOf);
+    },
+
+    async output(conversationId, jobId, ask) {
+      const harness = await args.harness(conversationId);
+      const find = async (): Promise<Readonly<ScriptJobRecord> | undefined> => {
         const job = await harness.snapshot(ScriptJobDoc, jobId, PI_CONTEXT);
-        if (job !== undefined) {
-          jobs.push(job);
+        return job?.conversationId === conversationId &&
+          job.attachment === "detached"
+          ? job
+          : undefined;
+      };
+      let job = await find();
+      if (job === undefined) {
+        return undefined;
+      }
+      const deadline = Date.now() + ask.waitMs;
+      while (
+        !isTerminal(job.status) &&
+        job.output.bytes <= ask.offset &&
+        Date.now() < deadline &&
+        ask.signal?.aborted !== true
+      ) {
+        await capturing.get(jobId)?.flush();
+        const waiting = readers.get(jobId) ?? new Set<() => void>();
+        readers.set(jobId, waiting);
+        let wake: () => void = () => undefined;
+        const woken = new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+        waiting.add(wake);
+        const timer = setTimeout(wake, Math.max(0, deadline - Date.now()));
+        ask.signal?.addEventListener("abort", wake, { once: true });
+        try {
+          const now = await find();
+          if (
+            now !== undefined &&
+            !isTerminal(now.status) &&
+            now.output.bytes <= ask.offset
+          ) {
+            await woken;
+          }
+        } finally {
+          clearTimeout(timer);
+          ask.signal?.removeEventListener("abort", wake);
+          waiting.delete(wake);
+          if (waiting.size === 0) {
+            readers.delete(jobId);
+          }
+        }
+        job = await find();
+        if (job === undefined) {
+          return undefined;
         }
       }
-      return jobs;
+      await capturing.get(jobId)?.flush();
+      if (isTerminal(job.status) && job.completion === "owed") {
+        await harness.commit(async (tx) => {
+          const current = await tx.doc(ScriptJobDoc, jobId, lostSeed(jobId));
+          if (current.completion === "owed") {
+            current.completion = "collected";
+          }
+        }, PI_CONTEXT);
+      }
+      const record = (await find()) ?? job;
+      const page = await args.spool.read(jobId, ask.offset, ask.maxBytes);
+      return {
+        ...summaryOf(record),
+        outputBytes: page.size,
+        output: page.text,
+        offset: page.offset,
+        nextOffset: page.nextOffset,
+        more: page.nextOffset < page.size,
+        droppedBytes: record.output.dropped,
+        result: isTerminal(record.status) ? textOfResult(record.result) : null,
+      };
+    },
+
+    async stop(conversationId, jobId) {
+      const harness = await args.harness(conversationId);
+      const job = await harness.snapshot(ScriptJobDoc, jobId, PI_CONTEXT);
+      if (job?.conversationId !== conversationId) {
+        return undefined;
+      }
+      if (!isTerminal(job.status)) {
+        await requestStop(conversationId, job);
+        await harness
+          .waitForTask(job.taskId as TaskId, PI_CONTEXT)
+          .catch(() => undefined);
+      }
+      const after = await harness.snapshot(ScriptJobDoc, jobId, PI_CONTEXT);
+      wakeReaders(jobId);
+      return summaryOf(after ?? job);
+    },
+
+    async stopAll(conversationId) {
+      const harness = await args.harness(conversationId);
+      for (const job of await listOf(harness, conversationId)) {
+        if (!isTerminal(job.status)) {
+          await requestStop(conversationId, job).catch((error: unknown) => {
+            args.log(`script job ${job.id} was not stopped`, error);
+          });
+        }
+      }
+    },
+
+    dispose() {
+      disposed = true;
+      for (const planned of pumps.values()) {
+        clearTimeout(planned.timer);
+      }
+      pumps.clear();
+      for (const waiting of readers.values()) {
+        for (const wake of waiting) {
+          wake();
+        }
+      }
     },
 
     async sweep(harness) {
@@ -847,7 +1435,20 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
           await retire(harness, jobId);
           continue;
         }
-        if (job.attachment === "detached" || !isTerminal(job.status)) {
+        if (job.attachment === "detached") {
+          if (!isTerminal(job.status)) {
+            watchEnd(job.conversationId as ConversationId, job.taskId);
+          }
+          if (
+            job.completion === "owed" ||
+            job.posting !== null ||
+            job.noticeCount > job.progressPosted
+          ) {
+            pumpLater(job.conversationId as ConversationId, graceMs);
+          }
+          continue;
+        }
+        if (!isTerminal(job.status)) {
           continue;
         }
         const caller = await harness.getTask(

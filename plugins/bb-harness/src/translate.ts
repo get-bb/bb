@@ -118,6 +118,8 @@ export function withoutHarnessBlock(
 }
 
 export const STEER_ENTRY_KIND = "bb.steer";
+export const NOTICE_ENTRY_KIND = "bb.notice";
+export const NOTICE_REQUEST_PREFIX = "bb-notice:";
 export const COMPACTION_ENTRY_KIND = "pi.compaction";
 
 export function compactionOpened(): ThreadDelta {
@@ -141,6 +143,7 @@ export function compactionClosed(status: ItemStatus): ThreadDelta {
 
 export interface SteerEntryData {
   requestId?: string;
+  text?: string;
 }
 
 export interface TranscriptEntry {
@@ -160,6 +163,16 @@ export function steerRequestIdOf(
   entry: { kind: string; data?: SteerEntryData } | undefined,
 ): string | undefined {
   return entry?.kind === STEER_ENTRY_KIND &&
+    typeof entry.data?.requestId === "string"
+    ? entry.data.requestId
+    : undefined;
+}
+
+export function joinedRequestIdOf(
+  entry: { kind: string; data?: SteerEntryData } | undefined,
+): string | undefined {
+  return (entry?.kind === STEER_ENTRY_KIND ||
+    entry?.kind === NOTICE_ENTRY_KIND) &&
     typeof entry.data?.requestId === "string"
     ? entry.data.requestId
     : undefined;
@@ -312,6 +325,7 @@ export interface RunTranslatorArgs {
   startEntryId: number;
   nested?: NestedCallsOfConversation;
   warnings?: readonly { summary: string; details: string }[];
+  providerInput?: string;
 }
 
 function toolKey(callId: string): string {
@@ -484,6 +498,9 @@ export class RunTranslator {
       });
     }
     out.push({ kind: "turn.open" });
+    if (this.#args.providerInput !== undefined) {
+      out.push({ kind: "input.provider", text: this.#args.providerInput });
+    }
     for (const warning of this.#args.warnings ?? []) {
       out.push({ kind: "provider.warning", ...warning, vouchedTurn: true });
     }
@@ -503,6 +520,12 @@ export class RunTranslator {
 
   #entry(entry: TranscriptEntry, view: RunView, out: ThreadDelta[]): void {
     this.#steer(steerRequestIdOf(entry), out);
+    if (entry.kind === NOTICE_ENTRY_KIND) {
+      if (typeof entry.data?.text === "string" && entry.data.text !== "") {
+        out.push({ kind: "input.provider", text: entry.data.text });
+      }
+      return;
+    }
     if (entry.kind === COMPACTION_ENTRY_KIND) {
       if (this.#compacting) {
         this.#compacting = false;

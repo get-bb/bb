@@ -38,9 +38,11 @@ import {
   createScriptLedger,
   SCRIPT_PRESENTER,
   SCRIPT_TOOL_NAME,
+  SCRIPT_WORKERS,
   toCodeMode,
 } from "./src/code-mode.js";
 import { createNestedCalls, parentCallIdOf } from "./src/nested-calls.js";
+import { createJobTools } from "./src/job-tools.js";
 import { createScriptJobs } from "./src/script-jobs.js";
 import { createScriptSpool } from "./src/script-spool.js";
 import { createPluginTools } from "./src/plugin-tools.js";
@@ -124,8 +126,39 @@ export default function plugin(bb: BbPluginApi): void {
     },
     stopRequested: (conversationId) => stops.requested(conversationId),
     log,
+    notices: {
+      deliver: async (conversationId, key, text) => {
+        const threadId = await threadOf(conversationId);
+        if (threadId === undefined) {
+          return;
+        }
+        let failure: unknown = new Error(`No bridge holds thread ${threadId}`);
+        for (const bridge of bridges) {
+          try {
+            await bridge.notice(threadId, key, text);
+            return;
+          } catch (error) {
+            failure = error;
+          }
+        }
+        throw failure;
+      },
+      busy: async (conversationId) => {
+        const threadId = await threadOf(conversationId);
+        return (
+          threadId !== undefined &&
+          [...bridges].some((bridge) => bridge.working(threadId))
+        );
+      },
+    },
   });
-  const codeMode = createCodeMode({ hooks: nested.hooks, scripts, jobs });
+  let scriptWorkers = SCRIPT_WORKERS;
+  const codeMode = createCodeMode({
+    hooks: nested.hooks,
+    scripts,
+    jobs,
+    maxWorkers: () => scriptWorkers,
+  });
   const hostClient = bb.hosts.experimental_client({
     contract: machineHostContract,
   });
@@ -202,6 +235,7 @@ export default function plugin(bb: BbPluginApi): void {
     waitTool,
     webSearch,
     ...machineTools.tools,
+    ...createJobTools(jobs),
     bbTool,
     skillTool,
   ];
@@ -305,7 +339,9 @@ export default function plugin(bb: BbPluginApi): void {
           log,
         }),
         agentChange: async ({ pluginToolExtensions, instructions }) => {
-          const mode = toCodeMode((await settings.get()).toolMode);
+          const chosen = await settings.get();
+          const mode = toCodeMode(chosen.toolMode);
+          scriptWorkers = chosen.scriptWorkers ?? SCRIPT_WORKERS;
           return {
             ...codeMode.agentChange(mode, [ownTools, ...pluginToolExtensions]),
             instructions: systemPromptFor(mode, {
@@ -335,6 +371,7 @@ export default function plugin(bb: BbPluginApi): void {
     machineTools.dispose();
     signIns.dispose();
     registered.dispose();
+    jobs.dispose();
     void codeMode.close().catch(() => undefined);
   });
 }
