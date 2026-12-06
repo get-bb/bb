@@ -33,8 +33,10 @@ function entry(
   };
 }
 
+type HistoryListArgs = { cursor?: string; limit?: number | string };
+
 function historyList(history: HistoryEntry[]) {
-  return vi.fn(async (args: { cursor?: string; limit?: string } = {}) => {
+  return vi.fn(async (args: HistoryListArgs = {}) => {
     const newestFirst = [...history].sort(
       (left, right) =>
         right.createdAt - left.createdAt || right.id.localeCompare(left.id),

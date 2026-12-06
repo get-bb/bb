@@ -16,6 +16,16 @@ export function signalRequestArgs(
   return signal === undefined ? [] : [{ init: { signal } }];
 }
 
+export function decimalQueryValue(value: number | string): string;
+export function decimalQueryValue(
+  value: number | string | undefined,
+): string | undefined;
+export function decimalQueryValue(
+  value: number | string | undefined,
+): string | undefined {
+  return value === undefined ? undefined : String(value);
+}
+
 export async function readExecutionOptions(
   transport: BbSdkTransport,
   input: Omit<SystemExecutionOptionsQuery, "preferCached"> & {

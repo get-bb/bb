@@ -62,7 +62,7 @@ Returns: `{ type: "localImage" | "localFile"; path: string; name: string; sizeBy
 ```ts
 {
   hostId: string;
-  limit?: string;
+  limit?: string | number;
   projectId: string;
   query?: string;
   selectedBranch?: string;
@@ -174,16 +174,16 @@ Returns: `ProjectFileContentResult`
 ```ts
 {
   environmentId: string;
-  limit?: string;
+  limit?: string | number;
   projectId: string;
   query?: string;
 } | {
   hostId: string;
-  limit?: string;
+  limit?: string | number;
   projectId: string;
   query?: string;
 } | {
-  limit?: string;
+  limit?: string | number;
   projectId: string;
   query?: string;
 }
@@ -238,7 +238,7 @@ Returns: `{ builtInGit: { status: "logged in" | "not logged in" | "overridden" |
   folders?: "extra" | "main";
   includeDirectories: "false" | "true";
   includeFiles: "false" | "true";
-  limit?: string;
+  limit?: string | number;
   projectId: string;
   query?: string;
 } | {
@@ -246,14 +246,14 @@ Returns: `{ builtInGit: { status: "logged in" | "not logged in" | "overridden" |
   hostId: string;
   includeDirectories: "false" | "true";
   includeFiles: "false" | "true";
-  limit?: string;
+  limit?: string | number;
   projectId: string;
   query?: string;
 } | {
   folders?: "extra" | "main";
   includeDirectories: "false" | "true";
   includeFiles: "false" | "true";
-  limit?: string;
+  limit?: string | number;
   projectId: string;
   query?: string;
 }
@@ -267,7 +267,7 @@ Returns: `{ paths: { kind: "file" | "directory"; path: string; name: string; sco
 
 ```ts
 {
-  limit?: string;
+  limit?: string | number;
   projectId: string;
 }
 ```
@@ -487,7 +487,7 @@ Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUr
 ```ts
 {
   hostId: string;
-  limit?: string;
+  limit?: string | number;
   projectId: string;
   query?: string;
   selectedBranch?: string;
@@ -544,7 +544,7 @@ Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUr
 
 ```ts
 {
-  limit?: string;
+  limit?: string | number;
   projectId: string;
 }
 ```

@@ -92,7 +92,11 @@ import type {
   UpdateThreadRequest,
   UpdateQueuedMessageRequest,
 } from "@bb/server-contract";
-import { signalRequestArgs, type CreateSdkAreaArgs } from "./common.js";
+import {
+  decimalQueryValue,
+  signalRequestArgs,
+  type CreateSdkAreaArgs,
+} from "./common.js";
 
 function createIdempotencyKey(): string {
   // getRandomValues, not randomUUID: the app is also served over plain HTTP
@@ -135,7 +139,11 @@ export interface ThreadListArgs {
   unsectioned?: boolean;
 }
 
-export interface ThreadSearchArgs extends ThreadSearchQuery {
+export interface ThreadSearchArgs extends Omit<
+  ThreadSearchQuery,
+  "limitPerGroup"
+> {
+  limitPerGroup?: number | string;
   signal?: AbortSignal;
 }
 
@@ -373,7 +381,11 @@ export interface ThreadStatusArgs extends ThreadActionArgs {
   signal?: AbortSignal;
 }
 
-export interface ThreadPromptHistoryArgs extends PromptHistoryQuery {
+export interface ThreadPromptHistoryArgs extends Omit<
+  PromptHistoryQuery,
+  "limit"
+> {
+  limit?: number | string;
   signal?: AbortSignal;
   threadId: string;
 }
@@ -421,12 +433,20 @@ export interface ThreadQueueListArgs {
   threadId?: string;
 }
 
-export interface ThreadStorageFilesArgs extends ThreadStorageFilesQuery {
+export interface ThreadStorageFilesArgs extends Omit<
+  ThreadStorageFilesQuery,
+  "limit"
+> {
+  limit?: number | string;
   signal?: AbortSignal;
   threadId: string;
 }
 
-export interface ThreadStoragePathsArgs extends ThreadStoragePathsQuery {
+export interface ThreadStoragePathsArgs extends Omit<
+  ThreadStoragePathsQuery,
+  "limit"
+> {
+  limit?: number | string;
   signal?: AbortSignal;
   threadId: string;
 }
@@ -436,7 +456,12 @@ export interface ThreadConversationOutlineArgs extends ThreadConversationOutline
   threadId: string;
 }
 
-export interface ThreadTimelineTurnSummaryDetailsArgs extends TimelineTurnSummaryDetailsQuery {
+export interface ThreadTimelineTurnSummaryDetailsArgs extends Omit<
+  TimelineTurnSummaryDetailsQuery,
+  "sourceSeqStart" | "sourceSeqEnd"
+> {
+  sourceSeqStart: number | string;
+  sourceSeqEnd: number | string;
   signal?: AbortSignal;
   threadId: string;
 }
@@ -457,16 +482,19 @@ export interface ThreadPaneActionArgs {
 }
 
 export interface ThreadEventsListArgs {
-  /** Only events after this `seq`, as a decimal string. */
-  afterSeq?: string;
-  /** Only events before this `seq`, as a decimal string. */
-  beforeSeq?: string;
   /**
-   * Page size as a decimal string, `"1"` to `"100"`; `"100"` when left out.
-   * A larger value is refused, not cut down: read further pages with
-   * `afterSeq` or `beforeSeq`.
+   * Only events after this `seq`: the number an event carries, or the same
+   * as a decimal string.
    */
-  limit?: string;
+  afterSeq?: number | string;
+  /** Only events before this `seq`, as a number or a decimal string. */
+  beforeSeq?: number | string;
+  /**
+   * Page size, 1 to 100, as a number or a decimal string (`50` or `"50"`);
+   * 100 when left out. A larger value is refused, not cut down: read further
+   * pages with `afterSeq` or `beforeSeq`.
+   */
+  limit?: number | string;
   order?: "asc" | "desc";
   signal?: AbortSignal;
   threadId: string;
@@ -474,21 +502,25 @@ export interface ThreadEventsListArgs {
 }
 
 export interface ThreadEventWaitArgs {
-  afterSeq?: string;
+  afterSeq?: number | string;
   signal?: AbortSignal;
   threadId: string;
   type: string;
-  waitMs: string;
+  waitMs: number | string;
 }
 
-export interface ThreadTimelineArgs extends ThreadTimelineQuery {
+export interface ThreadTimelineArgs extends Omit<
+  ThreadTimelineQuery,
+  "beforeAnchorSeq" | "segmentLimit"
+> {
   /**
    * With `beforeAnchorId`, the cursor of the page to read: the `anchorSeq`
-   * (as a decimal string) of the `timelinePage.olderCursor` a page read before
-   * returned. The two are given together or not at all, and neither is an
-   * event sequence to choose.
+   * of the `timelinePage.olderCursor` a page read before returned, as the
+   * number it is or as a decimal string. The two are given together or not at
+   * all, and neither is an event sequence to choose.
    */
-  beforeAnchorSeq?: ThreadTimelineQuery["beforeAnchorSeq"];
+  beforeAnchorSeq?: number | string;
+  segmentLimit?: number | string;
   /** The `anchorId` of that same `timelinePage.olderCursor`, unchanged. */
   beforeAnchorId?: ThreadTimelineQuery["beforeAnchorId"];
   signal?: AbortSignal;
@@ -620,10 +652,10 @@ export interface ThreadInteractionsArea {
 export interface ThreadEventsArea {
   /**
    * A page of the thread's stored events, oldest first unless `order` is
-   * `"desc"`. A page holds at most 100 events: `limit` is a decimal string
-   * from `"1"` to `"100"` (the default), and a larger value is refused. For
-   * more, call again with `afterSeq` set to the `seq` of the last event read,
-   * or `beforeSeq` when reading `"desc"`. `types` keeps only those event
+   * `"desc"`. A page holds at most 100 events: `limit` is a number or a
+   * decimal string from 1 to 100 (the default), and a larger value is refused.
+   * For more, call again with `afterSeq` set to the `seq` of the last event
+   * read, or `beforeSeq` when reading `"desc"`. `types` keeps only those event
    * types.
    */
   list(args: ThreadEventsListArgs): Promise<ThreadEventsListResult>;
@@ -901,7 +933,7 @@ export interface ThreadsArea {
    * A page of the thread's timeline, the rows the app shows: the latest page
    * unless a cursor is given. `beforeAnchorSeq` and `beforeAnchorId` are that
    * cursor and go together: both come from `timelinePage.olderCursor` of the
-   * page read before (`anchorSeq` as a decimal string, `anchorId` unchanged),
+   * page read before, unchanged (`anchorSeq` may also be a decimal string),
    * and there is no older page once `olderCursor` is null. They are not an
    * event sequence to choose: for the messages around one sequence use
    * `threads.message`, and for stored events `threads.events.list`. With
@@ -1075,9 +1107,15 @@ function requireThreadIds(
 
 function eventsListQuery(args: ThreadEventsListArgs): ThreadEventsQuery {
   return {
-    ...(args.afterSeq !== undefined ? { afterSeq: args.afterSeq } : {}),
-    ...(args.beforeSeq !== undefined ? { beforeSeq: args.beforeSeq } : {}),
-    ...(args.limit !== undefined ? { limit: args.limit } : {}),
+    ...(args.afterSeq !== undefined
+      ? { afterSeq: decimalQueryValue(args.afterSeq) }
+      : {}),
+    ...(args.beforeSeq !== undefined
+      ? { beforeSeq: decimalQueryValue(args.beforeSeq) }
+      : {}),
+    ...(args.limit !== undefined
+      ? { limit: decimalQueryValue(args.limit) }
+      : {}),
     ...(args.order !== undefined ? { order: args.order } : {}),
     ...(args.types !== undefined ? { types: args.types.join(",") } : {}),
   };
@@ -1085,15 +1123,17 @@ function eventsListQuery(args: ThreadEventsListArgs): ThreadEventsQuery {
 
 function eventWaitQuery(args: ThreadEventWaitArgs): ThreadEventWaitQuery {
   return {
-    ...(args.afterSeq !== undefined ? { afterSeq: args.afterSeq } : {}),
+    ...(args.afterSeq !== undefined
+      ? { afterSeq: decimalQueryValue(args.afterSeq) }
+      : {}),
     type: args.type,
-    waitMs: args.waitMs,
+    waitMs: decimalQueryValue(args.waitMs),
   };
 }
 
 function searchQuery(args: ThreadSearchArgs): ThreadSearchQuery {
   return {
-    limitPerGroup: args.limitPerGroup,
+    limitPerGroup: decimalQueryValue(args.limitPerGroup),
     query: args.query,
   };
 }
@@ -1107,10 +1147,10 @@ function timelineQuery(args: ThreadTimelineArgs): ThreadTimelineQuery {
       ? { includeNestedRows: args.includeNestedRows }
       : {}),
     ...(args.segmentLimit !== undefined
-      ? { segmentLimit: args.segmentLimit }
+      ? { segmentLimit: decimalQueryValue(args.segmentLimit) }
       : {}),
     ...(args.beforeAnchorSeq !== undefined
-      ? { beforeAnchorSeq: args.beforeAnchorSeq }
+      ? { beforeAnchorSeq: decimalQueryValue(args.beforeAnchorSeq) }
       : {}),
     ...(args.beforeAnchorId !== undefined
       ? { beforeAnchorId: args.beforeAnchorId }
@@ -1814,7 +1854,7 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
         transport.api.v1.threads[":id"]["prompt-history"].$get(
           {
             param: { id: input.threadId },
-            query: { limit: input.limit },
+            query: { limit: decimalQueryValue(input.limit) },
           },
           ...signalRequestArgs(input.signal),
         ),
@@ -1940,8 +1980,8 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
             param: { id: input.threadId },
             query: {
               turnId: input.turnId,
-              sourceSeqStart: input.sourceSeqStart,
-              sourceSeqEnd: input.sourceSeqEnd,
+              sourceSeqStart: decimalQueryValue(input.sourceSeqStart),
+              sourceSeqEnd: decimalQueryValue(input.sourceSeqEnd),
               ...(input.beforeCursor === undefined
                 ? {}
                 : { beforeCursor: input.beforeCursor }),
@@ -1960,7 +2000,10 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
         transport.api.v1.threads[":id"]["thread-storage"].files.$get(
           {
             param: { id: input.threadId },
-            query: { query: input.query, limit: input.limit },
+            query: {
+              query: input.query,
+              limit: decimalQueryValue(input.limit),
+            },
           },
           ...signalRequestArgs(input.signal),
         ),
@@ -1983,7 +2026,7 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
             param: { id: input.threadId },
             query: {
               query: input.query,
-              limit: input.limit,
+              limit: decimalQueryValue(input.limit),
               includeFiles: input.includeFiles,
               includeDirectories: input.includeDirectories,
             },
