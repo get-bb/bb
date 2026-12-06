@@ -4,7 +4,15 @@ import {
   type PluginPendingInteractionProps,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
-import { approvalPayloadSchema, secretPayloadSchema } from "./cards.js";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  approvalPayloadSchema,
+  secretPayloadSchema,
+  type AudiencePicker,
+  type ProjectsChoice,
+  type ThreadsChoice,
+} from "./cards.js";
 import { KeyField, keyProblem } from "./key-field.js";
 
 function errorMessage(error: unknown): string {
@@ -29,6 +37,78 @@ function Unreadable({ cancel }: { cancel(): Promise<void> }) {
   );
 }
 
+interface Picked {
+  projects: ProjectsChoice;
+  threads: ThreadsChoice;
+}
+
+function initialPick(audience: AudiencePicker | null, digest: string): Picked {
+  const start =
+    audience?.choices.find((choice) => choice.digest === digest) ??
+    audience?.choices[0];
+  return {
+    projects: start?.projects ?? "all",
+    threads: start?.threads ?? "every",
+  };
+}
+
+function AudienceRow<Value extends string>({
+  id,
+  label,
+  options,
+  value,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  options: readonly { value: Value; label: string; detail: string }[];
+  value: Value;
+  disabled: boolean;
+  onChange(next: Value): void;
+}) {
+  const selected = options.find((option) => option.value === value);
+  return (
+    <div className="contents">
+      <dt id={`${id}-label`} className="text-muted-foreground">
+        {label}
+      </dt>
+      <dd className="min-w-0">
+        <RadioGroup
+          aria-labelledby={`${id}-label`}
+          value={value}
+          disabled={disabled}
+          onValueChange={(next) => {
+            const found = options.find((option) => option.value === next);
+            if (found !== undefined) onChange(found.value);
+          }}
+          className="flex flex-wrap gap-x-4 gap-y-1.5"
+        >
+          {options.map((option) => (
+            <div key={option.value} className="flex items-center gap-2">
+              <RadioGroupItem
+                id={`${id}-${option.value}`}
+                value={option.value}
+              />
+              <Label
+                htmlFor={`${id}-${option.value}`}
+                className="text-sm font-normal text-foreground"
+              >
+                {option.label}
+              </Label>
+            </div>
+          ))}
+        </RadioGroup>
+        {selected === undefined ? null : (
+          <span className="mt-1 block text-xs text-muted-foreground">
+            {selected.detail}
+          </span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
 export function ApprovalCard({
   interaction,
   submit,
@@ -40,9 +120,27 @@ export function ApprovalCard({
   );
   const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Picked>(() =>
+    parsed.success
+      ? initialPick(parsed.data.audience, parsed.data.digest)
+      : { projects: "all", threads: "every" },
+  );
   if (!parsed.success) return <Unreadable cancel={cancel} />;
   const payload = parsed.data;
+  const { audience } = payload;
+  const approvedDigest =
+    audience === null
+      ? payload.digest
+      : (audience.choices.find(
+          (choice) =>
+            choice.projects === picked.projects &&
+            choice.threads === picked.threads,
+        )?.digest ?? null);
   const answer = async (decision: "approve" | "decline") => {
+    if (decision === "approve" && approvedDigest === null) {
+      setError("That choice is not offered. Pick another one.");
+      return;
+    }
     setBusy(decision);
     setError(null);
     try {
@@ -51,7 +149,7 @@ export function ApprovalCard({
           ? {
               decision,
               proposalId: payload.proposalId,
-              digest: payload.digest,
+              digest: approvedDigest,
             }
           : { decision, proposalId: payload.proposalId },
       );
@@ -88,6 +186,30 @@ export function ApprovalCard({
             </dd>
           </div>
         ))}
+        {audience === null ? null : (
+          <>
+            <AudienceRow
+              id={`mcp-approval-${interaction.id}-projects`}
+              label="Projects"
+              options={audience.projects}
+              value={picked.projects}
+              disabled={busy !== null}
+              onChange={(projects) =>
+                setPicked((current) => ({ ...current, projects }))
+              }
+            />
+            <AudienceRow
+              id={`mcp-approval-${interaction.id}-threads`}
+              label="Threads"
+              options={audience.threads}
+              value={picked.threads}
+              disabled={busy !== null}
+              onChange={(threads) =>
+                setPicked((current) => ({ ...current, threads }))
+              }
+            />
+          </>
+        )}
       </dl>
       {payload.warnings.length === 0 ? null : (
         <ul className="space-y-1.5" aria-label="Warnings">

@@ -172,6 +172,21 @@ async function list(host: ReturnType<typeof load>["host"]) {
     .connections;
 }
 
+async function onIn(
+  host: ReturnType<typeof load>["host"],
+  threadId: string,
+): Promise<string[]> {
+  return z
+    .object({
+      connections: z.array(
+        z.object({ connection: z.string(), on: z.boolean() }),
+      ),
+    })
+    .parse(await host.harness.behavior.callRpc("access.thread", { threadId }))
+    .connections.filter((entry) => entry.on)
+    .map((entry) => entry.connection);
+}
+
 function text(result: unknown): string {
   if (typeof result === "string") return result;
   return JSON.stringify(result);
@@ -188,7 +203,7 @@ function parsed(result: unknown): Record<string, unknown> {
 }
 
 describe("an agent adds a connection", () => {
-  it("shows a card bound to the exact config and adds it for the thread's project once approved", async () => {
+  it("shows a card bound to the exact config and adds it for every project and thread by default", async () => {
     const url = await listen();
     const { host, agentTool, approval, submit } = load();
     const call = agentTool("thr_a1", "bb_mcp_add_connection", {
@@ -202,9 +217,27 @@ describe("an agent adds a connection", () => {
     expect(payload.digest).toMatch(/^[0-9a-f]{64}$/u);
     expect(payload.rows.map((row) => [row.label, row.value])).toEqual([
       ["Address", url],
-      ["For", "This project (Alpha project)"],
       ["Sign-in", "None, or a sign-in if the server asks for one"],
     ]);
+    expect(
+      payload.audience?.projects.map((option) => [option.value, option.label]),
+    ).toEqual([
+      ["all", "All projects"],
+      ["project", "This project (Alpha project)"],
+    ]);
+    expect(
+      payload.audience?.threads.map((option) => [option.value, option.label]),
+    ).toEqual([
+      ["every", "Every thread"],
+      ["thread", "This thread only"],
+    ]);
+    expect(payload.audience?.choices).toHaveLength(4);
+    expect(new Set(payload.audience?.choices.map((c) => c.digest)).size).toBe(
+      4,
+    );
+    expect(
+      payload.audience?.choices.find((c) => c.digest === payload.digest),
+    ).toMatchObject({ projects: "all", threads: "every" });
     expect(payload.reason).toBe("To read the docs.");
     expect(payload.warnings).toEqual([]);
     expect(await list(host)).toEqual([]);
@@ -214,6 +247,7 @@ describe("an agent adds a connection", () => {
       digest: payload.digest,
     });
     expect(description?.title).toBe("Approved: add Docs");
+    expect(description?.detail).toContain("For: All projects · Every thread");
     submit(entry.id, {
       decision: "approve",
       proposalId: payload.proposalId,
@@ -223,15 +257,94 @@ describe("an agent adds a connection", () => {
     expect(result).toMatchObject({
       status: "applied",
       connection: "docs",
-      home: "this project",
+      home: "every project",
+      for: "All projects · Every thread",
     });
     expect(result.tools).toContain("docs__echo");
     expect(await list(host)).toMatchObject([
-      { slug: "docs", homeProjectId: "proj_a", createdBy: "thread:thr_a1" },
+      {
+        slug: "docs",
+        homeProjectId: null,
+        enabled: true,
+        createdBy: "thread:thr_a1",
+      },
     ]);
+    expect(await onIn(host, "thr_b1")).toEqual(["docs"]);
+  });
+
+  it("adds exactly what the person narrows it to: this project, this thread only", async () => {
+    const url = await listen();
+    const { host, agentTool, approval, submit } = load();
+    const call = agentTool("thr_a1", "bb_mcp_add_connection", {
+      name: "Docs",
+      url,
+      reason: "To read the docs.",
+    });
+    const { entry, payload } = await approval();
+    const narrowed = payload.audience?.choices.find(
+      (choice) => choice.projects === "project" && choice.threads === "thread",
+    );
+    if (narrowed === undefined) throw new Error("no narrowed choice");
+    expect(narrowed.digest).not.toBe(payload.digest);
+    const description = await entry.describeSubmission?.({
+      decision: "approve",
+      proposalId: payload.proposalId,
+      digest: narrowed.digest,
+    });
+    expect(description?.detail).toContain(
+      "For: This project (Alpha project) · This thread only",
+    );
+    submit(entry.id, {
+      decision: "approve",
+      proposalId: payload.proposalId,
+      digest: narrowed.digest,
+    });
+    expect(parsed(await call)).toMatchObject({
+      status: "applied",
+      home: "this project",
+      for: "This project (Alpha project) · This thread only",
+    });
+    expect(await list(host)).toMatchObject([
+      { slug: "docs", homeProjectId: "proj_a", enabled: false },
+    ]);
+    expect(await onIn(host, "thr_a1")).toEqual(["docs"]);
+    expect(await onIn(host, "thr_a2")).toEqual([]);
+    expect(await onIn(host, "thr_b1")).toEqual([]);
     expect(
-      text(await agentTool("thr_b1", "bb_mcp_list_connections", {})),
-    ).not.toContain("docs");
+      text(await agentTool("thr_a1", "bb_mcp_search_tools", { query: "echo" })),
+    ).toContain("docs__echo");
+  });
+
+  it("starts the card on what the agent proposed, and keeps every project for this thread only", async () => {
+    const url = await listen();
+    const { host, agentTool, approval, submit } = load();
+    const call = agentTool("thr_a1", "bb_mcp_add_connection", {
+      name: "Docs",
+      url,
+      home: "project",
+      thisThreadOnly: true,
+      reason: "Only for this task.",
+    });
+    const { entry, payload } = await approval();
+    expect(
+      payload.audience?.choices.find((c) => c.digest === payload.digest),
+    ).toMatchObject({ projects: "project", threads: "thread" });
+    const widened = payload.audience?.choices.find(
+      (choice) => choice.projects === "all" && choice.threads === "thread",
+    );
+    if (widened === undefined) throw new Error("no choice");
+    submit(entry.id, {
+      decision: "approve",
+      proposalId: payload.proposalId,
+      digest: widened.digest,
+    });
+    expect(parsed(await call)).toMatchObject({ status: "applied" });
+    expect(await list(host)).toMatchObject([
+      { slug: "docs", homeProjectId: null, enabled: false },
+    ]);
+    expect(await onIn(host, "thr_a1")).toEqual(["docs"]);
+    expect(await onIn(host, "thr_a2")).toEqual([]);
+    expect(await onIn(host, "thr_b1")).toEqual([]);
   });
 
   it("adds nothing when the person declines", async () => {
@@ -332,7 +445,7 @@ describe("an agent adds a connection", () => {
       reason: "To look up failed payments.",
     });
     const card = await approval();
-    expect(card.payload.rows[2]).toMatchObject({
+    expect(card.payload.rows[1]).toMatchObject({
       label: "Sign-in",
       value: "An API key, which you enter next",
     });
@@ -738,7 +851,7 @@ describe("an agent imports connections", () => {
           hostId: "host_bee",
           projectPath: "/work/alpha",
           keys: ["claude-user:stripe"],
-          homeProjectId: "proj_a",
+          homeProjectId: null,
           enabled: true,
         },
         origin: { createdBy: "thread:thr_a1" },
@@ -813,7 +926,7 @@ describe("importing with bb's own import service", () => {
     expect(await list(host)).toMatchObject([
       {
         slug: "stripe",
-        homeProjectId: "proj_a",
+        homeProjectId: null,
         createdBy: "thread:thr_a1",
         headerNames: ["Authorization"],
       },
@@ -856,7 +969,7 @@ describe("importing with bb's own import service", () => {
     const result = await run;
     expect(result.exitCode, result.stderr).toBe(0);
     expect(await list(host)).toMatchObject([
-      { slug: "docs", homeProjectId: "proj_a", createdBy: "thread:thr_a1" },
+      { slug: "docs", homeProjectId: null, createdBy: "thread:thr_a1" },
     ]);
 
     const direct = await cli(["import", "--apply", wiki]);
@@ -866,6 +979,51 @@ describe("importing with bb's own import service", () => {
       { slug: "docs" },
       { slug: "wiki", homeProjectId: null, createdBy: "user" },
     ]);
+  });
+});
+
+describe("an import narrowed on the card", () => {
+  it("imports for this thread only with --this-thread-only, and refuses it without a thread", async () => {
+    const files = {
+      "/home/me/.claude.json": JSON.stringify({
+        mcpServers: { docs: { type: "http", url: "https://docs.example/mcp" } },
+      }),
+    };
+    const { host, cli, approval, submit } = load({ files });
+    const scan = z
+      .object({
+        found: z.array(z.object({ key: z.string(), name: z.string() })),
+      })
+      .parse(JSON.parse((await cli(["import", "--json"], "thr_a1")).stdout));
+    const docs = scan.found.find((entry) => entry.name === "docs")?.key ?? "";
+
+    const direct = await cli(["import", "--apply", docs, "--this-thread-only"]);
+    expect(direct.exitCode).not.toBe(0);
+    expect(await list(host)).toEqual([]);
+
+    const run = cli(
+      ["import", "--apply", docs, "--this-thread-only"],
+      "thr_a1",
+    );
+    const card = await approval();
+    expect(
+      card.payload.audience?.choices.find(
+        (choice) => choice.digest === card.payload.digest,
+      ),
+    ).toMatchObject({ projects: "all", threads: "thread" });
+    submit(card.entry.id, {
+      decision: "approve",
+      proposalId: card.payload.proposalId,
+      digest: card.payload.digest,
+    });
+    const result = await run;
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(result.stdout).toContain("For: All projects · This thread only");
+    expect(await list(host)).toMatchObject([
+      { slug: "docs", homeProjectId: null, enabled: false },
+    ]);
+    expect(await onIn(host, "thr_a1")).toEqual(["docs"]);
+    expect(await onIn(host, "thr_a2")).toEqual([]);
   });
 });
 
@@ -886,7 +1044,7 @@ describe("the CLI from inside a thread", () => {
     const result = await run;
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("Added Docs as docs.");
-    expect(await list(host)).toMatchObject([{ homeProjectId: "proj_a" }]);
+    expect(await list(host)).toMatchObject([{ homeProjectId: null }]);
 
     const removing = cli(["remove", "docs"], "thr_a1");
     const removal = await approval();

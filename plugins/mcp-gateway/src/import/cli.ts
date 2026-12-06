@@ -17,6 +17,7 @@ export interface ImportFromThread {
       place: { hostId: string; projectPath: string | null };
       keys: string[] | "all";
       home: string | undefined;
+      thisThreadOnly: boolean;
       enabled: boolean;
       json: boolean;
     },
@@ -59,7 +60,13 @@ export function importCommand(
       all: { type: "boolean", description: "Copy every importable definition" },
       home: {
         type: "string",
-        description: "Connection home when copying: global or project id",
+        description:
+          "Connection home when copying: global (the default) or a project id; from a thread, project is the thread's project",
+      },
+      "this-thread-only": {
+        type: "boolean",
+        description:
+          "Only from a thread: propose the copies for this thread only. The person can change it on the card",
       },
       off: { type: "boolean", description: "Add connections switched off" },
       "needs-values": {
@@ -77,8 +84,11 @@ export function importCommand(
       const rest = input.positionals.keys ?? [];
       if (rest.length && !apply?.length)
         invalid("Use --apply before the keys to copy.");
-      if (!apply?.length && !all && (home || off))
-        invalid("--home and --off require --apply or --all.");
+      const thisThreadOnly = input.options["this-thread-only"] === true;
+      if (!apply?.length && !all && (home || off || thisThreadOnly))
+        invalid(
+          "--home, --off and --this-thread-only require --apply or --all.",
+        );
       const reference = input.options["needs-values"];
       if (reference !== undefined) {
         if (
@@ -124,11 +134,14 @@ export function importCommand(
           place: scope,
           keys: all ? "all" : [...new Set([...(apply ?? []), ...rest])],
           home,
+          thisThreadOnly,
           enabled: !off,
           json: json === true,
         });
         if (routed !== null) return routed;
       }
+      if (thisThreadOnly)
+        invalid("--this-thread-only needs a thread to propose the import in.");
       const scan = !apply?.length ? await imports.scan(scope) : null;
       if (scan && !all) {
         const lines = [

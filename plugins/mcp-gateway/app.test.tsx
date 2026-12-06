@@ -650,9 +650,55 @@ function interactionSlot(
 }
 
 const DIGEST = "a".repeat(64);
+const NARROW_DIGEST = "b".repeat(64);
+const audience = {
+  projects: [
+    {
+      value: "all" as const,
+      label: "All projects",
+      detail: "Every project, now and later.",
+    },
+    {
+      value: "project" as const,
+      label: "This project (bb)",
+      detail: "Only threads in this project.",
+    },
+  ],
+  threads: [
+    {
+      value: "every" as const,
+      label: "Every thread",
+      detail: "Every thread there can use it.",
+    },
+    {
+      value: "thread" as const,
+      label: "This thread only",
+      detail: "Other threads get it only if it is switched on for them.",
+    },
+  ],
+  choices: [
+    { projects: "all" as const, threads: "every" as const, digest: DIGEST },
+    {
+      projects: "all" as const,
+      threads: "thread" as const,
+      digest: "c".repeat(64),
+    },
+    {
+      projects: "project" as const,
+      threads: "every" as const,
+      digest: "d".repeat(64),
+    },
+    {
+      projects: "project" as const,
+      threads: "thread" as const,
+      digest: NARROW_DIGEST,
+    },
+  ],
+};
 const addCard = {
   proposalId: "mprop_1",
   digest: DIGEST,
+  audience,
   title: "Add Stripe?",
   rows: [
     {
@@ -660,12 +706,6 @@ const addCard = {
       value: "https://mcp.stripe.com",
       mono: true,
       detail: null,
-    },
-    {
-      label: "For",
-      value: "This project (bb)",
-      mono: false,
-      detail: "Every thread in this project can use it.",
     },
     {
       label: "Sign-in",
@@ -687,9 +727,19 @@ describe("the card that asks to approve a change", () => {
     const slot = interactionSlot("approval", addCard, { submit });
     slot.getByText("Add Stripe?");
     slot.getByText("https://mcp.stripe.com");
-    slot.getByText("This project (bb)");
     slot.getByText("An API key, which you enter next");
     slot.getByText("To look up failed payments.");
+    expect(
+      slot
+        .getByRole("radio", { name: "All projects" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(
+      slot
+        .getByRole("radio", { name: "Every thread" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    slot.getByText("Every project, now and later.");
     fireEvent.click(slot.getByRole("button", { name: "Add" }));
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0]?.[0]).toEqual({
@@ -699,12 +749,29 @@ describe("the card that asks to approve a change", () => {
     });
   });
 
+  it("approves the digest of what the person narrowed it to", async () => {
+    const submit = vi.fn(async (_value: unknown) => undefined);
+    const slot = interactionSlot("approval", addCard, { submit });
+    fireEvent.click(slot.getByRole("radio", { name: "This project (bb)" }));
+    fireEvent.click(slot.getByRole("radio", { name: "This thread only" }));
+    slot.getByText("Only threads in this project.");
+    slot.getByText("Other threads get it only if it is switched on for them.");
+    fireEvent.click(slot.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]?.[0]).toEqual({
+      decision: "approve",
+      proposalId: "mprop_1",
+      digest: NARROW_DIGEST,
+    });
+  });
+
   it("declines, and shows a warning about a credential in the address", async () => {
     const submit = vi.fn(async (_value: unknown) => undefined);
     const slot = interactionSlot(
       "approval",
       {
         ...addCard,
+        audience: null,
         title: "Remove Stripe?",
         approveLabel: "Remove",
         destructive: true,
@@ -714,6 +781,7 @@ describe("the card that asks to approve a change", () => {
     );
     slot.getByText('The address has "api_key=sk_t…" in it.');
     slot.getByRole("button", { name: "Remove" });
+    expect(slot.queryByRole("radio")).toBeNull();
     fireEvent.click(slot.getByRole("button", { name: "Decline" }));
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit.mock.calls[0]?.[0]).toEqual({
@@ -1271,15 +1339,19 @@ describe("Settings: a project's connections", () => {
   });
 });
 
-function composerAction() {
-  const found = app.composerCustomizations.find(
+function threadSection() {
+  const found = app.threadContextItems.find(
     (candidate) => candidate.id === "thread-connections",
-  )?.actions?.[0];
-  if (found === undefined) throw new Error("no composer action");
+  )?.card;
+  if (found?.kind !== "section") throw new Error("no thread context section");
   return found;
 }
 
-describe("Thread: the composer's connections", () => {
+describe("Thread: the connections in the thread context card", () => {
+  it("adds nothing to the composer", () => {
+    expect(app.composerCustomizations).toEqual([]);
+  });
+
   function threadEntry(connection: typeof linear, on: boolean) {
     return {
       connection: connection.slug,
@@ -1300,8 +1372,8 @@ describe("Thread: the composer's connections", () => {
     experiments: string[] = ["mcpGateway"],
   ) {
     return renderSlot(
-      composerAction(),
-      {},
+      threadSection(),
+      { threadId: "thr_one", projectId: "proj_bb", environment: null },
       {
         context: { threadId: "thr_one", projectId: "proj_bb" },
         experiments,
@@ -1338,10 +1410,10 @@ describe("Thread: the composer's connections", () => {
         },
       },
     );
-    const chip = await slot.findByRole("button", {
-      name: "MCP connections: 2 on for this thread",
+    const section = await slot.findByRole("region", {
+      name: "MCP connections",
     });
-    fireEvent.click(chip);
+    expect(section.querySelector("h3")?.textContent).toBe("MCP connections2");
     const linearSwitch = await slot.findByRole("switch", {
       name: "Linear in this thread",
     });
@@ -1352,7 +1424,6 @@ describe("Thread: the composer's connections", () => {
         .getAttribute("aria-checked"),
     ).toBe("false");
     await slot.findByText("Needs sign-in");
-    slot.getByText(/For this thread only/u);
     expect(
       slot.rpcCalls.filter((call) => call.method === "connections.test"),
     ).toHaveLength(2);
@@ -1363,9 +1434,13 @@ describe("Thread: the composer's connections", () => {
         { threadId: "thr_one", connection: "mcpc_linear", override: "off" },
       ]),
     );
-    await slot.findByRole("button", {
-      name: "MCP connections: 1 on for this thread",
-    });
+    await waitFor(() =>
+      expect(
+        slot
+          .getByRole("region", { name: "MCP connections" })
+          .querySelector("h3")?.textContent,
+      ).toBe("MCP connections1"),
+    );
 
     fireEvent.click(slot.getByRole("button", { name: "Manage" }));
     expect(slot.navigateCalls).toContainEqual({
@@ -1376,14 +1451,19 @@ describe("Thread: the composer's connections", () => {
   it("follows switches changed elsewhere", async () => {
     let on = false;
     const slot = threadWorld(() => [threadEntry(linear, on)]);
-    await slot.findByRole("button", {
-      name: "MCP connections: 0 on for this thread",
+    const linearSwitch = await slot.findByRole("switch", {
+      name: "Linear in this thread",
     });
+    expect(linearSwitch.getAttribute("aria-checked")).toBe("false");
     on = true;
     await slot.emitRealtime("access", { at: 1 });
-    await slot.findByRole("button", {
-      name: "MCP connections: 1 on for this thread",
-    });
+    await waitFor(() =>
+      expect(
+        slot
+          .getByRole("switch", { name: "Linear in this thread" })
+          .getAttribute("aria-checked"),
+      ).toBe("true"),
+    );
   });
 
   it("is hidden when the thread has no connections, or the experiment is off", async () => {
@@ -1393,12 +1473,12 @@ describe("Thread: the composer's connections", () => {
         empty.rpcCalls.some((call) => call.method === "access.thread"),
       ).toBe(true),
     );
-    expect(empty.queryByRole("button")).toBeNull();
+    expect(empty.queryByRole("region")).toBeNull();
     cleanup();
 
     const off = threadWorld(() => [threadEntry(linear, true)], {}, []);
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(off.queryByRole("button")).toBeNull();
+    expect(off.queryByRole("region")).toBeNull();
     expect(off.rpcCalls).toEqual([]);
   });
 });
