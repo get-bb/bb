@@ -34,6 +34,7 @@ import type {
   ProjectSourceFolder,
 } from "@bb/domain";
 import {
+  booleanQueryValue,
   decimalQueryValue,
   signalRequestArgs,
   type CreateSdkAreaArgs,
@@ -86,7 +87,12 @@ export type ProjectFilesArgs = ProjectWorkspaceRoutingArgs &
   };
 
 export type ProjectPathsArgs = ProjectWorkspaceRoutingArgs &
-  Omit<ProjectPathsQuery, "environmentId" | "hostId" | "limit"> & {
+  Omit<
+    ProjectPathsQuery,
+    "environmentId" | "hostId" | "includeDirectories" | "includeFiles" | "limit"
+  > & {
+    includeDirectories: boolean | "true" | "false";
+    includeFiles: boolean | "true" | "false";
     limit?: number | string;
     projectId: string;
     signal?: AbortSignal;
@@ -691,12 +697,24 @@ export function createProjectsArea(args: CreateSdkAreaArgs): ProjectsArea {
       );
     },
     async paths(input) {
-      const { limit, projectId, signal, ...query } = input;
+      const {
+        includeDirectories,
+        includeFiles,
+        limit,
+        projectId,
+        signal,
+        ...query
+      } = input;
       return transport.readJson(
         transport.api.v1.projects[":id"].paths.$get(
           {
             param: { id: projectId },
-            query: { ...query, limit: decimalQueryValue(limit) },
+            query: {
+              ...query,
+              includeDirectories: booleanQueryValue(includeDirectories),
+              includeFiles: booleanQueryValue(includeFiles),
+              limit: decimalQueryValue(limit),
+            },
           },
           ...signalRequestArgs(signal),
         ),

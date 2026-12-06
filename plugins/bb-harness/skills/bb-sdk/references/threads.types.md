@@ -672,8 +672,8 @@
 
 ```ts
 {
-  includeDirectories: "false" | "true";
-  includeFiles: "false" | "true";
+  includeDirectories: boolean | "false" | "true";
+  includeFiles: boolean | "false" | "true";
   limit?: string | number;
   query?: string;
   threadId: string;
@@ -769,8 +769,8 @@
   afterTag?: string;
   beforeAnchorId?: string;
   beforeAnchorSeq?: string | number;
-  deferContent?: "false" | "true";
-  includeNestedRows?: "false" | "true";
+  deferContent?: boolean | "false" | "true";
+  includeNestedRows?: boolean | "false" | "true";
   segmentLimit?: string | number;
   threadId: string;
 }
@@ -781,7 +781,7 @@
 ```ts
 {
   beforeCursor?: string;
-  deferContent?: "false" | "true";
+  deferContent?: boolean | "false" | "true";
   itemId?: string;
   sourceSeqEnd: string | number;
   sourceSeqStart: string | number;

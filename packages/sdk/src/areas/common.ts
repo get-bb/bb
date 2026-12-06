@@ -26,6 +26,21 @@ export function decimalQueryValue(
   return value === undefined ? undefined : String(value);
 }
 
+export function booleanQueryValue(
+  value: boolean | "true" | "false",
+): "true" | "false";
+export function booleanQueryValue(
+  value: boolean | "true" | "false" | undefined,
+): "true" | "false" | undefined;
+export function booleanQueryValue(
+  value: boolean | "true" | "false" | undefined,
+): "true" | "false" | undefined {
+  if (typeof value !== "boolean") {
+    return value;
+  }
+  return value ? "true" : "false";
+}
+
 export async function readExecutionOptions(
   transport: BbSdkTransport,
   input: Omit<SystemExecutionOptionsQuery, "preferCached"> & {

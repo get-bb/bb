@@ -190,8 +190,8 @@ Returns: `{ machineProviderId: string | null; id: string; displayName: string; d
 {
   environmentId: string;
   folders?: "extra" | "main";
-  includeDirectories: "false" | "true";
-  includeFiles: "false" | "true";
+  includeDirectories: boolean | "false" | "true";
+  includeFiles: boolean | "false" | "true";
   limit?: string | number;
   query?: string;
 }
@@ -282,8 +282,8 @@ Returns: `{ id: string; name: string | null; projectId: string; hostId: string; 
 {
   environmentId: string;
   folders?: "extra" | "main";
-  includeDirectories: "false" | "true";
-  includeFiles: "false" | "true";
+  includeDirectories: boolean | "false" | "true";
+  includeFiles: boolean | "false" | "true";
   limit?: string | number;
   query?: string;
 }

@@ -147,7 +147,8 @@ function createConverter(checker) {
     const booleans = literals.filter(
       (entry) => entry !== undefined && typeof entry.value === "boolean",
     );
-    if (literals.every((entry) => entry !== undefined)) {
+    const booleanAmongOthers = booleans.length === 2 && members.length > 2;
+    if (!booleanAmongOthers && literals.every((entry) => entry !== undefined)) {
       const values = literals.map((entry) => entry.value);
       if (values.length === 2 && booleans.length === 2) {
         return { kind: "boolean" };

@@ -15,7 +15,7 @@ The whole shape of its arguments.
         write: string[];
       } | null;
       network: {
-        enabled: false | null | true;
+        enabled: boolean | null;
       } | null;
     } | null;
   } | {
@@ -26,7 +26,7 @@ The whole shape of its arguments.
         write: string[];
       } | null;
       network: {
-        enabled: false | null | true;
+        enabled: boolean | null;
       } | null;
     } | null;
   } | {
@@ -64,7 +64,7 @@ The whole shape of its arguments.
         write: string[];
       } | null;
       network: {
-        enabled: false | null | true;
+        enabled: boolean | null;
       } | null;
     } | null;
   } | {
@@ -75,7 +75,7 @@ The whole shape of its arguments.
         write: string[];
       } | null;
       network: {
-        enabled: false | null | true;
+        enabled: boolean | null;
       } | null;
     } | null;
   } | {

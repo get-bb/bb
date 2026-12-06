@@ -93,6 +93,7 @@ import type {
   UpdateQueuedMessageRequest,
 } from "@bb/server-contract";
 import {
+  booleanQueryValue,
   decimalQueryValue,
   signalRequestArgs,
   type CreateSdkAreaArgs,
@@ -444,8 +445,10 @@ export interface ThreadStorageFilesArgs extends Omit<
 
 export interface ThreadStoragePathsArgs extends Omit<
   ThreadStoragePathsQuery,
-  "limit"
+  "includeDirectories" | "includeFiles" | "limit"
 > {
+  includeDirectories: boolean | "true" | "false";
+  includeFiles: boolean | "true" | "false";
   limit?: number | string;
   signal?: AbortSignal;
   threadId: string;
@@ -458,8 +461,9 @@ export interface ThreadConversationOutlineArgs extends ThreadConversationOutline
 
 export interface ThreadTimelineTurnSummaryDetailsArgs extends Omit<
   TimelineTurnSummaryDetailsQuery,
-  "sourceSeqStart" | "sourceSeqEnd"
+  "deferContent" | "sourceSeqStart" | "sourceSeqEnd"
 > {
+  deferContent?: boolean | "true" | "false";
   sourceSeqStart: number | string;
   sourceSeqEnd: number | string;
   signal?: AbortSignal;
@@ -511,8 +515,10 @@ export interface ThreadEventWaitArgs {
 
 export interface ThreadTimelineArgs extends Omit<
   ThreadTimelineQuery,
-  "beforeAnchorSeq" | "segmentLimit"
+  "beforeAnchorSeq" | "deferContent" | "includeNestedRows" | "segmentLimit"
 > {
+  deferContent?: boolean | "true" | "false";
+  includeNestedRows?: boolean | "true" | "false";
   /**
    * With `beforeAnchorId`, the cursor of the page to read: the `anchorSeq`
    * of the `timelinePage.olderCursor` a page read before returned, as the
@@ -1141,10 +1147,10 @@ function searchQuery(args: ThreadSearchArgs): ThreadSearchQuery {
 function timelineQuery(args: ThreadTimelineArgs): ThreadTimelineQuery {
   return {
     ...(args.deferContent !== undefined
-      ? { deferContent: args.deferContent }
+      ? { deferContent: booleanQueryValue(args.deferContent) }
       : {}),
     ...(args.includeNestedRows !== undefined
-      ? { includeNestedRows: args.includeNestedRows }
+      ? { includeNestedRows: booleanQueryValue(args.includeNestedRows) }
       : {}),
     ...(args.segmentLimit !== undefined
       ? { segmentLimit: decimalQueryValue(args.segmentLimit) }
@@ -1987,7 +1993,7 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
                 : { beforeCursor: input.beforeCursor }),
               ...(input.deferContent === undefined
                 ? {}
-                : { deferContent: input.deferContent }),
+                : { deferContent: booleanQueryValue(input.deferContent) }),
               ...(input.itemId === undefined ? {} : { itemId: input.itemId }),
             },
           },
@@ -2027,8 +2033,8 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
             query: {
               query: input.query,
               limit: decimalQueryValue(input.limit),
-              includeFiles: input.includeFiles,
-              includeDirectories: input.includeDirectories,
+              includeFiles: booleanQueryValue(input.includeFiles),
+              includeDirectories: booleanQueryValue(input.includeDirectories),
             },
           },
           ...signalRequestArgs(input.signal),
