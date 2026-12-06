@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/select";
 import {
   SettingsList,
-  SettingsListItem,
   SettingsListMessage,
 } from "@/components/ui/settings-section";
 import { overrideLabel } from "./access-text.js";
@@ -158,22 +157,23 @@ export function ProjectAccessView({
   const own = shown?.filter((entry) => entry.homeProjectId !== null) ?? [];
   const shared = shown?.filter((entry) => entry.homeProjectId === null) ?? [];
   const row = (entry: Entry) => (
-    <SettingsListItem
-      key={entry.id}
-      leading={<Avatar name={entry.name} />}
-      title={entry.name}
-      description={
-        entry.homeProjectId === null ? undefined : "This project only"
-      }
-      control={
-        <ProjectSwitch
-          entry={entry}
-          projectName={project?.name ?? ""}
-          busy={busy === entry.id}
-          onChange={(override) => void set(entry, override)}
-        />
-      }
-    />
+    <li key={entry.id} className="flex items-center gap-3 px-4 py-3">
+      <Avatar name={entry.name} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-foreground">
+          {entry.name}
+        </p>
+        {entry.homeProjectId === null ? null : (
+          <p className="text-xs text-muted-foreground">This project only</p>
+        )}
+      </div>
+      <ProjectSwitch
+        entry={entry}
+        projectName={project?.name ?? ""}
+        busy={busy === entry.id}
+        onChange={(override) => void set(entry, override)}
+      />
+    </li>
   );
 
   return (
@@ -196,40 +196,51 @@ export function ProjectAccessView({
         </SettingsList>
       ) : (
         <>
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1">
+          <div>
+            <div className="flex items-center gap-1">
               <h3 className="text-base font-semibold text-foreground">
-                MCP in {project?.name ?? "this project"}
+                <span className="sr-only">
+                  MCP in {project?.name ?? "this project"}
+                </span>
+                <span aria-hidden>MCP in</span>
               </h3>
-              <p className="text-sm text-muted-foreground">
-                Which connections agents can use in this project. A thread can
-                still switch one off for itself.
-              </p>
+              <Select value={projectId} onValueChange={setProjectId}>
+                <SelectTrigger
+                  aria-label="Project"
+                  className="h-8 w-auto gap-1.5 border-transparent px-1.5 text-base font-semibold shadow-none hover:bg-state-hover data-[state=open]:bg-state-hover"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {projects.map((candidate) => (
+                    <SelectItem key={candidate.id} value={candidate.id}>
+                      {candidate.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <Select value={projectId} onValueChange={setProjectId}>
-              <SelectTrigger aria-label="Project" className="h-8 w-44">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {projects.map((candidate) => (
-                  <SelectItem key={candidate.id} value={candidate.id}>
-                    {candidate.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <p className="text-sm text-muted-foreground">
+              Which connections agents can use in this project. A thread can
+              still switch one off for itself.
+            </p>
           </div>
-          <SettingsList label={`Connections in ${project?.name ?? ""}`}>
-            {shown === null ? (
+          {shown === null || shown.length === 0 ? (
+            <SettingsList label={`Connections in ${project?.name ?? ""}`}>
               <SettingsListMessage>
-                {error ?? "Loading the connections…"}
+                {shown === null
+                  ? (error ?? "Loading the connections…")
+                  : "No connections yet."}
               </SettingsListMessage>
-            ) : shown.length === 0 ? (
-              <SettingsListMessage>No connections yet.</SettingsListMessage>
-            ) : (
-              [...shared, ...own].map(row)
-            )}
-          </SettingsList>
+            </SettingsList>
+          ) : (
+            <ul
+              aria-label={`Connections in ${project?.name ?? ""}`}
+              className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card"
+            >
+              {[...shared, ...own].map(row)}
+            </ul>
+          )}
           {shown !== null && error !== null ? (
             <p className="text-xs text-destructive" role="alert">
               {error}

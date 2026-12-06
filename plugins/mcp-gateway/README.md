@@ -29,6 +29,10 @@ The plugin registers nothing unless the `mcpGateway` experiment is on.
 | `src/engine/request-state.ts`                      | The sealed state between an `input_required` result and its retry.                                                                                                  |
 | `src/engine/names.ts`                              | Tool names in the aggregate view.                                                                                                                                   |
 | `src/settings.tsx`                                 | The Settings page: the list, the add form and a connection's page (overview and tools). It talks to the server only through the RPC contract.                       |
+| `src/who-can-use.tsx`                              | The "Who can use it" choice, on a connection's page and in the add form. `src/access-text.ts` turns switches into words and a choice into switches.                 |
+| `src/tools-tab.tsx`                                | A connection's Tools tab: a switch per tool.                                                                                                                        |
+| `src/project-access.tsx`                           | The "By project" view of the Settings page: a project's connections, each Default, On or Off there.                                                                 |
+| `src/thread-connections.tsx`                       | The plug chip in a thread's composer and its list of switches for that thread.                                                                                      |
 | `src/sign-in-row.tsx`                              | The Sign-in row of a connection's page.                                                                                                                             |
 | `src/sign-in-card.ts`, `src/sign-in-card-view.tsx` | The sign-in card in a thread: the prompt that shows it once per thread and connection, and the card itself.                                                         |
 | `src/oauth/`                                       | Signing in to a server with OAuth. See "Signing in" below.                                                                                                          |
@@ -77,6 +81,15 @@ thread switch (on/off)  >  project switch (on/off)  >  the connection's default 
 Membership is computed per request with one indexed query (`AccessStore.rows`: the connections joined to the project's and the thread's rows), never cached, so a switch takes effect on the next request. Every change of a switch, a default or a home tells every connected client that the tool list changed and publishes an `access` realtime event for open pages. A tool that is off, or a connection that is off for the caller, is neither listed nor callable, through the aggregate view, the one-connection view or `bb_mcp_call_tool`; calling it answers "Unknown tool". The caller comes from the token (thread and project) or, for agent tools, from the call's context. A token without a thread sees the connections that are on by default in every project.
 
 Settings sees every connection and every tool, with the tool switches, whatever the scope (`tools.list` over RPC).
+
+### Where a person sets them
+
+- **Settings → MCP connections** lists where each connection is available ("All projects", "All projects but web", the projects it is on in, its project for a project-only connection, "Off until turned on"), worked out in the browser from `connections.list` (`enabled`, `homeProjectId`, the project switches, and the projects' names). A whole row is one button that opens the connection.
+- **A connection's page** has "Who can use it" with Change: All projects (default on), Only some projects (default off, the picked projects switched on and any other project switched on before set back to default), Off until I turn it on (default off, every project switch that was on set back to default), and This project only for a connection whose home is a project. A choice is `connections.update` with `enabled` and `homeProjectId`, then `access.setProject` for each project whose switch changes (`planAudience` in `src/access-text.ts`). The add form asks the same before it adds. Project switches that are off are kept, since a project set them.
+- **By project** (a view of the same Settings page) shows one project's connections, each Default · on, Default · off, On or Off there (`access.project`, `access.setProject`), and adds a connection that exists in that project only. bb has no app slot in a project's own settings, so this lives in the plugin's page with a project picker instead.
+- **In a thread**, a composer action (`app.composer.customize` with `actions`, thread composers only) shows a plug chip with the number of connections on for the thread. It opens a list with a switch per connection for this thread only (`access.thread`, `access.setThread`), "Needs sign-in" or "Can't reach" from `connections.test` beside a connection that is on, and Manage, which opens the Settings page. The chip is hidden when the thread has no connections, and while the experiment is off.
+
+Every one of these follows the `access` and `sign-in` realtime events, so a switch flipped in one place shows in the others.
 
 ## What agents get
 

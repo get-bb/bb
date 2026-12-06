@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   experimental_Icon as Icon,
   experimental_useExperiment,
@@ -44,6 +44,7 @@ function ThreadConnections({ threadId }: { threadId: string }) {
   const [probes, setProbes] = useState<Record<string, Probe>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
 
   const load = useCallback((): void => {
     rpc
@@ -129,14 +130,17 @@ function ThreadConnections({ threadId }: { threadId: string }) {
         </button>
       </PopoverTrigger>
       <PopoverContent
-        align="start"
+        align="end"
         side="top"
         className="w-64 p-1.5"
         mobileTitle="MCP connections"
+        autoFocusRef={listRef}
       >
         <ul
+          ref={listRef}
+          tabIndex={-1}
           aria-label="MCP connections in this thread"
-          className="flex flex-col"
+          className="flex flex-col outline-none"
         >
           {connections.map((entry) => {
             const word = entry.on ? statusWord(probes[entry.id]) : null;

@@ -51,6 +51,7 @@ How they behave:
 ## Manage connections
 
 - `bb mcp-gateway list [--json]`
+- `bb mcp-gateway list --project <id>` or `--thread <id>` lists the connections of that project or thread, each on or off there and whether that was switched there or inherited.
 - `bb mcp-gateway add <url> [--name <name>] [--slug <short name>] [--header "Name: value"]... [--bearer <token>] [--era auto|modern|legacy] [--json]`
 - `bb mcp-gateway update <connection> [--name] [--url] [--header]... [--bearer] [--clear-headers] [--era]`
 - `bb mcp-gateway enable|disable|remove <connection>`: `enable` and `disable` set the connection's default for every project.
