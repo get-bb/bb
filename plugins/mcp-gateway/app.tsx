@@ -1,3 +1,4 @@
+import { experimental_THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin-sdk";
 import { definePluginApp } from "@get-bb/plugin-sdk/app";
 import { McpElicitationForm } from "@/components/ui/mcp-elicitation-form";
 import { ApprovalCard, SecretCard } from "./src/approval-cards.js";
@@ -9,7 +10,7 @@ import {
 } from "./src/renderer-ids.js";
 import { ConnectionsSettings } from "./src/settings.js";
 import { SignInCard } from "./src/sign-in-card-view.js";
-import { ThreadConnectionsAction } from "./src/thread-connections.js";
+import { ThreadConnectionsSection } from "./src/thread-connections.js";
 
 export default definePluginApp((app) => {
   app.slots.pendingInteraction({
@@ -35,9 +36,11 @@ export default definePluginApp((app) => {
       "Connect an MCP server once. Every agent in bb can use its tools.",
     component: ConnectionsSettings,
   });
-  app.composer.customize({
+  app.slots.experimental_threadContextItem({
     id: "thread-connections",
-    scopes: ["thread"],
-    actions: [{ id: "connections", component: ThreadConnectionsAction }],
+    title: "MCP connections",
+    group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+    order: 30,
+    card: { section: ThreadConnectionsSection },
   });
 });

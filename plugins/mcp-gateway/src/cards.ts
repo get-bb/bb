@@ -12,9 +12,45 @@ export const cardRowSchema = z.strictObject({
 });
 export type CardRow = z.infer<typeof cardRowSchema>;
 
+export const projectsChoiceSchema = z.enum(["all", "project"]);
+export type ProjectsChoice = z.infer<typeof projectsChoiceSchema>;
+export const threadsChoiceSchema = z.enum(["every", "thread", "none"]);
+export type ThreadsChoice = z.infer<typeof threadsChoiceSchema>;
+
+export const audienceChoiceSchema = z.strictObject({
+  projects: projectsChoiceSchema,
+  threads: threadsChoiceSchema,
+  digest: digestSchema,
+});
+export type AudienceChoice = z.infer<typeof audienceChoiceSchema>;
+
+export const audiencePickerSchema = z.strictObject({
+  projects: z
+    .array(
+      z.strictObject({
+        value: projectsChoiceSchema,
+        label: z.string(),
+        detail: z.string(),
+      }),
+    )
+    .min(1),
+  threads: z
+    .array(
+      z.strictObject({
+        value: threadsChoiceSchema,
+        label: z.string(),
+        detail: z.string(),
+      }),
+    )
+    .min(1),
+  choices: z.array(audienceChoiceSchema).min(1),
+});
+export type AudiencePicker = z.infer<typeof audiencePickerSchema>;
+
 export const approvalPayloadSchema = z.strictObject({
   proposalId: proposalIdSchema,
   digest: digestSchema,
+  audience: audiencePickerSchema.nullable(),
   title: z.string(),
   rows: z.array(cardRowSchema),
   warnings: z.array(z.string()),
