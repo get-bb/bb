@@ -73,6 +73,13 @@ interface SetupOptions {
   hosts?: HostResponse[] | (() => HostResponse[]);
   running?: RunningThread[];
   detectedParallelism?: number;
+  capacityUnavailable?: () => boolean;
+  readMemory?: (
+    hostId: string,
+  ) =>
+    | { totalBytes: number; availableBytes: number }
+    | null
+    | Promise<{ totalBytes: number; availableBytes: number } | null>;
   subscribe?: BbPluginApi["sdk"]["subscribe"];
 }
 
@@ -90,9 +97,18 @@ async function setup(options: SetupOptions = {}) {
       },
       threads: { listRunning: async () => options.running ?? [] },
     },
-    experimental_callHostRpc: () => ({
-      availableParallelism: options.detectedParallelism ?? 8,
-    }),
+    experimental_callHostRpc: (call) => {
+      if (call.method === "getMemory") {
+        if (options.readMemory === undefined) {
+          throw new Error("memory unavailable");
+        }
+        return options.readMemory(call.hostId);
+      }
+      if (options.capacityUnavailable?.() === true) {
+        throw new Error("host worker not ready");
+      }
+      return { availableParallelism: options.detectedParallelism ?? 8 };
+    },
   });
   if (options.configuration !== undefined) {
     await fake.bb.storage.kv.set("configuration", options.configuration);
@@ -173,6 +189,180 @@ describe("configuration", () => {
         ],
       },
     );
+  });
+
+  it("reads memory only for connected hosts and keeps configuration reads off the host", async () => {
+    const gib = 1024 ** 3;
+    const { harness } = await setup({
+      hosts: [
+        hostRecord("host-a", "connected", "Laptop"),
+        hostRecord("host-b", "disconnected", "Studio"),
+        hostRecord("host-c", "connected", "Server"),
+      ],
+      capacities: [
+        { hostId: "host-a", availableParallelism: 8 },
+        { hostId: "host-b", availableParallelism: 16 },
+        { hostId: "host-c", availableParallelism: 4 },
+      ],
+      readMemory: (hostId) => {
+        if (hostId === "host-a") {
+          return { totalBytes: 16 * gib, availableBytes: 1.5 * gib };
+        }
+        throw new Error("host-c is not answering");
+      },
+    });
+    const memoryCalls = () =>
+      harness.experimental_hostRpcCalls
+        .filter((call) => call.method === "getMemory")
+        .map((call) => call.hostId);
+
+    await harness.behavior.callRpc("getConfiguration");
+    await harness.behavior.callRpc("setConfiguration", {
+      globalLimit: 2,
+      hostOverrides: [],
+    });
+    expect(memoryCalls()).toEqual([]);
+
+    await expect(harness.behavior.callRpc("getHostMemory")).resolves.toEqual({
+      hosts: [
+        {
+          id: "host-a",
+          memory: { totalBytes: 16 * gib, availableBytes: 1.5 * gib },
+        },
+        { id: "host-b", memory: null },
+        { id: "host-c", memory: null },
+      ],
+    });
+    expect(memoryCalls()).toEqual(["host-a", "host-c"]);
+    expect(
+      harness.experimental_hostRpcCalls
+        .filter((call) => call.method === "getMemory")
+        .map((call) => call.timeoutMs),
+    ).toEqual([5_000, 5_000]);
+
+    await expect(harness.behavior.runCli(["status"])).resolves.toMatchObject({
+      exitCode: 0,
+      stdout: [
+        "Overall: 2",
+        "Automatic host limit: one thread per available processor",
+        "Laptop: auto, 8 (8 processors, 1.5 of 16 GB memory available, connected)",
+        "Studio: auto, 16 (16 processors, disconnected)",
+        "Server: auto, 4 (4 processors, connected)",
+      ].join("\n"),
+    });
+    const json = await harness.behavior.runCli(["status", "--json"]);
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      globalLimit: 2,
+      hosts: [
+        {
+          id: "host-a",
+          effectiveLimit: 8,
+          memory: { totalBytes: 16 * gib, availableBytes: 1.5 * gib },
+        },
+        { id: "host-b", effectiveLimit: 16, memory: null },
+        { id: "host-c", effectiveLimit: 4, memory: null },
+      ],
+    });
+  });
+
+  it("does not let a host that never answers hold the memory report", async () => {
+    vi.useFakeTimers();
+    try {
+      const gib = 1024 ** 3;
+      const { harness } = await setup({
+        hosts: [hostRecord("host-a"), hostRecord("host-b")],
+        readMemory: (hostId) =>
+          hostId === "host-a"
+            ? { totalBytes: 16 * gib, availableBytes: 4 * gib }
+            : new Promise(() => {}),
+      });
+
+      const report = harness.behavior.callRpc("getHostMemory");
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      await expect(report).resolves.toEqual({
+        hosts: [
+          {
+            id: "host-a",
+            memory: { totalBytes: 16 * gib, availableBytes: 4 * gib },
+          },
+          { id: "host-b", memory: null },
+        ],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the host command and limit changes off the host memory probe", async () => {
+    const { harness } = await setup({
+      hosts: [hostRecord("host-a", "connected", "Laptop")],
+      capacities: [{ hostId: "host-a", availableParallelism: 8 }],
+      readMemory: () => ({ totalBytes: 8, availableBytes: 4 }),
+    });
+
+    await expect(
+      harness.behavior.runCli(["host", "host-a", "2"]),
+    ).resolves.toMatchObject({
+      stdout: "Laptop: 2 (8 processors, connected)",
+    });
+    await harness.behavior.runCli(["host", "host-a", "--json"]);
+    await harness.behavior.runCli(["global", "3"]);
+
+    expect(
+      harness.experimental_hostRpcCalls.filter(
+        (call) => call.method === "getMemory",
+      ),
+    ).toHaveLength(0);
+    expect(
+      harness.realtimeSignals.map((signal) => signal.channel),
+    ).not.toContain("host-memory-changed");
+  });
+
+  it("reads memory again after a failed read", async () => {
+    let fail = true;
+    const { harness } = await setup({
+      hosts: [hostRecord("host-a")],
+      readMemory: () => {
+        if (fail) throw new Error("worker starting");
+        return { totalBytes: 8, availableBytes: 4 };
+      },
+    });
+
+    await expect(harness.behavior.callRpc("getHostMemory")).resolves.toEqual({
+      hosts: [{ id: "host-a", memory: null }],
+    });
+    fail = false;
+    await expect(harness.behavior.callRpc("getHostMemory")).resolves.toEqual({
+      hosts: [{ id: "host-a", memory: { totalBytes: 8, availableBytes: 4 } }],
+    });
+  });
+
+  it("shares one in-flight memory read per host", async () => {
+    let release: (() => void) | null = null;
+    const { harness } = await setup({
+      hosts: [hostRecord("host-a")],
+      readMemory: () =>
+        new Promise((resolve) => {
+          release = () => resolve({ totalBytes: 8, availableBytes: 4 });
+        }),
+    });
+
+    const first = harness.behavior.callRpc("getHostMemory");
+    const second = harness.behavior.callRpc("getHostMemory");
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    release!();
+
+    const expected = {
+      hosts: [{ id: "host-a", memory: { totalBytes: 8, availableBytes: 4 } }],
+    };
+    await expect(first).resolves.toEqual(expected);
+    await expect(second).resolves.toEqual(expected);
+    expect(
+      harness.experimental_hostRpcCalls.filter(
+        (call) => call.method === "getMemory",
+      ),
+    ).toHaveLength(1);
   });
 
   it("rejects invalid and duplicate limits at the RPC boundary", async () => {
@@ -263,6 +453,43 @@ describe("configuration", () => {
     await service.done;
   });
 
+  it("asks for memory again once a reconnected host answers", async () => {
+    const changes = hostChanges();
+    let status: HostResponse["status"] = "disconnected";
+    let workerReady = false;
+    const { harness } = await setup({
+      hosts: () => [hostRecord("host-a", status)],
+      subscribe: changes.subscribe,
+      capacityUnavailable: () => !workerReady,
+    });
+    const service = harness.behavior.runService("capacity-detector");
+    await vi.waitFor(() => {
+      expect(harness.inspection.sdk.callsTo("hosts.list")).toHaveLength(1);
+    });
+    const memorySignals = (): number =>
+      harness.realtimeSignals.filter(
+        (signal) => signal.channel === "host-memory-changed",
+      ).length;
+
+    status = "connected";
+    changes.emitHostChanges("host-a", ["host-connected"]);
+    await vi.waitFor(() => {
+      expect(harness.experimental_hostRpcCalls).toHaveLength(1);
+    });
+    expect(memorySignals()).toBe(1);
+
+    workerReady = true;
+    await vi.waitFor(
+      () => {
+        expect(memorySignals()).toBe(2);
+      },
+      { timeout: 3_000 },
+    );
+
+    service.controller.abort();
+    await service.done;
+  });
+
   it("ignores host messages that only report a provider model catalog change", async () => {
     const changes = hostChanges();
     const { harness } = await setup({
@@ -285,7 +512,9 @@ describe("configuration", () => {
     );
 
     changes.emitHostChanges("host-a", ["host-disconnected"]);
-    expect(harness.realtimeSignals).toHaveLength(2);
+    expect(
+      harness.realtimeSignals.slice(1).map((signal) => signal.channel),
+    ).toEqual(["configuration-changed", "host-memory-changed"]);
 
     service.controller.abort();
     await service.done;
