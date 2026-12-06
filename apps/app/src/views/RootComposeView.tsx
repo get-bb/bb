@@ -149,6 +149,7 @@ import {
 import { isSecondaryFileTab } from "@bb/client-core";
 import {
   buildTerminalSyncedSecondaryFileTabs,
+  pruneTerminalTabsForSessions,
   syncTerminalTabsInFixedPanelState,
 } from "@/components/secondary-panel/terminalPanelTabs";
 import { usePendingTerminalIds } from "@/components/thread/terminal/pending-terminals";
@@ -883,25 +884,37 @@ function RootComposeSurface({
   const openBrowser = panelBrowser.open;
   const openBrowserUrl = panelBrowser.openUrl;
   const pendingTerminalIds = usePendingTerminalIds();
-  const syncedOrderedSecondaryFileTabs = useMemo(
-    () =>
-      loadedTerminalSessions === undefined
-        ? orderedSecondaryFileTabs
-        : buildTerminalSyncedSecondaryFileTabs({
-            orderedTabs: orderedSecondaryFileTabs,
-            pendingTerminalIds,
-            terminalSessions: loadedTerminalSessions,
-          }),
-    [loadedTerminalSessions, orderedSecondaryFileTabs, pendingTerminalIds],
-  );
+  // A host-path list can include plugin or CLI sessions that have no panel tab.
+  const shouldDiscoverTerminalTabs =
+    rootPanelTerminalTarget?.kind === "environment";
+  const visibleOrderedSecondaryFileTabs = useMemo(() => {
+    if (loadedTerminalSessions === undefined) return orderedSecondaryFileTabs;
+    if (!shouldDiscoverTerminalTabs) {
+      return pruneTerminalTabsForSessions({
+        tabs: orderedSecondaryFileTabs,
+        pendingTerminalIds,
+        terminalSessions: loadedTerminalSessions,
+      });
+    }
+    return buildTerminalSyncedSecondaryFileTabs({
+      orderedTabs: orderedSecondaryFileTabs,
+      pendingTerminalIds,
+      terminalSessions: loadedTerminalSessions,
+    });
+  }, [
+    loadedTerminalSessions,
+    orderedSecondaryFileTabs,
+    pendingTerminalIds,
+    shouldDiscoverTerminalTabs,
+  ]);
   const presentPanelTab = usePanelTabPresenter({
-    tabs: syncedOrderedSecondaryFileTabs,
+    tabs: visibleOrderedSecondaryFileTabs,
     terminalsById,
     pluginActions: rootPanelNewThreadPanelActions,
     workspaceTags: NO_WORKSPACE_TAGS,
   });
   useEffect(() => {
-    if (!terminalsListLoaded) {
+    if (!terminalsListLoaded || !shouldDiscoverTerminalTabs) {
       return;
     }
     updateFixedPanelTabsState((state) =>
@@ -913,6 +926,7 @@ function RootComposeSurface({
     );
   }, [
     pendingTerminalIds,
+    shouldDiscoverTerminalTabs,
     terminalSessions,
     terminalsListLoaded,
     updateFixedPanelTabsState,
@@ -1204,7 +1218,7 @@ function RootComposeSurface({
 
   const renderRootPanelTabContent = useCallback(
     (
-      tab: (typeof syncedOrderedSecondaryFileTabs)[number],
+      tab: (typeof visibleOrderedSecondaryFileTabs)[number],
       pane: SecondaryPanelPaneRenderContext,
     ) => (
       <RootComposePanelTabContent
@@ -1269,7 +1283,7 @@ function RootComposeSurface({
   );
   const panelTabs = useMemo<readonly SecondaryPanelRenderableTab[]>(
     () =>
-      syncedOrderedSecondaryFileTabs.map(
+      visibleOrderedSecondaryFileTabs.map(
         (tab): SecondaryPanelRenderableTab => ({
           ...presentPanelTab(tab),
           tab,
@@ -1290,7 +1304,7 @@ function RootComposeSurface({
       handleActivateFileTab,
       presentPanelTab,
       renderRootPanelTabContent,
-      syncedOrderedSecondaryFileTabs,
+      visibleOrderedSecondaryFileTabs,
       terminals,
     ],
   );
