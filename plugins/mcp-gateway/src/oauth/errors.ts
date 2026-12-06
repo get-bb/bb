@@ -2,15 +2,21 @@ import { UnauthorizedError } from "@modelcontextprotocol/client";
 
 export type SignInNeed = "sign_in" | "more_access";
 
+export interface SignInSubject {
+  id: string;
+  slug: string;
+  name: string;
+}
+
 export class NeedsSignInError extends UnauthorizedError {
   constructor(
-    readonly connectionName: string,
+    readonly connection: SignInSubject,
     readonly need: SignInNeed = "sign_in",
   ) {
     super(
       need === "more_access"
-        ? `${connectionName} needs more access: sign in again in Settings → MCP connections`
-        : `${connectionName} needs you to sign in: Settings → MCP connections`,
+        ? `${connection.name} needs more access: sign in again in Settings → MCP connections`
+        : `${connection.name} needs you to sign in: Settings → MCP connections`,
     );
     this.name = "NeedsSignInError";
   }

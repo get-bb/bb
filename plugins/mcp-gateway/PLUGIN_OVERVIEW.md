@@ -9,12 +9,13 @@ This plugin is experimental. Turn it on in Settings → Experiments → MCP conn
 - Sign-in for servers that use OAuth. A connection that needs it says "Needs sign-in"; you sign in once in your browser, and bb keeps the token, renews it and never shows it to you or to an agent. Sign out on the connection's page.
 - Tools for every agent to find and call a connection's tools, whichever agent it is. A server added in the middle of a conversation works at once.
 - A server's question shown to you as a card in the thread that caused it, with the server's name on it.
+- A sign-in card in the thread when an agent's call needs a sign-in you have not done yet. Once you sign in, bb runs the call again and the agent gets its result.
 - One MCP address that serves every connection, with each tool named after its connection, as in `linear__create_issue`.
 - Servers and clients on either generation of the protocol (2026-07-28, and 2025-11-25 and older) in any combination. bb translates between them, including questions a server asks while a tool runs.
 
 ## What is not here yet
 
-Servers started as a local command are still to come, and so is a sign-in card in the thread that needed it: for now an agent's call fails with a message that sends you to this page. You can also point any MCP client at the address `bb mcp-gateway token` prints.
+Servers started as a local command are still to come. You can also point any MCP client at the address `bb mcp-gateway token` prints.
 
 ## CLI
 

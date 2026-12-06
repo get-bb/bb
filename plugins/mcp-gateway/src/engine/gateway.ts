@@ -6,6 +6,7 @@ import {
 import type {
   CallToolResult,
   GetPromptResult,
+  InputRequiredResult,
   Implementation,
   ReadResourceResult,
   Tool,
@@ -24,6 +25,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Scope } from "../access.js";
 import { NeedsSignInError } from "../oauth/errors.js";
+import type { SignInNeed, SignInSubject } from "../oauth/errors.js";
 import type { SecretBox } from "../secrets.js";
 import type { Principal } from "../tokens.js";
 import { Interactor, UnanswerableError } from "./interact.js";
@@ -40,6 +42,13 @@ import type {
 
 export type View = { kind: "aggregate" } | { kind: "connection"; slug: string };
 
+export type AskSignIn = (input: {
+  threadId: string;
+  connection: SignInSubject;
+  need: SignInNeed;
+  tool: string;
+}) => Promise<boolean>;
+
 export interface GatewayOptions {
   connections(scope: Scope | null): UpstreamTarget[];
 
@@ -47,6 +56,8 @@ export interface GatewayOptions {
   box: SecretBox;
   version: string;
   askUser?: AskUser;
+
+  askSignIn?: AskSignIn;
   log(event: string, detail?: Record<string, unknown>): void;
 
   parkTtlMs?: number;
@@ -238,9 +249,27 @@ function toolError(text: string): CallToolResult {
   return { content: [{ type: "text", text }], isError: true };
 }
 
-function orNeedsSignIn(error: unknown): NeedsSignInError {
-  if (error instanceof NeedsSignInError) return error;
-  throw error;
+function stillNeedsSignIn(error: NeedsSignInError): CallToolResult {
+  return toolError(
+    `${error.message}. The person was asked in this thread and did not finish signing in; do not call it again until they have.`,
+  );
+}
+
+async function untilAborted<T>(
+  pending: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) throw signal.reason;
+  let stop: (() => void) | undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    stop = () => reject(signal.reason);
+    signal.addEventListener("abort", stop, { once: true });
+  });
+  try {
+    return await Promise.race([pending, aborted]);
+  } finally {
+    if (stop !== undefined) signal.removeEventListener("abort", stop);
+  }
 }
 
 function withoutHeaderAnnotations(tool: Tool): Tool {
@@ -508,8 +537,45 @@ export function createGateway(options: GatewayOptions): Gateway {
       if (error instanceof UnanswerableError && caller.era !== "modern") {
         return toolError(error.message);
       }
-      if (error instanceof NeedsSignInError) return toolError(error.message);
       throw error;
+    }
+  }
+
+  async function withSignIn<R extends CallToolResult | InputRequiredResult>(
+    principal: Principal,
+    signal: AbortSignal,
+    tool: string,
+    attempt: () => Promise<R>,
+  ): Promise<R | CallToolResult> {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (!(error instanceof NeedsSignInError)) throw error;
+      const { threadId } = principal;
+      if (options.askSignIn === undefined || threadId === null) {
+        return toolError(error.message);
+      }
+      log("sign-in-asked", { slug: error.connection.slug, need: error.need });
+      const done = await untilAborted(
+        options.askSignIn({
+          threadId,
+          connection: {
+            id: error.connection.id,
+            slug: error.connection.slug,
+            name: error.connection.name,
+          },
+          need: error.need,
+          tool,
+        }),
+        signal,
+      );
+      if (!done) return stillNeedsSignIn(error);
+      try {
+        return await attempt();
+      } catch (again) {
+        if (again instanceof NeedsSignInError) return stillNeedsSignIn(again);
+        throw again;
+      }
     }
   }
 
@@ -632,36 +698,43 @@ export function createGateway(options: GatewayOptions): Gateway {
       });
       server.setRequestHandler("tools/call", async (request, context) => {
         const args = request.params.arguments ?? {};
-        const found =
-          resolved.kind === "aggregate"
-            ? await resolveExposed(
-                request.params.name,
-                scopeOf(principal),
-              ).catch(orNeedsSignIn)
-            : isToolOff(resolved.upstream.target.id, request.params.name)
-              ? null
-              : {
-                  upstream: resolved.upstream,
-                  tool: (await upstreamTools(resolved.upstream)).find(
-                    (candidate) => candidate.name === request.params.name,
-                  ),
-                };
-        if (found instanceof NeedsSignInError) return toolError(found.message);
-        if (found === null) {
-          throw new ProtocolError(
-            ProtocolErrorCode.InvalidParams,
-            `Unknown tool: ${request.params.name}`,
-          );
-        }
+        const caller = callerOf(context);
         try {
-          return await runTool(
-            found.upstream,
-            {
-              name: found.tool?.name ?? request.params.name,
-              definition: found.tool,
+          return await withSignIn(
+            principal,
+            caller.signal,
+            request.params.name,
+            async () => {
+              const found =
+                resolved.kind === "aggregate"
+                  ? await resolveExposed(
+                      request.params.name,
+                      scopeOf(principal),
+                    )
+                  : isToolOff(resolved.upstream.target.id, request.params.name)
+                    ? null
+                    : {
+                        upstream: resolved.upstream,
+                        tool: (await upstreamTools(resolved.upstream)).find(
+                          (candidate) => candidate.name === request.params.name,
+                        ),
+                      };
+              if (found === null) {
+                throw new ProtocolError(
+                  ProtocolErrorCode.InvalidParams,
+                  `Unknown tool: ${request.params.name}`,
+                );
+              }
+              return runTool(
+                found.upstream,
+                {
+                  name: found.tool?.name ?? request.params.name,
+                  definition: found.tool,
+                },
+                args,
+                caller,
+              );
             },
-            args,
-            callerOf(context),
           );
         } catch (error) {
           if (error instanceof UnanswerableError)
@@ -917,28 +990,35 @@ export function createGateway(options: GatewayOptions): Gateway {
     listTools,
     toolsChanged: () => announce("tools"),
     async callTool({ name, arguments: args, principal, signal }) {
-      const found = await resolveExposed(name, scopeOf(principal)).catch(
-        orNeedsSignIn,
-      );
-      if (found instanceof NeedsSignInError) return toolError(found.message);
-      if (found === null) return toolError(`Unknown tool: ${name}`);
       try {
-        const result = await runTool(
-          found.upstream,
-          { name: found.tool.name, definition: found.tool },
-          args,
-          {
-            principal,
-            era: "direct",
-            elicitation: false,
-            sampling: false,
-            roots: false,
-            signal,
+        const result = await withSignIn(
+          principal,
+          signal,
+          name,
+          async (): Promise<CallToolResult> => {
+            const found = await resolveExposed(name, scopeOf(principal));
+            if (found === null) return toolError(`Unknown tool: ${name}`);
+            const answer = await runTool(
+              found.upstream,
+              { name: found.tool.name, definition: found.tool },
+              args,
+              {
+                principal,
+                era: "direct",
+                elicitation: false,
+                sampling: false,
+                roots: false,
+                signal,
+              },
+            );
+            return isInputRequiredResult(answer)
+              ? toolError(
+                  new UnanswerableError(found.upstream.target.name).message,
+                )
+              : answer;
           },
         );
-        return isInputRequiredResult(result)
-          ? toolError(new UnanswerableError(found.upstream.target.name).message)
-          : result;
+        return result;
       } catch (error) {
         return toolError(errorText(error));
       }
