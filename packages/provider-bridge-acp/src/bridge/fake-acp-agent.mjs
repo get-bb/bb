@@ -914,6 +914,28 @@ async function handlePrompt(message) {
       messageChunk(JSON.stringify({ wrote, args: process.argv.slice(2) })),
     );
     if (text.includes("hold")) return;
+  } else if (text.includes("then-unprompted-write-file")) {
+    notifyUpdate(messageChunk("prompted reply"));
+    setTimeout(() => {
+      void requestClient("fs/write_text_file", {
+        sessionId: activeSessionId,
+        path: process.env.FAKE_ACP_WRITE_PATH,
+        content: "late write one\n",
+      }).then(() => {
+        if (!text.includes("then-unprompted-write-file-and-reply")) {
+          return;
+        }
+        setTimeout(() => {
+          void requestClient("fs/write_text_file", {
+            sessionId: activeSessionId,
+            path: process.env.FAKE_ACP_WRITE_PATH,
+            content: "late write two\n",
+          }).then(() => {
+            notifyUpdate(messageChunk("late final reply"));
+          });
+        }, UNPROMPTED_DELAY_MS * 2);
+      });
+    }, UNPROMPTED_DELAY_MS);
   } else if (text.includes("write-file")) {
     try {
       const result = await requestClient("fs/write_text_file", {
