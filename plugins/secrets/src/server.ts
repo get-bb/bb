@@ -20,7 +20,7 @@ import {
 import { assertNoDuplicateAssignments, reconcileDotenv } from "./dotenv.js";
 
 export const secretsRpcContract = defineRpcContract({
-  experimental_request: {
+  request: {
     input: z.strictObject({
       threadId: z.string().min(1),
       names: z.array(secretNameSchema).min(1),
@@ -360,7 +360,7 @@ async function runRequest(
 
 export default function plugin(bb: BbPluginApi) {
   bb.rpc.register(secretsRpcContract, {
-    experimental_request: async (input, context) => {
+    request: async (input, context) => {
       const parsed = parseRequest({
         names: input.names,
         purpose: input.purpose,

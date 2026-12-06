@@ -209,7 +209,7 @@ describe("secrets plugin server", () => {
     });
   });
 
-  it("exposes the same hostless masked request through experimental_request RPC", async () => {
+  it("exposes the same hostless masked request through request RPC", async () => {
     const host = createFakePluginHost({
       pluginId: "secrets",
       sdk: {
@@ -234,7 +234,7 @@ describe("secrets plugin server", () => {
       },
     });
     plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
-    const call = host.harness.callRpc("experimental_request", {
+    const call = host.harness.callRpc("request", {
       threadId: "thr-test",
       names: ["DUMMY"],
       host: "bee",
