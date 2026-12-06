@@ -588,6 +588,13 @@ export function createWorkflowService(
     await Promise.all(Array.from(threadIds, (threadId) => stopChild(threadId)));
   }
 
+  function assertOriginCanStartRun(originThreadId: string): void {
+    if (!hasWorker(db, originThreadId)) return;
+    throw new Error(
+      "A workflow worker cannot start a workflow run: workflow nesting is limited to one level. Start the run from the thread that owns this run instead.",
+    );
+  }
+
   async function resolveOrigin(input: StartWorkflowInput) {
     const thread = await bb.sdk.threads.get({ threadId: input.originThreadId });
     if (thread.environmentId === null) {
@@ -606,6 +613,7 @@ export function createWorkflowService(
   }
 
   async function start(input: StartWorkflowInput): Promise<WorkflowRunRow> {
+    assertOriginCanStartRun(input.originThreadId);
     const parsed = parseWorkflowSource(input.source);
     assertBoundedJson(input.args, "Workflow args", VALUE_LIMITS);
     if (parsed.metadata.inputSchema !== null) {

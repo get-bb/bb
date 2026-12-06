@@ -1450,6 +1450,56 @@ describe("workflow service policy integration", () => {
     },
   );
 
+  it("refuses a run started from a workflow worker thread", async () => {
+    const test = setup();
+    harnesses.push(test.harness);
+    const parent = await test.start(source(`return await agent("parent");`));
+    const controller = new AbortController();
+    const worker = test.service.runWorker(controller.signal);
+    try {
+      await eventually(() =>
+        expect(getCall(test.db, parent.id, 0)?.childThreadId).toBe("child-1"),
+      );
+      await expect(
+        test.service.start({
+          projectId: "project-test",
+          originThreadId: "child-1",
+          source: source(`return "nested";`),
+          args: null,
+          resumedFromRunId: null,
+        }),
+      ).rejects.toThrow("nesting is limited to one level");
+      expect(test.service.list("project-test", 10)).toHaveLength(1);
+
+      test.service.onThreadIdle("child-1", "done");
+      await eventually(() =>
+        expect(getRunRequired(test.db, parent.id).status).toBe("succeeded"),
+      );
+      await expect(
+        test.service.start({
+          projectId: "project-test",
+          originThreadId: "child-1",
+          source: source(`return "late";`),
+          args: null,
+          resumedFromRunId: null,
+        }),
+      ).rejects.toThrow("nesting is limited to one level");
+
+      await expect(
+        test.service.start({
+          projectId: "project-test",
+          originThreadId: "origin-2",
+          source: source(`return "sibling";`),
+          args: null,
+          resumedFromRunId: null,
+        }),
+      ).resolves.toMatchObject({ originThreadId: "origin-2" });
+    } finally {
+      controller.abort();
+      await worker;
+    }
+  });
+
   it("keeps quiet workers alive until the total run timeout", async () => {
     const test = setup({
       ...DEFAULT_WORKFLOW_SETTINGS,

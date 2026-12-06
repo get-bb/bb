@@ -115,6 +115,12 @@ so no parent notification applies; a hidden thread that does have a parent
 still reports its turns and blockers to it. Workflows does not create a
 temporary Workflow folder.
 
+A workflow worker thread cannot start a run, through `bb_workflow_run` or
+`bb workflows run`: the engine refuses any new run whose origin thread is a
+worker of another run, live or finished, because each run snapshots its own
+call budget and run timeout. Start the run from the thread that owns the
+worker.
+
 ## Settings
 
 Change limits with `bb plugin config workflows set <key> <value>`; no plugin
