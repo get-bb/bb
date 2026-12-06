@@ -32,9 +32,9 @@ export const secretsRpcContract = defineRpcContract({
     output: z.strictObject({
       path: z.string(),
       names: z.array(z.string()),
-      added: z.array(z.string()),
-      updated: z.array(z.string()),
-      unchanged: z.array(z.string()),
+      added: z.number().int().nonnegative(),
+      updated: z.number().int().nonnegative(),
+      unchanged: z.number().int().nonnegative(),
     }),
   },
 });
@@ -374,9 +374,9 @@ export default function plugin(bb: BbPluginApi) {
         .object({
           path: z.string(),
           names: z.array(z.string()),
-          added: z.array(z.string()),
-          updated: z.array(z.string()),
-          unchanged: z.array(z.string()),
+          added: z.number().int().nonnegative(),
+          updated: z.number().int().nonnegative(),
+          unchanged: z.number().int().nonnegative(),
         })
         .parse(JSON.parse(result.stdout ?? ""));
     },
