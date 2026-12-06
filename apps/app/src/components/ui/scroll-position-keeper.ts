@@ -1,5 +1,20 @@
 import { WINDOW_FIND_OPEN_EVENT } from "@/lib/window-find";
 import { hasTextSelectionWithin } from "./gesture-dom.js";
+import {
+  abandonScrollCorrection,
+  isAbandonedWriteLive,
+  isHoldingStaleLanding,
+  keepsViewWhenLandingWindowEnds,
+  navigateAwayFromLandedWrite,
+  observeAbandonedWrite,
+  observeScrollCorrection,
+  SCROLL_WRITE_LANDING_MS,
+  unacknowledgedScrollCorrection,
+  type AbandonedScrollWrite,
+  type HeldRowEdge,
+  type ScrollCorrection,
+  type ScrollCorrectionObservation,
+} from "./scroll-correction.js";
 
 export type ScrollHoldEdge = "top" | "bottom";
 
@@ -53,6 +68,8 @@ interface PendingRestore {
   expiresAt: number;
 }
 
+type WriteSettlement = "landed" | "held" | "reacquired" | null;
+
 const ROW_ID_ATTRIBUTE = "data-timeline-row-id";
 const LANDMARK_ID_ATTRIBUTE = "data-scroll-landmark-id";
 const ROW_SELECTOR = `[${ROW_ID_ATTRIBUTE}]`;
@@ -65,6 +82,8 @@ const MIN_WRITE_PX = 0.5;
 const MIN_VISIBLE_ANCHOR_PX = 48;
 const MAX_ANCHOR_NEIGHBORS = 8;
 const SCROLL_SETTLE_MS = 150;
+const MIN_SETTLE_DELAY_MS = 16;
+const OVERSCROLL_TOLERANCE_PX = 0.5;
 const RESTORE_WAIT_MS = 1_000;
 const PASSIVE_CAPTURE = { capture: true, passive: true } as const;
 const SCROLL_KEYS = new Set([
@@ -125,6 +144,10 @@ function firstRowStartingInViewport(
   return null;
 }
 
+function isPastEnd(scrollTop: number, max: number): boolean {
+  return scrollTop > max + OVERSCROLL_TOLERANCE_PX;
+}
+
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return (
@@ -153,7 +176,11 @@ export class ScrollPositionKeeper {
   private inputUntil = Number.NEGATIVE_INFINITY;
   private touchStartScrollTop = 0;
   private userScrolled = false;
-  private scrollMovedAt = Number.NEGATIVE_INFINITY;
+  private overscrolledAt = Number.NEGATIVE_INFINITY;
+  private inputGeneration = 0;
+  private correction: ScrollCorrection | null = null;
+  private abandonedWrite: AbandonedScrollWrite | null = null;
+  private landingTimeout: number | null = null;
   private settleTimeout: number | null = null;
   private clampFrame: number | null = null;
   private attachFrame: number | null = null;
@@ -222,6 +249,7 @@ export class ScrollPositionKeeper {
       touchTargets.clear();
     };
     const onTouchStart = (event: TouchEvent) => {
+      this.inputGeneration += 1;
       if (!this.touching) {
         this.gestureScrolled = false;
         this.touchStartScrollTop = scrollElement.scrollTop;
@@ -246,7 +274,6 @@ export class ScrollPositionKeeper {
       this.touching = false;
       if (Math.abs(scrollElement.scrollTop - this.touchStartScrollTop) >= 1) {
         this.gestureScrolled = true;
-        this.scrollMovedAt = window.performance.now();
       }
       if (this.gestureScrolled) {
         this.extendInput(MOMENTUM_SESSION_MS);
@@ -263,6 +290,7 @@ export class ScrollPositionKeeper {
         activeTouchPointers.add(event.pointerId);
         return;
       }
+      this.inputGeneration += 1;
       this.pointerDown = true;
       this.gestureScrolled = false;
     };
@@ -278,10 +306,12 @@ export class ScrollPositionKeeper {
       if (this.gestureScrolled) this.extendInput(SESSION_EXTENSION_MS);
     };
     const onWheel = () => {
+      this.inputGeneration += 1;
       this.extendInput(WHEEL_SESSION_MS);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Tab") {
+        this.inputGeneration += 1;
         this.extendInput(KEY_SESSION_MS);
         return;
       }
@@ -296,6 +326,7 @@ export class ScrollPositionKeeper {
       ) {
         return;
       }
+      this.inputGeneration += 1;
       this.extendInput(KEY_SESSION_MS);
     };
     const onWindowFindOpen = () => {
@@ -387,12 +418,16 @@ export class ScrollPositionKeeper {
       this.settleTimeout = null;
       this.clampFrame = null;
       this.attachFrame = null;
+      this.setCorrection(null);
+      this.abandonedWrite = null;
       this.setDeferred(0);
     };
   }
 
   scrollToBottom(): void {
     this.pendingRestore = null;
+    this.abandonCorrection();
+    this.noteNavigation();
     this.inputUntil = Number.NEGATIVE_INFINITY;
     this.gestureScrolled = false;
     this.setPosition({ kind: "bottom" });
@@ -406,8 +441,10 @@ export class ScrollPositionKeeper {
   revealElement(element: HTMLElement, options: ScrollIntoViewOptions): void {
     const scrollElement = this.options.getScrollElement();
     this.pendingRestore = null;
+    this.abandonCorrection();
     this.flushDeferred();
     element.scrollIntoView(options);
+    this.noteNavigation();
     if (scrollElement === null) return;
     this.ownScrollTop = scrollElement.scrollTop;
     this.refreshExtent(scrollElement);
@@ -420,6 +457,7 @@ export class ScrollPositionKeeper {
     const scrollElement = this.options.getScrollElement();
     if (scrollElement === null) return;
     this.pendingRestore = null;
+    this.abandonCorrection();
     this.flushDeferred();
     if (this.position.kind === "bottom") {
       this.setPosition(this.capture(scrollElement) ?? FREE);
@@ -427,9 +465,11 @@ export class ScrollPositionKeeper {
     if (behavior === "smooth") {
       this.extendInput(PROGRAMMATIC_SMOOTH_SESSION_MS);
       scrollElement.scrollTo({ top, behavior });
+      this.noteNavigation();
       return;
     }
     this.write(scrollElement, top);
+    this.noteNavigation();
     this.refreshExtent(scrollElement);
     this.setPosition(this.capture(scrollElement) ?? FREE);
     this.attachIfAtEnd(scrollElement);
@@ -462,6 +502,8 @@ export class ScrollPositionKeeper {
       offset: -saved.offsetWithinRow,
       expiresAt: window.performance.now() + RESTORE_WAIT_MS,
     };
+    this.abandonCorrection();
+    this.noteNavigation();
     this.reconcile();
   }
 
@@ -512,6 +554,19 @@ export class ScrollPositionKeeper {
     const scrollElement = this.options.getScrollElement();
     if (scrollElement === null) return;
     const scrollTop = scrollElement.scrollTop;
+    this.noteOverscroll(scrollElement, scrollTop);
+    const settled = this.settleWrites(scrollElement, scrollTop);
+    if (settled === "landed") {
+      this.apply(scrollElement, true);
+      return;
+    }
+    if (settled === "held") return;
+    if (settled === "reacquired") {
+      this.noteReaderScroll(scrollTop);
+      this.attachIfAtEnd(scrollElement);
+      this.notifyLists();
+      return;
+    }
     const previous = this.ownScrollTop;
     if (previous !== null && Math.abs(scrollTop - previous) < MIN_WRITE_PX) {
       return;
@@ -531,12 +586,7 @@ export class ScrollPositionKeeper {
         return;
       }
     }
-    this.extendInput(SESSION_EXTENSION_MS);
-    if (this.touching || this.pointerDown) this.gestureScrolled = true;
-    this.ownScrollTop = scrollTop;
-    this.scrollMovedAt = window.performance.now();
-    this.userScrolled = true;
-    this.pendingRestore = null;
+    this.noteReaderScroll(scrollTop);
     const movedDown = previous === null || scrollTop > previous;
     const position = this.position;
     if (position.kind === "anchor" && previous !== null) {
@@ -564,6 +614,18 @@ export class ScrollPositionKeeper {
     this.notifyLists();
   }
 
+  private isHoldingView(): boolean {
+    return this.touching || this.pointerDown;
+  }
+
+  private noteReaderScroll(scrollTop: number): void {
+    this.extendInput(SESSION_EXTENSION_MS);
+    if (this.isHoldingView()) this.gestureScrolled = true;
+    this.ownScrollTop = scrollTop;
+    this.userScrolled = true;
+    this.pendingRestore = null;
+  }
+
   remeasure(): void {
     this.syncFloor();
     this.reconcile();
@@ -584,8 +646,11 @@ export class ScrollPositionKeeper {
     notify: boolean,
     urgent = true,
   ): void {
+    this.expireDueAbandonedWrite(scrollElement);
     const scrollTop = scrollElement.scrollTop;
     const max = this.refreshExtent(scrollElement);
+    this.noteOverscroll(scrollElement, scrollTop, max);
+    this.settleWrites(scrollElement, scrollTop);
     const width = scrollElement.clientWidth;
     const widthChanged =
       this.reconciledWidth > 0 && Math.abs(this.reconciledWidth - width) >= 1;
@@ -608,7 +673,6 @@ export class ScrollPositionKeeper {
     if (navigated) {
       this.userScrolled = true;
       this.pendingRestore = null;
-      this.scrollMovedAt = window.performance.now();
       this.setPosition(this.capture(scrollElement) ?? FREE);
     } else if (
       movement !== 0 &&
@@ -616,7 +680,6 @@ export class ScrollPositionKeeper {
       this.isInputSession()
     ) {
       this.position.offset -= movement;
-      this.scrollMovedAt = window.performance.now();
     }
     this.ownScrollTop = scrollTop;
     const restored = this.advancePendingRestore(scrollElement);
@@ -646,7 +709,7 @@ export class ScrollPositionKeeper {
         this.scheduleDeferredWrite();
       } else {
         this.setDeferred(0);
-        this.write(scrollElement, clamped);
+        this.writeCorrection(scrollElement, clamped);
       }
       if (Math.abs(clamped - target) >= 1 && this.position.kind === "anchor") {
         this.scheduleClampSettle();
@@ -872,16 +935,37 @@ export class ScrollPositionKeeper {
 
   private foldPendingInputScroll(): void {
     const scrollElement = this.options.getScrollElement();
-    const previous = this.ownScrollTop;
-    if (scrollElement === null || previous === null || !this.isInputSession()) {
+    if (
+      scrollElement === null ||
+      this.ownScrollTop === null ||
+      !this.isInputSession()
+    ) {
       return;
     }
     const scrollTop = scrollElement.scrollTop;
-    if (Math.abs(scrollTop - previous) < MIN_WRITE_PX) return;
+    const settled = this.settleWrites(scrollElement, scrollTop);
+    if (settled === "landed") this.apply(scrollElement, false);
+    if (settled !== null) return;
+    if (Math.abs(scrollTop - this.ownScrollTop) < MIN_WRITE_PX) return;
     this.ownScrollTop = scrollTop;
     this.refreshExtent(scrollElement);
     this.setPosition(this.capture(scrollElement) ?? FREE);
     this.attachIfAtEnd(scrollElement);
+  }
+
+  private noteOverscroll(
+    scrollElement: HTMLElement,
+    scrollTop: number,
+    max = this.maxScrollTop,
+  ): void {
+    if (!this.options.deferWritesWhileScrolling) return;
+    if (
+      scrollTop < 0 ||
+      (isPastEnd(scrollTop, max) &&
+        isPastEnd(scrollTop, this.readMaxScrollTop(scrollElement)))
+    ) {
+      this.overscrolledAt = window.performance.now();
+    }
   }
 
   private followsUnexplainedScroll(): boolean {
@@ -899,11 +983,8 @@ export class ScrollPositionKeeper {
     );
   }
 
-  private isAtEnd(scrollTop: number): boolean {
-    return (
-      this.maxScrollTop - (scrollTop + this.deferred) <=
-      this.options.bottomThresholdPx
-    );
+  private isAtEnd(scrollTop: number, max = this.maxScrollTop): boolean {
+    return max - (scrollTop + this.deferred) <= this.options.bottomThresholdPx;
   }
 
   private keepAnchorVisible(scrollElement: HTMLElement): void {
@@ -937,29 +1018,42 @@ export class ScrollPositionKeeper {
     return this.maxScrollTop;
   }
 
+  private readMaxScrollTop(scrollElement: HTMLElement): number {
+    return Math.max(0, scrollElement.scrollHeight - scrollElement.clientHeight);
+  }
+
   private shouldDefer(scrollTop: number, max: number): boolean {
     if (!this.options.deferWritesWhileScrolling) return false;
-    if (this.touching) return true;
-    if (window.performance.now() - this.scrollMovedAt < SCROLL_SETTLE_MS) {
-      return true;
-    }
-    return scrollTop < 0 || scrollTop > max;
+    if (scrollTop < 0 || isPastEnd(scrollTop, max)) return true;
+    return window.performance.now() - this.overscrolledAt < SCROLL_SETTLE_MS;
   }
 
   private scheduleDeferredWrite(): void {
     if (this.deferred === 0 || this.settleTimeout !== null) return;
-    this.settleTimeout = window.setTimeout(() => {
-      this.settleTimeout = null;
-      const scrollElement = this.options.getScrollElement();
-      if (scrollElement === null || this.deferred === 0) return;
-      const scrollTop = scrollElement.scrollTop;
-      if (this.shouldDefer(scrollTop, this.maxScrollTop)) {
-        this.scheduleDeferredWrite();
-        return;
-      }
-      this.flushDeferred();
-      this.reconcile();
-    }, SCROLL_SETTLE_MS);
+    const sinceOverscroll = window.performance.now() - this.overscrolledAt;
+    this.settleTimeout = window.setTimeout(
+      () => {
+        this.settleTimeout = null;
+        const scrollElement = this.options.getScrollElement();
+        if (scrollElement === null || this.deferred === 0) return;
+        const scrollTop = scrollElement.scrollTop;
+        const max = this.refreshExtent(scrollElement);
+        this.noteOverscroll(scrollElement, scrollTop, max);
+        if (this.shouldDefer(scrollTop, max)) {
+          this.scheduleDeferredWrite();
+          return;
+        }
+        this.reconcile();
+        if (this.deferred === 0) return;
+        if (this.isWriteOutstanding()) {
+          this.scheduleDeferredWrite();
+          return;
+        }
+        this.flushDeferred();
+        this.reconcile();
+      },
+      Math.max(MIN_SETTLE_DELAY_MS, SCROLL_SETTLE_MS - sinceOverscroll),
+    );
   }
 
   private flushDeferred(): void {
@@ -992,7 +1086,8 @@ export class ScrollPositionKeeper {
     return (
       this.position.kind !== "bottom" &&
       this.pendingRestore === null &&
-      this.isAtEnd(scrollElement.scrollTop)
+      this.isAtEnd(scrollElement.scrollTop) &&
+      !this.holdsStaleLanding(scrollElement)
     );
   }
 
@@ -1048,10 +1143,239 @@ export class ScrollPositionKeeper {
   }
 
   private write(scrollElement: HTMLElement, target: number): void {
+    this.abandonCorrection();
     if (Math.abs(scrollElement.scrollTop - target) >= MIN_WRITE_PX) {
       scrollElement.scrollTop = target;
     }
     this.ownScrollTop = scrollElement.scrollTop;
+  }
+
+  private isWriteOutstanding(): boolean {
+    return this.correction !== null || this.liveAbandonedWrite() !== null;
+  }
+
+  private writeCorrection(scrollElement: HTMLElement, target: number): void {
+    if (this.isWriteOutstanding()) return;
+    const source = scrollElement.scrollTop;
+    if (Math.abs(source - target) >= MIN_WRITE_PX) {
+      scrollElement.scrollTop = target;
+    }
+    this.ownScrollTop = scrollElement.scrollTop;
+    const position = this.position;
+    this.setCorrection(
+      unacknowledgedScrollCorrection(
+        {
+          source,
+          target,
+          held:
+            position.kind === "anchor"
+              ? { key: position.key, edge: position.edge }
+              : null,
+          inputGeneration: this.inputGeneration,
+          landsBy: window.performance.now() + SCROLL_WRITE_LANDING_MS,
+        },
+        this.ownScrollTop,
+      ),
+    );
+  }
+
+  private setCorrection(correction: ScrollCorrection | null): void {
+    this.correction = correction;
+    if (this.landingTimeout !== null) {
+      window.clearTimeout(this.landingTimeout);
+      this.landingTimeout = null;
+    }
+    if (correction === null) return;
+    this.landingTimeout = window.setTimeout(() => {
+      this.landingTimeout = null;
+      this.endLandingWindow();
+    }, SCROLL_WRITE_LANDING_MS);
+  }
+
+  private abandonCorrection(): void {
+    const correction = this.correction;
+    if (correction === null) return;
+    this.correction = null;
+    const write = abandonScrollCorrection(correction, this.inputGeneration);
+    this.abandonedWrite = isAbandonedWriteLive(write, window.performance.now())
+      ? write
+      : null;
+  }
+
+  private noteNavigation(): void {
+    const write = this.abandonedWrite;
+    const scrollElement = this.options.getScrollElement();
+    if (write === null || scrollElement === null) return;
+    this.abandonedWrite = navigateAwayFromLandedWrite(
+      write,
+      this.inputGeneration,
+      scrollElement.scrollTop,
+    );
+  }
+
+  private liveAbandonedWrite(): AbandonedScrollWrite | null {
+    const write = this.abandonedWrite;
+    return write !== null &&
+      isAbandonedWriteLive(write, window.performance.now())
+      ? write
+      : null;
+  }
+
+  private expireDueAbandonedWrite(scrollElement: HTMLElement): void {
+    const write = this.abandonedWrite;
+    if (
+      write === null ||
+      isAbandonedWriteLive(write, window.performance.now())
+    ) {
+      return;
+    }
+    this.expireAbandonedWrite(scrollElement, write);
+  }
+
+  private expireAbandonedWrite(
+    scrollElement: HTMLElement,
+    write: AbandonedScrollWrite,
+  ): void {
+    const scrollTop = scrollElement.scrollTop;
+    const keepsView = keepsViewWhenLandingWindowEnds(write, scrollTop, {
+      inputGeneration: this.inputGeneration,
+      maxScrollTop: this.readMaxScrollTop(scrollElement),
+      holdingView: this.isHoldingView(),
+    });
+    this.abandonedWrite = null;
+    if (keepsView) this.reacquire(scrollElement, scrollTop, null);
+  }
+
+  private endLandingWindow(): void {
+    const scrollElement = this.options.getScrollElement();
+    const correction = this.correction;
+    const abandoned = this.abandonedWrite;
+    if (scrollElement === null) {
+      this.abandonedWrite = null;
+      return;
+    }
+    if (correction === null && abandoned === null) return;
+    if (abandoned !== null) this.expireAbandonedWrite(scrollElement, abandoned);
+    if (
+      correction !== null &&
+      this.observeCorrection(scrollElement, correction) === "pending"
+    ) {
+      this.setCorrection(null);
+    }
+    this.reconcile();
+  }
+
+  private observeCorrection(
+    scrollElement: HTMLElement,
+    correction: ScrollCorrection,
+    scrollTop = scrollElement.scrollTop,
+  ): ScrollCorrectionObservation {
+    return observeScrollCorrection(correction, scrollTop, {
+      inputGeneration: this.inputGeneration,
+      maxScrollTop: this.readMaxScrollTop(scrollElement),
+    });
+  }
+
+  private settleWrites(
+    scrollElement: HTMLElement,
+    scrollTop: number,
+  ): WriteSettlement {
+    const correction = this.correction;
+    const observation =
+      correction === null
+        ? null
+        : this.observeCorrection(scrollElement, correction, scrollTop);
+    if (observation === "pending") return null;
+    if (observation === "acknowledged") {
+      this.setCorrection(null);
+      this.ownScrollTop = scrollTop;
+      return "landed";
+    }
+    if (this.recognizeStaleLanding(scrollElement, scrollTop)) {
+      this.ownScrollTop = scrollTop;
+      return "held";
+    }
+    if (correction === null) return null;
+    this.abandonCorrection();
+    const readerInput =
+      this.isInputSession() ||
+      correction.inputGeneration !== this.inputGeneration;
+    if (this.position.kind === "bottom" && !readerInput) return null;
+    this.reacquire(scrollElement, scrollTop, correction.held);
+    return "reacquired";
+  }
+
+  private holdsStaleLanding(scrollElement: HTMLElement): boolean {
+    const write = this.liveAbandonedWrite();
+    return (
+      write !== null &&
+      isHoldingStaleLanding(write, scrollElement.scrollTop, {
+        inputGeneration: this.inputGeneration,
+        maxScrollTop: this.readMaxScrollTop(scrollElement),
+      })
+    );
+  }
+
+  private recognizeStaleLanding(
+    scrollElement: HTMLElement,
+    scrollTop: number,
+  ): boolean {
+    const write = this.liveAbandonedWrite();
+    if (write === null) return false;
+    const maxScrollTop = this.readMaxScrollTop(scrollElement);
+    const observation = observeAbandonedWrite(write, scrollTop, {
+      inputGeneration: this.inputGeneration,
+      maxScrollTop,
+      previousScrollTop: this.ownScrollTop,
+    });
+    if (
+      observation !== "same-gesture" ||
+      this.isHoldingView() ||
+      (this.position.kind === "bottom") ===
+        this.isAtEnd(scrollTop, maxScrollTop)
+    ) {
+      return false;
+    }
+    this.abandonedWrite = { ...write, landed: true };
+    return true;
+  }
+
+  private reacquire(
+    scrollElement: HTMLElement,
+    scrollTop: number,
+    held: HeldRowEdge | null,
+  ): void {
+    this.ownScrollTop = scrollTop;
+    this.pendingRestore = null;
+    this.refreshExtent(scrollElement);
+    if (this.position.kind === "bottom" && this.isAtEnd(scrollTop)) return;
+    this.setPosition(
+      this.heldAnchor(scrollElement, held) ??
+        this.capture(scrollElement) ??
+        FREE,
+    );
+  }
+
+  private heldAnchor(
+    scrollElement: HTMLElement,
+    held: HeldRowEdge | null,
+  ): ReadingPosition | null {
+    if (held === null) return null;
+    const position = this.position;
+    const holding = position.kind === "anchor" && position.key === held.key;
+    const element =
+      holding && position.element?.isConnected === true
+        ? position.element
+        : findMountedRow(scrollElement, held.key);
+    if (element === null) return null;
+    return {
+      kind: "anchor",
+      key: held.key,
+      element,
+      edge: held.edge,
+      offset: this.edgeTop(scrollElement, element, held.edge),
+      neighbors: holding ? position.neighbors : [],
+    };
   }
 
   private setDeferred(offset: number): void {
