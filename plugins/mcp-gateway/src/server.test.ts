@@ -53,6 +53,7 @@ function load(experiments: readonly string[] = [EXPERIMENT_KEY]) {
     experiments,
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
+  host.harness.sdk.stub("projects.list", () => []);
   plugin(host.bb);
   const cli = async (...argv: string[]) => {
     const result = await host.harness.behavior.runCli(argv);
@@ -238,7 +239,21 @@ describe("the gateway plugin", () => {
       connection: "fake",
       update: { enabled: false },
     });
-    expect(await rpc("tools.list", {})).toEqual({ tools: [], failed: [] });
+    expect(await rpc("tools.list", {})).toMatchObject({
+      tools: expect.arrayContaining([
+        expect.objectContaining({ name: "fake__echo", enabled: true }),
+      ]),
+    });
+    await rpc("tools.setEnabled", {
+      connection: "fake",
+      tool: "echo",
+      enabled: false,
+    });
+    expect(await rpc("tools.list", { connection: "fake" })).toMatchObject({
+      tools: expect.arrayContaining([
+        expect.objectContaining({ name: "fake__echo", enabled: false }),
+      ]),
+    });
     await expect(
       rpc("connections.test", { connection: "nope" }),
     ).rejects.toMatchObject({ code: "not_found" });

@@ -5,6 +5,7 @@ import {
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Context } from "hono";
 import { z } from "zod";
+import { ACCESS_MIGRATIONS, createAccessStore } from "./access.js";
 import { registerAgentTools } from "./agent-tools.js";
 import { createAskUser } from "./ask-user.js";
 import { createCli } from "./cli.js";
@@ -21,16 +22,28 @@ import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
 import { OAUTH_MIGRATIONS } from "./oauth/store.js";
 import { loadSecretBox } from "./secrets.js";
 import {
+  accessEntrySchema,
   addConnectionInputSchema,
   connectionReferenceSchema,
   connectionSchema,
   createConnectionService,
   probeResultSchema,
+  projectAccessInputSchema,
+  projectSchema,
+  setProjectAccessInputSchema,
+  setThreadAccessInputSchema,
+  setToolInputSchema,
+  threadAccessInputSchema,
   toTarget,
   toolListSchema,
   updateConnectionInputSchema,
 } from "./service.js";
-import { TOKEN_HEADER, createSessionTokens } from "./tokens.js";
+import type { ProjectSummary } from "./service.js";
+import {
+  TOKEN_HEADER,
+  TOKEN_MIGRATIONS,
+  createSessionTokens,
+} from "./tokens.js";
 
 export const EXPERIMENT_KEY = "mcpGateway";
 const VERSION = "0.1.0";
@@ -38,11 +51,23 @@ const ROUTE_PATH = "/mcp";
 
 const CONNECTION_QUERY = "connection";
 const QUESTION_TIMEOUT_MS = 10 * 60_000;
+export const ACCESS_CHANNEL = "access";
+
+const threadProjectSchema = z.looseObject({
+  id: z.string(),
+  projectId: z.string(),
+});
+const projectListSchema = z.array(
+  z.looseObject({ id: z.string(), name: z.string() }),
+);
 
 export const rpcContract = defineRpcContract({
   "connections.list": {
     input: z.null(),
-    output: z.strictObject({ connections: z.array(connectionSchema) }),
+    output: z.strictObject({
+      connections: z.array(connectionSchema),
+      projects: z.array(projectSchema),
+    }),
   },
   "connections.add": {
     input: addConnectionInputSchema,
@@ -67,6 +92,33 @@ export const rpcContract = defineRpcContract({
     input: z.strictObject({ connection: z.string().optional() }),
     output: toolListSchema,
   },
+  "tools.setEnabled": {
+    input: setToolInputSchema,
+    output: z.strictObject({ connection: connectionSchema }),
+  },
+  "access.project": {
+    input: projectAccessInputSchema,
+    output: z.strictObject({
+      project: projectSchema,
+      connections: z.array(accessEntrySchema),
+    }),
+  },
+  "access.setProject": {
+    input: setProjectAccessInputSchema,
+    output: z.strictObject({ connection: connectionSchema }),
+  },
+  "access.thread": {
+    input: threadAccessInputSchema,
+    output: z.strictObject({
+      threadId: z.string(),
+      projectId: z.string(),
+      connections: z.array(accessEntrySchema),
+    }),
+  },
+  "access.setThread": {
+    input: setThreadAccessInputSchema,
+    output: z.strictObject({ connection: connectionSchema }),
+  },
   ...signInRpcMethods,
 });
 
@@ -89,9 +141,15 @@ export default function plugin(bb: BbPluginApi): void {
 
   const box = loadSecretBox(bb.storage.experimental_directory());
   const db = bb.storage.database();
-  bb.storage.migrate(db, [...MIGRATIONS, ...OAUTH_MIGRATIONS]);
+  bb.storage.migrate(db, [
+    ...MIGRATIONS,
+    ...OAUTH_MIGRATIONS,
+    ...ACCESS_MIGRATIONS,
+    ...TOKEN_MIGRATIONS,
+  ]);
   const store = createConnectionStore(db, box);
-  const tokens = createSessionTokens(box);
+  const switches = createAccessStore(db);
+  const tokens = createSessionTokens(box, { db });
   const log = (event: string, detail?: Record<string, unknown>): void =>
     bb.log.info(
       detail === undefined ? event : `${event} ${JSON.stringify(detail)}`,
@@ -105,14 +163,35 @@ export default function plugin(bb: BbPluginApi): void {
     log,
   });
   const gateway = createGateway({
-    connections: () => store.listEnabled().map(access.target),
+    connections: (scope) =>
+      (scope === null
+        ? store.list().flatMap((connection) => {
+            const resolved = store.resolve(connection.id);
+            return resolved === null ? [] : [resolved];
+          })
+        : store.resolveMany(switches.visible(scope))
+      ).map(access.target),
+    disabledTools: (ids) => switches.disabledTools(ids),
     box,
     version: VERSION,
     askUser: createAskUser(bb.ui, { timeoutMs: QUESTION_TIMEOUT_MS }),
     log,
   });
   bb.onDispose(() => gateway.close());
-  const service = createConnectionService(store, gateway, access);
+  const service = createConnectionService(store, gateway, {
+    ...access,
+    switches,
+    changed: () => {
+      gateway.toolsChanged();
+      bb.realtime.publish(ACCESS_CHANNEL, { at: Date.now() });
+    },
+  });
+  const projects = async (): Promise<ProjectSummary[]> =>
+    projectListSchema
+      .parse(await bb.sdk.projects.list())
+      .map((project) => ({ id: project.id, name: project.name }));
+  const projectOfThread = async (threadId: string): Promise<string> =>
+    threadProjectSchema.parse(await bb.sdk.threads.get({ threadId })).projectId;
 
   const serve = (context: Context): Response | Promise<Response> => {
     const principal = tokens.verify(context.req.header(TOKEN_HEADER));
@@ -140,12 +219,14 @@ export default function plugin(bb: BbPluginApi): void {
   contributeNativeMcpServer(bb, {
     route: ROUTE_PATH,
     tokens,
-    hasEnabledConnection: () =>
-      store.list().some((connection) => connection.enabled),
+    hasConnectionFor: (scope) => switches.visible(scope).size > 0,
   });
 
   bb.rpc.register(rpcContract, {
-    "connections.list": () => ({ connections: service.list() }),
+    "connections.list": async () => ({
+      connections: service.list(),
+      projects: await projects(),
+    }),
     "connections.add": (input) => refusing(() => service.add(input)),
     "connections.update": ({ connection, update }) =>
       refusing(async () => ({
@@ -158,6 +239,49 @@ export default function plugin(bb: BbPluginApi): void {
     "connections.test": ({ connection }) =>
       refusing(() => service.test(connection)),
     "tools.list": ({ connection }) => refusing(() => service.tools(connection)),
+    "tools.setEnabled": ({ connection, tool, enabled }) =>
+      refusing(() => ({
+        connection: service.setTool(connection, tool, enabled),
+      })),
+    "access.project": async ({ projectId }) => {
+      const project = (await projects()).find(
+        (candidate) => candidate.id === projectId,
+      );
+      if (project === undefined) {
+        throw new experimental_PluginRpcRefusal({
+          code: "not_found",
+          message: `no project "${projectId}"`,
+        });
+      }
+      return {
+        project,
+        connections: service.access({ threadId: null, projectId }),
+      };
+    },
+    "access.setProject": ({ projectId, connection, override }) =>
+      refusing(() => ({
+        connection: service.setAccess(
+          connection,
+          { kind: "project", id: projectId },
+          override,
+        ),
+      })),
+    "access.thread": async ({ threadId }) => {
+      const projectId = await projectOfThread(threadId);
+      return {
+        threadId,
+        projectId,
+        connections: service.access({ threadId, projectId }),
+      };
+    },
+    "access.setThread": ({ threadId, connection, override }) =>
+      refusing(() => ({
+        connection: service.setAccess(
+          connection,
+          { kind: "thread", id: threadId },
+          override,
+        ),
+      })),
     ...signInRpcHandlers(access.signIn),
   });
 
@@ -171,6 +295,7 @@ export default function plugin(bb: BbPluginApi): void {
       signIn: access.signIn,
       endpoint: () =>
         `${bb.server.loopbackBaseUrl}/api/v1/plugins/${bb.pluginId}/http${ROUTE_PATH}`,
+      projectOfThread,
     }),
   );
 }

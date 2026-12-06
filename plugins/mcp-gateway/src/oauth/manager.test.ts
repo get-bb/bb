@@ -54,7 +54,7 @@ describe("signing in to a server", () => {
       needsSignIn: true,
     });
     expect(await made.echo("hi")).toBe(NEEDS_SIGN_IN);
-    expect((await made.gateway.listTools()).failed).toEqual([
+    expect((await made.gateway.listTools(null)).failed).toEqual([
       { slug: "notes", error: NEEDS_SIGN_IN },
     ]);
 

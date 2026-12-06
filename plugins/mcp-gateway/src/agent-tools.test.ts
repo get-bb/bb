@@ -5,7 +5,9 @@ import type { ToolSummary } from "./service.js";
 function tool(name: string, description: string): ToolSummary {
   return {
     name,
+    tool: name.split("__")[1] ?? name,
     connection: name.split("__")[0] ?? "",
+    enabled: true,
     title: null,
     description,
     inputSchema: { type: "object" },

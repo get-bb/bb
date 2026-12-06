@@ -34,7 +34,10 @@ When a server asks the user a question while a tool runs, bb shows the question 
 - `bb mcp-gateway list [--json]`
 - `bb mcp-gateway add <url> [--name <name>] [--slug <short name>] [--header "Name: value"]... [--bearer <token>] [--era auto|modern|legacy] [--json]`
 - `bb mcp-gateway update <connection> [--name] [--url] [--header]... [--bearer] [--clear-headers] [--era]`
-- `bb mcp-gateway enable|disable|remove <connection>`
+- `bb mcp-gateway enable|disable|remove <connection>`: `enable` and `disable` set the connection's default for every project.
+- `bb mcp-gateway access <connection> [--project <id> | --thread <id>] [--set on|off|default]`: show who can use a connection, or switch it for one project or one thread. A thread's switch wins over its project's, which wins over the default.
+- `bb mcp-gateway tool <connection> <tool> on|off`: switch one tool off (or back on) for every agent. `<tool>` is the server's own name, without the `<connection>__` prefix.
+- `add` and `update` take `--home <project id>` to make a connection exist in one project only (`--home global` for every project). `add --off` adds it switched off until a project or thread turns it on.
 - `bb mcp-gateway test <connection>` connects once and reports the server's name, protocol version and tool count. It exits 1 when the server cannot be reached or needs a sign-in, and says which.
 
 `<connection>` is the short name or the id from `list`.

@@ -1,3 +1,4 @@
+import { ACCESS_MIGRATIONS } from "./access.js";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
@@ -18,7 +19,7 @@ function open(key = randomBytes(32)) {
   const host = createFakePluginHost({ pluginId: "bb--mcp-gateway" });
   hosts.push(host);
   const db = host.bb.storage.database();
-  host.bb.storage.migrate(db, MIGRATIONS);
+  host.bb.storage.migrate(db, [...MIGRATIONS, ...ACCESS_MIGRATIONS]);
   return { db, store: createConnectionStore(db, createSecretBox(key)), key };
 }
 
