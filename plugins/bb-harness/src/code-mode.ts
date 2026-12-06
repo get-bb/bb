@@ -25,10 +25,12 @@ import {
 import { int, nullable, obj, opt, str } from "@earendil-works/pi-schema";
 import { withScriptPictures } from "./read-pictures.js";
 import {
+  NOTICE_PREFIX,
   scriptRunHooks,
   YIELD_AFTER_MAX_MS,
   YIELD_AFTER_MS,
   type ScriptJobs,
+  type ScriptLimit,
 } from "./script-jobs.js";
 
 export const CODE_MODES = ["code-only", "both", "direct"] as const;
@@ -37,6 +39,9 @@ export const DEFAULT_CODE_MODE: CodeMode = "code-only";
 
 export const SCRIPT_TIMEOUT_MS = 15 * 60_000;
 export const SCRIPT_TIMEOUT_MAX_MS = 60 * 60_000;
+export const JOB_TIMEOUT_MS = 60 * 60_000;
+export const JOB_TIMEOUT_MAX_MS = 4 * 60 * 60_000;
+export const SCRIPT_WORKERS = 64;
 export const SCRIPT_MEMORY_BYTES = 256 * 1024 * 1024;
 export const SCRIPT_OUTPUT_TOKENS = 16_000;
 export const MORE_OUTPUT_LINE = `// @options: {"max_output_tokens": 30000}`;
@@ -58,6 +63,13 @@ export const codeModeSettings = {
       direct: "Direct tools only",
     },
     default: DEFAULT_CODE_MODE,
+  },
+  scriptWorkers: {
+    type: "number" as const,
+    label: "Scripts running at once",
+    description:
+      "The most scripts this bb server runs at the same time, over all threads, background scripts included. Each is a worker thread with its own JavaScript engine. A script started past the limit is refused.",
+    default: SCRIPT_WORKERS,
   },
 };
 
@@ -100,16 +112,26 @@ export function sandboxAssets(directory: string): SandboxAssets {
   return { workerUrl: pathToFileURL(worker), wasm: loadQuickJSWasm(wasm) };
 }
 
+export const SCRIPT_LIMITS: Record<
+  ScriptLimit,
+  { defaultMs: number; maxMs: number }
+> = {
+  call: { defaultMs: SCRIPT_TIMEOUT_MS, maxMs: SCRIPT_TIMEOUT_MAX_MS },
+  job: { defaultMs: JOB_TIMEOUT_MS, maxMs: JOB_TIMEOUT_MAX_MS },
+};
+
 export function scriptTimeoutMs(
   startedAt: number,
   requestedMs: number | undefined,
   now: number,
+  limit: ScriptLimit = "call",
 ): number {
   const elapsed = Math.max(0, now - startedAt);
+  const { defaultMs, maxMs } = SCRIPT_LIMITS[limit];
   const left =
     requestedMs === undefined
-      ? SCRIPT_TIMEOUT_MS - elapsed
-      : Math.min(requestedMs, SCRIPT_TIMEOUT_MAX_MS - elapsed);
+      ? defaultMs - elapsed
+      : Math.min(requestedMs, maxMs - elapsed);
   return Math.max(1, left);
 }
 
@@ -162,23 +184,62 @@ export function withOutputLimit(code: string): LimitedSource {
 
 const lineAdded = new AsyncLocalStorage<boolean>();
 
+export function scriptDeadline(
+  startedAt: number,
+  requestedMs: number | undefined,
+  limit: ScriptLimit,
+): number {
+  return startedAt + scriptTimeoutMs(startedAt, requestedMs, startedAt, limit);
+}
+
+export interface WorkerCount {
+  running: number;
+  most: number;
+  cap: number;
+}
+
+export function workersFullText(cap: number): string {
+  return `${cap} scripts are already running on this bb server, which is as many as it runs at once. Wait for one to end (jobs_list shows this thread's), or stop one with jobs_stop.`;
+}
+
 class LimitedSandbox extends CodemodeSandbox {
   override start(
     ...[code, options]: Parameters<CodemodeSandbox["start"]>
   ): ReturnType<CodemodeSandbox["start"]> {
     const own = lineAdded.getStore() === true ? code.replace(/^\n/u, "") : code;
     const hooks = scriptRunHooks.getStore();
-    return super.start(own, {
+    const run = super.start(own, {
       ...options,
       timeoutMs: scriptTimeoutMs(
         options.startedAt,
         options.timeoutMs,
         Date.now(),
+        hooks?.limit,
       ),
       ...(hooks === undefined
         ? {}
         : { onOutput: hooks.onOutput, onSignal: hooks.onSignal }),
     });
+    if (hooks === undefined) {
+      return run;
+    }
+    const result = run.result.then(async (ended) => {
+      if (ended.ok) {
+        await hooks
+          .onStore(options.store ?? {}, ended.storeWrites)
+          .catch(() => undefined);
+      }
+      return ended;
+    });
+    return {
+      result,
+      get finished() {
+        return run.finished;
+      },
+      deliver: (...delivered) => {
+        run.deliver(...delivered);
+      },
+    };
   }
 }
 
@@ -186,8 +247,23 @@ function minutes(ms: number): string {
   return `${Math.round(ms / 60_000)} minutes`;
 }
 
+function hours(ms: number): string {
+  const count = ms / 3_600_000;
+  return `${count} ${count === 1 ? "hour" : "hours"}`;
+}
+
 const TIMED_OUT = "Script timed out:";
-export const TIMEOUT_ADVICE = `A script is stopped after ${minutes(SCRIPT_TIMEOUT_MS)} unless its first line asks for another limit, at most ${minutes(SCRIPT_TIMEOUT_MAX_MS)}: // @options: {"timeout_ms": 1800000}. The time counts from when the script started, also while the server was restarting. A command the script was still waiting for was stopped on its machine. Do the work in shorter scripts, or ask for a longer limit.`;
+export const TIMEOUT_ADVICE = `A script that waits for its result (yield_after_ms: null) is stopped after ${minutes(SCRIPT_TIMEOUT_MS)} unless its first line asks for another limit, at most ${minutes(SCRIPT_TIMEOUT_MAX_MS)}: // @options: {"timeout_ms": 1800000}. The time counts from when the script started, also while the server was restarting. A command the script was still waiting for was stopped on its machine. Do the work in shorter scripts, ask for a longer limit, or let the script go to the background, where it may run for ${hours(JOB_TIMEOUT_MS)}.`;
+export const JOB_TIMEOUT_ADVICE = `A script is stopped after ${hours(JOB_TIMEOUT_MS)} unless its first line asks for another limit, at most ${hours(JOB_TIMEOUT_MAX_MS)}: // @options: {"timeout_ms": 7200000}. The time counts from when the script started, also while the server was restarting. A command the script was still waiting for was stopped on its machine. Do the work in shorter scripts, or ask for a longer limit.`;
+
+export function isTimedOut(result: ToolExecutionResult): boolean {
+  return (
+    result.isError === true &&
+    (result.output ?? []).some(
+      (block) => block.type === "text" && block.text.includes(TIMED_OUT),
+    )
+  );
+}
 
 const CUT = "Warning: truncated output (original token count:";
 const NOT_KEPT = "\n\n[Could not save the full output:";
@@ -209,9 +285,9 @@ export function startsEmptyAdvice(name: string): string {
   return `Each script starts from nothing: if \`${name}\` was declared in an earlier script, it is gone. Declare it again in this script, or keep JSON values with \`store(key, value)\` and \`load(key)\`.`;
 }
 
-function failureAdvice(said: string): string | undefined {
+function failureAdvice(limit: ScriptLimit, said: string): string | undefined {
   if (said.includes(TIMED_OUT)) {
-    return TIMEOUT_ADVICE;
+    return limit === "job" ? JOB_TIMEOUT_ADVICE : TIMEOUT_ADVICE;
   }
   const name = UNDEFINED_NAME.exec(said)?.[1];
   return name === undefined ? undefined : startsEmptyAdvice(name);
@@ -219,6 +295,7 @@ function failureAdvice(said: string): string | undefined {
 
 export function explainResult(
   result: ToolExecutionResult,
+  limit: ScriptLimit = "call",
 ): ToolExecutionResult {
   if (result.output === undefined) {
     return result;
@@ -235,6 +312,7 @@ export function explainResult(
   const advice =
     result.isError === true
       ? failureAdvice(
+          limit,
           output
             .map((block) => (block.type === "text" ? block.text : ""))
             .join("\n"),
@@ -256,6 +334,7 @@ export interface CodeModeArgs {
   hooks: readonly HookRegistration[];
   scripts: ScriptLedger;
   jobs?: ScriptJobs;
+  maxWorkers?(): number;
 }
 
 export interface CodeModeParts {
@@ -264,6 +343,7 @@ export interface CodeModeParts {
     mode: CodeMode,
     toolExtensions: readonly Extension[],
   ): AgentChange;
+  workers(): WorkerCount;
   close(): Promise<void>;
 }
 
@@ -415,8 +495,9 @@ export function scriptAsked(input: Record<string, unknown>): ScriptAsked {
 }
 
 export const BACKGROUND_HELP = [
-  `- A script that has not finished after ${YIELD_AFTER_MS / 1000} seconds goes on in the background as a job of this thread: the call returns what it printed so far and the job's id, and the script keeps running. \`${SCRIPT_YIELD_ARGUMENT}\` sets another time, 0 for at once, or null to wait for the result. Where the tool takes only the source, put it in the first line: \`// @options: {"${SCRIPT_YIELD_ARGUMENT}": 0}\`.`,
-  "- `await yieldControl()` sends the script to the background now, with its output so far; the script goes on.",
+  `- A script that has not finished after ${YIELD_AFTER_MS / 1000} seconds goes on in the background as a job of this thread: the call returns what it printed so far and the job's id, and the script keeps running, for up to ${hours(JOB_TIMEOUT_MS)} (\`timeout_ms\` in the first line: up to ${hours(JOB_TIMEOUT_MAX_MS)}). \`${SCRIPT_YIELD_ARGUMENT}\` sets another time to wait, 0 for at once, or null to wait for the result. Where the tool takes only the source, put it in the first line: \`// @options: {"${SCRIPT_YIELD_ARGUMENT}": 0}\`.`,
+  "- `await yieldControl()` sends the script to the background now, with its output so far; the script goes on. `await notify(value)` tells you something while the script runs in the background, in a message of its own.",
+  `- bb tells you when a background script ends, in a message that begins \`${NOTICE_PREFIX}\`; it is not from the person. So do not wait or poll for one: go on with other work or end your turn. \`jobs_output\` reads what one printed, \`jobs_list\` lists this thread's and \`jobs_stop\` stops one.`,
 ].join("\n");
 
 const TOOLS_SENTENCE = "\n\nThe `codemode` section of the system prompt";
@@ -429,7 +510,26 @@ export function withBackgroundHelp(description: string): string {
 }
 
 export function createCodeMode(args: CodeModeArgs): CodeModeParts {
+  let running = 0;
+  let most = 0;
+  const capOf = (): number => {
+    const asked = args.maxWorkers?.();
+    return asked !== undefined && Number.isInteger(asked) && asked > 0
+      ? asked
+      : SCRIPT_WORKERS;
+  };
   const sandbox = new LimitedSandbox({
+    acquireWorker: () => {
+      const cap = capOf();
+      if (running >= cap) {
+        throw new Error(workersFullText(cap));
+      }
+      running += 1;
+      most = Math.max(most, running);
+      return () => {
+        running -= 1;
+      };
+    },
     memoryLimitBytes: SCRIPT_MEMORY_BYTES,
     ...sandboxAssets(dirname(fileURLToPath(import.meta.url))),
   });
@@ -458,9 +558,13 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
       }
       return explainResult(
         await withScriptPictures(result as ToolExecutionResult, api, context),
+        scriptRunHooks.getStore()?.limit,
       );
     };
-    args.jobs?.use((code, api, context) => runScript({ code }, api, context));
+    args.jobs?.use(async (code, api, context) => {
+      const result = await runScript({ code }, api, context);
+      return { result, timedOut: isTimedOut(result) };
+    });
     const limited: ToolRegistration = {
       ...tool,
       ...(args.jobs === undefined
@@ -512,6 +616,8 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
         modelTools: mode === "code-only" ? [offered] : null,
       };
     },
+
+    workers: () => ({ running, most, cap: capOf() }),
 
     close: () => sandbox.close(),
   };

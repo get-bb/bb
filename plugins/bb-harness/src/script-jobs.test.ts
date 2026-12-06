@@ -11,7 +11,10 @@ import {
   createScriptLedger,
   SCRIPT_PRESENTER,
   SCRIPT_TOOL_NAME,
+  JOB_TIMEOUT_ADVICE,
   scriptAsked,
+  scriptTimeoutMs,
+  workersFullText,
   YIELD_REFUSAL,
   type CodeModeParts,
 } from "./code-mode.js";
@@ -24,12 +27,16 @@ import {
 import { createStopLedger } from "./machine-tools.js";
 import { createNestedCalls } from "./nested-calls.js";
 import {
+  conflictNote,
   createScriptJobs,
+  elapsedText,
   IGNORED_YIELD_NOTE,
+  NOTICE_PREFIX,
   SCRIPT_JOB_TOOL_NAME,
   type ScriptJobRecord,
   type ScriptJobs,
 } from "./script-jobs.js";
+import { createJobTools, noJobText } from "./job-tools.js";
 import { createScriptSpool, type ScriptSpool } from "./script-spool.js";
 import { BACKGROUND_CALL_TEXT } from "./translate.js";
 import { pause } from "./tools.js";
@@ -52,13 +59,27 @@ interface Server {
   jobs: ScriptJobs;
   spool: ScriptSpool;
   deltas: ThreadDelta[];
+  delivered: { key: string; text: string }[];
+}
+
+interface ServerOptions {
+  maxWorkers?: number;
+  wakeEveryMs?: number;
+  busy?: boolean;
+  deliver?: "bridge" | "record";
 }
 
 const THREAD = "thr_1";
 const OPTIONS = { model: null, permissionMode: "full" };
 
-function startServer(directory: string, marks: string[]): Server {
+function startServer(
+  directory: string,
+  marks: string[],
+  options: ServerOptions = {},
+): Server {
   const deltas: ThreadDelta[] = [];
+  const delivered: { key: string; text: string }[] = [];
+  let bridgeOf: PiBridge | undefined;
   const log = (): void => undefined;
   const echo = createEchoModels();
   const nested = createNestedCalls();
@@ -92,11 +113,24 @@ function startServer(directory: string, marks: string[]): Server {
     },
     stopRequested: (conversationId) => stops.requested(conversationId),
     log,
+    timing: { graceMs: 40, wakeEveryMs: options.wakeEveryMs ?? 60_000 },
+    notices: {
+      deliver: async (_conversationId, key, text) => {
+        delivered.push({ key, text });
+        if (options.deliver !== "record") {
+          await bridgeOf?.notice(THREAD, key, text);
+        }
+      },
+      busy: () => options.busy ?? bridgeOf?.working(THREAD) === true,
+    },
   });
+  const jobTools = createJobTools(jobs);
+  tools.tools.push(...jobTools.map((entry) => entry.tool));
   const codeMode = createCodeMode({
     hooks: nested.hooks,
     scripts: createScriptLedger(),
     jobs,
+    maxWorkers: () => options.maxWorkers ?? 64,
   });
   harness = createServerHarness({
     directory,
@@ -122,13 +156,15 @@ function startServer(directory: string, marks: string[]): Server {
       ["mark", DEFAULT_TOOL_PRESENTER],
       ["mark_once", DEFAULT_TOOL_PRESENTER],
       [SCRIPT_TOOL_NAME, SCRIPT_PRESENTER],
+      ...jobTools.map((entry) => [entry.tool.name, entry.presenter] as const),
     ]),
     stops,
     nested,
     jobs,
     agentChange: async () => codeMode.agentChange("code-only", [tools]),
   });
-  return { bridge, codeMode, harness, jobs, spool, deltas };
+  bridgeOf = bridge;
+  return { bridge, codeMode, harness, jobs, spool, deltas, delivered };
 }
 
 let requests = 0;
@@ -298,7 +334,7 @@ describe("a script that is a job of its thread from its first instruction", () =
     );
     await until("the turn to end", () => boundaries(server) === 1);
     expect(closes(server)["codemode under nothing"]).toBe(
-      'completed: ["mark","mark_once"]',
+      'completed: ["mark","mark_once","jobs_list","jobs_output","jobs_stop"]',
     );
     const conversation = await server.harness.conversationOf(THREAD);
     const agent = await conversation?.agent(PI_CONTEXT);
@@ -577,8 +613,8 @@ describe(
       await until("the turn to end", () => boundaries(server) === 1);
       const result = scriptResult(server);
       expect(result).toContain("Script still running");
-      expect(result).toContain("spinning");
       const ended = await endOf(server, jobIdIn(result));
+      expect(textOf(ended.result)).toContain("spinning");
       expect(textOf(ended.result)).toContain("sum 179999994");
     });
 
@@ -659,5 +695,407 @@ describe("what a codemode call asks for", () => {
     expect(() => scriptAsked({ code: "  " })).toThrow(
       "Expected JavaScript source text",
     );
+  });
+});
+
+function toolResult(server: Server, tool: string): string {
+  const close = server.deltas.findLast(
+    (delta) =>
+      delta.kind === "item.close" &&
+      delta.item.type === "tool" &&
+      delta.item.tool === tool,
+  );
+  return close?.kind === "item.close" ? String(close.resultText) : "";
+}
+
+function providerInputs(server: Server): string[] {
+  return server.deltas.flatMap((delta) =>
+    delta.kind === "input.provider" ? [delta.text] : [],
+  );
+}
+
+function pauseTest(ms: number): Promise<void> {
+  return new Promise((done) => setTimeout(done, ms));
+}
+
+describe(
+  "a background script and the thread it belongs to",
+  { timeout: 30_000 },
+  () => {
+    let directory: string;
+    let servers: Server[];
+    let marks: string[];
+
+    beforeEach(() => {
+      directory = mkdtempSync(join(tmpdir(), "bb-pi-script-notice-"));
+      servers = [];
+      marks = [];
+      seam().crashOnClose = false;
+    });
+
+    afterEach(async () => {
+      seam().crashOnClose = false;
+      for (const server of servers) {
+        server.jobs.dispose();
+        if (!server.bridge.disposed()) {
+          await server.bridge.dispose?.();
+        }
+        await server.codeMode.close();
+      }
+      rmSync(directory, { recursive: true, force: true });
+    });
+
+    function boot(options?: ServerOptions): Server {
+      const server = startServer(directory, marks, options);
+      servers.push(server);
+      return server;
+    }
+
+    async function crash(server: Server): Promise<void> {
+      server.jobs.dispose();
+      seam().crashOnClose = true;
+      await server.bridge.dispose?.();
+      await server.codeMode.close();
+      seam().crashOnClose = false;
+    }
+
+    async function background(server: Server, code: string): Promise<string> {
+      const before = boundaries(server);
+      await say(server, script(code, 0));
+      await until("the turn to end", () => boundaries(server) === before + 1);
+      return jobIdIn(scriptResult(server));
+    }
+
+    it("tells an idle thread once when its script ends: a turn opens by itself with the result as its message", async () => {
+      const server = boot();
+      const jobId = await background(
+        server,
+        `await tools.mark({ label: "a", seconds: 2.5 }); return "all green";`,
+      );
+      await until("the notice's turn to end", () => boundaries(server) === 2);
+      expect(server.delivered.map((notice) => notice.key)).toEqual([
+        `${jobId}:ended`,
+      ]);
+      const [said] = providerInputs(server);
+      expect(said).toMatch(
+        new RegExp(
+          `^\\[bb background script ${jobId}\\] Finished after \\ds\\.\\n\\nScript completed\\nWall time \\d\\.\\d seconds\\nOutput:\\nall green$`,
+          "u",
+        ),
+      );
+      expect(providerInputs(server)).toHaveLength(1);
+      const opened = server.deltas.findLastIndex(
+        (delta) => delta.kind === "turn.open",
+      );
+      expect(server.deltas[opened + 1]).toEqual({
+        kind: "input.provider",
+        text: said,
+      });
+      expect((await endOf(server, jobId)).completion).toBe("posted");
+      await pauseTest(200);
+      expect(boundaries(server)).toBe(2);
+      expect(server.delivered).toHaveLength(1);
+    });
+
+    it("gives the notice to the turn that is running, without opening another", async () => {
+      const server = boot();
+      await say(
+        server,
+        [
+          script(
+            `await tools.mark({ label: "job", seconds: 0.3 }); return "from the job";`,
+            0,
+          ),
+          script(
+            `await tools.mark({ label: "waited", seconds: 1.2 }); return "from the call";`,
+            null,
+          ),
+        ].join("\n"),
+      );
+      await until("the turn to end", () => boundaries(server) === 1);
+      await pauseTest(300);
+      expect(boundaries(server)).toBe(1);
+      expect(providerInputs(server)).toHaveLength(1);
+      expect(providerInputs(server)[0]).toContain("from the job");
+      expect(
+        server.deltas.findIndex((delta) => delta.kind === "input.provider"),
+      ).toBeLessThan(
+        server.deltas.findIndex((delta) => delta.kind === "turn.boundary"),
+      );
+      expect(
+        server.deltas.filter((delta) => delta.kind === "turn.open"),
+      ).toHaveLength(1);
+    });
+
+    it("sends nothing when the agent read the result first, and pages the output by offset", async () => {
+      const server = boot();
+      const jobId = await background(
+        server,
+        `text("line one"); await tools.mark({ label: "a", seconds: 2.5 }); text("line two"); return "the result";`,
+      );
+      await say(
+        server,
+        script(
+          `let page; let offset = 9; do { page = await tools.jobs_output({ id: "${jobId}", offset, wait_ms: 10000 }); offset = page.next_offset; } while (page.result === null); return page.status;`,
+          null,
+        ),
+      );
+      await until("the reading turn to end", () => boundaries(server) === 2);
+      const reads = server.deltas.flatMap((delta) =>
+        delta.kind === "item.close" &&
+        delta.item.type === "tool" &&
+        delta.item.tool === "jobs_output"
+          ? [String(delta.resultText)]
+          : [],
+      );
+      expect(reads[0]).toContain("Output from byte 9 to 18 of 18:\nline two\n");
+      expect(reads[0]).not.toContain("Result:");
+      expect(reads.at(-1)).toContain(`${jobId}: succeeded`);
+      expect(reads.at(-1)).toContain("Output from byte 18 to 18 of 18:\n");
+      expect(reads.at(-1)).toMatch(
+        /Result:\nScript completed[\s\S]*the result$/u,
+      );
+      await pauseTest(300);
+      expect(server.delivered).toEqual([]);
+      expect(boundaries(server)).toBe(2);
+      expect((await endOf(server, jobId)).completion).toBe("collected");
+
+      const page = await server.jobs.output(
+        (await server.harness.conversationOf(THREAD))!.id,
+        jobId,
+        { offset: 0, maxBytes: 9, waitMs: 0 },
+      );
+      expect(page).toMatchObject({
+        output: "line one\n",
+        offset: 0,
+        nextOffset: 9,
+        outputBytes: 18,
+        more: true,
+        droppedBytes: 0,
+      });
+    });
+
+    it("stops one script when asked, with the command it waited for, and sends nothing about it", async () => {
+      const server = boot();
+      const jobId = await background(
+        server,
+        `await tools.mark({ label: "long", seconds: 30 }); return "never";`,
+      );
+      await say(
+        server,
+        script(`return (await tools.jobs_list({})).jobs;`, null),
+      );
+      await until("the listing turn to end", () => boundaries(server) === 2);
+      expect(toolResult(server, "jobs_list")).toMatch(
+        new RegExp(`^${jobId}: running, \\d+s, 0 bytes of output$`, "u"),
+      );
+      await say(
+        server,
+        script(
+          `return await tools.jobs_stop(${JSON.stringify({ id: jobId })});`,
+          null,
+        ),
+      );
+      await until("the stopping turn to end", () => boundaries(server) === 3);
+      expect(toolResult(server, "jobs_stop")).toContain(`${jobId}: stopped`);
+      expect(await endOf(server, jobId)).toMatchObject({
+        status: "stopped",
+        completion: "none",
+      });
+      await say(
+        server,
+        script(`return await tools.jobs_stop({ id: "j_999" });`, null),
+      );
+      await until("the last turn to end", () => boundaries(server) === 4);
+      expect(toolResult(server, "jobs_stop")).toContain(noJobText("j_999"));
+      await pauseTest(200);
+      expect(server.delivered).toEqual([]);
+    });
+
+    it("wakes an idle thread for what a script says at most once in the time set, and folds the rest into the next notice", async () => {
+      const server = boot({
+        deliver: "record",
+        busy: false,
+        wakeEveryMs: 60_000,
+      });
+      const jobId = await background(
+        server,
+        `await notify("first"); await tools.mark({ label: "a", seconds: 0.4 }); await notify("second"); await notify({ third: 3 }); await tools.mark({ label: "b", seconds: 0.4 }); return "done";`,
+      );
+      await endOf(server, jobId);
+      await until("the end to be told", () =>
+        server.delivered.some((notice) => notice.key === `${jobId}:ended`),
+      );
+      expect(server.delivered.map((notice) => notice.key)).toEqual([
+        `${jobId}:progress:1`,
+        `${jobId}:ended`,
+      ]);
+      expect(server.delivered[0]?.text).toMatch(
+        new RegExp(
+          `^\\[bb background script ${jobId}\\] Still running after \\ds\\. It said \\(notify\\):\\n- first$`,
+          "u",
+        ),
+      );
+      expect(server.delivered[1]?.text).toContain(
+        'Before that it said (notify):\n- second\n- {"third":3}\n\nScript completed',
+      );
+    });
+
+    it("passes on what a script says at once while a turn is running", async () => {
+      const server = boot({ deliver: "record", busy: true });
+      const jobId = await background(
+        server,
+        `await notify("one"); await tools.mark({ label: "a", seconds: 0.4 }); await notify("two"); await tools.mark({ label: "b", seconds: 0.4 }); return "done";`,
+      );
+      await endOf(server, jobId);
+      await until("the end to be told", () => server.delivered.length === 3);
+      expect(server.delivered.map((notice) => notice.key)).toEqual([
+        `${jobId}:progress:1`,
+        `${jobId}:progress:2`,
+        `${jobId}:ended`,
+      ]);
+    });
+
+    it("after a restart in the middle of a script: the script finishes, no finished call runs again, and the thread is told once", async () => {
+      const first = boot();
+      const jobId = await background(
+        first,
+        `await tools.mark_once({ label: "done before" }); text("half"); await tools.mark({ label: "cut", seconds: 1.5 }); return "survived";`,
+      );
+      await until("the second call to start", () => marks.includes("cut"));
+      await crash(first);
+
+      const second = boot();
+      await second.bridge.recoverThreads?.({ threads: [] } as never);
+      expect((await endOf(second, jobId)).status).toBe("succeeded");
+      await until("the notice's turn to end", () => boundaries(second) === 1);
+      expect(marks).toEqual(["done before", "cut", "cut"]);
+      expect(second.delivered.map((notice) => notice.key)).toEqual([
+        `${jobId}:ended`,
+      ]);
+      expect(providerInputs(second)).toHaveLength(1);
+      expect(providerInputs(second)[0]).toContain("survived");
+      await crash(second);
+
+      const third = boot();
+      await third.bridge.recoverThreads?.({ threads: [] } as never);
+      await pauseTest(400);
+      expect(third.delivered).toEqual([]);
+      expect(providerInputs(third)).toEqual([]);
+      expect(boundaries(third)).toBe(0);
+    });
+
+    it("tells the thread once when the server stops between handing the notice over and noting that it did", async () => {
+      const first = boot({ deliver: "record" });
+      const jobId = await background(first, `return "quick";`);
+      await until("the notice", () => first.delivered.length === 1);
+      const conversation = (await first.harness.conversationOf(THREAD))!;
+      await first.bridge.notice(THREAD, `${jobId}:ended`, "told");
+      await until("the notice's turn to end", () => boundaries(first) === 2);
+      await first.bridge.notice(THREAD, `${jobId}:ended`, "told");
+      await pauseTest(200);
+      expect(providerInputs(first)).toEqual(["told"]);
+      expect(boundaries(first)).toBe(2);
+      expect(conversation.id).toBeGreaterThan(0);
+    });
+
+    it("ends a script at its time limit as timed out, and says how to ask for more", async () => {
+      const server = boot({ deliver: "record" });
+      const jobId = await background(
+        server,
+        `// @options: {"timeout_ms": 300}\nawait tools.mark({ label: "slow", seconds: 20 }); return "never";`,
+      );
+      const ended = await endOf(server, jobId);
+      expect(ended.status).toBe("timed_out");
+      expect(textOf(ended.result)).toContain(JOB_TIMEOUT_ADVICE);
+      await until("the notice", () => server.delivered.length === 1);
+      expect(server.delivered[0]?.text).toContain("] Timed out after 0s.");
+    });
+
+    it("keeps what two scripts stored, and says so in the result of the one that replaced a key the other also changed", async () => {
+      const server = boot({ deliver: "record" });
+      const jobId = await background(
+        server,
+        `store("shared", "job"); store("only_job", 1); await tools.mark({ label: "a", seconds: 3 }); return "job done";`,
+      );
+      await say(
+        server,
+        script(
+          `store("shared", "call"); store("only_call", 2); return "call done";`,
+          null,
+        ),
+      );
+      await until("the second turn to end", () => boundaries(server) === 2);
+      expect(scriptResult(server)).not.toContain("also changed");
+      const ended = await endOf(server, jobId);
+      expect(ended.conflicts).toEqual(["shared"]);
+      expect(textOf(ended.result)).toContain(
+        `job done${conflictNote(["shared"])}`,
+      );
+      await say(
+        server,
+        script(
+          `return [load("shared"), load("only_job"), load("only_call")];`,
+          null,
+        ),
+      );
+      await until("the third turn to end", () => boundaries(server) === 3);
+      expect(scriptResult(server)).toContain('["job",1,2]');
+    });
+
+    it("refuses a script past the number the server runs at once, and says what to do", async () => {
+      const server = boot({ deliver: "record", maxWorkers: 1 });
+      const jobId = await background(
+        server,
+        `await tools.mark({ label: "holds the worker", seconds: 3 }); return 1;`,
+      );
+      await say(server, script(`return "second";`, null));
+      await until("the second turn to end", () => boundaries(server) === 2);
+      expect(scriptResult(server)).toContain(workersFullText(1));
+      expect(server.codeMode.workers()).toMatchObject({ cap: 1, most: 1 });
+      await endOf(server, jobId);
+      await until(
+        "the worker to exit",
+        () => server.codeMode.workers().running === 0,
+      );
+      await say(server, script(`return "third";`, null));
+      await until("the third turn to end", () => boundaries(server) === 3);
+      expect(scriptResult(server)).toContain("third");
+    });
+
+    it("stops the scripts of a thread that is deleted", async () => {
+      const server = boot({ deliver: "record" });
+      const jobId = await background(
+        server,
+        `await tools.mark({ label: "long", seconds: 30 }); return "never";`,
+      );
+      const harness = await server.harness.current();
+      await server.bridge.threadDeleted(THREAD);
+      await until("the job to stop", async () => {
+        const job = await server.jobs.read(harness, jobId);
+        return job?.status === "stopped";
+      });
+      expect(server.delivered).toEqual([]);
+    });
+  },
+);
+
+describe("how long a script may run", () => {
+  it("is 15 minutes for a call that waits and an hour in the background, 1 and 4 hours at most, counted from its start", () => {
+    const minute = 60_000;
+    expect(scriptTimeoutMs(0, undefined, 0)).toBe(15 * minute);
+    expect(scriptTimeoutMs(0, 500 * minute, 0)).toBe(60 * minute);
+    expect(scriptTimeoutMs(0, undefined, 0, "job")).toBe(60 * minute);
+    expect(scriptTimeoutMs(0, 500 * minute, 0, "job")).toBe(240 * minute);
+    expect(scriptTimeoutMs(0, 120 * minute, 0, "job")).toBe(120 * minute);
+    expect(scriptTimeoutMs(0, undefined, 59 * minute, "job")).toBe(minute);
+    expect(scriptTimeoutMs(0, undefined, 61 * minute, "job")).toBe(1);
+  });
+
+  it("is said in seconds, minutes or hours", () => {
+    expect(elapsedText(4_400)).toBe("4s");
+    expect(elapsedText(125_000)).toBe("2m 5s");
+    expect(elapsedText(3_900_000)).toBe("1h 5m");
+    expect(NOTICE_PREFIX).toBe("[bb background script");
   });
 });

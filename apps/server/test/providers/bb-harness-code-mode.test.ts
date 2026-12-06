@@ -312,7 +312,7 @@ describe("bb harness's code mode", () => {
       const missing = await outcome(`return await tools.shell({});`);
       expect(missing.nested).toEqual([]);
       expect(String(missing.script?.error)).toContain(
-        "TypeError: tools.shell does not exist. Available: wait, web_search, machines, thread_environments, bash, read, write, edit, save_attachment, bb, skill.",
+        "TypeError: tools.shell does not exist. Available: wait, web_search, machines, thread_environments, bash, read, write, edit, save_attachment, jobs_list, jobs_output, jobs_stop, bb, skill.",
       );
 
       const exited = await outcome(
@@ -357,7 +357,7 @@ describe("bb harness's code mode", () => {
       const [command, script] = tools(threadId);
       expect(script).toMatchObject({ tool: "codemode", status: "failed" });
       expect(String(script?.error)).toMatch(
-        /Script error:\nScript timed out: Execution timed out after \d+ ms\n\nTool calls made before the failure \(they are not undone\): bash \(cancelled\)\n\nA script is stopped after 15 minutes unless its first line asks for another limit, at most 60 minutes: \/\/ @options: \{"timeout_ms": 1800000\}\./u,
+        /Script error:\nScript timed out: Execution timed out after \d+ ms\n\nTool calls made before the failure \(they are not undone\): bash \(cancelled\)\n\nA script is stopped after 1 hour unless its first line asks for another limit, at most 4 hours: \/\/ @options: \{"timeout_ms": 7200000\}\./u,
       );
       expect(command).toMatchObject({
         type: "commandExecution",
