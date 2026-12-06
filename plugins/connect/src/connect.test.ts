@@ -1454,7 +1454,9 @@ describe("connect plugin", () => {
           threadId: "thr_test",
           projectId: "proj_test",
         });
-      expect(instructions()).toContain("bb connect expose");
+      expect(instructions()).toContain(
+        "bb connect expose <port> --host <machine>",
+      );
       await harness.behavior.setSettings({ sendRemoteInstructions: false });
       expect(instructions()).toBeNull();
       await harness.behavior.setSettings({ sendRemoteInstructions: true });

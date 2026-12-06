@@ -79,6 +79,8 @@ export interface AddRequest {
 
 export interface ImportRequest {
   from?: string;
+  machine?: string;
+  projectPath?: string;
   names?: string[];
   all?: boolean;
   place?: { hostId: string; projectPath: string | null };
@@ -114,6 +116,7 @@ export interface ManageDependencies {
     threadId: string,
   ): Promise<{ hostId: string | null; projectPath: string | null }>;
   imports: ImportService | null;
+  importMachines?: () => Promise<{ machines: { id: string; name: string }[] }>;
   signInPrompt: SignInPrompt | null;
   approvalTimeoutMs?: number;
   secretTimeoutMs?: number;
@@ -986,10 +989,27 @@ export function createManage(deps: ManageDependencies): Manage {
         return refused("Importing is not available in this version of bb.");
       }
       const imports = deps.imports;
-      const place = request.place ?? (await deps.threadPlace(context.threadId));
+      const threadPlace =
+        request.place ?? (await deps.threadPlace(context.threadId));
+      const available = request.machine ? await deps.importMachines?.() : null;
+      const machine = available?.machines.find(
+        (entry) =>
+          entry.id === request.machine || entry.name === request.machine,
+      );
+      if (request.machine && !machine)
+        return refused(`Unknown machine: ${request.machine}.`);
+      if (request.projectPath && !request.projectPath.startsWith("/"))
+        return refused(
+          "projectPath must be an absolute path on the selected machine.",
+        );
+      const place = {
+        hostId: machine?.id ?? threadPlace.hostId,
+        projectPath:
+          request.projectPath ?? (machine ? null : threadPlace.projectPath),
+      };
       if (place.hostId === null) {
         return refused(
-          "This thread has no machine to look for MCP servers on.",
+          "This thread has no machine to look for MCP servers on; pass machine (and optionally projectPath).",
         );
       }
       const scanInput = {
