@@ -24,6 +24,119 @@ const DEFAULT_OPTIONS: BuildTimelineRowTitleOptions = {
   workStyle: "default",
 };
 
+describe("the title of a call that went on as a background script", () => {
+  type CallRow = Extract<TimelineViewWorkRow, { workKind: "delegation" }>;
+
+  function callRow(backgroundScript: CallRow["backgroundScript"]): CallRow {
+    return {
+      id: "call-1",
+      threadId: "thread-1",
+      turnId: "turn-1",
+      sourceSeqStart: 1,
+      sourceSeqEnd: 2,
+      startedAt: 1_000,
+      createdAt: 1_000,
+      kind: "work",
+      workKind: "delegation",
+      status: "completed",
+      callId: "call-1",
+      toolName: "codemode",
+      childRef: null,
+      background: false,
+      subagentType: null,
+      description: null,
+      toolArgs: { code: "await tools.bash({})" },
+      output: "Script still running",
+      completedAt: 1_400,
+      backgroundScript,
+      childRows: [],
+      presentation: {
+        label: { pending: "Running script:", completed: "Ran script:" },
+        icon: { glyph: "Code" },
+        title: "Running the integration suite",
+      },
+    };
+  }
+
+  function text(row: TimelineViewWorkRow): string {
+    return buildTimelineRowTitle(row, DEFAULT_OPTIONS)
+      .segments.map((part) => part.text)
+      .join(" ");
+  }
+
+  it("reads as running in the background, with the time since the call began, while the script runs", () => {
+    const title = buildTimelineRowTitle(
+      callRow({
+        itemId: "job-1",
+        jobId: "j_1",
+        status: "pending",
+        completedAt: null,
+      }),
+      DEFAULT_OPTIONS,
+    );
+    expect(title.segments).toMatchObject([
+      { text: "Running in background:", shimmer: true },
+      { text: "Running the integration suite" },
+    ]);
+    expect(title.decorations).toEqual([
+      { kind: "duration", startedAt: 1_000, completedAt: null, em: false },
+    ]);
+  });
+
+  it("reads as the call would have, with the script's own end, once the script ended", () => {
+    const done = callRow({
+      itemId: "job-1",
+      jobId: "j_1",
+      status: "completed",
+      completedAt: 152_000,
+    });
+    expect(text(done)).toBe("Ran script: Running the integration suite");
+    expect(
+      buildTimelineRowTitle(done, DEFAULT_OPTIONS).decorations,
+    ).toMatchObject([
+      { kind: "duration", startedAt: 1_000, completedAt: 152_000 },
+    ]);
+
+    const failed = callRow({
+      itemId: "job-1",
+      jobId: "j_1",
+      status: "error",
+      completedAt: 152_000,
+    });
+    expect(
+      buildTimelineRowTitle(failed, DEFAULT_OPTIONS).decorations,
+    ).toMatchObject([{ kind: "status", status: "error", durationMs: 151_000 }]);
+  });
+
+  it("names the script by its presenter's label when the presenter gives no title", () => {
+    const labelled = (status: "pending" | "completed"): CallRow => ({
+      ...callRow({
+        itemId: "job-1",
+        jobId: "j_1",
+        status,
+        completedAt: status === "pending" ? null : 152_000,
+      }),
+      presentation: {
+        label: {
+          pending: "Running the integration suite",
+          completed: "Running the integration suite",
+        },
+        icon: { glyph: "Code" },
+      },
+    });
+    expect(text(labelled("pending"))).toBe(
+      "Running in background: Running the integration suite",
+    );
+    expect(text(labelled("completed"))).toBe("Running the integration suite");
+  });
+
+  it("reads as any other call when there is no background script", () => {
+    expect(text(callRow(null))).toBe(
+      "Ran script: Running the integration suite",
+    );
+  });
+});
+
 interface ParentChangeSystemRowArgs {
   parentChange: TimelineParentChange;
   status?: TimelineRowStatus;

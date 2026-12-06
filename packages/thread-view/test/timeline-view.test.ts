@@ -264,6 +264,7 @@ function delegationRow({
     description: "Review timeline grouping",
     output: "",
     completedAt: (baseOverrides.startedAt ?? 1) + 500,
+    backgroundScript: null,
     childRows,
   };
 }

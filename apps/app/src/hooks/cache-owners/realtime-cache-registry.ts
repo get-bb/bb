@@ -60,6 +60,7 @@ import {
   uiPreferencesQueryKey,
   allSystemProvidersQueryKeyPrefix,
   threadDefaultExecutionOptionsQueryKey,
+  threadTimelineTurnSummaryDetailsQueryKeyPrefix,
   threadQueryKey,
   threadTabsQueryKey,
   threadSearchQueryKeyPrefix,
@@ -364,6 +365,7 @@ export const REALTIME_THREAD_CHANGE_REGISTRY = {
       dirtyThreadDetailQueriesForBackgroundActivity,
       dirtyThreadSearchQueriesForCompletedTurn,
       dirtyThreadTimelineQueriesForAppendedEvents,
+      dirtyThreadTurnDetailsForSettledBackgroundTask,
       dirtyThreadTurnRequestQueries,
     ],
   },
@@ -914,6 +916,16 @@ function dirtyThreadTimelineQueriesForAppendedEvents(
       queryKeys: outlineQueryKeys,
     });
   }
+}
+
+function dirtyThreadTurnDetailsForSettledBackgroundTask({
+  eventTypes,
+  threadId,
+}: ThreadRealtimeDirtyContext): QueryKey[] {
+  if (!threadId || !eventTypes?.includes("item/backgroundTask/completed")) {
+    return [];
+  }
+  return [threadTimelineTurnSummaryDetailsQueryKeyPrefix(threadId)];
 }
 
 function dirtyThreadTurnRequestQueries({

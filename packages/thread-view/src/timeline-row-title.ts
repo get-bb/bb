@@ -965,7 +965,59 @@ function mapToolWithCallsTitle(
   });
 }
 
+export const RUNNING_IN_BACKGROUND_LABEL = "Running in background:";
+
+/**
+ * A call that went on as a background script: its row reads as running in
+ * the background until the script ends, then as the call would have read
+ * had it waited, with the script's own end and outcome.
+ */
+function mapBackgroundScriptCallTitle(
+  row: TimelineViewDelegationWorkRow,
+  script: NonNullable<TimelineViewDelegationWorkRow["backgroundScript"]>,
+): TimelineTitle {
+  if (script.status === "pending") {
+    // A presenter that says everything in its label has no title: the label
+    // is then what the script is about.
+    const about =
+      row.presentation === undefined
+        ? (row.description ?? row.toolName)
+        : (row.presentation.title ??
+          presentationLabel(row.presentation, "pending"));
+    return makeTitle({
+      segments: [
+        segment(RUNNING_IN_BACKGROUND_LABEL, { shimmer: true }),
+        segment(about, { em: true, truncate: true }),
+      ],
+      decorations: filterNull([durationDecoration(row.startedAt, null)]),
+    });
+  }
+  if (row.presentation) {
+    return presentedTitle({
+      presentation: row.presentation,
+      status: script.status,
+      startedAt: row.startedAt,
+      completedAt: script.completedAt,
+    });
+  }
+  const verb = toolWithCallsVerbForStatus(script.status);
+  return makeTitle({
+    segments: [
+      segment(verb.text, { shimmer: verb.shimmer }),
+      segment(row.description ?? row.toolName, { em: true, truncate: true }),
+    ],
+    decorations: outcomeDecorations(
+      script.status,
+      row.startedAt,
+      script.completedAt,
+    ),
+  });
+}
+
 function mapDelegationTitle(row: TimelineViewDelegationWorkRow): TimelineTitle {
+  if (row.backgroundScript !== null) {
+    return mapBackgroundScriptCallTitle(row, row.backgroundScript);
+  }
   if (row.toolArgs !== undefined) {
     return mapToolWithCallsTitle(row);
   }

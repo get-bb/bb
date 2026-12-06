@@ -1006,6 +1006,28 @@ export function backgroundCommandRow(
   });
 }
 
+export function backgroundScriptRow(
+  args: WorkflowRowArgs = {},
+): TimelineWorkflowWorkRow {
+  return workflowRow({
+    description: "Running the integration suite",
+    workflowName: null,
+    workflow: null,
+    usage: null,
+    script: {
+      jobId: "j_42",
+      startedAt: null,
+      currentCall: null,
+      lastNotice: null,
+      outputTail: null,
+      outputBytes: 0,
+      result: null,
+    },
+    ...args,
+    taskType: "local_script",
+  });
+}
+
 export function approvalRow({
   approvalKind = "permission-grant",
   createdAt,
@@ -1269,6 +1291,7 @@ export function delegationRow({
     description,
     output,
     completedAt: completedAtFromDuration(base.startedAt, durationMs),
+    backgroundScript: null,
     childRows,
   };
 }
