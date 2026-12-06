@@ -85,7 +85,10 @@ import {
   type RunId,
   type RuntimeRequestId,
 } from "@bb-box/agents-shared/types";
-import type { ConnectionPresentation } from "@bb-box/agents-client/connection";
+import {
+  connectionReadPhase,
+  type ConnectionPresentation,
+} from "@bb-box/agents-client/connection";
 import { wasBootstrapThreadDeleted } from "~/model/errors";
 import { readPastedComposerContext } from "./composerInlineTokenPaste";
 import { isPasteAsTextShortcut } from "~/model/textPaste";
@@ -251,7 +254,7 @@ import {
   terminalContextReference,
 } from "../lib/composerContextRecords";
 import { type ReviewCommentContext } from "../reviewCommentContext";
-import { retryConnectionNow } from "../state/connection";
+import { connectionStateAtom, retryConnectionNow } from "../state/connection";
 import { ConnectionDiagnosisHeadline } from "./settings/ConnectionDiagnosisDetails";
 import {
   selectThreadTerminalUiState,
@@ -886,10 +889,13 @@ export default function ChatView(props: ChatViewProps) {
   });
   const composerDraftTarget = queuedRunEdit.draftTarget;
   const threadStatus = useThreadStatus(routeThreadDetailRef);
+  const pageConnected =
+    connectionReadPhase(useAtomValue(connectionStateAtom)) === "ready";
   const threadSyncPhase = resolveThreadSyncPhase({
     detailExists: serverChatState !== undefined,
     shellExists: serverThread !== null,
     status: threadStatus,
+    pageConnected,
   });
   const threadDetailLoading = threadSyncPhase === "loading";
   const serverThreadHistory = useThreadHistory(routeThreadDetailRef);

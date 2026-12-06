@@ -23,6 +23,37 @@ describe("resolveThreadSyncPhase", () => {
     ).toBe("syncing");
   });
 
+  it("syncs kept detail while the page is connecting again", () => {
+    expect(
+      resolveThreadSyncPhase({
+        detailExists: true,
+        shellExists: true,
+        status: "synchronizing",
+        pageConnected: false,
+      }),
+    ).toBe("syncing");
+  });
+
+  it("says nothing while a thread opened again catches up over a connected page", () => {
+    expect(
+      resolveThreadSyncPhase({
+        detailExists: true,
+        shellExists: true,
+        status: "synchronizing",
+        pageConnected: true,
+      }),
+    ).toBeNull();
+    // Nothing of it held yet: its messages are loading, whatever the page.
+    expect(
+      resolveThreadSyncPhase({
+        detailExists: false,
+        shellExists: true,
+        status: "synchronizing",
+        pageConnected: true,
+      }),
+    ).toBe("loading");
+  });
+
   it("does not report a sync phase without a shell or after going live", () => {
     expect(
       resolveThreadSyncPhase({
