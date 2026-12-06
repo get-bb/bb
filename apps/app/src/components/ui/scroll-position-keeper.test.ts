@@ -957,29 +957,139 @@ describe("ScrollPositionKeeper", () => {
     expect(timeline.topOf("row-2")).toBe(before);
   });
 
-  it("holds a correction as a transform during a touch and writes it once scrolling settles", () => {
+  it("writes a correction at once during a touch while the view is within its bounds, so older rows loaded mid-gesture stay reachable", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const rows = rowsOf(10);
     const timeline = createTimeline(rows, { deferWrites: true });
     timeline.userScrollTo(450);
     vi.advanceTimersByTime(500);
     const before = timeline.topOf("row-3");
-    const setter = vi.spyOn(timeline.scrollElement, "scrollTop", "set");
 
     timeline.scrollElement.dispatchEvent(new TouchEvent("touchstart"));
     timeline.setRows([...rowsOf(4, 100, "older"), ...rows]);
     timeline.keeper.reconcile();
-    expect(setter).not.toHaveBeenCalled();
-    expect(timeline.topOf("row-3")).toBe(before);
 
-    timeline.scrollElement.dispatchEvent(new TouchEvent("touchend"));
-    vi.advanceTimersByTime(400);
-    expect(setter).toHaveBeenCalled();
     expect(timeline.content.style.transform).toBe("");
+    expect(timeline.layout.scrollTop).toBe(850);
     expect(timeline.topOf("row-3")).toBe(before);
   });
 
-  it("writes a held correction once the finger lifts from a target that left the document, so older rows loaded mid-touch stay reachable", () => {
+  it("writes a correction at once during fling momentum while the view is within its bounds", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const rows = rowsOf(10);
+    const timeline = createTimeline(rows, { deferWrites: true });
+    timeline.userScrollTo(600);
+    vi.advanceTimersByTime(500);
+    timeline.scrollElement.dispatchEvent(new TouchEvent("touchstart"));
+    timeline.layout.layoutScrollTo(560);
+    timeline.scrollElement.dispatchEvent(new TouchEvent("touchend"));
+    timeline.layout.layoutScrollTo(520);
+    const before = timeline.topOf("row-3");
+
+    timeline.setRows([...rowsOf(4, 100, "older"), ...rows]);
+    timeline.keeper.reconcile();
+
+    expect(timeline.content.style.transform).toBe("");
+    expect(timeline.layout.scrollTop).toBe(920);
+    expect(timeline.topOf("row-3")).toBe(before);
+  });
+
+  it("holds a correction as a transform while the view is in the top bounce and writes it once the bounce settles", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const rows = rowsOf(10);
+    const timeline = createTimeline(rows, { deferWrites: true });
+    timeline.userScrollTo(300);
+    vi.advanceTimersByTime(500);
+    timeline.scrollElement.dispatchEvent(new TouchEvent("touchstart"));
+    timeline.layout.bounceTo(-40);
+    timeline.keeper.reconcile();
+    const before = timeline.topOf("row-0");
+    const setter = vi.spyOn(timeline.scrollElement, "scrollTop", "set");
+
+    timeline.setRows([...rowsOf(4, 100, "older"), ...rows]);
+    timeline.keeper.reconcile();
+    expect(setter).not.toHaveBeenCalled();
+    expect(timeline.content.style.transform).not.toBe("");
+    expect(timeline.topOf("row-0")).toBe(before);
+
+    timeline.scrollElement.dispatchEvent(new TouchEvent("touchend"));
+    vi.advanceTimersByTime(400);
+    expect(setter).not.toHaveBeenCalled();
+
+    timeline.layout.bounceTo(0);
+    timeline.scrollElement.dispatchEvent(new Event("scroll"));
+    vi.advanceTimersByTime(400);
+    expect(timeline.content.style.transform).toBe("");
+    expect(timeline.layout.scrollTop).toBe(400);
+    expect(timeline.topOf("row-0")).toBe(0);
+  });
+
+  it("writes a held bounce correction once, 150 ms after the last out-of-bounds sample, against the geometry read at that moment", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const rows = rowsOf(10);
+    const timeline = createTimeline(rows, { deferWrites: true });
+    timeline.userScrollTo(300);
+    vi.advanceTimersByTime(500);
+    timeline.scrollElement.dispatchEvent(new TouchEvent("touchstart"));
+    timeline.layout.bounceTo(-40);
+    timeline.scrollElement.dispatchEvent(new Event("scroll"));
+    timeline.setRows([...rowsOf(4, 100, "older"), ...rows]);
+    timeline.keeper.reconcile();
+    expect(timeline.content.style.transform).not.toBe("");
+    timeline.scrollElement.dispatchEvent(new TouchEvent("touchend"));
+    const setter = vi.spyOn(timeline.scrollElement, "scrollTop", "set");
+
+    vi.advanceTimersByTime(100);
+    timeline.layout.bounceTo(-10);
+    timeline.scrollElement.dispatchEvent(new Event("scroll"));
+    vi.advanceTimersByTime(40);
+    timeline.layout.bounceTo(0);
+    timeline.scrollElement.dispatchEvent(new Event("scroll"));
+    timeline.setRows([...rowsOf(6, 100, "older"), ...rows]);
+    timeline.keeper.reconcile();
+    expect(timeline.topOf("row-0")).toBe(0);
+    vi.advanceTimersByTime(109);
+    expect(setter).not.toHaveBeenCalled();
+    expect(timeline.content.style.transform).not.toBe("");
+
+    vi.advanceTimersByTime(2);
+    expect(setter).toHaveBeenCalledTimes(1);
+    expect(timeline.content.style.transform).toBe("");
+    expect(timeline.layout.scrollTop).toBe(600);
+    expect(timeline.topOf("row-0")).toBe(0);
+  });
+
+  it("keeps the end with a held transform while an attached view is in the bottom bounce, and writes it once 150 ms after the last out-of-bounds sample", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const timeline = createTimeline(rowsOf(10), {
+      attached: true,
+      deferWrites: true,
+    });
+    vi.advanceTimersByTime(500);
+    timeline.scrollElement.dispatchEvent(new TouchEvent("touchstart"));
+    timeline.layout.bounceTo(1_540);
+    timeline.scrollElement.dispatchEvent(new Event("scroll"));
+    const setter = vi.spyOn(timeline.scrollElement, "scrollTop", "set");
+
+    timeline.resize("row-1", 300);
+    timeline.keeper.reconcile();
+    timeline.scrollElement.dispatchEvent(new TouchEvent("touchend"));
+    expect(setter).not.toHaveBeenCalled();
+    expect(timeline.content.style.transform).toBe("translate3d(0, -60px, 0)");
+    expect(timeline.topOf("row-9")).toBe(300);
+    expect(timeline.keeper.isAttached()).toBe(true);
+
+    vi.advanceTimersByTime(149);
+    expect(setter).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2);
+    expect(setter).toHaveBeenCalledTimes(1);
+    expect(timeline.content.style.transform).toBe("");
+    expect(timeline.layout.scrollTop).toBe(1_600);
+    expect(timeline.topOf("row-9")).toBe(300);
+    expect(timeline.keeper.isAttached()).toBe(true);
+  });
+
+  it("writes older rows loaded mid-touch at once when the finger rests on a target that leaves the document", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const rows = rowsOf(10);
     const timeline = createTimeline(rows, { deferWrites: true });
@@ -995,12 +1105,13 @@ describe("ScrollPositionKeeper", () => {
     loadingStatus.remove();
     timeline.setRows([...rowsOf(4, 100, "older"), ...rows]);
     timeline.keeper.reconcile();
-    expect(timeline.content.style.transform).not.toBe("");
+
+    expect(timeline.content.style.transform).toBe("");
+    expect(timeline.layout.scrollTop).toBe(850);
+    expect(timeline.topOf("row-3")).toBe(before);
 
     loadingStatus.dispatchEvent(new TouchEvent("touchend", { bubbles: true }));
     vi.advanceTimersByTime(400);
-
-    expect(timeline.content.style.transform).toBe("");
     expect(timeline.layout.scrollTop).toBe(850);
     expect(timeline.topOf("row-3")).toBe(before);
   });
