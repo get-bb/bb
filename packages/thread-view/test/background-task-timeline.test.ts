@@ -1340,9 +1340,14 @@ describe("background task timeline projection", () => {
       workKind: "delegation",
       toolName: "codemode",
       status: "completed",
-      childRows: [
-        { workKind: "workflow", taskType: "local_script", status: "pending" },
-      ],
+      output: "Script still running",
+      backgroundScript: {
+        itemId: "job-1",
+        jobId: "j_1",
+        status: "pending",
+        completedAt: null,
+      },
+      childRows: [],
     });
 
     const ended = buildTimeline([
@@ -1362,15 +1367,37 @@ describe("background task timeline projection", () => {
     const [endedCall] =
       endedTurn?.kind === "turn" ? (endedTurn.children ?? []) : [];
     expect(endedCall).toMatchObject({
-      childRows: [
-        {
-          taskType: "local_script",
-          status: "completed",
-          completedAt: 7_000,
-          script: { jobId: "j_1", result: "all green" },
-        },
-      ],
+      status: "completed",
+      output: "all green",
+      backgroundScript: {
+        itemId: "job-1",
+        jobId: "j_1",
+        status: "completed",
+        completedAt: 7_000,
+      },
+      childRows: [],
     });
+  });
+
+  it("gives the row of a call that did not go on in the background no background script", () => {
+    const timeline = buildTimeline([
+      turnStarted("turn-1", 1),
+      modelAgentToolCallStarted(2),
+      agentTaskStarted(
+        agentTaskItem({
+          status: "pending",
+          taskStatus: "running",
+          parentToolCallId: "toolu-root-agent",
+        }),
+        3,
+      ),
+    ]);
+    const [turn] = timeline.rows;
+    const rows = turn?.kind === "turn" ? (turn.children ?? []) : timeline.rows;
+    const call = rows.find(
+      (row) => row.kind === "work" && row.workKind === "delegation",
+    );
+    expect(call).toMatchObject({ backgroundScript: null });
   });
 
   it("hides skip_transcript tasks from the timeline", () => {

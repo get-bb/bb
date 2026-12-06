@@ -1758,6 +1758,50 @@ describe("createRealtimeCacheEffects", () => {
     effects.dispose();
   });
 
+  it("reloads the opened details of a thread's turns when a background task of the thread settles, since its row lies in a turn that ended before", () => {
+    vi.useFakeTimers();
+    const { effects, queryClient } = createRealtimeEffectsTestContext();
+    const details = (threadId: string) =>
+      threadTimelineTurnSummaryDetailsQueryKey({
+        itemId: null,
+        threadId,
+        turnId: "turn_1",
+        sourceSeqStart: 1,
+        sourceSeqEnd: 5,
+      });
+    queryClient.setQueryData(details("thr_1"), { rows: [] });
+    queryClient.setQueryData(details("thr_2"), { rows: [] });
+
+    effects.handleChanged({
+      type: "changed",
+      entity: "thread",
+      id: "thr_1",
+      metadata: { eventTypes: ["item/backgroundTask/progress"] },
+      changes: ["events-appended"],
+    });
+    vi.advanceTimersByTime(50);
+    expect(queryClient.getQueryState(details("thr_1"))?.isInvalidated).not.toBe(
+      true,
+    );
+
+    effects.handleChanged({
+      type: "changed",
+      entity: "thread",
+      id: "thr_1",
+      metadata: { eventTypes: ["item/backgroundTask/completed"] },
+      changes: ["events-appended"],
+    });
+    vi.advanceTimersByTime(50);
+    expect(queryClient.getQueryState(details("thr_1"))?.isInvalidated).toBe(
+      true,
+    );
+    expect(queryClient.getQueryState(details("thr_2"))?.isInvalidated).not.toBe(
+      true,
+    );
+
+    effects.dispose();
+  });
+
   it("invalidates timeline but not thread detail or prompt history for non-turn-request events", () => {
     vi.useFakeTimers();
     const { effects, queryClient } = createRealtimeEffectsTestContext();

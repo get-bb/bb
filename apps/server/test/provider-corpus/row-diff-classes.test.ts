@@ -273,6 +273,7 @@ describe("classifyRowSnapshotDiff", () => {
           callId: "agent",
           toolName: "Read",
           output: "",
+          backgroundScript: null,
           childRows: [child("t:delegation:agent")],
         },
       ],

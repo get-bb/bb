@@ -526,6 +526,22 @@ export type TimelineQuestionWorkRow = z.infer<
   typeof timelineQuestionWorkRowSchema
 >;
 
+/**
+ * The background script a call went on as, once the call itself returned:
+ * the row then stands for the script, which may still be running.
+ */
+export const timelineCallBackgroundScriptSchema = z.object({
+  /** The script's background task, the item a stop is asked for. */
+  itemId: z.string(),
+  /** The id the agent knows the script by. */
+  jobId: z.string(),
+  status: timelineRowStatusSchema,
+  completedAt: z.number().nullable(),
+});
+export type TimelineCallBackgroundScript = z.infer<
+  typeof timelineCallBackgroundScriptSchema
+>;
+
 export interface TimelineDelegationWorkRow extends TimelineWorkRowBase {
   workKind: "delegation";
   callId: string;
@@ -537,6 +553,8 @@ export interface TimelineDelegationWorkRow extends TimelineWorkRowBase {
   toolArgs?: JsonObject;
   output: string;
   completedAt: number | null;
+  /** Null for a call that did not go on as a background script. */
+  backgroundScript: TimelineCallBackgroundScript | null;
   childRows: TimelineRow[] | null;
   presentation?: TimelineRowPresentation;
 }
@@ -553,6 +571,7 @@ export const timelineDelegationWorkRowSchema = timelineWorkRowBaseSchema.extend(
     toolArgs: z.record(z.string(), jsonValueSchema).optional(),
     output: z.string(),
     completedAt: z.number().nullable(),
+    backgroundScript: timelineCallBackgroundScriptSchema.nullable(),
     childRows: z.array(z.lazy(() => timelineRowSchema)).nullable(),
     ...timelineRowPresentationField,
   },

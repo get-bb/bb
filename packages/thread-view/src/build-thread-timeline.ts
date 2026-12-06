@@ -17,6 +17,7 @@ import type {
 } from "@bb/server-contract";
 import {
   isBackgroundAgentTaskType,
+  isBackgroundScriptTaskType,
   type ActiveThinking,
   type CompletedTurnDisplay,
   type JsonValue,
@@ -370,8 +371,34 @@ function isDelegationLifecycleChildRow(row: TimelineRow): boolean {
   return (
     row.kind === "work" &&
     row.workKind === "workflow" &&
-    isBackgroundAgentTaskType(row.taskType)
+    (isBackgroundAgentTaskType(row.taskType) ||
+      isBackgroundScriptTaskType(row.taskType))
   );
+}
+
+/**
+ * The background script a call went on as: the script's task hangs under
+ * the call, and the call's row stands for it, so the task has no row of
+ * its own there.
+ */
+function findBackgroundScriptOfCall(
+  projection: EventProjection,
+): TimelineWorkflowMessage | null {
+  let found: TimelineWorkflowMessage | null = null;
+  for (const entry of projection.entries) {
+    const messages =
+      entry.kind === "turn" ? (entry.turn.messages ?? []) : [entry.message];
+    for (const message of messages) {
+      if (
+        message.kind === "workflow" &&
+        isBackgroundScriptTaskType(message.taskType) &&
+        message.script !== null
+      ) {
+        found = message;
+      }
+    }
+  }
+  return found;
 }
 
 function filterDelegationChildRows(childRows: TimelineRow[]): TimelineRow[] {
@@ -778,6 +805,7 @@ function convertMessage(
         options.omitSettledDelegationChildRows &&
         base.turnId !== null &&
         message.status !== "pending";
+      const script = findBackgroundScriptOfCall(message.childProjection);
       return [
         {
           ...base,
@@ -793,8 +821,17 @@ function convertMessage(
           ...(message.toolArgs === undefined
             ? {}
             : { toolArgs: message.toolArgs }),
-          output: message.output,
+          output: script?.script?.result ?? message.output,
           completedAt: message.completedAt,
+          backgroundScript:
+            script === null || script.script === null
+              ? null
+              : {
+                  itemId: script.itemId,
+                  jobId: script.script.jobId,
+                  status: script.status,
+                  completedAt: script.completedAt,
+                },
           childRows: omitChildRows
             ? hasDelegationChildRows(message.childProjection, childOptions)
               ? null
