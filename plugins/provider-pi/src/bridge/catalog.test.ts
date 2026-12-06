@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { BB_PI_EXTENSION_SOURCE } from "./bb-pi-extension.js";
 import { closeAllPiCatalogs, getPiCatalog } from "./catalog.js";
 import { PI_BRIDGE_ARGS_ENV, PI_BRIDGE_COMMAND_ENV } from "./rpc-child.js";
-import { fakePiPath } from "./test-support.js";
+import { fakePiPath, fakePiPids } from "./test-support.js";
 
 const originalEnv = { ...process.env };
 const tempDirs: string[] = [];
@@ -249,9 +249,7 @@ describe("pi catalog freshness", () => {
         ]);
         const spawned = spawnedProcessIds(paths.processLogPath);
         expect(spawned).toHaveLength(2);
-        expect(children.running().map((child) => child.pid)).toEqual([
-          spawned[1],
-        ]);
+        expect(fakePiPids(children.running())).toEqual([spawned[1]]);
       } finally {
         vi.useRealTimers();
       }

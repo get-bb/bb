@@ -75,7 +75,7 @@ export interface FakePiBridgeHarness {
   teardown(): Promise<void>;
 }
 
-function fakePiPids(children: readonly ChildProcess[]): number[] {
+export function fakePiPids(children: readonly ChildProcess[]): number[] {
   return children.flatMap((child) =>
     child.spawnargs.includes(fakePiPath) && child.pid !== undefined
       ? [child.pid]
