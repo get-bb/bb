@@ -39,6 +39,8 @@ import {
   timelineTurnSummaryDetailsResponseSchema,
   uploadedPromptAttachmentSchema,
 } from "@bb/server-contract";
+import { createBbSdk } from "@bb/sdk/core";
+import { createHttpTransport } from "@bb/sdk/node";
 import { renderTemplate } from "@bb/templates";
 import { z } from "zod";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -4657,6 +4659,50 @@ describe("public thread data routes", () => {
       );
       expect(atLimit.status).toBe(200);
       await expect(readJson(atLimit)).resolves.toHaveLength(100);
+    });
+  });
+
+  it("reads a thread event page through the SDK with the size as a number or a decimal string, and refuses either over the limit", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, thread } = seedThreadFixture(harness);
+      for (let sequence = 1; sequence <= 3; sequence += 1) {
+        seedEvent(harness.deps, {
+          data: { message: `error ${sequence}` },
+          environmentId: environment.id,
+          scope: threadScope(),
+          sequence,
+          threadId: thread.id,
+          type: "system/error",
+        });
+      }
+      const sdk = createBbSdk({
+        transport: createHttpTransport({
+          baseUrl: "http://localhost",
+          runtime: "node",
+          fetch: async (input, init) =>
+            harness.app.fetch(new Request(input, init)),
+        }),
+      });
+
+      const asNumber = await sdk.threads.events.list({
+        limit: 2,
+        threadId: thread.id,
+      });
+      expect(asNumber.map((event) => event.seq)).toEqual([1, 2]);
+      await expect(
+        sdk.threads.events.list({ limit: "2", threadId: thread.id }),
+      ).resolves.toEqual(asNumber);
+
+      for (const limit of [101, "101"]) {
+        await expect(
+          sdk.threads.events.list({ limit, threadId: thread.id }),
+        ).rejects.toMatchObject({
+          code: "invalid_request",
+          message:
+            "HTTP 400: limit cannot exceed 100 events per request: read further pages with afterSeq or beforeSeq",
+          status: 400,
+        });
+      }
     });
   });
 

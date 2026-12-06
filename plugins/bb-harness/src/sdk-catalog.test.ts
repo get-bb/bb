@@ -123,6 +123,17 @@ describe("checking a call against the catalog", () => {
     expect(problems("theme.set", "dark")).toEqual([]);
   });
 
+  it("takes the page size of threads.events.list as a number or a decimal string, and nothing else", () => {
+    for (const limit of [50, "50"]) {
+      expect(
+        problems("threads.events.list", { threadId: "thr_1", limit }),
+      ).toEqual([]);
+    }
+    expect(
+      problems("threads.events.list", { threadId: "thr_1", limit: true }),
+    ).toEqual(["args.limit: expected a string, got true"]);
+  });
+
   it("names a missing field, an unknown field with the nearest name, and a wrong kind of value", () => {
     expect(problems("threads.get")).toEqual(["args: missing"]);
     expect(problems("threads.get", {})).toEqual(["args.threadId: missing"]);

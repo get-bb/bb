@@ -363,6 +363,27 @@ describe("@bb/sdk", () => {
     ]);
   });
 
+  it("sends the thread event page size the same whether it is a number or a decimal string, and does not cut down one over the maximum", async () => {
+    const queue = createFetchQueue([{ body: [] }, { body: [] }, { body: [] }]);
+    const sdk = createBbSdk({
+      transport: createHttpTransport({
+        baseUrl: "http://bb.test",
+        fetch: queue.fetch,
+        runtime: "node",
+      }),
+    });
+
+    await sdk.threads.events.list({ limit: 50, threadId: "thr_test" });
+    await sdk.threads.events.list({ limit: "50", threadId: "thr_test" });
+    await sdk.threads.events.list({ limit: 101, threadId: "thr_test" });
+
+    expect(queue.requests.map((request) => request.url)).toEqual([
+      "http://bb.test/api/v1/threads/thr_test/events?limit=50",
+      "http://bb.test/api/v1/threads/thr_test/events?limit=50",
+      "http://bb.test/api/v1/threads/thr_test/events?limit=101",
+    ]);
+  });
+
   it("forwards read abort signals to fetch", async () => {
     const controller = new AbortController();
     let receivedSignal: AbortSignal | null | undefined;

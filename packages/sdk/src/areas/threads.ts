@@ -462,11 +462,11 @@ export interface ThreadEventsListArgs {
   /** Only events before this `seq`, as a decimal string. */
   beforeSeq?: string;
   /**
-   * Page size as a decimal string, `"1"` to `"100"`; `"100"` when left out.
-   * A larger value is refused, not cut down: read further pages with
-   * `afterSeq` or `beforeSeq`.
+   * Page size, 1 to 100, as a number or a decimal string (`50` or `"50"`);
+   * 100 when left out. A larger value is refused, not cut down: read further
+   * pages with `afterSeq` or `beforeSeq`.
    */
-  limit?: string;
+  limit?: number | string;
   order?: "asc" | "desc";
   signal?: AbortSignal;
   threadId: string;
@@ -620,10 +620,10 @@ export interface ThreadInteractionsArea {
 export interface ThreadEventsArea {
   /**
    * A page of the thread's stored events, oldest first unless `order` is
-   * `"desc"`. A page holds at most 100 events: `limit` is a decimal string
-   * from `"1"` to `"100"` (the default), and a larger value is refused. For
-   * more, call again with `afterSeq` set to the `seq` of the last event read,
-   * or `beforeSeq` when reading `"desc"`. `types` keeps only those event
+   * `"desc"`. A page holds at most 100 events: `limit` is a number or a
+   * decimal string from 1 to 100 (the default), and a larger value is refused.
+   * For more, call again with `afterSeq` set to the `seq` of the last event
+   * read, or `beforeSeq` when reading `"desc"`. `types` keeps only those event
    * types.
    */
   list(args: ThreadEventsListArgs): Promise<ThreadEventsListResult>;
@@ -1077,7 +1077,7 @@ function eventsListQuery(args: ThreadEventsListArgs): ThreadEventsQuery {
   return {
     ...(args.afterSeq !== undefined ? { afterSeq: args.afterSeq } : {}),
     ...(args.beforeSeq !== undefined ? { beforeSeq: args.beforeSeq } : {}),
-    ...(args.limit !== undefined ? { limit: args.limit } : {}),
+    ...(args.limit !== undefined ? { limit: String(args.limit) } : {}),
     ...(args.order !== undefined ? { order: args.order } : {}),
     ...(args.types !== undefined ? { types: args.types.join(",") } : {}),
   };
