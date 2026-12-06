@@ -2,9 +2,17 @@ import type {
   PromptHistoryListQuery,
   PromptHistoryListResponse,
 } from "@bb/server-contract";
-import { signalRequestArgs, type CreateSdkAreaArgs } from "./common.js";
+import {
+  decimalQueryValue,
+  signalRequestArgs,
+  type CreateSdkAreaArgs,
+} from "./common.js";
 
-export type ExperimentalPromptHistoryListArgs = PromptHistoryListQuery & {
+export type ExperimentalPromptHistoryListArgs = Omit<
+  PromptHistoryListQuery,
+  "limit"
+> & {
+  limit?: number | string;
   signal?: AbortSignal;
 };
 
@@ -21,10 +29,10 @@ export function createPromptHistoryArea({
 }: CreateSdkAreaArgs): ExperimentalPromptHistoryArea {
   return {
     async list(input = {}) {
-      const { signal, ...query } = input;
+      const { limit, signal, ...query } = input;
       return transport.readJson(
         transport.api.v1["prompt-history"].$get(
-          { query },
+          { query: { ...query, limit: decimalQueryValue(limit) } },
           ...signalRequestArgs(signal),
         ),
       );

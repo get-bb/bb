@@ -144,10 +144,10 @@
 
 ```ts
 {
-  afterSeq?: string;
+  afterSeq?: string | number;
   threadId: string;
   type: string;
-  waitMs: string;
+  waitMs: string | number;
 }
 ```
 
@@ -155,8 +155,8 @@
 
 ```ts
 {
-  afterSeq?: string;
-  beforeSeq?: string;
+  afterSeq?: string | number;
+  beforeSeq?: string | number;
   limit?: string | number;
   order?: "asc" | "desc";
   threadId: string;
@@ -423,7 +423,7 @@
 
 ```ts
 {
-  limit?: string;
+  limit?: string | number;
   threadId: string;
 }
 ```
@@ -593,7 +593,7 @@
 
 ```ts
 {
-  limitPerGroup?: string;
+  limitPerGroup?: string | number;
   query: string;
 }
 ```
@@ -662,7 +662,7 @@
 
 ```ts
 {
-  limit?: string;
+  limit?: string | number;
   query?: string;
   threadId: string;
 }
@@ -674,7 +674,7 @@
 {
   includeDirectories: "false" | "true";
   includeFiles: "false" | "true";
-  limit?: string;
+  limit?: string | number;
   query?: string;
   threadId: string;
 }
@@ -768,10 +768,10 @@
 {
   afterTag?: string;
   beforeAnchorId?: string;
-  beforeAnchorSeq?: string;
+  beforeAnchorSeq?: string | number;
   deferContent?: "false" | "true";
   includeNestedRows?: "false" | "true";
-  segmentLimit?: string;
+  segmentLimit?: string | number;
   threadId: string;
 }
 ```
@@ -783,8 +783,8 @@
   beforeCursor?: string;
   deferContent?: "false" | "true";
   itemId?: string;
-  sourceSeqEnd: string;
-  sourceSeqStart: string;
+  sourceSeqEnd: string | number;
+  sourceSeqStart: string | number;
   threadId: string;
   turnId: string;
 }

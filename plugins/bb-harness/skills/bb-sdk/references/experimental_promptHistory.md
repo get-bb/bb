@@ -11,7 +11,7 @@ Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edi
 ```ts
 {
   cursor?: string;
-  limit?: string;
+  limit?: string | number;
 }
 ```
 
@@ -24,6 +24,6 @@ Returns: `{ entries: { id: string; createdAt: number; input: ({ type: "text"; te
 ```ts
 {
   cursor?: string;
-  limit?: string;
+  limit?: string | number;
 }
 ```

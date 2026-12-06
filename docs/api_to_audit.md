@@ -6263,11 +6263,11 @@ display name separate from the path prefix the git plugin uses.
 `list({ cursor?, limit?, signal? })` returns `{ entries, nextCursor }`, every
 accepted user prompt newest first, each with `id`, `createdAt`, `input`,
 `projectId`, `threadId`, and `scope` (`"project"` for a prompt that started
-a top-level thread, `"thread"` for a follow-up). `limit` is a digit string (default 100, max 1000).
+a top-level thread, `"thread"` for a follow-up). `limit` is a number or a digit string (default 100, max 1000).
 A page can be short while `nextCursor` is set, because unparseable rows are
 skipped. The same route backs `bb prompt-history list`.
 
-Before stabilization, audit whether `limit` should be a number, whether the cursor format needs versioning, whether project or thread filters belong on this call rather than on `projects.promptHistory` and `threads.promptHistory`, and whether skipped rows should fill the page.
+Before stabilization, audit whether `limit` should be a number only, whether the cursor format needs versioning, whether project or thread filters belong on this call rather than on `projects.promptHistory` and `threads.promptHistory`, and whether skipped rows should fill the page.
 
 ## `ThreadChatMessageReference.experimental_messageSeq`
 

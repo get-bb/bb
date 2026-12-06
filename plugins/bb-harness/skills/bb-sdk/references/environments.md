@@ -192,7 +192,7 @@ Returns: `{ machineProviderId: string | null; id: string; displayName: string; d
   folders?: "extra" | "main";
   includeDirectories: "false" | "true";
   includeFiles: "false" | "true";
-  limit?: string;
+  limit?: string | number;
   query?: string;
 }
 ```
@@ -284,7 +284,7 @@ Returns: `{ id: string; name: string | null; projectId: string; hostId: string; 
   folders?: "extra" | "main";
   includeDirectories: "false" | "true";
   includeFiles: "false" | "true";
-  limit?: string;
+  limit?: string | number;
   query?: string;
 }
 ```

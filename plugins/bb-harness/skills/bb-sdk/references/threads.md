@@ -580,7 +580,7 @@ Returns: `{ id: string; projectId: string; environmentId: string | null; provide
 
 ```ts
 {
-  limit?: string;
+  limit?: string | number;
   threadId: string;
 }
 ```
@@ -648,7 +648,7 @@ Returns: `{ ok: true; delivery: "sent"; turnRequestId: string; attempt: number; 
 
 ```ts
 {
-  limitPerGroup?: string;
+  limitPerGroup?: string | number;
   query: string;
 }
 ```
@@ -879,7 +879,7 @@ Returns: `{ ok: true; progress: "complete" | "in-progress"; } & { status: "error
 
 ```ts
 {
-  limit?: string;
+  limit?: string | number;
   query?: string;
   threadId: string;
 }
@@ -907,7 +907,7 @@ Returns: `{ hostId: string; storageRootPath: string; }`
 {
   includeDirectories: "false" | "true";
   includeFiles: "false" | "true";
-  limit?: string;
+  limit?: string | number;
   query?: string;
   threadId: string;
 }
@@ -917,7 +917,7 @@ Returns: `{ paths: { kind: "file" | "directory"; path: string; name: string; sco
 
 ## threads.timeline
 
-A page of the thread's timeline, the rows the app shows: the latest page unless a cursor is given. `beforeAnchorSeq` and `beforeAnchorId` are that cursor and go together: both come from `timelinePage.olderCursor` of the page read before (`anchorSeq` as a decimal string, `anchorId` unchanged), and there is no older page once `olderCursor` is null. They are not an event sequence to choose: for the messages around one sequence use `threads.message`, and for stored events `threads.events.list`. With `afterTag`, the `tag` of an earlier read, the result can be the `delta` since that read instead of a page.
+A page of the thread's timeline, the rows the app shows: the latest page unless a cursor is given. `beforeAnchorSeq` and `beforeAnchorId` are that cursor and go together: both come from `timelinePage.olderCursor` of the page read before, unchanged (`anchorSeq` may also be a decimal string), and there is no older page once `olderCursor` is null. They are not an event sequence to choose: for the messages around one sequence use `threads.message`, and for stored events `threads.events.list`. With `afterTag`, the `tag` of an earlier read, the result can be the `delta` since that read instead of a page.
 
 `args`:
 
@@ -925,10 +925,10 @@ A page of the thread's timeline, the rows the app shows: the latest page unless 
 {
   afterTag?: string;
   beforeAnchorId?: string;
-  beforeAnchorSeq?: string;
+  beforeAnchorSeq?: string | number;
   deferContent?: "false" | "true";
   includeNestedRows?: "false" | "true";
-  segmentLimit?: string;
+  segmentLimit?: string | number;
   threadId: string;
 }
 ```
@@ -944,8 +944,8 @@ Returns: `{ maxSeq: number; tag: string; delta: { afterTag: string; upsertRows: 
   beforeCursor?: string;
   deferContent?: "false" | "true";
   itemId?: string;
-  sourceSeqEnd: string;
-  sourceSeqStart: string;
+  sourceSeqEnd: string | number;
+  sourceSeqStart: string | number;
   threadId: string;
   turnId: string;
 }

@@ -8,12 +8,15 @@ import { apiClient } from "./api-server";
 export function readProjectBranchOptions(
   input: ProjectBranchesArgs,
 ): Promise<ProjectBranchesResult> {
-  const { projectId, signal, ...query } = input;
+  const { limit, projectId, signal, ...query } = input;
   return request<ProjectBranchesResult>(
     apiClient.projects[":id"]["branch-options"].$get(
       {
         param: { id: projectId },
-        query,
+        query: {
+          ...query,
+          ...(limit === undefined ? {} : { limit: String(limit) }),
+        },
       },
       requestOptions(signal),
     ),

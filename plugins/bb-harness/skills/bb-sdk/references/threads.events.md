@@ -12,8 +12,8 @@ A page of the thread's stored events, oldest first unless `order` is `"desc"`. A
 
 ```ts
 {
-  afterSeq?: string;
-  beforeSeq?: string;
+  afterSeq?: string | number;
+  beforeSeq?: string | number;
   limit?: string | number;
   order?: "asc" | "desc";
   threadId: string;
@@ -29,10 +29,10 @@ Returns: `ThreadEventRow[]`
 
 ```ts
 {
-  afterSeq?: string;
+  afterSeq?: string | number;
   threadId: string;
   type: string;
-  waitMs: string;
+  waitMs: string | number;
 }
 ```
 

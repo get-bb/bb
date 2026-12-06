@@ -4662,7 +4662,7 @@ describe("public thread data routes", () => {
     });
   });
 
-  it("reads a thread event page through the SDK with the size as a number or a decimal string, and refuses either over the limit", async () => {
+  it("reads a thread event page through the SDK with the size as a number or a decimal string, pages on from the seq of an event, and refuses a size over the limit", async () => {
     await withTestHarness(async (harness) => {
       const { environment, thread } = seedThreadFixture(harness);
       for (let sequence = 1; sequence <= 3; sequence += 1) {
@@ -4692,6 +4692,21 @@ describe("public thread data routes", () => {
       await expect(
         sdk.threads.events.list({ limit: "2", threadId: thread.id }),
       ).resolves.toEqual(asNumber);
+
+      const [, second] = asNumber;
+      if (second === undefined) {
+        throw new Error("expected two events");
+      }
+      await expect(
+        sdk.threads.events.list({ afterSeq: second.seq, threadId: thread.id }),
+      ).resolves.toMatchObject([{ seq: 3 }]);
+      await expect(
+        sdk.threads.events.list({
+          beforeSeq: second.seq,
+          order: "desc",
+          threadId: thread.id,
+        }),
+      ).resolves.toMatchObject([{ seq: 1 }]);
 
       for (const limit of [101, "101"]) {
         await expect(

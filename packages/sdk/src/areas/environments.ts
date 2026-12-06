@@ -23,7 +23,11 @@ import {
   type WorkspaceSearchPathListResponse,
   type SystemEnvironmentProvider,
 } from "@bb/server-contract";
-import { signalRequestArgs, type CreateSdkAreaArgs } from "./common.js";
+import {
+  decimalQueryValue,
+  signalRequestArgs,
+  type CreateSdkAreaArgs,
+} from "./common.js";
 
 export interface EnvironmentActionArgs {
   environmentId: string;
@@ -65,8 +69,12 @@ export interface EnvironmentCommitArgs {
   environmentId: string;
 }
 
-export interface EnvironmentPathsArgs extends EnvironmentPathsQuery {
+export interface EnvironmentPathsArgs extends Omit<
+  EnvironmentPathsQuery,
+  "limit"
+> {
   environmentId: string;
+  limit?: number | string;
   signal?: AbortSignal;
 }
 
@@ -199,7 +207,7 @@ function environmentPathsQuery(
   return {
     includeDirectories: args.includeDirectories,
     includeFiles: args.includeFiles,
-    limit: args.limit,
+    limit: decimalQueryValue(args.limit),
     query: args.query,
     ...(args.folders === undefined ? {} : { folders: args.folders }),
   };
