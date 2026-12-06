@@ -210,6 +210,7 @@ patchedDependencies:
   '@earendil-works/pi-codemode@1.8.0': eb9537c102082cacee8b43cabbe7fecf3458a6deab2ec0d73e1323a9f786ae9b
   '@react-native-cookies/cookies@6.2.1': 75a985785e2321a6dcf41dee560a5cda43b81d901a465705b0a976363062e590
   app-builder-lib@26.18.0: 063838a05d054ad0d7763a909eb006a71f9da33585448e8549dce938de627945
+  eventsource@3.0.7: b8a8fcd4efa399555da9cb436d4e804ee1eebaaea6fb94ea50d789b4b123840a
   mermaid@12.4.1: 4d1ebc469ab2470f25c3f14d3ad1c9b79b831510af635f21a99233f826b1d135
   react-native-webview@14.0.1: c19497ed05668feb9a6ef5645934e427939165efdad08637bf08c15b1103644b
   sonner@2.0.8: 1ee8bc2eeef70fadc969449726492c55490fad5935fbc623626a75333bd6f150
@@ -2965,6 +2966,12 @@ importers:
       '@bb/text-utils':
         specifier: workspace:*
         version: link:../text-utils
+      '@modelcontextprotocol/client':
+        specifier: ^2.4.0
+        version: 2.4.0
+      '@modelcontextprotocol/server':
+        specifier: ^2.4.0
+        version: 2.4.0
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -21763,7 +21770,7 @@ snapshots:
     dependencies:
       '@modelcontextprotocol/core': 2.4.0
       cross-spawn: 7.1.2
-      eventsource: 3.0.7
+      eventsource: 3.0.7(patch_hash=b8a8fcd4efa399555da9cb436d4e804ee1eebaaea6fb94ea50d789b4b123840a)
       eventsource-parser: 3.1.1
       jose: 6.2.15
       pkce-challenge: 5.0.1
@@ -21798,7 +21805,7 @@ snapshots:
       content-type: 1.0.5
       cors: 2.8.6
       cross-spawn: 7.1.2
-      eventsource: 3.0.7
+      eventsource: 3.0.7(patch_hash=b8a8fcd4efa399555da9cb436d4e804ee1eebaaea6fb94ea50d789b4b123840a)
       eventsource-parser: 3.1.1
       express: 5.3.0(supports-color@10.2.2)
       express-rate-limit: 8.7.3(express@5.3.0(supports-color@10.2.2))(supports-color@10.2.2)
@@ -21820,7 +21827,7 @@ snapshots:
       content-type: 1.0.5
       cors: 2.8.6
       cross-spawn: 7.1.2
-      eventsource: 3.0.7
+      eventsource: 3.0.7(patch_hash=b8a8fcd4efa399555da9cb436d4e804ee1eebaaea6fb94ea50d789b4b123840a)
       eventsource-parser: 3.1.1
       express: 5.3.0(supports-color@10.2.2)
       express-rate-limit: 8.7.3(express@5.3.0(supports-color@10.2.2))(supports-color@10.2.2)
@@ -26483,7 +26490,7 @@ snapshots:
 
   eventsource-parser@3.1.1: {}
 
-  eventsource@3.0.7:
+  eventsource@3.0.7(patch_hash=b8a8fcd4efa399555da9cb436d4e804ee1eebaaea6fb94ea50d789b4b123840a):
     dependencies:
       eventsource-parser: 3.1.1
 
