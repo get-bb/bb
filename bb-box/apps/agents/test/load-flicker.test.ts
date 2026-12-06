@@ -12,6 +12,11 @@
  * - Light or dark is the person's Appearance, the shell's: with Dark chosen and the system
  *   light, the first frame painted of the shell, of Machines and of an Agents thread reloaded is
  *   dark (docs/protocol/4-frames.md, "Light and dark").
+ * - Switching threads in Agents' sidebar, and Back and Forward between them, go from one thread
+ *   to the other in one step, over a server a round trip away: every frame painted shows the
+ *   thread before or the thread after, never an empty view, the new thread's composer ("Ask
+ *   anything") or "Syncing messages...". A new thread, then a thread: the new thread, then the
+ *   thread, never an empty view between them.
  *
  * Chromium only: layout shifts are measured with its Layout Instability API, which the other
  * engines do not have, and the rest is the same code in every engine.
@@ -39,6 +44,7 @@ type Scheme = "light" | "dark";
 let platform: Running;
 let ada: Person;
 let browser: Browser;
+let client: Client;
 /** A thread of Ada's with a reply, opened by its address. */
 let thread: string;
 
@@ -50,7 +56,7 @@ beforeAll(async () => {
   }));
   await platform.waitFor(/\[agents\] ready/, 60_000);
   await platform.waitFor(/\[machines\] ready/, 60_000);
-  const client = new Client(platform, ada, workspace);
+  client = new Client(platform, ada, workspace);
   for (const text of ["Check the release build", "Restyle the shell"]) {
     const made = (await client.ok("threads.create", {
       text,
@@ -371,5 +377,215 @@ describe("page loads", () => {
     } finally {
       await ada.call("POST", "/shell/appearance", { appearance: "system" });
     }
+  });
+});
+
+/** What each thread switched between says, and so what tells it on screen. */
+const switching = {
+  from: "Switch from the release notes",
+  to: "Switch to the upload limits",
+} as const;
+type Shown = {
+  /** Which of the threads' messages are on screen: drawn, in view, not see-through. */
+  from: boolean;
+  to: boolean;
+  /** A new thread's composer, empty view or not. */
+  newThread: boolean;
+  /** "Syncing messages..." or "Loading messages..." over the composer. */
+  syncing: boolean;
+  /** Agents' picture of itself loading. */
+  picture: boolean;
+};
+
+/**
+ * In Agents' frame, what each painted frame shows (a frame's callbacks run before it is
+ * painted): which of the two threads' messages are on screen, whether a new thread's composer
+ * is, and whether the composer says its messages are syncing. Kept in `window.switches` from
+ * when the test empties it.
+ */
+const recordSwitches = ({ from, to }: { from: string; to: string }) => {
+  if (!location.pathname.startsWith("/apps/agents/")) return;
+  const seen: unknown[] = [];
+  (window as unknown as { switches: unknown[] }).switches = seen;
+  // Drawn where a person sees it: in the window, and neither hidden nor see-through.
+  const visible = (element: Element) => {
+    const box = element.getBoundingClientRect();
+    if (box.height === 0 || box.bottom <= 0 || box.top >= innerHeight)
+      return false;
+    let opacity = 1;
+    for (let at: Element | null = element; at !== null; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (style.display === "none" || style.visibility === "hidden")
+        return false;
+      opacity *= Number(style.opacity);
+    }
+    return opacity > 0.5;
+  };
+  const shows = (text: string) =>
+    [...document.querySelectorAll("[data-message-id]")].some(
+      (message) => message.textContent?.includes(text) && visible(message),
+    );
+  const look = () => {
+    if (document.readyState !== "loading") {
+      const said = document.body.innerText;
+      seen.push({
+        from: shows(from),
+        to: shows(to),
+        newThread:
+          document.querySelector('[aria-placeholder="Ask anything"]') !== null,
+        syncing: /(Syncing|Loading) messages/.test(said),
+        picture: document.getElementById("boot-shell") !== null,
+      } satisfies Shown);
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+};
+
+/**
+ * The frames from `act` until the thread whose messages say `settled` has been on screen a
+ * while (long enough for anything that comes after it, as "Syncing messages..." did).
+ */
+const framesOf = async (
+  agents: Frame,
+  act: () => Promise<unknown>,
+  settled: string,
+): Promise<Shown[]> => {
+  await agents.evaluate(() => {
+    (window as unknown as { switches: unknown[] }).switches.length = 0;
+  });
+  await act();
+  await agents
+    .locator("[data-message-id]", { hasText: settled })
+    .first()
+    .waitFor();
+  await agents.waitForTimeout(1_500);
+  return (await agents.evaluate(
+    () => (window as unknown as { switches: unknown[] }).switches,
+  )) as Shown[];
+};
+
+/**
+ * Every frame shows the thread before or the thread after (`before`, `after`: which of the
+ * two each is), whole, and never anything between them: once the next is on screen, the one
+ * before is not drawn again.
+ */
+const oneStep = (frames: Shown[], before: "from" | "to") => {
+  const after = before === "from" ? "to" : "from";
+  expect(frames.length).toBeGreaterThan(10);
+  let arrived = false;
+  frames.forEach((frame, index) => {
+    const where = `frame ${index} of ${frames.length}: ${JSON.stringify(frame)}`;
+    expect(frame.picture, where).toBe(false);
+    expect(frame.newThread, where).toBe(false);
+    expect(frame.syncing, where).toBe(false);
+    // One thread, the one before or the one after.
+    expect(frame[before] !== frame[after], where).toBe(true);
+    if (frame[after]) arrived = true;
+    else expect(arrived, where).toBe(false);
+  });
+  expect(frames.at(-1)?.[after]).toBe(true);
+};
+
+describe("switching threads", () => {
+  /** The two threads switched between, by what each says. */
+  const ids = { from: "", to: "" };
+  beforeAll(async () => {
+    for (const which of ["to", "from"] as const) {
+      const made = (await client.ok("threads.create", {
+        text: switching[which],
+        requestId: requestId(),
+      })) as { id: string };
+      const view = await client.follow(made.id);
+      try {
+        await view.until(settled, 60_000);
+      } finally {
+        view.events.close();
+      }
+      ids[which] = made.id;
+    }
+  });
+
+  /**
+   * Ada on the thread switched from, with Agents' reads of a thread's state (a read ahead, and
+   * the one each opened thread begins with) taking `READ_MS` longer, as over a server a round
+   * trip or two away: what lasted a frame on a fast machine lasts long enough to be caught.
+   */
+  const READ_MS = 600;
+  const onFrom = async () => {
+    const page = await open("light");
+    await page.context().addInitScript(recordSwitches, switching);
+    await page.goto(`${platform.url}/a/agents/${ids.from}`);
+    const agents = await frameOf(page, "agents");
+    await agents
+      .locator("[data-message-id]", { hasText: switching.from })
+      .first()
+      .waitFor();
+    // The page's picture of itself loading is lifted (it is over the thread for a frame or two
+    // after the thread is in).
+    await agents.locator("#boot-shell").waitFor({ state: "detached" });
+    await page.context().route(/\/threads\.state(\?|$)/, async (route) => {
+      await new Promise((done) => setTimeout(done, READ_MS));
+      await route.continue().catch(() => undefined);
+    });
+    return { page, agents };
+  };
+  const row = (agents: Frame, text: string) =>
+    agents
+      .locator("[data-thread-item]", { hasText: text })
+      .locator('[data-testid^="sidebar-row"]')
+      .first();
+
+  test("a thread clicked in the sidebar replaces the one on screen in one step, read or not, and so do Back and Forward", async () => {
+    const { page, agents } = await onFrom();
+    // Not read yet: the thread on screen stays until it is.
+    oneStep(
+      await framesOf(
+        agents,
+        () => row(agents, switching.to).click(),
+        switching.to,
+      ),
+      "from",
+    );
+    // Read a moment ago: at once, and its socket's catching up says nothing.
+    oneStep(
+      await framesOf(
+        agents,
+        () => row(agents, switching.from).click(),
+        switching.from,
+      ),
+      "to",
+    );
+    oneStep(await framesOf(agents, () => page.goBack(), switching.to), "from");
+    oneStep(
+      await framesOf(agents, () => page.goForward(), switching.from),
+      "to",
+    );
+    await page.context().close();
+  });
+
+  test("a new thread, then a thread: the new thread, then the thread, never an empty view between", async () => {
+    const { page, agents } = await onFrom();
+    await agents.getByRole("button", { name: "New thread" }).first().click();
+    await agents.locator('[aria-placeholder="Ask anything"]').waitFor();
+    await agents.waitForTimeout(500);
+    const frames = await framesOf(
+      agents,
+      () => row(agents, switching.to).click(),
+      switching.to,
+    );
+    expect(frames.length).toBeGreaterThan(10);
+    let arrived = false;
+    frames.forEach((frame, index) => {
+      const where = `frame ${index} of ${frames.length}: ${JSON.stringify(frame)}`;
+      expect(frame.picture, where).toBe(false);
+      expect(frame.syncing, where).toBe(false);
+      expect(frame.from, where).toBe(false);
+      // The new thread (its composer, no messages), or the thread with its messages.
+      if (frame.to) arrived = true;
+      else expect(frame.newThread && !arrived, where).toBe(true);
+    });
+    expect(frames.at(-1)?.to).toBe(true);
+    await page.context().close();
   });
 });
