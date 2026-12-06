@@ -5,13 +5,27 @@ import type {
   ProviderCliStatus,
   ProviderCliStatusResponse,
 } from "@bb/host-daemon-contract";
-import { ProviderCliInstallLogDialog } from "@/components/dialogs/ProviderCliInstallLogDialog";
+import type { ProviderCliInstallLogDialogProps } from "@/components/dialogs/ProviderCliInstallLogDialog";
 import {
   closeProviderCliInstallLog,
   getProviderCliInstallSnapshot,
   startProviderCliInstall,
   subscribeProviderCliInstalls,
 } from "@/components/provider-cli/provider-cli-install-store";
+import { defineSplit } from "@/lib/define-split";
+
+const ProviderCliInstallLogDialog =
+  defineSplit<ProviderCliInstallLogDialogProps>({
+    id: "provider-cli-install-log-dialog",
+    tier: "intent",
+    load: () =>
+      import("@/components/dialogs/ProviderCliInstallLogDialog").then(
+        (module) => module.ProviderCliInstallLogDialog,
+      ),
+    loading: () => null,
+    mountWhen: (props) => props.state !== null,
+    keepMounted: true,
+  });
 
 export interface ProviderCliStatusEntry {
   provider: ProviderCliKey;

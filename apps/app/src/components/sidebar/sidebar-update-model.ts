@@ -186,3 +186,9 @@ export function buildSidebarUpdateModel(input: {
     updating,
   };
 }
+
+export function sidebarUpdateButtonLabel(model: SidebarUpdateModel): string {
+  if (model.updating) return "Updating";
+  const count = model.rows.length + (model.bb === null ? 0 : 1);
+  return count === 1 ? "1 update available" : `${count} updates available`;
+}

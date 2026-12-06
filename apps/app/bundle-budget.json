@@ -227,10 +227,23 @@
     "12,059 brotli bytes, NewThreadPage 52,716 / 12,069 and PluginFrontend",
     "52,729 / 12,025. Those three limits dropped by the same amounts, and the",
     "four packages are forbidden on boot and in every page journey. Boot grew",
-    "884 raw bytes for the group table; its limits did not change."
+    "884 raw bytes for the group table; its limits did not change.",
+    "",
+    "On 2026-12-06 the sidebar update card, the bb restart confirmation and",
+    "the provider CLI setup log dialog left boot. The badge, its label and its",
+    "subscriptions stay eager. SidebarUpdateCard.tsx loads only on hover,",
+    "focus or tap of the badge. AppUpdateConfirmDialog.tsx loads on intent",
+    "toward the restart button and mounts only when a confirmation is pending.",
+    "ProviderCliInstallLogDialog.tsx mounts only once a setup log opens.",
+    "Boot dropped 11,355 raw / 2,346 brotli bytes. ProviderIconMark moved into",
+    "lib/provider-icon.tsx so the card does not import root-compose; that",
+    "module now rides the plugin-frontend chunk, so each page journey grew",
+    "about 3,150-3,190 raw / 600-900 brotli bytes. Boot plus ThreadPage still",
+    "dropped 8,205 raw / 1,747 brotli bytes. The boot limits dropped by the",
+    "boot savings; the page limits did not change."
   ],
-  "maxBootBytes": 1722436,
-  "maxBootBrotliBytes": 429151,
+  "maxBootBytes": 1711081,
+  "maxBootBrotliBytes": 426805,
   "forbiddenBootPackages": [
     "@dnd-kit/accessibility",
     "@dnd-kit/core",
@@ -388,6 +401,24 @@
       "boot",
       "ThreadPage",
       "NewThreadPage"
+    ],
+    "src/components/sidebar/SidebarUpdateCard.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/app-update/AppUpdateConfirmDialog.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/dialogs/ProviderCliInstallLogDialog.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
     ]
   },
   "onDemandPackages": {

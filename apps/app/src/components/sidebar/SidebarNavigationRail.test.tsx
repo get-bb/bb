@@ -57,6 +57,7 @@ import {
 import type { ResolvedSidebarNavigation } from "./sidebarNavigationProvider";
 import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
 import { SidebarUpdatesBadge } from "./SidebarUpdatesBadge";
+import { settleLazyModules } from "@/test/lazy-modules";
 import { NavRailSettingsButton } from "./NavRailSettingsButton";
 import { SidebarVisibilityCustomize } from "./SidebarVisibilityControls";
 import { SidebarNavigationModelProvider } from "./SidebarNavigationModel";
@@ -622,7 +623,7 @@ describe("Rail", () => {
     expect(pathname()).toBe(getRootComposeRoutePath());
   });
 
-  it("returns Home to the last thread after settings navigation closes the compact sidebar", () => {
+  it("returns Home to the last thread after settings navigation closes the compact sidebar", async () => {
     vi.useFakeTimers();
     renderRail(THREAD_PATH, { isCompactViewport: true, useLayout: true });
     fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
@@ -634,6 +635,7 @@ describe("Rail", () => {
     act(() => {
       vi.advanceTimersByTime(250);
     });
+    await settleLazyModules();
     fireEvent.click(screen.getByRole("link", { name: "Details" }));
     expect(pathname()).toBe(`${SETTINGS_ROUTE_PATH}/updates`);
     act(() => {

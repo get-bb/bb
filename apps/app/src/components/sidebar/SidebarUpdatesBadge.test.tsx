@@ -31,6 +31,8 @@ import type {
 } from "@/hooks/useUpdateInventory";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { makePluginListItem } from "@/test/fixtures/plugins";
+import { settleLazyModules } from "@/test/lazy-modules";
+import { queueSplitPreload, startSplitPreloading } from "@/lib/split-prefetch";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { SidebarUpdatesBadge } from "./SidebarUpdatesBadge";
 
@@ -45,6 +47,7 @@ const live = vi.hoisted(() => ({
   pluginJobs: [] as PluginUpdateJob[],
 }));
 const preferences = vi.hoisted(() => ({ showProviderCliUpdates: true }));
+const cardChunk = vi.hoisted(() => ({ loads: 0 }));
 const startInstallMock = vi.hoisted(() => vi.fn());
 const appUpdateState = vi.hoisted(() => ({
   status: undefined as SystemAppUpdateStatus | undefined,
@@ -74,6 +77,11 @@ function setLive(change: Partial<LiveUpdates>) {
     for (const listener of live.listeners) listener();
   });
 }
+
+vi.mock("./SidebarUpdateCard", async (importOriginal) => {
+  cardChunk.loads += 1;
+  return await importOriginal();
+});
 
 vi.mock("@/hooks/useUpdateInventory", () => ({
   useUpdateInventory: () =>
@@ -364,6 +372,30 @@ function rowStates(card: HTMLElement): Array<[string, string | null]> {
   ]);
 }
 
+describe("SidebarUpdatesBadge before anyone reaches for it", () => {
+  it("sits idle with an accurate badge and never fetches the card", async () => {
+    expect(cardChunk.loads).toBe(0);
+    vi.stubGlobal("requestIdleCallback", (callback: () => void) =>
+      window.setTimeout(callback, 0),
+    );
+    renderBadge({
+      machines: [machine({ issues: [providerIssue("codex", "Codex")] })],
+    });
+    startSplitPreloading();
+    const idlePreloadsDrained = new Promise<void>((resolve) => {
+      queueSplitPreload(async () => resolve());
+    });
+    await settleLazyModules(idlePreloadsDrained);
+
+    expect(updateButton().getAttribute("aria-label")).toBe(
+      "1 update available",
+    );
+    expect(screen.queryByTestId("sidebar-update-card")).toBeNull();
+    expect(cardChunk.loads).toBe(0);
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("SidebarUpdatesBadge", () => {
   it("draws every kind of update as one button that opens Settings › Updates", () => {
     appUpdateState.status = appUpdateStatus();
@@ -597,6 +629,51 @@ describe("SidebarUpdatesBadge", () => {
     );
     expect(startPluginUpdateMock).toHaveBeenCalledWith("linear");
     expect(startInstallMock).not.toHaveBeenCalled();
+  });
+
+  it("draws the badge before the card loads and keeps the open card live", async () => {
+    const codex = providerIssue("codex", "Codex");
+    const claude = providerIssue("claude-code", "Claude Code");
+    renderBadge({ machines: [machine({ issues: [claude, codex] })] });
+
+    expect(updateButton().getAttribute("aria-label")).toBe(
+      "2 updates available",
+    );
+    expect(screen.queryByTestId("sidebar-update-card")).toBeNull();
+
+    const card = await openCard();
+    expect(rowStates(card)).toEqual([
+      ["Claude Code1.0.0 → 1.1.0", "available"],
+      ["Codex1.0.0 → 1.1.0", "available"],
+    ]);
+
+    setLive({
+      providerJobs: { ...live.providerJobs, runningJobKey: "host-1:codex" },
+    });
+    expect(rowStates(card)).toEqual([
+      ["Claude Code1.0.0 → 1.1.0", "available"],
+      ["CodexUpdating", "updating"],
+    ]);
+
+    setLive({
+      providerJobs: { ...live.providerJobs, runningJobKey: null },
+      inventory: inventory({ machines: [machine({ issues: [claude] })] }),
+    });
+    expect(rowStates(card)).toEqual([
+      ["Claude Code1.0.0 → 1.1.0", "available"],
+    ]);
+    expect(updateButton().getAttribute("aria-label")).toBe(
+      "1 update available",
+    );
+
+    fireEvent.keyDown(card, { key: "Escape" });
+    expect(screen.queryByTestId("sidebar-update-card")).toBeNull();
+    fireEvent.blur(updateButton());
+    fireEvent.focus(updateButton());
+    const reopened = await screen.findByTestId("sidebar-update-card");
+    expect(rowStates(reopened)).toEqual([
+      ["Claude Code1.0.0 → 1.1.0", "available"],
+    ]);
   });
 
   it("opens the card in a drawer on a phone instead of leaving for Settings", async () => {
