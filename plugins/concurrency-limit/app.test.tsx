@@ -71,6 +71,18 @@ describe("Concurrency limit settings", () => {
             hostOverrides: [],
             hosts,
           }),
+          getHostMemory: () => ({
+            hosts: [
+              {
+                id: "host-a",
+                memory: {
+                  totalBytes: 16 * 1024 ** 3,
+                  availableBytes: 6 * 1024 ** 3,
+                },
+              },
+              { id: "host-b", memory: null },
+            ],
+          }),
           setConfiguration: (input) => {
             const configuration = configurationInput(input);
             return {
@@ -96,6 +108,8 @@ describe("Concurrency limit settings", () => {
     const overall = await slot.findByRole("spinbutton", {
       name: "Overall thread limit",
     });
+    expect(await slot.findByText("6 of 16 GB memory available")).toBeTruthy();
+    expect(slot.queryAllByText(/memory available/u)).toHaveLength(1);
     fireEvent.change(overall, { target: { value: "1.5" } });
     fireEvent.blur(overall);
     expect((await slot.findByRole("alert")).textContent).toBe(
@@ -128,5 +142,8 @@ describe("Concurrency limit settings", () => {
         },
       }),
     );
+    expect(
+      slot.rpcCalls.filter((call) => call.method === "getHostMemory"),
+    ).toHaveLength(1);
   });
 });

@@ -17,6 +17,7 @@ import {
   MAX_LIMIT_VALUE,
   type LimitDraftCommit,
 } from "./limits.js";
+import { formatHostMemory, type HostMemory } from "./memory.js";
 import type { concurrencyLimitRpcContract } from "./server.js";
 import { isNonImeKey } from "@/lib/ime-keyboard";
 
@@ -30,6 +31,7 @@ type ConfigurationInput = Pick<
 type SaveState = "idle" | "saving" | "saved" | "error";
 
 const CONFIGURATION_CHANGED_CHANNEL = "configuration-changed";
+const HOST_MEMORY_CHANGED_CHANNEL = "host-memory-changed";
 const GLOBAL_FIELD = "global";
 
 function errorMessage(error: unknown): string {
@@ -46,6 +48,14 @@ function draftsFor(view: ConfigurationView): Record<string, string> {
   return drafts;
 }
 
+function formatMemoryMeta(
+  memory: HostMemory | null | undefined,
+): string | false {
+  return memory === undefined || memory === null
+    ? false
+    : formatHostMemory(memory);
+}
+
 function ConcurrencyLimitSettings() {
   const rpc = useRpc<typeof concurrencyLimitRpcContract>();
   const [view, setView] = useState<ConfigurationView | null>(null);
@@ -53,8 +63,28 @@ function ConcurrencyLimitSettings() {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [invalidField, setInvalidField] = useState<string | null>(null);
+  const [memories, setMemories] = useState<
+    ReadonlyMap<string, HostMemory | null>
+  >(new Map());
   const activeRef = useRef(true);
   const savingRef = useRef(false);
+  const memoryRequestRef = useRef(0);
+
+  const refetchMemory = useCallback(() => {
+    const request = ++memoryRequestRef.current;
+    void rpc.call("getHostMemory").then(
+      (readings) => {
+        if (!activeRef.current || request !== memoryRequestRef.current) return;
+        setMemories(
+          new Map(readings.hosts.map((host) => [host.id, host.memory])),
+        );
+      },
+      () => {
+        if (!activeRef.current || request !== memoryRequestRef.current) return;
+        setMemories(new Map());
+      },
+    );
+  }, [rpc]);
 
   const applyView = useCallback((next: ConfigurationView) => {
     setView(next);
@@ -81,11 +111,13 @@ function ConcurrencyLimitSettings() {
   useEffect(() => {
     activeRef.current = true;
     refetch();
+    refetchMemory();
     return () => {
       activeRef.current = false;
     };
-  }, [refetch]);
+  }, [refetch, refetchMemory]);
   useRealtime(CONFIGURATION_CHANGED_CHANNEL, refetch);
+  useRealtime(HOST_MEMORY_CHANGED_CHANNEL, refetchMemory);
 
   async function save(next: ConfigurationInput): Promise<void> {
     savingRef.current = true;
@@ -193,6 +225,8 @@ function ConcurrencyLimitSettings() {
                 host.availableParallelism === null
                   ? host.status !== "disconnected" && "Detecting processors…"
                   : `${host.availableParallelism} processors`,
+                host.status !== "disconnected" &&
+                  formatMemoryMeta(memories.get(host.id)),
                 host.status === "disconnected" && "Offline",
               ]}
               control={
