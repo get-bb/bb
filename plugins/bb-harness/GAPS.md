@@ -37,10 +37,13 @@ Agreed as later work, in rough order of value.
 - **The slash-command menu with no machine.** Typing `/` in the composer of a bb-harness
   thread on a server with no machine says "Failed to load commands" (the commands route asks a
   machine).
-- **Background commands.** `bash` blocks until the command ends or times out. Do Code's agent
-  can start a command, carry on, and be told when it ends. The machine side already keeps a
-  command running without the server (`src/command-runner.ts`, `src/command-store.ts`), so this
-  is mostly a tool and a wake.
+- **Background commands.** `bash` blocks until the command's shell exits or times out, and
+  refuses a time limit over 600 seconds. Do Code's agent can start a command, carry on, and be
+  told when it ends. The machine side already keeps a command running without the server
+  (`src/command-runner.ts`, `src/command-store.ts`), so this is mostly a tool and a wake. Until
+  then a process the agent leaves in the background (`nohup ... &`) outlives the call, but
+  what it writes to the command's own output after the call returned is read by nobody and the
+  write fails, so it needs an output of its own (`> file 2>&1`).
 - **Compaction: what is left.** Compaction at rest, from the cache near the window, and on
   request are built (`src/idle-compaction.ts`, README "Compaction"). Not built:
   - A compaction asked for that a server restart cuts off is stopped and its turn is reported
@@ -79,8 +82,9 @@ Agreed as later work, in rough order of value.
   sends the thread and project itself would cover most of them. The file-taking commands read
   on the calling thread's host, which a server thread does not have. Until then the agent can
   run such a command with `bash` on a connected machine that has the `bb` CLI, which is how
-  bb's tasks, memory, automations, secrets and browser plugins are reached; nobody has tried
-  that with this agent, and the command is not told which thread called it.
+  bb's tasks, memory, automations, secrets and browser plugins are reached. `bash` sets
+  `BB_THREAD_ID` and `BB_PROJECT_ID` for it; there is no `BB_ENVIRONMENT_ID` or
+  `BB_THREAD_STORAGE`, which a thread on the server does not have.
 - **Secrets.** `bb secret request` needs the calling thread to have a host and a working
   directory. No design yet for a thread with neither.
 - **Attaching an environment to a thread.** A thread is linked to each environment it makes,
@@ -147,7 +151,7 @@ Agreed as later work, in rough order of value.
   work; there is no tool that blocks until a child reports.
 - **Mobile and desktop apps, macOS and Windows.** Only the web app on Linux has been looked at.
 - **The last piece of a command's live output.** It can arrive only with the result: the row's final output is always whole, but the live deltas before it may stop one piece short.
-- **Windows machines.** The tests that run a shell command on a machine use POSIX commands and are skipped on Windows (`command-store.test.ts`, and the command tests of `bb-harness-machines`, `bb-harness-code-mode`, `bb-harness-code-mode-restart`, `bb-harness-thread-environments` and `bb-harness-thread-made`), so `bash` on a Windows machine is unproven. The sign-in files are not owner-only there: Windows has no file mode to set.
+- **Windows machines.** The tests that run a shell command on a machine use POSIX commands and are skipped on Windows (`command-store.test.ts`, the commands of `machine-tools.test.ts`, and the command tests of `bb-harness-machines`, `bb-harness-code-mode`, `bb-harness-code-mode-restart`, `bb-harness-thread-environments` and `bb-harness-thread-made`), so `bash` on a Windows machine is unproven. There it runs the command with `cmd.exe /d /s /c`, not with bash and not from a file: the command's text is in cmd.exe's arguments, a kill or a time limit stops cmd.exe itself and not what it started, and the command file is not owner-only. The sign-in files are not owner-only there either: Windows has no file mode to set.
 - **Deleting a conversation.** pi-durable cannot, so a deleted thread's rows stay in the
   harness file.
 
