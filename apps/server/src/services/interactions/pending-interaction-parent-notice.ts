@@ -1,3 +1,7 @@
+import {
+  getStoredTurnRequestEventForTurn,
+  type DbQueryConnection,
+} from "@bb/db";
 import { formatPendingInteractionSubjectDetailLines } from "@bb/core-ui";
 import {
   isApprovalPendingInteractionPayload,
@@ -13,6 +17,7 @@ import { sliceUtf16Head } from "@bb/text-utils";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { deferAfterResponse } from "../lib/response-deferral.js";
 import { queueChildThreadNeedsAttentionNotificationBestEffort } from "../threads/child-thread-notifications.js";
+import { parseStoredTurnRequestEvent } from "../threads/thread-events.js";
 import { isParentNotifiableChildThread } from "../threads/thread-parent.js";
 
 const CHILD_THREAD_BLOCKER_SUMMARY_MAX_LINES = 4;
@@ -93,21 +98,60 @@ export function buildChildThreadBlockerSummary(
   );
 }
 
+export function resolveTurnInteractionSenderThreadId(
+  db: DbQueryConnection,
+  args: { threadId: string; turnId: string | null },
+): string | null {
+  if (args.turnId === null) {
+    return null;
+  }
+  const requestRow = getStoredTurnRequestEventForTurn(db, {
+    threadId: args.threadId,
+    turnId: args.turnId,
+  });
+  if (requestRow === null) {
+    return null;
+  }
+  return parseStoredTurnRequestEvent(requestRow).senderThreadId;
+}
+
+function resolveInteractionNoticeRecipientThreadId(
+  db: DbQueryConnection,
+  thread: Thread,
+  interaction: PendingInteraction,
+): string | null {
+  const senderThreadId = resolveTurnInteractionSenderThreadId(db, {
+    threadId: thread.id,
+    turnId: interaction.turnId,
+  });
+  if (senderThreadId !== null && senderThreadId !== thread.id) {
+    return senderThreadId;
+  }
+  if (!isParentNotifiableChildThread(thread, "needs-attention")) {
+    return null;
+  }
+  return thread.parentThreadId;
+}
+
 export function requestPendingInteractionParentNotice(
   deps: LoggedPendingInteractionWorkSessionDeps,
   thread: Thread,
   interaction: PendingInteraction,
 ): void {
-  if (!isParentNotifiableChildThread(thread, "needs-attention")) {
+  const recipientThreadId = resolveInteractionNoticeRecipientThreadId(
+    deps.db,
+    thread,
+    interaction,
+  );
+  if (recipientThreadId === null) {
     return;
   }
-  const parentThreadId = thread.parentThreadId;
   deferAfterResponse({
     config: deps.config,
     context: {
       childThreadId: thread.id,
       interactionId: interaction.id,
-      parentThreadId,
+      parentThreadId: recipientThreadId,
     },
     logger: deps.logger,
     name: "Child thread needs-attention notification",
@@ -115,7 +159,7 @@ export function requestPendingInteractionParentNotice(
       queueChildThreadNeedsAttentionNotificationBestEffort(deps, {
         blockerSummary: buildChildThreadBlockerSummary(interaction),
         childThread: thread,
-        parentThreadId,
+        parentThreadId: recipientThreadId,
       }),
   });
 }

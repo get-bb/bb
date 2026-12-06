@@ -3222,3 +3222,148 @@ describe("a turn request in flight when a turn ends", () => {
     });
   });
 });
+
+describe("permission escalation on dispatched turns", () => {
+  it("sets permissionEscalation to ask on turn.submit when an agent sends a message with senderThreadId", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, thread } = seedProviderThreadFixture({
+        harness,
+        status: "active",
+        value: 910,
+      });
+      seedTurnStarted(harness.deps, {
+        environmentId: environment.id,
+        sequence: 3,
+        threadId: thread.id,
+        turnId: "turn-active",
+      });
+      const activeThread = getThread(harness.db, thread.id);
+      if (!activeThread) throw new Error("Expected an active thread");
+      const senderThread = seedThread(harness.deps, {
+        environmentId: environment.id,
+        projectId: thread.projectId,
+      });
+
+      await sendThreadMessage(harness.deps, {
+        originPluginId: null,
+        environment,
+        payload: {
+          input: textInput("agent steer"),
+          mode: "steer",
+          model: "gpt-5",
+          permissionMode: "auto",
+          reasoningLevel: "medium",
+          senderThreadId: senderThread.id,
+          serviceTier: "default",
+        },
+        thread: activeThread,
+        trigger: "user",
+      });
+
+      const queued = await waitForQueuedCommand(
+        harness,
+        (candidate) =>
+          candidate.command.type === "turn.submit" &&
+          candidate.command.threadId === thread.id,
+      );
+      if (queued.command.type !== "turn.submit") {
+        throw new Error("Expected turn.submit");
+      }
+      expect(queued.command.options).toMatchObject({
+        permissionMode: "auto",
+        permissionEscalation: "ask",
+      });
+    });
+  });
+
+  it("sets permissionEscalation to ask on cold thread.start when an agent sends a message with senderThreadId", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, thread } = seedColdIdleThreadFixture({
+        harness,
+        value: 911,
+      });
+      const senderThread = seedThread(harness.deps, {
+        environmentId: environment.id,
+        projectId: thread.projectId,
+      });
+
+      await sendThreadMessage(harness.deps, {
+        originPluginId: null,
+        environment,
+        payload: {
+          input: textInput("agent cold start"),
+          mode: "start",
+          model: "gpt-5",
+          permissionMode: "auto",
+          reasoningLevel: "medium",
+          senderThreadId: senderThread.id,
+          serviceTier: "default",
+        },
+        thread,
+        trigger: "user",
+      });
+
+      const queued = await waitForQueuedCommand(
+        harness,
+        (candidate) =>
+          candidate.command.type === "thread.start" &&
+          candidate.command.threadId === thread.id,
+      );
+      if (queued.command.type !== "thread.start") {
+        throw new Error("Expected thread.start");
+      }
+      expect(queued.command.options).toMatchObject({
+        permissionMode: "auto",
+        permissionEscalation: "ask",
+      });
+    });
+  });
+
+  it("sets permissionEscalation to deny on turn.submit for system-initiated turns without a sender thread", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, thread } = seedProviderThreadFixture({
+        harness,
+        status: "active",
+        value: 912,
+      });
+      seedTurnStarted(harness.deps, {
+        environmentId: environment.id,
+        sequence: 3,
+        threadId: thread.id,
+        turnId: "turn-active",
+      });
+      const activeThread = getThread(harness.db, thread.id);
+      if (!activeThread) throw new Error("Expected an active thread");
+
+      await sendThreadMessage(harness.deps, {
+        originPluginId: null,
+        environment,
+        payload: {
+          input: textInput("system notification"),
+          mode: "steer",
+          model: "gpt-5",
+          permissionMode: "auto",
+          reasoningLevel: "medium",
+          serviceTier: "default",
+        },
+        systemNotice: { kind: "unlabeled", subject: null },
+        thread: activeThread,
+        trigger: "user",
+      });
+
+      const queued = await waitForQueuedCommand(
+        harness,
+        (candidate) =>
+          candidate.command.type === "turn.submit" &&
+          candidate.command.threadId === thread.id,
+      );
+      if (queued.command.type !== "turn.submit") {
+        throw new Error("Expected turn.submit");
+      }
+      expect(queued.command.options).toMatchObject({
+        permissionMode: "auto",
+        permissionEscalation: "deny",
+      });
+    });
+  });
+});
