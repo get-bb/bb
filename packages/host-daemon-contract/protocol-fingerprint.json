@@ -1,14 +1,5 @@
 {
-  "protocolVersion": 297,
-  "sha256": "92b6e32ba8e68b6c363e6005b5dfe604390519a6840c4a659a794e73f77de451",
-  "compatibleChanges": [
-    {
-      "sha256": "d1eee2b6017626a440010389edd00be42178d98d92de59869937937f4671b78b",
-      "reason": "DynamicTool gains optional namespace and mcpFallback. A daemon of protocol 297 parses dynamic tools with a non-strict zod object that drops unknown keys (test/contract.test.ts \"dynamic tool fields added after protocol 297\"), so it runs the same commands and only offers a source tool alongside the plugin MCP server it stands in for."
-    },
-    {
-      "sha256": "92b6e32ba8e68b6c363e6005b5dfe604390519a6840c4a659a794e73f77de451",
-      "reason": "Only the provider.list_models response gains an optional routeProviderLabel. Protocol 297 daemons still return routeProviderId without a label, as exercised by test/contract.test.ts \"round-trips every online RPC response success variant through daemon websocket schemas\". No daemon request changes."
-    }
-  ]
+  "protocolVersion": 298,
+  "sha256": "b4f50e55df99192581ebf7ea1ee6f7fa6999cab734e71c493fe93d09253597ba",
+  "compatibleChanges": []
 }

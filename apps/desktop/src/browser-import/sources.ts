@@ -174,6 +174,15 @@ export const BROWSER_IMPORT_SOURCES: readonly BrowserImportSourceDefinition[] =
       keychainAccount: "Dia",
       macSegments: ["Dia", "User Data"],
     }),
+    chromiumSource({
+      id: "ego-lite",
+      processNames: ["ego lite"],
+      macAppNames: ["ego lite.app"],
+      name: "Ego Lite",
+      keychainService: "ego safe storage",
+      keychainAccount: "ego",
+      macSegments: ["Citro Labs", "ego lite"],
+    }),
     {
       id: "firefox",
       name: "Firefox",

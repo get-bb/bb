@@ -952,18 +952,27 @@ describe("browser cookie readers", () => {
       name: "Helium",
       path: ["net.imput.helium"],
       keychainService: "Helium Storage Key",
+      keychainAccount: "Helium",
     },
     {
       id: "dia",
       name: "Dia",
       path: ["Dia", "User Data"],
       keychainService: "Dia Safe Storage",
+      keychainAccount: "Dia",
+    },
+    {
+      id: "ego-lite",
+      name: "Ego Lite",
+      path: ["Citro Labs", "ego lite"],
+      keychainService: "ego safe storage",
+      keychainAccount: "ego",
     },
   ] as const;
 
   it.each(macChromiumCases)(
     "imports only the selected $name profile using its macOS Keychain identity",
-    async ({ id, name, path, keychainService }) => {
+    async ({ id, path, keychainService, keychainAccount }) => {
       const root = join(directory, "Library", "Application Support", ...path);
       await mkdir(join(root, "Default"), { recursive: true });
       await mkdir(join(root, "Profile 1"), { recursive: true });
@@ -1019,7 +1028,7 @@ describe("browser cookie readers", () => {
         "-s",
         keychainService,
         "-a",
-        name,
+        keychainAccount,
       ]);
       expect(set).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
