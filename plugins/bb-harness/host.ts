@@ -132,6 +132,7 @@ export default experimental_defineHostEntry({
         id: input.id,
         command: input.command,
         cwd: resolvePath(input.cwd ?? "~"),
+        env: input.env,
         timeoutMs: input.timeoutMs,
       }),
 

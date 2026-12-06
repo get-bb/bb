@@ -225,7 +225,16 @@ either.
   RPC (`src/sign-ins/`) and an AI service for thread titles
   (`src/ai-service.ts`).
 - `host.ts`: the part that runs on a machine and carries out `bash`, `read`,
-  `write`, `edit` and `save_attachment` there. A `read` of a picture (PNG,
+  `write`, `edit` and `save_attachment` there. A command is written to a file
+  and run with bash by a process of its own that outlives the daemon
+  (`src/command-store.ts`, `src/command-runner.ts`): with sh where the
+  machine has no bash, which a failed command's last line says. No process
+  has the command's text in its arguments, so `pkill -f` and `pgrep -f` in a
+  command cannot match the shell that runs it. `BB_THREAD_ID` and
+  `BB_PROJECT_ID` are set to the calling thread and its project, so the `bb`
+  command line knows them. The command is over when its shell exits: a
+  process left in the background keeps running, but nothing reads what it
+  still writes to the command's own output. A `read` of a picture (PNG,
   JPEG, GIF or WebP, told by its bytes) is made smaller there to what the
   thread's model takes (`src/pictures.ts`) and shown to the model as an image;
   in a script the picture follows the script's output and the script gets a

@@ -245,7 +245,9 @@ describe.skipIf(process.platform === "win32")(
         expect(count(before.methods, "commandStart")).toBe(1);
         expect(count(machine.methods, "commandStart")).toBe(0);
         expect(count(machine.methods, "write")).toBe(1);
-        expect(await readFile(out, "utf8")).toBe("exit 4 after begun\nended\n");
+        expect(await readFile(out, "utf8")).toBe(
+          "exit 4 after begun\nended\n[Exit code: 4.]\n",
+        );
 
         expectEveryRowOnce(thread.id);
         const closed = tools(thread.id);
@@ -267,7 +269,7 @@ describe.skipIf(process.platform === "win32")(
         );
         expect(script?.id).toBe(opened[0]?.id);
         expect(String(script?.result)).toContain(
-          '{"exitCode":4,"output":"begun\\nended\\n","timedOut":false}',
+          '{"exitCode":4,"output":"begun\\nended\\n[Exit code: 4.]\\n","timedOut":false}',
         );
         expect(completedTurns(harness, thread.id)).toEqual(["completed"]);
       }, 120_000);
