@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { experimental_normalizeHostPath as normalizeHostPath } from "@get-bb/plugin-sdk";
 import type {
   PluginInteractionCancelReason,
   PluginInteractionDescription,
@@ -998,7 +999,10 @@ export function createManage(deps: ManageDependencies): Manage {
       );
       if (request.machine && !machine)
         return refused(`Unknown machine: ${request.machine}.`);
-      if (request.projectPath && !request.projectPath.startsWith("/"))
+      if (
+        request.projectPath &&
+        normalizeHostPath(request.projectPath) === null
+      )
         return refused(
           "projectPath must be an absolute path on the selected machine.",
         );
