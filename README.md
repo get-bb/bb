@@ -18,10 +18,6 @@ Every surface — the desktop app, web app, CLI, and HTTP API — is a first-cla
 way to drive bb. Work runs in threads you can follow live, steer at any point,
 or hand off to another agent.
 
-> [!NOTE]
-> bb is in active development. Core architecture is stable, but workflows
-> and surfaces are still evolving.
-
 <p align="center">
   <img alt="bb desktop app showing a code review thread, dispatch panel, and task board" src="assets/app-screenshot.png" width="800">
 </p>
