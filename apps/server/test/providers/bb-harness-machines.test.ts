@@ -287,6 +287,48 @@ describe("bb harness's tools on machines", () => {
   }, 60_000);
 
   it.skipIf(process.platform === "win32")(
+    "B3: a command runs with bash and is told its thread and project, and a time limit over the most allowed is refused before anything runs",
+    async () => {
+      machine = connectMachine(harness, "bee");
+      const thread = await createServerPlacedThread(
+        harness,
+        PROVIDER_ID,
+        [
+          toolLine("bash", {
+            machine: "bee",
+            command: 'echo "$BB_THREAD_ID $BB_PROJECT_ID" a{1,2}',
+          }),
+          toolLine("bash", {
+            machine: "bee",
+            command: "echo never",
+            timeout_seconds: 900,
+          }),
+        ].join("\n"),
+      );
+      await waitForStatus(harness, thread.id, "idle", SLOW);
+
+      expect(thread.projectId).not.toBe("");
+      const [told, refused] = completed(
+        storedRows(harness, thread.id),
+        "commandExecution",
+      );
+      expect(told).toMatchObject({
+        status: "completed",
+        exitCode: 0,
+        aggregatedOutput: `${thread.id} ${thread.projectId} a1 a2\n`,
+      });
+      expect(refused).toMatchObject({ status: "failed" });
+      expect(String(refused?.aggregatedOutput)).toMatch(
+        /^timeout_seconds is at most 600, so the command was not run\./u,
+      );
+      expect(
+        machine.methods.filter((method) => method === "commandStart"),
+      ).toHaveLength(1);
+    },
+    60_000,
+  );
+
+  it.skipIf(process.platform === "win32")(
     "B3: bash, read, write and edit run on the machine they name, each as a tool row with input, live output and result",
     async () => {
       machine = connectMachine(harness, "bee");

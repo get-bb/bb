@@ -328,7 +328,17 @@ describe("bb harness's code mode", () => {
       ]);
       expect(exited.script).toMatchObject({ status: "completed" });
       expect(String(exited.script?.result)).toContain(
-        '{"exitCode":3,"output":"out\\n","timedOut":false}',
+        '{"exitCode":3,"output":"out\\n[Exit code: 3.]\\n","timedOut":false}',
+      );
+
+      const tooLong = await outcome(
+        `return await tools.bash({ machine: "bee", command: "echo never", timeout_seconds: 900 });`,
+      );
+      expect(tooLong.nested).toEqual([
+        expect.objectContaining({ type: "commandExecution", status: "failed" }),
+      ]);
+      expect(String(tooLong.script?.error)).toContain(
+        "Error: timeout_seconds is at most 600, so the command was not run.",
       );
     },
     120_000,

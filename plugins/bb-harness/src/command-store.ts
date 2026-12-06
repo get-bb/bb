@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  COMMAND_FILE,
   COMMAND_RUNNER_SOURCE,
   DROPPED_FILE,
   KILL_FILE,
@@ -18,8 +19,10 @@ import {
   OUTPUT_FILE,
   PID_FILE,
   RESULT_FILE,
+  RUNNER_FILE,
   type CommandMeta,
   type CommandResult,
+  type CommandShell,
 } from "./command-runner.js";
 
 export interface CommandBounds {
@@ -64,6 +67,7 @@ export interface CommandSnapshot {
   cwd: string | null;
   exitCode: number | null;
   startError: string | null;
+  shell: CommandShell | null;
   timedOut: boolean;
   truncated: boolean;
   killed: boolean;
@@ -74,6 +78,7 @@ export interface CommandStartInput {
   id: string;
   command: string;
   cwd: string;
+  env: Record<string, string>;
   timeoutMs: number;
 }
 
@@ -281,6 +286,7 @@ export function createCommandStore(args: CommandStoreArgs): CommandStore {
       cwd: null,
       exitCode: null,
       startError: null,
+      shell: null,
       timedOut: false,
       truncated: false,
       killed: false,
@@ -297,6 +303,7 @@ export function createCommandStore(args: CommandStoreArgs): CommandStore {
       cwd: meta?.cwd ?? null,
       exitCode: result?.exitCode ?? null,
       startError: result?.startError ?? null,
+      shell: result?.shell ?? null,
       timedOut: result?.timedOut ?? false,
       truncated: result?.truncated ?? false,
       killed: result?.killed ?? false,
@@ -383,6 +390,7 @@ export function createCommandStore(args: CommandStoreArgs): CommandStore {
       }
       await writeFile(join(entry.directory, DROPPED_FILE), "", "utf8");
       await rm(join(entry.directory, OUTPUT_FILE), { force: true });
+      await rm(join(entry.directory, RUNNER_FILE), { force: true });
     }
   }
 
@@ -416,8 +424,8 @@ export function createCommandStore(args: CommandStoreArgs): CommandStore {
       }
       const meta: CommandMeta = {
         id: input.id,
-        command: input.command,
         cwd: input.cwd,
+        env: input.env,
         timeoutMs: input.timeoutMs,
         startedAt: now(),
         maxOutputBytes: bounds.maxOutputBytes,
@@ -425,6 +433,15 @@ export function createCommandStore(args: CommandStoreArgs): CommandStore {
         killPollMs: bounds.killPollMs,
       };
       await writeFile(join(directory, OUTPUT_FILE), "");
+      await writeFile(join(directory, COMMAND_FILE), input.command, {
+        encoding: "utf8",
+        mode: 0o600,
+      });
+      await writeFile(
+        join(directory, RUNNER_FILE),
+        COMMAND_RUNNER_SOURCE,
+        "utf8",
+      );
       await writeJsonAtomically(join(directory, META_FILE), meta);
       if (!(await isDirectory(input.cwd))) {
         await finishWithoutRunning(
@@ -436,7 +453,7 @@ export function createCommandStore(args: CommandStoreArgs): CommandStore {
       try {
         const runner = args.spawn(
           args.nodePath(),
-          ["-e", COMMAND_RUNNER_SOURCE, directory],
+          [join(directory, RUNNER_FILE)],
           { detached: true, stdio: "ignore", cwd: directory },
         );
         runner.once("error", (error) => {
