@@ -9,8 +9,10 @@ The plugin is enabled on fresh installations. It reacts only to failed Codex
 and Claude Code turns and never blocks a send; prior output or tool activity
 does not prevent a retry. It queues a retry of the failed turn, which core
 runs by continuing accepted input or re-sending input the provider never
-accepted, for one of three failures:
+accepted, for these failures:
 
+- A Codex startup timeout before the first message was accepted: retried once
+  in the same thread after five to ten seconds.
 - A structured provider overload: retried after a short delay that doubles on
   each attempt.
 - An unavailable provider (HTTP 500, 502, 503, or 504, an internal error, or a

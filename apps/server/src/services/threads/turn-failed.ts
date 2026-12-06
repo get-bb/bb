@@ -35,6 +35,14 @@ const rejectedReasonDataSchema = z.object({
   reason: z.string(),
 });
 
+const codexStartTimeoutSchema = z.object({
+  code: z.literal("thread_command_failed"),
+  message: z.literal("Command thread.start failed"),
+  detail: z
+    .string()
+    .regex(/^codex app-server did not answer thread\/start within \d+ms$/),
+});
+
 function parseRowData(row: StoredThreadEventDataRow): unknown {
   try {
     return JSON.parse(row.data);
@@ -154,6 +162,30 @@ function doorRejectionErrorInfo(
   }
 }
 
+function codexStartTimeoutErrorInfo(
+  db: DbConnection,
+  threadId: string,
+  failed: FailedTurnRecord,
+): ProviderErrorInfo | null {
+  const row = getLatestStoredThreadEventOfTypes(db, {
+    threadId,
+    types: ["system/error"],
+    afterSequence: failed.requestSequence,
+  });
+  if (
+    row === null ||
+    row.turnId !== null ||
+    !codexStartTimeoutSchema.safeParse(parseRowData(row)).success
+  ) {
+    return null;
+  }
+  return {
+    category: "unknown",
+    providerCode: "codex_thread_start_timeout",
+    httpStatusCode: null,
+  };
+}
+
 /**
  * The `turn.failed` payload: ids and failure facts, assembled from the failed
  * turn's own records so a listener never replays the event log itself.
@@ -189,13 +221,18 @@ export function buildTurnFailedEvent(
       ? null
       : (providerErrorDataSchema.safeParse(parseRowData(providerError)).data
           ?.errorInfo ?? null);
+  const inputAccepted = wasFailedTurnInputAccepted(db, { threadId, failed });
   return {
     threadId,
     requestId: failed.request.requestId,
     turnId: providerError?.turnId ?? null,
     errorInfo:
-      providerErrorInfo ?? doorRejectionErrorInfo(db, { threadId, failed }),
-    inputAccepted: wasFailedTurnInputAccepted(db, { threadId, failed }),
+      providerErrorInfo ??
+      doorRejectionErrorInfo(db, { threadId, failed }) ??
+      (!inputAccepted && providerError === null
+        ? codexStartTimeoutErrorInfo(db, threadId, failed)
+        : null),
+    inputAccepted,
     rateLimits: latestRateLimits(db, thread),
     attemptNumber: retryChain(failed.request).attemptNumber,
     originPluginId: failed.request.originPluginId ?? null,

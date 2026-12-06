@@ -32,6 +32,16 @@ import { buildTurnFailedEvent } from "../../src/services/threads/turn-failed.js"
 import { retryFailedTurn } from "../../src/services/threads/turn-retry.js";
 import { attemptDispatch } from "../../src/services/threads/dispatch-attempt.js";
 import {
+  advanceThreadProvisioning,
+  requestThreadProvision,
+} from "../../src/services/threads/thread-provisioning.js";
+import {
+  reportQueuedCommandError,
+  reportQueuedCommandSuccess,
+  waitForQueuedCommand,
+  waitForQueuedCommandAfter,
+} from "../helpers/commands.js";
+import {
   seedEnvironment,
   seedEvent,
   seedHostSession,
@@ -438,6 +448,55 @@ describe("the turn.failed announcement", () => {
     });
   });
 
+  it.each([
+    {
+      method: "start",
+      accepted: false,
+      retryCode: "codex_thread_start_timeout",
+    },
+    { method: "start", accepted: true, retryCode: null },
+    { method: "resume", accepted: false, retryCode: null },
+  ])(
+    "classifies a Codex $method timeout with accepted=$accepted",
+    async ({ method, accepted, retryCode }) => {
+      await withTestHarness(async (harness) => {
+        const { environment, requestId, thread } = seedFailableThread(
+          harness,
+          "host-codex-start-timeout",
+        );
+        if (accepted) {
+          seedInputAccepted(harness, {
+            environmentId: environment.id,
+            threadId: thread.id,
+            requestId,
+          });
+        }
+        seedEvent(harness.deps, {
+          threadId: thread.id,
+          environmentId: environment.id,
+          sequence:
+            getLatestThreadSequence(harness.db, { threadId: thread.id }) + 1,
+          type: "system/error",
+          scope: { kind: "thread" },
+          data: {
+            code: "thread_command_failed",
+            message: "Command thread.start failed",
+            detail: `codex app-server did not answer thread/${method} within 60000ms`,
+          },
+        });
+        failThread(harness, thread.id);
+
+        const event = buildTurnFailedEvent(harness.db, thread.id);
+        expect(event).toMatchObject({
+          threadId: thread.id,
+          requestId,
+          inputAccepted: accepted,
+        });
+        expect(event?.errorInfo?.providerCode ?? null).toBe(retryCode);
+      });
+    },
+  );
+
   it("reports acceptance when the provider took the input before failing", async () => {
     await withTestHarness(async (harness) => {
       const { environment, requestId, thread } = seedFailableThread(
@@ -481,6 +540,129 @@ describe("the turn.failed announcement", () => {
 });
 
 describe("retrying a failed turn", () => {
+  it("restarts Codex in the same chat after the initial start command times out", async () => {
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps, {
+        id: "host-start-retry",
+      });
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+        path: WORKSPACE_PATH,
+      });
+      const environment = seedEnvironment(harness.deps, {
+        hostId: host.id,
+        projectId: project.id,
+        path: WORKSPACE_PATH,
+        status: "ready",
+      });
+      const thread = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: environment.id,
+        status: "starting",
+      });
+      requestThreadProvision(harness.deps, {
+        originPluginId: null,
+        author: { initiator: "user", senderThreadId: null },
+        environmentIntent: { type: "reuse", environmentId: environment.id },
+        execution: {
+          model: "gpt-5",
+          serviceTier: "default",
+          reasoningLevel: "medium",
+          permissionMode: "accept-edits",
+          source: "client/turn/requested",
+        },
+        fork: null,
+        input: textInput("Start this task"),
+        startedOnBehalfOf: null,
+        thread,
+        titleProvided: true,
+      });
+      await advanceThreadProvisioning(harness.deps, { threadId: thread.id });
+      const matchesStart = ({
+        command,
+      }: Awaited<ReturnType<typeof waitForQueuedCommand>>) =>
+        command.type === "thread.start" && command.threadId === thread.id;
+      const first = await waitForQueuedCommand(harness, matchesStart);
+      await reportQueuedCommandError(
+        harness,
+        first,
+        {
+          errorCode: "command_failed",
+          errorMessage:
+            "codex app-server did not answer thread/start within 60000ms",
+        },
+        { hostId: host.id },
+      );
+
+      const event = buildTurnFailedEvent(harness.db, thread.id);
+      expect(event?.errorInfo?.providerCode).toBe("codex_thread_start_timeout");
+      expect(event?.inputAccepted).toBe(false);
+      if (event === null) throw new Error("expected a turn.failed payload");
+
+      const retryModule = await import(
+        new URL("../../../../plugins/provider-retry/server.ts", import.meta.url)
+          .href
+      );
+      const providerRetryPlugin: (bb: BbPluginApi) => Promise<void> =
+        retryModule.default;
+      const retry = createFakePluginHost({
+        pluginId: "provider-retry",
+        sdk: {
+          threads: {
+            retry: (request) =>
+              retryFailedTurn(harness.deps, {
+                thread: requireThread(harness, request.threadId),
+                request: {
+                  turnRequestId: request.turnRequestId ?? null,
+                  sendAt: request.sendAt ?? null,
+                  reason: request.reason ?? "Retrying Codex startup",
+                },
+              }),
+          },
+        },
+      });
+      try {
+        await providerRetryPlugin(retry.bb);
+        expect(
+          (await retry.harness.behavior.emitThreadEvent("turn.failed", event))
+            .errors,
+        ).toEqual([]);
+        expect(queuedRows(harness, thread.id)).toHaveLength(1);
+        await reportQueuedCommandSuccess(
+          harness,
+          first,
+          { providerThreadId: "late-first-start" },
+          { hostId: host.id },
+        );
+        expect(requireThread(harness, thread.id).status).toBe("error");
+        await sweepPastResume(harness);
+        const second = await waitForQueuedCommandAfter(
+          harness,
+          first.row.cursor,
+          matchesStart,
+        );
+        expect(second.command).toMatchObject({
+          input: [{ text: "Start this task" }],
+        });
+        expect(turnRequests(harness, thread.id)).toHaveLength(2);
+        expect(lastTurnRequest(harness, thread.id)).toMatchObject({
+          retryAttempt: 2,
+          retryOfRequestId: event.requestId,
+        });
+        expect(queuedRows(harness, thread.id)).toEqual([]);
+        await reportQueuedCommandSuccess(
+          harness,
+          second,
+          { providerThreadId: "codex-restarted" },
+          { hostId: host.id },
+        );
+        expect(requireThread(harness, thread.id).status).toBe("active");
+      } finally {
+        await retry.harness.dispose();
+      }
+    });
+  });
+
   it("queues a by-reference row on the clock and re-submits the original turn", async () => {
     await withTestHarness(async (harness) => {
       const sendAt = Date.now() + 60_000;
