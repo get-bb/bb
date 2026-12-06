@@ -551,17 +551,36 @@ export class ScrollPositionKeeper {
       }
     } else {
       if (position.kind === "anchor") this.apply(scrollElement, false);
-      const current = this.position;
-      if (current.kind !== "anchor" || !this.isInView(scrollElement, current)) {
-        this.setPosition(this.capture(scrollElement) ?? FREE);
-      }
-      this.notifyLists();
-      if (this.position.kind === "anchor") this.apply(scrollElement, false);
       this.setPosition(this.capture(scrollElement) ?? FREE);
     }
     if (this.deferred !== 0) this.scheduleDeferredWrite();
-    this.attachIfAtEnd(scrollElement);
+    if (this.attachIfAtEnd(scrollElement)) return;
+    if (position.kind === "bottom") {
+      this.notifyLists();
+      return;
+    }
+    const beforePosition = this.position;
+    const beforeScrollHeight = scrollElement.scrollHeight;
+    const beforeElement =
+      beforePosition.kind === "anchor" ? beforePosition.element : null;
+    const beforeTop =
+      beforeElement !== null && beforeElement.isConnected
+        ? beforeElement.getBoundingClientRect().top
+        : null;
     this.notifyLists();
+    const layoutChanged =
+      beforePosition.kind !== "anchor" ||
+      beforeElement === null ||
+      !beforeElement.isConnected ||
+      scrollElement.scrollHeight !== beforeScrollHeight ||
+      (beforeTop !== null &&
+        beforeElement.getBoundingClientRect().top !== beforeTop);
+    if (layoutChanged) {
+      if (this.position.kind === "anchor") this.apply(scrollElement, false);
+      this.setPosition(this.capture(scrollElement) ?? FREE);
+      if (this.deferred !== 0) this.scheduleDeferredWrite();
+      if (!this.attachIfAtEnd(scrollElement)) this.notifyLists();
+    }
   }
 
   remeasure(): void {
@@ -655,17 +674,6 @@ export class ScrollPositionKeeper {
     if (restored || navigated) this.attachIfAtEnd(scrollElement);
     else this.scheduleAttachAtEnd(scrollElement);
     if (notify) this.notifyLists(urgent);
-  }
-
-  private isInView(
-    scrollElement: HTMLElement,
-    position: Extract<ReadingPosition, { kind: "anchor" }>,
-  ): boolean {
-    const element = position.element;
-    if (element === null || !element.isConnected) return false;
-    const height = element.getBoundingClientRect().height;
-    const viewportHeight = this.viewportHeight || scrollElement.clientHeight;
-    return position.offset > -height && position.offset < viewportHeight;
   }
 
   private advancePendingRestore(scrollElement: HTMLElement): boolean {
@@ -996,10 +1004,11 @@ export class ScrollPositionKeeper {
     );
   }
 
-  private attachIfAtEnd(scrollElement: HTMLElement): void {
-    if (!this.isDetachedAtEnd(scrollElement)) return;
+  private attachIfAtEnd(scrollElement: HTMLElement): boolean {
+    if (!this.isDetachedAtEnd(scrollElement)) return false;
     this.setPosition({ kind: "bottom" });
     this.reconcile();
+    return true;
   }
 
   private scheduleAttachAtEnd(scrollElement: HTMLElement): void {
