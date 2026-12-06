@@ -24,6 +24,8 @@ import {
 } from "@/components/ui/settings-section";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ImportTab } from "./import/tab.js";
+import { ImportHeaders } from "./import/headers.js";
 import type { rpcContract } from "./server.js";
 import { addressLabel, nameFromAddress } from "./settings-text.js";
 import { SignInRow } from "./sign-in-row.js";
@@ -39,7 +41,7 @@ type ToolList = StandardSchemaV1InferOutput<Contract["tools.list"]["output"]>;
 
 type View =
   | { kind: "list" }
-  | { kind: "add" }
+  | { kind: "add"; tab: "remote" | "import" }
   | { kind: "connection"; id: string };
 
 function errorMessage(error: unknown): string {
@@ -67,7 +69,10 @@ function Status({
   const [tone, text] = !connection.enabled
     ? (["bg-transparent border border-muted-foreground", "Off"] as const)
     : probe === undefined
-      ? (["bg-muted-foreground/40", "Checking…"] as const)
+      ? ([
+          "bg-muted-foreground/40",
+          connection.importedFrom ? "Not tested" : "Checking…",
+        ] as const)
       : probe.ok
         ? (["bg-success", "Connected"] as const)
         : probe.reason === "needs_sign_in"
@@ -135,9 +140,6 @@ function AddConnection({
         void submit();
       }}
     >
-      <h3 className="text-base font-semibold text-foreground">
-        Add connection
-      </h3>
       <div className="space-y-1.5">
         <Label htmlFor="mcp-connection-url">Server address</Label>
         <Input
@@ -390,7 +392,9 @@ function ConnectionPage({
                 <Status connection={connection} probe={probe} />
                 {connection.enabled ? (
                   <p className="mt-0.5 break-words text-xs text-muted-foreground">
-                    {probeDetail(probe)}
+                    {connection.importedFrom && !probe
+                      ? "Use Test to check this server."
+                      : probeDetail(probe)}
                   </p>
                 ) : null}
               </div>
@@ -420,6 +424,9 @@ function ConnectionPage({
               }
               onChanged={onSignInChanged}
             />
+            {connection.importedFrom && (
+              <ImportHeaders connection={connection} onChanged={onChanged} />
+            )}
             <Detail label="Request headers">
               <span className="min-w-0 break-words font-mono text-xs text-foreground">
                 {connection.headerNames.length === 0
@@ -561,6 +568,8 @@ export function ConnectionsSettings() {
   const [view, setView] = useState<View>({ kind: "list" });
   const [error, setError] = useState<string | null>(null);
   const active = useRef(true);
+  const [importBusy, setImportBusy] = useState(false);
+  const [notice, setNotice] = useState("");
 
   const test = useCallback(
     async (connection: Connection): Promise<void> => {
@@ -621,14 +630,58 @@ export function ConnectionsSettings() {
 
   if (view.kind === "add") {
     return (
-      <AddConnection
-        onCancel={() => setView({ kind: "list" })}
-        onAdded={(connection, probe) => {
-          setConnections((current) => [...(current ?? []), connection]);
-          setProbes((current) => ({ ...current, [connection.id]: probe }));
-          setView({ kind: "connection", id: connection.id });
-        }}
-      />
+      <div className="flex max-w-xl flex-col gap-3">
+        <h3 className="text-base font-semibold text-foreground">
+          Add connection
+        </h3>
+        <Tabs defaultValue={view.tab}>
+          <TabsList>
+            <TabsTrigger disabled={importBusy} value="remote">
+              Remote server
+            </TabsTrigger>
+            <TabsTrigger value="import">Import</TabsTrigger>
+          </TabsList>
+          <TabsContent value="remote">
+            <AddConnection
+              onCancel={() => setView({ kind: "list" })}
+              onAdded={(connection, probe) => {
+                setConnections((current) => [...(current ?? []), connection]);
+                setProbes((current) => ({
+                  ...current,
+                  [connection.id]: probe,
+                }));
+                setView({ kind: "connection", id: connection.id });
+              }}
+            />
+          </TabsContent>
+          <TabsContent value="import">
+            <ImportTab
+              busy={importBusy}
+              setBusy={setImportBusy}
+              onCancel={() => setView({ kind: "list" })}
+              onImported={(result) => {
+                setConnections((current) => [
+                  ...(current ?? []),
+                  ...result.added.map((entry) => entry.connection),
+                ]);
+                setNotice(
+                  [
+                    `Imported ${result.added.length}.`,
+                    ...result.added
+                      .filter((e) => e.needsValues.length)
+                      .map(
+                        (e) =>
+                          `${e.connection.name}: re-enter ${e.needsValues.join(", ")}.`,
+                      ),
+                    ...result.skipped.map((e) => `Skipped: ${e.reason}`),
+                  ].join(" "),
+                );
+                setView({ kind: "list" });
+              }}
+            />
+          </TabsContent>
+        </Tabs>
+      </div>
     );
   }
 
@@ -667,8 +720,29 @@ export function ConnectionsSettings() {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex justify-end">
-        <Button type="button" onClick={() => setView({ kind: "add" })}>
+      {notice && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {notice}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setNotice("");
+            setView({ kind: "add", tab: "import" });
+          }}
+        >
+          Import
+        </Button>
+        <Button
+          type="button"
+          onClick={() => {
+            setNotice("");
+            setView({ kind: "add", tab: "remote" });
+          }}
+        >
           <Icon name="Plus" className="size-4" />
           Add connection
         </Button>

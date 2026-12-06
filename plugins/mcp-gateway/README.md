@@ -91,6 +91,23 @@ An agent session keeps the headers it started with, and Claude Code restarts a s
 
 `server.ts` calls `contributeNativeMcpServer` after it registers the `/mcp` routes: bb refuses a route the plugin has not registered.
 
+## Importing from agents
+
+Settings → MCP connections → Add connection → Import, the `import` CLI command and the `imports.*` RPC methods read the selected machine. Scanning never invokes an agent, runs a command, follows substitutions, contacts an MCP server or edits the source file. It is a one-time copy, not a sync. In particular, a loopback URL in the copy refers to the **bb server** when used, not to the source machine.
+
+| Agent                                                      | Files checked on that machine                                                                                                                  |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Claude Code](https://code.claude.com/docs/en/mcp)         | `~/.claude.json` (`mcpServers` and, for the chosen project path, `projects[path].mcpServers`); project `.mcp.json`                             |
+| [Codex](https://developers.openai.com/codex/mcp/)          | `~/.codex/config.toml` (`mcp_servers` tables)                                                                                                  |
+| [OpenCode](https://opencode.ai/docs/mcp-servers/)          | `~/.config/opencode/opencode.json` and `.jsonc`; the project's `opencode.json` and `.jsonc`. Reads named entries under `mcp` or `mcp.servers`. |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | User and project `.gemini/settings.json` (`mcpServers`); `httpUrl` is Streamable HTTP, `url` is SSE.                                           |
+
+The entry point is `createImportService` in `src/import/service.ts`. Each parser returns a display definition, never raw configuration. File contents come only from `bb.sdk.files.read` with an explicit host, absolute path and root. The home is `hosts.directory({hostId}).directory`: without a path the SDK browses the **host's** home. Missing files are normal; read/parse failures are reported without the underlying exception or file contents.
+
+`imports.machines(null)` lists the picker choices and default. `imports.scan({hostId, projectPath?})` returns definitions, selection keys and unreadable paths. `imports.apply({hostId, projectPath?, keys, homeProjectId?, enabled?})` reads those files again and copies matching keys without probing. A key is bound to the machine, source path, project and sanitized definition: a changed address cannot be substituted for the one the person checked. Existing addresses and stale choices are skipped. The result is `{added: [{connection, needsValues}], skipped: [{key, reason}]}`.
+
+The copy keeps header **names** to re-enter, never their values, not even environment variable references. Commands (phase 2), explicit legacy HTTP+SSE, and addresses with credentials or substitutions cannot be imported. Command arguments and environment settings do not leave the parser. `IMPORT_MIGRATIONS` appends a table for the expected header names, separate from sealed, actually configured headers, and a URL lookup index. `imports.needsValues({connection})` compares the names with the current headers so the connection's page can ask for missing values even after a restart. Nothing re-reads agent configuration to show that page.
+
 ## Signing in
 
 A server that wants OAuth answers 401. `src/oauth/` turns that into a sign-in a person finishes in a browser, and keeps the token so no agent and no harness ever holds it.

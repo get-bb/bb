@@ -456,3 +456,135 @@ describe("Settings: signing in", () => {
     expect(slot.queryByText("Sign-in")).toBeNull();
   });
 });
+
+it("imports only checked definitions from the selected machine and shows missing keys on the connection", async () => {
+  const calls: unknown[] = [];
+  const names = ["Authorization", "X-Region"];
+  let pending = names;
+  const imported = {
+    ...linear,
+    importedFrom: {
+      hostId: "remote",
+      agent: "Codex",
+      path: "/fixture",
+      name: "Linear",
+    },
+    headerNames: [],
+    enabled: false,
+  };
+  const slot = renderSlot(
+    section(),
+    {},
+    {
+      rpc: {
+        "connections.list": () => ({ connections: [] }),
+        "imports.machines": () => ({
+          machines: [
+            { id: "server", name: "Server", status: "connected" },
+            { id: "remote", name: "Laptop", status: "connected" },
+          ],
+          defaultId: "server",
+        }),
+        "imports.scan": (input) => {
+          const remote =
+            typeof input === "object" &&
+            input !== null &&
+            "hostId" in input &&
+            input.hostId === "remote";
+          return {
+            found: remote
+              ? [
+                  {
+                    name: "Linear",
+                    key: "copy",
+                    importable: true,
+                    url: linear.url,
+                    agent: "Codex",
+                    needsValues: names,
+                  },
+                  {
+                    name: "Other",
+                    key: "omit",
+                    importable: true,
+                    url: "https://other.test/",
+                    agent: "Gemini CLI",
+                    needsValues: [],
+                  },
+                  {
+                    name: "Local",
+                    key: "local",
+                    importable: false,
+                    command: "node",
+                    transport: "stdio",
+                    agent: "OpenCode",
+                    needsValues: [],
+                  },
+                  {
+                    name: "Known",
+                    key: "known",
+                    importable: false,
+                    existing: "known",
+                    url: linear.url,
+                    agent: "Claude Code",
+                    needsValues: [],
+                  },
+                ]
+              : [],
+            unreadable: [],
+          };
+        },
+        "imports.apply": (input) => {
+          calls.push(input);
+          return {
+            added: [{ connection: imported, needsValues: names }],
+            skipped: [],
+          };
+        },
+        "imports.needsValues": () => pending,
+        "connections.update": (input) => {
+          calls.push(input);
+          pending = [];
+          return { connection: { ...imported, headerNames: names } };
+        },
+      },
+    },
+  );
+  fireEvent.click(await slot.findByRole("button", { name: "Add connection" }));
+  const tab = slot.getByRole("tab", { name: "Import" });
+  fireEvent.mouseDown(tab);
+  fireEvent.click(tab);
+  await slot.findByText("No server definitions found.");
+  fireEvent.change(slot.getByLabelText("Found on"), {
+    target: { value: "remote" },
+  });
+  await slot.findByText("Key to re-enter");
+  slot.getByText("Already connected");
+  slot.getByText("Later version");
+  expect(
+    slot.getByRole("checkbox", { name: "Local" }).hasAttribute("disabled"),
+  ).toBe(true);
+  fireEvent.click(slot.getByRole("checkbox", { name: "Other" }));
+  fireEvent.click(slot.getByRole("button", { name: "Import 1" }));
+  fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+  expect(calls).toEqual([
+    { hostId: "remote", projectPath: null, keys: ["copy"] },
+  ]);
+  await slot.findByText("Needs a key");
+  slot.getByText(/Re-enter Authorization/u);
+  fireEvent.click(slot.getByRole("button", { name: "Enter values" }));
+  fireEvent.change(slot.getByLabelText("Authorization"), {
+    target: { value: "Bearer fixture-new" },
+  });
+  fireEvent.change(slot.getByLabelText("X-Region"), {
+    target: { value: "local" },
+  });
+  fireEvent.click(slot.getByRole("button", { name: "Save headers" }));
+  await waitFor(() => expect(slot.queryByText("Needs a key")).toBeNull());
+  expect(calls.at(-1)).toEqual({
+    connection: imported.id,
+    update: {
+      headers: { Authorization: "Bearer fixture-new", "X-Region": "local" },
+    },
+  });
+  expect(slot.container.textContent).not.toContain("fixture-new");
+});
