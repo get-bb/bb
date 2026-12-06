@@ -33,3 +33,56 @@ export function nameFromAddress(address: string): string {
   const picked = meaningful.at(-1) ?? labels[0] ?? hostname;
   return picked.charAt(0).toUpperCase() + picked.slice(1);
 }
+
+export interface SignInSummary {
+  issuer: string;
+  renews: boolean;
+  expiresAt: number | null;
+  needsMoreAccess: boolean;
+}
+
+export function signInLabel(
+  signIn: SignInSummary | null,
+  needsSignIn: boolean,
+  now: number = Date.now(),
+): string {
+  if (signIn === null) {
+    return needsSignIn
+      ? "bb signs in and keeps the token. Agents never see it."
+      : "Not signed in";
+  }
+  if (needsSignIn) return "The sign-in ended. Sign in again.";
+  if (signIn.needsMoreAccess) return "Signed in · a tool needs more access";
+  if (signIn.renews) return "Signed in · renews by itself";
+  if (signIn.expiresAt === null) return "Signed in";
+  if (signIn.expiresAt <= now) return "The sign-in ended. Sign in again.";
+  const time = new Date(signIn.expiresAt).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  return `Signed in · until ${time}`;
+}
+
+export interface SignInEvent {
+  connectionId: string;
+  outcome: "signed_in" | "signed_out" | "failed";
+  message: string | null;
+}
+
+export function signInEvent(payload: unknown): SignInEvent | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  if (!("connectionId" in payload) || !("outcome" in payload)) return null;
+  const { connectionId, outcome } = payload;
+  if (typeof connectionId !== "string") return null;
+  if (
+    outcome !== "signed_in" &&
+    outcome !== "signed_out" &&
+    outcome !== "failed"
+  )
+    return null;
+  const message =
+    "message" in payload && typeof payload.message === "string"
+      ? payload.message
+      : null;
+  return { connectionId, outcome, message };
+}

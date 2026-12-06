@@ -21,6 +21,7 @@ export interface UpstreamTarget {
   url: string;
   headers: Record<string, string>;
   era: "auto" | ProtocolEra;
+  authorize?: (inner: typeof fetch) => typeof fetch;
 }
 
 export interface CallScope {
@@ -204,18 +205,17 @@ export class Upstream {
     await client.connect(
       new StreamableHTTPClientTransport(new URL(target.url), {
         requestInit: { headers: target.headers },
-        fetch: this.#taggingFetch(),
+        fetch: target.authorize?.(this.#taggingFetch()) ?? this.#taggingFetch(),
       }),
       { timeout: this.#options.requestTimeoutMs },
     );
-    const server = client.getServerVersion();
+    const server = client.getServerVersion() ?? {
+      name: new URL(target.url).host,
+      version: "unknown",
+    };
     const protocolVersion = client.getNegotiatedProtocolVersion();
     const era = client.getProtocolEra();
-    if (
-      server === undefined ||
-      protocolVersion === undefined ||
-      era === undefined
-    ) {
+    if (protocolVersion === undefined || era === undefined) {
       await client.close();
       throw new Error("the server did not finish introducing itself");
     }

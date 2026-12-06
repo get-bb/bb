@@ -26,6 +26,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { rpcContract } from "./server.js";
 import { addressLabel, nameFromAddress } from "./settings-text.js";
+import { SignInRow } from "./sign-in-row.js";
 
 type Contract = typeof rpcContract;
 type Connection = StandardSchemaV1InferOutput<
@@ -69,7 +70,9 @@ function Status({
       ? (["bg-muted-foreground/40", "Checking…"] as const)
       : probe.ok
         ? (["bg-success", "Connected"] as const)
-        : (["bg-warning", "Can't reach"] as const);
+        : probe.reason === "needs_sign_in"
+          ? (["bg-warning", "Needs sign-in"] as const)
+          : (["bg-warning", "Can't reach"] as const);
   return (
     <span className="flex items-center gap-2 whitespace-nowrap text-sm text-foreground">
       <span aria-hidden className={`size-1.5 rounded-full ${tone}`} />
@@ -80,7 +83,11 @@ function Status({
 
 function probeDetail(probe: Probe | undefined): string {
   if (probe === undefined) return "Checking the server…";
-  if (!probe.ok) return probe.error;
+  if (!probe.ok) {
+    return probe.reason === "needs_sign_in"
+      ? "The server asks you to sign in."
+      : probe.error;
+  }
   const tools = probe.toolCount === 1 ? "1 tool" : `${probe.toolCount} tools`;
   return `${probe.serverName} ${probe.serverVersion} · protocol ${probe.protocolVersion} · ${tools}`;
 }
@@ -254,6 +261,7 @@ function ConnectionPage({
   onChanged,
   onRemoved,
   onTest,
+  onSignInChanged,
 }: {
   connection: Connection;
   probe: Probe | undefined;
@@ -261,6 +269,7 @@ function ConnectionPage({
   onChanged(connection: Connection): void;
   onRemoved(): void;
   onTest(): Promise<void>;
+  onSignInChanged(): void;
 }) {
   const rpc = useRpc<Contract>();
   const [busy, setBusy] = useState<string | null>(null);
@@ -402,6 +411,15 @@ function ConnectionPage({
                 }
               />
             </Detail>
+            <SignInRow
+              connection={connection}
+              needsSignIn={
+                connection.enabled &&
+                probe?.ok === false &&
+                probe.reason === "needs_sign_in"
+              }
+              onChanged={onSignInChanged}
+            />
             <Detail label="Request headers">
               <span className="min-w-0 break-words font-mono text-xs text-foreground">
                 {connection.headerNames.length === 0
@@ -553,17 +571,32 @@ export function ConnectionsSettings() {
           connection: connection.id,
         });
       } catch (testError) {
-        probe = { ok: false, error: errorMessage(testError) };
+        probe = {
+          ok: false,
+          reason: "unreachable",
+          error: errorMessage(testError),
+        };
       }
       if (active.current) {
         setProbes((current) => ({ ...current, [connection.id]: probe }));
+      }
+      if (
+        !probe.ok &&
+        probe.reason === "needs_sign_in" &&
+        connection.signIn !== null
+      ) {
+        const listing = await rpc
+          .call("connections.list", null)
+          .catch(() => null);
+        if (listing !== null && active.current) {
+          setConnections(listing.connections);
+        }
       }
     },
     [rpc],
   );
 
-  useEffect(() => {
-    active.current = true;
+  const load = useCallback((): void => {
     rpc
       .call("connections.list", null)
       .then((listing) => {
@@ -576,10 +609,15 @@ export function ConnectionsSettings() {
       .catch((listError: unknown) => {
         if (active.current) setError(errorMessage(listError));
       });
+  }, [rpc, test]);
+
+  useEffect(() => {
+    active.current = true;
+    load();
     return () => {
       active.current = false;
     };
-  }, [rpc, test]);
+  }, [load]);
 
   if (view.kind === "add") {
     return (
@@ -605,6 +643,7 @@ export function ConnectionsSettings() {
         probe={probes[open.id]}
         onBack={() => setView({ kind: "list" })}
         onTest={() => test(open)}
+        onSignInChanged={load}
         onChanged={(changed) => {
           setConnections(
             (current) =>

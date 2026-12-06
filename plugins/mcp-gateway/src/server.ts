@@ -14,8 +14,11 @@ import {
   createConnectionStore,
 } from "./connections.js";
 import { createGateway } from "./engine/gateway.js";
-import type { View } from "./engine/gateway.js";
+import type { Gateway, View } from "./engine/gateway.js";
 import { contributeNativeMcpServer } from "./native.js";
+import { setUpSignIn } from "./oauth/plugin.js";
+import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
+import { OAUTH_MIGRATIONS } from "./oauth/store.js";
 import { loadSecretBox } from "./secrets.js";
 import {
   addConnectionInputSchema,
@@ -64,6 +67,7 @@ export const rpcContract = defineRpcContract({
     input: z.strictObject({ connection: z.string().optional() }),
     output: toolListSchema,
   },
+  ...signInRpcMethods,
 });
 
 async function refusing<T>(run: () => T | Promise<T>): Promise<T> {
@@ -85,21 +89,30 @@ export default function plugin(bb: BbPluginApi): void {
 
   const box = loadSecretBox(bb.storage.experimental_directory());
   const db = bb.storage.database();
-  bb.storage.migrate(db, MIGRATIONS);
+  bb.storage.migrate(db, [...MIGRATIONS, ...OAUTH_MIGRATIONS]);
   const store = createConnectionStore(db, box);
   const tokens = createSessionTokens(box);
+  const log = (event: string, detail?: Record<string, unknown>): void =>
+    bb.log.info(
+      detail === undefined ? event : `${event} ${JSON.stringify(detail)}`,
+    );
+  const access = setUpSignIn(bb, {
+    db,
+    box,
+    connections: store,
+    gateway: (): Gateway => gateway,
+    toTarget,
+    log,
+  });
   const gateway = createGateway({
-    connections: () => store.listEnabled().map(toTarget),
+    connections: () => store.listEnabled().map(access.target),
     box,
     version: VERSION,
     askUser: createAskUser(bb.ui, { timeoutMs: QUESTION_TIMEOUT_MS }),
-    log: (event, detail) =>
-      bb.log.info(
-        detail === undefined ? event : `${event} ${JSON.stringify(detail)}`,
-      ),
+    log,
   });
   bb.onDispose(() => gateway.close());
-  const service = createConnectionService(store, gateway);
+  const service = createConnectionService(store, gateway, access);
 
   const serve = (context: Context): Response | Promise<Response> => {
     const principal = tokens.verify(context.req.header(TOKEN_HEADER));
@@ -145,6 +158,7 @@ export default function plugin(bb: BbPluginApi): void {
     "connections.test": ({ connection }) =>
       refusing(() => service.test(connection)),
     "tools.list": ({ connection }) => refusing(() => service.tools(connection)),
+    ...signInRpcHandlers(access.signIn),
   });
 
   registerAgentTools(bb, { service, gateway });
@@ -154,6 +168,7 @@ export default function plugin(bb: BbPluginApi): void {
       service,
       gateway,
       tokens,
+      signIn: access.signIn,
       endpoint: () =>
         `${bb.server.loopbackBaseUrl}/api/v1/plugins/${bb.pluginId}/http${ROUTE_PATH}`,
     }),

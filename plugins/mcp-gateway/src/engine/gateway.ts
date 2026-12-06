@@ -22,6 +22,7 @@ import type {
 } from "@modelcontextprotocol/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { NeedsSignInError } from "../oauth/errors.js";
 import type { SecretBox } from "../secrets.js";
 import type { Principal } from "../tokens.js";
 import { Interactor, UnanswerableError } from "./interact.js";
@@ -72,7 +73,7 @@ export type ProbeResult =
       server: Implementation;
       toolCount: number;
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string; needsSignIn: boolean };
 
 export interface Gateway {
   handle(request: Request, view: View, principal: Principal): Promise<Response>;
@@ -220,6 +221,11 @@ function jsonRpcError(status: number, code: number, message: string): Response {
 
 function toolError(text: string): CallToolResult {
   return { content: [{ type: "text", text }], isError: true };
+}
+
+function orNeedsSignIn(error: unknown): NeedsSignInError {
+  if (error instanceof NeedsSignInError) return error;
+  throw error;
 }
 
 function withoutHeaderAnnotations(tool: Tool): Tool {
@@ -466,6 +472,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       if (error instanceof UnanswerableError && caller.era !== "modern") {
         return toolError(error.message);
       }
+      if (error instanceof NeedsSignInError) return toolError(error.message);
       throw error;
     }
   }
@@ -580,13 +587,14 @@ export function createGateway(options: GatewayOptions): Gateway {
         const args = request.params.arguments ?? {};
         const found =
           resolved.kind === "aggregate"
-            ? await resolveExposed(request.params.name)
+            ? await resolveExposed(request.params.name).catch(orNeedsSignIn)
             : {
                 upstream: resolved.upstream,
                 tool: (await upstreamTools(resolved.upstream)).find(
                   (candidate) => candidate.name === request.params.name,
                 ),
               };
+        if (found instanceof NeedsSignInError) return toolError(found.message);
         if (found === null) {
           throw new ProtocolError(
             ProtocolErrorCode.InvalidParams,
@@ -855,7 +863,8 @@ export function createGateway(options: GatewayOptions): Gateway {
     },
     listTools,
     async callTool({ name, arguments: args, principal, signal }) {
-      const found = await resolveExposed(name);
+      const found = await resolveExposed(name).catch(orNeedsSignIn);
+      if (found instanceof NeedsSignInError) return toolError(found.message);
       if (found === null) return toolError(`Unknown tool: ${name}`);
       try {
         const result = await runTool(
@@ -893,7 +902,11 @@ export function createGateway(options: GatewayOptions): Gateway {
         const client = await upstream.client();
         const { info } = upstream;
         if (info === null)
-          return { ok: false, error: "the server did not introduce itself" };
+          return {
+            ok: false,
+            error: "the server did not introduce itself",
+            needsSignIn: false,
+          };
         const toolCount =
           info.capabilities.tools === undefined
             ? 0
@@ -907,7 +920,11 @@ export function createGateway(options: GatewayOptions): Gateway {
           toolCount,
         };
       } catch (error) {
-        return { ok: false, error: errorText(error) };
+        return {
+          ok: false,
+          error: errorText(error),
+          needsSignIn: error instanceof NeedsSignInError,
+        };
       } finally {
         await upstream.close();
       }

@@ -18,6 +18,7 @@ const linear = {
   headerNames: ["Authorization"],
   createdAt: 1,
   updatedAt: 1,
+  signIn: null,
 };
 const figma = {
   ...linear,
@@ -77,7 +78,11 @@ describe("Settings: connections", () => {
       {
         rpc: {
           "connections.list": () => ({ connections: [linear, figma] }),
-          "connections.test": () => ({ ok: false, error: "fetch failed" }),
+          "connections.test": () => ({
+            ok: false,
+            reason: "unreachable",
+            error: "fetch failed",
+          }),
         },
       },
     );
@@ -209,5 +214,245 @@ describe("Settings: connections", () => {
         ["remove", { connection: "mcpc_linear" }],
       ]),
     );
+  });
+});
+
+const notes = {
+  ...linear,
+  id: "mcpc_notes",
+  slug: "notes",
+  name: "Notes",
+  url: "https://notes.example/mcp",
+  headerNames: [],
+};
+const signedIn = {
+  issuer: "https://auth.notes.example",
+  scope: "notes.read",
+  expiresAt: 2_000_000_000_000,
+  renews: true,
+  signedInAt: 1_900_000_000_000,
+  needsMoreAccess: false,
+};
+const needsSignIn = {
+  ok: false as const,
+  reason: "needs_sign_in" as const,
+  error: "Notes needs you to sign in: Settings → MCP connections",
+};
+const AUTHORIZE =
+  "https://auth.notes.example/authorize?state=abc&code_challenge=xyz";
+
+describe("Settings: signing in", () => {
+  function signInWorld(
+    extra: Record<string, (input: unknown) => unknown> = {},
+    initial: { signedIn: boolean; signIn: typeof signedIn } = {
+      signedIn: false,
+      signIn: signedIn,
+    },
+  ) {
+    const state = { ...initial };
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({
+            connections: [
+              { ...notes, signIn: state.signedIn ? state.signIn : null },
+            ],
+          }),
+          "connections.test": () => (state.signedIn ? reached : needsSignIn),
+          "tools.list": () => ({ tools: [], failed: [] }),
+          "connections.signIn": () => ({
+            status: "open",
+            authorizationUrl: AUTHORIZE,
+            expiresAt: 2_000_000_000_000,
+          }),
+          ...extra,
+        },
+        openUrl: () => true,
+      },
+    );
+    return { slot, state };
+  }
+
+  it("tells needs sign-in apart from can't reach in the list", async () => {
+    const { slot } = signInWorld();
+    await slot.findByText("Needs sign-in");
+    expect(slot.queryByText("Can't reach")).toBeNull();
+  });
+
+  it("stops showing a sign-in the server no longer accepts", async () => {
+    const { slot, state } = signInWorld(
+      {},
+      { signedIn: true, signIn: signedIn },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    await slot.findByText("Signed in · renews by itself");
+
+    state.signedIn = false;
+    fireEvent.click(slot.getByRole("button", { name: "Test" }));
+    await slot.findByText("Needs sign-in");
+    await slot.findByRole("button", { name: "Sign in to Notes" });
+    expect(slot.queryByRole("button", { name: "Sign out" })).toBeNull();
+  });
+
+  it("opens the sign-in page, waits, and shows the result", async () => {
+    const { slot, state } = signInWorld({
+      "connections.signOut": () => {
+        state.signedIn = false;
+        return { connection: notes.id, wasSignedIn: true, revoked: true };
+      },
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    await slot.findByText("Needs sign-in");
+    slot.getByText("The server asks you to sign in.");
+    slot.getByText("bb signs in and keeps the token. Agents never see it.");
+
+    fireEvent.click(slot.getByRole("button", { name: "Sign in to Notes" }));
+    await slot.findByText("Finish signing in in the tab that opened.");
+    expect(slot.navigateCalls).toEqual([{ method: "openUrl", url: AUTHORIZE }]);
+    expect(
+      slot.rpcCalls.find((call) => call.method === "connections.signIn")?.input,
+    ).toEqual({ connection: "mcpc_notes", origin: window.location.origin });
+    expect(
+      slot.getByText("Open the sign-in page again").getAttribute("href"),
+    ).toBe(AUTHORIZE);
+
+    await slot.emitRealtime("sign-in", {
+      connectionId: "mcpc_other",
+      outcome: "signed_in",
+      message: null,
+    });
+    slot.getByText("Finish signing in in the tab that opened.");
+
+    state.signedIn = true;
+    await slot.emitRealtime("sign-in", {
+      connectionId: "mcpc_notes",
+      outcome: "signed_in",
+      message: null,
+    });
+    await slot.findByText("Signed in · renews by itself");
+    await slot.findByText("Connected");
+    expect(slot.queryByRole("button", { name: "Sign in to Notes" })).toBeNull();
+
+    fireEvent.click(slot.getByRole("button", { name: "Sign out" }));
+    await slot.findByText("Needs sign-in");
+    await slot.findByRole("button", { name: "Sign in to Notes" });
+    expect(
+      slot.rpcCalls.find((call) => call.method === "connections.signOut")
+        ?.input,
+    ).toEqual({ connection: "mcpc_notes" });
+  });
+
+  it("shows why a sign-in did not finish", async () => {
+    const { slot } = signInWorld();
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in to Notes" }),
+    );
+    await slot.findByText("Finish signing in in the tab that opened.");
+    await slot.emitRealtime("sign-in", {
+      connectionId: "mcpc_notes",
+      outcome: "failed",
+      message: "The sign-in to Notes was not completed (access_denied).",
+    });
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "was not completed",
+    );
+    await slot.findByRole("button", { name: "Sign in to Notes" });
+  });
+
+  it("asks for an OAuth app when the service will not register bb, and keeps its secret out of the page", async () => {
+    const asked: unknown[] = [];
+    const { slot } = signInWorld({
+      "connections.signIn": (input) => {
+        asked.push(input);
+        return asked.length === 1
+          ? {
+              status: "needs_client",
+              message:
+                "auth.notes.example does not let bb register itself. Create an OAuth app there.",
+              redirectUri: "http://localhost/callback",
+            }
+          : {
+              status: "open",
+              authorizationUrl: AUTHORIZE,
+              expiresAt: 2_000_000_000_000,
+            };
+      },
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in to Notes" }),
+    );
+    await slot.findByText(/does not let bb register itself/u);
+    fireEvent.change(slot.getByLabelText("Client ID"), {
+      target: { value: "my-app" },
+    });
+    fireEvent.change(slot.getByLabelText("Client secret, if it has one"), {
+      target: { value: "s3cret-value" },
+    });
+    fireEvent.click(slot.getByRole("button", { name: "Sign in to Notes" }));
+    await slot.findByText("Finish signing in in the tab that opened.");
+    expect(asked[1]).toEqual({
+      connection: "mcpc_notes",
+      origin: window.location.origin,
+      clientId: "my-app",
+      clientSecret: "s3cret-value",
+    });
+    expect(slot.container.innerHTML).not.toContain("s3cret-value");
+  });
+
+  it("finishes from a pasted address when the tab did not come back", async () => {
+    const pasted: unknown[] = [];
+    const { slot } = signInWorld({
+      "connections.finishSignIn": (input) => {
+        pasted.push(input);
+        return { connection: notes.id };
+      },
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in to Notes" }),
+    );
+    fireEvent.click(await slot.findByText("It did not come back to bb"));
+    fireEvent.change(
+      slot.getByLabelText("Paste the address the browser ended on"),
+      { target: { value: "http://127.0.0.1:4000/cb?code=c&state=s" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    await waitFor(() =>
+      expect(pasted).toEqual([
+        { callbackUrl: "http://127.0.0.1:4000/cb?code=c&state=s" },
+      ]),
+    );
+  });
+
+  it("offers to sign in again when a tool needs more access", async () => {
+    const { slot } = signInWorld(
+      {},
+      { signedIn: true, signIn: { ...signedIn, needsMoreAccess: true } },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    await slot.findByText("Signed in · a tool needs more access");
+    slot.getByRole("button", { name: "Sign in again" });
+    slot.getByRole("button", { name: "Sign out" });
+  });
+
+  it("shows no sign-in row for a server that never asked for one", async () => {
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [linear] }),
+          "connections.test": () => reached,
+          "tools.list": () => ({ tools: [], failed: [] }),
+        },
+      },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+    await slot.findByText("Every agent in bb can use it.");
+    expect(slot.queryByText("Sign-in")).toBeNull();
   });
 });

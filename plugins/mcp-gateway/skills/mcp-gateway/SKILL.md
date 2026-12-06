@@ -25,6 +25,8 @@ Or with the CLI:
 
 A connection added while you work is usable at once this way; you do not need a new session.
 
+When a call fails with `<name> needs you to sign in` or `<name> needs more access`, the server wants an OAuth sign-in that only the user can do. Tell the user to sign in under Settings → MCP connections, or follow "Sign in to a server" below. Do not retry until they have.
+
 When a server asks the user a question while a tool runs, bb shows the question to the user in your thread. `bb_mcp_call_tool` then returns a notice that the request is shown, and the tool's result reaches you later as a message: do not call the tool again and do not guess the answer. Outside a thread nobody can be asked, and the call fails with a message that says so.
 
 ## Manage connections
@@ -33,17 +35,29 @@ When a server asks the user a question while a tool runs, bb shows the question 
 - `bb mcp-gateway add <url> [--name <name>] [--slug <short name>] [--header "Name: value"]... [--bearer <token>] [--era auto|modern|legacy] [--json]`
 - `bb mcp-gateway update <connection> [--name] [--url] [--header]... [--bearer] [--clear-headers] [--era]`
 - `bb mcp-gateway enable|disable|remove <connection>`
-- `bb mcp-gateway test <connection>` connects once and reports the server's name, protocol version and tool count. It exits 1 when the server cannot be reached.
+- `bb mcp-gateway test <connection>` connects once and reports the server's name, protocol version and tool count. It exits 1 when the server cannot be reached or needs a sign-in, and says which.
 
 `<connection>` is the short name or the id from `list`.
 
 Rules:
 
-- Only remote servers over HTTP are supported. A server that needs an OAuth sign-in or runs as a local command cannot be added yet.
+- Only remote servers over HTTP are supported. A server that runs as a local command cannot be added yet.
 - Never put a secret on the command line. Pipe a token: `printf '%s' "$TOKEN" | bb mcp-gateway add <url> --bearer-stdin`. If the user has not given you the token, ask them to run the command themselves.
 - Header values are write-only. `list` shows header names. To change a value, set the headers again with `update`; `--header` and `--bearer` replace every stored header.
 - The short name cannot be changed after adding, because it is part of every tool name. Choose it with `--slug`, or let bb make one from the name.
 - `--era` is for a server that misreports what it speaks. Leave it at `auto`.
+
+## Sign in to a server
+
+A server that uses OAuth shows as needing a sign-in in `test`, and `list` says `signed in` once it has one. You cannot sign in for the user: you start the sign-in and they finish it in a browser.
+
+- `bb mcp-gateway sign-in <connection> [--origin <address>] [--json]` prints an address. Give it to the user as a link and ask them to open it and sign in. It works for 10 minutes. bb stores the token itself; it is never printed, and there is no command that reveals it.
+- `--origin` is the address the user opens bb at, for example `https://you.getbb.app`. The sign-in comes back to that address, so it must be one of this bb's own addresses or this machine. Without it bb uses its public https address when it has one, and otherwise this machine.
+- If the browser ends on a page that does not load (bb is on another machine than the browser), ask the user for the address the browser ended on and run `bb mcp-gateway finish-sign-in '<that address>'`.
+- If the command says the service does not let bb register itself, it prints a redirect address. The user has to create an OAuth app at that service with that redirect address and give you its client ID: `bb mcp-gateway sign-in <connection> --client-id <id>`. For an app with a secret, have the user pipe it: `printf '%s' "$SECRET" | bb mcp-gateway sign-in <connection> --client-id <id> --client-secret-stdin`.
+- `bb mcp-gateway sign-out <connection>` withdraws the token at the service when it can and deletes it from bb.
+
+After the user has signed in, `bb mcp-gateway test <connection>` exits 0 and the tools are there.
 
 ## Point an MCP client at bb
 

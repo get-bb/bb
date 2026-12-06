@@ -131,6 +131,8 @@ describe("the gateway plugin", () => {
         route.auth,
       ]),
     ).toEqual([
+      ["GET", "/oauth/callback", "local"],
+      ["GET", "/oauth/client.json", "none"],
       ["POST", "/mcp", "local"],
       ["GET", "/mcp", "local"],
       ["DELETE", "/mcp", "local"],

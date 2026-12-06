@@ -1,9 +1,14 @@
 import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { ConnectionError, eraPreferenceSchema } from "./connections.js";
-import type { Connection } from "./connections.js";
 import type { Gateway } from "./engine/gateway.js";
-import type { ConnectionProbe, ConnectionService } from "./service.js";
+import { signInCommands } from "./oauth/cli.js";
+import type { SignInService } from "./oauth/sign-in.js";
+import type {
+  Connection,
+  ConnectionProbe,
+  ConnectionService,
+} from "./service.js";
 import { TOKEN_HEADER } from "./tokens.js";
 import type { SessionTokens } from "./tokens.js";
 
@@ -46,6 +51,7 @@ export interface CliDependencies {
   service: ConnectionService;
   gateway: Gateway;
   tokens: SessionTokens;
+  signIn: SignInService;
 
   endpoint(): string;
 }
@@ -103,7 +109,9 @@ function parseHeaders(
 function describeProbe(probe: ConnectionProbe): string {
   return probe.ok
     ? `Reached ${probe.serverName} ${probe.serverVersion} (protocol ${probe.protocolVersion}, ${probe.toolCount} ${probe.toolCount === 1 ? "tool" : "tools"}).`
-    : `Could not reach the server: ${probe.error}`;
+    : probe.reason === "needs_sign_in"
+      ? "The server needs you to sign in: run `bb mcp-gateway sign-in <connection>` and open the address it prints."
+      : `Could not reach the server: ${probe.error}`;
 }
 
 function describeConnection(connection: Connection): string {
@@ -111,7 +119,13 @@ function describeConnection(connection: Connection): string {
     connection.headerNames.length === 0
       ? ""
       : `  headers: ${connection.headerNames.join(", ")}`;
-  return `${connection.slug}  ${connection.enabled ? "on " : "off"}  ${connection.name}  ${connection.url}${headers}`;
+  const signIn =
+    connection.signIn === null
+      ? ""
+      : connection.signIn.needsMoreAccess
+        ? "  signed in, needs more access"
+        : "  signed in";
+  return `${connection.slug}  ${connection.enabled ? "on " : "off"}  ${connection.name}  ${connection.url}${headers}${signIn}`;
 }
 
 export function createCli(dependencies: CliDependencies) {
@@ -453,6 +467,7 @@ export function createCli(dependencies: CliDependencies) {
           );
         },
       }),
+      ...signInCommands(dependencies.signIn),
     },
   });
 }

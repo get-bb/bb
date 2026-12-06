@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { SignInError } from "./errors.js";
+import { addressKind, classifyAddress, createAddressGuard } from "./guard.js";
+
+const at =
+  (addresses: Record<string, string[]>) =>
+  async (hostname: string): Promise<string[]> =>
+    addresses[hostname] ?? [];
+
+describe("the addresses a sign-in may reach", () => {
+  it("sorts addresses into public, this machine, private and never", () => {
+    expect(classifyAddress("93.184.216.34")).toBe("public");
+    expect(classifyAddress("127.0.0.1")).toBe("loopback");
+    expect(classifyAddress("::1")).toBe("loopback");
+    expect(classifyAddress("10.1.2.3")).toBe("private");
+    expect(classifyAddress("172.20.0.1")).toBe("private");
+    expect(classifyAddress("192.168.1.1")).toBe("private");
+    expect(classifyAddress("100.100.1.1")).toBe("private");
+    expect(classifyAddress("fd12::1")).toBe("private");
+    expect(classifyAddress("169.254.169.254")).toBe("blocked");
+    expect(classifyAddress("fe80::1")).toBe("blocked");
+    expect(classifyAddress("0.0.0.0")).toBe("blocked");
+    expect(classifyAddress("::ffff:10.0.0.1")).toBe("private");
+    expect(classifyAddress("::ffff:169.254.169.254")).toBe("blocked");
+    expect(classifyAddress("not an address")).toBe("blocked");
+  });
+
+  it("takes the worst address a name resolves to", async () => {
+    const resolve = at({
+      "public.example": ["93.184.216.34"],
+      "mixed.example": ["93.184.216.34", "10.0.0.1"],
+      "metadata.example": ["93.184.216.34", "169.254.169.254"],
+    });
+    expect(await addressKind("public.example", resolve)).toBe("public");
+    expect(await addressKind("mixed.example", resolve)).toBe("private");
+    expect(await addressKind("metadata.example", resolve)).toBe("blocked");
+    expect(await addressKind("nowhere.example", resolve)).toBe("blocked");
+    expect(await addressKind("app.localhost", resolve)).toBe("loopback");
+    expect(await addressKind("[::1]", resolve)).toBe("loopback");
+  });
+
+  it("lets a public server send bb only to public https addresses", async () => {
+    const reached: string[] = [];
+    const guard = createAddressGuard({
+      serverUrl: "https://mcp.example/mcp",
+      resolve: at({
+        "mcp.example": ["93.184.216.34"],
+        "auth.example": ["93.184.216.35"],
+        "intranet.example": ["10.0.0.8"],
+      }),
+      fetch: async (resource) => {
+        reached.push(String(resource));
+        return new Response("ok");
+      },
+    });
+    await guard.fetch("https://auth.example/token");
+    for (const address of [
+      "http://auth.example/token",
+      "https://intranet.example/token",
+      "http://127.0.0.1:8080/token",
+      "http://169.254.169.254/latest/meta-data",
+      "https://user:pass@auth.example/token",
+      "file:///etc/passwd",
+    ]) {
+      await expect(guard.fetch(address)).rejects.toBeInstanceOf(SignInError);
+    }
+    expect(reached).toEqual(["https://auth.example/token"]);
+  });
+
+  it("lets a server on this machine or network use its own neighbours, never the metadata address", async () => {
+    const guard = createAddressGuard({
+      serverUrl: "http://127.0.0.1:3000/mcp",
+      resolve: at({}),
+      fetch: async () => new Response("ok"),
+    });
+    expect((await guard.fetch("http://127.0.0.1:9000/token")).status).toBe(200);
+    expect((await guard.fetch("http://10.0.0.8/token")).status).toBe(200);
+    await expect(
+      guard.fetch("http://169.254.169.254/latest"),
+    ).rejects.toBeInstanceOf(SignInError);
+  });
+
+  it("does not follow redirects by itself and cuts off an endless answer", async () => {
+    const seen: (RequestRedirect | undefined)[] = [];
+    const guard = createAddressGuard({
+      serverUrl: "http://127.0.0.1:3000/mcp",
+      resolve: at({}),
+      fetch: async (_resource, init) => {
+        seen.push(init?.redirect);
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            pull(controller) {
+              controller.enqueue(new Uint8Array(256 * 1024));
+            },
+          }),
+        );
+      },
+    });
+    const response = await guard.fetch("http://127.0.0.1:9000/metadata");
+    expect(seen).toEqual(["manual"]);
+    await expect(response.arrayBuffer()).rejects.toBeInstanceOf(SignInError);
+  });
+});
