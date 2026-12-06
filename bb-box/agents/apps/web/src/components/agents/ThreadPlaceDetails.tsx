@@ -153,7 +153,10 @@ function useThreadComputer(
   const directory = asks
     ? (current.data?.cwd ?? current.data?.home ?? null)
     : null;
-  return { computer, directory };
+  /** Asked, and nothing answered yet (nor kept from the thread before). */
+  const unanswered =
+    asks && current.data === undefined && current.error === null;
+  return { computer, directory, unanswered };
 }
 
 // The card is narrow: four-digit counts beside "Changes" would not fit, so a thousand or
@@ -278,11 +281,24 @@ export function ThreadPlaceRows(props: {
 export function ThreadPlaceChin(props: { threadId: ThreadId }) {
   const thread = useThreadShell(scopeThreadRef(props.threadId));
   const place = parseAgentsPlace(thread?.worktreePath);
-  const { computer, directory } = useThreadComputer(
+  const { computer, directory, unanswered } = useThreadComputer(
     props.threadId,
     place?.machine ?? null,
     thread?.worktreePath ?? null,
   );
+  // agents: while the thread's computer is asked for, its line is kept, empty: a view made anew
+  // (a thread opened from a new thread) drew the composer a line lower once it was answered.
+  if (computer === null && unanswered)
+    return (
+      <div aria-hidden className="pointer-events-none">
+        <ComposerSurface.ContextStrip
+          data-thread-place-chin=""
+          className="gap-3 pt-1.5 text-xs font-medium"
+        >
+          <span className="h-7" />
+        </ComposerSurface.ContextStrip>
+      </div>
+    );
   if (computer === null || computer === "none") return null;
   const path = place === null ? directory : (place.path ?? directory);
   const folder =

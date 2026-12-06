@@ -1,7 +1,14 @@
 import { scopedThreadKey } from "~/model/environment";
 import type { ScopedThreadRef } from "@bb-box/agents-shared/types";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import {
+  Fragment,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import ChatView from "./ChatView";
 import {
@@ -35,6 +42,7 @@ import {
   type UnlistedThreadDetail,
 } from "../threadRoutes";
 import { useThreadChat } from "../state/threadViews";
+import { dropViewPicture, holdViewPicture } from "../viewPicture";
 
 /**
  * Plain server threads are unkeyed, so navigating between them reuses one instance as ChatView
@@ -77,26 +85,48 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
   const promotedDraftId = useComposerDraftStore((store) =>
     target.kind === "server" ? store.getDraftIdByRef(target.threadRef) : null,
   );
-  // The draft record is removed once the promoted thread has started, which
-  // is after the route swap. Latch the key so the element that carried the
-  // draft keeps its identity for as long as this thread stays on screen.
-  const [chatViewKey, setChatViewKey] = useState<{
-    threadKey: string;
+  // agents: the view on screen, by its element's key. Each draft is a view of its own. A thread is
+  // drawn in the view that is there when that view draws a thread already, whichever thread:
+  // switching threads keeps one view (its list, its composer), which draws the next thread at
+  // once (a view made anew is blank until its list has measured its rows). A draft's promotion
+  // onto its thread keeps the draft's view, for as long as the thread stays on screen (the draft
+  // record is removed once the thread has started, after the route swap). A thread opened from
+  // any other draft gets a view of its own, and the draft's picture stays over it until it is
+  // drawn (viewPicture.ts).
+  const [shownView, setShownView] = useState<{
+    kind: "draft" | "server";
     key: string;
   } | null>(null);
   const serverThreadKey =
     target.kind === "server" ? scopedThreadKey(target.threadRef) : null;
-  const nextChatViewKey =
-    serverThreadKey === null
-      ? null
-      : chatViewKey?.threadKey === serverThreadKey
-        ? chatViewKey
-        : promotedDraftId
-          ? { threadKey: serverThreadKey, key: promotedDraftId }
-          : null;
-  if (nextChatViewKey !== chatViewKey) {
-    setChatViewKey(nextChatViewKey);
+  const nextView: { kind: "draft" | "server"; key: string } =
+    target.kind === "draft"
+      ? { kind: "draft", key: target.draftId }
+      : {
+          kind: "server",
+          key:
+            shownView === null
+              ? (promotedDraftId ?? serverThreadKey!)
+              : shownView.kind === "server" || shownView.key === promotedDraftId
+                ? shownView.key
+                : serverThreadKey!,
+        };
+  if (nextView.kind !== shownView?.kind || nextView.key !== shownView.key) {
+    setShownView(nextView);
   }
+  // A draft's view leaving keeps its picture over the page (`ViewPictureOnLeave`): kept for
+  // a thread drawn in a view of its own, dropped before it is painted for anything else.
+  const mainRef = useRef<HTMLElement | null>(null);
+  const closing = useRef(false);
+  useLayoutEffect(
+    () => () => {
+      closing.current = true;
+    },
+    [],
+  );
+  useLayoutEffect(() => {
+    if (nextView.kind !== "server") dropViewPicture();
+  }, [nextView.kind, nextView.key]);
   const environmentHasDraftThreads = useComposerDraftStore((store) =>
     serverThreadRef ? store.hasDraftThreads() : false,
   );
@@ -226,13 +256,15 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
   if (target.kind === "draft") {
     if (draftSession) {
       view = (
-        <ChatView
-          key={target.draftId}
-          draftId={target.draftId}
-          threadId={draftSession.threadId}
-          routeKind="draft"
-          forceExpandedMobileComposer
-        />
+        <Fragment key={nextView.key}>
+          <ViewPictureOnLeave closing={closing} mainRef={mainRef} />
+          <ChatView
+            draftId={target.draftId}
+            threadId={draftSession.threadId}
+            routeKind="draft"
+            forceExpandedMobileComposer
+          />
+        </Fragment>
       );
     }
   } else if (
@@ -241,16 +273,37 @@ export function ThreadRouteView({ target }: { target: ThreadRouteTarget }) {
     archivedFor === "write"
   ) {
     view = (
-      <ChatView
-        key={nextChatViewKey?.key}
-        threadId={target.threadRef.threadId}
-        routeKind="server"
-      />
+      <Fragment key={nextView.key}>
+        <ChatView threadId={target.threadRef.threadId} routeKind="server" />
+      </Fragment>
     );
   }
 
   // agents: a thread this person may not read says so, in place of a blank page.
   if (archivedFor === "read") view = <ThreadNoAccess reason="archived" />;
   else if (agentsTeammate === "no-access") view = <ThreadNoAccess />;
-  return <ShellMain>{view}</ShellMain>;
+  return <ShellMain ref={mainRef}>{view}</ShellMain>;
+}
+
+/**
+ * agents: drawn with a draft's view. As that view leaves (its key changes) for a thread's, a
+ * picture of the main view as it is stays over the thread's view until that is drawn
+ * (viewPicture.ts). A layout effect's cleanup runs before the leaving view is taken out of the
+ * page, and before ThreadRouteView's layout effects, which drop the picture at once where no
+ * thread takes the draft's place. Not taken when ThreadRouteView itself goes (`closing`, set by its
+ * cleanup, which runs before its children's).
+ */
+function ViewPictureOnLeave(props: {
+  closing: RefObject<boolean>;
+  mainRef: RefObject<HTMLElement | null>;
+}) {
+  const { closing, mainRef } = props;
+  useLayoutEffect(
+    () => () => {
+      if (!closing.current && mainRef.current !== null)
+        holdViewPicture(mainRef.current);
+    },
+    [closing, mainRef],
+  );
+  return null;
 }

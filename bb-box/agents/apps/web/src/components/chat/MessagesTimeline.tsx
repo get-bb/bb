@@ -92,6 +92,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { liftViewPicture } from "../../viewPicture";
 import {
   LegendList,
   type LegendListRef,
@@ -1082,6 +1083,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const handleListLoad = () => {
     onCitationListLoad();
     setFindListReady(true);
+    // agents: the list shows its rows now; the picture of the view before it goes.
+    liftViewPicture();
   };
   const [minimapHasPersistentGutter, setMinimapHasPersistentGutter] =
     useState(false);
