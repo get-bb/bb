@@ -98,6 +98,50 @@ for a thread of bb harness, `environment: { type: "project-default" }`;
 `threads.send` takes `mode: "auto"`, and a `prompt` in place of `input`;
 `threads.list` and `environments.list` take `limit: 100` (`src/bb-tool.ts`).
 
+## Background scripts
+
+A script that has not finished after 30 seconds goes on in the background.
+The `codemode` call returns what the script printed so far and a job id
+(`j_12`), the turn goes on or ends, and the script keeps running as a job of
+its thread. `yield_after_ms` sets another time: `0` for at once, `null` to
+wait for the result however long it takes. In a script, `await yieldControl()`
+does it now, and `notify(value)` tells the thread something while the script
+runs: into the turn that is running, or by waking an idle thread, at most once
+a minute.
+
+- **The end.** When a background script ends by itself the thread is told
+  once, in a message that begins `[bb background script j_12]`: it joins the
+  running turn or opens one. Nothing is sent when the agent already read the
+  result, or when the script was stopped.
+- **Tools.** `jobs_list` lists the thread's background scripts,
+  `jobs_output` reads what one printed by `offset` and `max_bytes` (with an
+  optional short `wait_ms`), and `jobs_stop` stops one. The output is kept
+  per job in a file under the plugin's storage, up to 1 MiB; the last 20 ended
+  jobs of a thread stay readable.
+- **Limits.** A script that may go to the background is stopped after 1 hour,
+  4 hours at most (`// @options: {"timeout_ms": ...}`); a call that waits
+  keeps 15 and 60 minutes. Inside such a script `bash` may ask for more than
+  600 seconds, up to what the script has left. At most 64 scripts run at once
+  on a server (the setting "Scripts running at once", about 14 MB each);
+  past it a script is refused, not queued. `store` and `load` keep both
+  sides' writes, and a script whose key something else also changed says so
+  in its result.
+- **Restarts.** A script is a pi-durable task of its conversation
+  (`src/script-jobs.ts`) that owns the journaled run, so it outlives the turn
+  that started it. After a restart of the server it is run again from its
+  start with the results it already had: finished calls are not made again, a
+  command still running on a machine is collected, and the thread is told
+  once.
+- **What the person sees.** A background script is a background task of its
+  thread (`local_script`, `src/job-view.ts`): it is listed above the
+  composer with its description, how long it has run and Stop, and by
+  `bb thread background-tasks`. Stopping the thread's turn does not stop it;
+  deleting the thread does.
+
+pi-codemode is patched for this (`patches/@earendil-works__pi-codemode@1.8.0.patch`):
+a run reports its output as it is produced, and `notify` and `yieldControl`
+reach the host.
+
 ## Compaction
 
 A long thread is summarized so that it keeps fitting its model's window and

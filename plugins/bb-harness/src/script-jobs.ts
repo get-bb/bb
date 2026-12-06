@@ -8,6 +8,7 @@ import {
   defineDocFamily,
   defineTask,
   defineTool,
+  hook,
   LiveDoc,
   NestedCallDoc,
   ToolTask,
@@ -70,6 +71,10 @@ export const ENDED_JOBS_KEPT = 20;
 export const JOB_OUTPUT_PAGE_BYTES = 16 * 1024;
 export const JOB_OUTPUT_PAGE_MAX_BYTES = 256 * 1024;
 export const JOB_OUTPUT_WAIT_MAX_MS = 60_000;
+export const VIEW_EVERY_MS = 2_000;
+export const VIEW_TAIL_BYTES = 2 * 1024;
+export const VIEW_RESULT_CHARS = 4_000;
+export const VIEW_CALL_CHARS = 160;
 
 export const scriptRunHooks = new AsyncLocalStorage<ScriptRunHooks>();
 
@@ -86,6 +91,8 @@ export type ScriptJobCompletion = "none" | "owed" | "posted" | "collected";
 export type ScriptJobPosting = { key: string; text: string };
 
 export type ScriptJobAttachment = "attached" | "inline" | "detached";
+
+export type ScriptJobViewState = "none" | "open" | "closed";
 
 export type ScriptJobSeed = {
   id: string;
@@ -116,6 +123,8 @@ export type ScriptJobRecord = ScriptJobSeed & {
   progressPosted: number;
   posting: ScriptJobPosting | null;
   conflicts: string[];
+  view: ScriptJobViewState;
+  shownCall: string | null;
 };
 
 function fresh(): Omit<ScriptJobRecord, keyof ScriptJobSeed> {
@@ -134,12 +143,14 @@ function fresh(): Omit<ScriptJobRecord, keyof ScriptJobSeed> {
     progressPosted: 0,
     posting: null,
     conflicts: [],
+    view: "none",
+    shownCall: null,
   };
 }
 
 export const ScriptJobDoc = defineDocFamily<ScriptJobRecord, ScriptJobSeed>({
   kind: "bb.script-job",
-  version: 3,
+  version: 4,
   scope: "session",
   family: true,
   initial: (seed) => ({ ...seed, ...fresh() }),
@@ -147,6 +158,10 @@ export const ScriptJobDoc = defineDocFamily<ScriptJobRecord, ScriptJobSeed>({
     const job = { ...fresh(), ...value } as ScriptJobRecord;
     return {
       ...job,
+      view:
+        value.view === undefined && job.status !== "running"
+          ? "closed"
+          : job.view,
       notices: job.notices.map((notice, index) => ({
         ...notice,
         seq: notice.seq ?? job.noticeCount - job.notices.length + index + 1,
@@ -424,6 +439,28 @@ export interface JobSummary {
   lastNotice: string | null;
 }
 
+export interface JobView {
+  id: string;
+  callId: string;
+  description: string | null;
+  status: ScriptJobStatus;
+  startedAt: number;
+  endedAt: number | null;
+  currentCall: string | null;
+  lastNotice: string | null;
+  outputTail: string;
+  outputBytes: number;
+  result: string | null;
+}
+
+export interface ScriptJobViews {
+  show(
+    conversationId: ConversationId,
+    view: JobView,
+    opening: boolean,
+  ): Promise<void>;
+}
+
 export interface JobOutputAsk {
   offset: number;
   maxBytes: number;
@@ -446,7 +483,8 @@ export interface ScriptJobsArgs {
   stopRequested(conversationId: ConversationId): boolean;
   log(message: string, detail?: unknown): void;
   notices?: ScriptJobNotices;
-  timing?: { graceMs?: number; wakeEveryMs?: number };
+  views?: ScriptJobViews;
+  timing?: { graceMs?: number; wakeEveryMs?: number; viewEveryMs?: number };
 }
 
 export interface ScriptJobs {
@@ -471,6 +509,7 @@ export interface ScriptJobs {
     jobId: string,
   ): Promise<JobSummary | undefined>;
   stopAll(conversationId: ConversationId): Promise<void>;
+  show(conversationId: ConversationId): Promise<void>;
   dispose(): void;
   read(
     harness: Harness,
@@ -732,8 +771,121 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
   const watched = new Set<string>();
   const graceMs = args.timing?.graceMs ?? NOTICE_GRACE_MS;
   const wakeEveryMs = args.timing?.wakeEveryMs ?? PROGRESS_WAKE_EVERY_MS;
+  const viewEveryMs = args.timing?.viewEveryMs ?? VIEW_EVERY_MS;
+  const shown = new Map<string, string>();
+  const showing = new Map<ConversationId, Promise<void>>();
+  const viewers = new Map<ConversationId, ReturnType<typeof setInterval>>();
+  const waitingFor = new Map<string, Map<string, string>>();
+  const heardFrom = new Set<string>();
   let runner: ScriptRunner | undefined;
   let disposed = false;
+
+  function scriptOf(call: { id: string; name: string }): string | undefined {
+    const at = call.id.lastIndexOf("/");
+    return at === -1 || call.name === SCRIPT_JOB_TOOL_NAME
+      ? undefined
+      : call.id.slice(0, at);
+  }
+
+  async function viewOf(
+    harness: Harness,
+    job: Readonly<ScriptJobRecord>,
+  ): Promise<JobView> {
+    const tailFrom = Math.max(0, job.output.bytes - VIEW_TAIL_BYTES);
+    const page = await args.spool.read(job.id, tailFrom, VIEW_TAIL_BYTES);
+    const waiting = heardFrom.has(job.callId)
+      ? ([...(waitingFor.get(job.callId)?.values() ?? [])].at(-1) ?? null)
+      : job.shownCall;
+    const call = isTerminal(job.status) ? null : waiting;
+    const result = isTerminal(job.status) ? textOfResult(job.result) : null;
+    return {
+      id: job.id,
+      callId: job.callId,
+      description: job.description,
+      status: job.status,
+      startedAt: job.startedAt,
+      endedAt: job.endedAt,
+      currentCall:
+        call === null || call.length <= VIEW_CALL_CHARS
+          ? call
+          : `${call.slice(0, VIEW_CALL_CHARS - 3)}...`,
+      lastNotice: job.notices.at(-1)?.text ?? null,
+      outputTail: page.text,
+      outputBytes: job.output.bytes,
+      result:
+        result === null || result.length <= VIEW_RESULT_CHARS
+          ? result
+          : `${result.slice(0, VIEW_RESULT_CHARS)}\n[${result.length - VIEW_RESULT_CHARS} more characters: jobs_output has all of it]`,
+    };
+  }
+
+  async function showJobs(conversationId: ConversationId): Promise<void> {
+    const views = args.views;
+    if (disposed || views === undefined) {
+      return;
+    }
+    const harness = await args.harness(conversationId);
+    const jobs = (await listOf(harness, conversationId)).filter(
+      (job) => job.attachment === "detached" && job.view !== "closed",
+    );
+    for (const job of jobs) {
+      await capturing.get(job.id)?.flush();
+      const view = await viewOf(harness, job);
+      const said = JSON.stringify(view);
+      if (shown.get(job.id) === said) {
+        continue;
+      }
+      const ended = isTerminal(view.status);
+      await views.show(conversationId, view, !ended && job.view === "none");
+      if (ended) {
+        shown.delete(job.id);
+      } else {
+        shown.set(job.id, said);
+      }
+      const next: ScriptJobViewState = ended ? "closed" : "open";
+      if (job.view !== next || job.shownCall !== view.currentCall) {
+        await harness.commit(async (tx) => {
+          const index = await tx.doc(ScriptJobsDoc);
+          if (job.id in index.jobs) {
+            const stored = await tx.doc(ScriptJobDoc, job.id, lostSeed(job.id));
+            stored.view = next;
+            stored.shownCall = view.currentCall;
+          }
+        }, PI_CONTEXT);
+      }
+    }
+    if (!jobs.some((job) => !isTerminal(job.status))) {
+      clearInterval(viewers.get(conversationId));
+      viewers.delete(conversationId);
+    }
+  }
+
+  function show(conversationId: ConversationId): Promise<void> {
+    const next = (showing.get(conversationId) ?? Promise.resolve())
+      .then(() => showJobs(conversationId))
+      .catch((error: unknown) => {
+        args.log(
+          `the background scripts of conversation ${conversationId} were not shown`,
+          error,
+        );
+      });
+    showing.set(conversationId, next);
+    return next;
+  }
+
+  function watchViews(conversationId: ConversationId): void {
+    if (disposed || args.views === undefined) {
+      return;
+    }
+    if (!viewers.has(conversationId)) {
+      const timer = setInterval(() => {
+        void show(conversationId);
+      }, viewEveryMs);
+      timer.unref();
+      viewers.set(conversationId, timer);
+    }
+    void show(conversationId);
+  }
 
   function wakeReaders(jobId: string): void {
     for (const wake of readers.get(jobId) ?? []) {
@@ -878,6 +1030,7 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
         watched.delete(jobId);
         wakeReaders(jobId);
         pumpLater(conversationId, graceMs);
+        void show(conversationId);
       });
   }
 
@@ -1088,6 +1241,8 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
         await captured.flush();
         capturing.delete(input.job);
         lifetimes.delete(api.callId);
+        waitingFor.delete(api.callId);
+        heardFrom.delete(api.callId);
       }
       const conflicts = [...captured.conflicts()];
       const result: ToolExecutionResult =
@@ -1169,6 +1324,34 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
       name: "bb.script-jobs",
       tools: [tool],
       tasks: [ScriptJobTask],
+      hooks: [
+        hook(ToolTask, {
+          beforeTool(call) {
+            const script =
+              call.parent === undefined ? undefined : scriptOf(call);
+            if (script !== undefined) {
+              heardFrom.add(script);
+              const calls = waitingFor.get(script) ?? new Map<string, string>();
+              waitingFor.set(script, calls);
+              calls.delete(call.id);
+              calls.set(
+                call.id,
+                `${call.name} ${JSON.stringify(call.arguments)}`,
+              );
+            }
+            return undefined;
+          },
+          afterTool(call) {
+            const script =
+              call.parent === undefined ? undefined : scriptOf(call);
+            if (script !== undefined) {
+              heardFrom.add(script);
+              waitingFor.get(script)?.delete(call.id);
+            }
+            return undefined;
+          },
+        }),
+      ],
     },
 
     use(next) {
@@ -1260,6 +1443,7 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
           }
           if (decision.kind === "detached") {
             watchEnd(api.conversationId, taskId);
+            watchViews(api.conversationId);
             void args
               .harness(api.conversationId)
               .then((harness) => prune(harness, api.conversationId))
@@ -1428,12 +1612,18 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
       }
     },
 
+    show,
+
     dispose() {
       disposed = true;
       for (const planned of pumps.values()) {
         clearTimeout(planned.timer);
       }
       pumps.clear();
+      for (const timer of viewers.values()) {
+        clearInterval(timer);
+      }
+      viewers.clear();
       for (const waiting of readers.values()) {
         for (const wake of waiting) {
           wake();
@@ -1452,6 +1642,9 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
         if (job.attachment === "detached") {
           if (!isTerminal(job.status)) {
             watchEnd(job.conversationId as ConversationId, job.taskId);
+          }
+          if (job.view !== "closed") {
+            watchViews(job.conversationId as ConversationId);
           }
           if (
             job.completion === "owed" ||

@@ -1,5 +1,6 @@
 import {
   contextSnapshotSchema,
+  backgroundScriptSnapshotSchema,
   backgroundTaskStatusSchema,
   backgroundTaskUsageSchema,
   clientTurnRequestIdSchema,
@@ -72,6 +73,7 @@ export const deltaBackgroundTaskShapeSchema = z.object({
   summary: z.string().optional(),
   error: z.string().optional(),
   outputFile: z.string().optional(),
+  script: backgroundScriptSnapshotSchema.optional(),
   stoppable: z.literal(true).optional(),
 });
 export type DeltaBackgroundTaskShape = z.infer<

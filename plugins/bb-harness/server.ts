@@ -151,6 +151,24 @@ export default function plugin(bb: BbPluginApi): void {
         );
       },
     },
+    views: {
+      show: async (conversationId, view, opening) => {
+        const threadId = await threadOf(conversationId);
+        if (threadId === undefined) {
+          return;
+        }
+        let failure: unknown = new Error(`No bridge holds thread ${threadId}`);
+        for (const bridge of bridges) {
+          try {
+            await bridge.showJob(threadId, view, opening);
+            return;
+          } catch (error) {
+            failure = error;
+          }
+        }
+        throw failure;
+      },
+    },
   });
   let scriptWorkers = SCRIPT_WORKERS;
   const codeMode = createCodeMode({

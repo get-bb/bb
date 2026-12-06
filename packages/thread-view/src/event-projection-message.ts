@@ -1,5 +1,6 @@
 import type {
   BackgroundTaskStatus,
+  BackgroundScriptSnapshot,
   BackgroundTaskUsage,
   ExtensionKind,
   JsonObject,
@@ -487,6 +488,7 @@ export interface EventProjectionWorkflowMessage
   usage: BackgroundTaskUsage | null;
   summary: string | null;
   error: string | null;
+  script: BackgroundScriptSnapshot | null;
   completedAt: number | null;
 }
 

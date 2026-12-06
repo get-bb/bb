@@ -70,6 +70,13 @@ export class ThreadEventGrammar {
     }
   }
 
+  adoptOpenItem(threadId: string, itemId: string): void {
+    const state = this.#stateFor(threadId);
+    state.settledItemIds.delete(itemId);
+    state.openItemIds.add(itemId);
+    trim(state.openItemIds);
+  }
+
   observe(event: ThreadEvent): ThreadEventGrammarResult {
     const state = this.#stateFor(event.threadId);
     switch (event.type) {

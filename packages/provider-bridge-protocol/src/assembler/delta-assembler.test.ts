@@ -2174,6 +2174,71 @@ describe("delta assembler background tasks and progress policy", () => {
     ]);
   });
 
+  it("gives a task that a new assembler first hears of by its progress the id it was opened with, under the call it hangs from, when the host asks for stable ids", () => {
+    const stable = (): DeltaAssembler =>
+      createDeltaAssembler({
+        providerId: "pi",
+        stableItemId: (threadId, providerItemId) =>
+          `stable:${threadId}:${providerItemId}`,
+      });
+    const key = { providerItemId: "job:j_1", parentRef: "tool:call-1" };
+    const script = taskShape({
+      familyId: "j_1",
+      taskType: "local_script",
+      stoppable: true,
+      script: { jobId: "j_1", currentCall: "bash {}", outputBytes: 4 },
+    });
+    const before = stable();
+    const [opened] = assemble(
+      before,
+      { kind: "turn.open" },
+      { kind: "item.open", key, item: script },
+    ).filter((event) => event.type === "item/started");
+
+    const after = stable();
+    const progress = assemble(after, {
+      kind: "item.progress",
+      key,
+      snapshot: script,
+      flush: true,
+    });
+    const closed = assemble(after, {
+      kind: "item.close",
+      key,
+      status: "completed",
+      item: { ...script, status: "completed", taskStatus: "completed" },
+    });
+    expect(opened).toMatchObject({
+      item: {
+        id: "stable:thr_1:job:j_1",
+        parentToolCallId: "stable:thr_1:tool:call-1",
+        script: { jobId: "j_1", currentCall: "bash {}", outputBytes: 4 },
+      },
+    });
+    expect(progress).toEqual([
+      expect.objectContaining({
+        type: "item/backgroundTask/progress",
+        scope: threadScope(),
+        item: expect.objectContaining({
+          id: "stable:thr_1:job:j_1",
+          parentToolCallId: "stable:thr_1:tool:call-1",
+          taskType: "local_script",
+          stoppable: true,
+          script: { jobId: "j_1", currentCall: "bash {}", outputBytes: 4 },
+        }),
+      }),
+    ]);
+    expect(closed).toEqual([
+      expect.objectContaining({
+        type: "item/backgroundTask/completed",
+        item: expect.objectContaining({
+          id: "stable:thr_1:job:j_1",
+          taskStatus: "completed",
+        }),
+      }),
+    ]);
+  });
+
   it("flush bypasses the throttle and resets the window", () => {
     const { assembler, advance } = createClockedAssembler();
     assemble(

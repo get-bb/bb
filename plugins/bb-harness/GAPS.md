@@ -45,13 +45,14 @@ Agreed as later work, in rough order of value.
 - **The slash-command menu with no machine.** Typing `/` in the composer of a bb-harness
   thread on a server with no machine says "Failed to load commands" (the commands route asks a
   machine).
-- **Background commands.** `bash` blocks until the command's shell exits or times out, and
-  refuses a time limit over 600 seconds. Do Code's agent can start a command, carry on, and be
-  told when it ends. The machine side already keeps a command running without the server
-  (`src/command-runner.ts`, `src/command-store.ts`), so this is mostly a tool and a wake. Until
-  then a process the agent leaves in the background (`nohup ... &`) outlives the call, but
-  what it writes to the command's own output after the call returned is read by nobody and the
-  write fails, so it needs an output of its own (`> file 2>&1`).
+- **Background work: what is left.** A script goes on in the background (README, "Background
+  scripts"), and that is how a long command is run: `bash` itself still blocks its script until
+  the command's shell exits or times out. Not built: parking a waiting script without its
+  worker (each of the 64 holds about 14 MB while it waits), a queue past the cap, output past
+  1 MiB per job, and a background script in the mode with direct tools only, which has no
+  `codemode`. A process the agent leaves in the background of a command (`nohup ... &`) still
+  outlives the call, and what it writes to the command's own output after the call returned is
+  read by nobody and the write fails, so it needs an output of its own (`> file 2>&1`).
 - **Compaction: what is left.** Compaction at rest, from the cache near the window, and on
   request are built (`src/idle-compaction.ts`, README "Compaction"). Not built:
   - A compaction asked for that a server restart cuts off is stopped and its turn is reported

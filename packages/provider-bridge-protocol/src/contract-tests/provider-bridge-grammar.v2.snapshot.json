@@ -203,6 +203,7 @@
       "summary": "optional",
       "error": "optional",
       "outputFile": "optional",
+      "script": "optional",
       "stoppable": "optional"
     },
     "command": {
