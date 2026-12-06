@@ -1,39 +1,9 @@
 import { z } from "zod";
-
-export const HAPTIC_KINDS = [
-  "selection",
-  "impact-light",
-  "impact-medium",
-  "impact-heavy",
-  "success",
-  "warning",
-  "error",
-] as const;
-
-export const hapticKindSchema = z.enum(HAPTIC_KINDS);
-
-const httpUrlSchema = z.string().refine((value) => {
-  try {
-    const protocol = new URL(value).protocol;
-    return protocol === "http:" || protocol === "https:";
-  } catch {
-    return false;
-  }
-}, "url must be http or https");
-
-const sharePayloadSchema = z
-  .object({
-    title: z.string().max(200).optional(),
-    text: z.string().max(4000).optional(),
-    url: httpUrlSchema.optional(),
-  })
-  .strict()
-  .refine(
-    (value) => value.text !== undefined || value.url !== undefined,
-    "A share needs text or a url",
-  );
-
-export type BridgeSharePayload = z.infer<typeof sharePayloadSchema>;
+import {
+  hapticKindSchema,
+  httpUrlSchema,
+  sharePayloadSchema,
+} from "./page-features.js";
 
 const bridgeRequestSchema = z.discriminatedUnion("kind", [
   z
