@@ -166,8 +166,15 @@ export function whereHintNote(facts: WhereHintFacts): string {
   return `[The person suggests working ${placeNote(facts)}. This is a hint, not an instruction: start there unless the message says otherwise. Nothing was started, cloned, created or reserved for it.]`;
 }
 
+export const WHERE_HINT_WAY_OUT =
+  'A provider that runs in the bb server takes no environment of its own, only a hint of where to work: pass `environment: { type: "project-default" }` to let the agent decide (with `bb thread spawn`, leave out the environment and machine flags).';
+
 function refuse(detail: string): never {
-  throw new ApiError(400, "invalid_request", detail);
+  throw new ApiError(
+    400,
+    "invalid_request",
+    `${detail}. ${WHERE_HINT_WAY_OUT}`,
+  );
 }
 
 const checkoutInputsSchema = z
@@ -293,7 +300,7 @@ function readHintedPlace(
   if (environment.type === "host") {
     if (environment.hostId === undefined) {
       refuse(
-        "environment names no machine, and a thread of a provider that runs in the bb server has nothing else to be told",
+        "environment names no machine, so there is nothing to tell the agent",
       );
     }
     const { workspace } = environment;

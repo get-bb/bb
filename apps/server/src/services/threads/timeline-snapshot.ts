@@ -26,6 +26,9 @@ const cursorSchema = z.object({
 export type TimelineSnapshot = z.infer<typeof snapshotSchema>;
 const PREFIX = "timeline-v3:";
 
+export const TIMELINE_CURSOR_UNAVAILABLE_MESSAGE =
+  "Timeline pagination cursor is not valid or no longer available: beforeAnchorSeq and beforeAnchorId must be the timelinePage.olderCursor of a page of this thread's timeline, unchanged. Reload the latest page and page from its olderCursor";
+
 function decodeTimelineCursor(anchorId: string): z.infer<typeof cursorSchema> {
   return cursorSchema.parse(
     JSON.parse(
@@ -72,7 +75,7 @@ export function resolveTimelineSnapshot(
     throw new ApiError(
       400,
       "invalid_request",
-      "Timeline pagination cursor is no longer available; reload the latest page",
+      TIMELINE_CURSOR_UNAVAILABLE_MESSAGE,
     );
   }
 }

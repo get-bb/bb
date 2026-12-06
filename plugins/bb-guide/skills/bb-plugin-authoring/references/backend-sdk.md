@@ -284,6 +284,12 @@ For raw history, `threads.events.list` defaults to ascending order and supports
 exclusive `afterSeq` / `beforeSeq` cursors, `order: "asc" | "desc"`, and a
 non-empty typed `types` array. Combine `order: "desc"` with `beforeSeq` to page
 backward from the newest matching events without reading unrelated payloads.
+A page holds at most 100 events: `limit` is a decimal string from `"1"` to
+`"100"` (the default), and a larger value is refused rather than cut down.
+`threads.timeline` pages backward with `beforeAnchorSeq` and `beforeAnchorId`
+together, both taken unchanged from the previous page's
+`timelinePage.olderCursor`; for the messages around one event sequence use
+`threads.message`.
 
 Use `visibility: "hidden"` for background workers. Hidden threads stay
 out of sidebar organization and do not contribute unread/pending favicon

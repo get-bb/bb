@@ -88,12 +88,12 @@ describe("POST /threads/descendants", () => {
         body: JSON.stringify({ parentThreadId: other.id }),
       });
       expect(nest.status).toBe(200);
-      await expect(descendantsOf(harness, [root.id, other.id])).resolves.toEqual(
-        {
-          [root.id]: [sibling.id],
-          [other.id]: [child.id, grandchild.id],
-        },
-      );
+      await expect(
+        descendantsOf(harness, [root.id, other.id]),
+      ).resolves.toEqual({
+        [root.id]: [sibling.id],
+        [other.id]: [child.id, grandchild.id],
+      });
 
       archiveThreadAndReleaseChildren(harness.deps, { threadId: other.id });
       await expect(
@@ -144,6 +144,22 @@ describe("POST /threads/descendants", () => {
           threadIds: Array.from({ length: 201 }, (_, index) => `thr_${index}`),
         }),
       ).resolves.toMatchObject({ status: 400 });
+    });
+  });
+
+  it("names threadIds when one thread is sent as threadId", async () => {
+    await withTestHarness(async (harness) => {
+      const { root } = seedTree(harness);
+      await expect(
+        listDescendants(harness, { threadId: root.id }),
+      ).resolves.toEqual({
+        status: 400,
+        body: {
+          code: "invalid_request",
+          message:
+            "threadIds is required: an array of 1 to 200 thread IDs, [id] for one thread",
+        },
+      });
     });
   });
 });

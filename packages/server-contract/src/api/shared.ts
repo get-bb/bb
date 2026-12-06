@@ -156,12 +156,21 @@ export type ProviderReadyEnvironmentInput = z.input<
   typeof providerReadyEnvironmentSchema
 >;
 
-export const createThreadEnvironmentArgsSchema = z.discriminatedUnion("type", [
-  reuseEnvironmentSchema,
-  hostEnvironmentSchema,
-  projectDefaultEnvironmentSchema,
-  providerEnvironmentSchema,
-]);
+export const createThreadEnvironmentArgsSchema = z.discriminatedUnion(
+  "type",
+  [
+    reuseEnvironmentSchema,
+    hostEnvironmentSchema,
+    projectDefaultEnvironmentSchema,
+    providerEnvironmentSchema,
+  ],
+  {
+    error: (issue) =>
+      issue.input === undefined
+        ? 'environment is required: pass { type: "project-default" } to let bb choose where the thread works'
+        : undefined,
+  },
+);
 export type CreateThreadEnvironmentArgs = z.infer<
   typeof createThreadEnvironmentArgsSchema
 >;

@@ -457,8 +457,15 @@ export interface ThreadPaneActionArgs {
 }
 
 export interface ThreadEventsListArgs {
+  /** Only events after this `seq`, as a decimal string. */
   afterSeq?: string;
+  /** Only events before this `seq`, as a decimal string. */
   beforeSeq?: string;
+  /**
+   * Page size as a decimal string, `"1"` to `"100"`; `"100"` when left out.
+   * A larger value is refused, not cut down: read further pages with
+   * `afterSeq` or `beforeSeq`.
+   */
   limit?: string;
   order?: "asc" | "desc";
   signal?: AbortSignal;
@@ -475,6 +482,15 @@ export interface ThreadEventWaitArgs {
 }
 
 export interface ThreadTimelineArgs extends ThreadTimelineQuery {
+  /**
+   * With `beforeAnchorId`, the cursor of the page to read: the `anchorSeq`
+   * (as a decimal string) of the `timelinePage.olderCursor` a page read before
+   * returned. The two are given together or not at all, and neither is an
+   * event sequence to choose.
+   */
+  beforeAnchorSeq?: ThreadTimelineQuery["beforeAnchorSeq"];
+  /** The `anchorId` of that same `timelinePage.olderCursor`, unchanged. */
+  beforeAnchorId?: ThreadTimelineQuery["beforeAnchorId"];
   signal?: AbortSignal;
   threadId: string;
 }
@@ -602,6 +618,14 @@ export interface ThreadInteractionsArea {
 }
 
 export interface ThreadEventsArea {
+  /**
+   * A page of the thread's stored events, oldest first unless `order` is
+   * `"desc"`. A page holds at most 100 events: `limit` is a decimal string
+   * from `"1"` to `"100"` (the default), and a larger value is refused. For
+   * more, call again with `afterSeq` set to the `seq` of the last event read,
+   * or `beforeSeq` when reading `"desc"`. `types` keeps only those event
+   * types.
+   */
   list(args: ThreadEventsListArgs): Promise<ThreadEventsListResult>;
   wait(args: ThreadEventWaitArgs): Promise<ThreadEventWaitResult>;
 }
@@ -803,6 +827,11 @@ export interface ThreadsArea {
   ): Promise<ThreadPluginMetadataResult>;
   queue: ThreadQueueArea;
   interactions: ThreadInteractionsArea;
+  /**
+   * A page of the threads that match every filter given; `limit`, the page
+   * size, is required. `threadIds` reads up to 200 threads by ID in one call,
+   * which is how to read the status of many threads at once.
+   */
   list(args: ThreadListArgs): Promise<ThreadListResult>;
   listRunning(args?: { signal?: AbortSignal }): Promise<ThreadRunningResult>;
   markRead(args: ThreadActionArgs): Promise<ThreadReadStateResult>;
@@ -868,6 +897,17 @@ export interface ThreadsArea {
   experimental_headState(
     args: ThreadStatusArgs,
   ): Promise<ThreadHeadStateResult>;
+  /**
+   * A page of the thread's timeline, the rows the app shows: the latest page
+   * unless a cursor is given. `beforeAnchorSeq` and `beforeAnchorId` are that
+   * cursor and go together: both come from `timelinePage.olderCursor` of the
+   * page read before (`anchorSeq` as a decimal string, `anchorId` unchanged),
+   * and there is no older page once `olderCursor` is null. They are not an
+   * event sequence to choose: for the messages around one sequence use
+   * `threads.message`, and for stored events `threads.events.list`. With
+   * `afterTag`, the `tag` of an earlier read, the result can be the `delta`
+   * since that read instead of a page.
+   */
   timeline(
     args: ThreadTimelineArgs & { afterTag?: undefined },
   ): Promise<ThreadTimelineResult>;
@@ -1016,6 +1056,21 @@ function forkJson(args: ThreadForkArgs): ForkThreadRequest {
     origin: args.origin ?? "sdk",
     visibility: args.visibility ?? "visible",
   };
+}
+
+function requireThreadIds(
+  method: string,
+  args: { threadIds: readonly string[] },
+): string[] {
+  const given: unknown = args.threadIds;
+  if (!Array.isArray(given)) {
+    const mistaken =
+      given === undefined && "threadId" in args ? ", not threadId" : "";
+    throw new TypeError(
+      `threads.${method} takes threadIds${mistaken}: an array of 1 to 200 thread IDs, [id] for one thread.`,
+    );
+  }
+  return [...args.threadIds];
 }
 
 function eventsListQuery(args: ThreadEventsListArgs): ThreadEventsQuery {
@@ -1544,7 +1599,11 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
     async experimental_listAncestors(input) {
       return transport.readJson(
         transport.api.v1.threads.ancestors.$post(
-          { json: { threadIds: [...input.threadIds] } },
+          {
+            json: {
+              threadIds: requireThreadIds("experimental_listAncestors", input),
+            },
+          },
           ...signalRequestArgs(input.signal),
         ),
       );
@@ -1554,7 +1613,10 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
         transport.api.v1.threads.descendants.$post(
           {
             json: {
-              threadIds: [...input.threadIds],
+              threadIds: requireThreadIds(
+                "experimental_listDescendants",
+                input,
+              ),
               ...(input.includeArchived === undefined
                 ? {}
                 : { includeArchived: input.includeArchived }),
@@ -1571,7 +1633,10 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
       return transport.readJson(
         transport.api.v1.threads.cascade.$post(
           {
-            json: { threadIds: [...input.threadIds], action: input.action },
+            json: {
+              threadIds: requireThreadIds("experimental_listCascade", input),
+              action: input.action,
+            },
           },
           ...signalRequestArgs(input.signal),
         ),
@@ -1622,7 +1687,13 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
       return transport.readJson(
         transport.api.v1.threads["plugin-metadata"].$post(
           {
-            json: { pluginId: input.pluginId, threadIds: [...input.threadIds] },
+            json: {
+              pluginId: input.pluginId,
+              threadIds: requireThreadIds(
+                "experimental_listPluginMetadata",
+                input,
+              ),
+            },
           },
           ...signalRequestArgs(input.signal),
         ),

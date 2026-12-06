@@ -101,7 +101,9 @@ Spawning:
   turn that only compacted the child's context (such as /compact) is not
   reported. A child that fails before a turn starts is reported as failed,
   including when bb stops it because its provider did not start the turn
-  within 5 minutes. stuck
+  within 5 minutes. A completed turn is reported with the child's final
+  output, cut after 12,000 characters with a note of how many were left out;
+  `bb thread output <id>` prints all of it. stuck
   skips completed turns and keeps failures, interruptions, and blockers on an
   approval or question; the child sends its results with `bb thread tell`, so
   say so in its prompt. off reports nothing. Under stuck and off, unassigning

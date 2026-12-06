@@ -81,7 +81,6 @@
   "apps/server/test/internal/background-task-reconciliation.test.ts",
   "apps/server/test/public/public-environment-action-regressions.test.ts",
   "apps/server/test/public/public-project-workspace-routing.test.ts",
-  "apps/server/test/public/public-thread-descendants.test.ts",
   "apps/server/test/services/lib/job-registry.test.ts",
   "apps/web/scripts/generate-og-card.mjs",
   "apps/web/scripts/og-card.html",

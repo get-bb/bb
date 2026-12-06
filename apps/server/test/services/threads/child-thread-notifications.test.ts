@@ -55,23 +55,78 @@ describe("child thread notifications", () => {
     expect(message).not.toContain("Child thread updates:");
   });
 
-  it("cuts long final output without splitting an emoji", () => {
-    const retainedLength = 4_000 - "\n\n[... output truncated ...]".length;
+  it("keeps a report of 12,000 characters whole", () => {
+    const report = `${"x".repeat(11_991)} decision`;
     const message = renderBatchMessage({
       items: [
         {
           activeWorkflowCount: 0,
           childThread: testThread({ id: "thr_child", title: "Long report" }),
-          terminalOutput: `${"x".repeat(retainedLength - 1)}\u{1F600}${"y".repeat(100)}`,
+          terminalOutput: report,
           turnStatus: "completed",
         },
       ],
     });
 
-    expect(message).not.toMatch(/[\uD800-\uDFFF]/u);
-    expect(message).toContain(
-      `${"x".repeat(retainedLength - 1)}\n\n[... output truncated ...]`,
-    );
+    expect(report).toHaveLength(12_000);
+    expect(message).toContain(`@thread:thr_child completed:\n\n${report}`);
+    expect(message).not.toContain("output truncated");
+  });
+
+  it("cuts a longer report and says how much is left and how to read it", () => {
+    const report = `${"x".repeat(15_000)} the decision is yours`;
+    const message = renderBatchMessage({
+      items: [
+        {
+          activeWorkflowCount: 0,
+          childThread: testThread({ id: "thr_child", title: "Long report" }),
+          terminalOutput: report,
+          turnStatus: "completed",
+        },
+      ],
+    });
+
+    const marker =
+      /\n\n\[\.\.\. output truncated: ([\d,]+) more characters\. The whole report: `bb thread output thr_child`, or `threads\.output` in the SDK \.\.\.\]/u;
+    const match = marker.exec(message);
+    if (match?.[1] === undefined) {
+      throw new Error(
+        `Expected a truncation marker in: ${message.slice(-300)}`,
+      );
+    }
+    const excerptStart = message.indexOf("completed:\n\n") + 12;
+    const kept = message.slice(excerptStart, match.index);
+    const omitted = Number(match[1].replaceAll(",", ""));
+    expect(kept).toBe(report.slice(0, kept.length));
+    expect(kept.length + omitted).toBe(report.length);
+    expect(match[1]).toBe(omitted.toLocaleString("en-US"));
+    expect(kept.length + match[0].length).toBeLessThanOrEqual(12_000);
+    expect(kept.length).toBeGreaterThan(11_800);
+    expect(message).not.toContain("the decision is yours");
+  });
+
+  it("cuts long final output without splitting an emoji", () => {
+    const leadsCutRightBeforeTheEmoji: number[] = [];
+    for (let lead = 11_800; lead < 12_000; lead += 1) {
+      const message = renderBatchMessage({
+        items: [
+          {
+            activeWorkflowCount: 0,
+            childThread: testThread({ id: "thr_child", title: "Long report" }),
+            terminalOutput: `${"x".repeat(lead)}\u{1F600}${"y".repeat(500)}`,
+            turnStatus: "completed",
+          },
+        ],
+      });
+      expect(message).not.toMatch(/[\uD800-\uDFFF]/u);
+      if (message.includes(`${"x".repeat(lead)}\n\n[... output truncated`)) {
+        leadsCutRightBeforeTheEmoji.push(lead);
+      }
+    }
+    const [cutMovedBackOutOfTheEmoji, cutThatFellBeforeIt] =
+      leadsCutRightBeforeTheEmoji;
+    expect(leadsCutRightBeforeTheEmoji).toHaveLength(2);
+    expect(cutThatFellBeforeIt).toBe((cutMovedBackOutOfTheEmoji ?? 0) + 1);
   });
 
   it("omits output for a single failed outcome", () => {

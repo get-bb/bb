@@ -18,6 +18,7 @@ import {
 import {
   publicApiRoutes,
   THREAD_EVENT_LIST_PAGE_SIZE,
+  THREAD_TIMELINE_ANCHOR_PAIR_MESSAGE,
   typedRoutes,
   type PublicApiSchema,
   type ThreadConversationOutlineResponse,
@@ -135,7 +136,7 @@ function parseThreadTimelinePage(
     throw new ApiError(
       400,
       "invalid_request",
-      "beforeAnchorSeq and beforeAnchorId must be provided together",
+      THREAD_TIMELINE_ANCHOR_PAIR_MESSAGE,
     );
   }
 
