@@ -24,6 +24,7 @@ export interface ShellBridgeCallbacks {
   onSwitchServer(id: string): void;
   onRenewSession(): Promise<boolean>;
   onAdoptDevice(code: string): Promise<boolean>;
+  onBackGesture(enabled: boolean): void;
 }
 
 export interface ShellBridge {
@@ -75,6 +76,9 @@ export function useShellBridge(
           return;
         case "switch-server":
           callbacksRef.current.onSwitchServer(message.id);
+          return;
+        case "back-gesture":
+          callbacksRef.current.onBackGesture(message.enabled);
           return;
         case "open-external": {
           if (!isExternallyOpenable(message.url)) return;

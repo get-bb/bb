@@ -1,9 +1,11 @@
 import { isInsideNativeShell } from "@/lib/native-shell/native-shell";
+import { nativeNavigationGestureGuards } from "@/lib/native-navigation-gesture";
 
 const BROWSER_NAVIGATION_EDGE_PX = 24;
 
-export function browserNavigationEdgeGuardPx(): number {
-  return isInsideNativeShell() ? 0 : BROWSER_NAVIGATION_EDGE_PX;
+export function browserNavigationEdgeGuardPx(edge: "left" | "right"): number {
+  if (!isInsideNativeShell()) return BROWSER_NAVIGATION_EDGE_PX;
+  return nativeNavigationGestureGuards()[edge] ? BROWSER_NAVIGATION_EDGE_PX : 0;
 }
 
 export function findTouchById(touches: TouchList, id: number): Touch | null {

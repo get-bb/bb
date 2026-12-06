@@ -24,3 +24,4 @@ export {
   supportsNativeDownloads,
 } from "./shell-save-file";
 export { bridgeServersForProfiles, canSwitchToProfile } from "./shell-servers";
+export { backGestureHandshakeFields } from "./shell-back-gesture";

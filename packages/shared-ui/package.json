@@ -309,6 +309,11 @@
       "types": "./src/components/ui/hooks/use-measured-value.ts",
       "default": "./src/components/ui/hooks/use-measured-value.ts"
     },
+    "./hooks/use-navigation-gesture-blocker": {
+      "source": "./src/hooks/useNavigationGestureBlocker.ts",
+      "types": "./src/hooks/useNavigationGestureBlocker.ts",
+      "default": "./src/hooks/useNavigationGestureBlocker.ts"
+    },
     "./hooks/use-pointer-coarse": {
       "source": "./src/components/ui/hooks/use-pointer-coarse.ts",
       "types": "./src/components/ui/hooks/use-pointer-coarse.ts",

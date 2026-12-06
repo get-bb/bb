@@ -3,6 +3,7 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { Slot } from "@radix-ui/react-slot";
 
 import { cn } from "../../lib/utils";
+import { useNavigationGestureBlocker } from "../../hooks/useNavigationGestureBlocker";
 import { usePortalScopeProps } from "../../lib/portal-scope";
 import { COARSE_POINTER_CHECK_SLOT_CLASS } from "./coarse-pointer-sizing.js";
 import {
@@ -167,6 +168,7 @@ const DropdownMenuContent = React.forwardRef<
     ref,
   ) => {
     const { isCompactViewport, open, onOpenChange } = useResponsiveMenu();
+    useNavigationGestureBlocker(open && !isCompactViewport);
     const scopeProps = usePortalScopeProps();
 
     if (isCompactViewport) {

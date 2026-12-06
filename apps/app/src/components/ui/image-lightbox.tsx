@@ -12,6 +12,7 @@ import { Button } from "@bb/shared-ui/button";
 import { usePersistentOverlayFocus } from "@bb/shared-ui/responsive-overlay";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { useBrowserDimmingOverlay } from "@/hooks/useBrowserDimmingModal";
+import { useNavigationGestureBlocker } from "@bb/shared-ui/hooks/use-navigation-gesture-blocker";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { IMAGE_TRANSPARENCY_CHECKER_STYLE } from "@bb/shared-ui/lib/image-preview";
@@ -194,6 +195,7 @@ export function ImageLightbox({
   const titleId = useId();
   const scopeProps = usePortalScopeProps();
   useBrowserDimmingOverlay(isVisible);
+  useNavigationGestureBlocker(isVisible);
   usePersistentOverlayFocus({
     open: isVisible,
     panelRef,
