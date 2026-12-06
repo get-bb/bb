@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ExperimentalThreadContextCardProps } from "@get-bb/plugin-sdk";
 import {
+  type ExperimentalThreadContextCardProps,
   experimental_Icon as Icon,
   experimental_InfoList as InfoList,
   experimental_InfoSection as InfoSection,

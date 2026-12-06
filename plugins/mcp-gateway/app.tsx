@@ -1,5 +1,7 @@
-import { experimental_THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin-sdk";
-import { definePluginApp } from "@get-bb/plugin-sdk/app";
+import {
+  definePluginApp,
+  experimental_THREAD_INFO_SECTION_GROUPS,
+} from "@get-bb/plugin-sdk/app";
 import { McpElicitationForm } from "@/components/ui/mcp-elicitation-form";
 import { ApprovalCard, SecretCard } from "./src/approval-cards.js";
 import {
