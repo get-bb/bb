@@ -28,6 +28,7 @@ const full = {
   foundation: true,
   packaging: true,
   providers: true,
+  mcpGateway: true,
   forks: true,
   buildFilters: "",
   staticFilters: "",
@@ -81,7 +82,7 @@ function touchesRenderedClient(path) {
 }
 
 function select() {
-  if (values.full) return full;
+  if (values.full && !values.base) return full;
   if (!values.base || !values.affected)
     throw new Error("Missing change evidence");
   const changed = execFileSync(
@@ -98,6 +99,7 @@ function select() {
     foundation: false,
     packaging: false,
     providers: false,
+    mcpGateway: false,
     forks: false,
     buildNeeded: false,
     staticNeeded: false,
@@ -109,9 +111,10 @@ function select() {
   const paths = changed.filter(
     (path) => !/^(?:bb-box\/|\.github\/workflows\/bb-box\.yml$)/u.test(path),
   );
-  if (changed.length > 0 && paths.length === 0)
+  if (!values.full && changed.length > 0 && paths.length === 0)
     return none("bb box only: checked by its own workflow");
   if (
+    !values.full &&
     paths.length > 0 &&
     paths.every((path) =>
       /^docs\/(?:ci-performance|windows-ci|debugging-and-qa|filing-issues|cli-guide-and-skill)\.md$/u.test(
@@ -121,7 +124,6 @@ function select() {
   )
     return none("CI and contributor documentation only");
   const known = /^(?:apps|packages|plugins|examples\/plugins|tests)\//u;
-  if (paths.some((path) => !known.test(path))) return full;
   const result = JSON.parse(readFileSync(values.affected, "utf8"));
   const items = result?.data?.affectedTasks?.items;
   if (!Array.isArray(items) || result.errors?.length)
@@ -136,11 +138,33 @@ function select() {
       throw new Error("Invalid affected task");
     return { name: item.name, package: item.package.name };
   });
-  if (paths.length > 0 && tasks.length === 0)
-    throw new Error("Changed files without affected tasks");
   const tests = new Set(
     tasks.filter((task) => task.name === "test").map((task) => task.package),
   );
+  const mcpGateway =
+    tests.has("bb-plugin-bb--mcp-gateway") ||
+    (tests.has("@bb/server") &&
+      paths.some((path) => path.startsWith("packages/"))) ||
+    paths.some(
+      (path) =>
+        path.startsWith("plugins/mcp-gateway/") ||
+        path.startsWith("apps/server/src/") ||
+        path.startsWith("apps/server/test/helpers/") ||
+        [
+          "apps/server/package.json",
+          "scripts/plan-ci.mjs",
+          ".github/workflows/ci.yml",
+          "pnpm-lock.yaml",
+          "pnpm-workspace.yaml",
+        ].includes(path) ||
+        /^\.github\/actions\/(?:setup-workspace(?:-tools)?|cache-pnpm)\//u.test(
+          path,
+        ),
+    );
+  if (values.full || paths.some((path) => !known.test(path)))
+    return { ...full, mcpGateway };
+  if (paths.length > 0 && tasks.length === 0)
+    throw new Error("Changed files without affected tasks");
   const packagesFor = (names) =>
     [
       ...new Set(
@@ -197,6 +221,7 @@ function select() {
         tasks.some((task) => task.package === name),
       ),
     packaging,
+    mcpGateway,
     providers: paths.some((path) =>
       /^(?:plugins\/provider-|packages\/(?:agent-runtime|provider-bridge-))/u.test(
         path,

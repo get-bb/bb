@@ -60,6 +60,11 @@ function fixture() {
     ["packages/config", "@bb/config", {}],
     ["packages/text-utils", "@bb/text-utils", {}],
     ["apps/mobile", "@bb/mobile", {}],
+    [
+      "plugins/mcp-gateway",
+      "bb-plugin-bb--mcp-gateway",
+      { "@bb/config": "workspace:*" },
+    ],
     ["plugins/with-app", "bb-plugin-with-app", {}, { app: "./app.tsx" }],
     [
       "plugins/server-only",
@@ -101,7 +106,7 @@ function fixture() {
     put,
     git,
     base,
-    plan(path) {
+    plan(path, { full = false } = {}) {
       put(path, "export const value = 2;\n");
       git("add", ".");
       git("commit", "-m", "change");
@@ -129,6 +134,7 @@ function fixture() {
           process.execPath,
           [
             join(root, "scripts/plan-ci.mjs"),
+            ...(full ? ["--full"] : []),
             "--base",
             base,
             "--affected",
@@ -162,6 +168,7 @@ it("selects app checks without provisioning unrelated Windows or package smoke j
   expect(plan.tests.include.every((entry) => entry.mobile === false)).toBe(
     true,
   );
+  expect(plan.mcpGateway).toBe(false);
   expect(plan.packaging).toBe(false);
   expect(plan.foundation).toBe(false);
   expect(plan.queryFunctions).toBe(false);
@@ -214,6 +221,7 @@ it("keeps dependent app tests and Windows foundation checks for shared configura
       entry.filter.includes("--filter=@bb/app"),
     ),
   ).toBe(true);
+  expect(plan.mcpGateway).toBe(true);
   expect(plan.foundation).toBe(true);
   expect(plan.staticFilters).toContain("--filter=@bb/config");
   expect(plan.staticFilters).toContain("--filter=@bb/app");
@@ -444,3 +452,16 @@ it("compares a refreshed PR merge against its actual base without treating unrel
     ),
   ).toBe(true);
 }, 60_000);
+
+it("runs MCP conformance when the gateway changes", () => {
+  expect(fixture().plan("plugins/mcp-gateway/src/index.ts").mcpGateway).toBe(
+    true,
+  );
+}, 30_000);
+
+it("keeps full main-branch coverage but skips MCP conformance for an unrelated push", () => {
+  const plan = fixture().plan("apps/app/src/index.ts", { full: true });
+  expect(plan.packaging).toBe(true);
+  expect(plan.foundation).toBe(true);
+  expect(plan.mcpGateway).toBe(false);
+}, 30_000);
