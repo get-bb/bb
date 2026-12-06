@@ -7,7 +7,7 @@ description: Use the MCP servers connected to bb, and connect, test or remove on
 
 bb keeps one list of MCP servers ("connections") and reaches them for you. A connection's tools are named `<short name>__<tool>`, for example `linear__create_issue`.
 
-The plugin is experimental: `bb mcp-gateway` exists only while the `mcpGateway` experiment is on (`bb settings experiment mcpGateway true`).
+The plugin is in early access: `bb mcp-gateway` exists only while the `mcpGateway` experiment is on. It is on by default for early adopters and off for everyone else (`bb settings experiment mcpGateway true`).
 
 ## Use a connection
 

@@ -2,7 +2,7 @@
 
 bb connects to MCP servers once and serves them to agents. This file explains the code; `PLUGIN_OVERVIEW.md` is the user-facing description and `skills/mcp-gateway/SKILL.md` is what agents read.
 
-The plugin registers nothing unless the `mcpGateway` experiment is on.
+The plugin registers nothing unless the `mcpGateway` experiment is on. The experiment is in the early adopter set (`earlyAdopterExperiments` in `packages/domain/src/experiments.ts`): on by default for early adopters, off for everyone else, and a value set by hand wins either way. `bb.name` carries the `[Early access]` tag.
 
 ## Layout
 
