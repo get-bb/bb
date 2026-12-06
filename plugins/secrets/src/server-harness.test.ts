@@ -83,6 +83,89 @@ describe("secrets plugin server", () => {
     });
   });
 
+  it("requires an explicit machine and absolute path for a hostless thread", async () => {
+    const host = createFakePluginHost({
+      pluginId: "secrets",
+      sdk: {
+        threads: {
+          async get() {
+            return { host: null };
+          },
+        },
+      },
+    });
+    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    const missing = await host.harness.runCli(
+      ["request", "DUMMY", "--write-env", "/tmp/dummy/.env"],
+      { threadId: "thr-test", cwd: "/workspace" },
+    );
+    expect(missing.stderr).toContain(
+      "pass --host <machine> and an absolute --write-env",
+    );
+    const relative = await host.harness.runCli(
+      ["request", "DUMMY", "--host", "bee", "--write-env", ".env"],
+      { threadId: "thr-test", cwd: "/workspace" },
+    );
+    expect(relative.stderr).toContain("absolute --write-env path");
+    expect(host.harness.pendingInteractions).toEqual([]);
+    expect(host.harness.sdk.callsTo("files.read")).toEqual([]);
+  });
+
+  it("shows the named machine and path before writing a hostless secret", async () => {
+    const host = createFakePluginHost({
+      pluginId: "secrets",
+      sdk: {
+        threads: {
+          async get() {
+            return { host: null };
+          },
+        },
+        hosts: {
+          async list() {
+            return [{ id: "host-bee", name: "bee" }];
+          },
+        },
+        files: {
+          async read() {
+            return { content: "", contentEncoding: "utf8", sha256: "before" };
+          },
+          async write() {
+            return { outcome: "written" };
+          },
+        },
+      },
+    });
+    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    const command = host.harness.runCli(
+      [
+        "request",
+        "DUMMY",
+        "--machine",
+        "bee",
+        "--write-env",
+        "/tmp/isolated/.env",
+      ],
+      { threadId: "thr-test" },
+    );
+    await vi.waitFor(() =>
+      expect(host.harness.pendingInteractions).toHaveLength(1),
+    );
+    const pending = host.harness.pendingInteractions[0]!;
+    expect(pending.payload).toMatchObject({
+      destination: { machine: "bee", path: "/tmp/isolated/.env" },
+    });
+    host.harness.submitInteraction(pending.id, {
+      values: { DUMMY: "dummy-only" },
+    });
+    const result = await command;
+    expect(result.stdout).not.toContain("dummy-only");
+    expect(host.harness.sdk.callsTo("files.write")[0]?.[0]).toMatchObject({
+      hostId: "host-bee",
+      path: "/tmp/isolated/.env",
+      mode: 0o600,
+    });
+  });
+
   it.each([
     ["/workspace", "/var/plugin/.env", "/var/plugin/.env"],
     ["/workspace", "../.env", "/.env"],

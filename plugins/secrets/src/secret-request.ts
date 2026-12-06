@@ -8,7 +8,11 @@ export const secretNameSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u);
 
 export const secretRequestPayloadSchema = z.object({
   purpose: z.string().min(1).nullable(),
-  destination: z.object({ kind: z.literal("dotenv"), path: z.string().min(1) }),
+  destination: z.object({
+    kind: z.literal("dotenv"),
+    path: z.string().min(1),
+    machine: z.string().min(1).optional(),
+  }),
   fields: z
     .array(
       z.object({
