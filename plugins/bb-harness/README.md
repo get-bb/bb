@@ -95,8 +95,8 @@ whole of one SDK method's arguments and what it returns, and with the name of
 an area (`"threads"`) the area's methods. The tool fills in what a call from a
 thread nearly always means: `threads.spawn` takes this thread's project and,
 for a thread of bb harness, `environment: { type: "project-default" }`;
-`threads.send` takes `mode: "auto"`, and a `prompt` in place of `input`
-(`src/bb-tool.ts`).
+`threads.send` takes `mode: "auto"`, and a `prompt` in place of `input`;
+`threads.list` and `environments.list` take `limit: 100` (`src/bb-tool.ts`).
 
 ## Compaction
 

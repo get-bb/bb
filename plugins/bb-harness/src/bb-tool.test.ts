@@ -31,7 +31,9 @@ function world(ownThreadId: string | undefined = OWN_THREAD) {
         Promise.resolve({ id: threadId, projectId: OWN_PROJECT }),
       spawn: record("threads.spawn", { id: "thr_child" }),
       send: record("threads.send", { ok: true, delivery: "sent" }),
+      list: record("threads.list", []),
     },
+    environments: { list: record("environments.list", []) },
   };
   const tool = createBbTool({
     sdk: () => sdk,
@@ -173,6 +175,33 @@ describe("what the bb tool fills in for a thread it starts or writes to", () => 
     expect(neither.text).toContain("args.input: missing");
     expect(neither.text).not.toContain("args.mode");
     expect(calls).toEqual([]);
+  });
+
+  it("asks for a page of 100 from a list that must be told its length, and keeps a length that was given", async () => {
+    const { call, calls } = world();
+    await call("threads.list", { parentThreadId: OWN_THREAD });
+    await call("threads.list", { threadIds: ["thr_a", "thr_b"], limit: 2 });
+    await call("environments.list", { projectId: OWN_PROJECT });
+    expect(calls).toEqual([
+      {
+        method: "threads.list",
+        args: { parentThreadId: OWN_THREAD, limit: 100 },
+      },
+      {
+        method: "threads.list",
+        args: { threadIds: ["thr_a", "thr_b"], limit: 2 },
+      },
+      {
+        method: "environments.list",
+        args: { projectId: OWN_PROJECT, limit: 100 },
+      },
+    ]);
+    expect(String((await call("help", "environments.list")).value)).toContain(
+      "\n\nLeft out, `limit` is 100: a list that long may go on, from `offset: 100`.",
+    );
+    const none = await call("threads.list");
+    expect(none.isError).toBe(true);
+    expect(none.text).toContain("args: missing");
   });
 
   it("runs the calls the system prompt shows as they are written", async () => {

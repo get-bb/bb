@@ -76,6 +76,9 @@ describe("bb harness's system prompt", () => {
         'with `"timeout_ms": 1800000` in the options of the first line',
         "also when the command fails, and `output` then ends with a line that says how it ended.",
         "It rejects only when the command could not be run at all: the machine is offline or suspended, or the directory does not exist.",
+        "A command runs for at most 600 seconds, and a longer `timeout_seconds` is refused.",
+        "in the background, where it keeps running after the call returns, with its output in a file of its own: `nohup bash -c 'cmd; echo \"EXIT $?\"' > /tmp/name.log 2>&1 &`.",
+        "Watch the file from a loop inside one script with `tools.wait`, not with one script per look.",
         "is filled in, a backtick ends it, a backslash escapes.",
         "`write` the text to a file and run or use the file",
         'ask for its arguments first: `await tools.bb({ method: "help", args: "threads.spawn" })`; the skill "bb-sdk" lists every name.',
@@ -84,6 +87,7 @@ describe("bb harness's system prompt", () => {
       }
       expect(prompt.split("// @options:")).toHaveLength(2);
       expect(prompt).not.toContain("so check `exitCode`");
+      expect(prompt).not.toContain("pkill");
     }
   });
 
@@ -101,7 +105,7 @@ describe("bb harness's system prompt", () => {
         "the child is a thread of bb harness in this thread's project",
         "It has no environment: one you pass is only a hint of where to work",
         "A thread of another provider (`providerId`) needs an `environment`.",
-        'A long report arrives cut and says so at its end: read the whole of it before you act on it, with `(await tools.bb({ method: "threads.output", args: { threadId } })).output`.',
+        'A long report arrives cut, with `[... output truncated` where it stops: read the whole of it before you act on it, with `(await tools.bb({ method: "threads.output", args: { threadId } })).output`.',
       ]) {
         expect(prompt, `${mode}: ${said}`).toContain(said);
       }
@@ -152,14 +156,14 @@ describe("bb harness's system prompt", () => {
 
   it("is short", () => {
     expect(systemPromptFor("direct").length).toBeLessThan(2_060);
-    expect(systemPromptFor("code-only").length).toBeLessThan(7_130);
-    expect(systemPromptFor("both").length).toBeLessThan(7_130);
+    expect(systemPromptFor("code-only").length).toBeLessThan(7_520);
+    expect(systemPromptFor("both").length).toBeLessThan(7_520);
     expect(systemPromptFor("direct", { webSearch: true }).length).toBeLessThan(
       2_282,
     );
     for (const mode of ["code-only", "both"] as const) {
       expect(systemPromptFor(mode, { webSearch: true }).length).toBeLessThan(
-        7_352,
+        7_742,
       );
     }
   });

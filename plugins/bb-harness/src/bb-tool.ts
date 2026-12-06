@@ -29,6 +29,9 @@ const SPAWN = "threads.spawn";
 const SEND = "threads.send";
 const ENVIRONMENT_CREATE = "environments.experimental_create";
 const MACHINE_CREATE = "hosts.experimental_create";
+const LISTS_NEEDING_LIMIT = ["environments.list", "threads.list"];
+const LIST_LIMIT = 100;
+const LIST_FILLED_IN = `Left out, \`limit\` is ${LIST_LIMIT}: a list that long may go on, from \`offset: ${LIST_LIMIT}\`.`;
 const HELP_EXAMPLE = `{ method: "${HELP_METHOD}", args: "${SPAWN}" }`;
 
 const FILLED_IN: Readonly<Record<string, string>> = {
@@ -39,6 +42,9 @@ const FILLED_IN: Readonly<Record<string, string>> = {
   [ENVIRONMENT_CREATE]:
     'Left out, `hold` is "thread", `threadId` and `projectId` are this thread\'s and `wait` is true.',
   [MACHINE_CREATE]: "Left out, `ownerThreadId` is this thread.",
+  ...Object.fromEntries(
+    LISTS_NEEDING_LIMIT.map((name) => [name, LIST_FILLED_IN]),
+  ),
 };
 
 export interface BbToolArgs {
@@ -243,7 +249,10 @@ async function filledIn(
     case SEND:
       return [sent(first), ...rest];
     default:
-      return args;
+      return LISTS_NEEDING_LIMIT.includes(method.name) &&
+        first.limit === undefined
+        ? [{ ...first, limit: LIST_LIMIT }, ...rest]
+        : args;
   }
 }
 

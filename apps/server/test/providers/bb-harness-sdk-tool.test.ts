@@ -84,7 +84,7 @@ describe("the bb SDK from a script of bb harness", () => {
   it("E3: with no machine, a script reads bb by method name: its own ids, its project's threads, the plugins and the machines, each call a row under the script", async () => {
     const code = [
       `const me = await tools.bb({ method: "self" });`,
-      `const listed = await tools.bb({ method: "threads.list", args: { projectId: me.projectId, limit: 50 } });`,
+      `const listed = await tools.bb({ method: "threads.list", args: { projectId: me.projectId } });`,
       `const plugins = await tools.bb({ method: "plugins.list" });`,
       `const machines = await tools.bb({ method: "hosts.list", args: {} });`,
       `const mine = await tools.bb({ method: "threads.get", args: { threadId: me.threadId } });`,
@@ -120,7 +120,7 @@ describe("the bb SDK from a script of bb harness", () => {
       type: "toolCall",
       arguments: {
         method: "threads.list",
-        args: { projectId: PERSONAL_PROJECT_ID, limit: 50 },
+        args: { projectId: PERSONAL_PROJECT_ID },
       },
       parentToolCallId: script(threadId)?.id,
     });
@@ -212,9 +212,9 @@ describe("the bb SDK from a script of bb harness", () => {
   }, 120_000);
 
   it("E3: a wrong name, wrong arguments, a method no script can call and a refusal by the server each reject with a message the script can act on", async () => {
-    expect(
-      await failure(`{ method: "threads.list", args: { projectId: "p" } }`),
-    ).toContain("  - args.limit: missing\nIt is threads.list(args: { ");
+    expect(await failure(`{ method: "threads.output", args: {} }`)).toContain(
+      "  - args.threadId: missing\nIt is threads.output(args: { ",
+    );
     expect(await failure(`{ method: "threads.lst" }`)).toMatch(
       /There is no bb SDK method "threads\.lst"\. The nearest names are: threads\.list,.*The skill "bb-sdk" lists every name\./u,
     );

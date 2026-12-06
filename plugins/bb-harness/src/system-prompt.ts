@@ -6,6 +6,7 @@ import {
   SCRIPT_TIMEOUT_MS,
   type CodeMode,
 } from "./code-mode.js";
+import { MAX_EXEC_TIMEOUT_MS } from "./machine-contract.js";
 import { INSTRUCTIONS_ONLY } from "./skill-tool.js";
 
 const minutes = (ms: number): number => Math.round(ms / 60_000);
@@ -33,6 +34,7 @@ const SCRIPTS = `Scripts
 - Each script starts from nothing: no variable or function of an earlier script exists. Declare what you need again in every script, or keep a JSON value with \`store(key, value)\` and read it back with \`load(key)\`.
 - What a script prints is cut at about ${thousands(SCRIPT_OUTPUT_TOKENS)} tokens, keeping its start and its end. Print less (\`head\`, \`sed -n\`, \`grep\`, \`.slice()\`), or when you need all of it ask for more on the first line: \`${MORE_OUTPUT_LINE}\`.
 - \`tools.bash\` resolves with \`{ exitCode, output, timedOut }\` also when the command fails, and \`output\` then ends with a line that says how it ended. It rejects only when the command could not be run at all: the machine is offline or suspended, or the directory does not exist. Other tools reject with an Error that says what went wrong; catch it when you can go on without the result.
+- A command runs for at most ${MAX_EXEC_TIMEOUT_MS / 1000} seconds, and a longer \`timeout_seconds\` is refused. Start anything longer in the background, where it keeps running after the call returns, with its output in a file of its own: \`nohup bash -c 'cmd; echo "EXIT $?"' > /tmp/name.log 2>&1 &\`. Watch the file from a loop inside one script with \`tools.wait\`, not with one script per look.
 - A script is JavaScript, so text in a template literal is changed by it: \`\${...}\` is filled in, a backtick ends it, a backslash escapes. For a shell script, source code or Markdown with any of those, \`write\` the text to a file and run or use the file. \`String.raw\` is safe only for text with no backtick and no \`\${\`.
 - A script is stopped after ${minutes(SCRIPT_TIMEOUT_MS)} minutes. Ask for another limit, at most ${minutes(SCRIPT_TIMEOUT_MAX_MS)} minutes, with \`"timeout_ms": 1800000\` in the options of the first line. A command a stopped script was waiting for is stopped too.
 - A script survives a restart of the server: it is run again from the top and given the results it already had, so the calls it finished are not made again. For that it must make the same calls in the same order every time. \`Date.now()\` and \`Math.random()\` are kept the same for it; do not let anything else that can differ between two runs decide which calls it makes.
@@ -48,7 +50,7 @@ const child = await tools.bb({ method: "threads.spawn", args: { parentThreadId: 
 await tools.bb({ method: "threads.send", args: { threadId: child.id, prompt: "more ..." } });
 \`\`\`
 Started so, the child is a thread of bb harness in this thread's project. It has no environment: one you pass is only a hint of where to work, so say in the prompt which machine and checkout to use, or to make its own. A thread of another provider (\`providerId\`) needs an \`environment\`.
-bb sends you a message in this thread when that thread finishes, fails or is stuck on a question, with what it said, whether you are working or idle by then. So do not wait for it and do not poll it: go on with other work, or end your turn. A long report arrives cut and says so at its end: read the whole of it before you act on it, with \`(await tools.bb({ method: "threads.output", args: { threadId } })).output\`.`;
+bb sends you a message in this thread when that thread finishes, fails or is stuck on a question, with what it said, whether you are working or idle by then. So do not wait for it and do not poll it: go on with other work, or end your turn. A long report arrives cut, with \`[... output truncated\` where it stops: read the whole of it before you act on it, with \`(await tools.bb({ method: "threads.output", args: { threadId } })).output\`.`;
 
 const MAKING = `Machines and environments of your own
 A script can start a machine with \`hosts.experimental_create\`, and make a working copy of a project on a machine, such as a worktree, with \`environments.experimental_create\`: run commands at its \`path\`. What you make belongs to this thread: bb removes it after the thread is archived or deleted, and \`thread_environments\` lists it. Remove what you no longer need with \`hosts.delete\` or \`environments.delete\`. The owner, \`hold\` and \`projectId\` default to this thread; to keep one after it, pass \`ownerThreadId: null\` or \`hold: "user"\`.`;
