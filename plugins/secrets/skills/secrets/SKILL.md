@@ -30,6 +30,8 @@ bb secret request OPENAI_API_KEY --host bee \
 
 Always provide the exact `--write-env` destination, a concise purpose, and one short plain-language description per variable. Relative destinations resolve from the CLI working directory; absolute destinations may point anywhere on the thread's host. Never place secret values in argv, prompts, comments, logs, or follow-up messages.
 
+SDK callers can use `plugins.callRpc({ pluginId: "secrets", method: "experimental_request", input: { threadId, names: ["OPENAI_API_KEY"], host: "bee", writeEnv: "/absolute/path/.env.local" }, outputSchema })`; the RPC takes the same secure form path and returns only metadata. The method is experimental.
+
 The command blocks until the user submits or cancels the form. Secret values
 never appear in command arguments, model-visible output, or persisted
 interaction data. After success, trust the command's path, variable names, and

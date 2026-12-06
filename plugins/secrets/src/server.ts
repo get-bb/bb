@@ -3,6 +3,7 @@ import {
   experimental_resolveHostPath as resolveHostPath,
   PluginCliError,
   cliCommand,
+  defineRpcContract,
   defineCli,
   type BbPluginApi,
   type PluginCliContext,
@@ -16,6 +17,27 @@ import {
   secretRequestResponseSchema,
 } from "./secret-request.js";
 import { assertNoDuplicateAssignments, reconcileDotenv } from "./dotenv.js";
+
+export const secretsRpcContract = defineRpcContract({
+  experimental_request: {
+    input: z.strictObject({
+      threadId: z.string().min(1),
+      names: z.array(secretNameSchema).min(1),
+      host: z.string().min(1).optional(),
+      writeEnv: z.string().min(1),
+      cwd: z.string().min(1).optional(),
+      purpose: z.string().optional(),
+      describe: z.record(secretNameSchema, z.string().min(1)).optional(),
+    }),
+    output: z.strictObject({
+      path: z.string(),
+      names: z.array(z.string()),
+      added: z.array(z.string()),
+      updated: z.array(z.string()),
+      unchanged: z.array(z.string()),
+    }),
+  },
+});
 
 interface ParsedRequest {
   names: string[];
@@ -332,6 +354,33 @@ async function runRequest(
 }
 
 export default function plugin(bb: BbPluginApi) {
+  bb.rpc.register(secretsRpcContract, {
+    experimental_request: async (input, context) => {
+      const parsed = parseRequest({
+        names: input.names,
+        purpose: input.purpose,
+        describe: Object.entries(input.describe ?? {}).map(
+          ([name, description]) => `${name}=${description}`,
+        ),
+        writeEnv: input.writeEnv,
+        host: input.host,
+      });
+      const result = await runRequest(bb, parsed, {
+        threadId: input.threadId,
+        cwd: input.cwd,
+        signal: context.experimental_signal,
+      });
+      return z
+        .object({
+          path: z.string(),
+          names: z.array(z.string()),
+          added: z.array(z.string()),
+          updated: z.array(z.string()),
+          unchanged: z.array(z.string()),
+        })
+        .parse(JSON.parse(result.stdout ?? ""));
+    },
+  });
   const cli = defineCli({
     name: "secret",
     summary: "Securely request credentials and write them to a dotenv file.",

@@ -166,6 +166,57 @@ describe("secrets plugin server", () => {
     });
   });
 
+  it("exposes the same hostless masked request through experimental_request RPC", async () => {
+    const host = createFakePluginHost({
+      pluginId: "secrets",
+      sdk: {
+        threads: {
+          async get() {
+            return { host: null };
+          },
+        },
+        hosts: {
+          async list() {
+            return [{ id: "host-bee", name: "bee" }];
+          },
+        },
+        files: {
+          async read() {
+            return { content: "", contentEncoding: "utf8", sha256: "before" };
+          },
+          async write() {
+            return { outcome: "written" };
+          },
+        },
+      },
+    });
+    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    const call = host.harness.callRpc("experimental_request", {
+      threadId: "thr-test",
+      names: ["DUMMY"],
+      host: "bee",
+      writeEnv: "/tmp/isolated/.env",
+      purpose: "Dummy test only",
+    });
+    await vi.waitFor(() =>
+      expect(host.harness.pendingInteractions).toHaveLength(1),
+    );
+    const pending = host.harness.pendingInteractions[0]!;
+    expect(pending.payload).toMatchObject({
+      destination: { machine: "bee", path: "/tmp/isolated/.env" },
+    });
+    host.harness.submitInteraction(pending.id, {
+      values: { DUMMY: "dummy-only" },
+    });
+    expect(await call).toMatchObject({
+      path: "/tmp/isolated/.env",
+      names: ["DUMMY"],
+    });
+    expect(host.harness.sdk.callsTo("files.write")[0]?.[0]).toMatchObject({
+      mode: 0o600,
+    });
+  });
+
   it.each([
     ["/workspace", "/var/plugin/.env", "/var/plugin/.env"],
     ["/workspace", "../.env", "/.env"],
