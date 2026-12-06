@@ -173,8 +173,8 @@ Returns: `{ installedPath: string | null; onPath: boolean; shadowedBy: { path: s
 } | {
   name: "onboarding_agent_state";
   properties: {
-    agent_installed: false | null | true;
-    agent_ready: false | null | true;
+    agent_installed: boolean | null;
+    agent_ready: boolean | null;
     agent_statuses?: { [key: string]: unknown };
     entry: "first_run" | "replay";
   };

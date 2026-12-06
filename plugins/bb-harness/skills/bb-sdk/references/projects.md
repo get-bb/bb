@@ -236,23 +236,23 @@ Returns: `{ builtInGit: { status: "logged in" | "not logged in" | "overridden" |
 {
   environmentId: string;
   folders?: "extra" | "main";
-  includeDirectories: "false" | "true";
-  includeFiles: "false" | "true";
+  includeDirectories: boolean | "false" | "true";
+  includeFiles: boolean | "false" | "true";
   limit?: string | number;
   projectId: string;
   query?: string;
 } | {
   folders?: "extra" | "main";
   hostId: string;
-  includeDirectories: "false" | "true";
-  includeFiles: "false" | "true";
+  includeDirectories: boolean | "false" | "true";
+  includeFiles: boolean | "false" | "true";
   limit?: string | number;
   projectId: string;
   query?: string;
 } | {
   folders?: "extra" | "main";
-  includeDirectories: "false" | "true";
-  includeFiles: "false" | "true";
+  includeDirectories: boolean | "false" | "true";
+  includeFiles: boolean | "false" | "true";
   limit?: string | number;
   projectId: string;
   query?: string;

@@ -292,6 +292,11 @@ number and wait in the SDK, they may be a number or a decimal string.
 together, both taken unchanged from the previous page's
 `timelinePage.olderCursor`; for the messages around one event sequence use
 `threads.message`.
+Its flags `includeNestedRows` and `deferContent` take `true` or `false`, as
+does every flag in the SDK; the ones that travel in a URL query (these two,
+`deferContent` of `threads.timelineTurnSummaryDetails`, and `includeFiles`
+and `includeDirectories` of `threads.storagePaths`, `projects.paths` and
+`environments.paths`) may also be the string `"true"` or `"false"`.
 
 Use `visibility: "hidden"` for background workers. Hidden threads stay
 out of sidebar organization and do not contribute unread/pending favicon

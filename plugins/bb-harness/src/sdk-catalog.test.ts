@@ -230,6 +230,74 @@ describe("checking a call against the catalog", () => {
     }
   });
 
+  const TURN = { turnId: "turn", sourceSeqStart: 1, sourceSeqEnd: 2 };
+  const BOOLEAN_LIKE_ARGUMENTS: {
+    method: string;
+    param: string;
+    rest: Record<string, unknown>;
+  }[] = [
+    {
+      method: "threads.timeline",
+      param: "includeNestedRows",
+      rest: { threadId: "thr_1" },
+    },
+    {
+      method: "threads.timeline",
+      param: "deferContent",
+      rest: { threadId: "thr_1" },
+    },
+    {
+      method: "threads.timelineTurnSummaryDetails",
+      param: "deferContent",
+      rest: { threadId: "thr_1", ...TURN },
+    },
+    {
+      method: "threads.storagePaths",
+      param: "includeFiles",
+      rest: { threadId: "thr_1", includeDirectories: true },
+    },
+    {
+      method: "threads.storagePaths",
+      param: "includeDirectories",
+      rest: { threadId: "thr_1", includeFiles: true },
+    },
+    {
+      method: "projects.paths",
+      param: "includeFiles",
+      rest: { projectId: "proj_1", includeDirectories: true },
+    },
+    {
+      method: "projects.paths",
+      param: "includeDirectories",
+      rest: { projectId: "proj_1", includeFiles: true },
+    },
+    {
+      method: "environments.paths",
+      param: "includeFiles",
+      rest: { environmentId: "env_1", includeDirectories: true },
+    },
+    {
+      method: "environments.paths",
+      param: "includeDirectories",
+      rest: { environmentId: "env_1", includeFiles: true },
+    },
+  ];
+
+  it('takes a flag that travels in a query as a boolean or as "true" or "false", and nothing else', () => {
+    for (const { method: name, param, rest } of BOOLEAN_LIKE_ARGUMENTS) {
+      const label = `${name} ${param}`;
+      for (const value of [true, false, "true", "false"]) {
+        expect(problems(name, { ...rest, [param]: value }), label).toEqual([]);
+      }
+      expect(problems(name, { ...rest, [param]: 1 }), label).toEqual([
+        `args.${param}: expected a boolean, got 1`,
+      ]);
+      expect(problems(name, { ...rest, [param]: "yes" }), label).toEqual([
+        `args.${param}: expected a boolean, got "yes"`,
+      ]);
+    }
+  });
+
   it("names a missing field, an unknown field with the nearest name, and a wrong kind of value", () => {
     expect(problems("threads.get")).toEqual(["args: missing"]);
     expect(problems("threads.get", {})).toEqual(["args.threadId: missing"]);

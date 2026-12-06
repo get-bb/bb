@@ -325,7 +325,7 @@ Returns: `{ ok: true; progress: "complete" | "in-progress"; }`
   hostId: string;
   kindOverride?: "cloud" | "desktop" | "laptop" | null | "server";
   name?: string;
-  notifyWhenOffline?: false | null | true;
+  notifyWhenOffline?: boolean | null;
 }
 ```
 
@@ -481,7 +481,7 @@ Returns: `{ id: string; name: string; type: "persistent" | "ephemeral"; status: 
   hostId: string;
   kindOverride?: "cloud" | "desktop" | "laptop" | null | "server";
   name?: string;
-  notifyWhenOffline?: false | null | true;
+  notifyWhenOffline?: boolean | null;
 }
 ```
 

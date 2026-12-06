@@ -24,6 +24,7 @@ import {
   type SystemEnvironmentProvider,
 } from "@bb/server-contract";
 import {
+  booleanQueryValue,
   decimalQueryValue,
   signalRequestArgs,
   type CreateSdkAreaArgs,
@@ -71,9 +72,11 @@ export interface EnvironmentCommitArgs {
 
 export interface EnvironmentPathsArgs extends Omit<
   EnvironmentPathsQuery,
-  "limit"
+  "includeDirectories" | "includeFiles" | "limit"
 > {
   environmentId: string;
+  includeDirectories: boolean | "true" | "false";
+  includeFiles: boolean | "true" | "false";
   limit?: number | string;
   signal?: AbortSignal;
 }
@@ -205,8 +208,8 @@ function environmentPathsQuery(
   args: EnvironmentPathsArgs,
 ): EnvironmentPathsQuery {
   return {
-    includeDirectories: args.includeDirectories,
-    includeFiles: args.includeFiles,
+    includeDirectories: booleanQueryValue(args.includeDirectories),
+    includeFiles: booleanQueryValue(args.includeFiles),
     limit: decimalQueryValue(args.limit),
     query: args.query,
     ...(args.folders === undefined ? {} : { folders: args.folders }),
