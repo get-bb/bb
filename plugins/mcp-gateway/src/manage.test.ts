@@ -877,6 +877,38 @@ describe("an agent imports connections", () => {
   });
 });
 
+describe("hostless MCP import placement", () => {
+  it("refuses an implicit host and scans the explicitly named machine and project", async () => {
+    const { host, agentTool } = load();
+    host.harness.sdk.stub("threads.get", () => ({
+      host: null,
+      environment: null,
+    }));
+    const missing = parsed(
+      await agentTool("thr_a1", "bb_mcp_import_connections", {}),
+    );
+    expect(missing).toMatchObject({ status: "refused" });
+    expect(missing.message).toContain("pass machine");
+    const chosen = parsed(
+      await agentTool("thr_a1", "bb_mcp_import_connections", {
+        machine: "bee",
+        projectPath: "/work/alpha",
+      }),
+    );
+    expect(chosen).toMatchObject({
+      status: "found",
+      machine: "bee",
+      projectPath: "/work/alpha",
+    });
+    const unknown = parsed(
+      await agentTool("thr_a1", "bb_mcp_import_connections", {
+        machine: "unknown",
+      }),
+    );
+    expect(unknown).toMatchObject({ status: "refused" });
+  });
+});
+
 describe("importing with bb's own import service", () => {
   it("imports what the agent names after approval, and asks for the key in the thread", async () => {
     const url = await listen(KEY);

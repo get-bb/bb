@@ -138,12 +138,26 @@ export function registerManageTools(
   bb.agents.registerTool({
     name: "bb_mcp_import_connections",
     description:
-      "Find the MCP servers other agents (Claude Code, Codex, OpenCode, Gemini, .mcp.json) have configured on this thread's machine, " +
+      "Find the MCP servers other agents (Claude Code, Codex, OpenCode, Gemini, .mcp.json) have configured on a machine. A thread without an environment must pass machine (and optionally projectPath). " +
       "or ask the person to import some into bb. Without names it only lists what it found. With names bb shows the person one card " +
       "listing exactly those servers and imports them if they approve; the result then arrives later as a message. " +
       `${AUDIENCE_DESCRIPTION} ` +
       "Values the configs reference (keys) are entered by the person, never copied by you.",
     parameters: z.strictObject({
+      machine: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Machine name or ID to scan; required for a thread without an environment.",
+        ),
+      projectPath: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Absolute project directory on the selected machine for project-level configurations.",
+        ),
       from: z
         .string()
         .optional()
@@ -170,6 +184,10 @@ export function registerManageTools(
     execute: (input, context) =>
       run(() =>
         manage.importConnections(contextOf(context), {
+          ...(input.machine === undefined ? {} : { machine: input.machine }),
+          ...(input.projectPath === undefined
+            ? {}
+            : { projectPath: input.projectPath }),
           ...(input.from === undefined ? {} : { from: input.from }),
           ...(input.names === undefined ? {} : { names: input.names }),
           ...(input.home === undefined ? {} : { home: input.home }),

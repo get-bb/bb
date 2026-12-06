@@ -387,6 +387,7 @@ export function setUpGateway(
       };
     },
     imports: options.imports?.({ service }) ?? imports,
+    importMachines: machines,
     signInPrompt: options.signInPrompt?.({ service }) ?? signInPrompt,
   });
 

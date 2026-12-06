@@ -34,7 +34,7 @@ When a server asks the user a question while a tool runs, bb shows the question 
 Use these tools when the user asks you to connect, import, switch on or off, or remove an MCP server, or when a task needs a server bb does not have yet and the user agrees:
 
 - `bb_mcp_add_connection` with `name`, `url`, `reason`, and `secrets` when the server needs an API key: `[{ "kind": "header", "name": "Authorization", "description": "Linear API key" }]`. Declare nothing for a server that uses OAuth: the user signs in after approving.
-- `bb_mcp_import_connections`: without `names` it lists the servers Claude Code, Codex, OpenCode, Gemini and `.mcp.json` files have on this thread's machine. With `names` (from that list) it imports them.
+- `bb_mcp_import_connections`: without `names` it lists the servers Claude Code, Codex, OpenCode, Gemini and `.mcp.json` files have on this thread's machine (or on the named `machine` for a hostless thread; supply `projectPath` for project configs). With `names` (from that list) it imports them.
 - `bb_mcp_update_connection`: `enabledForThread`, `enabledForProject`, `tools: { enable, disable }`, `url`, `name`, `secrets`, `home`.
 - `bb_mcp_sign_in` when a call failed with `<name> needs you to sign in`.
 - `bb_mcp_remove_connection` with a `reason`.
