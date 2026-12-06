@@ -19,7 +19,7 @@ bb secret request OPENAI_API_KEY RESEND_API_KEY \
 
 For a bb harness thread (no execution environment), name the destination machine and
 an absolute path on that machine. Run the CLI through `bash` on an enrolled machine;
-the machine running the CLI is *not* automatically the destination:
+the machine running the CLI is _not_ automatically the destination:
 
 ```bash
 bb secret request OPENAI_API_KEY --host bee \
