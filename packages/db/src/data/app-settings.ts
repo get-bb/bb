@@ -43,6 +43,7 @@ const APP_UPDATE_SEND_HOLD_KEY = "appUpdateSendHold";
 const SKIPPED_APP_UPDATE_KEY = "skippedAppUpdate";
 const AUTO_APP_UPDATE_KEY = "autoAppUpdate";
 const SERVER_ID_KEY = "serverId";
+const SERVER_DATA_DIR_KEY = "serverDataDir";
 const SERVER_ACCESS_ORIGINS_KEY = "serverAccessOrigins";
 const SERVER_ID_PREFIX = "srv_";
 
@@ -277,6 +278,20 @@ export function getOrCreateServerId(db: DbConnection): string {
     throw new Error("Stored server id is invalid");
   }
   return stored;
+}
+
+export function getServerDataDir(db: DbQueryConnection): string | null {
+  const row = db
+    .select({ value: appSettingsValues.value })
+    .from(appSettingsValues)
+    .where(eq(appSettingsValues.key, SERVER_DATA_DIR_KEY))
+    .get();
+  const value = row === undefined ? undefined : parseStoredValue(row.value);
+  return typeof value === "string" ? value : null;
+}
+
+export function setServerDataDir(db: DbQueryConnection, dataDir: string): void {
+  writeValue(db, SERVER_DATA_DIR_KEY, dataDir, Date.now());
 }
 
 export function getDisabledProviderIds(db: DbConnection): string[] {
