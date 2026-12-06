@@ -186,6 +186,9 @@ export function setUpGateway(
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
   const tokens = createSessionTokens(box, { db });
+  for (const event of ["thread.archived", "thread.deleted"] as const) {
+    bb.events.on(event, ({ thread }) => tokens.revokeThread(thread.id));
+  }
   const log = (event: string, detail?: Record<string, unknown>): void =>
     bb.log.info(
       detail === undefined ? event : `${event} ${JSON.stringify(detail)}`,
@@ -255,13 +258,22 @@ export function setUpGateway(
 
   const serve = (context: Context): Response | Promise<Response> => {
     const principal = tokens.verify(context.req.header(TOKEN_HEADER));
-    if (principal === null) {
+    const caller = bb.http.experimental_caller(context);
+    if (
+      principal === null ||
+      (principal.hostId === null
+        ? caller.kind !== "owner"
+        : caller.kind !== "machine" || caller.hostId !== principal.hostId)
+    ) {
       return Response.json(
         {
           jsonrpc: "2.0",
           error: {
             code: -32001,
-            message: `Send a gateway token in the ${TOKEN_HEADER} header; \`bb mcp-gateway token\` prints one`,
+            message:
+              principal !== null
+                ? "This gateway token is not valid for the calling machine or owner"
+                : `Send a gateway token in the ${TOKEN_HEADER} header; \`bb mcp-gateway token\` prints one`,
           },
           id: null,
         },

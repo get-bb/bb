@@ -155,6 +155,7 @@ describe("the sign-in card in the thread", () => {
           const headers = new Headers(request.headers);
           headers.set(TOKEN_HEADER, token);
           return made.host.harness.behavior.fetchHttp(request.method, "/mcp", {
+            experimental_caller: { kind: "machine", hostId: "host-test" },
             headers: Object.fromEntries(headers.entries()),
             ...(request.body === null ? {} : { body: await request.text() }),
           });
