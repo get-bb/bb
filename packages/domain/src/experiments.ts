@@ -44,5 +44,5 @@ export const earlyAdopterExperiments: Experiments = {
   inlineVisEmbedAssets: true,
   replyToThreads: true,
   bbHarness: true,
-  mcpGateway: false,
+  mcpGateway: true,
 };

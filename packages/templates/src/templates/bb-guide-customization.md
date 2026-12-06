@@ -249,11 +249,11 @@ continued.
 `mcpGateway` turns on the MCP connections plugin: connect an MCP server to bb
 once with `bb mcp-gateway add <url>` and call its tools from any thread. While
 it is off the plugin registers nothing and stored connections are kept. The
-`mcp-gateway` skill has the commands.
+`mcp-gateway` skill has the commands. It defaults on for early adopters.
 `bb settings general earlyAdopter on` (Settings → Experiments → Become an early
 adopter) turns on the experiments marked Early adopter, currently
 `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, `inlineVisEmbedAssets`,
-`replyToThreads`, and `bbHarness`; an experiment you set yourself keeps your
+`replyToThreads`, `bbHarness`, and `mcpGateway`; an experiment you set yourself keeps your
 value.
 
 Launcher settings
