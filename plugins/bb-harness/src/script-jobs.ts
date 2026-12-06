@@ -47,8 +47,14 @@ export interface StoreWrites {
   delete: readonly string[];
 }
 
+export interface ScriptLifetime {
+  limit: ScriptLimit;
+  deadline: number;
+}
+
 export interface ScriptRunHooks {
   limit: ScriptLimit;
+  onDeadline(at: number): void;
   onOutput(item: CodemodeOutputItem): void;
   onSignal(name: "notify" | "yield", data: string): void;
   onStore(
@@ -453,6 +459,7 @@ export interface ScriptJobs {
   ): Promise<ToolExecutionResult>;
   handOff(jobId: string): boolean;
   stopRequested(callId: string): boolean | undefined;
+  lifetimeOf(callId: string): ScriptLifetime | undefined;
   list(conversationId: ConversationId): Promise<JobSummary[]>;
   output(
     conversationId: ConversationId,
@@ -715,6 +722,7 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
   const attached = new Map<string, Attached>();
   const stopping = new Map<string, boolean>();
   const capturing = new Map<string, Capture>();
+  const lifetimes = new Map<string, ScriptLifetime>();
   const readers = new Map<string, Set<() => void>>();
   const pumps = new Map<
     ConversationId,
@@ -1020,6 +1028,9 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
       },
       flush,
       limit,
+      onDeadline: (deadline) => {
+        lifetimes.set(api.callId, { limit, deadline });
+      },
       conflicts: () => conflicts,
       onStore: async (atStart, writes) => {
         const keys = [...Object.keys(writes.set), ...writes.delete];
@@ -1076,6 +1087,7 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
       } finally {
         await captured.flush();
         capturing.delete(input.job);
+        lifetimes.delete(api.callId);
       }
       const conflicts = [...captured.conflicts()];
       const result: ToolExecutionResult =
@@ -1299,6 +1311,8 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
     },
 
     stopRequested: (callId) => stopping.get(callId),
+
+    lifetimeOf: (callId) => lifetimes.get(callId),
 
     read: (harness, jobId) => harness.snapshot(ScriptJobDoc, jobId, PI_CONTEXT),
 

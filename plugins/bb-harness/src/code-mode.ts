@@ -184,14 +184,6 @@ export function withOutputLimit(code: string): LimitedSource {
 
 const lineAdded = new AsyncLocalStorage<boolean>();
 
-export function scriptDeadline(
-  startedAt: number,
-  requestedMs: number | undefined,
-  limit: ScriptLimit,
-): number {
-  return startedAt + scriptTimeoutMs(startedAt, requestedMs, startedAt, limit);
-}
-
 export interface WorkerCount {
   running: number;
   most: number;
@@ -208,14 +200,16 @@ class LimitedSandbox extends CodemodeSandbox {
   ): ReturnType<CodemodeSandbox["start"]> {
     const own = lineAdded.getStore() === true ? code.replace(/^\n/u, "") : code;
     const hooks = scriptRunHooks.getStore();
+    const timeoutMs = scriptTimeoutMs(
+      options.startedAt,
+      options.timeoutMs,
+      Date.now(),
+      hooks?.limit,
+    );
+    hooks?.onDeadline(Date.now() + timeoutMs);
     const run = super.start(own, {
       ...options,
-      timeoutMs: scriptTimeoutMs(
-        options.startedAt,
-        options.timeoutMs,
-        Date.now(),
-        hooks?.limit,
-      ),
+      timeoutMs,
       ...(hooks === undefined
         ? {}
         : { onOutput: hooks.onOutput, onSignal: hooks.onSignal }),

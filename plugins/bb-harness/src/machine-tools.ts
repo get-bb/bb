@@ -30,6 +30,7 @@ import {
 import {
   DEFAULT_EXEC_TIMEOUT_MS,
   MAX_EXEC_TIMEOUT_MS,
+  MAX_LONG_EXEC_TIMEOUT_MS,
   PUT_CHUNK_BYTES,
   type machineHostContract,
 } from "./machine-contract.js";
@@ -82,6 +83,7 @@ export interface MachineToolsArgs {
   waits?(): { unreachableAfterMs?: number; startWithinMs?: number };
   callerEnded?(callId: string): boolean;
   scriptStopped?(callId: string): boolean | undefined;
+  scriptDeadline?(callId: string): number | undefined;
   attachments?: ConversationAttachments;
   threadOf?(conversationId: ConversationId): Promise<string | undefined>;
   projectOf?(threadId: string): Promise<string | undefined>;
@@ -345,7 +347,15 @@ function onOwnLine(output: string): string {
   return output.length === 0 || output.endsWith("\n") ? output : `${output}\n`;
 }
 
-const MAX_TIMEOUT_REFUSAL = `timeout_seconds is at most ${MAX_EXEC_TIMEOUT_MS / 1000}, so the command was not run. Start a longer command in the background with its output in a file (\`nohup bash -c '...; echo "EXIT $?"' > /tmp/name.log 2>&1 < /dev/null &\`) and read the file from a loop with the \`wait\` tool.`;
+export const MAX_TIMEOUT_REFUSAL = `timeout_seconds is at most ${MAX_EXEC_TIMEOUT_MS / 1000} here, so the command was not run. A command may run longer only from a script that can go to the background (any script not called with \`yield_after_ms: null\`): there it may take as long as the script has left.`;
+
+export function leftTimeoutRefusal(leftSeconds: number): string {
+  return `timeout_seconds is at most ${leftSeconds} here, so the command was not run: that is the time this script has left. A script has ${JOB_HOURS} unless \`timeout_ms\` in the options of its first line asks for more, at most ${JOB_MAX_HOURS}.`;
+}
+
+const JOB_HOURS = "1 hour";
+const JOB_MAX_HOURS = "4 hours";
+const TIMEOUT_MEMO = "bb.bash.mostTimeoutMs";
 
 export function createMachineTools(args: MachineToolsArgs): MachineTools {
   const { client, machines, stops } = args;
@@ -428,7 +438,9 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
   }
 
   async function killUntilDone(memo: WorkMemo): Promise<void> {
-    const giveUpAt = memo.at + MAX_EXEC_TIMEOUT_MS + KILL_RETRY_PAST_MS;
+    const limitMs =
+      typeof memo.limitMs === "number" ? memo.limitMs : MAX_EXEC_TIMEOUT_MS;
+    const giveUpAt = memo.at + limitMs + KILL_RETRY_PAST_MS;
     let delay = RETRY_FIRST_MS;
     while (!disposed && Date.now() < giveUpAt) {
       await pause(delay, undefined);
@@ -475,6 +487,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
     },
     context: object,
     changes = true,
+    limitMs?: number,
   ): Promise<
     { memo: WorkMemo; first: boolean } | { refusal: ToolExecutionResult }
   > {
@@ -492,6 +505,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       machineId: machine.id,
       machineName: machine.name,
       at: api.now(),
+      ...(limitMs === undefined ? {} : { limitMs }),
     };
     const memo = await api.memo<WorkMemo>(name, candidate, context);
     return { memo, first: memo.id === candidate.id };
@@ -682,7 +696,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
     ),
     timeout_seconds: opt(
       num({
-        description: `Seconds before the command is stopped. Default ${DEFAULT_EXEC_TIMEOUT_MS / 1000}, at most ${MAX_EXEC_TIMEOUT_MS / 1000}: more is refused.`,
+        description: `Seconds before the command is stopped. Default ${DEFAULT_EXEC_TIMEOUT_MS / 1000}, at most ${MAX_EXEC_TIMEOUT_MS / 1000}; from a script that can go to the background, at most the time the script has left. More is refused.`,
       }),
     ),
   });
@@ -701,19 +715,43 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       const askedMs =
         (input.timeout_seconds ?? DEFAULT_EXEC_TIMEOUT_MS / 1000) * 1000;
       if (askedMs > MAX_EXEC_TIMEOUT_MS) {
-        return {
-          output: text(MAX_TIMEOUT_REFUSAL),
-          isError: true,
-          details: { machine: input.machine, refused: "timeout" },
-        };
+        const deadline = args.scriptDeadline?.(api.callId);
+        const mostMs = await api.memo(
+          TIMEOUT_MEMO,
+          deadline === undefined
+            ? MAX_EXEC_TIMEOUT_MS
+            : Math.min(
+                MAX_LONG_EXEC_TIMEOUT_MS,
+                Math.max(MAX_EXEC_TIMEOUT_MS, deadline - Date.now()),
+              ),
+          context,
+        );
+        if (askedMs > mostMs) {
+          return {
+            output: text(
+              deadline === undefined
+                ? MAX_TIMEOUT_REFUSAL
+                : leftTimeoutRefusal(Math.floor(mostMs / 1000)),
+            ),
+            isError: true,
+            details: { machine: input.machine, refused: "timeout" },
+          };
+        }
       }
-      const work = await workMemo(COMMAND_MEMO, input.machine, api, context);
+      const timeoutMs = Math.round(Math.max(1_000, askedMs));
+      const work = await workMemo(
+        COMMAND_MEMO,
+        input.machine,
+        api,
+        context,
+        true,
+        timeoutMs > MAX_EXEC_TIMEOUT_MS ? timeoutMs : undefined,
+      );
       if ("refusal" in work) {
         return work.refusal;
       }
       const { memo, first } = work;
       const signal = context.abortSignal;
-      const timeoutMs = Math.round(Math.max(1_000, askedMs));
       let output = "";
       const uncollected = (
         kind: Uncollected,

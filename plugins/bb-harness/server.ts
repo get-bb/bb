@@ -197,6 +197,11 @@ export default function plugin(bb: BbPluginApi): void {
       const parent = parentCallIdOf(callId);
       return parent === undefined ? undefined : jobs.stopRequested(parent);
     },
+    scriptDeadline: (callId) => {
+      const parent = parentCallIdOf(callId);
+      const life = parent === undefined ? undefined : jobs.lifetimeOf(parent);
+      return life?.limit === "job" ? life.deadline : undefined;
+    },
   });
   const harnesses = new Set<ServerHarness>();
   const threadOf = async (

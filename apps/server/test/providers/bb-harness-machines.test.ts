@@ -319,7 +319,7 @@ describe("bb harness's tools on machines", () => {
       });
       expect(refused).toMatchObject({ status: "failed" });
       expect(String(refused?.aggregatedOutput)).toMatch(
-        /^timeout_seconds is at most 600, so the command was not run\./u,
+        /^timeout_seconds is at most 600 here, so the command was not run\./u,
       );
       expect(
         machine.methods.filter((method) => method === "commandStart"),

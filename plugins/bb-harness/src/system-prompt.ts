@@ -6,7 +6,10 @@ import {
   SCRIPT_OUTPUT_TOKENS,
   type CodeMode,
 } from "./code-mode.js";
-import { MAX_EXEC_TIMEOUT_MS } from "./machine-contract.js";
+import {
+  DEFAULT_EXEC_TIMEOUT_MS,
+  MAX_EXEC_TIMEOUT_MS,
+} from "./machine-contract.js";
 import { NOTICE_PREFIX, YIELD_AFTER_MS } from "./script-jobs.js";
 import { INSTRUCTIONS_ONLY } from "./skill-tool.js";
 
@@ -35,7 +38,7 @@ const SCRIPTS = `Scripts
 - Each script starts from nothing: no variable or function of an earlier script exists. Declare what you need again in every script, or keep a JSON value with \`store(key, value)\` and read it back with \`load(key)\`.
 - What a script prints is cut at about ${thousands(SCRIPT_OUTPUT_TOKENS)} tokens, keeping its start and its end. Print less (\`head\`, \`sed -n\`, \`grep\`, \`.slice()\`), or when you need all of it ask for more on the first line: \`${MORE_OUTPUT_LINE}\`.
 - \`tools.bash\` resolves with \`{ exitCode, output, timedOut }\` also when the command fails, and \`output\` then ends with a line that says how it ended. It rejects only when the command could not be run at all: the machine is offline or suspended, or the directory does not exist. Other tools reject with an Error that says what went wrong; catch it when you can go on without the result.
-- A command runs for at most ${MAX_EXEC_TIMEOUT_MS / 1000} seconds, and a longer \`timeout_seconds\` is refused. Start anything longer in the background, where it keeps running after the call returns, with its output in a file of its own: \`nohup bash -c 'cmd; echo "EXIT $?"' > /tmp/name.log 2>&1 &\`. Watch the file from a loop inside one script with \`tools.wait\`, not with one script per look.
+- A command is stopped after ${DEFAULT_EXEC_TIMEOUT_MS / 1000} seconds unless \`timeout_seconds\` says otherwise. In a script that can go to the background it may be as long as the script has left, so run a long build or test suite as one command with a long \`timeout_seconds\`, not behind \`nohup\` with a log file to watch. In a script that waits for its result (\`yield_after_ms: null\`), more than ${MAX_EXEC_TIMEOUT_MS / 1000} is refused.
 - A script is JavaScript, so text in a template literal is changed by it: \`\${...}\` is filled in, a backtick ends it, a backslash escapes. For a shell script, source code or Markdown with any of those, \`write\` the text to a file and run or use the file. \`String.raw\` is safe only for text with no backtick and no \`\${\`.
 - A script still running after ${YIELD_AFTER_MS / 1000} seconds goes on in the background: the call returns its output so far and a job id, and bb tells you when the script ends, in a message that begins \`${NOTICE_PREFIX}\` and is not from the person. Do not run the script again and do not watch it. It is stopped after ${minutes(JOB_TIMEOUT_MS)} minutes; ask for another limit, at most ${minutes(JOB_TIMEOUT_MAX_MS)} minutes, with \`"timeout_ms": 7200000\` in the options of the first line. A command a stopped script was waiting for is stopped too.
 - A script survives a restart of the server: it is run again from the top and given the results it already had, so the calls it finished are not made again. For that it must make the same calls in the same order every time. \`Date.now()\` and \`Math.random()\` are kept the same for it; do not let anything else that can differ between two runs decide which calls it makes.

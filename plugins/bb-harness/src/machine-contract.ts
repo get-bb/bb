@@ -4,6 +4,7 @@ import { z } from "zod";
 export const MAX_READ_CHARS = 200_000;
 export const DEFAULT_EXEC_TIMEOUT_MS = 120_000;
 export const MAX_EXEC_TIMEOUT_MS = 600_000;
+export const MAX_LONG_EXEC_TIMEOUT_MS = 4 * 60 * 60_000;
 
 export const MAX_READ_WAIT_MS = 30_000;
 export const PUT_CHUNK_BYTES = 4 * 1024 * 1024;
@@ -52,7 +53,7 @@ export const machineHostContract = defineRpcContract({
           z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u),
           z.string(),
         ),
-        timeoutMs: z.number().int().positive().max(MAX_EXEC_TIMEOUT_MS),
+        timeoutMs: z.number().int().positive().max(MAX_LONG_EXEC_TIMEOUT_MS),
       })
       .strict(),
     output: z.object({ started: z.boolean() }).strict(),
