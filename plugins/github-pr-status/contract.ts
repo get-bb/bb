@@ -223,8 +223,10 @@ export const githubPrStatusRpcContract = defineRpcContract({
   },
   refresh: {
     experimental_description:
-      "Re-check the environment's pull request on GitHub now, whatever the age of the saved row, and resolve once the row is current.",
-    input: environmentActionInputSchema,
+      "Re-check the environment's pull request on GitHub and wait for the result. With background enabled, return immediately and skip the check if the saved row is less than 15 seconds old.",
+    input: environmentActionInputSchema.extend({
+      background: z.boolean().optional(),
+    }),
     output: z.object({ ok: z.literal(true) }).strict(),
   },
   markReady: {
