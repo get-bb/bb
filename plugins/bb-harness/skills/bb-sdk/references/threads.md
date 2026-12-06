@@ -115,12 +115,16 @@ Returns: `{ items: { id: string; messageSeq: number; role: "user" | "assistant";
 
 ## threads.count
 
+How many threads match every filter given, counted in the database without listing them; `groupBy` adds a count per host, provider or project. Archived threads are counted only with `includeArchived: true` and hidden threads only with `includeHidden: true`; deleted threads never are. `parentThreadId: "none"` counts threads with no parent.
+
 `args` (optional):
 
 ```ts
 {
   groupBy?: "host" | "project" | "provider";
   hostId?: string;
+  includeArchived?: boolean | "false" | "true";
+  includeHidden?: boolean | "false" | "true";
   parentThreadId?: string;
   projectId?: string;
   providerId?: string;

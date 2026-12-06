@@ -47,13 +47,17 @@ Listing:
     --project <id>                         Count threads in this project
     --parent <id|none>                     Count one thread's children, or 'none' for threads with no parent
     --by <dimension>                       Group the count by host, provider, or project
+    --include-archived                     Count archived threads too
+    --include-hidden                       Count hidden threads too
 
   Counting happens in the database, so use it instead of listing threads and
   counting rows: `bb thread list` pages a bounded window and would miscount
-  (SDK: `threads.count({ status, hostId, providerId, projectId, parentThreadId, groupBy })`).
-  Archived, deleted, and hidden threads are excluded. Without --by the command
-  prints one number; with --by it prints a count per group (threads with no
-  host/provider/project group under "-") followed by the total.
+  (SDK: `threads.count({ status, hostId, providerId, projectId, parentThreadId, groupBy, includeArchived, includeHidden })`).
+  Archived threads are counted only with --include-archived and hidden
+  threads only with --include-hidden; deleted threads never are. Without
+  --by the command prints one number; with --by it prints a count per group
+  (threads with no host/provider/project group under "-") followed by the
+  total.
 
 Sections:
 

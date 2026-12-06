@@ -58,6 +58,8 @@
 {
   groupBy?: "host" | "project" | "provider";
   hostId?: string;
+  includeArchived?: boolean | "false" | "true";
+  includeHidden?: boolean | "false" | "true";
   parentThreadId?: string;
   projectId?: string;
   providerId?: string;

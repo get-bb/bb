@@ -17,6 +17,16 @@ interface BooleanLikeArgument {
 
 const BOOLEAN_LIKE_ARGUMENTS: BooleanLikeArgument[] = [
   {
+    method: "threads.count",
+    param: "includeArchived",
+    call: (sdk, value) => sdk.threads.count({ includeArchived: value }),
+  },
+  {
+    method: "threads.count",
+    param: "includeHidden",
+    call: (sdk, value) => sdk.threads.count({ includeHidden: value }),
+  },
+  {
     method: "threads.timeline",
     param: "includeNestedRows",
     call: (sdk, value) =>
@@ -139,6 +149,7 @@ describe("arguments that are true or false on the wire", () => {
   it("leaves out a flag that was not given, and does not turn it into false", async () => {
     const { sdk, urls } = createRecordingSdk();
 
+    await sdk.threads.count({ status: "active" });
     await sdk.threads.timeline({ threadId: THREAD });
     await sdk.threads.timelineTurnSummaryDetails({
       threadId: THREAD,
@@ -148,6 +159,7 @@ describe("arguments that are true or false on the wire", () => {
     });
 
     expect(urls.map((url) => `${url.pathname}${url.search}`)).toEqual([
+      "/api/v1/threads/count?status=active",
       "/api/v1/threads/thr_test/timeline",
       "/api/v1/threads/thr_test/timeline/turn-summary-details?turnId=turn&sourceSeqStart=1&sourceSeqEnd=9",
     ]);
