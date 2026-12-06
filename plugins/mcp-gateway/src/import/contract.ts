@@ -6,7 +6,7 @@ export const importSourceSchema = z.enum([
   "claude-user",
   "claude-project",
   "mcp-json",
-  "codex",
+  "codex-config",
   "opencode",
   "gemini",
 ]);
