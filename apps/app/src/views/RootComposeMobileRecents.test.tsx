@@ -124,6 +124,7 @@ function makeIdleThread(
 
 afterEach(() => {
   cleanup();
+  delete document.documentElement.dataset.bbIosTextScale;
   window.localStorage.clear();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -221,14 +222,18 @@ describe("mobile recents pagination", () => {
     expect(disconnect).toHaveBeenCalledTimes(3);
   });
 
-  it("includes a highlighted thread beyond the initial window", () => {
-    renderRecents("thr_recent_85");
+  it.each(["1", "3.571"])(
+    "includes a highlighted thread beyond the initial window at %sx text scale",
+    (scale) => {
+      document.documentElement.dataset.bbIosTextScale = scale;
+      renderRecents("thr_recent_85");
 
-    expect(screen.getAllByRole("link")).toHaveLength(85);
-    expect(
-      screen.getByRole("link", { name: /^Open Recent thread 85\b/ }),
-    ).not.toBeNull();
-  });
+      expect(screen.getAllByRole("link")).toHaveLength(85);
+      expect(
+        screen.getByRole("link", { name: /^Open Recent thread 85\b/ }),
+      ).not.toBeNull();
+    },
+  );
 });
 
 describe("mobile recents hierarchy interaction", () => {
