@@ -10,6 +10,7 @@ export const DESKTOP_BROWSER_IMPORT_SOURCE_IDS = [
   "opera",
   "arc",
   "dia",
+  "ego-lite",
   "firefox",
   "zen",
   "safari",
