@@ -111,6 +111,49 @@ describe("secrets plugin server", () => {
     expect(host.harness.sdk.callsTo("files.read")).toEqual([]);
   });
 
+  it("accepts an absolute Windows destination without a thread workspace", async () => {
+    const host = createFakePluginHost({
+      pluginId: "secrets",
+      sdk: {
+        threads: {
+          async get() {
+            return { host: null };
+          },
+        },
+        hosts: {
+          async list() {
+            return [{ id: "host-win", name: "win" }];
+          },
+        },
+        files: {
+          async read() {
+            return { content: "", contentEncoding: "utf8", sha256: "before" };
+          },
+        },
+      },
+    });
+    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    const command = host.harness.runCli(
+      [
+        "request",
+        "DUMMY",
+        "--host",
+        "win",
+        "--write-env",
+        "C:\\isolated\\.env",
+      ],
+      { threadId: "thr-test" },
+    );
+    await vi.waitFor(() =>
+      expect(host.harness.pendingInteractions).toHaveLength(1),
+    );
+    expect(host.harness.pendingInteractions[0]?.payload).toMatchObject({
+      destination: { machine: "win", path: "C:\\isolated\\.env" },
+    });
+    host.harness.cancelInteraction(host.harness.pendingInteractions[0]!.id);
+    await command;
+  });
+
   it("shows the named machine and path before writing a hostless secret", async () => {
     const host = createFakePluginHost({
       pluginId: "secrets",

@@ -1,6 +1,7 @@
 import {
   experimental_BbHttpError,
   experimental_resolveHostPath as resolveHostPath,
+  experimental_normalizeHostPath as normalizeHostPath,
   PluginCliError,
   cliCommand,
   defineRpcContract,
@@ -234,7 +235,11 @@ async function runRequest(
       "This thread has no machine; pass --host <machine> and an absolute --write-env <path>.",
       "missing_host",
     );
-  if (!threadHost?.id && parsed.host && !parsed.writeEnv.startsWith("/"))
+  if (
+    !threadHost?.id &&
+    parsed.host &&
+    normalizeHostPath(parsed.writeEnv) === null
+  )
     cliError(
       "A thread without a host requires an absolute --write-env path.",
       "invalid_write_env",
