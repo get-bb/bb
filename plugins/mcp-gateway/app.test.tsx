@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { experimental_THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin-sdk/app";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { availableIn, overrideLabel, planAudience } from "./src/access-text.js";
 import { addressLabel, nameFromAddress } from "./src/settings-text.js";
@@ -1347,11 +1348,39 @@ function threadSection() {
   return found;
 }
 
-describe("Thread: the connections in the thread context card", () => {
+function threadInfoSection() {
+  const found = app.threadInfoSections.find(
+    (candidate) => candidate.id === "thread-connections",
+  );
+  if (found === undefined) throw new Error("no thread info section");
+  return found;
+}
+
+describe("Thread: where the connections show", () => {
   it("adds nothing to the composer", () => {
     expect(app.composerCustomizations).toEqual([]);
   });
 
+  it("shows in the thread context card and in the Info tab, after Child threads and Forks", () => {
+    expect(
+      app.threadContextItems.find(
+        (candidate) => candidate.id === "thread-connections",
+      ),
+    ).toMatchObject({
+      group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+      order: 30,
+    });
+    expect(threadInfoSection()).toMatchObject({
+      group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+      order: 30,
+    });
+  });
+});
+
+describe.each([
+  { place: "card" as const, where: "the thread context card" },
+  { place: "info" as const, where: "the Info tab" },
+])("Thread: the connections in $where", ({ place }) => {
   function threadEntry(connection: typeof linear, on: boolean) {
     return {
       connection: connection.slug,
@@ -1371,26 +1400,30 @@ describe("Thread: the connections in the thread context card", () => {
     extra: Record<string, (input: unknown) => unknown> = {},
     experiments: string[] = ["mcpGateway"],
   ) {
-    return renderSlot(
-      threadSection(),
-      { threadId: "thr_one", projectId: "proj_bb", environment: null },
-      {
-        context: { threadId: "thr_one", projectId: "proj_bb" },
-        experiments,
-        rpc: {
-          "access.thread": (input) => ({
-            threadId: (input as { threadId: string }).threadId,
-            projectId: "proj_bb",
-            connections: entries(),
-          }),
-          "connections.test": (input) =>
-            (input as { connection: string }).connection === notes.id
-              ? needsSignIn
-              : reached,
-          ...extra,
-        },
+    const props = {
+      threadId: "thr_one",
+      projectId: "proj_bb",
+      environment: null,
+    };
+    const options = {
+      context: { threadId: "thr_one", projectId: "proj_bb" },
+      experiments,
+      rpc: {
+        "access.thread": (input: unknown) => ({
+          threadId: (input as { threadId: string }).threadId,
+          projectId: "proj_bb",
+          connections: entries(),
+        }),
+        "connections.test": (input: unknown) =>
+          (input as { connection: string }).connection === notes.id
+            ? needsSignIn
+            : reached,
+        ...extra,
       },
-    );
+    };
+    return place === "card"
+      ? renderSlot(threadSection(), props, options)
+      : renderSlot(threadInfoSection(), props, options);
   }
 
   it("counts the connections on in the thread and switches one for this thread only", async () => {
