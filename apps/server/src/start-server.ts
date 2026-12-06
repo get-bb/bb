@@ -37,7 +37,7 @@ import { resolveBuiltinSkillsRootPath } from "./services/skills/builtin-skills-c
 import { SkillTreeRegistry } from "./services/skills/injected-skills.js";
 import { PluginHostArtifactRegistry } from "./services/plugins/plugin-host-artifact-registry.js";
 import { createProjectSkillIndexCache } from "./services/skills/skill-listing.js";
-import { createProviderLiveCommandsCache } from "./services/providers/provider-live-commands.js";
+import { createProviderCommandCatalogCache } from "./services/providers/provider-command-catalog.js";
 import { createAiServiceRegistry } from "./services/ai/ai-service-registry.js";
 import { createAppUpdateService } from "./services/system/app-update.js";
 import {
@@ -280,7 +280,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   const skillTreeRegistry = new SkillTreeRegistry();
   const pluginHostArtifacts = new PluginHostArtifactRegistry();
   const projectSkillIndexes = createProjectSkillIndexCache();
-  const providerLiveCommands = createProviderLiveCommandsCache();
+  const providerCommandCatalog = createProviderCommandCatalogCache();
   const aiServices = createAiServiceRegistry({
     onStatusChange: () => hub.notifySystem(["config-changed"]),
   });
@@ -415,7 +415,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       providerRegistry,
       pluginHostArtifacts,
       projectSkillIndexes,
-      providerLiveCommands,
+      providerCommandCatalog,
       aiServices,
       skillTreeRegistry,
       telemetry,
