@@ -1,0 +1,458 @@
+import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
+import { z } from "zod";
+import { ConnectionError, eraPreferenceSchema } from "./connections.js";
+import type { Connection } from "./connections.js";
+import type { Gateway } from "./engine/gateway.js";
+import type { ConnectionProbe, ConnectionService } from "./service.js";
+import { TOKEN_HEADER } from "./tokens.js";
+import type { SessionTokens } from "./tokens.js";
+
+const JSON_OPTION = {
+  type: "boolean",
+  description: "Emit machine-readable JSON",
+} as const;
+const CONNECTION_POSITIONAL = {
+  name: "connection",
+  description: "A connection's short name or id, from `bb mcp-gateway list`",
+  required: true,
+} as const;
+const HEADER_OPTION = {
+  type: "string",
+  repeatable: true,
+  description:
+    'A header sent with every request, as "Name: value". Repeat for more. Prefer --bearer-stdin for a token',
+  aliases: ["headers"],
+} as const;
+const BEARER_OPTION = {
+  type: "string",
+  stdin: true,
+  description:
+    'A token sent as "Authorization: Bearer <token>". Pipe it with --bearer-stdin to keep it out of the process list',
+  aliases: ["token", "api-key"],
+} as const;
+const ERA_OPTION = {
+  type: "enum",
+  values: eraPreferenceSchema.options,
+  description:
+    "Protocol era to speak: auto probes the server, modern is 2026-07-28, legacy is 2025-11-25 and older",
+} as const;
+
+const TOKEN_TTL_DEFAULT_MS = 60 * 60_000;
+const TOKEN_TTL_MAX_MS = 24 * 60 * 60_000;
+
+const jsonObjectSchema = z.record(z.string(), z.unknown());
+
+export interface CliDependencies {
+  service: ConnectionService;
+  gateway: Gateway;
+  tokens: SessionTokens;
+
+  endpoint(): string;
+}
+
+function ok(stdout: string): { exitCode: number; stdout: string } {
+  return { exitCode: 0, stdout };
+}
+
+function refuse(error: unknown): never {
+  if (error instanceof ConnectionError) {
+    throw new PluginCliError(error.message, {
+      code: `connection_${error.code}`,
+      hint:
+        error.code === "not_found"
+          ? "Run `bb mcp-gateway list` to see the connections."
+          : "Run `bb mcp-gateway add --help` for the accepted values.",
+    });
+  }
+  if (error instanceof z.ZodError) {
+    const [issue] = error.issues;
+    throw new PluginCliError(
+      issue === undefined
+        ? "invalid input"
+        : `${issue.path.join(".") || "input"}: ${issue.message}`,
+      {
+        code: "invalid_input",
+        hint: "Run the command with --help for the accepted values.",
+      },
+    );
+  }
+  throw error;
+}
+
+function parseHeaders(
+  entries: readonly string[] | undefined,
+  bearer: string | undefined,
+): Record<string, string> | undefined {
+  if ((entries === undefined || entries.length === 0) && bearer === undefined)
+    return undefined;
+  const headers: Record<string, string> = {};
+  for (const entry of entries ?? []) {
+    const at = entry.indexOf(":");
+    if (at <= 0) {
+      throw new PluginCliError(`"${entry}" is not a header`, {
+        code: "invalid_header",
+        hint: 'Write a header as "Name: value", for example --header "X-Api-Key: abc".',
+      });
+    }
+    headers[entry.slice(0, at).trim()] = entry.slice(at + 1).trim();
+  }
+  if (bearer !== undefined) headers.Authorization = `Bearer ${bearer}`;
+  return headers;
+}
+
+function describeProbe(probe: ConnectionProbe): string {
+  return probe.ok
+    ? `Reached ${probe.serverName} ${probe.serverVersion} (protocol ${probe.protocolVersion}, ${probe.toolCount} ${probe.toolCount === 1 ? "tool" : "tools"}).`
+    : `Could not reach the server: ${probe.error}`;
+}
+
+function describeConnection(connection: Connection): string {
+  const headers =
+    connection.headerNames.length === 0
+      ? ""
+      : `  headers: ${connection.headerNames.join(", ")}`;
+  return `${connection.slug}  ${connection.enabled ? "on " : "off"}  ${connection.name}  ${connection.url}${headers}`;
+}
+
+export function createCli(dependencies: CliDependencies) {
+  const { service, gateway, tokens } = dependencies;
+  return defineCli({
+    name: "mcp-gateway",
+    summary: "Connect MCP servers to bb once and use them from every agent",
+    commands: {
+      list: cliCommand({
+        summary: "List the MCP servers connected to bb",
+        options: { json: JSON_OPTION },
+        run(input) {
+          const connections = service.list();
+          if (input.options.json)
+            return ok(JSON.stringify({ connections }, null, 2));
+          return ok(
+            connections.length === 0
+              ? "No connections yet. Add one with `bb mcp-gateway add <url>`."
+              : connections.map(describeConnection).join("\n"),
+          );
+        },
+      }),
+      add: cliCommand({
+        summary: "Connect a remote MCP server",
+        positionals: [
+          {
+            name: "url",
+            description: "The server's MCP address (http or https)",
+            required: true,
+          },
+        ],
+        options: {
+          name: {
+            type: "string",
+            description: "Display name; defaults to the server's host name",
+          },
+          slug: {
+            type: "string",
+            description:
+              "Short name that prefixes the server's tools, as in linear__create_issue: lowercase letters, digits and single underscores, at most 32 characters. Defaults to one made from the name",
+            aliases: ["short-name"],
+          },
+          header: HEADER_OPTION,
+          bearer: BEARER_OPTION,
+          era: ERA_OPTION,
+          json: JSON_OPTION,
+        },
+        async run(input) {
+          try {
+            const { url } = input.positionals;
+            const headers = parseHeaders(
+              input.options.header,
+              input.options.bearer,
+            );
+            const { connection, probe } = await service.add({
+              name: input.options.name ?? new URL(url).hostname,
+              url,
+              ...(input.options.slug === undefined
+                ? {}
+                : { slug: input.options.slug }),
+              ...(input.options.era === undefined
+                ? {}
+                : { era: input.options.era }),
+              ...(headers === undefined ? {} : { headers }),
+            });
+            if (input.options.json)
+              return ok(JSON.stringify({ connection, probe }, null, 2));
+            return ok(
+              `Added "${connection.name}" as ${connection.slug}.\n${describeProbe(probe)}`,
+            );
+          } catch (error) {
+            if (error instanceof TypeError) {
+              throw new PluginCliError(
+                `"${input.positionals.url}" is not an address`,
+                {
+                  code: "invalid_input",
+                  hint: "Give the server's full address, for example https://mcp.example.com/mcp.",
+                },
+              );
+            }
+            return refuse(error);
+          }
+        },
+      }),
+      update: cliCommand({
+        summary: "Change a connection",
+        positionals: [CONNECTION_POSITIONAL],
+        options: {
+          name: { type: "string", description: "New display name" },
+          url: { type: "string", description: "New server address" },
+          header: {
+            ...HEADER_OPTION,
+            description: `${HEADER_OPTION.description}. Replaces every stored header`,
+          },
+          bearer: BEARER_OPTION,
+          "clear-headers": {
+            type: "boolean",
+            description: "Remove every stored header",
+          },
+          era: ERA_OPTION,
+          json: JSON_OPTION,
+        },
+        constraints: [
+          { kind: "at-most-one", options: ["clear-headers", "header"] },
+          { kind: "at-most-one", options: ["clear-headers", "bearer"] },
+        ],
+        async run(input) {
+          try {
+            const headers = input.options["clear-headers"]
+              ? {}
+              : parseHeaders(input.options.header, input.options.bearer);
+            const connection = await service.update(
+              input.positionals.connection,
+              {
+                ...(input.options.name === undefined
+                  ? {}
+                  : { name: input.options.name }),
+                ...(input.options.url === undefined
+                  ? {}
+                  : { url: input.options.url }),
+                ...(input.options.era === undefined
+                  ? {}
+                  : { era: input.options.era }),
+                ...(headers === undefined ? {} : { headers }),
+              },
+            );
+            return ok(
+              input.options.json
+                ? JSON.stringify({ connection }, null, 2)
+                : `Updated ${connection.slug}.`,
+            );
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      enable: cliCommand({
+        summary: "Offer a connection's tools to agents again",
+        positionals: [CONNECTION_POSITIONAL],
+        options: { json: JSON_OPTION },
+        async run(input) {
+          try {
+            const connection = await service.update(
+              input.positionals.connection,
+              { enabled: true },
+            );
+            return ok(
+              input.options.json
+                ? JSON.stringify({ connection }, null, 2)
+                : `${connection.slug} is on.`,
+            );
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      disable: cliCommand({
+        summary: "Stop offering a connection's tools without removing it",
+        positionals: [CONNECTION_POSITIONAL],
+        options: { json: JSON_OPTION },
+        async run(input) {
+          try {
+            const connection = await service.update(
+              input.positionals.connection,
+              { enabled: false },
+            );
+            return ok(
+              input.options.json
+                ? JSON.stringify({ connection }, null, 2)
+                : `${connection.slug} is off.`,
+            );
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      remove: cliCommand({
+        summary: "Remove a connection and its stored headers",
+        positionals: [CONNECTION_POSITIONAL],
+        options: { json: JSON_OPTION },
+        async run(input) {
+          try {
+            const connection = await service.remove(
+              input.positionals.connection,
+            );
+            return ok(
+              input.options.json
+                ? JSON.stringify({ removed: connection.id }, null, 2)
+                : `Removed ${connection.slug}.`,
+            );
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      test: cliCommand({
+        summary: "Check that a connection's server answers",
+        positionals: [CONNECTION_POSITIONAL],
+        options: { json: JSON_OPTION },
+        async run(input) {
+          try {
+            const probe = await service.test(input.positionals.connection);
+            return {
+              exitCode: probe.ok ? 0 : 1,
+              stdout: input.options.json
+                ? JSON.stringify(probe, null, 2)
+                : describeProbe(probe),
+            };
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      tools: cliCommand({
+        summary: "List the tools agents can call",
+        positionals: [
+          {
+            ...CONNECTION_POSITIONAL,
+            required: false,
+            description: "Only this connection's tools",
+          },
+        ],
+        options: { json: JSON_OPTION },
+        async run(input) {
+          try {
+            const listing = await service.tools(input.positionals.connection);
+            if (input.options.json) return ok(JSON.stringify(listing, null, 2));
+            const lines = listing.tools.map((tool) =>
+              `${tool.name}  ${(tool.description ?? "").split("\n")[0] ?? ""}`.trimEnd(),
+            );
+            for (const failure of listing.failed) {
+              lines.push(
+                `${failure.connection}: not reachable (${failure.error})`,
+              );
+            }
+            return ok(lines.length === 0 ? "No tools." : lines.join("\n"));
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      call: cliCommand({
+        summary: "Call a tool by the name `bb mcp-gateway tools` shows",
+        positionals: [
+          {
+            name: "tool",
+            description: "Tool name, such as linear__create_issue",
+            required: true,
+          },
+        ],
+        options: {
+          args: {
+            type: "string",
+            description:
+              "The tool's arguments as a JSON object. Defaults to {}",
+            aliases: ["arguments", "input"],
+          },
+          json: JSON_OPTION,
+        },
+        async run(input, context) {
+          let args: Record<string, unknown> = {};
+          if (input.options.args !== undefined) {
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(input.options.args);
+            } catch {
+              parsed = undefined;
+            }
+            const object = jsonObjectSchema.safeParse(parsed);
+            if (!object.success) {
+              throw new PluginCliError("--args is not a JSON object", {
+                code: "invalid_input",
+                hint: `Pass the arguments as JSON, for example --args '{"text":"hi"}'.`,
+              });
+            }
+            args = object.data;
+          }
+          const threadId = context.threadId ?? null;
+          const result = await gateway.callTool({
+            name: input.positionals.tool,
+            arguments: args,
+            principal: {
+              tokenId: threadId === null ? "cli" : `thread:${threadId}`,
+              threadId,
+            },
+            signal: context.signal ?? new AbortController().signal,
+          });
+          const text = result.content
+            .map((block) =>
+              block.type === "text" ? block.text : `[${block.type}]`,
+            )
+            .join("\n");
+          return {
+            exitCode: result.isError === true ? 1 : 0,
+            stdout: input.options.json ? JSON.stringify(result, null, 2) : text,
+          };
+        },
+      }),
+      token: cliCommand({
+        summary:
+          "Print the address and a short-lived token for pointing an MCP client at the gateway by hand",
+        options: {
+          thread: {
+            type: "string",
+            description:
+              "The thread the client works for; defaults to the calling thread, or none",
+          },
+          ttl: {
+            type: "duration",
+            defaultUnit: "m",
+            min: 1_000,
+            max: TOKEN_TTL_MAX_MS,
+            default: TOKEN_TTL_DEFAULT_MS,
+            description:
+              "How long the token lasts, from 1s to 24h. Defaults to 1h",
+          },
+          json: JSON_OPTION,
+        },
+        run(input, context) {
+          const ttlMs = input.options.ttl;
+          const threadId = input.options.thread ?? context.threadId ?? null;
+          const token = tokens.mint({ threadId, ttlMs });
+          const url = dependencies.endpoint();
+          if (input.options.json) {
+            return ok(
+              JSON.stringify(
+                { url, header: TOKEN_HEADER, token, threadId, ttlMs },
+                null,
+                2,
+              ),
+            );
+          }
+          return ok(
+            [
+              `Address: ${url}`,
+              `Header:  ${TOKEN_HEADER}: ${token}`,
+              "One connection only: add ?connection=<short name> to the address.",
+            ].join("\n"),
+          );
+        },
+      }),
+    },
+  });
+}

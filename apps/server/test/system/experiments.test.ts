@@ -59,6 +59,7 @@ describe("experiments settings", () => {
         inlineVisEmbedAssets: false,
         replyToThreads: false,
         bbHarness: false,
+        mcpGateway: false,
       });
       expect(
         harness.db.$client

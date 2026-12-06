@@ -9,6 +9,7 @@ export const experimentKeys = [
   "inlineVisEmbedAssets",
   "replyToThreads",
   "bbHarness",
+  "mcpGateway",
 ] as const;
 export const experimentKeySchema = z.enum(experimentKeys);
 export type ExperimentKey = z.infer<typeof experimentKeySchema>;
@@ -31,6 +32,7 @@ export const defaultExperiments: Experiments = {
   inlineVisEmbedAssets: false,
   replyToThreads: false,
   bbHarness: false,
+  mcpGateway: false,
 };
 
 export const earlyAdopterExperiments: Experiments = {
@@ -42,4 +44,5 @@ export const earlyAdopterExperiments: Experiments = {
   inlineVisEmbedAssets: true,
   replyToThreads: true,
   bbHarness: true,
+  mcpGateway: false,
 };

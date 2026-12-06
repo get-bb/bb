@@ -1198,6 +1198,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "An agent that runs inside the bb server and reaches your machines through its tools, so a thread needs no project and no machine to start. Adds bb harness to the model picker; sign in to a model provider under Settings → Plugins → bb harness. While this is off, bb harness threads can be read but not continued.",
   },
+  mcpGateway: {
+    label: "MCP connections",
+    description:
+      "Connect an MCP server to bb once and its tools are there for agents. Manage connections with bb mcp-gateway; header values such as API keys are stored encrypted on this server and are never shown again.",
+  },
   serverMove: {
     label: "Server move",
     description:
