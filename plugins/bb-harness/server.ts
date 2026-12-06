@@ -40,6 +40,7 @@ import {
   toCodeMode,
 } from "./src/code-mode.js";
 import { createNestedCalls, parentCallIdOf } from "./src/nested-calls.js";
+import { createScriptJobs } from "./src/script-jobs.js";
 import { createPluginTools } from "./src/plugin-tools.js";
 import { createSkillTool } from "./src/skill-tool.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
@@ -103,7 +104,21 @@ export default function plugin(bb: BbPluginApi): void {
   };
   const scripts = createScriptLedger();
   const nested = createNestedCalls();
-  const codeMode = createCodeMode({ hooks: nested.hooks, scripts });
+  const jobs = createScriptJobs({
+    harness: async (conversationId) => {
+      for (const harness of harnesses) {
+        if ((await harness.threadOf(conversationId)) !== undefined) {
+          return harness.current();
+        }
+      }
+      throw new Error(
+        `Conversation ${conversationId} is in no storage of this server`,
+      );
+    },
+    stopRequested: (conversationId) => stops.requested(conversationId),
+    log,
+  });
+  const codeMode = createCodeMode({ hooks: nested.hooks, scripts, jobs });
   const hostClient = bb.hosts.experimental_client({
     contract: machineHostContract,
   });
@@ -137,6 +152,10 @@ export default function plugin(bb: BbPluginApi): void {
     callerEnded: (callId) => {
       const parent = parentCallIdOf(callId);
       return parent !== undefined && scripts.hasEnded(parent);
+    },
+    scriptStopped: (callId) => {
+      const parent = parentCallIdOf(callId);
+      return parent === undefined ? undefined : jobs.stopRequested(parent);
     },
   });
   const harnesses = new Set<ServerHarness>();
@@ -264,6 +283,7 @@ export default function plugin(bb: BbPluginApi): void {
         },
         nested,
         idle,
+        jobs,
         messageFor: attachments.messageFor,
         pluginTools: createPluginTools({
           callTool: (request) => host.callTool(request),

@@ -81,6 +81,7 @@ export interface MachineToolsArgs {
   log(message: string, detail?: unknown): void;
   waits?(): { unreachableAfterMs?: number; startWithinMs?: number };
   callerEnded?(callId: string): boolean;
+  scriptStopped?(callId: string): boolean | undefined;
   attachments?: ConversationAttachments;
   threadOf?(conversationId: ConversationId): Promise<string | undefined>;
   projectOf?(threadId: string): Promise<string | undefined>;
@@ -821,7 +822,8 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
       } catch (error) {
         if (signal?.aborted === true) {
           if (
-            stops.requested(api.conversationId) ||
+            (args.scriptStopped?.(api.callId) ??
+              stops.requested(api.conversationId)) ||
             args.callerEnded?.(api.callId) === true
           ) {
             await killCommand(memo);

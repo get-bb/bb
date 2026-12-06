@@ -4,11 +4,13 @@ import { DEFAULT_TOOL_PRESENTER, type ToolPresenter } from "./translate.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CodemodeSandbox, loadQuickJSWasm } from "@earendil-works/pi-codemode";
+import type { Context } from "@earendil-works/chord/context";
 import {
   defineExtension,
   type AgentChange,
   type Extension,
   type HookRegistration,
+  type ToolExecutionApi,
   type ToolExecutionResult,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
@@ -18,6 +20,7 @@ import {
 } from "@earendil-works/pi-durable/codemode";
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import { withScriptPictures } from "./read-pictures.js";
+import type { ScriptJobs } from "./script-jobs.js";
 
 export const CODE_MODES = ["code-only", "both", "direct"] as const;
 export type CodeMode = (typeof CODE_MODES)[number];
@@ -239,6 +242,7 @@ export function explainResult(
 export interface CodeModeArgs {
   hooks: readonly HookRegistration[];
   scripts: ScriptLedger;
+  jobs?: ScriptJobs;
 }
 
 export interface CodeModeParts {
@@ -345,24 +349,44 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
     if (tool.name !== CODEMODE_TOOL_NAME) {
       return tool;
     }
+    const runScript = async (
+      input: unknown,
+      api: ToolExecutionApi,
+      context: Context,
+    ): Promise<ToolExecutionResult> => {
+      const script = scriptInput(input);
+      const result = await lineAdded.run(script.lineAdded, () =>
+        tool.execute(script.input as never, api, context),
+      );
+      args.scripts.ended(api.callId);
+      if ("kind" in result && result.kind !== undefined) {
+        throw new Error("A script cannot park");
+      }
+      return explainResult(
+        await withScriptPictures(result as ToolExecutionResult, api, context),
+      );
+    };
+    args.jobs?.use((code, api, context) => runScript({ code }, api, context));
     const limited: ToolRegistration = {
       ...tool,
       parameters: scriptParameters,
       execute: async (input, api, context) => {
-        const script = scriptInput(input);
-        const result = await lineAdded.run(script.lineAdded, () =>
-          tool.execute(script.input, api, context),
+        const jobs = args.jobs;
+        if (
+          jobs === undefined ||
+          !isRecord(input) ||
+          typeof input.code !== "string"
+        ) {
+          return runScript(input, api, context);
+        }
+        return jobs.run(
+          {
+            code: input.code,
+            description: scriptDescription(input) ?? null,
+          },
+          api,
+          context,
         );
-        args.scripts.ended(api.callId);
-        return "kind" in result && result.kind !== undefined
-          ? result
-          : explainResult(
-              await withScriptPictures(
-                result as ToolExecutionResult,
-                api,
-                context,
-              ),
-            );
       },
     };
     codemodeTool = limited;
@@ -374,16 +398,20 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
   const offered = codemodeTool;
   const codemode = defineExtension({ ...original, tools });
   const rows = defineExtension({ name: "bb.rows", hooks: args.hooks });
+  const always =
+    args.jobs === undefined
+      ? [rows]
+      : [rows, defineExtension(args.jobs.extension)];
 
   return {
-    extensions: [codemode, rows],
+    extensions: [codemode, ...always],
 
     agentChange(mode, toolExtensions) {
       if (mode === "direct") {
-        return { extensions: [...toolExtensions, rows], modelTools: null };
+        return { extensions: [...toolExtensions, ...always], modelTools: null };
       }
       return {
-        extensions: [...toolExtensions, codemode, rows],
+        extensions: [...toolExtensions, codemode, ...always],
         modelTools: mode === "code-only" ? [offered] : null,
       };
     },

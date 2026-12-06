@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { PI_CONTEXT } from "./harness.js";
 import { withoutPictureData } from "./read-pictures.js";
+import { SCRIPT_JOB_TOOL_NAME } from "./script-jobs.js";
 import type { ToolResultView } from "./translate.js";
 
 export interface NestedCallRecord {
@@ -72,7 +73,7 @@ export function createNestedCalls(): NestedCalls {
     hooks: [
       hook(ToolTask, {
         afterTool(call, result, api) {
-          if (call.parent === undefined) {
+          if (call.parent === undefined || call.name === SCRIPT_JOB_TOOL_NAME) {
             return undefined;
           }
           const diagnostics = result.diagnostics ?? [];
