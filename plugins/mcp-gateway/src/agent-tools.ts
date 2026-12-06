@@ -8,6 +8,8 @@ import { z } from "zod";
 import type { Scope } from "./access.js";
 import { ConnectionError } from "./connections.js";
 import type { Gateway } from "./engine/gateway.js";
+import { MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools.js";
+import type { Manage } from "./manage.js";
 import type { ConnectionService, ToolSummary } from "./service.js";
 
 export const AGENT_TOOL_NAMES = [
@@ -15,6 +17,7 @@ export const AGENT_TOOL_NAMES = [
   "bb_mcp_search_tools",
   "bb_mcp_call_tool",
   "bb_mcp_test_connection",
+  ...MANAGE_TOOL_NAMES,
 ] as const;
 
 const SEARCH_LIMIT_DEFAULT = 8;
@@ -110,7 +113,7 @@ export function toAgentResult(result: CallToolResult): PluginAgentToolResult {
 
 export function registerAgentTools(
   bb: Pick<BbPluginApi, "agents">,
-  deps: { service: ConnectionService; gateway: Gateway },
+  deps: { service: ConnectionService; gateway: Gateway; manage: Manage },
 ): void {
   const { service, gateway } = deps;
 
@@ -252,6 +255,8 @@ export function registerAgentTools(
       }
     },
   });
+
+  registerManageTools(bb, deps.manage);
 
   bb.agents.configure(() => ({
     tools: [...AGENT_TOOL_NAMES],

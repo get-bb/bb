@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { addressLabel, nameFromAddress } from "./src/settings-text.js";
 
@@ -541,7 +541,7 @@ it("imports only checked definitions from the selected machine and shows missing
           };
         },
         "imports.needsValues": () => pending,
-        "connections.update": (input) => {
+        "connections.setHeaderValues": (input) => {
           calls.push(input);
           pending = [];
           return { connection: { ...imported, headerNames: names } };
@@ -578,13 +578,168 @@ it("imports only checked definitions from the selected machine and shows missing
   fireEvent.change(slot.getByLabelText("X-Region"), {
     target: { value: "local" },
   });
-  fireEvent.click(slot.getByRole("button", { name: "Save headers" }));
+  expect(slot.getByLabelText("X-Region").getAttribute("type")).toBe("password");
+  fireEvent.click(slot.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(slot.queryByText("Needs a key")).toBeNull());
   expect(calls.at(-1)).toEqual({
     connection: imported.id,
-    update: {
-      headers: { Authorization: "Bearer fixture-new", "X-Region": "local" },
-    },
+    values: { Authorization: "Bearer fixture-new", "X-Region": "local" },
   });
   expect(slot.container.textContent).not.toContain("fixture-new");
+});
+
+function interactionSlot(
+  id: string,
+  payload: unknown,
+  handlers: {
+    submit?: (value: unknown) => Promise<void>;
+    cancel?: () => Promise<void>;
+  } = {},
+) {
+  const registration = app.pendingInteractions.find(
+    (candidate) => candidate.id === id,
+  );
+  if (registration === undefined) throw new Error(`no ${id} renderer`);
+  return renderSlot(registration, {
+    interaction: {
+      id: "pint_test",
+      threadId: "thr_test",
+      title: "card",
+      payload: payload as never,
+      createdAt: 0,
+      expiresAt: null,
+    },
+    submit: handlers.submit ?? (async () => undefined),
+    cancel: handlers.cancel ?? (async () => undefined),
+  });
+}
+
+const DIGEST = "a".repeat(64);
+const addCard = {
+  proposalId: "mprop_1",
+  digest: DIGEST,
+  title: "Add Stripe?",
+  rows: [
+    {
+      label: "Address",
+      value: "https://mcp.stripe.com",
+      mono: true,
+      detail: null,
+    },
+    {
+      label: "For",
+      value: "This project (bb)",
+      mono: false,
+      detail: "Every thread in this project can use it.",
+    },
+    {
+      label: "Sign-in",
+      value: "An API key, which you enter next",
+      mono: false,
+      detail: "Sent as the Authorization header.",
+    },
+  ],
+  warnings: [],
+  requestedBy: "The agent in this thread asks.",
+  reason: "To look up failed payments.",
+  approveLabel: "Add",
+  destructive: false,
+};
+
+describe("the card that asks to approve a change", () => {
+  it("shows exactly what will happen and approves with the proposal's digest", async () => {
+    const submit = vi.fn(async (_value: unknown) => undefined);
+    const slot = interactionSlot("approval", addCard, { submit });
+    slot.getByText("Add Stripe?");
+    slot.getByText("https://mcp.stripe.com");
+    slot.getByText("This project (bb)");
+    slot.getByText("An API key, which you enter next");
+    slot.getByText("To look up failed payments.");
+    fireEvent.click(slot.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]?.[0]).toEqual({
+      decision: "approve",
+      proposalId: "mprop_1",
+      digest: DIGEST,
+    });
+  });
+
+  it("declines, and shows a warning about a credential in the address", async () => {
+    const submit = vi.fn(async (_value: unknown) => undefined);
+    const slot = interactionSlot(
+      "approval",
+      {
+        ...addCard,
+        title: "Remove Stripe?",
+        approveLabel: "Remove",
+        destructive: true,
+        warnings: ['The address has "api_key=sk_t…" in it.'],
+      },
+      { submit },
+    );
+    slot.getByText('The address has "api_key=sk_t…" in it.');
+    slot.getByRole("button", { name: "Remove" });
+    fireEvent.click(slot.getByRole("button", { name: "Decline" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]?.[0]).toEqual({
+      decision: "decline",
+      proposalId: "mprop_1",
+    });
+  });
+
+  it("closes a request it cannot read", () => {
+    const cancel = vi.fn(async () => undefined);
+    const slot = interactionSlot("approval", { title: 1 }, { cancel });
+    slot.getByText("This request could not be displayed.");
+    fireEvent.click(slot.getByRole("button", { name: "Close" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the card for a key", () => {
+  const keyCard = {
+    proposalId: "mprop_1",
+    digest: DIGEST,
+    title: "Stripe API key",
+    description: "It goes to mcp.stripe.com only; the agent never sees it.",
+    fields: [
+      {
+        name: "Authorization",
+        description: null,
+        placeholder: "Paste the key; bb sends it as Bearer",
+      },
+    ],
+    saveLabel: "Save",
+  };
+
+  it("masks the value, checks it, and submits it bound to the proposal", async () => {
+    const submit = vi.fn(async (_value: unknown) => undefined);
+    const slot = interactionSlot("secret", keyCard, { submit });
+    slot.getByText("Stripe API key");
+    slot.getByText("It goes to mcp.stripe.com only; the agent never sees it.");
+    const input = slot.getByLabelText("Authorization");
+    expect(input.getAttribute("type")).toBe("password");
+    fireEvent.click(slot.getByRole("button", { name: "Show Authorization" }));
+    expect(input.getAttribute("type")).toBe("text");
+    fireEvent.click(slot.getByRole("button", { name: "Save" }));
+    await slot.findByText("Authorization: enter a value");
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "rk_live_123" } });
+    fireEvent.click(slot.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]?.[0]).toEqual({
+      proposalId: "mprop_1",
+      digest: DIGEST,
+      values: { Authorization: "rk_live_123" },
+    });
+  });
+
+  it("cancels without sending anything", () => {
+    const submit = vi.fn(async (_value: unknown) => undefined);
+    const cancel = vi.fn(async () => undefined);
+    const slot = interactionSlot("secret", keyCard, { submit, cancel });
+    fireEvent.click(slot.getByRole("button", { name: "Cancel" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+  });
 });

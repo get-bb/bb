@@ -1,4 +1,5 @@
 import { cliCommand, PluginCliError } from "@get-bb/plugin-sdk";
+import type { PluginCliContext, PluginCliResult } from "@get-bb/plugin-sdk";
 import type { ImportApplied, ImportService } from "./contract.js";
 import type { ImportMachines } from "./plugin.js";
 
@@ -9,10 +10,24 @@ function invalid(message: string): never {
   });
 }
 
+export interface ImportFromThread {
+  (
+    context: PluginCliContext,
+    request: {
+      place: { hostId: string; projectPath: string | null };
+      keys: string[] | "all";
+      home: string | undefined;
+      enabled: boolean;
+      json: boolean;
+    },
+  ): Promise<PluginCliResult | null>;
+}
+
 export function importCommand(
   imports: ImportService,
   machines: () => Promise<ImportMachines>,
   needsValues: (connection: string) => string[],
+  fromThread?: ImportFromThread,
 ) {
   return cliCommand({
     summary:
@@ -57,7 +72,7 @@ export function importCommand(
     constraints: [
       { kind: "at-most-one", options: ["apply", "all", "needs-values"] },
     ],
-    async run(input) {
+    async run(input, context) {
       const { machine, apply, all, home, off, json } = input.options;
       const rest = input.positionals.keys ?? [];
       if (rest.length && !apply?.length)
@@ -104,6 +119,16 @@ export function importCommand(
         hostId,
         projectPath: input.options["project-path"] ?? null,
       };
+      if ((apply?.length || all) && fromThread !== undefined) {
+        const routed = await fromThread(context, {
+          place: scope,
+          keys: all ? "all" : [...new Set([...(apply ?? []), ...rest])],
+          home,
+          enabled: !off,
+          json: json === true,
+        });
+        if (routed !== null) return routed;
+      }
       const scan = !apply?.length ? await imports.scan(scope) : null;
       if (scan && !all) {
         const lines = [
