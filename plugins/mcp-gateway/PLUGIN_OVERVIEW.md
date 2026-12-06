@@ -4,7 +4,7 @@ This plugin is experimental. Turn it on in Settings → Experiments → MCP conn
 
 ## What you get
 
-- One list of MCP servers for this bb, managed with `bb mcp-gateway`.
+- One list of MCP servers for this bb, managed on this page or with `bb mcp-gateway`. Each connection shows whether bb can reach it and which tools it offers.
 - Header values such as API keys stored encrypted on your bb server. bb shows which headers a connection sends, never their values.
 - Tools for every agent to find and call a connection's tools, whichever agent it is. A server added in the middle of a conversation works at once.
 - A server's question shown to you as a card in the thread that caused it, with the server's name on it.
@@ -13,7 +13,7 @@ This plugin is experimental. Turn it on in Settings → Experiments → MCP conn
 
 ## What is not here yet
 
-Signing in to a server with OAuth, servers started as a local command, and the Settings page are still to come. You can also point any MCP client at the address `bb mcp-gateway token` prints.
+Signing in to a server with OAuth and servers started as a local command are still to come. You can also point any MCP client at the address `bb mcp-gateway token` prints.
 
 ## CLI
 
