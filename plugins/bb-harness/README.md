@@ -80,6 +80,24 @@ A script's row is titled with the `description` the model gives the
 80 characters shown). A script without one is titled from a leading `//`
 comment, else "Running script".
 
+What a script prints is kept up to 16,000 tokens (pi-durable's own default is
+10,000) unless its first line asks for another limit:
+`// @options: {"max_output_tokens": 30000}`. Past the limit the result keeps
+the start and the end and says the rest is not kept; nothing saves it.
+pi-durable has no setting for its default, so the plugin writes the limit into
+the script's options line before pi-durable reads it, and when it had to add
+that line it leaves it out again in the sandbox, so the line numbers of an
+error stay the script's own (`src/code-mode.ts`). A script that fails on a
+name that is not defined is told that each script starts from nothing.
+
+In a script, `tools.bb({ method: "help", args: "threads.spawn" })` returns the
+whole of one SDK method's arguments and what it returns, and with the name of
+an area (`"threads"`) the area's methods. The tool fills in what a call from a
+thread nearly always means: `threads.spawn` takes this thread's project and,
+for a thread of bb harness, `environment: { type: "project-default" }`;
+`threads.send` takes `mode: "auto"`, and a `prompt` in place of `input`
+(`src/bb-tool.ts`).
+
 ## Compaction
 
 A long thread is summarized so that it keeps fitting its model's window and

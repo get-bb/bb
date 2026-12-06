@@ -19,11 +19,12 @@ const threads = await tools.bb({
 - The result is plain JSON, the same as the SDK returns.
 - A failed call rejects with a message: a wrong name lists the nearest names, wrong arguments name each field, and a refusal by the server carries its status and message.
 - `tools.bb({ method: "self" })` returns `{ threadId, projectId }` of the thread this script runs in.
-- `threads.send` from a script is marked as sent by this thread unless `senderThreadId` is given.
+- `threads.send` from a script is marked as sent by this thread unless `senderThreadId` is given. Left out, its `mode` is `"auto"`, and `prompt: "..."` is taken as an `input` of one text item.
+- `threads.spawn` from a script starts the thread in this thread's project unless `projectId` is given. For a thread of this thread's provider, which a thread under this one is unless `providerId` says otherwise, `environment` may be left out and is `{ type: "project-default" }`; a thread of another provider needs one.
 - The calls have the reach of bb's owner, the same as the `bb` command on the server's own machine. Nothing asks before a delete.
 - Never pass `signal`; the tool supplies it.
 
-This page lists the names only. Before calling a method whose arguments you do not know, read its area's page with the skill tool, for example `references/threads.md` of this skill. An area's page names a further page for the few methods whose arguments nest deeply.
+This page lists the names only. Before calling a method whose arguments you do not know, ask the tool for them: `await tools.bb({ method: "help", args: "threads.spawn" })` returns the whole of that one method's arguments and what it returns, and with the name of an area, such as `"threads"`, the methods of the area with the fields each takes. The same is in each area's page, to read with the skill tool, for example `references/threads.md` of this skill. An area's page names a further page for the few methods whose arguments nest deeply.
 
 ## What a script cannot call
 
