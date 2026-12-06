@@ -275,6 +275,11 @@ describe("the gateway plugin", () => {
       "bb_mcp_search_tools",
       "bb_mcp_call_tool",
       "bb_mcp_test_connection",
+      "bb_mcp_add_connection",
+      "bb_mcp_import_connections",
+      "bb_mcp_update_connection",
+      "bb_mcp_sign_in",
+      "bb_mcp_remove_connection",
     ]);
     expect(String(await call("bb_mcp_list_connections", {}))).toContain(
       '"connection": "fake"',

@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { KeyField, keyPlaceholder, keyProblem } from "../key-field.js";
 import type { rpcContract } from "../server.js";
 import type { Connection } from "../service.js";
 
@@ -15,6 +14,7 @@ export function ImportHeaders({
 }) {
   const rpc = useRpc<typeof rpcContract>();
   const [missing, setMissing] = useState<string[]>([]);
+  const [values, setValues] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -32,76 +32,88 @@ export function ImportHeaders({
       active = false;
     };
   }, [rpc, connection]);
-  const names = [...missing, ...connection.headerNames];
-  const save = async (form: HTMLFormElement): Promise<void> => {
+  const save = async (): Promise<void> => {
+    for (const name of missing) {
+      const problem = keyProblem(name, values[name] ?? "");
+      if (problem !== null) {
+        setError(problem);
+        return;
+      }
+    }
     setBusy(true);
     setError("");
-    const data = new FormData(form);
     try {
-      const { connection: updated } = await rpc.call("connections.update", {
-        connection: connection.id,
-        update: {
-          headers: Object.fromEntries(
-            names.map((name) => [name, String(data.get(name) ?? "")]),
+      const { connection: updated } = await rpc.call(
+        "connections.setHeaderValues",
+        {
+          connection: connection.id,
+          values: Object.fromEntries(
+            missing.map((name) => [name, values[name] ?? ""]),
           ),
         },
-      });
+      );
       setEditing(false);
       setMissing([]);
+      setValues({});
       onChanged(updated);
     } catch {
-      setError("Could not save the headers.");
+      setError("Could not save the keys.");
     } finally {
       setBusy(false);
     }
   };
   return (
     <>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="text-xs text-destructive-text">
+          {error}
+        </p>
+      )}
       {missing.length > 0 && (
         <div className="space-y-2 border-b border-border py-3">
           <p className="text-sm font-medium">Needs a key</p>
           <p className="text-xs text-muted-foreground">
             Re-enter {missing.join(", ")}. No values were copied from{" "}
-            {connection.importedFrom?.agent}.
+            {connection.importedFrom?.agent}. Each value goes to{" "}
+            {new URL(connection.url).host} only; no agent sees it.
           </p>
           {editing ? (
             <form
               className="space-y-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void save(e.currentTarget);
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save();
               }}
             >
-              {names.map((name) => (
-                <Label key={name} className="block">
-                  {name}
-                  <Input
-                    name={name}
-                    type="password"
-                    autoComplete="off"
-                    required
-                    disabled={busy}
-                  />
-                </Label>
+              {missing.map((name) => (
+                <KeyField
+                  key={name}
+                  id={`mcp-import-key-${connection.id}-${name}`}
+                  name={name}
+                  hideLabel={false}
+                  description={null}
+                  placeholder={keyPlaceholder(name)}
+                  value={values[name] ?? ""}
+                  disabled={busy}
+                  onChange={(value) =>
+                    setValues((current) => ({ ...current, [name]: value }))
+                  }
+                />
               ))}
-              {connection.headerNames.length > 0 && (
-                <p className="text-xs text-muted-foreground">
-                  This replaces all stored headers. Re-enter each value.
-                </p>
-              )}
-              <Button
-                size="sm"
-                variant="ghost"
-                type="button"
-                disabled={busy}
-                onClick={() => setEditing(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" disabled={busy}>
-                Save headers
-              </Button>
+              <div className="flex justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setEditing(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={busy}>
+                  Save
+                </Button>
+              </div>
             </form>
           ) : (
             <Button

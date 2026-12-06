@@ -15,6 +15,7 @@ import type {
 } from "./connections.js";
 import type { Gateway, ProbeResult } from "./engine/gateway.js";
 import type { UpstreamTarget } from "./engine/upstream.js";
+import { secretValueSchema } from "./cards.js";
 import type { OAuthManager } from "./oauth/manager.js";
 
 export const signInSummarySchema = z.strictObject({
@@ -118,6 +119,17 @@ export const setToolInputSchema = z.strictObject({
   enabled: z.boolean(),
 });
 
+export const setHeaderValuesInputSchema = z.strictObject({
+  connection: z.string(),
+  values: z.record(z.string(), secretValueSchema),
+});
+
+export function keyHeaderValue(name: string, value: string): string {
+  return name.toLowerCase() === "authorization" && !/\s/u.test(value)
+    ? `Bearer ${value}`
+    : value;
+}
+
 export function toTarget(connection: ResolvedConnection): UpstreamTarget {
   return {
     id: connection.id,
@@ -174,6 +186,10 @@ export interface ConnectionService {
   update(
     reference: string,
     update: z.infer<typeof connectionUpdateSchema>,
+  ): Promise<Connection>;
+  setHeaderValues(
+    reference: string,
+    values: Record<string, string>,
   ): Promise<Connection>;
   remove(reference: string): Promise<Connection>;
   test(reference: string): Promise<ConnectionProbe>;
@@ -272,6 +288,28 @@ export function createConnectionService(
       const before = get(reference);
       const connection = store.update(before.id, update);
       if (connection.url !== before.url) access.oauth.forget(connection.id);
+      await gateway.forget(connection.id);
+      access.changed();
+      return view(connection);
+    },
+    async setHeaderValues(reference, values) {
+      const before = get(reference);
+      const resolved = store.resolve(before.id);
+      if (resolved === null)
+        throw new ConnectionError("not_found", `no connection "${reference}"`);
+      const replaced = new Set(
+        Object.keys(values).map((name) => name.toLowerCase()),
+      );
+      const headers = Object.fromEntries([
+        ...Object.entries(resolved.headers).filter(
+          ([name]) => !replaced.has(name.toLowerCase()),
+        ),
+        ...Object.entries(values).map(([name, value]) => [
+          name,
+          keyHeaderValue(name, value.trim()),
+        ]),
+      ]);
+      const connection = store.update(before.id, { headers });
       await gateway.forget(connection.id);
       access.changed();
       return view(connection);

@@ -15,6 +15,8 @@ import {
   createConnectionStore,
 } from "./connections.js";
 import { createGateway } from "./engine/gateway.js";
+import type { ImportService } from "./import/contract.js";
+import { createManage } from "./manage.js";
 import type { Gateway, View } from "./engine/gateway.js";
 import {
   importRpcMethods,
@@ -27,6 +29,7 @@ import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
 import { OAUTH_MIGRATIONS } from "./oauth/store.js";
 import { loadSecretBox } from "./secrets.js";
 import { createSignInPrompt } from "./sign-in-card.js";
+import type { SignInPrompt } from "./sign-in-card.js";
 import {
   accessEntrySchema,
   addConnectionInputSchema,
@@ -36,6 +39,7 @@ import {
   probeResultSchema,
   projectAccessInputSchema,
   projectSchema,
+  setHeaderValuesInputSchema,
   setProjectAccessInputSchema,
   setThreadAccessInputSchema,
   setToolInputSchema,
@@ -44,7 +48,7 @@ import {
   toolListSchema,
   updateConnectionInputSchema,
 } from "./service.js";
-import type { ProjectSummary } from "./service.js";
+import type { ConnectionService, ProjectSummary } from "./service.js";
 import {
   TOKEN_HEADER,
   TOKEN_MIGRATIONS,
@@ -63,6 +67,13 @@ export const ACCESS_CHANNEL = "access";
 const threadProjectSchema = z.looseObject({
   id: z.string(),
   projectId: z.string(),
+});
+const threadPlaceSchema = z.looseObject({
+  host: z.looseObject({ id: z.string() }).nullable().optional(),
+  environment: z
+    .looseObject({ hostId: z.string(), path: z.string().nullable() })
+    .nullable()
+    .optional(),
 });
 const projectListSchema = z.array(
   z.looseObject({ id: z.string(), name: z.string() }),
@@ -85,6 +96,10 @@ export const rpcContract = defineRpcContract({
   },
   "connections.update": {
     input: updateConnectionInputSchema,
+    output: z.strictObject({ connection: connectionSchema }),
+  },
+  "connections.setHeaderValues": {
+    input: setHeaderValuesInputSchema,
     output: z.strictObject({ connection: connectionSchema }),
   },
   "connections.remove": {
@@ -144,7 +159,19 @@ async function refusing<T>(run: () => T | Promise<T>): Promise<T> {
   }
 }
 
+export interface GatewayPluginOptions {
+  imports?(context: { service: ConnectionService }): ImportService | null;
+  signInPrompt?(context: { service: ConnectionService }): SignInPrompt | null;
+}
+
 export default function plugin(bb: BbPluginApi): void {
+  setUpGateway(bb, {});
+}
+
+export function setUpGateway(
+  bb: BbPluginApi,
+  options: GatewayPluginOptions,
+): void {
   if (!bb.experimental_experiment(EXPERIMENT_KEY)) return;
 
   const box = loadSecretBox(bb.storage.experimental_directory());
@@ -265,6 +292,10 @@ export default function plugin(bb: BbPluginApi): void {
       refusing(async () => ({
         connection: await service.update(connection, update),
       })),
+    "connections.setHeaderValues": ({ connection, values }) =>
+      refusing(async () => ({
+        connection: await service.setHeaderValues(connection, values),
+      })),
     "connections.remove": ({ connection }) =>
       refusing(async () => ({
         removed: (await service.remove(connection)).id,
@@ -324,7 +355,28 @@ export default function plugin(bb: BbPluginApi): void {
     ...signInRpcHandlers(access.signIn),
   });
 
-  registerAgentTools(bb, { service, gateway });
+  const manage = createManage({
+    service,
+    ui: bb.ui,
+    overridesOf: (id) => switches.overrides(id),
+    disabledTools: (id) => switches.disabledTools([id]).get(id) ?? new Set(),
+    projectName: async (projectId) =>
+      (await projects()).find((project) => project.id === projectId)?.name ??
+      null,
+    threadPlace: async (threadId) => {
+      const thread = threadPlaceSchema.parse(
+        await bb.sdk.threads.get({ threadId, include: "host,environment" }),
+      );
+      return {
+        hostId: thread.host?.id ?? thread.environment?.hostId ?? null,
+        projectPath: thread.environment?.path ?? null,
+      };
+    },
+    imports: options.imports?.({ service }) ?? imports,
+    signInPrompt: options.signInPrompt?.({ service }) ?? signInPrompt,
+  });
+
+  registerAgentTools(bb, { service, gateway, manage });
 
   bb.cli.register(
     createCli({
@@ -335,6 +387,7 @@ export default function plugin(bb: BbPluginApi): void {
       gateway,
       tokens,
       signIn: access.signIn,
+      manage,
       endpoint: () =>
         `${bb.server.loopbackBaseUrl}/api/v1/plugins/${bb.pluginId}/http${ROUTE_PATH}`,
       projectOfThread,

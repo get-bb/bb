@@ -1,10 +1,17 @@
 import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
+import type { PluginCliContext } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { ConnectionError, eraPreferenceSchema } from "./connections.js";
 import type { Gateway } from "./engine/gateway.js";
 import { importCommand } from "./import/cli.js";
 import type { ImportService } from "./import/contract.js";
 import type { ImportMachines } from "./import/plugin.js";
+import type {
+  Manage,
+  ManageContext,
+  ManageOutcome,
+  SecretSpec,
+} from "./manage.js";
 import { signInCommands } from "./oauth/cli.js";
 import type { SignInService } from "./oauth/sign-in.js";
 import type {
@@ -51,6 +58,62 @@ const HOME_OPTION = {
     'Where the connection exists: "global" for every project, or a project id for that project only',
 } as const;
 const SWITCH_VALUES = ["on", "off", "default"] as const;
+const ASK_HEADER_OPTION = {
+  type: "string",
+  repeatable: true,
+  description:
+    'Only from a thread: a header whose value the person types into a masked card, as "Name" or "Name=what it is"',
+} as const;
+
+function askedHeaders(
+  entries: readonly string[] | undefined,
+  connectionName: string,
+): SecretSpec[] {
+  return (entries ?? []).map((entry) => {
+    const at = entry.indexOf("=");
+    const name = (at < 0 ? entry : entry.slice(0, at)).trim();
+    const description = at < 0 ? "" : entry.slice(at + 1).trim();
+    return {
+      kind: "header" as const,
+      name,
+      description:
+        description === "" ? `${name} for ${connectionName}` : description,
+    };
+  });
+}
+
+function noSecretsFromThread(given: boolean): void {
+  if (!given) return;
+  throw new PluginCliError(
+    "From a thread, header values are typed by the person, not passed on the command line",
+    {
+      code: "secret_in_thread",
+      hint: "Use --ask-header <name> and bb asks the person for the value in a masked card in this thread.",
+    },
+  );
+}
+
+function needsThread(given: boolean): void {
+  if (!given) return;
+  throw new PluginCliError("--ask-header needs a thread to ask in", {
+    code: "invalid_input",
+    hint: "Run the command from a thread, or pass the value with --header or --bearer-stdin.",
+  });
+}
+
+function fromOutcome(
+  outcome: ManageOutcome,
+  json: boolean | undefined,
+): { exitCode: number; stdout: string } {
+  const succeeded =
+    outcome.status === "applied" ||
+    outcome.status === "unchanged" ||
+    outcome.status === "found";
+  return {
+    exitCode: succeeded ? 0 : 1,
+    stdout: json === true ? JSON.stringify(outcome, null, 2) : outcome.message,
+  };
+}
 
 function homeOf(value: string): string | null {
   return value === "global" ? null : value;
@@ -69,6 +132,7 @@ export interface CliDependencies {
   gateway: Gateway;
   tokens: SessionTokens;
   signIn: SignInService;
+  manage: Manage;
 
   endpoint(): string;
   projectOfThread(threadId: string): Promise<string>;
@@ -147,7 +211,20 @@ function describeConnection(connection: Connection): string {
 }
 
 export function createCli(dependencies: CliDependencies) {
-  const { service, gateway, tokens } = dependencies;
+  const { service, gateway, tokens, manage } = dependencies;
+  const inThread = async (
+    context: PluginCliContext,
+  ): Promise<ManageContext | null> => {
+    const threadId = context.threadId;
+    if (threadId === undefined || threadId === "") return null;
+    return {
+      threadId,
+      projectId:
+        context.projectId ?? (await dependencies.projectOfThread(threadId)),
+      signal: new AbortController().signal,
+      via: "cli",
+    };
+  };
   return defineCli({
     name: "mcp-gateway",
     summary: "Connect MCP servers to bb once and use them from every agent",
@@ -188,6 +265,7 @@ export function createCli(dependencies: CliDependencies) {
           },
           header: HEADER_OPTION,
           bearer: BEARER_OPTION,
+          "ask-header": ASK_HEADER_OPTION,
           era: ERA_OPTION,
           home: HOME_OPTION,
           off: {
@@ -197,9 +275,50 @@ export function createCli(dependencies: CliDependencies) {
           },
           json: JSON_OPTION,
         },
-        async run(input) {
+        async run(input, context) {
           try {
             const { url } = input.positionals;
+            const thread = await inThread(context);
+            const asked = input.options["ask-header"] ?? [];
+            if (thread !== null) {
+              noSecretsFromThread(
+                (input.options.header ?? []).length > 0 ||
+                  input.options.bearer !== undefined,
+              );
+              const home = input.options.home;
+              if (
+                home !== undefined &&
+                home !== "global" &&
+                home !== thread.projectId
+              ) {
+                throw new PluginCliError(
+                  "From a thread, a connection is for this thread's project or for every project",
+                  {
+                    code: "invalid_input",
+                    hint: "Leave --home out for this project, or pass --home global.",
+                  },
+                );
+              }
+              const name = input.options.name ?? new URL(url).hostname;
+              return fromOutcome(
+                await manage.add(thread, {
+                  name,
+                  url,
+                  ...(input.options.slug === undefined
+                    ? {}
+                    : { slug: input.options.slug }),
+                  ...(input.options.era === undefined
+                    ? {}
+                    : { era: input.options.era }),
+                  secrets: askedHeaders(asked, name),
+                  home: home === "global" ? "global" : "project",
+                  enabled: input.options.off !== true,
+                  reason: null,
+                }),
+                input.options.json,
+              );
+            }
+            needsThread(asked.length > 0);
             const headers = parseHeaders(
               input.options.header,
               input.options.bearer,
@@ -249,6 +368,7 @@ export function createCli(dependencies: CliDependencies) {
             description: `${HEADER_OPTION.description}. Replaces every stored header`,
           },
           bearer: BEARER_OPTION,
+          "ask-header": ASK_HEADER_OPTION,
           "clear-headers": {
             type: "boolean",
             description: "Remove every stored header",
@@ -260,9 +380,45 @@ export function createCli(dependencies: CliDependencies) {
         constraints: [
           { kind: "at-most-one", options: ["clear-headers", "header"] },
           { kind: "at-most-one", options: ["clear-headers", "bearer"] },
+          { kind: "at-most-one", options: ["clear-headers", "ask-header"] },
         ],
-        async run(input) {
+        async run(input, context) {
           try {
+            const thread = await inThread(context);
+            const asked = input.options["ask-header"] ?? [];
+            if (thread !== null) {
+              noSecretsFromThread(
+                (input.options.header ?? []).length > 0 ||
+                  input.options.bearer !== undefined,
+              );
+              const current = service.get(input.positionals.connection);
+              return fromOutcome(
+                await manage.update(thread, {
+                  connection: input.positionals.connection,
+                  reason: null,
+                  ...(input.options.name === undefined
+                    ? {}
+                    : { name: input.options.name }),
+                  ...(input.options.url === undefined
+                    ? {}
+                    : { url: input.options.url }),
+                  ...(input.options.era === undefined
+                    ? {}
+                    : { era: input.options.era }),
+                  ...(input.options.home === undefined
+                    ? {}
+                    : { homeProjectId: homeOf(input.options.home) }),
+                  ...(asked.length === 0
+                    ? {}
+                    : { secrets: askedHeaders(asked, current.name) }),
+                  ...(input.options["clear-headers"] === true
+                    ? { clearHeaders: true }
+                    : {}),
+                }),
+                input.options.json,
+              );
+            }
+            needsThread(asked.length > 0);
             const headers = input.options["clear-headers"]
               ? {}
               : parseHeaders(input.options.header, input.options.bearer);
@@ -316,9 +472,28 @@ export function createCli(dependencies: CliDependencies) {
           json: JSON_OPTION,
         },
         constraints: [{ kind: "at-most-one", options: ["project", "thread"] }],
-        run(input) {
+        async run(input, context) {
           try {
             const { project, thread, set } = input.options;
+            const caller = await inThread(context);
+            if (caller !== null && set !== undefined) {
+              const override = set === "default" ? null : set;
+              if (project !== undefined || thread !== undefined) {
+                return fromOutcome(
+                  await manage.update(caller, {
+                    connection: input.positionals.connection,
+                    reason: null,
+                    ...(project === undefined
+                      ? {}
+                      : { project: { projectId: project, override } }),
+                    ...(thread === undefined
+                      ? {}
+                      : { thread: { threadId: thread, override } }),
+                  }),
+                  input.options.json,
+                );
+              }
+            }
             const target =
               project !== undefined
                 ? { kind: "project" as const, id: project }
@@ -373,7 +548,7 @@ export function createCli(dependencies: CliDependencies) {
           },
         ],
         options: { json: JSON_OPTION },
-        run(input) {
+        async run(input, context) {
           try {
             const { state } = input.positionals;
             if (state !== "on" && state !== "off") {
@@ -381,6 +556,19 @@ export function createCli(dependencies: CliDependencies) {
                 code: "invalid_input",
                 hint: "For example: bb mcp-gateway tool linear delete_issue off",
               });
+            }
+            const thread = await inThread(context);
+            if (thread !== null) {
+              return fromOutcome(
+                await manage.update(thread, {
+                  connection: input.positionals.connection,
+                  reason: null,
+                  ...(state === "on"
+                    ? { toolsOn: [input.positionals.tool] }
+                    : { toolsOff: [input.positionals.tool] }),
+                }),
+                input.options.json,
+              );
             }
             const connection = service.setTool(
               input.positionals.connection,
@@ -401,8 +589,19 @@ export function createCli(dependencies: CliDependencies) {
         summary: "Offer a connection's tools to agents again",
         positionals: [CONNECTION_POSITIONAL],
         options: { json: JSON_OPTION },
-        async run(input) {
+        async run(input, context) {
           try {
+            const thread = await inThread(context);
+            if (thread !== null) {
+              return fromOutcome(
+                await manage.update(thread, {
+                  connection: input.positionals.connection,
+                  reason: null,
+                  enabled: true,
+                }),
+                input.options.json,
+              );
+            }
             const connection = await service.update(
               input.positionals.connection,
               { enabled: true },
@@ -441,8 +640,18 @@ export function createCli(dependencies: CliDependencies) {
         summary: "Remove a connection and its stored headers",
         positionals: [CONNECTION_POSITIONAL],
         options: { json: JSON_OPTION },
-        async run(input) {
+        async run(input, context) {
           try {
+            const thread = await inThread(context);
+            if (thread !== null) {
+              return fromOutcome(
+                await manage.remove(thread, {
+                  connection: input.positionals.connection,
+                  reason: null,
+                }),
+                input.options.json,
+              );
+            }
             const connection = await service.remove(
               input.positionals.connection,
             );
@@ -620,6 +829,36 @@ export function createCli(dependencies: CliDependencies) {
         dependencies.imports,
         dependencies.machines,
         dependencies.needsValues,
+        async (context, request) => {
+          const thread = await inThread(context);
+          if (thread === null) return null;
+          if (
+            request.home !== undefined &&
+            request.home !== "global" &&
+            request.home !== "project" &&
+            request.home !== thread.projectId
+          ) {
+            throw new PluginCliError(
+              "From a thread, an import is for this thread's project or for every project",
+              {
+                code: "invalid_input",
+                hint: "Leave --home out for this project, or pass --home global.",
+              },
+            );
+          }
+          return fromOutcome(
+            await manage.importConnections(thread, {
+              place: request.place,
+              ...(request.keys === "all"
+                ? { all: true }
+                : { names: request.keys }),
+              home: request.home === "global" ? "global" : "project",
+              enabled: request.enabled,
+              reason: null,
+            }),
+            request.json,
+          );
+        },
       ),
       ...signInCommands(dependencies.signIn),
     },

@@ -25,9 +25,28 @@ Or with the CLI:
 
 A connection added while you work is usable at once this way; you do not need a new session.
 
-When a connection needs an OAuth sign-in, bb shows the user a sign-in card in your thread the moment your call needs it, and runs the call again once they have signed in. `bb_mcp_call_tool` then returns a notice that the request is shown and the result arrives later as a message; through your own MCP client the call simply takes longer. If the call ends with `… did not finish signing in`, the user chose not to: do not call that connection again until they say so. Outside a thread (the CLI in a terminal), the call fails with `<name> needs you to sign in` instead: follow "Sign in to a server" below.
+When a connection needs an OAuth sign-in, bb shows the user a sign-in card in your thread the moment your call needs it, and runs the call again once they have signed in. `bb_mcp_call_tool` then returns a notice that the request is shown and the result arrives later as a message; through your own MCP client the call simply takes longer. If the call ends with `… did not finish signing in`, the user chose not to: do not call that connection again until they say so. Outside a thread (the CLI in a terminal), the call fails with `<name> needs you to sign in` instead: follow "Sign in to a server" below. To ask the user to sign in before you need a connection, use `bb_mcp_sign_in`.
 
 When a server asks the user a question while a tool runs, bb shows the question to the user in your thread. `bb_mcp_call_tool` then returns a notice that the request is shown, and the tool's result reaches you later as a message: do not call the tool again and do not guess the answer. Outside a thread nobody can be asked, and the call fails with a message that says so.
+
+## Add, change or remove a connection
+
+Use these tools when the user asks you to connect, import, switch on or off, or remove an MCP server, or when a task needs a server bb does not have yet and the user agrees:
+
+- `bb_mcp_add_connection` with `name`, `url`, `reason`, and `secrets` when the server needs an API key: `[{ "kind": "header", "name": "Authorization", "description": "Linear API key" }]`. Declare nothing for a server that uses OAuth: the user signs in after approving.
+- `bb_mcp_import_connections`: without `names` it lists the servers Claude Code, Codex, OpenCode, Gemini and `.mcp.json` files have on this thread's machine. With `names` (from that list) it imports them for this project.
+- `bb_mcp_update_connection`: `enabledForThread`, `enabledForProject`, `tools: { enable, disable }`, `url`, `name`, `secrets`, `home`.
+- `bb_mcp_sign_in` when a call failed with `<name> needs you to sign in`.
+- `bb_mcp_remove_connection` with a `reason`.
+
+How they behave:
+
+- Adding, importing, removing, and anything that gives more access (switching a connection or a tool back on, a new address or key, `home: "global"`) shows the user a card in this thread with exactly what will happen. Nothing changes unless they approve, and a change to the request needs a new approval. Switching a connection off for this thread or project, or a tool off, happens at once.
+- While a card is open the tool returns a notice that the request is shown; the result (added, declined, …) arrives later as a message. Do not call the tool again while you wait, and do not treat the notice as approval.
+- A new connection is for this thread's project unless you pass `home: "global"`.
+- **Never ask the user for a key, token or password in chat, and never put one in any argument.** Declare it in `secrets`; bb asks the user in a masked form and sends the value only to the server. You never see it.
+- If the address you were given contains a key (`?api_key=…`), say so and ask for the address without it; the card warns the user.
+- Only remote servers over HTTP can be added. Commands are not supported yet.
 
 ## Manage connections
 
@@ -40,12 +59,14 @@ When a server asks the user a question while a tool runs, bb shows the question 
 - `add` and `update` take `--home <project id>` to make a connection exist in one project only (`--home global` for every project). `add --off` adds it switched off until a project or thread turns it on.
 - `bb mcp-gateway test <connection>` connects once and reports the server's name, protocol version and tool count. It exits 1 when the server cannot be reached or needs a sign-in, and says which.
 
+From inside a thread (your shell has `BB_THREAD_ID`), `add`, `update`, `enable`, `remove`, `access --set` and `tool` do not apply the change: they show the user the same card as the tools in this thread and wait for the answer. They exit 0 once applied (or when nothing needed asking) and 1 when the user declined. If your shell stops waiting, the card stays and the change happens when the user approves; check with `list`. Switching off (`access --set off`, `tool … off`, `disable`) needs no card. `--header` and `--bearer` are refused there: use `--ask-header <name>` (or `--ask-header "Authorization=Linear API key"`) and the user types the value into a masked card. From a terminal without a thread, the commands apply at once.
+
 `<connection>` is the short name or the id from `list`.
 
 Rules:
 
 - Only remote servers over HTTP are supported. A server that runs as a local command cannot be added yet.
-- Never put a secret on the command line. Pipe a token: `printf '%s' "$TOKEN" | bb mcp-gateway add <url> --bearer-stdin`. If the user has not given you the token, ask them to run the command themselves.
+- Never put a secret on the command line, and never ask the user for one in chat. From a thread use `--ask-header`. `--bearer-stdin` (`printf '%s' "$TOKEN" | bb mcp-gateway add <url> --bearer-stdin`) is for the user in their own terminal.
 - Header values are write-only. `list` shows header names. To change a value, set the headers again with `update`; `--header` and `--bearer` replace every stored header.
 - The short name cannot be changed after adding, because it is part of every tool name. Choose it with `--slug`, or let bb make one from the name.
 - `--era` is for a server that misreports what it speaks. Leave it at `auto`.
@@ -53,8 +74,8 @@ Rules:
 ## Copy connections from an agent
 
 1. List first: `bb mcp-gateway import [--machine <name-or-id>] [--project-path <absolute-path>] [--json]`. The machine defaults to the one running bb, or the first online machine. The project path is on that machine. The scan checks Claude Code, Codex, OpenCode and Gemini CLI settings. It does not edit them or run the servers.
-2. Review the names, addresses, and headers to re-enter with the user. Use the same machine and project path with `--apply <key> [<key> ...]` to copy selected definitions, or `--all` if the user wants all eligible entries. An import re-reads the files and skips changed definitions and addresses already connected. Imported connections are on for every project unless you pass `--home <project-id>` or `--off`.
-3. Tell the user which header names need values. To check the remaining names later without a scan, use `bb mcp-gateway import --needs-values <connection> [--json]`. They can open the connection in Settings → MCP connections and choose **Enter values**. Never ask for a token in chat, copy an environment variable reference, or read an agent's file to recover a key. To check the server after configuration, use `bb mcp-gateway test <connection>`.
+2. Review the names, addresses, and headers to re-enter with the user. Use the same machine and project path with `--apply <key> [<key> ...]` to copy selected definitions, or `--all` if the user wants all eligible entries. An import re-reads the files and skips changed definitions and addresses already connected. From your thread, `--apply` and `--all` show the user a card listing exactly those entries and import only if they approve; the import is for this thread's project unless you pass `--home global`. From a terminal, imported connections are on for every project unless `--home <project-id>` or `--off`.
+3. From a thread, bb asks the user for the header values in a masked card right after the import. Otherwise tell the user which header names need values. To check the remaining names later without a scan, use `bb mcp-gateway import --needs-values <connection> [--json]`. They can open the connection in Settings → MCP connections and choose **Enter values**. Never ask for a token in chat, copy an environment variable reference, or read an agent's file to recover a key. To check the server after configuration, use `bb mcp-gateway test <connection>`.
 
 Settings → MCP connections → Import offers the same scan and checklist. The copy does not replace or disable the original. Remote addresses will be used **from the bb server**. Local commands and explicit legacy SSE endpoints appear in the list but cannot be imported. If an address contains credentials, ask for a clean endpoint instead.
 

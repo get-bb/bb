@@ -1,7 +1,10 @@
 import { definePluginApp } from "@get-bb/plugin-sdk/app";
 import { McpElicitationForm } from "@/components/ui/mcp-elicitation-form";
+import { ApprovalCard, SecretCard } from "./src/approval-cards.js";
 import {
+  APPROVAL_RENDERER_ID,
   ELICITATION_RENDERER_ID,
+  SECRET_RENDERER_ID,
   SIGN_IN_RENDERER_ID,
 } from "./src/renderer-ids.js";
 import { ConnectionsSettings } from "./src/settings.js";
@@ -15,6 +18,14 @@ export default definePluginApp((app) => {
   app.slots.pendingInteraction({
     id: SIGN_IN_RENDERER_ID,
     component: SignInCard,
+  });
+  app.slots.pendingInteraction({
+    id: APPROVAL_RENDERER_ID,
+    component: ApprovalCard,
+  });
+  app.slots.pendingInteraction({
+    id: SECRET_RENDERER_ID,
+    component: SecretCard,
   });
   app.slots.settingsSection({
     id: "connections",
