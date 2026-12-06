@@ -266,15 +266,30 @@ export default async function concurrencyLimitPlugin(
   function readHostMemory(hostId: string): Promise<HostMemory | null> {
     const pending = memoryReads.get(hostId);
     if (pending !== undefined) return pending;
-    const read = hostClient
-      .call("getMemory", null, { hostId, timeoutMs: MEMORY_TIMEOUT_MS })
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("timed out")),
+        MEMORY_TIMEOUT_MS,
+      );
+    });
+    const read = Promise.race([
+      hostClient.call("getMemory", null, {
+        hostId,
+        timeoutMs: MEMORY_TIMEOUT_MS,
+      }),
+      deadline,
+    ])
       .catch((error: unknown) => {
         bb.log.warn(
           `Could not read memory for host ${hostId}: ${errorMessage(error)}`,
         );
         return null;
       })
-      .finally(() => memoryReads.delete(hostId));
+      .finally(() => {
+        clearTimeout(timer);
+        memoryReads.delete(hostId);
+      });
     memoryReads.set(hostId, read);
     return read;
   }
@@ -434,6 +449,7 @@ export default async function concurrencyLimitPlugin(
 
   let refreshAllRequested = true;
   const requestedHostIds = new Set<string>();
+  const hostsAwaitingMemory = new Set<string>();
   let wakeWaiter: (() => void) | null = null;
 
   function requestRefresh(hostId?: string): void {
@@ -460,6 +476,7 @@ export default async function concurrencyLimitPlugin(
         }
       }
       let retry = false;
+      let reachedAwaitingHost = false;
       const targets = availableHosts.filter(
         (availableHost) =>
           availableHost.status === "connected" &&
@@ -472,6 +489,9 @@ export default async function concurrencyLimitPlugin(
               hostId: availableHost.id,
               signal,
             });
+            if (hostsAwaitingMemory.delete(availableHost.id)) {
+              reachedAwaitingHost = true;
+            }
             if (
               capacities.get(availableHost.id) !== result.availableParallelism
             ) {
@@ -491,6 +511,9 @@ export default async function concurrencyLimitPlugin(
         await persistCapacities();
         bb.realtime.publish(CONFIGURATION_CHANGED_CHANNEL, {});
         await bb.experimental_hooks.recheck("message.dispatch");
+      }
+      if (reachedAwaitingHost) {
+        bb.realtime.publish(HOST_MEMORY_CHANGED_CHANNEL, {});
       }
       return retry ? "retry" : "settled";
     } catch (error) {
@@ -545,6 +568,14 @@ export default async function concurrencyLimitPlugin(
           ) {
             bb.realtime.publish(CONFIGURATION_CHANGED_CHANNEL, {});
             bb.realtime.publish(HOST_MEMORY_CHANGED_CHANNEL, {});
+          }
+          if (event.id !== undefined) {
+            if (event.changes.includes("host-disconnected")) {
+              hostsAwaitingMemory.delete(event.id);
+            }
+            if (event.changes.includes("host-connected")) {
+              hostsAwaitingMemory.add(event.id);
+            }
           }
           if (event.changes.includes("host-connected"))
             requestRefresh(event.id);
