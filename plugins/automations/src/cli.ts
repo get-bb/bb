@@ -149,7 +149,7 @@ const AGENT_OPTIONS = {
     type: "string",
     placeholder: "id-or-path",
     description:
-      "Existing environment id, or a workspace path on the calling thread's machine, else the primary host",
+      "Existing environment id, or a workspace path on the calling thread's machine (hostless threads must pass --host)",
   },
   "new-environment": {
     type: "enum",
@@ -179,7 +179,7 @@ const SCRIPT_OPTIONS = {
     type: "string",
     placeholder: "name-or-id",
     description:
-      "Host holding --script-file; defaults to the thread's environment host, else the server host",
+      "Host holding --script-file or a new/path environment; required when the calling thread has no environment",
   },
   interpreter: {
     type: "enum",
@@ -441,12 +441,20 @@ function looksLikePath(value: string): boolean {
 async function resolveAgentHostId(
   bb: Pick<BbPluginApi, "sdk">,
   ctx: Pick<PluginCliContext, "threadId">,
+  override: string | undefined,
 ): Promise<string> {
+  if (override !== undefined)
+    return (await resolveScriptFileHostId(bb, ctx, override))!;
   const threadHostId =
     ctx.threadId === undefined
       ? null
       : await readThreadHostId(bb, ctx.threadId);
   if (threadHostId !== null) return threadHostId;
+  if (ctx.threadId !== undefined)
+    throw cliError(
+      "This thread has no environment for automation placement; pass --host <machine>.",
+      "missing_host",
+    );
   const { primaryHostId } = await bb.sdk.system.config();
   if (primaryHostId === null) {
     throw cliError("No primary host is available.", "no_connected_host");
@@ -456,7 +464,7 @@ async function resolveAgentHostId(
 
 async function buildAgentEnvironment(
   bb: Pick<BbPluginApi, "sdk">,
-  options: AgentOptionValues,
+  options: AgentOptionValues & { host: string | undefined },
   ctx: Pick<PluginCliContext, "threadId">,
 ): Promise<AgentEnvironment> {
   const environment = options.environment?.trim();
@@ -471,7 +479,7 @@ async function buildAgentEnvironment(
   if (newEnvironment) {
     return {
       type: "host",
-      hostId: await resolveAgentHostId(bb, ctx),
+      hostId: await resolveAgentHostId(bb, ctx, options.host),
       workspace: {
         type: "managed-worktree",
         baseBranch: baseBranch
@@ -480,14 +488,26 @@ async function buildAgentEnvironment(
       },
     };
   }
-  if (!environment) return { type: "project-default" };
+  if (!environment) {
+    if (options.host)
+      throw cliError(
+        "--host requires a path-valued --environment or --new-environment worktree.",
+        "unexpected_argument",
+      );
+    return { type: "project-default" };
+  }
   if (looksLikePath(environment)) {
     return {
       type: "host",
-      hostId: await resolveAgentHostId(bb, ctx),
+      hostId: await resolveAgentHostId(bb, ctx, options.host),
       workspace: { type: "unmanaged", path: environment },
     };
   }
+  if (options.host)
+    throw cliError(
+      "--host is not needed with an environment ID.",
+      "unexpected_argument",
+    );
   return { type: "reuse", environmentId: environment };
 }
 
@@ -784,7 +804,7 @@ async function buildScriptExecutionUpdate(
 
 async function buildAgentExecutionUpdate(
   bb: Pick<BbPluginApi, "sdk">,
-  options: AgentOptionValues,
+  options: AgentOptionValues & { host: string | undefined },
   ctx: Pick<PluginCliContext, "threadId">,
 ): Promise<AgentExecutionUpdate | undefined> {
   if (!hasAgentOptions(options)) return undefined;
