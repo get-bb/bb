@@ -129,6 +129,191 @@ describe("createAgentRuntime lifecycle", () => {
       },
     );
 
+    it("rejects missing threads and routes live subagent actions", async () => {
+      const record = createScriptedEchoRequestRecord();
+      const runtime = createScriptedEchoRuntime({
+        runtime: {
+          workspacePath: tmpDir,
+          env: record.env,
+          onEvent: () => undefined,
+        },
+      });
+
+      try {
+        await expect(runtime.listSubagents("missing")).rejects.toThrow(
+          'No provider associated with thread "missing"',
+        );
+        expect(record.last("subagent/list")).toBeUndefined();
+
+        await runtime.startThread({
+          environmentId: "env-1",
+          threadId: "t1",
+          projectId: "p1",
+          providerId: "fake",
+          options: fullRuntimeOptions,
+        });
+        await expect(runtime.listSubagents("t1")).resolves.toEqual([
+          {
+            childRef: "child-1",
+            parentToolCallId: "call-1",
+            label: "Scripted child",
+            subagentType: "general-purpose",
+            status: "running",
+          },
+        ]);
+
+        const text = "Exact follow-up 😀 مراجعة";
+        await expect(
+          runtime.tellSubagent({
+            threadId: "t1",
+            childRef: "child-1",
+            clientRequestId: "creq_23456789aa",
+            options: fullRuntimeOptions,
+            text,
+          }),
+        ).resolves.toEqual({ childRef: "child-1", messageId: "message-1" });
+        expect(record.last("subagent/tell")?.params).toMatchObject({ text });
+
+        await expect(
+          runtime.cancelSubagent({
+            threadId: "t1",
+            childRef: "child-1",
+            clientRequestId: "creq_23456789ac",
+            options: fullRuntimeOptions,
+          }),
+        ).resolves.toEqual({ childRef: "child-1", status: "cancelled" });
+      } finally {
+        await runtime.shutdown();
+      }
+    });
+
+    it("surfaces unsupported providers and missing children without discarding the thread", async () => {
+      const record = createScriptedEchoRequestRecord();
+      const runtime = createScriptedEchoRuntime({
+        runtime: {
+          workspacePath: tmpDir,
+          env: record.env,
+          onEvent: () => undefined,
+        },
+        launch: { scripted: { unsupportedMethods: ["subagent/tell"] } },
+      });
+
+      try {
+        await runtime.startThread({
+          environmentId: "env-1",
+          threadId: "t1",
+          projectId: "p1",
+          providerId: "fake",
+          options: fullRuntimeOptions,
+        });
+        await expect(
+          runtime.tellSubagent({
+            threadId: "t1",
+            childRef: "child-1",
+            clientRequestId: "creq_23456789ae",
+            options: fullRuntimeOptions,
+            text: "unsupported",
+          }),
+        ).rejects.toThrow("Method not found: subagent/tell");
+
+        await expect(
+          runtime.cancelSubagent({
+            threadId: "t1",
+            childRef: "missing-child",
+            clientRequestId: "creq_23456789af",
+            options: fullRuntimeOptions,
+          }),
+        ).rejects.toThrow("Unknown subagent: missing-child");
+        expect(runtime.hasThread("t1")).toBe(true);
+      } finally {
+        await runtime.shutdown();
+      }
+    });
+
+    it("times out and cancels a subagent tell without blocking later actions", async () => {
+      const realSetTimeout = setTimeout;
+      const sleepReal = (ms: number): Promise<void> =>
+        new Promise((resolve) => {
+          realSetTimeout(resolve, ms);
+        });
+      const record = createScriptedEchoRequestRecord();
+      const runtime = createScriptedEchoRuntime({
+        runtime: {
+          workspacePath: tmpDir,
+          env: record.env,
+          onEvent: () => undefined,
+          threadCreation: { requestTimeoutMs: 60_000 },
+        },
+        launch: { scripted: { swallowMethods: ["subagent/tell"] } },
+      });
+
+      try {
+        await runtime.startThread({
+          environmentId: "env-1",
+          threadId: "t1",
+          projectId: "p1",
+          providerId: "fake",
+          options: fullRuntimeOptions,
+        });
+        vi.useFakeTimers();
+        let settled = false;
+        const tell = runtime.tellSubagent({
+          threadId: "t1",
+          childRef: "child-1",
+          clientRequestId: "creq_23456789ab",
+          options: fullRuntimeOptions,
+          text: "hello",
+        });
+        const outcome = tell.then(
+          (result) => ({ status: "resolved" as const, result }),
+          (error: unknown) => ({ status: "rejected" as const, error }),
+        );
+        void outcome.then(() => {
+          settled = true;
+        });
+        for (
+          let attempt = 0;
+          record.last("subagent/tell") === undefined;
+          attempt += 1
+        ) {
+          if (attempt >= 1_000) {
+            throw new Error("The bridge never received subagent/tell");
+          }
+          await sleepReal(10);
+        }
+        await vi.advanceTimersByTimeAsync(30_001);
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(29_999);
+        expect(await outcome).toEqual({
+          status: "rejected",
+          error: new JsonRpcRequestTimeoutError("subagent/tell"),
+        });
+        vi.useRealTimers();
+        await expect(
+          runtime.cancelSubagent({
+            threadId: "t1",
+            childRef: "child-1",
+            clientRequestId: "creq_23456789ah",
+            options: fullRuntimeOptions,
+          }),
+        ).resolves.toEqual({ childRef: "child-1", status: "cancelled" });
+      } finally {
+        vi.useRealTimers();
+        await runtime.shutdown();
+      }
+
+      const requests = record.read();
+      const tellIndex = requests.findIndex(
+        (request) => request.method === "subagent/tell",
+      );
+      expect(requests.slice(tellIndex + 1)).toContainEqual(
+        expect.objectContaining({
+          method: "notifications/cancelled",
+          params: expect.objectContaining({ requestId: expect.any(Number) }),
+        }),
+      );
+    });
+
     it("fails session construction when the thread/start result carries no providerThreadId", async () => {
       const record = createScriptedEchoRequestRecord();
       const runtime = createScriptedEchoRuntime({

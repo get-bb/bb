@@ -240,6 +240,37 @@ describe("custom agents that report usage", () => {
 });
 
 describe("acpProviderDeclaration", () => {
+  it("declares subagent messaging only when a synthetic agent explicitly supports it", () => {
+    const agent: AcpAgentDefinition = {
+      id: "acp-test",
+      displayName: "Test",
+      launch: {
+        displayName: "Test",
+        command: "test-agent",
+        args: ["acp"],
+        env: {},
+      },
+    };
+    expect(acpProviderDeclaration(agent).capabilities).not.toHaveProperty(
+      "experimental_supportsSubagentMessaging",
+    );
+    expect(
+      acpProviderDeclaration({ ...agent, supportsSubagentMessaging: false })
+        .capabilities,
+    ).not.toHaveProperty("experimental_supportsSubagentMessaging");
+    expect(
+      acpProviderDeclaration({ ...agent, supportsSubagentMessaging: true })
+        .capabilities.experimental_supportsSubagentMessaging,
+    ).toBe(true);
+    expect(
+      KNOWN_ACP_AGENTS.every(
+        (known) =>
+          acpProviderDeclaration(known).capabilities
+            .experimental_supportsSubagentMessaging !== true,
+      ),
+    ).toBe(true);
+  });
+
   it("declares each known agent's own fork support and dialect", () => {
     const byId = new Map(
       KNOWN_ACP_AGENTS.map((agent) => [

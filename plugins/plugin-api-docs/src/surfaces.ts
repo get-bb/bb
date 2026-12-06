@@ -931,6 +931,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Run every thread started with it through a bridge the plugin ships",
           "Report context usage, service tiers, and install status",
           "Distinguish unknown reasoning from confirmed models with no selectable levels",
+          "Hide subagent message and cancel controls unless that capability is set",
         ],
         apiSymbols: [
           "contextSnapshotSchema",
@@ -938,6 +939,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "ContextCategory",
           "ContextEntry",
           "PluginProviderDeclaration",
+          "PluginProviderCapabilities.experimental_supportsSubagentMessaging",
           "AvailableModel",
           "AvailableModel.reasoningDiscovery",
           "ModelServiceTier",

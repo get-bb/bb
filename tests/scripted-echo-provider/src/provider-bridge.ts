@@ -30,6 +30,9 @@ import {
   experimental_defineProviderBridge,
   providerRecoveryKindSchema,
   runBridgeRequest,
+  subagentListParamsSchema,
+  subagentTellParamsSchema,
+  subagentCancelParamsSchema,
   type ProviderRecoveryHint,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import { appendFileSync } from "node:fs";
@@ -43,6 +46,9 @@ const scriptedMethodSchema = z.enum([
   "thread/fork",
   "turn/start",
   "turn/steer",
+  "subagent/list",
+  "subagent/tell",
+  "subagent/cancel",
   "thread/stop",
   "thread/discard",
   "thread/archive",
@@ -106,6 +112,7 @@ export const scriptedEchoOptionsSchema = z
     failStopForThreadIds: z.array(z.string().min(1)).optional(),
     emitIdentityOnSigterm: z.boolean().optional(),
     reconfiguresSkills: z.boolean().optional(),
+    swallowMethods: z.array(z.string()).optional(),
   })
   .strict();
 export type ScriptedEchoOptions = z.infer<typeof scriptedEchoOptionsSchema>;
@@ -172,6 +179,17 @@ interface Session {
   messageCount: number;
   activeTurn: ActiveTurn | null;
   options: ScriptedEchoOptions;
+  subagents: Map<
+    string,
+    {
+      childRef: string;
+      parentToolCallId: string;
+      label: string;
+      subagentType: string;
+      status: "running" | "cancelled";
+      messageCount: number;
+    }
+  >;
 }
 
 type PendingReply =
@@ -915,6 +933,19 @@ function openSession(args: {
     messageCount: 0,
     activeTurn: null,
     options: args.options,
+    subagents: new Map([
+      [
+        "child-1",
+        {
+          childRef: "child-1",
+          parentToolCallId: "call-1",
+          label: "Scripted child",
+          subagentType: "general-purpose",
+          status: "running",
+          messageCount: 0,
+        },
+      ],
+    ]),
   };
   sessions.set(args.threadId, session);
   if (args.options.identityAfterResponse !== true) {
@@ -976,6 +1007,21 @@ function invalidParams(id: JsonRpcId, method: string, issues: unknown): void {
       data: issues,
     },
   });
+}
+
+function requireSubagentSession(
+  id: JsonRpcId,
+  params: { threadId: string; providerThreadId: string },
+): Session | undefined {
+  const session = sessions.get(params.threadId);
+  if (
+    session !== undefined &&
+    session.providerThreadId === params.providerThreadId
+  ) {
+    return session;
+  }
+  io.sendError(id, -32000, `Unknown thread: ${params.threadId}`);
+  return undefined;
 }
 
 const MODEL_LIST = {
@@ -1171,6 +1217,88 @@ const handlers: Record<string, RequestHandler> = {
         notifySessionIdentity(session);
       }
     });
+  },
+
+  [BRIDGE_REQUEST_METHODS.subagentList]: (id, params) => {
+    const parsed = subagentListParamsSchema.safeParse(params);
+    if (!parsed.success) {
+      invalidParams(
+        id,
+        BRIDGE_REQUEST_METHODS.subagentList,
+        parsed.error.issues,
+      );
+      return;
+    }
+    const session = requireSubagentSession(id, parsed.data);
+    if (session === undefined) {
+      return;
+    }
+    io.sendResult(id, {
+      subagents: [...session.subagents.values()].map((child) => ({
+        childRef: child.childRef,
+        parentToolCallId: child.parentToolCallId,
+        label: child.label,
+        subagentType: child.subagentType,
+        status: child.status,
+      })),
+    });
+  },
+
+  [BRIDGE_REQUEST_METHODS.subagentTell]: (id, params) => {
+    const parsed = subagentTellParamsSchema.safeParse(params);
+    if (!parsed.success) {
+      invalidParams(
+        id,
+        BRIDGE_REQUEST_METHODS.subagentTell,
+        parsed.error.issues,
+      );
+      return;
+    }
+    const session = requireSubagentSession(id, parsed.data);
+    if (session === undefined) {
+      return;
+    }
+    const child = session.subagents.get(parsed.data.childRef);
+    if (child === undefined) {
+      io.sendError(id, -32000, `Unknown subagent: ${parsed.data.childRef}`);
+      return;
+    }
+    if (child.status !== "running") {
+      io.sendError(
+        id,
+        -32000,
+        `Subagent is not running: ${parsed.data.childRef}`,
+      );
+      return;
+    }
+    child.messageCount += 1;
+    io.sendResult(id, {
+      childRef: child.childRef,
+      messageId: `message-${child.messageCount}`,
+    });
+  },
+
+  [BRIDGE_REQUEST_METHODS.subagentCancel]: (id, params) => {
+    const parsed = subagentCancelParamsSchema.safeParse(params);
+    if (!parsed.success) {
+      invalidParams(
+        id,
+        BRIDGE_REQUEST_METHODS.subagentCancel,
+        parsed.error.issues,
+      );
+      return;
+    }
+    const session = requireSubagentSession(id, parsed.data);
+    if (session === undefined) {
+      return;
+    }
+    const child = session.subagents.get(parsed.data.childRef);
+    if (child === undefined) {
+      io.sendError(id, -32000, `Unknown subagent: ${parsed.data.childRef}`);
+      return;
+    }
+    child.status = "cancelled";
+    io.sendResult(id, { childRef: child.childRef, status: "cancelled" });
   },
 
   [BRIDGE_REQUEST_METHODS.turnStart]: (id, params) => {
@@ -1576,10 +1704,14 @@ export function handleLine(line: string): void {
     return;
   }
   if (typeof id !== "string" && typeof id !== "number") {
+    recordRequest(method, params);
     return;
   }
   recordRequest(method, params);
   const options = optionsForRequest(params);
+  if (options.swallowMethods?.includes(method) === true) {
+    return;
+  }
   if (applyScriptedMethodPolicy(id, method, options) === "handled") {
     return;
   }

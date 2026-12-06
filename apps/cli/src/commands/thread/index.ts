@@ -15,6 +15,7 @@ import { registerSpawnCommand } from "./spawn.js";
 import { registerForkCommand } from "./fork.js";
 import { registerTransferCommands } from "./transfer.js";
 import { registerWaitCommand } from "./wait.js";
+import { registerSubagentCommands } from "./subagents.js";
 
 export function registerThreadCommands(
   program: Command,
@@ -34,6 +35,7 @@ export function registerThreadCommands(
   registerPaneCommand(thread, getUrl);
   registerOrganizationCommands(thread, getUrl);
   registerActionsCommands(thread, getUrl);
+  registerSubagentCommands(thread, getUrl);
   registerInteractionCommands(thread, getUrl);
   registerBackgroundTaskCommands(thread, getUrl);
   registerThreadEnvironmentCommands(thread, getUrl);

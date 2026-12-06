@@ -111,6 +111,16 @@ Interactions:
   A provider's plugin-defined request cannot be cancelled; stop the thread to
   back out of it.
 
+Subagents:
+
+  bb thread subagents list [id]           List a thread's subagents and lifecycle
+  bb thread subagents tell <childRef> <text> [id]
+                                           Message one subagent without exposing provider protocol
+  bb thread subagents cancel <childRef> [id]
+                                           Cancel a running subagent without stopping its parent
+    --self                                 Target current thread (every subcommand)
+    --json                                 Machine-readable output (every subcommand)
+
 Queued messages:
 
   bb thread queue list [<thread-id>] [--wait-holder plugin:<plugin-id>]

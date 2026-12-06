@@ -293,6 +293,70 @@ describe("runtime JSON-RPC transport", () => {
     }
   });
 
+  it("cancels timed-out requests without letting late replies settle newer calls", async () => {
+    const child = spawnEchoChild();
+    const linesPromise = readChildStdoutLines(child, 3);
+    const pending = new Map<string | number, PendingJsonRpcRequest>();
+    let nextId = 20;
+    vi.useFakeTimers();
+    try {
+      const timedOut = sendJsonRpcRequest({
+        child,
+        getNextId: () => nextId++,
+        message: { kind: "request", method: "subagent/tell" },
+        pending,
+        resultSchema: z.object({ messageId: z.string() }),
+        timeoutMs: 10,
+        cancelOnTimeout: true,
+      });
+      const rejection = expect(timedOut).rejects.toThrow(
+        "JSON-RPC request timed out: subagent/tell",
+      );
+      await vi.advanceTimersByTimeAsync(11);
+      await rejection;
+      expect(pending.size).toBe(0);
+
+      const current = sendJsonRpcRequest({
+        child,
+        getNextId: () => nextId++,
+        message: { kind: "request", method: "subagent/tell" },
+        pending,
+        resultSchema: z.object({ messageId: z.string() }),
+      });
+      const currentResolved = vi.fn();
+      void current.then(currentResolved);
+      settleJsonRpcResponse({
+        id: 20,
+        pending,
+        response: { result: { messageId: "late" } },
+      });
+      await Promise.resolve();
+      expect(currentResolved).not.toHaveBeenCalled();
+      expect(pending.has(21)).toBe(true);
+
+      settleJsonRpcResponse({
+        id: 21,
+        pending,
+        response: { result: { messageId: "current" } },
+      });
+      await expect(current).resolves.toEqual({ messageId: "current" });
+      expect(pending.size).toBe(0);
+      vi.useRealTimers();
+      expect((await linesPromise).map((line) => JSON.parse(line))).toEqual([
+        { jsonrpc: "2.0", id: 20, method: "subagent/tell" },
+        {
+          jsonrpc: "2.0",
+          method: "notifications/cancelled",
+          params: { requestId: 20 },
+        },
+        { jsonrpc: "2.0", id: 21, method: "subagent/tell" },
+      ]);
+    } finally {
+      vi.useRealTimers();
+      await stopChild(child);
+    }
+  });
+
   it("removes timed-out requests from the pending map", async () => {
     const child = spawnEchoChild();
     const pending = new Map<string | number, PendingJsonRpcRequest>();

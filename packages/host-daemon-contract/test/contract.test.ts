@@ -508,6 +508,19 @@ const SETTLED_RESPONSE_RESULT_FIXTURES: SettledResponseResultFixtures = {
   "turn.submit": {
     trace: { spans: [{ name: "bridge.turnStarted", atMs: 4.2 }] },
   },
+  "subagent.list": {
+    subagents: [
+      {
+        childRef: "child-1",
+        parentToolCallId: "call-1",
+        label: "child",
+        subagentType: "general-purpose",
+        status: "running",
+      },
+    ],
+  },
+  "subagent.tell": { childRef: "child-1", messageId: "message-1" },
+  "subagent.cancel": { childRef: "child-1", status: "cancelled" },
   "thread.stop": { providerCheckpointId: null },
   "thread.storage.delete": { providerCheckpointId: null },
   "thread.goal.clear": { cleared: true },
@@ -1162,7 +1175,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(289)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(290)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(291)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(292)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(292)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(293)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });
