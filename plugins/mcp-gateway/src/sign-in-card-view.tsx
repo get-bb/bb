@@ -151,7 +151,7 @@ export function SignInCard({
   return (
     <div className="space-y-3 text-sm">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="flex size-5 items-center justify-center rounded bg-muted text-[0.65rem] font-medium text-foreground">
+        <span className="flex size-5 items-center justify-center rounded bg-muted text-2xs font-medium text-foreground">
           {payload.name.charAt(0).toUpperCase()}
         </span>
         <span className="truncate">{payload.name}</span>
