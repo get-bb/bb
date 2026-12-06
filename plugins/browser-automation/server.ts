@@ -8,9 +8,12 @@ import type {
 import { z } from "zod";
 import {
   hostContract,
+  maxReleasedTabs,
+  releasedTabSchema,
   rpcContract,
   sessionSchema,
   type PreviewOutput,
+  type ReleasedTab,
   type RunOutput,
   type Session,
 } from "./contracts.js";
@@ -32,6 +35,15 @@ const desktopSchema = z
     tabId: z.string(),
     owned: z.boolean(),
     leasedTabIds: z.array(z.string()),
+    handoffIntent: z.boolean().default(false),
+    handoff: z
+      .object({
+        tabs: z.array(releasedTabSchema),
+        released: z.boolean(),
+      })
+      .strict()
+      .nullable()
+      .default(null),
   })
   .strict();
 const recordSchema = z
@@ -44,12 +56,25 @@ const recordSchema = z
   .strict();
 type RecordEntry = z.infer<typeof recordSchema>;
 type DesktopTarget = z.infer<typeof desktopSchema>;
+type Finished = { session: Session; tabs: ReleasedTab[] };
 const idleTimeoutMs = 30 * 60_000;
 const maxLifetimeMs = 8 * 60 * 60_000;
 const hardDeadline = (session: Session) =>
   session.backend === "desktop"
     ? Math.min(session.expiresAt, session.createdAt + maxLifetimeMs)
     : session.createdAt + maxLifetimeMs;
+const controlLost = (session: Session) =>
+  Date.now() >= hardDeadline(session) ? "closed" : "stopped";
+function siteOrigin(raw: string) {
+  try {
+    const { origin } = new URL(raw);
+    return origin === "null" ? "" : origin;
+  } catch {
+    return "";
+  }
+}
+const errorText = (reason: unknown) =>
+  reason instanceof Error ? reason.message : String(reason);
 const previewWaitMs = 5_000;
 const runCallGraceMs = 10_000;
 const keyFor = (threadId: string, sessionId: string) =>
@@ -63,7 +88,7 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
   const pending = new Set<Promise<void>>();
   const cleanup = new Map<
     string,
-    { state: "stopped" | "closed"; work: Promise<Session> }
+    { state: "stopped" | "closed"; work: Promise<Finished> }
   >();
   const opening = new Map<string, AbortController>();
   const subscriptions = new Map<string, { dispose(): void }>();
@@ -94,16 +119,86 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
       throw new Error("Session does not belong to this thread");
     return active.get(sessionId) ?? record;
   }
-  async function releaseDesktop(
-    target: DesktopTarget,
-    state: "stopped" | "closed",
-  ): Promise<PromiseSettledResult<unknown>[]> {
-    const scope = {
+  function desktopScope(target: DesktopTarget) {
+    return {
       hostId: target.hostId,
       instanceId: target.instanceId,
       generation: target.generation,
       threadId: target.threadId,
     };
+  }
+  async function handOff(
+    record: RecordEntry,
+    target: DesktopTarget,
+    releaseUnlisted: boolean,
+    command: "stop" | "close",
+  ): Promise<{ tabs: ReleasedTab[]; failure: string | null }> {
+    const scope = desktopScope(target);
+    if (!target.handoff) {
+      const listed = await desktop.listTabs(scope).then(
+        ({ tabs }) => tabs,
+        (reason: unknown) => errorText(reason),
+      );
+      if (typeof listed === "string" && !releaseUnlisted)
+        return {
+          tabs: [],
+          failure: `its tabs could not be listed (${listed}). Control is still held; run ${command} again`,
+        };
+      let kept: Array<{ tabId: string; url: string }>;
+      if (typeof listed === "string") {
+        kept = [...new Set([...target.leasedTabIds, target.tabId])].map(
+          (tabId) => ({ tabId, url: "" }),
+        );
+      } else {
+        trackLeasedTabs(target, listed);
+        const sessionTabIds = new Set(target.leasedTabIds);
+        sessionTabIds.add(target.tabId);
+        const scratch = target.owned
+          ? listed.find(
+              (tab) => tab.tabId === target.tabId && tab.url === "about:blank",
+            )
+          : undefined;
+        const stillHeld = listed.some(
+          (tab) => tab.control?.leaseId === target.leaseId,
+        );
+        if (scratch && stillHeld)
+          await desktop
+            .closeTab({ ...scope, tabId: scratch.tabId })
+            .catch(() => {});
+        kept = listed.filter(
+          (tab) => sessionTabIds.has(tab.tabId) && tab.tabId !== scratch?.tabId,
+        );
+      }
+      target.handoff = {
+        tabs: kept.slice(0, maxReleasedTabs).map((tab, index) => ({
+          tabId: tab.tabId,
+          label: `Tab ${index + 1}`,
+          origin: siteOrigin(tab.url),
+        })),
+        released: false,
+      };
+      target.owned = false;
+      target.leasedTabIds = [];
+      await save(record);
+    }
+    if (!target.handoff.released) {
+      try {
+        await desktop.releaseControl({ ...scope, leaseId: target.leaseId });
+      } catch (reason) {
+        return {
+          tabs: target.handoff.tabs,
+          failure: `control is not released yet (${errorText(reason)}). Run ${command} again${command === "stop" ? " before telling the user the tab is free" : ""}`,
+        };
+      }
+      target.handoff.released = true;
+      await save(record);
+    }
+    return { tabs: target.handoff.tabs, failure: null };
+  }
+  async function releaseAndClose(
+    target: DesktopTarget,
+  ): Promise<PromiseSettledResult<unknown>[]> {
+    const scope = desktopScope(target);
     await desktop.listTabs(scope).then(
       ({ tabs }) => trackLeasedTabs(target, tabs),
       () => {},
@@ -114,7 +209,7 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
     const createdTabIds = new Set(target.leasedTabIds);
     if (target.owned) createdTabIds.add(target.tabId);
     else createdTabIds.delete(target.tabId);
-    if (state === "closed" && createdTabIds.size > 0)
+    if (createdTabIds.size > 0)
       results.push(
         ...(await desktop.listTabs(scope).then(
           ({ tabs }) =>
@@ -131,20 +226,27 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
   async function finish(
     record: RecordEntry,
     requested: "stopped" | "closed",
-  ): Promise<Session> {
+    releaseUnlisted = false,
+  ): Promise<Finished> {
     const existing = cleanup.get(record.session.id);
     if (existing) {
       if (existing.state === "closed" || existing.state === requested)
         return existing.work;
       await existing.work.catch(() => {});
-      return finish(record, requested);
+      return finish(record, requested, releaseUnlisted);
     }
     const previous = recordSchema.safeParse(
       await bb.storage.kv.get(
         keyFor(record.session.threadId, record.session.id),
       ),
     );
-    if (cleanup.has(record.session.id)) return finish(record, requested);
+    if (cleanup.has(record.session.id))
+      return finish(record, requested, releaseUnlisted);
+    const storedHandoff = previous.success
+      ? previous.data.desktop?.handoff
+      : null;
+    if (requested === "stopped" && previous.success && storedHandoff?.released)
+      return { session: previous.data.session, tabs: storedHandoff.tabs };
     const closed =
       record.session.state === "closed" ||
       (previous.success && previous.data.session.state === "closed");
@@ -153,10 +255,22 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
       previous.data.session.state === "closed" &&
       !previous.data.cleanupPending
     )
-      return previous.data.session;
+      return {
+        session: previous.data.session,
+        tabs: previous.data.desktop?.handoff?.tabs ?? [],
+      };
     const state = closed ? "closed" : requested;
     const work = (async () => {
       const { session } = record;
+      if (
+        record.desktop &&
+        (state === "stopped" ||
+          session.state === "stopped" ||
+          record.desktop.handoff !== null ||
+          (previous.success && previous.data.desktop?.handoffIntent))
+      )
+        record.desktop.handoffIntent = true;
+      const handingOff = record.desktop?.handoffIntent === true;
       opening.get(session.id)?.abort();
       if (state === "closed") active.delete(session.id);
       else active.set(session.id, record);
@@ -165,37 +279,40 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
       session.state = state;
       record.cleanupPending = true;
       await save(record);
-      const results = (
-        await Promise.all([
-          Promise.allSettled([
-            host.call(
-              "close",
-              { sessionId: session.id },
-              { hostId: session.hostId, signal: AbortSignal.timeout(10_000) },
-            ),
-          ]),
-          record.desktop ? releaseDesktop(record.desktop, state) : [],
-        ])
-      ).flat();
-      const failures = results.flatMap((result) =>
-        result.status === "rejected" ? [result.reason] : [],
+      const [hostResults, handoff, desktopResults] = await Promise.all([
+        Promise.allSettled([
+          host.call(
+            "close",
+            { sessionId: session.id },
+            { hostId: session.hostId, signal: AbortSignal.timeout(10_000) },
+          ),
+        ]),
+        record.desktop && handingOff
+          ? handOff(
+              record,
+              record.desktop,
+              releaseUnlisted,
+              state === "stopped" ? "stop" : "close",
+            )
+          : null,
+        record.desktop && !handingOff ? releaseAndClose(record.desktop) : [],
+      ]);
+      const failures = [...hostResults, ...desktopResults].flatMap((result) =>
+        result.status === "rejected" ? [errorText(result.reason)] : [],
       );
-      record.cleanupPending = failures.length > 0;
+      record.cleanupPending = failures.length > 0 || Boolean(handoff?.failure);
       await save(record);
-      if (failures.length > 0) {
-        const reasons = failures
-          .map((reason) =>
-            reason instanceof Error ? reason.message : String(reason),
-          )
-          .join("; ");
+      if (failures.length > 0)
         bb.log.warn(
-          `Browser Automation cleanup on host ${session.hostId} failed: ${reasons}`,
+          `Browser Automation cleanup on host ${session.hostId} failed: ${failures.join("; ")}`,
         );
+      if (handoff?.failure)
+        throw new Error(`Browser session ${state}, but ${handoff.failure}.`);
+      if (failures.length > 0 && !(state === "stopped" && handoff))
         throw new Error(
-          `Browser session ${state}, but cleanup on host ${session.hostId} failed: ${reasons}. Run close to retry.`,
+          `Browser session ${state}, but cleanup on host ${session.hostId} failed: ${failures.join("; ")}. Run ${state === "stopped" ? "stop" : "close"} again to retry.`,
         );
-      }
-      return session;
+      return { session, tabs: handoff?.tabs ?? [] };
     })();
     cleanup.set(record.session.id, { state, work });
     try {
@@ -203,6 +320,14 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
     } finally {
       cleanup.delete(record.session.id);
     }
+  }
+  async function stopInBackground(record: RecordEntry) {
+    if (record.session.state !== "ready") return;
+    await finish(
+      record,
+      controlLost(record.session) === "closed" ? "closed" : "stopped",
+      true,
+    ).catch(() => {});
   }
   const unfinished: RecordEntry[] = [];
   for (const key of await bb.storage.kv.list("sessions/")) {
@@ -306,6 +431,8 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
           tabId,
           owned: selection.tabId === undefined,
           leasedTabIds: [],
+          handoffIntent: false,
+          handoff: null,
         };
         const connection = await desktop.openConnection({
           ...scope,
@@ -356,6 +483,7 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
             generation: target.generation,
             threadId: target.threadId,
             onChange(result) {
+              if (session.state !== "ready") return;
               if (trackLeasedTabs(target, result.tabs))
                 void save(record).catch(() => {});
               if (
@@ -363,10 +491,10 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
                   (tab) => tab.control?.leaseId === target.leaseId,
                 )
               )
-                void finish(record, "stopped").catch(() => {});
+                void stopInBackground(record);
             },
             onError() {
-              void finish(record, "stopped").catch(() => {});
+              void stopInBackground(record);
             },
           }),
         );
@@ -422,11 +550,10 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
           timeoutMs: input.timeoutMs + runCallGraceMs,
         },
       );
-      if (result.exitCode === 124)
-        await finish(record, "stopped").catch(() => {});
+      if (result.exitCode === 124) await stopInBackground(record);
       return result;
     } catch (error) {
-      await finish(record, "stopped").catch(() => {});
+      await stopInBackground(record);
       throw error;
     } finally {
       const remaining = (busy.get(input.sessionId) ?? 1) - 1;
@@ -495,10 +622,16 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
           signal,
         ),
       preview: (input) => preview(input, signal),
-      stop: async (input) =>
-        finish(await owned(input.threadId, input.sessionId), "stopped"),
+      async stop(input) {
+        const { session, tabs } = await finish(
+          await owned(input.threadId, input.sessionId),
+          "stopped",
+        );
+        return { ...session, tabs };
+      },
       close: async (input) =>
-        finish(await owned(input.threadId, input.sessionId), "closed"),
+        (await finish(await owned(input.threadId, input.sessionId), "closed"))
+          .session,
     };
   }
   bb.rpc.register(rpcContract, handlers(lifecycle.signal));
@@ -531,7 +664,7 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
     tools: [],
     skills: ["browser-automation"],
     instructions:
-      "When `bb browser-automation open` returns a previewDirective, copy it into your next response exactly once as a standalone line before you continue working. Do not wrap it in backticks or a code fence, and do not invent or edit the session ID. The directive shows the user a live view of that headless browser in BB chat. Desktop sessions return no directive.",
+      'When `bb browser-automation open` returns a previewDirective, copy it into your next response exactly once as a standalone line before you continue working. Do not wrap it in backticks or a code fence, and do not invent or edit the session ID. The directive shows the user a live view of that headless browser in BB chat. Desktop sessions return no directive. Before asking the user to act in a desktop browser tab (sign in, 2FA, approve), run `bb browser-automation stop <session-id> --json` so they can use the tab without Take over, and only after it succeeds tell them the tab is free, naming it by the site it prints, never its URL or title. If stop fails, the tab is not handed over yet; run stop again. After they reply, resume with `open --tab <tabId>`, run `pages`, and pass the `id` of the entry with `name: null` to `browser.getPage`; do not match by URL or use `getPage("main")`.',
   }));
   async function executeCli(
     request: BrowserCliRequest,
