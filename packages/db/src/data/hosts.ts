@@ -216,6 +216,13 @@ export function getNonDestroyedHostByLaunchKey(
   );
 }
 
+export function hostIdForConnectMachine(db: DbConnection, connectMachineId: string): string | null {
+  const matches = db.select({ id: hosts.id }).from(hosts)
+    .where(and(eq(hosts.connectMachineId, connectMachineId), isNull(hosts.destroyedAt)))
+    .limit(2).all();
+  return matches.length === 1 ? matches[0]!.id : null;
+}
+
 export function listHosts(db: DbConnection) {
   return db.select().from(hosts).all();
 }

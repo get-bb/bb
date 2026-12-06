@@ -68,6 +68,7 @@ import {
   getLatestHostAttemptForLaunchKey,
   getNonDestroyedHost,
   getNonDestroyedHostByLaunchKey,
+  hostIdForConnectMachine,
   insertHost,
   listHosts,
   listHostsByIds,
@@ -794,6 +795,10 @@ const HOST_CASES: readonly Case[] = [
     name: `${HOSTS}#getNonDestroyedHostByLaunchKey`,
     run: (db, _fixture, seed) =>
       getNonDestroyedHostByLaunchKey(db, seed.machineLaunchKey),
+  },
+  {
+    name: `${HOSTS}#hostIdForConnectMachine`,
+    run: (db) => hostIdForConnectMachine(db, "connect-machine-1"),
   },
   {
     name: `${HOSTS}#listHosts`,

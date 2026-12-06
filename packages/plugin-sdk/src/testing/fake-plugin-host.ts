@@ -61,7 +61,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { CronExpressionParser } from "cron-parser";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type {
   BbPluginApi,
   PluginAgentConfiguration,
@@ -82,6 +82,7 @@ import type {
   PluginHookName,
   PluginHooks,
   PluginEvents,
+  ExperimentalPluginHttpCaller,
   PluginHttp,
   PluginHttpAuthMode,
   PluginHttpHandler,
@@ -458,7 +459,7 @@ export interface FakePluginBehaviorDrivers {
   fetchHttp(
     method: string,
     path: string,
-    init?: RequestInit,
+    init?: RequestInit & { experimental_caller?: ExperimentalPluginHttpCaller },
   ): Promise<Response>;
   /** Open and drive an exact-match `bb.http.experimental_websocket` route. */
   experimental_openWebSocket(
@@ -915,7 +916,14 @@ function createFakePluginHostInternal(
   const websocketSessions = new Set<{
     closeForReload(): Promise<void>;
   }>();
+  const callers = new WeakMap<Context, ExperimentalPluginHttpCaller>();
   const http: PluginHttp = {
+    experimental_caller(context) {
+      assertLive();
+      const caller = callers.get(context);
+      if (!caller) throw new Error("Expected a plugin HTTP route context");
+      return caller;
+    },
     route(method, path, handler, opts) {
       assertLive();
       const route = normalizeHttpRouteRegistration(
@@ -2134,6 +2142,7 @@ function createFakePluginHostInternal(
       const app = new Hono();
       app.on(route.method, route.path, async (context) => {
         try {
+          callers.set(context, init?.experimental_caller ?? { kind: "owner" });
           return adoptHttpRouteResponse(await route.handler(context));
         } catch (error) {
           const message = errorMessage(error);

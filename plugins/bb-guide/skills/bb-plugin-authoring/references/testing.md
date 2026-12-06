@@ -65,6 +65,7 @@ await plugin(bb);
 const body = JSON.stringify({ event: "test" });
 await harness.behavior.callRpc("list", { q: "x" }); // JSON round-trip like the wire
 await harness.behavior.fetchHttp("POST", "/events", {
+  experimental_caller: { kind: "machine", hostId: "host-test" },
   body,
   headers: { "content-type": "application/json" },
 });

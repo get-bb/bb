@@ -1,3 +1,4 @@
+import { requestCaller } from "../../request-access.js";
 import {
   rpcInvalidationTags,
   type ContractTagDeclarations,
@@ -878,6 +879,10 @@ export function createPluginApi(options: {
   };
 
   const http: PluginHttp = {
+    experimental_caller(context) {
+      assertLive();
+      return requestCaller(context, db);
+    },
     route(method, path, handler, opts) {
       assertLive();
       const route = normalizeHttpRouteRegistration(

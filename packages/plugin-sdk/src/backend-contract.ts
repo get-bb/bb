@@ -981,7 +981,15 @@ export interface PluginHttpRouteOptions {
   experimental_oauthScope?: string;
 }
 
+export type ExperimentalPluginHttpCaller =
+  | { kind: "machine"; hostId: string | null }
+  | { kind: "owner" }
+  | { kind: "other" };
+
 export interface PluginHttp {
+  /** Identity resolved by core, not by the route or its token. An unmapped Connect machine has no hostId. */
+  experimental_caller(context: Context): ExperimentalPluginHttpCaller;
+
   /**
    * Register an HTTP route, mounted at
    * `/api/v1/plugins/<id>/http/<path>`. Auth modes (default "local"):

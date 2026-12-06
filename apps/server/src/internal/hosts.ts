@@ -9,10 +9,7 @@ import type { Hono } from "hono";
 import type { AppDeps } from "../types.js";
 import { ApiError } from "../errors.js";
 import {
-  getGateAuthKind,
-  getGateMachineId,
   getTrustedRemoteAddress,
-  type RequestHeaderReader,
   type TrustedRemoteAddressReader,
 } from "../request-context.js";
 import {
@@ -44,10 +41,11 @@ function assertServerMachineRequest(
 }
 
 export function resolveReportedConnectMachineId(
-  context: RequestHeaderReader,
+  context: RequestAccessReader,
 ): string | undefined {
-  if (getGateAuthKind(context) !== "machine") return undefined;
-  const gateMachineId = getGateMachineId(context);
+  const access = getRequestAccess(context);
+  if (access.kind !== "machine" || access.via !== "connect") return undefined;
+  const gateMachineId = access.connectMachineId;
   if (gateMachineId === null) {
     throw new ApiError(
       403,
@@ -68,7 +66,7 @@ export function registerInternalHostRoutes(app: Hono, deps: AppDeps): void {
     "/hosts/enroll-key",
     hostDaemonEnrollKeyRequestSchema,
     async (context, payload) => {
-      if (getGateAuthKind(context) === "machine") {
+      if (getRequestAccess(context).kind === "machine") {
         throw new ApiError(
           403,
           "machine_host_management_forbidden",
