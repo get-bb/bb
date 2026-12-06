@@ -9,6 +9,7 @@ import {
 } from "./src/renderer-ids.js";
 import { ConnectionsSettings } from "./src/settings.js";
 import { SignInCard } from "./src/sign-in-card-view.js";
+import { ThreadConnectionsAction } from "./src/thread-connections.js";
 
 export default definePluginApp((app) => {
   app.slots.pendingInteraction({
@@ -33,5 +34,10 @@ export default definePluginApp((app) => {
     description:
       "Connect an MCP server once. Every agent in bb can use its tools.",
     component: ConnectionsSettings,
+  });
+  app.composer.customize({
+    id: "thread-connections",
+    scopes: ["thread"],
+    actions: [{ id: "connections", component: ThreadConnectionsAction }],
   });
 });

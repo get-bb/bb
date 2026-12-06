@@ -7,6 +7,7 @@ This plugin is experimental. Turn it on in Settings → Experiments → MCP conn
 - One list of MCP servers for this bb, managed on this page or with `bb mcp-gateway`. Each connection shows whether bb can reach it and which tools it offers.
 - Header values such as API keys stored encrypted on your bb server. bb shows which headers a connection sends, never their values.
 - Sign-in for servers that use OAuth. A connection that needs it says "Needs sign-in"; you sign in once in your browser, and bb keeps the token, renews it and never shows it to you or to an agent. Sign out on the connection's page.
+- A choice of who can use each connection: every project, some projects, one project only, or nobody until you turn it on for a project or a thread. Each tool can be switched off. A thread's composer has a plug chip that shows its connections and switches them for that thread only.
 - Tools for every agent to find and call a connection's tools, whichever agent it is. A server added in the middle of a conversation works at once.
 - A server's question shown to you as a card in the thread that caused it, with the server's name on it.
 - A sign-in card in the thread when an agent's call needs a sign-in you have not done yet. Once you sign in, bb runs the call again and the agent gets its result.
@@ -21,7 +22,7 @@ Servers started as a local command are still to come. You can also point any MCP
 ## CLI
 
 - `bb mcp-gateway add <url> [--name <name>] [--bearer-stdin] [--header "Name: value"]`: connect a server.
-- `bb mcp-gateway list`: show the connections.
+- `bb mcp-gateway list [--project <id> | --thread <id>]`: show the connections, or which are on in one project or thread.
 - `bb mcp-gateway test <connection>`: check that the server answers.
 - `bb mcp-gateway tools [<connection>]`: list the tools.
 - `bb mcp-gateway call <tool> [--args <json>]`: call a tool.
