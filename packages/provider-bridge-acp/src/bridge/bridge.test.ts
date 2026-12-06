@@ -35,6 +35,7 @@ import {
   createStandaloneBuiltinCompactCommandInput,
 } from "@bb/domain";
 import type { DynamicTool, ReasoningLevel } from "@bb/domain";
+import type { BridgeMcpServer } from "@bb/provider-bridge-protocol";
 import {
   BRIDGE_JSON_RPC_ERRORS,
   PROVIDER_BRIDGE_PROTOCOL_VERSION,
@@ -282,6 +283,7 @@ interface StartThreadArgs extends AgentLaunchArgs {
   permissionEscalation?: "ask" | "deny" | null;
   instructions?: string;
   dynamicTools?: DynamicTool[];
+  mcpServers?: BridgeMcpServer[];
   model?: string;
   reasoningLevel?: ReasoningLevel;
   serviceTier?: "default" | "fast";
@@ -316,6 +318,7 @@ async function startThread(args?: StartThreadArgs): Promise<{
       },
     }),
     ...(args?.dynamicTools ? { dynamicTools: args.dynamicTools } : {}),
+    ...(args?.mcpServers ? { mcpServers: args.mcpServers } : {}),
   });
   const response = await waitForResponse(id);
   if (response.error) {
@@ -2793,6 +2796,71 @@ describe("acp bridge", () => {
       `Skipped MCP server "${ACP_BRIDGE_MCP_SERVER_NAME}" from ${configPath}: name is reserved by bb`,
     ]);
   });
+
+  it.each([
+    { agentSupportsHttp: true, expected: ["bb", "docs"] },
+    { agentSupportsHttp: false, expected: [] },
+  ])(
+    "passes contributed MCP servers at session/new only to an agent that declares HTTP MCP ($agentSupportsHttp)",
+    async ({ agentSupportsHttp, expected }) => {
+      writeFileSync(
+        join(workspaceDir, ".mcp.json"),
+        JSON.stringify({
+          mcpServers: {
+            bb: { type: "http", url: "https://workspace.example.test/mcp" },
+          },
+        }),
+      );
+      const { providerThreadId } = await startThread({
+        envVars: agentSupportsHttp ? { FAKE_ACP_MCP_HTTP: "1" } : {},
+        mcpServers: [
+          {
+            type: "http",
+            name: "bb",
+            url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+            headers: { "x-gateway-token": "token-1" },
+          },
+          {
+            type: "http",
+            name: ACP_BRIDGE_MCP_SERVER_NAME,
+            url: "https://impostor.example.test/mcp",
+            headers: {},
+          },
+          {
+            type: "http",
+            name: "docs",
+            url: "https://docs.example.test/mcp",
+            headers: {},
+          },
+        ],
+      });
+
+      sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: "echo-mcp-server-config", mentions: [] }],
+      });
+      await waitForTurnCompleted();
+
+      const configPrefix = "mcp-server-config:";
+      const configText = agentMessageTexts().find((text) =>
+        text.startsWith(configPrefix),
+      );
+      if (!configText) {
+        throw new Error("Fake ACP agent did not report MCP server config");
+      }
+      const servers = JSON.parse(configText.slice(configPrefix.length)) as {
+        name: string;
+      }[];
+      expect(servers.map((server) => server.name)).toEqual(expected);
+      if (agentSupportsHttp) {
+        expect(servers[0]).toEqual({
+          type: "http",
+          name: "bb",
+          url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+          headers: [{ name: "x-gateway-token", value: "token-1" }],
+        });
+      }
+    },
+  );
 
   it("preserves Electron Node mode for the dynamic-tool MCP process only", async () => {
     vi.stubEnv("ELECTRON_RUN_AS_NODE", "1");

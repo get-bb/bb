@@ -6,7 +6,7 @@
   "description": "Connect MCP servers to bb once and use them from every agent.",
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.161"
+    "bbPluginSdk": ">=0.6.236"
   },
   "bb": {
     "name": "MCP connections",

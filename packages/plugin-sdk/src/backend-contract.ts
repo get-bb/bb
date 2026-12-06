@@ -1421,6 +1421,45 @@ export interface PluginAgentConfiguration {
   instructions?: string;
 }
 
+/**
+ * One HTTP MCP server a plugin adds to an agent session. See
+ * {@link PluginAgents.experimental_contributeMcpServers}.
+ */
+export type ExperimentalPluginMcpServer = {
+  /**
+   * The server's name in the agent: 1 to 64 characters of `[a-zA-Z0-9_-]`.
+   * Agents build tool names from it (`mcp__<name>__<tool>` in Claude Code).
+   */
+  name: string;
+  /**
+   * Headers the agent sends with every request to the server. Values reach
+   * the agent's process and its MCP client, so send a credential that is
+   * scoped to the thread and expires, not a long-lived secret.
+   */
+  headers?: Readonly<Record<string, string>>;
+} & (
+  | {
+      /**
+       * Path of one of this plugin's `bb.http.route` routes, such as
+       * `"/mcp"`, optionally with a query string. bb turns it into an
+       * address the agent's machine can reach: on a machine that is not the
+       * server's, requests go through that machine's bb daemon, which signs
+       * them as the machine. The daemon sets `Authorization` itself, so that
+       * header is refused here; identify the thread with a header of your own.
+       */
+      route: string;
+      url?: never;
+    }
+  | {
+      /**
+       * An absolute `http:` or `https:` address, used as given. It must be
+       * reachable from the machine the agent runs on.
+       */
+      url: string;
+      route?: never;
+    }
+);
+
 // ---------------------------------------------------------------------------
 // Agent provider declarations.
 // ---------------------------------------------------------------------------
@@ -1927,6 +1966,33 @@ export interface PluginAgents {
    */
   contributeInstructions(
     provider: (ctx: { threadId: string; projectId: string }) => string | null,
+  ): void;
+  /**
+   * Add HTTP MCP servers to agent sessions. The callback gets the context
+   * `configure` gets and returns the servers for that thread, or `null` for
+   * none. It is synchronous and runs where `configure` runs (`thread.start`
+   * and `turn.submit`), and the result takes effect when the provider session
+   * is next constructed: a running session keeps the servers and headers it
+   * started with, so a credential in a header must outlive the session.
+   * Return the same value for the same thread while nothing changed: some
+   * providers rebuild a session whose servers differ on resume.
+   *
+   * The servers reach providers that run an agent on a machine and whose
+   * bridge accepts HTTP MCP servers: Claude Code, Codex, and ACP agents that
+   * declare HTTP MCP support. Other providers get nothing, and a provider
+   * whose agent runs in the bb server is never asked. Decide per
+   * `context.provider.id` which providers to serve.
+   *
+   * At most 16 servers, with names unique within the result. A name another
+   * plugin already contributed for the same session is dropped and logged. A
+   * throw or a malformed result contributes nothing for that resolution and
+   * is logged against the plugin. One callback per factory execution.
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_contributeMcpServers(
+    provider: (
+      context: PluginAgentConfigurationContext,
+    ) => readonly ExperimentalPluginMcpServer[] | null,
   ): void;
 }
 

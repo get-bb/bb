@@ -14,7 +14,9 @@ import type {
   RuntimePermissionPolicy,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import {
+  CONTRIBUTED_MCP_TOOL_TIMEOUT_SEC,
   buildCodexConfig,
+  buildCodexMcpServersConfig,
   gitWritableRootsForWorkspace,
   resolveCodexInstructionOverrides,
   toCodexDynamicTools,
@@ -448,6 +450,40 @@ function permissionSettings(
     options,
   });
 }
+
+describe("contributed MCP servers", () => {
+  it("become streamable HTTP servers in Codex config, with headers and room for a call that waits on a person", () => {
+    expect(
+      buildCodexMcpServersConfig([
+        {
+          type: "http",
+          name: "bb",
+          url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+          headers: { "x-gateway-token": "token-1" },
+        },
+        {
+          type: "http",
+          name: "docs",
+          url: "https://docs.example/mcp",
+          headers: {},
+        },
+      ]),
+    ).toEqual({
+      "mcp_servers.bb": {
+        url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+        http_headers: { "x-gateway-token": "token-1" },
+        tool_timeout_sec: CONTRIBUTED_MCP_TOOL_TIMEOUT_SEC,
+      },
+      "mcp_servers.docs": {
+        url: "https://docs.example/mcp",
+        http_headers: {},
+        tool_timeout_sec: CONTRIBUTED_MCP_TOOL_TIMEOUT_SEC,
+      },
+    });
+    expect(CONTRIBUTED_MCP_TOOL_TIMEOUT_SEC).toBeGreaterThan(600);
+    expect(buildCodexMcpServersConfig(undefined)).toEqual({});
+  });
+});
 
 describe("codex permission settings", () => {
   it("defaults full permission scope to unreviewed danger-full-access", () => {

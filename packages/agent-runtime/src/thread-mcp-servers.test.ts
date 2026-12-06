@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { resolveThreadMcpServers } from "./thread-mcp-servers.js";
+
+const routeServer = {
+  name: "bb",
+  url: { serverPath: "/api/v1/plugins/gateway/http/mcp" },
+  headers: { "x-gateway-token": "token-1" },
+  source: { plugin: "gateway" },
+};
+const remoteServer = {
+  name: "docs",
+  url: "https://docs.example/mcp",
+  headers: {},
+  source: { plugin: "docs" },
+};
+
+describe("resolveThreadMcpServers", () => {
+  it("addresses a plugin route through the machine's server URL and leaves an absolute address alone", () => {
+    expect(
+      resolveThreadMcpServers([routeServer, remoteServer], {
+        BB_SERVER_URL: "http://127.0.0.1:4100",
+      }),
+    ).toEqual({
+      servers: [
+        {
+          type: "http",
+          name: "bb",
+          url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+          headers: { "x-gateway-token": "token-1" },
+        },
+        {
+          type: "http",
+          name: "docs",
+          url: "https://docs.example/mcp",
+          headers: {},
+        },
+      ],
+      dropped: [],
+    });
+  });
+
+  it("drops a plugin route when the machine has no server URL, and keeps the rest", () => {
+    expect(resolveThreadMcpServers([routeServer, remoteServer], {})).toEqual({
+      servers: [
+        {
+          type: "http",
+          name: "docs",
+          url: "https://docs.example/mcp",
+          headers: {},
+        },
+      ],
+      dropped: [{ name: "bb", plugin: "gateway" }],
+    });
+  });
+});

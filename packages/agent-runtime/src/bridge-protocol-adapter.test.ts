@@ -271,6 +271,79 @@ describe("options mapping", () => {
   });
 });
 
+describe("contributed MCP servers", () => {
+  const mcpServers = [
+    {
+      type: "http" as const,
+      name: "bb",
+      url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+      headers: { "x-gateway-token": "token-1" },
+    },
+  ];
+  const construction = {
+    threadId: "t1",
+    cwd: "/workspace",
+    options: fullModeOptions,
+    instructionMode: "append" as const,
+  };
+
+  it("reach thread/start, thread/resume and thread/fork only when the handshake declares mcpServers.http", () => {
+    const commands = [
+      { type: "thread/start" as const, ...construction, mcpServers },
+      {
+        type: "thread/resume" as const,
+        ...construction,
+        providerThreadId: "p1",
+        providerThreadPrompted: true,
+        mcpServers,
+      },
+      {
+        type: "thread/fork" as const,
+        ...construction,
+        sourceProviderThreadId: "p1",
+        mcpServers,
+      },
+    ];
+    const params = (adapter: ReturnType<typeof makeAdapter>) =>
+      commands.map((command) => {
+        const plan = adapter.buildCommandPlan(command);
+        return plan.kind === "request" ? plan.params : null;
+      });
+
+    const silent = makeAdapter();
+    completeHandshake(silent, { fork: "checkpoint" });
+    expect(silent.acceptsHttpMcpServers).toBe(false);
+    for (const sent of params(silent)) {
+      expect(sent).not.toHaveProperty("mcpServers");
+    }
+
+    const accepting = makeAdapter();
+    completeHandshake(accepting, {
+      fork: "checkpoint",
+      mcpServers: { http: true },
+    });
+    expect(accepting.acceptsHttpMcpServers).toBe(true);
+    for (const sent of params(accepting)) {
+      expect(sent).toMatchObject({ mcpServers });
+    }
+  });
+
+  it("leave session construction untouched when there are none", () => {
+    const adapter = makeAdapter();
+    completeHandshake(adapter, { mcpServers: { http: true } });
+    for (const servers of [undefined, []]) {
+      const plan = adapter.buildCommandPlan({
+        type: "thread/start",
+        ...construction,
+        ...(servers === undefined ? {} : { mcpServers: servers }),
+      });
+      expect(plan.kind === "request" ? plan.params : null).not.toHaveProperty(
+        "mcpServers",
+      );
+    }
+  });
+});
+
 describe("commands/list", () => {
   it("is a noop until the handshake declares commands.list", () => {
     const adapter = makeAdapter();

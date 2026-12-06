@@ -10,6 +10,7 @@ import type {
   ServiceTier,
   SessionOptionSelections,
 } from "@bb/domain";
+import type { BridgeMcpServer } from "@bb/provider-bridge-protocol";
 import type {
   AgentRuntimeBridgeLaunch,
   AgentRuntimeSkillRoot,
@@ -72,6 +73,7 @@ export type AdapterCommand =
       cwd: string;
       options: ProviderExecutionContext;
       dynamicTools?: DynamicTool[];
+      mcpServers?: BridgeMcpServer[];
       instructionMode: InstructionMode;
     }
   | {
@@ -82,6 +84,7 @@ export type AdapterCommand =
       providerThreadPrompted: boolean;
       options: ProviderExecutionContext;
       dynamicTools?: DynamicTool[];
+      mcpServers?: BridgeMcpServer[];
       instructionMode: InstructionMode;
     }
   | {
@@ -92,6 +95,7 @@ export type AdapterCommand =
       sourceProviderCheckpointId?: string;
       options: ProviderExecutionContext;
       dynamicTools?: DynamicTool[];
+      mcpServers?: BridgeMcpServer[];
       instructionMode: InstructionMode;
     }
   | {

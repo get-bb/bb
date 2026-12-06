@@ -56,7 +56,7 @@ pass through. Bridges version with their plugin, not with the daemon.
 
 Handshake capabilities are **session-behavior facts** (`sessionRestore`,
 `threadArchive`, `threadRename`, `threadGoalClear`, `fork`,
-`approvalEnforcedBy`, `grammarVersions`, `steerMode`, `skills`). They are
+`approvalEnforcedBy`, `grammarVersions`, `steerMode`, `skills`, `mcpServers`). They are
 reported by the code that implements them, so they cannot drift from
 behavior. The runtime never sends a capability-gated method to a bridge that
 did not advertise it. A handshake fact may only _narrow_ what the provider's
@@ -359,6 +359,37 @@ in-flight command) is replaced, so its sessions restart with the new catalog
 on their next turn, and a busy one keeps its sessions on the old catalog while
 new sessions use the new one. Leave `reconfigure` undeclared when your bridge
 applies roots only to sessions it starts later.
+
+### Contributed MCP servers
+
+`thread/start`, `thread/resume` and `thread/fork` may carry
+`mcpServers: [{ type: "http", name, url, headers }]`: HTTP MCP servers that
+plugins added to this thread (`bb.agents.experimental_contributeMcpServers`).
+`url` is absolute and reachable from the bridge's machine, `headers` is an
+object of strings to send on every request, and `name` is 1 to 64 characters
+of `[a-zA-Z0-9_-]`, unique within the list. The runtime sends the field
+**only to a bridge whose handshake declares `mcpServers: { http: true }`**
+and only when the list is not empty; a bridge that declares nothing never
+sees it, and the thread runs without those servers. The field describes the
+session being constructed: there is no way to change the servers of a running
+session, and a bridge that keeps a session alive across `thread/resume`
+decides by comparing the list whether to rebuild it.
+
+A bridge hands the servers to its agent's own MCP client beside the servers
+the agent already has, and skips, with a line on stderr, a server whose name
+it reserves or that its agent cannot use. The first-party bridges:
+
+- **Claude Code** adds each one to the SDK's `mcpServers` as
+  `{ type: "http", url, headers }`. `allowedTools` is unchanged, so their
+  tools go through the thread's permission mode. A live session is rebuilt on
+  `thread/resume` when the list differs from the one it started with.
+- **Codex** sets `mcp_servers.<name> = { url, http_headers, tool_timeout_sec: 900 }`
+  in the thread's `config`, on start, resume and fork, and again when it
+  rebuilds the session by itself.
+- **ACP** adds `{ type: "http", name, url, headers: [{ name, value }] }` to
+  the session's `mcpServers` when the agent's `mcpCapabilities.http` is
+  true, ahead of the workspace's `.mcp.json` servers, which lose a name both
+  use. An agent without it gets none.
 
 ### Command catalog
 

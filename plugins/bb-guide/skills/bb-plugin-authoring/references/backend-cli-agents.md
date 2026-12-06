@@ -260,6 +260,64 @@ data-dir user instructions, then workspace instructions. Tool snippets above
 `configure` result is truncated to 32768 characters, and a throwing
 `contributeInstructions` is logged and contributes nothing.
 
+#### MCP servers for agent sessions (experimental)
+
+A plugin that serves MCP over HTTP, or knows of a server that does, can add it
+to agent sessions with `bb.agents.experimental_contributeMcpServers`. The
+agent's own MCP client then connects to it, so tools, resources, prompts and
+the agent's own approval flow work as they do for a server the user configured
+by hand:
+
+```ts
+bb.http.route("POST", "/mcp", serveMcp, { auth: "local" });
+
+bb.agents.experimental_contributeMcpServers((context) => {
+  if (context.provider.id === "pi") return null; // nothing for this session
+  return [
+    {
+      name: "docs", // [a-zA-Z0-9_-]{1,64}; Claude Code names tools mcp__docs__<tool>
+      route: "/mcp", // one of this plugin's own bb.http.route paths
+      headers: { "x-docs-token": tokenFor(context.thread.id) },
+    },
+    // or a server elsewhere: { name: "search", url: "https://mcp.example.com/mcp" }
+  ];
+});
+```
+
+Each server has exactly one of `route` and `url`. With `route`, bb builds the
+address the agent's machine uses to reach this plugin's route (a query string
+is kept, so `"/mcp?view=one"` works); the path must already be registered
+with `bb.http.route` when the callback runs. On a remote machine the request
+arrives through that machine's authenticated connection to the server, so it
+passes `auth: "local"`; bb sets `Authorization` and `Host` on the way, and a
+`route` server may not set them. A `url` is an absolute `http` or `https`
+address without credentials, used as written, and may carry any header.
+
+The callback gets the context `configure` gets, is synchronous, may be
+registered once per factory execution, and runs where `configure` runs. The
+result takes effect when the provider session is next constructed, and a
+running session keeps the servers and headers it started with: a credential
+in a header must outlive the session, and bb does not store it. Return the
+same value for the same thread while nothing changed, because Claude Code
+restarts a session whose servers differ when the thread is next resumed.
+
+Who gets them: Claude Code, Codex, and ACP agents that declare HTTP MCP
+support. Pi and bb harness take no MCP servers, and neither does an ACP agent
+without that support; a provider whose agent runs inside the bb server is
+never asked. Give those agents a native tool or a CLI command instead, and use
+`context.provider.id` to leave out a provider you serve another way.
+
+Limits: at most 16 servers; unknown fields are refused; at most 32 headers of
+at most 8192 characters each. A throw or a malformed result contributes
+nothing for that resolution and is logged against the plugin. A name another
+plugin (earlier by plugin id) already contributed is dropped and logged, and
+so is the name bb uses for its own tool server (`bb-bridge`). In an ACP agent
+a contributed server wins over a server of the same name in the workspace's
+`.mcp.json`. Test with
+`harness.behavior.experimental_resolveMcpServers(context)` from
+`@get-bb/plugin-sdk/testing`, which returns what the server would send to a
+machine.
+
 ### bb.experimental_aiServices — titles, commit messages, and voice
 
 bb's helper tasks are served by plugins: thread titles (branch names follow the

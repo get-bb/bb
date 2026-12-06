@@ -4,6 +4,7 @@ import type {
   ReasoningLevel,
   ServiceTier,
 } from "@bb/domain";
+import type { BridgeMcpServer } from "@bb/provider-bridge-protocol";
 import { withoutThreadIdentityEnv } from "@bb/provider-bridge-protocol/bridge-kit";
 import path from "node:path";
 
@@ -77,6 +78,7 @@ export interface AcpSessionParams {
   envVars?: Record<string, string>;
   instructions?: string;
   dynamicTools?: readonly DynamicTool[];
+  mcpServers?: readonly BridgeMcpServer[];
 }
 
 function sanitizeAcpSkillDescription(description: string): string {
@@ -264,6 +266,7 @@ interface BuildAcpSessionParamsArgs {
   cwd: string;
   dialectId?: string | undefined;
   dynamicTools?: readonly DynamicTool[] | undefined;
+  mcpServers?: readonly BridgeMcpServer[] | undefined;
   launchSpec: AcpLaunchSpec;
   options: AcpSessionExecutionOptions;
   providerLabel: string;
@@ -310,6 +313,9 @@ export function buildAcpSessionParams(
     ...(instructions ? { instructions } : {}),
     ...(args.dynamicTools && args.dynamicTools.length > 0
       ? { dynamicTools: args.dynamicTools }
+      : {}),
+    ...(args.mcpServers && args.mcpServers.length > 0
+      ? { mcpServers: args.mcpServers }
       : {}),
   };
 }

@@ -88,6 +88,7 @@ const HANDSHAKE_FIELDS = {
   approvalEnforcedBy: "approvalEnforcedBy",
   steerMode: "steerMode",
   skills: "skills",
+  mcpServers: "mcpServers",
 } as const satisfies Record<
   string,
   keyof z.infer<typeof bridgeCapabilitiesSchema> | Gap

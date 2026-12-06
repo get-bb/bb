@@ -58,6 +58,7 @@ export interface BridgeProtocolAdapter {
   id: string;
   capabilities: BridgeEnforcedCapabilities;
   readonly approvalEnforcedBy: "runtime" | "provider";
+  readonly acceptsHttpMcpServers: boolean;
   process: { command: string; args: string[]; env?: Record<string, string> };
   buildCommandPlan(command: AdapterCommand): ProviderCommandPlan;
   buildPostInitializeRequests(): readonly ProviderPostInitializeRequest[];
@@ -201,6 +202,11 @@ export function createBridgeProtocolAdapter(
       ...(command.dynamicTools !== undefined
         ? { dynamicTools: command.dynamicTools }
         : {}),
+      ...(handshake.mcpServers.http &&
+      command.mcpServers !== undefined &&
+      command.mcpServers.length > 0
+        ? { mcpServers: command.mcpServers }
+        : {}),
       instructionMode: command.instructionMode,
     };
   }
@@ -210,6 +216,9 @@ export function createBridgeProtocolAdapter(
     capabilities,
     get approvalEnforcedBy() {
       return handshake.approvalEnforcedBy;
+    },
+    get acceptsHttpMcpServers() {
+      return handshake.mcpServers.http;
     },
     process: options.process,
 

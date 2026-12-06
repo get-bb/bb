@@ -1091,6 +1091,61 @@ describe("runtime recovery hints", () => {
     );
   });
 
+  it("restartRecommended: resumes a session on the restarted bridge with the MCP servers it started with", async () => {
+    const { events, processLog, record, runtime } = createRecoveryRuntime(
+      {},
+      { acceptsHttpMcpServers: true },
+    );
+    await runtime.startThread({
+      environmentId: "env-1",
+      projectId: "p1",
+      providerId: PROVIDER_ID,
+      threadId: "t-mcp-restart",
+      options: fullRuntimeOptions,
+      mcpServers: [
+        {
+          name: "docs",
+          url: "https://docs.example/mcp",
+          headers: { "x-docs-key": "key-1" },
+          source: { plugin: "docs" },
+        },
+      ],
+    });
+
+    await runtime.runTurn({
+      additionalDirectories: [],
+      additionalWorkspaceWriteRoots: [],
+      clientRequestId: "creq_rcvrmcpsra",
+      input: [promptTextInput({ text: "recover:restartRecommended" })],
+      options: {
+        ...fullRuntimeOptions,
+        providerOptions: { scripted: { turnStartResponseDelayMs: 200 } },
+      },
+      threadId: "t-mcp-restart",
+    });
+    await waitForThreadTurnCompleted({ events, threadId: "t-mcp-restart" });
+    await waitForRuntimeState({
+      label: "the session was resumed on the replacement bridge",
+      predicate: () =>
+        countSpawns(processLog) === 2 &&
+        countRequests(record, "thread/resume") === 1,
+      runtime,
+      timeoutMs: 5_000,
+    });
+
+    expect(record.last("thread/resume")?.params).toMatchObject({
+      threadId: "t-mcp-restart",
+      mcpServers: [
+        {
+          type: "http",
+          name: "docs",
+          url: "https://docs.example/mcp",
+          headers: { "x-docs-key": "key-1" },
+        },
+      ],
+    });
+  });
+
   it("restartRecommended read while its turn/start is still in flight restarts once the turn settles", async () => {
     const { events, processLog, record, runtime, stderr } =
       createRecoveryRuntime();

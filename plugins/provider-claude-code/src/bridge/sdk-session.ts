@@ -2,6 +2,7 @@ import { experimental_spawnHostProcess as spawn } from "@get-bb/plugin-sdk/proce
 import {
   query,
   type CanUseTool,
+  type McpHttpServerConfig,
   type McpSdkServerConfigWithInstance,
   type McpServerStatus,
   type OnElicitation,
@@ -36,7 +37,10 @@ export interface SdkSessionOptions {
   allowBypassPermissions: boolean;
   sandbox?: Options["sandbox"];
   hooks?: Options["hooks"];
-  mcpServers?: Record<string, McpSdkServerConfigWithInstance>;
+  mcpServers?: Record<
+    string,
+    McpSdkServerConfigWithInstance | McpHttpServerConfig
+  >;
   allowedTools?: string[];
   disallowedTools?: string[];
   canUseTool?: CanUseTool;

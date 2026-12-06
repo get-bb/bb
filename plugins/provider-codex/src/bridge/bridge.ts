@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { experimental_selectedSkillMentions as selectedSkillMentions } from "@get-bb/plugin-sdk/provider-bridge";
+import type { BridgeMcpServer } from "@get-bb/plugin-sdk/provider-bridge";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -87,6 +88,7 @@ import {
   codexRateLimitReadResponseSchema,
 } from "../schemas.js";
 import {
+  buildCodexMcpServersConfig,
   resolveCodexInstructionOverrides,
   toCodexDynamicTools,
   toCodexPermissionSettings,
@@ -435,6 +437,7 @@ interface CodexSessionConstruction {
   cwd: string;
   instructionMode: "append" | "replace";
   dynamicTools: DynamicTool[] | undefined;
+  mcpServers: BridgeMcpServer[] | undefined;
 }
 
 interface ResponseOpenedTurn {
@@ -1342,6 +1345,7 @@ interface ConstructThreadSessionArgs {
   options: BridgeExecutionOptions;
   instructionMode: "append" | "replace";
   dynamicTools?: DynamicTool[];
+  mcpServers?: BridgeMcpServer[];
   request: CodexSessionConstructionRequest;
 }
 
@@ -1384,6 +1388,7 @@ async function constructThreadSession(
       cwd: args.cwd,
       instructionMode: args.instructionMode,
       dynamicTools: args.dynamicTools,
+      mcpServers: args.mcpServers,
     },
     constructionSignature: constructionSignature(
       args.cwd,
@@ -1489,7 +1494,13 @@ async function constructThreadSession(
       ...instructionOverrides,
       model: decoded.sessionOptions.model ?? undefined,
       serviceTier: toCodexServiceTier(decoded.sessionOptions.serviceTier),
-      config: preparedGitRoots.config ?? undefined,
+      config:
+        args.mcpServers !== undefined && args.mcpServers.length > 0
+          ? {
+              ...preparedGitRoots.config,
+              ...buildCodexMcpServersConfig(args.mcpServers),
+            }
+          : (preparedGitRoots.config ?? undefined),
       ...(dynamicTools && dynamicTools.length > 0 ? { dynamicTools } : {}),
     };
 
@@ -1713,6 +1724,9 @@ async function rebuildThreadSession(
       ...(session.construction.dynamicTools !== undefined
         ? { dynamicTools: session.construction.dynamicTools }
         : {}),
+      ...(session.construction.mcpServers !== undefined
+        ? { mcpServers: session.construction.mcpServers }
+        : {}),
       request:
         restore === "fork"
           ? { kind: "fork", sourceProviderThreadId: codexThreadId }
@@ -1794,6 +1808,7 @@ function handleInitialize(id: string | number): void {
       steerMode: "inject",
       skills: { configure: true, reconfigure: true },
       commands: { list: false },
+      mcpServers: { http: true },
     },
   };
   sendResult(id, result);
@@ -1855,6 +1870,9 @@ async function handleThreadConstruction(
       instructionMode: params.instructionMode,
       ...(params.dynamicTools !== undefined
         ? { dynamicTools: params.dynamicTools }
+        : {}),
+      ...(params.mcpServers !== undefined
+        ? { mcpServers: params.mcpServers }
         : {}),
       request,
     });

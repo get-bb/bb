@@ -234,6 +234,7 @@ async function resumeThreadRuntimeIfMissing(
     options: command.options,
     instructions: resumeContext.instructions,
     dynamicTools: resumeContext.dynamicTools,
+    mcpServers: resumeContext.mcpServers,
     instructionMode: resumeContext.instructionMode,
   });
 }
@@ -282,6 +283,7 @@ export async function startThread(
       options: command.options,
       instructions: command.instructions,
       dynamicTools: command.dynamicTools,
+      mcpServers: command.mcpServers,
       instructionMode: command.instructionMode,
       ...(command.fork ? { fork: command.fork } : {}),
     });
@@ -322,6 +324,7 @@ export async function prepareThreadRewind(
     options: command.options,
     instructions: command.instructions,
     dynamicTools: command.dynamicTools,
+    mcpServers: command.mcpServers,
     instructionMode: command.instructionMode,
   });
 }

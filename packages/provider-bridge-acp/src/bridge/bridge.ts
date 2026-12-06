@@ -190,6 +190,7 @@ import {
 } from "./tool-proxy-mcp.js";
 import {
   readWorkspaceMcpServers,
+  toContributedMcpServers,
   type AcpSessionMcpServer,
 } from "./workspace-mcp-servers.js";
 
@@ -629,11 +630,23 @@ async function buildSessionMcpServers(args: {
   capabilities: AcpAgentCapabilities;
   warn: (summary: string) => void;
 }): Promise<AcpSessionMcpServer[]> {
+  const contributedServers = toContributedMcpServers({
+    mcpServers: args.params.mcpServers ?? [],
+    capabilities: args.capabilities.mcp,
+    reservedNames: new Set([ACP_BRIDGE_MCP_SERVER_NAME]),
+    log: (message) =>
+      process.stderr.write(
+        `acp bridge: ${message} for thread "${args.params.threadId}"\n`,
+      ),
+  });
   const workspaceServers = await readWorkspaceMcpServers({
     cwd: args.params.cwd,
     env: args.env,
     capabilities: args.capabilities.mcp,
-    reservedNames: new Set([ACP_BRIDGE_MCP_SERVER_NAME]),
+    reservedNames: new Set([
+      ACP_BRIDGE_MCP_SERVER_NAME,
+      ...contributedServers.map((server) => server.name),
+    ]),
     warn: args.warn,
   });
   if (workspaceServers.length > 0) {
@@ -642,9 +655,11 @@ async function buildSessionMcpServers(args: {
     );
   }
   const bridgeServer = await buildDynamicToolMcpServer(args.params);
-  return bridgeServer === null
-    ? workspaceServers
-    : [bridgeServer, ...workspaceServers];
+  return [
+    ...(bridgeServer === null ? [] : [bridgeServer]),
+    ...contributedServers,
+    ...workspaceServers,
+  ];
 }
 
 async function buildDynamicToolMcpServer(
@@ -4327,6 +4342,7 @@ async function handleRequest(
           steerMode: "queue",
           skills: { configure: true },
           commands: { list: false },
+          mcpServers: { http: true },
         },
       };
       sendResult(request.id, result);
@@ -4431,6 +4447,7 @@ async function handleRequest(
         dialectId: decodeDialectId(params.options.providerOptions),
         cwd: params.cwd,
         dynamicTools: params.dynamicTools,
+        mcpServers: params.mcpServers,
         options: {
           ...params.options,
           skillRoots: configuredSkillRoots ?? undefined,
