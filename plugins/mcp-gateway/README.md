@@ -21,6 +21,7 @@ The plugin registers nothing unless the `mcpGateway` experiment is on.
 | `src/engine/interact.ts`      | The bridge between the two ways a server asks for input.                                                                                                          |
 | `src/engine/request-state.ts` | The sealed state between an `input_required` result and its retry.                                                                                                |
 | `src/engine/names.ts`         | Tool names in the aggregate view.                                                                                                                                 |
+| `src/settings.tsx`            | The Settings page: the list, the add form and a connection's page (overview and tools). It talks to the server only through the RPC contract.                     |
 | `src/testing/`                | An in-memory MCP server and a rig that puts the gateway in front of it.                                                                                           |
 
 ## The two views
@@ -63,7 +64,7 @@ A legacy server may send its question on its own stream instead of the call's. T
 
 ## Not here yet
 
-OAuth sign-in, servers started as a local command, per-project scoping, the Settings page, handing the address to each harness automatically, tools for agents to add or remove a connection, logging, resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Resources and prompts are served in the one-connection view only.
+OAuth sign-in, servers started as a local command, per-project scoping, turning single tools off, handing the address to each harness automatically, tools for agents to add or remove a connection, logging, resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Resources and prompts are served in the one-connection view only.
 
 ## Tests
 
