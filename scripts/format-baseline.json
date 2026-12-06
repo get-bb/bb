@@ -5,7 +5,6 @@
   "apps/app/src/components/commands/AppCommandProvider.availability.test.tsx",
   "apps/app/src/components/dialogs/ProjectPathDialog.tsx",
   "apps/app/src/components/dialogs/RenameDialogContent.tsx",
-  "apps/app/src/components/layout/useMobileVisualViewportHeight.test.tsx",
   "apps/app/src/components/onboarding/useAgentSignIns.ts",
   "apps/app/src/components/plugin/ExperimentalFileLink.tsx",
   "apps/app/src/components/plugin/LazyPluginThreadChat.tsx",
