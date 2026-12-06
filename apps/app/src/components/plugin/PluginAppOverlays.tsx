@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { observeNativeChromeLayerHost } from "@/lib/native-chrome";
 import {
   usePluginSlotKind,
   type ExperimentalAppOverlaySlot,
@@ -28,7 +29,11 @@ export function PluginAppOverlays() {
   if (appOverlays.length === 0) return null;
 
   return (
-    <div data-bb-plugin-app-overlays="" className="contents">
+    <div
+      ref={observeNativeChromeLayerHost}
+      data-bb-plugin-app-overlays=""
+      className="contents"
+    >
       {appOverlays.map((slot) => (
         <PluginAppOverlay
           key={`${slot.pluginId}/${slot.id}/${slot.generation}`}

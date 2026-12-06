@@ -182,6 +182,7 @@ export default definePluginApp((app) => {
       if (!isCompact || !acceptsNewThreads(environment)) return null;
       return {
         label: "New thread in environment",
+        experimental_shortLabel: "New thread here",
         icon: "MessageSquarePlus",
         run: () =>
           navigate.toCompose({
@@ -205,6 +206,7 @@ export default definePluginApp((app) => {
     item: ({ thread, navigate }) => ({
       label: "Copy link",
       icon: "Copy",
+      experimental_sfSymbol: "link",
       run: async () => {
         const url = new URL(
           navigate.experimental_threadHref(thread.id),

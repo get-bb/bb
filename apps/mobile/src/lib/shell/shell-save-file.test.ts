@@ -1,8 +1,10 @@
+import { SHELL_DOCUMENT_FIXTURES } from "@bb/client-core/shell-route-fixtures";
 import { describe, expect, it } from "vitest";
 import {
   allowsSubframeLoad,
   isServerApiUrl,
   resolveOpenWindowAction,
+  resolveTopLevelNavigation,
   resolveServerFileUrl,
   SHELL_ORIGIN_WHITELIST,
   supportsNativeDownloads,
@@ -62,6 +64,28 @@ describe("resolveOpenWindowAction", () => {
       "ignore",
     );
   });
+});
+
+const NAVIGATION_BY_CLASS = {
+  thread: "load",
+  app: "load",
+  server: "save",
+  outside: "external",
+  external: "external",
+  refused: "ignore",
+} as const;
+
+describe("top-level navigation", () => {
+  it.each(SHELL_DOCUMENT_FIXTURES)(
+    "handles $href as a $expected document",
+    ({ href, serverUrl, expected }) => {
+      const navigation =
+        expected === "refused" || /^https?:/u.test(href)
+          ? NAVIGATION_BY_CLASS[expected]
+          : "ignore";
+      expect(resolveTopLevelNavigation(href, serverUrl)).toBe(navigation);
+    },
+  );
 });
 
 function passesWebViewWhitelist(url: string, whitelist: readonly string[]) {

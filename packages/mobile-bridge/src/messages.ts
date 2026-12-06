@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { actionSheetSchema, chromeSnapshotSchema } from "./chrome.js";
 
 export const HAPTIC_KINDS = [
   "selection",
@@ -117,6 +118,12 @@ export const pageToShellMessageSchema = z.discriminatedUnion("type", [
       type: z.literal("switch-server"),
       id: z.string().min(1).max(256),
     })
+    .strict(),
+  z
+    .object({ type: z.literal("chrome"), snapshot: chromeSnapshotSchema })
+    .strict(),
+  z
+    .object({ type: z.literal("action-sheet"), sheet: actionSheetSchema })
     .strict(),
   z
     .object({

@@ -19,6 +19,7 @@ export {
   allowsSubframeLoad,
   isServerApiUrl,
   resolveOpenWindowAction,
+  resolveTopLevelNavigation,
   resolveServerFileUrl,
   SHELL_ORIGIN_WHITELIST,
   supportsNativeDownloads,

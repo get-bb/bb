@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  actionSheetResultEventSchema,
+  chromeActivateEventSchema,
+} from "./chrome.js";
 import { bridgeServersSchema, safeAreaInsetsSchema } from "./handshake.js";
 
 const bridgeResponseSchema = z.discriminatedUnion("ok", [
@@ -23,6 +27,8 @@ export const shellToPageEventSchema = z.discriminatedUnion("type", [
   z
     .object({ type: z.literal("servers"), servers: bridgeServersSchema })
     .strict(),
+  chromeActivateEventSchema,
+  actionSheetResultEventSchema,
   z
     .object({
       type: z.literal("response"),

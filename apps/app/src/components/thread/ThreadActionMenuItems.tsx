@@ -28,34 +28,21 @@ import {
   useThreadActionEntries,
   useThreadBulkActionEntries,
 } from "@/lib/thread-actions/thread-action-registry";
+import {
+  groupThreadActionMenuEntries,
+  threadActionMenuTarget,
+  type ThreadActionMenuEntry,
+  type ThreadActionMenuModel,
+} from "./thread-action-menu-model";
+
+export type { ThreadActionMenuEntry } from "./thread-action-menu-model";
 
 export type ThreadActionMenuSurface = "context" | "dropdown";
-
-export interface ThreadActionMenuEntry {
-  key: string;
-  group: string;
-  action: PluginBoundThreadAction;
-}
 
 const CHOICES_CONTENT_CLASS =
   "max-h-[min(24rem,calc(100vh-2rem))] min-w-44 overflow-y-auto";
 
-export function groupThreadActionMenuEntries(
-  entries: readonly ThreadActionMenuEntry[],
-  inline: readonly ThreadActionMenuEntry[],
-): ThreadActionMenuEntry[][] {
-  const groups = new Map<string, ThreadActionMenuEntry[]>();
-  for (const entry of [...entries, ...inline]) {
-    const group = groups.get(entry.group);
-    if (group === undefined) groups.set(entry.group, [entry]);
-    else group.push(entry);
-  }
-  return [...groups.entries()]
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .map(([, group]) => group);
-}
-
-export function useThreadActionMenuGroups({
+export function useThreadActionMenuModel({
   thread,
   inline = [],
   requestRename,
@@ -63,18 +50,21 @@ export function useThreadActionMenuGroups({
   thread: { id: string };
   inline?: readonly PluginThreadActionsInlineItem[];
   requestRename?: (threadId: string) => void;
-}): ThreadActionMenuEntry[][] {
+}): ThreadActionMenuModel {
   const defaultRequestRename = useDefaultRequestRename();
   const rename = requestRename ?? defaultRequestRename;
   const entries = useThreadActionEntries(thread, { requestRename: rename });
-  return groupThreadActionMenuEntries(
-    entries,
-    inline.map((item) => ({
-      key: item.key,
-      group: item.group,
-      action: bindThreadAction(item.key, item.action, rename),
-    })),
-  );
+  return {
+    target: threadActionMenuTarget(thread.id),
+    sections: groupThreadActionMenuEntries(
+      entries,
+      inline.map((item) => ({
+        key: item.key,
+        group: item.group,
+        action: bindThreadAction(item.key, item.action, rename),
+      })),
+    ),
+  };
 }
 
 export function useThreadBulkActionMenuGroups({
@@ -273,7 +263,7 @@ export function ThreadActionMenuRows({
   drawerStep,
   onDrawerStepChange,
 }: {
-  groups: readonly ThreadActionMenuEntry[][];
+  groups: readonly (readonly ThreadActionMenuEntry[])[];
   surface: ThreadActionMenuSurface;
   isDrawer: boolean;
   drawerStep: string | null;
