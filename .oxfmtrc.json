@@ -3,6 +3,7 @@
   "printWidth": 80,
   "sortPackageJson": false,
   "ignorePatterns": [
+    "plugins/mcp-gateway/conformance/upstream/**",
     "node_modules/",
     "dist/",
     "build/",

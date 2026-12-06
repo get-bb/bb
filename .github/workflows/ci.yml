@@ -46,9 +46,11 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           selection=$(node scripts/plan-ci.mjs --full)
-          if [[ -n "$PR_HEAD_SHA" && -n "$BASE_SHA" ]]; then
+          if [[ -n "$BASE_SHA" ]]; then
             if git fetch --no-tags --depth=1 origin "$BASE_SHA" && npx --yes turbo@2.10.12 query affected --base "$BASE_SHA" --head HEAD > "$RUNNER_TEMP/ci-affected.json"; then
-              selection=$(node scripts/plan-ci.mjs --base "$BASE_SHA" --affected "$RUNNER_TEMP/ci-affected.json")
+              args=()
+              if [[ -z "$PR_HEAD_SHA" ]]; then args+=(--full); fi
+              selection=$(node scripts/plan-ci.mjs "${args[@]}" --base "$BASE_SHA" --affected "$RUNNER_TEMP/ci-affected.json")
             else
               echo "::warning::Change detection failed; running full CI."
             fi
@@ -1001,6 +1003,33 @@ jobs:
       - name: Bound saved Turbo cache
         if: steps.selection.outputs.count != '0'
         run: node scripts/prune-turbo-cache.mjs --dir .turbo/cache --max-size-mb 1024
+
+  mcp-gateway-conformance:
+    name: MCP gateway conformance
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.selection).mcpGateway }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup-workspace-tools
+        with:
+          node-version: ${{ env.PRIMARY_NODE_VERSION }}
+          pnpm-version: ${{ env.PNPM_VERSION }}
+      - name: Restore pnpm cache
+        id: pnpm-cache
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/cache-pnpm
+      - name: Install dependencies
+        timeout-minutes: 5
+        env:
+          PNPM_CACHE_RESTORE_OUTCOME: ${{ steps.pnpm-cache.outcome }}
+        run: bash .github/actions/setup-workspace/install-dependencies.sh --filter '!@bb/mobile'
+      - name: Run server and client conformance
+        run: pnpm --filter bb-plugin-bb--mcp-gateway conformance
 
   provider-model-listing:
     needs: plan

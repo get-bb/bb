@@ -12,6 +12,7 @@
     "bb/no-comments": "error"
   },
   "ignorePatterns": [
+    "plugins/mcp-gateway/conformance/upstream/**",
     "**/node_modules/**",
     "**/dist/**",
     "**/coverage/**",

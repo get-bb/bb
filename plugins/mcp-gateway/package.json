@@ -28,7 +28,8 @@
     "typecheck": "tsrs --noEmit",
     "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",
     "lint": "oxlint --ignore-pattern node_modules --ignore-pattern dist .",
-    "prepare:bundled": "bb-plugin-build prepare-bundled"
+    "prepare:bundled": "bb-plugin-build prepare-bundled",
+    "conformance": "node --conditions=source --import tsx conformance/run.ts"
   },
   "dependencies": {
     "@bb/shared-ui": "workspace:*",
@@ -42,6 +43,8 @@
     "@bb/plugin-build": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@hono/node-server": "^2.1.11",
+    "@modelcontextprotocol/conformance": "0.2.0-alpha.12",
+    "@modelcontextprotocol/sdk": "1.29.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/better-sqlite3": "^9.6.0",
@@ -49,11 +52,13 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "better-sqlite3": "13.0.3",
+    "cors": "2.8.6",
     "hono": "4.13.23",
     "jsdom": "^29.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
+    "tsx": "^4.23.15",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
