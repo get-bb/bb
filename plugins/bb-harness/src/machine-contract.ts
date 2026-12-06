@@ -48,6 +48,10 @@ export const machineHostContract = defineRpcContract({
         id: commandId,
         command: z.string().min(1),
         cwd: z.string().nullable(),
+        env: z.record(
+          z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/u),
+          z.string(),
+        ),
         timeoutMs: z.number().int().positive().max(MAX_EXEC_TIMEOUT_MS),
       })
       .strict(),
@@ -69,6 +73,7 @@ export const machineHostContract = defineRpcContract({
         cwd: z.string().nullable(),
         exitCode: z.number().int().nullable(),
         startError: z.string().nullable(),
+        shell: z.enum(["bash", "sh", "cmd"]).nullable(),
         timedOut: z.boolean(),
         truncated: z.boolean(),
         killed: z.boolean(),

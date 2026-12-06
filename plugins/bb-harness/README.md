@@ -80,6 +80,24 @@ A script's row is titled with the `description` the model gives the
 80 characters shown). A script without one is titled from a leading `//`
 comment, else "Running script".
 
+What a script prints is kept up to 16,000 tokens (pi-durable's own default is
+10,000) unless its first line asks for another limit:
+`// @options: {"max_output_tokens": 30000}`. Past the limit the result keeps
+the start and the end and says the rest is not kept; nothing saves it.
+pi-durable has no setting for its default, so the plugin writes the limit into
+the script's options line before pi-durable reads it, and when it had to add
+that line it leaves it out again in the sandbox, so the line numbers of an
+error stay the script's own (`src/code-mode.ts`). A script that fails on a
+name that is not defined is told that each script starts from nothing.
+
+In a script, `tools.bb({ method: "help", args: "threads.spawn" })` returns the
+whole of one SDK method's arguments and what it returns, and with the name of
+an area (`"threads"`) the area's methods. The tool fills in what a call from a
+thread nearly always means: `threads.spawn` takes this thread's project and,
+for a thread of bb harness, `environment: { type: "project-default" }`;
+`threads.send` takes `mode: "auto"`, and a `prompt` in place of `input`;
+`threads.list` and `environments.list` take `limit: 100` (`src/bb-tool.ts`).
+
 ## Compaction
 
 A long thread is summarized so that it keeps fitting its model's window and
@@ -207,7 +225,16 @@ either.
   RPC (`src/sign-ins/`) and an AI service for thread titles
   (`src/ai-service.ts`).
 - `host.ts`: the part that runs on a machine and carries out `bash`, `read`,
-  `write`, `edit` and `save_attachment` there. A `read` of a picture (PNG,
+  `write`, `edit` and `save_attachment` there. A command is written to a file
+  and run with bash by a process of its own that outlives the daemon
+  (`src/command-store.ts`, `src/command-runner.ts`): with sh where the
+  machine has no bash, which a failed command's last line says. No process
+  has the command's text in its arguments, so `pkill -f` and `pgrep -f` in a
+  command cannot match the shell that runs it. `BB_THREAD_ID` and
+  `BB_PROJECT_ID` are set to the calling thread and its project, so the `bb`
+  command line knows them. The command is over when its shell exits: a
+  process left in the background keeps running, but nothing reads what it
+  still writes to the command's own output. A `read` of a picture (PNG,
   JPEG, GIF or WebP, told by its bytes) is made smaller there to what the
   thread's model takes (`src/pictures.ts`) and shown to the model as an image;
   in a script the picture follows the script's output and the script gets a

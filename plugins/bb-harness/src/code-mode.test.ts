@@ -8,15 +8,19 @@ import { createPiBridge, reportProblem, type PiBridge } from "./bridge.js";
 import {
   createCodeMode,
   createScriptLedger,
+  CUT_ADVICE,
   explainResult,
   SCRIPT_DESCRIPTION_MAX_CHARS,
+  SCRIPT_OUTPUT_TOKENS,
   SCRIPT_PRESENTER,
   SCRIPT_TIMEOUT_MAX_MS,
   SCRIPT_TOOL_NAME,
   scriptDescription,
   SCRIPT_TIMEOUT_MS,
   scriptTimeoutMs,
+  startsEmptyAdvice,
   toCodeMode,
+  withOutputLimit,
   type CodeMode,
   type CodeModeParts,
 } from "./code-mode.js";
@@ -141,6 +145,16 @@ async function until(what: string, check: () => boolean): Promise<void> {
     }
     await new Promise((done) => setTimeout(done, 10));
   }
+}
+
+function scriptResult(server: Server): string {
+  const closed = server.deltas.find(
+    (delta) =>
+      delta.kind === "item.close" &&
+      delta.item.type === "tool" &&
+      delta.item.tool === SCRIPT_TOOL_NAME,
+  );
+  return closed?.kind === "item.close" ? String(closed.resultText) : "";
 }
 
 function ended(server: Server): boolean {
@@ -297,6 +311,81 @@ describe("code mode through the real bridge and pi-durable", () => {
     ]);
   });
 
+  it("keeps what a script prints up to 16,000 tokens when the script asks for no limit", async () => {
+    const server = boot();
+    await say(server, script(`return "a".repeat(60000);`));
+    await until("the script to end", () => scriptResult(server) !== "");
+    const result = scriptResult(server);
+    expect(result).toContain("Script completed");
+    expect(result).toContain("a".repeat(60_000));
+    expect(result).not.toContain("truncated");
+  });
+
+  it("cuts what a script prints past that, and says the rest is gone and how to get it instead of naming a file nobody can read", async () => {
+    const server = boot();
+    await say(
+      server,
+      script(
+        `return "start " + "a".repeat(40000) + " middle " + "b".repeat(40000) + " end";`,
+      ),
+    );
+    await until("the script to end", () => scriptResult(server) !== "");
+    const result = scriptResult(server);
+    expect(result).toContain(
+      "Warning: truncated output (original token count: 20005)",
+    );
+    expect(result).toContain("start aaaa");
+    expect(result).toContain("bbbb end");
+    expect(result).not.toContain(" middle ");
+    expect(result).not.toContain("Could not save the full output");
+    expect(result.endsWith(CUT_ADVICE)).toBe(true);
+    const kept = result.split("a").length + result.split("b").length;
+    expect(kept).toBeGreaterThan(SCRIPT_OUTPUT_TOKENS * 4 - 200);
+    expect(kept).toBeLessThan(SCRIPT_OUTPUT_TOKENS * 4 + 200);
+  });
+
+  it("keeps to the limit a script asks for on its first line", async () => {
+    const asked = boot();
+    await say(
+      asked,
+      script(
+        `// @options: {"max_output_tokens": 100}\nreturn "a".repeat(2000);`,
+      ),
+    );
+    await until("the script to end", () => scriptResult(asked) !== "");
+    expect(scriptResult(asked)).toContain(
+      "Warning: truncated output (original token count: 500)",
+    );
+    expect(scriptResult(asked).endsWith(CUT_ADVICE)).toBe(true);
+  });
+
+  it("gives a script that asks only for more time the default limit", async () => {
+    const server = boot();
+    await say(
+      server,
+      script(`// @options: {"timeout_ms": 60000}\nreturn "a".repeat(60000);`),
+    );
+    await until("the script to end", () => scriptResult(server) !== "");
+    expect(scriptResult(server)).toContain("a".repeat(60_000));
+    expect(scriptResult(server)).not.toContain("truncated");
+  });
+
+  it("names the script's own line in an error, and tells a script that uses a name it never declared that scripts start from nothing", async () => {
+    const server = boot();
+    await say(
+      server,
+      script(
+        `const first = 1;\nconst second = first + 1;\nreturn helper(second);`,
+      ),
+    );
+    await until("the script to end", () => scriptResult(server) !== "");
+    const result = scriptResult(server);
+    expect(result).toContain("Script failed");
+    expect(result).toMatch(/ReferenceError: '?helper'? is not defined/u);
+    expect(result).toContain("codemode.js:3:");
+    expect(result.endsWith(startsEmptyAdvice("helper"))).toBe(true);
+  });
+
   it("in direct mode the codemode tool is not offered, and a call of it fails", async () => {
     const direct = boot("direct");
     await say(direct, script(`return 1;`));
@@ -428,5 +517,140 @@ describe("the rules of code mode", () => {
     });
     expect(timedOut.output).toHaveLength(2);
     expect(JSON.stringify(timedOut.output)).toContain("at most 60 minutes");
+  });
+
+  it("writes the default output limit into a script's options, without moving its lines when it can help it", () => {
+    const limit = `"max_output_tokens":${SCRIPT_OUTPUT_TOKENS}`;
+    expect(SCRIPT_OUTPUT_TOKENS).toBe(16_000);
+    expect(withOutputLimit("return 1;\nreturn 2;")).toEqual({
+      code: `// @options: {${limit}}\nreturn 1;\nreturn 2;`,
+      lineAdded: true,
+    });
+    expect(
+      withOutputLimit(' // @options: {"timeout_ms": 60000} \r\nreturn 1;'),
+    ).toEqual({
+      code: `// @options: {"timeout_ms":60000,${limit}}\nreturn 1;`,
+      lineAdded: false,
+    });
+    for (const own of [
+      '// @options: {"max_output_tokens": 500}\nreturn 1;',
+      '// @options: {"max_output_tokens": 0, "timeout_ms": 5}\nreturn 1;',
+      "// @options: {not json}\nreturn 1;",
+      "// @options: [1]\nreturn 1;",
+      "// @options:\nreturn 1;",
+      'return 1;\n// @options: {"timeout_ms": 5}',
+      "",
+      "  \n ",
+    ]) {
+      expect(withOutputLimit(own), own).toEqual({
+        code: own,
+        lineAdded: false,
+      });
+    }
+  });
+
+  it("puts what to do in place of the note that a cut output could not be saved, in a result that failed too, and leaves a script's own words alone", () => {
+    const cut = (tail: string) =>
+      `Warning: truncated output (original token count: 45700)\nTotal output lines: 3\n\nhead…30000 tokens truncated…${tail}`;
+    const told = explainResult({
+      output: [
+        { type: "text" as const, text: "Script completed\nOutput:\n" },
+        {
+          type: "text" as const,
+          text: cut(
+            "tail\n\n[Could not save the full output: no execution environment]",
+          ),
+        },
+      ],
+    });
+    expect(told.output?.[1]).toEqual({
+      type: "text",
+      text: cut(`tail\n\n${CUT_ADVICE}`),
+    });
+    expect(CUT_ADVICE).toBe(
+      '[The rest is not kept. Run it again printing less (`head`, `sed -n`, `grep`, `.slice()`), or raise the limit on the script\'s first line: `// @options: {"max_output_tokens": 30000}`.]',
+    );
+    const withPicture = explainResult({
+      isError: true,
+      output: [
+        {
+          type: "text" as const,
+          text: cut(
+            "[Could not save the full output: a quote] of it\nScript error:\nError: boom\n\n[Could not save the full output: no ] here]\n[Image (image/png, 3 bytes) could not be saved: no execution environment]",
+          ),
+        },
+      ],
+    });
+    expect(withPicture.output).toEqual([
+      {
+        type: "text",
+        text: cut(
+          `[Could not save the full output: a quote] of it\nScript error:\nError: boom\n\n${CUT_ADVICE}\n[Image (image/png, 3 bytes) could not be saved: no execution environment]`,
+        ),
+      },
+    ]);
+    const quoted = {
+      output: [
+        {
+          type: "text" as const,
+          text: "the source says\n\n[Could not save the full output: no execution environment]",
+        },
+      ],
+    };
+    expect(explainResult(quoted)).toBe(quoted);
+    const saved = {
+      output: [
+        {
+          type: "text" as const,
+          text: cut(
+            "tail\n\n[Full output: /tmp/x/output.txt (read with offset/limit)]",
+          ),
+        },
+      ],
+    };
+    expect(explainResult(saved)).toBe(saved);
+  });
+
+  it("tells a script that failed on a name that is not defined that scripts start from nothing, and says nothing of it to a script that did not fail so", () => {
+    for (const thrown of [
+      "ReferenceError: R is not defined\n    at <anonymous> (codemode.js:2:1)",
+      "ReferenceError: 'R' is not defined",
+    ]) {
+      const told = explainResult({
+        isError: true,
+        output: [
+          { type: "text" as const, text: "Script failed\nOutput:\n" },
+          {
+            type: "text" as const,
+            text: `printed first\nScript error:\n${thrown}\n\nNo tool calls were made.`,
+          },
+        ],
+      });
+      expect(told.output).toHaveLength(3);
+      expect(told.output?.[2]).toEqual({
+        type: "text",
+        text: "\n\nEach script starts from nothing: if `R` was declared in an earlier script, it is gone. Declare it again in this script, or keep JSON values with `store(key, value)` and `load(key)`.",
+      });
+    }
+    const caught = {
+      output: [
+        {
+          type: "text" as const,
+          text: "the log says\nScript error:\nReferenceError: R is not defined",
+        },
+      ],
+    };
+    expect(explainResult(caught)).toBe(caught);
+    const other = {
+      isError: true,
+      output: [
+        {
+          type: "text" as const,
+          text: "Script error:\nTypeError: cannot read property 'x' of undefined",
+        },
+        { type: "text" as const, text: "ReferenceError: R is not defined" },
+      ],
+    };
+    expect(explainResult(other)).toBe(other);
   });
 });

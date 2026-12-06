@@ -62,6 +62,80 @@ describe("bb harness's system prompt", () => {
     expect(direct).not.toMatch(/tools\.\w/u);
   });
 
+  it("tells what a script costs, that it starts from nothing, where its output is cut, when bash rejects and what a template literal changes", () => {
+    for (const mode of ["code-only", "both"] as const) {
+      const prompt = systemPromptFor(mode);
+      for (const said of [
+        "A script is one round with the model, and the round is the slow and costly part.",
+        "Put into one script everything you already know you want",
+        "Print what you need from each result, not all of it.",
+        "Each script starts from nothing: no variable or function of an earlier script exists.",
+        "keep a JSON value with `store(key, value)` and read it back with `load(key)`",
+        "What a script prints is cut at about 16,000 tokens, keeping its start and its end.",
+        'ask for more on the first line: `// @options: {"max_output_tokens": 30000}`',
+        'with `"timeout_ms": 1800000` in the options of the first line',
+        "also when the command fails, and `output` then ends with a line that says how it ended.",
+        "It rejects only when the command could not be run at all: the machine is offline or suspended, or the directory does not exist.",
+        "A command runs for at most 600 seconds, and a longer `timeout_seconds` is refused.",
+        "in the background, where it keeps running after the call returns, with its output in a file of its own: `nohup bash -c 'cmd; echo \"EXIT $?\"' > /tmp/name.log 2>&1 &`.",
+        "Watch the file from a loop inside one script with `tools.wait`, not with one script per look.",
+        "is filled in, a backtick ends it, a backslash escapes.",
+        "`write` the text to a file and run or use the file",
+        'ask for its arguments first: `await tools.bb({ method: "help", args: "threads.spawn" })`; the skill "bb-sdk" lists every name.',
+      ]) {
+        expect(prompt, `${mode}: ${said}`).toContain(said);
+      }
+      expect(prompt.split("// @options:")).toHaveLength(2);
+      expect(prompt).not.toContain("so check `exitCode`");
+      expect(prompt).not.toContain("pkill");
+    }
+  });
+
+  it("shows the calls that start a thread under this one and write to it, says where such a thread works, and how to read a report that arrived cut", () => {
+    for (const mode of ["code-only", "both"] as const) {
+      const prompt = systemPromptFor(mode);
+      const example = /```js\n([\s\S]*?)\n```/u.exec(prompt)?.[1]?.split("\n");
+      expect(example).toEqual([
+        `const me = await tools.bb({ method: "self" });`,
+        `const child = await tools.bb({ method: "threads.spawn", args: { parentThreadId: me.threadId, title: "...", prompt: "..." } });`,
+        `// to say more to it later:`,
+        `await tools.bb({ method: "threads.send", args: { threadId: child.id, prompt: "more ..." } });`,
+      ]);
+      for (const said of [
+        "the child is a thread of bb harness in this thread's project",
+        "It has no environment: one you pass is only a hint of where to work",
+        "A thread of another provider (`providerId`) needs an `environment`.",
+        'A long report arrives cut, with `[... output truncated` where it stops: read the whole of it before you act on it, with `(await tools.bb({ method: "threads.output", args: { threadId } })).output`.',
+      ]) {
+        expect(prompt, `${mode}: ${said}`).toContain(said);
+      }
+    }
+  });
+
+  it("says in every tool mode what a bb command is and that it knows the thread, and names the bb tool beside it only where there are scripts", () => {
+    for (const mode of CODE_MODES) {
+      const prompt = systemPromptFor(mode, { more: "Run `bb status`." });
+      const section = prompt.indexOf("The bb command\nOther instructions");
+      expect(section).toBeGreaterThan(prompt.indexOf("Skills\nA skill is"));
+      expect(section).toBeLessThan(
+        prompt.indexOf("Work the way a careful engineer would"),
+      );
+      for (const said of [
+        "run it with `bash` on a machine that has it (`command -v bb`; the server's own machine does)",
+        "The command is told which thread and project you are.",
+        "`bb status` shows no environment, because this thread has none.",
+      ]) {
+        expect(prompt, `${mode}: ${said}`).toContain(said);
+      }
+      expect(prompt).not.toContain("BB_THREAD_ID");
+      expect(
+        prompt.includes(
+          "For what the SDK can do, `tools.bb` needs no machine.",
+        ),
+      ).toBe(mode !== "direct");
+    }
+  });
+
   it("says nothing twice", () => {
     for (const mode of CODE_MODES) {
       const said = sentences(systemPromptFor(mode));
@@ -81,15 +155,15 @@ describe("bb harness's system prompt", () => {
   });
 
   it("is short", () => {
-    expect(systemPromptFor("direct").length).toBeLessThan(1_750);
-    expect(systemPromptFor("code-only").length).toBeLessThan(4_700);
-    expect(systemPromptFor("both").length).toBeLessThan(4_700);
+    expect(systemPromptFor("direct").length).toBeLessThan(2_060);
+    expect(systemPromptFor("code-only").length).toBeLessThan(7_520);
+    expect(systemPromptFor("both").length).toBeLessThan(7_520);
     expect(systemPromptFor("direct", { webSearch: true }).length).toBeLessThan(
-      1_972,
+      2_282,
     );
     for (const mode of ["code-only", "both"] as const) {
       expect(systemPromptFor(mode, { webSearch: true }).length).toBeLessThan(
-        4_922,
+        7_742,
       );
     }
   });

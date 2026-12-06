@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -23,13 +23,16 @@ function id(): string {
   return `command-${String(counter).padStart(4, "0")}`;
 }
 
-function store(bounds: Partial<CommandBounds> = {}): CommandStore {
+function store(
+  bounds: Partial<CommandBounds> = {},
+  runnerEnv: NodeJS.ProcessEnv = process.env,
+): CommandStore {
   return createCommandStore({
     directory: join(directory, "commands"),
     bounds: { startGraceMs: 2_000, lostGraceMs: 500, ...bounds },
     nodePath: () => process.execPath,
     spawn: (command, args, options) => {
-      const runner = spawn(command, args, options);
+      const runner = spawn(command, args, { ...options, env: runnerEnv });
       runners.push(runner);
       return runner;
     },
@@ -64,8 +67,19 @@ function start(
   commandId: string,
   command: string,
   timeoutMs = 20_000,
+  env: Record<string, string> = {},
 ): Promise<{ started: boolean }> {
-  return commands.start({ id: commandId, command, cwd: directory, timeoutMs });
+  return commands.start({
+    id: commandId,
+    command,
+    cwd: directory,
+    env,
+    timeoutMs,
+  });
+}
+
+function napping(): boolean {
+  return spawnSync("pgrep", ["-f", `sleep ${NAP}`]).status === 0;
 }
 
 describe.skipIf(process.platform === "win32")(
@@ -112,6 +126,117 @@ describe.skipIf(process.platform === "win32")(
           never,
         ),
       ).toMatchObject({ state: "unknown", chunk: "" });
+    });
+
+    it("runs the command with bash, as a script of any number of lines", async () => {
+      const commands = store();
+      const commandId = id();
+      const command = [
+        "set -o pipefail",
+        "echo a{1,2}",
+        "cat <<< here",
+        "diff <(echo same) <(echo same) && echo alike",
+        "word=a-b-c; echo ${word//-/+}",
+        "cat <<EOF",
+        "  kept as written",
+        "EOF",
+        "false | true",
+        'echo "pipe $?"',
+      ].join("\n");
+      await start(commands, commandId, command);
+      const read = await collect(commands, commandId);
+      expect(read.output).toBe(
+        "a1 a2\nhere\nalike\na+b+c\n  kept as written\npipe 1\n",
+      );
+      expect(read.last).toMatchObject({
+        state: "exited",
+        exitCode: 0,
+        shell: "bash",
+      });
+    });
+
+    it("falls back to sh where bash is not on the PATH, and records that it did", async () => {
+      const empty = join(directory, "no-bash");
+      await mkdir(empty);
+      const commands = store({}, { ...process.env, PATH: empty });
+      const commandId = id();
+      await start(commands, commandId, "echo ran; exit 2");
+      const read = await collect(commands, commandId);
+      expect(read.output).toBe("ran\n");
+      expect(read.last).toMatchObject({
+        state: "exited",
+        exitCode: 2,
+        shell: "sh",
+      });
+    });
+
+    it("keeps the command out of every process's arguments, so pkill -f and pgrep -f cannot match the shell that runs them", async () => {
+      const commands = store();
+      const commandId = id();
+      const pattern = `own-shell-${NAP}`;
+      const command = `pgrep -f '${pattern}'; echo "found $?"; pkill -f '${pattern}'; echo "killed $?"`;
+      await start(commands, commandId, command);
+      const read = await collect(commands, commandId);
+      expect(read.output).toBe("found 1\nkilled 1\n");
+      expect(read.last).toMatchObject({ state: "exited", exitCode: 0 });
+      const record = commands.directoryOf(commandId);
+      expect(await readFile(join(record, "command"), "utf8")).toBe(command);
+      expect((await stat(join(record, "command"))).mode & 0o777).toBe(0o600);
+      expect(await readFile(join(record, "meta.json"), "utf8")).not.toContain(
+        pattern,
+      );
+    });
+
+    it("gives the command the variables it was started with, over the machine's own", async () => {
+      const commands = store({}, { ...process.env, BB_THREAD_ID: "thr_stale" });
+      const commandId = id();
+      await start(
+        commands,
+        commandId,
+        'echo "$BB_THREAD_ID $BB_PROJECT_ID"',
+        20_000,
+        { BB_THREAD_ID: "thr_own", BB_PROJECT_ID: "proj_own" },
+      );
+      expect((await collect(commands, commandId)).output).toBe(
+        "thr_own proj_own\n",
+      );
+    });
+
+    it("ends when the shell ends, with all it wrote, though a process left in the background still holds its output", async () => {
+      const commands = store();
+      const commandId = id();
+      await start(
+        commands,
+        commandId,
+        `sleep ${NAP} & head -c 150000 /dev/zero | tr '\\0' x; exit 5`,
+      );
+      const startedAt = Date.now();
+      const read = await collect(commands, commandId);
+      expect(Date.now() - startedAt).toBeLessThan(5_000);
+      expect(read.output).toBe("x".repeat(150_000));
+      expect(read.last).toMatchObject({
+        state: "exited",
+        exitCode: 5,
+        timedOut: false,
+        killed: false,
+      });
+      expect(napping()).toBe(true);
+    });
+
+    it("a time limit also stops a process the shell left behind that ignores being asked", async () => {
+      const commands = store({ killGraceMs: 300 });
+      const commandId = id();
+      await start(
+        commands,
+        commandId,
+        `(trap '' TERM; exec sleep ${NAP}) & echo begun; wait`,
+        400,
+      );
+      const read = await collect(commands, commandId);
+      expect(read.output).toBe("begun\n");
+      expect(read.last).toMatchObject({ state: "exited", timedOut: true });
+      expect(read.last.durationMs).toBeGreaterThanOrEqual(650);
+      expect(napping()).toBe(false);
     });
 
     it("a read waits for output and returns as soon as some is there", async () => {
@@ -177,7 +302,7 @@ describe.skipIf(process.platform === "win32")(
       expect(await commands.kill({ id: commandId })).toEqual({
         state: "exited",
       });
-      expect(spawnSync("pgrep", ["-f", `sleep ${NAP}`]).status).toBe(1);
+      expect(napping()).toBe(false);
     });
 
     it("stops a command that runs past its time limit", async () => {
@@ -196,6 +321,7 @@ describe.skipIf(process.platform === "win32")(
         id: commandId,
         command: "echo hi",
         cwd: join(directory, "missing"),
+        env: {},
         timeoutMs: 5_000,
       });
       expect((await collect(commands, commandId)).last).toMatchObject({
@@ -285,6 +411,12 @@ describe.skipIf(process.platform === "win32")(
       expect(existsSync(join(commands.directoryOf(ids[1]!), "output"))).toBe(
         false,
       );
+      expect(
+        existsSync(join(commands.directoryOf(ids[1]!), "runner.cjs")),
+      ).toBe(false);
+      expect(
+        existsSync(join(commands.directoryOf(ids[3]!), "runner.cjs")),
+      ).toBe(true);
 
       clockOffset = 120_000;
       await commands.sweep();

@@ -117,6 +117,8 @@ export default function plugin(bb: BbPluginApi): void {
     machines,
     stops,
     threadOf: (conversationId) => threadOf(conversationId),
+    projectOf: async (threadId) =>
+      (await bb.sdk.threads.get({ threadId })).projectId,
     made: {
       machines: (threadId) =>
         bb.sdk.hosts.list({ ownerThreadId: threadId, includeCreating: true }),
@@ -149,7 +151,11 @@ export default function plugin(bb: BbPluginApi): void {
     }
     return undefined;
   };
-  const bbTool = createBbTool({ sdk: () => bb.sdk, threadOf });
+  const bbTool = createBbTool({
+    sdk: () => bb.sdk,
+    threadOf,
+    providerId: PROVIDER_ID,
+  });
   const skillTool = createSkillTool({
     skills: () => bb.sdk.skills,
     projectOf: async (conversationId) => {

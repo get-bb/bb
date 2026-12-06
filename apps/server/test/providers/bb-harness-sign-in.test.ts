@@ -906,7 +906,7 @@ describe("bb harness: signing in to model providers", () => {
         ...(tools.includes("codemode") ? (inScripts ?? []) : []),
       ]);
       const named = [
-        ...prompt.matchAll(/`(?:await )?(?:tools\.)?([a-zA-Z]+)/gu),
+        ...prompt.matchAll(/`(?:await )?(?:tools\.)?([a-zA-Z_]+)(?=[`(])/gu),
       ].map((match) => match[1] ?? "");
       return [...new Set(named)].filter(
         (name) => everyTool.has(name) && !offered.has(name),
