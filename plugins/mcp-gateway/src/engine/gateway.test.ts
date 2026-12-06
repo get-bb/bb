@@ -289,6 +289,31 @@ describe("who answers a server's question", () => {
     },
   );
 
+  it("does not lose the question of a legacy server whose own stream opens late", async () => {
+    const asked: string[] = [];
+    rig = createTestRig({
+      servers: { fake: "legacy" },
+      standaloneStreamDelayMs: 80,
+      gateway: {
+        askUser: ({ params }) => {
+          asked.push(params.message);
+          return Promise.resolve({
+            action: "accept",
+            content: { color: "late" },
+          });
+        },
+      },
+    });
+    const result = await rig.gateway.callTool({
+      name: "fake__ask_color",
+      arguments: {},
+      principal: { tokenId: "thread:thr_1", threadId: "thr_1" },
+      signal: new AbortController().signal,
+    });
+    expect(asked).toEqual(["What is your favourite colour?"]);
+    expect(firstText(result)).toBe("colour(legacy): late");
+  });
+
   it("does not tell a server it can ask when nobody could answer", async () => {
     rig = createTestRig({ servers: { fake: "modern", old: "legacy" } });
     const legacy = await rig.connect({

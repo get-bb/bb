@@ -5,6 +5,8 @@ import {
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Context } from "hono";
 import { z } from "zod";
+import { registerAgentTools } from "./agent-tools.js";
+import { createAskUser } from "./ask-user.js";
 import { createCli } from "./cli.js";
 import {
   ConnectionError,
@@ -31,6 +33,7 @@ const VERSION = "0.1.0";
 const ROUTE_PATH = "/mcp";
 
 const CONNECTION_QUERY = "connection";
+const QUESTION_TIMEOUT_MS = 10 * 60_000;
 
 export const rpcContract = defineRpcContract({
   "connections.list": {
@@ -88,6 +91,7 @@ export default function plugin(bb: BbPluginApi): void {
     connections: () => store.listEnabled().map(toTarget),
     box,
     version: VERSION,
+    askUser: createAskUser(bb.ui, { timeoutMs: QUESTION_TIMEOUT_MS }),
     log: (event, detail) =>
       bb.log.info(
         detail === undefined ? event : `${event} ${JSON.stringify(detail)}`,
@@ -135,6 +139,8 @@ export default function plugin(bb: BbPluginApi): void {
       refusing(() => service.test(connection)),
     "tools.list": ({ connection }) => refusing(() => service.tools(connection)),
   });
+
+  registerAgentTools(bb, { service, gateway });
 
   bb.cli.register(
     createCli({

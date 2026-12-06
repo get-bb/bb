@@ -244,4 +244,106 @@ describe("the gateway plugin", () => {
       removed: added.connection.id,
     });
   });
+
+  it("gives agents tools to find and call a connection's tools", async () => {
+    const url = await listen("modern");
+    const { host, cli } = load();
+    await cli("add", url, "--name", "Fake");
+    const call = host.harness.behavior.callAgentTool;
+
+    expect(
+      host.harness.inspection.registrations.agentTools.map((tool) => tool.name),
+    ).toEqual([
+      "bb_mcp_list_connections",
+      "bb_mcp_search_tools",
+      "bb_mcp_call_tool",
+      "bb_mcp_test_connection",
+    ]);
+    expect(String(await call("bb_mcp_list_connections", {}))).toContain(
+      '"connection": "fake"',
+    );
+
+    const found = z
+      .object({
+        tools: z.array(z.object({ name: z.string() })),
+        matched: z.number(),
+      })
+      .parse(
+        JSON.parse(
+          String(await call("bb_mcp_search_tools", { query: "echo text" })),
+        ),
+      );
+    expect(found.tools[0]?.name).toBe("fake__echo");
+    expect(found.matched).toBeLessThan(5);
+
+    expect(
+      await call("bb_mcp_call_tool", {
+        name: "fake__echo",
+        arguments: { text: "from an agent" },
+      }),
+    ).toEqual({
+      content: [{ type: "text", text: "echo(modern): from an agent" }],
+    });
+    expect(
+      await call("bb_mcp_call_tool", { name: "fake__missing" }),
+    ).toMatchObject({ isError: true });
+    expect(
+      await call("bb_mcp_test_connection", { connection: "nope" }),
+    ).toMatchObject({ isError: true });
+  });
+
+  it.each(["modern", "legacy"] as const)(
+    "shows a %s server's question to the person in the thread and passes the answer on",
+    async (era) => {
+      const url = await listen(era);
+      const { host, cli } = load();
+      await cli("add", url, "--name", "Fake");
+
+      const pending = host.harness.behavior.callAgentTool(
+        "bb_mcp_call_tool",
+        { name: "fake__ask_color" },
+        { threadId: "thr_asks" },
+      );
+      await expect
+        .poll(() => host.harness.inspection.pendingInteractions.length)
+        .toBe(1);
+      const [question] = host.harness.inspection.pendingInteractions;
+      expect(question).toMatchObject({
+        threadId: "thr_asks",
+        rendererId: "elicitation",
+        title: "Fake is asking",
+        payload: {
+          kind: "form",
+          serverName: "Fake",
+          message: "What is your favourite colour?",
+        },
+      });
+      host.harness.behavior.submitInteraction(question?.id ?? "", {
+        action: "accept",
+        content: { color: "teal" },
+      });
+      expect(await pending).toEqual({
+        content: [{ type: "text", text: `colour(${era}): teal` }],
+      });
+    },
+  );
+
+  it("ends the call as cancelled when the person dismisses the question", async () => {
+    const url = await listen("legacy");
+    const { host, cli } = load();
+    await cli("add", url, "--name", "Fake");
+    const pending = host.harness.behavior.callAgentTool(
+      "bb_mcp_call_tool",
+      { name: "fake__ask_color" },
+      { threadId: "thr_asks" },
+    );
+    await expect
+      .poll(() => host.harness.inspection.pendingInteractions.length)
+      .toBe(1);
+    host.harness.behavior.cancelInteraction(
+      host.harness.inspection.pendingInteractions[0]?.id ?? "",
+    );
+    const result = await pending;
+    expect(JSON.stringify(result)).toContain("cancel");
+  });
 });

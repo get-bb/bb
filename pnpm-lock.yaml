@@ -5412,6 +5412,9 @@ importers:
 
   plugins/mcp-gateway:
     dependencies:
+      '@bb/shared-ui':
+        specifier: workspace:*
+        version: link:../../packages/shared-ui
       '@modelcontextprotocol/client':
         specifier: ^2.4.0
         version: 2.4.0
@@ -5437,12 +5440,18 @@ importers:
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
       hono:
         specifier: 4.13.23
         version: 4.13.23
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
       tsrs:
         specifier: 0.18.0-ts7.1.0-dev.20260929
         version: 0.18.0-ts7.1.0-dev.20260929

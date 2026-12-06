@@ -17,7 +17,8 @@
     "server": "./src/server.ts",
     "skills": [
       "skills"
-    ]
+    ],
+    "app": "./app.tsx"
   },
   "keywords": [
     "bb-plugin"
@@ -30,6 +31,7 @@
     "prepare:bundled": "bb-plugin-build prepare-bundled"
   },
   "dependencies": {
+    "@bb/shared-ui": "workspace:*",
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/server": "^2.4.0",
     "zod": "^4.6.7"
@@ -40,8 +42,10 @@
     "@hono/node-server": "^2.1.11",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",
+    "@types/react": "^19.3.3",
     "better-sqlite3": "13.0.3",
     "hono": "4.13.23",
+    "react": "^19.3.1",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "^8.4.1",

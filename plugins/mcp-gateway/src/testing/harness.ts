@@ -47,6 +47,8 @@ export function createTestRig(input: {
 
   headers?: Record<string, Record<string, string>>;
   requireHeader?: Record<string, { name: string; value: string }>;
+
+  standaloneStreamDelayMs?: number;
 }): TestRig {
   const servers: Record<string, FakeServer> = {};
   const targets: UpstreamTarget[] = [];
@@ -74,7 +76,12 @@ export function createTestRig(input: {
     );
     if (server === undefined)
       return Promise.reject(new Error(`no fake server at ${request.url}`));
-    return server.fetch(request);
+    const delayMs =
+      request.method === "GET" ? (input.standaloneStreamDelayMs ?? 0) : 0;
+    if (delayMs === 0) return server.fetch(request);
+    return new Promise((resolve) => {
+      setTimeout(() => resolve(server.fetch(request)), delayMs);
+    });
   };
   const events: TestRig["events"] = [];
   const gateway = createGateway({
