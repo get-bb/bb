@@ -161,6 +161,12 @@ export interface EnvironmentsArea {
   ): Promise<EnvironmentArchiveThreadsResult>;
   commit(args: EnvironmentCommitArgs): Promise<EnvironmentCommitResult>;
   get(args: EnvironmentGetArgs): Promise<EnvironmentGetResult>;
+  /**
+   * A page of the environments that match every filter given; `limit`, the
+   * page size, is required. `heldBy` is `"user"`, `"plugin:<pluginId>"` or
+   * `"thread:<threadId>"`. Destroyed environments are listed only with
+   * `status: "destroyed"`.
+   */
   list(args: EnvironmentListArgs): Promise<EnvironmentListResult>;
   listProviders(
     args?: EnvironmentListProvidersArgs,

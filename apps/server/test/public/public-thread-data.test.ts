@@ -4693,6 +4693,57 @@ describe("public thread data routes", () => {
         `/api/v1/threads/${thread.id}/events?limit=1000`,
       );
       expect(response.status).toBe(400);
+      await expect(readJson(response)).resolves.toMatchObject({
+        code: "invalid_request",
+        message:
+          "limit cannot exceed 100 events per request: read further pages with afterSeq or beforeSeq",
+      });
+
+      const atLimit = await harness.app.request(
+        `/api/v1/threads/${thread.id}/events?limit=100`,
+      );
+      expect(atLimit.status).toBe(200);
+      await expect(readJson(atLimit)).resolves.toHaveLength(100);
+    });
+  });
+
+  it("says where the timeline anchors come from when one is missing or made up", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, thread } = seedThreadFixture(harness);
+      seedEvent(harness.deps, {
+        threadId: thread.id,
+        environmentId: environment.id,
+        sequence: 1,
+        type: "system/error",
+        scope: threadScope(),
+        data: { message: "first" },
+      });
+      const pairMessage =
+        "beforeAnchorSeq and beforeAnchorId must be provided together: they are the anchorSeq and anchorId of the timelinePage.olderCursor of the page read before. Leave both out for the latest page";
+
+      for (const oneAnchorAlone of ["beforeAnchorSeq=1", "beforeAnchorId=1"]) {
+        const response = await harness.app.request(
+          `/api/v1/threads/${thread.id}/timeline?${oneAnchorAlone}`,
+        );
+        expect(response.status).toBe(400);
+        await expect(readJson(response)).resolves.toMatchObject({
+          code: "invalid_request",
+          message: pairMessage,
+        });
+      }
+
+      const anchorIdMadeUpFromSeq = encodeURIComponent(
+        `${thread.id}:user-seed:1`,
+      );
+      const madeUp = await harness.app.request(
+        `/api/v1/threads/${thread.id}/timeline?beforeAnchorSeq=1&beforeAnchorId=${anchorIdMadeUpFromSeq}`,
+      );
+      expect(madeUp.status).toBe(400);
+      await expect(readJson(madeUp)).resolves.toMatchObject({
+        code: "invalid_request",
+        message:
+          "Timeline pagination cursor is not valid or no longer available: beforeAnchorSeq and beforeAnchorId must be the timelinePage.olderCursor of a page of this thread's timeline, unchanged. Reload the latest page and page from its olderCursor",
+      });
     });
   });
 

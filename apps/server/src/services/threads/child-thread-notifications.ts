@@ -97,9 +97,8 @@ const CHILD_THREAD_TURN_NOTIFICATION_COALESCE_KEY = "child-outcomes";
 const CHILD_THREAD_OUTCOME_BATCH_UPDATES_SLOT =
   "__BB_CHILD_THREAD_OUTCOME_BATCH_UPDATES__";
 const CHILD_THREAD_MENTION_SLOT = "__BB_CHILD_THREAD_MENTION__";
-const CHILD_THREAD_TERMINAL_OUTPUT_EXCERPT_CHAR_LIMIT = 4_000;
+const CHILD_THREAD_TERMINAL_OUTPUT_EXCERPT_CHAR_LIMIT = 12_000;
 const CHILD_THREAD_FAILURE_REASON_CHAR_LIMIT = 1_000;
-const CHILD_THREAD_OUTPUT_TRUNCATION_MARKER = "\n\n[... output truncated ...]";
 const CHILD_THREAD_INSPECTION_GUIDANCE =
   "Review the thread before deciding next steps.";
 const CHILD_THREAD_NEEDS_ATTENTION_FALLBACK_SUMMARY =
@@ -148,32 +147,53 @@ function childThreadInterruptionCauseText(
   }
 }
 
-function truncateChildThreadOutput(text: string, limit: number): string {
+function childThreadOutputTruncationMarker(args: {
+  omittedLength: number;
+  threadId: string;
+}): string {
+  const count = args.omittedLength.toLocaleString("en-US");
+  const unit = args.omittedLength === 1 ? "character" : "characters";
+  return `\n\n[... output truncated: ${count} more ${unit}. The whole report: \`bb thread output ${args.threadId}\`, or \`threads.output\` in the SDK ...]`;
+}
+
+function truncateChildThreadOutput(args: {
+  limit: number;
+  text: string;
+  threadId: string;
+}): string {
+  const { limit, text, threadId } = args;
   if (text.length <= limit) {
     return text;
   }
 
-  const retainedLength = Math.max(
-    0,
-    limit - CHILD_THREAD_OUTPUT_TRUNCATION_MARKER.length,
-  );
-  if (retainedLength === 0) {
-    return CHILD_THREAD_OUTPUT_TRUNCATION_MARKER.trimStart();
-  }
-  return `${sliceUtf16Head(text, retainedLength).trimEnd()}${CHILD_THREAD_OUTPUT_TRUNCATION_MARKER}`;
+  const longestMarkerLength = childThreadOutputTruncationMarker({
+    omittedLength: text.length,
+    threadId,
+  }).length;
+  const retained = sliceUtf16Head(
+    text,
+    Math.max(0, limit - longestMarkerLength),
+  ).trimEnd();
+  const marker = childThreadOutputTruncationMarker({
+    omittedLength: text.length - retained.length,
+    threadId,
+  });
+  return retained === "" ? marker.trimStart() : `${retained}${marker}`;
 }
 
-function formatChildThreadCompletionOutputExcerpt(
-  output: string | null,
-): string {
-  const trimmedOutput = output?.trim();
+function formatChildThreadCompletionOutputExcerpt(args: {
+  output: string | null;
+  threadId: string;
+}): string {
+  const trimmedOutput = args.output?.trim();
   if (!trimmedOutput) {
     return "No final output was recorded.";
   }
-  return truncateChildThreadOutput(
-    trimmedOutput,
-    CHILD_THREAD_TERMINAL_OUTPUT_EXCERPT_CHAR_LIMIT,
-  );
+  return truncateChildThreadOutput({
+    limit: CHILD_THREAD_TERMINAL_OUTPUT_EXCERPT_CHAR_LIMIT,
+    text: trimmedOutput,
+    threadId: args.threadId,
+  });
 }
 
 function formatChildThreadNeedsAttentionSummary(
@@ -212,7 +232,7 @@ function buildSingleChildThreadTurnStatusSegments(
         { kind: "mention", mention: line.mention },
         {
           kind: "text",
-          text: ` completed${workflowClause}:\n\n${formatChildThreadCompletionOutputExcerpt(line.item.terminalOutput)}${workflowGuidance}`,
+          text: ` completed${workflowClause}:\n\n${formatChildThreadCompletionOutputExcerpt({ output: line.item.terminalOutput, threadId: line.item.childThread.id })}${workflowGuidance}`,
         },
       ];
     }

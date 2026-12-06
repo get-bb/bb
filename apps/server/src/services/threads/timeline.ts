@@ -20,6 +20,7 @@ import {
   bindTimelineCursor,
   readTimelineContentCursor,
   resolveTimelineSnapshot,
+  TIMELINE_CURSOR_UNAVAILABLE_MESSAGE,
   timelineSnapshotKey,
   type TimelineContentCursor,
   type TimelineSnapshot,
@@ -1113,7 +1114,7 @@ function selectStandardTimelineEventRows(
     throw new ApiError(
       400,
       "invalid_request",
-      "Timeline pagination cursor is no longer available",
+      TIMELINE_CURSOR_UNAVAILABLE_MESSAGE,
     );
   }
   const budgetFloor =

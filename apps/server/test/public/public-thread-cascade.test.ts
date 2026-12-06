@@ -185,4 +185,20 @@ describe("POST /threads/cascade", () => {
       expect(response.status).toBe(400);
     });
   });
+
+  it("names threadIds when one thread is sent as threadId", async () => {
+    await withTestHarness(async (harness) => {
+      const { root } = seedTree(harness);
+      const response = await request(harness, "/threads/cascade", "POST", {
+        threadId: root.id,
+        action: "archive",
+      });
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({
+        code: "invalid_request",
+        message:
+          "threadIds is required: an array of 1 to 200 thread IDs, [id] for one thread",
+      });
+    });
+  });
 });

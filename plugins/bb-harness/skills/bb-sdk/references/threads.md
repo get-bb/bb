@@ -443,6 +443,8 @@ Returns: `JsonObject`
 
 ## threads.list
 
+A page of the threads that match every filter given; `limit`, the page size, is required. `threadIds` reads up to 200 threads by ID in one call, which is how to read the status of many threads at once.
+
 `args`:
 
 ```ts
@@ -914,6 +916,8 @@ Returns: `{ hostId: string; storageRootPath: string; }`
 Returns: `{ paths: { kind: "file" | "directory"; path: string; name: string; score: number; positions: number[]; }[]; truncated: boolean; storageRootPath: string; }`
 
 ## threads.timeline
+
+A page of the thread's timeline, the rows the app shows: the latest page unless a cursor is given. `beforeAnchorSeq` and `beforeAnchorId` are that cursor and go together: both come from `timelinePage.olderCursor` of the page read before (`anchorSeq` as a decimal string, `anchorId` unchanged), and there is no older page once `olderCursor` is null. They are not an event sequence to choose: for the messages around one sequence use `threads.message`, and for stored events `threads.events.list`. With `afterTag`, the `tag` of an earlier read, the result can be the `delta` since that read instead of a page.
 
 `args`:
 

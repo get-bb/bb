@@ -5,6 +5,7 @@ import { environments, hosts } from "@bb/db";
 import type { PromptInput } from "@bb/domain";
 import type { ThreadTimelineResponse } from "@bb/server-contract";
 import {
+  WHERE_HINT_WAY_OUT,
   whereHintNote,
   type WhereHintFacts,
 } from "../../src/services/threads/where-hint.js";
@@ -313,6 +314,43 @@ describe("where a server-placed thread would work", () => {
     });
     expect(provider.status).toBe(400);
     expect(provider.text).toContain("no known environment provider");
+
+    expect(WHERE_HINT_WAY_OUT).toContain(
+      'pass `environment: { type: "project-default" }`',
+    );
+    for (const { text } of [machine, missing, elsewhere, provider]) {
+      const body: unknown = JSON.parse(text);
+      expect(body).toMatchObject({
+        message: expect.stringMatching(
+          /^environment names .+\. A provider that runs in the bb server takes no environment of its own/u,
+        ),
+      });
+      expect(body).toMatchObject({
+        message: expect.stringContaining(WHERE_HINT_WAY_OUT),
+      });
+    }
+  });
+
+  it("says what to pass when a request names no environment at all", async () => {
+    const { project } = seedProjectWithSource(harness.deps, {
+      hostId: seedHost(harness.deps, { name: "bee" }).id,
+      name: "bb",
+    });
+    const response = await harness.app.request("/api/v1/threads", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        origin: "app",
+        input: textInput("hello"),
+        projectId: project.id,
+        providerId: PROVIDER_ID,
+      }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      message:
+        'environment is required: pass { type: "project-default" } to let bb choose where the thread works',
+    });
   });
 });
 

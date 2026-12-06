@@ -149,6 +149,8 @@ Returns: `{ id: string; name: string | null; projectId: string; hostId: string; 
 
 ## environments.list
 
+A page of the environments that match every filter given; `limit`, the page size, is required. `heldBy` is `"user"`, `"plugin:<pluginId>"` or `"thread:<threadId>"`. Destroyed environments are listed only with `status: "destroyed"`.
+
 `args`:
 
 ```ts
