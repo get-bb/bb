@@ -53,6 +53,7 @@ vi.mock("@bb/shared-ui/hooks/use-compact-viewport", () => ({
 
 vi.mock("@bb/shared-ui/hooks/use-pointer-coarse", () => ({
   usePointerCoarse: () => mocks.isPointerCoarse,
+  useCompactPointerCoarse: () => false,
 }));
 
 vi.mock("@/hooks/queries/system-queries", () => ({

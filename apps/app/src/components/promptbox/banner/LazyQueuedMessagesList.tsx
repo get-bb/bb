@@ -11,8 +11,9 @@ import {
 import { QueuedMessagesCountPill } from "@/components/promptbox/banner/QueuedMessagesCountPill";
 import {
   getQueuedMessagesDrawerHeight,
-  useWindowHeight,
   QUEUED_MESSAGES_COLLAPSED_HEIGHT,
+  queuedMessageRowMetrics,
+  useQueuedMessagesDrawerViewport,
 } from "@/components/promptbox/banner/queued-messages-layout";
 import type { PromptMentionLinkResolver } from "@bb/client-core";
 import { defineSplit, SplitLoadFailure } from "@/lib/define-split";
@@ -112,7 +113,7 @@ function isAttachedToComposer({
 }
 
 function QueuedMessagesListLoading(props: QueuedMessagesListProps) {
-  const windowHeight = useWindowHeight();
+  const drawerViewport = useQueuedMessagesDrawerViewport();
   const now = useSecondTick();
   return (
     <QueuedMessagesCardFrame
@@ -120,7 +121,11 @@ function QueuedMessagesListLoading(props: QueuedMessagesListProps) {
       expanded={props.expanded}
       height={
         props.expanded
-          ? getQueuedMessagesDrawerHeight({ ...props, windowHeight })
+          ? getQueuedMessagesDrawerHeight({
+              ...props,
+              viewport: drawerViewport,
+              availableSurfaceHeight: null,
+            })
           : QUEUED_MESSAGES_COLLAPSED_HEIGHT
       }
       queuedMessageCount={props.queuedMessages.length}
@@ -130,7 +135,11 @@ function QueuedMessagesListLoading(props: QueuedMessagesListProps) {
           {props.queuedMessages.map((message) => (
             <div
               key={message.id}
-              className="flex h-[33px] items-center px-3.5 text-xs"
+              className="flex items-center px-3.5 text-xs"
+              style={{
+                height: queuedMessageRowMetrics(drawerViewport.compactTouch)
+                  .rowHeight,
+              }}
             >
               <span className="truncate">
                 {message.payload.kind === "retry"
@@ -149,12 +158,16 @@ function QueuedMessagesListFailure({
   retry,
   ...props
 }: QueuedMessagesListProps & { retry: () => void }) {
-  const windowHeight = useWindowHeight();
+  const drawerViewport = useQueuedMessagesDrawerViewport();
   return (
     <QueuedMessagesCardFrame
       attached={isAttachedToComposer(props)}
       expanded
-      height={getQueuedMessagesDrawerHeight({ ...props, windowHeight })}
+      height={getQueuedMessagesDrawerHeight({
+        ...props,
+        viewport: drawerViewport,
+        availableSurfaceHeight: null,
+      })}
       queuedMessageCount={props.queuedMessages.length}
     >
       <SplitLoadFailure retry={retry} />
