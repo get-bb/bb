@@ -13,6 +13,7 @@ import {
   machineEnvironmentQueryKey,
   pluginListQueryKey,
   pluginMarketplacesQueryKey,
+  pluginShellSummaryQueryKey,
   serverMoveStatusQueryKey,
   sidebarNavigationQueryKey,
   systemAiServicesQueryKey,
@@ -357,6 +358,7 @@ function createSettingsStoryQueryClient(hosts: Host[] = SETTINGS_STORY_HOSTS) {
     remoteProviderStatus,
   );
   queryClient.setQueryData(pluginListQueryKey(true), []);
+  queryClient.setQueryData(pluginShellSummaryQueryKey(), []);
   queryClient.setQueryData(serverMoveStatusQueryKey(), {
     move: null,
     lastMove: null,

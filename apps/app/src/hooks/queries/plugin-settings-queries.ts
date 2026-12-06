@@ -8,7 +8,11 @@ import type {
 } from "@bb/server-contract";
 import { pluginSettingsUpdateRequestSchema } from "@bb/server-contract";
 import { queryOptions, useQuery } from "@tanstack/react-query";
+import { applyFullPluginListToShellSummary } from "../cache-owners/plugin-cache-owner";
+import { beginPluginShellSummaryRead } from "../cache-owners/plugin-shell-summary-order";
 import { createPluginsClient } from "./plugin-client";
+import { fetchInstalledPlugins } from "./plugin-list-requests";
+import { PLUGIN_LIST_STALE_TIME_MS } from "./plugin-shell-summary-queries";
 import {
   pluginListQueryKey,
   pluginSafeModeQueryKey,
@@ -157,13 +161,6 @@ export function toPluginListItem(plugin: InstalledPlugin): PluginListItem {
   };
 }
 
-export async function fetchInstalledPlugins(
-  fetchImpl: FetchLike,
-  signal?: AbortSignal,
-): Promise<InstalledPlugin[]> {
-  return (await createPluginsClient(fetchImpl).list({ signal })).plugins;
-}
-
 export type PluginSettingFieldDescriptor = PluginSettingDescriptor;
 
 export interface PluginSettingsView {
@@ -248,9 +245,18 @@ export function usePluginSafeMode() {
 export function pluginListQueryOptions(args: { enabled: boolean }) {
   return queryOptions({
     queryKey: pluginListQueryKey(args.enabled),
-    queryFn: ({ signal }) => fetchInstalledPlugins(fetch, signal),
+    queryFn: async ({ client, signal }) => {
+      const ticket = beginPluginShellSummaryRead(client);
+      const plugins = await fetchInstalledPlugins(fetch, signal);
+      applyFullPluginListToShellSummary({
+        queryClient: client,
+        plugins,
+        ticket,
+      });
+      return plugins;
+    },
     enabled: args.enabled,
-    staleTime: 30_000,
+    staleTime: PLUGIN_LIST_STALE_TIME_MS,
   });
 }
 
@@ -261,6 +267,18 @@ export function usePluginList(args: { enabled: boolean }) {
       plugins: plugins.map(toPluginListItem),
     }),
   });
+}
+
+function toPluginListItems(plugins: InstalledPlugin[]): PluginListItem[] {
+  return plugins.map(toPluginListItem);
+}
+
+export function useCachedPluginList(): PluginListItem[] | undefined {
+  return useQuery({
+    ...pluginListQueryOptions({ enabled: true }),
+    enabled: false,
+    select: toPluginListItems,
+  }).data;
 }
 
 export function pluginSettingsViewQueryOptions(pluginId: string) {

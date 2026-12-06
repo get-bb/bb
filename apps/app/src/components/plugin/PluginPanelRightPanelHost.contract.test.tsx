@@ -57,6 +57,7 @@ vi.mock("@bb/shared-ui/hooks/use-compact-viewport", () => ({
 }));
 vi.mock("@/hooks/queries/plugin-settings-queries", () => ({
   usePluginList: () => ({ data: { plugins: [] } }),
+  useCachedPluginList: () => undefined,
 }));
 vi.mock("@/hooks/queries/plugin-catalog-queries", () => ({
   usePluginCatalogSearch: () => ({ data: { entries: [], collections: [] } }),

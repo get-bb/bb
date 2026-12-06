@@ -183,6 +183,7 @@ vi.mock("@/lib/split-layout/openPaneContentInSplit", () => ({
 
 vi.mock("@/hooks/queries/plugin-settings-queries", () => ({
   usePluginList: () => ({ data: { plugins: [] } }),
+  useCachedPluginList: () => undefined,
 }));
 
 vi.mock("@/views/ToolsView", () => ({

@@ -23,6 +23,7 @@ import {
   updateCachedThreadListStatusState,
   updateCachedThreadStatusState,
 } from "./query-cache";
+import { markPluginShellSummaryChanged } from "./plugin-shell-summary-order";
 import { invalidateSystemExecutionOptions } from "./system-cache-effects";
 import { markThreadTimelineUnseenEvents } from "./thread-timeline-unseen-events";
 import {
@@ -1197,7 +1198,10 @@ function dirtyProjectCommandCatalogQueries(): QueryKey[] {
   return [allProjectCommandsQueryKeyPrefix()];
 }
 
-function dirtyPluginManagementQueries(): QueryKey[] {
+function dirtyPluginManagementQueries({
+  queryClient,
+}: RealtimeDirtyContext): QueryKey[] {
+  markPluginShellSummaryChanged(queryClient);
   return [
     allPluginListQueryKeyPrefix(),
     allPluginSettingsViewQueryKeyPrefix(),

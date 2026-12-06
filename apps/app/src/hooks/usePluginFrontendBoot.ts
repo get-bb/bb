@@ -15,7 +15,7 @@ import { whenScreenPainted } from "../lib/screen-paint";
 import { getPluginPanelRoutePluginId } from "../lib/route-paths";
 import { namesPlugin, restoredPageLazyParts } from "../lib/restored-lazy-parts";
 import { useSystemConfig } from "./queries/system-queries";
-import { pluginListQueryOptions } from "./queries/plugin-settings-queries";
+import { pluginShellSummaryQueryOptions } from "./queries/plugin-shell-summary-queries";
 import { appQueryClient } from "../lib/app-query-client";
 import { prefetchPluginModule } from "../lib/plugin-module-preload";
 import { prefetchPluginCss } from "../lib/plugin-css";
@@ -33,7 +33,7 @@ export function usePluginFrontendBoot(): void {
     const pageParts = restoredPageLazyParts(pathname);
     let cancelled = false;
     void appQueryClient
-      .fetchQuery(pluginListQueryOptions({ enabled: true }))
+      .fetchQuery(pluginShellSummaryQueryOptions())
       .then((plugins) => {
         if (cancelled) return;
         for (const pluginId of priorityPluginIds) {

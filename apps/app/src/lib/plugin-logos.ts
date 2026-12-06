@@ -27,7 +27,7 @@ function subscribePluginLogos(listener: () => void): () => void {
   };
 }
 
-function getPluginLogoUrls(): ReadonlyMap<string, PluginLogoUrls> {
+export function getPluginLogoUrls(): ReadonlyMap<string, PluginLogoUrls> {
   return logoUrls;
 }
 

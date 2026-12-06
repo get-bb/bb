@@ -41,7 +41,6 @@ import {
   APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
   type AppShellAccessState,
   terminalWebSocketQuerySchema,
-  type PluginListResponse,
 } from "@bb/server-contract";
 import { compress } from "hono/compress";
 import { cors } from "hono/cors";
@@ -1150,7 +1149,7 @@ export function createApp(
       return authenticated
         ? `${accessState}${renderJsonScriptElement(
             APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
-            { plugins: pluginService.list() } satisfies PluginListResponse,
+            pluginService.shellSummary(),
           )}`
         : accessState;
     });
