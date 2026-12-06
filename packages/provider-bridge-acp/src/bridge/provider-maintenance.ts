@@ -1,3 +1,6 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { execPortableFile } from "@bb/process-utils";
 import type {
   ProviderHealthResult,
@@ -10,6 +13,7 @@ import type {
 } from "@bb/provider-bridge-protocol";
 import {
   clampPercent,
+  compareVersions,
   downloadedInstallerCommand,
   readCliVersion,
   resolveExecutablePath,
@@ -18,6 +22,8 @@ import { z } from "zod";
 import { readOpenCodeGoUsage } from "./opencode-usage.js";
 
 const GROK_CLI_TIMEOUT_MS = 15_000;
+const GROK_API_TIMEOUT_MS = 10_000;
+const GROK_CHAT_PROXY_URL = "https://cli-chat-proxy.grok.com/v1";
 const GROK_INSTALL_SCRIPT_URL = "https://x.ai/cli/install.sh";
 const GROK_INSTALL_POWERSHELL_URL = "https://x.ai/cli/install.ps1";
 
@@ -281,23 +287,182 @@ const grokWhoamiSchema = z
   })
   .passthrough();
 
-async function readGrokAccount(
+const grokAuthEntrySchema = z
+  .object({
+    key: z.string().trim().min(1).optional(),
+    user_id: z.string().trim().min(1).optional(),
+    email: z.string().optional(),
+    expires_at: z.union([z.number(), z.string()]).nullish(),
+  })
+  .passthrough();
+
+const grokAmountSchema = z
+  .object({
+    val: z.number(),
+  })
+  .passthrough();
+
+const grokPeriodSchema = z
+  .object({
+    type: z.string().optional(),
+    start: z.string().optional(),
+    end: z.string().optional(),
+  })
+  .passthrough();
+
+const grokBillingConfigSchema = z
+  .object({
+    creditUsagePercent: z.number().nonnegative().nullish(),
+    currentPeriod: grokPeriodSchema.nullish(),
+    billingPeriodEnd: z.string().nullish(),
+    monthlyLimit: grokAmountSchema.nullish(),
+    used: grokAmountSchema.nullish(),
+    onDemandCap: grokAmountSchema.nullish(),
+    onDemandUsed: grokAmountSchema.nullish(),
+  })
+  .passthrough();
+
+const grokUserSchema = z
+  .object({
+    email: z.string().email().nullish().catch(null),
+    subscriptionTier: z.string().trim().min(1).nullish().catch(null),
+  })
+  .passthrough();
+
+interface GrokAuthCredentials {
+  accessToken: string;
+  userId: string | null;
+  email: string | null;
+  expiresAt: number | null;
+}
+
+type GrokAccountSource =
+  | { kind: "unauthenticated" }
+  | { kind: "cli"; email: string | null }
+  | { kind: "authFile"; credentials: GrokAuthCredentials };
+
+function resolveGrokHomeDir(env: NodeJS.ProcessEnv): string {
+  const homeDir =
+    (process.platform === "win32"
+      ? env.USERPROFILE?.trim() || env.HOME?.trim()
+      : env.HOME?.trim() || env.USERPROFILE?.trim()) || os.homedir();
+  const configured = env.GROK_HOME?.trim();
+  if (!configured) return path.join(homeDir, ".grok");
+  if (configured === "~") return homeDir;
+  if (configured.startsWith("~/") || configured.startsWith("~\\")) {
+    return path.join(homeDir, configured.slice(2));
+  }
+  return path.resolve(homeDir, configured);
+}
+
+function grokValidEmail(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  const parsed = z.string().email().safeParse(value.trim());
+  return parsed.success ? parsed.data : null;
+}
+
+function parseGrokExpiresAt(
+  value: number | string | null | undefined,
+): number | null {
+  if (value == null) return null;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return null;
+    return value < 1_000_000_000_000 ? value * 1000 : value;
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return null;
+  const numeric = Number(trimmed);
+  if (Number.isFinite(numeric)) {
+    return numeric < 1_000_000_000_000 ? numeric * 1000 : numeric;
+  }
+  const parsed = Date.parse(trimmed);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+async function readGrokAuthCredentials(
+  env: NodeJS.ProcessEnv,
+): Promise<GrokAuthCredentials | null> {
+  try {
+    const raw = await fs.readFile(
+      path.join(resolveGrokHomeDir(env), "auth.json"),
+      "utf8",
+    );
+    const parsed = z.record(z.string(), z.unknown()).safeParse(JSON.parse(raw));
+    if (!parsed.success) return null;
+    const now = Date.now();
+    const candidates = Object.values(parsed.data)
+      .flatMap((value): GrokAuthCredentials[] => {
+        const entry = grokAuthEntrySchema.safeParse(value);
+        if (!entry.success || entry.data.key === undefined) return [];
+        return [
+          {
+            accessToken: entry.data.key,
+            userId: entry.data.user_id ?? null,
+            email: grokValidEmail(entry.data.email),
+            expiresAt: parseGrokExpiresAt(entry.data.expires_at),
+          },
+        ];
+      })
+      .sort((left, right) => {
+        const leftExpired = left.expiresAt !== null && left.expiresAt <= now;
+        const rightExpired = right.expiresAt !== null && right.expiresAt <= now;
+        if (leftExpired !== rightExpired) return leftExpired ? 1 : -1;
+        return (right.expiresAt ?? 0) - (left.expiresAt ?? 0);
+      });
+    return candidates[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function isUnsupportedGrokWhoami(output: string): boolean {
+  return /unexpected argument|unrecognized subcommand|unknown command|unknown option|unrecognized option|Usage:\s+grok\b/iu.test(
+    output,
+  );
+}
+
+async function readGrokAccountSource(
   context: AcpMaintenanceContext,
-): Promise<{ email: string | null } | null> {
+): Promise<GrokAccountSource> {
   const { json, output } = await runGrokJson(context, [
     "whoami",
     "--format",
     "json",
   ]);
   const parsed = grokWhoamiSchema.safeParse(json);
-  if (!parsed.success) {
-    throw new Error(
-      `grok whoami printed an unexpected answer${output ? `: ${output}` : "."}`,
-    );
+  if (parsed.success) {
+    return parsed.data.isAuthenticated
+      ? { kind: "cli", email: parsed.data.userInfo?.email ?? null }
+      : { kind: "unauthenticated" };
   }
-  return parsed.data.isAuthenticated
-    ? { email: parsed.data.userInfo?.email ?? null }
-    : null;
+  const credentials = await readGrokAuthCredentials(context.env);
+  if (credentials !== null) {
+    return { kind: "authFile", credentials };
+  }
+  if (isUnsupportedGrokWhoami(output)) {
+    return { kind: "unauthenticated" };
+  }
+  const version = await readCliVersion(context.command, context.env);
+  if (version !== null && compareVersions(version, "2.0.0") < 0) {
+    return { kind: "unauthenticated" };
+  }
+  throw new Error(
+    `grok whoami printed an unexpected answer${output ? `: ${output}` : "."}`,
+  );
+}
+
+async function readGrokAccount(
+  context: AcpMaintenanceContext,
+): Promise<{ email: string | null } | null> {
+  const account = await readGrokAccountSource(context);
+  switch (account.kind) {
+    case "unauthenticated":
+      return null;
+    case "cli":
+      return { email: account.email };
+    case "authFile":
+      return { email: account.credentials.email };
+  }
 }
 
 const grokUsageSchema = z
@@ -358,13 +523,213 @@ function normalizeGrokUsage(
   };
 }
 
+function grokBillingPeriodLabel(type: string | undefined): string {
+  switch (type?.trim().toUpperCase()) {
+    case "USAGE_PERIOD_TYPE_DAILY":
+    case "DAILY":
+      return "Daily usage";
+    case "USAGE_PERIOD_TYPE_WEEKLY":
+    case "WEEKLY":
+      return "Weekly usage";
+    case "USAGE_PERIOD_TYPE_MONTHLY":
+    case "MONTHLY":
+      return "Monthly usage";
+    default:
+      return "Plan usage";
+  }
+}
+
+function grokIsoTimestamp(value: string | null | undefined): string | null {
+  if (value == null || value.trim().length === 0) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function grokBillingConfig(raw: unknown): unknown {
+  const parsed = z
+    .object({ config: z.unknown().optional() })
+    .passthrough()
+    .safeParse(raw);
+  if (!parsed.success) return raw;
+  return parsed.data.config ?? raw;
+}
+
+function normalizeGrokBillingUsage(
+  rawBilling: unknown,
+  rawUser: unknown,
+  accountEmail: string | null = null,
+): ProviderUsage {
+  const billing = grokBillingConfigSchema.safeParse(
+    grokBillingConfig(rawBilling),
+  );
+  if (!billing.success) {
+    return {
+      status: "error",
+      message: "Grok usage response was malformed.",
+      planLabel: null,
+      accountEmail,
+    };
+  }
+  const hasExplicitPercent = billing.data.creditUsagePercent != null;
+  const monthlyLimit = billing.data.monthlyLimit?.val;
+  const hasMonthlyCounter = monthlyLimit != null && monthlyLimit > 0;
+  const hasPeriod =
+    billing.data.currentPeriod != null || billing.data.billingPeriodEnd != null;
+  if (!hasExplicitPercent && !hasMonthlyCounter && !hasPeriod) {
+    return {
+      status: "error",
+      message: "Grok usage response was malformed.",
+      planLabel: null,
+      accountEmail,
+    };
+  }
+  const user = grokUserSchema.safeParse(rawUser);
+  const topLevelTier = z
+    .object({
+      subscriptionTier: z.string().trim().min(1).nullish().catch(null),
+    })
+    .passthrough()
+    .safeParse(rawBilling);
+  const planLabel =
+    (user.success ? (user.data.subscriptionTier ?? null) : null) ??
+    (topLevelTier.success
+      ? (topLevelTier.data.subscriptionTier ?? null)
+      : null);
+  const email =
+    (user.success ? (user.data.email ?? null) : null) ?? accountEmail;
+  const resetsAt = grokIsoTimestamp(
+    billing.data.currentPeriod?.end ?? billing.data.billingPeriodEnd,
+  );
+  const usedPercent = hasExplicitPercent
+    ? clampPercent(billing.data.creditUsagePercent!)
+    : hasMonthlyCounter
+      ? clampPercent(((billing.data.used?.val ?? 0) / monthlyLimit) * 100)
+      : 0;
+  const windows: ProviderUsageWindow[] = [
+    {
+      label: grokBillingPeriodLabel(billing.data.currentPeriod?.type),
+      usedPercent,
+      resetsAt,
+    },
+  ];
+  const cap = billing.data.onDemandCap?.val;
+  const used = billing.data.onDemandUsed?.val ?? 0;
+  if (cap != null && Number.isFinite(cap) && Math.round(cap) > 0) {
+    const limitUsdCents = Math.round(cap);
+    const usedUsdCents = Math.max(0, Math.round(used));
+    windows.push({
+      label: "Pay as you go",
+      usedPercent: clampPercent((usedUsdCents / limitUsdCents) * 100),
+      resetsAt,
+      cost: { usedUsdCents, limitUsdCents },
+    });
+  }
+  return {
+    status: "ok",
+    accountEmail: email,
+    planLabel,
+    windows,
+  };
+}
+
+async function fetchGrokApi(
+  endpointPath: string,
+  credentials: GrokAuthCredentials,
+  clientVersion: string | null,
+): Promise<Response> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    Authorization: `Bearer ${credentials.accessToken}`,
+    "X-XAI-Token-Auth": "xai-grok-cli",
+    "x-grok-client-mode": "cli",
+  };
+  if (clientVersion !== null) {
+    headers["x-grok-client-version"] = clientVersion;
+  }
+  if (credentials.userId !== null) {
+    headers["x-userid"] = credentials.userId;
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(`${GROK_CHAT_PROXY_URL}${endpointPath}`, {
+        method: "GET",
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(GROK_API_TIMEOUT_MS),
+      });
+      if (response.status < 500 || attempt === 1) {
+        return response;
+      }
+    } catch (error) {
+      if (attempt === 1) throw error;
+    }
+  }
+  throw new Error("Grok usage request failed.");
+}
+
+async function readGrokBillingUsage(
+  context: AcpMaintenanceContext,
+  credentials: GrokAuthCredentials,
+): Promise<ProviderUsageResult> {
+  if (credentials.expiresAt !== null && credentials.expiresAt <= Date.now()) {
+    return { supported: true, usage: { status: "expired" } };
+  }
+  const clientVersion = await readCliVersion(context.command, context.env);
+  try {
+    const [billingResponse, userResponse] = await Promise.all([
+      fetchGrokApi("/billing?format=credits", credentials, clientVersion),
+      fetchGrokApi(
+        "/user?include=subscription",
+        credentials,
+        clientVersion,
+      ).catch(() => null),
+    ]);
+    if (billingResponse.status === 401) {
+      return { supported: true, usage: { status: "expired" } };
+    }
+    if (!billingResponse.ok) {
+      return {
+        supported: true,
+        usage: {
+          status: "error",
+          message: `Grok usage request failed (HTTP ${billingResponse.status}).`,
+          planLabel: null,
+          accountEmail: credentials.email,
+        },
+      };
+    }
+    const rawBilling: unknown = await billingResponse.json();
+    const rawUser: unknown =
+      userResponse !== null && userResponse.ok
+        ? await userResponse.json().catch(() => ({}))
+        : {};
+    return {
+      supported: true,
+      usage: normalizeGrokBillingUsage(rawBilling, rawUser, credentials.email),
+    };
+  } catch {
+    return {
+      supported: true,
+      usage: {
+        status: "error",
+        message: "Grok usage could not be collected. Try again.",
+        planLabel: null,
+        accountEmail: credentials.email,
+      },
+    };
+  }
+}
+
 async function readGrokUsage(
   context: AcpMaintenanceContext,
 ): Promise<ProviderUsageResult> {
   try {
-    const account = await readGrokAccount(context);
-    if (account === null) {
+    const account = await readGrokAccountSource(context);
+    if (account.kind === "unauthenticated") {
       return { supported: true, usage: { status: "unauthenticated" } };
+    }
+    if (account.kind === "authFile") {
+      return await readGrokBillingUsage(context, account.credentials);
     }
     const { json, output } = await runGrokJson(context, ["usage", "--json"]);
     const usage = normalizeGrokUsage(json, account.email);
@@ -428,5 +793,6 @@ export const GROK_ACP_MAINTENANCE: AcpMaintenanceDialect = {
 
 export const __testing = {
   buildProviderInstallationRun: buildAcpProviderInstallationRun,
+  normalizeGrokBillingUsage,
   normalizeGrokUsage,
 };
