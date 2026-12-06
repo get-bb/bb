@@ -25,7 +25,7 @@ Or with the CLI:
 
 A connection added while you work is usable at once this way; you do not need a new session.
 
-When a call fails with `<name> needs you to sign in` or `<name> needs more access`, the server wants an OAuth sign-in that only the user can do. Tell the user to sign in under Settings → MCP connections, or follow "Sign in to a server" below. Do not retry until they have.
+When a connection needs an OAuth sign-in, bb shows the user a sign-in card in your thread the moment your call needs it, and runs the call again once they have signed in. `bb_mcp_call_tool` then returns a notice that the request is shown and the result arrives later as a message; through your own MCP client the call simply takes longer. If the call ends with `… did not finish signing in`, the user chose not to: do not call that connection again until they say so. Outside a thread (the CLI in a terminal), the call fails with `<name> needs you to sign in` instead: follow "Sign in to a server" below.
 
 When a server asks the user a question while a tool runs, bb shows the question to the user in your thread. `bb_mcp_call_tool` then returns a notice that the request is shown, and the tool's result reaches you later as a message: do not call the tool again and do not guess the answer. Outside a thread nobody can be asked, and the call fails with a message that says so.
 

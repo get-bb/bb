@@ -271,13 +271,13 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
     if (running !== undefined) return running;
     const attempt = (async (): Promise<StoredGrant> => {
       const current = held(connection);
-      if (current === null) throw new NeedsSignInError(connection.name);
+      if (current === null) throw new NeedsSignInError(connection);
       if (current.grant.accessToken !== staleToken) return current;
       const registered = store.client(connection.id, current.issuer);
       const refreshToken = current.grant.refreshToken;
       if (registered === null || refreshToken === undefined) {
         store.dropGrants(connection.id);
-        throw new NeedsSignInError(connection.name);
+        throw new NeedsSignInError(connection);
       }
       try {
         const tokens = await refreshAuthorization(current.issuer, {
@@ -298,14 +298,14 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
         log("oauth-refresh-failed", { slug: connection.slug, error: code });
         if (REFUSED_GRANT_CODES.has(code)) {
           store.dropGrants(connection.id);
-          throw new NeedsSignInError(connection.name);
+          throw new NeedsSignInError(connection);
         }
         throw new Error(
           `bb could not renew the sign-in for ${connection.name}: ${failureReason(error, [refreshToken, staleToken, registered.client.client_secret])}`,
         );
       }
       const renewed = held(connection);
-      if (renewed === null) throw new NeedsSignInError(connection.name);
+      if (renewed === null) throw new NeedsSignInError(connection);
       log("oauth-refreshed", { slug: connection.slug });
       return renewed;
     })();
@@ -436,7 +436,7 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           });
           moreAccess.add(connection.id);
           await response.body?.cancel();
-          throw new NeedsSignInError(connection.name, "more_access");
+          throw new NeedsSignInError(connection, "more_access");
         };
 
         const first = await usable(connection);
@@ -464,7 +464,7 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           }
           remember();
           await response.body?.cancel();
-          throw new NeedsSignInError(connection.name);
+          throw new NeedsSignInError(connection);
         }
         remember();
         let rejected = first;
@@ -481,7 +481,7 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           store.dropGrants(connection.id);
         }
         await response.body?.cancel();
-        throw new NeedsSignInError(connection.name);
+        throw new NeedsSignInError(connection);
       };
     },
 

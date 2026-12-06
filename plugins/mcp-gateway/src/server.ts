@@ -21,6 +21,7 @@ import { setUpSignIn } from "./oauth/plugin.js";
 import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
 import { OAUTH_MIGRATIONS } from "./oauth/store.js";
 import { loadSecretBox } from "./secrets.js";
+import { createSignInPrompt } from "./sign-in-card.js";
 import {
   accessEntrySchema,
   addConnectionInputSchema,
@@ -51,6 +52,7 @@ const ROUTE_PATH = "/mcp";
 
 const CONNECTION_QUERY = "connection";
 const QUESTION_TIMEOUT_MS = 10 * 60_000;
+const SIGN_IN_TIMEOUT_MS = 15 * 60_000;
 export const ACCESS_CHANNEL = "access";
 
 const threadProjectSchema = z.looseObject({
@@ -162,6 +164,15 @@ export default function plugin(bb: BbPluginApi): void {
     toTarget,
     log,
   });
+  const signInPrompt = createSignInPrompt({
+    ui: bb.ui,
+    connection: (id) => store.find(id),
+    isSignedIn: (id) => {
+      const summary = access.oauth.summaries().get(id);
+      return summary !== undefined && !summary.needsMoreAccess;
+    },
+    timeoutMs: SIGN_IN_TIMEOUT_MS,
+  });
   const gateway = createGateway({
     connections: (scope) =>
       (scope === null
@@ -175,6 +186,13 @@ export default function plugin(bb: BbPluginApi): void {
     box,
     version: VERSION,
     askUser: createAskUser(bb.ui, { timeoutMs: QUESTION_TIMEOUT_MS }),
+    askSignIn: async ({ threadId, connection, need, tool }) =>
+      (await signInPrompt.ask({
+        threadId,
+        connectionId: connection.id,
+        need,
+        reason: `An agent in this thread wants to use ${tool}.`,
+      })) === "signed_in",
     log,
   });
   bb.onDispose(() => gateway.close());
