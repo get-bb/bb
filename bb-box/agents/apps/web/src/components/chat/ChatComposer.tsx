@@ -81,10 +81,7 @@ import {
   isPathSuggestionCurrent,
   replaceTextRange,
 } from "../../composer-logic";
-import {
-  DISCONNECTED_COMPOSER_PLACEHOLDER,
-  composerPlaceholder,
-} from "../../composerPlaceholder";
+import { composerPlaceholder } from "../../composerPlaceholder";
 import {
   listContinuationForEnter,
   listIndentForTab,
@@ -6715,10 +6712,12 @@ export const ChatComposer = memo(function ChatComposer(
                                 ? "Choose a project above to start a thread"
                                 : showProviderUnavailable
                                   ? "Enable a provider in Settings to send a message"
-                                  : phase === "disconnected"
-                                    ? DISCONNECTED_COMPOSER_PLACEHOLDER
-                                    : // agents: a short placeholder; @, $ and / announce themselves as they are typed.
-                                      restingPlaceholder
+                                  : // agents: a short placeholder; @, $ and / announce themselves as they are typed.
+                                    // A thread that has messages asks for a follow-up even
+                                    // before its state says how its run stands (no runtime
+                                    // reads as "disconnected"): opened, it never offers a
+                                    // new thread's composer.
+                                    restingPlaceholder
                         }
                         disabled={
                           isConnecting ||
