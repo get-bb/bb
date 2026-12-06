@@ -130,7 +130,7 @@ describe("installPluginRuntime", () => {
     expect(Object.keys(runtime).sort()).toEqual(
       [
         ...[...new Set(Object.values(RUNTIME_SLOT_BY_SPECIFIER))].filter(
-          (slot) => !HOST_LOADED_RUNTIME_SLOTS.includes(slot),
+          (slot) => pluginRuntimeGroupsFor([slot]).length === 0,
         ),
         "loadRuntimeSlot",
       ].sort(),
@@ -244,6 +244,21 @@ describe("split plugin bundles", () => {
     }
   });
 
+  it("lets only the slots whose shims await the host load their groups on demand", () => {
+    for (const slot of [
+      ...new Set([
+        ...Object.values(RUNTIME_SLOT_BY_SPECIFIER),
+        ...HOST_LOADED_RUNTIME_SLOTS,
+      ]),
+    ]) {
+      for (const group of pluginRuntimeGroupsFor([slot])) {
+        expect(group.shimsLoadOnDemand, slot).toBe(
+          HOST_LOADED_RUNTIME_SLOTS.includes(slot),
+        );
+      }
+    }
+  });
+
   it("gives a chunk's shim the host slot it needs when the chunk first loads", async () => {
     const runtime = installPluginRuntime() as unknown as Record<
       string,
@@ -264,6 +279,152 @@ describe("split plugin bundles", () => {
     } finally {
       Object.assign(runtime, saved);
     }
+  });
+});
+
+describe("plugin runtime slots loaded before evaluation", () => {
+  type RuntimeHost = typeof globalThis & {
+    __bbPluginRuntime?: Record<string, unknown>;
+  };
+  const deferredSlots = [
+    "radixAlertDialog",
+    "radixMenubar",
+    "radixNavigationMenu",
+    "vaul",
+  ] as const;
+
+  afterEach(() => {
+    delete (globalThis as RuntimeHost).__bbPluginRuntime;
+  });
+
+  function readSlotsAtEvaluation(slots: readonly string[]) {
+    return vi.fn(async () => {
+      const runtime = (globalThis as RuntimeHost).__bbPluginRuntime;
+      for (const slot of slots) {
+        if (runtime?.[slot] == null) {
+          throw new Error(`Cannot load "${slot}": missing host runtime slot`);
+        }
+      }
+      return { default: {} };
+    });
+  }
+
+  it("leaves the deferred namespaces out of bundles that never import them", async () => {
+    const seen: string[][] = [];
+    await loadPluginFrontend(
+      candidate("plain", {
+        runtimeSlots: ["react", "radixContextMenu", "sonner"],
+      }),
+      {
+        importModule: async () => {
+          const runtime = (globalThis as RuntimeHost).__bbPluginRuntime ?? {};
+          seen.push(deferredSlots.filter((slot) => slot in runtime));
+          return { default: {} };
+        },
+        prefetchModule: vi.fn(),
+        warn: vi.fn(),
+      },
+    );
+    installPluginRuntime();
+    expect(seen).toEqual([[]]);
+    expect(
+      Object.keys((globalThis as RuntimeHost).__bbPluginRuntime ?? {}).filter(
+        (slot) => (deferredSlots as readonly string[]).includes(slot),
+      ),
+    ).toEqual([]);
+  });
+
+  it("fills every slot before a bundle whose metadata predates runtimeSlots evaluates", async () => {
+    const allSlots = [...new Set(Object.values(RUNTIME_SLOT_BY_SPECIFIER))];
+    const importModule = readSlotsAtEvaluation(allSlots);
+    const record = await settleLazyModules(
+      loadPluginFrontend(candidate("legacy", { runtimeSlots: allSlots }), {
+        importModule,
+        prefetchModule: vi.fn(),
+        warn: vi.fn(),
+      }),
+    );
+    expect(record.status).toBe("loaded");
+    const runtime = (globalThis as RuntimeHost).__bbPluginRuntime ?? {};
+    expect(runtime.radixMenubar).toBe(await import("@radix-ui/react-menubar"));
+    expect(runtime.radixNavigationMenu).toBe(
+      await import("@radix-ui/react-navigation-menu"),
+    );
+    expect(runtime.radixAlertDialog).toBe(
+      await import("@radix-ui/react-alert-dialog"),
+    );
+    expect(runtime.vaul).toBe(await import("vaul"));
+  });
+
+  it("provides a namespace an entry reads synchronously, downloading the bundle meanwhile", async () => {
+    const events: string[] = [];
+    const record = await settleLazyModules(
+      loadPluginFrontend(
+        candidate("menus", { runtimeSlots: ["radixMenubar", "react"] }),
+        {
+          importModule: async (url: string) => {
+            const runtime = (globalThis as RuntimeHost).__bbPluginRuntime;
+            events.push(
+              `import ${url.split("/")[4]} menubar=${runtime?.radixMenubar != null}`,
+            );
+            return { default: {} };
+          },
+          prefetchModule: (url: string) =>
+            events.push(`prefetch ${url.split("/")[4]}`),
+          warn: vi.fn(),
+        },
+      ),
+    );
+    expect(record.status).toBe("loaded");
+    expect(events).toEqual(["prefetch menus", "import menus menubar=true"]);
+  });
+
+  it("provides a namespace only a lazy chunk imports before the entry evaluates", async () => {
+    const importModule = readSlotsAtEvaluation(["radixNavigationMenu"]);
+    const record = await settleLazyModules(
+      loadPluginFrontend(
+        candidate("lazy-menus", {
+          runtimeSlots: ["react"],
+          lazyChunkUrls: [
+            "/api/v1/plugin-app-assets/0123456789abcdef/chunks/Menu-A.js",
+          ],
+          lazyRuntimeSlots: ["radixNavigationMenu"],
+        }),
+        { importModule, prefetchModule: vi.fn(), warn: vi.fn() },
+      ),
+    );
+    expect(record.status).toBe("loaded");
+    expect(importModule).toHaveBeenCalledTimes(1);
+  });
+
+  it("shares one namespace load between plugins evaluating concurrently", async () => {
+    const importModule = readSlotsAtEvaluation(["vaul", "radixAlertDialog"]);
+    const deps = { importModule, prefetchModule: vi.fn(), warn: vi.fn() };
+    const records = await settleLazyModules(
+      Promise.all([
+        loadPluginFrontend(
+          candidate("drawer-a", { runtimeSlots: ["vaul", "radixAlertDialog"] }),
+          deps,
+        ),
+        loadPluginFrontend(
+          candidate("drawer-b", {
+            runtimeSlots: ["react"],
+            lazyRuntimeSlots: ["vaul", "radixAlertDialog"],
+          }),
+          deps,
+        ),
+      ]),
+    );
+    expect(records.map((record) => record.status)).toEqual([
+      "loaded",
+      "loaded",
+    ]);
+    expect(pluginRuntimeGroupsFor(["vaul"])[0]?.load()).toBe(
+      pluginRuntimeGroupsFor(["vaul"])[0]?.load(),
+    );
+    expect((globalThis as RuntimeHost).__bbPluginRuntime?.vaul).toBe(
+      await import("vaul"),
+    );
   });
 });
 
