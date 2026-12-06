@@ -268,6 +268,40 @@ describe("who can use a connection", () => {
     await expect(
       rpc("access.project", { projectId: "proj_gone" }),
     ).rejects.toMatchObject({ code: "not_found" });
+
+    expect(await cli("list", "--thread", "thr_a1")).toMatchObject({
+      exitCode: 0,
+      stdout: [
+        "everyone  off  127.0.0.1  (switched off here)",
+        "onlya  on   127.0.0.1  (inherited)",
+        "optin  on   127.0.0.1  (inherited)",
+      ].join("\n"),
+    });
+    const inB = z
+      .object({
+        projectId: z.string(),
+        connections: z.array(
+          z.object({ connection: z.string(), on: z.boolean() }),
+        ),
+      })
+      .parse(
+        JSON.parse(
+          String(
+            (
+              (await cli("list", "--project", "proj_b", "--json")) as {
+                stdout: string;
+              }
+            ).stdout,
+          ),
+        ),
+      );
+    expect(inB).toMatchObject({
+      projectId: "proj_b",
+      connections: [
+        { connection: "everyone", on: true },
+        { connection: "optin", on: false },
+      ],
+    });
   });
 
   it("drops a connection's switches with it and gives a thread no server when nothing is on", async () => {

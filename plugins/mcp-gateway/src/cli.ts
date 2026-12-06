@@ -15,6 +15,7 @@ import type {
 import { signInCommands } from "./oauth/cli.js";
 import type { SignInService } from "./oauth/sign-in.js";
 import type {
+  AccessEntry,
   Connection,
   ConnectionProbe,
   ConnectionService,
@@ -210,6 +211,12 @@ function describeConnection(connection: Connection): string {
   return `${connection.slug}  ${connection.enabled ? "on " : "off"}  ${connection.name}  ${connection.url}${headers}${signIn}`;
 }
 
+function describeAccess(entry: AccessEntry): string {
+  const why =
+    entry.override === null ? "inherited" : `switched ${entry.override} here`;
+  return `${entry.connection}  ${entry.on ? "on " : "off"}  ${entry.name}  (${why})`;
+}
+
 export function createCli(dependencies: CliDependencies) {
   const { service, gateway, tokens, manage } = dependencies;
   const inThread = async (
@@ -230,9 +237,43 @@ export function createCli(dependencies: CliDependencies) {
     summary: "Connect MCP servers to bb once and use them from every agent",
     commands: {
       list: cliCommand({
-        summary: "List the MCP servers connected to bb",
-        options: { json: JSON_OPTION },
-        run(input) {
+        summary:
+          "List the MCP servers connected to bb, or which are on in one project or thread",
+        options: {
+          project: {
+            type: "string",
+            description:
+              "List the connections of this project, each on or off there",
+          },
+          thread: {
+            type: "string",
+            description:
+              "List the connections of this thread, each on or off there",
+          },
+          json: JSON_OPTION,
+        },
+        constraints: [{ kind: "at-most-one", options: ["project", "thread"] }],
+        async run(input) {
+          const { project, thread } = input.options;
+          if (project !== undefined || thread !== undefined) {
+            const scope = {
+              threadId: thread ?? null,
+              projectId:
+                thread === undefined
+                  ? (project ?? null)
+                  : await dependencies.projectOfThread(thread),
+            };
+            const entries = service.access(scope);
+            if (input.options.json)
+              return ok(
+                JSON.stringify({ ...scope, connections: entries }, null, 2),
+              );
+            return ok(
+              entries.length === 0
+                ? "No connections here."
+                : entries.map(describeAccess).join("\n"),
+            );
+          }
           const connections = service.list();
           if (input.options.json)
             return ok(JSON.stringify({ connections }, null, 2));
