@@ -72,6 +72,7 @@
     "@types/semver": "^7.8.0",
     "@types/ws": "^8.18.2",
     "ajv": "8.20.0",
+    "bb-plugin-bb--mcp-gateway": "workspace:*",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "tsx": "^4.23.15",
     "typescript": "npm:@typescript/typescript6@^6.0.2",

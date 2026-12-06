@@ -250,40 +250,37 @@ Servers started as a local command (and the launch approval of plan 10.4), the p
 
 Sign-in is tested against `src/testing/fake-auth-server.ts`, an authorization server in memory: metadata, dynamic registration, fetching a client document, the PKCE check, `iss`, refresh with rotation and reuse detection, revocation and tokens bound to an audience. `protectServer` puts it in front of the fake MCP server. `src/oauth/manager.test.ts` drives the flow in memory (`src/testing/oauth-rig.ts`); `src/oauth/plugin.test.ts` drives the whole plugin over real sockets through RPC, CLI and the callback route and checks that no token, code or secret appears in any output or log line.
 
+### Phase 1 server end-to-end test
+
+From the repository root after `pnpm install --frozen-lockfile`:
+
+```sh
+pnpm exec turbo run test --filter=@bb/server -- test/providers/mcp-gateway.test.ts
+```
+
+The test enables the experiment in a temporary bb server, installs the builtin, adds a protected connection over RPC, starts sign-in over RPC and follows the redirect. The thread start command collects the contributed `bb` MCP server. The host's agent runtime starts the real Claude bridge and Claude Agent SDK; a fake Claude executable reads the MCP config from the SDK's initialize request. The test supplies the server URL directly to the runtime rather than starting a host daemon. No Anthropic account, model, third-party authorization server or real upstream is involved.
+
+The fake keeps one MCP client connected. It waits for the notification stream to open before reporting ready. After each access change the test waits for a new `notifications/tools/list_changed` on that client, then asks it to list and call again. Both disabling the connection and setting the thread override to off remove the tool and refuse the call; restoring the default between them restores the tool. Only the two permitted calls reach the upstream.
+
 ## The official conformance suite
 
-`@modelcontextprotocol/conformance` tests a server by URL and calls fixed tool names, so it runs against the one-connection view with the suite's own reference server behind it. The suite cannot send the token header; a few lines of proxy in front of the gateway add it.
+From the same checkout, run both CI legs with one command:
 
-```
-bb mcp-gateway add http://127.0.0.1:<port>/mcp --slug everything --era modern
-bb mcp-gateway token --ttl 24h
-conformance server --url <proxy>/mcp --requirements 2026-07-28
+```sh
+pnpm --filter bb-plugin-bb--mcp-gateway conformance
 ```
 
-Measured with suite 0.2.0-alpha.12:
+No dev server, credentials, fixed ports or external services are needed. All listeners use free loopback ports and the temporary bb data directory and suite reports are removed at the end. CI installs the workspace dependencies and runs the same command. A clean local rehearsal on Linux with Node 22 and a warm pnpm store took about 4 seconds to install and 20 seconds to run both legs.
 
-| Suite      | Server behind the gateway | Scored scenarios passing |
-| ---------- | ------------------------- | ------------------------ |
-| 2026-07-28 | pinned to 2026-07-28      | 36 of 37                 |
-| 2025-11-25 | pinned to legacy          | 25 of 30                 |
+| Leg        | Requirements | Target                                  | Scored scenarios passing | Scored checks (pass / fail) |
+| ---------- | ------------ | --------------------------------------- | ------------------------ | --------------------------- |
+| A (server) | 2026-07-28   | bb one-connection view, modern upstream | 36 / 37                  | 115 / 2                     |
+| D (client) | 2026-07-28   | gateway client driver                   | 32 / 32                  | 447 / 0                     |
 
-The one modern failure is two checks the suite reports as not testable: the reference server answers two diagnostic tools with replies the SDK client refuses (two JSON documents in one JSON body; a result without `resultType`). The five legacy failures are logging, sampling and resource subscriptions, which are not built yet.
+**A** starts the suite's reference server, installs the gateway in an isolated bb test server and adds the reference as a connection pinned to modern. A streaming proxy adds the token header (the suite cannot set it) and targets the real route with `?connection=everything`. It maps its own Host and Origin to the target's, preserves foreign values and supplies a content type on empty DELETEs.
 
-### The client leg
+**D** runs [the client driver](src/testing/conformance-client.ts) against the suite's mock MCP and authorization servers. The driver exercises the gateway engine in memory, including its OAuth client; it follows the redirect in place of a browser. Only the suite's client-runner process preloads [loopback.mjs](conformance/loopback.mjs): its fixtures call `listen(0)` then immediately read the port. The adapter preserves synchronous port assignment while binding specifically to IPv4 loopback instead of all interfaces.
 
-Here the suite is the server: it starts a mock MCP server (and authorization server) per scenario and runs a command with the server's address as the last argument. `src/testing/conformance-client.ts` is that command. It starts the engine in memory, adds the address as a connection, and acts as a caller of the one-connection view, so every request the suite sees comes from the engine's own client. When the engine says the connection needs a sign-in, the driver starts one, follows the authorization server's redirect itself in place of a browser, and hands the result back.
+[expected-failures.yaml](conformance/expected-failures.yaml) names individual checks, not entire scenarios. The suite fails CI on an unexpected failure or warning, **and** when a listed check starts passing. Two scored checks in `server-stateless` are not testable through the SDK: one reference diagnostic returns two JSON documents in one body; another omits `resultType`. The npm CLI also counts three SHOULD warnings against the baseline: two reference list-change diagnostics and the handling of extra input-response keys. Those warnings do not count as failed checks in the table. The CLI runs unscored scenarios too, including Tasks and OAuth extensions; their failures appear in the raw totals but do not belong in this requirements baseline.
 
-```
-cd <a checkout of the conformance suite, installed>
-npx tsx src/index.ts client --requirements 2026-07-28 \
-  --command "<bb>/node_modules/.bin/tsx <bb>/plugins/mcp-gateway/src/testing/conformance-client.ts"
-```
-
-Measured with suite 0.2.0-alpha.12:
-
-| Requirements | Scored scenarios passing | Checks passed |
-| ------------ | ------------------------ | ------------- |
-| 2026-07-28   | 32 of 32                 | 447 of 447    |
-| 2025-11-25   | 18 of 18                 | 298 of 298    |
-
-Six scenarios the suite runs but does not score fail in both sets, because bb does not implement those extensions: `auth/client-credentials-jwt` and `auth/client-credentials-basic` (bb only does the authorization code grant), `auth/enterprise-managed-authorization` and `auth/wif-jwt-bearer` (no token exchange or JWT bearer grant), `auth/dpop` and `auth/dpop-nonce` (bb uses Bearer tokens and sends no DPoP proof).
+**Pins:** the CLI and requirement set come from the dev dependency `@modelcontextprotocol/conformance@0.2.0-alpha.12`. The npm package omits the examples. [The reference source and its license](conformance/upstream/) are copied from [modelcontextprotocol/conformance at 96a6f94](https://github.com/modelcontextprotocol/conformance/blob/96a6f9478b7f2e125cf0360a213383cf57533893/examples/servers/typescript/everything-server.ts), the revision used for the manual comparison. Only the final listen block was replaced with an app export so the runner owns the port and shutdown. When refreshing it, compare the scored checks and review each baseline entry before changing the file. The legacy and cross-era conformance legs are not part of this job.
