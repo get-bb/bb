@@ -64,6 +64,7 @@ async function world(
     await mcpSocket.close();
     await authSocket.close();
   });
+  host.harness.sdk.stub("projects.list", () => []);
   plugin(host.bb);
 
   const shown: string[] = [];
@@ -224,7 +225,11 @@ describe("signing in through the plugin", () => {
     expect(forged.response.status).toBe(400);
     expect(forged.body).toContain("The sign-in did not finish");
     expect(forged.body).not.toContain("<script");
-    expect(made.host.harness.inspection.realtimeSignals).toEqual([]);
+    expect(
+      made.host.harness.inspection.realtimeSignals.filter(
+        (signal) => signal.channel === "sign-in",
+      ),
+    ).toEqual([]);
 
     const started = startSchema.parse(
       await made.rpc("connections.signIn", { connection: "notes" }),

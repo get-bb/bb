@@ -22,6 +22,7 @@ import type {
 } from "@modelcontextprotocol/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import type { Scope } from "../access.js";
 import { NeedsSignInError } from "../oauth/errors.js";
 import type { SecretBox } from "../secrets.js";
 import type { Principal } from "../tokens.js";
@@ -40,7 +41,9 @@ import type {
 export type View = { kind: "aggregate" } | { kind: "connection"; slug: string };
 
 export interface GatewayOptions {
-  connections(): UpstreamTarget[];
+  connections(scope: Scope | null): UpstreamTarget[];
+
+  disabledTools?(connectionIds: readonly string[]): Map<string, Set<string>>;
   box: SecretBox;
   version: string;
   askUser?: AskUser;
@@ -63,6 +66,11 @@ export interface CatalogTool {
   name: string;
   connection: { id: string; slug: string; name: string };
   tool: Tool;
+  enabled: boolean;
+}
+
+export function scopeOf(principal: Principal): Scope {
+  return { threadId: principal.threadId, projectId: principal.projectId };
 }
 
 export type ProbeResult =
@@ -78,10 +86,15 @@ export type ProbeResult =
 export interface Gateway {
   handle(request: Request, view: View, principal: Principal): Promise<Response>;
 
-  listTools(): Promise<{
+  listTools(
+    scope: Scope | null,
+    options?: { includeDisabled?: boolean },
+  ): Promise<{
     tools: CatalogTool[];
     failed: { slug: string; error: string }[];
   }>;
+
+  toolsChanged(): void;
 
   callTool(input: {
     name: string;
@@ -109,6 +122,8 @@ const requestContextSchema = z.strictObject({
   principal: z.strictObject({
     tokenId: z.string(),
     threadId: z.string().nullable(),
+    projectId: z.string().nullable(),
+    hostId: z.string().nullable(),
   }),
 });
 
@@ -391,16 +406,35 @@ export function createGateway(options: GatewayOptions): Gateway {
     return tools;
   }
 
-  async function listTools(): ReturnType<Gateway["listTools"]> {
-    const targets = options.connections();
+  const disabledTools = (
+    connectionIds: readonly string[],
+  ): Map<string, Set<string>> =>
+    options.disabledTools?.(connectionIds) ?? new Map<string, Set<string>>();
+
+  function isToolOff(connectionId: string, tool: string): boolean {
+    return disabledTools([connectionId]).get(connectionId)?.has(tool) ?? false;
+  }
+
+  async function listTools(
+    scope: Scope | null,
+    listOptions: { includeDisabled?: boolean } = {},
+  ): ReturnType<Gateway["listTools"]> {
+    const targets = options.connections(scope);
+    const off = disabledTools(targets.map((target) => target.id));
     const settled = await Promise.allSettled(
       targets.map(async (target) => {
         const tools = await upstreamTools(upstreamFor(target));
-        return tools.map((tool): CatalogTool => ({
-          name: exposedToolName(target.slug, tool.name),
-          connection: { id: target.id, slug: target.slug, name: target.name },
-          tool,
-        }));
+        const disabled = off.get(target.id);
+        return tools
+          .map((tool): CatalogTool => ({
+            name: exposedToolName(target.slug, tool.name),
+            connection: { id: target.id, slug: target.slug, name: target.name },
+            tool,
+            enabled: disabled?.has(tool.name) !== true,
+          }))
+          .filter(
+            (entry) => listOptions.includeDisabled === true || entry.enabled,
+          );
       }),
     );
     const tools: CatalogTool[] = [];
@@ -422,10 +456,11 @@ export function createGateway(options: GatewayOptions): Gateway {
 
   async function resolveExposed(
     name: string,
+    scope: Scope,
   ): Promise<{ upstream: Upstream; tool: Tool } | null> {
     const slug = slugOfExposedName(name);
     const target = options
-      .connections()
+      .connections(scope)
       .find((candidate) => candidate.slug === slug);
     if (target === undefined) return null;
     const upstream = upstreamFor(target);
@@ -438,7 +473,8 @@ export function createGateway(options: GatewayOptions): Gateway {
       staleTools.add(target.id);
       tool = await find();
     }
-    return tool === undefined ? null : { upstream, tool };
+    if (tool === undefined || isToolOff(target.id, tool.name)) return null;
+    return { upstream, tool };
   }
 
   async function runTool(
@@ -571,7 +607,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (capabilities.tools !== undefined) {
       server.setRequestHandler("tools/list", async (request) => {
         if (resolved.kind === "aggregate") {
-          const { tools } = await listTools();
+          const { tools } = await listTools(scopeOf(principal));
           return {
             tools: tools.map(({ name, connection, tool }) => ({
               ...withoutHeaderAnnotations(tool),
@@ -581,19 +617,35 @@ export function createGateway(options: GatewayOptions): Gateway {
           };
         }
         const client = await resolved.upstream.client();
-        return client.listTools(request.params, { timeout: connectTimeoutMs });
+        const listed = await client.listTools(request.params, {
+          timeout: connectTimeoutMs,
+        });
+        const off = disabledTools([resolved.upstream.target.id]).get(
+          resolved.upstream.target.id,
+        );
+        return off === undefined
+          ? listed
+          : {
+              ...listed,
+              tools: listed.tools.filter((tool) => !off.has(tool.name)),
+            };
       });
       server.setRequestHandler("tools/call", async (request, context) => {
         const args = request.params.arguments ?? {};
         const found =
           resolved.kind === "aggregate"
-            ? await resolveExposed(request.params.name).catch(orNeedsSignIn)
-            : {
-                upstream: resolved.upstream,
-                tool: (await upstreamTools(resolved.upstream)).find(
-                  (candidate) => candidate.name === request.params.name,
-                ),
-              };
+            ? await resolveExposed(
+                request.params.name,
+                scopeOf(principal),
+              ).catch(orNeedsSignIn)
+            : isToolOff(resolved.upstream.target.id, request.params.name)
+              ? null
+              : {
+                  upstream: resolved.upstream,
+                  tool: (await upstreamTools(resolved.upstream)).find(
+                    (candidate) => candidate.name === request.params.name,
+                  ),
+                };
         if (found instanceof NeedsSignInError) return toolError(found.message);
         if (found === null) {
           throw new ProtocolError(
@@ -712,6 +764,7 @@ export function createGateway(options: GatewayOptions): Gateway {
 
   async function resolveView(
     view: View,
+    principal: Principal,
   ): Promise<
     | { kind: "aggregate" }
     | { kind: "connection"; upstream: Upstream; info: UpstreamInfo }
@@ -719,7 +772,7 @@ export function createGateway(options: GatewayOptions): Gateway {
   > {
     if (view.kind === "aggregate") return view;
     const target = options
-      .connections()
+      .connections(scopeOf(principal))
       .find((candidate) => candidate.slug === view.slug);
     if (target === undefined) return null;
     const upstream = upstreamFor(target);
@@ -733,7 +786,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       const { view, principal } = requestContextSchema.parse(
         context.authInfo?.extra,
       );
-      const resolved = await resolveView(view);
+      const resolved = await resolveView(view, principal);
       if (resolved === null) throw new Error("the connection is not available");
       return buildServer(resolved, "modern", principal);
     },
@@ -804,7 +857,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         "Too many open sessions",
       );
     }
-    const resolved = await resolveView(view);
+    const resolved = await resolveView(view, principal);
     if (resolved === null)
       return jsonRpcError(404, -32001, "Connection not found");
     const server = buildServer(resolved, "legacy", principal);
@@ -835,7 +888,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         }
         if (
           view.kind === "connection" &&
-          (await resolveView(view).catch(() => null)) === null
+          (await resolveView(view, principal).catch(() => null)) === null
         ) {
           return jsonRpcError(404, -32001, "Connection not found");
         }
@@ -862,8 +915,11 @@ export function createGateway(options: GatewayOptions): Gateway {
       }
     },
     listTools,
+    toolsChanged: () => announce("tools"),
     async callTool({ name, arguments: args, principal, signal }) {
-      const found = await resolveExposed(name).catch(orNeedsSignIn);
+      const found = await resolveExposed(name, scopeOf(principal)).catch(
+        orNeedsSignIn,
+      );
       if (found instanceof NeedsSignInError) return toolError(found.message);
       if (found === null) return toolError(`Unknown tool: ${name}`);
       try {

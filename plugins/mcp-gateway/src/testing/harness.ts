@@ -34,6 +34,8 @@ export interface TestRig {
 export const ANONYMOUS: Principal = {
   tokenId: "token-anonymous",
   threadId: null,
+  projectId: null,
+  hostId: null,
 };
 
 export function createTestRig(input: {

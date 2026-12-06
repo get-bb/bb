@@ -6,26 +6,27 @@ The plugin registers nothing unless the `mcpGateway` experiment is on.
 
 ## Layout
 
-| File                          | What it holds                                                                                                                                                     |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/server.ts`               | The plugin factory: store, engine, the `/mcp` route, RPC, CLI.                                                                                                    |
-| `src/connections.ts`          | The connection table and its validation. Header values are sealed.                                                                                                |
-| `src/secrets.ts`              | AES-256-GCM sealing with a key kept in the plugin's own directory (mode 0600). Sealed text is bound to a purpose, so one row's secret does not open as another's. |
-| `src/tokens.ts`               | Session tokens (`bbgw_s_…`): signed, expiring, naming a thread or none.                                                                                           |
-| `src/service.ts`              | The operations on connections. CLI and RPC both call it.                                                                                                          |
-| `src/cli.ts`                  | `bb mcp-gateway`.                                                                                                                                                 |
-| `src/agent-tools.ts`          | The tools every agent gets: list connections, search tools, call a tool, test a connection.                                                                       |
-| `src/ask-user.ts`, `app.tsx`  | bb's own card for a server's question.                                                                                                                            |
-| `src/native.ts`               | Hands the gateway to agents that have their own MCP client.                                                                                                       |
-| `src/engine/gateway.ts`       | Serves MCP clients in both eras and reaches servers in both eras.                                                                                                 |
-| `src/engine/upstream.ts`      | One connection to one server.                                                                                                                                     |
-| `src/engine/interact.ts`      | The bridge between the two ways a server asks for input.                                                                                                          |
-| `src/engine/request-state.ts` | The sealed state between an `input_required` result and its retry.                                                                                                |
-| `src/engine/names.ts`         | Tool names in the aggregate view.                                                                                                                                 |
-| `src/settings.tsx`            | The Settings page: the list, the add form and a connection's page (overview and tools). It talks to the server only through the RPC contract.                     |
-| `src/sign-in-row.tsx`         | The Sign-in row of a connection's page.                                                                                                                           |
-| `src/oauth/`                  | Signing in to a server with OAuth. See "Signing in" below.                                                                                                        |
-| `src/testing/`                | An in-memory MCP server, a fake authorization server, rigs that put the gateway in front of them, and the driver for the conformance suite's client leg.          |
+| File                          | What it holds                                                                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/server.ts`               | The plugin factory: store, engine, the `/mcp` route, RPC, CLI.                                                                                                      |
+| `src/connections.ts`          | The connection table and its validation. Header values are sealed.                                                                                                  |
+| `src/secrets.ts`              | AES-256-GCM sealing with a key kept in the plugin's own directory (mode 0600). Sealed text is bound to a purpose, so one row's secret does not open as another's.   |
+| `src/tokens.ts`               | Session tokens (`bbgw_s_…`): signed, expiring, naming a thread, its project and its machine, or none. A thread's own token is kept sealed so it survives a restart. |
+| `src/access.ts`               | Who can use a connection: its home, its default, project and thread switches, and tool switches.                                                                    |
+| `src/service.ts`              | The operations on connections. CLI and RPC both call it.                                                                                                            |
+| `src/cli.ts`                  | `bb mcp-gateway`.                                                                                                                                                   |
+| `src/agent-tools.ts`          | The tools every agent gets: list connections, search tools, call a tool, test a connection.                                                                         |
+| `src/ask-user.ts`, `app.tsx`  | bb's own card for a server's question.                                                                                                                              |
+| `src/native.ts`               | Hands the gateway to agents that have their own MCP client.                                                                                                         |
+| `src/engine/gateway.ts`       | Serves MCP clients in both eras and reaches servers in both eras.                                                                                                   |
+| `src/engine/upstream.ts`      | One connection to one server.                                                                                                                                       |
+| `src/engine/interact.ts`      | The bridge between the two ways a server asks for input.                                                                                                            |
+| `src/engine/request-state.ts` | The sealed state between an `input_required` result and its retry.                                                                                                  |
+| `src/engine/names.ts`         | Tool names in the aggregate view.                                                                                                                                   |
+| `src/settings.tsx`            | The Settings page: the list, the add form and a connection's page (overview and tools). It talks to the server only through the RPC contract.                       |
+| `src/sign-in-row.tsx`         | The Sign-in row of a connection's page.                                                                                                                             |
+| `src/oauth/`                  | Signing in to a server with OAuth. See "Signing in" below.                                                                                                          |
+| `src/testing/`                | An in-memory MCP server, a fake authorization server, rigs that put the gateway in front of them, and the driver for the conformance suite's client leg.            |
 
 ## The two views
 
@@ -57,6 +58,20 @@ In order (`Interactor`):
 
 The gateway's `requestState` is sealed and names the token and a digest of the request, so it cannot be read, replayed onto another call, or used by another caller.
 
+## Who can use a connection
+
+A connection has a **home**: every project (`home_project_id` is null) or one project, outside of which it does not exist. Inside its home, whether a thread gets it is decided by the most specific switch that is set:
+
+```
+thread switch (on/off)  >  project switch (on/off)  >  the connection's default (enabled)
+```
+
+"All projects" is the default on; "only some projects" is the default off with the chosen projects switched on; "off until I turn it on" is the default off. The switches are rows of `connection_overrides`; a missing row means "follow the next level". Tool switches (`tool_overrides`) hold only the tools that are off, for every thread.
+
+Membership is computed per request with one indexed query (`AccessStore.rows`: the connections joined to the project's and the thread's rows), never cached, so a switch takes effect on the next request. Every change of a switch, a default or a home tells every connected client that the tool list changed and publishes an `access` realtime event for open pages. A tool that is off, or a connection that is off for the caller, is neither listed nor callable, through the aggregate view, the one-connection view or `bb_mcp_call_tool`; calling it answers "Unknown tool". The caller comes from the token (thread and project) or, for agent tools, from the call's context. A token without a thread sees the connections that are on by default in every project.
+
+Settings sees every connection and every tool, with the tool switches, whatever the scope (`tools.list` over RPC).
+
 ## What agents get
 
 Four tools, registered with `bb.agents.registerTool`, so they reach every harness the same way: `bb_mcp_list_connections`, `bb_mcp_search_tools`, `bb_mcp_call_tool` and `bb_mcp_test_connection`. A connection added in the middle of a session is usable at once through them, which no harness's own MCP client manages reliably. When at least one connection is on, a line in the thread instructions names the connections.
@@ -69,9 +84,9 @@ A legacy server may send its question on its own stream instead of the call's. T
 
 `src/native.ts` registers one `bb.agents.experimental_contributeMcpServers` callback. For a thread it returns one server, named `bb`, at the plugin's own `/mcp` route (the aggregate view), with a session token for that thread in `x-bb-mcp-token`. bb turns the route into the address the agent's machine uses and gives it to the agent: Claude Code names the tools `mcp__bb__<short name>__<tool>`, Codex gets `mcp_servers.bb` with a 900 second call timeout, and an ACP agent gets it when it declares HTTP MCP. Nobody writes MCP configuration by hand.
 
-It returns nothing while no connection is enabled, so a thread without servers has no empty MCP server. The plugin names no harness: bb gives the server only to an agent whose bridge says it takes HTTP MCP servers, so Pi and bb harness, which have no MCP client, never see it and use the agent tools above.
+It returns nothing while no connection is on for the thread, so a thread without servers has no empty MCP server. The plugin names no harness: bb gives the server only to an agent whose bridge says it takes HTTP MCP servers, so Pi and bb harness, which have no MCP client, never see it and use the agent tools above.
 
-An agent session keeps the headers it started with, and Claude Code restarts a session whose servers changed. So the token lives 30 days and the callback returns the same token for a thread until half of that is gone, then a new one. The tokens are remembered in memory only (for the 2048 threads used last): after a restart of bb or of the plugin a thread gets a new token, and a Claude Code session that is still running is restarted, keeping its conversation, when its next message arrives. The old token stays valid until it expires.
+An agent session keeps the headers it started with, and Claude Code restarts a session whose servers changed. So the token lives 30 days and the callback returns the same token for a thread until half of that is gone. The token is stored sealed in `session_tokens` (one row per token, keyed by its nonce), so a restart of bb or of the plugin hands the thread the same token. A thread that moves to another machine or project, or whose token is past half its life, gets a new one; the old one is revoked after a grace of 60 seconds for calls in flight, and `verify` refuses a revoked nonce. Tokens printed by `bb mcp-gateway token` are not stored and live at most 24 hours.
 
 `server.ts` calls `contributeNativeMcpServer` after it registers the `/mcp` routes: bb refuses a route the plugin has not registered.
 
@@ -129,7 +144,7 @@ Choosing among several authorization servers (the SDK takes the first), client c
 
 ## Not here yet
 
-Servers started as a local command, per-project scoping, turning single tools off, tools for agents to add or remove a connection, logging, resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Resources and prompts are served in the one-connection view only.
+Servers started as a local command, tools for agents to add or remove a connection, logging, resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Resources and prompts are served in the one-connection view only.
 
 ## Tests
 

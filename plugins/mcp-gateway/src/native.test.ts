@@ -18,7 +18,12 @@ import { loadSecretBox } from "./secrets.js";
 import plugin, { EXPERIMENT_KEY } from "./server.js";
 import { createFakeServer } from "./testing/fake-server.js";
 import { firstText } from "./testing/harness.js";
-import { TOKEN_HEADER, createSessionTokens } from "./tokens.js";
+import {
+  ROTATION_GRACE_MS,
+  TOKEN_HEADER,
+  TOKEN_MIGRATIONS,
+  createSessionTokens,
+} from "./tokens.js";
 
 const PLUGIN_ID = "bb--mcp-gateway";
 const SERVER_PATH = `/api/v1/plugins/${PLUGIN_ID}/http/mcp`;
@@ -51,6 +56,7 @@ function loadPlugin(experiments: readonly string[] = [EXPERIMENT_KEY]) {
     experiments,
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
+  host.harness.sdk.stub("projects.list", () => []);
   plugin(host.bb);
   return host;
 }
@@ -131,9 +137,11 @@ describe("handing the gateway to agents", () => {
     const host = createFakePluginHost({ pluginId: PLUGIN_ID });
     cleanups.push(() => host.harness.lifecycle.dispose());
     let clock = 1_000_000;
+    const db = host.bb.storage.database();
+    host.bb.storage.migrate(db, [...TOKEN_MIGRATIONS]);
     const tokens = createSessionTokens(
       loadSecretBox(host.bb.storage.experimental_directory()),
-      () => clock,
+      { db, now: () => clock },
     );
     host.bb.http.route("POST", "/mcp", () => new Response(null), {
       auth: "local",
@@ -141,8 +149,7 @@ describe("handing the gateway to agents", () => {
     contributeNativeMcpServer(host.bb, {
       route: "/mcp",
       tokens,
-      hasEnabledConnection: () => true,
-      now: () => clock,
+      hasConnectionFor: () => true,
     });
     const tokenFor = async (threadId: string): Promise<string> => {
       const servers =
@@ -163,7 +170,7 @@ describe("handing the gateway to agents", () => {
     const renewed = await tokenFor("thr_a");
     expect(renewed).not.toBe(first);
     expect(tokens.verify(first)).toMatchObject({ threadId: "thr_a" });
-    clock += NATIVE_TOKEN_TTL_MS / 2;
+    clock += ROTATION_GRACE_MS;
     expect(tokens.verify(first)).toBe(null);
     expect(tokens.verify(renewed)).toMatchObject({ threadId: "thr_a" });
   });

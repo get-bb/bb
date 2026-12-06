@@ -24,5 +24,7 @@ Servers started as a local command are still to come, and so is a sign-in card i
 - `bb mcp-gateway tools [<connection>]`: list the tools.
 - `bb mcp-gateway call <tool> [--args <json>]`: call a tool.
 - `bb mcp-gateway update|enable|disable|remove <connection>`: change a connection.
+- `bb mcp-gateway access <connection> --project <id> --set on|off|default`: choose which projects (or, with `--thread`, which threads) can use it.
+- `bb mcp-gateway tool <connection> <tool> on|off`: switch one tool off for every agent.
 - `bb mcp-gateway sign-in <connection>`: print the address to open in a browser to sign in. `sign-out <connection>` signs out.
 - `bb mcp-gateway token`: print the MCP address and a short-lived token for it.

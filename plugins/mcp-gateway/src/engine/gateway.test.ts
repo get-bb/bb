@@ -125,7 +125,7 @@ describe("the aggregate view", () => {
     expect(names).toContain("beta__echo");
     expect(names.some((name) => name.startsWith("gamma__"))).toBe(false);
     expect(
-      (await rig.gateway.listTools()).failed.map((entry) => entry.slug),
+      (await rig.gateway.listTools(null)).failed.map((entry) => entry.slug),
     ).toEqual(["gamma"]);
 
     const alpha = await client.callTool({
@@ -271,7 +271,12 @@ describe("who answers a server's question", () => {
       const client = await rig.connect({
         era: "modern",
         view: { kind: "aggregate" },
-        principal: { tokenId: "t1", threadId: "thr_1" },
+        principal: {
+          tokenId: "t1",
+          threadId: "thr_1",
+          projectId: null,
+          hostId: null,
+        },
         answer: answerWith("from the client"),
       });
       const result = await client.callTool({
@@ -307,7 +312,12 @@ describe("who answers a server's question", () => {
     const result = await rig.gateway.callTool({
       name: "fake__ask_color",
       arguments: {},
-      principal: { tokenId: "thread:thr_1", threadId: "thr_1" },
+      principal: {
+        tokenId: "thread:thr_1",
+        threadId: "thr_1",
+        projectId: null,
+        hostId: null,
+      },
       signal: new AbortController().signal,
     });
     expect(asked).toEqual(["What is your favourite colour?"]);
@@ -360,12 +370,22 @@ describe("who answers a server's question", () => {
     const one = await rig.connect({
       era: "legacy",
       view: { kind: "aggregate" },
-      principal: { tokenId: "t1", threadId: "thr_one" },
+      principal: {
+        tokenId: "t1",
+        threadId: "thr_one",
+        projectId: null,
+        hostId: null,
+      },
     });
     const two = await rig.connect({
       era: "modern",
       view: { kind: "aggregate" },
-      principal: { tokenId: "t2", threadId: "thr_two" },
+      principal: {
+        tokenId: "t2",
+        threadId: "thr_two",
+        projectId: null,
+        hostId: null,
+      },
     });
     const first = one.callTool({ name: "fake__ask_color", arguments: {} });
     const second = two.callTool({ name: "fake__ask_color", arguments: {} });
@@ -389,7 +409,7 @@ describe("calls from inside bb", () => {
           Promise.resolve({ action: "accept", content: { color: "teal" } }),
       },
     });
-    const { tools } = await rig.gateway.listTools();
+    const { tools } = await rig.gateway.listTools(null);
     expect(
       tools.find((entry) => entry.name === "fake__echo")?.connection.slug,
     ).toBe("fake");
@@ -397,7 +417,12 @@ describe("calls from inside bb", () => {
       rig?.gateway.callTool({
         name,
         arguments: {},
-        principal: { tokenId: "direct", threadId },
+        principal: {
+          tokenId: "direct",
+          threadId,
+          projectId: null,
+          hostId: null,
+        },
         signal: new AbortController().signal,
       });
     expect(
@@ -519,8 +544,18 @@ describe("legacy sessions", () => {
     await opened.body?.cancel();
     const list = { jsonrpc: "2.0", id: 2, method: "tools/list" };
     expect(
-      (await post({ tokenId: "someone-else", threadId: null }, list, session))
-        .status,
+      (
+        await post(
+          {
+            tokenId: "someone-else",
+            threadId: null,
+            projectId: null,
+            hostId: null,
+          },
+          list,
+          session,
+        )
+      ).status,
     ).toBe(404);
     expect((await post(ANONYMOUS, list, session)).status).toBe(200);
   });
@@ -599,7 +634,12 @@ describe("how a modern client is answered", () => {
 describe("the state between a question and its answer", () => {
   const ask = { name: "fake__ask_color", arguments: {} };
   const view: View = { kind: "aggregate" };
-  const alice = { tokenId: "alice", threadId: null };
+  const alice = {
+    tokenId: "alice",
+    threadId: null,
+    projectId: null,
+    hostId: null,
+  };
 
   it.each(ERAS)(
     "is refused from another caller or for another request (%s server)",
@@ -630,7 +670,12 @@ describe("the state between a question and its answer", () => {
 
       const stolen = await modernRequest(gateway, {
         view,
-        principal: { tokenId: "mallory", threadId: null },
+        principal: {
+          tokenId: "mallory",
+          threadId: null,
+          projectId: null,
+          hostId: null,
+        },
         method: "tools/call",
         params: retry,
       });

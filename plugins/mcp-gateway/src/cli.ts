@@ -42,6 +42,17 @@ const ERA_OPTION = {
     "Protocol era to speak: auto probes the server, modern is 2026-07-28, legacy is 2025-11-25 and older",
 } as const;
 
+const HOME_OPTION = {
+  type: "string",
+  description:
+    'Where the connection exists: "global" for every project, or a project id for that project only',
+} as const;
+const SWITCH_VALUES = ["on", "off", "default"] as const;
+
+function homeOf(value: string): string | null {
+  return value === "global" ? null : value;
+}
+
 const TOKEN_TTL_DEFAULT_MS = 60 * 60_000;
 const TOKEN_TTL_MAX_MS = 24 * 60 * 60_000;
 
@@ -54,6 +65,7 @@ export interface CliDependencies {
   signIn: SignInService;
 
   endpoint(): string;
+  projectOfThread(threadId: string): Promise<string>;
 }
 
 function ok(stdout: string): { exitCode: number; stdout: string } {
@@ -171,6 +183,12 @@ export function createCli(dependencies: CliDependencies) {
           header: HEADER_OPTION,
           bearer: BEARER_OPTION,
           era: ERA_OPTION,
+          home: HOME_OPTION,
+          off: {
+            type: "boolean",
+            description:
+              "Off until turned on for a project or thread (`bb mcp-gateway access`)",
+          },
           json: JSON_OPTION,
         },
         async run(input) {
@@ -190,6 +208,10 @@ export function createCli(dependencies: CliDependencies) {
                 ? {}
                 : { era: input.options.era }),
               ...(headers === undefined ? {} : { headers }),
+              ...(input.options.home === undefined
+                ? {}
+                : { homeProjectId: homeOf(input.options.home) }),
+              ...(input.options.off === true ? { enabled: false } : {}),
             });
             if (input.options.json)
               return ok(JSON.stringify({ connection, probe }, null, 2));
@@ -226,6 +248,7 @@ export function createCli(dependencies: CliDependencies) {
             description: "Remove every stored header",
           },
           era: ERA_OPTION,
+          home: HOME_OPTION,
           json: JSON_OPTION,
         },
         constraints: [
@@ -249,6 +272,9 @@ export function createCli(dependencies: CliDependencies) {
                 ...(input.options.era === undefined
                   ? {}
                   : { era: input.options.era }),
+                ...(input.options.home === undefined
+                  ? {}
+                  : { homeProjectId: homeOf(input.options.home) }),
                 ...(headers === undefined ? {} : { headers }),
               },
             );
@@ -256,6 +282,109 @@ export function createCli(dependencies: CliDependencies) {
               input.options.json
                 ? JSON.stringify({ connection }, null, 2)
                 : `Updated ${connection.slug}.`,
+            );
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      access: cliCommand({
+        summary:
+          "Show who can use a connection, or switch it on or off for one project or thread",
+        positionals: [CONNECTION_POSITIONAL],
+        options: {
+          project: {
+            type: "string",
+            description: "The project to switch it for",
+          },
+          thread: {
+            type: "string",
+            description: "The thread to switch it for",
+          },
+          set: {
+            type: "enum",
+            values: SWITCH_VALUES,
+            description:
+              "on or off for that project or thread, or default to follow the connection (and, for a thread, its project)",
+          },
+          json: JSON_OPTION,
+        },
+        constraints: [{ kind: "at-most-one", options: ["project", "thread"] }],
+        run(input) {
+          try {
+            const { project, thread, set } = input.options;
+            const target =
+              project !== undefined
+                ? { kind: "project" as const, id: project }
+                : thread !== undefined
+                  ? { kind: "thread" as const, id: thread }
+                  : null;
+            if ((target === null) !== (set === undefined)) {
+              throw new PluginCliError(
+                "--set needs --project or --thread, and they need --set",
+                {
+                  code: "invalid_input",
+                  hint: "For example: bb mcp-gateway access linear --project proj_abc --set off",
+                },
+              );
+            }
+            const connection =
+              target === null || set === undefined
+                ? service.get(input.positionals.connection)
+                : service.setAccess(
+                    input.positionals.connection,
+                    target,
+                    set === "default" ? null : set,
+                  );
+            if (input.options.json)
+              return ok(JSON.stringify({ connection }, null, 2));
+            const lines = [
+              `${connection.slug}: ${connection.homeProjectId === null ? "every project" : `project ${connection.homeProjectId} only`}, ${connection.enabled ? "on" : "off"} unless switched`,
+              ...connection.projects.map(
+                (entry) =>
+                  `  project ${entry.projectId}: ${entry.enabled ? "on" : "off"}`,
+              ),
+            ];
+            return ok(lines.join("\n"));
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      tool: cliCommand({
+        summary: "Switch one tool of a connection on or off for every agent",
+        positionals: [
+          CONNECTION_POSITIONAL,
+          {
+            name: "tool",
+            description: "The tool's own name, as the server calls it",
+            required: true,
+          },
+          {
+            name: "state",
+            description: "on or off",
+            required: true,
+          },
+        ],
+        options: { json: JSON_OPTION },
+        run(input) {
+          try {
+            const { state } = input.positionals;
+            if (state !== "on" && state !== "off") {
+              throw new PluginCliError(`"${state}" is not on or off`, {
+                code: "invalid_input",
+                hint: "For example: bb mcp-gateway tool linear delete_issue off",
+              });
+            }
+            const connection = service.setTool(
+              input.positionals.connection,
+              input.positionals.tool,
+              state === "on",
+            );
+            return ok(
+              input.options.json
+                ? JSON.stringify({ connection }, null, 2)
+                : `${connection.slug}: ${input.positionals.tool} is ${state}.`,
             );
           } catch (error) {
             return refuse(error);
@@ -349,9 +478,12 @@ export function createCli(dependencies: CliDependencies) {
           },
         ],
         options: { json: JSON_OPTION },
-        async run(input) {
+        async run(input, context) {
           try {
-            const listing = await service.tools(input.positionals.connection);
+            const listing = await service.tools(input.positionals.connection, {
+              threadId: context.threadId ?? null,
+              projectId: context.projectId ?? null,
+            });
             if (input.options.json) return ok(JSON.stringify(listing, null, 2));
             const lines = listing.tools.map((tool) =>
               `${tool.name}  ${(tool.description ?? "").split("\n")[0] ?? ""}`.trimEnd(),
@@ -410,6 +542,8 @@ export function createCli(dependencies: CliDependencies) {
             principal: {
               tokenId: threadId === null ? "cli" : `thread:${threadId}`,
               threadId,
+              projectId: context.projectId ?? null,
+              hostId: null,
             },
             signal: context.signal ?? new AbortController().signal,
           });
@@ -444,10 +578,19 @@ export function createCli(dependencies: CliDependencies) {
           },
           json: JSON_OPTION,
         },
-        run(input, context) {
+        async run(input, context) {
           const ttlMs = input.options.ttl;
           const threadId = input.options.thread ?? context.threadId ?? null;
-          const token = tokens.mint({ threadId, ttlMs });
+          const projectId =
+            input.options.thread === undefined
+              ? (context.projectId ?? null)
+              : await dependencies.projectOfThread(input.options.thread);
+          const token = tokens.mint({
+            threadId,
+            projectId,
+            hostId: null,
+            ttlMs,
+          });
           const url = dependencies.endpoint();
           if (input.options.json) {
             return ok(

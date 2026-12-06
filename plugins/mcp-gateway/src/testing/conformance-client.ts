@@ -86,7 +86,12 @@ async function main(): Promise<void> {
     log,
   });
   const view: View = { kind: "connection", slug: connection.slug };
-  const principal: Principal = { tokenId: "conformance", threadId: null };
+  const principal: Principal = {
+    tokenId: "conformance",
+    threadId: null,
+    projectId: null,
+    hostId: null,
+  };
 
   let signIns = 0;
   const signIn = async (): Promise<void> => {

@@ -5,6 +5,7 @@ import type {
 } from "@get-bb/plugin-sdk";
 import type { CallToolResult } from "@modelcontextprotocol/client";
 import { z } from "zod";
+import type { Scope } from "./access.js";
 import { ConnectionError } from "./connections.js";
 import type { Gateway } from "./engine/gateway.js";
 import type { ConnectionService, ToolSummary } from "./service.js";
@@ -22,6 +23,10 @@ const RESULT_TEXT_MAX = 60_000;
 
 function json(value: unknown): string {
   return JSON.stringify(value, null, 2);
+}
+
+function scopeOf(context: { threadId: string; projectId: string }): Scope {
+  return { threadId: context.threadId, projectId: context.projectId };
 }
 
 function failure(error: unknown): PluginAgentToolResult {
@@ -112,7 +117,7 @@ export function registerAgentTools(
   bb.agents.registerTool({
     name: "bb_mcp_list_connections",
     description:
-      "List the MCP servers connected to bb (its MCP connections): short name, name, address and whether each is on.",
+      "List the MCP servers connected to bb (its MCP connections) that this thread can see: short name, name, address and whether each is on for this thread.",
     parameters: z.strictObject({}),
     presentation: {
       label: {
@@ -120,13 +125,14 @@ export function registerAgentTools(
         completed: "Listed MCP connections",
       },
     },
-    execute: () =>
+    execute: (_input, context) =>
       json(
-        service.list().map((connection) => ({
-          connection: connection.slug,
-          name: connection.name,
-          url: connection.url,
-          enabled: connection.enabled,
+        service.access(scopeOf(context)).map((entry) => ({
+          connection: entry.connection,
+          name: entry.name,
+          url: entry.url,
+          on: entry.on,
+          home: entry.homeProjectId === null ? "all projects" : "this project",
         })),
       ),
   });
@@ -159,9 +165,9 @@ export function registerAgentTools(
         completed: "Searched MCP tools",
       },
     },
-    async execute({ query, connection, limit }) {
+    async execute({ query, connection, limit }, context) {
       try {
-        const listing = await service.tools(connection);
+        const listing = await service.tools(connection, scopeOf(context));
         const ranked = rankTools(listing.tools, query ?? "");
         const shown = ranked.slice(0, limit ?? SEARCH_LIMIT_DEFAULT);
         return json({
@@ -212,6 +218,8 @@ export function registerAgentTools(
             principal: {
               tokenId: `thread:${context.threadId}`,
               threadId: context.threadId,
+              projectId: context.projectId,
+              hostId: null,
             },
             signal: context.signal,
           }),
@@ -250,8 +258,8 @@ export function registerAgentTools(
     skills: ["mcp-gateway"],
   }));
 
-  bb.agents.contributeInstructions(() => {
-    const enabled = service.list().filter((connection) => connection.enabled);
+  bb.agents.contributeInstructions((context) => {
+    const enabled = service.visible(scopeOf(context));
     if (enabled.length === 0) return null;
     const names = enabled
       .map((connection) => `${connection.slug} (${connection.name})`)
