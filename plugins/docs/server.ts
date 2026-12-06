@@ -97,7 +97,7 @@ const WORKSPACE_HOST_OPTION = {
   placeholder: "id",
   aliases: ["host", "host-id"],
   description:
-    "Host holding the workspace directory; defaults to the thread environment's host",
+    "Host holding the workspace directory; required for file operations from a thread without an environment",
 } as const;
 
 const JSON_OPTION = {
