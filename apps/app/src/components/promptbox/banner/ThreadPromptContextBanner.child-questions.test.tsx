@@ -13,6 +13,7 @@ import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PendingInteraction } from "@bb/domain";
+import { settleLazyModules } from "@/test/lazy-modules";
 import {
   ThreadChildThreadsBanner,
   type ChildThreadQuestion,
@@ -157,6 +158,14 @@ function shownSource(): string | null {
   return screen.getByRole("link", { name: /^Child thr_/ }).textContent;
 }
 
+async function openChildQuestion(
+  name: RegExp,
+  scope: Pick<typeof screen, "getByRole"> = screen,
+) {
+  fireEvent.click(scope.getByRole("button", { name }));
+  await settleLazyModules();
+}
+
 function press(name: "Previous question" | "Next question") {
   const button = screen.getByRole("button", { name });
   button.focus();
@@ -171,10 +180,10 @@ afterEach(() => {
 });
 
 describe("ThreadPromptContextBanner child questions", () => {
-  it("opens the clicked child's question compactly inside the banner", () => {
+  it("opens the clicked child's question compactly inside the banner", async () => {
     render(bannerElement(section([newest, middle, oldest])));
 
-    fireEvent.click(screen.getByRole("button", { name: /Child thr_c/ }));
+    await openChildQuestion(/Child thr_c/);
 
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Back to active child threads" }),
@@ -190,9 +199,9 @@ describe("ThreadPromptContextBanner child questions", () => {
     expect(screen.queryByText("Investigate failing checks")).toBe(null);
   });
 
-  it("steps both ways, wraps, and keeps focus on the pressed caret", () => {
+  it("steps both ways, wraps, and keeps focus on the pressed caret", async () => {
     render(bannerElement(section([newest, middle, oldest])));
-    fireEvent.click(screen.getByRole("button", { name: /Child thr_b/ }));
+    await openChildQuestion(/Child thr_b/);
 
     press("Next question");
     expect(shownSource()).toBe("Child thr_c");
@@ -210,7 +219,7 @@ describe("ThreadPromptContextBanner child questions", () => {
     );
   });
 
-  it("goes back to the row list from a single child's question and leaves it waiting", () => {
+  it("goes back to the row list from a single child's question and leaves it waiting", async () => {
     const only = section([newest]);
     render(
       bannerElement({
@@ -218,7 +227,7 @@ describe("ThreadPromptContextBanner child questions", () => {
         items: only.items.filter((item) => item.hasPendingInteraction),
       }),
     );
-    fireEvent.click(screen.getByRole("button", { name: /Child thr_b/ }));
+    await openChildQuestion(/Child thr_b/);
     expect(shownSource()).toBe("Child thr_b");
 
     fireEvent.click(
@@ -232,7 +241,7 @@ describe("ThreadPromptContextBanner child questions", () => {
     expect(mocks.stop).not.toHaveBeenCalled();
   });
 
-  it("returns focus to the row in its own banner when another banner lists the same child", () => {
+  it("returns focus to the row in its own banner when another banner lists the same child", async () => {
     render(
       <>
         {bannerElement(section([newest, middle, oldest]))}
@@ -241,9 +250,7 @@ describe("ThreadPromptContextBanner child questions", () => {
     );
     const [, second] = screen.getAllByRole("region", { name: "Child threads" });
     if (!second) throw new Error("expected two banners");
-    fireEvent.click(
-      within(second).getByRole("button", { name: /Child thr_c/ }),
-    );
+    await openChildQuestion(/Child thr_c/, within(second));
     fireEvent.click(
       within(second).getByRole("button", {
         name: "Back to active child threads",
@@ -255,9 +262,9 @@ describe("ThreadPromptContextBanner child questions", () => {
     );
   });
 
-  it("returns to the row list on Escape", () => {
+  it("returns to the row list on Escape", async () => {
     render(bannerElement(section([newest, middle, oldest])));
-    fireEvent.click(screen.getByRole("button", { name: /Child thr_b/ }));
+    await openChildQuestion(/Child thr_b/);
 
     fireEvent.keyDown(screen.getByRole("button", { name: "Submit" }), {
       key: "Escape",
@@ -267,7 +274,7 @@ describe("ThreadPromptContextBanner child questions", () => {
     expect(screen.getByText("Investigate failing checks")).toBeTruthy();
   });
 
-  it("leaves focus outside the banner alone when the open question is answered elsewhere", () => {
+  it("leaves focus outside the banner alone when the open question is answered elsewhere", async () => {
     const withOutside = (
       childThreads: ThreadPromptChildThreadsSection,
       showOutside: boolean,
@@ -278,7 +285,7 @@ describe("ThreadPromptContextBanner child questions", () => {
       </>
     );
     const { rerender } = render(withOutside(section([newest, middle]), true));
-    fireEvent.click(screen.getByRole("button", { name: /Child thr_b/ }));
+    await openChildQuestion(/Child thr_b/);
     screen.getByRole("button", { name: "Elsewhere" }).focus();
 
     rerender(withOutside(section([middle]), false));
@@ -288,7 +295,7 @@ describe("ThreadPromptContextBanner child questions", () => {
 
   it("stops the open child's turn on Cancel, as Cancel does in the child's own composer", async () => {
     render(bannerElement(section([newest, middle, oldest])));
-    fireEvent.click(screen.getByRole("button", { name: /Child thr_c/ }));
+    await openChildQuestion(/Child thr_c/);
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -298,9 +305,9 @@ describe("ThreadPromptContextBanner child questions", () => {
     expect(mocks.stop).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the question open for an Escape that ends text composition", () => {
+  it("keeps the question open for an Escape that ends text composition", async () => {
     render(bannerElement(section([newest, middle, oldest])));
-    fireEvent.click(screen.getByRole("button", { name: /Child thr_b/ }));
+    await openChildQuestion(/Child thr_b/);
 
     fireEvent.keyDown(screen.getByRole("button", { name: "Submit" }), {
       key: "Escape",
@@ -312,7 +319,7 @@ describe("ThreadPromptContextBanner child questions", () => {
 
   it("submits the answer to the open child's interaction", async () => {
     render(bannerElement(section([newest, middle, oldest])));
-    fireEvent.click(screen.getByRole("button", { name: /Child thr_c/ }));
+    await openChildQuestion(/Child thr_c/);
     fireEvent.click(screen.getByRole("button", { name: /^Alpha/ }));
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
 
@@ -328,13 +335,14 @@ describe("ThreadPromptContextBanner child questions", () => {
     });
   });
 
-  it("does not re-render the open form when the banner updates around it", () => {
+  it("does not re-render the open form when the banner updates around it", async () => {
     const queryClient = new QueryClient();
     const { rerender } = render(
       bannerElement(section([newest, middle]), true, queryClient),
     );
-    fireEvent.click(screen.getByRole("button", { name: /Child thr_b/ }));
+    await openChildQuestion(/Child thr_b/);
     const formRenders = mocks.resolveHook.mock.calls.length;
+    expect(formRenders).toBeGreaterThan(0);
 
     rerender(bannerElement(section([newest, middle]), true, queryClient));
 
@@ -342,9 +350,9 @@ describe("ThreadPromptContextBanner child questions", () => {
     expect(mocks.resolveHook.mock.calls.length).toBe(formRenders);
   });
 
-  it("moves to the next question after an answer, keeping focus in the banner, then closes when none remain", () => {
+  it("moves to the next question after an answer, keeping focus in the banner, then closes when none remain", async () => {
     const { rerender } = render(bannerElement(section([newest, middle])));
-    fireEvent.click(screen.getByRole("button", { name: /Child thr_b/ }));
+    await openChildQuestion(/Child thr_b/);
     screen.getByRole("button", { name: /^Alpha/ }).focus();
 
     rerender(bannerElement(section([middle])));

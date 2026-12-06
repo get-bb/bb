@@ -215,10 +215,46 @@
     "runtime, so the code moved into the shared page chunks: ThreadPage",
     "measures 507,873 brotli (+9,362), NewThreadPage 277,858 (+9,632) and",
     "PluginFrontend 229,475 (+9,662); boot plus each page is within 0.4 KB",
-    "of before. The limits stay, leaving 2.3% boot brotli headroom."
+    "of before. The limits stay, leaving 2.3% boot brotli headroom.",
+    "",
+    "On 2026-12-06 the plugin runtime stopped exposing four namespaces no",
+    "bundled plugin imports: @radix-ui/react-alert-dialog,",
+    "@radix-ui/react-menubar, @radix-ui/react-navigation-menu and vaul. Each",
+    "is now a lazy runtime group in plugin-runtime-groups.ts. Their shims read",
+    "the slot synchronously, so the host loads a group before evaluating any",
+    "bundle that lists it in runtimeSlots or lazyRuntimeSlots; metadata older",
+    "than runtimeSlots still lists every slot. ThreadPage dropped 52,741 raw /",
+    "12,059 brotli bytes, NewThreadPage 52,716 / 12,069 and PluginFrontend",
+    "52,729 / 12,025. Those three limits dropped by the same amounts, and the",
+    "four packages are forbidden on boot and in every page journey. Boot grew",
+    "884 raw bytes for the group table; its limits did not change.",
+    "",
+    "On 2026-12-06 the sidebar update card, the bb restart confirmation and",
+    "the provider CLI setup log dialog left boot. The badge, its label and its",
+    "subscriptions stay eager. SidebarUpdateCard.tsx loads only on hover,",
+    "focus or tap of the badge. AppUpdateConfirmDialog.tsx loads on intent",
+    "toward the restart button and mounts only when a confirmation is pending.",
+    "ProviderCliInstallLogDialog.tsx mounts only once a setup log opens.",
+    "Boot dropped 11,355 raw / 2,346 brotli bytes. ProviderIconMark moved into",
+    "lib/provider-icon.tsx so the card does not import root-compose; that",
+    "module now rides the plugin-frontend chunk, so each page journey grew",
+    "about 3,150-3,190 raw / 600-900 brotli bytes. Boot plus ThreadPage still",
+    "dropped 8,205 raw / 1,747 brotli bytes. The boot limits dropped by the",
+    "boot savings; the page limits did not change.",
+    "",
+    "On 2026-12-06 the pending-interaction UI left the ThreadPage journey:",
+    "ThreadPendingInteractionBanner.tsx, PendingInteractionShell.tsx, the",
+    "question form and the plugin request composer now load only when a",
+    "thread has a pending request. AppLayout preloads them as soon as the",
+    "current thread's interactions show one and the child-threads card does",
+    "the same for child questions. The thread route never waits for that",
+    "chunk; until it lands the banner slot shows its loading state.",
+    "ThreadPage dropped 50,265 raw / 12,303 brotli bytes and its limits",
+    "dropped by the same amounts. Boot grew 1,258 raw / 252 brotli bytes for",
+    "the split and its preload hook; the boot limits did not change."
   ],
-  "maxBootBytes": 1722436,
-  "maxBootBrotliBytes": 429151,
+  "maxBootBytes": 1711081,
+  "maxBootBrotliBytes": 426805,
   "forbiddenBootPackages": [
     "@dnd-kit/accessibility",
     "@dnd-kit/core",
@@ -227,6 +263,9 @@
     "@pierre/diffs",
     "@pierre/theming",
     "@pierre/trees",
+    "@radix-ui/react-alert-dialog",
+    "@radix-ui/react-menubar",
+    "@radix-ui/react-navigation-menu",
     "@radix-ui/react-scroll-area",
     "@shikijs/core",
     "@shikijs/engine-javascript",
@@ -251,7 +290,8 @@
     "react-resizable-panels",
     "rehype-katex",
     "shiki",
-    "sonner"
+    "sonner",
+    "vaul"
   ],
   "splitBoundaries": {
     "src/components/plugin/management/PluginUpdatesCard.tsx": ["boot"],
@@ -372,6 +412,36 @@
       "boot",
       "ThreadPage",
       "NewThreadPage"
+    ],
+    "src/components/sidebar/SidebarUpdateCard.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/app-update/AppUpdateConfirmDialog.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/dialogs/ProviderCliInstallLogDialog.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/thread/pending-interactions/ThreadPendingInteractionBanner.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/thread/pending-interactions/PendingInteractionShell.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
     ]
   },
   "onDemandPackages": {
@@ -383,23 +453,27 @@
   },
   "routeClosures": {
     "PluginFrontend": {
-      "maxBytes": 987175,
-      "maxBrotliBytes": 260094,
+      "maxBytes": 934446,
+      "maxBrotliBytes": 248069,
       "forbiddenPackages": [
         "@pierre/diffs",
         "@pierre/theming",
+        "@radix-ui/react-alert-dialog",
+        "@radix-ui/react-menubar",
+        "@radix-ui/react-navigation-menu",
         "@shikijs/core",
         "@shikijs/engine-javascript",
         "@shikijs/engine-oniguruma",
         "@shikijs/langs",
         "@shikijs/vscode-textmate",
         "oniguruma-to-es",
-        "shiki"
+        "shiki",
+        "vaul"
       ]
     },
     "ThreadPage": {
-      "maxBytes": 2421641,
-      "maxBrotliBytes": 697995,
+      "maxBytes": 2318635,
+      "maxBrotliBytes": 673633,
       "forbiddenPackages": [
         "@dnd-kit/accessibility",
         "@dnd-kit/core",
@@ -408,6 +482,9 @@
         "@pierre/diffs",
         "@pierre/theming",
         "@pierre/trees",
+        "@radix-ui/react-alert-dialog",
+        "@radix-ui/react-menubar",
+        "@radix-ui/react-navigation-menu",
         "@shikijs/core",
         "@shikijs/engine-javascript",
         "@shikijs/engine-oniguruma",
@@ -430,12 +507,13 @@
         "rehype-katex",
         "rehype-raw",
         "rehype-sanitize",
-        "shiki"
+        "shiki",
+        "vaul"
       ]
     },
     "NewThreadPage": {
-      "maxBytes": 1466040,
-      "maxBrotliBytes": 431498,
+      "maxBytes": 1413324,
+      "maxBrotliBytes": 419429,
       "forbiddenPackages": [
         "@dnd-kit/accessibility",
         "@dnd-kit/core",
@@ -444,6 +522,9 @@
         "@pierre/diffs",
         "@pierre/theming",
         "@pierre/trees",
+        "@radix-ui/react-alert-dialog",
+        "@radix-ui/react-menubar",
+        "@radix-ui/react-navigation-menu",
         "@shikijs/core",
         "@shikijs/engine-javascript",
         "@shikijs/engine-oniguruma",
@@ -466,7 +547,8 @@
         "rehype-katex",
         "rehype-raw",
         "rehype-sanitize",
-        "shiki"
+        "shiki",
+        "vaul"
       ]
     }
   }

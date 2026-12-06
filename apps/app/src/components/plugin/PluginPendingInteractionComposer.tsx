@@ -1,7 +1,5 @@
-import {
-  InlinePendingInteractionContext,
-  PendingInteractionShell,
-} from "@/components/thread/pending-interactions/PendingInteractionShell";
+import { InlinePendingInteractionContext } from "@/components/thread/pending-interactions/inline-pending-interaction-context";
+import { PendingInteractionShell } from "@/components/thread/pending-interactions/PendingInteractionShell";
 import { usePendingInteractionCancel } from "@/components/thread/pending-interactions/usePendingInteractionCancel";
 import { useCallback, useContext, useMemo, useState } from "react";
 import { Button } from "@bb/shared-ui/button";

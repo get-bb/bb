@@ -23,7 +23,7 @@ import {
 } from "@/lib/plugin-frontend-boot-state";
 import { resetAllCrashedPluginSlotsForTest } from "../../plugin/PluginSlotMount";
 import { ThreadPendingInteractionBanners } from "./ThreadPendingInteractionBanner";
-import { InlinePendingInteractionContext } from "./PendingInteractionShell";
+import { InlinePendingInteractionContext } from "./inline-pending-interaction-context";
 import { makePluginRegistrationSet as registrationSet } from "@/test/fixtures/plugins";
 import { BottomAnchorContext } from "@/components/ui/bottom-anchored-scroll-body";
 import { createInertScrollPositionKeeper } from "@/test/scroll-position-keeper";

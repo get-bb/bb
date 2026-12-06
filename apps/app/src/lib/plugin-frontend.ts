@@ -4,18 +4,14 @@ import * as reactDom from "react-dom";
 import * as reactDomClient from "react-dom/client";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as jsxDevRuntime from "react/jsx-dev-runtime";
-import * as radixAlertDialog from "@radix-ui/react-alert-dialog";
 import * as radixContextMenu from "@radix-ui/react-context-menu";
 import * as radixDialog from "@radix-ui/react-dialog";
 import * as radixDropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as radixHoverCard from "@radix-ui/react-hover-card";
-import * as radixMenubar from "@radix-ui/react-menubar";
-import * as radixNavigationMenu from "@radix-ui/react-navigation-menu";
 import * as radixPopover from "@radix-ui/react-popover";
 import * as radixSelect from "@radix-ui/react-select";
 import * as radixTooltip from "@radix-ui/react-tooltip";
 import * as sonner from "sonner";
-import * as vaul from "vaul";
 import * as clsx from "clsx";
 import * as tailwindMerge from "tailwind-merge";
 import * as classVarianceAuthority from "class-variance-authority";
@@ -55,6 +51,7 @@ import {
 import { setPluginAssetIcons } from "@bb/shared-ui/icon-registry";
 import { setPluginLogoUrls, type PluginLogoUrls } from "./plugin-logos";
 import {
+  pluginRuntimeGroupsBeforeEvaluation,
   pluginRuntimeGroupsFor,
   warmPluginRuntimeGroups,
 } from "./plugin-runtime-groups";
@@ -186,7 +183,7 @@ export async function loadPluginFrontend(
   }
   try {
     for (const url of bundle.staticChunkUrls) deps.prefetchModule(url);
-    const runtimeGroups = pluginRuntimeGroupsFor(bundle.runtimeSlots);
+    const runtimeGroups = pluginRuntimeGroupsBeforeEvaluation(bundle);
     if (runtimeGroups.length > 0) {
       const slotsProvided = Promise.all(
         runtimeGroups.map(async (group) => {
@@ -204,7 +201,9 @@ export async function loadPluginFrontend(
     if (bundle.lazyChunkUrls.length > 0 || bundle.lazyRuntimeSlots.length > 0) {
       queueSplitPreload(async () => {
         for (const url of bundle.lazyChunkUrls) deps.prefetchModule(url);
-        warmPluginRuntimeGroups(bundle.lazyRuntimeSlots);
+        warmPluginRuntimeGroups(
+          pluginRuntimeGroupsFor(bundle.lazyRuntimeSlots),
+        );
       });
     }
     return {
@@ -228,18 +227,18 @@ export interface BbPluginRuntime {
   jsxRuntime: unknown;
   jsxDevRuntime: unknown;
   pluginSdkApp: PluginSdkApp & typeof retiredPluginSdkAppMembers;
-  radixAlertDialog: unknown;
+  radixAlertDialog?: unknown;
   radixContextMenu: unknown;
   radixDialog: unknown;
   radixDropdownMenu: unknown;
   radixHoverCard: unknown;
-  radixMenubar: unknown;
-  radixNavigationMenu: unknown;
+  radixMenubar?: unknown;
+  radixNavigationMenu?: unknown;
   radixPopover: unknown;
   radixSelect: unknown;
   radixTooltip: unknown;
   sonner: unknown;
-  vaul: unknown;
+  vaul?: unknown;
   pierreDiffs?: unknown;
   pierreDiffsReact?: unknown;
   zod?: unknown;
@@ -265,18 +264,14 @@ export function installPluginRuntime(): BbPluginRuntime {
       ...pluginSdkAppImplementation,
       ...retiredPluginSdkAppMembers,
     },
-    radixAlertDialog,
     radixContextMenu,
     radixDialog,
     radixDropdownMenu,
     radixHoverCard,
-    radixMenubar,
-    radixNavigationMenu,
     radixPopover,
     radixSelect,
     radixTooltip,
     sonner: { ...sonner, toast: pluginToast },
-    vaul,
     clsx,
     tailwindMerge,
     classVarianceAuthority,

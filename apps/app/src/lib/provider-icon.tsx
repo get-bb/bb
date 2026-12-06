@@ -67,3 +67,29 @@ export function getProviderIconTintStyle(
   }
   return { color: `light-dark(${tint.light.trim()}, ${tint.dark.trim()})` };
 }
+
+interface ProviderIconMarkProps {
+  provider: Pick<ProviderInfo, "id" | "strings">;
+  icon: ComponentType<{ className?: string }>;
+  className?: string;
+}
+
+export function ProviderIconMark({
+  provider,
+  icon: Mark,
+  className,
+}: ProviderIconMarkProps) {
+  const tintStyle = getProviderIconTintStyle(provider);
+  if (tintStyle === undefined) {
+    return <Mark className={className} />;
+  }
+  return (
+    <span
+      className="contents"
+      style={tintStyle}
+      data-provider-icon-tint={provider.id}
+    >
+      <Mark className={className} />
+    </span>
+  );
+}
