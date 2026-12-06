@@ -12,7 +12,7 @@
 @import "./pieces.css";
 
 /* The focus ring: ink at a little over half strength, plain on the canvas, the sidebar and a
-   card in both schemes without being the heaviest line beside what it rings (as Agents'). */
+   card in both schemes without being the heaviest line beside what it rings. */
 :root,
 [data-astryx-theme] {
   --focus-outline-color: color-mix(

@@ -22,7 +22,7 @@ import {
   type Handlers,
   members,
 } from "@bb-box/app-kit";
-import { RemoteError } from "@bb-box/agents-computers/link";
+import { RemoteError } from "@bb-box/machine-link/link";
 import { Context, Effect, Layer } from "effect";
 import { pairingCode } from "./code.ts";
 import { LIMITS, type MachinesApi } from "./api.ts";

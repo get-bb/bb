@@ -1,8 +1,7 @@
 /**
  * Computers, Machines' first page: the member's own computers (what each is, rename, share,
  * read-only, update, remove), those shared with them and whose they are, and how to connect one
- * (the install line, or a code typed by hand). Moved from Agents' Settings, Computers, as it
- * was, onto Machines' own operations.
+ * (the install line, or a code typed by hand).
  *
  * The list is read again when Machines says one of the member's computers changed (its topic
  * `computers`, on her own key: named, shared, read-only, its daemon, online or offline, removed),
@@ -51,12 +50,12 @@ import {
 
 /**
  * How long a computer that was told to update is shown as updating. Its daemon waits up to
- * fifteen minutes for a command a thread is waiting on; after that it did not take, and the
+ * fifteen minutes for a command an app is waiting on; after that it did not take, and the
  * button is offered again.
  */
 const UPDATE_GIVEN_MS = 16 * 60_000;
 const CONNECT_DESCRIPTION =
-  "It needs Node.js 20 or newer. Run it as the user whose files threads should work with: commands run as that user.";
+  "It needs Node.js 20 or newer. Run it as the user whose files apps should work with: commands run as that user.";
 const UPDATE_OFFLINE =
   "This computer is offline. It updates by itself when it next connects.";
 
@@ -146,7 +145,7 @@ export function Computers({
       if (!readOnly && changed.readOnly) {
         setRowError({
           id: machine.id,
-          message: `The program on ${machine.name} was started read-only, so it stays read-only. Start it again without --read-only to let threads change files there.`,
+          message: `The program on ${machine.name} was started read-only, so it stays read-only. Start it again without --read-only to let apps change files there.`,
         });
       }
     } catch (failure) {
@@ -208,12 +207,12 @@ export function Computers({
           />
         }
       >
-        <Note title="Where threads run">{RUNS_AS}</Note>
+        <Note title="How commands run">{RUNS_AS}</Note>
         {list.error !== undefined && <Refusal>{list.error.message}</Refusal>}
         {list.data === undefined ? null : ordered.length === 0 ? (
           <Card data-computers-empty="">
             <EmptyRow>
-              No computers yet. Connect one to let your threads work on it.
+              No computers yet. Connect one to use it with your apps.
             </EmptyRow>
           </Card>
         ) : (
@@ -274,11 +273,10 @@ export function Computers({
                                 ? "Threads can read files here but not change them or run commands."
                                 : owned
                                   ? null
-                                  : "Your threads run commands here as the user its program was started by."}
+                                  : "Your apps run commands here as the user who started its program."}
                             {owned && updating && (
                               <span>
-                                It restarts as soon as no thread is waiting on
-                                it.
+                                It restarts as soon as no app is waiting on it.
                               </span>
                             )}
                             {owned && machine.daemon === "outdated" && (
@@ -341,7 +339,7 @@ export function Computers({
                                   : []),
                                 machine.readOnly
                                   ? {
-                                      label: "Let threads change files",
+                                      label: "Let apps change files",
                                       onClick: () =>
                                         void setReadOnly(machine, false),
                                     }
@@ -511,7 +509,7 @@ function ShareDialog({
       <Switch
         size="sm"
         label="Everyone here"
-        description="Every member's threads may use it."
+        description="Every member can use it through their apps."
         value={machine.shared}
         isDisabled={busy !== undefined}
         onChange={(shared) =>
@@ -646,7 +644,7 @@ function RenameDialog({
   return (
     <TaskDialog
       title={`Rename ${machine.name}`}
-      subtitle={`Agents call the computer by this name. ${NAME_HINT}`}
+      subtitle={`${NAME_HINT}`}
       width={400}
       onClose={() => {
         if (!busy) onClose();

@@ -32,7 +32,7 @@ const machine = s.object({
   sharedWith: s.array(s.string()),
   /**
    * What sharing it means, in words for a page to show beside the choice: commands from the
-   * threads of whoever it is shared with run there as the user its program was started by. In a
+   * apps run there for whoever it is shared with as the user its program was started by. In a
    * person's words: no "daemon".
    */
   sharing: s.string(),
@@ -179,8 +179,7 @@ const FILE_INPUT_BYTES = 2 * 1024 * 1024;
 
 export const machinesApi = defineApi({
   name: "app.bb.machines",
-  description:
-    "The computers threads run commands on, the server’s own among them.",
+  description: "Connect and share computers, including the server's own.",
   permissions: {
     use: { title: "Use computers", grantedTo: "member", apps: true },
   },

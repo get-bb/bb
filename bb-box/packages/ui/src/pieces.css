@@ -453,7 +453,7 @@ a.bbx-app-card:hover {
 .bbx-sidebar-section + .bbx-sidebar-section {
   margin-top: 12px;
 }
-/* Pinned under the rows that scroll (Agents' Archived), behind a seam. */
+/* Pinned under the rows that scroll, behind a seam. */
 .bbx-sidebar-pinned {
   display: flex;
   flex-shrink: 0;

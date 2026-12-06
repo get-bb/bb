@@ -7,7 +7,7 @@ import { Refusal } from "./page.tsx";
 
 /**
  * The question asked before something is done that cannot be undone (removing a person, a
- * computer), as Agents' pages ask it. `onConfirm` is the doing: while it runs the button is
+ * computer). `onConfirm` is the doing: while it runs the button is
  * busy and the dialog stays; once it is done the dialog closes; if it fails, its message is
  * said in the dialog, which stays open to be tried again or cancelled.
  */

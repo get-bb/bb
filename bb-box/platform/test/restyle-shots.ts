@@ -43,30 +43,16 @@ try {
     await shot(p, "setup", scheme);
     await p.context().close();
   }
-  const { ada, approval, join, thread, seededAt } = await seedDemo(platform);
+  const { ada, approval, join, seededAt } = await seedDemo(platform);
   for (const scheme of schemes) {
     const p = await open(scheme, ada);
     await p.clock.setFixedTime(new Date(seededAt));
     await p.goto(platform.url);
     await p.getByText("2 of 3 online", { exact: true }).waitFor();
-    await p.getByText("Restyle the shell like BB", { exact: true }).waitFor();
-    await p.getByText("2 working, 1 needs you", { exact: true }).waitFor();
-    const recent = p.getByRole("region", { name: "Recent" });
-    for (const indicator of ["runtime", "waiting-for-input"])
-      await recent
-        .locator(`[data-thread-status="${indicator}"]`)
-        .first()
-        .waitFor();
-    for (const age of ["2 min ago", "6 min ago", "2 h ago", "1 d ago"])
-      await recent.getByText(age, { exact: false }).first().waitFor();
     await shot(p, "home", scheme);
     await p.keyboard.press("Control+k");
     await p.getByRole("combobox").fill("mac");
     await p.getByRole("option", { name: /ada-mac-mini/ }).waitFor();
-    await p
-      .getByRole("option", { name: /Run the macOS checks/ })
-      .locator('[data-thread-status="runtime"]')
-      .waitFor();
     await shot(p, "home-search", scheme);
     for (const [id, ready] of [
       ["members", "Grace Hopper"],
@@ -95,13 +81,6 @@ try {
       .first()
       .waitFor();
     await shot(p, "rail-machines", scheme);
-    await p.goto(platform.url + "/a/agents/" + thread);
-    await p
-      .frameLocator("iframe.app-frame")
-      .getByText("Restyle the shell like BB", { exact: true })
-      .first()
-      .waitFor();
-    await shot(p, "rail-agents-thread", scheme);
     await p.context().close();
     const signedOut = await open(scheme);
     for (const [path, name] of [

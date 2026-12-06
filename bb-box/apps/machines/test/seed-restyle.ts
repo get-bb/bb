@@ -5,17 +5,7 @@
  *
  * After pnpm build: node --experimental-transform-types apps/machines/test/seed-restyle.ts --serve
  */
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { once } from "node:events";
-import {
-  agentsApp,
-  Client,
-  echoEnv,
-  requestId,
-  settled,
-  toolsOf,
-} from "../../agents/test/helpers.ts";
 import {
   appsDir,
   cleanUp,
@@ -37,11 +27,9 @@ type ComputerSample = (typeof computerSamples)[keyof typeof computerSamples];
 
 export async function seedMachines() {
   const home = tempDir("restyle-home");
-  const stall = join(home, "stall");
-  writeFileSync(stall, "");
   const platform = await startPlatform({
-    apps: appsDir(agentsApp, machinesApp),
-    env: { ...echoEnv, HOME: home, AGENTS_ECHO_STALL_WHILE: stall },
+    apps: appsDir(machinesApp),
+    env: { HOME: home },
   });
   const sockets: Awaited<ReturnType<typeof connectAs>>["socket"][] = [];
   const close = async () => {
@@ -50,7 +38,6 @@ export async function seedMachines() {
   };
   try {
     await platform.waitFor(/\[machines\] ready/, 60_000);
-    await platform.waitFor(/\[agents\] ready/, 60_000);
     const ada = new Person(platform.url);
     const signedUp = await ada.signUp("Ada Lovelace", "ada@example.com", {
       setup: platform.setupToken!,
@@ -165,55 +152,6 @@ export async function seedMachines() {
       30_000,
     );
 
-    // Seed the neighboring app too, on its local echo model: active, archived and settled
-    // threads, a code block, and a real (harmless) command with its output.
-    const agents = new Client(platform, ada, workspace);
-    const makeThread = async (title: string, text?: string) => {
-      const { id } = await agents.ok("threads.create", {
-        requestId: requestId(),
-        ...(text === undefined ? {} : { text }),
-      });
-      await agents.ok("threads.update", { threadId: id, title });
-      return id as string;
-    };
-    const thread = await makeThread(
-      "Restyle the shell like BB",
-      "Keep the rail flat and the header quiet.\n\n```css\nheader { height: 48px; }\n```",
-    );
-    await agents.ok("threads.pin", { threadId: thread, pinned: true });
-    await waitUntil(
-      () => agents.ok("threads.state", { threadId: thread }).then(settled),
-      30_000,
-    );
-    await agents.ok("threads.send", {
-      threadId: thread,
-      requestId: requestId(),
-      text: '/tool bash {"command":"printf \'48px header\\n\'"}',
-    });
-    await waitUntil(
-      () =>
-        agents
-          .ok("threads.state", { threadId: thread })
-          .then(
-            (state) =>
-              settled(state) &&
-              toolsOf(state).some((tool) => tool.status === "done"),
-          ),
-      30_000,
-    );
-    for (const title of [
-      "Write the release notes",
-      "Show which computers are online",
-      "Review the workspace invitation",
-      "Pair the Raspberry Pi",
-    ])
-      await makeThread(title, title);
-    const archived = await makeThread("Move the store to SQLite");
-    await agents.ok("threads.archive", { threadId: archived });
-    await makeThread(
-      "Fix the settings sidebar",
-      "Check the keyboard stops.\n/stall",
-    );
     const pairing = await askToPair(computerSamples.studio);
     return { platform, ada, bea, pairing, shareServer, close };
   } catch (error) {

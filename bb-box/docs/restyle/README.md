@@ -2,8 +2,8 @@
 
 bb box's screens on `main` before phase 1 of the restyle ([restyle.md](../restyle.md)) and
 after it, light and dark, at 1440 by 900 in Chromium: `platform/test/restyle-shots.ts` wrote
-both, from a clean build of each. Phase 1 changes the theme and `@bb-box/ui`'s pieces, not an
-app's layout: the shell's rail, Home, Settings as pages, Machines and Agents' own structure are
+both, from a clean build of each. These historical pictures predate the current app list. Phase 1 changes the theme and `@bb-box/ui`'s pieces, not an
+app's layout: the shell's rail, Home, Settings as pages and Machines are
 phase 2, and the mockups in `spikes/bb-look-opus` (branch `bb-box-bb-look-opus`) are still
 the target.
 
@@ -13,20 +13,6 @@ The pieces themselves, all at once (`packages/ui/gallery`, written by its browse
 | Light                                   | Dark                                  |
 | --------------------------------------- | ------------------------------------- |
 | ![The pieces, light](gallery-light.png) | ![The pieces, dark](gallery-dark.png) |
-
-## Agents: a thread
-
-| Before                                                             | After                                                            |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| ![Agents: a thread, light, before](agents-thread-light-before.png) | ![Agents: a thread, light, after](agents-thread-light-after.png) |
-| ![Agents: a thread, dark, before](agents-thread-dark-before.png)   | ![Agents: a thread, dark, after](agents-thread-dark-after.png)   |
-
-## Agents: a new thread
-
-| Before                                                              | After                                                             |
-| ------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| ![Agents: a new thread, light, before](agents-new-light-before.png) | ![Agents: a new thread, light, after](agents-new-light-after.png) |
-| ![Agents: a new thread, dark, before](agents-new-dark-before.png)   | ![Agents: a new thread, dark, after](agents-new-dark-after.png)   |
 
 ## Machines
 

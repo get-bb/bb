@@ -8,7 +8,7 @@
  * read-only and removed by the same rules. Removed, it is not made again.
  *
  * While its daemon starts, a list asked with `settle` (what an app asks before it decides that
- * a person has no computer, as Agents does for a thread) is answered once the computer is
+ * a person has no computer) is answered once the computer is
  * online, at most `STARTING_MS` from the daemon's first start: a person who signs up and sends at
  * once has her command run here. After that it is answered at once, the computer offline if it
  * is, as any other.
@@ -44,7 +44,7 @@
  * stop. Its owner may still rename, share or remove it.
  */
 import { followJoins, members } from "@bb-box/app-kit";
-import { nodeJobs } from "@bb-box/agents-computers/jobs";
+import { nodeJobs } from "@bb-box/machine-link/jobs";
 import { type ChildProcess, spawn } from "node:child_process";
 import {
   existsSync,

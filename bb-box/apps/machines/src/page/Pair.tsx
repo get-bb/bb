@@ -39,9 +39,9 @@ export function Pair({
       <Page data-pair-state="connected" title={`${paired.name} is connected`}>
         <Card>
           <Row
-            title="Ready for your threads"
+            title="Ready to use"
             strong
-            description={`Your threads can work on it while the program on it is running.${paired.readOnly ? " It is read-only: they can read files but not change them." : ""} To rename it, share it or remove it, go to Computers.`}
+            description={`Your apps can use it while its program is running.${paired.readOnly ? " It is read-only: they can read files but not change them." : ""} To rename it, share it or remove it, go to Computers.`}
             under={<div className="mx-actions">{back}</div>}
           />
         </Card>
@@ -168,9 +168,9 @@ function Asking({
     >
       <div className="mx-pair">
         <Note title="Who can use it">
-          Only threads you start use it, until you share it under Computers.
-          Sharing it shares what is on it: whoever you share it with runs
-          commands there as that user.
+          Only you can use it until you share it under Computers. Sharing it
+          shares what is on it: whoever you share it with runs commands there as
+          that user.
         </Note>
         <Card>
           <Row
@@ -190,7 +190,7 @@ function Asking({
             title="Access"
             description={
               pairing.readOnly
-                ? "Read-only: threads can read files, but not change them or run commands."
+                ? "Read-only: apps can read files, but not change them or run commands."
                 : "Threads can run commands and read and change files as the user who started the program."
             }
           />

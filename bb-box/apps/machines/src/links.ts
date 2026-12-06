@@ -23,12 +23,9 @@ import {
   PONG_FRAME,
   REVOKED_CLOSE_CODE,
   SUPERSEDED_CLOSE_CODE,
-} from "@bb-box/agents-protocol";
-import {
-  DAEMONS_FOLDER,
-  daemonFolderName,
-} from "@bb-box/agents-computers/folder";
-import { LinkCore } from "@bb-box/agents-computers/link";
+} from "@bb-box/machine-link/wire";
+import { DAEMONS_FOLDER, daemonFolderName } from "@bb-box/machine-link/folder";
+import { LinkCore } from "@bb-box/machine-link/link";
 import type { OpenHandlers } from "@bb-box/app-kit";
 import { addressKey, remoteAddress } from "@bb-box/app-kit/address";
 import { Context, Effect, Layer } from "effect";

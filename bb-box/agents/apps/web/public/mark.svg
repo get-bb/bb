@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
-  <!-- Agents' placeholder mark: "AG" in a rounded square. The favicons are rendered from this file. -->
-  <rect x="1" y="1" width="22" height="22" rx="5.5" fill="#161616" />
-  <g stroke="#fafafa" stroke-width="2">
-    <path d="m5.5 15.75 2.75-7.5L11 15.75M6.5 13h3.5" />
-    <path d="M18.5 9.5a3 3.75 0 1 0 0 5v-2H16" />
-  </g>
-</svg>

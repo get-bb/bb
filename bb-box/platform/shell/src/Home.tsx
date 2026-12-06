@@ -181,7 +181,7 @@ export function Home({
         <button className="search-field" onClick={search}>
           <SearchIcon />
           <span className="search-placeholder">
-            Search apps, threads and computers
+            Search apps and their items
           </span>
           <Kbd keys="mod+k" />
         </button>
@@ -353,8 +353,8 @@ export function WorkspaceSearch({
       emptySearchText="Nothing here by that name"
       input={
         <CommandPaletteInput
-          label="Search apps, threads and computers"
-          placeholder="Search apps, threads and computers"
+          label="Search apps and their items"
+          placeholder="Search apps and their items"
         />
       }
       onValueChange={(id) => {

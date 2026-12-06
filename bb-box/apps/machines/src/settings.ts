@@ -23,7 +23,7 @@ export interface SettingsShape {
    * Machines' own, `/a/machines/pair`).
    */
   readonly pairPage: string;
-  /** The daemon's bundle: beside the app where it was packaged, else as `@bb-box/agents-daemon`'s build made it. */
+  /** The daemon's bundle: beside the app where it was packaged, else as `@bb-box/machine-daemon`'s build made it. */
   readonly daemonBundle: string;
   /**
    * What the server's own computer runs as its daemon, a script run with Node: the daemon bundle,
@@ -51,7 +51,7 @@ const daemonBundle = () =>
     : join(
         dirname(
           fileURLToPath(
-            import.meta.resolve("@bb-box/agents-daemon/package.json"),
+            import.meta.resolve("@bb-box/machine-daemon/package.json"),
           ),
         ),
         "dist",
@@ -63,7 +63,7 @@ const serverComputer = () => {
   const value = process.env["BB_MACHINES_SERVER_COMPUTER"] ?? "";
   if (!["", "0", "1"].includes(value)) {
     throw new Error(
-      `BB_MACHINES_SERVER_COMPUTER must be 1 (the computer bb box runs on is one of the machines, and its owner's threads run commands there) or 0 (it is not, and nothing runs there), not "${value}".`,
+      `BB_MACHINES_SERVER_COMPUTER must be 1 (the computer bb box runs on is one of the machines, and the owner can use it) or 0 (it is not, and nothing runs there), not "${value}".`,
     );
   }
   return value !== "0";

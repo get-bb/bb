@@ -1,9 +1,0 @@
-{
-  "extends": "../../../../tsconfig.web.json",
-  "compilerOptions": {
-    "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    "types": ["node"],
-    "exactOptionalPropertyTypes": false
-  },
-  "include": ["*.ts"]
-}

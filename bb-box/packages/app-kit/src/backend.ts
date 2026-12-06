@@ -38,7 +38,7 @@ import { type BackendState, BbError, events, failure } from "./live.ts";
 /**
  * Who made a call, for a member: signed-in browser UI (`via` `browser`, `app` `box` for Home), a backend calling for a
  * member it named (`via` `app`, `app` the calling app), an agent with a token that acts as the
- * member (`via` `agent`, `app` the app that asked for the token: Agents, for a thread), or a
+ * member (`via` `agent`, `app` the app that asked for the token), or a
  * tool outside the box with a token the member made for themselves in Settings (`via`
  * `personal`, `app` `box`: no app asked for it).
  */

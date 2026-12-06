@@ -225,7 +225,7 @@ const box = await call(machinesApi, "create", {
 const stop = await follow(
   machinesApi,
   "jobs",
-  "agents.run-1",
+  "notes.run-1",
   (event) => ended(event),
   {
     onGone: () => checkTheJobsAgain(), // missed events: Machines (or the platform) started again

@@ -19,8 +19,7 @@ change the page in the same commit and say why in the commit message.
   `docs/installing-apps.md`. A stand-in is a stand-in: do not grow it.
 - **Written fresh.** bb box and agent-server are references to read, not code to carry over. Copy
   a piece only when this slice needs it and copying is plainly simpler than writing it.
-- **TypeScript on Node 24.** Effect inside the platform, and inside each app split out of Agents
-  (Agents' carried backend stays as it is).
+- **TypeScript on Node 24.** Effect inside the platform and Machines.
 - **Effect stops at three edges.** The protocol and the manifest are plain JSON over HTTP.
   `packages/app-kit` shows plain TypeScript to an app's author, with no Effect type in its public
   surface. Frontends do not use Effect.
@@ -36,12 +35,11 @@ change the page in the same commit and say why in the commit message.
 
 - Every step in `docs/slice-1.md` ends with something that runs and a test that proves it. A step
   is not done until its "how we know" passes and `pnpm check` passes.
-- The checks: `pnpm check`, `pnpm check:package`, `pnpm check:agents` and
-  `pnpm check:agents-web`. Their browser tests run in the engines `BB_BOX_ENGINES` names, a
-  comma list (`chromium`, `chromium,webkit`); unset, Chromium. After merging, run all four
-  suites with `BBX_POST_MERGE=1 gate.sh ...` (locally, `BB_BOX_EXTENDED=1 BB_BOX_ENGINES=chromium,firefox,webkit pnpm check:all`). Keep every boundary assertion in both
-  the blocking Chromium run and each applicable engine of the post-merge matrix. A suite's
-  engines run side by side, one file per engine (`enginePort` for a fixed port per engine).
+- The checks: `pnpm check` and `pnpm check:package`. Browser tests use the engines named in
+  `BB_BOX_ENGINES` (Chromium by default). After merging, run both suites with
+  `BBX_POST_MERGE=1 gate.sh ...` or
+  `BB_BOX_EXTENDED=1 BB_BOX_ENGINES=chromium,firefox,webkit pnpm check:all`. Keep boundary
+  checks in Chromium and in each applicable engine of the post-merge run.
 - One commit per step, on the branch the work was given. Never push, and never touch `main`.
 - Format with oxfmt, never prettier.
 - In anything a person reads, UI or prose: plain words, no "·" separators, minimal UI.

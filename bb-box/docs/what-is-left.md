@@ -2,17 +2,13 @@
 
 What bb box does not do yet, set against the plan it was built from
 ([design.md](design.md), [layers.md](layers.md),
-[platform-vs-apps.md](platform-vs-apps.md)). Written 2026-12-04, when the first
-pass ended: the platform, Agents and Machines run from one command and one
-person has used them end to end.
+[platform-vs-apps.md](platform-vs-apps.md)).
 
 ## What is built
 
 - **The platform:** sign-in and invitations, running apps, the API router over
   each app's declared API, sandboxed frontends, the shell, pub/sub.
-- **Agents** as an app: durable agents and its page, without its plugin system
-  and Channels.
-- **Machines** as an app: the computers a thread runs on, each with a daemon.
+- **Machines:** connect and share computers.
 - **One command** to install and start all of it (`package/`).
 
 ## The large pieces
@@ -21,18 +17,14 @@ In a suggested order. Each is a piece of work of its own, with a design to
 settle first.
 
 1. **Installing apps.** Step 1 is built: the set of apps changes while the
-   platform runs. Agents and Machines come installed, as ordinary apps; the
+   platform runs. Machines comes installed as an ordinary app; the
    owner installs a `.tgz`, replaces an app, goes back to an older version and
    removes an app with its dependents, through the shell's routes, and open
    pages follow. Apps in Settings is built (step 2, piece 10): the owner sees
    the apps and their versions, uploads, goes back, removes, installs again
    and deletes a removed app's data. Push to publish is built (step 2, piece
    11): each app's git repository on the box, a push to `main` installed and
-   accepted only if it went live, a clone giving the source back. An agent in Agents
-   that deploys is built (step 2, pieces 6, 7 and 9): a thread's commands are
-   given the box's address and a token for the thread's person, a thread
-   pushes an app with plain git, and every thread has the box's MCP tools to
-   find the app's API and call it. Builds on the server are built (step 3):
+   accepted only if it went live, a clone giving the source back. Builds on the server are built (step 3):
    an app's `app.json` says how it is built, and a push, an upload or the raw
    route builds it in the new version's folder before it is checked and
    started, with the output shown to whoever waits and kept with the version.
@@ -51,18 +43,12 @@ settle first.
    the shell. Not built: a narrower reach a person chooses, for a token or for a
    client they approve (both reach every public API as the person; a choice
    would go on the approval page and in the grant's row, `oauth_grants`).
-3. **Agents beyond a coding thread.** The platform has no idea of an agent: Do
-   Code's lives inside Agents. Not built: agent kinds as configuration,
-   standing agents that outlive a thread, triggers (schedules, Slack, webhooks),
-   and browser or screen use on a computer.
-4. **CLI agents on a computer.** Running Claude Code or Codex there, as bb does
-   today, has no place yet. Every loop runs on the server.
-5. **More than one workspace.** One server is one workspace. Not built: a
+3. **More than one workspace.** One server is one workspace. Not built: a
    gateway that spans servers, a person's identity across them, connections a
    workspace can revoke, and a relay for a server that is not reachable.
-6. **Desktop and phone.** The shell is a web page. No push notifications, and a
+4. **Desktop and phone.** The shell is a web page. No push notifications, and a
    sandboxed frame cannot raise a system notice by itself.
-7. **Moving over.** Nothing imports threads or settings from bb or from Agents.
+5. **Moving over.** There is no import from main bb.
 
 ## Smaller, known gaps
 
@@ -91,7 +77,6 @@ settle first.
   offers one and is taken without it.
 - The MCP server speaks the protocol up to revision 2025-11-25, which clients
   use; 2026-07-28 is not offered yet.
-- A workspace's owner cannot see a member's private threads.
 
 **Isolation**
 
@@ -106,42 +91,21 @@ settle first.
   the answer must prove who gives it: a change to the protocol, and to every
   backend already installed.
 - A frontend has no origin of its own, so no `localStorage`, service worker or
-  worker loaded by address. Agents keeps what a page stores through the
-  platform.
-- Cloud sandboxes (Daytona, Modal) and port previews are not carried over from
-  Agents.
-- Nothing confines a thread's commands on a computer: they run as the user its
-  daemon runs as. On the server's own computer that is the platform's user,
-  unless bb box is started with `BB_MACHINES_SERVER_COMPUTER=0`, which leaves
-  that computer out ([agents-port.md](agents-port.md), "Whoever hosts a
-  server").
+  worker loaded by address.
+- Commands on a computer run as the user who started its daemon, without a sandbox.
+  On the server this is the platform's user. Set `BB_MACHINES_SERVER_COMPUTER=0`
+  to leave the server's computer out.
 
 **Upkeep**
 
 - No data migrations: an app refuses a store it cannot read.
 - An app's secrets and settings come from the environment the platform starts
   in.
-- The column `agents_threads.interaction_mode` is left in Agents' database,
-  unread, since plan mode was cut.
-
-**Agents, left out of the port**
-
-- Agents' own MCP server, API tokens and webhooks.
-- A connector's MCP App (a page of the service's own for a tool's result): the backend keeps
-  it, no page shows it.
-- Profile pictures. Push notifications.
-- The credentials pages wait on a decision: they matter mostly for sandboxes.
-
-**The page**
-
-- A draft over the browsers' 64 KB keepalive limit, typed just before leaving
-  the page, can be lost. So can words typed after five idle minutes and
-  followed by a reload within half a second.
 
 ## What the platform still needs for its apps
 
 Kept in [platform-needs.md](platform-needs.md) under "Later", each with what
-needs it and what stands in today. The ones Agents and Machines feel most:
+needs it and what stands in today. The ones apps are most likely to need:
 
 - an app's own settings listed in the shell's Settings;
 - the members as a topic, in place of a held wait;
@@ -151,11 +115,10 @@ needs it and what stands in today. The ones Agents and Machines feel most:
 
 ## Not proven yet
 
-- Signing in to a real model provider and to GitHub. Everything was built and
-  checked against an echo model and fakes.
+- GitHub sign-in against the live provider. The tests use a stand-in.
 - Safari on a Mac or a phone. The checks run Chromium, Firefox and Playwright's
   WebKit on Linux.
-- A workspace with more than a handful of members, or with months of threads.
+- A workspace with more than a handful of members.
 
 ## Checks
 
@@ -170,9 +133,4 @@ needs it and what stands in today. The ones Agents and Machines feel most:
 ## Decisions waiting
 
 - "Machines" or "Computers" for the app's name. Both words are in use.
-- Whether a member's agent may change what the whole server shares (skills,
-  memory, places, connectors). Today only the owner's may.
-- Who pays for a shared thread's model use, and who can see the spending.
-- What removing a member removes: their threads, their computers, or neither.
-- Whether the owner may delete a thread a member shared.
 - Link icons through an outside favicon service, or none.

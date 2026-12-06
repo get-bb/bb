@@ -1,6 +1,0 @@
-# From Agents' own .gitignore, for what is carried here.
-.data/
-*.tsbuildinfo
-# Built from apps/daemon by its build script
-# Written by the web app's build (license texts it looks up)
-.generated/

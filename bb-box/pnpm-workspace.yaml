@@ -4,28 +4,11 @@ packages:
   - packages/*
   - apps/*
   - package
-  # Agents' backend, carried from its own repository (agents/README.md).
-  - agents/packages/*
-  - agents/apps/*
-  - agents/plugins
-# pi-ai brings @google/genai, which brings protobufjs; its install script only prints a notice.
-# Astryx's core (the shell's components) and its CLI (which builds @bb-box/ui's theme) only
-# print a nudge to run its setup tool.
+# Astryx only prints a nudge to run its setup tool.
 allowBuilds:
   "@astryxdesign/core": false
   "@astryxdesign/cli": false
-  protobufjs: false
-  # Agents' daemon is bundled with esbuild.
   esbuild: true
-  "@google/genai": false
-  sharp: false
-  "@mongodb-js/zstd": false
-  node-liblzma: false
-  bufferutil: false
-  utf-8-validate: false
-  cbor-extract: false
-  # The web app's packages
-  msw: false
 
 # The versions bb box's own pages name as `catalog:`: the shell, @bb-box/ui and every app's page
 # take Astryx, its theme, Inter, the icons and React from here, so there is one version of each and one
@@ -43,109 +26,6 @@ catalog:
   "@vitejs/plugin-react": 6.3.0
   react: 19.3.1
   react-dom: 19.3.1
-
-# The versions Agents' backend packages name as `catalog:backend`: bb box's, where bb box has
-# the package too.
-catalogs:
-  backend:
-    typescript: 7.0.2
-    vitest: 5.1.2
-    "@types/node": ^24
-    "@earendil-works/pi-durable": 1.8.0
-    "@earendil-works/pi-ai": 1.8.0
-    "@earendil-works/chord": 1.8.0
-    "@earendil-works/pi-mcp": 1.8.0
-    typebox: ^1.4.7
-  # The web app (agents/apps/web, packages/shared) keeps the versions from the source project's
-  # default catalog at f3861796.
-  web:
-    "@effect/atom-react": 4.1.5
-    "@effect/vitest": 4.1.5
-    "@legendapp/list": 3.3.5
-    "@noble/hashes": 2.4.0
-    "@pierre/diffs": 1.5.2
-    "@tailwindcss/node": 4.3.5
-    "@tailwindcss/oxide": 4.3.5
-    "@tailwindcss/vite": 4.3.5
-    "@types/node": 24.19.2
-    "@types/react": ~19.3.0
-    "@types/react-dom": ~19.3.0
-    effect: 4.1.5
-    lightningcss: 1.33.0
-    react: 19.3.1
-    react-dom: 19.3.1
-    tailwindcss: 4.3.5
-    vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
-    vite-plus: 1.8.0
-    mdast-util-directive: 3.2.1
-    micromark-extension-directive: 4.0.0
-    micromark-util-character: 2.1.1
-    micromark-util-types: 2.0.3
-    rehype-raw: 7.0.0
-    rehype-sanitize: 6.0.0
-    remark-breaks: 4.0.0
-    remark-gfm: 4.0.1
-    remark-parse: 11.0.0
-    remark-rehype: 11.1.2
-    unified: 11.0.5
-
-# For the web app's packages, as Agents had them. Left out: Agents' overrides of `effect` and
-# of `vitest@5>vite`, which would change what bb box's own packages resolve (its platform's
-# Effect 4.1.7, its vitest's vite 8.4.0); the web app names its own through the catalog.
-overrides:
-  # Keep jsdom's optional peer consistent so Vite+ has one test-runner instance.
-  "@exodus/bytes>@noble/hashes": "catalog:web"
-  "@effect/atom-react": "catalog:web"
-  "@effect/vitest": "catalog:web"
-  "@effect/vitest>vitest": "-"
-  "@pierre/diffs>@shikijs/transformers": ^4.2.0
-  # Resolve below remark-math so Vite and Node use the same tokenizer.
-  "remark-math>micromark-extension-math": npm:micromark-extension-llm-math@3.1.1-20250610
-  micromark-extension-gfm-table: 2.1.2
-  # One copy of these native-binary packages.
-  "@tailwindcss/node": "catalog:web"
-  "@tailwindcss/oxide": "catalog:web"
-  "@tailwindcss/vite": "catalog:web"
-  lightningcss: "catalog:web"
-  tailwindcss: "catalog:web"
-  vite-plus: "catalog:web"
-  # One copy of the hast types: a mix of 3.0.4 and 3.0.5 does not type-check.
-  "@types/hast": 3.0.5
-
-packageExtensions:
-  # Makes @effect/vitest import vite-plus/test.
-  "@effect/vitest@*":
-    dependencies:
-      vite-plus: "catalog:web"
-
-# The web app takes vite-plus-core under the name `vite`, which its plugins' peer ranges
-# do not name.
-peerDependencyRules:
-  allowAny:
-    - vite
-  allowedVersions:
-    vite: "*"
-
-minimumReleaseAgeExclude:
-  - "@earendil-works/*"
-
-patchedDependencies:
-  # A model fallback that Anthropic's API makes after output has started is continued on the
-  # same stream (pi-ai 1.8.0 still fails the reply: "unsupported mid-output model fallback").
-  "@earendil-works/pi-ai@1.8.0": agents/patches/@earendil-works__pi-ai@1.8.0.patch
-  # The web app's, as Agents has them.
-  mdast-util-math@3.0.0: agents/patches/mdast-util-math@3.0.0.patch
-  micromark-extension-llm-math@3.1.1-20250610: agents/patches/micromark-extension-llm-math@3.1.1-20250610.patch
-  micromark-extension-gfm-table@2.1.2: agents/patches/micromark-extension-gfm-table@2.1.2.patch
-  # Imports vite-plus/test in place of vitest, and drops the vitest peer.
-  "@effect/vitest@4.1.5": agents/patches/@effect__vitest@4.1.5.patch
-  # Measures rows by offset size, so an ancestor transform (a popup's zoom-in) does not skew them.
-  # Reorders rows with moveBefore where there is one, and otherwise does not move a row that
-  # holds an open popover or focus (a row's open menu closed in WebKit).
-  "@legendapp/list@3.3.5": agents/patches/@legendapp__list@3.3.5.patch
-  # Exports the dependency-light subpaths the web diff parser imports, and keeps
-  # measured wrapped-row heights above an edit (fileEditorVirtualization.test.ts).
-  "@pierre/diffs@1.5.2": agents/patches/@pierre%2Fdiffs@1.5.2.patch
 
 # minimumReleaseAge keeps its default (1 day): pnpm will not resolve a version younger than that
 # when it adds or updates a dependency. Installs from the committed lockfile are trusted, so a

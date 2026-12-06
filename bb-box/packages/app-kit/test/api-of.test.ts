@@ -12,7 +12,7 @@ const catalog = (app: string) =>
   );
 
 test("every catalog in the repository comes back as it was written", () => {
-  for (const app of ["hello", "machines", "agents"]) {
+  for (const app of ["hello", "machines"]) {
     expect(catalogOf(apiOf(catalog(app)))).toEqual(catalog(app));
   }
 });

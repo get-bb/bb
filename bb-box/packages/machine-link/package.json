@@ -1,0 +1,29 @@
+{
+  "name": "@bb-box/machine-link",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./node": "./src/node-io.ts",
+    "./jobs": "./src/node-jobs.ts",
+    "./daemon": "./src/daemon-core.ts",
+    "./liveness": "./src/liveness.ts",
+    "./link": "./src/link-core.ts",
+    "./folder": "./src/daemon-folder.ts",
+    "./wire": "./src/wire/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/pngjs": "^6.0.5",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

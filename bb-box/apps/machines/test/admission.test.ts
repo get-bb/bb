@@ -16,7 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { daemonFolderName } from "@bb-box/agents-computers/folder";
+import { daemonFolderName } from "@bb-box/machine-link/folder";
 import { afterEach, describe, expect, test } from "vitest";
 
 import { cleanUp, waitUntil } from "../../../platform/test/platform.ts";

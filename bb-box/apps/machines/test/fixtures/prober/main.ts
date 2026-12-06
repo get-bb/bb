@@ -1,12 +1,8 @@
 /**
  * The prober fixture's backend (api.ts): calls Machines through the platform as another app
- * would, for the member who called it or as itself; measures what a call costs; and runs Do
- * Code's own adapter and masker against a computer.
+ * would, for the member who called it or as itself; measures what a call costs.
  */
 import { BbError, call, serve } from "@bb-box/app-kit";
-import { withCredentials } from "../../../../../agents/plugins/machines/credentialed.ts";
-import { masker } from "../../../../../agents/plugins/credentials/mask.ts";
-import { machineSandbox } from "../../../../agents/src/machines.ts";
 import { machinesApi } from "../../../src/api.ts";
 import { proberApi } from "./api.ts";
 
@@ -126,81 +122,6 @@ serve(api, {
       );
     }
     await Promise.all(holding);
-    // Through Agents' adapter: a tool's `read` (stat, then read), `write`, and `exec`.
-    const sandbox = machineSandbox({
-      machine,
-      home: home!,
-      member: async () => member,
-    });
-    const adapter = async (work: () => Promise<unknown>) => {
-      const times: number[] = [];
-      for (let i = 0; i < 60; i++) {
-        const start = process.hrtime.bigint();
-        await work();
-        times.push(ms(start));
-      }
-      return summary(times.slice(10));
-    };
-    report["adapter: stat + readFile (a read)"] = await adapter(async () => {
-      await sandbox.fs.stat(`${home}/probe.txt`);
-      await sandbox.fs.readFile(`${home}/probe.txt`);
-    });
-    report["adapter: writeFile"] = await adapter(() =>
-      sandbox.fs.writeFile(
-        `${home}/probe-out.txt`,
-        new TextEncoder().encode("x".repeat(1000)),
-      ),
-    );
-    report["adapter: exec `true`"] = await adapter(() => sandbox.exec("true"));
     return { report: JSON.stringify(report) };
-  },
-
-  mask: async ({ machine, home, value }, caller) => {
-    const adapted = machineSandbox({
-      machine,
-      home,
-      member: async () => caller.id,
-    });
-    // What each poll brought, before the masker.
-    const polls: string[] = [];
-    const bare = {
-      ...adapted,
-      jobs: (scope: string) => {
-        const inner = adapted.jobs!(scope);
-        return {
-          ...inner,
-          start: (
-            job: Parameters<typeof inner.start>[0],
-            follow: Parameters<typeof inner.start>[1],
-          ) =>
-            inner.start(job, {
-              ...follow,
-              onOutput: (text) => {
-                polls.push(text);
-                follow.onOutput?.(text);
-              },
-            }),
-        };
-      },
-    };
-    const mask = masker([{ name: "TOKEN", value }]);
-    const sandbox = withCredentials(bare, {
-      give: async () => ({ env: {}, files: [] }),
-      mask: async () => mask,
-      written: { get: async () => ({}), set: async () => {} },
-      chmod: true,
-      warn: () => {},
-    });
-    const half = Math.floor(value.length / 2);
-    const chunks: string[] = [];
-    const followed = await sandbox.jobs!("mask").start(
-      {
-        id: `mask${Date.now()}`,
-        command: `printf %s '${value.slice(0, half)}'; sleep 2; printf '%s\\n' '${value.slice(half)}'`,
-        lifeMs: 60_000,
-      },
-      { waitMs: 20_000, onOutput: (text) => chunks.push(text) },
-    );
-    return { output: followed.output, chunks, polls };
   },
 });

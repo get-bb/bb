@@ -82,7 +82,7 @@ test("a value that is neither 1 nor 0 is refused in words, and Machines does not
     env: { HOME: tempDir("home"), BB_MACHINES_SERVER_COMPUTER: "off" },
   });
   await platform.waitFor(
-    /BB_MACHINES_SERVER_COMPUTER must be 1 \(the computer bb box runs on is one of the machines, and its owner's threads run commands there\) or 0 \(it is not, and nothing runs there\), not "off"\./,
+    /BB_MACHINES_SERVER_COMPUTER must be 1 \(the computer bb box runs on is one of the machines, and the owner can use it\) or 0 \(it is not, and nothing runs there\), not "off"\./,
     30_000,
   );
 });

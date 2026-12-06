@@ -5,7 +5,7 @@
   --rail-width: 48px;
 }
 
-/* Every icon's lines at one width in screen pixels, whatever its size, as in Agents. */
+/* Every icon's lines at one width in screen pixels, whatever its size. */
 svg[data-app-icon] * {
   vector-effect: non-scaling-stroke;
   stroke-width: var(--icon-stroke, 1.25px);
@@ -16,7 +16,7 @@ body {
 }
 
 /* The pages before the workspace (setup, sign-in, join, an error): one small card on the body
-   wash, as Agents' sign-in page. */
+   wash. */
 .card-page {
   height: 100%;
   overflow-y: auto;
@@ -251,7 +251,7 @@ body {
 }
 
 /* A phone: no rail. The sheet takes the screen, and the same entries are a row at its foot, in
-   reach of a thumb, as at the foot of Agents' phone sidebar. */
+   reach of a thumb. */
 .shell[data-phone] {
   flex-direction: column;
 }

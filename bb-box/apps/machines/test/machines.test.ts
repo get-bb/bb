@@ -327,23 +327,6 @@ describe("Machines", () => {
     expect((await other.ok("list", {}, true)).machines).toEqual([]);
   });
 
-  test("a value split across two polls stays masked by Agents' masker", async () => {
-    const { platform, ada, workspace } = await start();
-    const via = new Via(platform, ada, workspace);
-    const server = await online(via, (one) => one.server);
-    const value = "s3cr3t-value-of-forty-characters-long-ok";
-    const { output, chunks, polls } = await via.prober("mask", {
-      machine: server.id,
-      home: server.home,
-      value,
-    });
-    // It came in two polls, each with part of the value.
-    expect(polls.length).toBeGreaterThanOrEqual(2);
-    expect(polls.join("")).toBe(`${value}\n`);
-    expect(output).toBe("‹TOKEN›\n");
-    expect(chunks.join("")).toBe("‹TOKEN›\n");
-  });
-
   test.runIf(process.env.BB_BOX_EXTENDED === "1")(
     "what a call costs",
     async () => {

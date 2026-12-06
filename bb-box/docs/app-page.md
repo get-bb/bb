@@ -33,7 +33,7 @@ looks like the shell, light or dark as the shell is, when it is drawn with:
   `node_modules/@astryxdesign/core/docs.mjs`), drawn by the theme as BB draws it: `Button`
   (`secondary` is BB's outline), `IconButton`, `MoreMenu`, `TextInput`, `Switch`, `Badge`,
   `Avatar`, `Tooltip`, `CodeBlock`. `pnpm gallery` in `packages/ui` shows every piece at once.
-  A page that draws with Astryx but not with `UiProvider` (Agents') takes the theme alone:
+  A page that draws with Astryx but not with `UiProvider` takes the theme alone:
   `bbTheme` from `@bb-box/ui/theme` into Astryx's `Theme`, and `@bb-box/ui/theme.css` (and
   `@bb-box/ui/pieces.css` for the pieces).
 

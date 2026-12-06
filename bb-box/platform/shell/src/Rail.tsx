@@ -1,10 +1,6 @@
 /**
- * The rail, after Agents' (apps/web/src/components/AppRail.tsx there): a narrow column of icon
- * buttons at the far left of a wide screen, each with its name as a tooltip, the open one filled.
- * At the top one entry per app; at the bottom bb box's own Settings, then the person's account
- * as a menu. No counts, and nothing of an app's own. On a phone there is no rail: the same
- * entries are a row at the foot of the screen, in the form of the row at the foot of Agents'
- * phone sidebar (AppRailMobile there).
+ * The app rail: links to Home, installed apps, Settings and the account menu. On a phone these
+ * entries are a row at the bottom of the screen.
  */
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
@@ -22,7 +18,7 @@ import { LogOutIcon, SettingsIcon } from "./icons.tsx";
 
 type Placement = "end" | "above";
 
-/** A screen narrower than Agents' own breakpoint (768px) is a phone's: no rail. */
+/** A screen narrower than 768px is a phone's: no rail. */
 const phoneQuery = "(max-width: 767px)";
 export const usePhone = () =>
   useSyncExternalStore(

@@ -5,7 +5,7 @@
  * is served as built: as the system is.
  */
 import { afterAll, expect, test } from "vitest";
-import { cleanUp, Person, withTwo } from "./platform.ts";
+import { appsDir, cleanUp, helloApp, Person, withTwo } from "./platform.ts";
 
 afterAll(cleanUp);
 
@@ -28,9 +28,9 @@ const served = async (who: Person, path: string) => {
 };
 
 test("a person's Appearance is theirs, kept, and the shell's page is served drawn as they chose", async () => {
-  const { platform, ada, bea } = await withTwo();
+  const { platform, ada, bea } = await withTwo({ apps: appsDir(helloApp) });
   expect((await ada.call("GET", "/shell/me")).body.appearance).toBe("system");
-  for (const path of ["/", "/a/agents/thr_1", "/settings/appearance"])
+  for (const path of ["/", "/a/hello/route", "/settings/appearance"])
     expect(await served(ada, path)).toEqual({
       html: '<html lang="en" data-astryx-theme="bb">',
       scheme: "light dark",
@@ -46,7 +46,7 @@ test("a person's Appearance is theirs, kept, and the shell's page is served draw
   expect(chosen.status).toBe(200);
   expect(chosen.body).toEqual({ appearance: "dark" });
   expect((await ada.call("GET", "/shell/me")).body.appearance).toBe("dark");
-  for (const path of ["/", "/a/agents/thr_1", "/settings/appearance"])
+  for (const path of ["/", "/a/hello/route", "/settings/appearance"])
     expect(await served(ada, path)).toEqual({
       html: '<html data-theme="dark" lang="en" data-astryx-theme="bb">',
       scheme: "dark",

@@ -6,7 +6,7 @@ with your workspace and a team's.
 ## 1. The layers
 
 Every workspace is the same five layers. A call goes down: the shell frames a frontend, the frontend
-calls an API, the platform checks it and hands it to a backend, and the Agents backend reaches
+calls an API, the platform checks it and hands it to a backend, and the Machines backend reaches
 runners.
 
 ```mermaid
@@ -16,7 +16,7 @@ flowchart TB
   end
 
   subgraph L4["Frontends: optional, one per app"]
-    F1["Agent UI"]
+    F1["Machines"]
     F2["Docs editor"]
     F3["A different agent UI<br/>someone else's app"]
   end
@@ -29,7 +29,7 @@ flowchart TB
   end
 
   subgraph L2["App backends: installed in a workspace, each with a public and a private API"]
-    B1["Agents, built in<br/>kinds, threads, standing agents, runner hub"]
+    B1["Machines, built in<br/>computers and sharing"]
     B2["Docs"]
     B3["GitHub<br/>no frontend"]
   end
@@ -52,7 +52,7 @@ flowchart TB
   B1 --> R2
 ```
 
-Not drawn, to keep it readable: the Agents backend calls other apps' public APIs as tools, back
+Not drawn, to keep it readable: the Machines backend calls other apps' public APIs as tools, back
 through the API router, as the member steering the thread.
 
 ## 2. What it looks like
@@ -72,15 +72,15 @@ flowchart LR
   subgraph YS["Your personal workspace"]
     direction TB
     YSH["Shell<br/>and your connections"]
-    YUI["Agent UI frontend"]
-    PA["Agents backend"]
+    YUI["Machines frontend"]
+    PA["Machines backend"]
   end
 
   subgraph TS["Team A workspace"]
     direction TB
     TSH["Shell"]
-    TUI["Agent UI frontend"]
-    TA["Agents backend"]
+    TUI["Machines frontend"]
+    TA["Machines backend"]
     TD["Docs backend"]
   end
 
@@ -90,8 +90,8 @@ flowchart LR
 
   YOU --> YSH
   YSH --> YUI
-  YUI -->|"public agents API"| PA
-  YUI -->|"public agents API, as you"| TA
+  YUI -->|"public Machines API"| PA
+  YUI -->|"public Machines API, as you"| TA
   MATE --> TSH
   TSH --> TUI
   TUI -->|"public and private APIs"| TA
