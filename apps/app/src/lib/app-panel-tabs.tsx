@@ -1,4 +1,13 @@
-import { useLayoutEffect, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import type { AppPanelController } from "@/lib/app-fixed-tab-navigation";
 import type {
   ExperimentalPanelTabDetail,
   ExperimentalPanelTabs,
@@ -229,13 +238,67 @@ export function toExperimentalPanelTabs(
   };
 }
 
+type PanelTabsInputs = Parameters<typeof buildAppPanelTabsState>[0];
+
+const AppPanelTabSnapshotContext = createContext<{
+  panel: AppPanelController;
+  snapshot: ExperimentalPanelTabs;
+} | null>(null);
+
+const subscribeToNothing = () => () => {};
+
+export function useAppPanelTabsSnapshot(panel: AppPanelController) {
+  const rendered = useContext(AppPanelTabSnapshotContext);
+  const snapshot = rendered?.panel === panel ? rendered.snapshot : undefined;
+  const readSnapshot = snapshot === undefined ? panel.getTabs : () => snapshot;
+  return useSyncExternalStore(
+    snapshot === undefined ? panel.subscribeTabs : subscribeToNothing,
+    readSnapshot,
+    readSnapshot,
+  );
+}
+
+export function AppPanelTabsProvider({
+  panel,
+  children,
+  ...args
+}: PanelTabsInputs & { panel: AppPanelController; children: ReactNode }) {
+  const state = buildAppPanelTabsState(args);
+  const next = toExperimentalPanelTabs(state);
+  const [previous, setPrevious] = useState(next);
+  const snapshot = areExperimentalPanelTabsEqual(previous, next)
+    ? previous
+    : next;
+  if (snapshot !== previous) setPrevious(snapshot);
+  const value = useMemo(() => ({ panel, snapshot }), [panel, snapshot]);
+
+  return (
+    <AppPanelTabSnapshotContext.Provider value={value}>
+      <AppPanelTabsCommit publish={panel.publishTabs} state={state} />
+      {children}
+    </AppPanelTabSnapshotContext.Provider>
+  );
+}
+
 export function AppPanelTabsPublisher({
   publish,
   ...args
-}: Parameters<typeof buildAppPanelTabsState>[0] & {
-  publish: (state: AppPanelTabsState) => void;
+}: PanelTabsInputs & { publish: AppPanelController["publishTabs"] }) {
+  return (
+    <AppPanelTabsCommit
+      publish={publish}
+      state={buildAppPanelTabsState(args)}
+    />
+  );
+}
+
+function AppPanelTabsCommit({
+  publish,
+  state,
+}: {
+  publish: AppPanelController["publishTabs"];
+  state: AppPanelTabsState;
 }) {
-  const state = buildAppPanelTabsState(args);
   useLayoutEffect(() => {
     publish(state);
   });

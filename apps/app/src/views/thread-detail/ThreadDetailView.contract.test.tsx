@@ -9,13 +9,18 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { Provider } from "jotai";
-import { useLayoutEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExperimentalThreadHeaderRowProps } from "@get-bb/plugin-sdk";
 import { pluginSdkAppImplementation } from "@/lib/plugin-sdk-app-impl";
+import { sdk } from "@/lib/sdk";
 import { getProjectComposeRoutePath } from "@/lib/route-paths";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useParams,
+} from "react-router-dom";
 import {
   makeEnvironment,
   makeThreadListEntry,
@@ -105,6 +110,7 @@ const THREAD = makeThreadResponse({
   projectId: "proj_contract",
   environmentId: "env_contract",
 });
+const OTHER_THREAD = { ...THREAD, id: "thr_other" };
 const ENVIRONMENT = makeEnvironment({
   id: "env_contract",
   projectId: "proj_contract",
@@ -191,11 +197,11 @@ vi.mock("./ThreadDetailPromptArea", async () => {
   };
 });
 vi.mock("./useThreadDetailThread", () => ({
-  useThreadDetailThread: () => ({
+  useThreadDetailThread: (threadId: string) => ({
     hasThreadDetailBootstrapSettled: true,
     threadDetailBootstrapQuery: { isFetching: false },
     threadQuery: {
-      data: THREAD,
+      data: threadId === OTHER_THREAD.id ? OTHER_THREAD : THREAD,
       isFetching: false,
       isLoadingError: false,
       error: null,
@@ -215,6 +221,18 @@ vi.mock("@/hooks/queries/environment-queries", async (importOriginal) => ({
   }),
 }));
 
+function ContractThreadView() {
+  const { threadId = THREAD.id } = useParams();
+  return (
+    <ThreadDetailView
+      surface="pane"
+      projectId={THREAD.projectId}
+      threadId={threadId}
+      timelineEnabled={false}
+    />
+  );
+}
+
 async function mountThreadView(
   probeHost: typeof fixtures.probeHost,
 ): Promise<PanelContractSurface> {
@@ -227,7 +245,7 @@ async function mountThreadView(
   const router = createMemoryRouter(
     [
       {
-        path: "/",
+        path: "/:threadId?",
         element: (
           <PluginActionContextProvider>
             <PluginActionContextBinderProbe />
@@ -245,12 +263,7 @@ async function mountThreadView(
                 syncThreadId={THREAD.id}
                 sink={sink}
               />
-              <ThreadDetailView
-                surface="pane"
-                projectId={THREAD.projectId}
-                threadId={THREAD.id}
-                timelineEnabled={false}
-              />
+              <ContractThreadView />
             </DefaultPaneContextProvider>
           </PluginActionContextProvider>
         ),
@@ -691,6 +704,59 @@ describe("experimental_threadHeaderRow", () => {
     expect(screen.getByTestId("thread-header")).toBeTruthy();
     expect(screen.getByTestId("thread-main")).toBeTruthy();
     vi.mocked(console.error).mockRestore();
+  });
+
+  it("does not report the previous thread's terminal to a row after switching threads", async () => {
+    const observations: { hook: string[]; current: string[] }[] = [];
+    const terminalIds = (tabs: ReturnType<typeof usePanelTabs>) =>
+      tabs.tabs.flatMap(({ detail }) =>
+        detail.kind === "terminal" ? [detail.terminalId] : [],
+      );
+
+    function TrackTabChanges({ threadId }: ExperimentalThreadHeaderRowProps) {
+      const tabs = usePanelTabs();
+      const panel = useAppPanel();
+      useEffect(() => {
+        if (threadId === OTHER_THREAD.id) {
+          observations.push({
+            hook: terminalIds(tabs),
+            current: terminalIds(panel.getTabs()),
+          });
+        }
+      }, [threadId, tabs, panel]);
+      return null;
+    }
+
+    registerRows((app) => {
+      app.slots.experimental_threadHeaderRow({
+        id: "track-tabs",
+        component: TrackTabChanges,
+      });
+    });
+    const view = await mountThreadView("prompt");
+    const { navigation } = view;
+    if (navigation === null) throw new Error("Missing navigation fixture");
+    const { terminal } = navigation.open;
+    vi.spyOn(sdk.terminals, "get").mockResolvedValue(terminal);
+    await act(async () => {
+      expect(
+        await navigation.navigate().experimental_openTerminal({
+          terminalId: terminal.id,
+        }),
+      ).toBe(true);
+    });
+    expect(terminalIds(view.tabs())).toEqual([terminal.id]);
+
+    await act(async () => {
+      await fixtures.router?.navigate("/" + OTHER_THREAD.id);
+    });
+
+    expect(observations[0]).toEqual({ hook: [], current: [] });
+    expect(
+      observations.every(
+        ({ hook, current }) => hook.length === 0 && current.length === 0,
+      ),
+    ).toBe(true);
   });
 
   it("gives a row the thread's panel, navigation, sidebar threads and sdk", async () => {
