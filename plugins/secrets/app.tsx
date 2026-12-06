@@ -99,6 +99,11 @@ function SecretRequestInteraction({
         ) : null}
         <p className="min-w-0 text-xs text-muted-foreground">
           Secrets will be written directly to{" "}
+          {payload.destination.machine ? (
+            <>
+              <strong>{payload.destination.machine}</strong> at{" "}
+            </>
+          ) : null}
           <code className="break-all rounded bg-surface-raised px-1.5 py-0.5 font-mono text-foreground">
             {payload.destination.path}
           </code>
