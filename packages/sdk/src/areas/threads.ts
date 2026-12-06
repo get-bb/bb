@@ -156,12 +156,16 @@ export interface ThreadSearchArgs extends Omit<
  * Every filter is genuinely absent by default. `parentThreadId` is
  * three-valued: omitted does not filter on parentage at all, the
  * `THREAD_COUNT_ROOT_PARENT` sentinel (`"none"`) counts root threads only, and
- * any other value counts that parent's children. Archived and deleted threads
- * are excluded by the route.
+ * any other value counts that parent's children. Archived threads are counted
+ * only with `includeArchived` and hidden threads only with `includeHidden`,
+ * each a boolean or the string `"true"` / `"false"`; deleted threads never
+ * are.
  */
 export interface ThreadCountArgs {
   groupBy?: ThreadCountGroupBy;
   hostId?: string;
+  includeArchived?: boolean | "true" | "false";
+  includeHidden?: boolean | "true" | "false";
   parentThreadId?: string;
   projectId?: string;
   providerId?: string;
@@ -782,6 +786,13 @@ export interface ThreadsArea {
   conversationOutline(
     args: ThreadConversationOutlineArgs,
   ): Promise<ThreadConversationOutlineResult>;
+  /**
+   * How many threads match every filter given, counted in the database
+   * without listing them; `groupBy` adds a count per host, provider or
+   * project. Archived threads are counted only with `includeArchived: true`
+   * and hidden threads only with `includeHidden: true`; deleted threads never
+   * are. `parentThreadId: "none"` counts threads with no parent.
+   */
   count(args?: ThreadCountArgs): Promise<ThreadCountResult>;
   defaultExecutionOptions(
     args: ThreadStatusArgs,
@@ -1002,6 +1013,12 @@ function countQuery(args: ThreadCountArgs | undefined): ThreadCountQuery {
       ? {}
       : { parentThreadId: args.parentThreadId }),
     ...(args?.groupBy === undefined ? {} : { groupBy: args.groupBy }),
+    ...(args?.includeArchived === undefined
+      ? {}
+      : { includeArchived: booleanQueryValue(args.includeArchived) }),
+    ...(args?.includeHidden === undefined
+      ? {}
+      : { includeHidden: booleanQueryValue(args.includeHidden) }),
   };
 }
 

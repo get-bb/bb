@@ -268,6 +268,12 @@ match pages with `offset` until a page comes back shorter than its `limit`
 (`environments.list` pages the same way). `threadIds` (at most 200) narrows it to
 those threads and leaves out unknown or deleted IDs, so it also answers which
 of a set of threads still exist.
+`threads.count` counts the matching threads in the database without listing
+them, filtered by `status`, `hostId`, `providerId`, `projectId` and
+`parentThreadId` (`"none"` for threads with no parent) and grouped with
+`groupBy`. It leaves out archived threads unless `includeArchived` is true
+and hidden threads unless `includeHidden` is true; deleted threads are never
+counted.
 `threads.update` writes `title`, `sectionId`, `parentThreadId`, `model`,
 `reasoningLevel`, and `visibility`. Use `threads.timeline` (or
 `threads.output` for the last assistant text) to read a thread's messages.
@@ -294,8 +300,9 @@ together, both taken unchanged from the previous page's
 `threads.message`.
 Its flags `includeNestedRows` and `deferContent` take `true` or `false`, as
 does every flag in the SDK; the ones that travel in a URL query (these two,
-`deferContent` of `threads.timelineTurnSummaryDetails`, and `includeFiles`
-and `includeDirectories` of `threads.storagePaths`, `projects.paths` and
+`deferContent` of `threads.timelineTurnSummaryDetails`, `includeArchived`
+and `includeHidden` of `threads.count`, and `includeFiles` and
+`includeDirectories` of `threads.storagePaths`, `projects.paths` and
 `environments.paths`) may also be the string `"true"` or `"false"`.
 
 Use `visibility: "hidden"` for background workers. Hidden threads stay

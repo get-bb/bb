@@ -31,6 +31,39 @@ describe("bb thread count command output", () => {
     expect(vi.mocked(console.log).mock.calls[0]?.[0]).toBe("3");
   });
 
+  it("bb thread count asks for archived and hidden threads only with their flags", async () => {
+    const get = vi.fn(async () => ({ total: 5 }));
+    stubServerApi({ "v1.threads.count.$get": get });
+
+    await runCommand(["thread", "count", "--include-archived"], register);
+    await runCommand(["thread", "count", "--include-hidden"], register);
+    await runCommand(
+      [
+        "thread",
+        "count",
+        "--project",
+        "proj_a",
+        "--include-archived",
+        "--include-hidden",
+      ],
+      register,
+    );
+
+    expect(get.mock.calls).toEqual([
+      [{ query: { includeArchived: "true" } }],
+      [{ query: { includeHidden: "true" } }],
+      [
+        {
+          query: {
+            projectId: "proj_a",
+            includeArchived: "true",
+            includeHidden: "true",
+          },
+        },
+      ],
+    ]);
+  });
+
   // "none" is the root-parent sentinel, not a thread id: it must reach the
   // route verbatim so the count excludes every child thread.
   it("bb thread count --parent none passes the root sentinel through", async () => {

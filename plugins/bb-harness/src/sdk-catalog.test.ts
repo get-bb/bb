@@ -236,6 +236,8 @@ describe("checking a call against the catalog", () => {
     param: string;
     rest: Record<string, unknown>;
   }[] = [
+    { method: "threads.count", param: "includeArchived", rest: {} },
+    { method: "threads.count", param: "includeHidden", rest: {} },
     {
       method: "threads.timeline",
       param: "includeNestedRows",
