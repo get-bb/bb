@@ -44,6 +44,7 @@ import {
 } from "./queries/query-keys";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryObserver, type QueryClient } from "@tanstack/react-query";
+import type { RealtimeSubscriptionTarget } from "@bb/server-contract";
 import { makeEnvironment } from "@bb/test-helpers/domain-fixtures";
 import { createAppQueryClient } from "@/lib/query-client";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
@@ -275,22 +276,28 @@ describe("resuming released watches", () => {
       await vi.advanceTimersByTimeAsync(0);
       for (const read of Object.values(reads)) read.queryFn.mockClear();
 
-      effects.handleResumed([]);
+      effects.handleResumed({
+        releasedTargets: [],
+        wakeEpisode: 1,
+      });
       await vi.advanceTimersByTimeAsync(500);
       for (const read of Object.values(reads))
         expect(read.queryFn).not.toHaveBeenCalled();
 
-      effects.handleResumed([
-        { kind: "environment-detail", environmentId: "env-1" },
-        { kind: "thread-detail", threadId: "thr_1" },
-        {
-          kind: "plugin-read",
-          pluginId: "usage",
-          method: "getUsage",
-          read: { input: null },
-        },
-        { kind: "thread-list" },
-      ]);
+      effects.handleResumed({
+        releasedTargets: [
+          { kind: "environment-detail", environmentId: "env-1" },
+          { kind: "thread-detail", threadId: "thr_1" },
+          {
+            kind: "plugin-read",
+            pluginId: "usage",
+            method: "getUsage",
+            read: { input: null },
+          },
+          { kind: "thread-list" },
+        ],
+        wakeEpisode: 2,
+      });
       await vi.advanceTimersByTimeAsync(500);
 
       expect(reads.environment.queryFn).toHaveBeenCalled();
@@ -302,6 +309,104 @@ describe("resuming released watches", () => {
       effects.dispose();
     }
   });
+});
+
+describe("catching up a plugin scope on wake", () => {
+  it.each<{
+    tags: string[] | null;
+    order: "the visibility flush runs first" | "the socket's resume runs first";
+  }>([
+    { tags: null, order: "the visibility flush runs first" },
+    { tags: null, order: "the socket's resume runs first" },
+    { tags: ["usage"], order: "the visibility flush runs first" },
+    { tags: ["usage"], order: "the socket's resume runs first" },
+  ])(
+    "reads each active plugin query once per wake for a hidden invalidation of tags $tags plus released plugin reads when $order, and still applies later server invalidations",
+    async ({ tags, order }) => {
+      vi.useFakeTimers();
+      const visibility = createFakeVisibility();
+      let resumeOnShow: (() => void) | null = null;
+      const runResumeOnShow = () => {
+        if (visibility.isDocumentVisible()) resumeOnShow?.();
+      };
+      if (order === "the socket's resume runs first") {
+        visibility.subscribe(runResumeOnShow);
+      }
+      const { effects, queryClient } =
+        createRealtimeEffectsTestContext(visibility);
+      if (order === "the visibility flush runs first") {
+        visibility.subscribe(runResumeOnShow);
+      }
+      const scope = pluginTagScope("usage");
+      const queryFn = vi.fn(
+        () =>
+          new Promise<string>((resolve) =>
+            setTimeout(() => resolve("usage"), 20),
+          ),
+      );
+      const stops = [
+        ["plugin-rpc", "usage", "getUsage"],
+        ["plugin-rpc", "usage", "getLimits"],
+      ].map((queryKey) =>
+        new QueryObserver(queryClient, {
+          queryKey,
+          staleTime: Infinity,
+          refetchOnWindowFocus: false,
+          ...taggedQueryOptions<string>(queryClient, queryKey, {
+            scope,
+            tagsOf: () => ["usage"],
+          }),
+          queryFn: ({ queryKey: key }) =>
+            runTaggedRead(queryClient, key, queryFn),
+        }).subscribe(() => {}),
+      );
+      const usageRead = (method: string) =>
+        ({
+          kind: "plugin-read",
+          pluginId: "usage",
+          method,
+          read: { input: null },
+        }) as const;
+      const usageChanged = {
+        type: "changed",
+        entity: "plugin",
+        pluginId: "usage",
+        tags,
+      } as const;
+      const wake = (
+        releasedTargets: readonly RealtimeSubscriptionTarget[],
+        wakeEpisode: number,
+      ) => {
+        resumeOnShow = () =>
+          effects.handleResumed({ releasedTargets, wakeEpisode });
+        visibility.setVisible(true);
+        resumeOnShow = null;
+      };
+      try {
+        await vi.advanceTimersByTimeAsync(100);
+        queryFn.mockClear();
+
+        visibility.setVisible(false);
+        effects.handleChanged(usageChanged);
+        wake([usageRead("getUsage"), usageRead("getLimits")], 1);
+        await vi.advanceTimersByTimeAsync(500);
+        expect(queryFn).toHaveBeenCalledTimes(2);
+
+        effects.handleChanged(usageChanged);
+        await vi.advanceTimersByTimeAsync(500);
+        expect(queryFn).toHaveBeenCalledTimes(4);
+
+        visibility.setVisible(false);
+        wake([usageRead("getUsage")], 2);
+        await vi.advanceTimersByTimeAsync(500);
+        expect(queryFn).toHaveBeenCalledTimes(6);
+      } finally {
+        for (const stop of stops) stop();
+        effects.dispose();
+        vi.useRealTimers();
+      }
+    },
+  );
 });
 
 describe("createRealtimeCacheEffects", () => {
@@ -2744,8 +2849,9 @@ describe("createRealtimeCacheEffects", () => {
         ).toBe(true),
       );
 
-      effects.handleResumed([]);
-      effects.handleResumed([]);
+      const wakeEpisode = 1;
+      effects.handleResumed({ releasedTargets: [], wakeEpisode });
+      effects.handleResumed({ releasedTargets: [], wakeEpisode });
 
       await vi.waitFor(() => expect(sidebarFn).toHaveBeenCalledTimes(2));
       expect(threadFn).toHaveBeenCalledTimes(2);
@@ -2767,6 +2873,123 @@ describe("createRealtimeCacheEffects", () => {
     }
   });
 
+  it("refetches each active realtime query once per wake episode, re-requesting only what the episode's catch-up has not refreshed", async () => {
+    vi.useFakeTimers();
+    try {
+      const { effects, queryClient } = createRealtimeEffectsTestContext();
+      const respondAfter = <T>(ms: number, value: T) =>
+        new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
+      const timelineFn = vi
+        .fn<() => Promise<string>>()
+        .mockImplementationOnce(() => respondAfter(10, "timeline-1"))
+        .mockImplementationOnce(
+          () =>
+            new Promise((_resolve, reject) =>
+              setTimeout(() => reject(new Error("network lost")), 10),
+            ),
+        )
+        .mockImplementation(() => respondAfter(10, "timeline-3"));
+      const threadFn = vi.fn(() => respondAfter(10, "thread"));
+      const sidebarFn = vi.fn(() => respondAfter(10, "sidebar"));
+      const unsubscribes = [
+        { queryKey: threadTimelineQueryKey("thr_1"), queryFn: timelineFn },
+        { queryKey: threadQueryKey("thr_1"), queryFn: threadFn },
+        { queryKey: sidebarNavigationQueryKey(), queryFn: sidebarFn },
+      ].map(({ queryKey, queryFn }) =>
+        new QueryObserver<string>(queryClient, {
+          queryKey,
+          queryFn,
+          staleTime: Infinity,
+          refetchOnWindowFocus: false,
+        }).subscribe(() => {}),
+      );
+      const calls = () => [
+        timelineFn.mock.calls.length,
+        threadFn.mock.calls.length,
+        sidebarFn.mock.calls.length,
+      ];
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(calls()).toEqual([1, 1, 1]);
+
+      const wakeEpisode = 1;
+      effects.handleResumed({ releasedTargets: [], wakeEpisode });
+      expect(calls()).toEqual([2, 2, 2]);
+      await vi.advanceTimersByTimeAsync(5);
+      effects.handleResumed({ releasedTargets: [], wakeEpisode });
+      expect(calls()).toEqual([2, 2, 2]);
+
+      await vi.advanceTimersByTimeAsync(10);
+      expect(
+        queryClient.getQueryState(threadTimelineQueryKey("thr_1"))?.status,
+      ).toBe("error");
+      await vi.advanceTimersByTimeAsync(900);
+      effects.handleResumed({ releasedTargets: [], wakeEpisode });
+      expect(calls()).toEqual([3, 2, 2]);
+      await vi.advanceTimersByTimeAsync(10);
+      effects.handleResumed({ releasedTargets: [], wakeEpisode });
+      expect(calls()).toEqual([3, 2, 2]);
+
+      effects.handleResumed({
+        releasedTargets: [],
+        wakeEpisode: 2,
+      });
+      expect(calls()).toEqual([4, 3, 3]);
+
+      for (const unsubscribe of unsubscribes) unsubscribe();
+      effects.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retries a wake fetch that failed on the episode's next signal, even after a local cache patch advanced the query's data", async () => {
+    vi.useFakeTimers();
+    try {
+      const { effects, queryClient } = createRealtimeEffectsTestContext();
+      const timelineKey = threadTimelineQueryKey("thr_1");
+      const respondAfter = (ms: number, value: string) =>
+        new Promise<string>((resolve) => setTimeout(() => resolve(value), ms));
+      const timelineFn = vi
+        .fn<() => Promise<string>>()
+        .mockImplementationOnce(() => respondAfter(10, "timeline-1"))
+        .mockImplementationOnce(
+          () =>
+            new Promise((_resolve, reject) =>
+              setTimeout(() => reject(new Error("network lost")), 10),
+            ),
+        )
+        .mockImplementation(() => respondAfter(10, "timeline-3"));
+      const unsubscribe = new QueryObserver<string>(queryClient, {
+        queryKey: timelineKey,
+        queryFn: timelineFn,
+        staleTime: Infinity,
+        refetchOnWindowFocus: false,
+      }).subscribe(() => {});
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(timelineFn).toHaveBeenCalledTimes(1);
+
+      effects.handleResumed({ releasedTargets: [], wakeEpisode: 1 });
+      expect(timelineFn).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(5);
+      queryClient.setQueryData(timelineKey, "patched");
+      await vi.advanceTimersByTimeAsync(10);
+      expect(queryClient.getQueryState(timelineKey)?.status).toBe("error");
+
+      effects.handleResumed({ releasedTargets: [], wakeEpisode: 1 });
+      expect(timelineFn).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(queryClient.getQueryData(timelineKey)).toBe("timeline-3");
+
+      effects.handleResumed({ releasedTargets: [], wakeEpisode: 1 });
+      expect(timelineFn).toHaveBeenCalledTimes(3);
+
+      unsubscribe();
+      effects.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("skips the resume refetch while the document is hidden", () => {
     const visibility = createFakeVisibility();
     const { effects, queryClient } =
@@ -2782,7 +3005,10 @@ describe("createRealtimeCacheEffects", () => {
     const unsubscribe = observer.subscribe(() => {});
     visibility.setVisible(false);
 
-    effects.handleResumed([]);
+    effects.handleResumed({
+      releasedTargets: [],
+      wakeEpisode: 1,
+    });
 
     expect(sidebarFn).not.toHaveBeenCalled();
     unsubscribe();
