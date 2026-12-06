@@ -26,6 +26,7 @@ import {
   type TimelineSnapshot,
 } from "./timeline-snapshot.js";
 import {
+  buildProviderUnhandledDetail,
   buildThreadTimelineFromEvents,
   buildThreadTimelineFromProjection,
   projectThreadTimelineEvents,
@@ -79,6 +80,7 @@ import {
   getStoredConversationOutlineProjectionState,
   listStoredClientTurnRequestIdsInRange,
   listStoredEventRows,
+  listStoredEventRowsInSequenceRange,
   listTimelineInterruptionRows,
   listStoredClientTurnRequestRowsByKeys,
   listStoredEventRowsByParentToolCallIds,
@@ -330,6 +332,7 @@ interface TimelineWindowRowsArgs {
 }
 
 interface TimelineWindowParentedRowsArgs extends TimelineWindowRowsArgs {
+  deferDiagnosticPayloads?: boolean;
   excludeDiagnosticEvents: boolean;
   source: TimelineSelectionRowSource;
   maxInlineOutputChars: InlineOutputCharLimit;
@@ -649,6 +652,7 @@ function ensureTimelineWindowParentedRows(
     const childSequenceBounds = args.sequenceBounds;
     const childRows = args.source.listChildRows({
       beforeSequence: childSequenceBounds?.beforeSequence,
+      deferDiagnosticPayloads: args.deferDiagnosticPayloads,
       excludedTurnIds: [...lookups.loadedTurnIds],
       excludedTypes: THREAD_TIMELINE_EXCLUDED_EVENT_TYPES,
       excludeDiagnosticEvents: args.excludeDiagnosticEvents,
@@ -1161,6 +1165,7 @@ function selectStandardTimelineEventRows(
     }) !== undefined;
   const windowArgs = {
     threadId: thread.id,
+    deferDiagnosticPayloads: !excludeDiagnosticEvents,
     sequenceStart,
     beforeSequence,
     excludeDiagnosticEvents,
@@ -1274,6 +1279,7 @@ function selectStandardTimelineEventRows(
         threadId: thread.id,
         rows: selectedRows,
         source,
+        deferDiagnosticPayloads: !excludeDiagnosticEvents,
         lookups: parentedRowLookups,
         maxInlineOutputChars,
         excludeDiagnosticEvents,
@@ -1548,7 +1554,8 @@ function buildThreadTimelineInternal(
   const memoArgs: LatestTimelineSelectionMemoArgs | null =
     options.page.kind === "latest" &&
     contentCursor === undefined &&
-    maxInlineOutputChars !== null
+    maxInlineOutputChars !== null &&
+    !includeDiagnosticOperations
       ? {
           active,
           epochSequenceStart: historySequenceStart,
@@ -1740,6 +1747,32 @@ function buildThreadTimelineInternal(
     "available",
     Date.now(),
   );
+  const deferredDiagnostics = new Set(
+    rawEventRows
+      .filter((row) => row.diagnosticPayloadDeferred === 1)
+      .map((row) => row.sequence),
+  );
+  const readDiagnosticDetail = (sequence: number): string | null => {
+    const stored = listStoredEventRowsInSequenceRange(db, {
+      threadId: thread.id,
+      afterSequence: sequence - 1,
+      throughSequence: sequence,
+      limit: 1,
+      maxInlineOutputChars: null,
+    })[0];
+    if (stored === undefined) return null;
+    profile.eventDataBytes += Buffer.byteLength(stored.data);
+    const event = parseStoredEvent(stored);
+    return event.type === "provider/unhandled"
+      ? buildProviderUnhandledDetail(event)
+      : null;
+  };
+  const isDeferredDiagnostic = (row: TimelineRow): boolean =>
+    row.kind === "system" &&
+    row.systemKind === "operation" &&
+    row.operationKind === "provider-unhandled" &&
+    deferredDiagnostics.has(row.sourceSeqStart);
+
   const mappedTimelineRows = mapTimelineRowTree(
     projectedTimelineRows,
     (row) => {
@@ -1747,7 +1780,20 @@ function buildThreadTimelineInternal(
         row,
         retainedOutputPreviews.byCallId,
       );
-      return deferContent ? deferSettledTimelineRow(previewed) : previewed;
+      const visible = deferContent
+        ? deferSettledTimelineRow(previewed)
+        : previewed;
+      if (visible.kind !== "system" || !isDeferredDiagnostic(visible))
+        return visible;
+      let detail: string | null | undefined;
+      return {
+        ...visible,
+        get detail() {
+          if (detail === undefined)
+            detail = readDiagnosticDetail(visible.sourceSeqStart);
+          return detail;
+        },
+      };
     },
   );
   const pageableRowsVariant = JSON.stringify([deferContent, includeNestedRows]);
@@ -1766,6 +1812,7 @@ function buildThreadTimelineInternal(
     () =>
       paginateTimelineRows({
         contentCursor,
+        deferLeafByteMeasurement: deferredDiagnostics.size > 0,
         maxLeaves: Math.max(1, options.eventBudget),
         maxBytes:
           options.responseByteBudget ?? THREAD_TIMELINE_EVENT_DATA_BYTE_LIMIT,
@@ -1787,9 +1834,15 @@ function buildThreadTimelineInternal(
   profile.responseRowCount = paginatedTimeline.rows.length;
   profile.returnedSegmentCount = paginatedTimeline.returnedSegmentCount;
 
+  const materializeDiagnostics = (rows: TimelineRow[]) =>
+    deferredDiagnostics.size === 0
+      ? rows
+      : mapTimelineRowTree(rows, (row) =>
+          isDeferredDiagnostic(row) ? { ...row } : row,
+        );
   const response: ThreadTimelineWindow = {
     maxSeq: snapshot.maxSeq,
-    rows: paginatedTimeline.rows,
+    rows: materializeDiagnostics(paginatedTimeline.rows),
     contextBoundarySeq,
     completedTurnDisplay: options.completedTurnDisplay,
     activePromptMode: headState?.activePromptMode ?? null,
@@ -1815,7 +1868,10 @@ function buildThreadTimelineInternal(
       ),
       historySnapshot: timelineSnapshotKey(snapshot),
       olderRowsSourceSeqEnd: paginatedTimeline.olderRowsSourceSeqEnd,
-      olderRowUpdates: paginatedTimeline.olderRowUpdates,
+      olderRowUpdates:
+        paginatedTimeline.olderRowUpdates === undefined
+          ? undefined
+          : materializeDiagnostics(paginatedTimeline.olderRowUpdates),
     },
   };
   return {

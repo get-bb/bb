@@ -93,3 +93,4 @@ export {
 export type { EventProjection } from "./event-projection.js";
 
 export { extractThreadContextWindowUsage } from "./thread-context-window-usage.js";
+export { buildProviderUnhandledDetail } from "./provider-unhandled-detail.js";
