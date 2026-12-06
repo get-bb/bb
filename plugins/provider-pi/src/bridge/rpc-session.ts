@@ -253,7 +253,7 @@ export class PiRpcSession {
   }
 
   hasExited(): boolean {
-    return this.child?.exited ?? false;
+    return this.closed || !this.child || this.child.exited;
   }
 
   getLiveModel(): PiRpcSessionState["model"] | undefined {
@@ -626,7 +626,7 @@ export class PiRpcSession {
   }
 
   private requireChild(): PiRpcChild {
-    if (!this.child || this.child.exited) {
+    if (this.closed || !this.child || this.child.exited) {
       throw new Error("No active Pi session");
     }
     return this.child;
