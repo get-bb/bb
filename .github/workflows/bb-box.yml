@@ -52,21 +52,7 @@ jobs:
           - name: Machines tests
             build: true
             browser: true
-            run: pnpm --filter @bb-box/machines test
-          - name: Agents app tests
-            build: true
-            browser: true
-            run: pnpm --filter @bb-box/agents test
-          - name: Agents backend tests
-            build: true
-            run: node agents/check.ts
-          - name: Agents web tests
-            browser: true
-            run: pnpm --dir agents/packages/client test && pnpm --dir agents/packages/shared test && pnpm --dir agents/apps/web test
-          - name: Agents page in the frame
-            build: true
-            browser: true
-            run: pnpm --dir agents/apps/web exec vp test run --config test/frame/vite.config.ts
+            run: pnpm --filter @bb-box/machine-link --filter @bb-box/machine-daemon --filter @bb-box/machines test
           - name: package
             build: true
             browser: true

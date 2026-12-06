@@ -1,5 +1,3 @@
-// The shell's few icons: Hugeicons (free, stroke-rounded), the set Agents' web app draws with,
-// under the names it gives them there (apps/web/src/lib/icons.tsx), drawn at one stroke width.
 import {
   Search01Icon,
   UserMultipleIcon,

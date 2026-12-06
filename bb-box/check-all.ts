@@ -28,8 +28,6 @@ const run = async (name: string, command: string, args: string[]) => {
 const commands: Record<string, [string, string[]]> = {
   check: ["pnpm", ["check:built"]],
   package: ["node", ["package/check.ts"]],
-  agents: ["node", ["agents/check.ts"]],
-  web: ["node", ["agents/check-web.ts", "--built"]],
 };
 const selected =
   process.argv.length > 2 ? process.argv.slice(2) : Object.keys(commands);

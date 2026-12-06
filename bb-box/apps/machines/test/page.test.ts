@@ -1,7 +1,5 @@
 // Machines' page in a browser (Chromium), as a person sees it: how it is laid out, and its words.
-// The page's behaviour with Agents is the frame suite's (agents/apps/web/test/frame); this is
-// what Machines' page looks like on its own. Run `pnpm build` first: the platform serves the
-// built shell, and Machines its built page.
+// Run pnpm build first: the platform serves the built shell and Machines its built page.
 import type { Browser, FrameLocator, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { launch } from "../../../platform/test/browsers.ts";
@@ -10,6 +8,7 @@ import {
   cleanUp,
   startPlatform,
   tempDir,
+  waitUntil,
   type Running,
 } from "../../../platform/test/platform.ts";
 import { machinesApp, pairDaemon, stopDaemons } from "./helpers.ts";
@@ -198,6 +197,62 @@ describe("Machines' page", () => {
     await everyone.click();
     await server.getByText("Only you", { exact: true }).waitFor();
     await dialog.getByRole("button", { name: "Done" }).click();
+  });
+
+  test("opening the pairing link does not connect it; sharing and read-only reach the member's open frame", async () => {
+    const laptop = await pairDaemon(
+      platform.url + "/open/machines",
+      "--name",
+      "sharing-laptop",
+    );
+    try {
+      await ada.goto(laptop.verifyUrl);
+      const owner = frame(ada);
+      await owner
+        .getByRole("heading", { name: "Connect this computer?" })
+        .waitFor();
+      const row = (page: FrameLocator) =>
+        page.locator('[data-machine-row="sharing-laptop"]');
+      const member = frame(bea);
+      await bea.goto(platform.url + "/a/machines/");
+      await member.getByText("No computers yet", { exact: false }).waitFor();
+      expect(laptop.output()).not.toMatch(/Paired as/);
+
+      await owner.getByRole("button", { name: "Confirm", exact: true }).click();
+      await owner.getByRole("button", { name: "Go to Computers" }).click();
+      await row(owner).locator('[data-machine-status="on"]').waitFor();
+      await waitUntil(() => /Paired as/.test(laptop.output()));
+      expect(await row(member).count()).toBe(0);
+
+      const share = async () => {
+        await row(owner)
+          .getByRole("button", { name: "Share sharing-laptop" })
+          .click();
+        const dialog = owner.getByRole("dialog");
+        await dialog
+          .getByRole("switch", { name: "Bea Hopper", exact: true })
+          .click();
+        await dialog.getByRole("button", { name: "Done" }).click();
+      };
+      await share();
+      await row(member).getByText("Ada Lovelace's computer").waitFor();
+      expect(await row(member).getByRole("button").count()).toBe(0);
+      const change = async (label: string) => {
+        await row(owner)
+          .getByRole("button", { name: "More actions for sharing-laptop" })
+          .click();
+        await owner.getByRole("menuitem", { name: label }).click();
+      };
+      await change("Make read-only");
+      const readOnly = row(member).getByText("Read-only", { exact: true });
+      await readOnly.waitFor();
+      await change("Let apps change files");
+      await readOnly.waitFor({ state: "detached" });
+      await share();
+      await row(member).waitFor({ state: "detached" });
+    } finally {
+      laptop.child.kill("SIGTERM");
+    }
   });
 
   test("a paired computer can be renamed and removed from its row menu", async () => {

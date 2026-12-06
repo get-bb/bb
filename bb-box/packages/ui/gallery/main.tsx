@@ -75,8 +75,8 @@ function Gallery() {
         </RailMark>
         <RailGroup grow>
           <RailEntry
-            label="Agents"
-            href="#agents"
+            label="Notes"
+            href="#notes"
             current
             icon={icon(BubbleChatIcon)}
           />
@@ -115,8 +115,8 @@ function Gallery() {
             foot={
               <WorkspaceFoot
                 workspace="Ada's workspace"
-                app="Agents"
-                href="#agents-settings"
+                app="Notes"
+                href="#notes-settings"
               />
             }
           >
@@ -250,10 +250,10 @@ function Gallery() {
               <CardGrid>
                 <AppCard
                   icon={icon(BubbleChatIcon)}
-                  name="Agents"
+                  name="Notes"
                   description="Threads with a coding agent, shared."
                   foot={<span>1 working, 6 threads today</span>}
-                  href="#agents"
+                  href="#notes"
                 />
                 <AppCard
                   icon={icon(LaptopIcon)}

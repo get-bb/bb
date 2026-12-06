@@ -19,8 +19,10 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, describe, expect, test } from "vitest";
+import { appFolder } from "../../platform/test/archives.ts";
 import {
   alive,
+  appsDir,
   cleanUp,
   packageDir,
   packageName,
@@ -36,9 +38,7 @@ if (packageDir === undefined)
 const installed = packageDir;
 /** These tests' own platform port; startPlatform's random blocks are below it. */
 const port = portBase + 24;
-const echo = { OPENROUTER_API_KEY: "", ANTHROPIC_API_KEY: "" };
-/** Agents on the echo model, with a home of its own (it keeps nothing in this machine's). */
-const agents = () => ({ ...echo, HOME: tempDir("home") });
+const isolatedHome = () => ({ HOME: tempDir("home") });
 
 afterAll(cleanUp);
 
@@ -50,7 +50,7 @@ const run = (
 ) => {
   const result = spawnSync("npx", [packageName, ...args], {
     cwd: installed,
-    env: { ...process.env, ...echo, PATH: path, ...env },
+    env: { ...process.env, PATH: path, ...env },
     encoding: "utf8",
     timeout: 30_000,
   });
@@ -95,7 +95,7 @@ describe("the install", () => {
     };
     walk(modules);
     expect(packages).toEqual([`${packageName}/package.json`]);
-    // WebAssembly a page loads in the browser (Agents' terminal) is the page's, not Node's.
+    // WebAssembly in a frontend would be the browser's, not Node's.
     const page = new RegExp(`^${packageName}/apps/[^/]+/dist/`);
     expect(
       files.filter(
@@ -125,7 +125,6 @@ describe("the install", () => {
       "BB_BOX_TRUST_PROXY",
     ])
       expect(readme).toContain(words);
-    expect(readme).toContain("Agents");
     expect(readme).toContain("Machines");
   });
 });
@@ -137,7 +136,7 @@ describe("the command", () => {
     expect(help.out).toContain(`Usage: ${packageName} [--port <n>]`);
     expect(help.out).toContain("BB_BOX_DATA");
     // Both bundled apps, by name.
-    expect(help.out).toContain("Agents and Machines");
+    expect(help.out).toContain("Machines");
     const version = run(["--version"]);
     expect(version.code).toBe(0);
     const manifest = JSON.parse(
@@ -271,8 +270,12 @@ describe("the command", () => {
 
   test("one data folder, one platform: a second is refused while the first runs", async () => {
     const data = tempDir("twice");
-    const first = await startPlatform({ dataDir: data, port, env: agents() });
-    await first.waitFor(/\[agents\] ready/, 60_000);
+    const first = await startPlatform({
+      dataDir: data,
+      port,
+      env: isolatedHome(),
+    });
+    await first.waitFor(/\[machines\] ready/, 60_000);
     const lock = JSON.parse(readFileSync(join(data, "platform.lock"), "utf8"));
     expect(tree(first.child.pid!)).toContain(lock.pid);
     expect(lock.port).toBe(port);
@@ -300,7 +303,11 @@ describe("the command", () => {
     // Freed when it stops; then the folder is anyone's.
     await first.stop("SIGINT");
     expect(existsSync(join(data, "platform.lock"))).toBe(false);
-    const again = await startPlatform({ dataDir: data, port, env: agents() });
+    const again = await startPlatform({
+      dataDir: data,
+      port,
+      env: isolatedHome(),
+    });
     await again.stop("SIGINT");
   });
 
@@ -316,13 +323,76 @@ describe("the command", () => {
       const platform = await startPlatform({
         dataDir: data,
         port,
-        env: agents(),
+        env: isolatedHome(),
       });
       expect(JSON.parse(readFileSync(lock, "utf8")).pid).not.toBe(pid);
       await platform.stop("SIGINT");
       expect(existsSync(lock)).toBe(false);
     }
   });
+});
+
+test("the new package removes the old bundled Agents app and keeps its data", async () => {
+  const dataDir = tempDir("upgrade");
+  const env = { ...isolatedHome(), BB_MACHINES_SERVER_COMPUTER: "0" };
+  const oldApps = appsDir(
+    join(installed, "node_modules", packageName, "apps", "machines"),
+    // Stand in for the old bundled app, with the same app and API ids. Start it
+    // through the platform so its install records and data folder are real.
+    appFolder({ id: "agents", name: "Agents", api: { name: "app.bb.agents" } }),
+  );
+  const old = await startPlatform({ dataDir, env, apps: oldApps, port });
+  const data = join(dataDir, "apps", "agents", "starts.txt");
+  try {
+    const ada = new Person(old.url);
+    expect(
+      (await ada.signUp("Ada", "ada@example.com", { setup: old.setupToken! }))
+        .status,
+    ).toBe(200);
+    await old.waitFor(/\[agents\] ready/);
+    expect(readFileSync(data, "utf8")).toBe("1\n");
+    expect(
+      (await ada.call("GET", "/shell/apps")).body.apps.map(
+        (app: { id: string }) => app.id,
+      ),
+    ).toEqual(["agents", "machines"]);
+  } finally {
+    await old.stop();
+  }
+
+  // Same data, but no override: start the new package with only the apps it ships.
+  const upgraded = await startPlatform({ dataDir, env, port });
+  try {
+    await upgraded.waitFor(/\[machines\] ready/);
+    const ada = new Person(upgraded.url);
+    expect(upgraded.setupToken).toBeUndefined();
+    expect((await ada.signIn("ada@example.com")).status).toBe(200);
+    expect(
+      (await ada.call("GET", "/shell/apps")).body.apps.map(
+        (app: { id: string }) => app.id,
+      ),
+    ).toEqual(["machines"]);
+    expect(
+      (await ada.call("GET", "/shell/apps/installed")).body.apps,
+    ).toContainEqual(
+      expect.objectContaining({
+        id: "agents",
+        name: "Agents",
+        live: null,
+        comesWithBbBox: false,
+        dataKept: true,
+        versions: [
+          expect.objectContaining({ n: 1, source: "bb-box", state: "gone" }),
+        ],
+      }),
+    );
+    expect((await ada.call("POST", "/shell/apps/agents/again")).status).toBe(
+      404,
+    );
+    expect(readFileSync(data, "utf8")).toBe("1\n");
+  } finally {
+    await upgraded.stop();
+  }
 });
 
 describe("stopping", () => {
@@ -336,11 +406,14 @@ describe("stopping", () => {
       const first = await startPlatform({
         dataDir: data,
         port,
-        env: { ...echo, HOME: home },
+        env: { HOME: home },
       });
       const backendPort = Number(
         (
-          await first.waitFor(/\[agents\] ready on 127\.0\.0\.1:(\d+)/, 60_000)
+          await first.waitFor(
+            /\[machines\] ready on 127\.0\.0\.1:(\d+)/,
+            60_000,
+          )
         )[1],
       );
       expect(first.setupToken).toBeDefined();
@@ -364,9 +437,9 @@ describe("stopping", () => {
       const again = await startPlatform({
         dataDir: data,
         port,
-        env: { ...echo, HOME: home },
+        env: { HOME: home },
       });
-      await again.waitFor(/\[agents\] ready/, 60_000);
+      await again.waitFor(/\[machines\] ready/, 60_000);
       expect(again.setupToken).toBeUndefined();
       expect(again.output()).not.toContain("/setup/");
       const back = new Person(again.url);

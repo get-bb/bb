@@ -1,5 +1,5 @@
 /**
- * The prober fixture's API: an app other than Agents that calls Machines from its backend, for
+ * The prober fixture's API: a test app that calls Machines from its backend, for
  * the tests (machines.test.ts). Served as `test.bb.prober` by `prober` and as `test.bb.other` by
  * `other`, the same backend.
  */
@@ -29,20 +29,6 @@ export const proberApi = (name: string) =>
           held: s.integer(),
         }),
         output: s.object({ report: s.string() }),
-      }),
-      /** A job printing a stored value in two halves, through Agents' adapter and masker. */
-      mask: mutation({
-        permission: "use",
-        input: s.object({
-          machine: s.string(),
-          home: s.string(),
-          value: s.string(),
-        }),
-        output: s.object({
-          output: s.string(),
-          chunks: s.array(s.string()),
-          polls: s.array(s.string()),
-        }),
       }),
     },
   });

@@ -66,48 +66,6 @@
         "required": ["report"]
       },
       "errors": []
-    },
-    "mask": {
-      "kind": "mutation",
-      "visibility": "public",
-      "permission": "use",
-      "input": {
-        "type": "object",
-        "properties": {
-          "machine": {
-            "type": "string"
-          },
-          "home": {
-            "type": "string"
-          },
-          "value": {
-            "type": "string"
-          }
-        },
-        "required": ["machine", "home", "value"]
-      },
-      "output": {
-        "type": "object",
-        "properties": {
-          "output": {
-            "type": "string"
-          },
-          "chunks": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "polls": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": ["output", "chunks", "polls"]
-      },
-      "errors": []
     }
   },
   "topics": {},

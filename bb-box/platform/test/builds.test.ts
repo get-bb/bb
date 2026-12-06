@@ -468,7 +468,7 @@ process.exit(3);
   test("the build's environment is made for it: none of the platform's secrets, node and npm beside the platform's Node first, a home and a cache in the data folder, devDependencies installed", async () => {
     const { platform, ada, owner, workspace } = await start({
       ANTHROPIC_API_KEY: "sk-ant-not-for-builds",
-      AGENTS_SECRET: "agents-not-for-builds",
+      MODEL_SECRET: "secret-not-for-builds",
       BB_EVERYWHERE_SECRET: "an-app-variable",
       BB_BOX_GITHUB_CLIENT_ID: "Iv1.not-for-builds",
       BB_BOX_GITHUB_CLIENT_SECRET: "github-secret-not-for-builds",
@@ -503,7 +503,7 @@ console.log("NODE " + process.execPath);
     const names = Object.keys(env);
     for (const value of [
       "sk-ant-not-for-builds",
-      "agents-not-for-builds",
+      "secret-not-for-builds",
       "an-app-variable",
       "Iv1.not-for-builds",
       "github-secret-not-for-builds",

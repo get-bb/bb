@@ -29,7 +29,7 @@ export function SidebarLayout({
 
 /**
  * The sidebar: `top`, the 48px row at its top (New thread, Back to threads); its sections,
- * which scroll; `pinned`, what stays under them behind a seam (Agents' Archived); `foot`, the
+ * which scroll; `pinned`, what stays under them behind a seam; `foot`, the
  * `WorkspaceFoot`. `label` names it for a screen reader ("Threads", "Settings").
  */
 export function Sidebar({
@@ -163,7 +163,7 @@ export function SidebarLink({
 }
 
 /**
- * A shelf pinned to the foot of a sidebar (in `Sidebar`'s `pinned`), as Agents' Archived: a
+ * A shelf pinned to the foot of a sidebar (in `Sidebar`'s `pinned`): a
  * quiet divider row of its name, its count and a chevron. Opened, it unfolds upward from the
  * foot, the rows above giving way; past half the sidebar it scrolls on its own. Open or shut by
  * itself, or as `open` and `onOpenChange` say.
@@ -233,7 +233,7 @@ export function WorkspaceFoot({
 }: {
   /** The workspace's name ("Ada's workspace"); its mark is its first letter. */
   readonly workspace: string;
-  /** The app's name ("Agents"). */
+  /** The app's name ("Notes"). */
   readonly app: string;
   readonly href?: string;
   readonly onClick?: (event: MouseEvent<HTMLElement>) => void;

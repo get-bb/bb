@@ -1,7 +1,4 @@
-/**
- * How Machines' page says a computer to a person: the words Agents' Computers page had
- * (agents/apps/web, MachinesModel.ts there), on Machines' own shape of a computer.
- */
+/** How the Machines page describes a computer. */
 import type { OutputOf } from "@bb-box/app-kit";
 import type { MachinesApi } from "../api.ts";
 import { pairingCode } from "../code.ts";
@@ -10,9 +7,9 @@ export type Machine = OutputOf<MachinesApi, "get">;
 export type Pairing = OutputOf<MachinesApi, "pairing.get">;
 export type Member = { readonly id: string; readonly name: string };
 
-/** What a thread does on a computer, said once at the top of the page. */
+/** How apps run commands, said once at the top of the page. */
 export const RUNS_AS =
-  "A thread runs commands on a computer as the user its program was started by, and can read and change whatever that user can. Sharing a computer shares what is on it.";
+  "Apps run commands on a computer as the user who started its program. They can read and change files that user can access. Sharing a computer shares what is on it.";
 
 /** Said of the server's own computer where this server is set to run no commands there. */
 export const TURNED_OFF =

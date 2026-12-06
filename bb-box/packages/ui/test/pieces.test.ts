@@ -150,7 +150,7 @@ describe.concurrent.each(engines)("@bb-box/ui in %s", (engine) => {
     expect(pinned.y + pinned.height).toBe(foot.y);
     await expect(
       page
-        .getByRole("link", { name: "Agents settings, in Ada's workspace" })
+        .getByRole("link", { name: "Notes settings, in Ada's workspace" })
         .count(),
     ).resolves.toBe(1);
     // The open row is marked, and filled.

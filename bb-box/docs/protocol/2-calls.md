@@ -124,13 +124,13 @@ and, from the platform's own environment, only these, when they are set:
 - how the machine reaches the network: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`
   (and the same in lowercase), `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE` and `SSL_CERT_DIR`;
 - the variables named for the app: `BB_<APP>_...`, where `<APP>` is the app's id in capitals
-  with `_` for `-` (`BB_NOTES_MODEL` for `notes`, `BB_AGENTS_...` for `agents`). A variable
+  with `_` for `-` (`BB_NOTES_MODEL` for `notes`, `BB_MACHINES_...` for `machines`). A variable
   that also starts with a longer installed app's prefix is that app's only: `BB_NOTES_UI_THEME`
   goes to `notes-ui`, not to `notes` as well; with `notes-ui` not installed, it goes to
   `notes`. An app id whose prefix would start `BB_BOX_`
   (`box`, `box-...`) is refused when the app is loaded;
 - the variables the app names in its manifest's `backend.env` (page 1): a name, or a prefix
-  ending in `*` (`AGENTS_*`). It may name any variable but the platform's: another app's
+  ending in `*` (`NOTES_*`). It may name any variable but the platform's: another app's
   included (backends are trusted code; this keeps accidents out, not a backend that wants
   more).
 
@@ -351,8 +351,7 @@ With a token that acts as a person, whoever holds it calls as that member from a
 platform's public address as well as on loopback. There are two kinds, taken in the same places
 and checked by the same functions:
 
-- **A backend's,** asked for by a backend for a member it serves and handed to an agent (Do
-  Code, to the commands a thread runs). It reaches what the app that asked may use, and lives an
+- **A backend's,** asked for by a backend for a member it serves and handed to an agent. It reaches what the app that asked may use, and lives an
   hour.
 - **A person's own,** made by a signed-in member for themselves in Settings, Tokens, for a tool
   outside the box (git on a laptop, an MCP client, a script). It reaches every public API in the
@@ -372,7 +371,7 @@ answers `200 { "token": "<a JWT>", "expiresAt": <seconds since 1970> }`. It is a
 other calls of "A backend calling the platform" are (loopback only, the backend's own token:
 `403`, `401` otherwise). `member` must be a member of the workspace, not being removed
 (`404 UnknownMember`); `label` says what the token is for, a string of 1 to 200 characters
-with no control character (`400 InvalidInput`): Agents gives the thread.
+with no control character (`400 InvalidInput`).
 
 ```
 POST <BB_PLATFORM_URL>/bb/token/revoke
@@ -480,7 +479,7 @@ every catalog. A backend's call is as itself, or for the member `BB-Member` name
   "workspace": "ws_...",
   "caller": {
     "via": "agent",
-    "app": "agents",
+    "app": "notes",
     "member": { "id": "mem_...", "name": "Bea", "role": "member" }
   },
   "apis": [
@@ -770,7 +769,7 @@ is stopping).
 | `apps.list`         | `{}`                                | `{ apps }`: each app's id, name, live version (null once removed), versions newest first, `dependents`, `comesWithBbBox`, `usesEveryApi` |
 | `apps.makeLive`     | `{ "app": "notes", "version": 1 }`  | `{ app, version, message }`                                                                                                              |
 | `apps.remove`       | `{ "app": "notes", "with": [ids] }` | `{ app, version: null, removed, message }`; `with` must be exactly its dependents                                                        |
-| `apps.installAgain` | `{ "app": "agents" }`               | `{ app, version, message }`: the version that came with bb box, live again; or the tip of `main` of its repository, built anew           |
+| `apps.installAgain` | `{ "app": "notes" }`                | `{ app, version, message }`: the version that came with bb box, live again; or the tip of `main` of its repository, built anew           |
 | `guide`             | `{}`                                | `{ guide }`: the guide to writing an app, in Markdown, with this box's address and workspace                                             |
 
 Its raw routes, at `/api/w/<workspace>/raw/box/<prefix>`:

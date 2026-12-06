@@ -55,7 +55,7 @@ test("the guide and AGENTS.md name the starter's files, and the guide shows its 
     JSON.parse(readFileSync(built("starter/app.json"), "utf8")),
   );
 
-  const agents = readFileSync(built("starter/AGENTS.md"), "utf8");
+  const instructions = readFileSync(built("starter/AGENTS.md"), "utf8");
   const starter = built("starter");
   const named = [
     ...readdirSync(starter, { withFileTypes: true }).map((entry) =>
@@ -66,7 +66,7 @@ test("the guide and AGENTS.md name the starter's files, and the guide shows its 
     ),
     "vendor/app-kit.js",
   ].filter((name) => !["AGENTS.md", "vendor/"].includes(name));
-  for (const name of named) expect(agents).toContain(name);
+  for (const name of named) expect(instructions).toContain(name);
 });
 
 test("the commands they give work on the starter as it is", async () => {

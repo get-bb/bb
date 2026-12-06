@@ -1,6 +1,6 @@
 {
   "name": "app.bb.machines",
-  "description": "The computers threads run commands on, the server’s own among them.",
+  "description": "Connect and share computers, including the server's own.",
   "permissions": {
     "use": {
       "title": "Use computers",

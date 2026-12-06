@@ -174,8 +174,7 @@ to give GitHub: `<BB_BOX_URL>/shell/auth/callback/github`.
   event connection, raw HTTP and WebSockets), served on Node's own events.
 - `src/http/` every other route: `guard.ts` (host, plain paths, body size) runs first; the
   shell's routes carry their own origin check (`shellRoute` in `common.ts`).
-- `shell/` the shell's page (React, Vite, and Astryx with its neutral theme, set up as Agents'
-  web app has it): the rail after Agents' (`Rail.tsx`: the apps and Settings; a row at the
+- `shell/` the shell's page (React, Vite, and Astryx with its neutral theme): the rail (`Rail.tsx`: the apps and Settings; a row at the
   foot on a phone), sign-in, the Settings page (Members, at `/settings`), an app's frame and its
   messages (`AppFrame.tsx`). `test/screenshots.ts` takes pictures of it
   (`node test/screenshots.ts`, after `pnpm build`).

@@ -668,7 +668,7 @@ describe("the guide", () => {
         .exec(guide)![1]!
         .matchAll(/```sh\n([\s\S]*?)```/g),
     ].map((match) => match[1]!);
-    // The first block, then the flag that gives git the token, as outside Agents.
+    // The first block, then the flag that gives git the token.
     const first = blocks[0]!
       .split("\n")
       .filter((line) => !line.startsWith("git push"));

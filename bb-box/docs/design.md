@@ -24,9 +24,6 @@ So crossing a workspace or an app boundary always goes through a public API. A r
 different UI is an app that declares which other apps' public APIs it uses and reads from them.
 It may have a backend of its own, for its own settings or to combine what it reads.
 
-Agents should keep almost nothing private. The one client over several workspaces is built on
-the public agents API, so whatever is missing from it is missing from that client.
-
 ## The API format
 
 A catalog of named operations and topics, each described in JSON Schema:
@@ -41,13 +38,13 @@ Each operation also says which permission it needs and whether it is public or p
 
 ```ts
 export default defineApi({
-  name: "app.bb.agents",
+  name: "app.bb.notes",
   public: {
-    "threads.list": query({ input, output, permission: "read" }),
-    "threads.send": mutation({ input, output, permission: "write" }),
+    "notes.list": query({ input, output, permission: "read" }),
+    "notes.add": mutation({ input, output, permission: "write" }),
   },
   topics: {
-    thread: topic({ keyed: true, event, permission: "read" }),
+    note: topic({ keyed: true, event, permission: "read" }),
   },
   private: {
     "panels.layout": query({ input, output }),
@@ -87,7 +84,6 @@ the platform passes straight through, as plain HTTP, server-sent events or a Web
 |                                      | Declared operation                                    | Raw route                                                                                                      |
 | ------------------------------------ | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | The platform checks                  | Who is calling, the operation's permission, the input | Who is calling and the route's permission. It does not look inside.                                            |
-| Agents and other apps can use it     | Yes, as a tool or a typed call                        | No: there is no description to go on                                                                           |
 | The "only grows" rule can be checked | Yes                                                   | No                                                                                                             |
 | Closed when access is taken away     | Yes                                                   | Yes                                                                                                            |
 | Good for                             | Anything another caller should be able to use         | An app's own live protocol: an editor's shared cursor channel, a terminal, an existing app brought in as it is |
@@ -100,7 +96,7 @@ Lessons taken from AT Protocol's Lexicon, which has the same three kinds:
 
 - **An API has a name of its own, apart from the app that serves it.** A frontend depends on an
   API, not on an app, so a second backend can serve the same API and every frontend written for
-  it still works. Names are written owner first (`app.bb.agents`), so two authors cannot collide.
+  it still works. Names are written owner first (`app.bb.notes`), so two authors cannot collide.
 - **An API only grows.** New operations and new optional fields are allowed. Removing, renaming
   or changing a type is not; a breaking change is a new name. A caller finds out what a
   workspace has by asking which operations exist, with no version numbers to compare.
@@ -125,28 +121,28 @@ subscribed to, and raw routes passed straight through. `docs/protocol/` has the 
 flowchart TB
   subgraph GW["Your server, as gateway: shell and frontends"]
     SHELL["Shell<br/>your connected workspaces, rail of apps"]
-    FC["Agents frontend"]
+    FC["Notes frontend"]
     FD["Docs frontend"]
   end
 
   subgraph WSP["Personal workspace"]
-    BAP["Agents backend<br/>built in"]
+    BAP["Notes backend"]
     BDP["Docs backend"]
   end
 
   subgraph WSA["Team A workspace"]
-    BAA["Agents backend<br/>built in"]
+    BAA["Notes backend"]
     BDA["Docs backend"]
     BGA["GitHub backend<br/>no frontend"]
-    BAA -->|"other apps' APIs as tools"| BDA
+    BAA -->|"other apps' APIs"| BDA
     BAA --> BGA
   end
 
-  RP["Runner in Personal"]
-  RA["Runners in Team A"]
+  RP["Computer in Personal"]
+  RA["Computers in Team A"]
 
-  FC -->|"agents API"| BAP
-  FC -->|"agents API"| BAA
+  FC -->|"notes API"| BAP
+  FC -->|"notes API"| BAA
   FD -->|"docs API"| BDP
   FD -->|"docs API"| BDA
   BAP --- RP
@@ -155,13 +151,11 @@ flowchart TB
 
 ## What each thing becomes
 
-| Thing                   | Backend API                                                    | Frontend                             |
-| ----------------------- | -------------------------------------------------------------- | ------------------------------------ |
-| Agents                  | Kinds, threads, standing agents, asks; includes coding kinds   | Thread list, diff, terminal          |
-| Assistant (Do Computer) | Uses the agents API; adds its kinds and a process for triggers | One main chat                        |
-| Docs                    | Its own: documents and their revisions                         | The editor                           |
-| GitHub, Slack           | Its own: the integration                                       | None. Agents and other apps call it. |
-| A team's notes app      | Its own                                                        | Its own                              |
+| Thing              | Backend API                            | Frontend                                 |
+| ------------------ | -------------------------------------- | ---------------------------------------- |
+| Docs               | Its own: documents and their revisions | The editor                               |
+| GitHub, Slack      | Its own: the integration               | None. Other apps or API clients call it. |
+| A team's notes app | Its own                                | Its own                                  |
 
 ## What the one API buys
 
@@ -171,17 +165,14 @@ a separate "tool" definition.
 
 The platform underneath shrinks to four jobs: who you are and what you may do (Access), running
 backends and serving frontends (app host), checking and routing every API call (API router), and
-the shell with your connections to other workspaces. Runners belong to Agents; the platform only
-gives a runner its identity. `platform-vs-apps.md` has the full split.
+the shell with your connections to other workspaces. Computers belong to Machines. `platform-vs-apps.md` has the full split.
 
 ## What has to be true
 
 1. **A frontend asks each workspace what it has.** The backend may be missing in one workspace
    and older in another; the frontend shows that workspace as unavailable, or leaves out what
    needs an operation that workspace does not have yet.
-2. **Agents is an app with more reach than others.** It uses runners and credentials and calls
-   other apps as the member steering the thread. Box already has apps as principals and calls on
-   someone's behalf; Agents needs those grants by default.
+2. **An app that works for a member gets only that member's reach.** The app may call other apps with the member's permission.
 3. **A call across apps carries two identities:** the app making it and the person it acts for,
    and it is limited by both grants, as in box today.
 
@@ -189,7 +180,7 @@ gives a runner its identity. `platform-vs-apps.md` has the full split.
 
 - **Nothing spans a workspace without an install there.** You cannot bring an app to a team's
   workspace by yourself; its admin installs the backend. In your personal workspace you are the
-  admin. Agents is the exception because it is built in.
+  admin.
 - **Apps do not share data except through each other's APIs.** Docs' documents belong to Docs.
   An agent or another app reads them by calling Docs.
 - **One backend process per app per workspace.** Box sleeps idle previews and wakes them on a

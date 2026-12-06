@@ -4,7 +4,7 @@
  * and runs against that install, started with its one command:
  *
  * package/test: the command's own refusals, and stopping and starting again; and the two-person
- * scenario on Agents, the app the package holds, in each engine the run uses (`BB_BOX_ENGINES`,
+ * scenario on Machines, the app the package holds, in each engine the run uses (`BB_BOX_ENGINES`,
  * all three when unset; scenario.test.ts), which must have run and passed once in each, by name.
  *
  * Ports: thirty, from 60 above `BB_BOX_TEST_PORT` (so 20960 to 20989 by default), just past
@@ -21,8 +21,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 const { name } = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
 /** The scenario's test (scenario.test.ts), by its name. */
-const scenario =
-  "Ada invites Bea; a thread in Agents reaches each of them live";
+const scenario = "Ada invites Bea, shares a computer live, and removes Bea";
 const started = Date.now();
 const seconds = (from: number) =>
   `${((Date.now() - from) / 1000).toFixed(1)} s`;

@@ -29,9 +29,6 @@ does. BB's own values are in `apps/app/src/components/ui/theme.css` and its comp
 By the owner, on the spike:
 
 - **The Opus direction** (that spike, over the others).
-- **Agents' sidebar: Archived pinned to the bottom.** The threads by when they changed scroll;
-  under them Archived, a shelf pinned to the foot (its name, its count and a chevron), which
-  unfolds upward when opened.
 - **A workspace row at the foot of an app's sidebar** (the workspace's mark and name, the app
   it is in, a gear). It leads to that app's own settings; the workspace's settings stay in
   Settings on the rail.
@@ -52,8 +49,7 @@ the signed-in person from the shell. Search and Recent use the same rows
 
 - Astryx is the component library. The look is `@bb-box/ui`'s: bb box's theme
   (`defineTheme` over Astryx's neutral theme, built to CSS) and the layout pieces a theme
-  cannot carry. An app's page takes both through `UiProvider` (docs/app-page.md); Agents' page
-  takes the theme as it is (`@bb-box/ui/theme`, `@bb-box/ui/theme.css`).
+  cannot carry. An app's page takes both through `UiProvider` (docs/app-page.md).
 - One origin: fonts and every other file come from bb box's own origin, never a CDN
   (protocol page 4).
 - `@bb-box/ui` is plain TypeScript and React for an app's author: no Effect in it.
@@ -79,11 +75,5 @@ at once, and its browser test (`packages/ui/test/pieces.test.ts`) holds them to 
   workspace's pages only; sign-in, join, approve and setup on BB's card page and first-run page.
 - **(b) Machines**: no sidebar; its rows with `MetaLine` and `MetaDot`, `Note` at the head,
   Add a computer at the section's head (`Section`'s `end`).
-- **(c) Agents**: its token bridge (`agents/apps/web/src/index.css`) onto the theme, the view
-  flat on the canvas, its sidebar (Archived as a `Shelf` in the sidebar's pinned part, the
-  `WorkspaceFoot`, `ThreadStatusSlot` at the end of each row), the thread view and composer as
-  BB's, and its own settings page behind the workspace row. Its screens beside the mockups,
-  and where they still differ: [restyle/agents](restyle/agents/README.md).
-
-Each ends with its screens (`platform/test/restyle-shots.ts`, and each app's own screenshot
-script) beside the mockups, light and dark, and `pnpm check`.
+  Each ends with its screens (`platform/test/restyle-shots.ts`, and each app's own screenshot
+  script) beside the mockups, light and dark, and `pnpm check`.

@@ -25,22 +25,22 @@ cannot check it (protocol page 3, "A route a page may read").
 
 A test for any feature: would Notes still work, unchanged, if this were removed? If yes, it is
 not platform. By that test threads, kinds, the inbox of agents' questions, the runner hub, and
-model and git logins are all owned by the Agents app, in bb box as in the example below.
-bb box ships Agents as an app like any other.
+model and git logins are all owned by the Coding app, in bb box as in the example below.
+This is a sketch of how a coding app could fit. bb box ships Machines, not a coding app.
 
 ## An example workspace with six apps
 
-Agents, Do Computer, Notes, Dashboard, Slack and a Linear board.
+Coding, Assistant, Notes, Dashboard, Slack and a Linear board.
 
 ### Who owns what
 
 ```mermaid
 flowchart TB
-  SHELL["Shell (platform)<br/>rail: Agents, Do Computer, Notes, Linear board, Dashboard"]
+  SHELL["Shell (platform)<br/>rail: Coding, Assistant, Notes, Linear board, Dashboard"]
 
   subgraph APPSPACE["App space: what is installed in this workspace"]
-    AG["<b>Agents</b><br/>Frontend: thread list, thread view<br/>Backend: kinds, threads, standing agents,<br/>inbox, runner hub, model and git logins"]
-    DC["<b>Do Computer</b><br/>Frontend: one main chat<br/>Backend: assistant kinds, memory, schedules"]
+    AG["<b>Coding</b><br/>Frontend: thread list, thread view<br/>Backend: kinds, threads, standing agents,<br/>inbox, runner hub, model and git logins"]
+    DC["<b>Assistant</b><br/>Frontend: one main chat<br/>Backend: assistant kinds, memory, schedules"]
     NO["<b>Notes</b><br/>Frontend: editor<br/>Backend: notes and their history"]
     LI["<b>Linear board</b><br/>Frontend: the board<br/>Backend: issues kept in step with Linear"]
     SL["<b>Slack</b><br/>No frontend<br/>Backend: channels, messages in and out"]
@@ -74,8 +74,8 @@ Every arrow is one app calling another app's public API, checked by the router.
 
 ```mermaid
 flowchart LR
-  DC["Do Computer"]
-  AG["Agents"]
+  DC["Assistant"]
+  AG["Coding"]
   SL["Slack"]
   NO["Notes"]
   LI["Linear board"]
@@ -97,26 +97,26 @@ the thread. Solid arrows are an app's own backend calling as the person looking,
 
 ### Each app, by what it has
 
-| App              | Its own data                                            | Public API (others may call)                                                       | Private API (its own frontend only) | Calls                                    |
-| ---------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------- |
-| **Agents**       | Threads, kinds, standing agents, runners in use, logins | Start and follow threads, define kinds, list and answer the inbox, run on a runner | Almost none                         | Every other app's public API, as tools   |
-| **Do Computer**  | The assistant's memory, profile, schedules              | What is scheduled, send the assistant a message                                    | Settings, memory editor             | Agents and Slack                         |
-| **Notes**        | Notes and their history                                 | List, read, write and follow notes                                                 | Editor state such as cursors        | Nothing                                  |
-| **Linear board** | A copy of the issues, which member is which Linear user | List, create, move and follow issues                                               | Board layout                        | Linear, the service                      |
-| **Slack**        | Which member is which Slack user, channel list          | Send a message, follow mentions                                                    | None: it has no frontend            | Slack, the service                       |
-| **Dashboard**    | Saved layouts                                           | None                                                                               | Layouts                             | Agents, Notes, Linear board, Do Computer |
+| App              | Its own data                                            | Public API (others may call)                                                       | Private API (its own frontend only) | Calls                                  |
+| ---------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------- |
+| **Coding**       | Threads, kinds, standing agents, runners in use, logins | Start and follow threads, define kinds, list and answer the inbox, run on a runner | Almost none                         | Every other app's public API, as tools |
+| **Assistant**    | The assistant's memory, profile, schedules              | What is scheduled, send the assistant a message                                    | Settings, memory editor             | Coding and Slack                       |
+| **Notes**        | Notes and their history                                 | List, read, write and follow notes                                                 | Editor state such as cursors        | Nothing                                |
+| **Linear board** | A copy of the issues, which member is which Linear user | List, create, move and follow issues                                               | Board layout                        | Linear, the service                    |
+| **Slack**        | Which member is which Slack user, channel list          | Send a message, follow mentions                                                    | None: it has no frontend            | Slack, the service                     |
+| **Dashboard**    | Saved layouts                                           | None                                                                               | Layouts                             | Coding, Notes, Linear board, Assistant |
 
 ### What the example shows
 
 - **Notes and the Linear board know nothing about agents**, yet an agent can write a note or move
-  an issue, because Agents offers every public API to its agents as tools.
-- **Do Computer has no agent loop and no Slack code of its own.** It is kinds, memory and
-  schedules on top of Agents, and it speaks through the Slack app.
-- **Slack is installed once and used by everyone:** Do Computer, any agent, and any app added
+  an issue, because Coding offers every public API to its agents as tools.
+- **Assistant has no agent loop and no Slack code of its own.** It is kinds, memory and
+  schedules on top of Coding, and it speaks through the Slack app.
+- **Slack is installed once and used by everyone:** Assistant, any agent, and any app added
   later.
 - **Dashboard is the "radically different frontend" case.** It owns almost no data and reads four
   other apps, so each person sees only what they may see.
-- **Remove Agents and Notes still works.** Remove Slack and Do Computer loses its voice there,
+- **Remove Coding and Notes still works.** Remove Slack and Assistant loses its voice there,
   agents lose a tool, and nothing else breaks.
 
 ### Two things Slack and Linear add to the platform

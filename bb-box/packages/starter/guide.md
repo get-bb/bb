@@ -330,17 +330,9 @@ git init -q && git add -A && git commit -q -m "Notes"
 git push "{{BOX_URL}}/git/notes.git" HEAD:main
 ```
 
-Where `$BB_BOX_TOKEN` comes from: in an Agents thread on this box, every command the agent runs
-is given `BB_BOX_URL` (this box's address) and `BB_BOX_WORKSPACE` (`{{WORKSPACE}}`), and, on a
-computer of the thread's person's own (the server's computer is the owner's), `BB_BOX_TOKEN`: a
-token that acts as that person, with at least half an hour left on it. git there sends it to
-`$BB_BOX_URL/git/` by itself. On a computer someone else shared with them there is no token:
-install from a computer of their own.
-
-Anywhere else (your own laptop, a script), make a token of your own in Settings, Tokens
-(`{{BOX_URL}}/settings`): it acts as you, it is shown once, and you end it there. Put it in
-`BB_BOX_TOKEN` and give git the token with the one flag (or type it as the password when git
-asks, with any user name):
+Make a token in Settings, Tokens (`{{BOX_URL}}/settings`). It acts as you. The box shows it
+once, and you can end it there. Set `BB_BOX_TOKEN` in your shell and give git the token with
+this flag (or use it as the password when git asks, with any user name):
 
 ```sh
 git -c http.extraHeader="Authorization: Bearer $BB_BOX_TOKEN" push "{{BOX_URL}}/git/notes.git" HEAD:main
@@ -434,7 +426,7 @@ curl -sS -H "Authorization: Bearer $BB_BOX_TOKEN" "{{BOX_URL}}/api/w/{{WORKSPACE
 ```
 
 A token reaches the public operations, topics and raw routes of the APIs the app that gave it
-uses, never a private one. An app that uses every API (`"uses": ["*"]`, as Agents does) gives
+uses, never a private one. An app that uses every API (`"uses": ["*"]`) gives
 tokens that reach every app's public API, one installed a moment ago included: call it as soon
 as the install has answered. A token made in Settings reaches every app's public API too.
 
@@ -446,11 +438,6 @@ installed: `list_apis` says what the token reaches (as `apis` above), `describe_
 API, or one operation of it, with its input and output schemas, and `call_operation` calls an
 operation with its input. A refusal comes back as a tool error that names it and says why. An app
 needs no tools of its own: its API is there as soon as its install has answered.
-
-In an Agents thread on this box the three are already there, as `box_list_apis`,
-`box_describe_api` and `box_call_operation`, acting as the thread's person, on any computer or
-none: use them to find an app's operations and call them. The commands' variables are for what
-the tools do not carry: a file's bytes, a raw route, `git push` and the install route.
 
 ## Not available yet
 

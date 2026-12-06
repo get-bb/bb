@@ -6,5 +6,9 @@ import { defineConfig } from "vite";
 export default defineConfig({
   base: "/apps/machines/",
   plugins: [react(), preloadInter()],
-  build: { outDir: "dist", emptyOutDir: true },
+  build: {
+    license: { fileName: "third-party-licenses.md" },
+    outDir: "dist",
+    emptyOutDir: true,
+  },
 });

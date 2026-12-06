@@ -12,7 +12,7 @@ import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { daemonFolderName } from "@bb-box/agents-computers/folder";
+import { daemonFolderName } from "@bb-box/machine-link/folder";
 import {
   appsDir,
   frameCall,
@@ -35,7 +35,7 @@ export const heldDaemon = fileURLToPath(
   new URL("fixtures/held-daemon.cjs", import.meta.url),
 );
 export const daemonBundle = fileURLToPath(
-  new URL("../../../agents/apps/daemon/dist/daemon.cjs", import.meta.url),
+  new URL("../../../packages/machine-daemon/dist/daemon.cjs", import.meta.url),
 );
 
 export type Machine = {

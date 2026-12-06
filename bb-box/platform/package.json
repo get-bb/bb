@@ -19,7 +19,7 @@
     "@astryxdesign/core": "catalog:",
     "@astryxdesign/theme-neutral": "catalog:",
     "@bb-box/ui": "workspace:*",
-    "@earendil-works/pi-mcp": "catalog:backend",
+    "@earendil-works/pi-mcp": "1.8.0",
     "@hugeicons/core-free-icons": "catalog:",
     "@hugeicons/react": "catalog:",
     "@modelcontextprotocol/sdk": "1.32.2",

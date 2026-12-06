@@ -147,21 +147,21 @@ receives neither search terms nor results. app-kit's `connect()` handles the key
     "email": "ada@example.com",
     "role": "owner"
   },
-  "app": { "id": "agents", "name": "Agents" },
+  "app": { "id": "notes", "name": "Notes" },
   "home": "ws_...",
   "workspaces": [
     {
       "id": "ws_...",
       "name": "Ada's workspace",
       "apis": {
-        "app.bb.agents": {
-          "operations": ["threads.state", "threads.send"],
-          "topics": ["thread", "member"]
+        "app.bb.notes": {
+          "operations": ["notes.list", "notes.add"],
+          "topics": ["note", "member"]
         }
       }
     }
   ],
-  "path": "/thread/th_123?tab=files#m_9",
+  "path": "/note/n_123?tab=details#m_9",
   "theme": "dark"
 }
 ```
@@ -170,7 +170,7 @@ receives neither search terms nor results. app-kit's `connect()` handles the key
   use there, the operations and topics that workspace has. That is how a frontend learns what is available
   without version numbers. In this slice the list has one entry.
 - `path` is where the app should start, taken from the shell's address: everything after
-  `/a/<app-id>`, its query and fragment included (`/thread/th_123?tab=files#m_9`).
+  `/a/<app-id>`, its query and fragment included (`/note/n_123?tab=details#m_9`).
 - `theme` is how the shell draws itself now, `light` or `dark`.
 
 The workspace's apps can change while a frame is open ([installing-apps.md](../installing-apps.md)).
@@ -209,9 +209,8 @@ as `light` or `dark` (`system` made one or the other by the shell):
 - **on the frame's address**, for the page's first paint: the shell loads the frame at
   `/apps/<app-id>/<path>?bb-theme=dark` (or `light`), as it draws itself when it loads it. A
   page reads it in a script in its `<head>`, before anything is drawn: it sets `data-theme` on
-  `<html>`, which bb box's styles follow (Machines' `index.html`, the starter's, Agents' boot
-  script). The query is the shell's alone: the files are found by path, and the app's own
-  address, query and fragment included, is `init`'s `path`. app-kit: `addressTheme()`, and
+  `<html>`, which bb box's styles follow (Machines' `index.html` or the starter's). The query is the shell's alone:
+  the files are found by path, and the app's own address, query and fragment included, is `init`'s `path`. app-kit: `addressTheme()`, and
   `bb.theme` starts as it says;
 - **in `init`** (`theme`);
 - **with a `theme` message** each time it changes (the person chose another, or, as the system
@@ -219,8 +218,7 @@ as `light` or `dark` (`system` made one or the other by the shell):
 
 A frame does not go by its own `prefers-color-scheme`, which differs from the shell's whenever the
 person chose light or dark. app-kit: `bb.theme` and `bb.onTheme(listener)`; @bb-box/ui's
-provider takes it (docs/app-page.md). An app keeps no light or dark of its own: Agents'
-Appearance picks the colour themes it draws in each, not which is drawn.
+provider takes it (docs/app-page.md). An app keeps no light or dark of its own.
 
 ### Opening another app
 
