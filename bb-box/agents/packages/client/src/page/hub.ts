@@ -391,6 +391,7 @@ export function createPersonHubs(options: PersonHubsOptions): PersonHubs {
           release();
         };
       },
+      held: (threadId) => hubOf(viewer).views.held(threadId),
       current: (threadId) => hubOf(viewer).views.current(threadId),
       aliasesOf: (threadId) => hubOf(viewer).views.aliasesOf(threadId),
       poke: (threadId) => hubOf(viewer).views.poke(threadId),

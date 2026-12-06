@@ -371,6 +371,13 @@ export function createThreadViews(options: ThreadViewsOptions) {
       };
     },
 
+    /**
+     * Whether the thread's state is held here, followed or kept (a thread left a moment ago, or
+     * read ahead): opened, it is shown at once.
+     */
+    held: (threadId: string): boolean =>
+      threads.view(threadId)?.state !== undefined,
+
     /** The view now, of a thread followed here. */
     current: (threadId: string): FollowedThread | undefined =>
       open.get(threadId)?.current,

@@ -318,14 +318,52 @@ export function useThreadQueue(threadId: string): ThreadQueue {
   return threadQueueOf(threadId, chat.state, chat.runs);
 }
 
+/** The reads ahead on their way, by thread: a second ask for one waits for the first. */
+const prefetching = new Map<string, Promise<"kept" | "skipped" | "offline">>();
+
 /** Read a thread before it is opened, so that opening it shows it at once (`useThreadPrefetch`). */
-export async function prefetchThread(
+export function prefetchThread(
   threadId: string,
 ): Promise<"kept" | "skipped" | "offline"> {
-  const views = await threadViewsStore();
-  if (views === undefined) return "offline";
-  const result = await views.prefetch(threadId);
-  return result === "failed" ? "offline" : result;
+  const asked = prefetching.get(threadId);
+  if (asked !== undefined) return asked;
+  const read = (async () => {
+    const views = await threadViewsStore();
+    if (views === undefined) return "offline" as const;
+    const result = await views.prefetch(threadId);
+    return result === "failed" ? ("offline" as const) : result;
+  })().finally(() => prefetching.delete(threadId));
+  prefetching.set(threadId, read);
+  return read;
+}
+
+/**
+ * The longest a thread that was clicked waits to be read before it is opened unread (its
+ * messages then come in its own layout, "Loading messages..." over its composer).
+ */
+export const OPEN_WAITS_MS = 1_000;
+
+/**
+ * Resolves once opening the thread shows it at once: its state is held here (followed, left a
+ * moment ago, or read ahead), or it has been read; or after `OPEN_WAITS_MS` whatever has come.
+ * The router waits for it before it opens a thread (routes/_chat.$threadId.tsx), so that the
+ * thread on screen stays until the next one can be drawn whole: never an empty view in between,
+ * nor a new thread's composer under no messages. Resolves at once while the page is starting
+ * (its picture of itself loading covers that, bootCurtain.ts), and for a thread the sidebar does
+ * not list (its own load decides what to draw, ThreadRouteView).
+ */
+export async function threadReadyToOpen(
+  threadId: string,
+  longestMs = OPEN_WAITS_MS,
+): Promise<void> {
+  const views = viewsNow;
+  if (views === undefined || views.held(threadId)) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    prefetchThread(threadId),
+    new Promise((done) => (timer = setTimeout(done, longestMs))),
+  ]);
+  clearTimeout(timer);
 }
 
 /** Read the next page of a thread's past (`Threads.loadPast`). */
