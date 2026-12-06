@@ -178,6 +178,10 @@ export interface LiveNestedSlot extends LiveToolSlot {
   summary?: { isError: boolean; durationMs?: number; error?: string };
 }
 
+export const BACKGROUND_CALL_STATUS = "background";
+export const BACKGROUND_CALL_TEXT =
+  "Still running: its script went on in the background.";
+
 export interface NestedCallSummary {
   id: number;
   name: string;
@@ -792,6 +796,7 @@ export class RunTranslator {
       }
       const cancelled =
         summary?.status === "cancelled" || summary?.status === "running";
+      const background = summary?.status === BACKGROUND_CALL_STATUS;
       this.#closeTool(
         key,
         item,
@@ -801,8 +806,10 @@ export class RunTranslator {
                 summary?.error ??
                 (cancelled
                   ? "The script ended before this call finished, so it was stopped."
-                  : item.output),
-              isError: summary?.status !== "ok",
+                  : background
+                    ? `${item.output}${item.output.length === 0 || item.output.endsWith("\n") ? "" : "\n"}${BACKGROUND_CALL_TEXT}`
+                    : item.output),
+              isError: summary?.status !== "ok" && !background,
               details: null,
               durationMs: summary?.durationMs,
               codes: cancelled || summary === undefined ? ["aborted"] : [],

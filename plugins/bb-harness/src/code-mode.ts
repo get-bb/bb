@@ -4,6 +4,10 @@ import { DEFAULT_TOOL_PRESENTER, type ToolPresenter } from "./translate.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CodemodeSandbox, loadQuickJSWasm } from "@earendil-works/pi-codemode";
+import {
+  CODEMODE_OPTIONS_PREFIX,
+  parseCodemodeSource,
+} from "@earendil-works/pi-codemode/source";
 import type { Context } from "@earendil-works/chord/context";
 import {
   defineExtension,
@@ -18,9 +22,14 @@ import {
   CODEMODE_TOOL_NAME,
   createCodemodeExtension,
 } from "@earendil-works/pi-durable/codemode";
-import { obj, opt, str } from "@earendil-works/pi-schema";
+import { int, nullable, obj, opt, str } from "@earendil-works/pi-schema";
 import { withScriptPictures } from "./read-pictures.js";
-import type { ScriptJobs } from "./script-jobs.js";
+import {
+  scriptRunHooks,
+  YIELD_AFTER_MAX_MS,
+  YIELD_AFTER_MS,
+  type ScriptJobs,
+} from "./script-jobs.js";
 
 export const CODE_MODES = ["code-only", "both", "direct"] as const;
 export type CodeMode = (typeof CODE_MODES)[number];
@@ -158,6 +167,7 @@ class LimitedSandbox extends CodemodeSandbox {
     ...[code, options]: Parameters<CodemodeSandbox["start"]>
   ): ReturnType<CodemodeSandbox["start"]> {
     const own = lineAdded.getStore() === true ? code.replace(/^\n/u, "") : code;
+    const hooks = scriptRunHooks.getStore();
     return super.start(own, {
       ...options,
       timeoutMs: scriptTimeoutMs(
@@ -165,6 +175,9 @@ class LimitedSandbox extends CodemodeSandbox {
         options.timeoutMs,
         Date.now(),
       ),
+      ...(hooks === undefined
+        ? {}
+        : { onOutput: hooks.onOutput, onSignal: hooks.onSignal }),
     });
   }
 }
@@ -257,6 +270,7 @@ export interface CodeModeParts {
 export const SCRIPT_TOOL_NAME = CODEMODE_TOOL_NAME;
 
 export const SCRIPT_DESCRIPTION_ARGUMENT = "description";
+export const SCRIPT_YIELD_ARGUMENT = "yield_after_ms";
 export const SCRIPT_DESCRIPTION_MAX_CHARS = 80;
 export const SCRIPT_TOOLS_BUDGET_TOKENS = 6000;
 const SCRIPT_LABEL = { pending: "Running script", completed: "Ran script" };
@@ -314,6 +328,13 @@ const scriptParameters = obj(
         description: `What this script does, in a few plain words starting with a present participle, like "Reading the config files". At most ${SCRIPT_DESCRIPTION_MAX_CHARS} characters. Shown to the person as the script's title.`,
       }),
     ),
+    [SCRIPT_YIELD_ARGUMENT]: opt(
+      nullable(
+        int({
+          description: `Milliseconds to wait for the script. If it has not finished by then, the call returns its output so far and a job id, and the script goes on in the background. Default ${YIELD_AFTER_MS}, at most ${YIELD_AFTER_MAX_MS}. 0: go to the background at once. null: never; wait for the result.`,
+        }),
+      ),
+    ),
   },
   { open: true },
 );
@@ -324,6 +345,7 @@ function scriptInput(input: unknown): { input: unknown; lineAdded: boolean } {
   }
   const rest: Record<string, unknown> = { ...input };
   delete rest[SCRIPT_DESCRIPTION_ARGUMENT];
+  delete rest[SCRIPT_YIELD_ARGUMENT];
   if (typeof rest.code !== "string") {
     return { input: rest, lineAdded: false };
   }
@@ -332,6 +354,78 @@ function scriptInput(input: unknown): { input: unknown; lineAdded: boolean } {
     input: { ...rest, code: source.code },
     lineAdded: source.lineAdded,
   };
+}
+
+export const YIELD_REFUSAL = `${SCRIPT_YIELD_ARGUMENT} must be null or a whole number of milliseconds from 0 to ${YIELD_AFTER_MAX_MS}`;
+
+function yieldAfterOf(value: unknown): number | null | undefined {
+  if (value === undefined || value === null) {
+    return value;
+  }
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 0 ||
+    value > YIELD_AFTER_MAX_MS
+  ) {
+    throw new Error(YIELD_REFUSAL);
+  }
+  return value;
+}
+
+export interface ScriptAsked {
+  code: string;
+  yieldAfterMs: number | null;
+}
+
+export function scriptAsked(input: Record<string, unknown>): ScriptAsked {
+  const given = yieldAfterOf(input[SCRIPT_YIELD_ARGUMENT]);
+  const source = String(input.code);
+  const newline = source.indexOf("\n");
+  const first = (newline === -1 ? source : source.slice(0, newline)).trim();
+  let code = source;
+  let written: number | null | undefined;
+  if (first.startsWith(CODEMODE_OPTIONS_PREFIX)) {
+    let options: unknown;
+    try {
+      options = JSON.parse(first.slice(CODEMODE_OPTIONS_PREFIX.length));
+    } catch {
+      options = undefined;
+    }
+    if (
+      typeof options === "object" &&
+      options !== null &&
+      !Array.isArray(options) &&
+      SCRIPT_YIELD_ARGUMENT in options
+    ) {
+      const { [SCRIPT_YIELD_ARGUMENT]: asked, ...rest } = options as Record<
+        string,
+        unknown
+      >;
+      written = yieldAfterOf(asked);
+      code = `${CODEMODE_OPTIONS_PREFIX} ${JSON.stringify(rest)}${newline === -1 ? "" : source.slice(newline)}`;
+    }
+  }
+  parseCodemodeSource(code);
+  const yieldAfterMs = given === undefined ? written : given;
+  return {
+    code,
+    yieldAfterMs: yieldAfterMs === undefined ? YIELD_AFTER_MS : yieldAfterMs,
+  };
+}
+
+export const BACKGROUND_HELP = [
+  `- A script that has not finished after ${YIELD_AFTER_MS / 1000} seconds goes on in the background as a job of this thread: the call returns what it printed so far and the job's id, and the script keeps running. \`${SCRIPT_YIELD_ARGUMENT}\` sets another time, 0 for at once, or null to wait for the result. Where the tool takes only the source, put it in the first line: \`// @options: {"${SCRIPT_YIELD_ARGUMENT}": 0}\`.`,
+  "- `await yieldControl()` sends the script to the background now, with its output so far; the script goes on.",
+].join("\n");
+
+const TOOLS_SENTENCE = "\n\nThe `codemode` section of the system prompt";
+
+export function withBackgroundHelp(description: string): string {
+  const at = description.indexOf(TOOLS_SENTENCE);
+  return at === -1
+    ? `${description}\n${BACKGROUND_HELP}`
+    : `${description.slice(0, at)}\n${BACKGROUND_HELP}${description.slice(at)}`;
 }
 
 export function createCodeMode(args: CodeModeArgs): CodeModeParts {
@@ -369,6 +463,9 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
     args.jobs?.use((code, api, context) => runScript({ code }, api, context));
     const limited: ToolRegistration = {
       ...tool,
+      ...(args.jobs === undefined
+        ? {}
+        : { description: withBackgroundHelp(tool.description) }),
       parameters: scriptParameters,
       execute: async (input, api, context) => {
         const jobs = args.jobs;
@@ -381,7 +478,7 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
         }
         return jobs.run(
           {
-            code: input.code,
+            ...scriptAsked(input),
             description: scriptDescription(input) ?? null,
           },
           api,

@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { aiServiceDeclaration } from "./src/ai-service.js";
@@ -41,10 +42,13 @@ import {
 } from "./src/code-mode.js";
 import { createNestedCalls, parentCallIdOf } from "./src/nested-calls.js";
 import { createScriptJobs } from "./src/script-jobs.js";
+import { createScriptSpool } from "./src/script-spool.js";
 import { createPluginTools } from "./src/plugin-tools.js";
 import { createSkillTool } from "./src/skill-tool.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
 import { createWebSearchTool } from "./src/web-search.js";
+
+const SCRIPT_JOBS_DIRECTORY = "script-jobs";
 
 export default function plugin(bb: BbPluginApi): void {
   const on = bb.experimental_experiment(EXPERIMENT_KEY);
@@ -105,6 +109,9 @@ export default function plugin(bb: BbPluginApi): void {
   const scripts = createScriptLedger();
   const nested = createNestedCalls();
   const jobs = createScriptJobs({
+    spool: createScriptSpool(
+      join(bb.storage.experimental_directory(), SCRIPT_JOBS_DIRECTORY),
+    ),
     harness: async (conversationId) => {
       for (const harness of harnesses) {
         if ((await harness.threadOf(conversationId)) !== undefined) {
