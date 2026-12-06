@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
 import { DEFAULT_TOOL_PRESENTER, type ToolPresenter } from "./translate.js";
 import { dirname, join } from "node:path";
@@ -25,6 +26,8 @@ export const DEFAULT_CODE_MODE: CodeMode = "code-only";
 export const SCRIPT_TIMEOUT_MS = 15 * 60_000;
 export const SCRIPT_TIMEOUT_MAX_MS = 60 * 60_000;
 export const SCRIPT_MEMORY_BYTES = 256 * 1024 * 1024;
+export const SCRIPT_OUTPUT_TOKENS = 16_000;
+export const MORE_OUTPUT_LINE = `// @options: {"max_output_tokens": 30000}`;
 export const WORKER_FILE_NAME = "codemode-worker.js";
 export const WASM_FILE_NAME = "quickjs.wasm";
 
@@ -98,11 +101,61 @@ export function scriptTimeoutMs(
   return Math.max(1, left);
 }
 
+const OPTIONS_LINE = "// @options:";
+const OUTPUT_OPTION = "max_output_tokens";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export interface LimitedSource {
+  code: string;
+  lineAdded: boolean;
+}
+
+export function withOutputLimit(code: string): LimitedSource {
+  const same = { code, lineAdded: false };
+  const end = code.indexOf("\n");
+  const first = end === -1 ? code : code.slice(0, end);
+  const line = first.trim();
+  const limit = { [OUTPUT_OPTION]: SCRIPT_OUTPUT_TOKENS };
+  if (!line.startsWith(OPTIONS_LINE)) {
+    const refused =
+      code.trim().length === 0 ||
+      code
+        .slice(first.length)
+        .split("\n")
+        .some((later) => later.trimStart().startsWith(OPTIONS_LINE));
+    return refused
+      ? same
+      : {
+          code: `${OPTIONS_LINE} ${JSON.stringify(limit)}\n${code}`,
+          lineAdded: true,
+        };
+  }
+  let options: unknown;
+  try {
+    options = JSON.parse(line.slice(OPTIONS_LINE.length));
+  } catch {
+    return same;
+  }
+  if (!isRecord(options) || options[OUTPUT_OPTION] !== undefined) {
+    return same;
+  }
+  return {
+    code: `${OPTIONS_LINE} ${JSON.stringify({ ...options, ...limit })}${code.slice(first.length)}`,
+    lineAdded: false,
+  };
+}
+
+const lineAdded = new AsyncLocalStorage<boolean>();
+
 class LimitedSandbox extends CodemodeSandbox {
   override start(
     ...[code, options]: Parameters<CodemodeSandbox["start"]>
   ): ReturnType<CodemodeSandbox["start"]> {
-    return super.start(code, {
+    const own = lineAdded.getStore() === true ? code.replace(/^\n/u, "") : code;
+    return super.start(own, {
       ...options,
       timeoutMs: scriptTimeoutMs(
         options.startedAt,
@@ -120,21 +173,66 @@ function minutes(ms: number): string {
 const TIMED_OUT = "Script timed out:";
 export const TIMEOUT_ADVICE = `A script is stopped after ${minutes(SCRIPT_TIMEOUT_MS)} unless its first line asks for another limit, at most ${minutes(SCRIPT_TIMEOUT_MAX_MS)}: // @options: {"timeout_ms": 1800000}. The time counts from when the script started, also while the server was restarting. A command the script was still waiting for was stopped on its machine. Do the work in shorter scripts, or ask for a longer limit.`;
 
+const CUT = "Warning: truncated output (original token count:";
+const NOT_KEPT = "\n\n[Could not save the full output:";
+export const CUT_ADVICE = `[The rest is not kept. Run it again printing less (\`head\`, \`sed -n\`, \`grep\`, \`.slice()\`), or raise the limit on the script's first line: \`${MORE_OUTPUT_LINE}\`.]`;
+
+function withCutAdvice(text: string): string {
+  const at = text.startsWith(CUT) ? text.lastIndexOf(NOT_KEPT) : -1;
+  if (at === -1) {
+    return text;
+  }
+  const end = text.indexOf("\n", at + NOT_KEPT.length);
+  return `${text.slice(0, at)}\n\n${CUT_ADVICE}${end === -1 ? "" : text.slice(end)}`;
+}
+
+const UNDEFINED_NAME =
+  /^Script error:\nReferenceError: '?([\w$]+)'? is not defined/mu;
+
+export function startsEmptyAdvice(name: string): string {
+  return `Each script starts from nothing: if \`${name}\` was declared in an earlier script, it is gone. Declare it again in this script, or keep JSON values with \`store(key, value)\` and \`load(key)\`.`;
+}
+
+function failureAdvice(said: string): string | undefined {
+  if (said.includes(TIMED_OUT)) {
+    return TIMEOUT_ADVICE;
+  }
+  const name = UNDEFINED_NAME.exec(said)?.[1];
+  return name === undefined ? undefined : startsEmptyAdvice(name);
+}
+
 export function explainResult(
   result: ToolExecutionResult,
 ): ToolExecutionResult {
-  if (result.isError !== true || result.output === undefined) {
+  if (result.output === undefined) {
     return result;
   }
-  const timedOut = result.output.some(
-    (block) => block.type === "text" && block.text.includes(TIMED_OUT),
-  );
-  if (!timedOut) {
+  let cut = false;
+  const output = result.output.map((block) => {
+    const text = block.type === "text" ? withCutAdvice(block.text) : undefined;
+    if (block.type !== "text" || text === block.text || text === undefined) {
+      return block;
+    }
+    cut = true;
+    return { ...block, text };
+  });
+  const advice =
+    result.isError === true
+      ? failureAdvice(
+          output
+            .map((block) => (block.type === "text" ? block.text : ""))
+            .join("\n"),
+        )
+      : undefined;
+  if (!cut && advice === undefined) {
     return result;
   }
   return {
     ...result,
-    output: [...result.output, { type: "text", text: `\n\n${TIMEOUT_ADVICE}` }],
+    output:
+      advice === undefined
+        ? output
+        : [...output, { type: "text", text: `\n\n${advice}` }],
   };
 }
 
@@ -158,7 +256,6 @@ export const SCRIPT_DESCRIPTION_ARGUMENT = "description";
 export const SCRIPT_DESCRIPTION_MAX_CHARS = 80;
 export const SCRIPT_TOOLS_BUDGET_TOKENS = 6000;
 const SCRIPT_LABEL = { pending: "Running script", completed: "Ran script" };
-const OPTIONS_LINE = "// @options:";
 
 function shortLine(text: string): string | undefined {
   const line = text.replace(/\s+/gu, " ").trim();
@@ -217,13 +314,20 @@ const scriptParameters = obj(
   { open: true },
 );
 
-function withoutDescription(input: unknown): unknown {
-  if (typeof input !== "object" || input === null) {
-    return input;
+function scriptInput(input: unknown): { input: unknown; lineAdded: boolean } {
+  if (!isRecord(input)) {
+    return { input, lineAdded: false };
   }
   const rest: Record<string, unknown> = { ...input };
   delete rest[SCRIPT_DESCRIPTION_ARGUMENT];
-  return rest;
+  if (typeof rest.code !== "string") {
+    return { input: rest, lineAdded: false };
+  }
+  const source = withOutputLimit(rest.code);
+  return {
+    input: { ...rest, code: source.code },
+    lineAdded: source.lineAdded,
+  };
 }
 
 export function createCodeMode(args: CodeModeArgs): CodeModeParts {
@@ -245,10 +349,9 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
       ...tool,
       parameters: scriptParameters,
       execute: async (input, api, context) => {
-        const result = await tool.execute(
-          withoutDescription(input),
-          api,
-          context,
+        const script = scriptInput(input);
+        const result = await lineAdded.run(script.lineAdded, () =>
+          tool.execute(script.input, api, context),
         );
         args.scripts.ended(api.callId);
         return "kind" in result && result.kind !== undefined

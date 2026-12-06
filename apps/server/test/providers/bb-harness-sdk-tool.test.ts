@@ -84,7 +84,7 @@ describe("the bb SDK from a script of bb harness", () => {
   it("E3: with no machine, a script reads bb by method name: its own ids, its project's threads, the plugins and the machines, each call a row under the script", async () => {
     const code = [
       `const me = await tools.bb({ method: "self" });`,
-      `const listed = await tools.bb({ method: "threads.list", args: { projectId: me.projectId, limit: 50 } });`,
+      `const listed = await tools.bb({ method: "threads.list", args: { projectId: me.projectId } });`,
       `const plugins = await tools.bb({ method: "plugins.list" });`,
       `const machines = await tools.bb({ method: "hosts.list", args: {} });`,
       `const mine = await tools.bb({ method: "threads.get", args: { threadId: me.threadId } });`,
@@ -120,7 +120,7 @@ describe("the bb SDK from a script of bb harness", () => {
       type: "toolCall",
       arguments: {
         method: "threads.list",
-        args: { projectId: PERSONAL_PROJECT_ID, limit: 50 },
+        args: { projectId: PERSONAL_PROJECT_ID },
       },
       parentToolCallId: script(threadId)?.id,
     });
@@ -176,10 +176,45 @@ describe("the bb SDK from a script of bb harness", () => {
     await expect(getThread(harness, result.child)).rejects.toThrow(/404/u);
   }, 120_000);
 
+  it("E3: a script starts a thread under itself and writes to it the way the system prompt shows, naming no project, environment or mode, and asks for a method's arguments instead of reading a page", async () => {
+    const code = [
+      `const me = await tools.bb({ method: "self" });`,
+      `const child = await tools.bb({ method: "threads.spawn", args: { parentThreadId: me.threadId, title: "The child", prompt: "hello child" } });`,
+      `await tools.bb({ method: "threads.wait", args: { threadId: child.id, status: "idle", timeoutMs: 20000 } });`,
+      `const sent = await tools.bb({ method: "threads.send", args: { threadId: child.id, prompt: "from the script" } });`,
+      `const help = await tools.bb({ method: "help", args: "threads.output" });`,
+      `return { child: child.id, parent: child.parentThreadId, project: child.projectId, provider: child.providerId, environment: child.environmentId, sent: sent.delivery, help };`,
+    ].join("\n");
+    const threadId = await run(scriptLine(code));
+    const result = returned<{ child: string }>(threadId);
+
+    expect(result).toEqual({
+      child: expect.stringMatching(/^thr_/u),
+      parent: threadId,
+      project: PERSONAL_PROJECT_ID,
+      provider: BB_HARNESS_PROVIDER_ID,
+      environment: null,
+      sent: "sent",
+      help: "threads.output(args)\n\nargs:\n{\n  threadId: string;\n}\n\nReturns: ThreadOutputResponse",
+    });
+    await waitForStatus(harness, result.child, "idle", SLOW);
+    expect(JSON.stringify(storedRows(harness, result.child))).toContain(
+      `[bb message from thread:${threadId}]\\n\\nfrom the script`,
+    );
+    expect(tools(threadId).map((row) => [row.tool, row.status])).toEqual([
+      ["bb", "completed"],
+      ["bb", "completed"],
+      ["bb", "completed"],
+      ["bb", "completed"],
+      ["bb", "completed"],
+      ["codemode", "completed"],
+    ]);
+  }, 120_000);
+
   it("E3: a wrong name, wrong arguments, a method no script can call and a refusal by the server each reject with a message the script can act on", async () => {
-    expect(
-      await failure(`{ method: "threads.list", args: { projectId: "p" } }`),
-    ).toContain("  - args.limit: missing\nIt is threads.list(args: { ");
+    expect(await failure(`{ method: "threads.output", args: {} }`)).toContain(
+      "  - args.threadId: missing\nIt is threads.output(args: { ",
+    );
     expect(await failure(`{ method: "threads.lst" }`)).toMatch(
       /There is no bb SDK method "threads\.lst"\. The nearest names are: threads\.list,.*The skill "bb-sdk" lists every name\./u,
     );
@@ -193,7 +228,9 @@ describe("the bb SDK from a script of bb harness", () => {
     );
     expect(wrong).toContain("args.signal: leave it out");
     expect(wrong).toContain("It is threads.get(args: { ");
-    expect(wrong).toContain('references/threads.md of the skill "bb-sdk"');
+    expect(wrong).toContain(
+      'The whole of it: await tools.bb({ method: "help", args: "threads.get" }).',
+    );
     expect(
       await failure(
         `{ method: "threads.send", args: { threadId: "thr_x", mode: "soon", input: "hi" } }`,

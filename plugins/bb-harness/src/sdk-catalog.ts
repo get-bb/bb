@@ -342,3 +342,212 @@ export function sdkPageOf(catalog: SdkCatalog, method: SdkMethod): string {
   const parts = method.name.split(".");
   return `references/${inArea > 40 && parts.length > 2 ? parts.slice(0, 2).join(".") : method.area}.md`;
 }
+
+const AREA_LINE_LIMIT = 200;
+
+function plainName(name: string): string {
+  return name.replace(/#\d+$/u, "");
+}
+
+function whole(
+  catalog: SdkCatalog,
+  schema: SdkSchema,
+  indent: number,
+  expand: boolean,
+): string {
+  switch (schema.kind) {
+    case "literal":
+      return JSON.stringify(schema.value);
+    case "enum":
+      return schema.values.map((entry) => JSON.stringify(entry)).join(" | ");
+    case "array": {
+      const inner = whole(catalog, schema.items, indent, expand);
+      return schema.items.kind === "union" || schema.items.kind === "enum"
+        ? `(${inner})[]`
+        : `${inner}[]`;
+    }
+    case "union":
+      return schema.anyOf
+        .map((member) => whole(catalog, member, indent, expand))
+        .join(" | ");
+    case "ref": {
+      const target = catalog.types[schema.name];
+      return expand && target !== undefined
+        ? whole(catalog, target, indent, false)
+        : plainName(schema.name);
+    }
+    case "object": {
+      const properties = Object.entries(schema.properties);
+      if (properties.length === 0) {
+        return schema.open === true ? "{ [key: string]: unknown }" : "{}";
+      }
+      const pad = "  ".repeat(indent);
+      const lines = properties.map(
+        ([name, property]) =>
+          `${pad}  ${name}${property.optional ? "?" : ""}: ${whole(catalog, property.schema, indent + 1, false)};`,
+      );
+      if (schema.open === true) {
+        lines.push(`${pad}  [key: string]: unknown;`);
+      }
+      return `{\n${lines.join("\n")}\n${pad}}`;
+    }
+    default:
+      return schema.kind;
+  }
+}
+
+function namesIn(
+  catalog: SdkCatalog,
+  schema: SdkSchema,
+  expand: boolean,
+  into: Set<string>,
+): void {
+  switch (schema.kind) {
+    case "ref": {
+      const target = catalog.types[schema.name];
+      if (expand && target !== undefined) {
+        namesIn(catalog, target, false, into);
+      } else {
+        into.add(schema.name);
+      }
+      return;
+    }
+    case "array":
+      namesIn(catalog, schema.items, expand, into);
+      return;
+    case "union":
+      for (const member of schema.anyOf) {
+        namesIn(catalog, member, expand, into);
+      }
+      return;
+    case "object":
+      for (const property of Object.values(schema.properties)) {
+        namesIn(catalog, property.schema, false, into);
+      }
+      return;
+    default:
+  }
+}
+
+function namedTypes(catalog: SdkCatalog, method: SdkMethod): string[] {
+  const queue = new Set<string>();
+  for (const param of method.params) {
+    namesIn(catalog, param.schema, true, queue);
+  }
+  const listed: string[] = [];
+  for (const name of queue) {
+    const target = catalog.types[name];
+    if (target === undefined) {
+      continue;
+    }
+    listed.push(name);
+    namesIn(catalog, target, false, queue);
+  }
+  return listed
+    .sort()
+    .map(
+      (name) =>
+        `${plainName(name)} = ${whole(catalog, catalog.types[name] ?? { kind: "unknown" }, 0, false)}`,
+    );
+}
+
+export function describeSdkMethodInFull(
+  catalog: SdkCatalog,
+  method: SdkMethod,
+): string {
+  const lines = [
+    `${method.name}(${method.params.map((param) => `${param.name}${param.optional ? "?" : ""}`).join(", ")})`,
+  ];
+  if (method.blocked !== undefined) {
+    lines.push(`Cannot be called from a script. ${method.blocked.reason}`);
+  }
+  if (method.doc.length > 0) {
+    lines.push(method.doc);
+  }
+  if (method.params.length === 0) {
+    lines.push("Takes no arguments.");
+  }
+  if (method.params.length > 1) {
+    lines.push("Pass `args` as the array of them, in this order.");
+  }
+  for (const param of method.params) {
+    lines.push(
+      "",
+      `${param.name}${param.optional ? " (optional)" : ""}:`,
+      whole(catalog, param.schema, 0, true),
+    );
+  }
+  const named = namedTypes(catalog, method);
+  if (named.length > 0) {
+    lines.push("", "Types named above:", ...named);
+  }
+  lines.push(
+    "",
+    `Returns: ${method.returns}${method.returns.endsWith("…") ? " (cut short here: print a result to see the rest)" : ""}`,
+  );
+  return lines.join("\n");
+}
+
+function fieldsOf(catalog: SdkCatalog, schema: SdkSchema): string {
+  switch (schema.kind) {
+    case "ref": {
+      const target = catalog.types[schema.name];
+      return target === undefined
+        ? plainName(schema.name)
+        : fieldsOf(catalog, target);
+    }
+    case "union":
+      return schema.anyOf
+        .map((member) => fieldsOf(catalog, member))
+        .join(" | ");
+    case "object": {
+      const properties = Object.entries(schema.properties);
+      return properties.length === 0
+        ? brief(catalog, schema, 1)
+        : `{ ${properties.map(([name, property]) => `${name}${property.optional ? "?" : ""}`).join(", ")} }`;
+    }
+    default:
+      return brief(catalog, schema, 1);
+  }
+}
+
+function lineOf(catalog: SdkCatalog, method: SdkMethod): string {
+  const params = method.params
+    .map(
+      (param) =>
+        `${param.name}${param.optional ? "?" : ""}: ${fieldsOf(catalog, param.schema)}`,
+    )
+    .join(", ");
+  const text = `${method.name}(${params})`;
+  const line =
+    text.length > AREA_LINE_LIMIT
+      ? `${text.slice(0, AREA_LINE_LIMIT - 1)}…`
+      : text;
+  return method.blocked === undefined
+    ? line
+    : `${line} (cannot be called from a script)`;
+}
+
+export function listSdkMethods(
+  catalog: SdkCatalog,
+  area: string,
+): string | undefined {
+  const methods = catalog.methods.filter(
+    (method) => method.area === area || method.name.startsWith(`${area}.`),
+  );
+  if (methods.length === 0) {
+    return undefined;
+  }
+  return [
+    `${methods.length} methods of ${area}, with the fields each takes:`,
+    ...methods.map((method) => lineOf(catalog, method)),
+  ].join("\n");
+}
+
+export function listSdkAreas(catalog: SdkCatalog): string {
+  const counts = new Map<string, number>();
+  for (const method of catalog.methods) {
+    counts.set(method.area, (counts.get(method.area) ?? 0) + 1);
+  }
+  return [...counts].map(([area, count]) => `${area} (${count})`).join(", ");
+}

@@ -151,7 +151,11 @@ export default function plugin(bb: BbPluginApi): void {
     }
     return undefined;
   };
-  const bbTool = createBbTool({ sdk: () => bb.sdk, threadOf });
+  const bbTool = createBbTool({
+    sdk: () => bb.sdk,
+    threadOf,
+    providerId: PROVIDER_ID,
+  });
   const skillTool = createSkillTool({
     skills: () => bb.sdk.skills,
     projectOf: async (conversationId) => {

@@ -5,7 +5,10 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   describeSdkMethod,
+  describeSdkMethodInFull,
   findSdkMethod,
+  listSdkAreas,
+  listSdkMethods,
   SDK_CATALOG,
   sdkPageOf,
   suggestSdkMethods,
@@ -254,5 +257,75 @@ describe("helping with a name", () => {
     expect(sdkPageOf(SDK_CATALOG, method("plugins.catalog.search"))).toBe(
       "references/plugins.md",
     );
+  });
+});
+
+describe("telling of the SDK on request", () => {
+  it("tells the whole of every method: its arguments to the last field, each named type once, and what it returns", () => {
+    for (const entry of SDK_CATALOG.methods) {
+      const told = describeSdkMethodInFull(SDK_CATALOG, entry);
+      expect(told.length, entry.name).toBeLessThan(8_000);
+      expect(
+        told.startsWith(
+          `${entry.name}(${entry.params.map((param) => `${param.name}${param.optional ? "?" : ""}`).join(", ")})`,
+        ),
+        entry.name,
+      ).toBe(true);
+      expect(told, entry.name).toContain(`\nReturns: ${entry.returns}`);
+      expect(told.includes("Cannot be called from a script."), entry.name).toBe(
+        entry.blocked !== undefined,
+      );
+      expect(told, entry.name).not.toContain("{…}");
+    }
+    const spawn = describeSdkMethodInFull(SDK_CATALOG, method("threads.spawn"));
+    expect(spawn).toContain(
+      '\n      baseBranch: {\n        kind: "named";\n        name: string;\n      } | {\n        kind: "default";\n      };\n      type: "managed-worktree";\n',
+    );
+    expect(spawn).toContain(
+      "\n  input: ({\n    mentions: {\n      end: number;",
+    );
+    expect(spawn).toContain(
+      "\n  pluginMetadata?: { [key: string]: unknown };\n",
+    );
+    const named = describeSdkMethodInFull(
+      SDK_CATALOG,
+      method("experimental_access.pairDevice"),
+    );
+    expect(named).toContain(
+      "\n  signer: DpopSigner;\n}\n\nTypes named above:\nDpopPublicJwk = {\n",
+    );
+    expect(named.split("DpopSigner = {")).toHaveLength(2);
+    expect(named).toContain("\n  publicJwk: DpopPublicJwk;\n");
+    expect(
+      describeSdkMethodInFull(SDK_CATALOG, method("hosts.createJoinCode")),
+    ).toContain("hosts.createJoinCode()\nTakes no arguments.\n\nReturns: ");
+    const two = SDK_CATALOG.methods.find((entry) => entry.params.length > 1);
+    expect(
+      two === undefined ? "" : describeSdkMethodInFull(SDK_CATALOG, two),
+    ).toContain("Pass `args` as the array of them, in this order.");
+  });
+
+  it("lists every method once under its area, a line each that stays short, and an area inside an area by its prefix", () => {
+    const areas = listSdkAreas(SDK_CATALOG);
+    for (const entry of SDK_CATALOG.methods) {
+      const lines = (listSdkMethods(SDK_CATALOG, entry.area) ?? "").split("\n");
+      expect(
+        lines.filter((line) => line.startsWith(`${entry.name}(`)),
+        entry.name,
+      ).toHaveLength(1);
+      expect(Math.max(...lines.map((line) => line.length))).toBeLessThan(240);
+      expect(areas).toContain(`${entry.area} (`);
+    }
+    expect(listSdkMethods(SDK_CATALOG, "threads.events")?.split("\n")).toEqual([
+      expect.stringMatching(/^\d+ methods of threads\.events, /u),
+      ...SDK_CATALOG.methods
+        .filter((entry) => entry.name.startsWith("threads.events."))
+        .map((entry) => expect.stringContaining(`${entry.name}(`)),
+    ]);
+    expect(listSdkMethods(SDK_CATALOG, "threads")).toContain(
+      "\nthreads.archive(args: { ",
+    );
+    expect(listSdkMethods(SDK_CATALOG, "thread")).toBeUndefined();
+    expect(listSdkMethods(SDK_CATALOG, "threads.get")).toBeUndefined();
   });
 });
