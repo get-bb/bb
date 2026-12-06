@@ -755,11 +755,18 @@ function ThreadScreenPanelShell({
 }) {
   const { layout, measure, tone } = presentation;
   const surfaceClassName = tone === "sidebar" ? "bg-sidebar" : "bg-background";
-  const maxWidthClassName = measure === "page" ? "max-w-[760px]" : "max-w-none";
+  const pageWidthClassName = "max-w-[760px]";
   const footer = (
     <div className={cn("relative", surfaceClassName)}>
       <OverflowFade placement="above" tone={tone} />
-      <div className="px-4 pb-4 pt-2">{promptArea}</div>
+      <div
+        className={cn(
+          "px-4 pb-4 pt-2",
+          layout === "contained" && ["mx-auto w-full", pageWidthClassName],
+        )}
+      >
+        {promptArea}
+      </div>
     </div>
   );
   if (layout === "document") {
@@ -774,7 +781,7 @@ function ThreadScreenPanelShell({
           className={cn(
             "mx-auto flex w-full min-w-0 flex-col",
             measure === "page" ? "px-4 pb-3 pt-3" : "px-2 pb-3 pt-3",
-            maxWidthClassName,
+            measure === "page" ? pageWidthClassName : "max-w-none",
           )}
         >
           {surface}
@@ -792,10 +799,8 @@ function ThreadScreenPanelShell({
       <BottomAnchoredScrollBody
         key={threadId}
         scrollAreaClassName={cn(surfaceClassName, "scroll-pt-4")}
-        contentClassName={
-          measure === "page" ? "!pb-3 !pt-4" : "!px-2 !pb-3 !pt-4"
-        }
-        maxWidthClassName={maxWidthClassName}
+        contentClassName="!pb-3 !pt-4"
+        maxWidthClassName={pageWidthClassName}
         footer={footer}
         scrollAnchorThreadId={threadId}
       >
