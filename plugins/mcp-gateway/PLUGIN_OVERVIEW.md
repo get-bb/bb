@@ -7,11 +7,11 @@ This plugin is in early access: it is on for early adopters (Settings → Experi
 - One list of MCP servers for this bb, managed on this page or with `bb mcp-gateway`. Each connection shows whether bb can reach it and which tools it offers.
 - Header values such as API keys stored encrypted on your bb server. bb shows which headers a connection sends, never their values.
 - Sign-in for servers that use OAuth. A connection that needs it says "Needs sign-in"; you sign in once in your browser, and bb keeps the token, renews it and never shows it to you or to an agent. Sign out on the connection's page.
-- A choice of who can use each connection: every project, some projects, one project only, or nobody until you turn it on for a project or a thread. Each tool can be switched off. A thread's composer has a plug chip that shows its connections and switches them for that thread only.
+- A choice of who can use each connection: every project, some projects, one project only, or nobody until you turn it on for a project or a thread. Each tool can be switched off. A thread's context popover (the list icon at the top right of the thread) and its Info tab have an MCP connections section that shows its connections and switches them for that thread only.
 - Tools for every agent to find and call a connection's tools, whichever agent it is. A server added in the middle of a conversation works at once.
 - A server's question shown to you as a card in the thread that caused it, with the server's name on it.
 - A sign-in card in the thread when an agent's call needs a sign-in you have not done yet. Once you sign in, bb runs the call again and the agent gets its result.
-- Agents can ask to add, import, change or remove a connection. You get a card in the thread that says exactly what will happen, and nothing changes until you approve. A key is something you type into a masked field; the agent never sees it. An agent can switch a connection or a tool off for itself without asking.
+- Agents can ask to add, import, change or remove a connection. You get a card in the thread that says exactly what will happen, and nothing changes until you approve. A new connection is proposed for all projects and every thread; on the card you can narrow it to this project, or to this thread only. A key is something you type into a masked field; the agent never sees it. An agent can switch a connection or a tool off for itself without asking.
 - One MCP address that serves every connection, with each tool named after its connection, as in `linear__create_issue`.
 - Servers and clients on either generation of the protocol (2026-07-28, and 2025-11-25 and older) in any combination. bb translates between them, including questions a server asks while a tool runs.
 

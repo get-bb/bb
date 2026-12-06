@@ -58,6 +58,40 @@ const HOME_OPTION = {
   description:
     'Where the connection exists: "global" for every project, or a project id for that project only',
 } as const;
+const ADD_HOME_OPTION = {
+  type: "string",
+  description:
+    'Where the connection exists: "global" for every project (the default), or a project id for that project only. From a thread, "project" is the thread\'s project, and the person can change it on the card',
+} as const;
+const THIS_THREAD_ONLY_OPTION = {
+  type: "boolean",
+  description:
+    "Only from a thread: propose it for this thread only. The person can change it on the card",
+} as const;
+
+function homeFromThread(
+  home: string | undefined,
+  projectId: string,
+  what: string,
+): "global" | "project" {
+  if (home === undefined || home === "global") return "global";
+  if (home === "project" || home === projectId) return "project";
+  throw new PluginCliError(
+    `From a thread, ${what} is for every project or for this thread's project`,
+    {
+      code: "invalid_input",
+      hint: "Leave --home out for every project, or pass --home project.",
+    },
+  );
+}
+
+function onlyThisThreadNeedsThread(given: boolean | undefined): void {
+  if (given !== true) return;
+  throw new PluginCliError("--this-thread-only needs a thread", {
+    code: "invalid_input",
+    hint: "Run the command from a thread, or add it with --off and switch it on for one thread with `bb mcp-gateway access <connection> --thread <id> --set on`.",
+  });
+}
 const SWITCH_VALUES = ["on", "off", "default"] as const;
 const ASK_HEADER_OPTION = {
   type: "string",
@@ -308,7 +342,8 @@ export function createCli(dependencies: CliDependencies) {
           bearer: BEARER_OPTION,
           "ask-header": ASK_HEADER_OPTION,
           era: ERA_OPTION,
-          home: HOME_OPTION,
+          home: ADD_HOME_OPTION,
+          "this-thread-only": THIS_THREAD_ONLY_OPTION,
           off: {
             type: "boolean",
             description:
@@ -326,20 +361,11 @@ export function createCli(dependencies: CliDependencies) {
                 (input.options.header ?? []).length > 0 ||
                   input.options.bearer !== undefined,
               );
-              const home = input.options.home;
-              if (
-                home !== undefined &&
-                home !== "global" &&
-                home !== thread.projectId
-              ) {
-                throw new PluginCliError(
-                  "From a thread, a connection is for this thread's project or for every project",
-                  {
-                    code: "invalid_input",
-                    hint: "Leave --home out for this project, or pass --home global.",
-                  },
-                );
-              }
+              const home = homeFromThread(
+                input.options.home,
+                thread.projectId,
+                "a connection",
+              );
               const name = input.options.name ?? new URL(url).hostname;
               return fromOutcome(
                 await manage.add(thread, {
@@ -352,7 +378,10 @@ export function createCli(dependencies: CliDependencies) {
                     ? {}
                     : { era: input.options.era }),
                   secrets: askedHeaders(asked, name),
-                  home: home === "global" ? "global" : "project",
+                  home,
+                  ...(input.options["this-thread-only"] === true
+                    ? { threads: "thread" as const }
+                    : {}),
                   enabled: input.options.off !== true,
                   reason: null,
                 }),
@@ -360,6 +389,7 @@ export function createCli(dependencies: CliDependencies) {
               );
             }
             needsThread(asked.length > 0);
+            onlyThisThreadNeedsThread(input.options["this-thread-only"]);
             const headers = parseHeaders(
               input.options.header,
               input.options.bearer,
@@ -873,27 +903,19 @@ export function createCli(dependencies: CliDependencies) {
         async (context, request) => {
           const thread = await inThread(context);
           if (thread === null) return null;
-          if (
-            request.home !== undefined &&
-            request.home !== "global" &&
-            request.home !== "project" &&
-            request.home !== thread.projectId
-          ) {
-            throw new PluginCliError(
-              "From a thread, an import is for this thread's project or for every project",
-              {
-                code: "invalid_input",
-                hint: "Leave --home out for this project, or pass --home global.",
-              },
-            );
-          }
+          const home = homeFromThread(
+            request.home,
+            thread.projectId,
+            "an import",
+          );
           return fromOutcome(
             await manage.importConnections(thread, {
               place: request.place,
               ...(request.keys === "all"
                 ? { all: true }
                 : { names: request.keys }),
-              home: request.home === "global" ? "global" : "project",
+              home,
+              ...(request.thisThreadOnly ? { threads: "thread" as const } : {}),
               enabled: request.enabled,
               reason: null,
             }),

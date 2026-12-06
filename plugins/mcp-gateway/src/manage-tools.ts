@@ -18,6 +18,20 @@ const SECRETS_DESCRIPTION =
 const REASON_DESCRIPTION =
   "One sentence for the person on why, shown on the card.";
 const reasonSchema = z.string().trim().min(1).max(500);
+const AUDIENCE_DESCRIPTION =
+  "By default it is for every thread in every project; the card lets the person narrow it to this project or this thread before approving.";
+const homeSchema = z
+  .enum(["global", "project"])
+  .optional()
+  .describe(
+    "global (default): every project. project: only this thread's project. The person can change it on the card.",
+  );
+const thisThreadOnlySchema = z
+  .boolean()
+  .optional()
+  .describe(
+    "true: propose it for this thread only. Default false: every thread. The person can change it on the card.",
+  );
 
 export function toToolResult(outcome: ManageOutcome): PluginAgentToolResult {
   const text = JSON.stringify(
@@ -77,7 +91,7 @@ export function registerManageTools(
     name: "bb_mcp_add_connection",
     description:
       "Ask the person to connect a remote MCP server to bb. bb shows them a card with exactly what will be added; " +
-      "nothing is added until they approve. By default the connection is for this thread's project. " +
+      `nothing is added until they approve. ${AUDIENCE_DESCRIPTION} ` +
       "If the server needs an API key, declare it in secrets and the person types it into a masked form; " +
       "if it uses OAuth, declare nothing: the person signs in after approving. " +
       "The result arrives later as a message: do not call again while waiting.",
@@ -95,12 +109,8 @@ export function registerManageTools(
         .max(8)
         .optional()
         .describe(SECRETS_DESCRIPTION),
-      home: z
-        .enum(["project", "global"])
-        .optional()
-        .describe(
-          "project (default): only this thread's project has it. global: every project.",
-        ),
+      home: homeSchema,
+      thisThreadOnly: thisThreadOnlySchema,
       reason: reasonSchema.describe(REASON_DESCRIPTION),
     }),
     presentation: {
@@ -117,6 +127,9 @@ export function registerManageTools(
           ...(input.slug === undefined ? {} : { slug: input.slug }),
           ...(input.secrets === undefined ? {} : { secrets: input.secrets }),
           ...(input.home === undefined ? {} : { home: input.home }),
+          ...(input.thisThreadOnly === true
+            ? { threads: "thread" as const }
+            : {}),
           reason: input.reason,
         }),
       ),
@@ -127,7 +140,8 @@ export function registerManageTools(
     description:
       "Find the MCP servers other agents (Claude Code, Codex, OpenCode, Gemini, .mcp.json) have configured on this thread's machine, " +
       "or ask the person to import some into bb. Without names it only lists what it found. With names bb shows the person one card " +
-      "listing exactly those servers and imports them for this project if they approve; the result then arrives later as a message. " +
+      "listing exactly those servers and imports them if they approve; the result then arrives later as a message. " +
+      `${AUDIENCE_DESCRIPTION} ` +
       "Values the configs reference (keys) are entered by the person, never copied by you.",
     parameters: z.strictObject({
       from: z
@@ -143,6 +157,8 @@ export function registerManageTools(
         .describe(
           "Names (or keys) of found servers to import, as the listing shows them.",
         ),
+      home: homeSchema,
+      thisThreadOnly: thisThreadOnlySchema,
       reason: reasonSchema.optional().describe(REASON_DESCRIPTION),
     }),
     presentation: {
@@ -156,6 +172,10 @@ export function registerManageTools(
         manage.importConnections(contextOf(context), {
           ...(input.from === undefined ? {} : { from: input.from }),
           ...(input.names === undefined ? {} : { names: input.names }),
+          ...(input.home === undefined ? {} : { home: input.home }),
+          ...(input.thisThreadOnly === true
+            ? { threads: "thread" as const }
+            : {}),
           reason: input.reason ?? null,
         }),
       ),
