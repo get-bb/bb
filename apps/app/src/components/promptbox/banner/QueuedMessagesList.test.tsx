@@ -18,11 +18,12 @@ import {
   makeThreadQueuedMessage,
 } from "@bb/test-helpers/domain-fixtures";
 import type { Active, DroppableContainer } from "@dnd-kit/core";
+import { COMPACT_POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import { focusWithKeyboard } from "@/test/keyboard-focus";
 import {
   QueuedMessagesList as QueuedMessagesListComponent,
   clampQueuedMessageDragTransform,
-  getInlineEditorSurfaceMaxHeight,
+  getAvailableQueueSurfaceHeight,
   queuedMessageCollisionDetection,
   queuedMessageSortingStrategy,
   resolveQueuedMessageDrag,
@@ -1032,6 +1033,74 @@ describe("QueuedMessagesList", () => {
     });
   });
 
+  it("budgets the touch drawer from the composer pane but never below one full row", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === COMPACT_POINTER_COARSE_QUERY,
+          media: query,
+          onchange: null,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as MediaQueryList,
+    );
+    const viewport = document.createElement("div");
+    Object.defineProperty(viewport, "clientHeight", { value: 320 });
+    bottomAnchorMocks.scrollElement = viewport;
+    let containerHeight = 200;
+    const nativeGetBoundingClientRect =
+      HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.hasAttribute("data-queue-test-footer")) {
+          return new DOMRect(0, 0, 600, containerHeight);
+        }
+        if (this.getAttribute("aria-label") === "Queued messages") {
+          return new DOMRect(0, 0, 600, 100);
+        }
+        return nativeGetBoundingClientRect.call(this);
+      },
+    );
+    const queuedMessages = [
+      makeQueuedMessage("q_one", "First queued message"),
+      makeQueuedMessage("q_two", "Second queued message"),
+      makeQueuedMessage("q_three", "Third queued message"),
+    ];
+    const { container } = render(
+      <div data-queue-test-footer="">
+        <div data-app-composer="">
+          <QueuedMessagesList
+            queuedMessages={queuedMessages}
+            defaultExpanded
+            sendDisabled={false}
+            actionDisabled={false}
+            processingMessageId={null}
+            processingAction={null}
+            onSend={noop}
+            onReorder={noop}
+            onSetGroupBoundary={noop}
+            onEdit={noop}
+            onChangeSendTime={noopAsync}
+            onDelete={noop}
+          />
+        </div>
+      </div>,
+    );
+    const surface = container.querySelector<HTMLElement>(
+      'section[aria-label="Queued messages"]',
+    );
+
+    await waitFor(() => expect(surface?.style.height).toBe("124px"));
+
+    containerHeight = 400;
+    fireEvent(window, new Event("resize"));
+
+    await waitFor(() => expect(surface?.style.height).toBe("118px"));
+  });
+
   it("grows edit mode to fit the measured editor and its immediate neighbors", async () => {
     const viewport = document.createElement("div");
     Object.defineProperty(viewport, "clientHeight", { value: 500 });
@@ -1313,14 +1382,14 @@ describe("QueuedMessagesList", () => {
 
   it("reserves the actual occupied composer and footer height", () => {
     expect(
-      getInlineEditorSurfaceMaxHeight({
+      getAvailableQueueSurfaceHeight({
         containerHeight: 420,
         surfaceHeight: 240,
         viewportHeight: 320,
       }),
     ).toBe(140);
     expect(
-      getInlineEditorSurfaceMaxHeight({
+      getAvailableQueueSurfaceHeight({
         containerHeight: 420,
         surfaceHeight: 240,
         viewportHeight: 200,
