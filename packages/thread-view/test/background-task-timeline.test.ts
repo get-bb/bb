@@ -1249,6 +1249,130 @@ describe("background task timeline projection", () => {
     ).toMatchObject({ status: "interrupted" });
   });
 
+  it("lists a background script as a running background command with what it is doing, under the call that started it, until it ends", () => {
+    const scriptTask = (
+      overrides: Partial<ThreadEventBackgroundTaskItem>,
+    ): ThreadEventBackgroundTaskItem => ({
+      type: "backgroundTask",
+      id: "job-1",
+      familyId: "j_1",
+      taskType: "local_script",
+      description: "Run the suite",
+      status: "pending",
+      taskStatus: "running",
+      skipTranscript: false,
+      foreground: false,
+      stoppable: true,
+      parentToolCallId: "call-1",
+      script: { jobId: "j_1", outputBytes: 0 },
+      ...overrides,
+    });
+    const call = (status: "pending" | "completed"): ThreadEventWithMeta =>
+      withMeta(
+        {
+          type: status === "pending" ? "item/started" : "item/completed",
+          threadId: "thread-1",
+          providerThreadId: "provider-1",
+          scope: turnScope("turn-1"),
+          item: {
+            type: "toolCall",
+            id: "call-1",
+            tool: "codemode",
+            arguments: { code: "await tools.bash({})" },
+            status,
+            ...(status === "completed"
+              ? { result: "Script still running" }
+              : {}),
+          },
+        },
+        status === "pending" ? 2 : 4,
+      );
+    const running: ThreadEventWithMeta[] = [
+      turnStarted("turn-1", 1),
+      call("pending"),
+      agentTaskStarted(scriptTask({}), 3),
+      call("completed"),
+      turnCompleted("turn-1", 5),
+      withMeta(
+        {
+          type: "item/backgroundTask/progress",
+          threadId: "thread-1",
+          providerThreadId: "provider-1",
+          scope: threadScope(),
+          item: scriptTask({
+            script: {
+              jobId: "j_1",
+              startedAt: 1_500,
+              currentCall: 'bash {"command":"pnpm test"}',
+              lastNotice: "half way",
+              outputTail: "compiling\n",
+              outputBytes: 10,
+            },
+          }),
+        },
+        6,
+      ),
+    ];
+
+    const timeline = buildTimeline(running);
+    expect(timeline.activeWorkflows).toEqual([]);
+    expect(timeline.activeBackgroundCommands).toEqual([
+      expect.objectContaining({
+        itemId: "job-1",
+        taskType: "local_script",
+        description: "Run the suite",
+        taskStatus: "running",
+        stoppable: true,
+        script: {
+          jobId: "j_1",
+          startedAt: 1_500,
+          currentCall: 'bash {"command":"pnpm test"}',
+          lastNotice: "half way",
+          outputTail: "compiling\n",
+          outputBytes: 10,
+          result: null,
+        },
+      }),
+    ]);
+    const [turn] = timeline.rows;
+    const [callRow] = turn?.kind === "turn" ? (turn.children ?? []) : [];
+    expect(callRow).toMatchObject({
+      workKind: "delegation",
+      toolName: "codemode",
+      status: "completed",
+      childRows: [
+        { workKind: "workflow", taskType: "local_script", status: "pending" },
+      ],
+    });
+
+    const ended = buildTimeline([
+      ...running,
+      agentTaskCompleted(
+        scriptTask({
+          status: "completed",
+          taskStatus: "completed",
+          stoppable: undefined,
+          script: { jobId: "j_1", outputBytes: 10, result: "all green" },
+        }),
+        7,
+      ),
+    ]);
+    expect(ended.activeBackgroundCommands).toEqual([]);
+    const [endedTurn] = ended.rows;
+    const [endedCall] =
+      endedTurn?.kind === "turn" ? (endedTurn.children ?? []) : [];
+    expect(endedCall).toMatchObject({
+      childRows: [
+        {
+          taskType: "local_script",
+          status: "completed",
+          completedAt: 7_000,
+          script: { jobId: "j_1", result: "all green" },
+        },
+      ],
+    });
+  });
+
   it("hides skip_transcript tasks from the timeline", () => {
     const timeline = buildTimeline([
       turnStarted("turn-1", 1),

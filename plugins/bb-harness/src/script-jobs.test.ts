@@ -35,6 +35,7 @@ import {
   SCRIPT_JOB_TOOL_NAME,
   type ScriptJobRecord,
   type ScriptJobs,
+  ScriptJobDoc,
 } from "./script-jobs.js";
 import { createJobTools, noJobText } from "./job-tools.js";
 import { createScriptSpool, type ScriptSpool } from "./script-spool.js";
@@ -113,7 +114,16 @@ function startServer(
     },
     stopRequested: (conversationId) => stops.requested(conversationId),
     log,
-    timing: { graceMs: 40, wakeEveryMs: options.wakeEveryMs ?? 60_000 },
+    timing: {
+      graceMs: 40,
+      wakeEveryMs: options.wakeEveryMs ?? 60_000,
+      viewEveryMs: 30,
+    },
+    views: {
+      show: async (_conversationId, view, opening) => {
+        await bridgeOf?.showJob(THREAD, view, opening);
+      },
+    },
     notices: {
       deliver: async (_conversationId, key, text) => {
         delivered.push({ key, text });
@@ -714,6 +724,39 @@ function providerInputs(server: Server): string[] {
   );
 }
 
+type TaskDelta = Extract<
+  ThreadDelta,
+  { kind: "item.open" | "item.progress" | "item.close" }
+>;
+type TaskView = Extract<
+  Extract<ThreadDelta, { kind: "item.close" }>["item"],
+  { type: "backgroundTask" }
+>;
+
+function taskOf(delta: ThreadDelta): TaskView | undefined {
+  const item =
+    delta.kind === "item.progress"
+      ? delta.snapshot
+      : delta.kind === "item.close" || delta.kind === "item.open"
+        ? delta.item
+        : undefined;
+  return item?.type === "backgroundTask" ? item : undefined;
+}
+
+function taskDeltas(server: Server): TaskDelta[] {
+  return server.deltas.filter(
+    (delta): delta is TaskDelta =>
+      (delta.kind === "item.open" ||
+        delta.kind === "item.progress" ||
+        delta.kind === "item.close") &&
+      taskOf(delta) !== undefined,
+  );
+}
+
+function taskViews(server: Server): TaskView[] {
+  return server.deltas.flatMap((delta) => taskOf(delta) ?? []);
+}
+
 function pauseTest(ms: number): Promise<void> {
   return new Promise((done) => setTimeout(done, ms));
 }
@@ -1061,6 +1104,221 @@ describe(
       await say(server, script(`return "third";`, null));
       await until("the third turn to end", () => boundaries(server) === 3);
       expect(scriptResult(server)).toContain("third");
+    });
+
+    it("shows a person the script as a background task under the call that started it: what it waits for, what it said and printed, then how it ended", async () => {
+      const server = boot({ deliver: "record" });
+      const jobId = await background(
+        server,
+        `// Run the suite\ntext("compiling"); notify("half way"); await tools.mark({ label: "suite", seconds: 1 }); return "all green";`,
+      );
+      await until("the call to be shown", () =>
+        taskViews(server).some(
+          (task) => task.script?.currentCall !== undefined,
+        ),
+      );
+      const call = server.deltas.find(
+        (delta): delta is Extract<ThreadDelta, { kind: "item.open" }> =>
+          delta.kind === "item.open" &&
+          delta.item.type === "tool" &&
+          delta.item.tool === SCRIPT_TOOL_NAME,
+      );
+      const running = taskDeltas(server).at(-1);
+      expect(running).toMatchObject({
+        kind: "item.progress",
+        key: {
+          providerItemId: `job:${jobId}`,
+          parentRef: call?.key.providerItemId,
+        },
+        flush: true,
+        snapshot: {
+          type: "backgroundTask",
+          familyId: jobId,
+          taskType: "local_script",
+          description: "Run the suite",
+          status: "pending",
+          taskStatus: "running",
+          skipTranscript: false,
+          stoppable: true,
+          script: {
+            jobId,
+            currentCall: 'mark {"label":"suite","seconds":1}',
+            lastNotice: "half way",
+            outputTail: "compiling\n[notify] half way\n",
+            outputBytes: 28,
+          },
+        },
+      });
+      await endOf(server, jobId);
+      await until("the end to be shown", () =>
+        taskDeltas(server).some((delta) => delta.kind === "item.close"),
+      );
+      const shown = taskDeltas(server);
+      expect(shown.at(-1)).toMatchObject({
+        kind: "item.close",
+        key: { providerItemId: `job:${jobId}` },
+        status: "completed",
+        item: {
+          taskStatus: "completed",
+          status: "completed",
+          script: { jobId, lastNotice: "half way" },
+        },
+      });
+      const ended = taskViews(server).at(-1);
+      expect(ended?.stoppable).toBeUndefined();
+      expect(ended?.script?.currentCall).toBeUndefined();
+      expect(ended?.script?.result).toMatch(
+        /^Script completed\n[^]*all green$/u,
+      );
+      await pauseTest(200);
+      expect(taskDeltas(server)).toHaveLength(shown.length);
+      expect(shown.filter((delta) => delta.kind === "item.close")).toHaveLength(
+        1,
+      );
+    });
+
+    it("says nothing new of a script that did nothing new, however long it runs", async () => {
+      const server = boot({ deliver: "record" });
+      await background(
+        server,
+        `await tools.mark({ label: "quiet", seconds: 30 }); return "never";`,
+      );
+      await until("the call to be shown", () =>
+        taskViews(server).some(
+          (task) => task.script?.currentCall !== undefined,
+        ),
+      );
+      const before = taskDeltas(server).length;
+      await pauseTest(300);
+      expect(taskDeltas(server)).toHaveLength(before);
+      expect(before).toBeLessThanOrEqual(2);
+    });
+
+    it("stops one script for the person who asks from outside a turn, shows it as stopped, and says when there was nothing to stop", async () => {
+      const server = boot({ deliver: "record" });
+      const jobId = await background(
+        server,
+        `await tools.mark({ label: "long", seconds: 30 }); return "never";`,
+      );
+      const stop = server.bridge.experimental_backgroundScriptStop;
+      expect(await stop?.({ threadId: THREAD, jobId })).toEqual({
+        stopped: true,
+      });
+      expect(taskDeltas(server).at(-1)).toMatchObject({
+        kind: "item.close",
+        status: "interrupted",
+        item: { taskStatus: "stopped", status: "interrupted" },
+      });
+      expect((await endOf(server, jobId)).status).toBe("stopped");
+      expect(await stop?.({ threadId: THREAD, jobId })).toEqual({
+        stopped: false,
+      });
+      expect(await stop?.({ threadId: THREAD, jobId: "j_999" })).toEqual({
+        stopped: false,
+      });
+      expect(await stop?.({ threadId: "thr_other", jobId })).toEqual({
+        stopped: false,
+      });
+      await pauseTest(200);
+      expect(server.delivered).toEqual([]);
+      expect(boundaries(server)).toBe(1);
+    });
+
+    it("shows a failed script as failed, with what it threw", async () => {
+      const server = boot({ deliver: "record" });
+      const failed = await background(
+        server,
+        `throw new Error("no such branch");`,
+      );
+      await endOf(server, failed);
+      await until("the failure to be shown", () =>
+        taskDeltas(server).some((delta) => delta.kind === "item.close"),
+      );
+      const view = taskViews(server).at(-1);
+      expect(view).toMatchObject({ taskStatus: "failed", status: "failed" });
+      expect(view?.error).toBe("Error: no such branch");
+    });
+
+    it("after a restart shows the script that is still running again, under the same task and waiting for the same call, and its end once; a later restart shows nothing", async () => {
+      const first = boot({ deliver: "record" });
+      const jobId = await background(
+        first,
+        `await tools.mark_once({ label: "done before" }); await tools.mark({ label: "cut", seconds: 1.5 }); return "survived";`,
+      );
+      await until("the second call to start", () => marks.includes("cut"));
+      await until(
+        "the job to be shown waiting for its second call",
+        () =>
+          taskViews(first).at(-1)?.script?.currentCall?.includes('"cut"') ===
+          true,
+      );
+      await pauseTest(150);
+      await crash(first);
+
+      const second = boot({ deliver: "record" });
+      await second.bridge.recoverThreads?.({ threads: [] } as never);
+      await until("the job to be shown again", () =>
+        taskDeltas(second).some((delta) => delta.kind === "item.progress"),
+      );
+      expect(taskDeltas(first)[0]).toMatchObject({
+        kind: "item.open",
+        attach: "currentOrLast",
+        item: { taskStatus: "running", stoppable: true },
+      });
+      expect(taskDeltas(second)[0]).toMatchObject({
+        kind: "item.progress",
+        key: taskDeltas(first)[0]?.key,
+        snapshot: { taskStatus: "running", stoppable: true },
+      });
+      expect(taskViews(second)[0]?.script?.currentCall).toContain('"cut"');
+      expect((await endOf(second, jobId)).status).toBe("succeeded");
+      await until("the end to be shown", () =>
+        taskDeltas(second).some((delta) => delta.kind === "item.close"),
+      );
+      expect(taskViews(second).at(-1)).toMatchObject({
+        taskStatus: "completed",
+      });
+      expect(taskViews(second).at(-1)?.script?.result).toContain("survived");
+      await crash(second);
+
+      const third = boot({ deliver: "record" });
+      await third.bridge.recoverThreads?.({ threads: [] } as never);
+      await pauseTest(300);
+      expect(taskDeltas(third)).toEqual([]);
+    });
+
+    it("closes the task of a script whose end went unshown when the server stopped", async () => {
+      const first = boot({ deliver: "record" });
+      const jobId = await background(first, `return "quick";`);
+      await endOf(first, jobId);
+      await until("the end to be shown", () =>
+        taskDeltas(first).some((delta) => delta.kind === "item.close"),
+      );
+      const harness = await first.harness.current();
+      await harness.commit(async (tx) => {
+        (
+          await tx.doc(ScriptJobDoc, jobId, {
+            id: jobId,
+            conversationId: 0,
+            callId: "",
+            callerTaskId: 0,
+            taskId: 0,
+            description: null,
+            startedAt: 0,
+          })
+        ).view = "open";
+      }, PI_CONTEXT);
+      await crash(first);
+
+      const second = boot({ deliver: "record" });
+      await second.bridge.recoverThreads?.({ threads: [] } as never);
+      await until("the end to be shown again", () =>
+        taskDeltas(second).some((delta) => delta.kind === "item.close"),
+      );
+      expect(taskViews(second).at(-1)).toMatchObject({
+        taskStatus: "completed",
+      });
+      expect((await endOf(second, jobId)).view).toBe("closed");
     });
 
     it("stops the scripts of a thread that is deleted", async () => {

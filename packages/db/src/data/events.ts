@@ -39,6 +39,7 @@ import type {
 import {
   LOCAL_AGENT_TASK_TYPE,
   LOCAL_BASH_TASK_TYPE,
+  LOCAL_SCRIPT_TASK_TYPE,
   LOCAL_SUBAGENT_TASK_TYPE,
   LOCAL_WORKFLOW_TASK_TYPE,
   THREAD_CONTEXT_CLEAR_OPERATION,
@@ -2975,7 +2976,7 @@ export function listActiveBackgroundTaskCountsByThreadIds(
 ): ActiveBackgroundTaskCountRow[] {
   const rows = queryInSqliteVariableBatches({
     dedupeKey: (threadId) => threadId,
-    fixedVariableCount: 14,
+    fixedVariableCount: 16,
     queryBatch: (threadIds) => {
       const startedType = "item/started" satisfies ThreadEventType;
       const progressType =
@@ -3034,8 +3035,10 @@ export function listActiveBackgroundTaskCountsByThreadIds(
       ) AS activeBackgroundAgentCount,
       SUM(
         CASE
-          WHEN json_extract(active_event.data, '$.item.taskType') =
-            ${LOCAL_BASH_TASK_TYPE}
+          WHEN json_extract(active_event.data, '$.item.taskType') IN (
+            ${LOCAL_BASH_TASK_TYPE},
+            ${LOCAL_SCRIPT_TASK_TYPE}
+          )
           THEN 1
           ELSE 0
         END
@@ -3051,7 +3054,8 @@ export function listActiveBackgroundTaskCountsByThreadIds(
         ${LOCAL_WORKFLOW_TASK_TYPE},
         ${LOCAL_AGENT_TASK_TYPE},
         ${LOCAL_SUBAGENT_TASK_TYPE},
-        ${LOCAL_BASH_TASK_TYPE}
+        ${LOCAL_BASH_TASK_TYPE},
+        ${LOCAL_SCRIPT_TASK_TYPE}
       )
       AND COALESCE(
         json_extract(active_event.data, '$.item.skipTranscript'),

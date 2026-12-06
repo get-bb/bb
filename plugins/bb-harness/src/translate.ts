@@ -328,7 +328,7 @@ export interface RunTranslatorArgs {
   providerInput?: string;
 }
 
-function toolKey(callId: string): string {
+export function toolKey(callId: string): string {
   return `tool:${callId}`;
 }
 

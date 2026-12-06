@@ -20,7 +20,11 @@ import {
   turnScope,
 } from "@bb/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { settleDanglingBackgroundTasks } from "../../src/services/threads/background-task-reconciliation.js";
+import {
+  listOpenThreadBackgroundTasks,
+  settleDanglingBackgroundTasks,
+  settleDanglingBackgroundTasksForStoppedThreadInTransaction,
+} from "../../src/services/threads/background-task-reconciliation.js";
 import { handleDaemonSocketClosed } from "../../src/internal/session-owner-side-effects.js";
 import { onDaemonSocketOpen } from "../../src/ws/daemon-protocol.js";
 import { runThreadLifecycleTransaction } from "../../src/services/threads/lifecycle/run.js";
@@ -539,9 +543,9 @@ describe("settleDanglingBackgroundTasks", () => {
           aggregatedOutput: "ready on :3000\nGET / 200\n",
         },
       });
-      expect(listSettledBackgroundTaskItems(harness, fixture.thread.id)).toEqual(
-        [{ status: "interrupted", taskStatus: "stopped" }],
-      );
+      expect(
+        listSettledBackgroundTaskItems(harness, fixture.thread.id),
+      ).toEqual([{ status: "interrupted", taskStatus: "stopped" }]);
     });
   });
 
@@ -560,6 +564,85 @@ describe("settleDanglingBackgroundTasks", () => {
       expect(listSettledBackgroundTaskItems(harness, thread.id)).toEqual([
         { status: "completed", taskStatus: "completed" },
       ]);
+    });
+  });
+});
+
+describe("settling the background tasks of a stopped thread", () => {
+  function seedCommandAndScript(harness: TestAppHarness): string {
+    const fixture = seedThreadFixture(harness, {});
+    const tasks = [
+      { itemId: "task:bash-1", taskType: "local_bash" },
+      { itemId: "task:script-1", taskType: "local_script" },
+    ];
+    seedStoredEvent(harness.deps, {
+      threadId: fixture.thread.id,
+      environmentId: fixture.environment.id,
+      sequence: 1,
+      type: "turn/started",
+      scope: turnScope("turn-1"),
+      providerThreadId: "session-1",
+      data: { providerThreadId: "session-1" },
+    });
+    tasks.forEach((task, index) => {
+      seedStoredEvent(harness.deps, {
+        threadId: fixture.thread.id,
+        environmentId: fixture.environment.id,
+        sequence: 2 + index,
+        type: "item/started",
+        scope: turnScope("turn-1"),
+        providerThreadId: "session-1",
+        itemId: task.itemId,
+        itemKind: "backgroundTask",
+        data: {
+          providerThreadId: "session-1",
+          item: {
+            id: task.itemId,
+            type: "backgroundTask",
+            taskType: task.taskType,
+            description: task.taskType,
+            status: "pending",
+            taskStatus: "running",
+            skipTranscript: false,
+            foreground: false,
+          },
+        },
+      });
+    });
+    return fixture.thread.id;
+  }
+
+  function settle(
+    harness: TestAppHarness,
+    threadId: string,
+    keepScripts: boolean,
+  ): string[] {
+    harness.deps.db.transaction(
+      (tx) => {
+        settleDanglingBackgroundTasksForStoppedThreadInTransaction(
+          { db: tx, hub: harness.deps.hub, logger: harness.deps.logger },
+          { keepScripts, threadId },
+        );
+      },
+      { behavior: "immediate" },
+    );
+    return listOpenThreadBackgroundTasks(harness.deps.db, { threadId }).map(
+      (task) => task.taskType,
+    );
+  }
+
+  it("leaves a background script open when its provider answered the stop, for the provider to settle, and settles the rest", async () => {
+    await withTestHarness(async (harness) => {
+      const threadId = seedCommandAndScript(harness);
+      expect(settle(harness, threadId, true)).toEqual(["local_script"]);
+      expect(settle(harness, threadId, true)).toEqual(["local_script"]);
+    });
+  });
+
+  it("settles a background script too when no provider is left to do it", async () => {
+    await withTestHarness(async (harness) => {
+      const threadId = seedCommandAndScript(harness);
+      expect(settle(harness, threadId, false)).toEqual([]);
     });
   });
 });

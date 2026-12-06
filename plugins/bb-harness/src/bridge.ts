@@ -38,7 +38,12 @@ import {
 import type { StopLedger } from "./machine-tools.js";
 import type { NestedCalls } from "./nested-calls.js";
 import type { PluginTools } from "./plugin-tools.js";
-import { scriptJobTaskIds, type ScriptJobs } from "./script-jobs.js";
+import { jobViewDeltas } from "./job-view.js";
+import {
+  scriptJobTaskIds,
+  type JobView,
+  type ScriptJobs,
+} from "./script-jobs.js";
 import {
   COMPACTION_ENTRY_KIND,
   compactionClosed,
@@ -84,6 +89,7 @@ interface Run extends RunStart {
 export interface PiBridge extends experimental_PluginServerBridge {
   threadDeleted(threadId: string): Promise<void>;
   notice(threadId: string, key: string, text: string): Promise<void>;
+  showJob(threadId: string, view: JobView, opening: boolean): Promise<void>;
   working(threadId: string): boolean;
   compactedAtRest(threadId: string, entryId: number): Promise<void>;
   reconcileAfterLateReopen(): Promise<void>;
@@ -103,7 +109,7 @@ export interface PiBridgeArgs {
   agentChange?(turn: TurnAgentInput): Promise<AgentChange>;
   messageFor?(params: TurnStartParams, model: ModelRef): Promise<MessageOf>;
   idle?: Pick<IdleCompaction, "start" | "forget" | "dispose">;
-  jobs?: Pick<ScriptJobs, "sweep" | "stopAll">;
+  jobs?: Pick<ScriptJobs, "sweep" | "stopAll" | "list" | "stop" | "show">;
 }
 
 export interface TurnAgentInput {
@@ -924,6 +930,33 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     },
 
     notice,
+
+    async showJob(threadId, view, opening) {
+      if ((await server.conversationOf(threadId)) === undefined) {
+        throw new Error(
+          `The conversation of thread ${threadId} is not in this server's storage`,
+        );
+      }
+      if (!disposed) {
+        host.emit(threadId, jobViewDeltas(view, opening));
+      }
+    },
+
+    async experimental_backgroundScriptStop(params) {
+      const conversation = await server.conversationOf(params.threadId);
+      if (conversation === undefined || args.jobs === undefined) {
+        return { stopped: false };
+      }
+      const before = (await args.jobs.list(conversation.id)).find(
+        (job) => job.id === params.jobId,
+      );
+      if (before?.status !== "running") {
+        return { stopped: false };
+      }
+      await args.jobs.stop(conversation.id, params.jobId);
+      await args.jobs.show(conversation.id);
+      return { stopped: true };
+    },
 
     async threadDeleted(threadId) {
       const conversation = await server.conversationOf(threadId);

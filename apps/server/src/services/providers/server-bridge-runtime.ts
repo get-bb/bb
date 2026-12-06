@@ -24,6 +24,7 @@ import {
   type ToolCallResponse,
 } from "@bb/domain";
 import {
+  THREAD_EVENT_GRAMMAR_RULES,
   ThreadEventGrammar,
   threadDeltaSchema,
   type BridgeExecutionOptions,
@@ -41,6 +42,7 @@ import { z } from "zod";
 import { ingestThreadEvents } from "../../internal/events.js";
 import type { LoggedPendingInteractionWorkSessionDeps } from "../../types.js";
 import { readAttachmentRange } from "../projects/attachments.js";
+import { listOpenThreadBackgroundTasks } from "../threads/background-task-reconciliation.js";
 import {
   runThreadPluginToolCall,
   unsupportedToolCallResponse,
@@ -86,6 +88,11 @@ export interface ServerBridgeRuntime {
     resolution: PendingInteractionResolution;
   }): boolean;
   steerTurn(args: ServerBridgeSteerArgs): Promise<void>;
+  /** Null when the provider cannot stop a single background script. */
+  stopBackgroundScript(args: {
+    jobId: string;
+    threadId: string;
+  }): Promise<{ stopped: boolean } | null>;
   stopThread(args: {
     threadId: string;
   }): Promise<{ providerCheckpointId: string | null }>;
@@ -167,6 +174,15 @@ export function createServerBridgeRuntime(
     return restored;
   }
 
+  function isStoredOpenBackgroundTask(
+    threadId: string,
+    itemId: string,
+  ): boolean {
+    return listOpenThreadBackgroundTasks(deps.db, { threadId }).some(
+      (item) => item.id === itemId,
+    );
+  }
+
   function stamp(
     event: ThreadEvent,
     threadId: string,
@@ -225,7 +241,18 @@ export function createServerBridgeRuntime(
       if (stamped === null) {
         continue;
       }
-      const verdict = grammar.observe(stamped);
+      let verdict = grammar.observe(stamped);
+      if (
+        verdict.kind === "violation" &&
+        verdict.rule === THREAD_EVENT_GRAMMAR_RULES.itemOpensBeforeDelta &&
+        stamped.type === "item/backgroundTask/progress" &&
+        isStoredOpenBackgroundTask(threadId, stamped.item.id)
+      ) {
+        // A background task outlives its turn, a stop of its thread and a
+        // restart of the server, all of which empty the grammar's memory.
+        grammar.adoptOpenItem(threadId, stamped.item.id);
+        verdict = grammar.observe(stamped);
+      }
       if (verdict.kind === "violation") {
         args.reportProblem(
           `dropped ${stamped.type} in thread ${threadId} (${verdict.rule}): ${verdict.reason}`,
@@ -665,6 +692,18 @@ export function createServerBridgeRuntime(
       activeTurnIds.delete(threadId);
       await intake;
       return { providerCheckpointId: result.providerCheckpointId ?? null };
+    },
+
+    async stopBackgroundScript({ jobId, threadId }) {
+      if (bridge.experimental_backgroundScriptStop === undefined) {
+        return null;
+      }
+      const result = await bridge.experimental_backgroundScriptStop({
+        threadId,
+        jobId,
+      });
+      await intake;
+      return { stopped: result.stopped };
     },
 
     resolveInteraction({ providerRequestId, resolution }) {

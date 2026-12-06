@@ -223,6 +223,7 @@ interface WorkflowRowArgs extends RowBaseOverrideArgs {
   id?: string;
   itemId?: string;
   model?: string | null;
+  script?: TimelineWorkflowWorkRow["script"];
   seq?: number;
   sourceSeqEnd?: number;
   sourceSeqStart?: number;
@@ -957,6 +958,7 @@ export function workflowRow({
   threadId,
   turnId,
   usage = null,
+  script = null,
   workflow = null,
   workflowName = "fixture-workflow",
 }: WorkflowRowArgs = {}): TimelineWorkflowWorkRow {
@@ -986,6 +988,7 @@ export function workflowRow({
     usage,
     summary,
     error,
+    script,
     completedAt: completedAtFromDuration(base.startedAt, durationMs),
   };
 }

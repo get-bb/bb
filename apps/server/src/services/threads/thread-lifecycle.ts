@@ -479,6 +479,7 @@ export function settleThreadStorageDeleteCommandResult(
     return emptyCommandResultSideEffects();
   }
   settleDanglingBackgroundTasksForStoppedThreadInTransaction(args.deps, {
+    keepScripts: false,
     threadId: args.command.threadId,
   });
   markThreadStorageDeleted(args.deps.db, {
@@ -835,7 +836,11 @@ function requestThreadStopInTransaction(
       environmentId: environment.id,
       threadId: thread.id,
     });
-  if (discarded && environment.environmentProviderId !== null && selection !== null) {
+  if (
+    discarded &&
+    environment.environmentProviderId !== null &&
+    selection !== null
+  ) {
     updateThread(deps.db, deps.hub, thread.id, { environmentId: null });
     context.request.environmentIntent = {
       type: "provider",
@@ -1262,12 +1267,12 @@ export async function reconcileDaemonReportedThreads(
     hostId: args.hostId,
     statuses: ["active", "starting", "stopping", "idle", "error"],
   }).filter(
-      (thread) =>
-        running.has(thread.id) ||
-        thread.status === "active" ||
-        thread.status === "starting" ||
-        thread.status === "stopping",
-    );
+    (thread) =>
+      running.has(thread.id) ||
+      thread.status === "active" ||
+      thread.status === "starting" ||
+      thread.status === "stopping",
+  );
   const threadIds = new Set([
     ...candidates.map((thread) => thread.id),
     ...listThreadIdsWithTurnRequestsForHost(deps.db, { hostId: args.hostId }),

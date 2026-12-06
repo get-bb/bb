@@ -21,6 +21,7 @@ import {
 } from "./thread-event-scope.js";
 import { clientTurnRequestIdSchema } from "./protocol-ids.js";
 import {
+  backgroundScriptSnapshotSchema,
   backgroundTaskStatusSchema,
   backgroundTaskUsageSchema,
   workflowProgressSnapshotSchema,
@@ -381,6 +382,7 @@ export const threadEventBackgroundTaskItemSchema = z.object({
   summary: z.string().optional(),
   error: z.string().optional(),
   outputFile: z.string().optional(),
+  script: backgroundScriptSnapshotSchema.optional(),
   stoppable: z.literal(true).optional(),
   ownerStopped: z.literal(true).optional(),
   ...itemPresentationField,

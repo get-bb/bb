@@ -586,6 +586,7 @@ export function createDeltaAssembler(
         ...(shape.outputFile === undefined
           ? {}
           : { outputFile: shape.outputFile }),
+        ...(shape.script === undefined ? {} : { script: shape.script }),
         ...(shape.stoppable === undefined
           ? {}
           : { stoppable: shape.stoppable }),
@@ -1552,13 +1553,25 @@ export function createDeltaAssembler(
       case "item.progress": {
         const keyStr = itemKeyString(delta.key);
         const open = state.openItemsByKey.get(keyStr);
+        const stableItemId =
+          delta.key.providerItemId !== undefined &&
+          options.stableItemId !== undefined
+            ? mintItemId(state, delta.key.providerItemId)
+            : undefined;
         const bbItemId =
           open?.bbItemId ??
           (delta.key.providerItemId !== undefined
             ? state.bbItemIdByProviderItemId.get(delta.key.providerItemId)
             : undefined) ??
+          stableItemId ??
           delta.key.providerItemId ??
           mintItemId();
+        if (
+          delta.key.providerItemId !== undefined &&
+          bbItemId === stableItemId
+        ) {
+          registerItemId(state, delta.key.providerItemId, bbItemId);
+        }
         const parentToolCallId = mapParentRef(state, delta.key.parentRef);
         let event: ThreadEvent;
         if (delta.snapshot?.type === "delegation") {
