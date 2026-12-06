@@ -470,7 +470,7 @@ function ConnectionPage({
     listing: ToolList;
   } | null>(null);
   const toolsKey = `${connection.id}:${revision}:${probe === undefined ? "" : JSON.stringify(probe)}`;
-  const tools = loaded?.key === toolsKey ? loaded.listing : null;
+  const tools = loaded?.listing ?? null;
   const [advanced, setAdvanced] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [headerName, setHeaderName] = useState("Authorization");
