@@ -50,6 +50,14 @@ Rules:
 - The short name cannot be changed after adding, because it is part of every tool name. Choose it with `--slug`, or let bb make one from the name.
 - `--era` is for a server that misreports what it speaks. Leave it at `auto`.
 
+## Copy connections from an agent
+
+1. List first: `bb mcp-gateway import [--machine <name-or-id>] [--project-path <absolute-path>] [--json]`. The machine defaults to the one running bb, or the first online machine. The project path is on that machine. The scan checks Claude Code, Codex, OpenCode and Gemini CLI settings. It does not edit them or run the servers.
+2. Review the names, addresses, and headers to re-enter with the user. Use the same machine and project path with `--apply <key> [<key> ...]` to copy selected definitions, or `--all` if the user wants all eligible entries. An import re-reads the files and skips changed definitions and addresses already connected. Imported connections are on for every project unless you pass `--home <project-id>` or `--off`.
+3. Tell the user which header names need values. To check the remaining names later without a scan, use `bb mcp-gateway import --needs-values <connection> [--json]`. They can open the connection in Settings → MCP connections and choose **Enter values**. Never ask for a token in chat, copy an environment variable reference, or read an agent's file to recover a key. To check the server after configuration, use `bb mcp-gateway test <connection>`.
+
+Settings → MCP connections → Import offers the same scan and checklist. The copy does not replace or disable the original. Remote addresses will be used **from the bb server**. Local commands and explicit legacy SSE endpoints appear in the list but cannot be imported. If an address contains credentials, ask for a clean endpoint instead.
+
 ## Sign in to a server
 
 A server that uses OAuth shows as needing a sign-in in `test`, and `list` says `signed in` once it has one. You cannot sign in for the user: you start the sign-in and they finish it in a browser.

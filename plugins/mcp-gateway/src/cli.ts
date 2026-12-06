@@ -2,6 +2,9 @@ import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { ConnectionError, eraPreferenceSchema } from "./connections.js";
 import type { Gateway } from "./engine/gateway.js";
+import { importCommand } from "./import/cli.js";
+import type { ImportService } from "./import/contract.js";
+import type { ImportMachines } from "./import/plugin.js";
 import { signInCommands } from "./oauth/cli.js";
 import type { SignInService } from "./oauth/sign-in.js";
 import type {
@@ -59,6 +62,9 @@ const TOKEN_TTL_MAX_MS = 24 * 60 * 60_000;
 const jsonObjectSchema = z.record(z.string(), z.unknown());
 
 export interface CliDependencies {
+  imports: ImportService;
+  machines(): Promise<ImportMachines>;
+  needsValues(connection: string): string[];
   service: ConnectionService;
   gateway: Gateway;
   tokens: SessionTokens;
@@ -610,6 +616,11 @@ export function createCli(dependencies: CliDependencies) {
           );
         },
       }),
+      import: importCommand(
+        dependencies.imports,
+        dependencies.machines,
+        dependencies.needsValues,
+      ),
       ...signInCommands(dependencies.signIn),
     },
   });

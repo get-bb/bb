@@ -1,0 +1,16 @@
+{
+  // Do not resolve substitutions.
+  "mcp": {
+    "r": {
+      "type": "remote",
+      "url": "https://oc.test/mcp",
+      "headers": { "Authorization": "{env:FIXTURE_VAR}" },
+    },
+    "l": {
+      "type": "local",
+      "command": ["node", "fixture-private"],
+      "environment": { "A": "fixture-private" },
+    },
+    "override": { "enabled": false },
+  },
+}

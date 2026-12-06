@@ -1,0 +1,40 @@
+{
+  "mcpServers": {
+    "docs": {
+      "type": "http",
+      "url": "https://docs.test/mcp",
+      "headers": {
+        "X-Key": "fixture-private",
+        "X-Env": "${FIXTURE_VAR}"
+      }
+    },
+    "old": {
+      "type": "sse",
+      "url": "https://legacy.test/sse"
+    },
+    "local": {
+      "command": "npx",
+      "args": ["fixture-private"],
+      "env": {
+        "MY_KEY": "fixture-private"
+      }
+    }
+  },
+  "projects": {
+    "/project": {
+      "mcpServers": {
+        "p": {
+          "type": "http",
+          "url": "https://project.test/mcp"
+        }
+      }
+    },
+    "/other": {
+      "mcpServers": {
+        "other": {
+          "command": "do-not-run"
+        }
+      }
+    }
+  }
+}

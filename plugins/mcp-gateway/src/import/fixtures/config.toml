@@ -1,0 +1,10 @@
+[mcp_servers."Design Tools"]
+url = "https://design.test/mcp"
+bearer_token_env_var = "FIXTURE_VAR"
+http_headers = { "X-Static" = "fixture-private" }
+[mcp_servers."Design Tools".env_http_headers]
+X-Env = "FIXTURE_VAR"
+[mcp_servers.bin]
+command = "node"
+args = ["fixture-private"]
+env = { A = "fixture-private" }

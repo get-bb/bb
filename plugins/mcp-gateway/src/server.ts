@@ -16,6 +16,11 @@ import {
 } from "./connections.js";
 import { createGateway } from "./engine/gateway.js";
 import type { Gateway, View } from "./engine/gateway.js";
+import {
+  importRpcMethods,
+  IMPORT_MIGRATIONS,
+  setUpImport,
+} from "./import/plugin.js";
 import { contributeNativeMcpServer } from "./native.js";
 import { setUpSignIn } from "./oauth/plugin.js";
 import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
@@ -121,6 +126,7 @@ export const rpcContract = defineRpcContract({
     input: setThreadAccessInputSchema,
     output: z.strictObject({ connection: connectionSchema }),
   },
+  ...importRpcMethods,
   ...signInRpcMethods,
 });
 
@@ -148,6 +154,7 @@ export default function plugin(bb: BbPluginApi): void {
     ...OAUTH_MIGRATIONS,
     ...ACCESS_MIGRATIONS,
     ...TOKEN_MIGRATIONS,
+    ...IMPORT_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
@@ -196,14 +203,22 @@ export default function plugin(bb: BbPluginApi): void {
     log,
   });
   bb.onDispose(() => gateway.close());
+  const changed = (): void => {
+    gateway.toolsChanged();
+    bb.realtime.publish(ACCESS_CHANNEL, { at: Date.now() });
+  };
   const service = createConnectionService(store, gateway, {
     ...access,
     switches,
-    changed: () => {
-      gateway.toolsChanged();
-      bb.realtime.publish(ACCESS_CHANNEL, { at: Date.now() });
-    },
+    changed,
   });
+  const { imports, machines, needsValues } = setUpImport(
+    bb,
+    db,
+    store,
+    service,
+    changed,
+  );
   const projects = async (): Promise<ProjectSummary[]> =>
     projectListSchema
       .parse(await bb.sdk.projects.list())
@@ -300,6 +315,12 @@ export default function plugin(bb: BbPluginApi): void {
           override,
         ),
       })),
+    "imports.machines": machines,
+    "imports.scan": (input) => refusing(() => imports.scan(input)),
+    "imports.apply": (input) =>
+      refusing(() => imports.apply(input, { createdBy: "user" })),
+    "imports.needsValues": ({ connection }) =>
+      refusing(() => needsValues(connection)),
     ...signInRpcHandlers(access.signIn),
   });
 
@@ -307,6 +328,9 @@ export default function plugin(bb: BbPluginApi): void {
 
   bb.cli.register(
     createCli({
+      needsValues,
+      imports,
+      machines,
       service,
       gateway,
       tokens,
