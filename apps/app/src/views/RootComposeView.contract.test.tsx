@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +23,7 @@ import {
   resetFocusedAppNavigationSurfacesForTest,
 } from "@/lib/app-navigation-host";
 import { createPluginPanelController } from "@/lib/plugin-panel-controller";
+import { sdk } from "@/lib/sdk";
 import { DefaultPaneContextProvider } from "@/views/thread-detail/PaneContext";
 import { ROOT_COMPOSE_FIXED_PANEL_STATE_ID } from "@/views/RootComposePanelTabContent";
 import {
@@ -43,6 +44,7 @@ const probe = vi.hoisted(
     current: null,
   }),
 );
+const hostTerminalList = vi.hoisted(() => vi.fn());
 const appCommandHandlers = vi.hoisted(
   () => new Map<string, () => boolean | void>(),
 );
@@ -104,7 +106,9 @@ vi.mock("@/hooks/queries/thread-terminal-queries", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("@/hooks/queries/thread-terminal-queries")
   >()),
-  useTerminals: () => ({ data: undefined }),
+  useTerminals: (scope: unknown, options?: { enabled?: boolean }) => ({
+    data: options?.enabled === true ? hostTerminalList(scope) : undefined,
+  }),
   useEnvironmentTerminals: () => ({ data: undefined }),
   useCloseTerminal: () => ({ mutateAsync: vi.fn() }),
 }));
@@ -138,7 +142,18 @@ vi.mock("@/hooks/queries/sidebar-navigation-query", () => ({
         makeProjectWithThreadsResponse({
           id: "proj_alpha",
           name: "Alpha",
-          sources: [],
+          sources: [
+            {
+              id: "src_alpha",
+              projectId: "proj_alpha",
+              type: "local_path",
+              hostId: CONTRACT_HOST_ID,
+              path: CONTRACT_PROJECT_PATH,
+              isDefault: true,
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          ],
         }),
       ],
       personalProject: makeProjectWithThreadsResponse({
@@ -231,6 +246,7 @@ vi.mock("@/components/dialogs/ProjectMachineSetupDialog", () => ({
 
 const NO_TABS = { open: false, selectedKey: null, tabs: [] };
 const CONTRACT_HOST_ID = "host_contract";
+const CONTRACT_PROJECT_PATH = "/workspace";
 
 const actionTab = {
   id: "chat",
@@ -239,6 +255,7 @@ const actionTab = {
 } as const;
 
 beforeEach(() => {
+  hostTerminalList.mockReset();
   appCommandHandlers.clear();
   window.localStorage.clear();
   resetFixedPanelTabsStateForTest();
@@ -336,6 +353,68 @@ describe("New thread screen homepage sections", () => {
       );
     },
   );
+});
+
+function terminalTabIds(sink: ContractStateSink) {
+  return sink.current?.secondary.tabs.flatMap((tab) =>
+    tab.kind === "terminal" ? [tab.terminalId] : [],
+  );
+}
+
+it("does not import unowned host-path terminals when reopening the New thread panel", async () => {
+  window.sessionStorage.setItem("bb.root-compose.project-id", "proj_alpha");
+  const sink: ContractStateSink = { current: null };
+  renderNewThreadScreen(sink);
+  await screen.findByTestId("new-thread-prompt-box");
+  await waitFor(() => expect(getFocusedAppPanelController()).not.toBeNull());
+  const panel = createPluginPanelController(
+    CONTRACT_PLUGIN_ID,
+    getFocusedAppPanelController,
+  );
+  act(() => {
+    expect(panel.openTab({ tab: actionTab })).toBe(true);
+  });
+  const pluginTabId = snapshotFromState(sink).activeTabId;
+  expect(pluginTabId).not.toBeNull();
+  const panelToggle = () => {
+    expect(appCommandHandlers.get("panel.toggle")?.()).not.toBe(false);
+  };
+  act(panelToggle);
+  expect(snapshotFromState(sink).isOpen).toBe(false);
+
+  const pluginSession = makeTerminalSession({
+    id: "term_plugin",
+    title: "zsh",
+    threadId: null,
+    environmentId: null,
+    hostId: CONTRACT_HOST_ID,
+    initialCwd: CONTRACT_PROJECT_PATH,
+  });
+  hostTerminalList.mockClear();
+  hostTerminalList.mockReturnValue({ sessions: [pluginSession] });
+  act(panelToggle);
+
+  expect(snapshotFromState(sink).isOpen).toBe(true);
+  expect(hostTerminalList).toHaveBeenCalledWith({
+    kind: "host_path",
+    hostId: CONTRACT_HOST_ID,
+    cwd: CONTRACT_PROJECT_PATH,
+  });
+  expect(snapshotFromState(sink).tabIds).toContain(pluginTabId);
+  expect(terminalTabIds(sink)).toEqual([]);
+
+  // An explicitly opened native tab still uses the same session inventory.
+  vi.mocked(sdk.terminals.get).mockResolvedValue(pluginSession);
+  await act(async () => {
+    expect(
+      await readContractNavigate(probe).experimental_openTerminal({
+        terminalId: pluginSession.id,
+      }),
+    ).toBe(true);
+  });
+  act(panelToggle);
+  act(panelToggle);
+  expect(terminalTabIds(sink)).toEqual([pluginSession.id]);
 });
 
 describePanelControllerContract(

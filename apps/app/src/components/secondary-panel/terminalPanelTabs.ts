@@ -30,8 +30,10 @@ interface SyncTerminalTabsWithSessionsArgs<
   tabs: readonly T[];
 }
 
-interface PruneTerminalTabsForSessionsArgs extends TerminalTabSources {
-  tabs: readonly FixedPanelTab[];
+interface PruneTerminalTabsForSessionsArgs<
+  T extends FixedPanelTab,
+> extends TerminalTabSources {
+  tabs: readonly T[];
 }
 
 function getTerminalSessionTabIds({
@@ -46,11 +48,11 @@ function getTerminalSessionTabIds({
   return ids;
 }
 
-export function pruneTerminalTabsForSessions({
+export function pruneTerminalTabsForSessions<T extends FixedPanelTab>({
   pendingTerminalIds,
   tabs,
   terminalSessions,
-}: PruneTerminalTabsForSessionsArgs): readonly FixedPanelTab[] {
+}: PruneTerminalTabsForSessionsArgs<T>): readonly T[] {
   const terminalSessionIds = getTerminalSessionTabIds({
     pendingTerminalIds,
     terminalSessions,
