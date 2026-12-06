@@ -60,6 +60,7 @@ const WIRE_SOURCE = `
     bb.http.route("GET", "/hello", (c: any) => c.json({ message: "hello v1" }));
     bb.http.route("POST", "/echo", async (c: any) =>
       c.json({ echoed: await c.req.json() }));
+    bb.http.route("DELETE", "/echo", (c: any) => c.json({ deleted: true }));
     bb.http.route("POST", "/socket", async (c: any) =>
       c.json({ http: await c.req.json() }));
     bb.http.route("GET", "/guarded", (c: any) => c.json({ guarded: true }), {
@@ -360,6 +361,31 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
     );
     expect(json.status).toBe(200);
     expect(await json.json()).toEqual({ echoed: { a: 1 } });
+  });
+
+  it("local auth lets a DELETE through without a content type, as it carries no body", async () => {
+    const bodyless = await harness.app.request(
+      `${BASE}/api/v1/plugins/wire/http/echo`,
+      { method: "DELETE" },
+    );
+    expect(bodyless.status).toBe(200);
+    expect(await bodyless.json()).toEqual({ deleted: true });
+
+    const notJson = await harness.app.request(
+      `${BASE}/api/v1/plugins/wire/http/echo`,
+      {
+        method: "DELETE",
+        headers: { "content-type": "text/plain" },
+        body: "x",
+      },
+    );
+    expect(notJson.status).toBe(415);
+
+    const hostile = await harness.app.request(
+      `${BASE}/api/v1/plugins/wire/http/echo`,
+      { method: "DELETE", headers: { origin: EVIL_ORIGIN } },
+    );
+    expect(hostile.status).toBe(403);
   });
 
   it("guards plugin install while preserving missing-Origin JSON clients", async () => {
