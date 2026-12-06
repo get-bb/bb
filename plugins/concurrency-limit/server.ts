@@ -8,7 +8,7 @@ import {
   experimental_sliceUtf16Head as sliceUtf16Head,
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { concurrencyLimitHostContract } from "./contract.js";
+import { concurrencyLimitHostContract, hostMemorySchema } from "./contract.js";
 import {
   automaticHostLimit,
   MAX_LIMIT_VALUE,
@@ -16,12 +16,15 @@ import {
   resolveHostLimit,
   type LimitConfiguration,
 } from "./limits.js";
+import { formatHostMemory, type HostMemory } from "./memory.js";
 
 const CONFIGURATION_KEY = "configuration";
 const CAPACITIES_KEY = "host-capacities";
 const CONFIGURATION_CHANGED_CHANNEL = "configuration-changed";
+const HOST_MEMORY_CHANGED_CHANNEL = "host-memory-changed";
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
+const MEMORY_TIMEOUT_MS = 5_000;
 export const MAX_REASON_LENGTH = 200;
 
 const JSON_OPTION = {
@@ -82,10 +85,27 @@ const hostConfigurationSchema = z
   })
   .strict();
 
+const hostMemoryReadingsSchema = z
+  .object({
+    hosts: z.array(
+      z
+        .object({
+          id: z.string().min(1),
+          memory: hostMemorySchema.nullable(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
 export const concurrencyLimitRpcContract = defineRpcContract({
   getConfiguration: {
     input: z.null(),
     output: hostConfigurationSchema,
+  },
+  getHostMemory: {
+    input: z.null(),
+    output: hostMemoryReadingsSchema,
   },
   setConfiguration: {
     input: configurationSchema,
@@ -168,13 +188,16 @@ function setHostOverride(
   });
 }
 
-function formatHostLine(host: {
-  name: string;
-  status: "connected" | "disconnected";
-  availableParallelism: number | null;
-  effectiveLimit: number;
-  override: number | null;
-}): string {
+function formatHostLine(
+  host: {
+    name: string;
+    status: "connected" | "disconnected";
+    availableParallelism: number | null;
+    effectiveLimit: number;
+    override: number | null;
+  },
+  memory: HostMemory | null = null,
+): string {
   const source =
     host.override === null
       ? `auto, ${host.effectiveLimit}`
@@ -183,7 +206,12 @@ function formatHostLine(host: {
     host.availableParallelism === null
       ? "processors unknown"
       : `${host.availableParallelism} processors`;
-  return `${host.name}: ${source} (${processors}, ${host.status})`;
+  const details = [
+    processors,
+    ...(memory === null ? [] : [formatHostMemory(memory)]),
+    host.status,
+  ];
+  return `${host.name}: ${source} (${details.join(", ")})`;
 }
 
 const inject = [
@@ -238,6 +266,36 @@ async function register(ctx: Context<typeof inject>) {
     };
   }
 
+  const memoryReads = new Map<string, Promise<HostMemory | null>>();
+
+  function readHostMemory(hostId: string): Promise<HostMemory | null> {
+    const pending = memoryReads.get(hostId);
+    if (pending !== undefined) return pending;
+    const read = hostClient
+      .call("getMemory", null, { hostId, timeoutMs: MEMORY_TIMEOUT_MS })
+      .catch((error: unknown) => {
+        bb.log.warn(
+          `Could not read memory for host ${hostId}: ${errorMessage(error)}`,
+        );
+        return null;
+      })
+      .finally(() => memoryReads.delete(hostId));
+    memoryReads.set(hostId, read);
+    return read;
+  }
+
+  async function readHostMemories(
+    hosts: ReadonlyArray<{ id: string; status: "connected" | "disconnected" }>,
+  ): Promise<Map<string, HostMemory | null>> {
+    const readings = await Promise.all(
+      hosts.map(async ({ id, status }) => {
+        const memory = status === "connected" ? await readHostMemory(id) : null;
+        return [id, memory] as const;
+      }),
+    );
+    return new Map(readings);
+  }
+
   async function saveConfiguration(next: Configuration): Promise<void> {
     const normalized = normalizeConfiguration(next);
     await bb.storage.kv.set(CONFIGURATION_KEY, normalized);
@@ -258,6 +316,12 @@ async function register(ctx: Context<typeof inject>) {
 
   bb.rpc.register(concurrencyLimitRpcContract, {
     getConfiguration: readConfiguration,
+    async getHostMemory() {
+      const memories = await readHostMemories(await bb.sdk.hosts.list());
+      return {
+        hosts: [...memories].map(([id, memory]) => ({ id, memory })),
+      };
+    },
     async setConfiguration(next) {
       await saveConfiguration(next);
       return readConfiguration();
@@ -283,14 +347,19 @@ async function register(ctx: Context<typeof inject>) {
           options: { json: JSON_OPTION },
           async run(input) {
             const view = await readConfiguration();
+            const memories = await readHostMemories(view.hosts);
+            const hosts = view.hosts.map((host) => ({
+              ...host,
+              memory: memories.get(host.id) ?? null,
+            }));
             return {
               exitCode: 0,
               stdout: input.options.json
-                ? JSON.stringify(view)
+                ? JSON.stringify({ ...view, hosts })
                 : [
                     `Overall: ${view.globalLimit === null ? "unlimited" : view.globalLimit}`,
                     "Automatic host limit: one thread per available processor",
-                    ...view.hosts.map(formatHostLine),
+                    ...hosts.map((host) => formatHostLine(host, host.memory)),
                   ].join("\n"),
             };
           },
@@ -486,6 +555,7 @@ async function register(ctx: Context<typeof inject>) {
           )
             return;
           bb.realtime.publish(CONFIGURATION_CHANGED_CHANNEL, {});
+          bb.realtime.publish(HOST_MEMORY_CHANGED_CHANNEL, {});
           requestRefresh(event.id);
         },
         { signal },

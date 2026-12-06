@@ -30,11 +30,11 @@
   },
   "dependencies": {
     "@bb/shared-ui": "workspace:*",
+    "@get-bb/plugin-sdk": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
-    "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/better-sqlite3": "^9.6.0",
