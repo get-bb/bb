@@ -29,6 +29,8 @@ import {
   normalizeInteractionRequest,
   normalizeMentionProviderRegistration,
   normalizePluginAgentConfiguration,
+  normalizePluginMcpServers,
+  type NormalizedPluginMcpServer,
   normalizeRealtimePayload,
   normalizeRpcJsonResult,
   readPluginRpcRefusal,
@@ -97,6 +99,7 @@ import type {
   PluginAiServices,
   PluginProviderDeclaration,
   ExperimentalPluginProviderEnvContext,
+  ExperimentalPluginMcpServer,
   ExperimentalPluginProviderEnvEntry,
   ExperimentalPluginProviderEnvHealth,
   ExperimentalPluginProviderEnvHealthContext,
@@ -299,6 +302,13 @@ export interface FakePluginRegistrations {
   /** Provider from contributeInstructions, or null when none registered. */
   instructionProvider:
     | ((ctx: { threadId: string; projectId: string }) => string | null)
+    | null;
+  /** Provider from experimental_contributeMcpServers, or null when none
+   * registered. */
+  experimental_mcpServersProvider:
+    | ((
+        context: PluginAgentConfigurationContext,
+      ) => readonly ExperimentalPluginMcpServer[] | null)
     | null;
   threadEventHandlers: Record<PluginThreadEventName, number>;
   /** The handler registered per hook by `bb.experimental_hooks.on`. */
@@ -506,6 +516,14 @@ export interface FakePluginBehaviorDrivers {
     skills: string[];
     instructions: string | null;
   }>;
+  /** Evaluate `bb.agents.experimental_contributeMcpServers` with production
+   * validation: a route becomes `{ serverPath }` under this plugin's HTTP
+   * prefix, as the server hands it to a machine. With no callback, a throw or
+   * a malformed result the answer is `[]`, and failures are logged. The
+   * callback receives `pluginMetadata` as `resolveAgentConfiguration` does. */
+  experimental_resolveMcpServers(
+    context: PluginAgentConfigurationContext,
+  ): Promise<NormalizedPluginMcpServer[]>;
   resolveProviderEnv(
     providerId: string,
     context: ExperimentalPluginProviderEnvContext,
@@ -1041,6 +1059,11 @@ function createFakePluginHostInternal(
   let instructionProvider:
     | ((ctx: { threadId: string; projectId: string }) => string | null)
     | null = null;
+  let mcpServersProvider:
+    | ((
+        context: PluginAgentConfigurationContext,
+      ) => readonly ExperimentalPluginMcpServer[] | null)
+    | null = null;
   function registerProviderDeclaration(
     declaration: PluginProviderDeclaration,
   ): { dispose(): void } {
@@ -1137,6 +1160,18 @@ function createFakePluginHostInternal(
         );
       }
       instructionProvider = provider;
+    },
+    experimental_contributeMcpServers(provider) {
+      assertLive();
+      if (mcpServersProvider !== null) {
+        throw new Error("agent MCP servers are already registered");
+      }
+      if (typeof provider !== "function") {
+        throw new Error(
+          "experimental_contributeMcpServers requires a provider function (context) => servers | null",
+        );
+      }
+      mcpServersProvider = provider;
     },
     registerTool(tool: {
       name: string;
@@ -1811,6 +1846,9 @@ function createFakePluginHostInternal(
       get instructionProvider() {
         return instructionProvider;
       },
+      get experimental_mcpServersProvider() {
+        return mcpServersProvider;
+      },
       get threadEventHandlers() {
         return {
           "experimental_thread.events":
@@ -1877,6 +1915,23 @@ function createFakePluginHostInternal(
       }
       for (const handler of [...hostWorkerExitSubscriptions]) {
         await handler({ hostId });
+      }
+    },
+    async experimental_resolveMcpServers(context) {
+      assertLive();
+      if (mcpServersProvider === null) return [];
+      const pluginMetadata = deepFreezePluginMetadata(
+        validatePluginMetadata(context.pluginMetadata ?? {}),
+      );
+      try {
+        return normalizePluginMcpServers({
+          pluginId,
+          routePaths: new Set(httpRoutes.map((route) => route.path)),
+          value: mcpServersProvider({ ...context, pluginMetadata }),
+        });
+      } catch (error) {
+        emitLog("warn", `agent MCP servers failed: ${errorMessage(error)}`);
+        return [];
       }
     },
     async resolveProviderEnv(providerId, context) {

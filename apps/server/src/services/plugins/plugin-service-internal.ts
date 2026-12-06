@@ -196,6 +196,13 @@ export interface PluginResolvedAgentConfiguration {
   dynamicInstructions: Array<{ pluginId: string; text: string }>;
 }
 
+export interface PluginResolvedMcpServer {
+  name: string;
+  url: string | { serverPath: string };
+  headers: Record<string, string>;
+  source: { plugin: string };
+}
+
 export interface PluginResolvedProviderEnv {
   entries: HostDaemonContributedEnvEntry[];
 }

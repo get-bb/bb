@@ -255,6 +255,7 @@ semantics in [provider-bridge-protocol.md](provider-bridge-protocol.md),
   approvalEnforcedBy: "runtime" | "provider",
   steerMode: "inject" | "queue", // declared and recorded; nothing acts on it yet
   skills: { configure: boolean, reconfigure?: boolean }, // handles skills/configure; reconfigure: a repeat applies to open sessions
+  mcpServers: { http: boolean }, // takes plugin-contributed HTTP MCP servers on thread/{start,resume,fork}
 }
 ```
 

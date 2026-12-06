@@ -117,6 +117,7 @@ interface ControlledClaudeQuery {
 
 interface ClaudeQueryCallOptions {
   allowDangerouslySkipPermissions?: boolean;
+  allowedTools?: string[];
   mcpServers?: BridgeSessionOptions["mcpServers"];
   canUseTool?: CanUseTool;
   env?: Record<string, string | undefined>;
@@ -1321,8 +1322,12 @@ describe("bridge", () => {
         settings: { disableAllHooks: true },
       });
       expect(reportOptions.hooks).toBeUndefined();
+      const liveBridgeServer =
+        getLatestQueryOptions().mcpServers?.["bb-bridge"];
       expect(reportOptions.mcpServers["bb-bridge"].instance).not.toBe(
-        getLatestQueryOptions().mcpServers?.["bb-bridge"].instance,
+        liveBridgeServer?.type === "sdk"
+          ? liveBridgeServer.instance
+          : undefined,
       );
 
       bridge.sendRequest(
@@ -4761,6 +4766,81 @@ describe("bridge", () => {
       await bridge.waitForResponse(3);
     } finally {
       queries[0]?.finish();
+      bridge.restore();
+    }
+  });
+
+  it("gives Claude Code contributed MCP servers beside bb's tools, and rebuilds the session only when they change", async () => {
+    const bridge = createBridgeJsonRpcTestHarness(handleLine);
+    const queries: ControlledClaudeQuery[] = [];
+    queryMock.mockImplementation(() => {
+      const query = createControlledClaudeQuery();
+      queries.push(query);
+      return query;
+    });
+    const threadId = "thread-contributed-mcp";
+    const providerThreadId = "provider-thread-contributed-mcp";
+    const resume = (requestId: number, token: string): void => {
+      bridge.sendRequest(requestId, "thread/resume", {
+        cwd: "/tmp/worktree",
+        instructionMode: "append",
+        options: canonicalOptions({}),
+        providerThreadId,
+        threadId,
+        dynamicTools: [
+          {
+            name: "probe_tool",
+            description: "Probe tool",
+            inputSchema: { type: "object", properties: {} },
+          },
+        ],
+        mcpServers: [
+          {
+            type: "http",
+            name: "bb",
+            url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+            headers: { "x-gateway-token": token },
+          },
+        ],
+      });
+    };
+
+    try {
+      resume(1, "token-1");
+      await bridge.waitForResponse(1);
+      expect(queryMock).toHaveBeenCalledTimes(1);
+      expect(Object.keys(getLatestQueryOptions().mcpServers ?? {})).toEqual([
+        "bb",
+        "bb-bridge",
+      ]);
+      expect(getLatestQueryOptions().mcpServers?.bb).toEqual({
+        type: "http",
+        url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+        headers: { "x-gateway-token": "token-1" },
+      });
+      expect(getLatestQueryOptions().allowedTools).toEqual([
+        "mcp__bb-bridge__probe_tool",
+      ]);
+
+      resume(2, "token-1");
+      await bridge.waitForResponse(2);
+      expect(queryMock).toHaveBeenCalledTimes(1);
+      expect(queries[0]?.close).not.toHaveBeenCalled();
+
+      resume(3, "token-2");
+      await bridge.flushWork();
+      queries[0]?.finish();
+      await bridge.waitForResponse(3);
+      expect(queryMock).toHaveBeenCalledTimes(2);
+      expect(queries[0]?.close).toHaveBeenCalled();
+      expect(getLatestQueryOptions()).toMatchObject({
+        resume: providerThreadId,
+        mcpServers: {
+          bb: { headers: { "x-gateway-token": "token-2" } },
+        },
+      });
+    } finally {
+      for (const query of queries) query.finish();
       bridge.restore();
     }
   });

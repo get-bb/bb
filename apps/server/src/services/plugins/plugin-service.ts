@@ -40,6 +40,7 @@ import {
   enforcePluginCliOutputLimit,
   pluginCliFailureResult,
   normalizePluginAgentConfiguration,
+  normalizePluginMcpServers,
   normalizeRpcJsonResult,
   readPluginRpcRefusal,
   RESERVED_AGENT_TOOL_NAMES,
@@ -210,6 +211,7 @@ import type {
   PluginThreadEventEmitter,
   PluginWireLookup,
   PluginResolvedAgentConfiguration,
+  PluginResolvedMcpServer,
   PluginResolvedProviderEnv,
   PluginResolvedProviderEnvHealth,
 } from "./plugin-service-internal.js";
@@ -490,6 +492,9 @@ export interface PluginService {
     context: Omit<PluginAgentConfigurationContext, "pluginMetadata">;
     skillIdsByPlugin: ReadonlyMap<string, readonly string[]>;
   }): Promise<PluginResolvedAgentConfiguration>;
+  resolveAgentMcpServers(args: {
+    context: Omit<PluginAgentConfigurationContext, "pluginMetadata">;
+  }): Promise<PluginResolvedMcpServer[]>;
   resolveProviderEnv(args: {
     providerId: string;
     context: ExperimentalPluginProviderEnvContext;
@@ -946,6 +951,27 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       },
       instructions: record.instructions,
     };
+  }
+
+  function readThreadPluginMetadata(
+    threadId: string,
+    pluginIds: string[],
+  ): Map<string, JsonObject> {
+    const metadataByPluginId = new Map<string, JsonObject>();
+    for (const row of listThreadPluginMetadataRows(
+      deps.db,
+      threadId,
+      pluginIds,
+    )) {
+      const metadata = parsePersistedPluginMetadata(row.metadataJson);
+      if (metadata === undefined) {
+        logger.warn(
+          `Ignoring corrupt plugin metadata for thread ${threadId}, plugin ${row.pluginId}`,
+        );
+      }
+      metadataByPluginId.set(row.pluginId, metadata ?? {});
+    }
+    return metadataByPluginId;
   }
 
   function collectAgentTools(): Array<{
@@ -2536,20 +2562,10 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       const configuringPluginIds = plugins
         .filter(({ provider }) => provider !== null)
         .map(({ pluginId }) => pluginId);
-      const metadataByPluginId = new Map<string, JsonObject>();
-      for (const row of listThreadPluginMetadataRows(
-        deps.db,
+      const metadataByPluginId = readThreadPluginMetadata(
         context.thread.id,
         configuringPluginIds,
-      )) {
-        const metadata = parsePersistedPluginMetadata(row.metadataJson);
-        if (metadata === undefined) {
-          logger.warn(
-            `Ignoring corrupt plugin metadata for thread ${context.thread.id}, plugin ${row.pluginId}`,
-          );
-        }
-        metadataByPluginId.set(row.pluginId, metadata ?? {});
-      }
+      );
 
       for (const { pluginId, plugin, provider } of plugins) {
         const pluginTools = allTools.filter(
@@ -2609,6 +2625,57 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       }
 
       return { tools, selectedSkillIdsByPlugin, dynamicInstructions };
+    },
+
+    async resolveAgentMcpServers({ context }) {
+      const contributors = [...loaded.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .flatMap(([pluginId, plugin]) => {
+          const provider = plugin.handle.mcpServersProvider;
+          return provider === null ? [] : [{ pluginId, plugin, provider }];
+        });
+      if (contributors.length === 0) return [];
+      const metadataByPluginId = readThreadPluginMetadata(
+        context.thread.id,
+        contributors.map(({ pluginId }) => pluginId),
+      );
+      const servers: PluginResolvedMcpServer[] = [];
+      const ownerByName = new Map<string, string>();
+      for (const { pluginId, plugin, provider } of contributors) {
+        const outcome = await invokeWrapped(plugin, "agent MCP servers", () =>
+          normalizePluginMcpServers({
+            pluginId,
+            routePaths: new Set(
+              plugin.handle.httpRoutes.map((route) => route.path),
+            ),
+            value: provider({
+              ...context,
+              pluginMetadata: deepFreezePluginMetadata(
+                metadataByPluginId.get(pluginId) ?? {},
+              ),
+            }),
+          }),
+        );
+        if (!outcome.ok) continue;
+        for (const server of outcome.value) {
+          const earlierPluginId = ownerByName.get(server.name);
+          if (earlierPluginId !== undefined) {
+            logger.error(
+              {
+                threadId: context.thread.id,
+                name: server.name,
+                winnerPluginId: earlierPluginId,
+                loserPluginId: pluginId,
+              },
+              "Plugin MCP server name conflict; later contribution dropped",
+            );
+            continue;
+          }
+          ownerByName.set(server.name, pluginId);
+          servers.push({ ...server, source: { plugin: pluginId } });
+        }
+      }
+      return servers;
     },
 
     async resolveProviderEnv({ providerId, context }) {

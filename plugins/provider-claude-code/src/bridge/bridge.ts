@@ -132,6 +132,7 @@ import {
   getAllowedToolNames,
   type ToolCallForwarder,
 } from "./tool-proxy-mcp.js";
+import { buildContributedMcpServers } from "./contributed-mcp-servers.js";
 import { BB_BRIDGE_MCP_SERVER_NAME } from "../tool-classification.js";
 import {
   type ClaudeInteractiveResponse,
@@ -340,6 +341,7 @@ interface CanonicalTurnAcceptance {
 interface SessionConstructionConfig {
   config: ThreadResumeParams["config"];
   dynamicTools: ThreadResumeParams["dynamicTools"];
+  mcpServers: ThreadResumeParams["mcpServers"];
   sessionOptions: Omit<
     BuildSessionOptionsArgs,
     | "memoryEnabled"
@@ -1125,6 +1127,7 @@ function toSessionConstructionConfig(
   return {
     config: params.config,
     dynamicTools: params.dynamicTools,
+    mcpServers: params.mcpServers,
     sessionOptions: {
       additionalWorkspaceWriteRoots: params.additionalWorkspaceWriteRoots,
       baseInstructions: params.baseInstructions,
@@ -2631,6 +2634,7 @@ async function handleRequest(request: ClaudeCodeJsonRpcRequest): Promise<void> {
           steerMode: "inject",
           skills: { configure: true },
           commands: { list: true },
+          mcpServers: { http: true },
         },
       };
       sendResult(request.id, result);
@@ -2787,6 +2791,16 @@ function attachThreadSession(
     );
     sessionOptions.mcpServers = { [BB_BRIDGE_MCP_SERVER_NAME]: mcpServer };
     sessionOptions.allowedTools = getAllowedToolNames(params.dynamicTools);
+  }
+  const contributedMcpServers = buildContributedMcpServers(
+    params.mcpServers ?? [],
+    (message) => process.stderr.write(`claude bridge: ${message}\n`),
+  );
+  if (Object.keys(contributedMcpServers).length > 0) {
+    sessionOptions.mcpServers = {
+      ...contributedMcpServers,
+      ...sessionOptions.mcpServers,
+    };
   }
 
   const attachment = createThreadAttachment({
@@ -2978,6 +2992,7 @@ async function toClaudeSessionParams(
     options: params.options,
     instructionMode: params.instructionMode,
     dynamicTools: params.dynamicTools,
+    mcpServers: params.mcpServers,
     skillRoots: roots,
   });
 }

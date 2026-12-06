@@ -59,6 +59,7 @@ import { RuntimeBackgroundWorkState } from "./runtime-background-work-state.js";
 import { RuntimeTurnState } from "./runtime-turn-state.js";
 import type {
   AgentRuntimeContributedEnvEntry,
+  AgentRuntimeMcpServer,
   AgentRuntime,
   AgentRuntimeProviderRecoveryHint,
   AgentRuntimeBridgeLaunch,
@@ -74,6 +75,10 @@ import {
   type DroppedThreadEnvironmentContribution,
   type ResolvedThreadEnvironmentEntry,
 } from "./thread-shell-environment.js";
+import {
+  resolveThreadMcpServers,
+  type DroppedThreadMcpServer,
+} from "./thread-mcp-servers.js";
 import {
   bridgeLaunchProcessKey,
   providerProcessKey,
@@ -212,6 +217,7 @@ interface ThreadRuntimeConfig {
   skillRoots: readonly AgentRuntimeSkillRoot[];
   contributedEnv: readonly AgentRuntimeContributedEnvEntry[];
   dynamicTools?: DynamicTool[];
+  mcpServers: readonly AgentRuntimeMcpServer[];
   environmentId: string;
   instructionMode: InstructionMode;
   instructions?: string;
@@ -1147,6 +1153,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       ...(currentConfig.dynamicTools !== undefined
         ? { dynamicTools: currentConfig.dynamicTools }
         : {}),
+      mcpServers: currentConfig.mcpServers,
       instructionMode: currentConfig.instructionMode,
     });
   }
@@ -1249,6 +1256,44 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
         summary: `Dropped environment variable "${contribution.name}" from plugin "${contribution.plugin}".`,
         details:
           "BB_SERVER_URL is unavailable, so its serverPath contribution was not applied.",
+        scope: { kind: "thread" },
+      });
+    }
+  }
+
+  function resolveSessionMcpServers(args: {
+    adapter: { acceptsHttpMcpServers: boolean };
+    mcpServers: readonly AgentRuntimeMcpServer[];
+    providerId: string;
+    threadId: string;
+  }): ReturnType<typeof resolveThreadMcpServers> {
+    if (args.mcpServers.length === 0) {
+      return { servers: [], dropped: [] };
+    }
+    if (!args.adapter.acceptsHttpMcpServers) {
+      options.onStderr?.(
+        `Provider "${args.providerId}" does not accept HTTP MCP servers; not attaching ${args.mcpServers.map((server) => `"${server.name}"`).join(", ")}.`,
+        args.threadId,
+      );
+      return { servers: [], dropped: [] };
+    }
+    return resolveThreadMcpServers(args.mcpServers, options.shellEnv);
+  }
+
+  function emitDroppedMcpServers(args: {
+    dropped: readonly DroppedThreadMcpServer[];
+    providerThreadId: string;
+    threadId: string;
+  }): void {
+    for (const server of args.dropped) {
+      options.onEvent({
+        type: "provider/warning",
+        threadId: args.threadId,
+        providerThreadId: args.providerThreadId,
+        category: "config",
+        summary: `Dropped MCP server "${server.name}" from plugin "${server.plugin}".`,
+        details:
+          "BB_SERVER_URL is unavailable, so its plugin route has no address on this machine.",
         scope: { kind: "thread" },
       });
     }
@@ -1590,6 +1635,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       options: execOpts,
       instructions,
       dynamicTools,
+      mcpServers = [],
       instructionMode = "append",
       fork,
     }) {
@@ -1622,6 +1668,12 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             projectId,
             threadId,
           });
+          const sessionMcpServers = resolveSessionMcpServers({
+            adapter: proc.adapter,
+            mcpServers,
+            providerId,
+            threadId,
+          });
           threadIdentityRegistry.registerThreadProvider({
             providerId,
             providerState: proc.identity,
@@ -1634,6 +1686,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             skillRoots: sessionSkillRoots,
             contributedEnv,
             dynamicTools,
+            mcpServers,
             environmentId,
             envVars: resolvedEnvironment.envVars,
             instructionMode,
@@ -1667,6 +1720,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
                   : {}),
                 options: providerExecutionContext,
                 dynamicTools,
+                mcpServers: sessionMcpServers.servers,
                 instructionMode,
               }
             : {
@@ -1675,6 +1729,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
                 cwd: options.workspacePath,
                 options: providerExecutionContext,
                 dynamicTools,
+                mcpServers: sessionMcpServers.servers,
                 instructionMode,
               };
           let resolved: string;
@@ -1709,6 +1764,11 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             emitResolvedProviderEnvironment({
               droppedContributions: resolvedEnvironment.droppedContributions,
               entries: resolvedEnvironment.entries,
+              providerThreadId: resolved,
+              threadId,
+            });
+            emitDroppedMcpServers({
+              dropped: sessionMcpServers.dropped,
               providerThreadId: resolved,
               threadId,
             });
@@ -1757,6 +1817,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       options: execOpts,
       instructions,
       dynamicTools,
+      mcpServers = [],
       instructionMode = "append",
     }) {
       const existing = stagedThreadRewinds.get(leaseId);
@@ -1824,6 +1885,12 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
                 instructions,
               }),
               dynamicTools,
+              mcpServers: resolveSessionMcpServers({
+                adapter: proc.adapter,
+                mcpServers,
+                providerId,
+                threadId,
+              }).servers,
               instructionMode,
             };
             const command = requireProviderRequestPlan({
@@ -1932,6 +1999,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       options: execOpts,
       instructions,
       dynamicTools,
+      mcpServers = [],
       instructionMode = "append",
     }) {
       return runThreadOperation({
@@ -1973,6 +2041,12 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             projectId,
             threadId,
           });
+          const sessionMcpServers = resolveSessionMcpServers({
+            adapter: proc.adapter,
+            mcpServers,
+            providerId,
+            threadId,
+          });
           threadIdentityRegistry.registerThreadProvider({
             providerId,
             providerState: proc.identity,
@@ -1985,6 +2059,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             skillRoots: sessionSkillRoots,
             contributedEnv,
             dynamicTools,
+            mcpServers,
             environmentId,
             envVars: resolvedEnvironment.envVars,
             instructionMode,
@@ -2015,6 +2090,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
               instructions,
             }),
             dynamicTools,
+            mcpServers: sessionMcpServers.servers,
             instructionMode,
           };
           const plan = proc.adapter.buildCommandPlan(adapterCommand);
@@ -2051,6 +2127,11 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             emitResolvedProviderEnvironment({
               droppedContributions: resolvedEnvironment.droppedContributions,
               entries: resolvedEnvironment.entries,
+              providerThreadId: resolved,
+              threadId,
+            });
+            emitDroppedMcpServers({
+              dropped: sessionMcpServers.dropped,
               providerThreadId: resolved,
               threadId,
             });

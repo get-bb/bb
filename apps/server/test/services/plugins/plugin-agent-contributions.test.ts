@@ -19,6 +19,7 @@ import {
 import {
   buildExecutionOptions,
   buildThreadStartCommand,
+  prepareTurnSubmitCommandPayload,
 } from "../../../src/services/threads/thread-commands.js";
 import { textInput } from "../../helpers/prompt-input.js";
 import {
@@ -327,6 +328,147 @@ describe("plugin agent contributions reach thread runtime config", () => {
     expect(
       reloaded.injectedSkillSources.map((source) => source.name),
     ).toContain("late-skill");
+  });
+
+  it("hands contributed MCP servers to thread.start and turn.submit, and nothing from a plugin that is silent, broken or disabled", async () => {
+    const firstRoot = await writePlugin(pluginsDir, {
+      name: "bb-plugin-mcp-first",
+      serverSource: `
+        export default function plugin(bb) {
+          bb.http.route("POST", "/mcp", () => new Response(null), { auth: "local" });
+          bb.agents.experimental_contributeMcpServers((context) => [
+            {
+              name: "shared",
+              route: "/mcp?view=all",
+              headers: {
+                "x-plugin-token": [
+                  context.thread.id,
+                  context.provider.id,
+                  context.host.id,
+                  context.project.id,
+                  String(context.origin.kind),
+                ].join(":"),
+              },
+            },
+          ]);
+        }
+      `,
+    });
+    const secondRoot = await writePlugin(pluginsDir, {
+      name: "bb-plugin-mcp-second",
+      serverSource: `
+        export default function plugin(bb) {
+          bb.agents.experimental_contributeMcpServers(() => [
+            { name: "shared", url: "https://second.example/mcp" },
+            { name: "docs", url: "https://docs.example/mcp", headers: { Authorization: "Bearer k" } },
+          ]);
+        }
+      `,
+    });
+    const silentRoot = await writePlugin(pluginsDir, {
+      name: "bb-plugin-mcp-silent",
+      serverSource: `
+        export default function plugin(bb) {
+          bb.agents.experimental_contributeMcpServers(() => null);
+        }
+      `,
+    });
+    const brokenRoot = await writePlugin(pluginsDir, {
+      name: "bb-plugin-mcp-broken",
+      serverSource: `
+        export default function plugin(bb) {
+          bb.agents.experimental_contributeMcpServers((context) =>
+            context.thread.title === "throw"
+              ? (() => { throw new Error("exploded"); })()
+              : [
+                  { name: "fine", url: "https://fine.example/mcp" },
+                  { name: "unrouted", route: "/not-registered" },
+                ],
+          );
+        }
+      `,
+    });
+
+    const { host } = seedHostSession(harness.deps, { id: "host-mcp-servers" });
+    const { project } = seedProjectWithSource(harness.deps, {
+      hostId: host.id,
+    });
+    const environment = seedEnvironment(harness.deps, {
+      hostId: host.id,
+      projectId: project.id,
+      path: join(harness.config.dataDir, "mcp-servers-workspace"),
+    });
+    const thread = seedThread(harness.deps, {
+      projectId: project.id,
+      environmentId: environment.id,
+      providerId: "codex",
+    });
+    const execution = await buildExecutionOptions(
+      harness.deps,
+      { model: "gpt-5" },
+      { threadId: thread.id },
+    );
+    let requestValue = 10;
+    const startCommand = () =>
+      buildThreadStartCommand(harness.deps, {
+        environment,
+        execution,
+        fork: null,
+        permissionEscalation: "ask",
+        input: textInput("hello"),
+        projectId: project.id,
+        providerId: "codex",
+        requestId: encodeClientTurnRequestIdNumber({ value: requestValue++ }),
+        syncGeneratedTitle: false,
+        thread,
+      });
+
+    expect((await startCommand()).mcpServers).toEqual([]);
+
+    await harness.pluginService.installPath(silentRoot);
+    await harness.pluginService.installPath(brokenRoot);
+    expect((await startCommand()).mcpServers).toEqual([]);
+
+    await harness.pluginService.installPath(firstRoot);
+    await harness.pluginService.installPath(secondRoot);
+    const contributed = [
+      {
+        name: "shared",
+        url: { serverPath: "/api/v1/plugins/mcp-first/http/mcp?view=all" },
+        headers: {
+          "x-plugin-token": `${thread.id}:codex:${host.id}:${project.id}:null`,
+        },
+        source: { plugin: "mcp-first" },
+      },
+      {
+        name: "docs",
+        url: "https://docs.example/mcp",
+        headers: { Authorization: "Bearer k" },
+        source: { plugin: "mcp-second" },
+      },
+    ];
+    expect((await startCommand()).mcpServers).toEqual(contributed);
+    const submitCommand = await prepareTurnSubmitCommandPayload(harness.deps, {
+      environment,
+      execution,
+      permissionEscalation: "ask",
+      input: textInput("continue"),
+      target: { mode: "start" },
+      thread,
+      providerThreadId: "provider-thread-mcp",
+    });
+    expect(submitCommand.resumeContext.mcpServers).toEqual(contributed);
+
+    await harness.pluginService.setEnabled("mcp-first", false);
+    expect((await startCommand()).mcpServers).toEqual([
+      {
+        name: "shared",
+        url: "https://second.example/mcp",
+        headers: {},
+        source: { plugin: "mcp-second" },
+      },
+      contributed[1],
+    ]);
   });
 
   it("resolves provider environment per command, keeps the first plugin on conflicts and carries recordValue", async () => {

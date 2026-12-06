@@ -37,6 +37,13 @@ export interface AgentRuntimeContributedEnvEntry {
   recordValue: boolean;
 }
 
+export interface AgentRuntimeMcpServer {
+  name: string;
+  url: string | { serverPath: string };
+  headers: Record<string, string>;
+  source: { plugin: string };
+}
+
 export type AgentRuntimeExecutionOptions = RuntimeThreadExecutionOptions;
 
 export type AgentRuntimeSkillRoot = SkillsConfigureRoot;
@@ -137,6 +144,7 @@ export interface StartThreadArgs {
   options: AgentRuntimeExecutionOptions;
   instructions?: string;
   dynamicTools?: DynamicTool[];
+  mcpServers?: readonly AgentRuntimeMcpServer[];
   instructionMode?: InstructionMode;
   fork?: {
     sourceProviderThreadId: string;
@@ -164,6 +172,7 @@ interface PrepareThreadRewindArgs {
   options: AgentRuntimeExecutionOptions;
   instructions?: string;
   dynamicTools?: DynamicTool[];
+  mcpServers?: readonly AgentRuntimeMcpServer[];
   instructionMode?: InstructionMode;
 }
 
@@ -190,6 +199,7 @@ export interface ResumeThreadArgs {
   options: AgentRuntimeExecutionOptions;
   instructions?: string;
   dynamicTools?: DynamicTool[];
+  mcpServers?: readonly AgentRuntimeMcpServer[];
   instructionMode?: InstructionMode;
 }
 

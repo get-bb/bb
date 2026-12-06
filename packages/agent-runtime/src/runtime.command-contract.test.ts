@@ -255,6 +255,141 @@ describe("createAgentRuntime command contracts", () => {
     }
   });
 
+  it("hands contributed MCP servers to a bridge that accepts them, on start and on resume", async () => {
+    const events: ThreadEvent[] = [];
+    const { record, runtime } = createContractRuntime({
+      env: scriptedEchoProcessEnv({ acceptsHttpMcpServers: true }),
+      onEvent: (event) => events.push(event),
+      shellEnv: { BB_SERVER_URL: "http://127.0.0.1:4100" },
+    });
+    const mcpServers = [
+      {
+        name: "bb",
+        url: { serverPath: "/api/v1/plugins/gateway/http/mcp" },
+        headers: { "x-gateway-token": "token-1" },
+        source: { plugin: "gateway" },
+      },
+    ];
+    const expected = [
+      {
+        type: "http",
+        name: "bb",
+        url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+        headers: { "x-gateway-token": "token-1" },
+      },
+    ];
+
+    try {
+      await runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-mcp-start",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        mcpServers,
+      });
+      await runtime.resumeThread({
+        environmentId: "env-1",
+        threadId: "t-mcp-resume",
+        projectId: "p1",
+        providerThreadId: "provider-mcp-resume",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        mcpServers,
+      });
+      await runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-mcp-none",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+      });
+
+      const started = record
+        .read()
+        .filter((entry) => entry.method === "thread/start");
+      expect(started[0]?.params).toMatchObject({
+        threadId: "t-mcp-start",
+        mcpServers: expected,
+      });
+      expect(started[1]?.params).toMatchObject({ threadId: "t-mcp-none" });
+      expect(started[1]?.params).not.toHaveProperty("mcpServers");
+      expect(record.last("thread/resume")?.params).toMatchObject({
+        threadId: "t-mcp-resume",
+        mcpServers: expected,
+      });
+      expect(
+        events.filter((event) => event.type === "provider/warning"),
+      ).toEqual([]);
+    } finally {
+      await runtime.shutdown();
+    }
+  });
+
+  it("keeps MCP servers from a bridge that does not accept them, and warns when a plugin route has no address", async () => {
+    const stderr: string[] = [];
+    const silent = createContractRuntime({
+      onStderr: (line) => stderr.push(line),
+      shellEnv: { BB_SERVER_URL: "http://127.0.0.1:4100" },
+    });
+    const mcpServers = [
+      {
+        name: "bb",
+        url: { serverPath: "/api/v1/plugins/gateway/http/mcp" },
+        headers: {},
+        source: { plugin: "gateway" },
+      },
+    ];
+    try {
+      await silent.runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-mcp-unsupported",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        mcpServers,
+      });
+      expect(silent.record.last("thread/start")?.params).not.toHaveProperty(
+        "mcpServers",
+      );
+      expect(stderr.join("\n")).toContain(
+        'Provider "fake" does not accept HTTP MCP servers; not attaching "bb".',
+      );
+    } finally {
+      await silent.runtime.shutdown();
+    }
+
+    const events: ThreadEvent[] = [];
+    const unaddressed = createContractRuntime({
+      env: scriptedEchoProcessEnv({ acceptsHttpMcpServers: true }),
+      onEvent: (event) => events.push(event),
+    });
+    try {
+      await unaddressed.runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-mcp-unaddressed",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        mcpServers,
+      });
+      expect(
+        unaddressed.record.last("thread/start")?.params,
+      ).not.toHaveProperty("mcpServers");
+      expect(
+        events.filter((event) => event.type === "provider/warning"),
+      ).toMatchObject([
+        {
+          threadId: "t-mcp-unaddressed",
+          category: "config",
+          summary: 'Dropped MCP server "bb" from plugin "gateway".',
+        },
+      ]);
+    } finally {
+      await unaddressed.runtime.shutdown();
+    }
+  });
+
   it("passes a provider's declared launch spec on model list, start, and resume", async () => {
     const { record, runtime } = createContractRuntime();
     const bridgeLaunch = createScriptedEchoLaunch({

@@ -16,6 +16,7 @@ The plugin registers nothing unless the `mcpGateway` experiment is on.
 | `src/cli.ts`                  | `bb mcp-gateway`.                                                                                                                                                 |
 | `src/agent-tools.ts`          | The tools every agent gets: list connections, search tools, call a tool, test a connection.                                                                       |
 | `src/ask-user.ts`, `app.tsx`  | bb's own card for a server's question.                                                                                                                            |
+| `src/native.ts`               | Hands the gateway to agents that have their own MCP client.                                                                                                       |
 | `src/engine/gateway.ts`       | Serves MCP clients in both eras and reaches servers in both eras.                                                                                                 |
 | `src/engine/upstream.ts`      | One connection to one server.                                                                                                                                     |
 | `src/engine/interact.ts`      | The bridge between the two ways a server asks for input.                                                                                                          |
@@ -62,9 +63,19 @@ Four tools, registered with `bb.agents.registerTool`, so they reach every harnes
 
 A legacy server may send its question on its own stream instead of the call's. The SDK client opens that stream right after connecting without waiting for it, so the gateway waits for it (2 seconds at most) before the first call on a new legacy session; otherwise a question asked at once is lost.
 
+## Handing the gateway to agents
+
+`src/native.ts` registers one `bb.agents.experimental_contributeMcpServers` callback. For a thread it returns one server, named `bb`, at the plugin's own `/mcp` route (the aggregate view), with a session token for that thread in `x-bb-mcp-token`. bb turns the route into the address the agent's machine uses and gives it to the agent: Claude Code names the tools `mcp__bb__<short name>__<tool>`, Codex gets `mcp_servers.bb` with a 900 second call timeout, and an ACP agent gets it when it declares HTTP MCP. Nobody writes MCP configuration by hand.
+
+It returns nothing while no connection is enabled, so a thread without servers has no empty MCP server. The plugin names no harness: bb gives the server only to an agent whose bridge says it takes HTTP MCP servers, so Pi and bb harness, which have no MCP client, never see it and use the agent tools above.
+
+An agent session keeps the headers it started with, and Claude Code restarts a session whose servers changed. So the token lives 30 days and the callback returns the same token for a thread until half of that is gone, then a new one. The tokens are remembered in memory only (for the 2048 threads used last): after a restart of bb or of the plugin a thread gets a new token, and a Claude Code session that is still running is restarted, keeping its conversation, when its next message arrives. The old token stays valid until it expires.
+
+`server.ts` calls `contributeNativeMcpServer` after it registers the `/mcp` routes: bb refuses a route the plugin has not registered.
+
 ## Not here yet
 
-OAuth sign-in, servers started as a local command, per-project scoping, turning single tools off, handing the address to each harness automatically, tools for agents to add or remove a connection, logging, resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Resources and prompts are served in the one-connection view only.
+OAuth sign-in, servers started as a local command, per-project scoping, turning single tools off, tools for agents to add or remove a connection, logging, resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Resources and prompts are served in the one-connection view only.
 
 ## Tests
 

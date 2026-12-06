@@ -178,6 +178,18 @@ export function validatePluginProviderEnvEntries(
   return parsed.data;
 }
 
+export const PLUGIN_MCP_SERVER_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/u;
+export const PLUGIN_MCP_SERVERS_MAX = 16;
+const PLUGIN_MCP_SERVER_HEADERS_MAX = 32;
+const PLUGIN_MCP_SERVER_HEADER_VALUE_MAX_CHARS = 8192;
+const HTTP_HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/u;
+const HTTP_HEADER_VALUE_PATTERN = /^[\t\x20-\x7e\x80-\xff]*$/u;
+// The machine's daemon proxy sets these on every request to a plugin route.
+const PLUGIN_MCP_ROUTE_RESERVED_HEADERS: ReadonlySet<string> = new Set([
+  "authorization",
+  "host",
+]);
+
 const PLUGIN_AGENT_STATIC_INSTRUCTIONS_MAX_CHARS = 4096;
 /** Status labels ride on every tool-call event and share one timeline row. */
 export const PLUGIN_AGENT_STATUS_LABEL_MAX_CHARS = 80;
@@ -3903,6 +3915,183 @@ export function normalizePluginAgentConfiguration(args: {
     }),
     instructions,
   };
+}
+
+/** A contributed MCP server after validation: `url` is an absolute address, or
+ * the server path of the contributing plugin's route. */
+export interface NormalizedPluginMcpServer {
+  name: string;
+  url: string | { serverPath: string };
+  headers: Record<string, string>;
+}
+
+/** Server path of a plugin's `bb.http.route` route. */
+export function pluginHttpRouteServerPath(
+  pluginId: string,
+  route: string,
+): string {
+  return `/api/v1/plugins/${pluginId}/http${route}`;
+}
+
+function normalizePluginMcpServerHeaders(
+  label: string,
+  value: unknown,
+  reserved: ReadonlySet<string>,
+): Record<string, string> {
+  if (value === undefined) return {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`${label}.headers must be an object of strings`);
+  }
+  const entries = Object.entries(value);
+  if (entries.length > PLUGIN_MCP_SERVER_HEADERS_MAX) {
+    throw new Error(
+      `${label}.headers exceeds the ${PLUGIN_MCP_SERVER_HEADERS_MAX}-header limit`,
+    );
+  }
+  const headers: Record<string, string> = {};
+  const seen = new Set<string>();
+  for (const [name, headerValue] of entries) {
+    const lower = name.toLowerCase();
+    if (!HTTP_HEADER_NAME_PATTERN.test(name)) {
+      throw new Error(
+        `${label}.headers has an invalid header name ${JSON.stringify(name)}`,
+      );
+    }
+    if (seen.has(lower)) {
+      throw new Error(`${label}.headers names ${JSON.stringify(name)} twice`);
+    }
+    if (reserved.has(lower)) {
+      throw new Error(
+        `${label}.headers may not set ${JSON.stringify(name)}: bb sets it on requests to a plugin route`,
+      );
+    }
+    if (
+      typeof headerValue !== "string" ||
+      headerValue.length > PLUGIN_MCP_SERVER_HEADER_VALUE_MAX_CHARS ||
+      !HTTP_HEADER_VALUE_PATTERN.test(headerValue)
+    ) {
+      throw new Error(
+        `${label}.headers[${JSON.stringify(name)}] must be a header value of at most ${PLUGIN_MCP_SERVER_HEADER_VALUE_MAX_CHARS} characters`,
+      );
+    }
+    seen.add(lower);
+    headers[name] = headerValue;
+  }
+  return headers;
+}
+
+/**
+ * Validate what a plugin's `experimental_contributeMcpServers` callback
+ * returned. `routePaths` are the paths the plugin registered with
+ * `bb.http.route`. Throws on the first problem, so a malformed result
+ * contributes nothing.
+ */
+export function normalizePluginMcpServers(args: {
+  pluginId: string;
+  routePaths: ReadonlySet<string>;
+  value: unknown;
+}): NormalizedPluginMcpServer[] {
+  if (args.value === null) return [];
+  if (!Array.isArray(args.value)) {
+    throw new Error(
+      "contributeMcpServers() must return an array of { name, route | url, headers? } or null",
+    );
+  }
+  if (args.value.length > PLUGIN_MCP_SERVERS_MAX) {
+    throw new Error(
+      `contributeMcpServers() output exceeds the ${PLUGIN_MCP_SERVERS_MAX}-server limit`,
+    );
+  }
+  const servers: NormalizedPluginMcpServer[] = [];
+  const names = new Set<string>();
+  for (let index = 0; index < args.value.length; index += 1) {
+    const label = `contributeMcpServers() output[${index}]`;
+    const entry: unknown = args.value[index];
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      throw new Error(`${label} must be an object`);
+    }
+    const unknownKeys = Object.keys(entry)
+      .filter((key) => !["name", "route", "url", "headers"].includes(key))
+      .sort();
+    if (unknownKeys.length > 0) {
+      throw new Error(
+        `${label} contains unknown field${unknownKeys.length === 1 ? "" : "s"}: ${unknownKeys.join(", ")}`,
+      );
+    }
+    const name: unknown = Reflect.get(entry, "name");
+    const route: unknown = Reflect.get(entry, "route");
+    const url: unknown = Reflect.get(entry, "url");
+    if (
+      typeof name !== "string" ||
+      !PLUGIN_MCP_SERVER_NAME_PATTERN.test(name)
+    ) {
+      throw new Error(
+        `${label}.name must be 1 to 64 characters of [a-zA-Z0-9_-]`,
+      );
+    }
+    if (names.has(name)) {
+      throw new Error(
+        `contributeMcpServers() output names ${JSON.stringify(name)} twice`,
+      );
+    }
+    if ((route === undefined) === (url === undefined)) {
+      throw new Error(`${label} must have exactly one of route or url`);
+    }
+    if (route !== undefined) {
+      if (
+        typeof route !== "string" ||
+        !route.startsWith("/") ||
+        route.includes("#")
+      ) {
+        throw new Error(
+          `${label}.route must be the path of one of this plugin's HTTP routes, such as "/mcp"`,
+        );
+      }
+      const routePath = route.split("?", 1)[0] ?? route;
+      if (!args.routePaths.has(routePath)) {
+        throw new Error(
+          `${label}.route ${JSON.stringify(routePath)} is not a route plugin ${JSON.stringify(args.pluginId)} registered with bb.http.route`,
+        );
+      }
+      servers.push({
+        name,
+        url: { serverPath: pluginHttpRouteServerPath(args.pluginId, route) },
+        headers: normalizePluginMcpServerHeaders(
+          label,
+          Reflect.get(entry, "headers"),
+          PLUGIN_MCP_ROUTE_RESERVED_HEADERS,
+        ),
+      });
+    } else {
+      let parsed: URL | null = null;
+      try {
+        parsed = typeof url === "string" ? new URL(url) : null;
+      } catch {
+        parsed = null;
+      }
+      if (
+        parsed === null ||
+        (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+        parsed.username !== "" ||
+        parsed.password !== ""
+      ) {
+        throw new Error(
+          `${label}.url must be an absolute http or https address without credentials`,
+        );
+      }
+      servers.push({
+        name,
+        url: parsed.href,
+        headers: normalizePluginMcpServerHeaders(
+          label,
+          Reflect.get(entry, "headers"),
+          new Set(),
+        ),
+      });
+    }
+    names.add(name);
+  }
+  return servers;
 }
 
 function normalizeRpcIssuePath(

@@ -15,6 +15,7 @@ import {
 } from "./connections.js";
 import { createGateway } from "./engine/gateway.js";
 import type { View } from "./engine/gateway.js";
+import { contributeNativeMcpServer } from "./native.js";
 import { loadSecretBox } from "./secrets.js";
 import {
   addConnectionInputSchema,
@@ -123,6 +124,12 @@ export default function plugin(bb: BbPluginApi): void {
   bb.http.route("POST", ROUTE_PATH, serve, { auth: "local" });
   bb.http.route("GET", ROUTE_PATH, serve, { auth: "local" });
   bb.http.route("DELETE", ROUTE_PATH, serve, { auth: "local" });
+  contributeNativeMcpServer(bb, {
+    route: ROUTE_PATH,
+    tokens,
+    hasEnabledConnection: () =>
+      store.list().some((connection) => connection.enabled),
+  });
 
   bb.rpc.register(rpcContract, {
     "connections.list": () => ({ connections: service.list() }),

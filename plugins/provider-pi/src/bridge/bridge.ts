@@ -535,6 +535,7 @@ async function handleRequest(
           steerMode: "inject",
           skills: { configure: true },
           commands: { list: false },
+          mcpServers: { http: false },
         },
       };
       sendResult(request.id, result);

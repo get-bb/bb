@@ -1503,6 +1503,61 @@ describe("agent tools", () => {
     ]);
   });
 
+  it("resolves contributed MCP servers as the server hands them to a machine", async () => {
+    const { bb, harness } = createFakePluginHost({ pluginId: "gateway" });
+    expect(harness.registrations.experimental_mcpServersProvider).toBe(null);
+    await expect(
+      harness.behavior.experimental_resolveMcpServers(configurationContext),
+    ).resolves.toEqual([]);
+
+    bb.http.route("POST", "/mcp", () => new Response(null));
+    const provider = (context: PluginAgentConfigurationContext) =>
+      context.provider.id === "pi"
+        ? null
+        : [
+            {
+              name: "bb",
+              route: context.thread.title === "unrouted" ? "/missing" : "/mcp",
+              headers: { "x-thread": context.thread.id },
+            },
+          ];
+    bb.agents.experimental_contributeMcpServers(provider);
+    expect(harness.registrations.experimental_mcpServersProvider).toBe(
+      provider,
+    );
+    expect(() =>
+      bb.agents.experimental_contributeMcpServers(() => null),
+    ).toThrow("agent MCP servers are already registered");
+
+    await expect(
+      harness.behavior.experimental_resolveMcpServers(configurationContext),
+    ).resolves.toEqual([
+      {
+        name: "bb",
+        url: { serverPath: "/api/v1/plugins/gateway/http/mcp" },
+        headers: { "x-thread": configurationContext.thread.id },
+      },
+    ]);
+    await expect(
+      harness.behavior.experimental_resolveMcpServers(
+        makePluginAgentConfigurationContext({ provider: { id: "pi" } }),
+      ),
+    ).resolves.toEqual([]);
+    expect(harness.logEntries).toEqual([]);
+
+    await expect(
+      harness.behavior.experimental_resolveMcpServers(
+        makePluginAgentConfigurationContext({ thread: { title: "unrouted" } }),
+      ),
+    ).resolves.toEqual([]);
+    expect(harness.logEntries.at(-1)).toMatchObject({
+      level: "warn",
+      message: expect.stringContaining(
+        '"/missing" is not a route plugin "gateway" registered',
+      ),
+    });
+  });
+
   it("fails closed for unknown and duplicate configure ids", async () => {
     const unknown = createFakePluginHost({ agentSkillIds: ["known-skill"] });
     unknown.bb.agents.configure(() => ({
