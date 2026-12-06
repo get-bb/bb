@@ -142,6 +142,7 @@ import {
   type AcpUsageUpdate,
   acpStopReasonSchema,
   acpWriteTextFileParamsSchema,
+  readAcpParentToolUseId,
   type AcpContentBlock,
   type AcpPermissionOption,
   type AcpToolKind,
@@ -3984,7 +3985,10 @@ function handleSessionUpdateNotification(
       session.model.applySessionUpdate(rawUpdate);
       if (parsed.data.update.sessionUpdate === "usage_update") {
         const usageUpdate = acpUsageUpdateSchema.safeParse(parsed.data.update);
-        if (usageUpdate.success) {
+        if (
+          usageUpdate.success &&
+          readAcpParentToolUseId(parsed.data.update) === undefined
+        ) {
           session.pendingLoadUsageUpdate = usageUpdate.data;
         }
       }
