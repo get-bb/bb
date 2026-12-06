@@ -1365,6 +1365,42 @@ describe("bb tasks CLI", () => {
     await harness.dispose();
   });
 
+  it("refuses file input on a hostless thread without --machine", async () => {
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "tasks",
+      sdk: { files: localFilesSdk() },
+    });
+    await plugin(bb);
+    stdout(
+      await harness.runCli([
+        "project",
+        "create",
+        "--name",
+        "Hostless",
+        "--prefix",
+        "HLS",
+      ]),
+    );
+    harness.sdk.stub("threads.get", async ({ threadId }) =>
+      makeThreadResponse({ id: threadId, environmentId: null }),
+    );
+    const result = await harness.runCli(
+      [
+        "create",
+        "--project",
+        "hls",
+        "--title",
+        "Input",
+        "--description-file",
+        "/tmp/dummy.txt",
+      ],
+      { threadId: "thr-hostless", cwd: "/tmp" },
+    );
+    expect(result.stderr).toContain("pass --machine <name-or-id>");
+    expect(harness.sdk.callsTo("files.read")).toEqual([]);
+    await harness.dispose();
+  });
+
   it("creates a task with --attach files after validating every source path", async () => {
     const directory = await mkdtemp(join(tmpdir(), "bb-tasks-cli-"));
     const notesPath = join(directory, "notes.txt");

@@ -1869,7 +1869,10 @@ export default async function plugin(
     if (args.workspaceHostId) return args.workspaceHostId;
     if (!context.threadId) return undefined;
     const thread = await bb.sdk.threads.get({ threadId: context.threadId });
-    if (!thread.environmentId) return undefined;
+    if (!thread.environmentId)
+      throw new CliUsageError(
+        "This thread has no environment for workspace files; pass --workspace-host <machine>.",
+      );
     const environment = await bb.sdk.environments.get({
       environmentId: thread.environmentId,
     });

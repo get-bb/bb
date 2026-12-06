@@ -778,6 +778,18 @@ describe("Docs vault operations", () => {
     expect(harness.sdk.callsTo("files.move")).toEqual([]);
   });
 
+  it("refuses hostless workspace sync without --workspace-host", async () => {
+    const { harness } = await loadVirtualSyncVault({});
+    harness.sdk.stub("threads.get", () => ({ environmentId: null }));
+    const result = await harness.runCli(["pull", "--all", "--into", "sync"], {
+      threadId: "thr-hostless",
+      cwd: "/work",
+    });
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stderr).toContain("pass --workspace-host <machine>");
+    expect(harness.sdk.callsTo("files.read")).toEqual([]);
+  });
+
   it("round-trips a folder edit through pull and push without changing binary assets", async () => {
     const { harness, files, setUtf8 } = await loadVirtualSyncVault({
       "/vault/plans/plan.md": {

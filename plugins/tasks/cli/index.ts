@@ -156,7 +156,10 @@ async function resolveClientHostId(
   if (machine !== undefined) return resolveMachineId(domain, machine);
   if (!ctx.threadId) return undefined;
   const thread = await bb.sdk.threads.get({ threadId: ctx.threadId });
-  if (!thread.environmentId) return undefined;
+  if (!thread.environmentId)
+    throw new CliError(
+      "This thread has no environment for file operations; pass --machine <name-or-id>.",
+    );
   const environment = await bb.sdk.environments.get({
     environmentId: thread.environmentId,
   });

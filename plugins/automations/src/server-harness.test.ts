@@ -1208,6 +1208,52 @@ describe("automations server plugin harness", () => {
     },
   );
 
+  it("requires --host for hostless new-worktree placement", async () => {
+    const { harness } = await bootAutomationsPlugin();
+    try {
+      harness.sdk.stub("threads.get", async ({ threadId }) => ({
+        ...makeThreadResponse({ id: threadId }),
+        environment: null,
+      }));
+      const args = [
+        "create",
+        "--project",
+        PROJECT_ID,
+        "--name",
+        "Hostless placement",
+        "--in",
+        "30m",
+        "--prompt",
+        "Check build",
+        "--provider",
+        "codex",
+        "--model",
+        "gpt-5",
+        "--new-environment",
+        "worktree",
+      ];
+      const missing = await harness.runCli(args, { threadId: THREAD_ID });
+      expect(missing.exitCode).toBe(1);
+      expect(missing.stderr).toContain("pass --host <machine>");
+      harness.sdk.stub("hosts.list", async () => [
+        { id: "host_test", name: "bee" },
+      ]);
+      const placed = await harness.runCli(
+        [...args, "--host", "bee", "--json"],
+        { threadId: THREAD_ID },
+      );
+      expect(placed.exitCode).toBe(0);
+      expect(
+        JSON.parse(placed.stdout ?? "{}").execution.environment,
+      ).toMatchObject({
+        hostId: "host_test",
+        workspace: { type: "managed-worktree" },
+      });
+    } finally {
+      await harness.dispose();
+    }
+  });
+
   it("rejects a date-only --at as ambiguous", async () => {
     const { harness } = await bootAutomationsPlugin();
     try {
