@@ -74,6 +74,7 @@
   --color-surface-raised: var(--surface-raised);
   --color-surface-raised-solid: var(--surface-raised-solid);
   --color-surface-scrim: var(--surface-scrim);
+  --color-surface-dim: var(--surface-dim);
   --color-surface-destructive: var(--surface-destructive);
   --color-surface-destructive-border: var(--surface-destructive-border);
   --color-surface-attention: var(--surface-attention);
@@ -586,6 +587,7 @@
   --surface-raised: color-mix(in oklab, var(--ink) 2.5%, transparent);
   --surface-raised-solid: color-mix(in oklab, var(--ink) 2.5%, var(--canvas));
   --surface-scrim: color-mix(in oklab, var(--canvas) 92%, transparent);
+  --surface-dim: oklch(from var(--ink) l c h / 0.5);
   --surface-destructive: color-mix(
     in oklab,
     var(--destructive) 6%,
@@ -812,6 +814,7 @@
   --surface-raised: color-mix(in oklab, var(--ink) 2.5%, transparent);
   --surface-raised-solid: color-mix(in oklab, var(--ink) 2.5%, var(--canvas));
   --surface-scrim: color-mix(in oklab, var(--canvas) 92%, transparent);
+  --surface-dim: oklch(from var(--canvas) calc(l * 0.4) c h / 0.6);
   --surface-destructive: color-mix(
     in oklab,
     var(--destructive) 8%,
