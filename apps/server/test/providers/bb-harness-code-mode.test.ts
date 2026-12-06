@@ -331,14 +331,26 @@ describe("bb harness's code mode", () => {
         '{"exitCode":3,"output":"out\\n[Exit code: 3.]\\n","timedOut":false}',
       );
 
+      const long = await outcome(
+        `return await tools.bash({ machine: "bee", command: "echo long", timeout_seconds: 900 });`,
+      );
+      expect(long.nested).toEqual([
+        expect.objectContaining({
+          type: "commandExecution",
+          status: "completed",
+          aggregatedOutput: "long\n",
+        }),
+      ]);
+      expect(long.script).toMatchObject({ status: "completed" });
+
       const tooLong = await outcome(
-        `return await tools.bash({ machine: "bee", command: "echo never", timeout_seconds: 900 });`,
+        `return await tools.bash({ machine: "bee", command: "echo never", timeout_seconds: 99999 });`,
       );
       expect(tooLong.nested).toEqual([
         expect.objectContaining({ type: "commandExecution", status: "failed" }),
       ]);
-      expect(String(tooLong.script?.error)).toContain(
-        "Error: timeout_seconds is at most 600, so the command was not run.",
+      expect(String(tooLong.script?.error)).toMatch(
+        /Error: timeout_seconds is at most 3[56]\d\d here, so the command was not run: that is the time this script has left\./u,
       );
     },
     120_000,

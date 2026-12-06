@@ -8,6 +8,8 @@ import {
   COMMAND_MEMO,
   createMachineTools,
   createStopLedger,
+  leftTimeoutRefusal,
+  MAX_TIMEOUT_REFUSAL,
   type MachineHostClient,
   type MachineToolsArgs,
 } from "./machine-tools.js";
@@ -124,7 +126,10 @@ interface Ran {
 
 function bash(
   answer: (call: Call) => unknown,
-  more: Pick<MachineToolsArgs, "threadOf" | "projectOf"> = {},
+  more: Pick<
+    MachineToolsArgs,
+    "threadOf" | "projectOf" | "scriptDeadline"
+  > = {},
 ) {
   const calls: Call[] = [];
   const logs: string[] = [];
@@ -209,15 +214,59 @@ describe("what a script gets back from a command", () => {
     });
     const ran = await run({ command: "sleep 700", timeout_seconds: 900 });
     expect(ran.isError).toBe(true);
-    expect(shown(ran)).toMatch(
-      /^timeout_seconds is at most 600, so the command was not run\. Start a longer command in the background /u,
-    );
+    expect(shown(ran)).toBe(MAX_TIMEOUT_REFUSAL);
     expect(ran.structuredOutput).toBeUndefined();
     expect(calls).toEqual([]);
     expect(
       (await run({ command: "true", timeout_seconds: 600.5 })).isError,
     ).toBe(true);
     expect(calls).toEqual([]);
+  });
+
+  it("lets a command of a script that can go to the background run as long as the script has left, and refuses more, naming what is left", async () => {
+    const hour = 3_600_000;
+    const { run, started, calls } = bash(ended({}), {
+      scriptDeadline: () => Date.now() + 2 * hour,
+    });
+    const long = await run({ command: "make all", timeout_seconds: 5400 });
+    expect(long.isError).toBe(false);
+    expect(started()).toEqual([
+      expect.objectContaining({ command: "make all", timeoutMs: 5_400_000 }),
+    ]);
+    const asked = calls.length;
+
+    const more = bash(
+      () => {
+        throw new Error("nothing may be asked of the machine");
+      },
+      { scriptDeadline: () => Date.now() + 2 * hour },
+    );
+    const refused = await more.run({ command: "make", timeout_seconds: 9000 });
+    expect(refused.isError).toBe(true);
+    expect(shown(refused)).toMatch(
+      /^timeout_seconds is at most (7199|7200) here, so the command was not run: that is the time this script has left\. A script has 1 hour unless `timeout_ms` in the options of its first line asks for more, at most 4 hours\.$/u,
+    );
+    expect(more.calls).toEqual([]);
+    expect(calls).toHaveLength(asked);
+  });
+
+  it("gives a command of a script with little time left the 600 seconds any command may ask for, and no more than 4 hours however long the script has", async () => {
+    const short = bash(ended({}), { scriptDeadline: () => Date.now() + 5_000 });
+    expect(
+      (await short.run({ command: "true", timeout_seconds: 600 })).isError,
+    ).toBe(false);
+    const refused = await short.run({ command: "true", timeout_seconds: 601 });
+    expect(shown(refused)).toBe(leftTimeoutRefusal(600));
+
+    const endless = bash(ended({}), {
+      scriptDeadline: () => Date.now() + 100 * 3_600_000,
+    });
+    expect(
+      shown(await endless.run({ command: "true", timeout_seconds: 14_401 })),
+    ).toBe(leftTimeoutRefusal(14_400));
+    expect(
+      (await endless.run({ command: "true", timeout_seconds: 14_400 })).isError,
+    ).toBe(false);
   });
 
   it("asks for exactly the most a command may run when given it", async () => {
