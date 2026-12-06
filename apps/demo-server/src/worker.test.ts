@@ -3,9 +3,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  PLUGIN_SHELL_SUMMARY_VERSION,
+  pluginListResponseSchema,
+  pluginShellSummaryResponseSchema,
   sidebarBootstrapResponseSchema,
   systemAppUpdateStatusSchema,
   threadTimelineResponseSchema,
+  toPluginShellSummary,
 } from "@bb/server-contract";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
@@ -102,6 +106,20 @@ it("serves the sample conversation in current contract shape", async () => {
     await (await fetch(`${origin}/api/v1/system/app-update`)).json(),
   );
 }, 15_000);
+
+it("serves the plugin shell summary as the projection of its plugin list", async () => {
+  const listed = pluginListResponseSchema.parse(
+    await (await fetch(`${origin}/api/v1/plugins`)).json(),
+  );
+  const summary = pluginShellSummaryResponseSchema.parse(
+    await (await fetch(`${origin}/api/v1/plugins/shell-summary`)).json(),
+  );
+  expect(listed.plugins.length).toBeGreaterThan(0);
+  expect(summary).toEqual({
+    version: PLUGIN_SHELL_SUMMARY_VERSION,
+    plugins: listed.plugins.map(toPluginShellSummary),
+  });
+});
 
 it("keeps unsupported API and mutation requests out of the SPA fallback", async () => {
   for (const [path, method] of [

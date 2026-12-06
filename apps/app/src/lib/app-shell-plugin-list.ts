@@ -1,20 +1,20 @@
 import {
   APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
-  pluginListResponseSchema,
+  pluginShellSummaryResponseSchema,
 } from "@bb/server-contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { applyAppShellPluginList } from "@/hooks/cache-owners/plugin-cache-owner";
+import { applyAppShellPluginShellSummary } from "@/hooks/cache-owners/plugin-cache-owner";
 
-function parseShellPluginList(text: string) {
+function parseShellPluginSummary(text: string) {
   try {
-    const parsed = pluginListResponseSchema.safeParse(JSON.parse(text));
+    const parsed = pluginShellSummaryResponseSchema.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data.plugins : null;
   } catch {
     return null;
   }
 }
 
-export function seedPluginListFromAppShell(
+export function seedPluginShellSummaryFromAppShell(
   queryClient: QueryClient,
   doc: Document,
   servedAt: number,
@@ -22,10 +22,10 @@ export function seedPluginListFromAppShell(
   const element = doc.getElementById(APP_SHELL_PLUGIN_LIST_ELEMENT_ID);
   if (element === null) return;
   element.remove();
-  const plugins = parseShellPluginList(element.textContent ?? "");
+  const plugins = parseShellPluginSummary(element.textContent ?? "");
   if (plugins === null) {
-    console.warn("bb: ignoring an unreadable plugin list in the app shell");
+    console.warn("bb: ignoring an unreadable plugin summary in the app shell");
     return;
   }
-  applyAppShellPluginList({ queryClient, plugins, servedAt });
+  applyAppShellPluginShellSummary({ queryClient, plugins, servedAt });
 }

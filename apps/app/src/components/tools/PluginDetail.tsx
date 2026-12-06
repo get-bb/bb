@@ -25,10 +25,8 @@ import {
 import { formatHomePathForDisplay } from "@bb/shared-ui/lib/utils";
 import { Icon } from "@bb/shared-ui/icon";
 import { useNavigate } from "react-router-dom";
-import {
-  pluginHasUpdateSurfaces,
-  reviewableRangeUpgrade,
-} from "@/components/plugin/management/plugin-status";
+import { pluginHasUpdateSurfaces } from "@bb/server-contract";
+import { reviewableRangeUpgrade } from "@/components/plugin/management/plugin-status";
 import {
   PluginDetailReleaseControl,
   PluginDetailReleaseStatus,

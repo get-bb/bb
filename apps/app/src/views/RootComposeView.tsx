@@ -857,6 +857,7 @@ function RootComposeSurface({
     openPluginPanel,
     openTab,
     orderedSecondaryFileTabs,
+    renamePluginDetailTab,
     reopenClosedTab,
     reorderTab,
     selectFileSearchResult,
@@ -899,6 +900,7 @@ function RootComposeSurface({
     terminalsById,
     pluginActions: rootPanelNewThreadPanelActions,
     workspaceTags: NO_WORKSPACE_TAGS,
+    onPluginDetailTitleResolved: renamePluginDetailTab,
   });
   useEffect(() => {
     if (!terminalsListLoaded) {

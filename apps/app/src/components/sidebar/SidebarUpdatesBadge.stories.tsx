@@ -7,7 +7,7 @@ import type {
 } from "@bb/host-daemon-contract";
 import type {
   HostProviderCliInstallJob,
-  InstalledPlugin,
+  PluginShellSummary,
   PluginUpdateJob,
   SystemAppUpdateStatus,
   SystemConfigResponse,
@@ -33,14 +33,14 @@ import { AppLayoutSidebar } from "@/components/layout/AppLayoutSidebar";
 import { resolveRouteSidebar } from "@/components/layout/routeSidebar";
 import {
   hostProviderCliStatusQueryKey,
-  pluginListQueryKey,
+  pluginShellSummaryQueryKey,
   pluginUpdateJobsQueryKey,
   systemAppUpdateQueryKey,
   systemConfigQueryKey,
   systemVersionQueryKey,
 } from "@/hooks/queries/query-keys";
 import { sdk } from "@/lib/sdk";
-import { makeInstalledPlugin } from "@/test/fixtures/plugins";
+import { makePluginShellSummary } from "@/test/fixtures/plugins";
 
 export default { title: "sidebar/Update button" };
 
@@ -94,9 +94,9 @@ const PLUGIN_UPDATES = [
   },
 ] as const;
 
-function installedPlugins(pending: ReadonlySet<string>): InstalledPlugin[] {
+function installedPlugins(pending: ReadonlySet<string>): PluginShellSummary[] {
   return PLUGIN_UPDATES.map((plugin) =>
-    makeInstalledPlugin({
+    makePluginShellSummary({
       id: plugin.id,
       name: plugin.name,
       icon: plugin.icon,
@@ -182,7 +182,7 @@ function seedScenario(queryClient: QueryClient, scenario: Scenario): void {
     providerStatus({}),
   );
   queryClient.setQueryData(
-    pluginListQueryKey(true),
+    pluginShellSummaryQueryKey(),
     installedPlugins(
       new Set(scenario.plugins ? PLUGIN_UPDATES.map(({ id }) => id) : []),
     ),
@@ -323,7 +323,7 @@ function useSimulatedUpdates(scenario: Scenario): void {
       }
       if (pendingPlugins.delete(pluginId)) {
         queryClient.setQueryData(
-          pluginListQueryKey(true),
+          pluginShellSummaryQueryKey(),
           installedPlugins(pendingPlugins),
         );
       }

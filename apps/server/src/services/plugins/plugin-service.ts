@@ -58,9 +58,13 @@ import {
 import { deleteSecretFile, readOrCreateSecretFile } from "@bb/secret-storage";
 import {
   CURATED_PLUGIN_MARKETPLACE_NAME,
+  PLUGIN_SHELL_SUMMARY_VERSION,
   ROOT_PLUGIN_SOURCE_SELECTION,
+  toPluginShellSummary,
   type InstalledPlugin,
   type PluginCapabilitySummary,
+  type PluginShellSource,
+  type PluginShellSummaryResponse,
   type PluginCachePruneResponse,
   type PluginSafeModeUpdateResponse,
   type PluginSourceDetail,
@@ -294,6 +298,7 @@ export interface PluginService {
   handleUncaughtException(error: unknown): boolean;
   listCodeOwners(): { location: string; owner: string }[];
   list(): InstalledPlugin[];
+  shellSummary(): PluginShellSummaryResponse;
   getDisplayName(id: string): string;
   providerCatalog(): Array<{
     id: string;
@@ -1126,9 +1131,51 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     return capabilities;
   }
 
+  function shellSourceForRow(row: InstalledPluginRow): PluginShellSource {
+    const runtime = getStatus(row);
+    const loadedPlugin = loaded.get(row.id);
+    const manifest =
+      loadedPlugin?.manifest ?? identities.get(row.id)?.manifest ?? null;
+    const brandingSet = brandingAssetSetFor(row.id);
+    return {
+      id: row.id,
+      source: row.source,
+      version: loadedPlugin?.manifest.version ?? row.version,
+      provenance: row.provenance,
+      ...(row.catalogMarketplaceName === null
+        ? {}
+        : { catalogMarketplaceName: row.catalogMarketplaceName }),
+      updateState: updateStateForRow(row),
+      enabled: row.enabled,
+      name: manifest?.name ?? null,
+      icon: manifest?.branding.icon ?? null,
+      iconUrl: brandingSet?.compactIcon?.url ?? null,
+      status: runtime.status,
+      statusDetail: runtime.detail,
+      hasSettings:
+        loadedPlugin !== undefined &&
+        Object.keys(loadedPlugin.handle.settings.descriptors).length > 0,
+      app: appBundles.get(row.id)?.state ?? { hasApp: false, bundle: null },
+      logoUrl: brandingSet?.logo?.url ?? null,
+      logoDarkUrl: brandingSet?.logoDark?.url ?? null,
+      icons: Object.fromEntries(
+        [...(brandingSet?.icons ?? [])].map(([name, asset]) => [
+          name,
+          asset.url,
+        ]),
+      ),
+    };
+  }
+
+  function installedRowsById(): InstalledPluginRow[] {
+    return listInstalledPlugins(deps.db).sort((a, b) =>
+      a.id.localeCompare(b.id),
+    );
+  }
+
   function list(): InstalledPlugin[] {
     const scheduleRows = listPluginSchedules(deps.db);
-    const rows = listInstalledPlugins(deps.db);
+    const rows = installedRowsById();
     const catalogData = installedCatalogData(rows);
     const offeredBy = new Map(
       listPluginSourceInstalls(deps.db).map((record) => [
@@ -1136,105 +1183,73 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         record,
       ]),
     );
-    return rows
-      .sort((a, b) => a.id.localeCompare(b.id))
-      .map((row) => {
-        const runtime = getStatus(row);
-        const stats = handlerStats.get(row.id);
-        const loadedPlugin = loaded.get(row.id);
-        const cliRegistration = loadedPlugin?.handle.cli.registration;
-        const identity =
-          loadedPlugin === undefined ? identities.get(row.id) : undefined;
-        const brandingSet = brandingAssetSetFor(row.id);
-        const catalogMetadata = catalogData.metadataByPluginId.get(row.id) ?? {
-          screenshots: [],
-          collections: [],
-        };
-        return {
-          id: row.id,
-          source: row.source,
-          rootDir: row.rootDir,
-          version: loadedPlugin?.manifest.version ?? row.version,
+    return rows.map((row) => {
+      const stats = handlerStats.get(row.id);
+      const loadedPlugin = loaded.get(row.id);
+      const cliRegistration = loadedPlugin?.handle.cli.registration;
+      const manifest =
+        loadedPlugin?.manifest ?? identities.get(row.id)?.manifest;
+      const catalogMetadata = catalogData.metadataByPluginId.get(row.id) ?? {
+        screenshots: [],
+        collections: [],
+      };
+      return {
+        ...shellSourceForRow(row),
+        rootDir: row.rootDir,
+        ...(row.catalogEntryId === null
+          ? {}
+          : { catalogEntryId: row.catalogEntryId }),
+        offeredBy: installedPluginOfferedBy(offeredBy.get(row.id)),
+        publisherLabel: pluginPublisherLabel({
+          sourceKind: row.sourceKind,
           provenance: row.provenance,
-          ...(row.catalogEntryId === null
-            ? {}
-            : { catalogEntryId: row.catalogEntryId }),
-          ...(row.catalogMarketplaceName === null
-            ? {}
-            : { catalogMarketplaceName: row.catalogMarketplaceName }),
-          offeredBy: installedPluginOfferedBy(offeredBy.get(row.id)),
-          publisherLabel: pluginPublisherLabel({
-            sourceKind: row.sourceKind,
-            provenance: row.provenance,
-            catalogMarketplaceName: row.catalogMarketplaceName,
-            labels: catalogData.publisherLabels,
-          }),
-          isOrphanedBuiltin: isOrphanedBuiltinRow(row),
-          sourceDisplay: sourceDisplayForRow(row),
-          sourceNotice:
-            row.sourceKind === "path"
-              ? pathSourceNotice({ id: row.id, rootDir: row.rootDir })
-              : null,
-          updateState: updateStateForRow(row),
-          enabled: row.enabled,
-          description:
-            loadedPlugin?.manifest.description ??
-            identity?.manifest.description ??
-            null,
-          name: loadedPlugin?.manifest.name ?? identity?.manifest.name ?? null,
-          ...catalogMetadata,
-          icon:
-            loadedPlugin?.manifest.branding.icon ??
-            identity?.manifest.branding.icon ??
-            null,
-          iconUrl: brandingSet?.compactIcon?.url ?? null,
-          status: runtime.status,
-          statusDetail: runtime.detail,
-          handlerStats: stats
-            ? { ...stats }
-            : { count: 0, totalMs: 0, maxMs: 0, errorCount: 0 },
-          services: (loadedPlugin?.services ?? []).map((service) => ({
-            name: service.record.name,
-            state: service.state,
-          })),
-          schedules: scheduleRows
-            .filter((schedule) => schedule.pluginId === row.id)
-            .map((schedule) => ({
-              name: schedule.name,
-              cron: schedule.cron,
-              nextRunAt: schedule.nextRunAt,
-              lastRunAt: schedule.lastRunAt,
-              lastStatus: schedule.lastStatus,
-              lastError: schedule.lastError,
-            })),
-          cliCommand: cliRegistration
-            ? { name: cliRegistration.name, summary: cliRegistration.summary }
+          catalogMarketplaceName: row.catalogMarketplaceName,
+          labels: catalogData.publisherLabels,
+        }),
+        isOrphanedBuiltin: isOrphanedBuiltinRow(row),
+        sourceDisplay: sourceDisplayForRow(row),
+        sourceNotice:
+          row.sourceKind === "path"
+            ? pathSourceNotice({ id: row.id, rootDir: row.rootDir })
             : null,
-          capabilities: capabilitySummary(
-            loadedPlugin?.manifest ?? identity?.manifest,
-            loadedPlugin,
-          ),
-          hasSettings:
-            loadedPlugin !== undefined &&
-            Object.keys(loadedPlugin.handle.settings.descriptors).length > 0,
-          app: appBundles.get(row.id)?.state ?? { hasApp: false, bundle: null },
-          logoUrl: brandingSet?.logo?.url ?? null,
-          logoDarkUrl: brandingSet?.logoDark?.url ?? null,
-          providerIds:
-            loadedPlugin?.handle
-              .listProviderDeclarations()
-              .map((declaration) => declaration.id) ?? [],
-          // Declared icons ride the identity like the compact icon, so a
-          // row referencing "<pluginId>/<name>" resolves while the plugin is
-          // disabled and stops resolving only once it is uninstalled.
-          icons: Object.fromEntries(
-            [...(brandingSet?.icons ?? [])].map(([name, asset]) => [
-              name,
-              asset.url,
-            ]),
-          ),
-        };
-      });
+        description: manifest?.description ?? null,
+        ...catalogMetadata,
+        handlerStats: stats
+          ? { ...stats }
+          : { count: 0, totalMs: 0, maxMs: 0, errorCount: 0 },
+        services: (loadedPlugin?.services ?? []).map((service) => ({
+          name: service.record.name,
+          state: service.state,
+        })),
+        schedules: scheduleRows
+          .filter((schedule) => schedule.pluginId === row.id)
+          .map((schedule) => ({
+            name: schedule.name,
+            cron: schedule.cron,
+            nextRunAt: schedule.nextRunAt,
+            lastRunAt: schedule.lastRunAt,
+            lastStatus: schedule.lastStatus,
+            lastError: schedule.lastError,
+          })),
+        cliCommand: cliRegistration
+          ? { name: cliRegistration.name, summary: cliRegistration.summary }
+          : null,
+        capabilities: capabilitySummary(manifest, loadedPlugin),
+        providerIds:
+          loadedPlugin?.handle
+            .listProviderDeclarations()
+            .map((declaration) => declaration.id) ?? [],
+      };
+    });
+  }
+
+  function shellSummary(): PluginShellSummaryResponse {
+    return {
+      version: PLUGIN_SHELL_SUMMARY_VERSION,
+      plugins: installedRowsById().map((row) =>
+        toPluginShellSummary(shellSourceForRow(row)),
+      ),
+    };
   }
 
   type InstalledCatalogMetadata = Pick<
@@ -1800,6 +1815,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     listCodeOwners: listPluginCodeOwners,
 
     list,
+    shellSummary,
     getDisplayName(id) {
       return (
         loaded.get(id)?.manifest.name ?? identities.get(id)?.manifest.name ?? id

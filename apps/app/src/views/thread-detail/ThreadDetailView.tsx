@@ -401,6 +401,7 @@ function ThreadDetailViewInternal(
     openPluginDetail,
     openPluginPanel,
     orderedSecondaryFileTabs,
+    renamePluginDetailTab,
     reopenClosedTab,
     reorderTab,
     selectFileSearchResult,
@@ -517,6 +518,7 @@ function ThreadDetailViewInternal(
     terminalsById,
     pluginActions: registeredThreadActions,
     workspaceTags,
+    onPluginDetailTitleResolved: renamePluginDetailTab,
   });
   useEffect(() => {
     if (terminalsListQuery.data === undefined) {
