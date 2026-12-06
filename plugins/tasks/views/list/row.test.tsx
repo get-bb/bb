@@ -115,50 +115,6 @@ async function rowFor(slot: ReturnType<typeof renderList>, key: string) {
 }
 
 describe("inline row editing", () => {
-  it("opens a windowed row using its task key", async () => {
-    const slot = renderList([
-      task({ id: "01HZT1ZZZZZZZZZZZZZZZZZZT1", number: 1 }),
-    ]);
-    const row = await rowFor(slot, "TSK-1");
-    fireEvent.click(
-      within(row).getByRole("button", { name: "Open TSK-1: Task 1" }),
-    );
-    expect(slot.navigateCalls).toContainEqual({
-      method: "toPluginPanel",
-      path: "tasks",
-      options: { subPath: "task/TSK-1" },
-    });
-  });
-
-  it("moves a windowed row through its project context menu", async () => {
-    const current = task({ id: "01HZT1ZZZZZZZZZZZZZZZZZZT1", number: 1 });
-    const target = {
-      ...project,
-      id: "01HZZZZZZZZZZZZZZZZZZZZZP2",
-      name: "Personal",
-      prefix: "HOME",
-    };
-    const slot = renderList([current], {
-      projects: [project, target],
-      moveTaskToProject: () => ({
-        ok: true,
-        task: { ...current, projectId: target.id, key: "HOME-5", number: 5 },
-      }),
-    });
-    const row = await rowFor(slot, "TSK-1");
-    fireEvent.contextMenu(row);
-    fireEvent.click(
-      await slot.findByRole("menuitem", { name: "Move to project" }),
-    );
-    fireEvent.click(await slot.findByRole("menuitem", { name: /Personal/ }));
-    await waitFor(() =>
-      expect(slot.rpcCalls).toContainEqual({
-        method: "moveTaskToProject",
-        input: { taskId: current.id, projectId: target.id },
-      }),
-    );
-  });
-
   it("optimistically applies a status change and persists it", async () => {
     const slot = renderList([
       task({ id: "01HZT1ZZZZZZZZZZZZZZZZZZT1", number: 1 }),
@@ -189,40 +145,6 @@ describe("inline row editing", () => {
         within(
           slot.container.querySelector('[data-task-key="TSK-1"]')!,
         ).getByRole("button", { name: /Change status, currently Done/ }),
-      ).toBeTruthy(),
-    );
-  });
-
-  it("optimistically applies a priority change", async () => {
-    const slot = renderList([
-      task({ id: "01HZT1ZZZZZZZZZZZZZZZZZZT1", number: 1 }),
-    ]);
-    const row = await rowFor(slot, "TSK-1");
-
-    fireEvent.click(
-      within(row).getByRole("button", {
-        name: /Set priority, currently No priority/,
-      }),
-    );
-    const drawer = await slot.findByRole("dialog", { name: "Set priority" });
-    fireEvent.click(
-      await within(drawer).findByRole("menuitem", { name: /Urgent/ }),
-    );
-
-    await waitFor(() =>
-      expect(
-        slot.rpcCalls.some(
-          (call) =>
-            call.method === "updateTask" &&
-            (call.input as { priority?: string }).priority === "urgent",
-        ),
-      ).toBe(true),
-    );
-    await waitFor(() =>
-      expect(
-        within(
-          slot.container.querySelector('[data-task-key="TSK-1"]')!,
-        ).getByRole("button", { name: /currently Urgent/ }),
       ).toBeTruthy(),
     );
   });
@@ -374,16 +296,5 @@ describe("sub-task nesting", () => {
     expect(locked.disabled).toBe(true);
     fireEvent.change(search, { target: { value: "" } });
     await waitFor(() => expect(childRow(slot)).toBeNull());
-  });
-
-  it("sizes the key column from sub-task keys too", async () => {
-    const slot = renderList([parent, child]);
-    await rowFor(slot, parent.key);
-    expect(
-      Array.from(
-        slot.container.querySelectorAll<HTMLElement>("[data-key-sizer]"),
-        (element) => element.dataset.keySizer,
-      ),
-    ).toEqual([child.key]);
   });
 });

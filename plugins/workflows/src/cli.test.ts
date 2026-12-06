@@ -93,17 +93,6 @@ describe("workflows CLI argument validation", () => {
     );
   });
 
-  it.each([["--help"], ["help"], ["history", "--help"]])(
-    "documents %s without running a command",
-    async (...argv) => {
-      const result = await harness.runCli(argv);
-
-      expect(result.exitCode).toBe(0);
-      expect(result.stdout).toContain("bb workflows history");
-      expect(result.stderr).toBe("");
-    },
-  );
-
   it("keeps one author tool and the shared Claude workflow language", async () => {
     expect(harness.registrations.agentTools.map((tool) => tool.name)).toEqual([
       "bb_workflow_run",

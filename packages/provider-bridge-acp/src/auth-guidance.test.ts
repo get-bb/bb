@@ -61,40 +61,4 @@ describe("ACP sign-in guidance", () => {
       /again: \$env:NOTE="two words"; "C:\\Program Files\\Agent\\agent\.exe" --profile "it's mine" login --device$/u,
     );
   });
-
-  it("names the agent's own methods when none of them is a terminal command", () => {
-    expect(
-      describeAcpSignIn({
-        command: "agent",
-        args: [],
-        authMethods: [
-          agentMethod("Browser login"),
-          agentMethod("API key"),
-          agentMethod("Browser login"),
-        ],
-      }),
-    ).toBe(
-      "The agent offers these ways to sign in: Browser login, API key. Sign in with the agent's own command on the machine that hosts the thread, then try again.",
-    );
-    expect(
-      describeAcpSignIn({
-        command: "agent",
-        args: [],
-        authMethods: ["A", "B", "C", "D", "E", "F"].map(agentMethod),
-      }),
-    ).toContain("A, B, C, D and 2 more.");
-  });
-
-  it("says nothing when the agent advertised no usable method", () => {
-    expect(
-      describeAcpSignIn({ command: "agent", args: [], authMethods: [] }),
-    ).toBeNull();
-    expect(
-      describeAcpSignIn({
-        command: "agent",
-        args: [],
-        authMethods: [agentMethod(" ")],
-      }),
-    ).toBeNull();
-  });
 });

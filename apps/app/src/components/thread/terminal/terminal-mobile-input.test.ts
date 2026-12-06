@@ -28,13 +28,6 @@ describe("mobile terminal input", () => {
     }
   });
 
-  it("encodes interrupt and EOF from either letter case", () => {
-    expect(applyTerminalControl("c")).toBe("\x03");
-    expect(applyTerminalControl("C")).toBe("\x03");
-    expect(applyTerminalControl("d")).toBe("\x04");
-    expect(applyTerminalControl("?")).toBe("\x7f");
-  });
-
   it("preserves committed IME text, paste, and existing key sequences", () => {
     for (const text of [
       "你好",

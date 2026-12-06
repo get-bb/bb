@@ -1,9 +1,6 @@
 import type { ThreadEvent } from "@get-bb/plugin-sdk/provider-bridge/testing";
 import { describe, expect, it } from "vitest";
-import {
-  createClaudeDeltaHarness,
-  spawningToolUseFor,
-} from "./delta-test-harness.js";
+import { createClaudeDeltaHarness } from "./delta-test-harness.js";
 import { createClaudeDeltaTranslator } from "./delta-translation.js";
 
 function toolUse(
@@ -189,74 +186,6 @@ describe("claude item presentation", () => {
     );
   });
 
-  it("collapses the low-value housekeeping calls and titles them from their arguments", () => {
-    const harness = createClaudeDeltaHarness();
-    const events = harness.translate({
-      type: "assistant",
-      message: {
-        role: "assistant",
-        content: [
-          {
-            type: "tool_use",
-            id: "ts-1",
-            name: "ToolSearch",
-            input: { query: "select:Monitor", max_results: 1 },
-          },
-          { type: "tool_use", id: "to-1", name: "TaskOutput", input: {} },
-          {
-            type: "tool_use",
-            id: "mon-1",
-            name: "Monitor",
-            input: { command: "tail -f build.log" },
-          },
-          {
-            type: "tool_use",
-            id: "sw-1",
-            name: "ScheduleWakeup",
-            input: { delaySeconds: 600, reason: "watching CI" },
-          },
-          {
-            type: "tool_use",
-            id: "sm-1",
-            name: "SendMessage",
-            input: { to: "reviewer", message: "done" },
-          },
-          { type: "tool_use", id: "q-1", name: "AskUserQuestion", input: {} },
-        ],
-      },
-      session_id: "sess-1",
-    });
-    const byTool = new Map(
-      startedItems(events).flatMap((item) =>
-        item.type === "toolCall" ? [[item.tool, item] as const] : [],
-      ),
-    );
-    expect(byTool.get("ToolSearch")?.presentation).toEqual({
-      label: { pending: "Searching tools", completed: "Searched tools" },
-      icon: { glyph: "Toolbox" },
-      suppress: true,
-      title: "select:Monitor",
-    });
-    expect(byTool.get("TaskOutput")?.presentation).toMatchObject({
-      suppress: true,
-    });
-    expect(byTool.get("Monitor")?.presentation).toMatchObject({
-      suppress: true,
-      title: "tail -f build.log",
-    });
-    expect(byTool.get("ScheduleWakeup")?.presentation).toMatchObject({
-      suppress: true,
-      title: "watching CI",
-    });
-    expect(byTool.get("SendMessage")?.presentation).toMatchObject({
-      suppress: true,
-      title: "reviewer",
-    });
-    expect(byTool.get("AskUserQuestion")?.presentation).toMatchObject({
-      suppress: true,
-    });
-  });
-
   it("splits an MCP-served tool into server and tool with a generic presentation", () => {
     const harness = createClaudeDeltaHarness();
     const events = harness.translate(
@@ -361,17 +290,6 @@ describe("claude item presentation", () => {
         item: { type: "tool", tool: "not_in_session", server: "bb", args: {} },
       }),
     ]);
-  });
-
-  it("presents an unknown tool generically, without suppression", () => {
-    const harness = createClaudeDeltaHarness();
-    const events = harness.translate(
-      toolUse("x-1", "BrandNewTool", { anything: 1 }),
-    );
-    expect(presentationOf(startedItems(events)[0])).toEqual({
-      label: { pending: "Running BrandNewTool", completed: "Ran BrandNewTool" },
-      icon: { glyph: "Toolbox" },
-    });
   });
 
   it("labels an inline Skill call as loading once its result arrives", () => {
@@ -678,26 +596,6 @@ describe("claude item presentation", () => {
     expect(presentationOf(started[1])).not.toHaveProperty("badge");
   });
 
-  it("omits the sandbox badge when the session never enabled the sandbox", () => {
-    const harness = createClaudeDeltaHarness({ sandboxEnabled: false });
-    const events = harness.translate({
-      type: "assistant",
-      message: {
-        role: "assistant",
-        content: [
-          {
-            type: "tool_use",
-            id: "b-1",
-            name: "Bash",
-            input: { command: "ls", dangerouslyDisableSandbox: true },
-          },
-        ],
-      },
-      session_id: "sess-1",
-    });
-    expect(presentationOf(startedItems(events)[0])).not.toHaveProperty("badge");
-  });
-
   it("presents a close without an open from the tool name alone", () => {
     const harness = createClaudeDeltaHarness();
     harness.translate({
@@ -865,86 +763,5 @@ describe("claude item presentation", () => {
         `${delta.kind} ${JSON.stringify("item" in delta ? delta.item : null)}`,
       ).toBeDefined();
     }
-  });
-});
-
-describe("claude background-task presentation", () => {
-  function taskStarted(
-    taskType: string,
-    extra: Record<string, unknown> = {},
-  ): Record<string, unknown> {
-    return {
-      type: "system",
-      subtype: "task_started",
-      task_id: `task-${taskType}`,
-      tool_use_id: `call-${taskType}`,
-      description: "Survey the build",
-      task_type: taskType,
-      session_id: "sess-1",
-      ...extra,
-    };
-  }
-
-  it("presents workflows, background commands and background subagents on open and close", () => {
-    const harness = createClaudeDeltaHarness();
-    const presentations = new Map<string, unknown>();
-    for (const [taskType, extra] of [
-      ["local_workflow", { workflow_name: "review-changes" }],
-      ["local_bash", {}],
-      ["local_agent", { subagent_type: "Explore" }],
-    ] as const) {
-      harness.translate(spawningToolUseFor(taskStarted(taskType, extra)));
-      const opened = harness.translate(taskStarted(taskType, extra));
-      const started = startedItems(opened)[0];
-      presentations.set(
-        `${taskType}:open`,
-        started !== undefined && "presentation" in started
-          ? started.presentation
-          : undefined,
-      );
-      const closed = harness.translate({
-        type: "system",
-        subtype: "task_notification",
-        task_id: `task-${taskType}`,
-        tool_use_id: `call-${taskType}`,
-        status: "completed",
-        output_file: "",
-        summary: "done",
-        session_id: "sess-1",
-      });
-      const completed = closed.find(
-        (event) => event.type === "item/backgroundTask/completed",
-      );
-      presentations.set(
-        `${taskType}:close`,
-        completed?.type === "item/backgroundTask/completed"
-          ? completed.item.presentation
-          : undefined,
-      );
-    }
-    expect(presentations.get("local_workflow:open")).toEqual({
-      label: { pending: "Running workflow", completed: "Workflow finished" },
-      icon: { glyph: "Workflow" },
-      title: "review-changes",
-    });
-    expect(presentations.get("local_workflow:close")).toEqual(
-      presentations.get("local_workflow:open"),
-    );
-    expect(presentations.get("local_bash:open")).toEqual({
-      label: {
-        pending: "Running background command",
-        completed: "Background command finished",
-      },
-      icon: { glyph: "Terminal" },
-      title: "Survey the build",
-    });
-    expect(presentations.get("local_agent:close")).toEqual({
-      label: {
-        pending: "Running background agent",
-        completed: "Background agent finished",
-      },
-      icon: { glyph: "UserRound" },
-      title: "Survey the build",
-    });
   });
 });

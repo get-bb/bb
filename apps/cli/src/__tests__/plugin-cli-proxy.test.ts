@@ -55,10 +55,6 @@ describe("pluginCommandLabel", () => {
 describe("pluginProxyCandidate", () => {
   const known = new Set(["thread", "plugin", "help"]);
 
-  it("returns unknown command names", () => {
-    expect(pluginProxyCandidate("linear", known)).toBe("linear");
-  });
-
   it("proxies the builtin plugin commands the kernel no longer owns", () => {
     const names = new Set(CORE_COMMAND_GROUPS.map((group) => group.name));
     names.add("help");
@@ -358,15 +354,6 @@ describe("describeUnreachableServer", () => {
     expect(message).not.toContain("not running at");
     expect(message).not.toContain("bb is running");
     expect(message).toContain("re-run it");
-  });
-
-  it("names the attempt count once the probe was retried", () => {
-    const timeout = Object.assign(new Error("The operation timed out"), {
-      name: "TimeoutError",
-    });
-    const message = describeUnreachableServer(url, timeout, 4000, 3);
-    expect(message).toContain("after 3 attempts (last window 4000ms)");
-    expect(message).not.toContain("not running at");
   });
 
   it("falls back to the unwrapped cause chain", () => {

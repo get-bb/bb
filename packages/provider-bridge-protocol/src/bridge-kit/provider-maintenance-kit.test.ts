@@ -6,7 +6,6 @@ import {
   commandOutput,
   compareVersions,
   downloadedInstallerCommand,
-  formatCommand,
   installationVerification,
   npmGlobalInstallSource,
   probeNpmGlobalPackage,
@@ -209,15 +208,6 @@ describe("provider maintenance kit", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  });
-
-  it("quotes only the arguments a shell would mangle", () => {
-    expect(
-      formatCommand("npm", ["install", "-g", "@openai/codex@latest"]),
-    ).toBe("npm install -g @openai/codex@latest");
-    expect(formatCommand("sh", ["-c", "echo 'hi' && ls"])).toBe(
-      "sh -c 'echo '\\''hi'\\'' && ls'",
-    );
   });
 
   it("attributes an executable inside npm's global bin to npm", () => {

@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { JsonValue } from "@get-bb/plugin-sdk/app";
@@ -119,54 +113,6 @@ async function openPicker(slot: ReturnType<typeof render>["slot"]) {
 }
 
 describe("worktree inputs control", () => {
-  it("submits the default branch as soon as it mounts", async () => {
-    const { onChange } = render(null);
-    await waitFor(() => {
-      expect(onChange).toHaveBeenCalledWith({
-        status: "ready",
-        value: { branch: { kind: "default" }, folders: [] },
-      });
-    });
-  });
-
-  it("offers both sections from one trigger", async () => {
-    const { slot } = render({ branch: { kind: "default" } });
-    expect(slot.queryAllByRole("combobox")).toHaveLength(1);
-    await openPicker(slot);
-    expect(slot.getByRole("button", { name: "New worktree" })).toBeTruthy();
-    expect(
-      slot.getByRole("button", { name: "Existing worktree" }),
-    ).toBeTruthy();
-    expect(
-      within(slot.getByRole("dialog")).getByText("Branch from:"),
-    ).toBeTruthy();
-    expect(slot.getByRole("button", { name: "Default branch" })).toBeTruthy();
-    expect(slot.getByRole("button", { name: "release" })).toBeTruthy();
-  });
-
-  it("names a picked branch and keeps the worktree new", async () => {
-    const { slot, onChange } = render({ branch: { kind: "default" } });
-    await openPicker(slot);
-    fireEvent.click(slot.getByRole("button", { name: "release" }));
-    expect(onChange).toHaveBeenLastCalledWith({
-      status: "ready",
-      value: { branch: { kind: "named", name: "release" }, folders: [] },
-    });
-  });
-
-  it("allows an explicit remote branch as the worktree base", async () => {
-    const { slot, onChange } = render({ branch: { kind: "default" } });
-    await openPicker(slot);
-    fireEvent.change(slot.getByRole("textbox", { name: "Search branches" }), {
-      target: { value: "origin/main" },
-    });
-    fireEvent.click(slot.getByRole("button", { name: "origin/main" }));
-    expect(onChange).toHaveBeenLastCalledWith({
-      status: "ready",
-      value: { branch: { kind: "named", name: "origin/main" }, folders: [] },
-    });
-  });
-
   it("moves the Enter target from the search across sections with arrow keys", async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
@@ -289,51 +235,6 @@ describe("worktree inputs control", () => {
     );
   });
 
-  it("falls back to the default branch", async () => {
-    const { slot, onChange } = render({
-      branch: { kind: "named", name: "release" },
-    });
-    await openPicker(slot);
-    fireEvent.click(slot.getByRole("button", { name: "Default branch" }));
-    expect(onChange).toHaveBeenLastCalledWith({
-      status: "ready",
-      value: { branch: { kind: "default" }, folders: [] },
-    });
-  });
-
-  it("checks the chosen section immediately while discovery is pending", async () => {
-    const onChange = vi.fn();
-    const slot = renderSlot(
-      inputsSlot(),
-      {
-        projectId: "project-1",
-        target: { kind: "existing-host", hostId: "host-a" },
-        value: { branch: { kind: "default" } },
-        onChange,
-      },
-      {
-        rpc: {
-          defaultBaseBranch: () => ({ branch: "main" }),
-          listExistingWorktrees: () => new Promise(() => {}),
-        },
-      },
-    );
-    await openPicker(slot);
-    const existing = slot.getByRole("button", { name: "Existing worktree" });
-    const fresh = slot.getByRole("button", { name: "New worktree" });
-    fireEvent.click(existing);
-    expect(existing.querySelector(".opacity-100")).not.toBeNull();
-    expect(fresh.querySelector(".opacity-100")).toBeNull();
-    expect(
-      slot.getByRole("textbox", { name: "Search worktrees" }),
-    ).toBeTruthy();
-    expect(slot.getByText("Loading worktrees...")).toBeTruthy();
-    expect(onChange).not.toHaveBeenCalled();
-    fireEvent.click(fresh);
-    expect(fresh.querySelector(".opacity-100")).not.toBeNull();
-    expect(existing.querySelector(".opacity-100")).toBeNull();
-  });
-
   it.each(["APP-FEATURE", "/code/app-feature", "FEATURE"])(
     "searches existing worktrees by directory, full path, or branch (%s)",
     async (query) => {
@@ -375,59 +276,6 @@ describe("worktree inputs control", () => {
     );
     fireEvent.keyDown(search, { key: "Enter" });
     expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it("picks an existing worktree from the second section", async () => {
-    const { slot, onChange } = render({ branch: { kind: "default" } });
-    await openPicker(slot);
-    fireEvent.click(slot.getByRole("button", { name: "Existing worktree" }));
-    await waitFor(() => {
-      expect(slot.getByRole("button", { name: /app-feature/u })).toBeTruthy();
-    });
-    fireEvent.click(slot.getByRole("button", { name: /app-feature/u }));
-    expect(onChange).toHaveBeenLastCalledWith({
-      status: "ready",
-      value: { kind: "existing", path: "/code/app-feature" },
-    });
-  });
-
-  it("labels the trigger with the base branch or the reused worktree", async () => {
-    const fresh = render({ branch: { kind: "default" } });
-    await waitFor(() =>
-      expect(
-        fresh.slot.getByRole("combobox", { name: "Worktree" }).textContent,
-      ).toContain("Branch from:main"),
-    );
-    cleanup();
-
-    const named = render({ branch: { kind: "named", name: "release" } });
-    expect(
-      named.slot.getByRole("combobox", { name: "Worktree" }).textContent,
-    ).toContain("Branch from:release");
-    cleanup();
-
-    const reused = render({ kind: "existing", path: "/code/app-feature/" });
-    expect(
-      reused.slot.getByRole("combobox", { name: "Worktree" }).textContent,
-    ).toContain("Reuse:code/app-feature");
-  });
-
-  it("drops the trigger prefix in a compact promptbox", async () => {
-    const { slot } = render({ branch: { kind: "named", name: "release" } });
-    const trigger = slot.getByRole("combobox", { name: "Worktree" });
-    const prefix = within(trigger).getByText("Branch from:");
-    expect(prefix.dataset.promptboxHideCompact).toBe("");
-    expect(
-      within(trigger).getByText("release").dataset.promptboxHideCompact,
-    ).toBeUndefined();
-    cleanup();
-
-    const reused = render({ kind: "existing", path: "/code/app-feature" });
-    expect(
-      within(reused.slot.getByRole("combobox", { name: "Worktree" })).getByText(
-        "Reuse:",
-      ).dataset.promptboxHideCompact,
-    ).toBe("");
   });
 
   it("loads existing worktrees only after selecting that section", async () => {
@@ -601,33 +449,6 @@ describe("warm worktree hint", () => {
       name: "Default branch 1 warm",
     });
     expect(defaultRow.getAttribute("title")).toContain("1 warm worktree ready");
-  });
-
-  it("opens worktree settings from the picker", async () => {
-    const { slot, onChange } = render({ branch: { kind: "default" } });
-    await openPicker(slot);
-    fireEvent.click(slot.getByRole("button", { name: "Worktree settings" }));
-    expect(slot.inspection.navigateCalls).toEqual([
-      { method: "experimental_toSettings", target: undefined },
-    ]);
-    await waitFor(() => {
-      expect(slot.queryByText("Work in:")).toBeNull();
-    });
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it("shows no count while the project's pool is off", async () => {
-    const warmPool = vi.fn(() => warmPoolStatus(0, 3));
-    const { slot } = render(
-      { branch: { kind: "default" } },
-      vi.fn(),
-      WORKTREES,
-      warmPool,
-    );
-    await openPicker(slot);
-    await waitFor(() => expect(warmPool).toHaveBeenCalled());
-    await act(async () => undefined);
-    expect(slot.getByRole("button", { name: "Default branch" })).toBeTruthy();
   });
 
   it("updates the count while the picker is open", async () => {

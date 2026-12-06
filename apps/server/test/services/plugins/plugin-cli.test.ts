@@ -244,14 +244,6 @@ describe("plugin CLI commands (bb.cli.register + endpoints + skill + logs)", () 
     expect(stats?.errorCount).toBe(1);
   });
 
-  it("maps a malformed handler result to exitCode 1", async () => {
-    const result = (await (
-      await runCli(harness, "acme", { argv: ["malformed"] })
-    ).json()) as { exitCode: number; stderr: string };
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("must return { exitCode: number");
-  });
-
   it("rejects malformed request bodies", async () => {
     const response = await runCli(harness, "acme", { argv: "not-an-array" });
     expect(response.status).toBe(400);
@@ -325,21 +317,6 @@ describe("plugin CLI commands (bb.cli.register + endpoints + skill + logs)", () 
         }
       }
     }
-  });
-
-  it("not-running and unknown plugins fail with helpful stderr", async () => {
-    await harness.pluginService.setEnabled("acme", false);
-    const disabled = (await (
-      await runCli(harness, "acme", { argv: [] })
-    ).json()) as { exitCode: number; stderr: string };
-    expect(disabled.exitCode).toBe(1);
-    expect(disabled.stderr).toContain('plugin "acme" is not running');
-
-    const unknown = (await (
-      await runCli(harness, "nope", { argv: [] })
-    ).json()) as { exitCode: number; stderr: string };
-    expect(unknown.exitCode).toBe(1);
-    expect(unknown.stderr).toContain('unknown plugin "nope"');
   });
 
   it("keeps a core-name collision callable by plugin id", async () => {

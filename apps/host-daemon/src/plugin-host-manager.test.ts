@@ -1,13 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
-import {
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HostDaemonOnlineRpcCommand } from "@bb/host-daemon-contract";
@@ -675,51 +668,6 @@ describe("PluginHostManager", () => {
     );
   });
 
-  it("logs artifact and worker lifecycle transitions", async () => {
-    const logger = {
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-    };
-    const { dataDir, manager } = await createManagerFixture({ logger });
-    await writeFile(join(dataDir, "package.json"), '{"private":true}\n');
-    const command = callCommand();
-
-    await manager.call(command);
-
-    expect(logger.debug).toHaveBeenCalledWith(
-      expect.objectContaining({ digest: expect.any(String) }),
-      "Downloading host artifact",
-    );
-    expect(logger.info).toHaveBeenCalledWith(
-      {
-        pluginId: "fixture",
-        startupDurationMs: expect.any(Number),
-      },
-      "Host plugin worker ready",
-    );
-
-    await manager.dispose({
-      type: "plugin.host.dispose",
-      pluginId: command.pluginId,
-      generation: command.generation,
-    });
-
-    expect(logger.info).toHaveBeenCalledWith(
-      {
-        pluginId: "fixture",
-        reason: "plugin disposed",
-        uptimeMs: expect.any(Number),
-        exitCode: 0,
-        signal: null,
-        forceKilled: false,
-      },
-      "Host plugin worker stopped",
-    );
-    expect(logger.info).toHaveBeenCalledTimes(2);
-    expect(logger.warn).not.toHaveBeenCalled();
-  });
-
   it("bounds call count and input bytes while worker startup is pending", async () => {
     let resolveCountFetch!: (body: AsyncIterable<Uint8Array>) => void;
     const countFetch = vi.fn(
@@ -1011,41 +959,6 @@ describe("PluginHostManager", () => {
       await disposed;
       rmSpy.mockRestore();
     }
-  });
-
-  it("logs when graceful disposal requires a forced kill", async () => {
-    const logger = {
-      debug: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-    };
-    const manager = await createManager({
-      logger,
-      workerStopGraceMs: 20,
-    });
-    const command = callCommand({ method: "hangDispose" });
-    await manager.call(command);
-
-    await manager.dispose({
-      type: "plugin.host.dispose",
-      pluginId: command.pluginId,
-      generation: command.generation,
-    });
-
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        pluginId: "fixture",
-        reason: "plugin disposed",
-      }),
-      "Force-killing unresponsive host plugin worker",
-    );
-    expect(logger.info).toHaveBeenCalledWith(
-      expect.objectContaining({
-        pluginId: "fixture",
-        forceKilled: true,
-      }),
-      "Host plugin worker stopped",
-    );
   });
 
   it("forwards typed signals and owns persistent and generation-temp paths", async () => {

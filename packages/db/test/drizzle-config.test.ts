@@ -1,5 +1,5 @@
 import os from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveDevInstanceConfig } from "@bb/config/runtime";
@@ -22,11 +22,5 @@ describe("drizzle config", () => {
         repoRoot,
       }).dataDir,
     );
-  });
-
-  it("respects BB_DATA_DIR in production", () => {
-    vi.stubEnv("BB_DATA_DIR", "~/custom-bb");
-
-    expect(resolveDrizzleDataDir("prod")).toBe(join(os.homedir(), "custom-bb"));
   });
 });

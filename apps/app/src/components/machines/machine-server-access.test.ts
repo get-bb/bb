@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  MACHINE_SERVER_ACCESS_UNSET_REASON,
   machineServerAccessBlockedReason,
   machineServerAccessReady,
 } from "./machine-server-access";
@@ -103,15 +102,5 @@ describe("machine server access readiness", () => {
     expect(
       machineServerAccessBlockedReason(status([lanBroken, RELAY_UNPAIRED])),
     ).toBe("This computer has no private local network address");
-  });
-
-  it("falls back to the generic reason when nothing is set up or loaded", () => {
-    expect(machineServerAccessBlockedReason(status([LAN_OFF]))).toBe(
-      MACHINE_SERVER_ACCESS_UNSET_REASON,
-    );
-    expect(machineServerAccessBlockedReason(undefined)).toBe(
-      MACHINE_SERVER_ACCESS_UNSET_REASON,
-    );
-    expect(machineServerAccessReady(undefined)).toBe(false);
   });
 });

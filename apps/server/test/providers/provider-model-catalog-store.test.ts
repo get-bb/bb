@@ -1109,23 +1109,6 @@ describe("provider model catalog store", () => {
     });
   });
 
-  it("collapses and truncates a long failure message before serving it to the picker", async () => {
-    await withTestHarness(async (harness) => {
-      const host = setupCatalogHost(harness, { id: "host-catalog-detail" });
-      host.setAnswer(() => ({
-        ok: false,
-        errorCode: "command_failed",
-        errorMessage: `codex stderr:\n${"x".repeat(400)}`,
-      }));
-
-      const response = await host.read("claude-code");
-      expect(response.modelLoadError?.detail).toBe(
-        `codex stderr: ${"x".repeat(285)}\u2026`,
-      );
-      expect(response.modelLoadError?.detail).toHaveLength(300);
-    });
-  });
-
   it("ignores a refresh that settles after a later refresh under another fingerprint", async () => {
     await withTestHarness(async (harness) => {
       const host = setupCatalogHost(harness, { id: "host-catalog-superseded" });

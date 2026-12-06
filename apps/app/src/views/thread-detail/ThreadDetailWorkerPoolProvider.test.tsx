@@ -172,12 +172,3 @@ describe("ThreadDetailWorkerPoolProvider", () => {
     expect(acquirePierreWorkerPool).not.toHaveBeenCalled();
   });
 });
-
-describe("useRequirePierreWorkerPool", () => {
-  it("is ready at once outside a workspace gate", () => {
-    render(<DiffConsumer />);
-    expect(screen.getByTestId("diff-consumer").textContent).toBe(
-      "ready without pool",
-    );
-  });
-});

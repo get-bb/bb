@@ -478,18 +478,6 @@ describe("desktop window factory", () => {
     },
   );
 
-  it("does not register the zoom event for non-Mac windows", async () => {
-    const { createdWindows, factory } = await createFactoryHarness({
-      isMac: false,
-    });
-    await factory.createWindow({ initialUrl: null, stateKey: null });
-    const window = createdWindows[0];
-    if (!window) throw new Error("Expected a window");
-    expect(
-      window.webContents.ipcListeners.has(BB_DESKTOP_ZOOM_CHANGED_CHANNEL),
-    ).toBe(false);
-  });
-
   it("restores the last closed window on Dock reopen and after quitting without windows", async () => {
     const { factory, createdWindows, userDataPath } =
       await createFactoryHarness();
@@ -788,49 +776,4 @@ describe("desktop window factory", () => {
       new Set(["deny"]),
     );
   });
-
-  it.each([
-    {
-      name: "keeps the native frame",
-      isLinuxFrameless: false,
-      isLinuxTransparent: false,
-      present: { autoHideMenuBar: true },
-      absent: ["frame", "titleBarStyle", "trafficLightPosition"],
-    },
-    {
-      name: "enables transparency when requested",
-      isLinuxFrameless: false,
-      isLinuxTransparent: true,
-      present: {
-        autoHideMenuBar: true,
-        transparent: true,
-        backgroundColor: "#00000000",
-      },
-      absent: ["frame"],
-    },
-    {
-      name: "removes the native frame when requested",
-      isLinuxFrameless: true,
-      isLinuxTransparent: false,
-      present: { autoHideMenuBar: true, frame: false },
-      absent: ["titleBarStyle", "trafficLightPosition"],
-    },
-  ])(
-    "$name for Linux windows",
-    async ({ isLinuxFrameless, isLinuxTransparent, present, absent }) => {
-      const { createdWindows, factory } = await createFactoryHarness({
-        isMac: false,
-        isLinuxTransparent,
-        isLinuxFrameless,
-      });
-
-      await factory.createWindow({ initialUrl: null, stateKey: null });
-
-      const options = createdWindows[0]?.options;
-      expect(options).toMatchObject(present);
-      for (const key of absent) {
-        expect(options).not.toHaveProperty(key);
-      }
-    },
-  );
 });

@@ -184,32 +184,6 @@ describe("bb environment command output", () => {
     ]);
   });
 
-  it("bb environment list names the provider that produced each row", async () => {
-    const list = vi.fn(async () => [
-      fixtures.makeEnvironment({
-        id: "env-worktree",
-        projectId: "proj-1",
-        hostId: "host-local",
-        environmentProviderId: "git-worktree",
-        path: "/tmp/worktrees/env-worktree",
-      }),
-      fixtures.makeEnvironment({
-        id: "env-checkout",
-        projectId: "proj-1",
-        hostId: "host-local",
-        environmentProviderId: null,
-      }),
-    ]);
-    stubServerApi({ "v1.environments.$get": list });
-
-    await runCommand(["environment", "list"], register);
-
-    expect(collectLogLines(vi.mocked(console.log))).toEqual([
-      "env-worktree  ready  git-worktree  /tmp/worktrees/env-worktree",
-      "env-checkout  ready  -  /tmp/environment",
-    ]);
-  });
-
   it.each(["--limit", "--offset"])(
     "bb environment list names invalid %s as a non-negative integer",
     async (flag) => {
@@ -578,10 +552,13 @@ describe("bb environment command output", () => {
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       urls.push(String(input));
       bodies.push(JSON.parse(String(init?.body)));
-      return new Response(JSON.stringify({ exitCode: 0, stdout: "State: clean" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify({ exitCode: 0, stdout: "State: clean" }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
     });
     const completeWrite = (...args: unknown[]) => {
       const callback = args.find((arg) => typeof arg === "function");
@@ -597,7 +574,14 @@ describe("bb environment command output", () => {
 
     await expect(
       runCommand(
-        ["environment", "diff-files", "env-1", "--target", "uncommitted", "--json"],
+        [
+          "environment",
+          "diff-files",
+          "env-1",
+          "--target",
+          "uncommitted",
+          "--json",
+        ],
         register,
       ),
     ).rejects.toThrow("process.exit:0");

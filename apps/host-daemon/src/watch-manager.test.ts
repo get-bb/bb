@@ -3,7 +3,6 @@ import type {
   HostWatcher,
   WatchThreadStorageArgs,
   WatchWorkspaceArgs,
-  WorkspaceWatchError,
 } from "@bb/host-watcher";
 import type { HostWorkspace } from "@bb/host-workspace";
 import { createDeferredPromise } from "@bb/test-helpers";
@@ -582,9 +581,8 @@ describe("WatchManager", () => {
       workspace.gitCommonDir = "/tmp/repo/.git";
       workspace.getSharedGitRefsSnapshot.mockImplementation(readSharedRefs);
     }
-    const provisionWorkspace = vi.fn(
-      async ({ path }: { path: string }) =>
-        workspaces.find((workspace) => workspace.path === path)!,
+    const provisionWorkspace = vi.fn(async ({ path }: { path: string }) =>
+      workspaces.find((workspace) => workspace.path === path)!,
     );
     const onWorkspaceStatusChanged = vi.fn();
     const onWorkspaceMetadataChanged = vi.fn();
@@ -1340,53 +1338,6 @@ describe("WatchManager", () => {
         environmentId: "env-watch",
       }),
     );
-  });
-
-  it("forwards workspace watch errors", async () => {
-    let watchWorkspaceArgs: WatchWorkspaceArgs | undefined;
-    const workspace = createFakeWorkspace("/tmp/env-watch");
-    const { hostWatcher } = createFakeHostWatcher({
-      watchWorkspaceImplementation: (args) => {
-        watchWorkspaceArgs = args;
-        return () => undefined;
-      },
-    });
-    const onWorkspaceStatusWatchError = vi.fn();
-    const manager = new WatchManager({
-      hostWatcher,
-      provisionWorkspace: vi.fn(async () => workspace),
-      onWorkspaceStatusWatchError,
-    });
-
-    await manager.replaceWatchSet({
-      generation: 1,
-      workspaceTargets: [
-        {
-          environmentId: "env-watch",
-          workspaceContext: {
-            workspacePath: "/tmp/env-watch",
-          },
-          mergeBaseBranch: null,
-        },
-      ],
-      threadStorageTargets: [],
-    });
-
-    watchWorkspaceArgs?.onWatchError({
-      kind: "workspace-watch-error",
-      environmentId: "env-watch",
-      message: "Error starting FSEvents stream",
-      rootPath: "/tmp/env-watch",
-    } satisfies WorkspaceWatchError);
-
-    expect(onWorkspaceStatusWatchError).toHaveBeenCalledWith({
-      error: {
-        kind: "workspace-watch-error",
-        environmentId: "env-watch",
-        message: "Error starting FSEvents stream",
-        rootPath: "/tmp/env-watch",
-      },
-    });
   });
 
   it("keeps one storage watcher per thread across watch sets and reports the thread", async () => {

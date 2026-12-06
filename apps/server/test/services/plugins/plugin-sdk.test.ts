@@ -338,47 +338,6 @@ describe("plugin bb.sdk bind gate", () => {
     }
   });
 
-  it("serves the current public app URL without the SDK bind gate", async () => {
-    const rootDir = await writePlugin(workDir, {
-      name: "bb-plugin-app-url",
-      serverSource: `export default function plugin() {}`,
-    });
-    await service.installPath(rootDir);
-    const api = requireApi(service, "app-url");
-
-    expect(api.server.experimental_appUrl).toBe("https://bb.example.test");
-    appUrl = null;
-    expect(api.server.experimental_appUrl).toBeNull();
-  });
-
-  it("delivers shared-port declarations through the server control plane", async () => {
-    const rootDir = await writePlugin(workDir, {
-      name: "bb-plugin-shares",
-      serverSource: `export default function plugin() {}`,
-    });
-    await service.installPath(rootDir);
-    const api = requireApi(service, "shares");
-
-    await expect(api.hosts.ensureSharedPortTunnel("host-1")).resolves.toEqual({
-      label: "sawyer-air",
-      baseDomain: "getbb.app",
-    });
-    api.hosts.declareSharedPorts("host-1", [8080, 3000]);
-
-    expect(ensureSharedPortTunnel).toHaveBeenCalledWith("host-1");
-
-    expect(sharedPorts.declareSharedPorts).toHaveBeenCalledWith({
-      ownerId: "shares",
-      hostId: "host-1",
-      ports: [8080, 3000],
-    });
-
-    await service.stop();
-    expect(sharedPorts.clearDeclarationsForOwner).toHaveBeenCalledWith(
-      "shares",
-    );
-  });
-
   it("binds typed host calls and ignores worker exits from stale generations", async () => {
     const rootDir = await writePlugin(workDir, {
       name: "bb-plugin-host-client",

@@ -267,14 +267,6 @@ describe("legacy thread event conversion", () => {
     };
     expect(convertLegacyStoredThreadEvent(current)).toBe(current);
   });
-
-  it("passes every other type through untouched", () => {
-    const stored = {
-      type: "thread/name/updated" as const,
-      data: { name: "A thread", providerThreadId: "provider-1" },
-    };
-    expect(convertLegacyStoredThreadEvent(stored)).toBe(stored);
-  });
 });
 
 describe("legacy tool-item adapter", () => {

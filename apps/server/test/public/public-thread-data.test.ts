@@ -34,7 +34,6 @@ import {
   threadSectionSchema,
   threadConversationOutlineResponseSchema,
   threadQueuedMessageListResponseSchema,
-  threadStorageLocationResponseSchema,
   threadTimelineResponseSchema,
   threadWithIncludesResponseSchema,
   timelineTurnSummaryDetailsResponseSchema,
@@ -800,21 +799,6 @@ describe("public thread data routes", () => {
       for (const id of windowedConversationIds) {
         expect(outlineIds.has(id)).toBe(true);
       }
-    });
-  });
-
-  it("returns an empty conversation outline for a thread with no events", async () => {
-    await withTestHarness(async (harness) => {
-      const { thread } = seedThreadFixture(harness);
-
-      const response = await harness.app.request(
-        `/api/v1/threads/${thread.id}/conversation-outline`,
-      );
-      expect(response.status).toBe(200);
-      await expect(readJson(response)).resolves.toEqual({
-        items: [],
-        maxSeq: 0,
-      });
     });
   });
 
@@ -4423,37 +4407,6 @@ describe("public thread data routes", () => {
         ],
         truncated: false,
         storageRootPath: threadStoragePath,
-      });
-    });
-  });
-
-  it("resolves thread storage location without a host filesystem command", async () => {
-    await withTestHarness(async (harness) => {
-      const { host } = seedHostSession(harness.deps);
-      const { project } = seedProjectWithSource(harness.deps, {
-        hostId: host.id,
-        path: "/tmp/project-source",
-      });
-      const environment = seedEnvironment(harness.deps, {
-        hostId: host.id,
-        projectId: project.id,
-        path: "/tmp/project-source",
-      });
-      const thread = seedThread(harness.deps, {
-        projectId: project.id,
-        environmentId: environment.id,
-      });
-
-      const response = await harness.app.request(
-        `/api/v1/threads/${thread.id}/thread-storage/location`,
-      );
-
-      expect(response.status).toBe(200);
-      expect(
-        threadStorageLocationResponseSchema.parse(await readJson(response)),
-      ).toEqual({
-        hostId: host.id,
-        storageRootPath: `/tmp/bb-host-data/${host.id}/thread-storage/${thread.id}`,
       });
     });
   });

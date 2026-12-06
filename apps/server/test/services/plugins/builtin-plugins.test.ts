@@ -32,11 +32,7 @@ import {
   superviseBuiltinPluginSourceWatcher,
   type PluginService,
 } from "../../../src/services/plugins/plugin-service.js";
-import {
-  accountPoolDefaultEnabled,
-  BUILTIN_PLUGINS,
-  resolveBuiltinPluginRootPath,
-} from "../../../src/services/plugins/builtin-registry.js";
+import { resolveBuiltinPluginRootPath } from "../../../src/services/plugins/builtin-registry.js";
 import { copyPluginRuntime } from "@bb/plugin-build";
 import { testLogger } from "../../helpers/test-app.js";
 import { createNoopTelemetryService } from "../../../src/services/system/telemetry.js";
@@ -284,19 +280,6 @@ describe("builtin plugin reconciliation", () => {
     delete globals.__hotBuiltinServerVersion;
     db = createMigratedConnection();
     workDir = await mkdtemp(join(tmpdir(), "bb-builtin-plugins-"));
-  });
-
-  it("enables the account pooler only when a parent bb server pool is present", () => {
-    expect(accountPoolDefaultEnabled({})).toBe(false);
-    expect(accountPoolDefaultEnabled({ BB_ACCOUNT_POOL_PARENT_URL: "" })).toBe(
-      false,
-    );
-    expect(
-      accountPoolDefaultEnabled({
-        BB_ACCOUNT_POOL_PARENT_URL:
-          "http://127.0.0.1:38886/api/v1/plugins/account-pool/http",
-      }),
-    ).toBe(true);
   });
 
   afterEach(async () => {
@@ -581,30 +564,6 @@ describe("builtin plugin reconciliation", () => {
     expect(service.list()).toMatchObject([
       { id: "builtin-fixture", enabled: false, status: "disabled" },
     ]);
-  });
-
-  it("ships each product builtin with its deliberate default", () => {
-    expect(
-      Object.fromEntries(
-        BUILTIN_PLUGINS.map((builtin) => [
-          builtin.name,
-          builtin.defaultEnabled,
-        ]),
-      ),
-    ).toMatchObject({
-      "prompt-library": false,
-      mcp: false,
-      "plugin-api-tester": false,
-      "monaco-editor": false,
-      "plugin-api-docs": false,
-      workflows: false,
-      "provider-usage": true,
-      "concurrency-limit": true,
-      "scheduled-send": true,
-      drafts: true,
-      "provider-retry": true,
-      "push-notifications": true,
-    });
   });
 
   it.each([

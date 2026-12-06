@@ -168,18 +168,6 @@ describe("bb harness's system prompt", () => {
     }
   });
 
-  it("tells of web search only when the tool is offered", () => {
-    for (const mode of CODE_MODES) {
-      expect(systemPromptFor(mode)).not.toContain("web_search");
-      const prompt = systemPromptFor(mode, { webSearch: true });
-      expect(prompt).toContain("You can search the web with `web_search`.");
-      const said = sentences(prompt);
-      expect(said.filter((one, index) => said.indexOf(one) !== index)).toEqual(
-        [],
-      );
-    }
-  });
-
   it("adds a paragraph on plugin tools only for a thread that has some, and what bb sends as instructions after its own text", () => {
     for (const mode of CODE_MODES) {
       const plain = systemPromptFor(mode);

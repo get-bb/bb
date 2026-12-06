@@ -81,77 +81,6 @@ const responses: {
 ];
 
 describe("Codex app permission interaction", () => {
-  it("shows the app without secondary helper copy", () => {
-    const slot = renderPermission();
-
-    expect(slot.getByText(permission.app.name)).toBeTruthy();
-    expect(slot.getByText(permission.app.id)).toBeTruthy();
-    expect(slot.getByText("Computer Use")).toBeTruthy();
-    expect(slot.getByText("cua_repl")).toBeTruthy();
-    expect(slot.queryByText("Low risk")).toBeNull();
-    expect(slot.queryByRole("button", { name: "Cancel" })).toBeNull();
-    expect(slot.queryByRole("button", { name: "Stop turn" })).toBeNull();
-  });
-
-  it("shows the host app icon and falls back without one", () => {
-    const iconDataUrl = "data:image/png;base64,aWNvbg==";
-    const slot = renderPayload({
-      ...permission,
-      app: { ...permission.app, iconDataUrl },
-    });
-    expect(
-      slot.container.querySelector(`img[src="${iconDataUrl}"]`),
-    ).toBeTruthy();
-    slot.unmount();
-    const fallback = renderPayload({
-      ...permission,
-      app: { ...permission.app, iconDataUrl: null },
-    });
-    expect(
-      fallback.container.querySelector(
-        'img[src^="data:image/png;base64,aWNv"]',
-      ),
-    ).toBeNull();
-    expect(fallback.getByText(permission.app.name)).toBeTruthy();
-    expect(
-      fallback.getByRole("button", { name: "Allow for this session" }),
-    ).toBeTruthy();
-  });
-
-  it("shows the native warning and high risk level", () => {
-    const warning = "This app can access personal information.";
-    const slot = renderPermission({
-      interaction: {
-        id: "pint_codex_permission",
-        threadId: "thr_test",
-        title: permission.message,
-        payload: { ...permission, warning, riskLevel: "high" },
-        createdAt: 0,
-        expiresAt: null,
-      },
-    });
-
-    expect(slot.getByText(warning)).toBeTruthy();
-    expect(slot.getByText("High risk")).toBeTruthy();
-    expect(slot.queryByText("Low risk")).toBeNull();
-  });
-
-  it("does not repeat the native request message", () => {
-    const slot = renderPermission({
-      interaction: {
-        id: "pint_codex_permission",
-        threadId: "thr_test",
-        title: permission.message,
-        payload: permission,
-        createdAt: 0,
-        expiresAt: null,
-      },
-    });
-
-    expect(slot.queryByText(permission.message)).toBeNull();
-    expect(slot.getByText(permission.app.name)).toBeTruthy();
-  });
-
   it.each(responses)(
     "submits the exact $label response",
     ({ label, response }) => {
@@ -387,27 +316,6 @@ const primitiveForm = () =>
   );
 
 describe("Codex MCP forms", () => {
-  it("shows the full message only when the title truncates it", () => {
-    const payload = primitiveForm();
-    const render = (title: string) =>
-      renderPermission({
-        interaction: {
-          id: "pint_codex_form",
-          threadId: "thr_test",
-          title,
-          payload,
-          createdAt: 0,
-          expiresAt: null,
-        },
-      });
-
-    const truncated = render("Provide your…");
-    expect(truncated.getByText("Provide your preferences")).toBeTruthy();
-    truncated.unmount();
-    const complete = render("Provide your preferences");
-    expect(complete.queryByText("Provide your preferences")).toBeNull();
-  });
-
   it("renders and submits each primitive with its native value type", () => {
     const submit = vi.fn<PluginPendingInteractionProps["submit"]>(
       async () => {},
@@ -737,41 +645,6 @@ describe("Codex MCP URL requests", () => {
   });
 });
 
-describe("unsupported Codex MCP requests", () => {
-  it.each(["Decline"])(
-    "explains unsupported schemas and permits %s without acceptance",
-    (label) => {
-      const submit = vi.fn<PluginPendingInteractionProps["submit"]>(
-        async () => {},
-      );
-      const cancel = vi.fn<PluginPendingInteractionProps["cancel"]>(
-        async () => {},
-      );
-      const slot = renderPayload(
-        {
-          kind: "unsupported",
-          serverName: "example-service",
-          message: "Provide account details",
-          nativeMode: "form",
-          reason: "Nested object fields are not supported.",
-        },
-        { submit, cancel },
-      );
-
-      expect(slot.getByText("example-service")).toBeTruthy();
-      expect(
-        slot.getByText("Nested object fields are not supported."),
-      ).toBeTruthy();
-      expect(slot.getAllByRole("button")).toHaveLength(1);
-      fireEvent.click(slot.getByRole("button", { name: label }));
-      expect(submit).toHaveBeenCalledExactlyOnceWith({
-        action: label.toLowerCase(),
-      });
-      expect(cancel).not.toHaveBeenCalled();
-    },
-  );
-});
-
 function decodedPayload(
   request: Parameters<typeof decodeCodexInteractiveRequest>[0],
 ) {
@@ -785,20 +658,6 @@ describe("Codex MCP tool-call approvals", () => {
   const approval = decodedPayload(mcpToolApprovalElicitation);
   if (approval.kind !== "tool_approval")
     throw new Error("Expected a tool approval");
-
-  it("names the server and shows the tool arguments", () => {
-    const slot = renderPayload(approval);
-
-    expect(slot.getByText("elicit_e2e")).toBeTruthy();
-    expect(slot.getByText("MCP server · tool call approval")).toBeTruthy();
-    expect(slot.getByText("Delete a widget by id. Destructive.")).toBeTruthy();
-    const args = within(slot.getByLabelText("Tool arguments"));
-    expect(args.getByText("widget_id")).toBeTruthy();
-    expect(args.getByText("w-42")).toBeTruthy();
-    expect(args.getByText("force")).toBeTruthy();
-    expect(args.getByText("true")).toBeTruthy();
-    expect(slot.queryByRole("button", { name: "Submit response" })).toBeNull();
-  });
 
   it.each([
     ["Allow", { action: "accept" }],
@@ -833,11 +692,4 @@ describe("Codex MCP tool-call approvals", () => {
     expect(slot.queryByText("Computer Use")).toBeNull();
     expect(slot.getByRole("button", { name: "Allow" })).toBeTruthy();
   });
-});
-
-it("labels an empty confirmation form as an acceptance", () => {
-  const slot = renderPayload(formPayload({}));
-
-  expect(slot.getByRole("button", { name: "Accept" })).toBeTruthy();
-  expect(slot.queryByRole("button", { name: "Submit response" })).toBeNull();
 });

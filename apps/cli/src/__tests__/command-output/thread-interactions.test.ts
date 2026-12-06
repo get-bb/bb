@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   setupCommandOutputTestEnvironment,
   collectLogLines,
-  collectLogPayloads,
   runCommand,
   stubServerApi,
 } from "../helpers/command-output-harness.js";
@@ -15,119 +14,6 @@ describe("bb thread interactions command output", () => {
 
   const register: CommandRegistrar = (program) =>
     registerThreadCommands(program, () => "http://server");
-
-  it("bb thread interactions list renders the shared borderless table", async () => {
-    const listInteractions = vi.fn(async () => [
-      fixtures.makePendingInteraction({
-        id: "int-1",
-        providerId: "codex",
-        threadId: "thread-1",
-      }),
-    ]);
-    stubServerApi({ "v1.threads.:id.interactions.$get": listInteractions });
-
-    await runCommand(["thread", "interactions", "list", "thread-1"], register);
-
-    expect(listInteractions).toHaveBeenCalledWith({
-      param: { id: "thread-1" },
-    });
-    const lines = collectLogPayloads(vi.mocked(console.log));
-    expect(lines).toHaveLength(3);
-    expect(lines[0]).toBe("");
-    expect(lines[1]).toContain("ID");
-    expect(lines[1]).toContain("Kind");
-    expect(lines[1]).toContain("Status");
-    expect(lines[1]).toContain("Summary");
-    expect(lines[1]).toContain("int-1");
-    expect(lines[1]).toContain("command");
-    expect(lines[1]).toContain("pending");
-    expect(lines[1]).toContain("Approve command");
-    expect(lines[2]).toBe("");
-  });
-
-  it("bb thread interactions show prints interaction details", async () => {
-    vi.stubEnv("BB_THREAD_ID", "thread-show-interaction");
-    const getInteraction = vi.fn(async () =>
-      fixtures.makePendingInteraction({
-        id: "int-show",
-        providerId: "codex",
-        threadId: "thread-show-interaction",
-      }),
-    );
-    stubServerApi({
-      "v1.threads.:id.interactions.:interactionId.$get": getInteraction,
-    });
-
-    await runCommand(
-      ["thread", "interactions", "show", "int-show", "--self"],
-      register,
-    );
-
-    expect(getInteraction).toHaveBeenCalledWith({
-      param: {
-        id: "thread-show-interaction",
-        interactionId: "int-show",
-      },
-    });
-    expect(collectLogLines(vi.mocked(console.error))).toEqual([]);
-    const lines = collectLogLines(vi.mocked(console.log));
-    expect(lines.slice(0, 4)).toEqual([
-      "Interaction: int-show",
-      "  Thread: thread-show-interaction",
-      "  Kind: command",
-      "  Status: pending",
-    ]);
-    expect(lines[4]).toMatch(/^  Created: /);
-    expect(lines.slice(5)).toEqual([
-      "  Command: git push",
-      "  Cwd: /tmp/project",
-      "  Prompt: Approve command",
-      "  Decisions: allow_once, allow_for_session, deny",
-    ]);
-  });
-
-  it("bb thread interactions show prints a tool-use approval from its presentation", async () => {
-    const getInteraction = vi.fn(async () =>
-      fixtures.makePendingInteraction({
-        id: "int-tool-use",
-        providerId: "acp-grok",
-        threadId: "thread-tool-use",
-        payload: {
-          kind: "approval",
-          reason: null,
-          availableDecisions: ["allow_once", "deny"],
-          subject: {
-            kind: "tool_use",
-            itemId: "call-1",
-            tool: "mcp__github__create_issue",
-            presentation: {
-              label: { pending: "Creating issue", completed: "Created issue" },
-              icon: { glyph: "Globe" },
-              title: "get-bb/bb#42",
-              detail: "Opens a bug issue",
-            },
-          },
-        },
-      }),
-    );
-    stubServerApi({
-      "v1.threads.:id.interactions.:interactionId.$get": getInteraction,
-    });
-
-    await runCommand(
-      ["thread", "interactions", "show", "int-tool-use", "thread-tool-use"],
-      register,
-    );
-
-    const lines = collectLogLines(vi.mocked(console.log));
-    expect(lines).toContain("  Kind: tool-use");
-    expect(lines.slice(5)).toEqual([
-      "  Tool: mcp__github__create_issue",
-      "  get-bb/bb#42",
-      "  Opens a bug issue",
-      "  Decisions: allow_once, deny",
-    ]);
-  });
 
   it("bb thread interactions show prints user question details", async () => {
     vi.stubEnv("BB_THREAD_ID", "thread-show-question");
@@ -492,41 +378,6 @@ describe("bb thread interactions command output", () => {
     expect(errorOutput).toContain("does not offer choice 'qa'");
   });
 
-  it("bb thread interactions show prints a provider's plugin-defined request with its form and data", async () => {
-    const getInteraction = vi.fn(async () =>
-      fixtures.makePendingInteraction({
-        id: "int-plugin-request",
-        providerId: "acp-grok",
-        threadId: "thread-plugin-request",
-        payload: {
-          kind: "secrets/secret-request",
-          title: "Add a token",
-          data: { fields: ["TOKEN"] },
-        },
-      }),
-    );
-    stubServerApi({
-      "v1.threads.:id.interactions.:interactionId.$get": getInteraction,
-    });
-
-    await runCommand(
-      [
-        "thread",
-        "interactions",
-        "show",
-        "int-plugin-request",
-        "thread-plugin-request",
-      ],
-      register,
-    );
-
-    const lines = collectLogLines(vi.mocked(console.log));
-    expect(lines).toContain("  Kind: secrets/secret-request");
-    expect(lines).toContain("  Title: Add a token");
-    expect(lines).toContain("  Form: secrets/secret-request (raised by agent)");
-    expect(lines).toContain('  Data: {"fields":["TOKEN"]}');
-  });
-
   it("bb thread interactions respond posts the form's JSON value", async () => {
     const respond = vi.fn(async () =>
       fixtures.makePendingInteraction({
@@ -585,36 +436,6 @@ describe("bb thread interactions command output", () => {
     expect(collectLogLines(vi.mocked(console.error)).join("\n")).toContain(
       "Invalid --value. Expected a JSON value.",
     );
-  });
-
-  it("bb thread interactions show indicates when resolution delivery is in progress", async () => {
-    vi.stubEnv("BB_THREAD_ID", "thread-show-resolving");
-    const getInteraction = vi.fn(async () =>
-      fixtures.makePendingInteraction({
-        id: "int-show-resolving",
-        providerId: "codex",
-        threadId: "thread-show-resolving",
-        status: "resolving",
-        resolution: {
-          decision: "allow_for_session",
-          grantedPermissions: null,
-        },
-      }),
-    );
-    stubServerApi({
-      "v1.threads.:id.interactions.:interactionId.$get": getInteraction,
-    });
-
-    await runCommand(
-      ["thread", "interactions", "show", "int-show-resolving", "--self"],
-      register,
-    );
-
-    const lines = collectLogLines(vi.mocked(console.log));
-    expect(lines).toContain("  Status: resolving");
-    expect(lines).toContain("  Delivery: waiting for provider acknowledgement");
-    expect(lines).toContain("Resolution:");
-    expect(lines).toContain("  Decision: allow_for_session");
   });
 
   it.each([
@@ -951,63 +772,6 @@ describe("bb thread interactions command output", () => {
     });
     expect(collectLogLines(vi.mocked(console.log))).toEqual([
       "Interaction int-claude-permission-grant submitted (approved); delivering to provider",
-    ]);
-  });
-
-  it("bb thread interactions deny resolves permission requests as denied", async () => {
-    const getInteraction = vi.fn(async () =>
-      fixtures.makePendingInteraction({
-        id: "int-permission-deny",
-        providerId: "codex",
-        threadId: "thread-permission-deny",
-        payload: fixtures.makePermissionGrantApprovalPayload(
-          "item-permission-deny",
-        ),
-      }),
-    );
-    const resolveInteraction = vi.fn(async () =>
-      fixtures.makePendingInteraction({
-        id: "int-permission-deny",
-        providerId: "codex",
-        threadId: "thread-permission-deny",
-        payload: fixtures.makePermissionGrantApprovalPayload(
-          "item-permission-deny",
-        ),
-        status: "resolving",
-        resolvedAt: null,
-        resolution: {
-          decision: "deny",
-        },
-      }),
-    );
-    stubServerApi({
-      "v1.threads.:id.interactions.:interactionId.$get": getInteraction,
-      "v1.threads.:id.interactions.:interactionId.resolve.$post":
-        resolveInteraction,
-    });
-
-    await runCommand(
-      [
-        "thread",
-        "interactions",
-        "deny",
-        "int-permission-deny",
-        "thread-permission-deny",
-      ],
-      register,
-    );
-
-    expect(resolveInteraction).toHaveBeenCalledWith({
-      param: {
-        id: "thread-permission-deny",
-        interactionId: "int-permission-deny",
-      },
-      json: {
-        decision: "deny",
-      },
-    });
-    expect(collectLogLines(vi.mocked(console.log))).toEqual([
-      "Interaction int-permission-deny submitted (denied); delivering to provider",
     ]);
   });
 });

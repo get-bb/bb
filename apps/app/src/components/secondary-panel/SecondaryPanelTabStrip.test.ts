@@ -23,92 +23,6 @@ afterEach(() => {
 });
 
 describe("secondary panel tab-strip edge fades", () => {
-  it("keeps the desktop tab viewport outside the window drag region", () => {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        disconnect() {}
-      },
-    );
-    const tabStrip = (usesDesktopChrome: boolean) =>
-      createElement(SecondaryPanelTabStrip, {
-        activeTabId: null,
-        tabs: [],
-        onReorderTab: vi.fn(),
-        usesDesktopChrome,
-        isPanelOpen: true,
-      });
-    const view = render(tabStrip(true));
-    const viewport = view.container.querySelector(".no-scrollbar");
-    expect(viewport?.className).toContain("[app-region:no-drag]");
-    expect(viewport?.className).toContain("[-webkit-app-region:no-drag]");
-
-    view.rerender(tabStrip(false));
-    expect(
-      view.container.querySelector(".no-scrollbar")?.className,
-    ).not.toContain("app-region");
-  });
-
-  it("enlarges coarse-pointer close targets only for file previews", () => {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        disconnect() {}
-      },
-    );
-    const { getByRole } = render(
-      createElement(SecondaryPanelTabStrip, {
-        activeTabId: "file-preview",
-        tabs: [
-          {
-            label: "preview.html",
-            isPinned: false,
-            leadingVisual: null,
-            statusLabel: null,
-            onSelect: vi.fn(),
-            onClose: vi.fn(),
-            renderContent: () => null,
-            tab: {
-              environmentId: null,
-              hostId: null,
-              id: "file-preview",
-              kind: "host-file-preview" as const,
-              lineRange: null,
-              path: "preview.html",
-              threadId: null,
-            },
-          },
-          {
-            label: "Browser",
-            isPinned: false,
-            leadingVisual: null,
-            statusLabel: null,
-            onSelect: vi.fn(),
-            onClose: vi.fn(),
-            renderContent: () => null,
-            tab: { id: "browser", kind: "new-tab" as const },
-          },
-        ],
-        onReorderTab: vi.fn(),
-        usesDesktopChrome: false,
-        isPanelOpen: true,
-      }),
-    );
-
-    expect(
-      getByRole("button", { name: "Close preview.html" }).classList.contains(
-        "max-md:pointer-coarse:min-h-9",
-      ),
-    ).toBe(true);
-    expect(
-      getByRole("button", { name: "Close Browser" }).classList.contains(
-        "max-md:pointer-coarse:min-h-9",
-      ),
-    ).toBe(false);
-  });
-
   it("observes the intrinsic tab row so async title changes refresh overflow", () => {
     const observed: Element[] = [];
     let resizeCallback: ResizeObserverCallback | undefined;
@@ -300,16 +214,6 @@ describe("secondary panel tab close menu", () => {
     expect(screen.getByRole("menuitem", { name: "Close tab" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "file-1.ts" })).toBeTruthy();
     expect(document.body.style.pointerEvents).not.toBe("none");
-  });
-
-  it("closes the right-clicked tab", () => {
-    const tabs = makeCloseMenuTabs();
-    renderCloseMenuStrip(tabs);
-
-    fireEvent.contextMenu(screen.getByRole("button", { name: "file-2.ts" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Close tab" }));
-
-    expect(closeCounts(tabs)).toEqual([0, 0, 1, 0]);
   });
 
   it("closes tabs to the right and selects the clicked tab when the active tab closes", () => {

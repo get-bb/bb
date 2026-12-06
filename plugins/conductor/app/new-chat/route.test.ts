@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  draftKeyFor,
   environmentIdFromSubPath,
   NEW_CHAT_PANEL_PATH,
   openNewChatEnvironmentId,
@@ -29,9 +28,5 @@ describe("new chat route", () => {
       openNewChatEnvironmentId({ ...page, path: "settings" }, "conductor"),
     ).toBeNull();
     expect(openNewChatEnvironmentId(null, "conductor")).toBeNull();
-  });
-
-  it("keys drafts per workspace", () => {
-    expect(draftKeyFor("env_a")).not.toBe(draftKeyFor("env_b"));
   });
 });

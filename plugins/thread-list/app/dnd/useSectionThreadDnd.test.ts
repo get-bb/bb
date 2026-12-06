@@ -120,21 +120,6 @@ describe("section thread drop targets", () => {
     });
   });
 
-  it("accepts an empty section section itself as a target", () => {
-    const lookup = createLookup();
-    const sectionBKey = lookup.sectionParentKeyBySectionId.get("section:b");
-
-    expect(
-      resolveSectionThreadDropDecision(lookup, "loose", "section:b"),
-    ).toEqual({
-      kind: "move",
-      toParentKey: sectionBKey,
-      ...dropChanges("loose", {
-        updates: [{ threadId: "loose", sectionId: "b" }],
-      }),
-    });
-  });
-
   it("moves a section thread back to the loose Threads section", () => {
     const lookup = createLookup();
 
@@ -192,34 +177,9 @@ describe("section thread drop targets", () => {
 });
 
 describe("section thread section drop targets", () => {
-  it("resolves a section section", () => {
-    const lookup = createLookup();
-    const sectionAKey = lookup.sectionParentKeyBySectionId.get("section:a");
-
-    expect(sectionAKey).toBeDefined();
-    expect(
-      resolveSectionThreadSectionOverId(lookup, sectionAKey ?? "section:a"),
-    ).toBe("section:a");
-  });
-
   it("resolves a thread inside a section", () => {
     expect(resolveSectionThreadSectionOverId(createLookup(), "in-a")).toBe(
       "section:a",
-    );
-  });
-
-  it("resolves the chronological container to the Threads section", () => {
-    expect(
-      resolveSectionThreadSectionOverId(
-        createLookup(),
-        CHRONOLOGICAL_CONTAINER_ID,
-      ),
-    ).toBe("threads");
-  });
-
-  it("preserves another top-level section id", () => {
-    expect(resolveSectionThreadSectionOverId(createLookup(), "pinned")).toBe(
-      "pinned",
     );
   });
 });

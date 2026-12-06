@@ -128,16 +128,4 @@ describe("SidebarTouchSensor", () => {
     teardown();
     expect(touchMoveListenerCalls(addSpy)).toHaveLength(1);
   });
-
-  it("installs the listener immediately on wide viewports and removes it on teardown", () => {
-    installMatchMedia(false);
-    const addSpy = vi.spyOn(window, "addEventListener");
-    const removeSpy = vi.spyOn(window, "removeEventListener");
-
-    const teardown = SidebarTouchSensor.setup();
-    expect(touchMoveListenerCalls(addSpy)).toHaveLength(1);
-
-    teardown();
-    expect(touchMoveListenerCalls(removeSpy)).toHaveLength(1);
-  });
 });

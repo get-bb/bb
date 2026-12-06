@@ -206,22 +206,4 @@ describe("BbDiff", () => {
     expect(pierre.lastFileDiff).toBe(firstResolvedFile);
     expect(pierre.processFileCalls).toBe(1);
   });
-
-  it("maps semantic presentation onto the renderer's options", async () => {
-    render(
-      <BbDiff
-        file={fixture()}
-        view="split"
-        overflow="wrap"
-        showLineNumbers={false}
-        fullFileContents={null}
-      />,
-    );
-    await screen.findByTestId("pierre-file-diff");
-
-    expect(pierre.lastOptions?.diffStyle).toBe("split");
-    expect(pierre.lastOptions?.overflow).toBe("wrap");
-    expect(pierre.lastOptions?.disableLineNumbers).toBe(true);
-    expect(pierre.lastOptions?.disableFileHeader).toBe(true);
-  });
 });

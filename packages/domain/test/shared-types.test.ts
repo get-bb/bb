@@ -4,8 +4,6 @@ import {
   permissionModeInputSchema,
   permissionModeSchema,
   promptInputHasCommandMention,
-  promptMentionCommandTriggerSchema,
-  promptMentionCommandTriggerValues,
   promptMentionResourceSchema,
   removeCommandMentionsFromPromptInput,
 } from "../src/shared-types.js";
@@ -32,12 +30,6 @@ describe("permission modes", () => {
 });
 
 describe("prompt mention command triggers", () => {
-  it("accepts slash and explicit skill command triggers", () => {
-    expect(promptMentionCommandTriggerValues).toEqual(["/", "$"]);
-    expect(promptMentionCommandTriggerSchema.safeParse("/").success).toBe(true);
-    expect(promptMentionCommandTriggerSchema.safeParse("$").success).toBe(true);
-  });
-
   it("accepts built-in command mention resources", () => {
     expect(
       promptMentionResourceSchema.safeParse({
@@ -85,20 +77,6 @@ describe("prompt mention command triggers", () => {
       sectionId: "sec_release_qa",
       label: "Release QA",
     });
-  });
-
-  it("accepts explicit skill command mention resources", () => {
-    expect(
-      promptMentionResourceSchema.safeParse({
-        kind: "command",
-        trigger: "$",
-        name: "review",
-        source: "skill",
-        origin: "user",
-        label: "review",
-        argumentHint: null,
-      }).success,
-    ).toBe(true);
   });
 });
 

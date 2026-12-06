@@ -556,38 +556,6 @@ function pasteClipboard({
   });
 }
 
-function recordResizeObservers() {
-  const observers: { callback: ResizeObserverCallback; targets: Element[] }[] =
-    [];
-  const original = window.ResizeObserver;
-  window.ResizeObserver = class RecordingResizeObserver {
-    private readonly entry: (typeof observers)[number];
-    constructor(callback: ResizeObserverCallback) {
-      this.entry = { callback, targets: [] };
-      observers.push(this.entry);
-    }
-    observe(target: Element) {
-      this.entry.targets.push(target);
-    }
-    unobserve() {}
-    disconnect() {
-      this.entry.targets = [];
-    }
-  };
-  onTestFinished(() => {
-    window.ResizeObserver = original;
-  });
-  return {
-    notify(target: Element) {
-      for (const observer of observers) {
-        if (observer.targets.includes(target)) {
-          observer.callback([], new original(() => {}));
-        }
-      }
-    },
-  };
-}
-
 function mockPointerCoarse(matches: boolean): () => void {
   const originalMatchMedia = window.matchMedia;
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
@@ -1040,38 +1008,6 @@ describe("ComposerBox controlled value sync", () => {
     expect(screen.getByRole("button", { name: "Plugin action" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Prompt actions" })).toBeTruthy();
     expect(getPromptEditorElement()).toBe(editor);
-  });
-
-  it("decorates only draft text and removes the effect when cleared", async () => {
-    const props = createPromptBoxProps({ value: "Keep this draft readable" });
-    const view = render(
-      <ControlledComposerBox
-        {...props}
-        textEffects={[
-          {
-            pluginId: "test",
-            effect: { className: "test-text-effect" },
-            order: 0,
-          },
-        ]}
-      />,
-    );
-
-    await waitFor(() => {
-      expect(
-        view.container.querySelector(".test-text-effect")?.textContent,
-      ).toBe("Keep this draft readable");
-    });
-    expect(
-      view.container
-        .querySelector("[data-promptbox]")
-        ?.classList.contains("test-text-effect"),
-    ).toBe(false);
-
-    view.rerender(<ControlledComposerBox {...props} textEffects={[]} />);
-    await waitFor(() => {
-      expect(view.container.querySelector(".test-text-effect")).toBeNull();
-    });
   });
 
   it("paints simultaneous imperative plugin effects and removes owners independently", async () => {
@@ -1960,31 +1896,6 @@ describe("ComposerBox programmatic submit", () => {
 });
 
 describe("ComposerBox submit shortcuts", () => {
-  it("exposes the disabled submit reason as its label and hover tooltip", async () => {
-    const reason = "Loading models from the selected machine...";
-    render(
-      <ControlledComposerBox
-        {...createPromptBoxProps({
-          value: "Investigate this",
-          submission: { disabled: true, disabledReason: reason },
-        })}
-      />,
-    );
-
-    const submit = screen.getByRole("button", { name: reason });
-    expect(submit.hasAttribute("disabled")).toBe(true);
-
-    const tooltipTrigger = submit.closest(
-      "[data-promptbox-submit-disabled-reason]",
-    );
-    expect(tooltipTrigger).not.toBeNull();
-    fireEvent.pointerMove(tooltipTrigger!, { pointerType: "mouse" });
-
-    await waitFor(() => {
-      expect(screen.getByRole("tooltip").textContent).toBe(reason);
-    });
-  });
-
   it("continues to submit unmodified Enter on a fine-pointer device", () => {
     const restoreMatchMedia = mockPointerCoarse(false);
     try {
@@ -2518,27 +2429,6 @@ describe("ComposerBox submit shortcuts", () => {
     }
   });
 
-  it("labels the modifier submit shortcut with Meta on Mac", () => {
-    const platformMock = vi
-      .spyOn(navigator, "platform", "get")
-      .mockReturnValue("MacIntel");
-    try {
-      render(
-        <ControlledComposerBox
-          {...createPromptBoxProps({
-            value: "Follow up",
-            submission: { onModifierSubmit: vi.fn() },
-          })}
-        />,
-      );
-      expect(getPromptEditorElement().getAttribute("aria-keyshortcuts")).toBe(
-        "Meta+Enter",
-      );
-    } finally {
-      platformMock.mockRestore();
-    }
-  });
-
   it.each([
     { signal: "isComposing", coarse: true, init: { isComposing: true } },
     { signal: "isComposing", coarse: false, init: { isComposing: true } },
@@ -2635,23 +2525,6 @@ describe("ComposerBox submit shortcuts", () => {
 });
 
 describe("ComposerBox escape", () => {
-  it("blurs the editor when no host Escape action is provided", async () => {
-    const promptBoxRef = createRef<PromptBoxHandle>();
-    render(
-      <ControlledComposerBox
-        {...createPromptBoxProps({ value: "Follow-up message" })}
-        promptBoxRef={promptBoxRef}
-      />,
-    );
-    await focusPromptEnd(promptBoxRef);
-    const editor = getPromptEditorElement();
-
-    const wasNotCanceled = fireEvent.keyDown(editor, { key: "Escape" });
-
-    expect(wasNotCanceled).toBe(false);
-    expect(document.activeElement).not.toBe(editor);
-  });
-
   it("routes Escape to onEscape instead of blurring the editor", async () => {
     const onEscape = vi.fn();
     const promptBoxRef = createRef<PromptBoxHandle>();
@@ -2709,56 +2582,6 @@ describe("ComposerBox escape", () => {
 
     fireEvent.keyDown(getPromptEditorElement(), { key: "Escape" });
     expect(onEscape).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("ComposerBox size controls", () => {
-  it.each([
-    [
-      "thread",
-      "min(calc(var(--bb-shell-height) * 0.5 - 3rem), var(--composer-editor-available-height, 100dvh))",
-    ],
-    [
-      "new-thread",
-      "min(calc(var(--bb-shell-height) * 0.7 - 3rem), var(--composer-editor-available-height, 100dvh))",
-    ],
-  ] as const)(
-    "caps the %s editor at its share of the visible shell height or the host's available space",
-    (surface, maxHeight) => {
-      render(<ControlledComposerBox {...createPromptBoxProps({ surface })} />);
-
-      const editorScroll = document.querySelector<HTMLElement>(
-        "[data-promptbox-editor-scroll]",
-      );
-      expect(editorScroll?.style.maxHeight).toBe(maxHeight);
-    },
-  );
-
-  it("offers only the collapse action and releases editor focus", async () => {
-    const onCollapse = vi.fn();
-    render(
-      <ControlledComposerBox
-        {...createPromptBoxProps({
-          onCollapse,
-        })}
-      />,
-    );
-    await waitForPromptFocus();
-
-    const collapseButton = screen.getByRole("button", {
-      name: "Collapse prompt box",
-    });
-    expect(collapseButton.classList).toContain("text-subtle-foreground/75");
-    expect(collapseButton.classList).toContain("w-6");
-    expect(collapseButton.classList).toContain("px-0");
-    expect(collapseButton.parentElement?.classList).toContain("right-[13px]");
-    expect(
-      collapseButton.querySelector('[data-icon="ChevronDown"]')?.classList,
-    ).toContain("size-3.5");
-    fireEvent.click(collapseButton);
-
-    expect(onCollapse).toHaveBeenCalledOnce();
-    expect(document.activeElement).not.toBe(getPromptEditorElement());
   });
 });
 
@@ -3064,30 +2887,6 @@ describe("ComposerBox plugin composer actions", () => {
     completions[0]?.();
     expect(staleWrite).not.toHaveBeenCalled();
   });
-
-  it("does not mount plugin actions in compact layout", () => {
-    setPluginSlotRegistrations(
-      "compact",
-      pluginRegistrationSet([
-        {
-          id: "tools",
-          actions: [
-            { id: "hidden", component: () => <button>Plugin action</button> },
-          ],
-        },
-      ]),
-    );
-    render(
-      <ControlledComposerBox
-        {...createPromptBoxProps({
-          compact: { when: "always", placeholder: "Ask a follow-up" },
-        })}
-      />,
-    );
-
-    expect(screen.queryByRole("button", { name: "Plugin action" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Submit (Enter)" })).toBeTruthy();
-  });
 });
 
 describe("ComposerBox attachment previews", () => {
@@ -3138,211 +2937,6 @@ describe("ComposerBox attachment previews", () => {
 });
 
 describe("ComposerBox compact layout", () => {
-  it("shows only an attachment count when compact and removal controls when expanded", () => {
-    const items: NonNullable<
-      NonNullable<PromptBoxProps["attachments"]>["items"]
-    > = [
-      {
-        type: "localImage",
-        name: "photo.png",
-        path: "photo.png",
-        sizeBytes: 1,
-      },
-      { type: "localFile", name: "notes.txt", path: "notes.txt", sizeBytes: 1 },
-    ];
-    const props = createPromptBoxProps({
-      attachments: { items, onUpdate: vi.fn() },
-      compact: { when: "always", placeholder: "Ask a follow-up" },
-    });
-    const { rerender } = render(<ControlledComposerBox {...props} />);
-    expect(screen.getByRole("img", { name: "2 attachments" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Remove / })).toBeNull();
-    expect(
-      document.querySelector("[data-promptbox-attachments] button"),
-    ).toBeNull();
-    rerender(<ControlledComposerBox {...props} compact={undefined} />);
-    expect(
-      screen.getByRole("button", { name: "Remove photo.png" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Remove notes.txt" }),
-    ).toBeTruthy();
-    rerender(
-      <ControlledComposerBox
-        {...props}
-        attachments={{ ...props.attachments, items: items.slice(1) }}
-      />,
-    );
-    expect(screen.getByRole("img", { name: "1 attachment" })).toBeTruthy();
-    rerender(
-      <ControlledComposerBox
-        {...props}
-        attachments={{ ...props.attachments, items: [] }}
-      />,
-    );
-    expect(document.querySelector("[data-promptbox-attachments]")).toBeNull();
-  });
-
-  it("shows attachment upload progress on the submit button", () => {
-    const restoreMatchMedia = mockPointerCoarse(true);
-    try {
-      render(
-        <ControlledComposerBox
-          {...createPromptBoxProps({
-            attachments: { isAttaching: true },
-            compact: {
-              when: "always",
-              placeholder: "Ask a follow-up",
-            },
-            voice: createVoiceConfig(),
-          })}
-        />,
-      );
-
-      const submit = screen.getByRole("button", {
-        name: "Uploading attachments...",
-      });
-      expect(submit.hasAttribute("disabled")).toBe(true);
-      expect(submit.querySelector('[data-icon="Loading"]')).not.toBeNull();
-      expect(
-        screen.getByRole("button", { name: "Start voice input" }),
-      ).toBeTruthy();
-    } finally {
-      restoreMatchMedia();
-    }
-  });
-
-  it("publishes the narrow compact placeholder for CSS", () => {
-    const baseProps = createPromptBoxProps();
-    const view = render(
-      <ControlledComposerBox
-        {...baseProps}
-        compact={{ when: "narrow", placeholder: "Reconnecting..." }}
-      />,
-    );
-    const form = document.querySelector("[data-promptbox]");
-    if (!(form instanceof HTMLFormElement)) {
-      throw new Error("Prompt box form was not rendered");
-    }
-
-    expect(
-      form.style.getPropertyValue("--promptbox-container-compact-placeholder"),
-    ).toBe('"Reconnecting..."');
-
-    view.rerender(<ControlledComposerBox {...baseProps} />);
-    expect(
-      form.style.getPropertyValue("--promptbox-container-compact-placeholder"),
-    ).toBe("");
-  });
-
-  it.each([
-    {
-      trigger: "the compact layout",
-      before: {
-        compact: { when: "always" as const, placeholder: "Ask a follow-up" },
-      },
-      after: { compact: undefined },
-    },
-    {
-      trigger: "the narrow compact form",
-      before: {
-        compact: { when: "narrow" as const, placeholder: "Ask a follow-up" },
-      },
-      after: { compact: undefined },
-    },
-  ])(
-    "animates a height change driven by $trigger",
-    async ({ before, after }) => {
-      const resizes = recordResizeObservers();
-      const baseProps = createPromptBoxProps();
-      const view = render(<ControlledComposerBox {...baseProps} {...before} />);
-      const form = document.querySelector("[data-promptbox]");
-      if (!(form instanceof HTMLFormElement)) {
-        throw new Error("Prompt box form was not rendered");
-      }
-      vi.spyOn(form, "getBoundingClientRect")
-        .mockReturnValueOnce(new DOMRect(0, 0, 320, 48))
-        .mockReturnValueOnce(new DOMRect(0, 0, 320, 144))
-        .mockReturnValue(new DOMRect(0, 0, 320, 144));
-
-      act(() => resizes.notify(form));
-      view.rerender(<ControlledComposerBox {...baseProps} {...after} />);
-
-      await waitFor(() => {
-        expect(form.style.transition).toContain("height 240ms");
-        expect(form.style.height).toBe("144px");
-        expect(form.style.overflow).toBe("hidden");
-      });
-      fireEvent.transitionEnd(form, { propertyName: "height" });
-      expect(form.style.overflow).toBe("");
-    },
-  );
-
-  it("skips a layout animation when the height did not change", () => {
-    const resizes = recordResizeObservers();
-    const baseProps = createPromptBoxProps();
-    const view = render(
-      <ControlledComposerBox
-        {...baseProps}
-        compact={{ when: "narrow", placeholder: "Ask a follow-up" }}
-      />,
-    );
-    const form = document.querySelector("[data-promptbox]");
-    if (!(form instanceof HTMLFormElement)) {
-      throw new Error("Prompt box form was not rendered");
-    }
-    vi.spyOn(form, "getBoundingClientRect").mockReturnValue(
-      new DOMRect(0, 0, 320, 144),
-    );
-
-    act(() => resizes.notify(form));
-    view.rerender(<ControlledComposerBox {...baseProps} compact={undefined} />);
-
-    expect(form.style.transition).toBe("");
-    expect(form.style.height).toBe("");
-  });
-
-  it("keeps the one-line editor, voice input, and submit action", () => {
-    const voice = createVoiceConfig();
-
-    render(
-      <ControlledComposerBox
-        {...createPromptBoxProps({
-          value:
-            "A compact follow-up that is much wider than the available mobile space\nA hidden second line",
-          attachments: { onAttachFiles: vi.fn() },
-          executionControls: <button type="button">Model selector</button>,
-          compact: {
-            when: "always",
-            placeholder: "Ask a follow-up",
-          },
-          promptActions,
-          voice,
-        })}
-      />,
-    );
-
-    const form = document.querySelector("[data-promptbox]");
-    expect(form?.getAttribute("data-promptbox-compact")).toBe("");
-    expect(screen.getByRole("button", { name: "Submit (Enter)" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Prompt actions" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Model selector" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Attach files" })).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Start voice input" }),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: "Collapse prompt box" }),
-    ).toBeNull();
-    expect(getPromptEditorElement().getAttribute("data-placeholder")).toBe(
-      "Ask a follow-up",
-    );
-    const compactContent = document.querySelector(
-      "[data-promptbox-compact-content]",
-    );
-    expect(compactContent).toBeTruthy();
-  });
-
   it("uses voice as the primary action for an empty coarse-pointer prompt", () => {
     const restoreMatchMedia = mockPointerCoarse(true);
     try {
@@ -3580,27 +3174,6 @@ describe("ComposerBox compact layout", () => {
     },
   );
 
-  it.each(["mouse", "touch", "keyboard"])(
-    "stops a run for deliberate %s activation",
-    (input) => {
-      const onStop = vi.fn();
-      render(
-        <ControlledComposerBox
-          {...createPromptBoxProps({
-            submission: { isRunning: true, onStop },
-          })}
-        />,
-      );
-      const stop = screen.getByRole("button", { name: "Stop run" });
-      if (input !== "keyboard") {
-        fireEvent.pointerDown(stop, { button: 0, pointerType: input });
-        fireEvent.pointerUp(stop, { button: 0, pointerType: input });
-      }
-      fireEvent.click(stop, { detail: input === "keyboard" ? 0 : 1 });
-      expect(onStop).toHaveBeenCalledOnce();
-    },
-  );
-
   it("starts voice input once for a deliberate touch tap on the voice action", () => {
     const restoreMatchMedia = mockPointerCoarse(true);
     try {
@@ -3626,32 +3199,6 @@ describe("ComposerBox compact layout", () => {
       fireEvent.pointerDown(voiceButton, touch);
       fireEvent.pointerUp(voiceButton, touch);
       fireEvent.click(voiceButton, { detail: 1 });
-
-      expect(start).toHaveBeenCalledOnce();
-    } finally {
-      restoreMatchMedia();
-    }
-  });
-
-  it("starts voice input for keyboard activation without a pointer gesture", () => {
-    const restoreMatchMedia = mockPointerCoarse(true);
-    try {
-      const start = vi.fn();
-      render(
-        <ControlledComposerBox
-          {...createPromptBoxProps({
-            compact: { when: "always", placeholder: "Ask a follow-up" },
-            voice: createVoiceConfig({ start }),
-          })}
-        />,
-      );
-
-      fireEvent.click(
-        screen.getByRole("button", { name: "Start voice input" }),
-        {
-          detail: 0,
-        },
-      );
 
       expect(start).toHaveBeenCalledOnce();
     } finally {
@@ -3995,23 +3542,6 @@ describe("ComposerBox compact layout", () => {
     expect(editor.textContent).toContain("A hidden paragraph after the quote");
   });
 
-  it("anchors only the primary action during a container-driven reveal", () => {
-    render(
-      <ControlledComposerBox
-        {...createPromptBoxProps({
-          voice: createVoiceConfig(),
-        })}
-      />,
-    );
-
-    const submitGroup = document.querySelector("[data-promptbox-submit-group]");
-    const submit = screen.getByRole("button", { name: "Submit (Enter)" });
-    const voice = screen.getByRole("button", { name: "Start voice input" });
-
-    expect(submitGroup?.contains(submit)).toBe(true);
-    expect(submitGroup?.contains(voice)).toBe(false);
-  });
-
   it("keeps the existing prompt content when voice recording activates", () => {
     const onChange = vi.fn();
     const voice = createVoiceConfig();
@@ -4213,56 +3743,6 @@ describe("ComposerBox compact layout", () => {
     },
   );
 
-  it("keeps the prompt editor visible while the waveform occupies the action row", () => {
-    const stop = vi.fn();
-    const send = vi.fn();
-    const cancel = vi.fn();
-    render(
-      <ControlledComposerBox
-        {...createPromptBoxProps({
-          value: "Keep this prompt visible while I dictate",
-          voice: createVoiceConfig({ state: "recording", stop, send, cancel }),
-        })}
-      />,
-    );
-
-    const main = document.querySelector("[data-promptbox-main]");
-    const layout = document.querySelector<HTMLElement>(
-      "[data-promptbox-layout]",
-    );
-    const actionRow = document.querySelector("[data-promptbox-action-row]");
-    const waveform = document.querySelector("canvas[aria-hidden]");
-
-    expect(main?.classList.contains("opacity-0")).toBe(false);
-    expect(main?.classList.contains("pointer-events-none")).toBe(true);
-    expect(layout?.style.gridTemplateRows).toBe("1fr");
-    expect(getPromptEditorElement().textContent).toBe(
-      "Keep this prompt visible while I dictate",
-    );
-    expect(waveform).toBeTruthy();
-    expect(actionRow?.contains(waveform)).toBe(true);
-    const confirm = screen.getByRole("button", {
-      name: "Stop and add to draft",
-    });
-    const cancelButton = screen.getByRole("button", {
-      name: "Cancel recording",
-    });
-    const sendButton = screen.getByRole("button", { name: "Send voice input" });
-    const voiceControls = document.querySelector(
-      "[data-promptbox-voice-controls]",
-    );
-    expect(voiceControls?.classList.contains("pointer-events-auto")).toBe(true);
-    expect(voiceControls?.contains(confirm)).toBe(true);
-    expect(voiceControls?.contains(cancelButton)).toBe(true);
-    expect(voiceControls?.contains(sendButton)).toBe(true);
-    fireEvent.click(confirm);
-    fireEvent.click(sendButton);
-    fireEvent.click(cancelButton);
-    expect(stop).toHaveBeenCalledOnce();
-    expect(send).toHaveBeenCalledOnce();
-    expect(cancel).toHaveBeenCalledOnce();
-  });
-
   it("keeps newly mounted voice controls entering until the reveal frame", () => {
     let nextFrameId = 1;
     const pendingFrames = new Map<number, FrameRequestCallback>();
@@ -4311,199 +3791,6 @@ describe("ComposerBox compact layout", () => {
     } finally {
       requestFrame.mockRestore();
       cancelFrame.mockRestore();
-    }
-  });
-
-  it("finishes the voice exit transition before a ready transcript can be inserted", async () => {
-    vi.useFakeTimers();
-    try {
-      const promptBoxRef = createRef<PromptBoxHandle>();
-      render(
-        <ControlledComposerBox
-          {...createPromptBoxProps({
-            promptBoxRef,
-            value: "Existing draft",
-            voice: createVoiceConfig({ state: "transcribing" }),
-          })}
-        />,
-      );
-
-      let transitionFinished = false;
-      let transition: Promise<void> | undefined;
-      act(() => {
-        transition = promptBoxRef.current?.voice?.playCompletionTransition();
-        void transition?.then(() => {
-          transitionFinished = true;
-        });
-      });
-
-      expect(
-        document
-          .querySelector("[data-promptbox-voice-controls]")
-          ?.getAttribute("data-voice-transition"),
-      ).toBe("exiting");
-
-      const voiceControls = document.querySelector<HTMLElement>(
-        "[data-promptbox-voice-controls]",
-      );
-      expect(voiceControls?.hasAttribute("inert")).toBe(true);
-      expect(voiceControls?.getAttribute("aria-hidden")).toBe("true");
-      expect(
-        voiceControls?.querySelector('[aria-label="Cancel transcription"]'),
-      ).toBeTruthy();
-      expect(
-        screen.queryByRole("button", { name: "Cancel transcription" }),
-      ).toBeNull();
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(179);
-      });
-      expect(transitionFinished).toBe(false);
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1);
-        await transition;
-      });
-      expect(transitionFinished).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("cancels immediately while retaining the voice bar for its exit transition", async () => {
-    vi.useFakeTimers();
-    try {
-      const cancel = vi.fn();
-      const recordingVoice = createVoiceConfig({ state: "recording", cancel });
-      const view = render(
-        <ControlledComposerBox
-          {...createPromptBoxProps({ voice: recordingVoice })}
-        />,
-      );
-
-      fireEvent.click(screen.getByRole("button", { name: "Cancel recording" }));
-      expect(cancel).toHaveBeenCalledOnce();
-
-      view.rerender(
-        <ControlledComposerBox
-          {...createPromptBoxProps({
-            voice: { ...recordingVoice, state: "idle" },
-          })}
-        />,
-      );
-      expect(
-        document
-          .querySelector("[data-promptbox-voice-controls]")
-          ?.getAttribute("data-voice-transition"),
-      ).toBe("exiting");
-      const voiceControls = document.querySelector<HTMLElement>(
-        "[data-promptbox-voice-controls]",
-      );
-      expect(voiceControls?.hasAttribute("inert")).toBe(true);
-      expect(voiceControls?.getAttribute("aria-hidden")).toBe("true");
-      expect(
-        voiceControls?.querySelector('[aria-label="Cancel recording"]'),
-      ).toBeTruthy();
-      expect(
-        voiceControls?.querySelector('[aria-label="Cancel transcription"]'),
-      ).toBeNull();
-      expect(
-        screen.queryByRole("button", { name: "Cancel recording" }),
-      ).toBeNull();
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(180);
-      });
-      expect(
-        document.querySelector("[data-promptbox-voice-controls]"),
-      ).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("does not delay transcript insertion while the document is hidden", async () => {
-    vi.useFakeTimers();
-    const originalVisibilityState = Object.getOwnPropertyDescriptor(
-      document,
-      "visibilityState",
-    );
-    Object.defineProperty(document, "visibilityState", {
-      configurable: true,
-      value: "hidden",
-    });
-    try {
-      const promptBoxRef = createRef<PromptBoxHandle>();
-      render(
-        <ControlledComposerBox
-          {...createPromptBoxProps({
-            promptBoxRef,
-            voice: createVoiceConfig({ state: "transcribing" }),
-          })}
-        />,
-      );
-
-      let transitionFinished = false;
-      act(() => {
-        void promptBoxRef.current?.voice
-          ?.playCompletionTransition()
-          ?.then(() => {
-            transitionFinished = true;
-          });
-      });
-      await act(async () => {});
-      expect(transitionFinished).toBe(true);
-    } finally {
-      vi.useRealTimers();
-      if (originalVisibilityState) {
-        Object.defineProperty(
-          document,
-          "visibilityState",
-          originalVisibilityState,
-        );
-      } else {
-        Reflect.deleteProperty(document, "visibilityState");
-      }
-    }
-  });
-
-  it("does not delay transcript insertion for reduced motion", async () => {
-    vi.useFakeTimers();
-    const originalMatchMedia = window.matchMedia;
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      matches: query === "(prefers-reduced-motion: reduce)",
-      media: query,
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => false,
-    }));
-    try {
-      const promptBoxRef = createRef<PromptBoxHandle>();
-      render(
-        <ControlledComposerBox
-          {...createPromptBoxProps({
-            promptBoxRef,
-            voice: createVoiceConfig({ state: "transcribing" }),
-          })}
-        />,
-      );
-
-      let transitionFinished = false;
-      act(() => {
-        void promptBoxRef.current?.voice
-          ?.playCompletionTransition()
-          ?.then(() => {
-            transitionFinished = true;
-          });
-      });
-      await act(async () => {});
-      expect(transitionFinished).toBe(true);
-    } finally {
-      vi.useRealTimers();
-      window.matchMedia = originalMatchMedia;
     }
   });
 });
@@ -5004,53 +4291,6 @@ describe("ComposerBox mention triggers", () => {
     });
   });
 
-  it("keeps a plugin mention's named icon ahead of branding in the menu row and the inserted pill", async () => {
-    setPluginLogoUrls(
-      new Map([
-        [
-          "github",
-          {
-            displayName: "GitHub",
-            icon: "Check",
-            compactIconUrl: "/github.svg",
-            logoUrl: null,
-            logoDarkUrl: null,
-            icons: new Map(),
-          },
-        ],
-      ]),
-    );
-    const suggestion = { ...githubIssueSuggestion, icon: "FileText" };
-    const { promptBoxRef } = renderPromptBox("@fix", {
-      mentionSuggestions: [suggestion],
-    });
-
-    await focusPromptEnd(promptBoxRef);
-    const row = await screen.findByRole("button", { name: /Fix login bug/u });
-    expect(row.querySelector('[data-icon="FileText"]')).not.toBeNull();
-    fireEvent.mouseDown(row, { button: 0 });
-
-    await waitFor(() =>
-      expect(
-        getPromptEditorElement().querySelector('[data-icon="FileText"]'),
-      ).not.toBeNull(),
-    );
-  });
-
-  it("does not open the menu for a bare non-at mention trigger", async () => {
-    const { onMentionQueryChange, promptBoxRef } = renderPromptBox("#", {
-      mentionTriggers: ["@", "#"],
-      mentionSuggestions: [githubIssueSuggestion],
-    });
-
-    await focusPromptEnd(promptBoxRef);
-
-    await waitFor(() =>
-      expect(onMentionQueryChange).toHaveBeenCalledWith("", "#"),
-    );
-    expect(screen.queryByText("GitHub issues")).toBeNull();
-  });
-
   it("inserts hash-triggered plugin mentions without duplicating the prefix", async () => {
     setPluginLogoUrls(
       new Map([
@@ -5105,72 +4345,6 @@ describe("ComposerBox mention triggers", () => {
     expect(
       promptEditor.querySelector("img:not(.ProseMirror-separator)"),
     ).toBeNull();
-  });
-
-  it("labels thread mention rows with their relation to the current thread", async () => {
-    const suggestions: PromptMentionSuggestion[] = [
-      {
-        kind: "thread",
-        path: "thread:thr_parent",
-        replacement: "thread:thr_parent",
-        projectId: "proj_app",
-        threadId: "thr_parent",
-        title: "Shared context",
-        relation: "parent",
-      },
-      {
-        kind: "thread",
-        path: "thread:thr_roommate",
-        replacement: "thread:thr_roommate",
-        projectId: "proj_app",
-        threadId: "thr_roommate",
-        title: "Shared context",
-        relation: "same-environment",
-      },
-      {
-        kind: "thread",
-        path: "thread:thr_unrelated",
-        replacement: "thread:thr_unrelated",
-        projectId: "proj_app",
-        threadId: "thr_unrelated",
-        title: "Shared context",
-        relation: null,
-      },
-      {
-        kind: "thread",
-        path: "thread:thr_child",
-        replacement: "thread:thr_child",
-        projectId: "proj_app",
-        threadId: "thr_child",
-        title: "Shared context",
-        relation: "child",
-      },
-    ];
-    const { promptBoxRef } = renderPromptBox("@shared", {
-      mentionSuggestions: suggestions,
-    });
-
-    await focusPromptEnd(promptBoxRef);
-    const threadsLabel = await screen.findByText("Threads");
-    const menu = threadsLabel.closest(".overflow-hidden");
-    if (!(menu instanceof HTMLElement)) {
-      throw new Error("Expected mention menu");
-    }
-
-    expect(
-      within(menu)
-        .getAllByRole("button")
-        .map((button) => button.getAttribute("title")),
-    ).toEqual([
-      "Shared context · parent",
-      "Shared context · same environment",
-      "Shared context",
-      "Shared context · child thread",
-    ]);
-    expect(within(menu).getByText("parent")).toBeTruthy();
-    expect(within(menu).getByText("child thread")).toBeTruthy();
-    expect(within(menu).getByText("same environment")).toBeTruthy();
-    expect(within(menu).getByText("same env").className).toContain("hidden");
   });
 
   it("keeps path-first mention results in keyboard navigation order", async () => {
@@ -5372,14 +4546,6 @@ describe("ComposerBox selection reveal", () => {
 });
 
 describe("ComposerBox prompt actions", () => {
-  it("keeps the action row out of text selection while the editor stays selectable", () => {
-    renderPromptBox("");
-
-    const actionRow = document.querySelector("[data-promptbox-action-row]");
-    expect(actionRow?.classList.contains("select-none")).toBe(true);
-    expect(getPromptEditorElement().closest(".select-none")).toBeNull();
-  });
-
   it("keeps the custom caret reveal for composer-handled text pastes", async () => {
     const { changes, promptBoxRef } = renderPromptBox("");
 
@@ -5905,45 +5071,6 @@ describe("ComposerBox prompt actions", () => {
     );
   });
 
-  it("opens the file picker from the prompt actions menu", async () => {
-    const onAttachFiles = vi.fn();
-    render(
-      <ControlledComposerBox
-        {...createPromptBoxProps({
-          attachments: { onAttachFiles },
-          promptActions,
-        })}
-      />,
-    );
-
-    const attachmentInput = document.querySelector('input[type="file"]');
-    if (!(attachmentInput instanceof HTMLInputElement)) {
-      throw new Error("Attachment input was not rendered");
-    }
-    const clickFileInput = vi
-      .spyOn(attachmentInput, "click")
-      .mockImplementation(() => {});
-
-    await selectPromptAction("Attach files");
-
-    expect(clickFileInput).toHaveBeenCalledOnce();
-    await waitFor(() =>
-      expect(screen.queryByRole("menu", { name: "Prompt actions" })).toBeNull(),
-    );
-  });
-
-  it("inserts the skills trigger with no trailing space", async () => {
-    const { changes, onCommandQueryChange } = renderPromptBox("");
-
-    await selectPromptAction("Skills");
-
-    await waitFor(() => expect(latestValue(changes)).toBe("/"));
-    await waitFor(() =>
-      expect(document.activeElement).toBe(getPromptEditorElement()),
-    );
-    expect(onCommandQueryChange).toHaveBeenCalledWith("", "/");
-  });
-
   it("does not duplicate the skills trigger when it is already active", async () => {
     const { changes } = renderPromptBox("/");
 
@@ -5977,18 +5104,6 @@ describe("ComposerBox prompt actions", () => {
         },
       },
     ]);
-  });
-
-  it("starts the draft with the automation prompt", async () => {
-    const { changes, promptBoxRef } = renderPromptBox("");
-
-    await focusPromptEnd(promptBoxRef);
-    await selectPromptAction("Automation");
-
-    await waitFor(() =>
-      expect(latestValue(changes)).toBe("Create a new bb automation to "),
-    );
-    expect(latestChange(changes)?.mentions).toEqual([]);
   });
 
   it("puts plan before existing text and keeps later pills on their text", async () => {

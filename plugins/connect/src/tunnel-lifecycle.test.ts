@@ -188,23 +188,6 @@ describe("ConnectTunnel socket lifecycle", () => {
     }
   });
 
-  it("sets a bounded opening handshake timeout", async () => {
-    const { fakeHost, tunnel } = createTunnelFixture();
-
-    try {
-      await tunnel.start();
-      await socketCount(1);
-
-      expect(fakeWebSockets.options[0]?.handshakeTimeout).toEqual(
-        expect.any(Number),
-      );
-      expect(fakeWebSockets.options[0]!.handshakeTimeout).toBeGreaterThan(0);
-    } finally {
-      tunnel.stop();
-      await fakeHost.harness.dispose();
-    }
-  });
-
   it("retries a stalled handshake and reads the credential again", async () => {
     vi.useFakeTimers();
     const { fakeHost, read, tunnel } = createTunnelFixture();

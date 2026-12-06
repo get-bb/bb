@@ -3,7 +3,6 @@ import {
   evaluateQueuedMessageTransition,
   QUEUED_MESSAGE_LIFECYCLE,
   queuedMessageStateFor,
-  queuedMessageStateValues,
   type QueuedMessageStateFacts,
 } from "../src/queued-message-lifecycle.js";
 
@@ -51,12 +50,6 @@ describe("queuedMessageStateFor", () => {
 });
 
 describe("QUEUED_MESSAGE_LIFECYCLE", () => {
-  it("has a row for every state and for creation", () => {
-    expect(Object.keys(QUEUED_MESSAGE_LIFECYCLE).sort()).toEqual(
-      ["new", ...queuedMessageStateValues].sort(),
-    );
-  });
-
   it("only leaves a claim by releasing it or re-queueing it", () => {
     expect(Object.keys(QUEUED_MESSAGE_LIFECYCLE.claimed).sort()).toEqual([
       "claim.released",

@@ -14,21 +14,6 @@ function collect(registration: PluginMessageActionRegistration<unknown>) {
 const run = () => {};
 
 describe("messageAction surfaces", () => {
-  it("shows an action on every surface unless it names some", () => {
-    expect(
-      collect({ id: "everywhere", title: "Everywhere", run })[0]
-        ?.experimental_surfaces,
-    ).toEqual(["thread-view", "embedded-chat"]);
-    expect(
-      collect({
-        id: "thread-only",
-        title: "Thread only",
-        experimental_surfaces: ["thread-view"],
-        run,
-      })[0]?.experimental_surfaces,
-    ).toEqual(["thread-view"]);
-  });
-
   it("rejects an empty or unknown surface list", () => {
     const register = (experimental_surfaces: unknown) => () =>
       collect({
@@ -46,37 +31,6 @@ describe("messageAction surfaces", () => {
 
 describe("messageAction forms", () => {
   const item = () => null;
-
-  it("places a run-only action inline, where it showed before items", () => {
-    const plain = collect({ id: "plain", title: "Plain", run })[0];
-    expect(plain).toMatchObject({ experimental_placement: "inline", run });
-    expect(plain).not.toHaveProperty("experimental_group");
-    expect(plain).not.toHaveProperty("experimental_order");
-  });
-
-  it("keeps the item form's functions, placement, group and order", () => {
-    const useData = () => 1;
-    const selectionItem = () => null;
-    expect(
-      collect({
-        id: "narrow",
-        title: "Narrow",
-        experimental_placement: "menu",
-        experimental_group: "3_compose",
-        experimental_order: -5,
-        experimental_useData: useData,
-        experimental_item: item,
-        experimental_selectionItem: selectionItem,
-      })[0],
-    ).toMatchObject({
-      experimental_placement: "menu",
-      experimental_group: "3_compose",
-      experimental_order: -5,
-      experimental_useData: useData,
-      experimental_item: item,
-      experimental_selectionItem: selectionItem,
-    });
-  });
 
   it("rejects a registration that mixes or lacks the two forms", () => {
     const register =

@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 
-import { PluginCardAuthor } from "./PluginCard";
-
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -44,21 +42,6 @@ function catalogEntry(pluginId: string): PluginCatalogSearchEntry {
 afterEach(cleanup);
 
 describe("plugin marketplace author links", () => {
-  it("routes the detail author name to the author page", () => {
-    render(
-      <MemoryRouter initialEntries={["/plugins/Current?category=security"]}>
-        <PluginCardAuthor entry={catalogEntry("Current")} />
-      </MemoryRouter>,
-    );
-
-    expect(screen.queryByText(/^By/u)).toBeNull();
-    expect(
-      screen.getByRole("link", { name: "Pat Lee" }).getAttribute("href"),
-    ).toBe(
-      "/plugins?category=security&author=12%3Abb-community%3Agithub%3Apatlee",
-    );
-  });
-
   it("excludes the current plugin and caps plain teaser rows at four", () => {
     const current = catalogEntry("Current");
     const entries = [

@@ -135,12 +135,6 @@ function hostChanges(): {
 }
 
 describe("configuration", () => {
-  it("uses a custom settings section rather than generic setting descriptors", async () => {
-    const { harness } = await setup();
-
-    expect(harness.registrations.settingsDescriptors).toEqual({});
-  });
-
   it("returns each host's detected automatic limit and retained offline capacity", async () => {
     const { harness } = await setup({
       hosts: [

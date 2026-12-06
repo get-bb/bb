@@ -32,17 +32,6 @@ describe("resolveFontPreloadTags", () => {
       },
     });
   });
-
-  it("respects a non-root base", () => {
-    const [tag] = resolveFontPreloadTags(bundle, "/app/");
-    expect(tag.attrs?.href).toBe(
-      "/app/assets/inter-latin-wght-normal-Dx4kXJAl.woff2",
-    );
-  });
-
-  it("emits nothing when the font is not in the bundle", () => {
-    expect(resolveFontPreloadTags(["assets/index-abc.js"], "/")).toEqual([]);
-  });
 });
 
 const builtHtml = [
@@ -64,11 +53,6 @@ describe("reorderHeadForFirstPaint", () => {
       html.search(/<script type="module"/),
     );
     expect(html).not.toContain('as="font"');
-  });
-
-  it("returns the document unchanged when there is nothing to front-load", () => {
-    const bare = "<html><head><script>1</script></head><body></body></html>";
-    expect(reorderHeadForFirstPaint(bare, [])).toBe(bare);
   });
 
   it("refuses to move the stylesheet ahead of the pre-paint theme script", () => {

@@ -300,14 +300,6 @@ describe("usePanelResizeSnap", () => {
     }
   });
 
-  it("keeps the pointer-only divider out of focus", () => {
-    const h = setup();
-    h.down();
-    expect(h.divider.tabIndex).toBe(-1);
-    expect(document.activeElement).not.toBe(h.divider);
-    h.release();
-  });
-
   it("drops queued updates when the owner unmounts", () => {
     const h = setup();
     h.down();

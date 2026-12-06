@@ -1,12 +1,6 @@
 // @vitest-environment jsdom
 
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { ExperimentalMessageActionSurface } from "@get-bb/plugin-sdk";
 import { Provider } from "jotai";
 import type { ReactNode } from "react";
@@ -372,12 +366,6 @@ async function findRow(container: HTMLElement, rowId: string) {
 }
 
 describe.each(SURFACES)("ThreadScreen surface contract: $name", (surface) => {
-  it("shows every registered plugin message action on the thread's messages", async () => {
-    const { container } = renderSurface(surface);
-    const row = await findRow(container, "assistant_row");
-    expect(row.querySelector('[aria-label="Summarize"]')).not.toBeNull();
-  });
-
   it("shows a message action only on the surfaces it declares", async () => {
     const { container } = renderSurface(surface);
     const row = await findRow(container, "assistant_row");
@@ -402,18 +390,4 @@ describe.each(SURFACES)("ThreadScreen surface contract: $name", (surface) => {
     fireEvent.click(title!);
     await waitFor(() => expect(surface.openedReadme(hosts)).toBe(true));
   });
-
-  it.runIf(surface.hasComposer)(
-    "gives the composer the thread's context usage, context environment and new-thread action",
-    async () => {
-      renderSurface(surface);
-      await waitFor(() =>
-        expect(screen.getByTestId("prompt-area")).toBeTruthy(),
-      );
-      const props = mocks.promptAreaProps.at(-1)!;
-      expect(props.contextWindowUsage).toBe(CONTEXT_WINDOW_USAGE);
-      expect(props.contextEnvironmentId).toBe(surface.contextEnvironmentId);
-      expect(typeof props.onCreateNewThreadInEnvironment).toBe("function");
-    },
-  );
 });

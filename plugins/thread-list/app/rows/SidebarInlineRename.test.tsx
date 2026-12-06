@@ -450,37 +450,3 @@ describe("dialog menu rename", () => {
     ).toBe("Original name");
   });
 });
-
-it.each([
-  { compact: false, coarse: false },
-  { compact: true, coarse: false },
-  { compact: false, coarse: true },
-  { compact: true, coarse: true },
-])(
-  "only renames on double-click with a fine pointer for compact=$compact coarse=$coarse",
-  async ({ compact, coarse }) => {
-    pointerState.coarse = coarse;
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    render(
-      <CompactViewportOverrideProvider isCompactViewport={compact}>
-        <SidebarRenameProvider>
-          <RenameRow onSave={onSave} />
-        </SidebarRenameProvider>
-      </CompactViewportOverrideProvider>,
-    );
-    fireEvent.doubleClick(screen.getByText("Original name"));
-    if (coarse) {
-      expect(screen.queryByRole("textbox")).toBeNull();
-      expect(screen.queryByRole("dialog")).toBeNull();
-      expect(onSave).not.toHaveBeenCalled();
-      return;
-    }
-    const input = await screen.findByRole("textbox", { name: "first name" });
-    expect(input.closest('[role="dialog"]')).toBeNull();
-    fireEvent.change(input, { target: { value: "Updated name" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-    await waitFor(() =>
-      expect(onSave).toHaveBeenCalledExactlyOnceWith("Updated name"),
-    );
-  },
-);

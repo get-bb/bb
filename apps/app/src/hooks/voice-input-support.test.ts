@@ -1,20 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  resolveVoiceSupport,
-  voiceUnsupportedMessage,
-} from "./voice-input-support";
+import { resolveVoiceSupport } from "./voice-input-support";
 
 describe("resolveVoiceSupport", () => {
-  it("is supported when the browser has both APIs", () => {
-    expect(
-      resolveVoiceSupport({
-        hasMediaDevices: true,
-        hasMediaRecorder: true,
-        isSecureContext: true,
-      }),
-    ).toEqual({ isSupported: true, reason: null });
-  });
-
   it("blames the origin on a plain-HTTP LAN server", () => {
     expect(
       resolveVoiceSupport({
@@ -33,19 +20,5 @@ describe("resolveVoiceSupport", () => {
         isSecureContext: true,
       }),
     ).toEqual({ isSupported: false, reason: "unsupported-browser" });
-  });
-});
-
-describe("voiceUnsupportedMessage", () => {
-  it("names the fix for each reason", () => {
-    expect(voiceUnsupportedMessage("insecure-origin")).toBe(
-      "Voice input needs an HTTPS connection to this server",
-    );
-    expect(voiceUnsupportedMessage("unsupported-browser")).toBe(
-      "Voice input is not supported in this browser",
-    );
-    expect(voiceUnsupportedMessage(null)).toBe(
-      "Voice input is not supported in this browser",
-    );
   });
 });

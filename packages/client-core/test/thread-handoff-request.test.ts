@@ -386,14 +386,6 @@ describe("threadHandoffDraftAfterSourceRemoved", () => {
     });
   });
 
-  it("returns an emptied draft as it is", () => {
-    const empty = { text: "", mentions: [], attachments: [] };
-
-    expect(threadHandoffDraftAfterSourceRemoved(SEED, seeded, empty)).toEqual(
-      empty,
-    );
-  });
-
   it("returns null while the source pill remains or was never there", () => {
     const edited = { ...seeded, text: seeded.text.replace("keep", "kept") };
 

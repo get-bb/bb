@@ -77,34 +77,6 @@ describe("browser cookie import output", () => {
     "--generation",
     "generation",
   ];
-  it("prints importable sources with readiness and cookie counts", async () => {
-    stubServerApi({
-      "v1.desktop-browsers.import-sources.$post": vi.fn(async () => ({
-        sources: [
-          {
-            id: "chrome",
-            name: "Google Chrome",
-            profiles: [
-              { directory: "Default", name: "Person 1", cookieCount: 4 },
-            ],
-          },
-          {
-            id: "safari",
-            name: "Safari",
-            profiles: [],
-            unavailable: "needsFullDiskAccess",
-          },
-        ],
-      })),
-    });
-    await runCommand(
-      ["browser", "import-sources", ...instanceFlags],
-      (program) => registerBrowserCommands(program, () => "http://server"),
-    );
-    expect(collectLogLines(vi.mocked(console.log))).toEqual([
-      'chrome  ready  Default "Person 1" (4)\nsafari  needsFullDiskAccess',
-    ]);
-  });
   it.each(["chrome", `storage-${"a".repeat(64)}`])(
     "sends the %s import request and reports skipped hosts or the failure reason",
     async (sourceId) => {

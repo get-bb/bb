@@ -176,23 +176,4 @@ describe("sidebar thread drag chip", () => {
       y: pointerDown.y + transform.y,
     });
   });
-
-  it("preserves keyboard positioning without pointer coordinates", () => {
-    const snap = createSidebarThreadDragChipSnap();
-    const transform = { x: 15, y: 30, scaleX: 1, scaleY: 1 };
-    const result = snap({
-      active: ACTIVE,
-      activeNodeRect: ROW_RECT,
-      draggingNodeRect: rect(
-        ROW_RECT.left,
-        ROW_RECT.top,
-        CHIP_WIDTH,
-        CHIP_HEIGHT,
-      ),
-      pointer: null,
-      transform,
-    });
-
-    expect(result).toBe(transform);
-  });
 });

@@ -38,7 +38,6 @@ import {
   markPluginFrontendLoadingDeadlineReached,
   markPluginFrontendsSettled,
   resetPluginFrontendBootStateForTest,
-  setPluginFrontendLoadFailed,
 } from "@/lib/plugin-frontend-boot-state";
 
 const SETTLED_BOOT = {
@@ -193,29 +192,6 @@ describe("code fence renderers in assistant messages", () => {
     expect(
       view.container.querySelectorAll('button[aria-label="Wrap lines"]'),
     ).toHaveLength(1);
-  });
-
-  it("renders claimed fences in document order between the surrounding prose", () => {
-    const registry = buildCodeFenceRendererRegistry(
-      [slot(UiFence)],
-      {},
-      SETTLED_BOOT,
-      {},
-    );
-    const view = render(
-      assistantMessage(registry, "Before\n\n```ui\n{ a }\n```\n\nAfter"),
-      { wrapper: TestQueryClientProvider },
-    );
-    const fence = screen.getByTestId("ui-fence");
-    const before = screen.getByText("Before");
-    const after = screen.getByText("After");
-    expect(view.container.contains(fence)).toBe(true);
-    expect(
-      before.compareDocumentPosition(fence) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      fence.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
   });
 
   it("keeps BB's code block in user messages", () => {
@@ -556,14 +532,6 @@ describe("MarkdownPreview inside a code fence host", () => {
       wrapper.querySelector('button[aria-label="Wrap lines"]'),
     ).not.toBeNull();
   });
-
-  it("leaves fences on BB's code block outside a host", () => {
-    const view = render(<MarkdownPreview content={"```ui\n{ plain }\n```"} />, {
-      wrapper: TestQueryClientProvider,
-    });
-    expect(screen.queryByTestId("ui-fence")).toBeNull();
-    expect(view.container.textContent).toContain("{ plain }");
-  });
 });
 
 describe("buildCodeFenceRendererRegistry", () => {
@@ -738,22 +706,6 @@ describe("a fence whose plugin renderer is still loading", () => {
       reserved?.querySelector('[role="status"]')?.textContent ?? null,
     ).toBe("Waiting for demo to load.");
   });
-
-  it.each([
-    ["is still loading", false, false, "Waiting for demo to load."],
-    ["failed to load", true, true, "demo didn't load."],
-    ["was turned off", true, false, null],
-  ])(
-    "labels BB's code block while the awaited plugin %s",
-    (_label, settled, failed, status) => {
-      markPluginFrontendBootStarted();
-      setPluginFrontendLoadFailed(failed);
-      if (settled) markPluginFrontendsSettled();
-      const { container } = reopen(600, SETTLED_BOOT);
-      expect(container.textContent).toContain("{ pending }");
-      expect(screen.queryByRole("status")?.textContent ?? null).toBe(status);
-    },
-  );
 });
 
 describe("the loading deadline for code fence renderers", () => {

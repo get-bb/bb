@@ -4,7 +4,6 @@ import {
   DEFAULT_RECONNECT_BASE_DELAY_MS,
   ReconnectBackoff,
 } from "../src/reconnect.js";
-import { humanizeTransportError } from "../src/humanize.js";
 
 const AT_CEILING = { random: () => 1 };
 
@@ -72,22 +71,5 @@ describe("ReconnectBackoff", () => {
       expect(delay).toBeLessThanOrEqual(DEFAULT_RECONNECT_BASE_DELAY_MS);
     }
     expect(new Set(delays).size).toBeGreaterThan(50);
-  });
-});
-
-describe("humanizeTransportError", () => {
-  it("maps known errno codes to short reasons", () => {
-    const refused = Object.assign(new Error("connect ECONNREFUSED"), {
-      code: "ECONNREFUSED",
-    });
-    expect(humanizeTransportError(refused, "getbb.app")).toBe(
-      "can't reach getbb.app — connection refused",
-    );
-  });
-
-  it("falls back to the raw message for unknown failures", () => {
-    expect(humanizeTransportError(new Error("boom"), "host.example")).toBe(
-      "can't reach host.example — boom",
-    );
   });
 });

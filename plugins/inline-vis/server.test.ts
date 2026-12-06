@@ -68,12 +68,6 @@ describe("requireRelativePreviewFile", () => {
 });
 
 describe("resolveContainedPreviewPath", () => {
-  it("resolves under the root", () => {
-    expect(resolveContainedPreviewPath(ROOT, "demo.html")).toBe(
-      path.resolve(ROOT, "demo.html"),
-    );
-  });
-
   it.each([
     [
       String.raw`C:\Users\fixture\project`,

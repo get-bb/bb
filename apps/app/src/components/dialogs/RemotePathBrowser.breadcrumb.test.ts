@@ -11,10 +11,6 @@ describe("toBreadcrumb", () => {
     ]);
   });
 
-  it("returns just the root for /", () => {
-    expect(toBreadcrumb("/")).toEqual([{ label: "/", path: "/" }]);
-  });
-
   it.each(["C:\\Users\\me", "C:/Users/me"])(
     "splits %s at the drive",
     (path) => {

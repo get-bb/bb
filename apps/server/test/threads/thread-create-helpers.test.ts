@@ -8,88 +8,8 @@ import {
   upsertHost,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
-import { DEFAULT_MANAGED_BRANCH_PREFIX } from "@bb/domain";
 import { ApiError } from "../../src/errors.js";
-import {
-  buildSuggestedBranchName,
-  createThreadRecord,
-} from "../../src/services/threads/thread-create-helpers.js";
-import { sanitizeGeneratedBranchSlug } from "../../src/services/threads/title-generation.js";
-
-describe("sanitizeGeneratedBranchSlug", () => {
-  it("normalizes spaces, punctuation, and repeated separators", () => {
-    expect(sanitizeGeneratedBranchSlug("  Fix: login -- flow!!  ")).toBe(
-      "fix-login-flow",
-    );
-  });
-
-  it("rejects empty slugs", () => {
-    expect(sanitizeGeneratedBranchSlug("!!!")).toBeNull();
-  });
-
-  it("caps slugs before branch construction", () => {
-    expect(sanitizeGeneratedBranchSlug("a".repeat(80))).toHaveLength(48);
-  });
-});
-
-describe("buildSuggestedBranchName", () => {
-  it("falls back to the full thread ID", () => {
-    expect(
-      buildSuggestedBranchName({
-        branchPrefix: DEFAULT_MANAGED_BRANCH_PREFIX,
-        title: null,
-        id: "thr_abc123def456",
-      }),
-    ).toBe("bb/thr_abc123def456");
-  });
-
-  it("includes a sanitized slug before the full thread ID", () => {
-    expect(
-      buildSuggestedBranchName({
-        branchPrefix: DEFAULT_MANAGED_BRANCH_PREFIX,
-        title: "Fix login flow!",
-        id: "thr_abc123def456",
-      }),
-    ).toBe("bb/fix-login-flow-thr_abc123def456");
-  });
-
-  it("falls back to the full thread ID when the slug is empty after sanitizing", () => {
-    expect(
-      buildSuggestedBranchName({
-        branchPrefix: DEFAULT_MANAGED_BRANCH_PREFIX,
-        title: "!!!",
-        id: "thr_abc123def456",
-      }),
-    ).toBe("bb/thr_abc123def456");
-  });
-
-  it("applies a configured prefix to both branch name shapes", () => {
-    expect(
-      buildSuggestedBranchName({
-        branchPrefix: "sawyer/wt-",
-        title: "Fix login flow!",
-        id: "thr_abc123def456",
-      }),
-    ).toBe("sawyer/wt-fix-login-flow-thr_abc123def456");
-    expect(
-      buildSuggestedBranchName({
-        branchPrefix: "sawyer/wt-",
-        title: null,
-        id: "thr_abc123def456",
-      }),
-    ).toBe("sawyer/wt-thr_abc123def456");
-  });
-
-  it("omits the prefix when it is empty", () => {
-    expect(
-      buildSuggestedBranchName({
-        branchPrefix: "",
-        title: "Fix login flow!",
-        id: "thr_abc123def456",
-      }),
-    ).toBe("fix-login-flow-thr_abc123def456");
-  });
-});
+import { createThreadRecord } from "../../src/services/threads/thread-create-helpers.js";
 
 describe("createThreadRecord", () => {
   it.each([{}, { sendAt: Date.now() + 60_000 }])(

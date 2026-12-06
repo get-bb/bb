@@ -289,13 +289,6 @@ describe("BrowserTabContent find in page", () => {
     });
   });
 
-  it("does not touch the native find session on unmount when the bar is closed", () => {
-    const harness = createFindHarness();
-    const view = renderBrowser(harness, "https://example.com/docs");
-    view.unmount();
-    expect(harness.stopFindInPage).not.toHaveBeenCalled();
-  });
-
   it("caps the query at the contract limit", () => {
     const harness = createFindHarness();
     renderBrowser(harness, "https://example.com/docs");

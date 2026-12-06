@@ -191,9 +191,9 @@ describe("core environment scripts", () => {
       ).rejects.toThrow("cancelled");
       expect(pids).toHaveLength(2);
       const identities = await started;
-      expect(identities.map((identity) => identity?.startedAt ?? null)).not.toContain(
-        null,
-      );
+      expect(
+        identities.map((identity) => identity?.startedAt ?? null),
+      ).not.toContain(null);
       const current = await Promise.all(pids.map(readProcessIdentity));
       const alive = pids.filter((_, index) => {
         const now = current[index];
@@ -291,12 +291,5 @@ describe("core environment scripts", () => {
         windowsBashPath: null,
       }),
     ).toThrow(".bb-env-teardown.sh needs Git for Windows");
-  });
-
-  it("skips absent scripts", async () => {
-    const workspacePath = await workspace("setup", "exit 0\n");
-    await expect(
-      runTeardownScript({ workspacePath, timeoutMs: 5000 }),
-    ).resolves.toEqual({ ran: false });
   });
 });

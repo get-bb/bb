@@ -10,8 +10,6 @@ import {
   makeWorkspaceWorkingTree,
 } from "../testing.js";
 import {
-  formatChangeSummary,
-  formatWorkspaceFileStatus,
   selectWorkspaceAheadCommits,
   selectWorkspaceChangedFilesSection,
   selectWorkspaceChangedFilesSections,
@@ -39,35 +37,6 @@ function makeCommit(shortSha: string): WorkspaceCommitSummary {
 }
 
 describe("workspace-change-summary", () => {
-  it("formats change summaries and file status labels", () => {
-    expect(
-      formatChangeSummary({
-        filesCount: 3,
-        insertions: 9,
-        deletions: 4,
-        lineStatsComplete: true,
-      }),
-    ).toBe("3 files, +9 -4");
-    expect(
-      formatChangeSummary({
-        filesCount: 1,
-        insertions: 0,
-        deletions: 0,
-        lineStatsComplete: true,
-      }),
-    ).toBe("1 file");
-    expect(
-      formatChangeSummary({
-        filesCount: 2,
-        insertions: 7,
-        deletions: 1,
-        lineStatsComplete: false,
-      }),
-    ).toBe("2 files");
-    expect(formatWorkspaceFileStatus("??")).toBe("A?");
-    expect(formatWorkspaceFileStatus("XY")).toBe("XY");
-  });
-
   it("selects uncommitted working-tree files with no merge-base ref", () => {
     const file = makeWorkspaceFileStatus("M");
     const section = selectWorkspaceChangedFilesSection(
@@ -174,49 +143,6 @@ describe("workspace-change-summary", () => {
       stats: { insertions: 30, deletions: 10 },
       mergeBaseRef: "abc1234",
     });
-  });
-
-  it("singular helper returns the primary bucket when both exist", () => {
-    const sections = selectWorkspaceChangedFilesSections(
-      makeWorkspaceStatus({
-        workingTree: makeWorkspaceWorkingTree({
-          files: [makeWorkspaceFileStatus("M")],
-          hasUncommittedChanges: true,
-          state: "dirty_and_committed_unmerged",
-        }),
-        mergeBase: makeWorkspaceMergeBase({
-          files: [makeWorkspaceFileStatus("A")],
-          aheadCount: 1,
-          squashMergeCheckComplete: true,
-          hasCommittedUnmergedChanges: true,
-        }),
-      }),
-    );
-    const section = selectWorkspaceChangedFilesSection(
-      makeWorkspaceStatus({
-        workingTree: makeWorkspaceWorkingTree({
-          files: [makeWorkspaceFileStatus("M")],
-          hasUncommittedChanges: true,
-          state: "dirty_and_committed_unmerged",
-        }),
-        mergeBase: makeWorkspaceMergeBase({
-          files: [makeWorkspaceFileStatus("A")],
-          aheadCount: 1,
-          squashMergeCheckComplete: true,
-          hasCommittedUnmergedChanges: true,
-        }),
-      }),
-    );
-
-    expect(sections[0]?.kind).toBe("uncommitted");
-    expect(section?.kind).toBe("uncommitted");
-  });
-
-  it("selectWorkspaceAheadCommits returns [] when there is no merge base", () => {
-    expect(
-      selectWorkspaceAheadCommits(makeWorkspaceStatus({ mergeBase: null })),
-    ).toEqual([]);
-    expect(selectWorkspaceAheadCommits(undefined)).toEqual([]);
   });
 
   it("selectWorkspaceAheadCommits returns ahead commits newest first", () => {

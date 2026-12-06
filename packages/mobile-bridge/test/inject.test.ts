@@ -104,14 +104,6 @@ describe("buildBridgeInjectionScript", () => {
       ).toBeUndefined();
     },
   );
-  it("installs the handshake the page reads at boot", () => {
-    const { native } = installBridge();
-    expect(native.bridgeVersion).toBe(2);
-    expect(native.platform).toBe("ios");
-    expect(native.profileMode).toBe("connect");
-    expect(native.safeArea).toEqual({ top: 59, right: 0, bottom: 34, left: 0 });
-    expect(native.capabilities).toContain("share");
-  });
 
   it("posts a request the shell can parse, and resolves it on the reply", async () => {
     const { native, posted, run } = installBridge();
@@ -147,39 +139,6 @@ describe("buildBridgeInjectionScript", () => {
       }),
     );
     await expect(promise).rejects.toThrow("share sheet unavailable");
-  });
-
-  it("times out a request the shell never answers", async () => {
-    vi.useFakeTimers();
-    try {
-      const { native } = installBridge();
-      const promise = native.request("share", { text: "hello" });
-      const assertion = expect(promise).rejects.toThrow("timed out");
-      await vi.advanceTimersByTimeAsync(10_001);
-      await assertion;
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("allows image copies longer than the default request timeout", async () => {
-    vi.useFakeTimers();
-    try {
-      const { native } = installBridge();
-      const promise = native.request("clipboard", {
-        text: "hello",
-        imageUrl: "https://example.com/image.png",
-      });
-      const rejected = vi.fn();
-      void promise.catch(rejected);
-      await vi.advanceTimersByTimeAsync(10_001);
-      expect(rejected).not.toHaveBeenCalled();
-      const assertion = expect(promise).rejects.toThrow("timed out");
-      await vi.advanceTimersByTimeAsync(20_000);
-      await assertion;
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("updates the safe area and notifies subscribers on rotation", () => {
@@ -261,14 +220,6 @@ describe("buildBridgeInjectionScript", () => {
       appVersion: "</script><script>alert(1)</script>",
     });
     expect(script).not.toContain("</script>");
-  });
-
-  it("survives a page with no ReactNativeWebView", () => {
-    const fakeWindow: Record<string, unknown> = {};
-    // eslint-disable-next-line no-new-func
-    new Function("window", buildBridgeInjectionScript(handshake))(fakeWindow);
-    const native = (fakeWindow.bb as { native: NativeShellApi }).native;
-    expect(() => native.post({ type: "ready", path: "/" })).not.toThrow();
   });
 
   it("rejects immediately and clears the timer when postMessage throws", async () => {

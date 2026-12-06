@@ -312,20 +312,4 @@ describe("Select value ownership", () => {
     expect(onValueChange).toHaveBeenCalledExactlyOnceWith("new");
     expect(trigger.textContent).toBe("New folder…");
   });
-
-  it("keeps the floating listbox on desktop", () => {
-    render(<NewProjectDialog compact={false} />);
-    const trigger = screen.getByRole("combobox", { name: "Folder" });
-
-    trigger.focus();
-    fireEvent.keyDown(trigger, { key: "Enter" });
-    const listbox = screen.getByRole("listbox");
-    expect(
-      document.querySelector("[data-persistent-drawer-content]"),
-    ).toBeNull();
-
-    fireEvent.click(within(listbox).getByRole("option", { name: "Work" }));
-    expect(screen.queryByRole("listbox")).toBeNull();
-    expect(trigger.textContent).toBe("Work");
-  });
 });

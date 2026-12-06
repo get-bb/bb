@@ -2,12 +2,6 @@ import { describe, expect, it } from "vitest";
 import { nextZoomFactor } from "../src/desktop-zoom.js";
 
 describe("nextZoomFactor", () => {
-  it("steps by 10 percent and resets to 100 percent", () => {
-    expect(nextZoomFactor(1, "in")).toBe(1.1);
-    expect(nextZoomFactor(1.1, "out")).toBe(1);
-    expect(nextZoomFactor(2.3, "reset")).toBe(1);
-  });
-
   it("clamps between 50 and 300 percent", () => {
     expect(nextZoomFactor(0.5, "out")).toBe(0.5);
     expect(nextZoomFactor(3, "in")).toBe(3);

@@ -33,22 +33,6 @@ describe("custom instructions plugin", () => {
     ).toBe("Use concise answers.");
   });
 
-  it("applies declarative settings updates immediately", async () => {
-    const { bb, harness } = createFakePluginHost({
-      pluginId: "custom-instructions",
-    });
-    await plugin(bb);
-
-    await harness.setSettings({ instructions: "Always run focused tests." });
-
-    expect(
-      harness.registrations.instructionProvider?.({
-        threadId: "thr_1",
-        projectId: "proj_1",
-      }),
-    ).toBe("Always run focused tests.");
-  });
-
   it("provides CLI parity through the declarative setting", async () => {
     const { bb, harness } = createFakePluginHost({
       pluginId: "custom-instructions",

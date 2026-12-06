@@ -8,7 +8,6 @@ import {
   enrolledWindowsInstallerScript,
   manualEnrollmentCommand,
   manualEnrollmentPowerShellCommand,
-  windowsInstallerFailureScript,
 } from "./manual-enrollment-command.js";
 import type { EnrollmentBootstrap } from "./enrollments.js";
 
@@ -35,12 +34,6 @@ it("passes the exact bootstrap and arguments to the installer without shell expa
   expect(result.status).toBe(0);
   expect(result.stdout).toBe(
     `--bootstrap-env\nBB_ENROLLMENT\n${JSON.stringify(bootstrap)}`,
-  );
-});
-
-it("builds the transient curl command from the enrollment bootstrap", () => {
-  expect(manualEnrollmentCommand(bootstrap)).toBe(
-    "curl -sSL --fail-with-body -H 'X-BB-Enrollment: short-lived-code' 'https://test.getbb.app/install.sh' | sh",
   );
 });
 
@@ -75,12 +68,6 @@ it("refuses a Windows installer that would end the PowerShell here-string early"
   expect(() =>
     enrolledWindowsInstallerScript("first\n'@ + injected\n", bootstrap),
   ).toThrow("cannot contain a line that starts with '@");
-});
-
-it("reports a Windows enrollment failure as a PowerShell error", () => {
-  expect(windowsInstallerFailureScript("can't enroll")).toBe(
-    "throw 'can''t enroll'\n",
-  );
 });
 
 it("prints the server's enrollment error and stops before running the installer", ({

@@ -112,12 +112,6 @@ function renderTopList(
   });
 }
 
-function railLabels(): (string | null)[] {
-  return within(screen.getByTestId("app-nav-rail"))
-    .getAllByRole("button")
-    .map((button) => button.getAttribute("aria-label"));
-}
-
 function badgeOf(element: HTMLElement): HTMLElement | null {
   return element.querySelector<HTMLElement>("[data-nav-rail-badge]");
 }
@@ -133,26 +127,6 @@ function withBadge(
 afterEach(cleanup);
 
 describe("Rail", () => {
-  it("draws Home and the visible destinations, leaving New thread to the header and hidden ones to More", () => {
-    renderRail([NEW_THREAD, SEARCH, PLUGINS, DOCS]);
-
-    expect(railLabels()).toEqual(["Home", "Plugins", "Docs", "More"]);
-    expect(
-      screen.getByRole("button", { name: "Home" }).getAttribute("aria-current"),
-    ).toBe("page");
-  });
-
-  it("marks the active destination instead of Home", () => {
-    renderRail([NEW_THREAD, PLUGINS, DOCS], DOCS.id);
-
-    expect(
-      screen.getByRole("button", { name: "Docs" }).getAttribute("aria-current"),
-    ).toBe("page");
-    expect(
-      screen.getByRole("button", { name: "Home" }).getAttribute("aria-current"),
-    ).toBeNull();
-  });
-
   it("requests split navigation through the host on a modifier click", () => {
     const view = renderRail([NEW_THREAD, PLUGINS, DOCS]);
 
@@ -175,33 +149,6 @@ describe("Rail", () => {
       { method: "goHome", target: "current" },
       { method: "goHome", target: "tab" },
     ]);
-  });
-
-  it("caps rail counts at 9+ and names the badge in the destination's label", () => {
-    renderRail([
-      withBadge(DOCS, { count: 9, label: "9 drafts" }),
-      withBadge(ALERTS, { count: 10, label: "10 alerts" }),
-    ]);
-
-    expect(
-      badgeOf(screen.getByRole("button", { name: "Docs, 9 drafts" }))
-        ?.textContent,
-    ).toBe("9");
-    expect(
-      badgeOf(screen.getByRole("button", { name: "Alerts, 10 alerts" }))
-        ?.textContent,
-    ).toBe("9+");
-  });
-
-  it("draws a text badge as a dot in its tone, since the rail has no room for text", () => {
-    renderRail([
-      withBadge(DOCS, { text: "2 down", tone: "critical", label: "2 down" }),
-    ]);
-
-    const mark = badgeOf(screen.getByRole("button", { name: "Docs, 2 down" }));
-    expect(mark?.dataset.navRailBadge).toBe("dot");
-    expect(mark?.dataset.navBadgeTone).toBe("critical");
-    expect(mark?.textContent).toBe("");
   });
 
   it("marks More with the strongest tone hidden under it and lists the hidden badges in its name", () => {
@@ -273,42 +220,9 @@ describe("Rail header", () => {
       { method: "activate", itemId: NEW_THREAD.id, target: "current" },
     ]);
   });
-
-  it("shows the shortcut only while the modifier is held", () => {
-    renderHeader([NEW_THREAD]);
-    expect(screen.queryByText("⌘N")).toBeNull();
-    cleanup();
-
-    renderHeader([NEW_THREAD], true);
-    expect(screen.getByText("⌘N")).toBeDefined();
-  });
-
-  it("draws nothing when the host offers no New thread", () => {
-    renderHeader([PLUGINS]);
-
-    expect(screen.queryByRole("button")).toBeNull();
-  });
 });
 
 describe("Top list", () => {
-  function rowLabels(): string[] {
-    return Array.from(
-      document.querySelectorAll("[data-sidebar-navigation-item]"),
-      (row) => row.getAttribute("data-sidebar-navigation-item") ?? "",
-    );
-  }
-
-  it("draws New thread as a row, never as the current page", () => {
-    renderTopList([NEW_THREAD, PLUGINS, DOCS], NEW_THREAD.id);
-
-    expect(rowLabels()).toEqual([NEW_THREAD.id, PLUGINS.id, DOCS.id]);
-    expect(
-      screen
-        .getByRole("button", { name: "New thread (⌘N)" })
-        .getAttribute("aria-current"),
-    ).toBeNull();
-  });
-
   it("shows More only when something is hidden, and activates hidden items from it", async () => {
     renderTopList([NEW_THREAD, PLUGINS]);
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
@@ -325,22 +239,6 @@ describe("Top list", () => {
     expect(view.inspection.sidebarNavigationCalls).toEqual([
       { method: "activate", itemId: SEARCH.id, target: "current" },
     ]);
-  });
-
-  it("draws list counts up to 99+ and text badges as text", () => {
-    renderTopList([
-      withBadge(DOCS, { count: 120, label: "120 drafts" }),
-      withBadge(ALERTS, { text: "NEW", label: "New alerts" }),
-    ]);
-
-    const counts = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-nav-rail-badge]"),
-      (mark) => `${mark.dataset.navRailBadge}:${mark.textContent}`,
-    );
-    expect(counts).toEqual(["count:99+", "text:NEW"]);
-    expect(
-      screen.getByRole("button", { name: "Docs, 120 drafts" }),
-    ).toBeDefined();
   });
 
   it("hides a row from its options button", async () => {

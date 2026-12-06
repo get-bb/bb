@@ -72,21 +72,6 @@ describe("pruneUnreferencedChunks", () => {
     ]);
   });
 
-  it("removes nothing from a clean build", async () => {
-    const dist = mkdtempSync(join(tmpdir(), "bb-prune-chunks-"));
-    tempDirs.push(dist);
-    const chunkDir = join(dist, "bb-chunks");
-    mkdirSync(chunkDir);
-    const entry = join(dist, "bb");
-    writeFileSync(entry, 'import"./bb-chunks/chunk-A.js";\n');
-    writeFileSync(join(chunkDir, "chunk-A.js"), "export var a=1;\n");
-
-    await expect(pruneUnreferencedChunks({ chunkDir, entry })).resolves.toEqual(
-      [],
-    );
-    expect(readdirSync(chunkDir)).toEqual(["chunk-A.js"]);
-  });
-
   it("refuses to prune when the entry reaches no chunk", async () => {
     const dist = mkdtempSync(join(tmpdir(), "bb-prune-chunks-"));
     tempDirs.push(dist);

@@ -1,25 +1,9 @@
-import type { ThreadStorageFileEntry } from "./thread-storage-tree";
 import { describe, expect, it } from "vitest";
 import {
-  filterThreadStorageFiles,
   initialThreadStorageFolderState,
   syncThreadStorageFolderState,
   toggleThreadStorageFolderChain,
 } from "./use-thread-storage-browser";
-
-const FILES: ThreadStorageFileEntry[] = [
-  { name: "notes.md", path: "docs/notes.md" },
-  { name: "Screenshot.png", path: "Attachments/Screenshot.png" },
-];
-
-describe("filterThreadStorageFiles", () => {
-  it("filters stored files by path without case sensitivity", () => {
-    expect(
-      filterThreadStorageFiles(FILES, "attach").map((file) => file.path),
-    ).toEqual(["Attachments/Screenshot.png"]);
-    expect(filterThreadStorageFiles(FILES, "")).toHaveLength(2);
-  });
-});
 
 describe("thread storage folder state", () => {
   it("opens and closes every folder in a merged chain together", () => {

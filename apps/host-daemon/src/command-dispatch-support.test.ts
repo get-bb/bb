@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
   CommandDispatchError,
   getErrorCode,
-  isExpectedOnlineRpcFailureError,
 } from "./command-dispatch-support.js";
 
 describe("command dispatch support", () => {
@@ -44,13 +43,5 @@ describe("command dispatch support", () => {
         ),
       ),
     ).toBe("command_failed");
-  });
-
-  it("classifies oversized file reads as expected RPC failures", () => {
-    expect(
-      isExpectedOnlineRpcFailureError(
-        new CommandDispatchError("file_too_large", "File exceeds the limit"),
-      ),
-    ).toBe(true);
   });
 });

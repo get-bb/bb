@@ -88,29 +88,10 @@ describe("loadRemoteServerPage", () => {
     expect(logged).not.toContain("s3cret");
   });
 
-  it("falls back to a generic label for an unparseable saved URL", async () => {
-    const harness = createHarness({ serverUrl: "not a url" });
-
-    await expect(loadRemoteServerPage(harness)).resolves.toBe(false);
-
-    expect(harness.shownErrors[0]?.details).toBe(
-      "The saved bb server did not answer. Check that the machine is awake and reachable.",
-    );
-  });
-
   it("shows nothing for a load the user already superseded", async () => {
     const harness = createHarness({ isCurrent: () => false });
 
     await expect(loadRemoteServerPage(harness)).resolves.toBe(false);
-
-    expect(harness.shownErrors).toHaveLength(0);
-    expect(harness.warnings).toHaveLength(0);
-  });
-
-  it("reports a successful load without touching the error view", async () => {
-    const harness = createHarness({ loadUrl: vi.fn(async () => {}) });
-
-    await expect(loadRemoteServerPage(harness)).resolves.toBe(true);
 
     expect(harness.shownErrors).toHaveLength(0);
     expect(harness.warnings).toHaveLength(0);

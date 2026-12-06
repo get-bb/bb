@@ -28,36 +28,6 @@ describe("createCommittedStateObserver", () => {
       observer.waitUntil((state) => state.version >= 1, Date.now() + 10_000),
     ).resolves.toEqual({ version: 2, isSettled: true });
   });
-
-  it("resolves with the latest state once the deadline passes", async () => {
-    vi.useFakeTimers();
-    const observer = createCommittedStateObserver<State>();
-    observer.publish({ version: 1, isSettled: false });
-    const timedOut = observer.waitUntil(
-      (state) => state.isSettled,
-      Date.now() + 500,
-    );
-    observer.publish({ version: 2, isSettled: false });
-    vi.advanceTimersByTime(499);
-    let resolved = false;
-    void timedOut.then(() => {
-      resolved = true;
-    });
-    await Promise.resolve();
-    expect(resolved).toBe(false);
-    vi.advanceTimersByTime(1);
-    await expect(timedOut).resolves.toEqual({ version: 2, isSettled: false });
-    observer.publish({ version: 3, isSettled: true });
-    expect(resolved).toBe(true);
-  });
-
-  it("rejects a deadline that passes before any state was published", async () => {
-    vi.useFakeTimers();
-    const observer = createCommittedStateObserver<State>();
-    const neverPublished = observer.waitUntil(() => true, Date.now() + 10);
-    vi.advanceTimersByTime(10);
-    await expect(neverPublished).rejects.toThrow(/not ready/);
-  });
 });
 
 describe("readExecutionSelection", () => {

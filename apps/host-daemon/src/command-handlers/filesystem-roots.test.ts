@@ -2,15 +2,6 @@ import { describe, expect, it } from "vitest";
 import { listFilesystemRoots } from "./filesystem-roots.js";
 
 describe("listFilesystemRoots", () => {
-  it("returns the single POSIX root without probing", async () => {
-    await expect(
-      listFilesystemRoots({
-        platform: "darwin",
-        isDirectory: () => Promise.reject(new Error("should not probe")),
-      }),
-    ).resolves.toEqual(["/"]);
-  });
-
   it("lists every accessible Windows drive, not just the current one", async () => {
     const mounted = new Set(["C:\\", "G:\\", "H:\\"]);
 

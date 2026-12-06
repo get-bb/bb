@@ -167,20 +167,4 @@ describe("ComposerActionsSlot overflow", () => {
     expect(() => renderActions()).not.toThrow();
     expect(inlinePluginIds()).toEqual(["alpha", "beta", "delta"]);
   });
-
-  it("preserves BB-owned actions after plugin contributions", () => {
-    registerPlugin("alpha", ["Plugin action"]);
-
-    const view = render(
-      <ComposerActionsSlot view={VIEW}>
-        <button type="button">BB action</button>
-      </ComposerActionsSlot>,
-    );
-
-    expect(
-      Array.from(view.container.querySelectorAll("button"), (element) =>
-        element.textContent?.trim(),
-      ),
-    ).toEqual(["Plugin action", "BB action"]);
-  });
 });

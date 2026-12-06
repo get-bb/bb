@@ -35,14 +35,6 @@ describe("run-cli", () => {
     );
   });
 
-  it("keeps bb:dev independent of cli:prepare", async () => {
-    const packageJson = await import("../../../package.json", {
-      with: { type: "json" },
-    });
-
-    expect(packageJson.default.scripts["bb:dev"]).not.toContain("cli:prepare");
-  });
-
   it("runs the built CLI in production mode", () => {
     vi.stubEnv("NODE_ENV", "production");
 

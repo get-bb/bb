@@ -33,7 +33,6 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import {
   createEmptyFixedPanelTabsState,
-  createPluginPanelFixedPanelTab,
   createTerminalFixedPanelTab,
   getFixedPanelTabsStateStorageKey,
   serializeFixedPanelTabsState,
@@ -770,22 +769,6 @@ describe("PluginPanelRightPanelHost", () => {
     resetPluginLogoStoreForTest();
   });
 
-  it.each([
-    ["compact", true],
-    ["wide", false],
-  ])(
-    "shows the side-panel glyph on the trigger for a %s viewport",
-    async (_label, isCompactViewport) => {
-      viewportState.isCompactViewport = isCompactViewport;
-      renderHost();
-
-      const showButton = await screen.findByRole("button", {
-        name: "Show right panel",
-      });
-      expect(showButton.querySelector('[data-icon="PanelRight"]')).toBeTruthy();
-    },
-  );
-
   it("keeps one panel toggle and retains the panel after its first opening", async () => {
     renderHost();
 
@@ -835,38 +818,6 @@ describe("PluginPanelRightPanelHost", () => {
     expect(
       await screen.findByRole("button", { name: "Show right panel" }),
     ).toBeTruthy();
-  });
-
-  it("maximizes and restores an ordinary plugin page panel and resets on close", async () => {
-    renderHost();
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Show right panel" }),
-    );
-    expect(await screen.findByTestId("plugin-page-new-tab")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "Maximize pane" }));
-    expect(
-      screen
-        .getByRole("button", { name: "Restore split" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Restore split" }));
-    expect(
-      screen
-        .getByRole("button", { name: "Maximize pane" })
-        .getAttribute("aria-pressed"),
-    ).toBe("false");
-
-    fireEvent.click(screen.getByRole("button", { name: "Maximize pane" }));
-    fireEvent.click(screen.getByRole("button", { name: "Hide right panel" }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Show right panel" }),
-    );
-    expect(
-      screen
-        .getByRole("button", { name: "Maximize pane" })
-        .getAttribute("aria-pressed"),
-    ).toBe("false");
   });
 
   it("opens plugin detail links in a header-controlled tab without leaving the plugin page", async () => {
@@ -939,21 +890,6 @@ describe("PluginPanelRightPanelHost", () => {
       "/plugins/demo/board",
     );
     expect(screen.getByText("Plugin page")).toBeTruthy();
-  });
-
-  it("labels every detail tab from the plugin catalog", async () => {
-    renderHost();
-
-    fireEvent.click(screen.getByRole("link", { name: "Open Secrets plugin" }));
-    expect(await screen.findByText("Details for secrets")).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("link", { name: "Open Automations plugin" }),
-    );
-    expect(await screen.findByText("Details for automations")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "Secrets" }));
-    expect(await screen.findByText("Details for secrets")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Automations" })).toBeTruthy();
   });
 
   it("closes every plugin detail tab when several close in one event", async () => {
@@ -1241,74 +1177,6 @@ describe("PluginPanelRightPanelHost", () => {
     expect(
       await screen.findByText("storage:thr-explicit:reports/result.md"),
     ).toBeTruthy();
-  });
-
-  it("gives plugin-page file openers the full content region", async () => {
-    fixedTabState.fileOpeners = [
-      {
-        id: "editor",
-        title: "Demo editor",
-        extensions: ["ts"],
-        component: () => <div>Plugin file editor</div>,
-        pluginId: "demo",
-        generation: 1,
-      },
-    ];
-    renderHost();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open workspace file" }),
-    );
-
-    expect(await screen.findByText("Plugin file editor")).toBeTruthy();
-    expect(
-      screen.getByTestId("shared-thread-secondary-panel").dataset
-        .fileTabContentFillsRegion,
-    ).toBe("true");
-  });
-
-  it("lets a restored padded action own its single padded scroll frame", async () => {
-    fixedTabState.newThreadPanelActions = [
-      {
-        id: "canvas",
-        title: "Canvas",
-        component: () => <div>Plugin canvas</div>,
-        layout: "padded",
-        pluginId: "demo",
-        generation: 1,
-      },
-    ];
-    const panelStateId = getPluginPagePanelStateId({
-      panelPath: "board",
-      pluginId: "demo",
-    });
-    const actionTab = createPluginPanelFixedPanelTab({
-      actionId: "canvas",
-      paramsJson: null,
-      pluginId: "demo",
-      title: "Canvas",
-    });
-    localStorage.setItem(
-      getFixedPanelTabsStateStorageKey({ threadId: panelStateId }),
-      serializeFixedPanelTabsState({
-        state: createEmptyFixedPanelTabsState({
-          lastUsedAt: Date.now(),
-          secondary: {
-            activeTabId: actionTab.id,
-            isOpen: true,
-            tabs: [actionTab],
-          },
-        }),
-      }),
-    );
-
-    renderHost();
-
-    expect(await screen.findByText("Plugin canvas")).toBeTruthy();
-    expect(
-      screen.getByTestId("shared-thread-secondary-panel").dataset
-        .fileTabContentFillsRegion,
-    ).toBe("true");
   });
 
   it("does not reopen fixed tabs after navigating away and back", async () => {

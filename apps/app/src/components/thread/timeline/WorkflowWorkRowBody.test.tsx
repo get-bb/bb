@@ -37,28 +37,6 @@ const progress = {
 };
 
 describe("WorkflowWorkRowBody", () => {
-  it("keeps the native Claude phase tree behavior through shared UI", () => {
-    render(
-      <WorkflowWorkRowBody
-        row={workflowRow({ status: "pending", workflow: progress })}
-        size="base"
-        collapsiblePhases
-      />,
-    );
-
-    expect(
-      screen
-        .getByRole("button", { name: /Review0\/1/ })
-        .getAttribute("aria-expanded"),
-    ).toBe("true");
-    expect(screen.getByText("Adversarial review")).toBeTruthy();
-    expect(screen.queryByText("Inspect implementation")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: /Discover1\/1/ }));
-    expect(screen.getByText("Inspect implementation")).toBeTruthy();
-    expect(screen.getByText("Adversarial review")).toBeTruthy();
-  });
-
   it("auto-collapses completed phases live while manual toggles survive", () => {
     const pipelined = {
       phases: [

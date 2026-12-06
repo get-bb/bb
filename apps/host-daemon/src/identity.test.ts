@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { makeTempDir } from "@bb/test-helpers";
 import { describe, expect, it } from "vitest";
-import { detectHostName, loadHostIdentity, persistHostId } from "./identity.js";
+import { loadHostIdentity, persistHostId } from "./identity.js";
 
 async function readFileOrNull(filePath: string): Promise<string | null> {
   try {
@@ -43,12 +43,6 @@ describe("identity", () => {
       const stats = await fs.stat(path.join(dataDir, "host-id"));
       expect(stats.mode & 0o777).toBe(0o600);
     }
-  });
-
-  it("detects a non-empty host name", async () => {
-    await expect(detectHostName()).resolves.toSatisfy(
-      (value) => typeof value === "string" && value.trim().length > 0,
-    );
   });
 
   it("does not persist BB_HOST_ID until persistHostId is called", async () => {

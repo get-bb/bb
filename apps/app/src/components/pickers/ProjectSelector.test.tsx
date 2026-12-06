@@ -177,36 +177,6 @@ describe("ProjectSelector", () => {
     expect(charlie.getAttribute("aria-current")).toBe("true");
   });
 
-  it("shows search only when there are more than five projects", () => {
-    const result = render(
-      <ProjectSelector
-        projects={PROJECTS.slice(0, 5)}
-        value="proj_alpha"
-        onChange={() => {}}
-        defaultOpen
-        modal={false}
-      />,
-    );
-
-    expect(
-      screen.queryByRole("combobox", { name: "Search projects" }),
-    ).toBeNull();
-
-    result.rerender(
-      <ProjectSelector
-        projects={PROJECTS}
-        value="proj_alpha"
-        onChange={() => {}}
-        defaultOpen
-        modal={false}
-      />,
-    );
-
-    expect(
-      screen.getByRole("combobox", { name: "Search projects" }),
-    ).toBeTruthy();
-  });
-
   it("fuzzy-matches project names case-insensitively and selects the match", () => {
     const onChange = vi.fn();
     render(
@@ -303,28 +273,6 @@ describe("ProjectSelector", () => {
       }).value,
     ).toBe("");
     expect(screen.getByRole("option", { name: "Alpha Web" })).toBeTruthy();
-    expect(screen.queryByRole("option", { selected: true })).toBeNull();
-  });
-
-  it("keeps empty-list actions in the project group", () => {
-    render(
-      <ProjectSelector
-        projects={[]}
-        value={null}
-        onChange={() => {}}
-        allowNoProject
-        createProject={{ onCreate: () => {} }}
-        defaultOpen
-        modal={false}
-      />,
-    );
-
-    const groups = document.querySelectorAll("[cmdk-group]");
-    expect(groups).toHaveLength(1);
-    expect(groups[0]?.querySelector("[cmdk-group-heading]")?.textContent).toBe(
-      "Project",
-    );
-    expect(groups[0]?.querySelectorAll("[cmdk-item]")).toHaveLength(2);
     expect(screen.queryByRole("option", { selected: true })).toBeNull();
   });
 

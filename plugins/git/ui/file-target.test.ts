@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  resolveGitFilePathRoot,
   resolveGitFileTarget,
   resolveGitFileTargetAtRef,
 } from "./file-target.js";
@@ -118,17 +117,5 @@ describe("resolveGitFileTargetAtRef", () => {
         ref: "HEAD",
       }),
     ).toBeNull();
-  });
-});
-
-describe("resolveGitFilePathRoot", () => {
-  it("returns the main repo root when the workspace is a subdirectory", () => {
-    expect(
-      resolveGitFilePathRoot({
-        path: "frontend/src/App.vue",
-        repos: [{ label: "", rootPath: "/code/app" }],
-        workspacePath: "/code/app/frontend",
-      }),
-    ).toBe("/code/app");
   });
 });

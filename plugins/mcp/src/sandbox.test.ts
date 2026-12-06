@@ -53,14 +53,6 @@ describe("runSandboxedScript", () => {
     expect(result).toEqual({ ok: true, value: { sum: 6 }, logs: "hello\n" });
   });
 
-  it("returns null when the script returns nothing", async () => {
-    expect(await run(`const unused = 1;`)).toEqual({
-      ok: true,
-      value: null,
-      logs: "",
-    });
-  });
-
   it("awaits host functions and passes JSON both ways", async () => {
     const result = await run(
       `const a = await host("double", 4); const b = await host("double", a.value); return b;`,

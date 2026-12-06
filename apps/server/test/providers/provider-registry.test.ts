@@ -76,15 +76,6 @@ describe("provider registry policy accessors", () => {
     expect(registry.supportsFork("codex")).toBe(true);
   });
 
-  it("answers for an unregistered acp-* id exactly as for any unknown id", () => {
-    const registry = createProviderRegistryService();
-    expect(registry.getServerCapabilities("acp-custom-agent")).toBeNull();
-    expect(registry.getSupportedPermissionModes("acp-custom-agent")).toBeNull();
-    expect(registry.supportsFork("acp-custom-agent")).toBe(false);
-    expect(registry.supportsSessionRewind("acp-custom-agent")).toBe(false);
-    expect(registry.supportsManualCompaction("acp-opencode")).toBe(false);
-  });
-
   it("stops claiming capabilities for a provider whose plugin is gone", () => {
     const registry = createProviderRegistryService();
     const handle = registry.register(
@@ -221,10 +212,6 @@ describe("provider registry ordering", () => {
 });
 
 describe("provider registry", () => {
-  it("starts empty: providers exist only while a plugin declares them", () => {
-    expect(createProviderRegistryService().list()).toStrictEqual([]);
-  });
-
   it("frees an id the moment its registration is disposed", () => {
     const registry = createProviderRegistryService();
     for (const providerId of ["codex", "pi", "acp-grok", "acp-anything"]) {

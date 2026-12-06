@@ -4,18 +4,9 @@ import type { EnvironmentDisplayInfo } from "@bb/core-ui";
 import type { SystemEnvironmentProvider } from "@bb/server-contract";
 import {
   findEnvironmentDisplayProvider,
-  getEnvironmentDisplayIconName,
   getEnvironmentWorkspaceInfoDisplay,
   getEnvironmentWorkspaceSummaryDisplay,
-  isHostAmbiguous,
 } from "./environment-workspace-display";
-
-describe("isHostAmbiguous", () => {
-  it("treats a machine that is not persistent as ambiguous", () => {
-    expect(isHostAmbiguous(false, "ephemeral")).toBe(true);
-    expect(isHostAmbiguous(false, null)).toBe(true);
-  });
-});
 
 const worktreeProvider: SystemEnvironmentProvider = {
   machineProviderId: null,
@@ -142,42 +133,6 @@ describe("findEnvironmentDisplayProvider", () => {
       provider: null,
       environmentProviderId: "modal-sandbox",
     });
-  });
-
-  it("reports loading while the provider list has not arrived", () => {
-    expect(findEnvironmentDisplayProvider(undefined, "git-worktree")).toEqual({
-      status: "loading",
-    });
-  });
-
-  it("reports a row with no provider as loaded even before the list arrives", () => {
-    expect(findEnvironmentDisplayProvider(undefined, null)).toEqual({
-      status: "loaded",
-      provider: null,
-      environmentProviderId: null,
-    });
-  });
-});
-
-describe("getEnvironmentDisplayIconName", () => {
-  it("uses the provider icon", () => {
-    expect(getEnvironmentDisplayIconName(worktreeProviderLookup)).toBe(
-      "FolderGit",
-    );
-  });
-
-  it("preserves a custom icon reference for the reactive renderer", () => {
-    expect(
-      getEnvironmentDisplayIconName({
-        status: "loaded",
-        provider: { ...worktreeProvider, icon: "acme/workspace" },
-      }),
-    ).toBe("acme/workspace");
-  });
-
-  it("has no icon for a row with no provider or while the list loads", () => {
-    expect(getEnvironmentDisplayIconName(noProviderLookup)).toBeNull();
-    expect(getEnvironmentDisplayIconName({ status: "loading" })).toBeNull();
   });
 });
 

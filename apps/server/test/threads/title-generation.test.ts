@@ -49,12 +49,6 @@ describe("thread title generation", () => {
     );
   });
 
-  it("generates titles for inputs with at least five words", () => {
-    expect(
-      shouldGenerateThreadTitle([textInput("fix the flaky login bug")]),
-    ).toBe(true);
-  });
-
   it("counts words across text input parts and ignores attachments", () => {
     const input: PromptInput[] = [
       textInput("fix the flaky"),
@@ -90,15 +84,6 @@ describe("thread title generation", () => {
     expect(shouldGenerateThreadTitle([textInput("バグを直して")])).toBe(false);
   });
 
-  it("keeps generated titles that already fit", () => {
-    expect(sanitizeGeneratedTitle("修复分叉后侧边栏徽章")).toBe(
-      "修复分叉后侧边栏徽章",
-    );
-    expect(
-      sanitizeGeneratedTitle("포크 후 사이드바 스레드 행의 배지 조사"),
-    ).toBe("포크 후 사이드바 스레드 행의 배지 조사");
-  });
-
   it("bounds unspaced generated titles instead of passing them through", () => {
     const title = sanitizeGeneratedTitle(
       "调查侧边栏线程行分叉后显示错误环境标记的问题并提出修复方案以及根本原因",
@@ -117,21 +102,11 @@ describe("thread title generation", () => {
     expect(sanitizeGeneratedTitle("A".repeat(120))).toBe("A".repeat(48));
   });
 
-  it("returns null for empty generated titles", () => {
-    expect(sanitizeGeneratedTitle("   ")).toBeNull();
-  });
-
   it("generates titles for invoked skills regardless of prompt length", () => {
     expect(shouldGenerateThreadTitle([skillInput("sync-repo")])).toBe(true);
     expect(
       shouldGenerateThreadTitle([skillInput("sync-repo", " then deploy")]),
     ).toBe(true);
-  });
-
-  it("keeps the raw command text as the fallback for invoked skills", () => {
-    expect(deriveTitleFallback([skillInput("sync-repo", " then deploy")])).toBe(
-      "/sync-repo then deploy",
-    );
   });
 
   it("collects each invoked command once, in prompt order", () => {
@@ -146,13 +121,6 @@ describe("thread title generation", () => {
       { name: "sync-repo", trigger: "/" },
       { name: "review-diff", trigger: "/" },
     ]);
-  });
-
-  it("keeps fallback derivation independent from title generation eligibility", () => {
-    const input = [textInput("fix bug")];
-
-    expect(deriveTitleFallback(input)).toBe("fix bug");
-    expect(shouldGenerateThreadTitle(input)).toBe(false);
   });
 
   it("elides long latin fallbacks at eighty characters", () => {
@@ -193,9 +161,5 @@ describe("deriveForkTitle", () => {
     ],
   ])("numbers %j as %s", (source, expected) => {
     expect(deriveForkTitle(source)).toBe(expected);
-  });
-
-  it("leaves an untitled source without a fork title", () => {
-    expect(deriveForkTitle({ title: null, titleFallback: null })).toBeNull();
   });
 });

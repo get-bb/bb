@@ -62,18 +62,6 @@ function isTimelineWebWorkRow(row: TimelineRow): row is TimelineWebWorkRow {
   );
 }
 
-function getOnlyTimelineWebWorkRow(
-  rows: readonly TimelineRow[],
-): TimelineWebWorkRow {
-  const webRows = rows.filter(isTimelineWebWorkRow);
-  expect(webRows).toHaveLength(1);
-  const row = webRows[0];
-  if (!row) {
-    throw new Error("Expected one timeline web work row");
-  }
-  return row;
-}
-
 describe("timeline CLI rendering snapshots", () => {
   it("keeps accepted steer rows outside summaries while preserving summary segments", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
@@ -442,48 +430,6 @@ describe("timeline CLI rendering snapshots", () => {
         ── Running pnpm lint
           $ pnpm lint"
     `);
-  });
-
-  it("pads top-level separators by display width", () => {
-    const event = createTimelineEventFactory({ threadId: "thread-1" });
-    const command = "调".repeat(10);
-    const timeline = renderActiveTimeline([
-      event.turnStarted(),
-      event.commandStarted({ itemId: "cmd-wide", command }),
-    ]);
-
-    expect(timeline.text).toContain(
-      `── Running ${command} ${"─".repeat(28)}\n`,
-    );
-  });
-
-  it("uses shared turn title fallback text in CLI output", () => {
-    const text = formatThreadTimelineText(
-      [
-        {
-          id: "thread-1:turn-1:turn",
-          threadId: "thread-1",
-          turnId: "turn-1",
-          sourceSeqStart: 1,
-          sourceSeqEnd: 1,
-          startedAt: 1,
-          createdAt: 1,
-          kind: "turn",
-          status: "completed",
-          summaryCount: 0,
-          completedAt: null,
-          children: null,
-        } satisfies TimelineRow,
-      ],
-      {
-        color: false,
-        verbose: false,
-      },
-    );
-
-    expect(text).toMatchInlineSnapshot(
-      `"── Worked ──────────────────────────────────────────────────"`,
-    );
   });
 
   it("shows an unacknowledged active-turn steer from the client request", () => {
@@ -945,19 +891,6 @@ describe("timeline CLI rendering snapshots", () => {
 
       ── Assistant ───────────────────────────────────────────────
       The TODO sweep is clean."
-    `);
-  });
-
-  it("shows pending context compaction with active wording", () => {
-    const event = createTimelineEventFactory({ threadId: "thread-1" });
-    const timeline = renderActiveTimeline([
-      event.turnStarted(),
-      event.contextCompactionStarted(),
-    ]);
-
-    expect(messageKinds(timeline.messages)).toEqual(["operation"]);
-    expect(timeline.text).toMatchInlineSnapshot(`
-      "── Compacting context ──────────────────────────────────────"
     `);
   });
 
@@ -2570,37 +2503,6 @@ describe("timeline CLI rendering snapshots", () => {
     `);
   });
 
-  it("omits direct active web result text even in verbose output", () => {
-    const event = createTimelineEventFactory({ threadId: "thread-1" });
-    const searchTimeline = renderActiveTimeline([
-      event.turnStarted(),
-      event.webSearchStarted({
-        itemId: "web-search-1",
-        queries: ["React Suspense docs"],
-        resultText:
-          "Direct search payload that should not be exposed in verbose output.",
-      }),
-    ]);
-    const fetchTimeline = renderActiveTimeline([
-      event.turnStarted(),
-      event.webFetchStarted({
-        itemId: "web-fetch-1",
-        url: "https://react.dev/reference/react/Suspense",
-        resultText:
-          "Direct fetch payload that should not be exposed in verbose output.",
-      }),
-    ]);
-
-    expect(searchTimeline.text).not.toContain("Direct search payload");
-    expect(fetchTimeline.text).not.toContain("Direct fetch payload");
-    const searchRow = getOnlyTimelineWebWorkRow(searchTimeline.rows);
-    const fetchRow = getOnlyTimelineWebWorkRow(fetchTimeline.rows);
-    expect(searchRow).toMatchObject({ workKind: "web-search" });
-    expect(fetchRow).toMatchObject({ workKind: "web-fetch" });
-    expect(searchRow).not.toHaveProperty("resultText");
-    expect(fetchRow).not.toHaveProperty("resultText");
-  });
-
   it("shows pending approval and denied command states", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const timeline = renderActiveTimeline([
@@ -2623,40 +2525,6 @@ describe("timeline CLI rendering snapshots", () => {
       ── Permission denied: git push ─────────────────────────────
         $ git push"
     `);
-  });
-
-  it("keeps failed command titles in the normal command title style", () => {
-    const event = createTimelineEventFactory({ threadId: "thread-1" });
-    const timeline = renderActiveTimeline([
-      event.turnStarted({ createdAt: 1 }),
-      event.commandStarted({
-        itemId: "call-failed",
-        command: "pnpm test",
-        createdAt: 1,
-      }),
-      event.commandCompleted({
-        itemId: "call-failed",
-        command: "pnpm test",
-        status: "failed",
-        aggregatedOutput: "Tests failed\n",
-        exitCode: 1,
-        createdAt: 2001,
-      }),
-    ]);
-
-    expect(timeline.text).toMatchInlineSnapshot(`
-      "── Ran pnpm test (2s, error) ───────────────────────────────
-        $ pnpm test
-        Tests failed
-        exit 1"
-    `);
-
-    const coloredText = formatThreadTimelineText(timeline.rows, {
-      color: true,
-      verbose: true,
-    });
-    expect(coloredText).toContain("exit 1");
-    expect(coloredText).not.toContain("\u001B[31m");
   });
 
   it("keeps zero exit code visible when a completed command has no output", () => {

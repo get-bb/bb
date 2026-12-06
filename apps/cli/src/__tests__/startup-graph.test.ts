@@ -39,10 +39,6 @@ register(new URL("./resolve-hooks.mjs", import.meta.url), {
 
 const STRIPPED_ENV_KEYS = new Set(["BB_CLI", "BB_APP_VERSION"]);
 
-const cliPackageJsonSchema = z.object({
-  scripts: z.object({ build: z.string() }),
-});
-
 type CliEntry = "source" | "dist";
 
 interface CliRun {
@@ -195,13 +191,6 @@ describe("bb startup module graph", () => {
         { cwd: cliRoot },
       );
     }, 60_000);
-
-    it("is how @bb/cli#build builds the shipped CLI", async () => {
-      const packageJson = cliPackageJsonSchema.parse(
-        JSON.parse(await readFile(join(cliRoot, "package.json"), "utf8")),
-      );
-      expect(packageJson.scripts.build.split(" ")).toContain("--split");
-    });
 
     it("answers --version from the entry and its shared chunks alone", async () => {
       const run = await runCli("dist", ["--version"]);

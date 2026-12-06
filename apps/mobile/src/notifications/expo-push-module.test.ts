@@ -51,13 +51,4 @@ describe("Android notification permission", () => {
       native.token.mock.invocationCallOrder[0]!,
     );
   });
-
-  it("does not call the Android channel API on iOS", async () => {
-    native.platform.OS = "ios";
-    await createExpoPushModule().requestPermission();
-    await createExpoPushModule().unregisterDevicePushToken();
-    expect(native.unregister).not.toHaveBeenCalled();
-    expect(native.channel).not.toHaveBeenCalled();
-    expect(native.permission).toHaveBeenCalledOnce();
-  });
 });

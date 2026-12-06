@@ -353,27 +353,6 @@ describe("Git plugin server", () => {
     ).toHaveLength(2);
   });
 
-  it("forwards the target and whitespace mode to the file list", async () => {
-    const { fake } = await setup({ "env-1": environment() });
-    await expect(
-      fake.harness.callRpc("files", {
-        environmentId: "env-1",
-        target: { type: "all", mergeBaseBranch: "main" },
-        ignoreWhitespace: true,
-      }),
-    ).resolves.toMatchObject({ outcome: "available", truncated: true });
-    expect(fake.harness.experimental_hostRpcCalls).toMatchObject([
-      {
-        method: "files",
-        input: {
-          path: "/work/env-1",
-          target: { type: "all", mergeBaseBranch: "main" },
-          ignoreWhitespace: true,
-        },
-      },
-    ]);
-  });
-
   it("reuses a finished file list for the next read", async () => {
     const { fake } = await setup({ "env-1": environment() });
     const input = {

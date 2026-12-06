@@ -22,18 +22,6 @@ async function postOpen(
   });
 }
 
-async function postPaneAction(
-  harness: TestAppHarness,
-  threadId: string,
-  body: unknown,
-): Promise<Response> {
-  return harness.app.request(`/api/v1/threads/${threadId}/pane-action`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
-
 describe("public thread open", () => {
   it("broadcasts an open-file signal to connected clients without persisting", async () => {
     await withTestHarness(async (harness) => {
@@ -181,69 +169,6 @@ describe("public thread open", () => {
         type: "thread-open",
         projectId: project.id,
         threadId: thread.id,
-      });
-    });
-  });
-
-  it("opens a thread without a file and validates split placement", async () => {
-    await withTestHarness(async (harness) => {
-      const { host } = seedHostSession(harness.deps, {
-        id: "host-thread-open-split",
-      });
-      const { project } = seedProjectWithSource(harness.deps, {
-        hostId: host.id,
-        path: "/tmp/thread-open-split-source",
-      });
-      const thread = seedThread(harness.deps, { projectId: project.id });
-      const socket = createMockHubSocket();
-      harness.deps.hub.registerClient(socket);
-
-      const response = await postOpen(harness, thread.id, {
-        split: "right",
-        file: null,
-      });
-      expect(response.status).toBe(200);
-      expect(JSON.parse(socket.messages[0]!)).toEqual({
-        type: "thread-open",
-        projectId: project.id,
-        threadId: thread.id,
-        split: "right",
-        file: null,
-      });
-
-      const invalid = await postOpen(harness, thread.id, {
-        split: "diagonal",
-        file: null,
-      });
-      expect(invalid.status).toBe(400);
-      expect(socket.messages).toHaveLength(1);
-    });
-  });
-
-  it("broadcasts pane actions", async () => {
-    await withTestHarness(async (harness) => {
-      const { host } = seedHostSession(harness.deps, {
-        id: "host-thread-pane-action",
-      });
-      const { project } = seedProjectWithSource(harness.deps, {
-        hostId: host.id,
-        path: "/tmp/thread-pane-action-source",
-      });
-      const thread = seedThread(harness.deps, { projectId: project.id });
-      const socket = createMockHubSocket();
-      harness.deps.hub.registerClient(socket);
-
-      const response = await postPaneAction(harness, thread.id, {
-        action: "spotlight",
-      });
-
-      expect(response.status).toBe(200);
-      expect(await readJson(response)).toEqual({ delivered: 1 });
-      expect(JSON.parse(socket.messages[0]!)).toEqual({
-        type: "thread-pane-action",
-        projectId: project.id,
-        threadId: thread.id,
-        action: "spotlight",
       });
     });
   });

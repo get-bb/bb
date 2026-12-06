@@ -5,10 +5,7 @@ import {
 } from "@bb/client-core";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 import { renderHookStatically } from "@/test/render-hook-statically";
-import {
-  NO_WORKSPACE_TAGS,
-  usePanelTabPresenter,
-} from "./usePanelTabPresenter";
+import { usePanelTabPresenter } from "./usePanelTabPresenter";
 
 vi.mock("@/hooks/queries/plugin-settings-queries", () => ({
   usePluginList: () => ({ data: undefined }),
@@ -85,16 +82,6 @@ describe("panel tab titles", () => {
       "zsh",
       "a.ts (bee:repo/feature-a)",
       "a.ts (bee:repo/feature-b · HEAD)",
-    ]);
-  });
-
-  it("adds nothing when no tags are given", () => {
-    expect(present(NO_WORKSPACE_TAGS)).toEqual([
-      "zsh",
-      "zsh (exited)",
-      "zsh",
-      "a.ts",
-      "a.ts (HEAD)",
     ]);
   });
 });

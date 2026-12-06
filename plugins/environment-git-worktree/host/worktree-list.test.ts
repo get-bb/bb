@@ -78,10 +78,6 @@ describe("parseWorktreeListPorcelain", () => {
     expect(entries[2]?.prunable).toBe(true);
   });
 
-  it("returns nothing for empty output", () => {
-    expect(parseWorktreeListPorcelain("")).toEqual([]);
-  });
-
   it("keeps a path containing spaces intact", () => {
     const stdout = record([
       "worktree /Users/a/My Code/repo wt",

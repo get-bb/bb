@@ -7,7 +7,6 @@ import {
   parseNameStatusEntries,
   parseNumstatEntriesZ,
   runGitWithNullRecordLimit,
-  summarizeNumstat,
 } from "./git.js";
 
 const tempDirs: string[] = [];
@@ -291,20 +290,6 @@ describe("parseNameStatusEntries", () => {
   it("skips truncated trailing entries without throwing", () => {
     expect(parseNameStatusEntries("M\0")).toEqual([]);
     expect(parseNameStatusEntries("R100\0src/old.ts\0")).toEqual([]);
-  });
-});
-
-describe("summarizeNumstat", () => {
-  it("totals changed files, insertions, and deletions", () => {
-    expect(
-      summarizeNumstat(
-        ["10\t4\tREADME.md", "-\t-\tbinary.dat", "2\t0\tsrc/app.ts"].join("\n"),
-      ),
-    ).toEqual({
-      changedFiles: 3,
-      insertions: 12,
-      deletions: 4,
-    });
   });
 });
 

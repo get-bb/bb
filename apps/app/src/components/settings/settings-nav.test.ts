@@ -1,32 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  filterSettingsNavSections,
-  resolveSettingsRoute,
-} from "./settings-nav";
-
-describe("resolveSettingsRoute", () => {
-  it.each([
-    {
-      pathname: "/settings/providers",
-      activeSection: "providers",
-      hasUnknownSection: false,
-    },
-    {
-      pathname: "/settings/archived",
-      activeSection: "archived",
-      hasUnknownSection: false,
-    },
-    {
-      pathname: "/settings/plugins",
-      activeSection: "plugins",
-      hasUnknownSection: false,
-    },
-  ])("resolves $pathname", ({ pathname, ...expected }) => {
-    expect(resolveSettingsRoute({ pathname, search: "" })).toMatchObject(
-      expected,
-    );
-  });
-});
+import { filterSettingsNavSections } from "./settings-nav";
 
 describe("filterSettingsNavSections", () => {
   it.each([

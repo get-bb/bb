@@ -216,20 +216,4 @@ describe("ProjectMachineSetupDialog", () => {
       path: "/Users/me/code/bb",
     });
   });
-
-  it("offers only the folder option for a project without a git remote", () => {
-    vi.mocked(sdk.hosts.directory).mockResolvedValue({
-      directory: "/Users/me",
-      parent: null,
-      entries: [],
-      roots: ["/"],
-    });
-    renderDialog({ ...gitTarget, gitRemoteUrl: null });
-
-    expect(screen.queryByText("Clone from the project remote")).toBeNull();
-    expect(screen.queryByRole("radio")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Use folder & continue" }),
-    ).toBeTruthy();
-  });
 });

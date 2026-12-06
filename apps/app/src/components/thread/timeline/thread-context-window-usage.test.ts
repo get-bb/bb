@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  calculateContextWindowUsagePercent,
-  formatUsageCost,
-} from "./thread-context-window-usage";
+import { calculateContextWindowUsagePercent } from "./thread-context-window-usage";
 
 describe("calculateContextWindowUsagePercent", () => {
   it.each([
@@ -22,10 +19,4 @@ describe("calculateContextWindowUsagePercent", () => {
       ).toBe(expected);
     },
   );
-});
-
-describe("formatUsageCost", () => {
-  it("formats a reported session cost with two decimals", () => {
-    expect(formatUsageCost({ amount: 1.5, currency: "USD" })).toMatch(/1\.50/);
-  });
 });

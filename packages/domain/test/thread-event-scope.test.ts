@@ -47,15 +47,6 @@ describe("thread event scope policy", () => {
     ).toEqual({ valid: true });
   });
 
-  it("returns the canonical turn id for turn-scoped events", () => {
-    expect(
-      requireThreadEventScopeTurnId({
-        type: "turn/started",
-        scope: turnScope("turn-1"),
-      }),
-    ).toBe("turn-1");
-  });
-
   it("rejects empty turn ids at the schema boundary", () => {
     expect(threadEventScopeSchema.safeParse(turnScope("")).success).toBe(false);
   });

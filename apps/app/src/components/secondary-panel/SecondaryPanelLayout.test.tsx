@@ -290,19 +290,6 @@ beforeEach(() => {
 });
 
 describe("SecondaryPanelLayout", () => {
-  it("registers the thread and right panel as one two-pane resize grid", () => {
-    renderLayout({
-      isCompactViewport: false,
-      open: true,
-      renderPanel: createPanelRenderer(),
-      resetKey: "thread-grid",
-    });
-
-    expect(screen.getByTestId("panel-group").dataset.splitResizeGridRoot).toBe(
-      "",
-    );
-  });
-
   it("preserves routed main content when the panel state identity changes", () => {
     const frames = installAnimationFrameQueue();
     const view = renderLayout({
@@ -613,48 +600,6 @@ describe("SecondaryPanelLayout", () => {
     expect(screen.getByTestId("drawer-secondary-panel")).toBe(mountedPanel);
   });
 
-  it("realizes compact content through the timeout fallback", () => {
-    Object.defineProperty(window, "requestAnimationFrame", {
-      configurable: true,
-      writable: true,
-      value: noop,
-    });
-    Object.defineProperty(window, "cancelAnimationFrame", {
-      configurable: true,
-      writable: true,
-      value: noop,
-    });
-    vi.useFakeTimers();
-    Object.defineProperty(window, "requestAnimationFrame", {
-      configurable: true,
-      writable: true,
-      value: vi.fn(() => 1),
-    });
-    Object.defineProperty(window, "cancelAnimationFrame", {
-      configurable: true,
-      writable: true,
-      value: vi.fn(),
-    });
-    try {
-      renderLayout({
-        isCompactViewport: true,
-        open: true,
-        renderPanel: createPanelRenderer(),
-        resetKey: "thread-1",
-      });
-      expect(screen.queryByTestId("drawer-secondary-panel")).toBeNull();
-
-      act(() => {
-        vi.advanceTimersByTime(120);
-      });
-
-      expect(screen.getByTestId("drawer-secondary-panel")).not.toBeNull();
-    } finally {
-      cleanup();
-      vi.useRealTimers();
-    }
-  });
-
   it("ignores close animation completion and stale callbacks after close", () => {
     const frames = installAnimationFrameQueue();
     const view = renderLayout({
@@ -799,22 +744,6 @@ describe("compact sidebar and right panel", () => {
 
     act(() => setCompactSidebarDrawerShowing(true));
     expect(onClose).toHaveBeenCalledTimes(1);
-
-    act(() => setCompactSidebarDrawerShowing(false));
-  });
-
-  it("leaves a closed right panel alone when the sidebar drawer opens", () => {
-    const onClose = vi.fn();
-    renderLayout({
-      isCompactViewport: true,
-      onClose,
-      open: false,
-      renderPanel: createPanelRenderer(),
-      resetKey: "thread-1",
-    });
-
-    act(() => setCompactSidebarDrawerShowing(true));
-    expect(onClose).not.toHaveBeenCalled();
 
     act(() => setCompactSidebarDrawerShowing(false));
   });

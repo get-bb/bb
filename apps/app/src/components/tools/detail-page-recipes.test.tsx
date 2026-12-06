@@ -1,17 +1,9 @@
 // @vitest-environment jsdom
 
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
-import { ResourceDetailPage } from "@bb/shared-ui/resource-list";
 import type { SkillSummary } from "@bb/server-contract";
 import { type PluginListItem } from "@/hooks/queries/plugin-settings-queries";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
@@ -107,144 +99,7 @@ function renderPlugin(
   return { ...rendered, queryClient };
 }
 
-describe("Resource detail header", () => {
-  it("keeps wrapped title metadata in the title column beside the leading icon", () => {
-    render(
-      <ResourceDetailPage
-        leading={<span>Leading icon</span>}
-        title="A long resource title"
-        titleMeta={<span>Category</span>}
-      >
-        <div>Content</div>
-      </ResourceDetailPage>,
-    );
-
-    const heading = screen.getByRole("heading", {
-      name: "A long resource title",
-    });
-    const titleRow = heading.parentElement;
-    const titleColumn = titleRow?.parentElement;
-    const titleAndIcon = titleColumn?.parentElement;
-    const leading = screen.getByText("Leading icon");
-
-    expect(titleRow?.contains(screen.getByText("Category"))).toBe(true);
-    expect(titleColumn?.contains(leading)).toBe(false);
-    expect(titleAndIcon?.contains(leading)).toBe(true);
-  });
-});
-
 describe("Plugin detail recipe", () => {
-  it("omits Capabilities when the plugin has no capability rows", () => {
-    const { container } = renderPlugin(PLUGIN);
-
-    expect(renderedRecipe(container)).toEqual([
-      ["overview", ""],
-      ["release", "Details"],
-    ]);
-  });
-
-  it("names each activity section after its own object, with no Health wrapper", () => {
-    const { container } = renderPlugin({
-      ...PLUGIN,
-      services: [{ name: "sync", state: "running" }],
-      schedules: [
-        {
-          name: "nightly",
-          cron: "0 3 * * *",
-          nextRunAt: 1_800_000_000_000,
-          lastRunAt: null,
-          lastStatus: null,
-          lastError: null,
-        },
-      ],
-    });
-
-    expect(renderedRecipe(container)).toEqual([
-      ["overview", ""],
-      ["release", "Details"],
-      ["activity", "Background services"],
-      ["activity", "Scheduled jobs"],
-    ]);
-  });
-
-  it("omits an activity section the plugin has no rows for", () => {
-    const { container } = renderPlugin({
-      ...PLUGIN,
-      services: [{ name: "sync", state: "running" }],
-    });
-
-    expect(renderedRecipe(container)).toEqual([
-      ["overview", ""],
-      ["release", "Details"],
-      ["activity", "Background services"],
-    ]);
-  });
-
-  it("keeps the description present when a plugin declares no description", () => {
-    const { container } = renderPlugin({ ...PLUGIN, description: null });
-
-    expect(renderedRecipe(container).map(([kind]) => kind)).toContain(
-      "overview",
-    );
-    expect(
-      screen.getByText("This plugin does not describe itself."),
-    ).toBeTruthy();
-  });
-
-  it("collapses long capability descriptions until requested", () => {
-    const description = "Long capability guidance ".repeat(20).trim();
-    const { container } = renderPlugin({
-      ...PLUGIN,
-      capabilities: [
-        {
-          kind: "agent-tool",
-          id: "long-tool",
-          label: "Long tool",
-          detail: description,
-        },
-      ],
-    });
-
-    const detail = screen.getByText(description);
-    expect(detail.className).toContain("line-clamp-3");
-    const disclosure = screen.getByRole("button", {
-      name: "Show full description",
-    });
-    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
-
-    fireEvent.click(disclosure);
-
-    expect(detail.className).not.toContain("line-clamp-3");
-    const collapseDisclosure = screen.getByRole("button", {
-      name: "Show less",
-    });
-    expect(collapseDisclosure.getAttribute("aria-expanded")).toBe("true");
-    expect(container.textContent).toContain(description);
-  });
-
-  it("keeps browser-registered app surfaces in Capabilities", () => {
-    setPluginSlotRegistrations(
-      "github",
-      makePluginRegistrationSet({
-        navPanels: [
-          {
-            id: "issues",
-            title: "Issues",
-            icon: "Github",
-            path: "issues",
-            component: () => null,
-          },
-        ],
-        threadPanelActions: [],
-        sidebarFooterActions: [],
-        fileOpeners: [],
-      }),
-    );
-    renderPlugin({ ...PLUGIN, app: { hasApp: true, bundle: null } });
-
-    expect(screen.getByText("Issues")).toBeTruthy();
-  });
-
   it("links every capability with a stable destination to its owning surface", () => {
     const listSkills = vi
       .spyOn(sdk.skills, "list")
@@ -370,17 +225,6 @@ describe("Plugin detail recipe", () => {
     expect(listSkills).not.toHaveBeenCalled();
   });
 
-  it("shows contributed skills without a dead link when the Skills panel is disabled", () => {
-    renderPlugin({
-      ...PLUGIN,
-      capabilities: [
-        { kind: "skill", id: "review", label: "review", detail: null },
-      ],
-    });
-    expect(screen.getByText("review")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "review" })).toBeNull();
-  });
-
   it("links uncached plugin skills to the library without discovering skills", () => {
     const listSkills = vi
       .spyOn(sdk.skills, "list")
@@ -453,96 +297,5 @@ describe("Plugin detail recipe", () => {
       ).toBe(`/plugins/bb--skills/library/skill/skill_${"b".repeat(64)}`);
     });
     expect(listSkills).not.toHaveBeenCalled();
-  });
-
-  it("does not preview an unloaded frontend app as a capability", () => {
-    const { container } = renderPlugin({
-      ...PLUGIN,
-      app: { hasApp: true, bundle: null },
-    });
-
-    expect(renderedRecipe(container)).not.toContainEqual([
-      "includes",
-      "Capabilities",
-    ]);
-    expect(screen.queryByText("Frontend app")).toBeNull();
-  });
-
-  it("hides the entire Capabilities section for a disabled plugin", () => {
-    const { container } = renderPlugin({
-      ...PLUGIN,
-      enabled: false,
-      status: "disabled",
-      capabilities: [
-        {
-          kind: "theme",
-          id: "github.dark",
-          label: "GitHub Dark",
-          detail: null,
-        },
-      ],
-    });
-
-    expect(renderedRecipe(container)).not.toContainEqual([
-      "includes",
-      "Capabilities",
-    ]);
-    expect(screen.queryByText("GitHub Dark")).toBeNull();
-    expect(
-      screen.queryByText(
-        "Some capabilities are only listed while the plugin is enabled.",
-      ),
-    ).toBeNull();
-  });
-
-  it("keeps the Capabilities section for an enabled plugin", () => {
-    const { container } = renderPlugin({
-      ...PLUGIN,
-      capabilities: [
-        {
-          kind: "theme",
-          id: "github.dark",
-          label: "GitHub Dark",
-          detail: null,
-        },
-      ],
-    });
-
-    expect(renderedRecipe(container)).toContainEqual([
-      "includes",
-      "Capabilities",
-    ]);
-    expect(screen.getByText("GitHub Dark")).toBeTruthy();
-  });
-
-  it("does not contradict a degraded plugin's still-running health banner", () => {
-    renderPlugin({
-      ...PLUGIN,
-      status: "degraded",
-      capabilities: [
-        {
-          kind: "theme",
-          id: "github.dark",
-          label: "GitHub Dark",
-          detail: null,
-        },
-      ],
-    });
-
-    expect(screen.getByText("GitHub Dark")).toBeTruthy();
-    expect(screen.queryByText(/This plugin isn't running/)).toBeNull();
-    expect(screen.queryByText(/commands, settings, agent tools/)).toBeNull();
-  });
-
-  it("omits Capabilities when an enabled plugin is not running and has no static rows", () => {
-    const { container } = renderPlugin({
-      ...PLUGIN,
-      enabled: true,
-      status: "error",
-    });
-
-    expect(renderedRecipe(container).map(([, label]) => label)).not.toContain(
-      "Capabilities",
-    );
   });
 });

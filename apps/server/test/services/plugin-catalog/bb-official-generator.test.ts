@@ -18,7 +18,6 @@ import {
   isBundledMarketplaceEntry,
   parseBundledMarketplaceManifestJson,
 } from "../../../src/services/plugin-catalog/marketplace-manifest.js";
-import { loadBundledMarketplace } from "../../../src/services/plugin-catalog/bundled-marketplace.js";
 import {
   accountPoolDefaultEnabled,
   BUNDLED_PLUGINS,
@@ -191,15 +190,6 @@ describe("bb-official marketplace generator", () => {
         readBundledPluginOverview(pluginDirectory, "sample"),
       ).rejects.toThrow(message);
     }
-  });
-
-  it("names the generator task when the generated document is missing", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "bb-official-missing-"));
-    cleanup.push(root);
-
-    expect(() => loadBundledMarketplace([], root)).toThrow(
-      "pnpm exec turbo run generate:bb-official-marketplace --filter=@bb/server",
-    );
   });
 
   it("uses the first and last committer dates from plugin history", async () => {

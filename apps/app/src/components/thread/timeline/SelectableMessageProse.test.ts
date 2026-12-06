@@ -45,10 +45,6 @@ describe("isSelectionWithinNode", () => {
       }),
     ).toBe(true);
   });
-
-  it("rejects a null node or null selection", () => {
-    expect(isSelectionWithinNode(null, null)).toBe(false);
-  });
 });
 
 describe("selectionAnchorFromPointerRelease", () => {

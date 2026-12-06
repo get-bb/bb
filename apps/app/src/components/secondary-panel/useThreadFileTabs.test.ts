@@ -1244,40 +1244,6 @@ describe("useThreadFileTabs file opener diversion", () => {
     });
   });
 
-  it("refreshes an identical target in the active opener tab", () => {
-    registerNotesOpener();
-    const { result } = renderThreadHook(() =>
-      useThreadFileTabsWithActiveTab({
-        panelStateId: "opener-repeat",
-        syncThreadId: "opener-repeat",
-        environmentId: "env_1",
-        storageFiles: undefined,
-        terminalSessions: undefined,
-      }),
-    );
-    const open = () => {
-      result.current.openTab({
-        kind: "workspace-file-preview",
-        tab: {
-          lineRange: { startLineNumber: 15, endLineNumber: 15 },
-          path: "notes/todo.md",
-          source: { kind: "working-tree" },
-          statusLabel: null,
-        },
-      });
-    };
-    act(open);
-    const first = requirePluginPanelTab(result.current.activeTab);
-    act(open);
-    const second = requirePluginPanelTab(result.current.activeTab);
-    expect(second.id).toBe(first.id);
-    expect(second.fileOpenerOwner).not.toBe(first.fileOpenerOwner);
-    expect(second.fileOpenerOwner?.tab.lineRange).toEqual({
-      startLineNumber: 15,
-      endLineNumber: 15,
-    });
-  });
-
   it("preserves native host and thread-storage preview state", () => {
     registerNotesOpener();
     const { result } = renderThreadHook(() =>

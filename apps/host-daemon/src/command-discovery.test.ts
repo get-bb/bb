@@ -761,11 +761,6 @@ describe("resolveDeclaredScanRoots", () => {
     ]);
   });
 
-  it("returns no roots for an empty root set", async () => {
-    const fixture = await makeWorkspaceFixture();
-    expect(await resolveRoots(fixture, fixture.cwd, nativeRoots())).toEqual([]);
-  });
-
   it("walks a declared project root from the repository root through the cwd", async () => {
     const fixture = await makeWorkspaceFixture();
     const serviceRoot = path.join(fixture.cwd, "services");

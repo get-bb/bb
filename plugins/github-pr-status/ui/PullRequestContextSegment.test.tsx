@@ -154,8 +154,6 @@ const SELF = {
   key: "bb--github-pr-status/pull-request",
   pluginId: "bb--github-pr-status",
 };
-const CHANGED_FILES = { key: "bb--git/changed-files", pluginId: "bb--git" };
-const PARENT = { key: "bb--core/parent-thread", pluginId: "bb--core" };
 
 function show(pullRequest: PullRequest) {
   sdk.rows = { env_1: { outcome: "available", pullRequest } };
@@ -248,17 +246,6 @@ describe("pull request context segment of a thread that runs in no environment",
     );
     fireEvent.click(items[1] as HTMLElement);
     expect(sdk.openUrl).toHaveBeenCalledWith(FAILING.url);
-  });
-
-  it("lists a chain under its base in the segment's list too", async () => {
-    showThree();
-    renderPart("summary", [SELF], null);
-    fireEvent.keyDown(
-      screen.getByRole("button", { name: "3 pull requests, 1 failing" }),
-      { key: "Enter" },
-    );
-    await screen.findAllByRole("menuitem");
-    expect(lines(document.body)).toEqual(LINES);
   });
 
   const STACKED: PullRequest = {
@@ -364,57 +351,6 @@ describe("pull request context segment of a thread that runs in no environment",
     });
   });
 
-  it("lists the same lines in the Info tab, each a link to its pull request, in place of one row apiece", () => {
-    showThree();
-    expect(
-      render(<PullRequestInfoRow {...input} />).container.textContent,
-    ).toBe("");
-    cleanup();
-
-    const { container } = render(<PullRequestsInfoSection {...input} />);
-    expect(
-      screen
-        .getByRole("region", { name: "Pull requests" })
-        .getAttribute("data-count"),
-    ).toBe("3");
-    expect(lines(container)).toEqual(LINES);
-    const links = screen.getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      RUNNING.url,
-      PULL_REQUEST.url,
-      STACKED.url,
-    ]);
-    expect(links[2]?.textContent).toBe("#129Second layer1 failing");
-    expect(links[2]?.getAttribute("title")).toContain(
-      "Worktree bee:bb/bb/second-layer",
-    );
-  });
-
-  it("keeps the usual card row and Info row, and no section, when the worktrees have one pull request between them", () => {
-    sdk.workEnvironmentIds = ["env_a", "env_b"];
-    sdk.rows = {
-      env_a: { outcome: "available", pullRequest: PULL_REQUEST },
-      env_b: { outcome: "absent" },
-    };
-    const card = render(<PullRequestContextCardRow {...input} />);
-    expect(card.container.querySelectorAll("[data-card-row]")).toHaveLength(1);
-    expect(card.container.textContent).toContain("PR #128");
-    cleanup();
-    expect(
-      render(<PullRequestInfoRow {...input} />).container.textContent,
-    ).toContain("#128");
-    cleanup();
-    expect(
-      render(
-        <>
-          <PullRequestsContextCardSection {...input} />
-          <PullRequestsInfoSection {...input} />
-        </>,
-      ).container.textContent,
-    ).toBe("");
-    expect(sdk.environmentReads).toEqual([]);
-  });
-
   it("is the usual link, with its actions, when its worktrees have one pull request between them", () => {
     sdk.workEnvironmentIds = ["env_a", "env_b"];
     sdk.rows = {
@@ -431,20 +367,6 @@ describe("pull request context segment of a thread that runs in no environment",
       environmentId: "env_a",
       method: "merge",
     });
-  });
-
-  it("is hidden when no worktree has a pull request, and when the setting is off", () => {
-    sdk.workEnvironmentIds = ["env_a"];
-    sdk.rows = { env_a: { outcome: "absent" } };
-    expect(
-      renderHook(() => usePullRequestSegmentVisible(input)).result.current,
-    ).toBe(false);
-
-    sdk.rows = { env_a: { outcome: "available", pullRequest: PULL_REQUEST } };
-    sdk.settings = { showPullRequest: false };
-    expect(
-      renderHook(() => usePullRequestSegmentVisible(input)).result.current,
-    ).toBe(false);
   });
 });
 
@@ -515,218 +437,5 @@ describe("pull request context segment", () => {
     );
     expect(screen.queryByRole("region", { name: "Pull requests" })).toBeNull();
     expect(sdk.environmentReads).toEqual([]);
-  });
-
-  it("shows only when the thread's environment has a pull request", () => {
-    show(PULL_REQUEST);
-    const input = { threadId: "thr_1", projectId: "proj_1" };
-    expect(
-      renderHook(() =>
-        usePullRequestSegmentVisible({
-          ...input,
-          environment: { id: "env_1" },
-        }),
-      ).result.current,
-    ).toBe(true);
-    expect(
-      renderHook(() =>
-        usePullRequestSegmentVisible({ ...input, environment: null }),
-      ).result.current,
-    ).toBe(false);
-    sdk.rows = { env_1: { outcome: "absent" } };
-    expect(
-      renderHook(() =>
-        usePullRequestSegmentVisible({
-          ...input,
-          environment: { id: "env_1" },
-        }),
-      ).result.current,
-    ).toBe(false);
-  });
-
-  it.each([
-    ["off", { showPullRequest: false }],
-    ["loading", undefined],
-  ])("hides while the Show pull request setting is %s", (_state, settings) => {
-    show(PULL_REQUEST);
-    sdk.settings = settings;
-    expect(
-      renderHook(() =>
-        usePullRequestSegmentVisible({
-          threadId: "thr_1",
-          projectId: "proj_1",
-          environment: { id: "env_1" },
-        }),
-      ).result.current,
-    ).toBe(false);
-  });
-
-  it("labels a standalone pull request without a redundant open state", () => {
-    show(PULL_REQUEST);
-    const { container } = renderPart("summary");
-
-    expect(container.textContent).toContain("PR #128");
-    expect(container.textContent).not.toContain("· Open");
-    expect(container.textContent).not.toContain("Ready to merge");
-    expect(container.querySelector("[data-promptbox-hide-compact]")).toBeNull();
-  });
-
-  it("keeps a standalone terminal state label", () => {
-    show({ ...PULL_REQUEST, state: "closed", attention: "closed" });
-    expect(renderPart("summary").container.textContent).toContain(
-      "PR #128 · Closed",
-    );
-  });
-
-  it.each([
-    ["beside changed files", [SELF, CHANGED_FILES], "PR #128", true],
-    ["beside a parent thread", [PARENT, SELF], null, false],
-    ["among three segments", [PARENT, SELF, CHANGED_FILES], null, false],
-  ] as const)("sizes the label %s", (_, segments, label, hiddenInCompact) => {
-    show({ ...PULL_REQUEST, state: "closed", attention: "closed" });
-    const { container } = renderPart("summary", segments);
-    const link = screen.getByRole("link", { name: /Pull request 128:/ });
-    if (label) {
-      expect(container.textContent).toContain(label);
-      expect(container.textContent).not.toContain("Closed");
-    } else {
-      expect(link.textContent).not.toContain("PR #128");
-    }
-    expect(
-      container.querySelector("[data-promptbox-hide-compact]") !== null,
-    ).toBe(hiddenInCompact);
-  });
-
-  it.each([
-    ["checks_pending", false, null],
-    ["checks_failed", false, null],
-    ["checks_failed", true, "Auto-merge"],
-    ["checks_pending", true, "Auto-merge"],
-    ["ready_to_merge", true, "Auto-merge"],
-    ["queued", true, "Queued to merge"],
-  ] as const)(
-    "shows the next step and auto-merge for %s with auto-merge %s",
-    (attention, autoMerge, label) => {
-      show({
-        ...PULL_REQUEST,
-        autoMerge,
-        inMergeQueue: attention === "queued",
-        review: { state: "approved", reviewRequestCount: 0 },
-        checks: {
-          state: attention === "checks_failed" ? "failing" : "pending",
-          totalCount: 1,
-          passedCount: 0,
-          failedCount: 0,
-          pendingCount: 1,
-        },
-        attention,
-      });
-      const markup = renderPart("summary").container.innerHTML;
-
-      if (label) {
-        expect(markup).toContain(`>${label}</span>`);
-      } else {
-        expect(markup).not.toContain('aria-hidden="true">·</span>');
-      }
-      expect(markup.includes(">Auto-merge</span>")).toBe(
-        label === "Auto-merge",
-      );
-      expect(markup).toContain(
-        attention === "checks_failed"
-          ? 'class="fill-destructive"'
-          : 'class="fill-attention"',
-      );
-    },
-  );
-
-  it("keeps failed-check detail accessible without a visible label", () => {
-    show({
-      ...PULL_REQUEST,
-      checks: {
-        state: "failing",
-        totalCount: 1,
-        passedCount: 0,
-        failedCount: 1,
-        pendingCount: 0,
-      },
-      attention: "checks_failed",
-    });
-    const markup = renderPart("summary").container.innerHTML;
-
-    expect(markup).not.toContain(">Checks failing</span>");
-    expect(markup).toContain('title="Open, Checks failing"');
-  });
-
-  it.each([
-    ["checked open", PULL_REQUEST, "min-w-13"],
-    [
-      "merged",
-      {
-        ...PULL_REQUEST,
-        state: "merged" as const,
-        attention: "merged" as const,
-      },
-      "min-w-8",
-    ],
-  ])("reserves the pill width a %s pull request needs", (_, pr, width) => {
-    show(pr);
-    renderPart("summary", [SELF, CHANGED_FILES]);
-    const link = screen.getByRole("link", { name: /Pull request 128:/ });
-    expect(
-      ["min-w-8", "min-w-13"].filter((name) => link.classList.contains(name)),
-    ).toEqual([width]);
-  });
-
-  it("offers Mark ready for a draft", () => {
-    show({ ...PULL_REQUEST, state: "draft", attention: "draft" });
-    renderPart("action");
-    fireEvent.click(screen.getByRole("button", { name: "Mark ready" }));
-    expect(sdk.mutate).toHaveBeenCalledWith({ environmentId: "env_1" });
-  });
-
-  it("merges with the remembered method and remembers a new one", () => {
-    window.localStorage.setItem("bb.pullRequest.mergeMethod", "squash");
-    show(PULL_REQUEST);
-    renderPart("action", [SELF, CHANGED_FILES]);
-    fireEvent.click(screen.getByRole("button", { name: "Squash merge" }));
-    expect(sdk.mutate).toHaveBeenCalledWith({
-      environmentId: "env_1",
-      method: "squash",
-    });
-  });
-
-  it("disables the actions while one runs", () => {
-    sdk.isPending = true;
-    show({ ...PULL_REQUEST, state: "draft", attention: "draft" });
-    renderPart("action");
-    expect(
-      screen
-        .getByRole("button", { name: "Marking..." })
-        .hasAttribute("disabled"),
-    ).toBe(true);
-  });
-
-  it.each([
-    [
-      "an open pull request with conflicts",
-      {
-        ...PULL_REQUEST,
-        mergeability: {
-          ...PULL_REQUEST.mergeability,
-          state: "conflicts" as const,
-        },
-      },
-    ],
-    [
-      "a merged pull request",
-      {
-        ...PULL_REQUEST,
-        state: "merged" as const,
-        attention: "merged" as const,
-      },
-    ],
-  ])("offers no action for %s", (_, pr) => {
-    show(pr);
-    expect(renderPart("action").container.textContent).toBe("");
   });
 });

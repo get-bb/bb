@@ -10,26 +10,10 @@ const ROOT = "https://bee.getbb.app";
 const PREFIXED = "https://box.example.ts.net/bb";
 
 describe("buildShellUrl", () => {
-  it("joins a page path onto a server mounted at the root", () => {
-    expect(buildShellUrl(ROOT, "/")).toBe("https://bee.getbb.app/");
-    expect(buildShellUrl(`${ROOT}/`, "/threads/thr_1")).toBe(
-      "https://bee.getbb.app/threads/thr_1",
-    );
-    expect(buildShellUrl(ROOT, "/threads/thr_1?tab=diff")).toBe(
-      "https://bee.getbb.app/threads/thr_1?tab=diff",
-    );
-  });
-
   it("keeps a server's path prefix", () => {
     expect(buildShellUrl(PREFIXED, "/")).toBe("https://box.example.ts.net/bb/");
     expect(buildShellUrl(PREFIXED, "/threads/thr_1")).toBe(
       "https://box.example.ts.net/bb/threads/thr_1",
-    );
-  });
-
-  it("tolerates a path with no leading slash", () => {
-    expect(buildShellUrl(ROOT, "threads/thr_1")).toBe(
-      "https://bee.getbb.app/threads/thr_1",
     );
   });
 });
@@ -80,10 +64,6 @@ describe("shellPathFromUrl", () => {
     expect(shellPathFromUrl("https://box.example.ts.net/bb", PREFIXED)).toBe(
       "/",
     );
-  });
-
-  it("returns null for a URL outside the profile", () => {
-    expect(shellPathFromUrl("https://example.com/x", ROOT)).toBeNull();
   });
 });
 

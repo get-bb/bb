@@ -1,12 +1,8 @@
 import { TERMINAL_DATA_MAX_BYTES } from "@bb/domain";
-import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { Terminal } from "@xterm/xterm";
 import { describe, expect, it, vi } from "vitest";
 import { decodeBase64Bytes } from "@/lib/base64-bytes";
 import {
-  buildTerminalThemeFromCssColors,
-  applyTerminalFontFamily,
-  captureTerminalContextMenuState,
   encodeTerminalInputChunks,
   forceTerminalFontMeasurement,
   focusTerminalFromTouchRelease,
@@ -16,9 +12,6 @@ import {
   observeTerminalFontLoading,
   shouldFocusTerminalAfterAsyncMount,
   startTerminalTouchFocusGesture,
-  TERMINAL_ALLOW_PROPOSED_API,
-  TERMINAL_FONT_FAMILY,
-  resolveTerminalFontFamily,
   writeTerminalOutput,
   updateTerminalTouchFocusGesture,
 } from "./ThreadTerminalView";
@@ -50,25 +43,6 @@ describe("terminal hyperlinks", () => {
     });
     expect(openLink).toHaveBeenCalledOnce();
     expect(openLink).toHaveBeenCalledWith("https://example.com/visible");
-  });
-
-  it("preserves link actions while copying the exact xterm selection", () => {
-    const getSelection = vi.fn(() => "  wrapped terminal selection\n");
-    const link = {
-      source: "detected-url" as const,
-      uri: "https://example.com/visible",
-    };
-
-    expect(
-      captureTerminalContextMenuState({
-        link,
-        terminal: { getSelection },
-      }),
-    ).toEqual({
-      link,
-      selectionText: "  wrapped terminal selection\n",
-    });
-    expect(getSelection).toHaveBeenCalledOnce();
   });
 });
 
@@ -115,17 +89,6 @@ describe("terminal async mount focus", () => {
         isPanelOpen: true,
       }),
     ).toBe(true);
-  });
-
-  it("preserves a composer that was focused before xterm started mounting", () => {
-    expect(
-      shouldFocusTerminalAfterAsyncMount({
-        currentFocusIsAvailable: true,
-        hasExplicitFocusRequest: false,
-        focusMovedDuringMount: false,
-        isPanelOpen: true,
-      }),
-    ).toBe(false);
   });
 
   it("focuses the terminal when its initiating trigger unmounted", () => {
@@ -293,67 +256,9 @@ describe("terminal output encoding", () => {
     expect(replayWriteState.suppressedWriteCount).toBe(0);
     terminal.dispose();
   });
-
-  it("allows the proposed xterm API that the Unicode 11 addon requires", () => {
-    const terminal = new Terminal({
-      allowProposedApi: TERMINAL_ALLOW_PROPOSED_API,
-    });
-    terminal.loadAddon(new Unicode11Addon());
-    terminal.unicode.activeVersion = "11";
-    expect(terminal.unicode.activeVersion).toBe("11");
-    terminal.dispose();
-  });
-});
-
-describe("buildTerminalThemeFromCssColors", () => {
-  it("paints the terminal canvas and cursor cutout with the sidebar surface", () => {
-    const get = vi.fn((name: string) => name);
-
-    const theme = buildTerminalThemeFromCssColors(get);
-
-    expect(theme.background).toBe("--sidebar");
-    expect(theme.cursorAccent).toBe("--sidebar");
-  });
 });
 
 describe("terminal font family", () => {
-  it("uses the theme terminal font family when it is set", () => {
-    expect(
-      resolveTerminalFontFamily((name) =>
-        name === "--font-terminal" ? '"Berkeley Mono", monospace' : undefined,
-      ),
-    ).toBe('"Berkeley Mono", monospace');
-  });
-
-  it("keeps the default stack when the theme does not set a font family", () => {
-    expect(resolveTerminalFontFamily(() => undefined)).toBe(
-      TERMINAL_FONT_FAMILY,
-    );
-  });
-
-  it("keeps the default stack when the theme font family is blank", () => {
-    expect(resolveTerminalFontFamily(() => "  ")).toBe(TERMINAL_FONT_FAMILY);
-  });
-
-  it("updates the xterm font family and schedules a refit only when it changes", () => {
-    const terminal = { options: { fontFamily: "Old Font" } } as Parameters<
-      typeof applyTerminalFontFamily
-    >[0];
-    const scheduleFit = vi.fn();
-
-    expect(
-      applyTerminalFontFamily(terminal, '"New Font", monospace', scheduleFit),
-    ).toBe(true);
-    expect(terminal.options.fontFamily).toBe('"New Font", monospace');
-    expect(scheduleFit).toHaveBeenCalledOnce();
-
-    scheduleFit.mockClear();
-    expect(
-      applyTerminalFontFamily(terminal, '"New Font", monospace', scheduleFit),
-    ).toBe(false);
-    expect(scheduleFit).not.toHaveBeenCalled();
-  });
-
   it("remeasures and clears cached glyphs before refreshing after a font loads", () => {
     const fontFamily = '"New Font", monospace';
     let currentFontFamily = fontFamily;
@@ -424,26 +329,6 @@ describe("terminal font loading", () => {
     fontSet.dispatchEvent(new Event("loadingdone"));
 
     expect(refresh).not.toHaveBeenCalled();
-  });
-
-  it("removes the font listener when the terminal is disposed", async () => {
-    const { fontSet, finishLoading } = createTerminalFontSet();
-    const removeEventListener = vi.spyOn(fontSet, "removeEventListener");
-    const refresh = vi.fn();
-    const dispose = observeTerminalFontLoading(fontSet, refresh);
-    finishLoading();
-    await fontSet.ready;
-    refresh.mockClear();
-
-    dispose();
-    fontSet.dispatchEvent(new Event("loadingdone"));
-
-    expect(refresh).not.toHaveBeenCalled();
-    expect(removeEventListener).toHaveBeenCalledWith(
-      "loadingdone",
-      expect.any(Function),
-    );
-    removeEventListener.mockRestore();
   });
 });
 

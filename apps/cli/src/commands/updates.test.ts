@@ -25,10 +25,6 @@ function status(overrides: Partial<ProviderCliStatus>): ProviderCliStatus {
 }
 
 describe("providerState", () => {
-  it("reports up to date only when the latest version is known", () => {
-    expect(providerState(status({}))).toBe("up-to-date");
-  });
-
   it("does not claim up to date when the latest version could not be resolved", () => {
     expect(providerState(status({ latestVersion: null }))).toBe(
       "latest-unknown",

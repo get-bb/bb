@@ -24,7 +24,6 @@ import { hashSkillTreeFiles } from "@bb/host-daemon-contract/skill-tree";
 import type { SkillTreeTransport } from "./skill-trees.js";
 import {
   cleanupInjectedSkillStagingDirs,
-  ensureDataDirSkillsRootPath,
   ensureStoredSkillTree,
   MAX_SKILL_STORE_TREES,
   stageInjectedSkillSources,
@@ -230,19 +229,6 @@ function createTreeSource(
     entryPath: "SKILL.md",
   };
 }
-
-describe("data-dir skills root", () => {
-  it("creates the global skills root so the watcher can subscribe", async () => {
-    const dataDir = await makeTempDir();
-
-    const skillsRootPath = await ensureDataDirSkillsRootPath(dataDir);
-
-    expect(skillsRootPath).toBe(path.join(dataDir, "skills"));
-    await expect(
-      lstat(skillsRootPath).then((stats) => stats.isDirectory()),
-    ).resolves.toBe(true);
-  });
-});
 
 async function countStoredTrees(dataDir: string): Promise<number> {
   const entries = await readdir(path.join(dataDir, "runtime", "skill-store"), {

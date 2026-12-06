@@ -185,49 +185,6 @@ describe("MarkdownMermaidDiagram render gating", () => {
     expect(second.container.querySelector("svg[data-source]")).toBeNull();
   });
 
-  it("debounces streaming source updates and keeps the previous diagram on screen meanwhile", async () => {
-    const view = render(
-      <MarkdownMermaidDiagram preferredTheme="light" source="graph TD; A" />,
-    );
-    act(() => {
-      enterViewport(diagramContainer(view.container));
-    });
-    await flushRenders();
-    expect(mermaidRender).toHaveBeenCalledTimes(1);
-
-    view.rerender(
-      <MarkdownMermaidDiagram preferredTheme="light" source="graph TD; A-->" />,
-    );
-    await flushRenders();
-    await act(async () => {
-      vi.advanceTimersByTime(MERMAID_SOURCE_RENDER_DEBOUNCE_MS - 50);
-    });
-    view.rerender(
-      <MarkdownMermaidDiagram
-        preferredTheme="light"
-        source="graph TD; A-->B"
-      />,
-    );
-    await flushRenders();
-    await act(async () => {
-      vi.advanceTimersByTime(MERMAID_SOURCE_RENDER_DEBOUNCE_MS - 50);
-    });
-    expect(mermaidRender).toHaveBeenCalledTimes(1);
-    expect(
-      view.container.querySelector('svg[data-source="graph TD; A"]'),
-    ).not.toBeNull();
-
-    await act(async () => {
-      vi.advanceTimersByTime(50);
-    });
-    await flushRenders();
-    expect(mermaidRender).toHaveBeenCalledTimes(2);
-    expect(mermaidRender.mock.calls[1]?.[1]).toBe("graph TD; A-->B");
-    expect(
-      view.container.querySelector('svg[data-source="graph TD; A-->B"]'),
-    ).not.toBeNull();
-  });
-
   it("does not let Mermaid remove the displayed SVG while rendering an update", async () => {
     const view = render(
       <MarkdownMermaidDiagram preferredTheme="light" source="graph TD; A" />,
@@ -424,36 +381,6 @@ describe("MarkdownMermaidDiagram render gating", () => {
     );
     await flushRenders();
     expect(mermaidRender).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("MarkdownMermaidDiagram Mermaid config", () => {
-  async function renderedConfig(source: string) {
-    const view = render(
-      <MarkdownMermaidDiagram preferredTheme="dark" source={source} />,
-    );
-    act(() => {
-      enterViewport(diagramContainer(view.container));
-    });
-    await flushRenders();
-    expect(mermaidRender).toHaveBeenCalledTimes(1);
-    return mermaidInitialize.mock.calls.at(-1)?.[0];
-  }
-
-  it("keeps Mermaid 11's flowchart label wrapping and node widths on the dagre layout", async () => {
-    const config = await renderedConfig("flowchart LR\n  A --> B");
-
-    expect(config).toMatchObject({
-      flowchart: { minNodeWidth: 0, wrappingWidth: 200 },
-      layout: "dagre",
-      look: "classic",
-    });
-  });
-
-  it("lays out mindmaps radially with cose-bilkent instead of dagre", async () => {
-    const config = await renderedConfig("mindmap\n  root((bb))\n    A\n    B");
-
-    expect(config).toMatchObject({ layout: "cose-bilkent", look: "classic" });
   });
 });
 

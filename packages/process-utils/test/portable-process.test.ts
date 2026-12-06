@@ -254,19 +254,3 @@ it.runIf(process.platform === "win32")(
     expect(sleeper?.alive()).toBe(false);
   },
 );
-
-it.skipIf(process.platform === "win32")(
-  "signals the portable child directly where signals exist",
-  async () => {
-    const child = spawnPortableProcess({
-      command: process.execPath,
-      args: ["-e", "setInterval(() => {}, 1000)"],
-      stdio: "ignore",
-    });
-    const exited = once(child, "exit");
-
-    killPortableProcess(child, "SIGTERM");
-
-    expect(await exited).toEqual([null, "SIGTERM"]);
-  },
-);

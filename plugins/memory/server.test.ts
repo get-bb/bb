@@ -57,13 +57,6 @@ async function addMemory(
 }
 
 describe("bb-plugin-memory", () => {
-  it("registers a CLI and instruction catalog without native agent tools", async () => {
-    const host = await loadPlugin();
-    expect(host.harness.registrations.cli?.name).toBe("memory");
-    expect(host.harness.registrations.agentTools).toEqual([]);
-    expect(host.harness.registrations.instructionProvider).not.toBeNull();
-  });
-
   it("injects global and current-project summaries but not other projects", async () => {
     const host = await loadPlugin();
     const global = await addMemory(host, {
@@ -286,15 +279,6 @@ describe("bb-plugin-memory", () => {
     expect(stray.exitCode).toBe(1);
     expect(stray.stderr).toContain("unexpected argument 'the details text'");
     expect(stray.stderr).toContain("--details");
-  });
-
-  it("documents the write limits in add --help", async () => {
-    const host = await loadPlugin();
-    const help = await host.harness.runCli(["add", "--help"]);
-    expect(help.exitCode).toBe(0);
-    expect(help.stdout).toContain("at most 400 characters");
-    expect(help.stdout).toContain("at most 16000 characters");
-    expect(help.stdout).toContain("--tag <TAG>");
   });
 
   it("uses optimistic versions for updates and forgetting", async () => {

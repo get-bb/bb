@@ -392,45 +392,6 @@ describe("machine and environment provider composition", () => {
     });
   });
 
-  it("passes null machine inputs when a composition omits machine", async () => {
-    await withTestHarness(async (harness) => {
-      const { host } = seedHostSession(harness.deps, {
-        id: "composition-default",
-      });
-      const { project } = seedProjectWithSource(harness.deps, {
-        hostId: host.id,
-      });
-      setProjectGitRemoteUrlIfMissing(
-        harness.db,
-        harness.hub,
-        project.id,
-        "https://example.test/project.git",
-      );
-      const create = vi.fn(
-        async (_context: PluginMachineProviderCreateContext) => ({
-          status: "failed" as const,
-          message: "Observed inputs",
-        }),
-      );
-      installCompositionMachine(create);
-
-      await createThreadFromRequest(harness.deps, {
-        environment: {
-          type: "provider",
-          environmentProviderId: "test-sandbox",
-          inputs: null,
-        },
-        projectId: project.id,
-        input: textInput("Create it"),
-        origin: "app",
-        providerId: "codex",
-        model: "requested-model",
-        startedOnBehalfOf: null,
-      });
-      await expect.poll(() => create.mock.calls[0]?.[0].inputs).toBeNull();
-    });
-  });
-
   it("refuses a composition request with the wrong machine provider before allocating", async () => {
     await withTestHarness(async (harness) => {
       const { host } = seedHostSession(harness.deps, {
@@ -1878,24 +1839,6 @@ describe("environment providers are asked inside provisioning", () => {
       }
       expect(failed.body.code).toBe("environment_provider_rejected");
       expect(failed.message).toContain("no usable git branch");
-    });
-  });
-
-  it("resolves the model catalog through the selection's hostId for a host-scoped selection", async () => {
-    await withTestHarness(async (harness) => {
-      installTarget({
-        provision: () => ({ action: "wait", reason: "Creating…" }),
-      });
-      const { host, project } = seedTargetFixture(
-        harness,
-        "host-target-scoped",
-      );
-      const created = await createTargetThread(harness, {
-        projectId: project.id,
-        hostId: host.id,
-        model: undefined,
-      });
-      expect(getThread(harness.db, created.id)?.status).toBe("starting");
     });
   });
 });

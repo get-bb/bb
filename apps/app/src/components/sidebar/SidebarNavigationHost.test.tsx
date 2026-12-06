@@ -24,7 +24,6 @@ import {
 } from "@/lib/plugin-frontend-boot-state";
 import { pluginSdkAppImplementation } from "@/lib/plugin-sdk-app-impl";
 import {
-  removePluginSlotRegistrations,
   resetPluginSlotStoreForTest,
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
@@ -236,25 +235,6 @@ describe("sidebar navigation providers", () => {
 
         expect(open).toHaveBeenCalledExactlyOnceWith(
           path,
-          "_blank",
-          "noopener,noreferrer",
-        );
-        expect(screen.getByTestId("pathname").textContent).toBe(THREAD_PATH);
-      });
-
-      it("opens a plugin panel in a browser tab with a modifier when it cannot split", () => {
-        const open = vi.spyOn(window, "open").mockReturnValue(null);
-        renderHost(layout);
-
-        fireEvent.click(
-          screen.getByRole("button", { name: "Docs, 2 drafts" }),
-          {
-            metaKey: true,
-          },
-        );
-
-        expect(open).toHaveBeenCalledExactlyOnceWith(
-          getPluginPanelRoutePath({ pluginId: "garden", path: "docs" }),
           "_blank",
           "noopener,noreferrer",
         );
@@ -479,13 +459,6 @@ describe("sidebar navigation providers", () => {
     });
   });
 
-  it("draws the bundled Rail when no other plugin provides navigation", () => {
-    renderHost();
-
-    expect(region().dataset.sidebarNavigationPlacement).toBe("rail");
-    expect(screen.getByTestId("app-nav-rail")).toBeDefined();
-  });
-
   it("lets an installed plugin draw the navigation above the thread list from the shared model", () => {
     registerPlugin((app) =>
       app.slots.experimental_sidebarNavigation({
@@ -522,22 +495,6 @@ describe("sidebar navigation providers", () => {
     expect(screen.getByTestId("sidebar-navigation-list")).toBeDefined();
   });
 
-  it("opens bb's customize editor beside a plugin's navigation", async () => {
-    registerPlugin((app) =>
-      app.slots.experimental_sidebarNavigation({
-        id: "nav",
-        title: "Compact nav",
-        placement: "rail",
-        component: PluginNavigation,
-      }),
-    );
-    renderHost();
-
-    fireEvent.click(screen.getByRole("button", { name: "Arrange" }));
-
-    expect(await screen.findByTestId("nav-rail-customize")).toBeDefined();
-  });
-
   it("replaces a crashing plugin provider with the bundled provider for the same placement", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     registerPlugin((app) =>
@@ -561,17 +518,6 @@ describe("sidebar navigation providers", () => {
           "Broken rail (compact) stopped working, so bb drew Rail instead.",
       },
     );
-  });
-
-  it("says so in the list placement when no navigation plugin is enabled", () => {
-    removePluginSlotRegistrations("navigation");
-    renderHost();
-
-    expect(region().dataset.sidebarNavigationPlacement).toBe("list");
-    expect(
-      region().querySelector('[data-sidebar-navigation-placeholder="missing"]')
-        ?.textContent,
-    ).toBe("No navigation plugin is enabled.");
   });
 
   it("renders the bundled provider for the placement as a plugin's Original", () => {

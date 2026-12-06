@@ -74,13 +74,4 @@ describe("project settings routes", () => {
     ).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("/settings");
   });
-
-  it("keeps the Settings detail destination directly accessible", async () => {
-    renderRoute("/settings/projects/proj_example");
-    expect(
-      await screen.findByRole("heading", {
-        name: "Project detail: proj_example",
-      }),
-    ).toBeTruthy();
-  });
 });

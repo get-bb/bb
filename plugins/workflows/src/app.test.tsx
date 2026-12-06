@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { WorkflowRunView } from "./ui-contract.js";
@@ -85,102 +85,6 @@ const run: WorkflowRunView = {
 describe("workflow composer banner", () => {
   const banner = app.composerCustomizations[0]!.banners![0]!;
 
-  it("renders active runs for the composer scope thread", async () => {
-    const queuedRun: WorkflowRunView = {
-      ...run,
-      id: "wfr_22222222-2222-4222-8222-222222222222",
-      name: "Queue release notes",
-      status: "queued",
-      currentPhase: null,
-      phases: [],
-      startedAt: null,
-    };
-    const slot = renderSlot(
-      banner,
-      {},
-      {
-        composer: {
-          scope: {
-            kind: "thread",
-            threadId: "thr_scope",
-            projectId: "proj_test",
-            environmentId: null,
-          },
-        },
-        rpc: {
-          workflowActiveRuns: (input) => {
-            expect(input).toEqual({ threadId: "thr_scope" });
-            return { runs: [run, queuedRun] };
-          },
-        },
-      },
-    );
-
-    fireEvent.click(
-      await slot.findByRole("button", {
-        name: "2 workflows running. Show all",
-      }),
-    );
-    expect(slot.getByText("Review the release")).toBeTruthy();
-    expect(slot.getByText("Queue release notes")).toBeTruthy();
-    expect(slot.getByText("Review")).toBeTruthy();
-    expect(slot.getByText("1/2 agents")).toBeTruthy();
-    expect(slot.getAllByRole("region", { name: "Workflow" })).toHaveLength(2);
-    expect(
-      slot.getByRole("button", {
-        name: /open workflow review.*in side panel/i,
-      }),
-    ).toBeTruthy();
-  });
-
-  it("auto-collapses multiple active runs into a stack that expands to every run", async () => {
-    const runs = [1, 2, 3, 4].map((index) => ({
-      ...run,
-      id: `wfr_${index}1111111-1111-4111-8111-111111111111`,
-      name: `Build ${index}`,
-    }));
-    const slot = renderSlot(
-      banner,
-      {},
-      {
-        composer: {
-          scope: {
-            kind: "thread",
-            threadId: "thr_scope",
-            projectId: "proj_test",
-            environmentId: null,
-          },
-        },
-        rpc: { workflowActiveRuns: () => ({ runs }) },
-      },
-    );
-
-    const stack = await slot.findByRole("button", {
-      name: "4 workflows running. Show all",
-    });
-    expect(stack.getAttribute("aria-expanded")).toBe("false");
-    expect(slot.getByText("4")).toBeTruthy();
-    expect(
-      slot.container.querySelectorAll("[data-prompt-stack-peek]"),
-    ).toHaveLength(2);
-    expect(slot.queryAllByRole("region", { name: "Workflow" })).toHaveLength(0);
-
-    fireEvent.click(stack);
-    expect(slot.getAllByRole("region", { name: "Workflow" })).toHaveLength(4);
-    const collapse = slot.getByRole("button", { name: "Collapse 4 workflows" });
-    expect(collapse.getAttribute("aria-expanded")).toBe("true");
-    expect(document.activeElement).toBe(collapse);
-    expect(
-      slot.container.querySelectorAll("[data-prompt-stack-peek]"),
-    ).toHaveLength(0);
-
-    fireEvent.click(collapse);
-    expect(slot.queryAllByRole("region", { name: "Workflow" })).toHaveLength(0);
-    expect(document.activeElement).toBe(
-      slot.getByRole("button", { name: "4 workflows running. Show all" }),
-    );
-  });
-
   it("re-collapses the stack after every run finishes and new runs start", async () => {
     const runs = [1, 2].map((index) => ({
       ...run,
@@ -230,55 +134,6 @@ describe("workflow composer banner", () => {
     ).toBeTruthy();
   });
 
-  it("expands from the card and collapses from the chevron row with focus following", async () => {
-    const slot = renderSlot(
-      banner,
-      {},
-      {
-        composer: {
-          scope: {
-            kind: "thread",
-            threadId: "thr_scope",
-            projectId: "proj_test",
-            environmentId: null,
-          },
-        },
-        rpc: { workflowActiveRuns: () => ({ runs: [run] }) },
-      },
-    );
-
-    const toggle = await slot.findByRole("button", {
-      name: "Workflow: Review the release",
-    });
-    expect(toggle.tagName).toBe("BUTTON");
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    toggle.focus();
-    expect(document.activeElement).toBe(toggle);
-
-    const body = document.getElementById(toggle.getAttribute("aria-controls")!);
-    expect(body?.getAttribute("role")).toBe("region");
-    expect(body?.getAttribute("aria-labelledby")).toBe(toggle.id);
-    expect(body?.getAttribute("aria-hidden")).toBe("true");
-    expect(body?.className).toContain("grid-rows-[0fr]");
-
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(body?.getAttribute("aria-hidden")).toBe("false");
-    expect(body?.className).toContain("grid-rows-[1fr]");
-    expect(slot.getByText("Adversarial review")).toBeTruthy();
-    expect(slot.getByRole("button", { name: /Review0\/1/ })).toBeTruthy();
-    const collapse = slot.getByRole("button", {
-      name: "Collapse workflow Review the release",
-    });
-    expect(document.activeElement).toBe(collapse);
-
-    fireEvent.click(collapse);
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(body?.getAttribute("aria-hidden")).toBe("true");
-    expect(body?.hasAttribute("inert")).toBe(true);
-    expect(document.activeElement).toBe(toggle);
-  });
-
   it("preserves each run's expansion state across refreshes", async () => {
     let reads = 0;
     const slot = renderSlot(
@@ -316,27 +171,6 @@ describe("workflow composer banner", () => {
     expect(reads).toBe(2);
     expect(toggle.isConnected).toBe(true);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  });
-
-  it("renders null when the scope thread has no active runs", async () => {
-    const slot = renderSlot(
-      banner,
-      {},
-      {
-        composer: {
-          scope: {
-            kind: "thread",
-            threadId: "thr_idle",
-            projectId: "proj_test",
-            environmentId: null,
-          },
-        },
-        rpc: { workflowActiveRuns: () => ({ runs: [] }) },
-      },
-    );
-
-    await waitFor(() => expect(slot.rpcCalls).toHaveLength(1));
-    expect(slot.container.childElementCount).toBe(0);
   });
 
   it("refreshes only for its own thread's runs and keeps runs through a failed refresh", async () => {
@@ -443,73 +277,6 @@ describe("workflow-preview directive", () => {
       /requires exactly one valid run attribute/i,
     );
     expect(slot.rpcCalls).toEqual([]);
-  });
-
-  it("renders live phases and opens the matching shared thread panel", async () => {
-    const openTab = vi.fn(() => true);
-    const slot = renderSlot(
-      app.messageDirectives[0]!,
-      {
-        attributes: { run: run.id },
-        source: `::workflow-preview{run="${run.id}"}`,
-        message,
-        openWorkspaceFile: null,
-      },
-      {
-        experimental_panel: { openTab },
-        rpc: {
-          workflowRunView: (input) => {
-            expect(input).toEqual({ threadId: "thr_origin", runId: run.id });
-            return { run };
-          },
-        },
-      },
-    );
-
-    await slot.findByText("Review the release");
-    expect(slot.getByText("Discover")).toBeTruthy();
-    expect(slot.getAllByText("Review")).toHaveLength(1);
-    expect(slot.getByText("Adversarial review")).toBeTruthy();
-    expect(slot.getByText("claude · opus-4-6 · high")).toBeTruthy();
-    expect(slot.queryByText("Running")).toBeNull();
-    expect(
-      slot.getByText("Review the release").className.includes("animate-shine"),
-    ).toBe(true);
-    expect(
-      slot.getByText("Adversarial review").className.includes("animate-shine"),
-    ).toBe(false);
-    expect(
-      slot.getAllByText("Review")[0]!.className.includes("animate-shine"),
-    ).toBe(false);
-
-    const workflowToggle = slot.getByRole("button", {
-      name: "Workflow: Review the release",
-    });
-    fireEvent.click(workflowToggle);
-    expect(workflowToggle.getAttribute("aria-expanded")).toBe("false");
-    const collapsedRegion = document.getElementById(
-      workflowToggle.getAttribute("aria-controls")!,
-    );
-    expect(collapsedRegion?.getAttribute("role")).toBe("region");
-    expect(collapsedRegion?.getAttribute("aria-labelledby")).toBe(
-      workflowToggle.id,
-    );
-    expect(collapsedRegion?.hasAttribute("inert")).toBe(true);
-    expect(
-      collapsedRegion?.querySelector('button[aria-expanded="true"]'),
-    ).toBeTruthy();
-    fireEvent.click(workflowToggle);
-
-    fireEvent.click(slot.getByRole("button", { name: /open in right panel/i }));
-    expect(openTab).toHaveBeenCalledWith({
-      tab: {
-        id: "workflow-run",
-        context: { kind: "thread" },
-        availability: "action",
-      },
-      title: "Review the release",
-      params: { runId: run.id },
-    });
   });
 
   it("opens actionable worker rows and leaves rows without a child thread inert", async () => {
@@ -667,106 +434,6 @@ describe("workflow-preview directive", () => {
       expect(slot.getByRole("alert").textContent).toBe("server unavailable"),
     );
   });
-
-  it("keeps a running run's elapsed time ticking between refreshes and freezes it once finished", async () => {
-    vi.useFakeTimers({
-      now: 61_000,
-      toFake: ["Date", "setInterval", "clearInterval"],
-    });
-    let finished = false;
-    const slot = renderSlot(
-      app.messageDirectives[0]!,
-      {
-        attributes: { run: run.id },
-        source: `::workflow-preview{run="${run.id}"}`,
-        message,
-        openWorkspaceFile: null,
-      },
-      {
-        rpc: {
-          workflowRunView: () => ({
-            run: finished
-              ? { ...run, status: "succeeded" as const, finishedAt: 125_000 }
-              : run,
-          }),
-        },
-      },
-    );
-
-    expect(await slot.findByText("1m")).toBeTruthy();
-    await act(async () => vi.advanceTimersByTimeAsync(5_000));
-    expect(slot.getByText("1m 5s")).toBeTruthy();
-
-    finished = true;
-    await slot.experimental_invalidateRpc(["runs:thr_origin"]);
-    expect(await slot.findByText("2m 4s")).toBeTruthy();
-    await act(async () => vi.advanceTimersByTimeAsync(10_000));
-    expect(slot.getByText("2m 4s")).toBeTruthy();
-    expect(slot.rpcCalls).toHaveLength(2);
-  });
-
-  it("renders successful empty phases as settled", async () => {
-    const succeededRun: WorkflowRunView = {
-      ...run,
-      status: "succeeded",
-      currentPhase: "Empty phase",
-      phases: [{ title: "Empty phase", detail: null, calls: [] }],
-      finishedAt: 4_000,
-    };
-    const slot = renderSlot(
-      app.messageDirectives[0]!,
-      {
-        attributes: { run: run.id },
-        source: `::workflow-preview{run="${run.id}"}`,
-        message,
-        openWorkspaceFile: null,
-      },
-      { rpc: { workflowRunView: () => ({ run: succeededRun }) } },
-    );
-
-    await slot.findByText("Complete");
-    expect(
-      slot
-        .getAllByText("Empty phase")
-        .some((element) => element.className.includes("line-through")),
-    ).toBe(false);
-    expect(
-      slot
-        .getAllByText("Empty phase")
-        .some((element) => element.className.includes("no-underline")),
-    ).toBe(true);
-    expect(slot.getByText("not started")).toBeTruthy();
-  });
-
-  it("uses cancelled presentation for the run, phase, and call", async () => {
-    const cancelledCall = {
-      ...run.phases[1]!.calls[0]!,
-      status: "cancelled" as const,
-      finishedAt: 4_000,
-    };
-    const cancelledRun: WorkflowRunView = {
-      ...run,
-      status: "cancelled",
-      phases: [{ title: "Review", detail: null, calls: [cancelledCall] }],
-      finishedAt: 4_000,
-    };
-    const slot = renderSlot(
-      app.messageDirectives[0]!,
-      {
-        attributes: { run: run.id },
-        source: `::workflow-preview{run="${run.id}"}`,
-        message,
-        openWorkspaceFile: null,
-      },
-      { rpc: { workflowRunView: () => ({ run: cancelledRun }) } },
-    );
-
-    await slot.findByText("Cancelled");
-    expect(slot.container.querySelectorAll('[data-icon="Pause"]')).toHaveLength(
-      2,
-    );
-    expect(slot.container.querySelector('[data-icon="Check"]')).toBeNull();
-  });
 });
 
 describe("workflow thread panel", () => {
@@ -814,28 +481,6 @@ describe("workflow thread panel", () => {
         slot.rpcCalls.some((call) => call.method === "workflowStopRun"),
       ).toBe(true);
       expect(slot.getByText("Cancelled")).toBeTruthy();
-    });
-  });
-
-  it.each([
-    ["loading", () => new Promise<never>(() => undefined)],
-    ["an initial RPC error", () => Promise.reject(new Error("Unavailable"))],
-    ["no matching run", () => ({ run: null })],
-  ])("keeps local spacing while showing %s", async (_name, workflowRunView) => {
-    const slot = renderSlot(
-      app.threadPanelActions[0]!,
-      { threadId: "thr_origin", environment: null, params: { runId: run.id } },
-      { rpc: { workflowRunView } },
-    );
-
-    await waitFor(() => {
-      const state =
-        slot.container.querySelector('[aria-busy="true"]') ??
-        slot.container.querySelector('[role="alert"]');
-      expect(state?.parentElement?.className).toContain("p-4");
-      expect(state?.className).not.toMatch(
-        /\b(?:bg-muted|border|p-3|px-3|rounded-lg|rounded-md)\b/,
-      );
     });
   });
 

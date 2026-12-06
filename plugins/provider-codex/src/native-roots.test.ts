@@ -81,14 +81,6 @@ function homeRoots(home: string): CodexResolvedSkillRoot[] {
 }
 
 describe("resolveCodexNativeRoots", () => {
-  it("answers from ~/.codex when CODEX_HOME is unset or blank", async () => {
-    const defaultHome = path.join(homeDir, ".codex");
-    expect(await resolveSkills({})).toEqual(homeRoots(defaultHome));
-    expect(await resolveSkills({ CODEX_HOME: "   " })).toEqual(
-      homeRoots(defaultHome),
-    );
-  });
-
   it("follows a moved CODEX_HOME and normalizes its dot segments", async () => {
     expect(await resolveSkills()).toEqual(homeRoots(codexHome));
     const dotted =

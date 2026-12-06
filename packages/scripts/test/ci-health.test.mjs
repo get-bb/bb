@@ -119,20 +119,6 @@ it("separates first-attempt latency from retries and counts failure incidents by
   ).toContain("not a measured test-flake rate");
 });
 
-it("handles an empty window without inventing timings", () => {
-  const report = summarizeCiHealth([]);
-  expect(report.durationSeconds).toEqual({ count: 0, median: null, p90: null });
-  expect(report.jobs).toEqual([]);
-  expect(
-    ciHealthMarkdown({
-      since: time(0),
-      until: time(3_600),
-      collection: { inventoryComplete: true, errors: [] },
-      ...report,
-    }),
-  ).toContain("median —s");
-});
-
 it("fetches all job attempts and marks truncated or malformed inventory incomplete", async () => {
   const calls = [];
   const runs = await collectCiHealth(

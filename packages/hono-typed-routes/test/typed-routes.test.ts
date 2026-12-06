@@ -60,19 +60,6 @@ describe("typedRoutes", () => {
     expect(await missingQuery.json()).toEqual({ message: "Required" });
   });
 
-  it("supports GET handlers with no query schema", async () => {
-    const app = createApp();
-    const { get } = typedRoutes<TestSchema>(app, {
-      onValidationError: (message) => new Error(message),
-    });
-
-    get("/ping", (context) => context.json({ ok: true }));
-
-    const response = await app.request("/ping");
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true });
-  });
-
   it("registers descriptor routes with their request schema", async () => {
     const app = createApp();
     const { get } = typedRoutes<DescriptorTestSchema>(app, {

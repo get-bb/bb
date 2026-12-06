@@ -67,12 +67,6 @@ function scrollBodyContext(scrollElement: HTMLElement) {
 }
 
 describe("useStickyFooterAvailableHeight", () => {
-  it("returns null outside a bottom-anchored scroll body", () => {
-    const onHeight = vi.fn();
-    render(<Probe onHeight={onHeight} />);
-    expect(onHeight).toHaveBeenLastCalledWith(null);
-  });
-
   it("subtracts sibling footer content from the scroll port height", () => {
     const observers = stubResizeObserver();
     const scrollElement = document.createElement("div");

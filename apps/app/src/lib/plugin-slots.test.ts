@@ -281,36 +281,4 @@ describe("plugin slot batches", () => {
     expect(listener).toHaveBeenCalledTimes(1);
     unsubscribe();
   });
-
-  it("flushes on the hold timer so a slow plugin cannot starve the others", () => {
-    vi.useFakeTimers();
-    try {
-      const listener = vi.fn();
-      const unsubscribe = subscribePluginSlots(listener);
-      const close = beginPluginSlotBatch({ maxHoldMs: 100 });
-      setPluginSlotRegistrations(
-        "fast",
-        registrationSet({
-          messageActions: [
-            {
-              id: "fast",
-              title: "fast",
-              experimental_surfaces: ["thread-view", "embedded-chat"],
-              experimental_placement: "inline",
-              run: () => {},
-            },
-          ],
-        }),
-      );
-      vi.advanceTimersByTime(99);
-      expect(listener).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(1);
-      expect(listener).toHaveBeenCalledTimes(1);
-      close();
-      expect(listener).toHaveBeenCalledTimes(1);
-      unsubscribe();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
 });

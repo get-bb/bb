@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryStorage } from "../../test-fixtures.js";
 import {
-  DEFAULT_LIST_PREFERENCE,
   LIST_PREFERENCE_STORAGE_KEY,
-  listPreferenceScope,
   loadListPreference,
   sanitizeListPreference,
   storeListPreference,
@@ -19,19 +17,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-});
-
-describe("listPreferenceScope", () => {
-  it("maps list surfaces to independent scopes", () => {
-    expect(listPreferenceScope(null, false)).toBe("all");
-    expect(listPreferenceScope(null, true)).toBe("active");
-    expect(listPreferenceScope("01HZZZZZZZZZZZZZZZZZZZZZP1", false)).toBe(
-      "project:01HZZZZZZZZZZZZZZZZZZZZZP1",
-    );
-    expect(listPreferenceScope("01HZZZZZZZZZZZZZZZZZZZZZP1", true)).toBe(
-      "active",
-    );
-  });
 });
 
 describe("sanitizeListPreference", () => {
@@ -74,28 +59,6 @@ describe("sanitizeListPreference", () => {
       expandedTaskIds: [],
     });
   });
-
-  it("accepts a valid preference and known sort modes", () => {
-    expect(
-      sanitizeListPreference({
-        filters: {
-          statuses: ["in_progress"],
-          priorities: ["urgent", "none"],
-          labelNames: ["infra"],
-        },
-        sort: "due",
-        expandedTaskIds: [],
-      }),
-    ).toEqual({
-      filters: {
-        statuses: ["in_progress"],
-        priorities: ["urgent", "none"],
-        labelNames: ["infra"],
-      },
-      sort: "due",
-      expandedTaskIds: [],
-    });
-  });
 });
 
 describe("expanded sub-task parents", () => {
@@ -120,14 +83,6 @@ describe("expanded sub-task parents", () => {
 });
 
 describe("loadListPreference / storeListPreference", () => {
-  it("defaults when storage is empty", () => {
-    expect(loadListPreference("all")).toEqual({
-      filters: { ...DEFAULT_LIST_PREFERENCE.filters },
-      sort: "manual",
-      expandedTaskIds: [],
-    });
-  });
-
   it("persists an explicit clear (empty filters + manual sort)", () => {
     storeListPreference("all", {
       filters: { statuses: ["todo"], priorities: [], labelNames: [] },

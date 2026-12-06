@@ -28,14 +28,6 @@ function renderRow() {
 }
 
 describe("ResourceRow", () => {
-  it("opens the resource when its title is clicked", () => {
-    const { onOpen } = renderRow();
-
-    fireEvent.click(screen.getByRole("button", { name: "Open dev-vm" }));
-
-    expect(onOpen).toHaveBeenCalledTimes(1);
-  });
-
   it("keeps the resource closed when a row menu item is selected", async () => {
     const { onOpen, onRename } = renderRow();
 

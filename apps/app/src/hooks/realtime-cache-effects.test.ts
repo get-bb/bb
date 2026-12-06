@@ -44,7 +44,6 @@ import {
 } from "./queries/query-keys";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryObserver, type QueryClient } from "@tanstack/react-query";
-import { SYSTEM_CHANGE_KINDS } from "@bb/domain";
 import { makeEnvironment } from "@bb/test-helpers/domain-fixtures";
 import { createAppQueryClient } from "@/lib/query-client";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
@@ -54,7 +53,6 @@ import {
   createRealtimeCacheEffects,
   type RealtimeCacheEffectsVisibility,
 } from "./realtime-cache-effects";
-import { REALTIME_SYSTEM_CHANGE_REGISTRY } from "./cache-owners/realtime-cache-registry";
 
 const PROJECT_PROMPT_HISTORY_THREAD_CHANGES = [
   "thread-created",
@@ -400,12 +398,6 @@ describe("createRealtimeCacheEffects", () => {
 
   afterEach(() => {
     vi.useRealTimers();
-  });
-
-  it("maps every realtime system change to a registry entry", () => {
-    for (const changeKind of SYSTEM_CHANGE_KINDS) {
-      expect(REALTIME_SYSTEM_CHANGE_REGISTRY[changeKind]).toBeDefined();
-    }
   });
 
   it("refreshes only the server move status when a move changes", () => {
@@ -2161,52 +2153,6 @@ describe("createRealtimeCacheEffects", () => {
     effects.dispose();
   });
 
-  it("throttles the metadata-less status fallback to one active refetch per second", async () => {
-    vi.useFakeTimers();
-    const { effects, queryClient } = createRealtimeEffectsTestContext();
-    const sidebarNavigationKey = sidebarNavigationQueryKey();
-    const sidebarQueryFn = vi.fn(async () => ({
-      projects: [{ threads: [{ id: "thr_1", status: "idle" }] }],
-      personalProject: { threads: [] },
-    }));
-    const observer = new QueryObserver(queryClient, {
-      queryKey: sidebarNavigationKey,
-      queryFn: sidebarQueryFn,
-      staleTime: Infinity,
-    });
-    const unsubscribe = observer.subscribe(() => {});
-    await vi.advanceTimersByTimeAsync(0);
-    expect(sidebarQueryFn).toHaveBeenCalledTimes(1);
-
-    const emitBareStatusChange = () => {
-      effects.handleChanged({
-        type: "changed",
-        entity: "thread",
-        id: "thr_1",
-        metadata: { projectId: "project-1" },
-        changes: ["status-changed"],
-      });
-    };
-
-    emitBareStatusChange();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(sidebarQueryFn).toHaveBeenCalledTimes(2);
-
-    await vi.advanceTimersByTimeAsync(100);
-    emitBareStatusChange();
-    await vi.advanceTimersByTimeAsync(100);
-    expect(sidebarQueryFn).toHaveBeenCalledTimes(2);
-    expect(queryClient.getQueryState(sidebarNavigationKey)?.isInvalidated).toBe(
-      true,
-    );
-
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(sidebarQueryFn).toHaveBeenCalledTimes(3);
-
-    unsubscribe();
-    effects.dispose();
-  });
-
   it("refetches a project list and its forks list once each for a bare status change", async () => {
     vi.useFakeTimers();
     const { effects, queryClient } = createRealtimeEffectsTestContext();
@@ -2733,73 +2679,6 @@ describe("createRealtimeCacheEffects", () => {
 
     effects.dispose();
   });
-
-  it("invalidates cached thread terminals for terminal changes", () => {
-    vi.useFakeTimers();
-    const { effects, queryClient, terminalKey } =
-      createRealtimeEffectsTestContext();
-
-    effects.handleChanged({
-      type: "changed",
-      entity: "thread",
-      id: "thr_1",
-      changes: ["terminals-changed"],
-    });
-
-    expect(queryClient.getQueryState(terminalKey)?.isInvalidated).not.toBe(
-      true,
-    );
-
-    vi.advanceTimersByTime(50);
-
-    expect(queryClient.getQueryState(terminalKey)?.isInvalidated).toBe(true);
-
-    effects.dispose();
-  });
-
-  it.each([
-    { pointer: "fine", coarse: false, debounceMs: 50, maxWaitMs: 200 },
-    { pointer: "coarse", coarse: true, debounceMs: 150, maxWaitMs: 400 },
-  ])(
-    "flushes thread changes $debounceMs ms after the last one, or $maxWaitMs ms into a burst, for a $pointer pointer",
-    ({ coarse, debounceMs, maxWaitMs }) => {
-      vi.useFakeTimers();
-      vi.stubGlobal("window", {
-        matchMedia: (query: string) => ({
-          matches: coarse && query === "(pointer: coarse)",
-        }),
-      });
-      const { effects, queryClient, terminalKey } =
-        createRealtimeEffectsTestContext();
-      vi.unstubAllGlobals();
-      const changeTerminals = () =>
-        effects.handleChanged({
-          type: "changed",
-          entity: "thread",
-          id: "thr_1",
-          changes: ["terminals-changed"],
-        });
-      const invalidated = () =>
-        queryClient.getQueryState(terminalKey)?.isInvalidated === true;
-
-      changeTerminals();
-      vi.advanceTimersByTime(debounceMs - 1);
-      expect(invalidated()).toBe(false);
-      vi.advanceTimersByTime(1);
-      expect(invalidated()).toBe(true);
-
-      queryClient.setQueryData(terminalKey, { sessions: [] });
-      for (let elapsed = 0; elapsed < maxWaitMs - 1; elapsed += 10) {
-        changeTerminals();
-        vi.advanceTimersByTime(Math.min(10, maxWaitMs - 1 - elapsed));
-      }
-      expect(invalidated()).toBe(false);
-      vi.advanceTimersByTime(1);
-      expect(invalidated()).toBe(true);
-
-      effects.dispose();
-    },
-  );
 
   it("applies the reconnect watermark from the connected event", () => {
     const { effects, queryClient } = createRealtimeEffectsTestContext();

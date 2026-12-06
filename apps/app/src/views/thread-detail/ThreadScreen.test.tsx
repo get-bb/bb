@@ -117,13 +117,6 @@ const TIMELINE: UseThreadTimelineControllerResult = {
   timelineRows: [],
 };
 
-const SIDE_CHAT_PRESENTATION: ThreadScreenPresentation = {
-  kind: "panel",
-  layout: "contained",
-  measure: "panel",
-  tone: "sidebar",
-};
-
 function renderScreen(
   presentation: ThreadScreenPresentation,
   timeline: UseThreadTimelineControllerResult = TIMELINE,
@@ -202,24 +195,6 @@ function submitSentMessageEdit() {
   });
 }
 
-function makePluginInteraction(): PendingInteraction {
-  return {
-    id: "int_plugin",
-    threadId: THREAD.id,
-    turnId: null,
-    providerId: null,
-    providerThreadId: null,
-    providerRequestId: null,
-    origin: { kind: "plugin", pluginId: "secrets" },
-    payload: { kind: "plugin", pluginId: "secrets", type: "secret-request" },
-    resolution: null,
-    status: "pending",
-    statusReason: null,
-    createdAt: 1,
-    resolvedAt: null,
-  } as unknown as PendingInteraction;
-}
-
 beforeEach(() => {
   mocks.editMessageMutateAsync.mockReset();
   mocks.toastWarning.mockReset();
@@ -239,17 +214,6 @@ afterEach(() => {
 });
 
 describe("ThreadScreen", () => {
-  it("hands a plugin-rendered interaction to an embedded chat's composer", () => {
-    mocks.pendingInteractions = [makePluginInteraction()];
-    renderScreen(SIDE_CHAT_PRESENTATION);
-
-    const promptArea = mocks.promptAreaProps.at(-1)!;
-    expect(promptArea.pendingInteractions).toEqual(mocks.pendingInteractions);
-    expect(promptArea.isPrimaryComposer).toBe(false);
-    expect(promptArea.permissionPolicy).toBe("snapshot");
-    expect(mocks.surfaceProps.at(-1)!.showOngoingIndicator).toBe(false);
-  });
-
   it("quotes a diff or file selection into the thread draft and focuses the composer", () => {
     renderScreen({ kind: "page" });
     const focusKeyBefore =

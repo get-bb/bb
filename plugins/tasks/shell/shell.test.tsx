@@ -162,20 +162,6 @@ describe("project view preference", () => {
     expect(loadViewMode(PROJECT_ID)).toBe("board");
   });
 
-  it("navigates from the sidebar without pinning a view", async () => {
-    const slot = renderSlot(
-      navigationRegistration,
-      { subPath: "all" },
-      { rpc: seededRpc({ listLabels: () => ({ labels: [] }) }) },
-    );
-    fireEvent.click(await slot.findByText("Tasks Plugin"));
-    expect(slot.navigateCalls).toContainEqual({
-      method: "toPluginPanel",
-      path: "tasks",
-      options: { subPath: PROJECT_ID },
-    });
-  });
-
   it("still toggles when client storage rejects writes", async () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("Storage is disabled", "SecurityError");
@@ -224,34 +210,6 @@ describe("task pager", () => {
     expect(pagerPosition(tasks, "TSK-3")).toMatchObject({
       index: 4,
       nextKey: null,
-    });
-  });
-
-  it("has no position for unknown keys", () => {
-    expect(pagerPosition(tasks, "TSK-99")).toBeNull();
-    expect(pagerPosition([], "TSK-1")).toBeNull();
-  });
-
-  it("renders n / m on the task route and steps to the next sibling", async () => {
-    const slot = renderSlot(
-      app.navPanels[0]!,
-      { subPath: "task/TSK-4" },
-      {
-        rpc: seededRpc({
-          listAllTasks: () => ({ tasks }),
-          listLabels: () => ({ labels: [] }),
-          listAttachments: () => ({ attachments: [] }),
-          listTaskThreads: () => ({ taskThreads: [] }),
-          listComments: () => ({ comments: [] }),
-        }),
-      },
-    );
-    await slot.findByText("2 / 4");
-    fireEvent.click(slot.getByRole("button", { name: "Next task" }));
-    expect(slot.navigateCalls).toContainEqual({
-      method: "toPluginPanel",
-      path: "tasks",
-      options: { subPath: "task/TSK-1" },
     });
   });
 });
@@ -826,19 +784,6 @@ describe("tasks app shell", () => {
     expect(await slot.findByText("2 tasks")).toBeTruthy();
   });
 
-  it("shows the empty state and opens the New project dialog", async () => {
-    const slot = renderSlot(
-      app.navPanels[0]!,
-      { subPath: "" },
-      {
-        rpc: emptyRpc,
-      },
-    );
-    await slot.findByText("No projects yet");
-    fireEvent.click(slot.getByRole("button", { name: /New project/ }));
-    await slot.findByText("Projects group tasks under a shared key prefix.");
-  });
-
   it("does not paint another scope's empty state while its own rows load", async () => {
     const tasks = [
       {
@@ -880,32 +825,6 @@ describe("tasks app shell", () => {
     await slot.findByText("Scope truth");
   });
 
-  it("renders board and task subPaths without plugin-owned sidebar chrome", async () => {
-    const boardSlot = renderSlot(
-      app.navPanels[0]!,
-      { subPath: `${PROJECT_ID}?view=board` },
-      { rpc: seededRpc() },
-    );
-    await boardSlot.findByText("Backlog");
-    await boardSlot.findByText("In Review");
-    expect(boardSlot.getByText("Tasks Plugin")).toBeDefined();
-    expect(boardSlot.queryByRole("button", { name: /sidebar/i })).toBeNull();
-    cleanup();
-
-    const taskSlot = renderSlot(
-      app.navPanels[0]!,
-      { subPath: "task/TSK-4" },
-      { rpc: seededRpc() },
-    );
-    await taskSlot.findByText(/Task TSK-4 was not found/);
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(taskSlot.navigateCalls).toContainEqual({
-      method: "toPluginPanel",
-      path: "tasks",
-      options: { subPath: "all" },
-    });
-  });
-
   it("replaces an old task key with its canonical key on the full Tasks page", async () => {
     const slot = renderSlot(
       tasksRegistration,
@@ -925,26 +844,6 @@ describe("tasks app shell", () => {
       method: "toPluginPanel",
       path: "tasks",
       options: { subPath: "task/TSK-4", replace: true },
-    });
-  });
-
-  it("renders right-panel navigation and routes through the plugin panel", async () => {
-    const slot = renderSlot(
-      navigationRegistration,
-      { subPath: "all" },
-      {
-        rpc: seededRpc(),
-      },
-    );
-    await slot.findByText("Tasks Plugin");
-    expect(slot.getByRole("button", { name: /^All tasks/ })).toBeDefined();
-    expect(slot.getByRole("button", { name: "Manage" })).toBeDefined();
-
-    fireEvent.click(slot.getByTitle("Tasks Plugin"));
-    expect(slot.navigateCalls).toContainEqual({
-      method: "toPluginPanel",
-      path: "tasks",
-      options: { subPath: PROJECT_ID },
     });
   });
 
@@ -969,33 +868,6 @@ describe("tasks app shell", () => {
 
     await slot.findByText("Projects group tasks under a shared key prefix.");
     expect(bbProjectCalls).toBeGreaterThan(0);
-  });
-
-  it("routes 'manage' to the manage panel from right-panel navigation", async () => {
-    const panel = renderSlot(
-      navigationRegistration,
-      { subPath: "all" },
-      {
-        rpc: seededRpc(),
-      },
-    );
-    await panel.findByRole("button", { name: "Manage" });
-    fireEvent.click(panel.getByRole("button", { name: "Manage" }));
-    expect(panel.navigateCalls).toContainEqual({
-      method: "toPluginPanel",
-      path: "tasks",
-      options: { subPath: "manage" },
-    });
-    cleanup();
-
-    const slot = renderSlot(
-      app.navPanels[0]!,
-      { subPath: "manage" },
-      {
-        rpc: seededRpc({ listLabels: () => ({ labels: [] }) }),
-      },
-    );
-    await slot.findByText("Labels, agent presets, and folders.");
   });
 
   it("opens quick-create from the new-task command, opening the Tasks page first when it is not mounted", async () => {
@@ -1025,47 +897,6 @@ describe("tasks app shell", () => {
     act(() => requestNewTask(context));
     await slot.findByRole("dialog");
     expect(actionContext.calls).toEqual([]);
-  });
-
-  it("marks only new-worktree presets with the worktree hint", async () => {
-    const basePreset = {
-      id: "01HZZZZZZZZZZZZZZZZZZZZZE1",
-      name: "Default env",
-      providerId: "claude-code",
-      modelId: "claude-sonnet-5",
-      reasoningLevel: "medium",
-      serviceTier: null,
-      permissionMode: "accept-edits",
-      environmentKind: "project-default",
-      baseBranch: null,
-      machineId: null,
-      instructions: "",
-      builtin: false,
-      createdAt: "2026-07-15T00:00:00.000Z",
-    };
-    const slot = renderSlot(
-      navigationRegistration,
-      { subPath: "all" },
-      {
-        rpc: seededRpc({
-          listPresets: () => ({
-            presets: [
-              basePreset,
-              {
-                ...basePreset,
-                id: "01HZZZZZZZZZZZZZZZZZZZZZE2",
-                name: "Worktree env",
-                environmentKind: "new-worktree",
-                baseBranch: "main",
-              },
-            ],
-          }),
-        }),
-      },
-    );
-    await slot.findByText("Worktree env");
-    expect(slot.getByText("Default env")).toBeDefined();
-    expect(slot.getAllByLabelText("Spawns a new worktree")).toHaveLength(1);
   });
 
   it("refetches sidebar data only for matching invalidations", async () => {

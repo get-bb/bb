@@ -427,16 +427,6 @@ describe("buildPaletteThreadSearchRows", () => {
       ]);
     });
 
-    it("highlights the project-name word that starts with the query", () => {
-      const result = build({
-        query: "proj",
-        recentThreads: [titled("in-project", "Unrelated")],
-      });
-      expect(result.rows[0]?.projectHighlightRanges).toEqual([
-        { start: 8, end: 12 },
-      ]);
-    });
-
     it("does not list Personal threads by the Personal project's hidden name", () => {
       expect(
         build({

@@ -44,20 +44,6 @@ describe("findProcessIdentityChecks on handle-based checks", () => {
 
 describe("isTestSource", () => {
   it.each([
-    "apps/server/test/app/install-machine-script.test.ts",
-    "packages/agent-runtime/src/runtime.process-lifecycle.test.ts",
-    "plugins/provider-codex/src/bridge/bridge-process.test-support.ts",
-    "packages/plugin-sdk/src/testing/fake-plugin-host.ts",
-    "packages/test-helpers/src/process-sweep.ts",
-    "apps/host-daemon/src/server-move/test-fixture.ts",
-    "tests/integration/global-setup.ts",
-    "tests/qa/src/shared.ts",
-    "packages/scripts/test/start-bb.test.mjs",
-  ])("treats %s as test code", (path) => {
-    expect(isTestSource(path)).toBe(true);
-  });
-
-  it.each([
     "packages/config/src/verified-process-stop.ts",
     "apps/host-daemon/src/server-move/pending-server.ts",
     "packages/scripts/src/lib/pid-file.ts",

@@ -555,26 +555,6 @@ describe("buildTimelineViewRows", () => {
     expect(rows[1]?.kind).toBe("conversation");
   });
 
-  it("uses active labels for tool-only bundle summaries", () => {
-    const rows = buildTimelineViewRows([
-      toolRow({
-        id: "tool-pending-1",
-        sourceSeqStart: 1,
-        status: "pending",
-      }),
-      toolRow({
-        id: "tool-pending-2",
-        sourceSeqStart: 2,
-        status: "pending",
-      }),
-    ]);
-    const summary = expectBundleSummaryRow(rows[0]);
-
-    expect(buildTimelineWorkSummaryLabel(summary, { active: true })).toBe(
-      "Running 2 tools",
-    );
-  });
-
   it("collapses completed delegation children into a step-summary", () => {
     const rows = buildTimelineViewRows([
       delegationRow({

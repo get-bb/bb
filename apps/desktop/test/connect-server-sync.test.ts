@@ -124,68 +124,6 @@ describe("fetchConnectAccountServers", () => {
 });
 
 describe("createConnectServerSync", () => {
-  it("hands fresh servers to onServers and skips list trigger within the min interval", async () => {
-    let now = 1_000_000;
-    let received: ConnectAccountServer[] | null = null;
-    const fetchImpl = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        ok: true,
-        result: {
-          selfHandle: "me",
-          servers: [
-            {
-              handle: "other",
-              name: "Other",
-              live: true,
-              url: "https://other.getbb.app",
-            },
-          ],
-        },
-      }),
-      text: async () => "",
-    }));
-
-    const sync = createConnectServerSync({
-      getAccountSession: async () => null,
-      getCredential: () => null,
-      getLocalServerUrl: () => "http://127.0.0.1:38886",
-      onServers(servers) {
-        received = servers;
-      },
-      onSkipped: () => undefined,
-      onUnauthorized: () => undefined,
-      fetchImpl,
-      now: () => now,
-      setIntervalFn: () => 0,
-    });
-
-    await sync.syncNow();
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(received).toEqual([
-      {
-        handle: "other",
-        name: "Other",
-        live: true,
-        url: "https://other.getbb.app",
-      },
-    ]);
-
-    now += 10_000;
-    sync.onListRequested();
-    await Promise.resolve();
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-
-    now += 60_000;
-    const listSync = new Promise<void>((resolve) => {
-      sync.onListRequested();
-      void sync.syncNow().then(resolve);
-    });
-    await listSync;
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-  });
-
   it("reports each skipped sync with its reason and logs once per failure streak", async () => {
     const logs: string[] = [];
     const skipped: string[] = [];

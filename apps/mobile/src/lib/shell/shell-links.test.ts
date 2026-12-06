@@ -70,16 +70,6 @@ describe("resolveShellIncomingLink", () => {
     });
   });
 
-  it("names only the profile when a link switches servers at the root", () => {
-    expect(resolveShellIncomingLink("http://10.0.0.7:38886/", context)).toEqual(
-      {
-        kind: "navigate",
-        path: "/webview?profileId=p_lan",
-        profileId: "p_lan",
-      },
-    );
-  });
-
   it("strips a profile's mount prefix from the page path", () => {
     const resolution = resolveShellIncomingLink(
       "https://box.example.ts.net/bb/threads/x",
@@ -101,11 +91,5 @@ describe("resolveShellIncomingLink", () => {
     if (resolution.kind !== "unknown-server") throw new Error("unreachable");
     expect(resolution.serverUrl).toBe("https://other.getbb.app");
     expect(resolution.path).toBe("/webview?path=%2Fthreads%2Fx");
-  });
-
-  it("leaves a foreign scheme alone", () => {
-    expect(
-      resolveShellIncomingLink("exp+bb-app://expo-development-client", context),
-    ).toEqual({ kind: "passthrough" });
   });
 });

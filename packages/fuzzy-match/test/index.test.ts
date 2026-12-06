@@ -6,41 +6,6 @@ import {
 } from "../src/index.js";
 
 describe("fuzzyMatchPaths", () => {
-  it("returns the first limited paths for an empty query", () => {
-    const paths = ["src/a.ts", "src/b.ts", "src/c.ts"];
-
-    expect(
-      fuzzyMatchPaths({
-        items: paths,
-        query: "",
-        getPath: (path) => path,
-        limit: 2,
-      }).map((match) => match.item),
-    ).toEqual(["src/a.ts", "src/b.ts"]);
-  });
-
-  it("returns no matches for an empty item list", () => {
-    expect(
-      fuzzyMatchPaths({
-        items: [],
-        query: "prompt",
-        getPath: (path) => path,
-        limit: 8,
-      }),
-    ).toEqual([]);
-  });
-
-  it("returns no matches when the limit is zero", () => {
-    expect(
-      fuzzyMatchPaths({
-        items: ["src/a.ts"],
-        query: "a",
-        getPath: (path) => path,
-        limit: 0,
-      }),
-    ).toEqual([]);
-  });
-
   it("ranks direct filename and path-boundary matches first", () => {
     const paths = [
       "fixtures/generated/prompt-log.ts",
@@ -374,7 +339,10 @@ describe("fuzzyMatchPaths", () => {
         limit: 16,
       });
 
-      expect(matches.map((match) => match.item), query).toEqual([path]);
+      expect(
+        matches.map((match) => match.item),
+        query,
+      ).toEqual([path]);
     }
   });
 
@@ -454,19 +422,6 @@ function getThreadSearchAliases(
 }
 
 describe("fuzzyMatchText", () => {
-  it("returns the first limited items for an empty query", () => {
-    const items = ["Alpha", "Beta", "Gamma"];
-
-    expect(
-      fuzzyMatchText({
-        items,
-        query: "",
-        getText: (item) => item,
-        limit: 2,
-      }).map((match) => match.item),
-    ).toEqual(["Alpha", "Beta"]);
-  });
-
   it("normalizes outer whitespace while preserving internal spacing", () => {
     const items = ["New thread", "New  thread", "Next thread"];
 

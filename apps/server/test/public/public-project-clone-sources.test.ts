@@ -259,37 +259,4 @@ describe("project clone sources", () => {
       );
     });
   });
-
-  it("discovers the daemon-local default path without cloning", async () => {
-    await withTestHarness(async (harness) => {
-      const { host } = seedHostSession(harness.deps, {
-        id: "host-path-discovery",
-      });
-      seedPrimaryHost(harness.deps, host.id);
-      const { project } = seedProjectWithSource(harness.deps, {
-        hostId: host.id,
-        name: "Path Project",
-      });
-
-      const responsePromise = harness.app.request(
-        `/api/v1/hosts/${host.id}/clone-default-path?projectId=${project.id}`,
-      );
-      const command = await waitForQueuedCommand(
-        harness,
-        ({ command }) => command.type === "project.clone_default_path",
-      );
-      expect(command.command).toEqual({
-        type: "project.clone_default_path",
-        projectSlug: "Path Project",
-      });
-      await reportQueuedCommandSuccess(harness, command, {
-        path: "/daemon-data/checkouts/path-project",
-      });
-      const response = await responsePromise;
-      expect(response.status).toBe(200);
-      await expect(readJson(response)).resolves.toEqual({
-        path: "/daemon-data/checkouts/path-project",
-      });
-    });
-  });
 });

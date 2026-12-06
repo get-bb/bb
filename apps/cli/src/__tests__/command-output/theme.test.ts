@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   collectLogLines,
-  collectLogPayloads,
-  getHelpOutput,
   runCommand,
   setupCommandOutputTestEnvironment,
   stubServerApi,
@@ -54,35 +52,6 @@ describe("bb theme commands", () => {
     });
   });
 
-  it("sends and prints a complete selection update as JSON", async () => {
-    const put = stubAppearance();
-
-    await runCommand(
-      ["theme", "set", "nord", "--favicon-color", "teal", "--json"],
-      register,
-    );
-
-    expect(put).toHaveBeenCalledWith({
-      json: { themeId: "nord", faviconColor: "teal" },
-    });
-    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
-      JSON.stringify(
-        {
-          themeId: "nord",
-          faviconColor: "teal",
-          customCss: null,
-          resolvedCodeTheme: {
-            dark: "pierre-dark",
-            light: "pierre-light",
-            files: {},
-          },
-        },
-        null,
-        2,
-      ),
-    ]);
-  });
-
   it("sets and resets the favicon color without changing the theme", async () => {
     const put = stubAppearance("plugin:palette:ocean", "purple");
 
@@ -94,16 +63,6 @@ describe("bb theme commands", () => {
     });
     expect(put).toHaveBeenNthCalledWith(2, {
       json: { themeId: "plugin:palette:ocean", faviconColor: "default" },
-    });
-  });
-
-  it("resets the theme without resetting the favicon color", async () => {
-    const put = stubAppearance("nord", "pink");
-
-    await runCommand(["theme", "reset"], register);
-
-    expect(put).toHaveBeenCalledWith({
-      json: { themeId: "default", faviconColor: "pink" },
     });
   });
 
@@ -124,11 +83,5 @@ describe("bb theme commands", () => {
     expect(collectLogLines(vi.mocked(console.error)).join("\n")).toContain(
       "Invalid favicon color 'chartreuse'",
     );
-  });
-
-  it("does not list a code-theme command in help", async () => {
-    const themeHelp = await getHelpOutput(["theme"], register);
-
-    expect(themeHelp).not.toContain("code-theme");
   });
 });

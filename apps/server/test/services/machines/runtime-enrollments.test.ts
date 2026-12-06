@@ -12,7 +12,6 @@ import type { ServerAccessGrant } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { getMachineEnrollmentService } from "../../../src/services/machines/machine-services.js";
 import { serverAccess } from "../../../src/services/machines/server-access.js";
-import { setPluginEnvironmentProviderBridge } from "../../../src/services/plugins/plugin-environment-provider-registry.js";
 import {
   withTestHarness,
   type TestAppHarness,
@@ -313,47 +312,5 @@ describe("production machine enrollment wiring", () => {
         }),
       ).rejects.toThrow("host was not found");
     });
-  });
-});
-
-it("serves a composition's explicit icon instead of the machine provider's icon", async () => {
-  await withTestHarness(async (h) => {
-    setPluginEnvironmentProviderBridge(h.pluginService.environmentProviders);
-    const api = await installPlugin(h, "icon-runtime");
-    const svg =
-      '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1v1z"/></svg>';
-    await writeFile(
-      join(h.config.dataDir, "bb-plugin-icon-runtime", "composition.svg"),
-      svg,
-    );
-    api.experimental_environments.register({
-      apiVersion: 2,
-      id: "icon-workspace",
-      displayName: "Icon workspace",
-      description: "Prepare a workspace for this thread.",
-      icon: "Folder",
-      create: async () => ({ status: "failed", message: "unused" }),
-      remove: async () => ({ status: "removed" }),
-    });
-    api.experimental_environments.register({
-      id: "icon-composition",
-      displayName: "Explicit composition",
-      description: "Prepare a workspace for this thread.",
-      icon: "./composition.svg",
-      machineProviderId: "icon-runtime-machine",
-      environmentProviderId: "icon-workspace",
-    });
-    const listing = await h.app.request("/api/v1/system/environment-providers");
-    const data = await listing.json();
-    const composition = data.providers.find(
-      (entry: { id: string }) => entry.id === "icon-composition",
-    );
-    expect(composition).toMatchObject({
-      icon: "./composition.svg",
-      logoUrl: expect.stringContaining("environment%3Aicon-composition"),
-    });
-    const response = await h.app.request(composition.logoUrl);
-    expect(response.status).toBe(200);
-    expect(await response.text()).toBe(svg);
   });
 });

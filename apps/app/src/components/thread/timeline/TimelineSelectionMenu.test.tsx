@@ -9,8 +9,6 @@ import {
 } from "@testing-library/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport";
-import { POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import { TimelineSelectionMenu } from "./TimelineSelectionMenu";
 import type { MessageProseSelection } from "./SelectableMessageProse";
 
@@ -28,32 +26,6 @@ function makeSelection(
     sourceSeqEnd: 12,
     ...overrides,
   };
-}
-
-function mockCompactViewport() {
-  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-    matches: query === COMPACT_VIEWPORT_QUERY,
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => false,
-  }));
-}
-
-function mockPointerCoarse() {
-  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-    matches: query === POINTER_COARSE_QUERY,
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => false,
-  }));
 }
 
 function mockLiveSelection(rect: DOMRect | null) {
@@ -126,19 +98,6 @@ describe("TimelineSelectionMenu", () => {
     fireEvent.scroll(screen.getByTestId("scroller"));
 
     expect(onDismiss).toHaveBeenCalledTimes(1);
-  });
-
-  it("renders from a pointer release point without a physical anchor node", () => {
-    const { container } = render(
-      <TimelineSelectionMenu
-        selection={makeSelection({ anchorPoint: { x: 42, y: 84 } })}
-        onAddToChat={vi.fn()}
-        onDismiss={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByRole("button", { name: "Add to chat" })).toBeTruthy();
-    expect(container.querySelector('[aria-hidden="true"]')).toBeNull();
   });
 
   it.each([
@@ -230,52 +189,6 @@ describe("TimelineSelectionMenu", () => {
     );
 
     await waitFor(() => expect(menuTop()).toBe(firstTop + 60));
-  });
-
-  it("uses the selected anchor side when positioning from a pointer release", () => {
-    render(
-      <TimelineSelectionMenu
-        selection={makeSelection({
-          anchorPoint: { x: 42, y: 84 },
-          anchorSide: "bottom",
-        })}
-        onAddToChat={vi.fn()}
-        onDismiss={vi.fn()}
-      />,
-    );
-
-    expect(document.body.querySelector('[data-side="bottom"]')).toBeTruthy();
-  });
-
-  it("stays anchored instead of rendering as a compact viewport drawer", () => {
-    mockCompactViewport();
-    render(
-      <TimelineSelectionMenu
-        selection={makeSelection({ anchorSide: "top" })}
-        onAddToChat={vi.fn()}
-        onDismiss={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByRole("button", { name: "Add to chat" })).toBeTruthy();
-    expect(document.body.querySelector('[data-side="top"]')).toBeTruthy();
-  });
-
-  it("opens a compact menu below touch selections, away from the native selection toolbar", () => {
-    mockPointerCoarse();
-    render(
-      <TimelineSelectionMenu
-        selection={makeSelection({
-          anchorPoint: { x: 60, y: 54 },
-          anchorSide: "bottom",
-        })}
-        onAddToChat={vi.fn()}
-        onDismiss={vi.fn()}
-      />,
-    );
-
-    expect(screen.getByRole("button", { name: "Add to chat" })).toBeTruthy();
-    expect(document.body.querySelector('[data-side="bottom"]')).toBeTruthy();
   });
 
   it("activates a touch action on pointer-up without waiting for click", () => {

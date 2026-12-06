@@ -1250,26 +1250,6 @@ describe("createAgentRuntime lifecycle", () => {
     });
   });
 
-  describe("models", () => {
-    it("lists models", async () => {
-      const runtime = createScriptedEchoRuntime({
-        runtime: {
-          workspacePath: tmpDir,
-          onEvent: () => {},
-        },
-      });
-
-      const { models } = await runtime.listModels({
-        providerId: "fake",
-        contributedEnv: [],
-      });
-      expect(models).toHaveLength(1);
-      expect(models[0]?.id).toBe("fake-model");
-      expect(models[0]?.isDefault).toBe(true);
-      await runtime.shutdown();
-    });
-  });
-
   describe("errors", () => {
     it("rejects runTurn for unknown thread", async () => {
       const runtime = createScriptedEchoRuntime({

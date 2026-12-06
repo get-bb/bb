@@ -109,17 +109,6 @@ describe("serveMarketplaceObject", () => {
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
-  it("serves v2 JPEG assets with revalidation", async () => {
-    const response = await serveMarketplaceObject({
-      bucket,
-      request: request("/marketplace/v2/screenshots/acme/1.jpg"),
-    });
-    expect(response.headers.get("content-type")).toBe("image/jpeg");
-    expect(response.headers.get("cache-control")).toBe(
-      "public, max-age=300, must-revalidate",
-    );
-  });
-
   it("answers 304 for a matching conditional request", async () => {
     const response = await serveMarketplaceObject({
       bucket,

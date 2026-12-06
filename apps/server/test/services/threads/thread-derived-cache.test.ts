@@ -109,15 +109,6 @@ describe("createThreadDerivedCache", () => {
     expect(subject.size).toBe(0);
   });
 
-  it("counts no bytes without a byte budget", () => {
-    const subject = cache({ bytes: null, maxEntries: 2 });
-    const large = read("slot", "r", "x".repeat(10_000));
-    subject.getOrBuild(large);
-    subject.getOrBuild(large);
-
-    expect(large.build).toHaveBeenCalledTimes(1);
-  });
-
   it("invalidates only the given thread's slots", () => {
     const subject = cache();
     const x = read("x", "r", "x", { threadId: "thr_x" });

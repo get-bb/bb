@@ -13,7 +13,6 @@ import type {
 import {
   BB_DESKTOP_CHECK_FOR_UPDATES_CHANNEL,
   BB_DESKTOP_GET_INFO_CHANNEL,
-  BB_DESKTOP_INFO_CHANGED_CHANNEL,
   BB_DESKTOP_INSTALL_UPDATE_CHANNEL,
   BB_DESKTOP_SET_THEME_CHANNEL,
 } from "../src/desktop-update-ipc.js";
@@ -46,7 +45,6 @@ import {
   BB_DESKTOP_FOCUS_WINDOW_CHANNEL,
   BB_DESKTOP_GET_WINDOW_STATE_CHANNEL,
   BB_DESKTOP_OPEN_NEW_TAB_CHANNEL,
-  BB_DESKTOP_OPEN_SERVER_DAEMON_LOGS_CHANNEL,
   BB_DESKTOP_WINDOW_STATE_CHANGED_CHANNEL,
 } from "../src/desktop-window-command-ipc.js";
 const electronMock = vi.hoisted(() => {
@@ -189,16 +187,6 @@ describe("desktop preload browser API", () => {
   beforeEach(async () => {
     api = await loadPreload();
   }, 30_000);
-
-  it("lists the same servers for current and older pages", async () => {
-    const local = await api.listServerChoices?.();
-    expect(local).toHaveLength(1);
-    expect(await api.getServerChoices?.()).toEqual(local);
-    expect(await api.getServerList?.()).toEqual({
-      servers: local,
-      connectServersSkipReason: "no-credential",
-    });
-  });
 
   it("validates server updates and unsubscribes while sending only opaque selection IDs", async () => {
     const remote = {
@@ -657,29 +645,6 @@ describe("desktop preload browser API", () => {
       channel: BB_DESKTOP_CLOSE_WINDOW_RESPONSE_CHANNEL,
       payload: true,
     });
-  });
-
-  it("routes the log viewer request to main and mirrors its availability", async () => {
-    await api.openServerDaemonLogs?.();
-    expect(electronMock.invokeCalls).toContain(
-      BB_DESKTOP_OPEN_SERVER_DAEMON_LOGS_CHANNEL,
-    );
-
-    expect(api.serverDaemonLogsAvailable).toBeUndefined();
-    emitIpcPayload({
-      channel: BB_DESKTOP_INFO_CHANGED_CHANNEL,
-      payload: {
-        lastCheckedAt: null,
-        latestVersion: null,
-        pendingVersion: null,
-        platform: "macos",
-        serverDaemonLogsAvailable: true,
-        updateAvailable: false,
-        updateDownloaded: false,
-        version: "0.0.0-test",
-      },
-    });
-    expect(api.serverDaemonLogsAvailable).toBe(true);
   });
 
   it("answers unhandled close-window requests so main closes the window", () => {

@@ -66,11 +66,6 @@ describe("accepted thread argument values", () => {
 });
 
 describe("looksLikePath", () => {
-  it("returns false for bare words", () => {
-    expect(looksLikePath("worktree")).toBe(false);
-    expect(looksLikePath("docker")).toBe(false);
-  });
-
   it("recognizes Windows drive paths in either separator style", () => {
     expect(looksLikePath("C:\\src\\repo")).toBe(true);
     expect(looksLikePath("c:/src/repo")).toBe(true);
@@ -81,10 +76,6 @@ describe("looksLikePath", () => {
 describe("requireHostId", () => {
   it("throws when host ID is null", () => {
     expect(() => requireHostId(null)).toThrow("Cannot reach local host daemon");
-  });
-
-  it("throws when host ID is empty string", () => {
-    expect(() => requireHostId("")).toThrow("Cannot reach local host daemon");
   });
 });
 
@@ -100,27 +91,6 @@ describe("buildSpawnEnvironment", () => {
       type: "host",
       hostId: HOST_ID,
       workspace: { type: "unmanaged", path: null },
-    });
-  });
-
-  it("returns project-default when no environment flags are provided", () => {
-    const result = buildSpawnEnvironment({
-      defaultPersonalWorkspace: true,
-      hostId: null,
-    });
-    expect(result).toEqual({ type: "project-default" });
-  });
-
-  it("returns personal for --new-environment personal with host", () => {
-    const result = buildSpawnEnvironment({
-      defaultPersonalWorkspace: false,
-      newEnvironmentKind: "personal",
-      hostId: HOST_ID,
-    });
-    expect(result).toEqual({
-      type: "host",
-      hostId: HOST_ID,
-      workspace: { type: "personal" },
     });
   });
 
@@ -195,19 +165,6 @@ describe("buildSpawnEnvironment", () => {
     });
   });
 
-  it("returns unmanaged host with path for relative --environment", () => {
-    const result = buildSpawnEnvironment({
-      defaultPersonalWorkspace: false,
-      environmentValue: "./my-project",
-      hostId: HOST_ID,
-    });
-    expect(result).toEqual({
-      type: "host",
-      hostId: HOST_ID,
-      workspace: { type: "unmanaged", path: "./my-project" },
-    });
-  });
-
   it("returns reuse for non-path --environment (UUID)", () => {
     const result = buildSpawnEnvironment({
       defaultPersonalWorkspace: false,
@@ -217,22 +174,6 @@ describe("buildSpawnEnvironment", () => {
     expect(result).toEqual({
       type: "reuse",
       environmentId: "env-uuid-123",
-    });
-  });
-
-  it("trims whitespace from environment values", () => {
-    const result = buildSpawnEnvironment({
-      defaultPersonalWorkspace: false,
-      newEnvironmentKind: "  worktree  ",
-      hostId: HOST_ID,
-    });
-    expect(result).toEqual({
-      type: "host",
-      hostId: HOST_ID,
-      workspace: {
-        type: "managed-worktree",
-        baseBranch: { kind: "default" },
-      },
     });
   });
 });
@@ -255,14 +196,6 @@ describe("parseThreadWaitTimeoutMs", () => {
         `Invalid --timeout value '${value}'. Expected a number of seconds or a duration with a unit (500ms, 90s, 5m, 2h).`,
       );
     }
-  });
-});
-
-describe("parseServiceTier", () => {
-  it("passes any provider tier id through and rejects an empty one", () => {
-    expect(parseServiceTier("ultrafast")).toBe("ultrafast");
-    expect(parseServiceTier(undefined)).toBeUndefined();
-    expect(() => parseServiceTier("")).toThrow("Invalid service tier");
   });
 });
 

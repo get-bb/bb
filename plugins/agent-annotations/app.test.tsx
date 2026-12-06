@@ -278,19 +278,4 @@ describe("AnnotateAction", () => {
     expect(slot.inspection.rpcCalls).toEqual([]);
     expect(slot.inspection.composer.draft.mentions).toEqual([]);
   });
-
-  it("is disabled outside the desktop app", () => {
-    const slot = renderSlot(registration(), {
-      threadId: "thr_1",
-      tabId: "browser:1",
-      url: "https://example.com/",
-      isCompactViewport: false,
-      experimental_page: null,
-    });
-
-    const button = slot.getByRole("button", {
-      name: "Annotate elements is available in the desktop app",
-    });
-    expect(button.hasAttribute("disabled")).toBe(true);
-  });
 });

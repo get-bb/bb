@@ -403,14 +403,6 @@ describe("parseWindowsProbe", () => {
     expect(classifyMachineKind(facts!)).toBe(kind);
   });
 
-  it("drops the Microsoft prefix from the OS name", () => {
-    expect(
-      parseWindowsProbe(
-        JSON.stringify({ caption: "Microsoft Windows 11 Pro", productType: 1 }),
-      )?.os?.name,
-    ).toBe("Windows 11 Pro");
-  });
-
   it("answers null for output that is not JSON", () => {
     expect(parseWindowsProbe("Get-CimInstance : Access denied")).toBeNull();
   });

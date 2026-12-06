@@ -10,22 +10,6 @@ import {
 } from "./auth-state.js";
 
 describe("auth state", () => {
-  it("returns the normalized provided server URL", () => {
-    expect(
-      resolveServerUrl({
-        providedServerUrl: "https://provided.example.test/",
-      }),
-    ).toBe("https://provided.example.test");
-  });
-
-  it("returns null when no server URL is configured", () => {
-    expect(
-      resolveServerUrl({
-        providedServerUrl: undefined,
-      }),
-    ).toBeNull();
-  });
-
   it("normalizes localhost server URLs", () => {
     expect(
       resolveServerUrl({

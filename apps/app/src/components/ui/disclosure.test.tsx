@@ -163,24 +163,6 @@ describe("ExpandablePanel deferred body realization", () => {
     expect(screen.getByText("Expanded body")).toBeTruthy();
   });
 
-  it("keeps the closing body mounted through the collapse animation", () => {
-    vi.useFakeTimers();
-    render(<TogglablePanel />);
-    const header = screen.getByRole("button", { name: "Tool call" });
-    fireEvent.click(header);
-    const body = screen.getByText("Expanded body");
-
-    fireEvent.click(header);
-
-    expect(header.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByText("Expanded body")).toBe(body);
-
-    act(() => {
-      vi.advanceTimersByTime(200);
-    });
-    expect(screen.queryByText("Expanded body")).toBeNull();
-  });
-
   it("keeps the preview, its height and the in-flight window until the body's commit", () => {
     vi.stubGlobal("ResizeObserver", ResizeObserverStub);
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(

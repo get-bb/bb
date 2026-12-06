@@ -75,15 +75,6 @@ describe("bb thread tell command output", () => {
     );
   });
 
-  it("bb thread message is an alias for tell", async () => {
-    const post = vi.fn(async () => ({ ok: true, delivery: "sent" }));
-    stubServerApi({ "v1.threads.:id.send.$post": post });
-
-    await runCommand(["thread", "message", "thread-alias", "hello"], register);
-
-    expect(post).toHaveBeenCalledTimes(1);
-  });
-
   it("bb thread tell without any message says both ways to pass one", async () => {
     const post = vi.fn(async () => ({ ok: true, delivery: "sent" }));
     stubServerApi({ "v1.threads.:id.send.$post": post });

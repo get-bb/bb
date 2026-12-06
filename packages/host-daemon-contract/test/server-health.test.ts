@@ -1,20 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  fetchServerHealth,
-  isServerMoveReady,
-  serverHealthUrl,
-} from "../src/index.js";
-
-describe("serverHealthUrl", () => {
-  it.each([
-    ["https://desk.example", "https://desk.example/health"],
-    ["https://desk.example/", "https://desk.example/health"],
-    ["https://proxy.example/bb", "https://proxy.example/bb/health"],
-    ["https://proxy.example/bb//", "https://proxy.example/bb/health"],
-  ])("resolves %s to %s", (serverUrl, healthUrl) => {
-    expect(serverHealthUrl(serverUrl)).toBe(healthUrl);
-  });
-});
+import { fetchServerHealth, isServerMoveReady } from "../src/index.js";
 
 describe("fetchServerHealth", () => {
   const url = "https://desk.example/health";

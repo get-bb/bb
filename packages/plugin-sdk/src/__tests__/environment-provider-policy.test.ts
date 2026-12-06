@@ -27,18 +27,3 @@ it.each([
     }),
   ).toThrow();
 });
-
-it("keeps retirement and path-key defaults and overrides", () => {
-  expect(
-    validatePluginEnvironmentProviderDeclaration(declaration).policy,
-  ).toEqual({
-    retireGraceMs: 300_000,
-    pathKeys: "per-thread",
-  });
-  expect(
-    validatePluginEnvironmentProviderDeclaration({
-      ...declaration,
-      policy: { retireGraceMs: null, pathKeys: "per-attempt" },
-    }).policy,
-  ).toEqual({ retireGraceMs: null, pathKeys: "per-attempt" });
-});

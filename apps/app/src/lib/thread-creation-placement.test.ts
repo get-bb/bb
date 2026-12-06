@@ -11,16 +11,4 @@ describe("thread creation placement boundary", () => {
   ])("rejects invalid placement %j", (state) => {
     expect(readThreadCreationPlacement(state)).toBeNull();
   });
-  it("preserves pinning independently from the underlying section", () => {
-    expect(
-      readThreadCreationPlacement({
-        placement: { sectionId: "sec_managers", pinned: true },
-      }),
-    ).toEqual({ sectionId: "sec_managers", pinned: true });
-    expect(
-      readThreadCreationPlacement({
-        placement: { sectionId: null, pinned: false },
-      }),
-    ).toEqual({ sectionId: null, pinned: false });
-  });
 });

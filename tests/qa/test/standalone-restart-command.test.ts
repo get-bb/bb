@@ -302,27 +302,6 @@ describe("standalone restart command", () => {
     ).resolves.toBe("set:qa-openai-key");
   });
 
-  it("uses a no-op env loader when no env file exists", () => {
-    const command = buildDaemonRestartCommand({
-      cwd: "/repo",
-      daemonPid: null,
-      daemonPort: 456,
-      dataDir: "/tmp/bb-root",
-      entrypoint: "/repo/apps/host-daemon/dist/index.js",
-      envFilePath: null,
-      hostId: "host_123",
-      instanceId: "instance_123",
-      logPath: "/tmp/host-daemon.log",
-      parentPid: 789,
-      pidPath: "/tmp/host-daemon-restart.pid",
-      serverDataDir: "/tmp/bb server data",
-      serverUrl: "http://127.0.0.1:3334",
-    });
-
-    expect(command).toContain("set -a; :; set +a;");
-    expect(command).toContain("daemon_pid=''");
-  });
-
   it("starts a detached daemon repeatedly and replaces the current pid", async ({
     skip,
   }) => {

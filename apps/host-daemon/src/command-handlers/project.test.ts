@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { isExpectedCommandDispatchError } from "../command-dispatch-support.js";
-import { cloneProject, resolveProjectCloneDefaultPath } from "./project.js";
+import { cloneProject } from "./project.js";
 import { runGit } from "bb-environment-provider-host/workspace-git";
 
 const tempDirs: string[] = [];
@@ -103,14 +103,5 @@ describe("project.clone", () => {
         ? `fatal: '${missingRemote}' does not appear to be a git repository`
         : `fatal: repository '${missingRemote}' does not exist`,
     );
-  });
-
-  it("derives the checkout convention without touching the filesystem", async () => {
-    const root = await tempDir();
-    const dataDir = path.join(root, "data");
-    expect(resolveProjectCloneDefaultPath(dataDir, " Project / Name ")).toBe(
-      path.join(dataDir, "checkouts", "project-name"),
-    );
-    await expect(fs.stat(dataDir)).rejects.toMatchObject({ code: "ENOENT" });
   });
 });

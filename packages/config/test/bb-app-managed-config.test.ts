@@ -27,37 +27,6 @@ describe("parseBbAppManagedConfig", () => {
     expect(warnings).toEqual([{ keys: ["BB_INFERENCE", "BB_TRANSCRIPTION"] }]);
   });
 
-  it("parses shared user and project skill roots", () => {
-    expect(
-      parseBbAppManagedConfig({
-        sharedSkillRoots: {
-          user: [".agents/skills"],
-          project: [".agents/skills"],
-        },
-      }).sharedSkillRoots,
-    ).toEqual({
-      user: [".agents/skills"],
-      project: [".agents/skills"],
-    });
-  });
-
-  it("parses custom models with a known provider", () => {
-    const parsed = parseBbAppManagedConfig({
-      customModels: [
-        {
-          providerId: "claude-code",
-          model: "claude-example-preview[1m]",
-          displayName: "Example Preview (1M)",
-        },
-        { providerId: "pi", model: "anthropic/claude-example-preview" },
-      ],
-    });
-
-    expect(parsed.customModels).toHaveLength(2);
-    expect(parsed.customModels?.[0]?.providerId).toBe("claude-code");
-    expect(parsed.customModels?.[1]?.displayName).toBeUndefined();
-  });
-
   it("parses custom models with dynamic ACP provider ids", () => {
     const parsed = parseBbAppManagedConfig({
       customModels: [

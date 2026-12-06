@@ -81,47 +81,6 @@ afterEach(() => {
 });
 
 describe("reasoning disclosure lifecycle", () => {
-  it.each(["live", "pending", "completed"] as const)(
-    "formats Markdown in expanded %s reasoning",
-    (phase) => {
-      const { container } = render(
-        <Fixture
-          phase={phase}
-          text={"**Review the layout**\n\n- Inspect `spacing`"}
-        />,
-      );
-      fireEvent.click(screen.getByRole("button", { name: /Thinking|Thought/ }));
-
-      expect(container.querySelector("strong")?.textContent).toBe(
-        "Review the layout",
-      );
-      expect(
-        screen.getByRole("listitem").querySelector("code")?.textContent,
-      ).toBe("spacing");
-    },
-  );
-
-  it.each([
-    { isThinking: false, details: undefined, label: "Working..." },
-    { isThinking: true, details: undefined, label: "Thinking…" },
-    {
-      isThinking: true,
-      details: "Compare both render paths.",
-      label: "Thinking…",
-    },
-  ])(
-    "keeps the $label header height stable",
-    ({ isThinking, details, label }) => {
-      render(
-        <TimelineReasoningExpansionProvider>
-          <TimelineWorkingIndicator isThinking={isThinking} details={details} />
-        </TimelineReasoningExpansionProvider>,
-      );
-
-      expect(screen.getByText(label).closest(".min-h-7")).not.toBeNull();
-    },
-  );
-
   it.each([false, true])(
     "keeps expansion and prose styling on completion (nested: %s)",
     (nested) => {

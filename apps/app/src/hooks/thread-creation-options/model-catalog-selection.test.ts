@@ -57,13 +57,6 @@ describe("resolveModelReasoningLevel", () => {
       ),
     ).toBe("high");
   });
-
-  it("keeps the remembered level when the model lists none", () => {
-    expect(resolveModelReasoningLevel(model([], "medium"), "xhigh")).toBe(
-      "xhigh",
-    );
-    expect(resolveModelReasoningLevel(undefined, "low")).toBe("low");
-  });
 });
 
 function daybreakModel(

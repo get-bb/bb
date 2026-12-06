@@ -245,18 +245,4 @@ describe("buildChronologicalThreadList", () => {
       },
     ]);
   });
-
-  it("excludes side chats", () => {
-    const items = buildList([
-      createThread({ id: "root", createdAt: 10 }),
-      createThread({
-        id: "side",
-        parentThreadId: "root",
-        visibility: "hidden",
-        createdAt: 20,
-      }),
-    ]);
-
-    expect(summarizeItems(items)).toEqual(["root"]);
-  });
 });

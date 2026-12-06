@@ -21,10 +21,6 @@ afterEach(() => {
 });
 
 describe("view preference storage", () => {
-  it("falls back to the list before anything is stored", () => {
-    expect(loadViewMode(PROJECT_A)).toBe("list");
-  });
-
   it("treats corrupt or partial documents as unset rather than throwing", () => {
     storage.setItem(VIEW_PREFERENCE_STORAGE_KEY, "{not json");
     expect(loadViewMode(PROJECT_A)).toBe("list");

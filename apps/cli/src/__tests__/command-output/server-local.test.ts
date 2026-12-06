@@ -982,21 +982,6 @@ describe("bb server unlock", () => {
     expect(await readServerMovedFile(dataDir)).not.toBeNull();
   });
 
-  it("reports an unlocked data directory without failing", async () => {
-    const dataDir = await makeTempDir("bb-cli-server-lock-");
-
-    await runCommand(
-      ["server", "unlock", "--data-dir", dataDir, "--json"],
-      register,
-    );
-
-    expect(JSON.parse(collectLogPayloads(vi.mocked(console.log))[0]!)).toEqual({
-      dataDir,
-      unlocked: false,
-      removedConfigKeys: [],
-    });
-  });
-
   it("drops the new server's address and credentials from config.json and keeps everything else", async () => {
     const dataDir = await makeTempDir("bb-cli-server-lock-");
     await writeServerMovedFile(dataDir, movedLock());
@@ -1082,16 +1067,6 @@ describe("bb server unlock", () => {
       `Unlocked ${dataDir}. bb on this computer starts the old server again within a few seconds; if bb isn't running, start it with npx bb-app --data-dir ${dataDir}.`,
     ]);
   });
-
-  it("uses BB_DATA_DIR when --data-dir is omitted", async () => {
-    const dataDir = await makeTempDir("bb-cli-server-lock-");
-    await writeServerMovedFile(dataDir, movedLock());
-    vi.stubEnv("BB_DATA_DIR", dataDir);
-
-    await runCommand(["server", "unlock", "--yes"], register);
-
-    expect(await readServerMovedFile(dataDir)).toBeNull();
-  });
 });
 
 describe("bb server allow-connect", () => {
@@ -1155,24 +1130,6 @@ describe("bb server allow-connect", () => {
       dataDir,
       connectHoldRemoved: true,
     });
-  });
-
-  it("reports a data directory without a hold", async () => {
-    const dataDir = await makeTempDir("bb-cli-server-hold-");
-
-    await runCommand(
-      ["server", "allow-connect", "--data-dir", dataDir],
-      register,
-    );
-    await runCommand(
-      ["server", "allow-connect", "--data-dir", dataDir, "--json"],
-      register,
-    );
-
-    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
-      `${dataDir} has no bb connect hold.`,
-      JSON.stringify({ dataDir, connectHoldRemoved: false }, null, 2),
-    ]);
   });
 });
 

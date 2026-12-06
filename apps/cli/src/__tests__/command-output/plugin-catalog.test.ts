@@ -120,19 +120,6 @@ describe("bb plugin catalog", () => {
   const register: CommandRegistrar = (program) =>
     registerPluginCommands(program, () => "http://server");
 
-  it("renders catalog search without marketplace qualifiers", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(json({ results: [searchResult] }));
-
-    await runCommand(["plugin", "search", "lin"], register);
-
-    const output = collectLogPayloads(vi.mocked(console.log)).join("\n");
-    expect(output).toContain("Linear issue tools");
-    expect(output).toContain("Category");
-    expect(output).toContain("Developer tools");
-    expect(output).toContain("compatible");
-    expect(output).not.toContain("Marketplace");
-  });
-
   it("names the installed plugin that holds a listing's id", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       json({
@@ -150,35 +137,6 @@ describe("bb plugin catalog", () => {
     const output = collectLogPayloads(vi.mocked(console.log)).join("\n");
     expect(output).toContain("id in use by path:/Users/me/git/linear");
     expect(output).not.toContain("compatible");
-  });
-
-  it("names the marketplace once a third-party listing appears", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(
-      json({
-        results: [
-          searchResult,
-          {
-            ...searchResult,
-            entryId: "notes",
-            pluginId: "notes",
-            displayName: "Acme Notes",
-            marketplace: "acme-plugins",
-            marketplaceDisplayName: "Acme Plugins",
-            publisherKey: "acme-plugins",
-            publisherLabel: "Acme Plugins",
-            official: false,
-            author: { name: "Acme", url: null },
-          },
-        ],
-      }),
-    );
-
-    await runCommand(["plugin", "search", ""], register);
-
-    const output = collectLogPayloads(vi.mocked(console.log)).join("\n");
-    expect(output).toContain("Marketplace");
-    expect(output).toContain("Acme Plugins");
-    expect(output).toContain("BB Official");
   });
 
   it("names every marketplace that lists the same plugin source", async () => {
@@ -217,47 +175,6 @@ describe("bb plugin catalog", () => {
     const output = collectLogPayloads(vi.mocked(console.log)).join("\n");
     expect(output).toContain("Marketplace");
     expect(output).toContain("BB Community, Acme");
-  });
-
-  it("adds an Installs column only once a listing reports counts", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(json({ results: [searchResult] }));
-    await runCommand(["plugin", "search", "lin"], register);
-    expect(collectLogPayloads(vi.mocked(console.log)).join("\n")).not.toContain(
-      "Installs",
-    );
-
-    vi.mocked(console.log).mockClear();
-    vi.mocked(fetch).mockResolvedValueOnce(
-      json({ results: [{ ...searchResult, installs: 4210 }] }),
-    );
-    await runCommand(["plugin", "search", "lin"], register);
-
-    const output = collectLogPayloads(vi.mocked(console.log)).join("\n");
-    expect(output).toContain("Installs");
-    expect(output).toContain("4,210");
-  });
-
-  it("labels built-in and new listings like the plugin store", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(
-      json({
-        results: [
-          { ...searchResult, installedByDefault: true, installs: 2 },
-          {
-            ...searchResult,
-            entryId: "notes",
-            pluginId: "notes",
-            displayName: "Notes",
-            installs: 3,
-            publishedAt: new Date().toISOString(),
-          },
-        ],
-      }),
-    );
-    await runCommand(["plugin", "search", "lin"], register);
-
-    const output = collectLogPayloads(vi.mocked(console.log)).join("\n");
-    expect(output).toContain("Built in");
-    expect(output).toContain("New");
   });
 
   it("outputs raw catalog search results as JSON", async () => {

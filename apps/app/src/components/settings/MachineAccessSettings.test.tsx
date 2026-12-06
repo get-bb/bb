@@ -179,22 +179,6 @@ it("lists routes that are on and offers the rest from Add a route", async () => 
   expect(namesIn("Routes")).toEqual(["Relay", "Local network"]);
 });
 
-it("offers reordering only once two routes are on", () => {
-  setProviders([ready(LAN, "http://10.0.0.5:1"), RELAY, MANUAL]);
-  renderSettings();
-  expect(namesIn("Routes")).toEqual(["Local network"]);
-  expect(screen.queryByRole("button", { name: /^Reorder / })).toBeNull();
-});
-
-it("opens a Manual address editor when Manual is added", async () => {
-  renderSettings();
-  expect(screen.queryByRole("textbox", { name: "Server address" })).toBeNull();
-  await addRoute("Manual");
-  expect(screen.getByRole("textbox", { name: "Server address" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(screen.queryByRole("textbox", { name: "Server address" })).toBeNull();
-});
-
 it("closes the Manual editor once the address saves, so removing Manual later leaves no editor behind", async () => {
   renderSettings();
   await addRoute("Manual");

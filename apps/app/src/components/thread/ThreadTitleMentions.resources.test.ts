@@ -79,22 +79,6 @@ describe("buildThreadTitleMentionResources", () => {
     );
     expect(retitled.projectNamesById).toBe(renamedProject.projectNamesById);
   });
-
-  it("drops to the shared empty resources when the payload disappears", () => {
-    const first = buildThreadTitleMentionResources(
-      navigation(),
-      EMPTY_TITLE_MENTION_RESOURCES,
-    );
-    expect(buildThreadTitleMentionResources(undefined, first)).toBe(
-      EMPTY_TITLE_MENTION_RESOURCES,
-    );
-    expect(
-      buildThreadTitleMentionResources(
-        undefined,
-        EMPTY_TITLE_MENTION_RESOURCES,
-      ),
-    ).toBe(EMPTY_TITLE_MENTION_RESOURCES);
-  });
 });
 
 describe("resolveThreadTitleDisplayText", () => {

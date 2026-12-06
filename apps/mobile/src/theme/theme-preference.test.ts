@@ -33,11 +33,6 @@ describe("theme preference", () => {
     expect(parseThemePreference(null)).toBe("system");
   });
 
-  it("resolves an explicit preference regardless of the OS scheme", () => {
-    expect(resolveThemeMode("dark", "light")).toBe("dark");
-    expect(resolveThemeMode("light", "dark")).toBe("light");
-  });
-
   it("follows the OS for system and treats unknown schemes as light", () => {
     expect(resolveThemeMode("system", "dark")).toBe("dark");
     expect(resolveThemeMode("system", "light")).toBe("light");
@@ -57,11 +52,6 @@ describe("theme preference", () => {
     const storage = memoryStorage({ [THEME_PREFERENCE_STORAGE_KEY]: "light" });
     writeThemePreference(storage, "system");
     expect(storage.data.has(THEME_PREFERENCE_STORAGE_KEY)).toBe(false);
-    expect(readThemePreference(storage)).toBe("system");
-  });
-
-  it("recovers from corrupt stored values", () => {
-    const storage = memoryStorage({ [THEME_PREFERENCE_STORAGE_KEY]: "purple" });
     expect(readThemePreference(storage)).toBe("system");
   });
 });

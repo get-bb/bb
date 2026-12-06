@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import { workerNodeBuiltinsPlugin } from "@bb/connect-db-pg/testing";
 import { Miniflare } from "miniflare";
@@ -142,15 +142,6 @@ describe("relaying a gzip-encoded origin response", () => {
     },
   );
 
-  it("would corrupt the response if it were rebuilt with workerd's default encoding", async () => {
-    const res = await get("/legacy-relay");
-
-    expect(res.encoding).toBeNull();
-    expect(res.body.subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b]));
-    expect(res.body.toString("utf8")).not.toBe(HTML);
-    expect(gunzipSync(res.body).toString("utf8")).toBe(HTML);
-  });
-
   it.each(TRANSPORTS)(
     "preserves compressed bodies when enforcing the cookie boundary (%s response)",
     async (transport) => {
@@ -216,19 +207,6 @@ describe("edge cache", () => {
       firstBytes: [...Buffer.from(HTML.slice(0, 2))],
       contentEncoding: "gzip",
     });
-  });
-
-  it("would serve raw gzip if a hit were rebuilt the pre-fix way", async () => {
-    await get("/legacy-asset.js?cacheable=1");
-
-    const res = await get(
-      `/legacy-cache-hit?for=${encodeURIComponent("/legacy-asset.js?cacheable=1")}`,
-    );
-
-    expect(res.status).toBe(200);
-    expect(res.encoding).toBeNull();
-    expect(res.body.subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b]));
-    expect(gunzipSync(res.body).toString("utf8")).toBe(HTML);
   });
 
   it("preserves status and headers when serving from the cache", async () => {

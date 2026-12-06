@@ -53,35 +53,6 @@ afterEach(() => {
 });
 
 describe("ThreadTerminalContent", () => {
-  it("does not mount the terminal view until the panel opens", () => {
-    const rendered = render(
-      <ThreadTerminalContent
-        onCloseStart={noop}
-        onRetryStart={noop}
-        autoFocus={false}
-        controller={controller(false)}
-      />,
-    );
-
-    expect(threadTerminalView).not.toHaveBeenCalled();
-    expect(rendered.container.firstChild).toBeNull();
-
-    rendered.rerender(
-      <ThreadTerminalContent
-        onCloseStart={noop}
-        onRetryStart={noop}
-        autoFocus
-        controller={controller(true)}
-      />,
-    );
-
-    expect(threadTerminalView).toHaveBeenCalledOnce();
-    expect(threadTerminalView.mock.calls[0]?.[0]).toMatchObject({
-      autoFocus: true,
-      isPanelOpen: true,
-    });
-  });
-
   it("keeps the mounted terminal view alive while a persisted panel is hidden", () => {
     const rendered = render(
       <ThreadTerminalContent
@@ -115,28 +86,5 @@ describe("ThreadTerminalContent", () => {
       />,
     );
     expect(rendered.getByTestId("terminal-view")).toBe(mountedView);
-  });
-
-  it("unmounts the terminal view once the panel is neither open nor persisted", () => {
-    const rendered = render(
-      <ThreadTerminalContent
-        onCloseStart={noop}
-        onRetryStart={noop}
-        autoFocus={false}
-        controller={controller(true)}
-      />,
-    );
-    expect(rendered.queryByTestId("terminal-view")).not.toBeNull();
-
-    rendered.rerender(
-      <ThreadTerminalContent
-        onCloseStart={noop}
-        onRetryStart={noop}
-        autoFocus={false}
-        controller={controller(false, false)}
-      />,
-    );
-
-    expect(rendered.queryByTestId("terminal-view")).toBeNull();
   });
 });

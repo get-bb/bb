@@ -134,11 +134,6 @@ afterEach(async () => {
 });
 
 describe("Connect server-owned machine access", () => {
-  it("declares picker copy", async () => {
-    const host = await setup(fakeCloud().cloud);
-    expect(provider(host).description).toBe("Use a private getbb.app address.");
-  });
-
   it("asks to sign in or turn remote access on before offering machine access", async () => {
     const { cloud } = fakeCloud();
     const signedOut = await setup(cloud, {

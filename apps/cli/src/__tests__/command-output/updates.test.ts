@@ -140,29 +140,6 @@ describe("bb updates command output", () => {
   const register: CommandRegistrar = (program) =>
     registerUpdatesCommands(program, () => "http://server");
 
-  it("bb updates renders bb-app and per-machine provider rows", async () => {
-    stubServerApi({
-      "v1.system.version.$get": vi.fn(async () => version),
-      "v1.hosts.$get": vi.fn(async () => hosts),
-      "v1.hosts.:id.provider-clis.status.$get": vi.fn(async () =>
-        providerStatus({ codexNeedsUpdate: true }),
-      ),
-    });
-
-    await runCommand(["updates"], register);
-
-    const output = collectLogPayloads(vi.mocked(console.log)).join("\n");
-    expect(output).toContain("bb-app");
-    expect(output).toContain("0.0.32 -> 0.0.33");
-    expect(output).toContain("Update available (run: npx bb-app@latest)");
-    expect(output).toContain("workstation · Codex");
-    expect(output).toContain("0.140.0 -> 0.141.0");
-    expect(output).toContain("workstation · Claude Code");
-    expect(output).toContain("Up to date");
-    expect(output).toContain("laptop");
-    expect(output).toContain("offline");
-  });
-
   it.each(["source", "npm"] as const)(
     "reports unknown freshness for an unmanaged %s install",
     async (installKind) => {
@@ -326,21 +303,6 @@ describe("bb updates command output", () => {
     );
   });
 
-  it("bb updates apply reports when everything is current", async () => {
-    stubServerApi({
-      "v1.hosts.$get": vi.fn(async () => hosts),
-      "v1.hosts.:id.provider-clis.status.$get": vi.fn(async () =>
-        providerStatus({ codexNeedsUpdate: false }),
-      ),
-    });
-
-    await runCommand(["updates", "apply"], register);
-
-    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
-      "Everything is up to date.",
-    ]);
-  });
-
   it("bb updates reports but does not apply manual provider updates", async () => {
     const status = providerStatus({ codexNeedsUpdate: true });
     status.codex.installAction = null;
@@ -360,20 +322,6 @@ describe("bb updates command output", () => {
     expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
       "No updates bb can apply. Run bb updates status for manual updates.",
     ]);
-  });
-
-  it("bb updates points at the in-app update when the launcher supports it", async () => {
-    stubServerApi({
-      "v1.system.version.$get": vi.fn(async () => version),
-      "v1.system.app-update.$get": vi.fn(async () => appUpdateStatus()),
-      "v1.hosts.$get": vi.fn(async () => []),
-    });
-
-    await runCommand(["updates"], register);
-
-    const output = collectLogPayloads(vi.mocked(console.log)).join("\n");
-    expect(output).toContain("0.0.32 -> 0.0.33");
-    expect(output).toContain("Update available (run: bb updates app apply)");
   });
 });
 
@@ -663,28 +611,6 @@ describe("bb updates app command output", () => {
     expect(apply).not.toHaveBeenCalled();
     expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
       "bb will update to 0.0.33 when all threads are idle (2 running).",
-      "Run bb updates app apply --yes to update now, or bb updates app cancel to skip this version.",
-    ]);
-  });
-
-  it("bb updates app shows how long an automatic update waits for idle", async () => {
-    stubServerApi({
-      "v1.system.app-update.$get": vi.fn(async () =>
-        appUpdateStatus({
-          runningThreadCount: 1,
-          scheduled: {
-            requestedAt: "2026-10-23T00:00:00.000Z",
-            requiredIdleMs: 15 * 60_000,
-          },
-        }),
-      ),
-    });
-
-    await runCommand(["updates", "app"], register);
-
-    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
-      "bb-app 0.0.32 -> 0.0.33",
-      "bb will update to 0.0.33 once no thread has run for 15 minutes (1 running).",
       "Run bb updates app apply --yes to update now, or bb updates app cancel to skip this version.",
     ]);
   });

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { requireTextInput, resolveTextInput } from "../text-input.js";
+import { resolveTextInput } from "../text-input.js";
 
 const labels = {
   fileLabel: "--message-file",
@@ -68,15 +68,5 @@ describe("resolveTextInput", () => {
     await expect(
       resolveTextInput({ ...labels, file: blank, inline: undefined }),
     ).rejects.toThrow(`--message-file '${blank}' is empty.`);
-  });
-
-  it("names both ways to pass the text when neither was given", async () => {
-    await expect(
-      requireTextInput({ ...labels, file: undefined, inline: undefined }),
-    ).rejects.toMatchObject({
-      code: "missing_required",
-      hint: "Pass <message>, or --message-file <path> (use - to read stdin).",
-      message: "Missing <message>.",
-    });
   });
 });

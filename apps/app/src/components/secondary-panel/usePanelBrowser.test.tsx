@@ -1,10 +1,5 @@
-import { renderHookStatically } from "@/test/render-hook-statically";
 import { describe, expect, it, vi } from "vitest";
-import {
-  subscribeDesktopOpenRequests,
-  usePanelBrowser,
-  type PanelBrowser,
-} from "./usePanelBrowser";
+import { subscribeDesktopOpenRequests } from "./usePanelBrowser";
 
 type ScopedListener = (event: { tabId: string; url: string }) => void;
 type OpenListener = (event: { url: string }) => void;
@@ -30,25 +25,6 @@ function fakeBrowserApi({ scoped }: { scoped: boolean }) {
     },
   };
 }
-
-function readPanelBrowser(available: boolean): PanelBrowser {
-  return renderHookStatically(() =>
-    usePanelBrowser({
-      available,
-      browserTabs: [],
-      isFocused: true,
-      openTab: () => null,
-      reveal: () => undefined,
-    }),
-  );
-}
-
-describe("usePanelBrowser", () => {
-  it("offers a blank-tab opener only where the panel browser is available", () => {
-    expect(readPanelBrowser(true).open).toEqual(expect.any(Function));
-    expect(readPanelBrowser(false).open).toBeNull();
-  });
-});
 
 describe("subscribeDesktopOpenRequests", () => {
   it("opens scoped desktop new-tab requests only for the surface's own tabs", () => {

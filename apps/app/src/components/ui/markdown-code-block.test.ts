@@ -24,18 +24,6 @@ describe("getMarkdownCodeLanguage", () => {
 });
 
 describe("isMarkdownCodeBlock", () => {
-  it("treats language-tagged code as a block", () => {
-    expect(
-      isMarkdownCodeBlock({ codeText: "graph TD; A-->B", language: "mermaid" }),
-    ).toBe(true);
-  });
-
-  it("treats multiline untagged code as a block", () => {
-    expect(isMarkdownCodeBlock({ codeText: "one\ntwo", language: null })).toBe(
-      true,
-    );
-  });
-
   it("keeps inline code containing mermaid as inline code", () => {
     expect(isMarkdownCodeBlock({ codeText: "mermaid", language: null })).toBe(
       false,

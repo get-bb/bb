@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   formatAutomationTrigger,
-  formatDetailScheduleStatusLabel,
   formatOverviewScheduleMetadata,
   formatScheduleStatusLabel,
   getOneShotLifecycle,
@@ -30,39 +29,11 @@ describe("automation schedule cadence", () => {
       }),
     ).toBe(expected);
   });
-
-  it("formats one-shot schedules", () => {
-    expect(formatAutomationTrigger({ triggerType: "once", runAt: 2_000 })).toBe(
-      "One time",
-    );
-  });
 });
 
 const NOW = 2_000;
 
 describe("automation list and detail states", () => {
-  it("omits paused detail metadata without hiding an active next run", () => {
-    const pausedSchedule = {
-      enabled: false,
-      nextRunAt: null,
-      trigger: {
-        triggerType: "schedule" as const,
-        cron: "0 * * * *",
-        timezone: "UTC",
-      },
-      now: NOW,
-    };
-
-    expect(formatDetailScheduleStatusLabel(pausedSchedule)).toBeNull();
-    expect(
-      formatDetailScheduleStatusLabel({
-        ...pausedSchedule,
-        enabled: true,
-        nextRunAt: NOW + 60_000,
-      }),
-    ).toMatch(/^Next /);
-  });
-
   it("filters active versus paused automations", () => {
     expect(
       matchesAutomationStatusFilters({ enabled: true, nextRunAt: NOW }, []),

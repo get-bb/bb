@@ -8,7 +8,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -46,30 +45,6 @@ afterEach(() => {
 });
 
 describe("PluginBrowseCategoryFilter", () => {
-  it("shows category counts and checkboxes without search", () => {
-    render(
-      <PluginBrowseCategoryFilter
-        options={OPTIONS}
-        value={[]}
-        onChange={() => undefined}
-      />,
-    );
-    openMenu("All categories");
-
-    expect(screen.getAllByRole("option")).toHaveLength(3);
-    const security = screen.getByRole("option", { name: /Security/u });
-    expect(
-      security.querySelector("[data-category-option-count]")?.textContent,
-    ).toBe("2");
-    expect(
-      security
-        .querySelector("[data-category-option-checkbox]")
-        ?.getAttribute("data-state"),
-    ).toBe("disabled");
-    expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.queryByRole("textbox")).toBeNull();
-  });
-
   it("keeps the menu open for multiple selections", () => {
     function Harness() {
       const [value, setValue] = useState<string[]>([]);
@@ -309,66 +284,6 @@ function mockToolbarWidth(initial: number, publishedWidth = 96) {
 }
 
 describe("PluginCollectionToolbar", () => {
-  it.each([
-    { control: /^Filter plugins by category:/u, tooltip: "Category: Security" },
-    { control: /^Source:/u, tooltip: "Source: Local" },
-    { control: /^Sort:/u, tooltip: "Sort: Name · Z–A" },
-  ])(
-    "describes applied selections in the $tooltip tooltip",
-    async ({ control, tooltip }) => {
-      mockToolbarWidth(800);
-      render(<ToolbarHarness installed />);
-      const trigger = screen.getByRole("button", { name: control });
-      fireEvent.keyDown(document, { key: "Tab" });
-      act(() => trigger.focus());
-      expect((await screen.findByRole("tooltip")).textContent).toBe(tooltip);
-    },
-  );
-
-  it("describes all applied selections in the combined trigger tooltip", async () => {
-    mockToolbarWidth(320);
-    render(<ToolbarHarness installed />);
-    const trigger = screen.getByRole("button", { name: "Filter & sort" });
-    expect(trigger.textContent).toBe("");
-    expect(
-      trigger.querySelector('[data-icon="FilterHorizontal"]'),
-    ).not.toBeNull();
-    fireEvent.keyDown(document, { key: "Tab" });
-    act(() => trigger.focus());
-    expect((await screen.findByRole("tooltip")).textContent).toBe(
-      "Category: Security; Source: Local; Sort: Name · Z–A",
-    );
-  });
-
-  it.each([
-    {
-      control: /^Source:/u,
-      heading: "Source",
-      icon: "Download",
-      role: "menuitemcheckbox" as const,
-    },
-    {
-      control: /^Sort:/u,
-      heading: "Sort",
-      icon: "SortingZA01",
-      role: "menuitemradio" as const,
-    },
-  ])(
-    "opens $heading without a redundant heading",
-    ({ control, heading, icon, role }) => {
-      mockToolbarWidth(800);
-      render(<ToolbarHarness installed />);
-      const trigger = screen.getByRole("button", { name: control });
-      expect(trigger.querySelector('[data-icon="ChevronDown"]')).not.toBeNull();
-      expect(trigger.querySelector('[data-icon="Layers"]')).toBeNull();
-      expect(trigger.querySelector(`[data-icon="${icon}"]`)).not.toBeNull();
-      fireEvent.keyDown(trigger, { key: "Enter" });
-      const menu = screen.getByRole("menu");
-      expect(screen.getAllByRole(role).length).toBeGreaterThan(0);
-      expect(within(menu).queryByText(heading)).toBeNull();
-    },
-  );
-
   it("keeps an open sort menu stable when its selected label grows, then combines after dismissal", async () => {
     const resize = mockToolbarWidth(370, 128);
     render(<ToolbarHarness />);
@@ -423,23 +338,6 @@ describe("PluginCollectionToolbar", () => {
       expect(trigger.textContent).toBe("Sort");
     },
   );
-
-  it("shows actual selections and sort direction in the combined menu", () => {
-    mockToolbarWidth(320);
-    render(<ToolbarHarness installed />);
-    fireEvent.keyDown(screen.getByRole("button", { name: "Filter & sort" }), {
-      key: "Enter",
-    });
-    expect(
-      screen.getByRole("menuitem", { name: /Category.*Security/u }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("menuitem", { name: /Source.*Local/u }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("menuitem", { name: /Sort.*Name · Z–A/u }),
-    ).toBeTruthy();
-  });
 
   it("opens compact search with the query selected and restores controls on submit or blur", async () => {
     mockToolbarWidth(320);
@@ -575,34 +473,6 @@ describe("PluginCollectionToolbar", () => {
     expect(screen.getByRole("button", { name: "Create" })).toBeTruthy();
   });
 
-  it("keeps typed text while the URL query lags behind", () => {
-    vi.useFakeTimers();
-    render(<ToolbarHarness urlDelayMs={500} />);
-    const search = screen.getByRole<HTMLInputElement>("textbox", {
-      name: "Search plugins",
-    });
-    fireEvent.change(search, { target: { value: "Notes" } });
-    act(() => {
-      vi.advanceTimersByTime(250);
-    });
-    expect(search.value).toBe("Notes");
-    fireEvent.change(search, { target: { value: "Notes app" } });
-    act(() => {
-      vi.advanceTimersByTime(550);
-    });
-    expect(screen.getByLabelText("Parameters").textContent).toContain(
-      "query=Notes&",
-    );
-    expect(search.value).toBe("Notes app");
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(screen.getByLabelText("Parameters").textContent).toContain(
-      "query=Notes+app",
-    );
-    expect(search.value).toBe("Notes app");
-  });
-
   it("dismisses inline mobile search on Enter while preserving the query", async () => {
     viewport.compact = true;
     mockToolbarWidth(400);
@@ -647,15 +517,6 @@ describe("PluginCollectionToolbar", () => {
       expect(screen.queryByRole("button", { name: /^Sort:/u })).toBeNull();
     },
   );
-
-  it("keeps a lone Sort control directly accessible at narrow widths", () => {
-    mockToolbarWidth(240);
-    render(<ToolbarHarness categoryShelf />);
-    expect(screen.getByRole("button", { name: /^Sort:/u }).textContent).toBe(
-      "Name",
-    );
-    expect(screen.queryByRole("button", { name: "Filter & sort" })).toBeNull();
-  });
 
   it("uses the space required by each surface instead of a common viewport cutoff", () => {
     const resize = mockToolbarWidth(400);

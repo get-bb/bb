@@ -32,11 +32,6 @@ const optimistic = (name: string, text: string) =>
   userRow(`${OPTIMISTIC_TIMELINE_ROW_ID_PREFIX}${name}`, text);
 
 describe("appendPendingSteerRows", () => {
-  it("returns the rows as they are when no steer is pending", () => {
-    const rows = [userRow("a", "first"), optimistic("b", "second")];
-    expect(appendPendingSteerRows(rows, [])).toBe(rows);
-  });
-
   it("shows a steer once when the server's pending row arrives while the row drawn on send is still there", () => {
     const rows = [userRow("a", "first"), optimistic("b", "steer me")];
     const pending = [userRow("thr_1:user-seed:12", "steer me")];

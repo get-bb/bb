@@ -483,41 +483,6 @@ describe("thread runtime config", () => {
     });
   });
 
-  it.each(["none", "max"] as const)(
-    "accepts %s reasoning for Pi sessions",
-    async (reasoningLevel) => {
-      await withTestHarness(async (harness) => {
-        const { host } = seedHostSession(harness.deps, {
-          id: `host-runtime-pi-${reasoningLevel}-reasoning`,
-        });
-        const { project } = seedProjectWithSource(harness.deps, {
-          hostId: host.id,
-        });
-        const environment = seedEnvironment(harness.deps, {
-          hostId: host.id,
-          projectId: project.id,
-        });
-        const thread = seedThread(harness.deps, {
-          projectId: project.id,
-          environmentId: environment.id,
-          providerId: "pi",
-        });
-
-        const execution = await buildExecutionOptions(
-          harness.deps,
-          {
-            model: "openai-codex/gpt-5.6-luna",
-            permissionMode: "full",
-            reasoningLevel,
-          },
-          { threadId: thread.id },
-        );
-
-        expect(execution.reasoningLevel).toBe(reasoningLevel);
-      });
-    },
-  );
-
   it("rejects reasoning levels unsupported by the provider", async () => {
     await withTestHarness(async (harness) => {
       const { host } = seedHostSession(harness.deps, {

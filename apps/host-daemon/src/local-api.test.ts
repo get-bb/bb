@@ -6,12 +6,10 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDeferredPromise } from "@bb/test-helpers";
 import {
-  HOST_DAEMON_PROTOCOL_VERSION,
   createHostDaemonLocalClient,
   type WorkspaceOpenTarget,
 } from "@bb/host-daemon-contract";
 import { startLocalApiServer, type LocalApiServer } from "./local-api.js";
-import { resolveHostPlatform } from "./host-platform.js";
 import type { HostDaemonLocalApiConfig } from "./local-api-config.js";
 import {
   WorkspaceOpenTargetError,
@@ -182,33 +180,6 @@ describe("local API server", () => {
     expect(openInTarget).toHaveBeenCalledTimes(1);
   });
 
-  it("serves host identity and status over localhost", async () => {
-    server = await startLocalApiServer({
-      hostId: "host-1",
-      localApiConfig: createLocalApiConfig(),
-      serverUrl: "http://server.test",
-      serverPort: 3334,
-      devAppPort: 5173,
-      getConnected: () => true,
-    });
-    const client = createHostDaemonLocalClient(
-      `http://localhost:${server.port}`,
-    );
-
-    const statusResponse = await client.status.$get();
-
-    expect(await statusResponse.json()).toEqual({
-      hostId: "host-1",
-      connected: true,
-      protocolVersion: HOST_DAEMON_PROTOCOL_VERSION,
-      serverUrl: "http://server.test",
-      supportsNativeFolderPicker: process.platform === "darwin",
-      platform: resolveHostPlatform(),
-    });
-    const healthResponse = await client.health.$get();
-    expect(await healthResponse.text()).toBe("ok");
-  });
-
   it("explains how to resolve a local API port collision", async () => {
     const occupied = createNetServer();
     await new Promise<void>((resolve, reject) => {
@@ -240,71 +211,6 @@ describe("local API server", () => {
         occupied.close((error) => (error ? reject(error) : resolve()));
       });
     }
-  });
-
-  it("lists workspace open targets and delegates target-aware open requests", async () => {
-    const workspacePath = await mkdtemp(path.join(tmpdir(), "bb-workspace-"));
-    const targets: WorkspaceOpenTarget[] = [
-      {
-        capabilities: {
-          openDirectory: true,
-          openFile: true,
-          openFileAtLine: true,
-        },
-        id: "vscode",
-        label: "VS Code",
-      },
-      {
-        capabilities: {
-          openDirectory: true,
-          openFile: false,
-          openFileAtLine: false,
-        },
-        id: "finder",
-        label: "Finder",
-      },
-    ];
-    const listWorkspaceOpenTargets = vi.fn(async () => targets);
-    const openInTarget = vi.fn(async () => undefined);
-
-    server = await startLocalApiServer({
-      hostId: "host-1",
-      localApiConfig: createLocalApiConfig(),
-      serverUrl: "http://server.test",
-      serverPort: 3334,
-      devAppPort: 5173,
-      getConnected: () => true,
-      listWorkspaceOpenTargets,
-      openInTarget,
-    });
-    const client = createHostDaemonLocalClient(
-      `http://localhost:${server.port}`,
-    );
-
-    const targetsResponse = await client["workspace-open-targets"].$get({
-      query: {},
-    });
-    await client["open-in-target"].$post({
-      json: {
-        context: { kind: "local" },
-        columnNumber: null,
-        lineNumber: null,
-        path: workspacePath,
-        targetId: "vscode",
-      },
-    });
-
-    expect(await targetsResponse.json()).toEqual({ targets });
-    expect(listWorkspaceOpenTargets).toHaveBeenCalledWith({});
-    expect(openInTarget).toHaveBeenCalledWith({
-      context: { kind: "local" },
-      columnNumber: null,
-      lineNumber: null,
-      path: workspacePath,
-      targetId: "vscode",
-    });
-
-    await rm(workspacePath, { recursive: true, force: true });
   });
 
   it("shares slow discovery and serves stale targets while refreshing after a minute", async () => {

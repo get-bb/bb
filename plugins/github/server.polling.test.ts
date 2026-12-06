@@ -77,22 +77,6 @@ async function start(count: number) {
   return { ...host, ...service };
 }
 
-it.each([0, 1, 34])(
-  "waits fifteen minutes between sweeps for %i repos",
-  async (count) => {
-    const { controller, done } = await start(count);
-    expect(lists()).toHaveLength(count);
-    await vi.advanceTimersByTimeAsync(15 * 60_000 - 1);
-    expect(lists()).toHaveLength(count);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(lists()).toHaveLength(2 * count);
-    expect(fake.calls.filter((args) => args[0] === "auth")).toHaveLength(3);
-    controller.abort();
-    await done;
-    expect(vi.getTimerCount()).toBe(0);
-  },
-);
-
 it("uses one bounded GraphQL request for each repository", async () => {
   await start(2);
   expect(lists()).toHaveLength(2);

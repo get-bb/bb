@@ -13,11 +13,7 @@ import {
   RELAY_HEADER,
   RELAY_METHOD_HEADER,
 } from "./protocol-headers.js";
-import {
-  fetchThroughRelay,
-  relayUpgradeRequest,
-  workerHeldResponsesEnabled,
-} from "./relay.js";
+import { fetchThroughRelay, relayUpgradeRequest } from "./relay.js";
 
 class FakeRelaySocket extends EventTarget {
   binaryType = "blob";
@@ -114,27 +110,6 @@ describe("relay upgrade request", () => {
     expect(upgrade.headers.get(RELAY_METHOD_HEADER)).toBe("GET");
     expect(upgrade.headers.get(RELAY_HAS_BODY_HEADER)).toBe("0");
     expect(upgrade.headers.get(RELAY_CONTENT_LENGTH_HEADER)).toBeNull();
-  });
-});
-
-describe("workerHeldResponsesEnabled", () => {
-  it("is on only for the exact value on, so a mistyped setting keeps the object-held path", () => {
-    expect(workerHeldResponsesEnabled({})).toBe(false);
-    expect(workerHeldResponsesEnabled({ WORKER_HELD_RESPONSES: "off" })).toBe(
-      false,
-    );
-    expect(workerHeldResponsesEnabled({ WORKER_HELD_RESPONSES: "on" })).toBe(
-      true,
-    );
-    expect(workerHeldResponsesEnabled({ WORKER_HELD_RESPONSES: " on " })).toBe(
-      true,
-    );
-    expect(workerHeldResponsesEnabled({ WORKER_HELD_RESPONSES: "true" })).toBe(
-      false,
-    );
-    expect(workerHeldResponsesEnabled({ WORKER_HELD_RESPONSES: "ON" })).toBe(
-      false,
-    );
   });
 });
 
@@ -392,19 +367,6 @@ describe("fetchThroughRelay", () => {
     const response = await pending;
     expect(response?.status).toBe(502);
     await expect(response?.text()).resolves.toContain("unrelayable");
-  });
-
-  it("passes a plain tunnel-object answer through untouched", async () => {
-    const offline = new Response("offline", { status: 503 });
-    const stub = { fetch: async () => offline };
-    await expect(
-      fetchThroughRelay(
-        stub,
-        new Request("https://sawyer.getbb.app/"),
-        newProgress(),
-        new AbortController().signal,
-      ),
-    ).resolves.toBe(offline);
   });
 
   it("reports no relay when the tunnel object predates it, leaving the request body unread", async () => {

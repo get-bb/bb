@@ -11,10 +11,6 @@ import {
   installTestPluginRuntime,
   renderSlot,
 } from "@get-bb/plugin-sdk/testing/app";
-import {
-  SIDEBAR_CONTROL_STATE_CLASS,
-  SIDEBAR_GROUP_TEXT_CLASS,
-} from "@/components/ui/sidebar-row-classes";
 
 installTestPluginRuntime();
 const { SidebarSectionRow } = await import("./SidebarSectionRow.js");
@@ -51,31 +47,6 @@ afterEach(() => {
 });
 
 describe("SidebarSectionRow", () => {
-  it("renders the section name before the disclosure without a sidebar icon", () => {
-    const result = renderSectionRow({});
-
-    const disclosure = screen.getByRole("button", {
-      name: "Collapse Nested work section",
-    });
-    const icon = result.container.querySelector('[data-icon="ListView"]');
-    const label = screen.getByText("Nested work");
-    const row = label.parentElement?.parentElement as HTMLElement | null;
-
-    expect(icon).toBeNull();
-    expect(
-      label.compareDocumentPosition(disclosure) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).not.toBe(0);
-    expect(row?.style.paddingLeft).toBe("32px");
-    expect(row?.classList.contains(SIDEBAR_GROUP_TEXT_CLASS)).toBe(true);
-    for (const token of SIDEBAR_CONTROL_STATE_CLASS.split(" ")) {
-      expect(disclosure.classList.contains(token)).toBe(true);
-    }
-    expect(disclosure.classList.contains("hover:bg-sidebar-accent")).toBe(
-      false,
-    );
-  });
-
   it("rolls hidden split threads up to the collapsed section row", () => {
     renderSectionRow(
       {

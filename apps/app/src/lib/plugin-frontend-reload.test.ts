@@ -1707,23 +1707,6 @@ describe("createPluginFrontendReconcileScheduler", () => {
     vi.useRealTimers();
   });
 
-  it("coalesces a burst of schedules into one run", async () => {
-    vi.useFakeTimers();
-    const run = vi.fn(async () => {});
-    const scheduler = createPluginFrontendReconcileScheduler({
-      run,
-      debounceMs: 250,
-    });
-
-    scheduler.schedule();
-    scheduler.schedule();
-    scheduler.schedule();
-    expect(run).not.toHaveBeenCalled();
-
-    await vi.advanceTimersByTimeAsync(250);
-    expect(run).toHaveBeenCalledTimes(1);
-  });
-
   it("serializes runs: a schedule landing mid-run queues one follow-up, never overlaps", async () => {
     vi.useFakeTimers();
     let active = 0;

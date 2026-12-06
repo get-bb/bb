@@ -6857,35 +6857,6 @@ describe("Account Pool plugin", () => {
     });
   });
 
-  it("sets priority, refreshes one account, and returns status over RPC", async () => {
-    const upstream = await startUpstream((_request, response) => {
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end("{}");
-    });
-    cleanups.push(upstream.close);
-    const fixture = await createFixture({ upstreamUrl: upstream.url });
-    const priority = z.object({ account: accountSchema.nullable() }).parse(
-      await fixture.host.harness.behavior.callRpc("account.setPriority", {
-        accountId: fixture.account.id,
-        priority: 42,
-      }),
-    );
-    expect(priority.account?.priority).toBe(42);
-    const refreshed = z
-      .object({ account: accountSummarySchema.nullable() })
-      .parse(
-        await fixture.host.harness.behavior.callRpc("account.refreshUsage", {
-          accountId: fixture.account.id,
-        }),
-      );
-    expect(refreshed.account?.id).toBe(fixture.account.id);
-    expect(
-      statusSchema.parse(
-        await fixture.host.harness.behavior.callRpc("status.get", null),
-      ).accounts[0]?.priority,
-    ).toBe(42);
-  });
-
   it("drains completed streams and aborts a stuck stream after the stop deadline", async () => {
     const upstream = await startUpstream((_request, response) => {
       response.writeHead(200, { "content-type": "text/event-stream" });

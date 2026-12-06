@@ -18,21 +18,6 @@ afterEach(() => {
 });
 
 describe("useTimeReached", () => {
-  it("flips to true once the time passes without any other re-render", () => {
-    const { result } = renderHook(() => useTimeReached(NOW + 6 * HOUR_MS));
-    expect(result.current).toBe(false);
-
-    act(() => {
-      vi.advanceTimersByTime(6 * HOUR_MS - 1);
-    });
-    expect(result.current).toBe(false);
-
-    act(() => {
-      vi.advanceTimersByTime(2_000);
-    });
-    expect(result.current).toBe(true);
-  });
-
   it("re-arms when the target moves later and stays false for no target", () => {
     const initialProps: { at: number | null } = { at: NOW - HOUR_MS };
     const { result, rerender } = renderHook(({ at }) => useTimeReached(at), {

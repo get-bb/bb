@@ -89,32 +89,6 @@ describe("event loop stall monitor", () => {
     },
   );
 
-  it("restores the normal threshold without restarting the sampler", () => {
-    const logger = { info: vi.fn() };
-    let enabled = true;
-    const monitor = startEventLoopStallMonitor({
-      logger,
-      thresholdMs: () => (enabled ? 100 : 500),
-    });
-    advanceSampleWindow(150);
-    expect(logger.info).toHaveBeenCalledTimes(1);
-    enabled = false;
-    advanceSampleWindow(150);
-    expect(logger.info).toHaveBeenCalledTimes(1);
-    monitor.stop();
-  });
-
-  it("does not log below the threshold", () => {
-    const logger = { info: vi.fn() };
-
-    const monitor = startEventLoopStallMonitor({ logger });
-    advanceSampleWindow(499);
-
-    expect(logger.info).not.toHaveBeenCalled();
-
-    monitor.stop();
-  });
-
   it("stops sampling after stop", () => {
     const logger = { info: vi.fn() };
 

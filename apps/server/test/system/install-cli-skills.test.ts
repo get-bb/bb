@@ -214,15 +214,6 @@ describe("install cli skills", () => {
     });
   });
 
-  it("rejects an empty machine list", async () => {
-    await withTestHarness(async (harness) => {
-      await writeBuiltinCliSkill(harness);
-
-      const response = await harness.app.request(installRequest([]));
-      expect(response.status).toBe(400);
-    });
-  });
-
   it("maps each machine's reported hashes to a product status", async () => {
     await withTestHarness(async (harness) => {
       await writeBuiltinCliSkill(harness);

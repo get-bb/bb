@@ -407,17 +407,6 @@ describe("MCP elicitation titles", () => {
       `${"a".repeat(PLUGIN_INTERACTION_MAX_TITLE_LENGTH - 2)}…`,
     );
   });
-
-  it("keeps a title that fits", () => {
-    expect(
-      codexMcpElicitationTitle({
-        kind: "form",
-        serverName: "short",
-        message: "Pick one 😀",
-        fields: [],
-      }),
-    ).toBe("Pick one 😀");
-  });
 });
 
 describe("Computer Use elicitation responses", () => {

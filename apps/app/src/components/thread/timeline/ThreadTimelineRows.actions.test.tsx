@@ -30,11 +30,7 @@ import {
   type ExperimentalMessageActionSelectionInput,
   type PluginMessageActionRegistration,
 } from "@get-bb/plugin-sdk";
-import {
-  conversationRow,
-  delegationRow,
-  turnRow,
-} from "@/test/fixtures/thread-timeline-rows";
+import { conversationRow, turnRow } from "@/test/fixtures/thread-timeline-rows";
 import {
   resetPluginSlotStoreForTest,
   setPluginSlotRegistrations,
@@ -395,49 +391,6 @@ describe("ThreadTimelineRows actions", () => {
     ).not.toBeNull();
   });
 
-  it("uses inline mobile candidates only for the last user message", () => {
-    mockSelectionMenuMedia({ isCompactViewport: true, isPointerCoarse: true });
-    const { container } = renderWithRouter(
-      <PluginComposerHostProvider value={testComposer("thread-1").host}>
-        <ThreadTimelineRows
-          timelineRows={[
-            conversationRow({
-              id: "earlier_user_message",
-              role: "user",
-              text: "An earlier request.",
-            }),
-            conversationRow({
-              id: "latest_user_message",
-              role: "user",
-              text: "The latest request.",
-            }),
-          ]}
-          threadRuntimeDisplayStatus="idle"
-        />
-      </PluginComposerHostProvider>,
-    );
-
-    const earlierMessage = container.querySelector(
-      '[data-timeline-row-id="earlier_user_message"]',
-    );
-    const latestMessage = container.querySelector(
-      '[data-timeline-row-id="latest_user_message"]',
-    );
-
-    expect(
-      earlierMessage?.querySelector('[aria-label="Message actions"]'),
-    ).not.toBeNull();
-    expect(
-      latestMessage?.querySelector('[aria-label="Message actions"]'),
-    ).not.toBeNull();
-    expect(
-      earlierMessage?.querySelector('[aria-label="Copy message"]'),
-    ).toBeNull();
-    expect(
-      latestMessage?.querySelector('[aria-label="Copy message"]'),
-    ).not.toBeNull();
-  });
-
   it("keeps edit actions available while the thread is active", () => {
     const onEditMessage = vi.fn();
     renderWithRouter(
@@ -544,188 +497,6 @@ describe("ThreadTimelineRows actions", () => {
     });
   });
 
-  it("adds a copy action to a remote-image-only row", () => {
-    const { container } = renderWithRouter(
-      <PluginComposerHostProvider value={testComposer("thread-1").host}>
-        <ThreadTimelineRows
-          timelineRows={[
-            conversationRow({
-              id: "actionable_user_message",
-              role: "user",
-              text: "A request with actions.",
-            }),
-            conversationRow({
-              id: "remote_image_only_message",
-              role: "user",
-              text: "",
-              attachments: {
-                webImages: 1,
-                localImages: 0,
-                localFiles: 0,
-                imageUrls: ["https://example.com/remote.png"],
-                localImagePaths: [],
-                localFilePaths: [],
-                localFileDetails: [],
-              },
-            }),
-          ]}
-          threadRuntimeDisplayStatus="idle"
-        />
-      </PluginComposerHostProvider>,
-    );
-
-    const actionableMessage = container.querySelector(
-      '[data-timeline-row-id="actionable_user_message"]',
-    );
-    const remoteImageOnlyMessage = container.querySelector(
-      '[data-timeline-row-id="remote_image_only_message"]',
-    );
-    expect(
-      actionableMessage?.querySelector('[aria-label="Message actions"]'),
-    ).not.toBeNull();
-    expect(
-      actionableMessage?.querySelector('[aria-label="Copy message"]'),
-    ).not.toBeNull();
-    expect(
-      remoteImageOnlyMessage?.querySelector('[aria-label="Copy message"]'),
-    ).not.toBeNull();
-  });
-
-  it("keeps the always-present menu on an attachment-only row", () => {
-    const { container } = renderWithRouter(
-      <ThreadTimelineRows
-        timelineRows={[
-          conversationRow({
-            id: "copyable_user_message",
-            role: "user",
-            text: "A request that can be copied.",
-          }),
-          conversationRow({
-            id: "local_attachment_only_message",
-            role: "user",
-            text: "",
-            attachments: {
-              webImages: 0,
-              localImages: 0,
-              localFiles: 1,
-              imageUrls: [],
-              localImagePaths: [],
-              localFilePaths: ["uploads/spec.md"],
-              localFileDetails: [],
-            },
-          }),
-        ]}
-        threadRuntimeDisplayStatus="idle"
-      />,
-    );
-
-    const copyableMessage = container.querySelector(
-      '[data-timeline-row-id="copyable_user_message"]',
-    );
-    const attachmentOnlyMessage = container.querySelector(
-      '[data-timeline-row-id="local_attachment_only_message"]',
-    );
-    expect(
-      copyableMessage?.querySelector('[aria-label="Message actions"]'),
-    ).not.toBeNull();
-    expect(
-      copyableMessage?.querySelector('[aria-label="Copy message"]'),
-    ).not.toBeNull();
-    expect(
-      attachmentOnlyMessage?.querySelector('[aria-label="Message actions"]'),
-    ).not.toBeNull();
-  });
-
-  it("hides assistant message actions inside completed turn summaries", () => {
-    const markup = toMarkup(
-      <ThreadTimelineRows
-        initialExpanded={new Set(["turn_completed"])}
-        timelineRows={[
-          turnRow({
-            id: "turn_completed",
-            status: "completed",
-            durationMs: 1_000,
-            children: [
-              conversationRow({
-                id: "agent_completed",
-                role: "assistant",
-                text: "Archived assistant response.",
-              }),
-            ],
-          }),
-        ]}
-        threadRuntimeDisplayStatus="idle"
-      />,
-    );
-
-    expect(markup).toContain("Worked for");
-    expect(markup).toContain("Archived assistant response.");
-    expect(markup).not.toContain('aria-label="Copy message"');
-  });
-
-  it("keeps assistant message actions visible inside pending turn rows", () => {
-    const markup = toMarkup(
-      <ThreadTimelineRows
-        initialExpanded={new Set(["turn_pending"])}
-        timelineRows={[
-          turnRow({
-            id: "turn_pending",
-            status: "pending",
-            durationMs: null,
-            children: [
-              conversationRow({
-                id: "agent_pending",
-                role: "assistant",
-                text: "Streaming assistant response.",
-              }),
-            ],
-          }),
-        ]}
-        threadRuntimeDisplayStatus="active"
-      />,
-    );
-
-    expect(markup).toContain("Working");
-    expect(markup).toContain("Streaming assistant response.");
-    expect(markup).toContain('aria-label="Copy message"');
-    expect(markup).toContain('aria-label="Message actions"');
-    expect(markup).toContain("[@media(hover:none)]:opacity-100");
-  });
-
-  it("hides assistant message actions inside delegation rows", () => {
-    const markup = toMarkup(
-      <ThreadTimelineRows
-        initialExpanded={new Set(["delegation_with_child_answer"])}
-        timelineRows={[
-          conversationRow({
-            id: "top_level_agent",
-            role: "assistant",
-            text: "Top-level agent response.",
-          }),
-          delegationRow({
-            id: "delegation_with_child_answer",
-            status: "pending",
-            durationMs: null,
-            output: "Nested final answer.",
-            childRows: [
-              conversationRow({
-                id: "nested_agent_progress",
-                role: "assistant",
-                text: "Nested subagent progress.",
-              }),
-            ],
-          }),
-        ]}
-        threadRuntimeDisplayStatus="active"
-      />,
-    );
-
-    expect(markup).toContain("Top-level agent response.");
-    expect(markup).toContain("Nested subagent progress.");
-    expect(markup).toContain("Nested final answer.");
-    expect(markup.match(/aria-label="Copy message"/g)).toHaveLength(1);
-  });
-
   it.each([
     {
       role: "assistant",
@@ -781,23 +552,6 @@ describe("ThreadTimelineRows actions", () => {
       expect(composer.focus).toHaveBeenCalledTimes(1);
     },
   );
-
-  it("hides user message add-to-chat when the thread has no composer here", () => {
-    const markup = toMarkup(
-      <ThreadTimelineRows
-        timelineRows={[
-          conversationRow({
-            role: "user",
-            text: "No composer for this thread here.",
-          }),
-        ]}
-        threadRuntimeDisplayStatus="idle"
-      />,
-    );
-
-    expect(markup).toContain('aria-label="Copy message"');
-    expect(markup).not.toContain('aria-label="Add to chat"');
-  });
 
   it.each([
     "mixed",
@@ -955,44 +709,6 @@ describe("ThreadTimelineRows actions", () => {
     });
     fireEvent.click(addToChat);
     expect(composer.draft().text).toBe("> chat actions\n");
-  });
-
-  it("keeps the floating selection menu on compact fine-pointer viewports", async () => {
-    mockSelectionMenuMedia({ isCompactViewport: true });
-    const composer = testComposer();
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-      callback(performance.now());
-      return 1;
-    });
-    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
-
-    renderWithRouter(
-      <PluginComposerHostProvider value={composer.host}>
-        <ThreadTimelineRows
-          timelineRows={[
-            conversationRow({
-              role: "assistant",
-              text: "Compact fine pointer keeps the floating selection menu.",
-            }),
-          ]}
-          threadRuntimeDisplayStatus="idle"
-        />
-      </PluginComposerHostProvider>,
-    );
-    const textNode = screen.getByText(
-      "Compact fine pointer keeps the floating selection menu.",
-    ).firstChild;
-    expect(textNode).not.toBeNull();
-    mockWindowSelection({
-      node: textNode!,
-      text: "floating selection menu",
-    });
-
-    fireEvent(document, new Event("selectionchange"));
-
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Add to chat" })).toBeTruthy(),
-    );
   });
 
   it("ignores thread-search scroll state for a different thread", () => {

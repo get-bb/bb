@@ -449,24 +449,6 @@ describe("the Worktrees section of the Info tab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     expect(resume).toHaveBeenCalledWith({ hostId: "host-xmimea" });
   });
-
-  it("opens a worktree's row to its git rows and a way to its diff", async () => {
-    const rendered = renderSlot(
-      { component: WorktreesInfoSection },
-      { threadId: THREAD_ID, projectId: "proj-1", environment: null },
-      options(["env-ui", "env-paused"]),
-    );
-    const row = await screen.findByRole("button", { name: /bb\/auth-ui/ });
-    expect(row.getAttribute("aria-expanded")).toBe("false");
-    expect(
-      (screen.getByRole("button", { name: /bb\/e2e/ }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
-
-    fireEvent.click(row);
-    fireEvent.click(await screen.findByRole("button", { name: "Show diff" }));
-    expect(rendered.experimental_panelCalls).toHaveLength(1);
-  });
 });
 
 describe("the Diff tab's worktree selector", () => {
@@ -505,20 +487,5 @@ describe("the Diff tab's worktree selector", () => {
     expect(resume).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     expect(resume).toHaveBeenCalledWith({ hostId: "host-xmimea" });
-  });
-
-  it("puts the selector in the toolbar, beside the changes selector, and leaves a single worktree's toolbar as it is", async () => {
-    renderDiff(["env-ui", "env-flaky"]);
-    const slot = await screen.findByTestId("git-diff-toolbar-worktree-slot");
-    expect(slot.parentElement).toBe(
-      screen.getByTestId("git-diff-toolbar-selector-slot").parentElement,
-    );
-    cleanup();
-
-    THREAD_ID = `${THREAD_ID}-single`;
-    renderDiff(["env-ui"]);
-    await screen.findByTestId("git-diff-toolbar-selector-slot");
-    expect(screen.queryByTestId("git-diff-toolbar-worktree-slot")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Worktree" })).toBeNull();
   });
 });

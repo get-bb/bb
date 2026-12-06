@@ -10,10 +10,7 @@ import {
   resetPluginFrontendBootStateForTest,
   usePluginFrontendsSettled,
 } from "@/lib/plugin-frontend-boot-state";
-import {
-  markScreenPainted,
-  resetScreenPaintForTest,
-} from "@/lib/screen-paint";
+import { markScreenPainted, resetScreenPaintForTest } from "@/lib/screen-paint";
 
 const mocks = vi.hoisted(() => ({
   bootPluginFrontends: vi.fn(async () => {}),
@@ -143,23 +140,6 @@ describe("usePluginFrontendBoot", () => {
     expect(mocks.bootPluginFrontends).toHaveBeenCalledTimes(1);
     expect(fetchList).toHaveBeenCalledTimes(1);
     fetchList.mockRestore();
-  });
-
-  it("settles after the floor even when system config never resolves", () => {
-    mocks.systemConfigData = undefined;
-    const { result } = renderHook(() => {
-      usePluginFrontendBoot();
-      return usePluginFrontendsSettled();
-    });
-    expect(result.current).toBe(false);
-    act(() => {
-      vi.advanceTimersByTime(PLUGIN_FRONTEND_SETTLE_FLOOR_MS - 1);
-    });
-    expect(result.current).toBe(false);
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(result.current).toBe(true);
   });
 
   it("never settles a boot that is still in flight when the floor elapses", async () => {

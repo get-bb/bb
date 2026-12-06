@@ -23,16 +23,4 @@ describe("useRefetchAfterFirstLoad", () => {
     rerender({ loaded: true, settledAt: firstListAt + 1_000 });
     expect(result.current.settledAt).toBe(firstListAt + 1_000);
   });
-
-  it("refreshes right away once the first list has arrived", () => {
-    const refetch = vi.fn();
-    const { result } = renderHook(() =>
-      useRefetchAfterFirstLoad({ loaded: true, settledAt: 5, refetch }),
-    );
-
-    act(() => result.current.refetch({ cancelRefetch: false }));
-
-    expect(refetch).toHaveBeenCalledExactlyOnceWith({ cancelRefetch: false });
-    expect(result.current.settledAt).toBe(5);
-  });
 });

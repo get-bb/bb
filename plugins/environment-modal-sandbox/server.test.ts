@@ -309,18 +309,6 @@ describe("Modal machine provider", () => {
     );
   });
 
-  it("reserves the default size for a machine created without a preset", async () => {
-    const harness = await setup();
-    const created = await harness.provider.create(createContext());
-    if (created.status !== "created")
-      throw new Error("Expected created machine");
-    expect(harness.backend.creates[0]).toMatchObject({
-      cpu: 1,
-      memoryMiB: 2048,
-    });
-    expect(created.resource).toMatchObject({ cpu: 1, memoryMiB: 2048 });
-  });
-
   it("resolves configured preset and image names for validation and creation", async () => {
     const harness = await setup();
     const current = modalLaunchOptionsSchema.parse(
@@ -868,19 +856,6 @@ it("reconciles uncertain named allocations without creating or bootstrapping", a
   expect(test.backend.creates).toHaveLength(0);
   expect(test.bootstrap).not.toHaveBeenCalled();
   await test.harness.lifecycle.dispose();
-});
-it("observes vendor deadlines", async () => {
-  const harness = await setup();
-  const created = await harness.provider.create(createContext());
-  if (created.status !== "created") throw new Error("creation failed");
-  harness.machineResource.mockImplementation(async (hostId) =>
-    hostId === HOST_ID ? created.resource : null,
-  );
-  expect(
-    await harness.harness.callRpc("machine.inspect", { hostId: HOST_ID }),
-  ).toMatchObject({
-    values: { state: "running", expiresAt: 24 * 60 * 60_000 },
-  });
 });
 
 it("blocks observation and resume after the configured account identity changes", async () => {

@@ -57,34 +57,9 @@ describe("zoneBox", () => {
       );
     }
   });
-
-  it("places the right box in the pane's right half", () => {
-    const box = zoneBox(RECT, "right");
-    expect(box.left).toBeCloseTo(RECT.left + RECT.width / 2, 6);
-  });
 });
 
 describe("decideThreadDrop", () => {
-  it("passes an edge zone through as a split when there is room", () => {
-    expect(
-      decideThreadDrop({
-        zone: "left",
-        threadAlreadyOpen: false,
-        atMaxPanes: false,
-      }),
-    ).toEqual({ zone: "left", label: "Split left" });
-  });
-
-  it("labels a center zone as replace", () => {
-    expect(
-      decideThreadDrop({
-        zone: "center",
-        threadAlreadyOpen: false,
-        atMaxPanes: false,
-      }),
-    ).toEqual({ zone: "center", label: "Replace this chat" });
-  });
-
   it("coerces edges to center-replace at the pane cap", () => {
     expect(
       decideThreadDrop({

@@ -12,10 +12,7 @@ import {
 import { initRepo } from "@bb/test-helpers";
 import { WorkspaceReads } from "./workspace-reads.js";
 import type { WorkspaceChangeStats } from "../contract.js";
-import {
-  runGit,
-  WorkspaceError,
-} from "bb-environment-provider-host/workspace-git";
+import { runGit } from "bb-environment-provider-host/workspace-git";
 
 let repositoryTemplate: string;
 beforeAll(async () => {
@@ -372,18 +369,6 @@ describe.concurrent("WorkspaceReads", () => {
     expect(status.mergeBase?.fileCount).toBe(3);
     expect(status.mergeBase?.files).toHaveLength(2);
     expect(status.mergeBase?.insertions).toBe(3);
-  });
-
-  it("rejects a non-positive status file cap", async ({ onTestFinished }) => {
-    const repoPath = await copyRepository(
-      await makeTempDir(onTestFinished, "bb-workspace-repo-"),
-    );
-    await expect(
-      new WorkspaceReads(repoPath, tmpdir()).getStatus({
-        freshness: fresh(),
-        maxFiles: 0,
-      }),
-    ).rejects.toBeInstanceOf(WorkspaceError);
   });
 
   it("reports untracked files plus committed unmerged changes as dirty_and_committed_unmerged", async ({

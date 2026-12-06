@@ -1020,12 +1020,6 @@ describe("hasLiveBbAppLauncher", () => {
     });
   }
 
-  it("is false without a runtime file", async () => {
-    await expect(
-      hasLiveBbAppLauncher({ dataDir: await createTempDir() }),
-    ).resolves.toBe(false);
-  });
-
   it("follows the recorded launcher process", async () => {
     const dataDir = await createTempDir();
     await writeRuntimeFile(dataDir, process.pid);

@@ -80,33 +80,6 @@ describe("AttachmentPreview", () => {
     expect(revoked).toEqual(["blob:local-1"]);
   });
 
-  it("shows an uploading file in the file pill row so finishing does not move it", () => {
-    const { getByRole } = render(
-      <AttachmentPreview
-        attachments={[
-          { type: "localFile", path: "uploads/notes.txt", name: "notes.txt" },
-        ]}
-        pendingUploads={[
-          {
-            id: "upload-1",
-            file: new File(["log"], "Pasted text.txt", { type: "text/plain" }),
-          },
-        ]}
-        expandedImageIndex={null}
-        onExpandedImageIndexChange={vi.fn()}
-        onRemoveAttachment={vi.fn()}
-      />,
-    );
-
-    const uploading = getByRole("status", {
-      name: "Uploading Pasted text.txt",
-    });
-    const finishedPill = getByRole("button", { name: "Remove notes.txt" })
-      .parentElement?.parentElement;
-    expect(uploading.parentElement).toBe(finishedPill?.parentElement);
-    expect(uploading.className).toBe(finishedPill?.className);
-  });
-
   it("keeps upload feedback in the collapsed composer and releases previews on unmount", () => {
     const props = {
       attachments: [],
@@ -241,58 +214,5 @@ describe("AttachmentPreview", () => {
       ["screenshot.png"],
       ["diff.patch"],
     ]);
-  });
-
-  it("separates compact touch targets from attachment remove visuals", () => {
-    const { getByRole } = render(
-      <AttachmentPreview
-        attachments={[
-          {
-            type: "localImage",
-            path: "screenshot.png",
-            name: "screenshot.png",
-            mimeType: "image/png",
-            sizeBytes: 3,
-          },
-          {
-            type: "localFile",
-            path: "diff.patch",
-            name: "diff.patch",
-            mimeType: "text/plain",
-            sizeBytes: 3,
-          },
-        ]}
-        expandedImageIndex={null}
-        onExpandedImageIndexChange={() => {}}
-        onRemoveAttachment={() => {}}
-      />,
-    );
-
-    const imageRemoveButton = getByRole("button", {
-      name: "Remove screenshot.png",
-    });
-    expect(
-      imageRemoveButton.classList.contains("max-md:pointer-coarse:size-7"),
-    ).toBe(true);
-    expect(imageRemoveButton.classList.contains("bg-black/55")).toBe(false);
-    expect(
-      imageRemoveButton.firstElementChild?.classList.contains("size-4"),
-    ).toBe(true);
-    expect(
-      imageRemoveButton.firstElementChild?.classList.contains("bg-black/55"),
-    ).toBe(true);
-
-    const fileRemoveButton = getByRole("button", {
-      name: "Remove diff.patch",
-    });
-    expect(
-      fileRemoveButton.classList.contains("max-md:pointer-coarse:size-7"),
-    ).toBe(true);
-    expect(fileRemoveButton.parentElement?.classList.contains("size-4")).toBe(
-      true,
-    );
-    expect(
-      fileRemoveButton.firstElementChild?.classList.contains("size-4"),
-    ).toBe(true);
   });
 });

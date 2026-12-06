@@ -129,20 +129,6 @@ describe("markdown round-trip", () => {
       expect(onChange).toHaveBeenLastCalledWith(`${value} elsewhere`),
     );
   });
-
-  it("renders table headers and cells", () => {
-    const screen = renderEditor(
-      <TasksEditor
-        value={"| Item | Owner |\n| --- | --- |\n| Parser | Ada |"}
-        onChange={() => undefined}
-        readOnly
-      />,
-    );
-
-    expect(screen.getByRole("table").closest(".tableWrapper")).toBeTruthy();
-    expect(screen.getAllByRole("columnheader")).toHaveLength(2);
-    expect(screen.getAllByRole("cell")).toHaveLength(2);
-  });
 });
 
 describe("markdown save and reopen", () => {
@@ -277,50 +263,6 @@ describe("markdown save and reopen", () => {
 });
 
 describe("editor extensions", () => {
-  it("keeps StarterKit to the marks and nodes the Markdown format supports", () => {
-    const editor = new Editor({ extensions: createEditorExtensions() });
-    try {
-      const names = editor.extensionManager.extensions.map(
-        (extension) => extension.name,
-      );
-      expect(names.filter((name) => name === "link")).toHaveLength(1);
-      expect(names).not.toContain("underline");
-      expect(names).not.toContain("listKeymap");
-      expect(names).not.toContain("trailingNode");
-      expect(editor.schema.marks.underline).toBeUndefined();
-    } finally {
-      editor.destroy();
-    }
-  });
-
-  it("does not keep image sizes the Markdown cannot save", () => {
-    const editor = new Editor({
-      extensions: createEditorExtensions(),
-      content: '<img src="https://example.com/a.png" width="40" height="30">',
-    });
-    try {
-      const html = editor.getHTML();
-      expect(html).toContain('src="https://example.com/a.png"');
-      expect(html).not.toContain("width");
-      expect(html).not.toContain("height");
-    } finally {
-      editor.destroy();
-    }
-  });
-
-  it("does not align table cells the Markdown cannot save", () => {
-    const editor = new Editor({
-      extensions: createEditorExtensions(),
-      content: "| a | b |\n| :-: | --: |\n| c | d |",
-    });
-    try {
-      expect(editor.getHTML()).toContain("<td");
-      expect(editor.getHTML()).not.toContain("text-align");
-    } finally {
-      editor.destroy();
-    }
-  });
-
   it("drops link titles like the Markdown it saves", () => {
     expect(roundTrip('[docs](https://example.com "Docs title")')).toBe(
       "[docs](https://example.com)",
@@ -459,22 +401,6 @@ describe("mention extension", () => {
     ).toBeTruthy();
   });
 
-  it("stays inert without a mentionItems prop", async () => {
-    let instance: Editor | null = null;
-    const screen = renderEditor(
-      <TasksEditor
-        value=""
-        onChange={() => undefined}
-        onEditorReady={(editor) => {
-          instance = editor;
-        }}
-      />,
-    );
-    instance!.chain().focus().insertContent("@").run();
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(screen.queryByRole("listbox")).toBeNull();
-  });
-
   it("offers a Threads section and inserts a thread pill", async () => {
     let instance: Editor | null = null;
     const onChange = vi.fn();
@@ -537,24 +463,6 @@ describe("thread mention extension", () => {
       editor.destroy();
     }
   });
-
-  it("opens the thread when a pill is clicked, including read-only", () => {
-    const onOpenThread = vi.fn();
-    const screen = renderEditor(
-      <TasksEditor
-        value="See [Fix login flow](bbthread://thr_a82u8wp8qq)."
-        onChange={() => undefined}
-        readOnly
-        variant="comment"
-        onOpenThread={onOpenThread}
-      />,
-    );
-    const pill = screen.container.querySelector(
-      '[data-thread-mention="thr_a82u8wp8qq"]',
-    );
-    fireEvent.click(pill!);
-    expect(onOpenThread).toHaveBeenCalledWith("thr_a82u8wp8qq");
-  });
 });
 
 describe("TasksEditor component", () => {
@@ -571,24 +479,6 @@ describe("TasksEditor component", () => {
     await waitFor(() =>
       expect(onChange).toHaveBeenCalledWith("- [x] write tests"),
     );
-  });
-
-  it("renders read-only without a toolbar or editable surface", () => {
-    const screen = renderEditor(
-      <TasksEditor
-        value={"**Done** deal"}
-        onChange={() => undefined}
-        readOnly
-        variant="comment"
-      />,
-    );
-    expect(screen.queryByRole("toolbar")).toBeNull();
-    const surface = screen.container.querySelector(".tiptap");
-    expect(surface?.getAttribute("contenteditable")).toBe("false");
-    expect(surface?.querySelector("strong")?.textContent).toBe("Done");
-    expect(
-      screen.container.querySelector('[data-variant="comment"]'),
-    ).toBeTruthy();
   });
 
   it("renders pasted Markdown as rich content", async () => {

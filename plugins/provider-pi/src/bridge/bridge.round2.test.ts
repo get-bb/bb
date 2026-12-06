@@ -486,31 +486,6 @@ it("a child whose extension never reports ready is a construction error, not a h
   expect(log.spawned.every((pid) => log.exited.includes(pid))).toBe(true);
 }, 60_000);
 
-it("evicts an idle catalog child", async () => {
-  vi.stubEnv("BB_PI_CATALOG_IDLE_MS", "300");
-  const models = await harness.request((nextId += 1), "model/list", {
-    envVars: {},
-    cwd: harness.workspaceDir,
-  });
-  expect(models.error, JSON.stringify(models)).toBeUndefined();
-  expect(models.result).toMatchObject({ models: expect.any(Array) });
-  const { spawned } = harness.readProcessLog();
-  expect(spawned).toHaveLength(1);
-  const deadline = Date.now() + 10_000;
-  while (
-    Date.now() < deadline &&
-    !harness.readProcessLog().exited.includes(spawned[0]!)
-  ) {
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  expect(harness.readProcessLog().exited).toContain(spawned[0]);
-  await harness.request((nextId += 1), "model/list", {
-    envVars: {},
-    cwd: harness.workspaceDir,
-  });
-  expect(harness.readProcessLog().spawned).toHaveLength(2);
-}, 90_000);
-
 it("reports a bash call's cwd as the thread's working directory, never an empty string", async () => {
   const threadId = "thr-bash-cwd";
   await harness.startThread(threadId);

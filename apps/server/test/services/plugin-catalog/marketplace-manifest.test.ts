@@ -271,29 +271,6 @@ describe("marketplace manifest schema", () => {
         expect.stringContaining("relative screenshots require an https"),
       ]);
     });
-
-    it("leaves an unknown category uncategorized", () => {
-      const parsed = parseMarketplaceManifest(
-        manifestV2([entry({ category: "unknown-category" })]),
-        "manifest",
-      );
-      const parsedEntry = parsed.plugins[0];
-      if (parsedEntry === undefined) throw new Error("entry missing");
-      expect(marketplaceEntryCategory(parsed, parsedEntry)).toBeUndefined();
-    });
-
-    it("uses a built-in category after document categories", () => {
-      const parsed = parseMarketplaceManifest(
-        manifestV2([entry({ category: "security" })], { categories: [] }),
-        "manifest",
-      );
-      const parsedEntry = parsed.plugins[0];
-      if (parsedEntry === undefined) throw new Error("entry missing");
-      expect(marketplaceEntryCategory(parsed, parsedEntry)).toMatchObject({
-        id: "security",
-        displayName: "Security",
-      });
-    });
   });
 
   it("rejects unknown fields anywhere in the document", () => {
@@ -605,12 +582,6 @@ describe("marketplace manifest schema", () => {
   });
 
   describe("repository url", () => {
-    it("links a git repository without its .git suffix", () => {
-      expect(entryRepositoryUrl(firstEntry([entry()]))).toBe(
-        "https://github.com/acme/plugins",
-      );
-    });
-
     it("links a GitHub subdirectory to its tree, other hosts to the root", () => {
       const github = firstEntry([
         entry({

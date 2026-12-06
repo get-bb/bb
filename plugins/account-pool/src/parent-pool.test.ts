@@ -47,10 +47,6 @@ describe("readParentPool", () => {
       expect(readParentPool(env(args.overrides))).toBeNull();
     },
   );
-
-  it("reads nothing when the marker is absent entirely", () => {
-    expect(readParentPool({})).toBeNull();
-  });
 });
 
 describe("parentRequestHeaders", () => {

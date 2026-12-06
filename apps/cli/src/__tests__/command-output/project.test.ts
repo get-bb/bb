@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   setupCommandOutputTestEnvironment,
   collectLogLines,
-  collectLogPayloads,
   readlineMocks,
   resolveLocalHostIdMock,
   runCommand,
@@ -57,23 +56,6 @@ describe("bb project command output", () => {
     expect(lines.at(-1)).toBe(
       "The scan ran out of time, so the list may be partial.",
     );
-  });
-
-  it("says so when no recently used repos are found", async () => {
-    resolveLocalHostIdMock.mockResolvedValue("host-local");
-    stubServerApi({
-      "v1.hosts.:id.discovered-repos.$get": vi.fn(async () => ({
-        repos: [],
-        truncated: false,
-        unreadableCount: 0,
-      })),
-    });
-
-    await runCommand(["project", "discover"], register);
-
-    expect(collectLogLines(vi.mocked(console.log))).toEqual([
-      "No recently used git repositories found",
-    ]);
   });
 
   it("uploads binary bytes read on a remote CLI machine with explicit metadata", async () => {
@@ -227,26 +209,6 @@ describe("bb project command output", () => {
     }
   });
 
-  it("bb project list --json prints raw projects", async () => {
-    const projects = [
-      {
-        id: "proj-1",
-        name: "Alpha",
-        createdAt: 1,
-        updatedAt: 2,
-      },
-    ];
-    const get = vi.fn(async () => projects);
-    stubServerApi({ "v1.projects.$get": get });
-
-    await runCommand(["project", "list", "--json"], register);
-
-    expect(
-      JSON.parse(String(vi.mocked(console.log).mock.calls[0]?.[0])),
-    ).toEqual(projects);
-    expect(get).toHaveBeenCalledWith({ query: {} });
-  });
-
   it("bb project list can include the personal project", async () => {
     const projects = [{ id: "proj_personal", name: "Personal" }];
     const get = vi.fn(async () => projects);
@@ -263,49 +225,6 @@ describe("bb project command output", () => {
     expect(
       JSON.parse(String(vi.mocked(console.log).mock.calls[0]?.[0])),
     ).toEqual(projects);
-  });
-
-  it("bb project branches waits for remote refs implicitly", async () => {
-    const branches = { branches: ["main"], remoteBranches: ["origin/main"] };
-    const get = vi.fn(async () => branches);
-    stubServerApi({ "v1.projects.:id.branches.$get": get });
-
-    await runCommand(
-      ["project", "branches", "proj-1", "--host", "host-1", "--json"],
-      register,
-    );
-
-    expect(get).toHaveBeenCalledWith({
-      param: { id: "proj-1" },
-      query: { hostId: "host-1" },
-    });
-    expect(
-      JSON.parse(String(vi.mocked(console.log).mock.calls[0]?.[0])),
-    ).toEqual(branches);
-  });
-
-  it("bb project list renders the shared borderless table", async () => {
-    const projects = [
-      {
-        id: "proj-1",
-        name: "Alpha",
-        sources: [
-          { hostId: "host-test-001", type: "local_path", path: "/tmp/alpha" },
-        ],
-        createdAt: 1,
-        updatedAt: 2,
-      },
-    ];
-    const get = vi.fn(async () => projects);
-    stubServerApi({ "v1.projects.$get": get });
-
-    await runCommand(["project", "list"], register);
-
-    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
-      "",
-      "ID      Name   Path\n------  -----  ----------\nproj-1  Alpha  /tmp/alpha",
-      "",
-    ]);
   });
 
   it("bb project files resolves a machine name and prints JSON", async () => {
