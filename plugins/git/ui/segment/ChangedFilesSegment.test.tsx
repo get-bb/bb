@@ -189,6 +189,14 @@ function options(workEnvironmentIds: readonly string[]) {
   };
 }
 
+function VisibleProbe({ visible }: { visible: boolean }) {
+  return <output aria-label="Segment visible">{String(visible)}</output>;
+}
+
+function segmentVisible() {
+  return screen.getByRole("status", { name: "Segment visible" }).textContent;
+}
+
 const Summary = changedFilesSegmentPart("summary");
 const Details = changedFilesSegmentPart("details");
 const Action = changedFilesSegmentPart("action");
@@ -207,7 +215,7 @@ function Segment({ expanded }: { expanded: boolean }) {
   const visible = useChangedFilesSegmentVisible(props);
   return (
     <>
-      <output>{String(visible)}</output>
+      <VisibleProbe visible={visible} />
       <Summary {...props} />
       <Action {...props} />
       <Details {...props} />
@@ -240,7 +248,7 @@ describe("the changed-files line of a thread that runs in an environment", () =>
       const visible = useChangedFilesSegmentVisible(props);
       return (
         <>
-          <output>{String(visible)}</output>
+          <VisibleProbe visible={visible} />
           <Summary {...props} />
           <GitChangesContextCardRow
             threadId={THREAD_ID}
@@ -262,7 +270,7 @@ describe("the changed-files line of a thread that runs in an environment", () =>
       }),
     ).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.getByRole("status").textContent).toBe("true");
+    expect(segmentVisible()).toBe("true");
     expect(rendered.container.textContent).not.toContain("worktree");
     expect(
       rendered.rpcCalls
@@ -280,7 +288,7 @@ describe("the changed-files line of a thread that runs in no environment", () =>
       name: "Changed files: 2 worktrees, 7 files, +60 -10",
     });
     expect(summary.textContent).toContain("2 worktrees");
-    expect(screen.getByRole("status").textContent).toBe("true");
+    expect(segmentVisible()).toBe("true");
     const rows = [
       ...rendered.container.querySelectorAll("[data-worktree-changes]"),
     ];
@@ -368,7 +376,7 @@ describe("the changed-files line of a thread that runs in no environment", () =>
 
     renderSegment(["env-clean", "env-paused"]);
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(screen.getByRole("status").textContent).toBe("false");
+    expect(segmentVisible()).toBe("false");
     expect(screen.queryByRole("button", { name: /Changed files/u })).toBeNull();
   });
 });
