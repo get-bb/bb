@@ -12,18 +12,22 @@ const entry = z.object({
   http_headers_helper: z.unknown().optional(),
 });
 export function codex(text: string) {
-  return table("codex", config.parse(parse(text)).mcp_servers, (value) => {
-    const e = entry.parse(value);
-    if (e.command !== undefined) return local(e.command);
-    return remote(
-      e.url,
-      "http",
-      [
-        ...e.http_headers,
-        ...e.env_http_headers,
-        ...(e.bearer_token_env_var === undefined ? [] : ["Authorization"]),
-      ],
-      e.http_headers_helper !== undefined,
-    );
-  });
+  return table(
+    "codex-config",
+    config.parse(parse(text)).mcp_servers,
+    (value) => {
+      const e = entry.parse(value);
+      if (e.command !== undefined) return local(e.command);
+      return remote(
+        e.url,
+        "http",
+        [
+          ...e.http_headers,
+          ...e.env_http_headers,
+          ...(e.bearer_token_env_var === undefined ? [] : ["Authorization"]),
+        ],
+        e.http_headers_helper !== undefined,
+      );
+    },
+  );
 }

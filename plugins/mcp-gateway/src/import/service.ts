@@ -35,7 +35,7 @@ const agents: Record<ImportSource, string> = {
   "claude-user": "Claude Code",
   "claude-project": "Claude Code",
   "mcp-json": "Claude Code",
-  codex: "Codex",
+  "codex-config": "Codex",
   opencode: "OpenCode",
   gemini: "Gemini CLI",
 };

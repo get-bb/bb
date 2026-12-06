@@ -82,7 +82,7 @@ describe("reading definitions from agents", () => {
   it("parses Codex TOML tables, retaining header names but not values", async () => {
     const scan = await world().service.scan(scope);
     expect(entry(scan, "Design Tools")).toMatchObject({
-      source: "codex",
+      source: "codex-config",
       needsValues: ["Authorization", "X-Env", "X-Static"],
     });
     expect(entry(scan, "bin")).toMatchObject({
