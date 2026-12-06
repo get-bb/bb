@@ -208,6 +208,11 @@ export const BUILTIN_PLUGINS = [
     defaultEnabled: false,
   },
   {
+    name: "mcp-gateway",
+    pluginId: "bb--mcp-gateway",
+    defaultEnabled: true,
+  },
+  {
     name: "mcp",
     pluginId: "bb--mcp",
     defaultEnabled: false,

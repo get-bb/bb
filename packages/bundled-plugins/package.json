@@ -48,6 +48,7 @@
     "bb-plugin-bb--provider-usage": "workspace:*",
     "bb-plugin-push-notifications": "workspace:*",
     "bb-plugin-bb--mcp": "workspace:*",
+    "bb-plugin-bb--mcp-gateway": "workspace:*",
     "bb-plugin-bb--prompt-library": "workspace:*",
     "bb-plugin-scheduled-send": "workspace:*",
     "bb-plugin-secrets": "workspace:*",

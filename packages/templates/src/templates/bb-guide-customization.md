@@ -246,6 +246,10 @@ bb server and reaches machines only through its tools, so a thread needs no
 project and no machine. It defaults on for early adopters. While it is off, the
 bb harness plugin registers nothing and its threads can be read but not
 continued.
+`mcpGateway` turns on the MCP connections plugin: connect an MCP server to bb
+once with `bb mcp-gateway add <url>` and call its tools from any thread. While
+it is off the plugin registers nothing and stored connections are kept. The
+`mcp-gateway` skill has the commands.
 `bb settings general earlyAdopter on` (Settings → Experiments → Become an early
 adopter) turns on the experiments marked Early adopter, currently
 `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, `inlineVisEmbedAssets`,

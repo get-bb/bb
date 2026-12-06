@@ -1311,6 +1311,12 @@ either way.
   behind a running turn or steered in as `steerActiveThreadOnEnter` decides,
   with bb's model picker when the threads share a provider. It gates only the menu entry; the plugin's
   `bb bulk-reply send` command works either way.
+- `mcpGateway` turns on the MCP connections plugin. Connect an MCP server to
+  bb once with `bb mcp-gateway add <url>`, and its tools can be listed and
+  called from any thread with `bb mcp-gateway tools` and `bb mcp-gateway call`.
+  Header values such as API keys are stored encrypted on the server and are
+  never returned. While it is off, the plugin registers nothing: no
+  `bb mcp-gateway` command and no MCP address; stored connections are kept.
 - `bbHarness` (on for early adopters) turns on the bb harness plugin: an
   agent that runs inside the bb server and reaches machines only through its
   tools, so a thread needs no project, environment or machine. While it is

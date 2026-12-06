@@ -44,6 +44,7 @@ const unavailableSystemConfig: SystemConfigResponse = {
     inlineVisEmbedAssets: false,
     replyToThreads: false,
     bbHarness: false,
+    mcpGateway: false,
   },
   requireSignIn: false,
   appearance: defaultAppTheme,
