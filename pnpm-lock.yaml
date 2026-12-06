@@ -213,6 +213,9 @@ patchedDependencies:
   '@earendil-works/pi-ai@1.8.0':
     hash: b5bc6464016d5af647fd189621a6ceefee92af1f3bbc3ac2a3b99000979b65b4
     path: patches/@earendil-works__pi-ai@1.8.0.patch
+  '@earendil-works/pi-codemode@1.8.0':
+    hash: eb9537c102082cacee8b43cabbe7fecf3458a6deab2ec0d73e1323a9f786ae9b
+    path: patches/@earendil-works__pi-codemode@1.8.0.patch
   '@react-native-cookies/cookies@6.2.1':
     hash: 75a985785e2321a6dcf41dee560a5cda43b81d901a465705b0a976363062e590
     path: patches/@react-native-cookies__cookies@6.2.1.patch
@@ -4065,7 +4068,7 @@ importers:
         version: 1.8.0(patch_hash=b5bc6464016d5af647fd189621a6ceefee92af1f3bbc3ac2a3b99000979b65b4)(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
       '@earendil-works/pi-codemode':
         specifier: 1.8.0
-        version: 1.8.0
+        version: 1.8.0(patch_hash=eb9537c102082cacee8b43cabbe7fecf3458a6deab2ec0d73e1323a9f786ae9b)
       '@earendil-works/pi-durable':
         specifier: 1.8.0
         version: 1.8.0(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(@smithy/signature-v4@5.7.5)(esbuild@0.28.2)(google-auth-library@10.9.1)(react@19.3.1)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
@@ -19956,7 +19959,7 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-codemode@1.8.0':
+  '@earendil-works/pi-codemode@1.8.0(patch_hash=eb9537c102082cacee8b43cabbe7fecf3458a6deab2ec0d73e1323a9f786ae9b)':
     dependencies:
       quickjs-wasi: 3.6.2
 
@@ -19964,7 +19967,7 @@ snapshots:
     dependencies:
       '@earendil-works/pi-agent-core': 1.8.0(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
       '@earendil-works/pi-ai': 1.8.0(patch_hash=b5bc6464016d5af647fd189621a6ceefee92af1f3bbc3ac2a3b99000979b65b4)(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
-      '@earendil-works/pi-codemode': 1.8.0
+      '@earendil-works/pi-codemode': 1.8.0(patch_hash=eb9537c102082cacee8b43cabbe7fecf3458a6deab2ec0d73e1323a9f786ae9b)
       '@earendil-works/pi-mcp': 1.8.0
       '@earendil-works/pi-schema': 1.8.0
       '@earendil-works/pi-tui': 1.8.0
@@ -20001,7 +20004,7 @@ snapshots:
     dependencies:
       '@earendil-works/chord': 1.8.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1)
       '@earendil-works/pi-ai': 1.8.0(patch_hash=b5bc6464016d5af647fd189621a6ceefee92af1f3bbc3ac2a3b99000979b65b4)(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.1)(zod@4.6.7)
-      '@earendil-works/pi-codemode': 1.8.0
+      '@earendil-works/pi-codemode': 1.8.0(patch_hash=eb9537c102082cacee8b43cabbe7fecf3458a6deab2ec0d73e1323a9f786ae9b)
       '@earendil-works/pi-images': 0.1.1
       '@earendil-works/pi-schema': 1.8.0
       '@earendil-works/pi-telemetry': 1.8.0

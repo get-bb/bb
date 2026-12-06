@@ -61,6 +61,7 @@ patchedDependencies:
   app-builder-lib@26.18.0: patches/app-builder-lib@26.18.0.patch
   "@earendil-works/pi-ai@1.8.0": patches/@earendil-works__pi-ai@1.8.0.patch
   mermaid@12.4.1: patches/mermaid@12.4.1.patch
+  "@earendil-works/pi-codemode@1.8.0": patches/@earendil-works__pi-codemode@1.8.0.patch
 # minimumReleaseAge keeps its default (1 day): pnpm will not resolve a version younger than that
 # when it adds or updates a dependency. Installs from the committed lockfile are trusted, so a
 # dependency merged on the day it was published does not block `pnpm install` on main.

@@ -38,6 +38,7 @@ import {
 import type { StopLedger } from "./machine-tools.js";
 import type { NestedCalls } from "./nested-calls.js";
 import type { PluginTools } from "./plugin-tools.js";
+import { scriptJobTaskIds, type ScriptJobs } from "./script-jobs.js";
 import {
   COMPACTION_ENTRY_KIND,
   compactionClosed,
@@ -91,6 +92,7 @@ export interface PiBridgeArgs {
   agentChange?(turn: TurnAgentInput): Promise<AgentChange>;
   messageFor?(params: TurnStartParams, model: ModelRef): Promise<MessageOf>;
   idle?: Pick<IdleCompaction, "start" | "forget" | "dispose">;
+  jobs?: Pick<ScriptJobs, "sweep">;
 }
 
 export interface TurnAgentInput {
@@ -534,11 +536,15 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
 
   async function abortUnfollowedWork(harness: Harness): Promise<void> {
     const inspection = await harness.inspect(PI_CONTEXT);
+    const ofJobs = scriptJobTaskIds(inspection.tasks);
+    const tasks = inspection.tasks.filter(
+      (task) => !ofJobs.has(task.record.id),
+    );
     const working = new Set<ConversationId>([
       ...inspection.submissions
         .filter((submission) => submission.status !== "queued")
         .map((submission) => submission.conversationId),
-      ...inspection.tasks
+      ...tasks
         .filter((task) => !isIdleCompaction(task))
         .map((task) => task.record.conversationId),
     ]);
@@ -551,7 +557,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         `thread ${threadId} had work in the agent's storage that bb no longer waits for; it is being stopped`,
       );
       args.stops?.request(conversationId);
-      for (const task of inspection.tasks) {
+      for (const task of tasks) {
         if (task.record.conversationId === conversationId) {
           args.stopLeftover?.(task.record.memos);
         }
@@ -781,6 +787,9 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         }
       }
       await abortUnfollowedWork(harness);
+      await args.jobs?.sweep(harness).catch((error: unknown) => {
+        args.log("the records of ended scripts were not cleared", error);
+      });
       harness.resume();
       void args.idle?.start().catch((error: unknown) => {
         args.log("the threads to compact at rest were not read", error);
