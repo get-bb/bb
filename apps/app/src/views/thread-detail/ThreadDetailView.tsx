@@ -1,4 +1,4 @@
-import { AppPanelTabsPublisher } from "@/lib/app-panel-tabs";
+import { AppPanelTabsProvider } from "@/lib/app-panel-tabs";
 import {
   useAppPanelController,
   useSetFixedTabTarget,
@@ -1673,60 +1673,61 @@ function ThreadDetailViewInternal(
             isFocused={isFocused}
           >
             <AppNavigationHostCapture hostRef={surfaceHost} />
-            <AppPanelTabsPublisher
-              publish={panel.publishTabs}
+            <AppPanelTabsProvider
+              panel={panel}
               activeTabId={activeFixedSecondaryTabId}
               actionContext={THREAD_TAB_CONTEXT}
               fixedTabs={secondaryPanelFixedTabs}
               isOpen={isSecondaryPanelOpen}
               tabs={panelTabs}
-            />
-            {threadFixedTabs.observers}
-            <ThreadDetailSecondaryContent
-              header={timelineHeader}
-              main={threadScreen}
-              threadId={thread.id}
-              environment={threadTabEnvironment}
-              isSecondaryPanelOpen={isSecondaryPanelOpen}
-              isConversationCollapsed={isConversationCollapsed}
-              isBoundedPane={isBoundedPane}
-              onToggleSecondaryPanel={toggleSecondaryPanel}
-              onToggleConversationCollapse={toggleConversationCollapse}
-              renderHostedPanel={(panel) => (
-                <MarkdownLocalFileContextMenuContext.Provider
-                  value={getLocalFileContextMenuItems}
-                >
-                  <MarkdownLocalFileOpenTargetsContext.Provider
-                    value={fileOpenTargets}
+            >
+              {threadFixedTabs.observers}
+              <ThreadDetailSecondaryContent
+                header={timelineHeader}
+                main={threadScreen}
+                threadId={thread.id}
+                environment={threadTabEnvironment}
+                isSecondaryPanelOpen={isSecondaryPanelOpen}
+                isConversationCollapsed={isConversationCollapsed}
+                isBoundedPane={isBoundedPane}
+                onToggleSecondaryPanel={toggleSecondaryPanel}
+                onToggleConversationCollapse={toggleConversationCollapse}
+                renderHostedPanel={(panel) => (
+                  <MarkdownLocalFileContextMenuContext.Provider
+                    value={getLocalFileContextMenuItems}
                   >
-                    <UrlOpenRoutingProvider openInAppBrowser={openBrowser}>
-                      {panel}
-                    </UrlOpenRoutingProvider>
-                  </MarkdownLocalFileOpenTargetsContext.Provider>
-                </MarkdownLocalFileContextMenuContext.Provider>
-              )}
-              secondaryPanel={{
-                canNavigateTabs: isFocused,
-                activeTab: activeFixedSecondaryTab,
-                areFixedTabsReady: threadFixedTabs.isReady,
-                environmentId: thread.environmentId ?? undefined,
-                workspaceRootPath: environment?.path,
-                tabs: panelTabs,
-                fixedTabs: secondaryPanelFixedTabs,
-                splitPanelStateId: thread.id,
-                renderBrowserDeck,
-                isOpen: isSecondaryPanelOpen,
-                showFullScreenShortcut: true,
-                onClose: panel.close,
-                onCollapse: panel.close,
-                onOpenFileInEditor: handleOpenFileInEditor,
-                onTabReorder: reorderTab,
-                onOpenNewTab: handleOpenNewTab,
-                onOpenFilePreview: handleOpenFilePreview,
-                onSelectionAddToChat: handleSelectionAddToChat,
-                onPanelFocus: touchFixedPanelTabsState,
-              }}
-            />
+                    <MarkdownLocalFileOpenTargetsContext.Provider
+                      value={fileOpenTargets}
+                    >
+                      <UrlOpenRoutingProvider openInAppBrowser={openBrowser}>
+                        {panel}
+                      </UrlOpenRoutingProvider>
+                    </MarkdownLocalFileOpenTargetsContext.Provider>
+                  </MarkdownLocalFileContextMenuContext.Provider>
+                )}
+                secondaryPanel={{
+                  canNavigateTabs: isFocused,
+                  activeTab: activeFixedSecondaryTab,
+                  areFixedTabsReady: threadFixedTabs.isReady,
+                  environmentId: thread.environmentId ?? undefined,
+                  workspaceRootPath: environment?.path,
+                  tabs: panelTabs,
+                  fixedTabs: secondaryPanelFixedTabs,
+                  splitPanelStateId: thread.id,
+                  renderBrowserDeck,
+                  isOpen: isSecondaryPanelOpen,
+                  showFullScreenShortcut: true,
+                  onClose: panel.close,
+                  onCollapse: panel.close,
+                  onOpenFileInEditor: handleOpenFileInEditor,
+                  onTabReorder: reorderTab,
+                  onOpenNewTab: handleOpenNewTab,
+                  onOpenFilePreview: handleOpenFilePreview,
+                  onSelectionAddToChat: handleSelectionAddToChat,
+                  onPanelFocus: touchFixedPanelTabsState,
+                }}
+              />
+            </AppPanelTabsProvider>
           </AppNavigationSurfaceProvider>
         </UrlOpenRoutingProvider>
       </ThreadTimelineNavigationProvider>

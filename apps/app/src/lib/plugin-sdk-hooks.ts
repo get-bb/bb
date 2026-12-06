@@ -80,6 +80,7 @@ import { useServerConnectionState } from "@/hooks/useServerConnectionState";
 import { wsManager } from "@/lib/ws";
 import { pluginSdkSettingsQueryKey } from "@/hooks/queries/query-keys";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
+import { useAppPanelTabsSnapshot } from "@/lib/app-panel-tabs";
 import {
   createPluginPanelController,
   withRetiredAppPanelMembers,
@@ -351,11 +352,7 @@ function useExperimentalFixedTabTarget<Target extends JsonValue>(
 
 function useExperimentalPanelTabs(): ExperimentalPanelTabs {
   const { panel } = useAppNavigationHost();
-  return useSyncExternalStore(
-    panel.subscribeTabs,
-    panel.getTabs,
-    panel.getTabs,
-  );
+  return useAppPanelTabsSnapshot(panel);
 }
 
 export {
