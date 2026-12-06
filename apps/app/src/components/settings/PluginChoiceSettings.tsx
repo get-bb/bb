@@ -1,5 +1,6 @@
 import { useAtom, type WritableAtom } from "jotai";
-import type { SetStateAction } from "react";
+import { useMemo, type SetStateAction } from "react";
+import { z } from "zod";
 import {
   diffRendererProviderAtom,
   sourceCodeRendererProviderAtom,
@@ -28,6 +29,10 @@ import {
 import { getPluginDisplayName } from "@/lib/plugin-logos";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import {
+  createRememberedPluginEntries,
+  type MergedPluginEntries,
+} from "@/lib/remembered-plugin-entries";
+import {
   ReplacementProviderSetting,
   type BuiltInChoice,
 } from "./ReplacementProviderSetting";
@@ -37,6 +42,7 @@ interface ChoiceClaimant {
   id: string;
   title: string;
   description?: string;
+  pending: boolean;
 }
 
 type StringPickAtom = WritableAtom<string, [SetStateAction<string>], void>;
@@ -68,30 +74,107 @@ interface KeyedChoice {
 
 const BB_BUILT_IN = "bb (built-in)";
 
-function groupByKey<Registration extends { pluginId: string; id: string }>(
-  registrations: readonly Registration[],
-  keysOf: (registration: Registration) => readonly string[],
-  titleOf: (registration: Registration, key: string) => ChoiceClaimant,
+type ChoiceGroup =
+  | "slot:navigation"
+  | "slot:thread-list"
+  | "slot:source-code"
+  | "slot:diffs"
+  | "slot:composer"
+  | "slot:thread-header-title"
+  | "slot:thread-outline"
+  | "file-openers"
+  | "code-fences"
+  | "directives";
+
+interface ClaimantEntry extends Omit<ChoiceClaimant, "pending"> {
+  key: string;
+  group: ChoiceGroup;
+  member: string;
+}
+
+const claimantEntrySchema = z.object({
+  key: z.string().min(1),
+  group: z.enum([
+    "slot:navigation",
+    "slot:thread-list",
+    "slot:source-code",
+    "slot:diffs",
+    "slot:composer",
+    "slot:thread-header-title",
+    "slot:thread-outline",
+    "file-openers",
+    "code-fences",
+    "directives",
+  ]),
+  member: z.string(),
+  pluginId: z.string().min(1),
+  id: z.string().min(1),
+  title: z.string(),
+  description: z.string().optional(),
+});
+
+const rememberedChoiceClaimants = createRememberedPluginEntries(
+  "settings-choice-claimants",
+  claimantEntrySchema,
+);
+
+function claimantEntry(
+  group: ChoiceGroup,
+  member: string,
+  claimant: Omit<ChoiceClaimant, "pending">,
+): ClaimantEntry {
+  return {
+    key: [group, member, claimant.pluginId, claimant.id].join("\n"),
+    group,
+    member,
+    pluginId: claimant.pluginId,
+    id: claimant.id,
+    title: claimant.title,
+    ...(claimant.description === undefined
+      ? {}
+      : { description: claimant.description }),
+  };
+}
+
+function claimantOf(
+  entry: ClaimantEntry,
+  pendingKeys: ReadonlySet<string>,
+): ChoiceClaimant {
+  return {
+    pending: pendingKeys.has(entry.key),
+    pluginId: entry.pluginId,
+    id: entry.id,
+    title: entry.title,
+    ...(entry.description === undefined
+      ? {}
+      : { description: entry.description }),
+  };
+}
+
+function claimantsIn(
+  { entries, pendingKeys }: MergedPluginEntries<ClaimantEntry>,
+  group: ChoiceGroup,
+): ChoiceClaimant[] {
+  return entries
+    .filter((entry) => entry.group === group)
+    .map((entry) => claimantOf(entry, pendingKeys));
+}
+
+function claimantsByMember(
+  { entries, pendingKeys }: MergedPluginEntries<ClaimantEntry>,
+  group: ChoiceGroup,
 ): ReadonlyMap<string, readonly ChoiceClaimant[]> {
   const grouped = new Map<string, ChoiceClaimant[]>();
-  for (const registration of registrations) {
-    for (const key of keysOf(registration)) {
-      const claimants = grouped.get(key) ?? [];
-      claimants.push(titleOf(registration, key));
-      grouped.set(key, claimants);
-    }
+  for (const entry of entries) {
+    if (entry.group !== group) continue;
+    const claimants = grouped.get(entry.member) ?? [];
+    claimants.push(claimantOf(entry, pendingKeys));
+    grouped.set(entry.member, claimants);
   }
   return grouped;
 }
 
-export interface PluginChoices {
-  slots: readonly SlotChoice[];
-  fileOpeners: KeyedChoice;
-  codeFences: KeyedChoice;
-  directives: KeyedChoice;
-}
-
-export function usePluginChoices(): PluginChoices {
+function useChoiceClaimantEntries(): MergedPluginEntries<ClaimantEntry> {
   const navigations = usePluginSlotKind("experimentalSidebarNavigations");
   const threadLists = usePluginSlotKind("threadLists");
   const composers = usePluginSlotKind("composers");
@@ -102,6 +185,64 @@ export function usePluginChoices(): PluginChoices {
   const fileOpenerSlots = usePluginSlotKind("fileOpeners");
   const codeFenceRenderers = usePluginSlotKind("codeFenceRenderers");
   const messageDirectives = usePluginSlotKind("messageDirectives");
+  const live = useMemo(() => {
+    const titledByPlugin = (slot: { pluginId: string; id: string }) => ({
+      pluginId: slot.pluginId,
+      id: slot.id,
+      title: getPluginDisplayName(slot.pluginId),
+    });
+    return [
+      ...navigations.map((slot) => claimantEntry("slot:navigation", "", slot)),
+      ...threadLists.map((slot) => claimantEntry("slot:thread-list", "", slot)),
+      ...sourceCodeRenderers.map((slot) =>
+        claimantEntry("slot:source-code", "", slot),
+      ),
+      ...diffRenderers.map((slot) => claimantEntry("slot:diffs", "", slot)),
+      ...composers.map((slot) => claimantEntry("slot:composer", "", slot)),
+      ...threadHeaderTitles.map((slot) =>
+        claimantEntry("slot:thread-header-title", "", titledByPlugin(slot)),
+      ),
+      ...threadRailOutlines.map((slot) =>
+        claimantEntry("slot:thread-outline", "", titledByPlugin(slot)),
+      ),
+      ...fileOpenerSlots.flatMap((opener) =>
+        opener.extensions.map((extension) =>
+          claimantEntry("file-openers", extension, opener),
+        ),
+      ),
+      ...codeFenceRenderers.flatMap((renderer) =>
+        renderer.languages.map((language) =>
+          claimantEntry("code-fences", language, titledByPlugin(renderer)),
+        ),
+      ),
+      ...messageDirectives.map((directive) =>
+        claimantEntry("directives", directive.id, titledByPlugin(directive)),
+      ),
+    ];
+  }, [
+    codeFenceRenderers,
+    composers,
+    diffRenderers,
+    fileOpenerSlots,
+    messageDirectives,
+    navigations,
+    sourceCodeRenderers,
+    threadHeaderTitles,
+    threadLists,
+    threadRailOutlines,
+  ]);
+  return rememberedChoiceClaimants.useEntries(live);
+}
+
+export interface PluginChoices {
+  slots: readonly SlotChoice[];
+  fileOpeners: KeyedChoice;
+  codeFences: KeyedChoice;
+  directives: KeyedChoice;
+}
+
+export function usePluginChoices(): PluginChoices {
+  const entries = useChoiceClaimantEntries();
 
   const slots: SlotChoice[] = [
     {
@@ -109,7 +250,7 @@ export function usePluginChoices(): PluginChoices {
       label: "Navigation",
       description:
         "What draws New thread, Plugins, Skills, and plugin pages in the sidebar.",
-      claimants: navigations,
+      claimants: claimantsIn(entries, "slot:navigation"),
       atom: sidebarNavigationProviderAtom,
       rule: PLUGIN_ONLY_RULE,
       builtIn: null,
@@ -118,7 +259,7 @@ export function usePluginChoices(): PluginChoices {
       kind: "slot",
       label: "Sidebar thread list",
       description: "Which plugin draws your threads in the sidebar.",
-      claimants: threadLists,
+      claimants: claimantsIn(entries, "slot:thread-list"),
       atom: threadListProviderAtom,
       rule: PLUGIN_ONLY_RULE,
       builtIn: null,
@@ -127,7 +268,7 @@ export function usePluginChoices(): PluginChoices {
       kind: "slot",
       label: "Source code",
       description: "Source files in the file preview and plugin views.",
-      claimants: sourceCodeRenderers,
+      claimants: claimantsIn(entries, "slot:source-code"),
       atom: sourceCodeRendererProviderAtom,
       rule: REPLACEMENT_RULE,
       builtIn: {
@@ -139,7 +280,7 @@ export function usePluginChoices(): PluginChoices {
       kind: "slot",
       label: "Diffs",
       description: "File diffs in threads, the diff panel, and plugin views.",
-      claimants: diffRenderers,
+      claimants: claimantsIn(entries, "slot:diffs"),
       atom: diffRendererProviderAtom,
       rule: REPLACEMENT_RULE,
       builtIn: {
@@ -152,7 +293,7 @@ export function usePluginChoices(): PluginChoices {
       label: "Composer",
       description:
         "The prompt box in threads, the New thread screen, and message editors.",
-      claimants: composers,
+      claimants: claimantsIn(entries, "slot:composer"),
       atom: composerRendererProviderAtom,
       rule: PLUGIN_ONLY_RULE,
       builtIn: null,
@@ -161,11 +302,7 @@ export function usePluginChoices(): PluginChoices {
       kind: "slot",
       label: "Thread header title",
       description: "The thread title at the top of a thread.",
-      claimants: threadHeaderTitles.map((slot) => ({
-        pluginId: slot.pluginId,
-        id: slot.id,
-        title: getPluginDisplayName(slot.pluginId),
-      })),
+      claimants: claimantsIn(entries, "slot:thread-header-title"),
       atom: threadHeaderTitleProviderAtom,
       rule: REPLACEMENT_RULE,
       builtIn: {
@@ -177,11 +314,7 @@ export function usePluginChoices(): PluginChoices {
       kind: "slot",
       label: "Thread outline",
       description: "The outline of your messages beside a thread.",
-      claimants: threadRailOutlines.map((slot) => ({
-        pluginId: slot.pluginId,
-        id: slot.id,
-        title: getPluginDisplayName(slot.pluginId),
-      })),
+      claimants: claimantsIn(entries, "slot:thread-outline"),
       atom: threadRailOutlineProviderAtom,
       rule: REPLACEMENT_RULE,
       builtIn: {
@@ -195,11 +328,7 @@ export function usePluginChoices(): PluginChoices {
     kind: "keyed",
     noun: (keys) => `${keys.map((key) => `.${key}`).join(", ")} files`,
     description: null,
-    claimantsByKey: groupByKey(
-      fileOpenerSlots,
-      (opener) => opener.extensions,
-      (opener) => opener,
-    ),
+    claimantsByKey: claimantsByMember(entries, "file-openers"),
     atom: fileOpenerPreferenceAtom,
     rule: REPLACEMENT_RULE,
     builtIn: { title: "Built-in preview", description: "bb's file preview." },
@@ -208,15 +337,7 @@ export function usePluginChoices(): PluginChoices {
     kind: "keyed",
     noun: (keys) => `${keys.join(", ")} code blocks`,
     description: null,
-    claimantsByKey: groupByKey(
-      codeFenceRenderers,
-      (renderer) => renderer.languages,
-      (renderer) => ({
-        pluginId: renderer.pluginId,
-        id: renderer.id,
-        title: getPluginDisplayName(renderer.pluginId),
-      }),
-    ),
+    claimantsByKey: claimantsByMember(entries, "code-fences"),
     atom: codeFencePicksAtom,
     rule: REPLACEMENT_RULE,
     builtIn: { title: BB_BUILT_IN, description: "bb's code block." },
@@ -225,15 +346,7 @@ export function usePluginChoices(): PluginChoices {
     kind: "keyed",
     noun: (keys) => `${keys.map((key) => `::${key}`).join(", ")} directives`,
     description: null,
-    claimantsByKey: groupByKey(
-      messageDirectives,
-      (directive) => [directive.id],
-      (directive) => ({
-        pluginId: directive.pluginId,
-        id: directive.id,
-        title: getPluginDisplayName(directive.pluginId),
-      }),
-    ),
+    claimantsByKey: claimantsByMember(entries, "directives"),
     atom: messageDirectivePicksAtom,
     rule: NO_AUTOMATIC_RULE,
     builtIn: {

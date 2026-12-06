@@ -3,7 +3,10 @@ import coreMessageTime from "@/core-contributions/message-time";
 import { collectCoreContributionSlots } from "@/lib/core-contributions";
 import { setAppIcons } from "@bb/shared-ui/icon-registry";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { usePluginFrontendsSettled } from "@/lib/plugin-frontend-boot-state";
+import {
+  usePluginFrontendBootComplete,
+  usePluginFrontendsSettled,
+} from "@/lib/plugin-frontend-boot-state";
 import type {
   ExperimentalTabRegistration,
   ComposerCustomization,
@@ -738,6 +741,20 @@ export function useIsPluginFrontendSettled(): (pluginId: string) => boolean {
     () => (pluginId: string) =>
       allSettled || (loading !== null && !loading.has(pluginId)),
     [allSettled, loading],
+  );
+}
+
+export function useIsPluginFrontendBooted(): (pluginId: string) => boolean {
+  const bootComplete = usePluginFrontendBootComplete();
+  const loading = useSyncExternalStore(
+    subscribePluginSlots,
+    getLoadingPluginIds,
+    getLoadingPluginIds,
+  );
+  return useMemo(
+    () => (pluginId: string) =>
+      bootComplete || (loading !== null && !loading.has(pluginId)),
+    [bootComplete, loading],
   );
 }
 

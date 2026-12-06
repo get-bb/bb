@@ -16,6 +16,7 @@ import {
   systemAiServicesQueryKey,
   systemConfigQueryKey,
 } from "../queries/query-keys";
+import { writeCachedAiServicesView } from "@/lib/ai-services-cache";
 
 interface KeyboardSettingsCacheTransaction {
   previous: SystemConfigResponse | undefined;
@@ -178,6 +179,7 @@ export function writeCachedAiServices(
   queryClient: QueryClient,
   view: SystemAiServicesResponse,
 ): void {
+  writeCachedAiServicesView(view);
   setQueryDataOverInFlightFetch<SystemAiServicesResponse>(
     queryClient,
     systemAiServicesQueryKey(),

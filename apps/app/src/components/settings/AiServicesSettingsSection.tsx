@@ -10,6 +10,7 @@ import type {
 import { Button } from "@bb/shared-ui/button";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
 import { appToast } from "@/components/ui/app-toast";
+import { StaticPlaceholder } from "@/components/ui/static-placeholder";
 import { useSystemAiServices } from "@/hooks/queries/system-queries";
 import { writeCachedAiServices } from "@/hooks/cache-owners/system-config-cache-owner";
 import { sdk } from "@/lib/sdk";
@@ -127,39 +128,56 @@ function selectionFromKey(
     : { mode: "service", pluginId: service.pluginId, serviceId: service.id };
 }
 
-function rowDescription(
-  view: SystemAiServicesResponse,
-  row: AiTaskRow,
-  testResult: AiTaskTestResult | undefined,
-): string {
+function rowStatus(view: SystemAiServicesResponse, row: AiTaskRow): string {
   const selection = view.selections[row.task];
-  let current = "";
+  if (selection.mode === "off") return row.offDescription;
   if (selection.mode === "automatic") {
     const automatic = automaticServiceFor(view, row.task);
-    current =
-      automatic === null
-        ? " Nothing is ready, so bb falls back."
-        : ` Using ${automatic.displayName}.`;
-  } else if (selection.mode === "service") {
-    const service = view.services.find(
-      (candidate) =>
-        candidate.id === selection.serviceId &&
-        candidate.pluginId === selection.pluginId,
-    );
-    current =
-      service === undefined
-        ? ` The ${selection.pluginId} plugin is not loaded.`
-        : service.status.ready
-          ? ""
-          : ` ${service.status.message}`;
+    return automatic === null
+      ? "Nothing is ready, so bb falls back."
+      : `Using ${automatic.displayName}.`;
   }
-  const test =
-    testResult === undefined
-      ? ""
-      : testResult.ok
-        ? ` Test: “${testResult.text}” from ${testResult.displayName} in ${testResult.durationMs} ms.`
-        : ` Test failed: ${testResult.message}`;
-  return `${row.hint}${current}${test}`;
+  const service = view.services.find(
+    (candidate) =>
+      candidate.id === selection.serviceId &&
+      candidate.pluginId === selection.pluginId,
+  );
+  if (service === undefined) {
+    return `The ${selection.pluginId} plugin is not loaded.`;
+  }
+  return service.status.ready
+    ? `Using ${service.displayName}.`
+    : service.status.message;
+}
+
+function testResultText(testResult: AiTaskTestResult): string {
+  return testResult.ok
+    ? `Test: “${testResult.text}” from ${testResult.displayName} in ${testResult.durationMs} ms.`
+    : `Test failed: ${testResult.message}`;
+}
+
+function AiTaskDescription({
+  hint,
+  status,
+  testResult,
+}: {
+  hint: string;
+  status: string | null;
+  testResult: AiTaskTestResult | undefined;
+}) {
+  return (
+    <>
+      <span className="block">{hint}</span>
+      <span className="block truncate" title={status ?? undefined}>
+        {status ?? (
+          <StaticPlaceholder className="inline-block h-2.5 w-28 rounded-sm align-middle" />
+        )}
+      </span>
+      {testResult === undefined ? null : (
+        <span className="block">{testResultText(testResult)}</span>
+      )}
+    </>
+  );
 }
 
 export function AiServicesSettingsSection() {
@@ -200,6 +218,22 @@ export function AiServicesSettingsSection() {
   });
 
   const view = aiServicesQuery.data;
+  const isRemembered = aiServicesQuery.isPlaceholderData;
+  const testButton = (row: AiTaskRow, disabled: boolean) => {
+    const task = row.testTask;
+    if (task === null) return null;
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Test ${row.label.toLowerCase()}`}
+        disabled={disabled}
+        onClick={() => test.mutate(task)}
+      >
+        {test.isPending && test.variables === task ? "Testing…" : "Test"}
+      </Button>
+    );
+  };
   return (
     <SettingsSection
       title="AI services"
@@ -212,13 +246,21 @@ export function AiServicesSettingsSection() {
               <ChoiceDropdownSetting
                 key={row.task}
                 label={row.label}
-                description={row.hint}
+                description={
+                  <AiTaskDescription
+                    hint={row.hint}
+                    status={null}
+                    testResult={undefined}
+                  />
+                }
                 triggerAriaLabel={row.label}
                 options={[]}
                 selected={{ key: AUTOMATIC_KEY, title: "Loading" }}
                 onSelect={() => undefined}
                 disabled
-              />
+              >
+                {testButton(row, true)}
+              </ChoiceDropdownSetting>
             );
           }
           const options = aiTaskOptions(view, row);
@@ -232,15 +274,19 @@ export function AiServicesSettingsSection() {
             <ChoiceDropdownSetting
               key={row.task}
               label={row.label}
-              description={rowDescription(
-                view,
-                row,
-                testTask === null ? undefined : testResults[testTask],
-              )}
+              description={
+                <AiTaskDescription
+                  hint={row.hint}
+                  status={rowStatus(view, row)}
+                  testResult={
+                    testTask === null ? undefined : testResults[testTask]
+                  }
+                />
+              }
               triggerAriaLabel={row.label}
               options={options}
               selected={selected}
-              disabled={select.isPending}
+              disabled={select.isPending || isRemembered}
               onSelect={(nextKey) => {
                 const selection = selectionFromKey(view, nextKey);
                 if (selection === null) return;
@@ -253,19 +299,7 @@ export function AiServicesSettingsSection() {
                 select.mutate({ task: row.task, selection });
               }}
             >
-              {testTask === null ? null : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Test ${row.label.toLowerCase()}`}
-                  disabled={test.isPending}
-                  onClick={() => test.mutate(testTask)}
-                >
-                  {test.isPending && test.variables === testTask
-                    ? "Testing…"
-                    : "Test"}
-                </Button>
-              )}
+              {testButton(row, test.isPending || isRemembered)}
             </ChoiceDropdownSetting>
           );
         })}

@@ -27,9 +27,15 @@ import { SidebarMenu, SidebarProvider } from "@/components/ui/sidebar.js";
 import {
   resetPluginSlotStoreForTest,
   removePluginSlotRegistrations,
+  setLoadingPluginFrontends,
   setPluginSlotRegistrations,
   type PluginRegistrationSet,
 } from "@/lib/plugin-slots";
+import {
+  markPluginFrontendBootStarted,
+  markPluginFrontendsSettled,
+  resetPluginFrontendBootStateForTest,
+} from "@/lib/plugin-frontend-boot-state";
 import {
   resetPluginLogoStoreForTest,
   setPluginLogoUrls,
@@ -730,5 +736,102 @@ describe("PluginSidebarFooterItems", () => {
       await screen.findByRole("menuitem", { name: "Report a bug" }),
     );
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps last boot's plugin rows in Appearance settings while their plugins load", () => {
+    const registerRemote = () =>
+      setPluginSlotRegistrations(
+        "remote",
+        registrationSet({
+          sidebarFooterActions: [
+            {
+              id: "open",
+              title: "Remote",
+              icon: "Smartphone",
+              run: () => {},
+            },
+          ],
+        }),
+      );
+    registerRemote();
+    markPluginFrontendBootStarted();
+    markPluginFrontendsSettled();
+    renderWithProviders(<SidebarFooterSettings />);
+    cleanup();
+
+    resetPluginSlotStoreForTest();
+    resetPluginFrontendBootStateForTest();
+    setLoadingPluginFrontends(["remote"]);
+    renderWithProviders(<SidebarFooterSettings />);
+    const rows = () =>
+      [...document.querySelectorAll("[data-footer-setting]")].map((row) =>
+        row.getAttribute("data-footer-setting"),
+      );
+    const before = rows();
+    expect(before).toContain("plugin:remote/open");
+    const pendingRow = document.querySelector(
+      '[data-footer-setting="plugin:remote/open"]',
+    );
+    expect(
+      screen
+        .getByRole("switch", { name: "Show Remote in footer" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+
+    act(() => {
+      registerRemote();
+      setLoadingPluginFrontends([]);
+    });
+    expect(rows()).toEqual(before);
+    expect(
+      document.querySelector('[data-footer-setting="plugin:remote/open"]'),
+    ).toBe(pendingRow);
+    expect(
+      screen
+        .getByRole("switch", { name: "Show Remote in footer" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+    resetPluginFrontendBootStateForTest();
+    window.localStorage.clear();
+  });
+
+  it("applies footer capacity to a remembered row, so its switch does not flip when the plugin loads", () => {
+    const registerRemote = () =>
+      setPluginSlotRegistrations(
+        "remote",
+        registrationSet({
+          sidebarFooterActions: [
+            {
+              id: "open",
+              title: "Remote",
+              icon: "Smartphone",
+              run: () => {},
+            },
+          ],
+        }),
+      );
+    registerRemote();
+    markPluginFrontendBootStarted();
+    markPluginFrontendsSettled();
+    renderWithProviders(<SidebarFooterSettings />);
+    cleanup();
+
+    resetPluginSlotStoreForTest();
+    resetPluginFrontendBootStateForTest();
+    setLoadingPluginFrontends(["remote"]);
+    const store = createStore();
+    store.set(sidebarFooterCapacityAtom, 1);
+    renderWithProviders(<SidebarFooterSettings />, store);
+    const remoteSwitch = () =>
+      screen.getByRole("switch", { name: "Show Remote in footer" });
+    expect(remoteSwitch().getAttribute("aria-checked")).toBe("false");
+
+    act(() => {
+      registerRemote();
+      setLoadingPluginFrontends([]);
+    });
+    expect(remoteSwitch().getAttribute("aria-checked")).toBe("false");
+    resetPluginFrontendBootStateForTest();
+    window.localStorage.clear();
   });
 });

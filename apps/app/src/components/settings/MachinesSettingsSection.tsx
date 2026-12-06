@@ -49,6 +49,7 @@ import { useHostDaemon } from "@/hooks/useHostDaemon";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { useRevealDeadline } from "@/lib/top-down-reveal";
 
 const PERMISSION_MODE_PRESENTATION: Record<
   PermissionMode,
@@ -88,6 +89,14 @@ interface MachineRowProps {
   machineProvider: SystemMachineProvider | null;
 }
 
+const MACHINE_ROW_CLASS =
+  "-mx-2 flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2";
+const MACHINE_ROW_TEXT_CLASS = "min-w-0 flex-1 space-y-1";
+const MACHINE_ROW_NAME_LINE_CLASS = "flex min-w-0 items-center gap-1.5";
+const MACHINE_ROW_DETAIL_LINE_CLASS =
+  "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-subtle-foreground/75";
+const MACHINE_ROW_ACTIONS_CLASS = "flex shrink-0 items-center gap-1";
+
 export function MachineRowContent({
   host,
   isPrimary,
@@ -121,7 +130,10 @@ export function MachineRowContent({
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div
           data-machine-row
-          className="group group/machine -mx-2 flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-2 transition-colors hover:bg-state-hover focus-within:bg-state-hover"
+          className={cn(
+            MACHINE_ROW_CLASS,
+            "group group/machine cursor-pointer transition-colors hover:bg-state-hover focus-within:bg-state-hover",
+          )}
           onClick={(event) => {
             if (targetsResourceAction(event)) return;
             void navigate(detailPath);
@@ -132,8 +144,8 @@ export function MachineRowContent({
             aria-label={`Open ${host.name}`}
             className="flex min-w-0 flex-1 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex min-w-0 items-center gap-1.5">
+            <div className={MACHINE_ROW_TEXT_CLASS}>
+              <div className={MACHINE_ROW_NAME_LINE_CLASS}>
                 <MachineLabel
                   host={host}
                   machineProvider={machineProvider}
@@ -144,7 +156,7 @@ export function MachineRowContent({
                 ) : null}
                 {showServerBadge ? <SettingsBadge>server</SettingsBadge> : null}
               </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-subtle-foreground/75">
+              <div className={MACHINE_ROW_DETAIL_LINE_CLASS}>
                 <span className="inline-flex min-w-0 items-center gap-1.5">
                   <MachineStatusDot tone={machineStatusTone(host)} />
                   <span className="min-w-0 truncate">{connectionLabel}</span>
@@ -155,7 +167,12 @@ export function MachineRowContent({
                 {platformLabel === null ? null : (
                   <span className="truncate">{platformLabel}</span>
                 )}
-                <span className="shrink-0">{projectLabel}</span>
+                <span
+                  data-machine-project-count=""
+                  className="shrink-0 tabular-nums"
+                >
+                  {projectLabel}
+                </span>
                 <span
                   className={cn(
                     "shrink-0",
@@ -167,7 +184,7 @@ export function MachineRowContent({
               </div>
             </div>
           </Link>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className={MACHINE_ROW_ACTIONS_CLASS}>
             <ResourceOverflowMenu
               label={`${host.name} actions`}
               items={machineActions({
@@ -196,7 +213,24 @@ export function MachineRowContent({
   );
 }
 
+export function useMachinesSettingsReady(): boolean {
+  const systemConfig = useSystemConfig();
+  const hostsQuery = useHosts({ includeCreating: true });
+  const { providers: machineProviders } = useSystemMachineProviders();
+  const { hasDaemonPending } = useHostDaemon();
+  const sidebarNavigationQuery = useSidebarNavigation();
+  return (
+    !systemConfig.isPending &&
+    !hostsQuery.isPending &&
+    machineProviders !== undefined &&
+    !hasDaemonPending &&
+    !sidebarNavigationQuery.isPending
+  );
+}
+
 export function MachinesSettingsSection() {
+  const allLoaded = useMachinesSettingsReady();
+  const deadlinePassed = useRevealDeadline(!allLoaded);
   const systemConfig = useSystemConfig();
   const [openedAt] = useState(Date.now);
   const hostsQuery = useHosts({ includeCreating: true });
@@ -219,6 +253,9 @@ export function MachinesSettingsSection() {
   const [moveServerTarget, setMoveServerTarget] = useState<Host | null>(null);
 
   const hosts = hostsQuery.data;
+  const ready =
+    allLoaded ||
+    (deadlinePassed && (hosts !== undefined || hostsQuery.isError));
   const serverPrimaryHostId = systemConfig.data?.primaryHostId ?? null;
   const serverMoveEnabled = systemConfig.data?.experiments.serverMove ?? false;
   const serverMove = serverMoveStatus.data?.move ?? null;
@@ -359,106 +396,135 @@ export function MachinesSettingsSection() {
           </Button>
         }
       >
-        {attentionHosts.length > 0 ? (
-          <AttentionBanner
-            title={
-              singleAttentionHost !== undefined
-                ? singleAttentionHost.issue.label
-                : allAttentionHostsOffline
-                  ? `${attentionHosts.length} machines are offline`
-                  : `${attentionHosts.length} machines need attention`
-            }
-          >
-            {singleAttentionHost !== undefined ? (
-              singleAttentionHost.issue.offline ||
-              singleAttentionHost.host.lifecycle.message === null ? null : (
-                <p className="line-clamp-3 whitespace-pre-wrap text-xs text-muted-foreground">
-                  {singleAttentionHost.host.lifecycle.message}
-                </p>
-              )
-            ) : (
-              <ul className="space-y-2">
-                {attentionHosts.map(({ host, issue }) => (
-                  <li key={host.id} className="min-w-0">
-                    <p className="font-medium">{host.name}</p>
-                    {allAttentionHostsOffline ? null : (
-                      <p className="line-clamp-2 whitespace-pre-wrap text-xs text-muted-foreground">
-                        {issue.offline
-                          ? "Offline"
-                          : host.lifecycle.message === null
-                            ? "Cleanup failed"
-                            : `Cleanup failed: ${host.lifecycle.message}`}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </AttentionBanner>
-        ) : null}
-        <div
-          role="note"
-          aria-label="About the bb server"
-          className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3"
-        >
-          <Icon
-            name="Info"
-            className="mt-0.5 size-4 shrink-0 text-subtle-foreground"
-            aria-hidden
-          />
-          <div className="min-w-0 space-y-1 text-xs leading-relaxed text-subtle-foreground">
-            <p className="font-medium text-foreground">How machines connect</p>
-            <p>
-              All your machines connect to one central bb server, where your
-              threads and settings are stored. Choose a machine that can stay
-              awake and online to run the server.
-            </p>
-            {serverMoveEnabled ? (
-              <p>
-                To change which machine runs the server, open the ⋯ menu on
-                another machine below and choose{" "}
-                <span className="font-medium text-foreground">
-                  Move server here
-                </span>
-                .
-              </p>
+        {ready ? (
+          <>
+            {attentionHosts.length > 0 ? (
+              <AttentionBanner
+                title={
+                  singleAttentionHost !== undefined
+                    ? singleAttentionHost.issue.label
+                    : allAttentionHostsOffline
+                      ? `${attentionHosts.length} machines are offline`
+                      : `${attentionHosts.length} machines need attention`
+                }
+              >
+                {singleAttentionHost !== undefined ? (
+                  singleAttentionHost.issue.offline ||
+                  singleAttentionHost.host.lifecycle.message === null ? null : (
+                    <p className="line-clamp-3 whitespace-pre-wrap text-xs text-muted-foreground">
+                      {singleAttentionHost.host.lifecycle.message}
+                    </p>
+                  )
+                ) : (
+                  <ul className="space-y-2">
+                    {attentionHosts.map(({ host, issue }) => (
+                      <li key={host.id} className="min-w-0">
+                        <p className="font-medium">{host.name}</p>
+                        {allAttentionHostsOffline ? null : (
+                          <p className="line-clamp-2 whitespace-pre-wrap text-xs text-muted-foreground">
+                            {issue.offline
+                              ? "Offline"
+                              : host.lifecycle.message === null
+                                ? "Cleanup failed"
+                                : `Cleanup failed: ${host.lifecycle.message}`}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </AttentionBanner>
             ) : null}
-          </div>
-        </div>
-        <div
-          className={cn(
-            "rounded-lg border border-border bg-card px-4 py-3.5",
-            hasMachineRows && "py-2",
-          )}
-        >
-          {hosts === undefined ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
-          ) : visibleHosts.length === 0 ? (
-            <p className="text-sm text-subtle-foreground">No machines yet.</p>
-          ) : (
-            renderMachineRows(visibleHosts)
-          )}
-          {sandboxHosts !== undefined && sandboxHosts.length > 0 ? (
-            <button
-              type="button"
-              aria-expanded={showAllMachines}
-              onClick={() => setShowAllMachines((previous) => !previous)}
-              className="-ml-1 inline-flex items-center gap-1.5 self-start rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground"
+            <div
+              role="note"
+              aria-label="About the bb server"
+              className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3"
             >
               <Icon
-                name="ChevronDown"
-                className={cn(
-                  "size-3.5 transition-transform",
-                  showAllMachines && "rotate-180",
-                )}
+                name="Info"
+                className="mt-0.5 size-4 shrink-0 text-subtle-foreground"
                 aria-hidden
               />
-              <span>
-                {showAllMachines ? "Show fewer machines" : "Show all machines"}
-              </span>
-            </button>
-          ) : null}
-        </div>
+              <div className="min-w-0 space-y-1 text-xs leading-relaxed text-subtle-foreground">
+                <p className="font-medium text-foreground">
+                  How machines connect
+                </p>
+                <p>
+                  All your machines connect to one central bb server, where your
+                  threads and settings are stored. Choose a machine that can
+                  stay awake and online to run the server.
+                </p>
+                {serverMoveEnabled ? (
+                  <p>
+                    To change which machine runs the server, open the ⋯ menu on
+                    another machine below and choose{" "}
+                    <span className="font-medium text-foreground">
+                      Move server here
+                    </span>
+                    .
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <div
+              className={cn(
+                "rounded-lg border border-border bg-card px-4 py-3.5",
+                hasMachineRows && "py-2",
+              )}
+            >
+              {hostsQuery.isError && hosts === undefined ? (
+                <p className="text-sm text-destructive" role="alert">
+                  Couldn't load machines.
+                </p>
+              ) : visibleHosts.length === 0 ? (
+                <p className="text-sm text-subtle-foreground">
+                  No machines yet.
+                </p>
+              ) : (
+                renderMachineRows(visibleHosts)
+              )}
+              {sandboxHosts !== undefined && sandboxHosts.length > 0 ? (
+                <button
+                  type="button"
+                  aria-expanded={showAllMachines}
+                  onClick={() => setShowAllMachines((previous) => !previous)}
+                  className="-ml-1 inline-flex items-center gap-1.5 self-start rounded-md px-1.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground"
+                >
+                  <Icon
+                    name="ChevronDown"
+                    className={cn(
+                      "size-3.5 transition-transform",
+                      showAllMachines && "rotate-180",
+                    )}
+                    aria-hidden
+                  />
+                  <span>
+                    {showAllMachines
+                      ? "Show fewer machines"
+                      : "Show all machines"}
+                  </span>
+                </button>
+              ) : null}
+              {hostsQuery.isError && hosts !== undefined ? (
+                <p
+                  role="alert"
+                  data-machines-refresh-error=""
+                  className="pt-1 text-xs text-destructive"
+                >
+                  Couldn't refresh machines. Showing the last known list.
+                </p>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <p
+            role="status"
+            data-machines-loading=""
+            className="text-sm text-muted-foreground"
+          >
+            Loading machines…
+          </p>
+        )}
       </SettingsSection>
 
       <AddMachineDialog open={addDialogOpen} onOpenChange={setAddDialogOpen} />
