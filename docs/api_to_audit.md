@@ -872,6 +872,12 @@ Before stabilizing, audit it together with the RPC handler signal: whether
 every host-called handler should take one typed context with the signal, and
 whether a deadline belongs next to it.
 
+## `bb.http.experimental_caller(context)`
+
+Reports the caller of a plugin HTTP route from the same resolved request access core uses for authorization. It does not authenticate requests by itself or expose the underlying credential. The result is `{ kind: "owner", serverHostId }` (including open access when sign-in is optional; the ID identifies the server's local daemon, **not** the owner's device, and is null when the daemon's identity file is absent or unreadable), `{ kind: "machine", hostId }`, or `{ kind: "other" }` (including anonymous and OAuth). Direct machine requests use the verified host key. A trusted Connect verdict uses the unique non-destroyed host enrolled with the gate machine ID. Missing or ambiguous enrollment gives a machine with a null host ID, never an owner.
+
+Before stabilizing, audit whether scoped OAuth clients need a distinct identity, and whether a nullable host ID should be a separate unmapped-machine variant. Docs: `backend-events.md`.
+
 ## `bb.http.experimental_websocket`
 
 Registers an exact-path WebSocket upgrade in the plugin's

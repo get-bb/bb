@@ -15,10 +15,7 @@ import {
 } from "./services/plugins/plugin-rpc-caller.js";
 
 export const TRUSTED_REMOTE_ADDRESS_CONTEXT_KEY = "bbTrustedRemoteAddress";
-const GATE_AUTH_HEADER_NAME = "x-bb-gate-auth";
-const GATE_MACHINE_ID_HEADER_NAME = "x-bb-gate-machine-id";
 const GATE_OAUTH_SCOPE_HEADER_NAME = "x-bb-gate-oauth-scope";
-type GateAuthKind = "machine" | "session";
 
 export interface RequestHeaderReader {
   req: { header(name: string): string | undefined };
@@ -51,22 +48,10 @@ export function getTrustedRemoteAddress(
   return context.get(TRUSTED_REMOTE_ADDRESS_CONTEXT_KEY);
 }
 
-export function getGateAuthKind(
-  context: RequestHeaderReader,
-): GateAuthKind | null {
-  const value = context.req.header(GATE_AUTH_HEADER_NAME);
-  return value === "machine" || value === "session" ? value : null;
-}
-
 export function getGateOAuthScopes(context: RequestHeaderReader): string[] {
   return (context.req.header(GATE_OAUTH_SCOPE_HEADER_NAME) ?? "")
     .split(/\s+/u)
     .filter((scope) => scope.length > 0);
-}
-
-export function getGateMachineId(context: RequestHeaderReader): string | null {
-  const value = context.req.header(GATE_MACHINE_ID_HEADER_NAME)?.trim();
-  return value ? value : null;
 }
 
 export function resolveRequestAccessRoute(

@@ -53,6 +53,7 @@ overrides:
   minimatch@^11: ^11.0.10
   katex: ^0.19.1
 patchedDependencies:
+  eventsource@3.0.7: patches/eventsource@3.0.7.patch
   sonner@2.0.8: patches/sonner@2.0.8.patch
   "@react-native-cookies/cookies@6.2.1": patches/@react-native-cookies__cookies@6.2.1.patch
   react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch

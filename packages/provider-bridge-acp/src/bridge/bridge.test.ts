@@ -2799,9 +2799,9 @@ describe("acp bridge", () => {
 
   it.each([
     { agentSupportsHttp: true, expected: ["bb", "docs"] },
-    { agentSupportsHttp: false, expected: [] },
+    { agentSupportsHttp: false, expected: ["bb", "docs"] },
   ])(
-    "passes contributed MCP servers at session/new only to an agent that declares HTTP MCP ($agentSupportsHttp)",
+    "chooses the contributed server transport at session/new from the HTTP capability ($agentSupportsHttp)",
     async ({ agentSupportsHttp, expected }) => {
       writeFileSync(
         join(workspaceDir, ".mcp.json"),
@@ -2858,6 +2858,16 @@ describe("acp bridge", () => {
           url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
           headers: [{ name: "x-gateway-token", value: "token-1" }],
         });
+      } else {
+        expect(servers[0]).toMatchObject({
+          command: process.execPath,
+          args: expect.arrayContaining(["--mcp-http-proxy"]),
+        });
+        expect(
+          JSON.stringify(
+            z.object({ args: z.array(z.string()) }).parse(servers[0]),
+          ),
+        ).not.toContain("token-1");
       }
     },
   );

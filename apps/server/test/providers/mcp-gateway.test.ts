@@ -18,7 +18,7 @@ import {
 } from "../../src/services/threads/thread-commands.js";
 import { startGatewayServer } from "../helpers/mcp-gateway.js";
 import { textInput } from "../helpers/prompt-input.js";
-import { seedThreadFixture } from "../helpers/seed.js";
+import { seedPrimaryHost, seedThreadFixture } from "../helpers/seed.js";
 
 it("adds and signs in to a protected MCP server, then withdraws it twice from a running Claude session", async ({
   onTestFinished,
@@ -56,10 +56,11 @@ it("adds and signs in to a protected MCP server, then withdraws it twice from a 
   expect(await callback.text()).toContain("Signed in to Notes");
 
   const cwd = server.config.dataDir;
-  const { project, environment, thread } = seedThreadFixture(server, {
+  const { host, project, environment, thread } = seedThreadFixture(server, {
     environment: { path: cwd },
     thread: { providerId: "claude-code" },
   });
+  seedPrimaryHost(server.deps, host.id);
   const command = await buildThreadStartCommand(server.deps, {
     environment,
     thread,

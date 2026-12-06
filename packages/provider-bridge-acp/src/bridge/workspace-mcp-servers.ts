@@ -109,6 +109,7 @@ export function toContributedMcpServers(args: {
   mcpServers: readonly BridgeMcpServer[];
   capabilities: AcpAgentCapabilities["mcp"];
   reservedNames: ReadonlySet<string>;
+  stdioProxy: (server: BridgeMcpServer) => AcpMcpServerConfig;
   log: (message: string) => void;
 }): AcpSessionMcpServer[] {
   const servers: AcpSessionMcpServer[] = [];
@@ -120,9 +121,7 @@ export function toContributedMcpServers(args: {
       continue;
     }
     if (!args.capabilities.http) {
-      args.log(
-        `skipped contributed MCP server "${server.name}": the agent does not advertise http MCP support`,
-      );
+      servers.push(args.stdioProxy(server));
       continue;
     }
     servers.push({

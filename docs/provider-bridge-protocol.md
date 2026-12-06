@@ -389,7 +389,12 @@ it reserves or that its agent cannot use. The first-party bridges:
 - **ACP** adds `{ type: "http", name, url, headers: [{ name, value }] }` to
   the session's `mcpServers` when the agent's `mcpCapabilities.http` is
   true, ahead of the workspace's `.mcp.json` servers, which lose a name both
-  use. An agent without it gets none.
+  use. An agent without HTTP MCP gets the contributed server as a stdio
+  command instead. The command runs the same bridge executable in
+  `--mcp-http-proxy` mode. Its child environment supplies the resolved
+  URL and headers, including credentials; they are not command-line
+  arguments. JSON-RPC requests, responses and notifications are forwarded
+  between stdio and Streamable HTTP. No plugin CLI is needed on the machine.
 
 ### Command catalog
 

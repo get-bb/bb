@@ -1154,6 +1154,33 @@ async function handlePrompt(message) {
       .filter((name) => typeof name === "string")
       .join(",");
     notifyUpdate(messageChunk(`mcp-servers:${names}`));
+  } else if (text.includes("call-gateway-stdio")) {
+    const { Client } =
+      await import("@modelcontextprotocol/sdk/client/index.js");
+    const { StdioClientTransport } =
+      await import("@modelcontextprotocol/sdk/client/stdio.js");
+    const server = currentMcpServers.find(({ name }) => name === "bb");
+    const client = new Client({ name: "stdio-agent", version: "1" });
+    try {
+      await client.connect(
+        new StdioClientTransport({
+          command: server.command,
+          args: server.args,
+          env: Object.fromEntries(
+            server.env.map(({ name, value }) => [name, value]),
+          ),
+        }),
+      );
+      const { tools } = await client.listTools();
+      const tool = tools.find(({ name }) => name === "fake__echo");
+      const result = await client.callTool({
+        name: tool.name,
+        arguments: { text: "stdio agent" },
+      });
+      notifyUpdate(messageChunk(result.content[0].text));
+    } finally {
+      await client.close();
+    }
   } else if (text.includes("echo-mcp-server-config")) {
     notifyUpdate(
       messageChunk(`mcp-server-config:${JSON.stringify(currentMcpServers)}`),

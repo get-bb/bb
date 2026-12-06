@@ -469,8 +469,10 @@ function emitSessionError(session: AcpThreadSession, message: string): void {
   });
 }
 
-function resolveBridgeProcessArgsForMcpServer(): string[] {
-  return [...process.execArgv, fileURLToPath(import.meta.url), "--mcp-stdio"];
+function resolveBridgeProcessArgsForMcpServer(
+  mode: "--mcp-stdio" | "--mcp-http-proxy",
+): string[] {
+  return [...process.execArgv, fileURLToPath(import.meta.url), mode];
 }
 
 function resolveBridgeProcessEnvForMcpServer(): AcpMcpServerConfig["env"] {
@@ -634,6 +636,15 @@ async function buildSessionMcpServers(args: {
     mcpServers: args.params.mcpServers ?? [],
     capabilities: args.capabilities.mcp,
     reservedNames: new Set([ACP_BRIDGE_MCP_SERVER_NAME]),
+    stdioProxy: ({ name, url, headers }) => ({
+      name,
+      command: process.execPath,
+      args: resolveBridgeProcessArgsForMcpServer("--mcp-http-proxy"),
+      env: [
+        ...resolveBridgeProcessEnvForMcpServer(),
+        { name: "BB_ACP_MCP_HTTP", value: JSON.stringify({ url, headers }) },
+      ],
+    }),
     log: (message) =>
       process.stderr.write(
         `acp bridge: ${message} for thread "${args.params.threadId}"\n`,
@@ -671,7 +682,7 @@ async function buildDynamicToolMcpServer(
   }
   const bridge = await ensureDynamicToolBridge();
   const config = buildAcpMcpServerConfig({
-    bridgeArgs: resolveBridgeProcessArgsForMcpServer(),
+    bridgeArgs: resolveBridgeProcessArgsForMcpServer("--mcp-stdio"),
     command: process.execPath,
     dynamicTools,
     host: bridge.host,
@@ -4696,6 +4707,13 @@ function shutdownBridge(): void {
 
 if (process.argv.includes("--mcp-stdio")) {
   runAcpDynamicToolMcpServer();
+} else if (process.argv.includes("--mcp-http-proxy")) {
+  void import("./http-mcp-proxy.js")
+    .then(({ runHttpMcpProxy }) => runHttpMcpProxy())
+    .catch(() => {
+      process.stderr.write("ACP MCP HTTP proxy could not start\n");
+      process.exitCode = 1;
+    });
 }
 
 export const experimental_providerBridge = experimental_defineProviderBridge({

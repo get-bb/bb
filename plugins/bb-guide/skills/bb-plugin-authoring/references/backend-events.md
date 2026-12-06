@@ -344,9 +344,7 @@ instead of rerunning the script. Provider-specific preparation runs inside
 `bb.http.route(method, path, handler, { auth? })` mounts an exact-match route
 at `/api/v1/plugins/<id>/http/<path>`. The allowed methods are `GET`, `POST`,
 `PUT`, `PATCH`, `DELETE`, `HEAD`, and `OPTIONS`. The path must start with `/`.
-The router treats `:` and `*` as literal characters, not parameters or
-wildcards. The handler is a Hono handler:
-`(context) => Response | Promise<Response>`.
+The router treats `:` and `*` literally. A Hono handler returns a `Response` or `Promise<Response>`.
 Auth modes:
 
 - `"local"` (default) — a signed-in caller (anyone while Require sign-in is
@@ -358,6 +356,8 @@ Auth modes:
   and machines you control.
 - `"none"` — no checks. ONLY for webhooks that verify their own signature
   (e.g. Slack's `x-slack-signature` HMAC) inside the handler.
+
+Inside an HTTP route, `bb.http.experimental_caller(context)` reports core's caller: `{ kind: "owner", serverHostId }`, `{ kind: "machine", hostId }`, or `{ kind: "other" }`. For an owner, `serverHostId` identifies the daemon sharing the server data directory (null if unknown), not the owner device. A Connect machine without one matching enrolled host has a null `hostId`. Check a non-null host ID when binding a credential to a machine. This adds no authorization to the route itself.
 
 `bb.http.experimental_websocket(path, handler, { auth? })` uses the same path
 namespace and auth modes. A plain GET does not invoke it, so HTTP and WebSocket

@@ -95,6 +95,7 @@ function load() {
           const headers = new Headers(request.headers);
           headers.set(TOKEN_HEADER, token);
           return host.harness.behavior.fetchHttp(request.method, "/mcp", {
+            experimental_caller: { kind: "machine", hostId: "host-test" },
             headers: Object.fromEntries(headers.entries()),
             ...(request.body === null ? {} : { body: await request.text() }),
           });

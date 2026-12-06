@@ -52,6 +52,8 @@ export interface SessionTokens {
 
   verify(token: string | null | undefined): Principal | null;
 
+  revokeThread(threadId: string): void;
+
   forThread(input: TokenSubject & { threadId: string; ttlMs: number }): string;
 }
 
@@ -95,12 +97,32 @@ export function createSessionTokens(
       expiresAt,
     };
   };
+  const store = (
+    minted: ReturnType<typeof create>,
+    subject: TokenSubject,
+    at: number,
+    revokeAt: number | null,
+  ): void => {
+    db?.prepare(
+      `INSERT INTO session_tokens (nonce, thread_id, project_id, host_id, sealed, created_at, expires_at, revoked_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      minted.nonce,
+      subject.threadId,
+      subject.projectId,
+      subject.hostId,
+      box.seal(minted.token, purpose(minted.nonce)),
+      at,
+      minted.expiresAt,
+      revokeAt,
+    );
+  };
   const revoked = (nonce: string): boolean => {
     if (db === undefined) return false;
     const row: unknown = db
       .prepare("SELECT revoked_at FROM session_tokens WHERE nonce = ?")
       .get(nonce);
-    if (row === undefined) return false;
+    if (row === undefined) return true;
     const { revoked_at: revokedAt } = z
       .object({ revoked_at: z.number().nullable() })
       .parse(row);
@@ -108,7 +130,22 @@ export function createSessionTokens(
   };
   return {
     mint({ ttlMs, ...subject }) {
-      return create(subject, ttlMs).token;
+      const minted = create(subject, ttlMs);
+      if (subject.threadId !== null && db !== undefined) {
+        const at = now();
+        db.transaction(() => {
+          db.prepare("DELETE FROM session_tokens WHERE expires_at <= ?").run(
+            at,
+          );
+          store(minted, subject, at, minted.expiresAt);
+        })();
+      }
+      return minted.token;
+    },
+    revokeThread(threadId) {
+      db?.prepare("DELETE FROM session_tokens WHERE thread_id = ?").run(
+        threadId,
+      );
     },
     forThread({ ttlMs, ...subject }) {
       if (db === undefined) return create(subject, ttlMs).token;
@@ -136,18 +173,7 @@ export function createSessionTokens(
         db.prepare(
           "UPDATE session_tokens SET revoked_at = ? WHERE thread_id = ? AND revoked_at IS NULL",
         ).run(at + ROTATION_GRACE_MS, subject.threadId);
-        db.prepare(
-          `INSERT INTO session_tokens (nonce, thread_id, project_id, host_id, sealed, created_at, expires_at, revoked_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
-        ).run(
-          minted.nonce,
-          subject.threadId,
-          subject.projectId,
-          subject.hostId,
-          box.seal(minted.token, purpose(minted.nonce)),
-          at,
-          minted.expiresAt,
-        );
+        store(minted, subject, at, null);
       })();
       return minted.token;
     },
@@ -180,7 +206,7 @@ export function createSessionTokens(
       }
       const claims = claimsSchema.safeParse(json);
       if (!claims.success || claims.data.e <= now()) return null;
-      if (revoked(claims.data.n)) return null;
+      if (claims.data.t !== null && revoked(claims.data.n)) return null;
       return {
         tokenId: claims.data.n,
         threadId: claims.data.t,

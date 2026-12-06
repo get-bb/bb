@@ -85,6 +85,7 @@ const EXPECTED_BACKEND_ROOT_TYPE_EXPORTS = [
   "PluginHttp",
   "PluginHttpAuthMode",
   "PluginHttpHandler",
+  "ExperimentalPluginHttpCaller",
   "PluginHttpRouteOptions",
   "PluginInteractionCancelReason",
   "PluginInteractionDescription",

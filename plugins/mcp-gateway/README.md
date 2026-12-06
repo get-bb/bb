@@ -149,15 +149,32 @@ The plan's per-thread setting (off / ask / allow in this project) is not built: 
 
 ### Who answers a card: what bb cannot tell
 
-The plugin receives only the submitted value (`PluginInteractionResult`); it cannot tell who submitted it. bb's interaction API (`POST /threads/:id/interactions/:id/respond`, `bb thread interactions show|respond --self`) checks no caller beyond normal API access, and an agent's shell can reach it with its machine's credentials and `BB_THREAD_ID`. The payload, digest included, is readable the same way. So an agent that sets out to can approve its own card. The same holds one level down: plugin RPC (`bb plugin rpc call bb--mcp-gateway connections.add …`) reports every caller but another plugin as `client`, and the CLI routing depends on the thread id the CLI sends, which an agent can leave out. The cards keep an agent that uses the tools and commands it is given from changing connections without the person; they do not stop one that deliberately uses bb's API as the person. Closing that needs core to tell a person's answer from an agent's (for example, refuse `respond` and plugin RPC from a thread's credential, or pass who answered to the plugin).
+This is a known limit of phase 1, to be fixed in phase 2 (the user's decision: document it now, fix it later).
+
+The plugin receives only the submitted value (`PluginInteractionResult`); it is not told who submitted it, and plugin RPC reports every caller but another plugin as `client`. So two paths get around a card:
+
+- **Answering the card itself.** `bb thread interactions respond <id> --self --value '<json>'` (`POST /threads/:id/interactions/:id/respond`) checks no caller beyond normal API access, and an agent's shell can reach it with its machine's credentials and `BB_THREAD_ID`. The payload, digest included, is readable the same way (`bb thread interactions show --self`).
+- **Skipping the card.** `bb plugin rpc call bb--mcp-gateway connections.add …` (and the other RPC methods) applies directly, as for the person in Settings. The CLI's routing through cards depends on the thread id the CLI sends, which an agent can leave out.
+
+The cards keep an agent that uses the tools and commands it is given from changing connections without the person; they are not a hard boundary against one that deliberately uses bb's API as the person. For scale: an agent with a shell on a machine can already edit its own agent's MCP configuration there.
+
+Fix options for phase 2, both in core: tell plugins who answered an interaction and who called an RPC method (the person, or a thread's credential), so the gateway can refuse a card answered by the thread that proposed it and RPC changes from a thread; or refuse `respond` and plugin RPC from a thread's own credential.
 
 ## Handing the gateway to agents
 
-`src/native.ts` registers one `bb.agents.experimental_contributeMcpServers` callback. For a thread it returns one server, named `bb`, at the plugin's own `/mcp` route (the aggregate view), with a session token for that thread in `x-bb-mcp-token`. bb turns the route into the address the agent's machine uses and gives it to the agent: Claude Code names the tools `mcp__bb__<short name>__<tool>`, Codex gets `mcp_servers.bb` with a 900 second call timeout, and an ACP agent gets it when it declares HTTP MCP. Nobody writes MCP configuration by hand.
+`src/native.ts` registers one `bb.agents.experimental_contributeMcpServers` callback. For a thread it returns one server, named `bb`, at the plugin's own `/mcp` route (the aggregate view), with a session token for that thread in `x-bb-mcp-token`. bb turns the route into the address the agent's machine uses and gives it to the agent: Claude Code names the tools `mcp__bb__<short name>__<tool>`, Codex gets `mcp_servers.bb` with a 900 second call timeout, and an ACP agent gets HTTP if it declares HTTP MCP, or a stdio command otherwise. The command runs the bridge itself as a Streamable HTTP proxy; the URL and headers come from the child environment, not the command line. Nobody writes MCP configuration by hand.
 
 It returns nothing while no connection is on for the thread, so a thread without servers has no empty MCP server. The plugin names no harness: bb gives the server only to an agent whose bridge says it takes HTTP MCP servers, so Pi and bb harness, which have no MCP client, never see it and use the agent tools above.
 
-An agent session keeps the headers it started with, and Claude Code restarts a session whose servers changed. So the token lives 30 days and the callback returns the same token for a thread until half of that is gone. The token is stored sealed in `session_tokens` (one row per token, keyed by its nonce), so a restart of bb or of the plugin hands the thread the same token. A thread that moves to another machine or project, or whose token is past half its life, gets a new one; the old one is revoked after a grace of 60 seconds for calls in flight, and `verify` refuses a revoked nonce. Tokens printed by `bb mcp-gateway token` are not stored and live at most 24 hours.
+An agent session keeps the headers it started with, and Claude Code restarts a session whose servers changed. So the token lives 30 days and the callback returns the same token for a thread until half of that is gone. The token is stored sealed in `session_tokens` (one row per token, keyed by its nonce), so a restart of bb or of the plugin hands the thread the same token. A thread that moves to another machine or project, or whose token is past half its life, gets a new one; the old one is revoked after a grace of 60 seconds for calls in flight, and `verify` refuses a revoked nonce.
+
+The route checks the token against core's HTTP caller verdict, not a header supplied by the agent:
+
+- A machine credential needs a token bound to that exact, identified host. No host ID is not a match.
+- An owner request can use a hostless token or a token bound to the server's own host. Core reads that host ID from the daemon's `host-id` file in the shared data directory. If it is missing, only a hostless token works. This exception lets a local daemon that uses the bare server URL instead of its machine-auth proxy use its own token, without letting an owner replay another machine's token.
+- Other callers, including anonymous requests when sign-in is required, cannot use a gateway token. A gateway token does not sign a client in to bb.
+
+Tokens printed by `bb mcp-gateway token` have no host and live at most 24 hours. Without a thread they are stateless. With a thread their nonce is registered too: the revocation deadline is set to the expiry so these short-lived tokens are neither reused nor rotated by native session construction. Archiving or deleting a thread deletes all its rows, including tokens still in their rotation grace. Verification requires a row for any thread token, so a thread-scoped CLI token from before this check must be reissued.
 
 `server.ts` calls `contributeNativeMcpServer` after it registers the `/mcp` routes: bb refuses a route the plugin has not registered.
 
