@@ -40,7 +40,7 @@ import { PluginCompactIconMask } from "@/components/plugin/PluginIcon";
 import { usePluginIconUrl } from "@/lib/plugin-logos";
 import { cn } from "@bb/shared-ui/lib/utils";
 
-interface ThreadPendingInteractionBannersProps {
+export interface ThreadPendingInteractionBannersProps {
   interactions: readonly PendingInteraction[];
   threadId: string;
 }

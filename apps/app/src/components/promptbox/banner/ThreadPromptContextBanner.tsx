@@ -46,8 +46,11 @@ import {
   activityTextClass,
 } from "@bb/shared-ui/activity-row-styles";
 import { formatPendingInteractionSummary } from "@bb/core-ui";
-import { InlinePendingInteractionContext } from "@/components/thread/pending-interactions/PendingInteractionShell";
-import { ThreadPendingInteractionBanners } from "@/components/thread/pending-interactions/ThreadPendingInteractionBanner";
+import { InlinePendingInteractionContext } from "@/components/thread/pending-interactions/inline-pending-interaction-context";
+import {
+  LazyThreadPendingInteractionBanners,
+  usePreloadPendingInteractionBanners,
+} from "@/components/thread/pending-interactions/LazyThreadPendingInteractionBanners";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import {
@@ -343,7 +346,7 @@ function ChildQuestionBody({
       <InlinePendingInteractionContext.Provider
         value={{ promptShownAbove: question }}
       >
-        <ThreadPendingInteractionBanners
+        <LazyThreadPendingInteractionBanners
           interactions={[current.interaction]}
           threadId={current.childThreadId}
         />
@@ -479,6 +482,7 @@ function ActiveChildThreadsCard({
   }, []);
   const items = childThreadsSection.items;
   const pendingInteractions = childThreadsSection.pendingInteractions;
+  usePreloadPendingInteractionBanners(pendingInteractions.length > 0);
   const matchedIndex = openQuestion
     ? pendingInteractions.findIndex(
         (item) => item.interaction.id === openQuestion.interactionId,

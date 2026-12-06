@@ -256,7 +256,7 @@ describe("ThreadDetailPromptArea published composer host", () => {
     ).toBe("");
   });
 
-  it("delivers external draft writes to consumers without re-rendering the shell, even while a pending interaction hides the composer", () => {
+  it("delivers external draft writes to consumers without re-rendering the shell, even while a pending interaction hides the composer", async () => {
     const accessor = getPromptDraftAccessor({
       kind: "thread",
       projectId: PROJECT_ID,
@@ -266,7 +266,7 @@ describe("ThreadDetailPromptArea published composer host", () => {
       thread: makeThread(threadId),
       pendingInteractions: [makePendingInteraction(threadId)],
     });
-    expect(screen.getByText("Pending interaction")).toBeTruthy();
+    expect(await screen.findByText("Pending interaction")).toBeTruthy();
     expect(screen.getByTestId("published-host-draft").textContent).toBe("");
     const rendersAfterMount = shellRenderCount();
 

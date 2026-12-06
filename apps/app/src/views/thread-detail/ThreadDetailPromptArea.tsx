@@ -55,7 +55,7 @@ import {
   type CommittedComposerState,
   type CommittedComposerStateController,
 } from "@/components/promptbox/composer-selection-settle";
-import { ThreadPendingInteractionBanners } from "@/components/thread/pending-interactions/ThreadPendingInteractionBanner";
+import { LazyThreadPendingInteractionBanners } from "@/components/thread/pending-interactions/LazyThreadPendingInteractionBanners";
 import {
   type ComposerDraftStore,
   type PluginComposerHost,
@@ -2429,7 +2429,7 @@ export function ThreadDetailPromptArea({
       return null;
     }
     return (
-      <ThreadPendingInteractionBanners
+      <LazyThreadPendingInteractionBanners
         interactions={orderedPendingInteractions}
         threadId={thread.id}
       />

@@ -240,7 +240,18 @@
     "module now rides the plugin-frontend chunk, so each page journey grew",
     "about 3,150-3,190 raw / 600-900 brotli bytes. Boot plus ThreadPage still",
     "dropped 8,205 raw / 1,747 brotli bytes. The boot limits dropped by the",
-    "boot savings; the page limits did not change."
+    "boot savings; the page limits did not change.",
+    "",
+    "On 2026-12-06 the pending-interaction UI left the ThreadPage journey:",
+    "ThreadPendingInteractionBanner.tsx, PendingInteractionShell.tsx, the",
+    "question form and the plugin request composer now load only when a",
+    "thread has a pending request. AppLayout preloads them as soon as the",
+    "current thread's interactions show one and the child-threads card does",
+    "the same for child questions. The thread route never waits for that",
+    "chunk; until it lands the banner slot shows its loading state.",
+    "ThreadPage dropped 50,265 raw / 12,303 brotli bytes and its limits",
+    "dropped by the same amounts. Boot grew 1,258 raw / 252 brotli bytes for",
+    "the split and its preload hook; the boot limits did not change."
   ],
   "maxBootBytes": 1711081,
   "maxBootBrotliBytes": 426805,
@@ -419,6 +430,18 @@
       "ThreadPage",
       "NewThreadPage",
       "PluginFrontend"
+    ],
+    "src/components/thread/pending-interactions/ThreadPendingInteractionBanner.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/thread/pending-interactions/PendingInteractionShell.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
     ]
   },
   "onDemandPackages": {
@@ -449,8 +472,8 @@
       ]
     },
     "ThreadPage": {
-      "maxBytes": 2368900,
-      "maxBrotliBytes": 685936,
+      "maxBytes": 2318635,
+      "maxBrotliBytes": 673633,
       "forbiddenPackages": [
         "@dnd-kit/accessibility",
         "@dnd-kit/core",
