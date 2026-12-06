@@ -14,6 +14,8 @@ The plugin registers nothing unless the `mcpGateway` experiment is on.
 | `src/tokens.ts`               | Session tokens (`bbgw_s_…`): signed, expiring, naming a thread or none.                                                                                           |
 | `src/service.ts`              | The operations on connections. CLI and RPC both call it.                                                                                                          |
 | `src/cli.ts`                  | `bb mcp-gateway`.                                                                                                                                                 |
+| `src/agent-tools.ts`          | The tools every agent gets: list connections, search tools, call a tool, test a connection.                                                                       |
+| `src/ask-user.ts`, `app.tsx`  | bb's own card for a server's question.                                                                                                                            |
 | `src/engine/gateway.ts`       | Serves MCP clients in both eras and reaches servers in both eras.                                                                                                 |
 | `src/engine/upstream.ts`      | One connection to one server.                                                                                                                                     |
 | `src/engine/interact.ts`      | The bridge between the two ways a server asks for input.                                                                                                          |
@@ -44,16 +46,24 @@ A legacy server's request carries nothing that says which call caused it. `Upstr
 
 In order (`Interactor`):
 
-1. The caller's thread is known and bb can ask (`askUser`): bb asks the person. Not wired yet; it arrives with the agent tools.
+1. The caller's thread is known: bb asks the person with its own card in that thread (`src/ask-user.ts`, `bb.ui.requestInput`, rendered by `app.tsx` with the shared MCP elicitation form). The card is headed with the connection's name. This comes first because not every harness can show a question (OpenCode and Pi declare no elicitation, Codex declines when approvals are off).
 2. A legacy client that declared elicitation: the question is sent on the stream of its call.
 3. A modern client that declared elicitation: the call returns `input_required`. If the server is modern too, its requests (also sampling and roots, when the client declared them) are passed on and its `requestState` travels inside the gateway's own. If the server is legacy, the call to it stays open ("parked") until the client retries with the answer, for at most 10 minutes.
 4. Otherwise the call fails and says why: error `-32021` to a modern client, an error result to anyone else. The gateway never answers "decline" on a person's behalf.
 
 The gateway's `requestState` is sealed and names the token and a digest of the request, so it cannot be read, replayed onto another call, or used by another caller.
 
+## What agents get
+
+Four tools, registered with `bb.agents.registerTool`, so they reach every harness the same way: `bb_mcp_list_connections`, `bb_mcp_search_tools`, `bb_mcp_call_tool` and `bb_mcp_test_connection`. A connection added in the middle of a session is usable at once through them, which no harness's own MCP client manages reliably. When at least one connection is on, a line in the thread instructions names the connections.
+
+`bb_mcp_call_tool` calls the engine with the thread as the caller, so a question goes to that thread's person. While the card is open bb answers the tool call with a waiting notice and delivers the result as a message when the person answers.
+
+A legacy server may send its question on its own stream instead of the call's. The SDK client opens that stream right after connecting without waiting for it, so the gateway waits for it (2 seconds at most) before the first call on a new legacy session; otherwise a question asked at once is lost.
+
 ## Not here yet
 
-OAuth sign-in, servers started as a local command, per-project scoping, the Settings page, handing the address to each harness automatically, bb's own question card, logging, resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Resources and prompts are served in the one-connection view only.
+OAuth sign-in, servers started as a local command, per-project scoping, the Settings page, handing the address to each harness automatically, tools for agents to add or remove a connection, logging, resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Resources and prompts are served in the one-connection view only.
 
 ## Tests
 

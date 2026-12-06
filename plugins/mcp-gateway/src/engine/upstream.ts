@@ -62,6 +62,7 @@ export interface UpstreamInfo {
 }
 
 const MODERN_VERSION = "2026-07-28";
+const STANDALONE_STREAM_WAIT_MS = 2_000;
 
 export class Upstream {
   readonly #options: UpstreamOptions;
@@ -74,6 +75,8 @@ export class Upstream {
   #connecting: Promise<Client> | null = null;
   #info: UpstreamInfo | null = null;
   #closed = false;
+  #standaloneStreamOpened: () => void = () => undefined;
+  #standaloneStream: Promise<void> = Promise.resolve();
 
   constructor(
     readonly target: UpstreamTarget,
@@ -103,6 +106,7 @@ export class Upstream {
     run: (client: Client) => Promise<T>,
   ): Promise<T> {
     const client = await this.client();
+    if (this.#info?.era === "legacy") await this.#standaloneStream;
     this.#running.add(scope);
     this.#lastUsed = Date.now();
     try {
@@ -189,6 +193,14 @@ export class Upstream {
         error: error.message,
       });
 
+    this.#standaloneStream = new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, STANDALONE_STREAM_WAIT_MS);
+      timer.unref();
+      this.#standaloneStreamOpened = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
     await client.connect(
       new StreamableHTTPClientTransport(new URL(target.url), {
         requestInit: { headers: target.headers },
@@ -248,6 +260,13 @@ export class Upstream {
     const inner = this.#options.fetch ?? fetch;
     return async (input, init) => {
       const scope = this.#scopes.getStore();
+      if ((init?.method ?? "GET").toUpperCase() === "GET") {
+        try {
+          return await inner(input, init);
+        } finally {
+          this.#standaloneStreamOpened();
+        }
+      }
       const response = await inner(input, init);
       const type = response.headers.get("content-type") ?? "";
       if (
