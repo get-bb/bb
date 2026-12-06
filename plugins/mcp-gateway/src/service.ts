@@ -1,17 +1,31 @@
 import { z } from "zod";
 import {
   ConnectionError,
-  connectionSchema,
+  connectionSchema as storedConnectionSchema,
   connectionUpdateSchema,
   newConnectionSchema,
 } from "./connections.js";
 import type {
-  Connection,
+  Connection as StoredConnection,
   ConnectionStore,
   ResolvedConnection,
 } from "./connections.js";
 import type { Gateway, ProbeResult } from "./engine/gateway.js";
 import type { UpstreamTarget } from "./engine/upstream.js";
+import type { OAuthManager } from "./oauth/manager.js";
+
+export const signInSummarySchema = z.strictObject({
+  issuer: z.string(),
+  scope: z.string().nullable(),
+  expiresAt: z.number().nullable(),
+  renews: z.boolean(),
+  signedInAt: z.number(),
+  needsMoreAccess: z.boolean(),
+});
+export const connectionSchema = storedConnectionSchema.extend({
+  signIn: signInSummarySchema.nullable(),
+});
+export type Connection = z.infer<typeof connectionSchema>;
 
 export const probeResultSchema = z.discriminatedUnion("ok", [
   z.strictObject({
@@ -22,7 +36,11 @@ export const probeResultSchema = z.discriminatedUnion("ok", [
     serverVersion: z.string(),
     toolCount: z.number(),
   }),
-  z.strictObject({ ok: z.literal(false), error: z.string() }),
+  z.strictObject({
+    ok: z.literal(false),
+    reason: z.enum(["needs_sign_in", "unreachable"]),
+    error: z.string(),
+  }),
 ]);
 export type ConnectionProbe = z.infer<typeof probeResultSchema>;
 
@@ -50,7 +68,6 @@ export const updateConnectionInputSchema = z.strictObject({
 export const connectionReferenceSchema = z.strictObject({
   connection: z.string(),
 });
-export { connectionSchema };
 
 export function toTarget(connection: ResolvedConnection): UpstreamTarget {
   return {
@@ -73,7 +90,16 @@ function toProbe(result: ProbeResult): ConnectionProbe {
         serverVersion: result.server.version,
         toolCount: result.toolCount,
       }
-    : result;
+    : {
+        ok: false,
+        reason: result.needsSignIn ? "needs_sign_in" : "unreachable",
+        error: result.error,
+      };
+}
+
+export interface ConnectionAccess {
+  target(connection: ResolvedConnection): UpstreamTarget;
+  oauth: Pick<OAuthManager, "forget" | "summaries">;
 }
 
 export interface ConnectionService {
@@ -95,35 +121,49 @@ export interface ConnectionService {
 export function createConnectionService(
   store: ConnectionStore,
   gateway: Gateway,
+  access: ConnectionAccess,
 ): ConnectionService {
+  const view = (connection: StoredConnection): Connection => ({
+    ...connection,
+    signIn: access.oauth.summaries().get(connection.id) ?? null,
+  });
   const get = (reference: string): Connection => {
     const connection = store.find(reference);
     if (connection === null) {
       throw new ConnectionError("not_found", `no connection "${reference}"`);
     }
-    return connection;
+    return view(connection);
   };
   const probe = async (id: string): Promise<ConnectionProbe> => {
     const resolved = store.resolve(id);
     if (resolved === null)
       throw new ConnectionError("not_found", `no connection "${id}"`);
-    return toProbe(await gateway.probe(toTarget(resolved)));
+    return toProbe(await gateway.probe(access.target(resolved)));
   };
   return {
-    list: () => store.list(),
+    list() {
+      const signIns = access.oauth.summaries();
+      return store.list().map((connection) => ({
+        ...connection,
+        signIn: signIns.get(connection.id) ?? null,
+      }));
+    },
     get,
     async add(input) {
-      const connection = store.add(input);
+      const connection = view(store.add(input));
       return { connection, probe: await probe(connection.id) };
     },
     async update(reference, update) {
-      const connection = store.update(get(reference).id, update);
+      const before = get(reference);
+      const connection = store.update(before.id, update);
+      if (connection.url !== before.url) access.oauth.forget(connection.id);
       await gateway.forget(connection.id);
-      return connection;
+      return view(connection);
     },
     async remove(reference) {
       const connection = get(reference);
       store.remove(connection.id);
+      access.oauth.forget(connection.id);
       await gateway.forget(connection.id);
       return connection;
     },

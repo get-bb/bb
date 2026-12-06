@@ -23,7 +23,9 @@ The plugin registers nothing unless the `mcpGateway` experiment is on.
 | `src/engine/request-state.ts` | The sealed state between an `input_required` result and its retry.                                                                                                |
 | `src/engine/names.ts`         | Tool names in the aggregate view.                                                                                                                                 |
 | `src/settings.tsx`            | The Settings page: the list, the add form and a connection's page (overview and tools). It talks to the server only through the RPC contract.                     |
-| `src/testing/`                | An in-memory MCP server and a rig that puts the gateway in front of it.                                                                                           |
+| `src/sign-in-row.tsx`         | The Sign-in row of a connection's page.                                                                                                                           |
+| `src/oauth/`                  | Signing in to a server with OAuth. See "Signing in" below.                                                                                                        |
+| `src/testing/`                | An in-memory MCP server, a fake authorization server, rigs that put the gateway in front of them, and the driver for the conformance suite's client leg.          |
 
 ## The two views
 
@@ -73,13 +75,67 @@ An agent session keeps the headers it started with, and Claude Code restarts a s
 
 `server.ts` calls `contributeNativeMcpServer` after it registers the `/mcp` routes: bb refuses a route the plugin has not registered.
 
+## Signing in
+
+A server that wants OAuth answers 401. `src/oauth/` turns that into a sign-in a person finishes in a browser, and keeps the token so no agent and no harness ever holds it.
+
+| File                                        | What it holds                                                                                                                                                        |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manager.ts`                                | The flow: the wrapper around a connection's `fetch`, starting a sign-in, finishing it, renewing, signing out.                                                        |
+| `store.ts`                                  | Three tables, appended to the plugin's migrations after the connection table: `oauth_clients`, `oauth_tokens`, `oauth_pending`. Everything secret in them is sealed. |
+| `guard.ts`                                  | Which addresses a sign-in may make bb fetch.                                                                                                                         |
+| `origins.ts`                                | Where a sign-in may come back to, and the client document bb publishes about itself.                                                                                 |
+| `sign-in.ts`                                | The three operations (start, finish, sign out) that RPC, CLI and the callback route share.                                                                           |
+| `plugin.ts`                                 | The wiring: the two HTTP routes and the realtime event.                                                                                                              |
+| `rpc.ts`, `cli.ts`, `pages.ts`, `errors.ts` | The RPC methods, the CLI commands, the page the browser ends on, and the two error types.                                                                            |
+
+### The steps
+
+1. **Noticing.** `UpstreamTarget.authorize` wraps the `fetch` of every client the engine opens to a connection. A 401 with no stored token becomes `NeedsSignInError` when the challenge names `resource_metadata`, or else when discovery finds authorization server metadata for the server (asked once, and a "no" is remembered for five minutes). A server that only wants an API key therefore still shows "Can't reach" with its 401, and a connection that sends its own `Authorization` header is left alone. The error extends the SDK's `UnauthorizedError`, so the SDK's version probe passes it through instead of trying the other era. Its message is what the caller sees: `<name> needs you to sign in: Settings → MCP connections`. A probe reports it as `needsSignIn`, which is what tells "Needs sign-in" apart from "Can't reach".
+2. **Starting** (`connections.signIn`, `bb mcp-gateway sign-in`). The SDK's `auth()` does the work, driven through an `OAuthClientProvider` that lives for this one call: protected resource metadata (RFC 9728, from the challenge or the well-known addresses), authorization server metadata (RFC 8414, then OpenID Connect discovery) with the check that the document names the issuer it was fetched for, the choice of scope, the resource indicator (RFC 8707), registration, the PKCE pair and the authorization address. What bb adds: it refuses a server whose metadata does not list `S256`, it always sends `resource`, and it picks the client (next section). The `state` is 32 random bytes. bb stores its SHA-256 as the key of a pending row with the connection, the issuer, the redirect address and, sealed, the code verifier, the metadata and the client. A pending row lives 10 minutes and a connection has at most one.
+3. **Coming back** (the callback route, or `connections.finishSignIn` / `bb mcp-gateway finish-sign-in` with the pasted address). The pending row is deleted as it is read, so a `state` works once. Then, before anything else is looked at, the `iss` parameter is checked against the recorded issuer with the SDK's `validateAuthorizationResponseIssuer` (RFC 9207): a wrong issuer, or a missing one when the metadata promised it, ends the sign-in, and an `error` parameter that came with it is neither shown nor acted on. Only then is the code exchanged, with the SDK's `exchangeAuthorization`, against the token endpoint recorded in step 2. Nothing is discovered again at this point.
+4. **Using.** The wrapper adds `Authorization: Bearer` to requests for the connection's own origin and to no other. Tokens of any type other than Bearer are refused.
+5. **Renewing.** A token within 60 seconds of its expiry is renewed before the request; a 401 on a stored token renews once and retries the request once. Both go through one promise per connection (`refreshing`), so calls that arrive together cause one refresh and all use its result; a call that arrives with an already replaced token just uses the new one. This matters because an authorization server that rotates refresh tokens treats a second use of the old one as theft. `invalid_grant`, `invalid_client` or `unauthorized_client` deletes the tokens and the connection needs a sign-in again; any other failure (the server is down) leaves them alone.
+6. **More access.** A 403 with `insufficient_scope` that names a scope bb has not asked for yet fails the call with `<name> needs more access: sign in again in Settings → MCP connections`, and the next sign-in asks for the union of the old scopes and the new one. The same challenge a second time is a plain error.
+7. **Signing out** revokes the refresh token and the access token when the server has a revocation endpoint (RFC 7009), then deletes them either way. The client registration stays, so signing in again does not register again.
+
+The engine's own 401 handling is used instead of the SDK transport's `authProvider` for two reasons: that path refreshes without a lock, and on any 401 it would start a new interactive sign-in (registering a client and making a `state`) with no person present.
+
+### Which client bb is
+
+Per issuer, in this order: a client the person registered themselves (`--client-id`, or "Use my own OAuth app"); bb's client document, when the metadata says `client_id_metadata_document_supported` and the document can be fetched from outside; dynamic registration when there is a `registration_endpoint`; otherwise `connections.signIn` answers `needs_client` with the redirect address to register. Clients are stored by connection and issuer: a registration as soon as it is made, so sign-ins that are started and abandoned do not register again, and a person's own client only once a sign-in with it has worked. A client is never offered to another issuer: when a server moves to a new authorization server, a registered client is registered again there, and a person's own client makes the sign-in stop with an explanation instead of sending its secret somewhere new.
+
+The client document is served by the plugin at `…/http/oauth/client.json` with `auth: "none"`, because an authorization server fetches it without credentials. It is public by nature (a name and a redirect address), answers only when asked at an https address bb knows as its own (anything else gets 404), and is used only after bb has fetched it through its own public https address and read its own `client_id` back. If a gate in front of bb does not let that through, bb falls back to registration.
+
+### The callback route
+
+`GET …/http/oauth/callback` has `auth: "local"`: the browser that comes back must be signed in to bb (or bb must have sign-in turned off). That works for a redirect from another site because bb's session cookie is `SameSite=Lax` and a top-level GET sends no `Origin` header. `state` alone would be enough to make the route safe to expose, since it cannot be guessed and is single-use; requiring a bb session as well means a sign-in can only be finished in a browser of this bb's owner. When that browser cannot reach bb (bb is remote and the service only allows a loopback redirect), the address it ends on can be pasted into the dialog or given to `finish-sign-in`.
+
+The page it answers with is static HTML with no script, `Content-Security-Policy: default-src 'none'`, `no-store` and `no-referrer`. It shows the connection's name and bb's own sentences, never a value from the query. The Settings page learns the outcome from a realtime event on the `sign-in` channel.
+
+The redirect address is built from the origin the person is using bb from (`origin` in the RPC, `--origin` in the CLI). It must be one of bb's own addresses (the app URL, a route or server-access address from the system config) or this machine, and must be https unless it is this machine.
+
+### What a sign-in may make bb fetch
+
+Every address in a sign-in comes from the server or its authorization server, so `guard.ts` checks each before fetching: http or https only, no credentials in the address, never a link-local or unspecified address (the cloud metadata address among them), and a server at a public address cannot send bb to a private or loopback one, nor to plain http. A server on this machine or the local network may use its neighbours. Redirects are not followed, answers are cut off at 1 MB and requests at 15 seconds. The SDK adds two checks of its own: a token endpoint must be https unless it is on this machine, and a token or registration request is not followed to another origin.
+
+### What is stored and shown
+
+Tokens, refresh tokens, client secrets and code verifiers are sealed with `SecretBox`, bound to `oauth-<kind>:<connection id>:<issuer>`, so a row copied to another connection or issuer does not open. RPC and CLI can start a sign-in and see that one exists (issuer, scope, expiry, whether it renews); nothing returns a token. Log lines carry event names, the connection's short name, the issuer and OAuth error codes. Error text from an authorization server is clipped, stripped of control characters and scrubbed of the secrets bb sent in that request before it is shown.
+
+### Not done
+
+Choosing among several authorization servers (the SDK takes the first), client credentials and the other authorization extensions (DPoP, enterprise-managed, workload identity), a sign-in card in the thread that needed it, and retrying the failed call by itself after a sign-in.
+
 ## Not here yet
 
-OAuth sign-in, servers started as a local command, per-project scoping, turning single tools off, tools for agents to add or remove a connection, logging, resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Resources and prompts are served in the one-connection view only.
+Servers started as a local command, per-project scoping, turning single tools off, tools for agents to add or remove a connection, logging, resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Resources and prompts are served in the one-connection view only.
 
 ## Tests
 
 `pnpm exec turbo run test --filter=bb-plugin-bb--mcp-gateway`. `src/engine/gateway.test.ts` runs every combination of client era, server era and view.
+
+Sign-in is tested against `src/testing/fake-auth-server.ts`, an authorization server in memory: metadata, dynamic registration, fetching a client document, the PKCE check, `iss`, refresh with rotation and reuse detection, revocation and tokens bound to an audience. `protectServer` puts it in front of the fake MCP server. `src/oauth/manager.test.ts` drives the flow in memory (`src/testing/oauth-rig.ts`); `src/oauth/plugin.test.ts` drives the whole plugin over real sockets through RPC, CLI and the callback route and checks that no token, code or secret appears in any output or log line.
 
 ## The official conformance suite
 
@@ -99,3 +155,22 @@ Measured with suite 0.2.0-alpha.12:
 | 2025-11-25 | pinned to legacy          | 25 of 30                 |
 
 The one modern failure is two checks the suite reports as not testable: the reference server answers two diagnostic tools with replies the SDK client refuses (two JSON documents in one JSON body; a result without `resultType`). The five legacy failures are logging, sampling and resource subscriptions, which are not built yet.
+
+### The client leg
+
+Here the suite is the server: it starts a mock MCP server (and authorization server) per scenario and runs a command with the server's address as the last argument. `src/testing/conformance-client.ts` is that command. It starts the engine in memory, adds the address as a connection, and acts as a caller of the one-connection view, so every request the suite sees comes from the engine's own client. When the engine says the connection needs a sign-in, the driver starts one, follows the authorization server's redirect itself in place of a browser, and hands the result back.
+
+```
+cd <a checkout of the conformance suite, installed>
+npx tsx src/index.ts client --requirements 2026-07-28 \
+  --command "<bb>/node_modules/.bin/tsx <bb>/plugins/mcp-gateway/src/testing/conformance-client.ts"
+```
+
+Measured with suite 0.2.0-alpha.12:
+
+| Requirements | Scored scenarios passing | Checks passed |
+| ------------ | ------------------------ | ------------- |
+| 2026-07-28   | 32 of 32                 | 447 of 447    |
+| 2025-11-25   | 18 of 18                 | 298 of 298    |
+
+Six scenarios the suite runs but does not score fail in both sets, because bb does not implement those extensions: `auth/client-credentials-jwt` and `auth/client-credentials-basic` (bb only does the authorization code grant), `auth/enterprise-managed-authorization` and `auth/wif-jwt-bearer` (no token exchange or JWT bearer grant), `auth/dpop` and `auth/dpop-nonce` (bb uses Bearer tokens and sends no DPoP proof).

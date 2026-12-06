@@ -438,6 +438,43 @@ describe("calls from inside bb", () => {
     );
     expect(missing.ok).toBe(false);
   });
+
+  it("connects to a modern server that does not say its name", async () => {
+    rig = createTestRig({ servers: { fake: "modern" } });
+    const nameless = (inner: typeof fetch): typeof fetch => {
+      return async (resource, init) => {
+        const response = await inner(resource, init);
+        if (
+          response.headers.get("content-type")?.includes("json") !== true ||
+          !response.ok
+        )
+          return response;
+        const text = await response.text();
+        return new Response(
+          text.replaceAll(
+            "io.modelcontextprotocol/serverInfo",
+            "test.invalid/removed",
+          ),
+          { status: response.status, headers: response.headers },
+        );
+      };
+    };
+    const probe = await rig.gateway.probe({
+      id: "fake",
+      slug: "fake",
+      name: "fake",
+      url: rig.servers.fake?.url ?? "",
+      headers: {},
+      era: "auto",
+      authorize: nameless,
+    });
+    expect(probe).toMatchObject({
+      ok: true,
+      era: "modern",
+      server: { name: "fake.test", version: "unknown" },
+      toolCount: 5,
+    });
+  });
 });
 
 describe("legacy sessions", () => {

@@ -6,6 +6,7 @@ This plugin is experimental. Turn it on in Settings → Experiments → MCP conn
 
 - One list of MCP servers for this bb, managed on this page or with `bb mcp-gateway`. Each connection shows whether bb can reach it and which tools it offers.
 - Header values such as API keys stored encrypted on your bb server. bb shows which headers a connection sends, never their values.
+- Sign-in for servers that use OAuth. A connection that needs it says "Needs sign-in"; you sign in once in your browser, and bb keeps the token, renews it and never shows it to you or to an agent. Sign out on the connection's page.
 - Tools for every agent to find and call a connection's tools, whichever agent it is. A server added in the middle of a conversation works at once.
 - A server's question shown to you as a card in the thread that caused it, with the server's name on it.
 - One MCP address that serves every connection, with each tool named after its connection, as in `linear__create_issue`.
@@ -13,7 +14,7 @@ This plugin is experimental. Turn it on in Settings → Experiments → MCP conn
 
 ## What is not here yet
 
-Signing in to a server with OAuth and servers started as a local command are still to come. You can also point any MCP client at the address `bb mcp-gateway token` prints.
+Servers started as a local command are still to come, and so is a sign-in card in the thread that needed it: for now an agent's call fails with a message that sends you to this page. You can also point any MCP client at the address `bb mcp-gateway token` prints.
 
 ## CLI
 
@@ -23,4 +24,5 @@ Signing in to a server with OAuth and servers started as a local command are sti
 - `bb mcp-gateway tools [<connection>]`: list the tools.
 - `bb mcp-gateway call <tool> [--args <json>]`: call a tool.
 - `bb mcp-gateway update|enable|disable|remove <connection>`: change a connection.
+- `bb mcp-gateway sign-in <connection>`: print the address to open in a browser to sign in. `sign-out <connection>` signs out.
 - `bb mcp-gateway token`: print the MCP address and a short-lived token for it.
