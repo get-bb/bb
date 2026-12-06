@@ -20,6 +20,9 @@ const ISSUE_PAGE = 100;
 const CLOSED_ISSUE_PAGE = 50;
 const PR_PAGE = 50;
 const CLOSED_PR_PAGE = 30;
+const MAX_OPEN_PAGES = 10;
+const REST_PAGE_SIZE = 100;
+const MAX_METADATA_PAGES = 5;
 
 const GH_HINT =
   "Install the GitHub CLI (https://cli.github.com) and run `gh auth login`, " +
@@ -442,25 +445,31 @@ const listNodeSchema = z.object({
   body: z.string(),
   updatedAt: z.string(),
 });
+const pageInfoSchema = z.discriminatedUnion("hasNextPage", [
+  z.object({ hasNextPage: z.literal(true), endCursor: z.string().min(1) }),
+  z.object({
+    hasNextPage: z.literal(false),
+    endCursor: z.string().nullable(),
+  }),
+]);
+const openConnectionSchema = (size: number) =>
+  z.object({
+    nodes: z
+      .array(listNodeSchema.extend({ state: z.literal("OPEN") }))
+      .max(size),
+    pageInfo: pageInfoSchema,
+  });
 const repositoryListsSchema = z.object({
   data: z.object({
     repository: z.object({
       hasIssuesEnabled: z.boolean(),
-      openIssues: z.object({
-        nodes: z
-          .array(listNodeSchema.extend({ state: z.literal("OPEN") }))
-          .max(ISSUE_PAGE),
-      }),
+      openIssues: openConnectionSchema(ISSUE_PAGE),
       closedIssues: z.object({
         nodes: z
           .array(listNodeSchema.extend({ state: z.literal("CLOSED") }))
           .max(CLOSED_ISSUE_PAGE),
       }),
-      openPrs: z.object({
-        nodes: z
-          .array(listNodeSchema.extend({ state: z.literal("OPEN") }))
-          .max(PR_PAGE),
-      }),
+      openPrs: openConnectionSchema(PR_PAGE),
       closedPrs: z.object({
         nodes: z
           .array(listNodeSchema.extend({ state: z.enum(["CLOSED", "MERGED"]) }))
@@ -481,12 +490,14 @@ const repositoryListsQuery = `query RepositoryLists($owner: String!, $name: Stri
     hasIssuesEnabled
     openIssues: issues(first: ${ISSUE_PAGE}, states: [OPEN], orderBy: {field: CREATED_AT, direction: DESC}) {
       nodes { ${listFields} }
+      pageInfo { hasNextPage endCursor }
     }
     closedIssues: issues(first: ${CLOSED_ISSUE_PAGE}, states: [CLOSED], orderBy: {field: CREATED_AT, direction: DESC}) {
       nodes { ${listFields} }
     }
     openPrs: pullRequests(first: ${PR_PAGE}, states: [OPEN], orderBy: {field: CREATED_AT, direction: DESC}) {
       nodes { ${listFields} }
+      pageInfo { hasNextPage endCursor }
     }
     closedPrs: pullRequests(first: ${CLOSED_PR_PAGE}, states: [CLOSED, MERGED], orderBy: {field: CREATED_AT, direction: DESC}) {
       nodes { ${listFields} }
@@ -494,10 +505,82 @@ const repositoryListsQuery = `query RepositoryLists($owner: String!, $name: Stri
   }
 }`;
 
+const openPageQuery = (
+  connection: "issues" | "pullRequests",
+  size: number,
+) => `query OpenPage($owner: String!, $name: String!, $after: String!) {
+  repository(owner: $owner, name: $name) {
+    page: ${connection}(first: ${size}, after: $after, states: [OPEN], orderBy: {field: CREATED_AT, direction: DESC}) {
+      nodes { ${listFields} }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`;
+
+async function fetchRemainingOpen(
+  gh: GhRunner,
+  owner: string,
+  name: string,
+  connection: "issues" | "pullRequests",
+  size: number,
+  first: z.infer<ReturnType<typeof openConnectionSchema>>,
+): Promise<{
+  nodes: z.infer<typeof listNodeSchema>[];
+  truncated: boolean;
+}> {
+  const pageSchema = z.object({
+    data: z.object({
+      repository: z.object({ page: openConnectionSchema(size) }),
+    }),
+    errors: z.array(z.unknown()).max(0).optional(),
+  });
+  const nodes = [...first.nodes];
+  let pageInfo = first.pageInfo;
+  const seenCursors = new Set<string>();
+  for (let pages = 1; pageInfo.hasNextPage && pages < MAX_OPEN_PAGES; pages++) {
+    const after = pageInfo.endCursor;
+    if (seenCursors.has(after)) {
+      throw new Error(`GitHub ${connection} pagination cursor repeated`);
+    }
+    seenCursors.add(after);
+    const raw = await gh([
+      "api",
+      "graphql",
+      "--hostname",
+      GH_HOST,
+      "-f",
+      `query=${openPageQuery(connection, size)}`,
+      "-f",
+      `owner=${owner}`,
+      "-f",
+      `name=${name}`,
+      "-f",
+      `after=${after}`,
+    ]);
+    const { page } = pageSchema.parse(JSON.parse(raw)).data.repository;
+    nodes.push(...page.nodes);
+    pageInfo = page.pageInfo;
+  }
+  return { nodes, truncated: pageInfo.hasNextPage };
+}
+
+function dedupeItems(items: CachedItem[]): CachedItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = `${item.kind}:${item.number}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 async function fetchRepoItems(
   gh: GhRunner,
   repo: string,
-): Promise<CachedItem[]> {
+): Promise<{
+  items: CachedItem[];
+  truncated: Array<{ kind: "issue" | "pr"; limit: number }>;
+}> {
   const [owner, name] = repoNameSchema.parse(repo).split("/");
   const raw = await gh([
     "api",
@@ -533,16 +616,44 @@ async function fetchRepoItems(
       body: entry.body,
       updatedAt: entry.updatedAt,
     }));
-  return [
-    ...(repository.hasIssuesEnabled
-      ? [
-          ...toItems(repository.openIssues.nodes, "issue"),
-          ...toItems(repository.closedIssues.nodes, "issue"),
-        ]
-      : []),
-    ...toItems(repository.openPrs.nodes, "pr"),
-    ...toItems(repository.closedPrs.nodes, "pr"),
-  ];
+  const openIssues = repository.hasIssuesEnabled
+    ? await fetchRemainingOpen(
+        gh,
+        owner,
+        name,
+        "issues",
+        ISSUE_PAGE,
+        repository.openIssues,
+      )
+    : { nodes: [], truncated: false };
+  const openPrs = await fetchRemainingOpen(
+    gh,
+    owner,
+    name,
+    "pullRequests",
+    PR_PAGE,
+    repository.openPrs,
+  );
+  const truncated: Array<{ kind: "issue" | "pr"; limit: number }> = [];
+  if (openIssues.truncated) {
+    truncated.push({ kind: "issue", limit: ISSUE_PAGE * MAX_OPEN_PAGES });
+  }
+  if (openPrs.truncated) {
+    truncated.push({ kind: "pr", limit: PR_PAGE * MAX_OPEN_PAGES });
+  }
+  return {
+    items: dedupeItems([
+      ...(repository.hasIssuesEnabled
+        ? [
+            ...toItems(openIssues.nodes, "issue"),
+            ...toItems(repository.closedIssues.nodes, "issue"),
+          ]
+        : []),
+      ...toItems(openPrs.nodes, "pr"),
+      ...toItems(repository.closedPrs.nodes, "pr"),
+    ]),
+    truncated,
+  };
 }
 
 export default async function plugin(bb: BbPluginApi) {
@@ -865,6 +976,8 @@ export default async function plugin(bb: BbPluginApi) {
     bb.realtime.publish("data-changed", {});
   }
 
+  const warnedTruncated = new Set<string>();
+
   async function syncAll(
     force = false,
   ): Promise<{ repos: number; items: number }> {
@@ -882,10 +995,25 @@ export default async function plugin(bb: BbPluginApi) {
     let lastFailure = "";
     for (const { repo } of repos) {
       try {
-        const items = await fetchRepoItems(
+        const { items, truncated } = await fetchRepoItems(
           (args) => gh(args, undefined, "background"),
           repo,
         );
+        const truncatedKeys = new Set(
+          truncated.map((entry) => `${repo}:${entry.kind}`),
+        );
+        for (const kind of ["issue", "pr"] as const) {
+          const key = `${repo}:${kind}`;
+          if (!truncatedKeys.has(key)) warnedTruncated.delete(key);
+        }
+        for (const entry of truncated) {
+          const key = `${repo}:${entry.kind}`;
+          if (warnedTruncated.has(key)) continue;
+          warnedTruncated.add(key);
+          bb.log.warn(
+            `${repo} has more than ${entry.limit} open ${entry.kind === "issue" ? "issues" : "pull requests"}; keeping the newest ${entry.limit}`,
+          );
+        }
         replaceRepoRows(repo, items);
         total += items.length;
       } catch (error) {
@@ -1078,20 +1206,39 @@ export default async function plugin(bb: BbPluginApi) {
     { labels: string[]; fetchedAt: number }
   >();
 
+  async function fetchPagedRestList<T>(path: string): Promise<T[]> {
+    const entries: T[] = [];
+    for (let page = 1; page <= MAX_METADATA_PAGES; page++) {
+      const suffix = page === 1 ? "" : `&page=${page}`;
+      const raw = await gh(
+        ["api", `${path}?per_page=${REST_PAGE_SIZE}${suffix}`],
+        15_000,
+      );
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        throw new Error(`GitHub API ${path} returned a non-array response`);
+      }
+      entries.push(...(parsed as T[]));
+      if (parsed.length < REST_PAGE_SIZE) break;
+    }
+    return entries;
+  }
+
   async function getAssignableUsers(repo: string): Promise<string[]> {
     const cached = assignableCache.get(repo);
     if (cached !== undefined && Date.now() - cached.fetchedAt < 10 * 60_000) {
       return cached.users;
     }
-    const raw = await gh(
-      ["api", `repos/${repo}/assignees?per_page=100`],
-      15_000,
+    const entries = await fetchPagedRestList<{ login?: unknown }>(
+      `repos/${repo}/assignees`,
     );
-    const entries = JSON.parse(raw) as Array<{ login?: unknown }>;
-    const users = entries
-      .map((entry) => String(entry?.login ?? ""))
-      .filter((login) => login.length > 0)
-      .sort((a, b) => a.localeCompare(b));
+    const users = [
+      ...new Set(
+        entries
+          .map((entry) => String(entry?.login ?? ""))
+          .filter((login) => login.length > 0),
+      ),
+    ].sort((a, b) => a.localeCompare(b));
     assignableCache.set(repo, { users, fetchedAt: Date.now() });
     return users;
   }
@@ -1101,12 +1248,16 @@ export default async function plugin(bb: BbPluginApi) {
     if (cached !== undefined && Date.now() - cached.fetchedAt < 10 * 60_000) {
       return cached.labels;
     }
-    const raw = await gh(["api", `repos/${repo}/labels?per_page=100`], 15_000);
-    const entries = JSON.parse(raw) as Array<{ name?: unknown }>;
-    const labels = entries
-      .map((entry) => String(entry?.name ?? "").trim())
-      .filter((name) => name.length > 0)
-      .sort((a, b) => a.localeCompare(b));
+    const entries = await fetchPagedRestList<{ name?: unknown }>(
+      `repos/${repo}/labels`,
+    );
+    const labels = [
+      ...new Set(
+        entries
+          .map((entry) => String(entry?.name ?? "").trim())
+          .filter((name) => name.length > 0),
+      ),
+    ].sort((a, b) => a.localeCompare(b));
     labelsCache.set(repo, { labels, fetchedAt: Date.now() });
     return labels;
   }
@@ -1563,7 +1714,8 @@ export default async function plugin(bb: BbPluginApi) {
       const match = stdout.trim().match(/\/issues\/(\d+)\s*$/);
       const number = match !== null ? Number(match[1]) : null;
       try {
-        replaceRepoRows(input.repo, await fetchRepoItems(gh, input.repo));
+        const { items } = await fetchRepoItems(gh, input.repo);
+        replaceRepoRows(input.repo, items);
         bb.realtime.publish("data-changed", {});
       } catch {}
       return { number, url: stdout.trim() };
