@@ -175,7 +175,10 @@ export type ThreadLifecycleEffect =
     }
   | { kind: "send-stop" }
   | { kind: "redeliver-steer"; requestId: string }
-  | { kind: "drain-queue"; wake: "thread-ready" | "turn-started" }
+  | {
+      kind: "drain-queue";
+      wake: "provisioning-ended" | "thread-ready" | "turn-started";
+    }
   | {
       kind: "turn-ended";
       turnId: string;
@@ -570,6 +573,7 @@ function acceptThreadStart(
       acceptance.emptyFork ? "run.succeeded" : "run.started",
     );
     if (applied && acceptance.emptyFork) {
+      draft.effect({ kind: "drain-queue", wake: "provisioning-ended" });
       draft.effect({ kind: "drain-queue", wake: "thread-ready" });
     }
   }
