@@ -32,6 +32,7 @@ import {
 } from "bb-environment-provider-host/transcript";
 
 export interface RunSetupScriptArgs {
+  dataDir: string;
   workspacePath: string;
   timeoutMs: number;
   shellPath?: string;
@@ -179,7 +180,7 @@ async function runLifecycleScript(
       ...(args.env ?? process.env),
       ...(args.shellPath !== undefined ? { PATH: args.shellPath } : {}),
     },
-    true,
+    { dataDir: args.dataDir, inherited: true },
   );
   const windowsBashPath =
     process.platform === "win32"

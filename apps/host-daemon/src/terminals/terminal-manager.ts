@@ -99,6 +99,7 @@ type TerminalAttachMessage = Extract<
 
 export interface TerminalManagerOptions {
   closeGracePeriodMs?: number;
+  dataDir: string;
   exitedRetentionMs?: number;
   logger: HostDaemonLogger;
   maxExitedScrollbackBytes?: number;
@@ -619,6 +620,7 @@ export class TerminalManager {
             shellEnv: this.options.runtimeManager.getShellEnv(),
             terminalId: message.terminalId,
           }),
+          { dataDir: this.options.dataDir },
         ),
         file: shell,
         logger: this.options.logger,

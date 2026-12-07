@@ -1,6 +1,7 @@
 import { HOST_DAEMON_RESTART_EXIT_CODE } from "@bb/config/machine-service";
 import { startDesktopBrowserBroker } from "./desktop-browser-broker.js";
 import { MachineEnvironment } from "./machine-environment.js";
+import { primeSystemGitConfigPath } from "./git-system-config.js";
 import { CommandRouter } from "./command-router.js";
 import { cancelEnvironmentHooks } from "./command-handlers/environment-hook.js";
 import { createDaemon, type HostDaemon } from "./daemon.js";
@@ -268,9 +269,11 @@ interface MaybeInvalidateSessionArgs {
 export async function createHostDaemonApp(
   options: CreateHostDaemonAppOptions,
 ): Promise<HostDaemonApp> {
+  await primeSystemGitConfigPath();
   const machineEnvironment = new MachineEnvironment(
     process.env,
     options.runtimeShellEnv ?? {},
+    options.dataDir,
   );
   const threadStorageRootPath = await ensureThreadStorageRoot(options.dataDir);
   const dataDirSkillsRootPath = await ensureDataDirSkillsRootPath(
@@ -826,6 +829,7 @@ export async function createHostDaemonApp(
     },
   });
   const terminalManager = new TerminalManager({
+    dataDir: options.dataDir,
     logger: options.logger,
     runtimeManager,
     sendMessage: (message) => sendServerMessage(message),

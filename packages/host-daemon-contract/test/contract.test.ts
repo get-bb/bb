@@ -1135,6 +1135,54 @@ describe("host-daemon command schemas", () => {
     expect(parses({ ...server, timeoutMs: 5 })).toBe(false);
   });
 
+  it("accepts a contributed gitSystemConfig entry only with single-line user fields", () => {
+    const entry = {
+      name: "GIT_CONFIG_SYSTEM",
+      value: {
+        gitSystemConfig: {
+          userName: "octocat",
+          userEmail: "octocat@example.com",
+        },
+      },
+      source: { core: "machine-git" },
+      reason: "Fallback Git commit identity",
+      recordValue: false,
+    };
+    const parses = (value: unknown): boolean =>
+      contract.hostDaemonContributedEnvEntrySchema.safeParse(value).success;
+
+    expect(parses(entry)).toBe(true);
+    expect(
+      parses({
+        ...entry,
+        value: { gitSystemConfig: { userName: "", userEmail: "a@b.c" } },
+      }),
+    ).toBe(false);
+    expect(
+      parses({
+        ...entry,
+        value: {
+          gitSystemConfig: {
+            userName: "octocat\n[credential]\nhelper = evil",
+            userEmail: "a@b.c",
+          },
+        },
+      }),
+    ).toBe(false);
+    expect(
+      parses({
+        ...entry,
+        value: {
+          gitSystemConfig: {
+            userName: "octocat",
+            userEmail: "a@b.c",
+            extra: "1",
+          },
+        },
+      }),
+    ).toBe(false);
+  });
+
   it("accepts only daemons that preserve optional user questions", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(245)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(246)).toBe(false);
@@ -1184,7 +1232,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(290)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(291)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(292)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(293)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(293)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(294)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });
