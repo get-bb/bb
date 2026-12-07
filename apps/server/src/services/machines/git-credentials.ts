@@ -64,19 +64,25 @@ async function loadGitCredentials(
       user.email ?? `${user.id}+${user.login}@users.noreply.github.com`;
     return [
       ...githubGitConfiguration(),
-      ...Object.entries({
-        GH_TOKEN: token,
-        GIT_AUTHOR_NAME: user.login,
-        GIT_AUTHOR_EMAIL: email,
-        GIT_COMMITTER_NAME: user.login,
-        GIT_COMMITTER_EMAIL: email,
-      }).map<HostDaemonContributedEnvEntry>(([name, value]) => ({
-        name,
-        value,
+      {
+        name: "GH_TOKEN",
+        value: token,
         source: { core: "machine-git" },
         reason: "GitHub credentials from the server gh login",
         recordValue: false,
-      })),
+      },
+      {
+        name: "GIT_CONFIG_SYSTEM",
+        value: {
+          gitSystemConfig: {
+            userName: user.login,
+            userEmail: email,
+          },
+        },
+        source: { core: "machine-git" },
+        reason: "Fallback Git commit identity from the server gh login",
+        recordValue: false,
+      },
     ];
   } catch {
     return [];

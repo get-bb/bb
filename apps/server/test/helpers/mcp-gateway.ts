@@ -1,3 +1,4 @@
+import type { HostDaemonContributedEnvEntry } from "@bb/host-daemon-contract";
 import type { DbConnection } from "@bb/db";
 import { z } from "zod";
 import { startTestServer } from "./test-app.js";
@@ -72,4 +73,14 @@ export async function startGatewayServer(
     await server.close();
     throw error;
   }
+}
+
+export function withoutGitSystemConfig(
+  entries: readonly HostDaemonContributedEnvEntry[],
+) {
+  return entries.flatMap((entry) =>
+    typeof entry.value === "object" && "gitSystemConfig" in entry.value
+      ? []
+      : [{ ...entry, value: entry.value }],
+  );
 }

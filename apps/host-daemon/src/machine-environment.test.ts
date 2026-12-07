@@ -1,12 +1,28 @@
 import { execFileSync } from "node:child_process";
-import { expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, it } from "vitest";
 import { MachineEnvironment } from "./machine-environment.js";
 
+const tempDirs: string[] = [];
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 it("makes machine settings available to arbitrary child commands and removes stale values", () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "bb-machine-env-"));
+  tempDirs.push(dataDir);
   const target = { ...process.env, MACHINE_EXISTING: "original" };
-  const environment = new MachineEnvironment(target, {
-    MACHINE_EXISTING: "shell-original",
-  });
+  const environment = new MachineEnvironment(
+    target,
+    {
+      MACHINE_EXISTING: "shell-original",
+    },
+    dataDir,
+  );
   const firstEntries = [
     {
       name: "MACHINE_EXISTING",
@@ -63,11 +79,13 @@ it("makes machine settings available to arbitrary child commands and removes sta
 });
 
 it("resolves server-relative entries and preserves explicitly empty values", () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "bb-machine-env-"));
+  tempDirs.push(dataDir);
   const target = {
     BB_SERVER_URL: "https://server.example",
     MACHINE_VALUE: "original",
   };
-  const environment = new MachineEnvironment(target, {});
+  const environment = new MachineEnvironment(target, {}, dataDir);
   environment.replace([
     {
       name: "MACHINE_VALUE",
@@ -88,4 +106,36 @@ it("resolves server-relative entries and preserves explicitly empty values", () 
     MACHINE_VALUE: "",
     MACHINE_URL: "https://server.example/api/proxy",
   });
+});
+
+it("applies fallback GIT_CONFIG_SYSTEM and restores original on removal", () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "bb-machine-git-env-"));
+  tempDirs.push(dataDir);
+  const target: NodeJS.ProcessEnv = { GIT_CONFIG_SYSTEM: "/original/system" };
+  const environment = new MachineEnvironment(target, {}, dataDir);
+  expect(
+    environment.replace([
+      {
+        name: "GIT_CONFIG_SYSTEM",
+        value: {
+          gitSystemConfig: {
+            userName: "octocat",
+            userEmail: "octocat@example.invalid",
+          },
+        },
+        source: { core: "machine-git" },
+        reason: "Fallback Git commit identity",
+        recordValue: false,
+      },
+    ]),
+  ).toBe(true);
+  expect(target.GIT_CONFIG_SYSTEM).toContain(
+    join(dataDir, "git-system-config"),
+  );
+  expect(environment.shellEnvironment({}).GIT_CONFIG_SYSTEM).toBe(
+    target.GIT_CONFIG_SYSTEM,
+  );
+  expect(environment.replace([])).toBe(true);
+  expect(target.GIT_CONFIG_SYSTEM).toBe("/original/system");
+  expect(environment.shellEnvironment({})).toEqual({});
 });

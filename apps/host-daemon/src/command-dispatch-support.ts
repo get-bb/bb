@@ -2,6 +2,7 @@ import type { DesktopBrowserBroker } from "./desktop-browser-broker.js";
 import {
   CompetingTurnError,
   type AgentRuntimeBridgeLaunch,
+  type AgentRuntimeContributedEnvEntry,
 } from "@bb/agent-runtime";
 import type { AvailableModel } from "@bb/domain";
 import type { EventSink } from "./event-sink.js";
@@ -9,7 +10,6 @@ import {
   COMPETING_TURN_ERROR_CODE,
   type EnvironmentHookProgressMessage,
   type HostDaemonCommand,
-  type HostDaemonContributedEnvEntry,
   type ProviderHealthResult,
   type ProviderUsageResult,
   type HostDaemonBridgeLaunch,
@@ -63,7 +63,7 @@ export interface CommandDispatchOptions {
     bridgeLaunch: AgentRuntimeBridgeLaunch;
     cwd?: string;
     selectedModel?: string;
-    contributedEnv: readonly HostDaemonContributedEnvEntry[];
+    contributedEnv: readonly AgentRuntimeContributedEnvEntry[];
   }) => Promise<{
     models: AvailableModel[];
     selectedOnlyModels: AvailableModel[];
@@ -72,13 +72,13 @@ export interface CommandDispatchOptions {
     providerId: string;
     bridgeLaunch: AgentRuntimeBridgeLaunch;
     cwd: string;
-    contributedEnv: readonly HostDaemonContributedEnvEntry[];
+    contributedEnv: readonly AgentRuntimeContributedEnvEntry[];
   }) => Promise<CommandListResult>;
   providerHealth: (args: {
     providerId: string;
     bridgeLaunch: AgentRuntimeBridgeLaunch;
     cwd?: string;
-    contributedEnv: readonly HostDaemonContributedEnvEntry[];
+    contributedEnv: readonly AgentRuntimeContributedEnvEntry[];
   }) => Promise<ProviderHealthResult>;
   providerUsage: (args: {
     providerId: string;
@@ -91,14 +91,14 @@ export interface CommandDispatchOptions {
     cwd?: string;
     requirement?: "thread_rewind";
     checkUpdates?: boolean;
-    contributedEnv: readonly HostDaemonContributedEnvEntry[];
+    contributedEnv: readonly AgentRuntimeContributedEnvEntry[];
   }) => Promise<ProviderInstallationStatus>;
   providerInstallationRun: (args: {
     providerId: string;
     action: "install" | "update";
     bridgeLaunch: AgentRuntimeBridgeLaunch;
     cwd?: string;
-    contributedEnv: readonly HostDaemonContributedEnvEntry[];
+    contributedEnv: readonly AgentRuntimeContributedEnvEntry[];
   }) => Promise<ProviderInstallationRunResult>;
   streamProviderInstallation?: (args: {
     providerId: string;

@@ -312,6 +312,7 @@ function createHarnessWithOptions(
   });
   const manager = new TerminalManager({
     closeGracePeriodMs: args.closeGracePeriodMs,
+    dataDir: "/tmp/bb-terminal-manager-test-data",
     exitedRetentionMs: args.exitedRetentionMs,
     maxExitedScrollbackBytes: args.maxExitedScrollbackBytes,
     maxExitedTerminals: args.maxExitedTerminals,
@@ -1653,6 +1654,7 @@ describe("TerminalManager", () => {
       provisionWorkspace: async () => createFakeWorkspace(workspacePath),
     });
     const manager = new TerminalManager({
+      dataDir: workspacePath,
       logger: {
         debug: vi.fn(),
         error: vi.fn(),

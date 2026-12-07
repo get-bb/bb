@@ -1,6 +1,7 @@
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { withVcsProcessPriority } from "@bb/process-utils";
+import { resolveHostContributedEnvEntries } from "./git-system-config.js";
 import { operationEnvironment } from "./operation-environment.js";
 import {
   runEnvironmentHook,
@@ -13,7 +14,6 @@ import {
   type DesktopBrowserResult,
   type HostDaemonCommand,
   type HostDaemonCommandResult,
-  type HostDaemonContributedEnvEntry,
   type HostDaemonOnlineRpcCommand,
   type HostDaemonOnlineRpcCommandType,
   type HostDaemonOnlineRpcResult,
@@ -21,7 +21,11 @@ import {
   type ProviderCliInstallEvent,
   type ThreadStopAim,
 } from "@bb/host-daemon-contract";
-import type { AgentRuntime, AgentRuntimeBridgeLaunch } from "@bb/agent-runtime";
+import type {
+  AgentRuntime,
+  AgentRuntimeBridgeLaunch,
+  AgentRuntimeContributedEnvEntry,
+} from "@bb/agent-runtime";
 import semver from "semver";
 import {
   ExpectedCommandDispatchError,
@@ -331,7 +335,10 @@ async function runProviderInstallationOnHost(
     const maintenanceArgs = {
       providerId: command.providerId,
       bridgeLaunch,
-      contributedEnv: command.contributedEnv,
+      contributedEnv: resolveHostContributedEnvEntries(command.contributedEnv, {
+        dataDir: options.dataDir,
+        baseEnv: options.runtimeManager.getShellEnv(),
+      }),
     };
     const run = await options.providerInstallationRun({
       ...maintenanceArgs,
@@ -443,7 +450,7 @@ async function withResolvedBridgeLaunch<TResult>(
     providerId: string;
     bridgeLaunch: AgentRuntimeBridgeLaunch;
     cwd?: string;
-    contributedEnv: readonly HostDaemonContributedEnvEntry[];
+    contributedEnv: readonly AgentRuntimeContributedEnvEntry[];
   }) => Promise<TResult>,
 ): Promise<TResult> {
   const bridgeLaunch = await resolveRuntimeBridgeLaunch(
@@ -454,7 +461,10 @@ async function withResolvedBridgeLaunch<TResult>(
     providerId: command.providerId,
     ...(command.cwd !== undefined ? { cwd: command.cwd } : {}),
     bridgeLaunch,
-    contributedEnv: command.contributedEnv,
+    contributedEnv: resolveHostContributedEnvEntries(command.contributedEnv, {
+      dataDir: options.dataDir,
+      baseEnv: options.runtimeManager.getShellEnv(),
+    }),
   });
 }
 
@@ -611,7 +621,7 @@ const commandHandlers: CommandHandlerMap = {
           ...process.env,
           ...options.runtimeManager.getShellEnv(),
         },
-        true,
+        { dataDir: options.dataDir, inherited: true },
       ),
       remoteUrl: command.remoteUrl,
       onProgress: (text) =>
@@ -719,7 +729,6 @@ const onlineRpcHandlers: OnlineRpcHandlerMap = {
     withResolvedBridgeLaunch(command, options, (args) =>
       options.listModels({
         ...args,
-        contributedEnv: command.contributedEnv,
         ...(command.selectedModel === undefined
           ? {}
           : { selectedModel: command.selectedModel }),
@@ -738,7 +747,10 @@ const onlineRpcHandlers: OnlineRpcHandlerMap = {
         options,
       ),
       cwd,
-      contributedEnv: command.contributedEnv,
+      contributedEnv: resolveHostContributedEnvEntries(command.contributedEnv, {
+        dataDir: options.dataDir,
+        baseEnv: options.runtimeManager.getShellEnv(),
+      }),
     });
   },
   "provider.health": (command, options) =>
@@ -768,7 +780,10 @@ const onlineRpcHandlers: OnlineRpcHandlerMap = {
     return options.providerInstallationStatus({
       providerId: command.providerId,
       bridgeLaunch,
-      contributedEnv: command.contributedEnv,
+      contributedEnv: resolveHostContributedEnvEntries(command.contributedEnv, {
+        dataDir: options.dataDir,
+        baseEnv: options.runtimeManager.getShellEnv(),
+      }),
     });
   },
   "provider.installation.run": runProviderInstallationOnHost,

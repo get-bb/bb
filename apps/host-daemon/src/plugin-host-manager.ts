@@ -311,6 +311,7 @@ export class PluginHostManager {
             envVars: operationEnvironment(
               command.contributedEnv,
               this.options.shellEnv?.() ?? {},
+              { dataDir: this.options.dataDir },
             ),
           })
         ) {
