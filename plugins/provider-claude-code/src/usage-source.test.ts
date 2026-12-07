@@ -251,3 +251,97 @@ it("coalesces concurrent reads and makes a forced refresh wait for a fresh colle
     await harness.lifecycle.dispose();
   }
 });
+
+it("preserves fallback observedAt and refreshError without caching the failure response", async () => {
+  const observedAt = 1_796_140_000_000;
+  const collect = vi
+    .fn()
+    .mockResolvedValueOnce({
+      "claude-code": {
+        status: "ok",
+        accountKey: "anthropic:account:current",
+        accountEmail: "claude@example.com",
+        planLabel: "Max",
+        observedAt,
+        refreshError: "Claude Code could not read this account's plan usage.",
+        windows: [
+          {
+            label: "Weekly limit",
+            kind: "weekly",
+            usedPercent: 46,
+            resetsAt: null,
+          },
+        ],
+      },
+    })
+    .mockResolvedValueOnce({
+      "claude-code": {
+        status: "ok",
+        accountKey: "anthropic:account:current",
+        accountEmail: "claude@example.com",
+        planLabel: "Max",
+        windows: [
+          {
+            label: "Weekly limit",
+            kind: "weekly",
+            usedPercent: 50,
+            resetsAt: null,
+          },
+        ],
+      },
+    });
+  const { bb, harness } = createFakePluginHost({
+    sdk: {
+      hosts: {
+        list: async () => [
+          makeHostResponse({ id: "host", status: "connected" }),
+        ],
+        get: async ({ hostId }) =>
+          makeHostResponse({ id: hostId, status: "connected" }),
+      },
+      providers: {
+        list: async () => [
+          {
+            id: "claude-code",
+            displayName: "Claude Code",
+            pluginId: "provider-claude-code",
+          },
+        ],
+      },
+      system: { usageLimits: collect },
+    },
+  });
+  try {
+    plugin(bb);
+    const first = usageMeasurementSchema.parse(
+      await harness.behavior.callRpc(usageFetchMethod, {
+        resourceId: JSON.stringify(["host", "claude-code"]),
+        refresh: false,
+      }),
+    );
+    expect(first).toMatchObject({
+      observedAt,
+      usage: {
+        status: "ok",
+        refreshError: "Claude Code could not read this account's plan usage.",
+        windows: [{ label: "Weekly limit", usedPercent: 46 }],
+      },
+    });
+    const second = usageMeasurementSchema.parse(
+      await harness.behavior.callRpc(usageFetchMethod, {
+        resourceId: JSON.stringify(["host", "claude-code"]),
+        refresh: false,
+      }),
+    );
+    expect(collect).toHaveBeenCalledTimes(2);
+    expect(second.usage).toMatchObject({
+      status: "ok",
+      windows: [{ usedPercent: 50 }],
+    });
+    expect(
+      "refreshError" in second.usage ? second.usage.refreshError : undefined,
+    ).toBeUndefined();
+  } finally {
+    await harness.lifecycle.dispose();
+  }
+});

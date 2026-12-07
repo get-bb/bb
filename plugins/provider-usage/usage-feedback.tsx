@@ -1,5 +1,6 @@
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { formatUsageObservedAt } from "./usage-format.js";
 import type {
   UsageMachine,
   UsageProvider,
@@ -35,8 +36,14 @@ export function emptyWindowsMessage(reported: readonly UsageWindow[]): string {
 export function refreshErrorNotice(
   refreshError: string,
   showsWindows: boolean,
+  observedAt?: number | null,
 ): string {
-  return showsWindows ? `${refreshError} Showing last update.` : refreshError;
+  if (!showsWindows) return refreshError;
+  const observedLabel =
+    typeof observedAt === "number" ? formatUsageObservedAt(observedAt) : null;
+  return observedLabel
+    ? `${refreshError} ${observedLabel}.`
+    : `${refreshError} Showing last update.`;
 }
 
 export function hasReportedUsage(providers: readonly UsageProvider[]): boolean {

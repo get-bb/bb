@@ -14,6 +14,8 @@ const locatorSchema = z.tuple([z.string().min(1), z.string().min(1)]);
 const metadataSchema = z.object({
   accountKey: z.string().min(1).nullable().catch(null),
   plan: usagePlanSchema.nullable().catch(null),
+  observedAt: z.number().int().nonnegative().optional().catch(undefined),
+  refreshError: z.string().min(1).optional().catch(undefined),
 });
 const windowMetadataSchema = z.object({
   kind: usageWindowKindSchema.catch("custom"),
@@ -21,7 +23,10 @@ const windowMetadataSchema = z.object({
 });
 
 export function registerUsageSource(bb: BbPluginApi) {
-  const cache = new Map<string, UsageMeasurement>();
+  const cache = new Map<
+    string,
+    { value: UsageMeasurement; loadedAt: number }
+  >();
   const pending = new Map<
     string,
     { refresh: boolean; promise: Promise<UsageMeasurement> }
@@ -39,8 +44,8 @@ export function registerUsageSource(bb: BbPluginApi) {
     const previous = cache.get(resourceId);
     const unavailable = (message: string) =>
       usageMeasurementSchema.parse({
-        accountKey: previous?.accountKey ?? null,
-        observedAt: previous?.observedAt ?? null,
+        accountKey: previous?.value.accountKey ?? null,
+        observedAt: previous?.value.observedAt ?? null,
         usage: {
           status: "error",
           accountEmail: null,
@@ -65,11 +70,11 @@ export function registerUsageSource(bb: BbPluginApi) {
       throw new Error("Usage resource no longer exists.");
     if (
       !refresh &&
-      previous?.usage.status === "ok" &&
-      previous.observedAt !== null &&
-      Date.now() - previous.observedAt < 60_000
+      previous?.value.usage.status === "ok" &&
+      previous.value.usage.refreshError === undefined &&
+      Date.now() - previous.loadedAt < 60_000
     )
-      return previous;
+      return previous.value;
     const promise = (async () => {
       try {
         const result = await bb.sdk.system.usageLimits({
@@ -83,12 +88,17 @@ export function registerUsageSource(bb: BbPluginApi) {
         const value = usageMeasurementSchema.parse({
           accountKey: metadata.accountKey,
           observedAt:
-            usage.status === "ok" ? Date.now() : (previous?.observedAt ?? null),
+            usage.status === "ok"
+              ? (metadata.observedAt ?? Date.now())
+              : (previous?.value.observedAt ?? null),
           usage: {
             accountEmail: null,
             planLabel: null,
             ...usage,
             plan: metadata.plan,
+            ...(metadata.refreshError === undefined
+              ? {}
+              : { refreshError: metadata.refreshError }),
             ...(usage.status === "ok"
               ? {
                   windows: usage.windows.map((window, index) => ({
@@ -101,7 +111,7 @@ export function registerUsageSource(bb: BbPluginApi) {
               : {}),
           },
         });
-        cache.set(resourceId, value);
+        cache.set(resourceId, { value, loadedAt: Date.now() });
         return value;
       } catch {
         return unavailable("Usage could not be collected from this machine.");
@@ -147,7 +157,7 @@ export function registerUsageSource(bb: BbPluginApi) {
                   const id = JSON.stringify([host.id, provider.id]);
                   return {
                     id,
-                    accountKey: cache.get(id)?.accountKey ?? null,
+                    accountKey: cache.get(id)?.value.accountKey ?? null,
                     providerId: provider.id,
                     label: provider.displayName,
                     scope: {

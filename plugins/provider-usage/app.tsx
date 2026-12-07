@@ -409,7 +409,11 @@ function AccountUsage({
       ) : null}
       {account.refreshError ? (
         <p className="col-span-full text-2xs text-subtle-foreground">
-          {refreshErrorNotice(account.refreshError, windows.length > 0)}
+          {refreshErrorNotice(
+            account.refreshError,
+            windows.length > 0,
+            account.observedAt,
+          )}
         </p>
       ) : null}
       {message !== null ? (
