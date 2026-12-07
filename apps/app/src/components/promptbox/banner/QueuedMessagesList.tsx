@@ -619,17 +619,21 @@ function QueuedMessagePreview({
   compact,
   queuedMessage,
   resolveMentionLink,
+  threadStatus,
 }: {
   compact: boolean;
   queuedMessage: ThreadQueuedMessage;
   resolveMentionLink?: PromptMentionLinkResolver;
+  threadStatus: ThreadStatus;
 }) {
+  const startsThread = threadStatus === "pending";
   const preview = useMemo(
     () =>
       formatQueuedMessagePreview(queuedMessage.content, {
         truncate: false,
+        startsThread,
       }),
-    [queuedMessage.content],
+    [queuedMessage.content, startsThread],
   );
   const markdownPreview = useMemo(
     () => buildQueuedMessagePreviewText(queuedMessage.content),
@@ -924,6 +928,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
               compact={compact}
               queuedMessage={queuedMessage}
               resolveMentionLink={resolveMentionLink}
+              threadStatus={threadStatus}
             />
             {attachmentCount > 0 ? (
               <span

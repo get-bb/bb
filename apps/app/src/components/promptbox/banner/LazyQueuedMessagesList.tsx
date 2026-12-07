@@ -144,7 +144,9 @@ function QueuedMessagesListLoading(props: QueuedMessagesListProps) {
               <span className="truncate">
                 {message.payload.kind === "retry"
                   ? queuedMessageFallbackTitle({ ...message, now })
-                  : formatQueuedMessagePreview(message.content)}
+                  : formatQueuedMessagePreview(message.content, {
+                      startsThread: props.threadStatus === "pending",
+                    })}
               </span>
             </div>
           ))}
