@@ -2152,6 +2152,60 @@ describe("bb-app launcher", () => {
       }),
     ).not.toHaveProperty("BB_CLI_LAUNCHER");
   });
+
+  it("drops inherited ARGV0 for managed server, daemon, and CLI processes while preserving AppImage metadata", async () => {
+    const context = createTestStartContext();
+    const inheritedEnv = {
+      APPDIR: "/tmp/.mount_bb123",
+      APPIMAGE: "/opt/bb.AppImage",
+      ARGV0: "/opt/bb.AppImage",
+    };
+
+    const serverEnv = createServerEnv({
+      cliLauncherPath: null,
+      context,
+      env: inheritedEnv,
+      install: { kind: "npm" },
+    });
+    expect(serverEnv).toMatchObject({
+      APPDIR: "/tmp/.mount_bb123",
+      APPIMAGE: "/opt/bb.AppImage",
+    });
+    expect(serverEnv).not.toHaveProperty("ARGV0");
+
+    const daemonEnv = createDaemonEnv({
+      context,
+      env: inheritedEnv,
+      serverUrl: context.serverUrl,
+    });
+    expect(daemonEnv).toMatchObject({
+      APPDIR: "/tmp/.mount_bb123",
+      APPIMAGE: "/opt/bb.AppImage",
+    });
+    expect(daemonEnv).not.toHaveProperty("ARGV0");
+
+    const cliEnvPath = join(context.dataDir, "cli-argv0.txt");
+    mkdirSync(context.dataDir, { recursive: true });
+    try {
+      const exitCode = await runBundledCliCommand({
+        args: [
+          "-e",
+          "require('node:fs').writeFileSync(process.argv[1], JSON.stringify({ argv0: process.env.ARGV0 ?? null, appImage: process.env.APPIMAGE ?? null, appDir: process.env.APPDIR ?? null }))",
+          cliEnvPath,
+        ],
+        context,
+        env: { ...inheritedEnv, BB_CLI: process.execPath },
+      });
+      expect(exitCode).toBe(0);
+      expect(JSON.parse(readFileSync(cliEnvPath, "utf8"))).toEqual({
+        argv0: null,
+        appImage: "/opt/bb.AppImage",
+        appDir: "/tmp/.mount_bb123",
+      });
+    } finally {
+      rmSync(context.dataDir, { recursive: true, force: true });
+    }
+  });
 });
 
 it("preserves machine identity and access headers through real config set and unset", async () => {

@@ -191,12 +191,14 @@ async function readShellEnvironment(
       : { PATH: mergePath(...paths.map(expand), envValue(env, "PATH")) };
   }
   const shell = await resolveUserShell(env);
+  const probeEnv: NodeJS.ProcessEnv = { ...env };
+  delete probeEnv.ARGV0;
   const command = `printf '%s\\n' ${SHELL_START}; /usr/bin/env; printf '%s\\n' ${SHELL_END}`;
   const shellArgs = ["sh", "dash"].includes(basename(shell))
     ? ["-lc"]
     : ["-ilc", "-lc"];
   for (const arg of shellArgs) {
-    const result = await runProbe(shell, [arg, command], env);
+    const result = await runProbe(shell, [arg, command], probeEnv);
     if (result.status !== 0) {
       if (retainPrevious) return null;
       continue;

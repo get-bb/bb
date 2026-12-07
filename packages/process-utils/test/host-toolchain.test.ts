@@ -362,6 +362,26 @@ describe.skipIf(process.platform === "win32")("host toolchain recovery", () => {
     await expect(execHostFile(command)).rejects.toMatchObject({ code: 127 });
     expect(await readFile(output, "utf8")).toBe("x");
   });
+
+  it("drops inherited ARGV0 when probing the login shell environment", async () => {
+    const root = await scratch();
+    const observed = join(root, "observed-argv0");
+    const shell = join(root, "shell");
+    await script(
+      shell,
+      `#!${process.execPath}\nconst { writeFileSync } = require("node:fs");\nwriteFileSync(${JSON.stringify(observed)}, process.env.ARGV0 ?? "unset");\nconsole.log("__BB_SHELL_ENV_START__\\nPATH=/usr/bin:/bin\\n__BB_SHELL_ENV_END__");\n`,
+    );
+    const toolchain = new HostToolchain({
+      APPDIR: "/tmp/.mount_bb",
+      APPIMAGE: "/opt/bb.AppImage",
+      ARGV0: "/opt/bb.AppImage",
+      HOME: root,
+      PATH: "/usr/bin:/bin",
+      SHELL: shell,
+    });
+    await toolchain.refresh();
+    expect(await readFile(observed, "utf8")).toBe("unset");
+  });
 });
 
 it.runIf(process.platform === "win32")(

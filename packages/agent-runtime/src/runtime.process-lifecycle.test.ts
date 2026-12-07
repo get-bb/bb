@@ -1325,7 +1325,10 @@ describe("createAgentRuntime process lifecycle", () => {
     }
   });
 
-  it("scrubs inherited bb runtime env vars before spawning provider processes", async () => {
+  it("scrubs inherited bb runtime env vars and ARGV0 before spawning provider processes while preserving AppImage metadata", async () => {
+    vi.stubEnv("APPDIR", "/tmp/.mount_bb123");
+    vi.stubEnv("APPIMAGE", "/opt/bb.AppImage");
+    vi.stubEnv("ARGV0", "/opt/bb.AppImage");
     vi.stubEnv("BB_DATA_DIR", "/tmp/leaked-bb-data");
     vi.stubEnv("BB_SERVER_PORT", "38886");
     vi.stubEnv("NODE_ENV", "development");
@@ -1337,6 +1340,9 @@ describe("createAgentRuntime process lifecycle", () => {
         process.env.BB_DATA_DIR ?? "missing",
         process.env.BB_SERVER_PORT ?? "missing",
         process.env.NODE_ENV ?? "missing",
+        process.env.ARGV0 ?? "missing",
+        process.env.APPIMAGE ?? "missing",
+        process.env.APPDIR ?? "missing",
         process.env.OPENAI_API_KEY ?? "missing",
         process.env.BB_THREAD_ID ?? "missing"
       ];
@@ -1369,7 +1375,7 @@ describe("createAgentRuntime process lifecycle", () => {
         predicate: () => stderrLines.length > 0,
       });
       expect(stderrLines[0]).toBe(
-        "missing|missing|missing|external-secret|thr_explicit",
+        "missing|missing|missing|missing|/opt/bb.AppImage|/tmp/.mount_bb123|external-secret|thr_explicit",
       );
       await manager.shutdown();
       await ensure;

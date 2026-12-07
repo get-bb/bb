@@ -350,8 +350,10 @@ export async function executeStoredScript(args: {
     args.interpreter ?? resolveDefaultInterpreter(args.scriptFile);
   const bbPath = await resolveBbBinary();
   const warning = bbPath === null ? `${BB_NOT_INJECTED_WARNING}\n` : "";
+  const inheritedEnv: NodeJS.ProcessEnv = { ...process.env };
+  delete inheritedEnv.ARGV0;
   const scriptEnv: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...inheritedEnv,
     ...(args.env ?? {}),
     PATH: scriptPathEnv(bbPath, process.env.PATH),
     BB_SERVER_URL: args.serverUrl,

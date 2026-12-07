@@ -2618,6 +2618,7 @@ function resolveOwnAppInstall(args: {
 
 export function createServerEnv(args: CreateServerEnvArgs): NodeJS.ProcessEnv {
   const inheritedEnv = hostToolchain.environment(args.env);
+  delete inheritedEnv.ARGV0;
   delete inheritedEnv[APP_INSTALL_KIND_ENV_NAME];
   delete inheritedEnv[APP_SOURCE_COMMIT_ENV_NAME];
   delete inheritedEnv[APP_SOURCE_ORIGIN_ENV_NAME];
@@ -2640,8 +2641,12 @@ export function createServerEnv(args: CreateServerEnvArgs): NodeJS.ProcessEnv {
 }
 
 export function createDaemonEnv(args: CreateDaemonEnvArgs): NodeJS.ProcessEnv {
+  const inheritedEnv = hostToolchain.environment(
+    stripThreadContextEnv(args.env),
+  );
+  delete inheritedEnv.ARGV0;
   return {
-    ...hostToolchain.environment(stripThreadContextEnv(args.env)),
+    ...inheritedEnv,
     BB_APP_VERSION: args.context.appVersion,
     BB_BRIDGE_DIR: args.context.daemonBundleDir,
     BB_CLI_DIR: args.context.daemonBundleDir,
@@ -2664,6 +2669,7 @@ function createCliEnv(args: CreateCliEnvArgs): NodeJS.ProcessEnv {
     ),
     NODE_ENV: "production",
   };
+  delete cliEnv.ARGV0;
 
   if (toOptionalString(cliEnv.BB_SERVER_URL) === undefined) {
     cliEnv.BB_SERVER_URL = args.context.serverUrl;
