@@ -12,7 +12,7 @@ const sidebarBootstrapCache = createLastKnownCache({
 
 export const SIDEBAR_BOOTSTRAP_CACHE_KEY = sidebarBootstrapCache.key();
 
-export const MAX_CACHED_SIDEBAR_THREADS_PER_PROJECT = 30;
+export const MAX_CACHED_SIDEBAR_THREADS_PER_PROJECT = 15;
 
 const SIDEBAR_BOOTSTRAP_WRITE_IDLE_TIMEOUT_MS = 5_000;
 const SIDEBAR_BOOTSTRAP_WRITE_FALLBACK_DELAY_MS = 1_000;
