@@ -10,6 +10,7 @@ import {
   rewindHostMachineKindColumns,
   dropThreadEnvironmentLinksTable,
   rewindPluginSourceInstalls,
+  rewindThreadPermissionModeOverrideColumn,
 } from "./helpers/rewind.js";
 
 const PLUGIN_SOURCE_INSTALLS_MIGRATION_TIMESTAMP = 1796430744417;
@@ -21,6 +22,7 @@ it("records bundled installs, including rows written before source columns exist
     db.$client
       .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
       .run(PLUGIN_SOURCE_INSTALLS_MIGRATION_TIMESTAMP);
+    rewindThreadPermissionModeOverrideColumn(db);
     rewindPluginSourceInstalls(db);
     rewindHostMachineKindColumns(db);
     dropThreadEnvironmentLinksTable(db);

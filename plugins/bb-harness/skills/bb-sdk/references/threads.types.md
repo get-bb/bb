@@ -799,6 +799,7 @@
   model?: string | null;
   parentNotifications?: "auto" | "off" | "stuck";
   parentThreadId?: string | null;
+  permissionMode?: "accept-edits" | "auto" | "full" | null;
   reasoningLevel?: string | null;
   sectionId?: string | null;
   sessionOptions?: { [key: string]: unknown };

@@ -14,6 +14,7 @@ import {
   dropThreadEnvironmentLinksTable,
   rewindHostOwnerThreadColumn,
   rewindHostMachineKindColumns,
+  rewindThreadPermissionModeOverrideColumn,
 } from "./helpers/rewind.js";
 
 const ADDITIONAL_PATH_ENTRIES_MIGRATION_TIMESTAMP = 1795550504908;
@@ -41,6 +42,7 @@ it("turns each recorded additional path into an entry that replaces nothing, in 
     db.$client
       .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
       .run(ADDITIONAL_PATH_ENTRIES_MIGRATION_TIMESTAMP);
+    rewindThreadPermissionModeOverrideColumn(db);
     rewindThreadFailureKindColumn(db);
     rewindPluginSourceInstalls(db);
     rewindHostOwnerThreadColumn(db);
