@@ -3407,8 +3407,10 @@ describe("NewThreadComposer setSelection", () => {
 
   function RootLikeComposer({
     initialProjectId,
+    onSubmit = () => undefined,
   }: {
     initialProjectId: string;
+    onSubmit?: (request: NewThreadRequest) => void;
   }) {
     const [projectId, setProjectId] = useState(initialProjectId);
     return (
@@ -3417,7 +3419,7 @@ describe("NewThreadComposer setSelection", () => {
         onProjectChange={setProjectId}
         draftStorage={{ kind: "new-thread" }}
         selectionScope="new-thread"
-        onSubmit={() => undefined}
+        onSubmit={onSubmit}
       >
         {(composer) =>
           composer.renderPromptBox({ mentionMenuPlacement: "bottom" })
@@ -3426,11 +3428,14 @@ describe("NewThreadComposer setSelection", () => {
     );
   }
 
-  function rootLikeElement(projectId: string) {
+  function rootLikeElement(
+    projectId: string,
+    onSubmit?: (request: NewThreadRequest) => void,
+  ) {
     return (
       <Provider>
         <MemoryRouter>
-          <RootLikeComposer initialProjectId={projectId} />
+          <RootLikeComposer initialProjectId={projectId} onSubmit={onSubmit} />
         </MemoryRouter>
       </Provider>
     );
@@ -3544,6 +3549,45 @@ describe("NewThreadComposer setSelection", () => {
       expect(host.getSelection?.()?.environment).toEqual(result.environment);
     },
   );
+
+  it("submits the new project's default after switching away from a reused environment", async () => {
+    vi.mocked(sdk.environments.get).mockResolvedValue(
+      makeEnvironment({
+        id: "env_existing",
+        projectId: "proj_1",
+        hostId: "host_1",
+      }),
+    );
+    const onSubmit = vi.fn();
+    render(rootLikeElement("proj_1", onSubmit));
+
+    const environment = {
+      type: "reuse" as const,
+      environmentId: "env_existing",
+    };
+    expect(
+      (await settled(currentHost().setSelection!({ environment }))).environment,
+    ).toEqual(environment);
+
+    await act(async () => {
+      await latestPromptBoxProps().project.onChange("proj_2");
+    });
+    expect(latestPromptBoxProps().project.value).toBe("proj_2");
+    const reuseOptions = latestPromptBoxProps().modeConfig.worktree.options;
+
+    act(() => typeInPromptBox("Hello"));
+    await waitFor(() => expect(latestPromptBoxProps().disabled).toBe(false));
+    await submit();
+
+    expect(onSubmit.mock.calls[0]?.[0]).toMatchObject({
+      projectId: "proj_2",
+      environment: {
+        type: "provider",
+        environmentProviderId: "project-checkout",
+      },
+    });
+    expect(reuseOptions).toEqual([]);
+  });
 
   it("switches the project first and remembers the environment and machine for the new project", async () => {
     render(rootLikeElement("proj_2"));
