@@ -127,6 +127,8 @@ Queued messages:
 
   The `Sender` column identifies agent threads and system notices; user messages
   leave it blank. The SDK and `--json` include `initiator` and `senderThreadId`.
+  Run inside a thread, `tell` and `queue create` record that thread as the
+  sender of a message to another thread; a message to the same thread has none.
   SDK: `threads.queue.list` (all threads) and
   `threads.queuedMessages.list|send|update|delete` (one thread).
 

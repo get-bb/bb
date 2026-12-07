@@ -27,8 +27,8 @@ import {
   requireThreadIdOrSelf,
 } from "../helpers.js";
 import {
-  resolveContextThreadId,
   resolveExplicitIdFlag,
+  resolveSenderThreadId,
 } from "../../context-env.js";
 import {
   parseParentNotifications,
@@ -853,14 +853,6 @@ export function describeQueueWait(row: {
     case "superseded":
       return "not sent: a newer message was sent after it";
   }
-}
-
-function resolveSenderThreadId(targetThreadId: string): string | undefined {
-  const senderThreadId = resolveContextThreadId();
-  if (!senderThreadId || senderThreadId === targetThreadId) {
-    return undefined;
-  }
-  return senderThreadId;
 }
 
 function resolveThreadMessageMode(

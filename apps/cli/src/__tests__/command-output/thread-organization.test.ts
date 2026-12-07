@@ -86,6 +86,31 @@ describe("bb thread organization commands", () => {
   });
 
   it.each([
+    ["another thread", "thread-sender", { senderThreadId: "thread-sender" }],
+    ["the current thread", "thread-1", {}],
+  ] as const)(
+    "bb thread queue create sends the calling thread as sender when queueing to %s only",
+    async (_target, callerThreadId, sender) => {
+      vi.stubEnv("BB_THREAD_ID", callerThreadId);
+      const create = vi.fn(async () => queuedMessage({}));
+      stubServerApi({ "v1.threads.:id.queued-messages.$post": create });
+
+      await runCommand(
+        ["thread", "queue", "create", "thread-1", "check the build"],
+        register,
+      );
+
+      expect(create).toHaveBeenCalledExactlyOnceWith({
+        param: { id: "thread-1" },
+        json: {
+          input: [{ type: "text", text: "check the build", mentions: [] }],
+          ...sender,
+        },
+      });
+    },
+  );
+
+  it.each([
     ["image", "localImage", "blue image.png", "image/png"],
     ["file", "localFile", "report.pdf", "application/pdf"],
   ] as const)(
