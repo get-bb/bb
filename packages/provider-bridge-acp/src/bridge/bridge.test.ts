@@ -53,6 +53,7 @@ import type {
   CapturedBridgeJsonRpcOutput,
 } from "@bb/provider-bridge-protocol/testing";
 
+import * as agentConnection from "./agent-connection.js";
 import { handleLine } from "./bridge.js";
 import { ACP_BRIDGE_MCP_SERVER_NAME } from "./tool-proxy-mcp.js";
 
@@ -4944,10 +4945,6 @@ describe("acp bridge", () => {
     const source = await startThread({ envVars });
     trackedAgent(readyFile).kill("SIGTERM");
     await waitForAgentExit(readyFile);
-    await waitFor(
-      () => notifications("error").at(-1),
-      "source exit notification",
-    );
 
     const forkId = sendRequest("thread/fork", {
       threadId: "thread-exited-source-fork",
@@ -5616,6 +5613,89 @@ describe("acp bridge", () => {
     expect(threadEventsOfType("provider/warning")).not.toHaveLength(0);
   });
 
+  it.skipIf(process.platform === "win32")(
+    "quietly restores the same session after a clean idle agent exit",
+    async () => {
+      const readyFile = join(workspaceDir, "agent-ready");
+      const requestLog = join(workspaceDir, "requests.jsonl");
+      let reportedExit: agentConnection.AcpAgentExitInfo | undefined;
+      const createConnection = agentConnection.createAcpAgentConnection;
+      const connectionSpy = vi
+        .spyOn(agentConnection, "createAcpAgentConnection")
+        .mockImplementationOnce((options) =>
+          createConnection({
+            ...options,
+            onExit(info) {
+              options.onExit(info);
+              reportedExit = info;
+            },
+          }),
+        );
+      onTestFinished(() => connectionSpy.mockRestore());
+      const { bbThreadId, providerThreadId } = await startThread({
+        envVars: {
+          FAKE_ACP_LOAD_SESSION: "1",
+          FAKE_ACP_READY_FILE: readyFile,
+          FAKE_ACP_REQUEST_LOG: requestLog,
+        },
+      });
+
+      const first = await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: "before", mentions: [] }],
+        }),
+      );
+      expect(first.error).toBeUndefined();
+      expect(await waitForTurnCompleted()).toMatchObject({
+        status: "completed",
+      });
+
+      const agent = trackedAgent(readyFile);
+      agent.kill("SIGTERM");
+      expect(
+        await waitFor(() => reportedExit, "agent exit callback"),
+      ).toMatchObject({
+        code: 0,
+        signal: null,
+      });
+
+      const second = await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: "after", mentions: [] }],
+        }),
+      );
+      expect(second.error).toBeUndefined();
+      expect(
+        await waitFor(
+          () => threadEventsOfType("turn/completed")[1],
+          "recovered turn completion",
+        ),
+      ).toMatchObject({ status: "completed" });
+      expect(agentMessageTexts()).toContain("echo:after");
+      expect(trackedAgent(readyFile)).not.toBe(agent);
+      expect(notifications("session/replaced").at(-1)?.params).toMatchObject({
+        threadId: bbThreadId,
+        providerThreadId,
+        contextLost: false,
+      });
+      const requests = loggedAcpRequests(requestLog);
+      expect(
+        requests.filter((request) => request.method === "session/load"),
+      ).toMatchObject([
+        {
+          params: {
+            sessionId: providerThreadId,
+            cwd: workspaceDir,
+            mcpServers: requests.find(
+              (request) => request.method === "session/new",
+            )?.params?.mcpServers,
+          },
+        },
+      ]);
+      expect(notifications("error").map((event) => event.params)).toEqual([]);
+    },
+  );
+
   it("reports unexpected agent exits as a single provider error", async () => {
     const { bbThreadId, providerThreadId } = await startThread();
     const turnId = sendTurnRequest("turn/start", providerThreadId, {
@@ -5666,6 +5746,7 @@ describe("acp bridge", () => {
           FAKE_ACP_LOAD_SESSION: loadSession,
           FAKE_ACP_FAIL_LOAD: failLoad,
           FAKE_ACP_READY_FILE: readyFile,
+          FAKE_ACP_SIGTERM_EXIT_CODE: activeTurn ? "0" : "7",
           FAKE_ACP_PROMPT_LOG: promptLog,
           FAKE_ACP_REQUEST_LOG: requestLog,
         },
@@ -5702,6 +5783,13 @@ describe("acp bridge", () => {
         message: expect.stringContaining("exited unexpectedly"),
       });
       expect(notifications("error")).toHaveLength(1);
+      if (process.platform !== "win32") {
+        expect(error.params).toMatchObject({
+          message: expect.stringContaining(
+            activeTurn ? "(code 0)" : "(code 7)",
+          ),
+        });
+      }
       if (activeTurn) {
         expect(threadEventsOfType("turn/completed").at(-1)).toMatchObject({
           status: "failed",

@@ -2659,6 +2659,7 @@ async function startAgentSession(
       handleAgentNotification(session, method, notificationParams),
     onRequest: (method, requestParams, responder) =>
       handleAgentRequest(session, method, requestParams, responder),
+    isSessionIdle: () => session.activePromptKind === null,
     onExit: (info) => {
       const wasCurrent = sessionsByBbThreadId.get(bbThreadId) === session;
       cancelPendingPermissions(session);
@@ -2666,12 +2667,14 @@ async function startAgentSession(
         removeSession(session);
         return;
       }
-      emitSessionError(
-        session,
-        `ACP agent "${agentLabel}" exited unexpectedly` +
-          `${info.code !== null ? ` (code ${info.code})` : ""}` +
-          `${info.stderrTail ? `: ${info.stderrTail}` : ""}`,
-      );
+      if (!connection.exitedCleanlyWhileIdle) {
+        emitSessionError(
+          session,
+          `ACP agent "${agentLabel}" exited unexpectedly` +
+            `${info.code !== null ? ` (code ${info.code})` : ""}` +
+            `${info.stderrTail ? `: ${info.stderrTail}` : ""}`,
+        );
+      }
       setActivePromptKind(session, null);
     },
   });
@@ -3755,7 +3758,9 @@ async function rebuildAgentSession(
 ): Promise<AcpThreadSession> {
   const previousProviderThreadId = session.providerThreadId;
   const reason = session.connection.exited
-    ? "The ACP agent exited unexpectedly; its session was rebuilt before continuing."
+    ? session.connection.exitedCleanlyWhileIdle
+      ? "The ACP agent exited while idle; its session was rebuilt before continuing."
+      : "The ACP agent exited unexpectedly; its session was rebuilt before continuing."
     : session.rebuildBeforeNextPrompt === "cancel-error"
       ? "The ACP agent failed during cancellation; its session was rebuilt before continuing."
       : session.rebuildBeforeNextPrompt === "lost-session"
