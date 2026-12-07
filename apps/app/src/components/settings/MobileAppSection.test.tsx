@@ -30,6 +30,40 @@ afterEach(() => {
   resetNativeShellForTests();
 });
 
+it.each(["ios", "android"] as const)(
+  "does not offer phone pairing in the %s shell",
+  async (platform) => {
+    const handshake: NativeShellHandshake = {
+      bridgeVersion: 2,
+      appVersion: "0.51.0",
+      platform,
+      profileMode: "connect",
+      secureContext: true,
+      safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
+      capabilities: [],
+    };
+    new Function("window", buildBridgeInjectionScript(handshake))(window);
+    vi.spyOn(sdk.system, "mobileAppReleases").mockResolvedValue({
+      android: null,
+    });
+
+    renderSection();
+
+    expect(
+      await screen.findByText(/Release details are unavailable/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("region", { name: "Connect your phone" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Join iOS TestFlight" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Download Android APK" }),
+    ).toBeTruthy();
+  },
+);
+
 it.each([
   { build: 3, latest: 4, status: "Update available" },
   { build: 4, latest: 4, status: "You’re up to date" },
