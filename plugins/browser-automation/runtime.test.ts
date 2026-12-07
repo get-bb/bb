@@ -181,65 +181,54 @@ describe("runtime output boundary", () => {
 });
 
 const describeOnPosix = process.platform === "win32" ? describe.skip : describe;
+const writeScript = async (path: string, body: string) => {
+  await writeFile(
+    path,
+    `#!${process.execPath}\nconst fs = require("node:fs");\n${body}\n`,
+  );
+  await chmod(path, 0o755);
+};
 
 describeOnPosix("runtime session", () => {
-  it("launches local Chrome without the macOS app-bundle clone that a signal stop leaves behind", async () => {
+  it("disables Chrome's macOS app-bundle clone, which a signal stop leaves behind", async () => {
     const root = await mkdtemp(join(tmpdir(), "browser-runtime-test-"));
     dirs.push(root);
     const binary = join(root, "dev-browser");
-    await writeFile(
+    await writeScript(
       binary,
-      `#!${process.execPath}
-const fs = require("node:fs");
-if (process.argv[2] === "daemon") {
-  fs.writeFileSync(process.env.DEV_BROWSER_HOME + "/daemon.pid", String(process.pid));
-  setInterval(() => {}, 1000);
-} else {
-  fs.writeSync(1, JSON.stringify({ type: "done", exitCode: 0, durationMs: 1 }) + "\\n");
-}
-`,
+      `if (process.argv[2] !== "daemon") fs.writeSync(1, ${JSON.stringify(JSON.stringify(done))} + "\\n");
+else { fs.writeFileSync(process.env.DEV_BROWSER_HOME + "/daemon.pid", String(process.pid)); setInterval(() => {}, 1000); }`,
     );
-    await chmod(binary, 0o755);
-    const chrome = join(root, "runtime", "chrome");
     const argsFile = join(root, "chrome-args.json");
-    await mkdir(join(root, "runtime"), { recursive: true });
-    await writeFile(
-      chrome,
-      `#!${process.execPath}
-const fs = require("node:fs");
-const args = process.argv.slice(2);
+    await mkdir(join(root, "runtime"));
+    await writeScript(
+      join(root, "runtime", "chrome"),
+      `const args = process.argv.slice(2);
 fs.writeFileSync(${JSON.stringify(argsFile)}, JSON.stringify(args));
-const profile = args.find((arg) => arg.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);
+const profile = args.find((arg) => arg.startsWith("--user-data-dir=")).slice(16);
 fs.mkdirSync(profile, { recursive: true });
 fs.writeFileSync(profile + "/DevToolsActivePort", "9222\\n/devtools/browser/test\\n");
-setInterval(() => {}, 1000);
-`,
+setInterval(() => {}, 1000);`,
     );
-    await chmod(chrome, 0o755);
     const session = await createRuntime({
       runtime: { binary, version: "1.0.0-test", source: "release" },
       dataDir: root,
       tempDir: join(root, "sessions"),
       signal: AbortSignal.timeout(10_000),
     });
-    try {
-      expect(JSON.parse(await readFile(argsFile, "utf8"))).toContain(
-        "--disable-features=MacAppCodeSignClone",
-      );
-    } finally {
-      await session.close();
-    }
+    await session.close();
+    expect(JSON.parse(await readFile(argsFile, "utf8"))).toContain(
+      "--disable-features=MacAppCodeSignClone",
+    );
   });
 
   it("keeps the session open after a run passes the output limit", async () => {
     const root = await mkdtemp(join(tmpdir(), "browser-runtime-test-"));
     dirs.push(root);
     const binary = join(root, "dev-browser");
-    await writeFile(
+    await writeScript(
       binary,
-      `#!${process.execPath}
-const fs = require("node:fs");
-const args = process.argv.slice(2);
+      `const args = process.argv.slice(2);
 if (args[0] === "daemon") {
   fs.writeFileSync(process.env.DEV_BROWSER_HOME + "/daemon.pid", String(process.pid));
   setInterval(() => {}, 1000);
@@ -250,10 +239,8 @@ if (args[0] === "daemon") {
     fs.writeSync(1, JSON.stringify({ type: "result", value: script }) + "\\n");
     fs.writeSync(1, JSON.stringify({ type: "done", exitCode: 0, durationMs: 1 }) + "\\n");
   }
-}
-`,
+}`,
     );
-    await chmod(binary, 0o755);
     const session = await createRuntime({
       runtime: { binary, version: "1.0.0-test", source: "release" },
       dataDir: root,
