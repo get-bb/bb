@@ -8,6 +8,7 @@ import {
   ensurePersonalProject,
   getEnvironment,
   getThread,
+  listQueuedThreadMessages,
   pinThread,
   projectAttachmentThreads,
   threads,
@@ -34,10 +35,12 @@ import { createDeferredPromise } from "@bb/test-helpers";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { storeAttachment } from "../../src/services/projects/attachments.js";
+import { createAppUpdateSendHold } from "../../src/services/system/app-update-send-hold.js";
 import * as placement from "../../src/services/threads/thread-environment-placement.js";
 import { appendClientTurnEventInTransaction } from "../../src/services/threads/thread-events.js";
 import { sendQueuedMessage } from "../../src/services/threads/queued-messages.js";
 import { sendThreadMessage } from "../../src/services/threads/thread-send.js";
+import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import {
   listQueuedCommands,
   listQueuedThreadCommands,
@@ -493,6 +496,83 @@ describe("public thread fork route", () => {
       });
     },
   );
+
+  it("queues an idle fork made during an update hold and starts it when the hold lifts", async () => {
+    await withTestHarness(async (harness) => {
+      const { sourceThread } = seedForkSource(harness);
+      const sendHold = createAppUpdateSendHold(harness.deps);
+      sendHold.hold();
+
+      const response = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+      });
+
+      expect(response.status).toBe(201);
+      const fork = threadResponseSchema.parse(await readJson(response));
+      expect(
+        listQueuedThreadMessages(harness.db, fork.id)
+          .map(toThreadQueuedMessage)
+          .map(({ content, waitingOn }) => ({ content, waitingOn })),
+      ).toEqual([{ content: [], waitingOn: { kind: "app-update" } }]);
+
+      sendHold.release();
+
+      const start = await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "thread.start" && command.threadId === fork.id,
+      );
+      if (start.command.type !== "thread.start") {
+        throw new Error("Expected thread.start");
+      }
+      expect(start.command.input).toEqual([]);
+      expect(start.command.fork).toEqual({
+        sourceProviderThreadId: "provider-fork-source",
+      });
+      expect(listQueuedThreadMessages(harness.db, fork.id)).toEqual([]);
+    });
+  });
+
+  it("starts a held idle fork with a message grouped behind it as one first turn", async () => {
+    await withTestHarness(async (harness) => {
+      const { sourceThread } = seedForkSource(harness);
+      const sendHold = createAppUpdateSendHold(harness.deps);
+      sendHold.hold();
+      const response = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+      });
+      expect(response.status).toBe(201);
+      const fork = threadResponseSchema.parse(await readJson(response));
+      const [emptyStart] = listQueuedThreadMessages(harness.db, fork.id);
+      const followUp = seedQueuedMessage(harness.deps, {
+        threadId: fork.id,
+        content: textInput("Follow up on the fork"),
+      });
+      expect(
+        setQueuedThreadMessageGroupBoundary({
+          db: harness.db,
+          notifier: harness.hub,
+          threadId: fork.id,
+          expectedGroupedPrefixQueuedMessageIds: [emptyStart!.id, followUp.id],
+          groupBoundaryQueuedMessageId: followUp.id,
+        }).kind,
+      ).toBe("updated");
+
+      sendHold.release();
+
+      const start = await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "thread.start" && command.threadId === fork.id,
+      );
+      if (start.command.type !== "thread.start") {
+        throw new Error("Expected thread.start");
+      }
+      expect(start.command.input).toEqual(textInput("Follow up on the fork"));
+      expect(start.command.inputGroups).toBeUndefined();
+      expect(listQueuedThreadMessages(harness.db, fork.id)).toEqual([]);
+    });
+  });
 
   it.each([
     { source: { title: "(1) foo" }, expected: "(2) foo" },
