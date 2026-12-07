@@ -26,6 +26,8 @@ import {
   type PromptInput,
 } from "@bb/domain";
 import {
+  sendMessageResponseSchema,
+  threadQueuedMessageListResponseSchema,
   threadResponseSchema,
   threadTimelineResponseSchema,
 } from "@bb/server-contract";
@@ -173,6 +175,48 @@ async function postFork(
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+
+async function sendDuringSideChatStart(harness: TestAppHarness) {
+  const seed = {
+    type: "text" as const,
+    text: "Side chat anchor",
+    mentions: [],
+    visibility: "agent-only" as const,
+  };
+  const { sourceThread } = seedForkSource(harness);
+  const response = await postFork(harness, {
+    sourceThreadId: sourceThread.id,
+    agentContextSeed: [seed],
+  });
+  expect(response.status).toBe(201);
+  const fork = threadResponseSchema.parse(await readJson(response));
+  const start = await waitForQueuedCommand(
+    harness,
+    ({ command }) =>
+      command.type === "thread.start" && command.threadId === fork.id,
+  );
+  expect(start.command).toMatchObject({ input: [] });
+  const input = textInput("Sent while the side chat starts");
+  const send = await harness.app.request(`/api/v1/threads/${fork.id}/send`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ input, mode: "auto" }),
+  });
+  expect(send.status).toBe(200);
+  expect(sendMessageResponseSchema.parse(await readJson(send))).toMatchObject({
+    delivery: "queued",
+    queuedMessage: { waitingOn: { kind: "provisioning" } },
+  });
+  return { fork, input, seed, start };
+}
+
+async function readForkQueue(harness: TestAppHarness, forkId: string) {
+  return threadQueuedMessageListResponseSchema.parse(
+    await readJson(
+      await harness.app.request(`/api/v1/threads/${forkId}/queued-messages`),
+    ),
+  );
 }
 
 async function createIdleSeededFork(
@@ -772,6 +816,56 @@ describe("public thread fork route", () => {
       expect(sentStart.command).toMatchObject({
         fork: forkDescriptor,
         input: textInput("Continue the fork"),
+      });
+    });
+  });
+
+  it("sends a message queued while a side chat starts once the start is accepted", async () => {
+    await withTestHarness(async (harness) => {
+      const { fork, input, seed, start } =
+        await sendDuringSideChatStart(harness);
+
+      await reportQueuedCommandSuccess(harness, start, {
+        providerThreadId: "provider-side-chat",
+      });
+
+      const turn = await waitForQueuedCommandAfter(
+        harness,
+        start.row.cursor,
+        ({ command }) =>
+          command.type === "turn.submit" && command.threadId === fork.id,
+      );
+      expect(turn.command).toMatchObject({ input: [seed, ...input] });
+      expect(await readForkQueue(harness, fork.id)).toEqual([]);
+    });
+  });
+
+  it("releases a message queued while a side chat starts when Stop ends the start", async () => {
+    await withTestHarness(async (harness) => {
+      const { fork, start } = await sendDuringSideChatStart(harness);
+
+      const stopResponse = harness.app.request(
+        `/api/v1/threads/${fork.id}/stop`,
+        { method: "POST" },
+      );
+      const stop = await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "thread.stop" && command.threadId === fork.id,
+      );
+      await reportQueuedCommandSuccess(harness, start, {
+        providerThreadId: "provider-stopped-side-chat",
+      });
+      await reportQueuedCommandSuccess(harness, stop, {
+        providerCheckpointId: null,
+      });
+      expect((await stopResponse).status).toBe(200);
+
+      await vi.waitFor(async () => {
+        expect(getThread(harness.db, fork.id)?.status).toBe("idle");
+        expect(await readForkQueue(harness, fork.id)).toEqual([
+          expect.objectContaining({ waitingOn: null }),
+        ]);
       });
     });
   });

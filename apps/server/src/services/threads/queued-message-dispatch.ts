@@ -335,6 +335,10 @@ async function runThreadReadyDispatch(
     await deps.lifecycleDedupers.queuedMessageDispatch.run(
       threadId,
       async () => {
+        const thread = getThread(deps.db, threadId);
+        if (thread?.status === "idle" && thread.environmentId !== null) {
+          clearThreadQueueWaitsOfKind(deps, { threadId, kind: "provisioning" });
+        }
         await sendNextQueuedMessageIfPresent(deps, { threadId });
       },
     );
