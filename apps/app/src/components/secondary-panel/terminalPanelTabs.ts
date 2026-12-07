@@ -1,5 +1,8 @@
 import { closeSecondaryPanelTabInState } from "@bb/client-core";
-import type { TerminalSession } from "@bb/server-contract";
+import type {
+  TerminalCreateTarget,
+  TerminalSession,
+} from "@bb/server-contract";
 import {
   createTerminalFixedPanelTab,
   type FixedPanelTabsState,
@@ -10,6 +13,12 @@ import {
 } from "@/lib/fixed-panel-tabs-state";
 import { isVisibleTerminalSession } from "@/lib/terminal-session-visibility";
 import type { PendingTerminalIds } from "@/components/thread/terminal/pending-terminals";
+import { terminalTargetForSession } from "./usePanelTerminals";
+
+export type PanelTerminalScope = Extract<
+  TerminalCreateTarget,
+  { kind: "environment" | "host_path" }
+>;
 
 interface TerminalTabSources {
   pendingTerminalIds: PendingTerminalIds;
@@ -172,5 +181,109 @@ export function syncTerminalTabsInFixedPanelState({
       activeTabId,
       tabs,
     },
+  };
+}
+
+interface BuildScopedTerminalSecondaryFileTabsArgs {
+  orderedTabs: readonly SecondaryFileFixedPanelTab[];
+  pendingTerminalIds: PendingTerminalIds;
+  scope: PanelTerminalScope;
+  terminalSessions: readonly TerminalSession[] | undefined;
+}
+
+interface SyncScopedTerminalTabsInFixedPanelStateArgs extends TerminalTabSources {
+  scope: PanelTerminalScope;
+  state: FixedPanelTabsState;
+}
+
+export function isTerminalTargetInScope(
+  target: TerminalCreateTarget,
+  scope: PanelTerminalScope,
+): boolean {
+  if (scope.kind === "environment") {
+    return (
+      target.kind === "environment" &&
+      target.environmentId === scope.environmentId
+    );
+  }
+  return (
+    target.kind === "host_path" &&
+    target.hostId === scope.hostId &&
+    (scope.cwd === null || target.cwd === scope.cwd)
+  );
+}
+
+export function buildScopedTerminalSecondaryFileTabs({
+  orderedTabs,
+  pendingTerminalIds,
+  scope,
+  terminalSessions,
+}: BuildScopedTerminalSecondaryFileTabsArgs): readonly SecondaryFileFixedPanelTab[] {
+  const terminalSessionIds =
+    terminalSessions === undefined
+      ? null
+      : getTerminalSessionTabIds({ pendingTerminalIds, terminalSessions });
+  const tabs = orderedTabs.filter(
+    (tab) =>
+      tab.kind !== "terminal" ||
+      ((tab.target === undefined ||
+        isTerminalTargetInScope(tab.target, scope)) &&
+        (terminalSessionIds === null ||
+          terminalSessionIds.has(tab.terminalId))),
+  );
+  return tabs.length === orderedTabs.length ? orderedTabs : tabs;
+}
+
+export function syncScopedTerminalTabsInFixedPanelState({
+  pendingTerminalIds,
+  scope,
+  state,
+  terminalSessions,
+}: SyncScopedTerminalTabsInFixedPanelStateArgs): FixedPanelTabsState {
+  const terminalSessionIds = getTerminalSessionTabIds({
+    pendingTerminalIds,
+    terminalSessions,
+  });
+  const sessionsById = new Map(
+    terminalSessions.map((session) => [session.id, session]),
+  );
+  let tabs = state.secondary.tabs;
+  let selection = state;
+  for (const tab of state.secondary.tabs) {
+    if (tab.kind !== "terminal") continue;
+    const isLive = terminalSessionIds.has(tab.terminalId);
+    if (tab.target === undefined) {
+      const session = sessionsById.get(tab.terminalId);
+      if (isLive && session !== undefined) {
+        const scopedTab = createTerminalFixedPanelTab({
+          terminalId: tab.terminalId,
+          target: terminalTargetForSession(session),
+        });
+        tabs = tabs.map((current) =>
+          current.id === tab.id ? scopedTab : current,
+        );
+        continue;
+      }
+    } else if (!isTerminalTargetInScope(tab.target, scope)) {
+      selection = closeSecondaryPanelTabInState(selection, tab.id);
+      continue;
+    } else if (isLive) {
+      continue;
+    }
+    tabs = tabs.filter((current) => current.id !== tab.id);
+    selection = closeSecondaryPanelTabInState(selection, tab.id);
+  }
+  const { activeTabId, isOpen, previousActiveTabId } = selection.secondary;
+  if (
+    tabs === state.secondary.tabs &&
+    activeTabId === state.secondary.activeTabId &&
+    isOpen === state.secondary.isOpen &&
+    previousActiveTabId === state.secondary.previousActiveTabId
+  ) {
+    return state;
+  }
+  return {
+    ...state,
+    secondary: { ...selection.secondary, tabs },
   };
 }
