@@ -200,6 +200,8 @@ overrides:
   terser@^5: ^5.51.4
   glob@^14: ^14.0.7
   glob@^13: ^13.0.7
+  glob@^7: ^14.0.7
+  glob@^6: ^14.0.7
   minimatch@^11: ^11.0.10
   katex: ^0.19.1
 
@@ -208,11 +210,14 @@ patchedDependencies:
   '@dnd-kit/core@6.3.1': 9fe7d7425432fc0cc1f1b43033b0093c7062fde936711342ed6f21b70fdaf45d
   '@earendil-works/pi-ai@1.8.0': b5bc6464016d5af647fd189621a6ceefee92af1f3bbc3ac2a3b99000979b65b4
   '@earendil-works/pi-codemode@1.8.0': eb9537c102082cacee8b43cabbe7fecf3458a6deab2ec0d73e1323a9f786ae9b
+  '@electron/asar@3.4.1': c50b56e2234eb2fe3499a2f244e259919a0e5eadfbb25ef74a652dde2bd3831d
   '@react-native-cookies/cookies@6.2.1': 75a985785e2321a6dcf41dee560a5cda43b81d901a465705b0a976363062e590
   app-builder-lib@26.18.0: 063838a05d054ad0d7763a909eb006a71f9da33585448e8549dce938de627945
   eventsource@3.0.7: b8a8fcd4efa399555da9cb436d4e804ee1eebaaea6fb94ea50d789b4b123840a
   mermaid@12.4.1: 4d1ebc469ab2470f25c3f14d3ad1c9b79b831510af635f21a99233f826b1d135
   react-native-webview@14.0.1: c19497ed05668feb9a6ef5645934e427939165efdad08637bf08c15b1103644b
+  rimraf@2.4.5: efd0f7e517cc2fd8c945681e8f95287c26c5171eafacbe1e89668a60d7a23301
+  rimraf@2.6.3: 0ff6bb8b37181ab83b68750626da0e6e44d5f3437a58afe12fd90a9f0cb281f5
   sonner@2.0.8: 1ee8bc2eeef70fadc969449726492c55490fad5935fbc623626a75333bd6f150
 
 importers:
@@ -8758,7 +8763,7 @@ packages:
 
   '@expo/bunyan@4.0.1':
     resolution: {integrity: sha512-+Lla7nYSiHZirgK+U/uYzsLv/X+HaJienbD5AKX1UQZHYfWaP+9uuQluRB4GrEVWF0GZ7vEVp/jzaOT9k/SQlg==}
-    engines: {'0': node >=0.10.0}
+    engines: {node: '>=0.10.0'}
 
   '@expo/cli@58.1.23':
     resolution: {integrity: sha512-MasERAE2h9raacYvTJHwmNA6lyH9b+EXdhrHHpVpqbJnciT0AxnO38Y+DeiRvHA6McchFTcdm+4IkBJW0jTQMA==}
@@ -12895,7 +12900,6 @@ packages:
 
   bunyan@1.8.15:
     resolution: {integrity: sha512-0tECWShh6wUysgucJcBAoYegf3JJoZWibxdqhTm7OHPeT42qdjkZ29QCMcKwbgU1kiH+auSIasNRXMLWXafXig==}
-    engines: {'0': node >=0.10.0}
     hasBin: true
 
   bytes@3.1.2:
@@ -14626,9 +14630,6 @@ packages:
   fs-native-extensions@1.5.0:
     resolution: {integrity: sha512-nuZLFm9mGCxvyi7Llww/J4OyifKCS21nEUTAmnlTZp3FObPOvA32aCedCmt4Z+8yk+caqfClNaSCfn/P7T7FLQ==}
 
-  fs.realpath@1.0.0:
-    resolution: {integrity: sha512-OO0pH2lK6a0hZnAdau5ItzHPI6pUlvI7jMVnxUQRtw4owF2wk8lOSabtGDCTP4Ggrg2MbGnWO9X8K1t4+fGMDw==}
-
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
@@ -14723,14 +14724,6 @@ packages:
   glob@14.0.7:
     resolution: {integrity: sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==}
     engines: {node: 18 || 20 || >=22}
-
-  glob@6.0.4:
-    resolution: {integrity: sha512-MKZeRNyYZAVVVG1oZeLaWie1uweH40m9AZwIwxyPbTSX4hHrVYSzLg0Ro5Z5R7XKkIX+Cc6oD1rqeDJnwsB8/A==}
-    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
-
-  glob@7.2.3:
-    resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
-    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   global-agent@3.0.0:
     resolution: {integrity: sha512-PT6XReJ+D07JvGoxQMkT6qji/jVNfX/h364XHZOWeRzy64sSFr+xJ5OX7LI3b4MPQzdL4H8Y8M0xzPpsVMwA8Q==}
@@ -15036,10 +15029,6 @@ packages:
   indent-string@4.0.0:
     resolution: {integrity: sha512-EdDDZu4A2OyIK7Lr/2zG+w5jmbuk1DVBnEwREQvBzspBJkCEbRa8GxU1lghYcaGJCnRWibjDXlq779X1/y5xwg==}
     engines: {node: '>=8'}
-
-  inflight@1.0.6:
-    resolution: {integrity: sha512-k92I/b08q4wvFscXCLvqfsHCrjrF7yiXsQuIVvVE7N82W3+aqpzuUdBbfhWcy/FZR3/4IgflMgKLOsvPDrGCJA==}
-    deprecated: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
 
   inherits@2.0.4:
     resolution: {integrity: sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==}
@@ -16735,10 +16724,6 @@ packages:
   path-exists@4.0.0:
     resolution: {integrity: sha512-ak9Qy5Q7jYb2Wwcey5Fpvg2KoAc/ZIhLSLOSBmRmygPsGwkVVt0fZa0qrtMz+m6tJTAHfZQ8FnmB4MG4LWy7/w==}
     engines: {node: '>=8'}
-
-  path-is-absolute@1.0.1:
-    resolution: {integrity: sha512-AVbw3UJ2e9bq64vSaS9Am0fje1Pa8pbGqTTsmXfaIiMpnr5DlDhfJOuLj9Sf95ZPVDAUerDfEk88MPmPe7UCQg==}
-    engines: {node: '>=0.10.0'}
 
   path-key@3.1.1:
     resolution: {integrity: sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==}
@@ -20293,10 +20278,10 @@ snapshots:
 
   '@electron-internal/extract-zip@1.0.8': {}
 
-  '@electron/asar@3.4.1':
+  '@electron/asar@3.4.1(patch_hash=c50b56e2234eb2fe3499a2f244e259919a0e5eadfbb25ef74a652dde2bd3831d)':
     dependencies:
       commander: 5.1.0
-      glob: 7.2.3
+      glob: 14.0.7
       minimatch: 3.1.5
 
   '@electron/fuses@1.8.0':
@@ -20364,7 +20349,7 @@ snapshots:
 
   '@electron/universal@2.0.3(supports-color@10.2.2)':
     dependencies:
-      '@electron/asar': 3.4.1
+      '@electron/asar': 3.4.1(patch_hash=c50b56e2234eb2fe3499a2f244e259919a0e5eadfbb25ef74a652dde2bd3831d)
       '@malept/cross-spawn-promise': 2.0.0
       debug: 4.4.3(supports-color@10.2.2)
       dir-compare: 4.2.0
@@ -24742,7 +24727,7 @@ snapshots:
 
   app-builder-lib@26.18.0(patch_hash=063838a05d054ad0d7763a909eb006a71f9da33585448e8549dce938de627945)(dmg-builder@26.18.0)(electron-builder-squirrel-windows@26.18.0)(supports-color@10.2.2):
     dependencies:
-      '@electron/asar': 3.4.1
+      '@electron/asar': 3.4.1(patch_hash=c50b56e2234eb2fe3499a2f244e259919a0e5eadfbb25ef74a652dde2bd3831d)
       '@electron/fuses': 1.8.0
       '@electron/get': 3.1.0(supports-color@10.2.2)
       '@electron/notarize': 2.5.0(supports-color@10.2.2)
@@ -26221,7 +26206,7 @@ snapshots:
 
   electron-winstaller@5.4.0(supports-color@10.2.2):
     dependencies:
-      '@electron/asar': 3.4.1
+      '@electron/asar': 3.4.1(patch_hash=c50b56e2234eb2fe3499a2f244e259919a0e5eadfbb25ef74a652dde2bd3831d)
       debug: 4.4.3(supports-color@10.2.2)
       fs-extra: 7.0.1
       lodash: 4.18.1
@@ -27098,8 +27083,6 @@ snapshots:
     transitivePeerDependencies:
       - bare-url
 
-  fs.realpath@1.0.0: {}
-
   fsevents@2.3.3:
     optional: true
 
@@ -27198,24 +27181,6 @@ snapshots:
       minimatch: 11.0.10
       minipass: 7.1.3
       path-scurry: 3.0.0
-
-  glob@6.0.4:
-    dependencies:
-      inflight: 1.0.6
-      inherits: 2.0.4
-      minimatch: 3.1.5
-      once: 1.4.0
-      path-is-absolute: 1.0.1
-    optional: true
-
-  glob@7.2.3:
-    dependencies:
-      fs.realpath: 1.0.0
-      inflight: 1.0.6
-      inherits: 2.0.4
-      minimatch: 3.1.5
-      once: 1.4.0
-      path-is-absolute: 1.0.1
 
   global-agent@3.0.0:
     dependencies:
@@ -27700,11 +27665,6 @@ snapshots:
   imurmurhash@0.1.4: {}
 
   indent-string@4.0.0: {}
-
-  inflight@1.0.6:
-    dependencies:
-      once: 1.4.0
-      wrappy: 1.0.2
 
   inherits@2.0.4: {}
 
@@ -29399,7 +29359,7 @@ snapshots:
     dependencies:
       mkdirp: 0.5.6
       ncp: 2.0.0
-      rimraf: 2.4.5
+      rimraf: 2.4.5(patch_hash=efd0f7e517cc2fd8c945681e8f95287c26c5171eafacbe1e89668a60d7a23301)
     optional: true
 
   mz@2.7.0:
@@ -29795,8 +29755,6 @@ snapshots:
   path-data-parser@0.1.0: {}
 
   path-exists@4.0.0: {}
-
-  path-is-absolute@1.0.1: {}
 
   path-key@3.1.1: {}
 
@@ -30793,14 +30751,14 @@ snapshots:
 
   reusify@1.1.0: {}
 
-  rimraf@2.4.5:
+  rimraf@2.4.5(patch_hash=efd0f7e517cc2fd8c945681e8f95287c26c5171eafacbe1e89668a60d7a23301):
     dependencies:
-      glob: 6.0.4
+      glob: 14.0.7
     optional: true
 
-  rimraf@2.6.3:
+  rimraf@2.6.3(patch_hash=0ff6bb8b37181ab83b68750626da0e6e44d5f3437a58afe12fd90a9f0cb281f5):
     dependencies:
-      glob: 7.2.3
+      glob: 14.0.7
 
   rimraf@6.1.4:
     dependencies:
@@ -31424,7 +31382,7 @@ snapshots:
   temp@0.9.4:
     dependencies:
       mkdirp: 0.5.6
-      rimraf: 2.6.3
+      rimraf: 2.6.3(patch_hash=0ff6bb8b37181ab83b68750626da0e6e44d5f3437a58afe12fd90a9f0cb281f5)
 
   terminal-link@2.1.1:
     dependencies:
