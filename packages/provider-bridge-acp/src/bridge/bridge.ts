@@ -4699,14 +4699,13 @@ async function handleRequest(
         return;
       }
       if (session.activePromptKind === "agent") {
-        sendResult(request.id, { threadId: params.threadId });
         runTurn(
           session,
           {
             clientRequestId: params.clientRequestId,
             accepted: false,
             input: params.input,
-            requestId: null,
+            requestId: request.id,
             options: params.options,
             source: "steer",
           },
@@ -4725,11 +4724,10 @@ async function handleRequest(
         clientRequestId: params.clientRequestId,
         accepted: false,
         input: params.input,
-        requestId: null,
+        requestId: request.id,
         options: params.options,
         source: "steer",
       });
-      sendResult(request.id, { threadId: params.threadId });
       return;
     }
 

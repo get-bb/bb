@@ -1001,6 +1001,11 @@ export function buildPendingSteerMessagesFromEvents(
   >();
   const unresolvedSteerRequestIds = new Set<string>();
   const unresolvedSteerRequestOrder: string[] = [];
+  const expectedTurnIdByRequestId = new Map<string, string>();
+  const interruptedSteerRequestIds = new Map<
+    string,
+    ThreadEventWithMeta["meta"]
+  >();
   let explicitRejectionNeedsCompanionError = false;
   for (const { event, meta } of orderedEvents) {
     if (
@@ -1010,6 +1015,10 @@ export function buildPendingSteerMessagesFromEvents(
     ) {
       unresolvedSteerRequestIds.add(event.requestId);
       unresolvedSteerRequestOrder.push(event.requestId);
+      expectedTurnIdByRequestId.set(
+        event.requestId,
+        event.target.expectedTurnId,
+      );
       explicitRejectionNeedsCompanionError = false;
       continue;
     }
@@ -1037,6 +1046,22 @@ export function buildPendingSteerMessagesFromEvents(
       }
       if (requestId) legacyRejectedRequestMetaById.set(requestId, meta);
       continue;
+    }
+    if (event.type === "system/thread/interrupted") {
+      for (const requestId of unresolvedSteerRequestIds) {
+        interruptedSteerRequestIds.set(requestId, meta);
+      }
+    }
+    if (event.type === "turn/completed" && event.scope.kind === "turn") {
+      for (const [requestId, interruptedMeta] of interruptedSteerRequestIds) {
+        if (
+          unresolvedSteerRequestIds.has(requestId) &&
+          expectedTurnIdByRequestId.get(requestId) === event.scope.turnId
+        ) {
+          unresolvedSteerRequestIds.delete(requestId);
+          legacyRejectedRequestMetaById.set(requestId, interruptedMeta);
+        }
+      }
     }
     explicitRejectionNeedsCompanionError = false;
   }
