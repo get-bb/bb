@@ -7,6 +7,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
+import { mapFilesConcurrently } from "@bb/file-transfer";
 import { MAX_SKILL_TREE_FILES } from "@bb/host-daemon-contract/skill-tree";
 import { makeTempDir } from "@bb/test-helpers";
 import { describe, expect, it } from "vitest";
@@ -201,10 +202,10 @@ describe("injected skill source discovery", () => {
       name: "too-many-files",
     });
     await mkdir(path.join(tooManyFiles, "assets"));
-    await Promise.all(
-      Array.from({ length: MAX_SKILL_TREE_FILES }, (_, index) =>
+    await mapFilesConcurrently(
+      Array.from({ length: MAX_SKILL_TREE_FILES }, (_, index) => index),
+      (index) =>
         writeFile(path.join(tooManyFiles, "assets", `${index}.svg`), "<svg/>"),
-      ),
     );
     const tooDeep = await writeSkill({
       rootPath: skillsRootPath,

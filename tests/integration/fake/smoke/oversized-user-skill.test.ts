@@ -19,11 +19,16 @@ async function writeUserSkill(
     path.join(skillsRoot, name, "SKILL.md"),
     `---\nname: ${name}\ndescription: Use ${name} in the integration test.\n---\n`,
   );
-  await Promise.all(
-    Array.from({ length: assetCount }, (_, index) =>
-      fs.writeFile(path.join(assets, `asset-${index}.svg`), "<svg/>\n"),
-    ),
-  );
+  for (let start = 0; start < assetCount; start += 100) {
+    await Promise.all(
+      Array.from({ length: Math.min(100, assetCount - start) }, (_, offset) =>
+        fs.writeFile(
+          path.join(assets, `asset-${start + offset}.svg`),
+          "<svg/>\n",
+        ),
+      ),
+    );
+  }
 }
 
 it.each(["thread.start", "turn.submit"] as const)(
