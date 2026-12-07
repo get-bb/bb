@@ -10,7 +10,7 @@
   "files": [
     {
       "path": "registry/components/ui/hooks/use-pointer-coarse.ts",
-      "content": "import { useMediaQuery } from \"./use-media-query.js\";\n\nexport const POINTER_COARSE_QUERY = \"(pointer: coarse)\";\n\nexport function usePointerCoarse(): boolean {\n  return useMediaQuery(POINTER_COARSE_QUERY);\n}\n",
+      "content": "import { useMediaQuery } from \"./use-media-query.js\";\n\nexport const POINTER_COARSE_QUERY = \"(pointer: coarse)\";\n\nexport const COMPACT_POINTER_COARSE_QUERY =\n  \"(max-width: 767px) and (pointer: coarse)\";\n\nexport function usePointerCoarse(): boolean {\n  return useMediaQuery(POINTER_COARSE_QUERY);\n}\n\nexport function useCompactPointerCoarse(): boolean {\n  return useMediaQuery(COMPACT_POINTER_COARSE_QUERY);\n}\n",
       "type": "registry:hook",
       "target": "components/ui/hooks/use-pointer-coarse.ts"
     }
