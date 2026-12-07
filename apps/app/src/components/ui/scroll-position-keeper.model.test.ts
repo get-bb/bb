@@ -923,6 +923,45 @@ describe("ScrollPositionKeeper late-write model", () => {
     expect(timeline.topOf("r3")).toBe(reading);
   });
 
+  it.each(["reading", "following"] as const)(
+    "stops after one retry when the browser drops both writes while %s",
+    (mode) => {
+      useFrameClock();
+      const timeline = createRaceTimeline({ attached: mode === "following" });
+      if (mode === "reading") timeline.layout.userScrollTo(450);
+      vi.advanceTimersByTime(500);
+      const actual = timeline.layout.scrollTop;
+      const target = mode === "following" ? 1_620 : 850;
+
+      if (mode === "following") {
+        timeline.layout.holdScrollWrites();
+        timeline.growLast(120);
+        timeline.keeper.reconcile();
+      } else {
+        prependWithHeldWrite(timeline);
+      }
+      expect(timeline.layout.heldScrollWrites).toEqual([target]);
+      timeline.layout.dropScrollWrite();
+
+      vi.advanceTimersByTime(150);
+      expect(timeline.layout.heldScrollWrites).toEqual([target]);
+      timeline.layout.dropScrollWrite();
+
+      vi.advanceTimersByTime(600);
+      timeline.keeper.reconcile();
+      expect(timeline.writes.mock.calls).toEqual([[target], [target]]);
+      expect(timeline.layout.heldScrollWrites).toEqual([]);
+      expect(timeline.layout.scrollTop).toBe(actual);
+      expect(timeline.keeper.isAttached()).toBe(false);
+      expect(timeline.content.style.transform).toBe("");
+
+      timeline.layout.releaseScrollWrites();
+      timeline.keeper.scrollToBottom();
+      expect(timeline.layout.scrollTop).toBe(timeline.layout.maxScrollTop());
+      expect(timeline.keeper.isAttached()).toBe(true);
+    },
+  );
+
   it("acknowledges a late write that the browser clamps to a shorter extent, and attaches at the end instead of correcting it again", () => {
     useFrameClock();
     const timeline = createRaceTimeline();

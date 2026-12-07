@@ -645,6 +645,7 @@ export class ScrollPositionKeeper {
     scrollElement: HTMLElement,
     notify: boolean,
     urgent = true,
+    correctionAttempt: ScrollCorrection["attempt"] = "initial",
   ): void {
     this.expireDueAbandonedWrite(scrollElement);
     const scrollTop = scrollElement.scrollTop;
@@ -709,7 +710,7 @@ export class ScrollPositionKeeper {
         this.scheduleDeferredWrite();
       } else {
         this.setDeferred(0);
-        this.writeCorrection(scrollElement, clamped);
+        this.writeCorrection(scrollElement, clamped, correctionAttempt);
       }
       if (Math.abs(clamped - target) >= 1 && this.position.kind === "anchor") {
         this.scheduleClampSettle();
@@ -1154,7 +1155,11 @@ export class ScrollPositionKeeper {
     return this.correction !== null || this.liveAbandonedWrite() !== null;
   }
 
-  private writeCorrection(scrollElement: HTMLElement, target: number): void {
+  private writeCorrection(
+    scrollElement: HTMLElement,
+    target: number,
+    attempt: ScrollCorrection["attempt"],
+  ): void {
     if (this.isWriteOutstanding()) return;
     const source = scrollElement.scrollTop;
     if (Math.abs(source - target) >= MIN_WRITE_PX) {
@@ -1173,6 +1178,7 @@ export class ScrollPositionKeeper {
               : null,
           inputGeneration: this.inputGeneration,
           landsBy: window.performance.now() + SCROLL_WRITE_LANDING_MS,
+          attempt,
         },
         this.ownScrollTop,
       ),
@@ -1261,6 +1267,15 @@ export class ScrollPositionKeeper {
       this.observeCorrection(scrollElement, correction) === "pending"
     ) {
       this.setCorrection(null);
+      if (correction.attempt === "initial") {
+        this.apply(scrollElement, true, true, "retry");
+      } else {
+        this.setDeferred(0);
+        this.reacquire(scrollElement, scrollElement.scrollTop, null);
+        this.attachIfAtEnd(scrollElement);
+        this.notifyLists();
+      }
+      return;
     }
     this.reconcile();
   }

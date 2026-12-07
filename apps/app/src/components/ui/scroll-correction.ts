@@ -13,6 +13,7 @@ export interface ScrollCorrection {
   held: HeldRowEdge | null;
   inputGeneration: number;
   landsBy: number;
+  attempt: "initial" | "retry";
 }
 
 export interface AbandonedScrollWrite {

@@ -17,6 +17,7 @@ const correction: ScrollCorrection = {
   held: { key: "r3", edge: "top" },
   inputGeneration: 3,
   landsBy: 1_150,
+  attempt: "initial",
 };
 
 describe("unacknowledgedScrollCorrection", () => {
