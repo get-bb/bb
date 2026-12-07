@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import { defaultAppSettings } from "@bb/domain";
 import type { PluginHomepageSectionProps } from "@get-bb/plugin-sdk/app";
 import { makeProjectWithThreadsResponse } from "@/test/fixtures/projects";
 import { resetFixedPanelTabsStateForTest } from "@/lib/fixed-panel-tabs";
+import { sdk } from "@/lib/sdk";
 import {
   resetPluginSlotStoreForTest,
   setPluginSlotRegistrations,
@@ -43,6 +44,7 @@ const probe = vi.hoisted(
     current: null,
   }),
 );
+const hostTerminalList = vi.hoisted(() => vi.fn());
 const appCommandHandlers = vi.hoisted(
   () => new Map<string, () => boolean | void>(),
 );
@@ -104,7 +106,9 @@ vi.mock("@/hooks/queries/thread-terminal-queries", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("@/hooks/queries/thread-terminal-queries")
   >()),
-  useTerminals: () => ({ data: undefined }),
+  useTerminals: (scope: unknown, options?: { enabled?: boolean }) => ({
+    data: options?.enabled === true ? hostTerminalList(scope) : undefined,
+  }),
   useEnvironmentTerminals: () => ({ data: undefined }),
   useCloseTerminal: () => ({ mutateAsync: vi.fn() }),
 }));
@@ -139,7 +143,18 @@ vi.mock("@/hooks/queries/sidebar-navigation-query", () => ({
         makeProjectWithThreadsResponse({
           id: "proj_alpha",
           name: "Alpha",
-          sources: [],
+          sources: [
+            {
+              id: "src_alpha",
+              projectId: "proj_alpha",
+              type: "local_path",
+              hostId: "host_contract",
+              path: "/workspace",
+              isDefault: true,
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          ],
         }),
       ],
       personalProject: makeProjectWithThreadsResponse({
@@ -240,6 +255,7 @@ const actionTab = {
 } as const;
 
 beforeEach(() => {
+  hostTerminalList.mockReset();
   appCommandHandlers.clear();
   window.localStorage.clear();
   resetFixedPanelTabsStateForTest();
@@ -304,6 +320,59 @@ function renderNewThreadScreen(sink: ContractStateSink) {
 function HomepageProjectProbe({ projectId }: PluginHomepageSectionProps) {
   return <div data-testid="homepage-project">{projectId ?? "no project"}</div>;
 }
+
+describe("New thread screen terminal tabs", () => {
+  it("shows a session in the project's directory only after the panel opens it", async () => {
+    window.sessionStorage.setItem("bb.root-compose.project-id", "proj_alpha");
+    const pluginSession = makeTerminalSession({
+      id: "term_plugin",
+      threadId: null,
+      environmentId: null,
+      hostId: CONTRACT_HOST_ID,
+      initialCwd: "/workspace",
+    });
+    hostTerminalList.mockReturnValue({ sessions: [pluginSession] });
+    const sink: ContractStateSink = { current: null };
+    renderNewThreadScreen(sink);
+    await screen.findByTestId("new-thread-prompt-box");
+    const togglePanel = () =>
+      act(() => {
+        expect(appCommandHandlers.get("panel.toggle")?.()).not.toBe(false);
+      });
+    const terminalTabIds = () =>
+      sink.current?.secondary.tabs.flatMap((tab) =>
+        tab.kind === "terminal" ? [tab.terminalId] : [],
+      );
+
+    togglePanel();
+    expect(snapshotFromState(sink).isOpen).toBe(true);
+    expect(hostTerminalList).toHaveBeenCalledWith({
+      kind: "host_path",
+      hostId: CONTRACT_HOST_ID,
+      cwd: "/workspace",
+    });
+    expect(terminalTabIds()).toEqual([]);
+
+    vi.mocked(sdk.terminals.get).mockResolvedValue(pluginSession);
+    await act(async () => {
+      expect(
+        await readContractNavigate(probe).experimental_openTerminal({
+          terminalId: pluginSession.id,
+        }),
+      ).toBe(true);
+    });
+    togglePanel();
+    togglePanel();
+    expect(terminalTabIds()).toEqual([pluginSession.id]);
+
+    hostTerminalList.mockReturnValue({
+      sessions: [{ ...pluginSession, status: "exited" }],
+    });
+    togglePanel();
+    togglePanel();
+    expect(terminalTabIds()).toEqual([]);
+  });
+});
 
 describe("New thread screen homepage sections", () => {
   beforeEach(() => {

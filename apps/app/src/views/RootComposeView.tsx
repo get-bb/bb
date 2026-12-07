@@ -93,7 +93,10 @@ import {
   NO_PANEL_FILE_WORKTREES,
   usePanelFiles,
 } from "@/components/secondary-panel/usePanelFiles";
-import { usePanelTerminals } from "@/components/secondary-panel/usePanelTerminals";
+import {
+  terminalTargetForSession,
+  usePanelTerminals,
+} from "@/components/secondary-panel/usePanelTerminals";
 import { useEnvironment } from "@/hooks/queries/environment-queries";
 import { useHostProviderCliStatus } from "@/hooks/queries/system-queries";
 import { useProviderCliStatusRecheckOnFocus } from "@/hooks/useProviderCliStatusRecheckOnFocus";
@@ -148,8 +151,9 @@ import {
 } from "@/components/secondary-panel/useThreadFileTabs";
 import { isSecondaryFileTab } from "@bb/client-core";
 import {
-  buildTerminalSyncedSecondaryFileTabs,
-  syncTerminalTabsInFixedPanelState,
+  buildScopedTerminalSecondaryFileTabs,
+  isTerminalTargetInScope,
+  syncScopedTerminalTabsInFixedPanelState,
 } from "@/components/secondary-panel/terminalPanelTabs";
 import { usePendingTerminalIds } from "@/components/thread/terminal/pending-terminals";
 import {
@@ -380,14 +384,9 @@ export function isRootComposeTerminalSession(
   session: TerminalSession,
   terminalTarget: RootComposeTerminalTarget,
 ): boolean {
-  if (session.threadId !== null) return false;
-  if (terminalTarget.kind === "environment") {
-    return session.environmentId === terminalTarget.environmentId;
-  }
-  return (
-    session.environmentId === null &&
-    session.hostId === terminalTarget.hostId &&
-    (terminalTarget.cwd === null || session.initialCwd === terminalTarget.cwd)
+  return isTerminalTargetInScope(
+    terminalTargetForSession(session),
+    terminalTarget,
   );
 }
 
@@ -872,7 +871,7 @@ function RootComposeSurface({
     projectHostId: rootProjectHostId,
     projectId: surfaceProjectId,
     storageFiles: rootThreadStorageFiles,
-    terminalSessions: loadedTerminalSessions,
+    terminalSessions: undefined,
   });
   const panelBrowser = usePanelBrowser({
     available: isDesktopBrowserAvailable(),
@@ -886,14 +885,20 @@ function RootComposeSurface({
   const pendingTerminalIds = usePendingTerminalIds();
   const syncedOrderedSecondaryFileTabs = useMemo(
     () =>
-      loadedTerminalSessions === undefined
+      rootPanelTerminalTarget === null
         ? orderedSecondaryFileTabs
-        : buildTerminalSyncedSecondaryFileTabs({
+        : buildScopedTerminalSecondaryFileTabs({
             orderedTabs: orderedSecondaryFileTabs,
             pendingTerminalIds,
+            scope: rootPanelTerminalTarget,
             terminalSessions: loadedTerminalSessions,
           }),
-    [loadedTerminalSessions, orderedSecondaryFileTabs, pendingTerminalIds],
+    [
+      loadedTerminalSessions,
+      orderedSecondaryFileTabs,
+      pendingTerminalIds,
+      rootPanelTerminalTarget,
+    ],
   );
   const presentPanelTab = usePanelTabPresenter({
     tabs: syncedOrderedSecondaryFileTabs,
@@ -903,18 +908,21 @@ function RootComposeSurface({
     onPluginDetailTitleResolved: renamePluginDetailTab,
   });
   useEffect(() => {
-    if (!terminalsListLoaded) {
+    if (!terminalsListLoaded || rootPanelTerminalTarget === null) {
       return;
     }
     updateFixedPanelTabsState((state) =>
-      syncTerminalTabsInFixedPanelState({
+      syncScopedTerminalTabsInFixedPanelState({
         pendingTerminalIds,
+        scope: rootPanelTerminalTarget,
         state,
         terminalSessions,
       }),
     );
   }, [
+    activeFixedSecondaryTabId,
     pendingTerminalIds,
+    rootPanelTerminalTarget,
     terminalSessions,
     terminalsListLoaded,
     updateFixedPanelTabsState,
@@ -1164,7 +1172,7 @@ function RootComposeSurface({
     createTarget: canCreateRootTerminal ? rootPanelTerminalTarget : null,
     isFocused: isFocusedPane,
     acceptsSession: acceptsRootTerminal,
-    tabsCarryTarget: false,
+    tabsCarryTarget: true,
     reveal: openCompactDrawer,
     onCloseLastTab: secondaryPanelDrawerVisibility.closeDrawer,
   });

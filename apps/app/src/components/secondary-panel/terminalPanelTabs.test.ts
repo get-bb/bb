@@ -4,11 +4,16 @@ import {
   createEmptyFixedPanelTabsState,
   createHostFilePreviewFixedPanelTab,
   createTerminalFixedPanelTab,
+  type FixedPanelTab,
 } from "@/lib/fixed-panel-tabs-state";
 import {
+  buildScopedTerminalSecondaryFileTabs,
   buildTerminalSyncedSecondaryFileTabs,
   pruneTerminalTabsForSessions,
+  pruneTerminalTabsInFixedPanelState,
+  syncScopedTerminalTabsInFixedPanelState,
   syncTerminalTabsInFixedPanelState,
+  type PanelTerminalScope,
 } from "./terminalPanelTabs";
 import { makeTerminalSession as terminalSession } from "@/test/fixtures/terminal-sessions";
 
@@ -342,4 +347,167 @@ it("returns to the source if session synchronization removes an active terminal 
     terminalSessions: [],
   });
   expect(next.secondary.activeTabId).toBe(source.id);
+});
+
+describe("scoped terminal tabs", () => {
+  const projectA: PanelTerminalScope = {
+    kind: "host_path",
+    hostId: "host_1",
+    cwd: "/a",
+  };
+  const projectB: PanelTerminalScope = {
+    kind: "host_path",
+    hostId: "host_1",
+    cwd: "/b",
+  };
+  const fileTab = createHostFilePreviewFixedPanelTab({
+    environmentId: "env_1",
+    threadId: "thr_1",
+    tab: { path: "/notes.md", lineRange: null },
+  });
+
+  function sessionIn(
+    id: string,
+    cwd: string,
+    status: "running" | "exited" = "running",
+  ) {
+    return terminalSession({
+      id,
+      threadId: null,
+      environmentId: null,
+      hostId: "host_1",
+      initialCwd: cwd,
+      status,
+    });
+  }
+
+  function ownTab(terminalId: string, scope: PanelTerminalScope) {
+    return createTerminalFixedPanelTab({ terminalId, target: scope });
+  }
+
+  function stateWith(tabs: readonly FixedPanelTab[], activeTabId: string) {
+    return createEmptyFixedPanelTabsState({
+      secondary: { tabs, activeTabId, isOpen: true },
+    });
+  }
+
+  it("never adds a tab for a session in its scope that it did not open", () => {
+    const state = stateWith([fileTab], fileTab.id);
+    const pluginSession = sessionIn("term_plugin", "/a");
+
+    expect(
+      syncScopedTerminalTabsInFixedPanelState({
+        pendingTerminalIds: NO_PENDING_TERMINALS,
+        scope: projectA,
+        state,
+        terminalSessions: [pluginSession],
+      }),
+    ).toBe(state);
+    expect(
+      buildScopedTerminalSecondaryFileTabs({
+        orderedTabs: [fileTab],
+        pendingTerminalIds: NO_PENDING_TERMINALS,
+        scope: projectA,
+        terminalSessions: [pluginSession],
+      }),
+    ).toEqual([fileTab]);
+  });
+
+  it("keeps its own tabs in order across a project switch and drops the ones that exited while hidden", () => {
+    const first = ownTab("term_first", projectA);
+    const second = ownTab("term_second", projectA);
+    const state = stateWith([first, fileTab, second], first.id);
+    const todaysPrune = pruneTerminalTabsInFixedPanelState({
+      pendingTerminalIds: NO_PENDING_TERMINALS,
+      state,
+      terminalSessions: [],
+    });
+
+    const onB = syncScopedTerminalTabsInFixedPanelState({
+      pendingTerminalIds: NO_PENDING_TERMINALS,
+      scope: projectB,
+      state,
+      terminalSessions: [],
+    });
+    expect(tabIds(onB.secondary.tabs)).toEqual(tabIds(state.secondary.tabs));
+    expect(onB.secondary.activeTabId).toBe(todaysPrune.secondary.activeTabId);
+    expect(onB.secondary.isOpen).toBe(todaysPrune.secondary.isOpen);
+    expect(
+      syncScopedTerminalTabsInFixedPanelState({
+        pendingTerminalIds: NO_PENDING_TERMINALS,
+        scope: projectB,
+        state: onB,
+        terminalSessions: [],
+      }),
+    ).toBe(onB);
+    expect(
+      buildScopedTerminalSecondaryFileTabs({
+        orderedTabs: [first, fileTab, second],
+        pendingTerminalIds: NO_PENDING_TERMINALS,
+        scope: projectB,
+        terminalSessions: [],
+      }),
+    ).toEqual([fileTab]);
+
+    const projectASessions = [
+      sessionIn("term_first", "/a"),
+      sessionIn("term_plugin", "/a"),
+      sessionIn("term_second", "/a", "exited"),
+    ];
+    const backOnA = syncScopedTerminalTabsInFixedPanelState({
+      pendingTerminalIds: NO_PENDING_TERMINALS,
+      scope: projectA,
+      state: onB,
+      terminalSessions: projectASessions,
+    });
+    expect(backOnA.secondary.tabs).toEqual([first, fileTab]);
+    expect(
+      buildScopedTerminalSecondaryFileTabs({
+        orderedTabs: [first, fileTab, second],
+        pendingTerminalIds: NO_PENDING_TERMINALS,
+        scope: projectA,
+        terminalSessions: projectASessions,
+      }),
+    ).toEqual([first, fileTab]);
+  });
+
+  it("closes the active tab of a host-path terminal that exited and selects the tab today's prune selects", () => {
+    const terminal = ownTab("term_exited", projectA);
+    const state = openSecondaryPanelTabInState({
+      state: stateWith([fileTab], fileTab.id),
+      tab: terminal,
+    });
+    const sessions = [sessionIn("term_exited", "/a", "exited")];
+
+    const next = syncScopedTerminalTabsInFixedPanelState({
+      pendingTerminalIds: NO_PENDING_TERMINALS,
+      scope: projectA,
+      state,
+      terminalSessions: sessions,
+    });
+
+    expect(next).toEqual(
+      pruneTerminalTabsInFixedPanelState({
+        pendingTerminalIds: NO_PENDING_TERMINALS,
+        state,
+        terminalSessions: sessions,
+      }),
+    );
+    expect(next.secondary.activeTabId).toBe(fileTab.id);
+  });
+
+  it("gives a stored tab without a scope the scope of its live session and drops it otherwise", () => {
+    const live = createTerminalFixedPanelTab({ terminalId: "term_live" });
+    const gone = createTerminalFixedPanelTab({ terminalId: "term_gone" });
+
+    const next = syncScopedTerminalTabsInFixedPanelState({
+      pendingTerminalIds: NO_PENDING_TERMINALS,
+      scope: projectA,
+      state: stateWith([live, gone], live.id),
+      terminalSessions: [sessionIn("term_live", "/a")],
+    });
+
+    expect(next.secondary.tabs).toEqual([ownTab("term_live", projectA)]);
+    expect(next.secondary.activeTabId).toBe(live.id);
+  });
 });
