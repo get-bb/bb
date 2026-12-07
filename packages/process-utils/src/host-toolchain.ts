@@ -278,9 +278,11 @@ export class HostToolchain {
       return;
     }
     const shell = await resolveUserShell(this.baseEnv);
+    const probeEnv: NodeJS.ProcessEnv = { ...this.baseEnv };
+    delete probeEnv.ARGV0;
     if (["sh", "dash"].includes(basename(shell))) {
       const env = parseShellEnvironment(
-        await runProbe(shell, ["-lc", SHELL_COMMAND], this.baseEnv),
+        await runProbe(shell, ["-lc", SHELL_COMMAND], probeEnv),
       );
       if (env !== null) this.applyShellEnv(env);
       return;
@@ -289,7 +291,7 @@ export class HostToolchain {
       const probe = startProbe(
         shell,
         ["-ilc", SHELL_COMMAND],
-        this.baseEnv,
+        probeEnv,
         INTERACTIVE_PROBE_LIMIT_MS,
       );
       this.interactiveProbe = probe;
@@ -311,7 +313,7 @@ export class HostToolchain {
     if (!finished) probe.background();
     if (this.shellEnv.PATH !== undefined) return;
     const env = parseShellEnvironment(
-      await runProbe(shell, ["-lc", SHELL_COMMAND], this.baseEnv),
+      await runProbe(shell, ["-lc", SHELL_COMMAND], probeEnv),
     );
     if (env !== null && this.shellEnv.PATH === undefined)
       this.applyShellEnv(env);
