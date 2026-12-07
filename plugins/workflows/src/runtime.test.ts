@@ -173,6 +173,28 @@ describe("workflow QuickJS runtime", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
+  it("returns the result when code after an awaited agent grows the WASM heap", async () => {
+    const result = await executeWorkflowScript({
+      args: null,
+      body: `
+        const report = await agent("collect");
+        const drafts = [];
+        for (let index = 0; index < 24; index += 1) {
+          drafts.push(JSON.stringify({ index, report }));
+        }
+        return { drafts: drafts.length, last: drafts[23].length };
+      `,
+      capabilities: {
+        agent: async () => "x".repeat(1024 * 1024),
+        log: vi.fn(),
+        phase: vi.fn(),
+      },
+      limits: { memoryLimitBytes: 128 * 1024 * 1024 },
+    });
+
+    expect(result).toEqual({ drafts: 24, last: 1024 * 1024 + 24 });
+  });
+
   it("wakes an awaiting workflow when cancelled", async () => {
     const controller = new AbortController();
     const execution = executeWorkflowScript({
