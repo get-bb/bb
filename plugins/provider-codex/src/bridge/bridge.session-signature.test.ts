@@ -1,4 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -160,9 +168,7 @@ it("rebuilds the session only when a turn changes or removes an env var", async 
           .parse(request.params).config,
     );
   expect(sessionConfigs).toHaveLength(3);
-  expect(JSON.stringify(sessionConfigs)).not.toContain(
-    "CODEX_SIGNATURE_TEST_",
-  );
+  expect(JSON.stringify(sessionConfigs)).not.toContain("CODEX_SIGNATURE_TEST_");
 }, 30_000);
 
 it("forks the session from its rollout when a writable folder is removed, and adds folders in place", async () => {
@@ -240,50 +246,99 @@ it.each([
     restoredRoots: ["/data/storage"],
     forkedRoots: [],
   },
-])("$name", async ({ restoredRoots, forkedRoots }) => {
+])(
+  "$name",
+  async ({ restoredRoots, forkedRoots }) => {
+    writeFileSync(
+      scriptPath,
+      JSON.stringify({
+        requestLogPath,
+        resumedSandbox: {
+          type: "workspaceWrite",
+          writableRoots: restoredRoots,
+        },
+      }),
+    );
+    const storageOnly = {
+      ...autoAskSessionOptions,
+      providerOptions: { additionalWorkspaceWriteRoots: ["/data/storage"] },
+    };
+    harness.sendRequest(1, "thread/resume", {
+      threadId: THREAD_ID,
+      providerThreadId: "codex-persisted-thread",
+      cwd: workspaceDir,
+      instructionMode: "append",
+      options: storageOnly,
+    });
+    expect((await harness.waitForResponse(1)).error).toBeUndefined();
+
+    harness.sendRequest(2, "turn/start", {
+      threadId: THREAD_ID,
+      providerThreadId: "codex-persisted-thread",
+      clientRequestId: "creq_rstrdrts22",
+      input: [{ type: "text", text: "say hello", mentions: [] }],
+      options: storageOnly,
+    });
+    expect((await harness.waitForResponse(2)).error).toBeUndefined();
+
+    const forks = recordedRequests().filter(
+      (request) => request.method === "thread/fork",
+    );
+    expect(
+      forks.map(
+        (fork) =>
+          z
+            .object({
+              excludeTurns: z.literal(true),
+              config: z.record(z.string(), z.unknown()),
+            })
+            .parse(fork.params).config[
+            "sandbox_workspace_write.writable_roots"
+          ],
+      ),
+    ).toEqual(forkedRoots);
+  },
+  30_000,
+);
+
+it("keeps a resumed session when Codex echoes the realpath of a symlinked writable root", async () => {
+  const realTargetDir = realpathSync(join(workspaceDir, "."));
+  const realExtraDir = join(realTargetDir, "real-extra");
+  const symlinkExtraDir = join(workspaceDir, "symlink-extra");
+  mkdirSync(realExtraDir, { recursive: true });
+  symlinkSync(realExtraDir, symlinkExtraDir, "dir");
   writeFileSync(
     scriptPath,
     JSON.stringify({
       requestLogPath,
-      resumedSandbox: { type: "workspaceWrite", writableRoots: restoredRoots },
+      resumedSandbox: { type: "workspaceWrite", writableRoots: [realExtraDir] },
     }),
   );
-  const storageOnly = {
+  const withSymlink = {
     ...autoAskSessionOptions,
-    providerOptions: { additionalWorkspaceWriteRoots: ["/data/storage"] },
+    providerOptions: { additionalWorkspaceWriteRoots: [symlinkExtraDir] },
   };
   harness.sendRequest(1, "thread/resume", {
     threadId: THREAD_ID,
     providerThreadId: "codex-persisted-thread",
     cwd: workspaceDir,
     instructionMode: "append",
-    options: storageOnly,
+    options: withSymlink,
   });
   expect((await harness.waitForResponse(1)).error).toBeUndefined();
 
   harness.sendRequest(2, "turn/start", {
     threadId: THREAD_ID,
     providerThreadId: "codex-persisted-thread",
-    clientRequestId: "creq_rstrdrts22",
+    clientRequestId: "creq_sym2345678",
     input: [{ type: "text", text: "say hello", mentions: [] }],
-    options: storageOnly,
+    options: withSymlink,
   });
   expect((await harness.waitForResponse(2)).error).toBeUndefined();
 
-  const forks = recordedRequests().filter(
-    (request) => request.method === "thread/fork",
-  );
   expect(
-    forks.map(
-      (fork) =>
-        z
-          .object({
-            excludeTurns: z.literal(true),
-            config: z.record(z.string(), z.unknown()),
-          })
-          .parse(fork.params).config["sandbox_workspace_write.writable_roots"],
-    ),
-  ).toEqual(forkedRoots);
+    recordedRequests().filter((request) => request.method === "thread/fork"),
+  ).toEqual([]);
 }, 30_000);
 
 it("keeps an auto-reviewed session when only escalation intent changes", async () => {

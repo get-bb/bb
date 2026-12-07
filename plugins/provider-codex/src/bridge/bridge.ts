@@ -89,6 +89,7 @@ import {
 } from "../schemas.js";
 import {
   buildCodexMcpServersConfig,
+  combineWorkspaceWriteRoots,
   resolveCodexInstructionOverrides,
   toCodexDynamicTools,
   toCodexPermissionSettings,
@@ -1599,12 +1600,16 @@ async function constructThreadSession(
       gitWritableRoots,
       options: decoded.sessionOptions,
     });
+    const sentWritableRoots = combineWorkspaceWriteRoots(
+      gitWritableRoots,
+      decoded.additionalWorkspaceWriteRoots,
+    );
     session.grantedWriteRoots = [
       ...new Set([
         ...decoded.additionalWorkspaceWriteRoots,
         ...(result.sandbox?.writableRoots ?? []).filter(
           (root) =>
-            !gitWritableRoots.includes(root) &&
+            !sentWritableRoots.includes(root) &&
             !decoded.additionalWorkspaceWriteRoots.includes(root),
         ),
       ]),
