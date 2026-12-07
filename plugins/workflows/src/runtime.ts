@@ -64,7 +64,7 @@ function moduleMemoryPrototype(runtime: QuickJSRuntime): QuickJSModuleMemory {
   return prototype as QuickJSModuleMemory;
 }
 
-function readHeapViewsFromCurrentMemory(runtime: QuickJSRuntime): void {
+function workAroundDetachedQuickJsHeapViews(runtime: QuickJSRuntime): void {
   const prototype = moduleMemoryPrototype(runtime);
   const newTypedArray = prototype.newTypedArray;
   prototype.newTypedArray = function (kind, length) {
@@ -84,7 +84,7 @@ const quickJsModule = newQuickJSWASMModuleFromVariant(
 ).then((module) => {
   const runtime = module.newRuntime();
   try {
-    readHeapViewsFromCurrentMemory(runtime);
+    workAroundDetachedQuickJsHeapViews(runtime);
   } finally {
     runtime.dispose();
   }
