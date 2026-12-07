@@ -490,11 +490,21 @@ export function gitWritableRootsForWorkspace(
   return [...new Set(writableRoots)];
 }
 
+function isCodexWritableRoot(candidatePath: string): boolean {
+  if (process.platform !== "linux") {
+    return true;
+  }
+  const stats = fs.statSync(candidatePath, { throwIfNoEntry: false });
+  return stats === undefined || stats.isDirectory();
+}
+
 function combineWorkspaceWriteRoots(
   roots: readonly string[],
   additionalRoots: readonly string[],
 ): string[] {
-  return [...new Set([...additionalRoots, ...roots])];
+  return [...new Set([...additionalRoots, ...roots])].filter(
+    isCodexWritableRoot,
+  );
 }
 
 export function shouldCaptureWorkspaceWriteGitRoots(

@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
   PromptInput,
   RuntimePermissionPolicy,
@@ -548,6 +548,76 @@ describe("codex permission settings", () => {
         "/repo/.git/refs",
         "/repo/.git/logs",
       ],
+    });
+  });
+
+  describe("linked worktree packed-refs write roots", () => {
+    const originalPlatform = process.platform;
+    let tempRoot = "";
+    let commonGitDir = "";
+    let roots: string[] = [];
+
+    beforeEach(() => {
+      tempRoot = realpathSync(
+        mkdtempSync(path.join(tmpdir(), "bb-codex-writable-roots-")),
+      );
+      commonGitDir = path.join(tempRoot, ".git");
+      mkdirSync(path.join(commonGitDir, "refs"), { recursive: true });
+      writeFileSync(
+        path.join(commonGitDir, "packed-refs"),
+        "# pack-refs with: peeled fully-peeled\n",
+      );
+      roots = [
+        path.join(commonGitDir, "refs"),
+        path.join(commonGitDir, "packed-refs"),
+        path.join(commonGitDir, "packed-refs.lock"),
+      ];
+    });
+
+    afterEach(() => {
+      Object.defineProperty(process, "platform", { value: originalPlatform });
+      rmSync(tempRoot, { recursive: true, force: true });
+    });
+
+    function sentWritableRoots() {
+      const sandboxPolicy = permissionSettings(
+        AUTO_ASK_OPTIONS,
+        roots,
+      ).sandboxPolicy;
+      const config = buildCodexConfig({
+        supportsAgentsEnabled: true,
+        threadId: "bb-thread-1",
+        additionalWorkspaceWriteRoots: roots,
+        gitWritableRoots: [],
+        options: AUTO_ASK_OPTIONS,
+      });
+      return {
+        sandboxPolicy:
+          sandboxPolicy.type === "workspaceWrite"
+            ? sandboxPolicy.writableRoots
+            : null,
+        config: config?.["sandbox_workspace_write.writable_roots"],
+      };
+    }
+
+    it("drops an existing file root on Linux, where bubblewrap aborts on it", () => {
+      Object.defineProperty(process, "platform", { value: "linux" });
+      const expected = [
+        path.join(commonGitDir, "refs"),
+        path.join(commonGitDir, "packed-refs.lock"),
+      ];
+      expect(sentWritableRoots()).toEqual({
+        sandboxPolicy: expected,
+        config: expected,
+      });
+    });
+
+    it("keeps file roots on macOS, where git needs them to delete refs", () => {
+      Object.defineProperty(process, "platform", { value: "darwin" });
+      expect(sentWritableRoots()).toEqual({
+        sandboxPolicy: roots,
+        config: roots,
+      });
     });
   });
 
