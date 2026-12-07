@@ -1511,7 +1511,26 @@ describe("acp bridge", () => {
         { id: "zai/glm-late" },
       ],
     });
-  });
+  }, 15_000);
+
+  it("includes OpenCode models announced after the initial two-second quiet window", async () => {
+    const modelListId = sendModelList({
+      dialectId: "opencode",
+      envVars: {
+        FAKE_ACP_MODEL_CONFIG: "1",
+        FAKE_ACP_LATE_MODEL: "opencode-go/late-model",
+        FAKE_ACP_LATE_MODEL_DELAY_MS: "3500",
+      },
+    });
+
+    expect((await waitForResponse(modelListId)).result).toMatchObject({
+      models: [
+        { id: "fake/default" },
+        { id: "fake/strong" },
+        { id: "opencode-go/late-model" },
+      ],
+    });
+  }, 15_000);
 
   it("advertises launch-time reasoning CLI levels on ACP-native models", async () => {
     const modelListId = sendModelList({

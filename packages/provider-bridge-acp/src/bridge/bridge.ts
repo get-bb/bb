@@ -1248,15 +1248,19 @@ function watchDiscoveryConfigUpdates(): DiscoveryConfigUpdates {
     latest(sessionId) {
       return latestBySession.get(sessionId)?.configOptions;
     },
-    async settle(sessionId, { quietMs, maxMs }) {
+    async settle(sessionId, { initialWaitMs = 0, quietMs, maxMs }) {
       const startedAt = Date.now();
+      const earliestSettleAt = startedAt + initialWaitMs;
       const deadline = startedAt + maxMs;
       for (;;) {
         const lastUpdateAt = Math.max(
           startedAt,
           latestBySession.get(sessionId)?.receivedAt ?? startedAt,
         );
-        const wakeAt = Math.min(deadline, lastUpdateAt + quietMs);
+        const wakeAt = Math.min(
+          deadline,
+          Math.max(earliestSettleAt, lastUpdateAt + quietMs),
+        );
         const remainingMs = wakeAt - Date.now();
         if (remainingMs <= 0) {
           return;

@@ -81,6 +81,7 @@ export interface AcpDialect {
 }
 
 export interface AcpModelCatalogSettle {
+  readonly initialWaitMs?: number;
   readonly quietMs: number;
   readonly maxMs: number;
 }
@@ -685,7 +686,7 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   id: "opencode",
   normalizeCommandEvent: normalizeOpenCodeCommandEvent,
   presentModel: presentProviderPrefixedModel,
-  modelCatalogSettle: { quietMs: 2_000, maxMs: 10_000 },
+  modelCatalogSettle: { initialWaitMs: 5_000, quietMs: 2_000, maxMs: 10_000 },
 };
 
 export const FX_ACP_DIALECT: AcpDialect = {
