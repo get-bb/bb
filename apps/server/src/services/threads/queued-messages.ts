@@ -482,9 +482,9 @@ async function sendClaimedQueuedMessageForThread(
 ): Promise<ThreadQueuedMessage> {
   const queuedMessages = args.queuedMessages.map(toThreadQueuedMessage);
   const queuedMessage = queuedMessages[0]!;
-  const inputGroups = queuedMessages.map(
-    (queuedMessage) => queuedMessage.content,
-  );
+  const inputGroups = queuedMessages
+    .map((queuedMessage) => queuedMessage.content)
+    .filter((group) => group.length > 0);
   const input = flattenPromptInputGroups(inputGroups);
   const lead = args.queuedMessages[0]!;
   const mode =
