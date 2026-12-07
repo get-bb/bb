@@ -13,7 +13,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { createProjectSource, environments, threads } from "@bb/db";
+import {
+  createProjectSource,
+  environments,
+  getEnvironment,
+  threads,
+} from "@bb/db";
 import { listEvents } from "@bb/db/testing";
 import { jsonValueSchema, turnScope, type ThreadEvent } from "@bb/domain";
 import {
@@ -415,6 +420,12 @@ class Machine {
           return;
         }
         if (command.type === "thread.stop") {
+          this.respond(sessionId, requestId, command, {
+            providerCheckpointId: null,
+          });
+          return;
+        }
+        if (command.type === "thread.storage.delete") {
           this.respond(sessionId, requestId, command, {
             providerCheckpointId: null,
           });
@@ -1199,6 +1210,34 @@ class World {
     });
   }
 
+  async deleteLastWorktreeThread(label: string): Promise<void> {
+    const environment = this.environmentOf(label);
+    expect(environment.status).toBe("ready");
+    expect(existsSync(environment.path!)).toBe(true);
+
+    const threadPath = `/threads/${this.threadId(label)}`;
+    const deleted = await this.request("DELETE", threadPath, {
+      childThreadsConfirmed: false,
+    });
+    expect(deleted.status).toBe(200);
+    expect((await this.request("GET", threadPath)).status).toBe(404);
+
+    await this.tick();
+    const row = getEnvironment(this.harness.db, environment.id);
+    if (row?.teardownStatus !== "removed") {
+      expect(
+        row?.retireAt,
+        "the deleted thread's worktree must be due now",
+      ).toEqual(expect.any(Number));
+      expect(
+        row!.retireAt! - Date.now(),
+        "remaining retirement delay (ms)",
+      ).toBeLessThanOrEqual(0);
+    }
+    expect(row?.teardownStatus).toBe("removed");
+    expect(existsSync(environment.path!)).toBe(false);
+  }
+
   unarchive(label: string) {
     return this.step(`unarchive ${label}`, async () => {
       await this.action(
@@ -1623,6 +1662,18 @@ const WORKTREE_REMOVE = `${WORKTREE_PLUGIN_ID}.remove`;
 const RETIRE_MS = 7 * MINUTE_MS;
 
 const ORDERINGS: Ordering[] = [
+  ...([false, true] as const).map((archived): Ordering => ({
+    name: `worktree: delete the last thread ${archived ? "after archive" : "directly"} without retirement grace`,
+    async run(world) {
+      await world.createWorktreeThread("A");
+      if (archived) {
+        await world.archive("A");
+        await world.passTime(MINUTE_MS);
+        expect(world.environmentOf("A").retireAt!).toBeGreaterThan(Date.now());
+      }
+      await world.deleteLastWorktreeThread("A");
+    },
+  })),
   {
     name: "worktree: create two, write work in one, archive both, retire",
     async run(world) {

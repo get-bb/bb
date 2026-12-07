@@ -111,6 +111,7 @@ import {
   ensureWorkspaceReadyEventInTransaction,
   queueChildSetupFailureNotification,
 } from "../threads/thread-provisioning-environment.js";
+import { DEFAULT_ENVIRONMENT_PROVIDER_ID } from "./environment-provider-ids.js";
 import { toEnvironmentResponse } from "./environment-response.js";
 import {
   getEnvironmentProvider,
@@ -1721,6 +1722,7 @@ export function refreshProviderRetirement(
     hub: Pick<Deps["hub"], "notifyEnvironment">;
   },
   environmentId: string,
+  trigger: "refresh" | "thread-deleted" = "refresh",
 ): void {
   const row = getEnvironment(deps.db, environmentId);
   if (
@@ -1732,12 +1734,22 @@ export function refreshProviderRetirement(
   const provider = getEnvironmentProvider(row.environmentProviderId);
   if (provider === undefined) return;
   const grace = provider.provider.policy.retireGraceMs;
-  const retireAt =
-    grace === null ||
-    environmentHoldIsLive(deps.db, row) ||
-    environmentHasLiveThreads(deps.db, environmentId)
-      ? null
-      : (row.retireAt ?? Date.now() + grace);
+  let retireAt: number | null = null;
+  if (
+    grace !== null &&
+    !environmentHoldIsLive(deps.db, row) &&
+    !environmentHasLiveThreads(deps.db, environmentId)
+  ) {
+    const now = Date.now();
+    const deadline = row.retireAt ?? now + grace;
+    retireAt =
+      trigger === "thread-deleted" &&
+      row.environmentProviderId ===
+        DEFAULT_ENVIRONMENT_PROVIDER_ID.gitWorktree &&
+      listUndeletedEnvironmentThreads(deps.db, environmentId).length === 0
+        ? Math.min(deadline, now)
+        : deadline;
+  }
   if (row.retireAt === retireAt) return;
   setEnvironmentColumns(deps.db, environmentId, { retireAt });
   deps.hub.notifyEnvironment(environmentId, ["metadata-changed"]);
