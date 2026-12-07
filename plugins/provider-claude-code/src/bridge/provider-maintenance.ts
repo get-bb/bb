@@ -24,6 +24,10 @@ import {
 } from "@get-bb/plugin-sdk/provider-bridge";
 import { z } from "zod";
 import {
+  readAccountProfile,
+  resolveVerifiedProbeAccountKey,
+} from "./account-profile.js";
+import {
   probeClaudeInitialization,
   probeClaudeUsage,
 } from "./initialization-probe.js";
@@ -34,16 +38,6 @@ const CLAUDE_POWERSHELL_INSTALL_SCRIPT_URL = "https://claude.ai/install.ps1";
 const CLAUDE_NATIVE_RELEASES_URL =
   "https://downloads.claude.ai/claude-code-releases";
 const CLAUDE_NATIVE_RELEASES_TIMEOUT_MS = 5_000;
-
-const claudeAccountFileSchema = z.object({
-  oauthAccount: z
-    .object({
-      accountUuid: z.string().uuid().nullish(),
-      organizationType: z.string().nullish(),
-      emailAddress: z.string().nullish(),
-    })
-    .nullish(),
-});
 
 async function claudeExecutable(env: NodeJS.ProcessEnv): Promise<string> {
   const explicit = env.BB_CLAUDE_CODE_EXECUTABLE?.trim();
@@ -291,22 +285,6 @@ function buildClaudeProviderInstallationRun(
 
 function probeArgs(env: NodeJS.ProcessEnv) {
   return { env, cwd: process.cwd() };
-}
-
-async function readAccountProfile(env: NodeJS.ProcessEnv) {
-  try {
-    const parsed = claudeAccountFileSchema.safeParse(
-      JSON.parse(
-        await fs.readFile(
-          path.join(env.CLAUDE_CONFIG_DIR || os.homedir(), ".claude.json"),
-          "utf8",
-        ),
-      ),
-    );
-    return parsed.success ? (parsed.data.oauthAccount ?? null) : null;
-  } catch {
-    return null;
-  }
 }
 
 function profileAccount(
@@ -567,7 +545,7 @@ export async function getClaudeProviderUsage(
   if (!isSignedIn(probe.account)) {
     return { supported: true, usage: { status: "unauthenticated" } };
   }
-  if (!usage.rate_limits_available) {
+  if (usage && !usage.rate_limits_available) {
     return {
       supported: true,
       usage: {
@@ -578,24 +556,31 @@ export async function getClaudeProviderUsage(
       },
     };
   }
-  const profile = await readAccountProfile(args.env);
+  const profile = await readAccountProfile(args.env, args.cwd);
   const account = profileAccount(probe.account, profile);
-  if (usage.rate_limits === null) {
+  const accountKey = resolveVerifiedProbeAccountKey({
+    env: args.env,
+    account: probe.account,
+    profile,
+  });
+  if (!usage || usage.rate_limits === null) {
     return {
       supported: true,
       usage: {
         status: "error",
-        message: "Claude Code could not read this account's plan usage.",
+        message:
+          probe.usageError ??
+          "Claude Code could not read this account's plan usage.",
         ...accountFields(account),
+        accountKey,
       },
     };
   }
-  const accountUuid = profile?.accountUuid;
   return {
     supported: true,
     usage: {
       ...normalizeUsage(usage.rate_limits, account),
-      accountKey: accountUuid ? `anthropic:account:${accountUuid}` : null,
+      accountKey,
     },
   };
 }

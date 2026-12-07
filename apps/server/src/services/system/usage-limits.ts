@@ -1,9 +1,15 @@
 import { createAsyncTtlMemo, type AsyncTtlMemo } from "@bb/async-cache";
+import { getLatestStoredHostAccountRateLimitsEvent } from "@bb/db";
+import {
+  providerRateLimitStateSchema,
+  type ProviderRateLimitWindow,
+} from "@bb/domain";
 import type {
   ProviderUsage,
   ProviderUsageResponse,
   HostDaemonOnlineRpcResult,
 } from "@bb/host-daemon-contract";
+import type { ProviderUsageWindow } from "@bb/provider-bridge-protocol";
 import type { SystemUsageLimitsQuery } from "@bb/server-contract";
 import type { AppDeps } from "../../types.js";
 import { COMMAND_TIMEOUT_MS } from "../../constants.js";
@@ -18,6 +24,105 @@ import { mapProviderMaintenanceRequests } from "./provider-maintenance-concurren
 
 type UsageResult = HostDaemonOnlineRpcResult<"provider.usage">;
 const usageCaches = new WeakMap<object, AsyncTtlMemo<string, UsageResult>>();
+
+function mapTurnWindowKind(
+  providerKey: string | null,
+): ProviderUsageWindow["kind"] {
+  if (providerKey === "five_hour") {
+    return "five-hour";
+  }
+  if (
+    providerKey === "daily" ||
+    providerKey === "one_day" ||
+    providerKey === "twenty_four_hour"
+  ) {
+    return "daily";
+  }
+  if (providerKey?.startsWith("seven_day") || providerKey === "weekly") {
+    return "weekly";
+  }
+  return "custom";
+}
+
+function mapTurnWindowModel(providerKey: string | null): string | undefined {
+  if (!providerKey?.startsWith("seven_day_")) {
+    return undefined;
+  }
+  const suffix = providerKey.slice("seven_day_".length);
+  return suffix === "overage_included" || suffix.length === 0
+    ? undefined
+    : suffix;
+}
+
+function mapTurnWindow(
+  window: ProviderRateLimitWindow,
+): ProviderUsageWindow | null {
+  if (
+    typeof window.usedPercent !== "number" ||
+    !Number.isFinite(window.usedPercent)
+  ) {
+    return null;
+  }
+  const model = mapTurnWindowModel(window.providerKey);
+  return {
+    kind: mapTurnWindowKind(window.providerKey),
+    label: window.label ?? window.providerKey ?? "Usage limit",
+    usedPercent: window.usedPercent,
+    resetsAt:
+      window.resetsAtMs === null
+        ? null
+        : new Date(window.resetsAtMs).toISOString(),
+    ...(model ? { model } : {}),
+  };
+}
+
+function withTurnUsage(
+  deps: AppDeps,
+  hostId: string,
+  providerId: string,
+  usage: ProviderUsage,
+): ProviderUsage {
+  if (usage.status !== "error" || !usage.accountKey) {
+    return usage;
+  }
+  const row = getLatestStoredHostAccountRateLimitsEvent(deps.db, {
+    hostId,
+    providerId,
+    accountKey: usage.accountKey,
+  });
+  if (!row) {
+    return usage;
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(row.data);
+  } catch {
+    return usage;
+  }
+  const rateLimitsValue =
+    typeof raw === "object" && raw !== null && "rateLimits" in raw
+      ? raw.rateLimits
+      : raw;
+  const parsed = providerRateLimitStateSchema.safeParse(rateLimitsValue);
+  if (!parsed.success) {
+    return usage;
+  }
+  const windows = parsed.data.windows
+    .map(mapTurnWindow)
+    .filter((window): window is ProviderUsageWindow => window !== null);
+  if (windows.length === 0) {
+    return usage;
+  }
+  return {
+    status: "ok",
+    accountEmail: usage.accountEmail ?? null,
+    planLabel: usage.planLabel ?? null,
+    accountKey: usage.accountKey,
+    observedAt: row.createdAt,
+    refreshError: usage.message,
+    windows,
+  };
+}
 
 function providerUsageCache(deps: AppDeps) {
   let cache = usageCaches.get(deps.db);
@@ -76,7 +181,12 @@ export async function getProviderUsageLimits(
             }),
           { refresh: query.refresh === "true" },
         );
-        return result.supported ? [provider.id, result.usage] : null;
+        return result.supported
+          ? [
+              provider.id,
+              withTurnUsage(deps, hostId, provider.id, result.usage),
+            ]
+          : null;
       } catch {
         return [
           provider.id,
