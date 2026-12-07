@@ -152,7 +152,8 @@ function assistantRecordMessage(
       : settled
         ? record.text
         : visibleStreamingText(record.text);
-  if (!record.textStart || !record.textEnd || text.length === 0) return null;
+  if (!record.textStart || !record.textEnd || text.trim().length === 0)
+    return null;
   return {
     kind: "assistant-text",
     ...baseFields(
