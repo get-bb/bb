@@ -763,6 +763,63 @@ describe("review fixes", () => {
     });
   });
 
+  it("creates a new workspace for a follow-up sent after stopping during setup", async () => {
+    await withTestHarness(async (harness) => {
+      pendingTitle(harness);
+      const { log } = installStepsProvider(async (context) => {
+        const path = `/tmp/steps/${context.pathKey}-${context.attempt}`;
+        await context.setup(path);
+        await context.branchName();
+        return { status: "created", path, ownsPath: true };
+      });
+      const { host, project, hooks } = seed(harness);
+      const thread = await startThread(harness, {
+        hostId: host.id,
+        projectId: project.id,
+      });
+      const stoppedId = await preparingEnvironmentId(harness, thread.id);
+      await expect.poll(() => hooks.runs.length).toBe(1);
+      await expect
+        .poll(() => getThread(harness.db, thread.id)?.environmentId)
+        .toBe(stoppedId);
+      requestThreadStopForCurrentState(
+        harness.deps,
+        getThread(harness.db, thread.id)!,
+      );
+      hooks.fail("Environment hook cancelled");
+      await expect
+        .poll(() => hooks.runs.map((run) => run.kind))
+        .toEqual(["setup", "teardown"]);
+      hooks.finish();
+      await expect
+        .poll(() => getEnvironment(harness.db, stoppedId)?.status)
+        .toBe("destroyed");
+      expect(getThread(harness.db, thread.id)).toMatchObject({
+        status: "idle",
+        environmentId: null,
+      });
+
+      const response = await harness.app.request(
+        `/api/v1/threads/${thread.id}/send`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            input: textInput("Continue after stopping setup"),
+            mode: "auto",
+          }),
+        },
+      );
+      expect(response.status, await response.text()).toBe(200);
+      await expect
+        .poll(() => log.filter((entry) => entry === "create:start").length)
+        .toBe(2);
+      const followUpId = await preparingEnvironmentId(harness, thread.id);
+      expect(followUpId).not.toBe(stoppedId);
+      expect(getThread(harness.db, thread.id)?.status).toBe("starting");
+    });
+  });
+
   it("names a resumed thread-less create after its thread's settled title, and keeps that name", async () => {
     await withTestHarness(async (harness) => {
       const title = pendingTitle(harness);

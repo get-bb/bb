@@ -3,7 +3,7 @@ import {
   createThreadProvisioningId,
   getThreadStartupContext,
   getThreadStatus,
-  setStartingThreadProvisioningStartupContext,
+  setProvisioningThreadStartupContext,
   type DbConnection,
   type DbTransaction,
 } from "@bb/db";
@@ -175,7 +175,7 @@ function persistThreadProvisionContext(
   replace: boolean,
 ): boolean {
   const persisted = persistedThreadProvisionContextSchema.parse(context);
-  return setStartingThreadProvisioningStartupContext(db, {
+  return setProvisioningThreadStartupContext(db, {
     provisioningId: context.state.provisioningId,
     replace,
     startupContext: JSON.stringify({ kind: "provisioning", ...persisted }),
