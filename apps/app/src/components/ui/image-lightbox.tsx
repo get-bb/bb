@@ -42,6 +42,7 @@ interface ImageLightboxKeyActionInput {
 
 interface LightboxZoomableImageProps {
   alt: string;
+  referrerPolicy?: ReferrerPolicy;
   src: string;
   viewport: HTMLDivElement | null;
 }
@@ -53,6 +54,7 @@ interface ImageLightboxProps {
   navigationStatus?: string;
   mediaType?: "image" | "video";
   imageAlt: string;
+  imageReferrerPolicy?: ReferrerPolicy;
   imageSrc: string | null;
   isOpen?: boolean;
   onClose: () => void;
@@ -97,6 +99,7 @@ const LIGHTBOX_SCALE_LIMITS: PanZoomScaleLimits = { max: 8, min: 1 };
 
 function LightboxZoomableImage({
   alt,
+  referrerPolicy,
   src,
   viewport,
 }: LightboxZoomableImageProps) {
@@ -132,6 +135,7 @@ function LightboxZoomableImage({
         ref={imageRef}
         src={src}
         alt={alt}
+        referrerPolicy={referrerPolicy}
         draggable={!isZoomed}
         style={{
           ...IMAGE_TRANSPARENCY_CHECKER_STYLE,
@@ -172,6 +176,7 @@ export function ImageLightbox({
   navigationStatus,
   mediaType = "image",
   imageAlt,
+  imageReferrerPolicy,
   imageSrc,
   isOpen,
   onClose,
@@ -297,6 +302,7 @@ export function ImageLightbox({
         <LightboxZoomableImage
           key={imageSrc}
           alt={imageAlt}
+          referrerPolicy={imageReferrerPolicy}
           src={imageSrc}
           viewport={panelElement}
         />
