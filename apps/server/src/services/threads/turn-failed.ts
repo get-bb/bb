@@ -154,6 +154,37 @@ function doorRejectionErrorInfo(
   }
 }
 
+const piStartupTimeoutDataSchema = z.object({
+  code: z.literal("thread_command_failed"),
+  message: z.literal("Command thread.start failed"),
+  detail: z.literal("pi did not answer get_state in time"),
+});
+
+function piStartupTimeoutErrorInfo(
+  db: DbConnection,
+  thread: Thread,
+  failed: FailedTurnRecord,
+): ProviderErrorInfo | null {
+  if (thread.providerId !== "pi") return null;
+  const row = getLatestStoredThreadEventOfTypes(db, {
+    threadId: thread.id,
+    types: ["system/error"],
+    afterSequence: failed.requestSequence,
+  });
+  if (
+    row === null ||
+    row.turnId !== null ||
+    !piStartupTimeoutDataSchema.safeParse(parseRowData(row)).success
+  ) {
+    return null;
+  }
+  return {
+    category: "connection-failed",
+    providerCode: null,
+    httpStatusCode: null,
+  };
+}
+
 /**
  * The `turn.failed` payload: ids and failure facts, assembled from the failed
  * turn's own records so a listener never replays the event log itself.
@@ -189,13 +220,16 @@ export function buildTurnFailedEvent(
       ? null
       : (providerErrorDataSchema.safeParse(parseRowData(providerError)).data
           ?.errorInfo ?? null);
+  const inputAccepted = wasFailedTurnInputAccepted(db, { threadId, failed });
   return {
     threadId,
     requestId: failed.request.requestId,
     turnId: providerError?.turnId ?? null,
     errorInfo:
-      providerErrorInfo ?? doorRejectionErrorInfo(db, { threadId, failed }),
-    inputAccepted: wasFailedTurnInputAccepted(db, { threadId, failed }),
+      providerErrorInfo ??
+      doorRejectionErrorInfo(db, { threadId, failed }) ??
+      (inputAccepted ? null : piStartupTimeoutErrorInfo(db, thread, failed)),
+    inputAccepted,
     rateLimits: latestRateLimits(db, thread),
     attemptNumber: retryChain(failed.request).attemptNumber,
     originPluginId: failed.request.originPluginId ?? null,
