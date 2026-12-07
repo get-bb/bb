@@ -40,6 +40,7 @@ interface StatusCase {
   rowStatusShown?: boolean;
   label?: string | null;
   isWorking?: boolean;
+  isUnread?: boolean;
 }
 
 const ROW_STATUS: PluginSidebarThreadRowStatus = {
@@ -56,7 +57,12 @@ const UNREAD_SUCCESS: ThreadSpec = { unread: true };
 const UNREAD_ERROR: ThreadSpec = { status: "error", unread: true };
 
 const CASES: StatusCase[] = [
-  { name: "an idle read thread", thread: {}, indicator: "none" },
+  {
+    name: "an idle read thread",
+    thread: {},
+    indicator: "none",
+    isUnread: false,
+  },
   { name: "an idle draft", thread: {}, draft: true, indicator: "draft" },
   ...(["active", "provisioning", "starting", "stopping"] as const).map(
     (runtime): StatusCase => ({
@@ -91,26 +97,31 @@ const CASES: StatusCase[] = [
     name: "an unread idle root",
     thread: UNREAD_SUCCESS,
     indicator: "unread-success",
+    isUnread: true,
   },
   {
     name: "an unread error root",
     thread: UNREAD_ERROR,
     indicator: "unread-error",
+    isUnread: true,
   },
   {
     name: "an unread parented thread",
     thread: { ...UNREAD_SUCCESS, parented: true },
     indicator: "none",
+    isUnread: false,
   },
   {
     name: "an unread pending thread that never ran",
     thread: { status: "pending", unread: true },
     indicator: "none",
+    isUnread: false,
   },
   {
     name: "an unread thread still starting",
     thread: { status: "starting", unread: true },
     indicator: "none",
+    isUnread: false,
   },
   {
     name: "pending input over runtime",
@@ -139,6 +150,14 @@ const CASES: StatusCase[] = [
     name: "runtime over unread success",
     thread: { ...UNREAD_SUCCESS, runtime: "active" },
     indicator: "runtime",
+    isUnread: true,
+  },
+  {
+    name: "plan mode over unread success",
+    thread: { ...UNREAD_SUCCESS, planMode: 1 },
+    indicator: "plan-mode",
+    isWorking: true,
+    isUnread: true,
   },
   ...(["workflows", "backgroundAgents", "backgroundCommands"] as const).map(
     (activity): StatusCase => ({
@@ -148,12 +167,7 @@ const CASES: StatusCase[] = [
     }),
   ),
   ...(
-    [
-      "workflows",
-      "backgroundAgents",
-      "backgroundCommands",
-      "planMode",
-    ] as const
+    ["workflows", "backgroundAgents", "backgroundCommands", "planMode"] as const
   ).map((activity): StatusCase => ({
     name: `a working draft with ${activity}`,
     thread: { [activity]: 1 },
@@ -205,6 +219,7 @@ const CASES: StatusCase[] = [
     name: "a failed send over unread success",
     thread: { ...UNREAD_SUCCESS, queued: "failed" },
     indicator: "queued-failed",
+    isUnread: true,
   },
   ...(["backgroundAgents", "backgroundCommands"] as const).map(
     (activity): StatusCase => ({
@@ -217,6 +232,7 @@ const CASES: StatusCase[] = [
     name: "a workflow over unread success and a failed send",
     thread: { ...UNREAD_SUCCESS, workflows: 1, queued: "failed" },
     indicator: "workflow",
+    isUnread: true,
   },
   {
     name: "plan mode over background work",
@@ -306,6 +322,16 @@ const CASES: StatusCase[] = [
     indicator: "none",
     rowStatusShown: true,
     isWorking: true,
+    isUnread: false,
+  },
+  {
+    name: "a running row status in place of unread success",
+    thread: UNREAD_SUCCESS,
+    rowStatus: RUNNING_ROW_STATUS,
+    indicator: "unread-success",
+    rowStatusShown: true,
+    isWorking: true,
+    isUnread: true,
   },
   {
     name: "a running row status hidden by pending input",
@@ -321,6 +347,15 @@ const CASES: StatusCase[] = [
     hidden: [{ parented: true }, { ...RUNNING, parented: true }],
     indicator: "runtime",
     isWorking: true,
+    isUnread: false,
+  },
+  {
+    name: "an unread collapsed parent with a running descendant",
+    thread: UNREAD_SUCCESS,
+    hidden: [{ ...RUNNING, parented: true }],
+    indicator: "runtime",
+    isWorking: true,
+    isUnread: true,
   },
   {
     name: "a collapsed parent with a blocked descendant",
@@ -351,6 +386,7 @@ const CASES: StatusCase[] = [
       { ...UNREAD_ERROR, parented: true },
     ],
     indicator: "none",
+    isUnread: false,
   },
   {
     name: "a collapsed parent's own queued send",
@@ -389,6 +425,15 @@ const CASES: StatusCase[] = [
     thread: null,
     hidden: [UNREAD_SUCCESS, {}],
     indicator: "unread-success",
+    isUnread: true,
+  },
+  {
+    name: "a collapsed group with a running member and an unread root",
+    thread: null,
+    hidden: [UNREAD_SUCCESS, RUNNING],
+    indicator: "runtime",
+    isWorking: true,
+    isUnread: true,
   },
   {
     name: "a collapsed group with an unread error, unread success, work, and input",
@@ -487,6 +532,9 @@ describe("experimental_resolveThreadStatus", () => {
       }
       if (testCase.isWorking !== undefined) {
         expect(status.isWorking).toBe(testCase.isWorking);
+      }
+      if (testCase.isUnread !== undefined) {
+        expect(status.isUnread).toBe(testCase.isUnread);
       }
     });
   });

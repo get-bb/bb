@@ -149,7 +149,7 @@ function RelatedThreadGlyph({
 }) {
   const { hasUnsubmittedDraft } = useSidebarThreadDraft(thread.id);
   const rowStatus = useSidebarThreadRowStatus(thread.id);
-  const { indicator } = resolveThreadStatus({
+  const { indicator, isUnread } = resolveThreadStatus({
     thread,
     hiddenThreads: [],
     hasUnsubmittedDraft,
@@ -164,6 +164,7 @@ function RelatedThreadGlyph({
     <ThreadStatusGlyph
       indicator={indicator}
       rowStatus={rowStatus}
+      unread={isUnread}
       size="compact"
     />
   );

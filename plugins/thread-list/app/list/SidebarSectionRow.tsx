@@ -115,6 +115,7 @@ function SidebarSectionRowComponent({
       <ThreadStatusGlyph
         indicator={rollup.indicator}
         rowStatus={rollup.rowStatus}
+        unread={rollup.isUnread}
       />
     );
   const className = cn(

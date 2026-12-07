@@ -862,7 +862,10 @@ function EnvironmentThreadGroupHeader({
               "pointer-events-none absolute right-0 flex items-center justify-center text-subtle-foreground [@media(hover:none)]:static [@media(hover:none)]:shrink-0",
             )}
           >
-            <ThreadStatusGlyph indicator={rollup.indicator} />
+            <ThreadStatusGlyph
+              indicator={rollup.indicator}
+              unread={rollup.isUnread}
+            />
           </span>
         ) : null}
         <div
