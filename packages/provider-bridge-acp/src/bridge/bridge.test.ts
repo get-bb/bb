@@ -3607,6 +3607,114 @@ describe("acp bridge", () => {
     );
   });
 
+  it("fails an Antigravity turn as rate-limited when it replies with a warning-prefixed quota notice", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "antigravity-quota-reply", mentions: [] }],
+    });
+    await waitForResponse(turnId);
+    const completed = await waitForTurnCompleted();
+
+    expect(completed).toMatchObject({ status: "failed" });
+    expect(
+      threadEventsOfType("provider/rateLimits/updated").at(-1),
+    ).toMatchObject({
+      rateLimits: {
+        providerId: "antigravity",
+        status: "blocked",
+        kind: "subscription-window",
+        windows: [
+          expect.objectContaining({
+            providerKey: "individual_quota",
+            status: "blocked",
+          }),
+        ],
+      },
+    });
+    expect(threadEventsOfType("provider/error").at(-1)).toMatchObject({
+      message: "Individual quota reached",
+      detail:
+        "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m59s.",
+      errorInfo: {
+        category: "rate-limit",
+        providerCode: "individual_quota_reached",
+        httpStatusCode: null,
+      },
+    });
+  });
+
+  it("fails an Antigravity turn as rate-limited when a warning-prefixed quota notice arrives after a tool call and text", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [
+        {
+          type: "text",
+          text: "tool-then-antigravity-warning-quota",
+          mentions: [],
+        },
+      ],
+    });
+    await waitForResponse(turnId);
+    const completed = await waitForTurnCompleted();
+
+    expect(completed).toMatchObject({ status: "failed" });
+    expect(threadEventsOfType("provider/error").at(-1)).toMatchObject({
+      message: "Individual quota reached",
+      detail:
+        "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h4m54s.",
+      errorInfo: {
+        category: "rate-limit",
+        providerCode: "individual_quota_reached",
+        httpStatusCode: null,
+      },
+    });
+  });
+
+  it("fails Antigravity compaction without emitting a retryable provider error when /compact returns the quota notice", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      envVars: {
+        FAKE_ACP_COMPACT_AGENT_MESSAGE:
+          "\n\u26a0 Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m59s.\n",
+      },
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: compactCommandInput(),
+    });
+    expect((await waitForResponse(turnId)).error).toBeUndefined();
+    const completed = await waitForTurnCompleted();
+
+    expect(threadEventsOfType("thread/compacted")).toEqual([]);
+    expect(threadEventsOfType("provider/error")).toEqual([]);
+    expect(completed).toMatchObject({
+      status: "failed",
+      error: {
+        message:
+          "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m59s.",
+      },
+    });
+  });
+
+  it("completes an Antigravity turn that runs a tool call and quotes an unprefixed quota notice", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "antigravity",
+    });
+    const turnId = sendTurnRequest("turn/start", providerThreadId, {
+      input: [
+        { type: "text", text: "tool-then-antigravity-quota", mentions: [] },
+      ],
+    });
+    await waitForResponse(turnId);
+    const completed = await waitForTurnCompleted();
+
+    expect(completed).toMatchObject({ status: "completed" });
+    expect(threadEventsOfType("provider/error")).toHaveLength(0);
+  });
+
   it("auto-allows permission requests in full mode", async () => {
     const { providerThreadId } = await startThread({ permissionMode: "full" });
     const turnId = sendTurnRequest("turn/start", providerThreadId, {
