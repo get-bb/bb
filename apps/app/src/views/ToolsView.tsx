@@ -1,4 +1,4 @@
-import { AppPanelTabsPublisher } from "@/lib/app-panel-tabs";
+import { AppPanelTabsProvider } from "@/lib/app-panel-tabs";
 import { useOpenNewThread } from "@/hooks/useOpenNewThread";
 import { AppNavigationSurfaceProvider } from "@/lib/app-navigation-host";
 import {
@@ -710,35 +710,36 @@ export function PluginsView({ detailKey }: { detailKey?: string } = {}) {
       capabilities={navigationCapabilities}
       isFocused={paneContext?.isFocused ?? true}
     >
-      <AppPanelTabsPublisher
-        publish={panelController.publishTabs}
+      <AppPanelTabsProvider
+        panel={panelController}
         activeTabId={activeTab?.id ?? null}
         actionContext={BROWSE_TAB_CONTEXT}
         fixedTabs={NO_FIXED_TABS}
         isOpen={isPanelOpen}
         tabs={panelTabs}
-      />
-      <div className="-mx-4 -mb-4 -mt-4 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:-mx-5 md:-mb-5 md:-mt-5">
-        <SecondaryPanelLayout
-          open={isPanelOpen}
-          onToggle={isPanelOpen ? closePanel : () => undefined}
-          onClose={closePanel}
-          panelGroupKey="extensions-plugin-details"
-          resetKey="extensions-plugin-details"
-          contentKey={activePluginId ?? "extensions-plugins"}
-          drawerLabel="Plugin details"
-          drawerFallback={<ResourceBodyFallback />}
-          mainPanelId="extensions-main-panel"
-          main={mainContent}
-          collapse={{
-            active: isPluginDetailFullPage,
-            onToggle: () => setIsPluginDetailFullPage((current) => !current),
-          }}
-          renderPanel={renderPanel}
-          composerHost={null}
-          widthPercentAtom={secondaryPanelWidthPercentAtom}
-        />
-      </div>
+      >
+        <div className="-mx-4 -mb-4 -mt-4 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:-mx-5 md:-mb-5 md:-mt-5">
+          <SecondaryPanelLayout
+            open={isPanelOpen}
+            onToggle={isPanelOpen ? closePanel : () => undefined}
+            onClose={closePanel}
+            panelGroupKey="extensions-plugin-details"
+            resetKey="extensions-plugin-details"
+            contentKey={activePluginId ?? "extensions-plugins"}
+            drawerLabel="Plugin details"
+            drawerFallback={<ResourceBodyFallback />}
+            mainPanelId="extensions-main-panel"
+            main={mainContent}
+            collapse={{
+              active: isPluginDetailFullPage,
+              onToggle: () => setIsPluginDetailFullPage((current) => !current),
+            }}
+            renderPanel={renderPanel}
+            composerHost={null}
+            widthPercentAtom={secondaryPanelWidthPercentAtom}
+          />
+        </div>
+      </AppPanelTabsProvider>
     </AppNavigationSurfaceProvider>
   );
 }

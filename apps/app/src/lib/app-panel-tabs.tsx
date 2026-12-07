@@ -1,4 +1,12 @@
-import { useLayoutEffect, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import type {
   ExperimentalPanelTabDetail,
   ExperimentalPanelTabs,
@@ -10,6 +18,7 @@ import type { SecondaryPanelFixedTab } from "@/components/secondary-panel/Thread
 import type { SecondaryPanelRenderableTab } from "@/components/secondary-panel/secondaryPanelTab";
 import { CORE_PLUGIN_ID } from "@bb/domain";
 import type { FixedPanelTab } from "@/lib/fixed-panel-tabs-state";
+import type { AppPanelController } from "@/lib/app-fixed-tab-navigation";
 
 export interface AppPanelTabEntry {
   key: string;
@@ -23,15 +32,13 @@ export interface AppPanelTabEntry {
 }
 
 export interface AppPanelTabsState {
-  open: boolean;
-  selectedKey: string | null;
   entries: readonly AppPanelTabEntry[];
+  snapshot: ExperimentalPanelTabs;
 }
 
 export const EMPTY_APP_PANEL_TABS_STATE: AppPanelTabsState = {
-  open: false,
-  selectedKey: null,
   entries: [],
+  snapshot: { open: false, selectedKey: null, tabs: [] },
 };
 
 function parseParams(paramsJson: string | null): JsonValue | null {
@@ -149,12 +156,20 @@ export function buildAppPanelTabsState({
     });
   }
   return {
-    open: isOpen,
-    selectedKey:
-      activeTabId !== null && entries.some(({ key }) => key === activeTabId)
+    entries,
+    snapshot: {
+      open: isOpen,
+      selectedKey: entries.some(({ key }) => key === activeTabId)
         ? activeTabId
         : null,
-    entries,
+      tabs: entries.map(({ key, title, status, closable, detail }) => ({
+        key,
+        title,
+        status,
+        closable,
+        detail,
+      })),
+    },
   };
 }
 
@@ -213,29 +228,75 @@ export function areExperimentalPanelTabsEqual(
   );
 }
 
-export function toExperimentalPanelTabs(
-  state: AppPanelTabsState,
+const AppPanelTabsContext = createContext<{
+  panel: AppPanelController;
+  tabs: ExperimentalPanelTabs;
+} | null>(null);
+
+const AppPanelTabEntriesContext = createContext<{
+  panel: AppPanelController;
+  entries: AppPanelTabsState["entries"];
+} | null>(null);
+
+const subscribeToRenderedTabs = () => () => {};
+
+export function useAppPanelTabs(
+  panel: AppPanelController,
 ): ExperimentalPanelTabs {
-  return {
-    open: state.open,
-    selectedKey: state.selectedKey,
-    tabs: state.entries.map(({ key, title, status, closable, detail }) => ({
-      key,
-      title,
-      status,
-      closable,
-      detail,
-    })),
-  };
+  const rendered = useContext(AppPanelTabsContext);
+  const tabs = rendered?.panel === panel ? rendered.tabs : null;
+  const getTabs = tabs === null ? panel.getTabs : () => tabs;
+  return useSyncExternalStore(
+    tabs === null ? panel.subscribeTabs : subscribeToRenderedTabs,
+    getTabs,
+    getTabs,
+  );
 }
 
-export function AppPanelTabsPublisher({
-  publish,
-  ...args
+export function useAppPanelTabIcon(
+  panel: AppPanelController,
+  key: string,
+): ReactNode {
+  const rendered = useContext(AppPanelTabEntriesContext);
+  if (rendered?.panel !== panel) return null;
+  return rendered.entries.find((entry) => entry.key === key)?.icon ?? null;
+}
+
+export function AppPanelTabsProvider({
+  panel,
+  children,
+  ...inputs
 }: Parameters<typeof buildAppPanelTabsState>[0] & {
-  publish: (state: AppPanelTabsState) => void;
+  panel: AppPanelController;
+  children: ReactNode;
 }) {
-  const state = buildAppPanelTabsState(args);
+  const { entries, snapshot: next } = buildAppPanelTabsState(inputs);
+  const [previous, setPrevious] = useState(next);
+  const snapshot = areExperimentalPanelTabsEqual(previous, next)
+    ? previous
+    : next;
+  if (snapshot !== previous) setPrevious(snapshot);
+  const tabs = useMemo(() => ({ panel, tabs: snapshot }), [panel, snapshot]);
+  return (
+    <AppPanelTabsContext.Provider value={tabs}>
+      <AppPanelTabEntriesContext.Provider value={{ panel, entries }}>
+        <AppPanelTabsCommit
+          publish={panel.publishTabs}
+          state={{ entries, snapshot }}
+        />
+        {children}
+      </AppPanelTabEntriesContext.Provider>
+    </AppPanelTabsContext.Provider>
+  );
+}
+
+function AppPanelTabsCommit({
+  publish,
+  state,
+}: {
+  publish: AppPanelController["publishTabs"];
+  state: AppPanelTabsState;
+}) {
   useLayoutEffect(() => {
     publish(state);
   });

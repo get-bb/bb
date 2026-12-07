@@ -1,4 +1,4 @@
-import { AppPanelTabsPublisher } from "@/lib/app-panel-tabs";
+import { AppPanelTabsProvider } from "@/lib/app-panel-tabs";
 import { appendQuoteAndAttachmentsToDraft } from "@get-bb/plugin-sdk/internal/composer-handle";
 import type { ComposerAttachment, NewThreadRequest } from "@get-bb/plugin-sdk";
 import { createCoreComposerActions } from "@/lib/plugin-composer-handle";
@@ -1459,56 +1459,57 @@ function RootComposeSurface({
               isFocused={isFocusedPane}
             >
               <AppNavigationHostCapture hostRef={surfaceHost} />
-              <AppPanelTabsPublisher
-                publish={panel.publishTabs}
+              <AppPanelTabsProvider
+                panel={panel}
                 activeTabId={activeFixedSecondaryTabId}
                 actionContext={THREAD_TAB_CONTEXT}
                 fixedTabs={NO_FIXED_TABS}
                 isOpen={isSecondaryPanelOpen}
                 tabs={panelTabs}
-              />
-              <RootComposeSecondaryContent
-                contentClassName={
-                  ROOT_COMPOSE_SIDEBAR_ACTION_ALIGNED_TOP_PADDING_CLASS
-                }
-                isCompactHomeLayout={isCompactViewport}
-                compactScrollContent={
-                  <RootComposeMobileRecents
-                    highlightedThreadId={lastCreatedThreadId}
-                    projectNamesById={mobileRecentProjectNamesById}
-                    providersById={mobileRecentProvidersById}
-                    showCreatingRow={isSubmitting}
-                    threads={mobileRecentThreads}
-                  />
-                }
-                isSecondaryPanelOpen={isSecondaryPanelOpen}
-                onToggleSecondaryPanel={handleToggleSecondaryPanel}
-                projectId={surfaceProjectId}
-                secondaryPanel={{
-                  activeTab: activeFixedSecondaryTab,
-                  environmentId: rootPanelEnvironmentId ?? undefined,
-                  workspaceRootPath:
-                    rootPanelEnvironment?.path ??
-                    (rootPanelTerminalTarget?.kind === "host_path"
-                      ? (rootPanelTerminalTarget.cwd ?? undefined)
-                      : undefined),
-                  tabs: panelTabs,
-                  splitPanelStateId: ROOT_COMPOSE_FIXED_PANEL_STATE_ID,
-                  renderBrowserDeck,
-                  isOpen: isSecondaryPanelOpen,
-                  fixedTabs: NO_FIXED_TABS,
-                  showConversationCollapseControl: false,
-                  onClose: panel.close,
-                  onCollapse: panel.close,
-                  onTabReorder: reorderTab,
-                  onOpenNewTab: handleOpenNewTab,
-                  onOpenFilePreview: handleOpenFilePreview,
-                  onSelectionAddToChat: handleRootPanelSelectionAddToChat,
-                  onPanelFocus: touchFixedPanelTabsState,
-                }}
               >
-                {promptBox}
-              </RootComposeSecondaryContent>
+                <RootComposeSecondaryContent
+                  contentClassName={
+                    ROOT_COMPOSE_SIDEBAR_ACTION_ALIGNED_TOP_PADDING_CLASS
+                  }
+                  isCompactHomeLayout={isCompactViewport}
+                  compactScrollContent={
+                    <RootComposeMobileRecents
+                      highlightedThreadId={lastCreatedThreadId}
+                      projectNamesById={mobileRecentProjectNamesById}
+                      providersById={mobileRecentProvidersById}
+                      showCreatingRow={isSubmitting}
+                      threads={mobileRecentThreads}
+                    />
+                  }
+                  isSecondaryPanelOpen={isSecondaryPanelOpen}
+                  onToggleSecondaryPanel={handleToggleSecondaryPanel}
+                  projectId={surfaceProjectId}
+                  secondaryPanel={{
+                    activeTab: activeFixedSecondaryTab,
+                    environmentId: rootPanelEnvironmentId ?? undefined,
+                    workspaceRootPath:
+                      rootPanelEnvironment?.path ??
+                      (rootPanelTerminalTarget?.kind === "host_path"
+                        ? (rootPanelTerminalTarget.cwd ?? undefined)
+                        : undefined),
+                    tabs: panelTabs,
+                    splitPanelStateId: ROOT_COMPOSE_FIXED_PANEL_STATE_ID,
+                    renderBrowserDeck,
+                    isOpen: isSecondaryPanelOpen,
+                    fixedTabs: NO_FIXED_TABS,
+                    showConversationCollapseControl: false,
+                    onClose: panel.close,
+                    onCollapse: panel.close,
+                    onTabReorder: reorderTab,
+                    onOpenNewTab: handleOpenNewTab,
+                    onOpenFilePreview: handleOpenFilePreview,
+                    onSelectionAddToChat: handleRootPanelSelectionAddToChat,
+                    onPanelFocus: touchFixedPanelTabsState,
+                  }}
+                >
+                  {promptBox}
+                </RootComposeSecondaryContent>
+              </AppPanelTabsProvider>
             </AppNavigationSurfaceProvider>
           </UrlOpenRoutingProvider>
         </AttachmentOpenerContext.Provider>

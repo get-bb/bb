@@ -29,12 +29,14 @@ import {
   contractActionPanelTabId,
   contractTarget,
   describePanelControllerContract,
+  itReportsCurrentPanelTabs,
   readContractNavigate,
   readContractPanel,
   readContractTabs,
   snapshotFromState,
   type ContractPanelRef,
   type ContractStateSink,
+  type PanelContractSurface,
 } from "@/test/panel-controller-contract";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 import { PluginContext } from "./plugin-context";
@@ -107,6 +109,7 @@ vi.mock("@/components/secondary-panel/ThreadSecondaryPanel", async () => ({
 }));
 
 const PANEL_ID = "board";
+const OTHER_PANEL_ID = "other-board";
 const panelStateId = getPluginPagePanelStateId({
   panelPath: PANEL_ID,
   pluginId: CONTRACT_PLUGIN_ID,
@@ -147,6 +150,13 @@ beforeEach(() => {
           path: PANEL_ID,
           component: () => null,
         });
+        app.slots.navPanel({
+          id: OTHER_PANEL_ID,
+          title: "Other board",
+          icon: "Columns",
+          path: OTHER_PANEL_ID,
+          component: () => null,
+        });
         app.slots.experimental_tab({
           ...untargetedTab,
           title: "Navigation",
@@ -177,88 +187,99 @@ afterEach(() => {
   resetFocusedAppNavigationSurfacesForTest();
 });
 
+async function mountPluginPage(probe: ContractPanelRef) {
+  const sink: ContractStateSink = { current: null };
+  const store = createStore();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const page = (panelPath: string) => (
+    <QueryClientProvider client={queryClient}>
+      <JotaiProvider store={store}>
+        <TooltipProvider>
+          <MemoryRouter
+            initialEntries={[`/plugins/${CONTRACT_PLUGIN_ID}/board`]}
+          >
+            <RouteNavigationProvider>
+              <ContractStateProbe
+                panelStateId={panelStateId}
+                syncThreadId={null}
+                sink={sink}
+              />
+              <PluginPanelRightPanelHost
+                panelPath={panelPath}
+                pluginId={CONTRACT_PLUGIN_ID}
+                subPath=""
+              >
+                <PluginContext.Provider value={CONTRACT_PLUGIN_ID}>
+                  <ContractPanelProbe probe={probe} />
+                </PluginContext.Provider>
+              </PluginPanelRightPanelHost>
+            </RouteNavigationProvider>
+          </MemoryRouter>
+        </TooltipProvider>
+      </JotaiProvider>
+    </QueryClientProvider>
+  );
+  const view = render(page(PANEL_ID));
+  await waitFor(() =>
+    expect(snapshotFromState(sink).tabIds).toContain(pagePanelTabId("details")),
+  );
+  const surface: PanelContractSurface = {
+    panel: () => readContractPanel(probe),
+    navigation: {
+      navigate: () => readContractNavigate(probe),
+      open: {
+        terminal: makeTerminalSession({
+          id: "term_contract",
+          threadId: null,
+          environmentId: null,
+          hostId: "host_contract",
+        }),
+        file: {
+          target: { kind: "host", hostId: "host_contract", path: "/a.md" },
+          location: null,
+        },
+        url: "https://example.com/contract",
+      },
+    },
+    snapshot: () => snapshotFromState(sink),
+    tabs: () => readContractTabs(probe),
+    renderedTabVisible: () =>
+      screen.queryByTestId("contract-tab-visible")?.textContent ?? null,
+    renderedTarget: () =>
+      screen.queryByTestId("contract-target")?.textContent ?? null,
+    command: (id) => appCommandHandlers.get(id)?.() !== false,
+    action: { tab: actionTab, panelTabId: contractActionPanelTabId("chat") },
+    fixed: {
+      targeted: { tab: targetedTab, panelTabId: pagePanelTabId("details") },
+      untargeted: {
+        tab: untargetedTab,
+        panelTabId: pagePanelTabId("navigation"),
+      },
+    },
+    foreignTab: {
+      id: "chat",
+      context: { kind: "thread" },
+      availability: "action",
+    },
+    toggleRestoresActiveTab: true,
+  };
+  return { surface, switchPage: () => view.rerender(page(OTHER_PANEL_ID)) };
+}
+
 describePanelControllerContract(
   "plugin nav-panel page",
   { fixedTabs: true, actionTabs: true, navigation: true },
-  async () => {
-    const probe: ContractPanelRef = { current: null };
-    const sink: ContractStateSink = { current: null };
-    render(
-      <QueryClientProvider
-        client={
-          new QueryClient({ defaultOptions: { queries: { retry: false } } })
-        }
-      >
-        <JotaiProvider store={createStore()}>
-          <TooltipProvider>
-            <MemoryRouter
-              initialEntries={[`/plugins/${CONTRACT_PLUGIN_ID}/board`]}
-            >
-              <RouteNavigationProvider>
-                <ContractStateProbe
-                  panelStateId={panelStateId}
-                  syncThreadId={null}
-                  sink={sink}
-                />
-                <PluginPanelRightPanelHost
-                  panelPath={PANEL_ID}
-                  pluginId={CONTRACT_PLUGIN_ID}
-                  subPath=""
-                >
-                  <PluginContext.Provider value={CONTRACT_PLUGIN_ID}>
-                    <ContractPanelProbe probe={probe} />
-                  </PluginContext.Provider>
-                </PluginPanelRightPanelHost>
-              </RouteNavigationProvider>
-            </MemoryRouter>
-          </TooltipProvider>
-        </JotaiProvider>
-      </QueryClientProvider>,
-    );
-    await waitFor(() =>
-      expect(snapshotFromState(sink).tabIds).toContain(
-        pagePanelTabId("details"),
-      ),
-    );
-    return {
-      panel: () => readContractPanel(probe),
-      navigation: {
-        navigate: () => readContractNavigate(probe),
-        open: {
-          terminal: makeTerminalSession({
-            id: "term_contract",
-            threadId: null,
-            environmentId: null,
-            hostId: "host_contract",
-          }),
-          file: {
-            target: { kind: "host", hostId: "host_contract", path: "/a.md" },
-            location: null,
-          },
-          url: "https://example.com/contract",
-        },
-      },
-      snapshot: () => snapshotFromState(sink),
-      tabs: () => readContractTabs(probe),
-      renderedTabVisible: () =>
-        screen.queryByTestId("contract-tab-visible")?.textContent ?? null,
-      renderedTarget: () =>
-        screen.queryByTestId("contract-target")?.textContent ?? null,
-      command: (id) => appCommandHandlers.get(id)?.() !== false,
-      action: { tab: actionTab, panelTabId: contractActionPanelTabId("chat") },
-      fixed: {
-        targeted: { tab: targetedTab, panelTabId: pagePanelTabId("details") },
-        untargeted: {
-          tab: untargetedTab,
-          panelTabId: pagePanelTabId("navigation"),
-        },
-      },
-      foreignTab: {
-        id: "chat",
-        context: { kind: "thread" },
-        availability: "action",
-      },
-      toggleRestoresActiveTab: true,
-    };
-  },
+  async () => (await mountPluginPage({ current: null })).surface,
 );
+
+itReportsCurrentPanelTabs("Plugin navigation page", async () => {
+  const probe: ContractPanelRef = { current: null };
+  const { switchPage } = await mountPluginPage(probe);
+  return {
+    probe,
+    update: switchPage,
+    isCurrent: (tabs) => tabs.tabs.length === 0,
+  };
+});

@@ -31,9 +31,11 @@ import {
   ContractStateProbe,
   contractActionPanelTabId,
   describePanelControllerContract,
+  itReportsCurrentPanelTabs,
   readContractNavigate,
   snapshotFromState,
   type ContractStateSink,
+  type PanelContractSurface,
 } from "@/test/panel-controller-contract";
 import { makeTerminalSession } from "@/test/fixtures/terminal-sessions";
 import { RootComposeView } from "./RootComposeView";
@@ -339,49 +341,63 @@ describe("New thread screen homepage sections", () => {
   );
 });
 
+async function mountNewThreadScreen(): Promise<PanelContractSurface> {
+  const sink: ContractStateSink = { current: null };
+  renderNewThreadScreen(sink);
+  await screen.findByTestId("new-thread-prompt-box");
+  await waitFor(() => expect(getFocusedAppPanelController()).not.toBeNull());
+  const panel = createPluginPanelController(
+    CONTRACT_PLUGIN_ID,
+    getFocusedAppPanelController,
+  );
+  return {
+    panel: () => panel,
+    navigation: {
+      navigate: () => readContractNavigate(probe),
+      open: {
+        terminal: makeTerminalSession({
+          id: "term_contract",
+          threadId: null,
+          environmentId: null,
+          hostId: CONTRACT_HOST_ID,
+        }),
+        file: {
+          target: { kind: "host", hostId: CONTRACT_HOST_ID, path: "/a.md" },
+          location: null,
+        },
+        url: "https://example.com/contract",
+      },
+    },
+    snapshot: () => snapshotFromState(sink),
+    tabs: () => getFocusedAppPanelController()?.getTabs() ?? NO_TABS,
+    renderedTarget: () => null,
+    renderedTabVisible: () => null,
+    command: (id) => appCommandHandlers.get(id)?.() !== false,
+    action: { tab: actionTab, panelTabId: contractActionPanelTabId("chat") },
+    fixed: null,
+    foreignTab: {
+      id: "chat",
+      context: { kind: "nav-panel", panelId: "board" },
+      availability: "action",
+    },
+    toggleRestoresActiveTab: false,
+  };
+}
+
 describePanelControllerContract(
   "New thread screen",
   { fixedTabs: false, actionTabs: true, navigation: true },
-  async () => {
-    const sink: ContractStateSink = { current: null };
-    renderNewThreadScreen(sink);
-    await screen.findByTestId("new-thread-prompt-box");
-    await waitFor(() => expect(getFocusedAppPanelController()).not.toBeNull());
-    const panel = createPluginPanelController(
-      CONTRACT_PLUGIN_ID,
-      getFocusedAppPanelController,
-    );
-    return {
-      panel: () => panel,
-      navigation: {
-        navigate: () => readContractNavigate(probe),
-        open: {
-          terminal: makeTerminalSession({
-            id: "term_contract",
-            threadId: null,
-            environmentId: null,
-            hostId: CONTRACT_HOST_ID,
-          }),
-          file: {
-            target: { kind: "host", hostId: CONTRACT_HOST_ID, path: "/a.md" },
-            location: null,
-          },
-          url: "https://example.com/contract",
-        },
-      },
-      snapshot: () => snapshotFromState(sink),
-      tabs: () => getFocusedAppPanelController()?.getTabs() ?? NO_TABS,
-      renderedTarget: () => null,
-      renderedTabVisible: () => null,
-      command: (id) => appCommandHandlers.get(id)?.() !== false,
-      action: { tab: actionTab, panelTabId: contractActionPanelTabId("chat") },
-      fixed: null,
-      foreignTab: {
-        id: "chat",
-        context: { kind: "nav-panel", panelId: "board" },
-        availability: "action",
-      },
-      toggleRestoresActiveTab: false,
-    };
-  },
+  mountNewThreadScreen,
 );
+
+itReportsCurrentPanelTabs("New thread screen", async () => {
+  const surface = await mountNewThreadScreen();
+  const key = surface.action.panelTabId(undefined);
+  return {
+    probe,
+    update: () => {
+      expect(surface.panel().openTab({ tab: actionTab })).toBe(true);
+    },
+    isCurrent: (tabs) => tabs.selectedKey === key,
+  };
+});

@@ -18,7 +18,6 @@ import type {
   ExperimentalPanelTabIconProps,
   PluginSdkApp,
 } from "@get-bb/plugin-sdk";
-import { useSyncExternalStore } from "react";
 import { PluginBranchPicker } from "@/components/plugin/PluginBranchPicker";
 import {
   usePluginBranches,
@@ -90,6 +89,7 @@ import {
 } from "./plugin-sdk-hooks";
 import { useProviders } from "./provider-directory-state";
 import { useAppNavigationHost } from "./app-navigation-host";
+import { useAppPanelTabIcon } from "./app-panel-tabs";
 import { useThreadRequests } from "./thread-requests";
 import {
   useSidebarThreadActions,
@@ -172,8 +172,7 @@ function useArchiveEnvironmentThreads(): (
 
 function PanelTabIcon({ tabKey }: ExperimentalPanelTabIconProps) {
   const { panel } = useAppNavigationHost();
-  useSyncExternalStore(panel.subscribeTabs, panel.getTabs, panel.getTabs);
-  return <>{panel.renderTabIcon(tabKey)}</>;
+  return <>{useAppPanelTabIcon(panel, tabKey)}</>;
 }
 
 export const pluginSdkAppImplementation = {

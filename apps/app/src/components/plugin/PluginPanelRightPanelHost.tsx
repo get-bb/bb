@@ -1,4 +1,4 @@
-import { AppPanelTabsPublisher } from "@/lib/app-panel-tabs";
+import { AppPanelTabsProvider } from "@/lib/app-panel-tabs";
 import {
   useCallback,
   useEffect,
@@ -990,20 +990,21 @@ export function PluginPanelRightPanelHost({
         isFocused={isFocused && panel !== null}
       >
         <AppNavigationHostCapture hostRef={surfaceHost} />
-        <AppPanelTabsPublisher
-          publish={panelController.publishTabs}
+        <AppPanelTabsProvider
+          panel={panelController}
           activeTabId={activeTab?.id ?? null}
           actionContext={tabContext}
           fixedTabs={fixedTabs}
           isOpen={isOpen}
           tabs={panelTabs}
-        />
-        <PluginDetailRouteNavigationProvider
-          onOpenPluginDetail={openPluginDetailTab}
         >
-          {registeredTabs.observers}
-          {routedPage}
-        </PluginDetailRouteNavigationProvider>
+          <PluginDetailRouteNavigationProvider
+            onOpenPluginDetail={openPluginDetailTab}
+          >
+            {registeredTabs.observers}
+            {routedPage}
+          </PluginDetailRouteNavigationProvider>
+        </AppPanelTabsProvider>
       </AppNavigationSurfaceProvider>
     </UrlOpenRoutingProvider>
   );
