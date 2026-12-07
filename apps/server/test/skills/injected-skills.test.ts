@@ -7,6 +7,8 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
+import { mapFilesConcurrently } from "@bb/file-transfer";
+import { MAX_SKILL_TREE_FILES } from "@bb/host-daemon-contract/skill-tree";
 import { makeTempDir } from "@bb/test-helpers";
 import { describe, expect, it } from "vitest";
 import { resolveBuiltinSkillsRootPath } from "../../src/services/skills/builtin-skills-copy.js";
@@ -189,6 +191,49 @@ describe("injected skill source discovery", () => {
       reason: "Frontmatter name must match the skill directory name",
       sourceType: "data-dir",
     });
+  });
+
+  it("skips skill trees the daemon would reject and keeps the rest", async () => {
+    const dataDir = await makeTempDir();
+    const skillsRootPath = path.join(dataDir, "skills");
+    await writeSkill({ rootPath: skillsRootPath, name: "ordinary" });
+    const tooManyFiles = await writeSkill({
+      rootPath: skillsRootPath,
+      name: "too-many-files",
+    });
+    await mkdir(path.join(tooManyFiles, "assets"));
+    await mapFilesConcurrently(
+      Array.from({ length: MAX_SKILL_TREE_FILES }, (_, index) => index),
+      (index) =>
+        writeFile(path.join(tooManyFiles, "assets", `${index}.svg`), "<svg/>"),
+    );
+    const tooDeep = await writeSkill({
+      rootPath: skillsRootPath,
+      name: "too-deep",
+    });
+    const deepDirectory = path.join(
+      tooDeep,
+      ...Array.from({ length: 25 }, (_, index) => `d${index}`),
+    );
+    await mkdir(deepDirectory, { recursive: true });
+    await writeFile(path.join(deepDirectory, "notes.md"), "deep\n");
+    const { logger, warnings } = createCapturingLogger();
+
+    expect(
+      (await resolveInjectedSkillSources(logger, { dataDir })).map(
+        (source) => source.name,
+      ),
+    ).toEqual(["ordinary"]);
+    expect(warnings.map((warning) => warning.context)).toEqual([
+      expect.objectContaining({
+        candidatePath: tooDeep,
+        reason: "Skill tree exceeds max depth 24",
+      }),
+      expect.objectContaining({
+        candidatePath: tooManyFiles,
+        reason: `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}`,
+      }),
+    ]);
   });
 
   it("indexes symlinked skill directories", async () => {

@@ -5,12 +5,17 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { scanSkillFiles, SKILL_FILE_NAME } from "@bb/skill-index";
 import { parseSkillMetadata } from "@bb/skill-index/metadata";
+import { mapFilesConcurrently } from "@bb/file-transfer";
 import { resolveDataDirSkillsRootPath } from "@bb/config/skill-storage-paths";
 import type {
   HostDaemonInjectedSkillSource,
   HostDaemonSkillTreeFile,
 } from "@bb/host-daemon-contract";
-import { hashSkillTreeFiles } from "@bb/host-daemon-contract/skill-tree";
+import {
+  hashSkillTreeFiles,
+  MAX_SKILL_TREE_DEPTH,
+  MAX_SKILL_TREE_FILES,
+} from "@bb/host-daemon-contract/skill-tree";
 import { z } from "zod";
 import type { ServerLogger } from "../../types.js";
 import { joinHostPathSegments } from "../lib/host-path.js";
@@ -124,6 +129,18 @@ interface HashedFile {
   statKey: string;
 }
 
+interface CollectSkillTreeFilesArgs {
+  currentPath: string;
+  depth: number;
+  files: FoundSkillTreeFile[];
+  rootPath: string;
+}
+
+interface FoundSkillTreeFile {
+  entryPath: string;
+  followSymlink: boolean;
+}
+
 const MAX_REGISTERED_SKILL_TREES = 4_096;
 const MAX_FILE_HASH_ATTEMPTS = 3;
 const HASH_REUSE_SETTLE_NS = 2_000_000_000n;
@@ -140,7 +157,16 @@ export class SkillTreeRegistry {
         : (this.#manifestsByHash.get(previousHash)?.files ?? [])
       ).map((file) => [file.sourcePath, file]),
     );
-    const files = await this.#collectFiles(rootPath, rootPath, previousFiles);
+    const found: FoundSkillTreeFile[] = [];
+    await this.#collectFiles({
+      currentPath: rootPath,
+      depth: 0,
+      files: found,
+      rootPath,
+    });
+    const files = await mapFilesConcurrently(found, (file) =>
+      this.#readFile(file, rootPath, previousFiles),
+    );
     const manifest: SkillTreeManifest = {
       files,
       rootPath,
@@ -180,12 +206,11 @@ export class SkillTreeRegistry {
     }
   }
 
-  async #collectFiles(
-    rootPath: string,
-    currentPath: string,
-    previousFiles: ReadonlyMap<string, SkillTreeFile>,
-  ): Promise<SkillTreeFile[]> {
-    const files: SkillTreeFile[] = [];
+  async #collectFiles(args: CollectSkillTreeFilesArgs): Promise<void> {
+    const { currentPath, files, rootPath } = args;
+    if (args.depth > MAX_SKILL_TREE_DEPTH) {
+      throw new Error(`Skill tree exceeds max depth ${MAX_SKILL_TREE_DEPTH}`);
+    }
     for (const entry of (
       await fsPromises.readdir(currentPath, { withFileTypes: true })
     ).sort(sortDirentsByName)) {
@@ -196,47 +221,67 @@ export class SkillTreeRegistry {
         continue;
       }
       const entryPath = path.join(currentPath, entry.name);
-      const linkStat = await fsPromises.lstat(entryPath);
+      const followSymlink = entry.isSymbolicLink();
       if (
-        linkStat.isSymbolicLink() &&
+        followSymlink &&
         !(currentPath === rootPath && entry.name === SKILL_FILE_NAME)
       ) {
         throw new Error(`Skill tree contains a symlink: ${entryPath}`);
       }
-      const stat = linkStat.isSymbolicLink()
-        ? await fsPromises.stat(entryPath, { bigint: true })
-        : await fsPromises.lstat(entryPath, { bigint: true });
-      if (stat.isDirectory()) {
-        files.push(
-          ...(await this.#collectFiles(rootPath, entryPath, previousFiles)),
-        );
+      const isDirectory = followSymlink
+        ? (await fsPromises.stat(entryPath)).isDirectory()
+        : entry.isDirectory();
+      if (isDirectory) {
+        await this.#collectFiles({
+          ...args,
+          currentPath: entryPath,
+          depth: args.depth + 1,
+        });
         continue;
       }
-      if (!stat.isFile()) {
+      if (!followSymlink && !entry.isFile()) {
         throw new Error(`Skill tree entry is not a regular file: ${entryPath}`);
       }
-      const previous = previousFiles.get(entryPath);
-      const { hashed, stat: hashedStat } =
-        previous?.hashReusable === true &&
-        previous.statKey === fileStatKey(stat)
-          ? {
-              hashed: {
-                hashReusable: true,
-                sha256: previous.sha256,
-                statKey: previous.statKey,
-              },
-              stat,
-            }
-          : await this.#hashFile(entryPath, stat);
-      files.push({
-        ...hashed,
-        mode: Number(hashedStat.mode & 0o777n),
-        path: normalizeRelativePath(path.relative(rootPath, entryPath)),
-        sizeBytes: Number(hashedStat.size),
-        sourcePath: entryPath,
-      });
+      if (files.length >= MAX_SKILL_TREE_FILES) {
+        throw new Error(
+          `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}`,
+        );
+      }
+      files.push({ entryPath, followSymlink });
     }
-    return files;
+  }
+
+  async #readFile(
+    file: FoundSkillTreeFile,
+    rootPath: string,
+    previousFiles: ReadonlyMap<string, SkillTreeFile>,
+  ): Promise<SkillTreeFile> {
+    const { entryPath } = file;
+    const stat = file.followSymlink
+      ? await fsPromises.stat(entryPath, { bigint: true })
+      : await fsPromises.lstat(entryPath, { bigint: true });
+    if (!stat.isFile()) {
+      throw new Error(`Skill tree entry is not a regular file: ${entryPath}`);
+    }
+    const previous = previousFiles.get(entryPath);
+    const { hashed, stat: hashedStat } =
+      previous?.hashReusable === true && previous.statKey === fileStatKey(stat)
+        ? {
+            hashed: {
+              hashReusable: true,
+              sha256: previous.sha256,
+              statKey: previous.statKey,
+            },
+            stat,
+          }
+        : await this.#hashFile(entryPath, stat);
+    return {
+      ...hashed,
+      mode: Number(hashedStat.mode & 0o777n),
+      path: normalizeRelativePath(path.relative(rootPath, entryPath)),
+      sizeBytes: Number(hashedStat.size),
+      sourcePath: entryPath,
+    };
   }
 
   async #hashFile(
