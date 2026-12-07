@@ -14,8 +14,8 @@ const INDICATOR_LABELS: Record<IndicatorLabelKind, string> = {
   "waiting-for-input": "Thread needs user input",
   "working-draft": "Thread working with unsubmitted draft",
   workflow: "Workflow running",
-  "background-agent": "Background agent running",
-  "background-command": "Background command running",
+  "background-agent": "Thread ready; background agent running",
+  "background-command": "Thread ready; background command running",
   "plan-mode": "Plan mode active",
   runtime: "Thread working",
   "queued-failed": "Queued message failed to send",
@@ -136,12 +136,7 @@ export function experimental_resolveThreadStatus({
   };
   if (thread !== null) addThreadFlags(flags, thread);
   for (const hiddenThread of hiddenThreads) addThreadFlags(flags, hiddenThread);
-  const isThreadWorking =
-    flags.runtime ||
-    flags.workflow ||
-    flags.backgroundAgent ||
-    flags.backgroundCommand ||
-    flags.planMode;
+  const isThreadWorking = flags.runtime || flags.workflow || flags.planMode;
   const indicator = resolveIndicator(
     flags,
     thread?.queuedWork ?? "none",

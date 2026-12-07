@@ -795,6 +795,62 @@ describe("ThreadRow", () => {
     expect(renderedIndicators()).toEqual(["workflow"]);
   });
 
+  it("shows background-command instead of working-draft when an idle thread has a draft", () => {
+    renderThreadRow({
+      thread: createThread({
+        activity: activity({ backgroundCommands: 1 }),
+        lastReadAt: 1,
+        latestAttentionAt: 1,
+      }),
+      hasComposerDraft: true,
+    });
+
+    expect(renderedIndicators()).toEqual(["background-command"]);
+  });
+
+  it("does not shimmer the split mini-map for an idle thread with a background command", () => {
+    const splitLayout = {
+      panes: [
+        {
+          paneId: "pane_1",
+          rect: { x: 0, y: 0, width: 1, height: 1 },
+          threadId: "thr_test",
+          isFocused: true,
+        },
+      ],
+    };
+
+    const idle = renderThreadRow({
+      thread: createThread({
+        activity: activity({ backgroundCommands: 1 }),
+        lastReadAt: 1,
+        latestAttentionAt: 1,
+      }),
+      splitLayout,
+    });
+    const idleMiniMap = document.querySelector(
+      '[data-sidebar-thread-trailing-indicator] svg[role="img"]',
+    );
+    expect(idleMiniMap).not.toBeNull();
+    expect(idleMiniMap?.classList.contains("animate-shine-icon")).toBe(false);
+    idle.unmount();
+
+    renderThreadRow({
+      thread: createThread({
+        runtimeStatus: "active",
+        activity: activity({ backgroundCommands: 1 }),
+        lastReadAt: 1,
+        latestAttentionAt: 1,
+      }),
+      splitLayout,
+    });
+    const activeMiniMap = document.querySelector(
+      '[data-sidebar-thread-trailing-indicator] svg[role="img"]',
+    );
+    expect(activeMiniMap).not.toBeNull();
+    expect(activeMiniMap?.classList.contains("animate-shine-icon")).toBe(true);
+  });
+
   it.each([
     { flag: "workflows" as const, indicator: "workflow" },
     { flag: "backgroundAgents" as const, indicator: "background-agent" },
