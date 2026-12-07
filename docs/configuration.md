@@ -1039,12 +1039,14 @@ matching `sdk.projects` methods. See `bb guide machines`.
 **GitHub credential forwarding.** `machineGitCredentialsEnabled` (default
 `true`; the automatic GH_TOKEN switch in Settings → Environment variables)
 forwards the server's `gh` login to non-primary hosts as `GH_TOKEN`, a Git
-credential helper and SSH URL rewrites for github.com, and author/committer
-identity, without installing helper files or global Git config. The primary
-host keeps its local Git authentication; a server without a local host daemon
-has no primary host, so every machine receives the token. An explicit global or
-project `GH_TOKEN` overrides the built-in token. Changes apply to new turns,
-setup commands, and terminals.
+credential helper and SSH URL rewrites for github.com, and fallback system-level
+Git `user.name`/`user.email` config via `GIT_CONFIG_SYSTEM` (used only when
+repository, global, and existing system Git config do not set them), without
+installing helper files or global Git config. The primary host keeps its local
+Git authentication; a server without a local host daemon has no primary host, so
+every machine receives the token. An explicit global or project `GH_TOKEN`
+overrides the built-in token. Changes apply to new turns, setup commands, and
+terminals.
 
 ## Sidebar preferences
 

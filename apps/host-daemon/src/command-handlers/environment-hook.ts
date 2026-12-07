@@ -71,6 +71,7 @@ export async function runEnvironmentHook(
       const run = command.kind === "setup" ? runSetupScript : runTeardownScript;
       try {
         await run({
+          dataDir: options.dataDir,
           workspacePath: command.path,
           contributedEnv: command.contributedEnv,
           env: { ...process.env, ...options.runtimeManager.getShellEnv() },

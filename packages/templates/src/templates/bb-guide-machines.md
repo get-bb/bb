@@ -577,7 +577,9 @@ daemon's original value. Runtime output is forwarded as-is, so commands and
 providers can print these values.
 
 The server's gh login provides GitHub credentials, Git HTTPS and SSH access,
-and commit identity to non-primary hosts. The primary host uses its local Git
+and fallback commit identity to non-primary hosts (via `GIT_CONFIG_SYSTEM`, used
+only when repository, global, and existing system Git config do not set
+`user.name` or `user.email`). The primary host uses its local Git
 authentication unless a user supplies an explicit global or project GH_TOKEN.
 The built-in GH_TOKEN row reports logged in, not logged in, or overridden; a
 custom GH_TOKEN overrides it. No credentials are installed in images or global

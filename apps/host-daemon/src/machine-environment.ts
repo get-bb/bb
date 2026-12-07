@@ -10,13 +10,16 @@ export class MachineEnvironment {
   constructor(
     private readonly target: NodeJS.ProcessEnv,
     shell: NodeJS.ProcessEnv,
+    private readonly dataDir: string,
   ) {
     this.original = { ...target };
     this.originalShell = { ...shell };
   }
 
   replace(entries: readonly HostDaemonContributedEnvEntry[]): boolean {
-    const resolved = operationEnvironment(entries, this.original);
+    const resolved = operationEnvironment(entries, this.original, {
+      dataDir: this.dataDir,
+    });
     const previous = this.values;
     this.values = {};
     for (const entry of entries) {

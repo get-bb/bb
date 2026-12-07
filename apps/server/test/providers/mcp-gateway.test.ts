@@ -101,6 +101,11 @@ it("adds and signs in to a protected MCP server, then withdraws it twice from a 
   onTestFinished(() => runtime.shutdown());
   await runtime.startThread({
     ...command,
+    contributedEnv: command.contributedEnv.flatMap((entry) =>
+      typeof entry.value === "object" && "gitSystemConfig" in entry.value
+        ? []
+        : [{ ...entry, value: entry.value }],
+    ),
     clientRequestId: command.requestId,
     additionalDirectories: [],
     additionalWorkspaceWriteRoots: [],
