@@ -21,10 +21,9 @@ const KIND_GLYPHS: Readonly<Record<MachineKind | "unknown", IconSvgElement>> = {
   unknown: ComputerIcon,
 };
 
-const GLYPH_TRANSFORM = "translate(-1.2 -1.2) scale(0.82)";
-const MARK_CENTER = 17;
-const MARK_CUTOUT_RADIUS = 8.4;
-const MARK_WIDTH = 13;
+const MARK_CENTER = 17.8;
+const MARK_CUTOUT_RADIUS = 7.6;
+const MARK_WIDTH = 12;
 const VIEWBOX_SIZE = 24;
 
 export const MACHINE_KIND_LABELS: Readonly<Record<MachineKind, string>> = {
@@ -152,9 +151,7 @@ export function MachineKindIcon({
             </mask>
           </defs>
           <g mask={`url(#${maskId})`}>
-            <g transform={GLYPH_TRANSFORM}>
-              <Glyph icon={glyph} />
-            </g>
+            <Glyph icon={glyph} />
           </g>
           {paths === null ? null : (
             <path
