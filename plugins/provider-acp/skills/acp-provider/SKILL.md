@@ -40,6 +40,10 @@ bb provider models acp-opencode --environment "$BB_ENVIRONMENT_ID"
 bb thread spawn --provider acp-opencode --model <provider/model>
 ```
 
+OpenCode can send a different model list after it starts a session. Each
+catalog refresh waits up to 10 seconds for a change to the model IDs. If
+OpenCode sends no model change, bb uses the list it already has.
+
 OpenCode agents are session modes, not models selectable through BB's model
 field. OpenCode reports its primary agents as the `mode` session option. BB
 asks OpenCode for its models and modes in the directory the thread will run
