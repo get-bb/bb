@@ -22,7 +22,6 @@ import type {
 import {
   areExperimentalPanelTabsEqual,
   EMPTY_APP_PANEL_TABS_STATE,
-  toExperimentalPanelTabs,
   type AppPanelTabsState,
 } from "@/lib/app-panel-tabs";
 
@@ -42,12 +41,11 @@ interface AppPanelTabsStore {
   publishTabs(state: AppPanelTabsState): void;
   selectTab(key: string): boolean;
   closeTab(key: string): boolean;
-  renderTabIcon(key: string): ReactNode;
 }
 
 function createAppPanelTabsStore(): AppPanelTabsStore {
   let state = EMPTY_APP_PANEL_TABS_STATE;
-  let snapshot = toExperimentalPanelTabs(state);
+  let snapshot = state.snapshot;
   const listeners = new Set<() => void>();
   const find = (key: string) =>
     state.entries.find((entry) => entry.key === key);
@@ -61,7 +59,7 @@ function createAppPanelTabsStore(): AppPanelTabsStore {
     },
     publishTabs: (next) => {
       state = next;
-      const nextSnapshot = toExperimentalPanelTabs(next);
+      const nextSnapshot = next.snapshot;
       if (areExperimentalPanelTabsEqual(snapshot, nextSnapshot)) return;
       snapshot = nextSnapshot;
       for (const listener of listeners) listener();
@@ -78,7 +76,6 @@ function createAppPanelTabsStore(): AppPanelTabsStore {
       entry.close();
       return true;
     },
-    renderTabIcon: (key) => find(key)?.icon ?? null,
   };
 }
 

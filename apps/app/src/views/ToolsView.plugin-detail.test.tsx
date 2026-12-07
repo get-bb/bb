@@ -61,6 +61,43 @@ import { createPluginPanelController } from "@/lib/plugin-panel-controller";
 import type { ExperimentalOpenTabOptions } from "@get-bb/plugin-sdk";
 import { createBbDesktopApi } from "@/test/bb-desktop-test-utils";
 import type { BbDesktopCloseWindowRequestHandler } from "@bb/desktop-contract";
+import { PluginContext } from "@/components/plugin/plugin-context";
+import {
+  CONTRACT_PLUGIN_ID,
+  itReportsCurrentPanelTabs,
+  readContractTabs,
+  type ContractPanelRef,
+} from "@/test/panel-controller-contract";
+import { createPluginDetailFixedPanelTab } from "@/lib/fixed-panel-tabs-state";
+
+let tabsProbe: ContractPanelRef | null = null;
+
+vi.mock("@/components/plugin/PluginsOverview", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@/components/plugin/PluginsOverview")
+    >();
+  const { ContractPanelProbe } =
+    await import("@/test/panel-controller-contract");
+  return {
+    ...actual,
+    PluginsOverview: function PluginsOverview(
+      props: ComponentProps<typeof actual.PluginsOverview>,
+    ) {
+      useLocation();
+      return (
+        <>
+          {tabsProbe === null ? null : (
+            <PluginContext.Provider value={CONTRACT_PLUGIN_ID}>
+              <ContractPanelProbe probe={tabsProbe} />
+            </PluginContext.Provider>
+          )}
+          <actual.PluginsOverview {...props} />
+        </>
+      );
+    },
+  };
+});
 
 function seedBrowseTabs(
   tabs: readonly string[],
@@ -229,6 +266,7 @@ function renderPluginDetail(
 }
 
 afterEach(() => {
+  tabsProbe = null;
   cleanup();
   window.localStorage.clear();
   resetFixedPanelTabsStateForTest();
@@ -2043,4 +2081,35 @@ describe("Plugins view panel controller", () => {
     }
     expect(panel.getTabs()).toEqual(before);
   });
+});
+
+itReportsCurrentPanelTabs("Plugins browse page", async () => {
+  const probe: ContractPanelRef = { current: null };
+  tabsProbe = probe;
+  const initial = { detailKey: "automations", title: "Automations" };
+  const next = { detailKey: "github", title: "GitHub" };
+  seedBrowseTabs([initial.detailKey, next.detailKey], initial.detailKey);
+  renderWithQueryClient(
+    <Provider store={createStore()}>
+      <MemoryRouter
+        initialEntries={["/plugins/github", "/plugins/automations"]}
+      >
+        <HistoryBackButton />
+        <RoutedPluginsView />
+      </MemoryRouter>
+    </Provider>,
+  );
+  await waitFor(() => {
+    expect(readContractTabs(probe).selectedKey).toBe(
+      createPluginDetailFixedPanelTab(initial).id,
+    );
+  });
+  const nextKey = createPluginDetailFixedPanelTab(next).id;
+  return {
+    probe,
+    update: () => {
+      fireEvent.click(screen.getByRole("button", { name: "Browser back" }));
+    },
+    isCurrent: (tabs) => tabs.selectedKey === nextKey,
+  };
 });
