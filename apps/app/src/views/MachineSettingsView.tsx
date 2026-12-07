@@ -69,8 +69,7 @@ import {
 } from "@/lib/mutation-errors";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { formatRelativeTime } from "@/lib/relative-time";
-import { ProviderIconMark } from "@/components/settings/ProviderIconMark";
-import { getProviderIconInfo } from "@/lib/provider-icon";
+import { getProviderIconInfo, ProviderIconMark } from "@/lib/provider-icon";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
 
 const PERMISSION_LIMIT_DESCRIPTION =

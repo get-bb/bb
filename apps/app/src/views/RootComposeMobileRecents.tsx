@@ -35,8 +35,7 @@ import {
   resolveEnvironmentDisplayName,
   type EnvironmentDisplayProviderLookup,
 } from "@bb/core-ui";
-import { getProviderIconInfo } from "@/lib/provider-icon";
-import { ProviderIconMark } from "@/components/settings/ProviderIconMark";
+import { getProviderIconInfo, ProviderIconMark } from "@/lib/provider-icon";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { usePromptDraftInputThreadIds } from "@/hooks/usePromptDraftStorage";
 import { useThreadListEntryStatus } from "@/hooks/useThreadListEntryStatus";

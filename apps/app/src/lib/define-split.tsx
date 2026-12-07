@@ -16,6 +16,12 @@ import {
 
 export type SplitTier = "preload" | "intent";
 
+export interface SplitIntentProps {
+  onPointerEnter: () => void;
+  onFocus: () => void;
+  onPointerDown: () => void;
+}
+
 type FailureProps = { retry: () => void };
 
 export function SplitLoadFailure({ retry }: FailureProps) {
@@ -46,7 +52,9 @@ class SplitErrorBoundary extends Component<
 
 const DOWNLOAD_RETRY_DELAYS = [500, 1500];
 
-export async function loadWithDownloadRetries<T>(load: () => Promise<T>): Promise<T> {
+export async function loadWithDownloadRetries<T>(
+  load: () => Promise<T>,
+): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await load();
@@ -100,6 +108,11 @@ export function defineSplit<P extends object>({
   };
   const onIntent = () => {
     void warm();
+  };
+  const intentProps: SplitIntentProps = {
+    onPointerEnter: onIntent,
+    onFocus: onIntent,
+    onPointerDown: onIntent,
   };
   if (tier === "preload") queueSplitPreload(warm);
 
@@ -160,10 +173,6 @@ export function defineSplit<P extends object>({
     tier,
     preload: warm,
     isLoaded: () => loaded !== null,
-    intentProps: {
-      onPointerEnter: onIntent,
-      onFocus: onIntent,
-      onPointerDown: onIntent,
-    },
+    intentProps,
   });
 }

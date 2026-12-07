@@ -2,7 +2,6 @@ import { ThreadQuestionFormHost } from "../user-questions/ThreadQuestionFormHost
 import { useStickyFooterAvailableHeight } from "../user-questions/useStickyFooterAvailableHeight";
 import {
   Activity,
-  createContext,
   Fragment,
   useContext,
   useId,
@@ -15,10 +14,7 @@ import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { ExpandableLine } from "@/components/ui/expandable-line.js";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
-
-export const InlinePendingInteractionContext = createContext<{
-  promptShownAbove: string;
-} | null>(null);
+import { InlinePendingInteractionContext } from "./inline-pending-interaction-context";
 
 interface PendingInteractionShellProps {
   label: string;

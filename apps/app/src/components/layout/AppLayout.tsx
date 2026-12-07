@@ -28,6 +28,7 @@ import {
   ThreadTitleMentionResourcesProvider,
   useSidebarThreadTitleMentionResources,
 } from "@/components/thread/ThreadTitleMentions";
+import { usePreloadPendingInteractionBanners } from "@/components/thread/pending-interactions/LazyThreadPendingInteractionBanners";
 import { CommandPalette } from "@/components/commands/CommandPalette";
 import { NotificationCenter } from "@/components/notifications/NotificationCenter";
 import { resolvePluginsWorkspaceHeaderMeta } from "@/components/tools/tools-navigation";
@@ -694,6 +695,7 @@ function AppLayoutContent({ children }: AppLayoutProps) {
   );
   const currentThreadHasPendingInteraction =
     (currentThreadPendingInteractionsQuery.data?.length ?? 0) > 0;
+  usePreloadPendingInteractionBanners(currentThreadHasPendingInteraction);
   const faviconBadge = shouldShowFaviconAttentionDot({
     currentThreadHasPendingInteraction,
     currentThreadId: threadId,

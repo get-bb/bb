@@ -1774,7 +1774,7 @@ describe("ThreadDetailPromptArea", () => {
     ).toBeNull();
   });
 
-  it("keeps the same child threads banner while the parent asks and answers its own question", () => {
+  it("keeps the same child threads banner while the parent asks and answers its own question", async () => {
     const childThreadsSection = {
       items: [
         {
@@ -1795,7 +1795,7 @@ describe("ThreadDetailPromptArea", () => {
         pendingInteractions: [makePendingInteraction()],
       }),
     );
-    expect(screen.getByText("Pending interaction")).toBeTruthy();
+    expect(await screen.findByText("Pending interaction")).toBeTruthy();
     expect(screen.getByTestId("child-threads-banner")).toBe(banner);
 
     rerender(buildPromptAreaElement({ childThreadsSection }));

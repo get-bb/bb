@@ -83,6 +83,7 @@ import {
 import { useAppUpdateStatus } from "@/hooks/queries/app-update-queries";
 import { useRetryHostUpdate } from "@/hooks/mutations/host-mutations";
 import { useStartPluginUpdates } from "@/hooks/useStartPluginUpdates";
+import { AppUpdateConfirmDialog } from "@/components/app-update/AppUpdateConfirmDialog";
 import { useStartAppUpdate } from "@/components/app-update/useStartAppUpdate";
 import {
   useUpdateInventory,
@@ -2378,7 +2379,7 @@ export function UpdatesSettingsSection() {
         showProviderCliUpdates={showProviderCliUpdates}
         onShowProviderCliUpdatesChange={setShowProviderCliUpdates}
       />
-      {appUpdateStart.confirmDialog}
+      <AppUpdateConfirmDialog {...appUpdateStart.confirm} />
     </div>
   );
 }
