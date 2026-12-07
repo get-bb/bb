@@ -27,6 +27,7 @@ import {
   copyVerifiedFile,
   FileTransferVerificationError,
   hashFile,
+  mapFilesConcurrently,
   takeExactBytes,
   writeVerifiedFile,
 } from "@bb/file-transfer";
@@ -115,7 +116,18 @@ interface WalkSkillTreeArgs {
   currentPath: string;
   depth: number;
   rootPath: string;
-  state: SkillTreeCollectionState;
+  state: SkillTreeWalkState;
+}
+
+interface SkillTreeWalkState {
+  directories: CollectedSkillDirectory[];
+  files: WalkedSkillFile[];
+}
+
+interface WalkedSkillFile {
+  mode: number;
+  relativePath: string;
+  sourcePath: string;
 }
 
 interface SkillTreeCollectionState {
@@ -162,6 +174,8 @@ interface CreateCatalogFileArgs {
 
 const MAX_COLLECTED_TREE_MEMOS = 256;
 const MAX_COLLECTED_TREE_MEMO_FILES = 16_384;
+const MAX_CONCURRENT_DOWNLOAD_WRITES = 16;
+const MAX_BUFFERED_DOWNLOAD_FILE_BYTES = 1024 * 1024;
 const MAX_STAGE_ATTEMPTS = 3;
 const MAX_CONCURRENT_SKILL_TREE_PULLS = 6;
 
@@ -357,12 +371,9 @@ async function walkSkillTree(args: WalkSkillTreeArgs): Promise<void> {
         `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}: ${args.rootPath}`,
       );
     }
-    const hashed = await hashFile(readPath);
     args.state.files.push({
-      contentSha256: hashed.sha256,
       mode: entryStat.mode & 0o777,
       relativePath,
-      sizeBytes: hashed.sizeBytes,
       sourcePath: readPath,
     });
   }
@@ -408,7 +419,7 @@ async function collectSkillDirectory(
     );
   }
 
-  const state: SkillTreeCollectionState = {
+  const walked: SkillTreeWalkState = {
     directories: [],
     files: [],
   };
@@ -417,10 +428,20 @@ async function collectSkillDirectory(
     currentPath: args.sourceRootPath,
     depth: 0,
     rootPath: args.sourceRootPath,
-    state,
+    state: walked,
   });
 
-  return state;
+  return {
+    directories: walked.directories,
+    files: await mapFilesConcurrently(walked.files, async (file) => {
+      const hashed = await hashFile(file.sourcePath);
+      return {
+        ...file,
+        contentSha256: hashed.sha256,
+        sizeBytes: hashed.sizeBytes,
+      };
+    }),
+  };
 }
 
 function rememberCollectedTree(
@@ -545,12 +566,11 @@ async function copyCollectedTree(args: StageTreeArgs): Promise<void> {
       recursive: true,
     });
   }
-  for (const file of args.tree.files) {
+  await mapFilesConcurrently(args.tree.files, async (file) => {
     const destinationPath = path.join(
       args.skillDirectoryPath,
       file.relativePath,
     );
-    await fs.mkdir(path.dirname(destinationPath), { recursive: true });
     await copyVerifiedFile({
       destinationPath,
       expected: {
@@ -562,7 +582,7 @@ async function copyCollectedTree(args: StageTreeArgs): Promise<void> {
       mode: file.mode,
       sourcePath: file.sourcePath,
     });
-  }
+  });
 }
 
 export async function copyInjectedSkillSource(
@@ -981,22 +1001,50 @@ async function downloadTreeFiles(args: {
       args.files.map((file) => file.path),
     ),
   );
+  const writes = new Set<Promise<void>>();
+  const failures: { error: unknown; index: number }[] = [];
+  const write = (
+    file: HostDaemonSkillTreeFile,
+    source: AsyncIterable<Uint8Array> | Iterable<Uint8Array>,
+  ) =>
+    writeVerifiedFile({
+      destinationPath: path.join(args.contentRootPath, ...file.path.split("/")),
+      durable: false,
+      expected: storedFileExpectation(file),
+      label: `Skill tree file ${file.path}`,
+      mode: { kind: "exact", mode: file.mode },
+      source,
+    });
   try {
-    for (const file of args.files) {
-      await writeVerifiedFile({
-        destinationPath: path.join(
-          args.contentRootPath,
-          ...file.path.split("/"),
-        ),
-        durable: false,
-        expected: storedFileExpectation(file),
-        label: `Skill tree file ${file.path}`,
-        mode: { kind: "exact", mode: file.mode },
-        source: takeExactBytes(reader, file.sizeBytes),
-      });
+    for (const [index, file] of args.files.entries()) {
+      if (failures.length > 0) break;
+      if (file.sizeBytes > MAX_BUFFERED_DOWNLOAD_FILE_BYTES) {
+        await write(file, takeExactBytes(reader, file.sizeBytes));
+        continue;
+      }
+      const chunks: Uint8Array[] = [];
+      for await (const chunk of takeExactBytes(reader, file.sizeBytes)) {
+        chunks.push(chunk);
+      }
+      while (writes.size >= MAX_CONCURRENT_DOWNLOAD_WRITES) {
+        await Promise.race(writes);
+      }
+      const pending: Promise<void> = write(file, chunks)
+        .then(
+          () => undefined,
+          (error: unknown) => {
+            failures.push({ error, index });
+          },
+        )
+        .finally(() => writes.delete(pending));
+      writes.add(pending);
     }
+    await Promise.all(writes);
+    const [failure] = failures.sort((left, right) => left.index - right.index);
+    if (failure !== undefined) throw failure.error;
     await reader.assertEnded();
   } catch (error) {
+    await Promise.all(writes);
     await reader.cancel().catch(() => undefined);
     throw error;
   }
@@ -1020,44 +1068,61 @@ async function pullTreeIntoStore(args: {
   );
   const contentRootPath = path.join(tempRootPath, STORE_CONTENT_DIR);
   const downloads: HostDaemonSkillTreeFile[] = [];
-  const downloadShas = new Set<string>();
   const duplicates: HostDaemonSkillTreeFile[] = [];
   const pulledFiles = new Map<string, string>();
   let reusedFiles = 0;
   try {
     await fs.mkdir(contentRootPath, { recursive: true });
+    for (const directoryPath of new Set(
+      files.map((file) =>
+        path.dirname(path.join(contentRootPath, ...file.path.split("/"))),
+      ),
+    )) {
+      await fs.mkdir(directoryPath, { recursive: true });
+    }
+    const uniqueFiles: HostDaemonSkillTreeFile[] = [];
+    const uniqueShas = new Set<string>();
+    for (const file of files) {
+      if (uniqueShas.has(file.sha256)) {
+        duplicates.push(file);
+        continue;
+      }
+      uniqueShas.add(file.sha256);
+      uniqueFiles.push(file);
+    }
     await runInSerialLane(skillStoreQueues, args.dataDir, async () => {
       const storedFiles = await indexStoredFilesBySha256(args.dataDir);
-      for (const file of files) {
-        const destinationPath = path.join(
-          contentRootPath,
-          ...file.path.split("/"),
-        );
-        await fs.mkdir(path.dirname(destinationPath), { recursive: true });
+      const reused = await mapFilesConcurrently(uniqueFiles, async (file) => {
         const storedPath = storedFiles.get(file.sha256);
-        if (storedPath !== undefined && !pulledFiles.has(file.sha256)) {
-          try {
-            await copyVerifiedFile({
-              destinationPath,
-              expected: storedFileExpectation(file),
-              label: `Stored skill file ${file.path}`,
-              mode: file.mode,
-              sourcePath: storedPath,
-            });
-            pulledFiles.set(file.sha256, destinationPath);
-            reusedFiles += 1;
-            continue;
-          } catch (error) {
-            if (!isRecoverableLocalCopyError(error)) throw error;
-          }
+        if (storedPath === undefined) return false;
+        try {
+          await copyVerifiedFile({
+            destinationPath: path.join(
+              contentRootPath,
+              ...file.path.split("/"),
+            ),
+            expected: storedFileExpectation(file),
+            label: `Stored skill file ${file.path}`,
+            mode: file.mode,
+            sourcePath: storedPath,
+          });
+          return true;
+        } catch (error) {
+          if (!isRecoverableLocalCopyError(error)) throw error;
+          return false;
         }
-        if (pulledFiles.has(file.sha256) || downloadShas.has(file.sha256)) {
-          duplicates.push(file);
-          continue;
+      });
+      uniqueFiles.forEach((file, index) => {
+        if (!reused[index]) {
+          downloads.push(file);
+          return;
         }
-        downloads.push(file);
-        downloadShas.add(file.sha256);
-      }
+        pulledFiles.set(
+          file.sha256,
+          path.join(contentRootPath, ...file.path.split("/")),
+        );
+        reusedFiles += 1;
+      });
     });
     if (downloads.length > 0) {
       await downloadTreeFiles({
@@ -1073,7 +1138,7 @@ async function pullTreeIntoStore(args: {
         );
       }
     }
-    for (const file of duplicates) {
+    await mapFilesConcurrently(duplicates, async (file) => {
       const sourcePath = pulledFiles.get(file.sha256);
       if (sourcePath === undefined) {
         throw new Error(`Missing pulled skill file for ${file.path}`);
@@ -1085,7 +1150,7 @@ async function pullTreeIntoStore(args: {
         mode: file.mode,
         sourcePath,
       });
-    }
+    });
     await fs.writeFile(
       path.join(tempRootPath, STORE_MANIFEST_FILE),
       `${JSON.stringify(manifest)}\n`,
