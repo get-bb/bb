@@ -1939,6 +1939,43 @@ describe("queued row affordances", () => {
     ).toBeDefined();
   });
 
+  it("names an unstarted thread's empty row as its start", () => {
+    const heldStart: ThreadQueuedMessage = {
+      ...makeQueuedMessage("q_start", ""),
+      content: [],
+      waitingOn: { kind: "app-update" },
+    };
+    const renderWithStatus = (
+      threadStatus: QueuedMessagesListProps["threadStatus"],
+    ) =>
+      render(
+        <QueuedMessagesList
+          queuedMessages={[heldStart]}
+          threadStatus={threadStatus}
+          defaultExpanded
+          sendDisabled={false}
+          actionDisabled={false}
+          processingMessageId={null}
+          processingAction={null}
+          onSend={noop}
+          onReorder={noop}
+          onSetGroupBoundary={noop}
+          onEdit={noop}
+          onChangeSendTime={noopAsync}
+          onDelete={noop}
+        />,
+      );
+
+    renderWithStatus("pending");
+    expect(screen.getByText("Start thread")).not.toBeNull();
+    expect(screen.queryByText("(empty message)")).toBeNull();
+    cleanup();
+
+    renderWithStatus("idle");
+    expect(screen.getByText("(empty message)")).not.toBeNull();
+    expect(screen.queryByText("Start thread")).toBeNull();
+  });
+
   it("offers no edit on a row the server says is not editable", () => {
     const { queryByLabelText } = renderQueuedMessages([
       {

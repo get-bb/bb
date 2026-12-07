@@ -8,6 +8,7 @@ const QUEUED_MESSAGE_PREVIEW_ELLIPSIS = "...";
 
 interface FormatQueuedMessagePreviewOptions {
   truncate?: boolean;
+  startsThread?: boolean;
 }
 
 function visibleQueuedMessageInput(
@@ -84,7 +85,7 @@ export function formatQueuedMessagePreview(
     return `Attachment only (${attachmentCount} files)`;
   }
 
-  return "(empty message)";
+  return options.startsThread === true ? "Start thread" : "(empty message)";
 }
 
 export function queuedInputToDraft(
