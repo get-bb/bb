@@ -70,7 +70,7 @@ export function attachThreadEnvironment(
     origin: "attached",
   });
   if (linked) {
-    refreshProviderRetirement(deps, environment.id);
+    refreshProviderRetirement(deps, environment.id, "keepers-changed");
     deps.hub.notifyThread(thread.id, ["environment-changed"]);
   }
   return readThreadEnvironmentLinks(deps, thread.id);
@@ -91,7 +91,7 @@ export function detachThreadEnvironment(
     environmentId,
   });
   if (unlinked) {
-    refreshProviderRetirement(deps, environmentId);
+    refreshProviderRetirement(deps, environmentId, "keepers-changed");
     deps.hub.notifyThread(thread.id, ["environment-changed"]);
   }
   return readThreadEnvironmentLinks(deps, thread.id);

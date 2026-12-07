@@ -156,5 +156,5 @@ export function refreshThreadOwnedRetirement(
   threadId: string,
 ): void {
   for (const environment of listThreadWorkEnvironments(deps.db, threadId))
-    refreshProviderRetirement(deps, environment.id);
+    refreshProviderRetirement(deps, environment.id, "keepers-changed");
 }

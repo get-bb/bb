@@ -710,7 +710,11 @@ export function registerThreadActionRoutes(
     const unarchivedThread = getThread(deps.db, thread.id);
     if (unarchivedThread !== null) {
       if (unarchivedThread.environmentId !== null)
-        refreshProviderRetirement(deps, unarchivedThread.environmentId);
+        refreshProviderRetirement(
+          deps,
+          unarchivedThread.environmentId,
+          "keepers-changed",
+        );
       refreshThreadOwnedRetirement(deps, unarchivedThread.id);
       emitPluginThreadUnarchived(unarchivedThread);
     }

@@ -13,9 +13,20 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { createProjectSource, environments, threads } from "@bb/db";
+import {
+  createProjectSource,
+  ensurePersonalProject,
+  environments,
+  threads,
+} from "@bb/db";
 import { listEvents } from "@bb/db/testing";
-import { jsonValueSchema, turnScope, type ThreadEvent } from "@bb/domain";
+import {
+  environmentSchema,
+  jsonValueSchema,
+  PERSONAL_PROJECT_ID,
+  turnScope,
+  type ThreadEvent,
+} from "@bb/domain";
 import {
   HOST_DAEMON_PROTOCOL_VERSION,
   groupHostDaemonEvents,
@@ -37,7 +48,7 @@ import {
   experimental_createHostEntryHarness,
   type ExperimentalHostEntryHarness,
 } from "@get-bb/plugin-sdk/testing/host";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, inArray, isNull, or } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { handleDaemonSocketClosed } from "../../src/internal/session-owner-side-effects.js";
@@ -61,6 +72,8 @@ import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 const execFileAsync = promisify(execFile);
 const WORKTREE_PLUGIN_ID = "environment-git-worktree";
 const CHECKOUT_PLUGIN_ID = "environment-project-checkout";
+const PERSONAL_WORKSPACE_PLUGIN_ID = "environment-personal-workspace";
+const PERSONAL_WORKSPACE_PROVIDER_ID = "personal-workspace";
 const WORKTREE_PROVIDER_ID = "git-worktree";
 const MINUTE_MS = 60_000;
 const RETIRE_GRACE_PASSED_MS = 6 * MINUTE_MS;
@@ -188,6 +201,22 @@ const plugins = [
     ),
     contract: importPluginFile(WORKTREE_PLUGIN_ID, "contract.ts").then(
       (module) => contractModuleSchema("worktreeHostContract").parse(module),
+    ),
+  },
+  {
+    pluginId: PERSONAL_WORKSPACE_PLUGIN_ID,
+    providerId: PERSONAL_WORKSPACE_PROVIDER_ID,
+    server: importPluginFile(PERSONAL_WORKSPACE_PLUGIN_ID, "server.ts").then(
+      (module) => pluginModuleSchema.parse(module).default,
+    ),
+    host: importPluginFile(PERSONAL_WORKSPACE_PLUGIN_ID, "host.ts").then(
+      (module) => hostModuleSchema.parse(module).default,
+    ),
+    contract: importPluginFile(
+      PERSONAL_WORKSPACE_PLUGIN_ID,
+      "contract.ts",
+    ).then((module) =>
+      contractModuleSchema("personalWorkspaceHostContract").parse(module),
     ),
   },
 ];
@@ -414,7 +443,10 @@ class Machine {
           void this.runTurn(sessionId, requestId, command);
           return;
         }
-        if (command.type === "thread.stop") {
+        if (
+          command.type === "thread.stop" ||
+          command.type === "thread.storage.delete"
+        ) {
           this.respond(sessionId, requestId, command, {
             providerCheckpointId: null,
           });
@@ -877,7 +909,7 @@ class World {
         environmentId: threads.environmentId,
       })
       .from(threads)
-      .where(eq(threads.projectId, this.projectId))
+      .where(inArray(threads.projectId, [this.projectId, PERSONAL_PROJECT_ID]))
       .all();
   }
 
@@ -899,7 +931,9 @@ class World {
           environments.environmentProviderInstanceKey,
       })
       .from(environments)
-      .where(eq(environments.projectId, this.projectId))
+      .where(
+        inArray(environments.projectId, [this.projectId, PERSONAL_PROJECT_ID]),
+      )
       .all();
   }
 
@@ -1098,9 +1132,10 @@ class World {
   private async createThread(
     label: string,
     environment: unknown,
+    projectId = this.projectId,
   ): Promise<boolean> {
     const response = await this.request("POST", "/threads", {
-      projectId: this.projectId,
+      projectId,
       origin: "app",
       providerId: "codex",
       model: "requested-model",
@@ -1157,6 +1192,27 @@ class World {
     });
   }
 
+  createPersonalThread(label: string) {
+    return this.step(`create personal workspace ${label}`, async () => {
+      ensurePersonalProject(this.harness.db);
+      await this.createThread(
+        label,
+        {
+          type: "host",
+          hostId: this.machine().hostId,
+          workspace: { type: "personal" },
+        },
+        PERSONAL_PROJECT_ID,
+      );
+    });
+  }
+
+  reuseEnvironment(label: string, environmentId: string) {
+    return this.step(`reuse environment for ${label}`, async () => {
+      await this.createThread(label, { type: "reuse", environmentId });
+    });
+  }
+
   createCheckoutThreadsTogether(first: string, second: string, third: string) {
     return this.step(
       `create checkout ${first}, ${second} and ${third} together`,
@@ -1197,6 +1253,49 @@ class World {
         `/threads/${this.threadId(label)}/archive-all`,
       );
     });
+  }
+
+  deleteThread(label: string) {
+    return this.step(`delete ${label}`, async () => {
+      const path = `/threads/${this.threadId(label)}`;
+      const deleted = await this.request("DELETE", path, {
+        childThreadsConfirmed: false,
+      });
+      expect(deleted.status).toBe(200);
+      expect((await this.request("GET", path)).status).toBe(404);
+    });
+  }
+
+  async readEnvironment(id: string) {
+    const response = await this.request("GET", `/environments/${id}`);
+    expect(response.status).toBe(200);
+    return environmentSchema.parse(response.body);
+  }
+
+  async expectRemovalOnNextSweep(environment: EnvironmentSnapshot) {
+    const path = z.string().parse(environment.path);
+    await this.tick();
+    const current = await this.readEnvironment(environment.id);
+    expect(current.status, JSON.stringify(current.lifecycle)).toBe("destroyed");
+    expect(current.lifecycle.teardown?.status).toBe("removed");
+    expect(existsSync(path)).toBe(false);
+  }
+
+  async attachEnvironment(label: string, environmentId: string) {
+    const response = await this.request(
+      "POST",
+      `/threads/${this.threadId(label)}/environments`,
+      { environmentId },
+    );
+    expect(response.status).toBe(200);
+  }
+
+  async detachEnvironment(label: string, environmentId: string) {
+    const response = await this.request(
+      "DELETE",
+      `/threads/${this.threadId(label)}/environments/${environmentId}`,
+    );
+    expect(response.status).toBe(200);
   }
 
   unarchive(label: string) {
@@ -1623,6 +1722,63 @@ const WORKTREE_REMOVE = `${WORKTREE_PLUGIN_ID}.remove`;
 const RETIRE_MS = 7 * MINUTE_MS;
 
 const ORDERINGS: Ordering[] = [
+  {
+    name: "worktree: delete the last thread without retirement grace",
+    async run(world) {
+      await world.createWorktreeThread("A");
+      const environment = world.environmentOf("A");
+      expect(environment.status).toBe("ready");
+      await world.deleteThread("A");
+      await world.expectRemovalOnNextSweep(environment);
+    },
+  },
+  {
+    name: "personal workspace: delete the last thread without retirement grace",
+    async run(world) {
+      await world.createPersonalThread("A");
+      const environment = world.environmentOf("A");
+      expect(environment.status).toBe("ready");
+      await world.deleteThread("A");
+      await world.expectRemovalOnNextSweep(environment);
+    },
+  },
+  {
+    name: "worktree: keep retirement grace until the last archived thread is deleted",
+    async run(world) {
+      await world.createWorktreeThread("A");
+      const environment = world.environmentOf("A");
+      await world.reuseEnvironment("B", environment.id);
+      await world.archive("A");
+      await world.archive("B");
+      await world.passTime(MINUTE_MS);
+      const { retireAt } = (await world.readEnvironment(environment.id))
+        .lifecycle;
+      expect(retireAt).toBeGreaterThan(Date.now());
+      await world.deleteThread("A");
+      expect(
+        (await world.readEnvironment(environment.id)).lifecycle.retireAt,
+      ).toBe(retireAt);
+      await world.deleteThread("B");
+      await world.expectRemovalOnNextSweep(environment);
+    },
+  },
+  {
+    name: "worktree: deleting a primary thread keeps its live link and detaching keeps grace",
+    async run(world) {
+      await world.createWorktreeThread("A");
+      const environment = world.environmentOf("A");
+      await world.createCheckoutThread("B");
+      await world.attachEnvironment("B", environment.id);
+      await world.deleteThread("A");
+      expect(
+        (await world.readEnvironment(environment.id)).lifecycle.retireAt,
+      ).toBeNull();
+      await world.detachEnvironment("B", environment.id);
+      expect(
+        (await world.readEnvironment(environment.id)).lifecycle.retireAt,
+      ).toBeGreaterThan(Date.now());
+    },
+  },
   {
     name: "worktree: create two, write work in one, archive both, retire",
     async run(world) {
