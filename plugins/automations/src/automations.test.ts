@@ -2342,6 +2342,68 @@ describe("script process containment", () => {
       await rm(pluginDataDir, { recursive: true, force: true });
     }
   });
+
+  it("drops inherited ARGV0 for stored scripts while preserving AppImage metadata and explicit env overrides", async () => {
+    const pluginDataDir = await mkdtemp(join(tmpdir(), "bb-auto-argv0-"));
+    const scriptDir = automationScriptDir(pluginDataDir, "auto_argv0");
+    await mkdir(scriptDir, { recursive: true });
+    await writeFile(
+      join(scriptDir, "env.mjs"),
+      "console.log(JSON.stringify({ argv0: process.env.ARGV0 ?? null, appImage: process.env.APPIMAGE ?? null, appDir: process.env.APPDIR ?? null }));",
+    );
+    vi.stubEnv("APPDIR", "/tmp/.mount_bb123");
+    vi.stubEnv("APPIMAGE", "/opt/bb.AppImage");
+    vi.stubEnv("ARGV0", "/opt/bb.AppImage");
+    try {
+      const inheritedResult = await executeStoredScript({
+        pluginDataDir,
+        automationId: "auto_argv0",
+        runId: "run_argv0_inherited",
+        projectId: "proj_test",
+        scriptFile: "env.mjs",
+        interpreter: "node",
+        timeoutMs: 10_000,
+        serverUrl: "http://127.0.0.1:38886",
+        serverDataDir: "/tmp/bb-data",
+        workingDir: scriptsRoot(pluginDataDir),
+        signal: new AbortController().signal,
+      });
+      expect(inheritedResult.exitCode).toBe(0);
+      expect(
+        JSON.parse(inheritedResult.output.trim().split("\n").at(-1) ?? "{}"),
+      ).toEqual({
+        argv0: null,
+        appImage: "/opt/bb.AppImage",
+        appDir: "/tmp/.mount_bb123",
+      });
+
+      const explicitResult = await executeStoredScript({
+        pluginDataDir,
+        automationId: "auto_argv0",
+        runId: "run_argv0_explicit",
+        projectId: "proj_test",
+        scriptFile: "env.mjs",
+        interpreter: "node",
+        timeoutMs: 10_000,
+        env: { ARGV0: "explicit-argv0" },
+        serverUrl: "http://127.0.0.1:38886",
+        serverDataDir: "/tmp/bb-data",
+        workingDir: scriptsRoot(pluginDataDir),
+        signal: new AbortController().signal,
+      });
+      expect(explicitResult.exitCode).toBe(0);
+      expect(
+        JSON.parse(explicitResult.output.trim().split("\n").at(-1) ?? "{}"),
+      ).toEqual({
+        argv0: "explicit-argv0",
+        appImage: "/opt/bb.AppImage",
+        appDir: "/tmp/.mount_bb123",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(pluginDataDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("script project context", () => {

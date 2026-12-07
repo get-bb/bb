@@ -1,6 +1,9 @@
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
-import { withVcsProcessPriority } from "@bb/process-utils";
+import {
+  sanitizeInheritedChildProcessEnv,
+  withVcsProcessPriority,
+} from "@bb/process-utils";
 import { operationEnvironment } from "./operation-environment.js";
 import {
   runEnvironmentHook,
@@ -213,7 +216,10 @@ async function isMissingWorkspaceError(
 function providerCliEnvFromShellEnv(
   shellEnv: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv {
-  return shellEnv.PATH ? { ...process.env, PATH: shellEnv.PATH } : process.env;
+  return sanitizeInheritedChildProcessEnv({
+    env: process.env,
+    ...(shellEnv.PATH === undefined ? {} : { shellPath: shellEnv.PATH }),
+  });
 }
 
 function handleProviderCliInstallEventLine(

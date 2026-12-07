@@ -1956,8 +1956,12 @@ describe("dispatchCommand", () => {
         success: true,
       },
     ];
-    const streamProviderInstallation = vi.fn(() =>
-      createProviderCliInstallEventStream(events),
+    let passedEnv: NodeJS.ProcessEnv | undefined;
+    const streamProviderInstallation = vi.fn(
+      (args: { env?: NodeJS.ProcessEnv }) => {
+        passedEnv = args.env;
+        return createProviderCliInstallEventStream(events);
+      },
     );
     const command: CommandOf<"provider.installation.run"> = {
       type: "provider.installation.run",
@@ -1967,61 +1971,77 @@ describe("dispatchCommand", () => {
       action: "update",
     };
 
-    const result = await dispatchOnlineRpcCommand(
-      command,
-      {
-        dataDir,
-        logger: silentLogger,
-        eventSink: {
-          emit: vi.fn(),
-          flush: vi.fn(async () => undefined),
+    vi.stubEnv("APPDIR", "/tmp/.mount_bb123");
+    vi.stubEnv("APPIMAGE", "/opt/bb.AppImage");
+    vi.stubEnv("ARGV0", "/opt/bb.AppImage");
+    vi.stubEnv("BB_DATA_DIR", "/tmp/leaked-bb-data");
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const result = await dispatchOnlineRpcCommand(
+        command,
+        {
+          dataDir,
+          logger: silentLogger,
+          eventSink: {
+            emit: vi.fn(),
+            flush: vi.fn(async () => undefined),
+          },
+          fetchProjectAttachment: async () => {
+            throw new Error("Unexpected project attachment fetch");
+          },
+          fetchPluginHostArtifact: fetchDispatchTestArtifact,
+          ...unexpectedProviderMaintenance,
+          runtimeManager: manager,
+          providerInstallationRun: async () => ({
+            available: true,
+            command: {
+              command: "codex",
+              args: ["update"],
+              displayCommand: "codex update",
+            },
+            verification: { kind: "version_changed", previousVersion: "0.1.0" },
+          }),
+          providerInstallationStatus: async () => ({
+            executableName: "codex",
+            executablePath: "/usr/local/bin/codex",
+            installed: true,
+            installSource: "external",
+            currentVersion: "0.2.0",
+            latestVersion: "0.2.0",
+            minimumSupportedVersion: null,
+            npmPackageName: null,
+            npmGlobalPackageVersion: null,
+            installAction: null,
+            needsUpdate: false,
+            versionUnsupported: false,
+          }),
+          streamProviderInstallation,
+          threadStorageRootPath: "/tmp/bb-thread-storage",
         },
-        fetchProjectAttachment: async () => {
-          throw new Error("Unexpected project attachment fetch");
-        },
-        fetchPluginHostArtifact: fetchDispatchTestArtifact,
-        ...unexpectedProviderMaintenance,
-        runtimeManager: manager,
-        providerInstallationRun: async () => ({
-          available: true,
-          command: {
+        new AbortController().signal,
+      );
+
+      expect(result).toEqual({ events });
+      expect(streamProviderInstallation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerId: "codex",
+          plan: {
             command: "codex",
             args: ["update"],
             displayCommand: "codex update",
           },
-          verification: { kind: "version_changed", previousVersion: "0.1.0" },
+          env: expect.objectContaining({
+            APPDIR: "/tmp/.mount_bb123",
+            APPIMAGE: "/opt/bb.AppImage",
+          }),
         }),
-        providerInstallationStatus: async () => ({
-          executableName: "codex",
-          executablePath: "/usr/local/bin/codex",
-          installed: true,
-          installSource: "external",
-          currentVersion: "0.2.0",
-          latestVersion: "0.2.0",
-          minimumSupportedVersion: null,
-          npmPackageName: null,
-          npmGlobalPackageVersion: null,
-          installAction: null,
-          needsUpdate: false,
-          versionUnsupported: false,
-        }),
-        streamProviderInstallation,
-        threadStorageRootPath: "/tmp/bb-thread-storage",
-      },
-      new AbortController().signal,
-    );
-
-    expect(result).toEqual({ events });
-    expect(streamProviderInstallation).toHaveBeenCalledWith(
-      expect.objectContaining({
-        providerId: "codex",
-        plan: {
-          command: "codex",
-          args: ["update"],
-          displayCommand: "codex update",
-        },
-      }),
-    );
+      );
+      expect(passedEnv?.ARGV0).toBeUndefined();
+      expect(passedEnv?.BB_DATA_DIR).toBeUndefined();
+      expect(passedEnv?.NODE_ENV).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
     expect(staleRuntime.shutdown).toHaveBeenCalledOnce();
 
     await manager.ensureProviderMaintenanceRuntime({ dataDir });

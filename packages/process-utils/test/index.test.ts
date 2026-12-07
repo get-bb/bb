@@ -281,8 +281,11 @@ describe("process utils", () => {
     ).toBeNull();
   });
 
-  it("scrubs inherited bb runtime env vars and node mode", () => {
+  it("scrubs inherited bb runtime env vars, node mode, and ARGV0 while preserving AppImage metadata", () => {
     const env: NodeJS.ProcessEnv = {
+      APPDIR: "/tmp/.mount_bb123",
+      APPIMAGE: "/home/tester/bb.AppImage",
+      ARGV0: "/home/tester/bb.AppImage",
       BB_DATA_DIR: "/tmp/bb-data",
       BB_HOST_DAEMON_PORT: "38887",
       NODE_ENV: "development",
@@ -294,10 +297,13 @@ describe("process utils", () => {
 
     const sanitizedEnv = sanitizeInheritedChildProcessEnv({ env });
     expect(sanitizedEnv).toEqual({
+      APPDIR: "/tmp/.mount_bb123",
+      APPIMAGE: "/home/tester/bb.AppImage",
       NODE_OPTIONS: "--enable-source-maps",
       OPENAI_API_KEY: "external-secret",
       PATH: "/bin",
     });
+    expect("ARGV0" in sanitizedEnv).toBe(false);
     expect("SKIP_ME" in sanitizedEnv).toBe(false);
   });
 
