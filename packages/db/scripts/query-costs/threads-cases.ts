@@ -106,7 +106,7 @@ import {
   listStartingThreadIds,
   listThreadIdsCopyingForkHistory,
   markThreadProvisioningStartupContextDispatched,
-  setStartingThreadProvisioningStartupContext,
+  setProvisioningThreadStartupContext,
 } from "../../src/data/threads.js";
 import { listDeletedProjectIds } from "../../src/data/projects.js";
 import { listProvisioningEnvironmentIds } from "../../src/data/environments.js";
@@ -886,9 +886,9 @@ const THREAD_LIFECYCLE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
     run: (db, fixture) => getThreadStatus(db, fixture.threadId),
   },
   {
-    name: `${THREADS}#setStartingThreadProvisioningStartupContext`,
+    name: `${THREADS}#setProvisioningThreadStartupContext`,
     run: (db, fixture) =>
-      setStartingThreadProvisioningStartupContext(db, {
+      setProvisioningThreadStartupContext(db, {
         provisioningId: "provisioning-in-flight",
         replace: false,
         startupContext: JSON.stringify({ kind: "provisioning" }),

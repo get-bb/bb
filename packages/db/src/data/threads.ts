@@ -2800,7 +2800,7 @@ export function getThreadStatus(
   );
 }
 
-export function setStartingThreadProvisioningStartupContext(
+export function setProvisioningThreadStartupContext(
   db: DbQueryConnection,
   args: {
     provisioningId: string;
@@ -2816,7 +2816,7 @@ export function setStartingThreadProvisioningStartupContext(
       .where(
         and(
           eq(threads.id, args.threadId),
-          eq(threads.status, "starting"),
+          inArray(threads.status, ["starting", "stopping"]),
           args.replace
             ? undefined
             : or(
