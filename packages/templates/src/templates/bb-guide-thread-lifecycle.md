@@ -99,6 +99,15 @@ Background tasks:
   terminals keep going, and unarchiving within that window leaves everything in
   place. Use `thread stop` to end a run now.
 
+  When the provider supports archive (Codex), bb also archives the provider
+  session once the thread has no running turn. If that fails, the thread stays
+  archived in bb and its timeline gets a `provider_archive_failed` system error.
+  To send the provider archive again, unarchive the thread and archive it. bb
+  sends it only while the thread's workspace exists: when bb has already removed
+  the workspace, run `thread restore-environment` after the unarchive and
+  archive once the thread is idle again. A workspace that cannot be restored (a
+  personal workspace) has no retry in bb; archive the session in Codex itself.
+
   `thread stop` preserves the thread history, metadata, environment, and future
   resume behavior. It stops active work and releases an idle agent runtime (bb
   also releases a runtime on its own after 30 idle minutes).
