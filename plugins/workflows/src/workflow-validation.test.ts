@@ -51,23 +51,30 @@ describe("workflow validation", () => {
         ),
         "env-1",
         catalog({
-          loadModels: async () => ({
-            modelLoadError: null,
-            selectedOnlyModels: [],
-            models: [
-              {
-                id: "gpt-test",
-                model: "gpt-test",
-                reasoningDiscovery: discovery,
-                supportedReasoningEfforts: [],
-                defaultReasoningEffort: "medium",
-              },
-            ],
-          }),
+          loadModels: async (_environmentId, _providerId, selectedModel) => {
+            expect(selectedModel).toBe("gpt-test");
+            return {
+              modelLoadError: null,
+              selectedOnlyModels: [],
+              models: [
+                {
+                  id: "gpt-test",
+                  model: "gpt-test",
+                  reasoningDiscovery: discovery,
+                  supportedReasoningEfforts: [],
+                  defaultReasoningEffort: "medium",
+                },
+              ],
+            };
+          },
         }),
       );
       if (accepted) {
         await expect(validation).resolves.toMatchObject({ valid: true });
+      } else if (discovery === "unknown") {
+        await expect(validation).rejects.toThrow(
+          'Could not verify reasoning level "medium" for literal workflow selection codex/gpt-test',
+        );
       } else {
         await expect(validation).rejects.toThrow("Unsupported reasoning level");
       }

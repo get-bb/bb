@@ -789,7 +789,9 @@ export function createWorkflowService(
     );
     if (reasoningLevel === null) {
       throw new Error(
-        `Reasoning level ${JSON.stringify(requested.reasoningLevel)} is not supported by ${requested.provider}/${requested.model}`,
+        model.reasoningDiscovery === "unknown"
+          ? `Could not verify reasoning level ${JSON.stringify(requested.reasoningLevel)} for ${requested.provider}/${requested.model}`
+          : `Reasoning level ${JSON.stringify(requested.reasoningLevel)} is not supported by ${requested.provider}/${requested.model}`,
       );
     }
     const permissionMode = executionValuesSchema.shape.permissionMode.parse(
