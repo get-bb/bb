@@ -76,13 +76,26 @@ export function probeClaudeInitialization(
 
 export function probeClaudeUsage(args: ClaudeProbeArgs): Promise<{
   account: AccountInfo;
-  usage: SDKControlGetUsageResponse;
+  usage: SDKControlGetUsageResponse | null;
+  usageError?: string;
 }> {
-  return withInitializedClaude(args, async (session, initialization) => ({
-    account: initialization.account,
-    usage:
-      await session.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({
-        skipBehaviors: true,
-      }),
-  }));
+  return withInitializedClaude(args, async (session, initialization) => {
+    try {
+      return {
+        account: initialization.account,
+        usage:
+          await session.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET(
+            {
+              skipBehaviors: true,
+            },
+          ),
+      };
+    } catch (error) {
+      return {
+        account: initialization.account,
+        usage: null,
+        usageError: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
 }

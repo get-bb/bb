@@ -2039,4 +2039,142 @@ describe("claude error translation", () => {
       }),
     ]);
   });
+
+  it("preserves unifiedWindows and top-level utilization without duplicating keys", () => {
+    const harness = createClaudeDeltaHarness();
+
+    const unifiedOnly = harness.translate({
+      jsonrpc: "2.0",
+      method: "sdk/message",
+      params: {
+        threadId: "claude-thread-1",
+        message: {
+          type: "rate_limit_event",
+          rate_limit_info: {
+            status: "allowed",
+            resetsAt: 1_796_418_000,
+            rateLimitType: "seven_day",
+            overageStatus: "rejected",
+            overageDisabledReason: "org_level_disabled",
+            isUsingOverage: false,
+            unifiedWindows: {
+              seven_day: {
+                utilization: 0.46,
+                resetsAt: 1_796_418_000,
+                status: "allowed",
+              },
+            },
+          },
+        },
+      },
+    });
+
+    expect(unifiedOnly).toEqual([
+      expect.objectContaining({
+        type: "provider/rateLimits/updated",
+        rateLimits: expect.objectContaining({
+          providerId: "claude-code",
+          kind: "subscription-window",
+          windows: [
+            {
+              providerKey: "seven_day",
+              label: "Weekly limit",
+              status: "allowed",
+              resetsAtMs: 1_796_418_000_000,
+              usedPercent: 46,
+            },
+          ],
+        }),
+      }),
+    ]);
+
+    const merged = harness.translate({
+      jsonrpc: "2.0",
+      method: "sdk/message",
+      params: {
+        threadId: "claude-thread-1",
+        message: {
+          type: "rate_limit_event",
+          rate_limit_info: {
+            status: "allowed_warning",
+            resetsAt: 1_796_418_000,
+            rateLimitType: "five_hour",
+            utilization: 0.84,
+            unifiedWindows: {
+              five_hour: {
+                utilization: 0.84,
+                resetsAt: 1_796_418_000,
+                status: "allowed_warning",
+              },
+              seven_day: {
+                utilization: 0.005,
+                resetsAt: 1_796_900_000,
+                status: "allowed",
+              },
+              seven_day_sonnet: {
+                utilization: 1.25,
+                resetsAt: 1_796_900_000,
+                status: "rejected",
+              },
+            },
+          },
+        },
+      },
+    });
+
+    expect(merged).toEqual([
+      expect.objectContaining({
+        type: "provider/rateLimits/updated",
+        rateLimits: expect.objectContaining({
+          windows: [
+            expect.objectContaining({
+              providerKey: "five_hour",
+              usedPercent: 84,
+            }),
+            expect.objectContaining({
+              providerKey: "seven_day",
+              usedPercent: 1,
+            }),
+            expect.objectContaining({
+              providerKey: "seven_day_sonnet",
+              usedPercent: 100,
+            }),
+          ],
+        }),
+      }),
+    ]);
+
+    const topLevelOnly = harness.translate(
+      {
+        jsonrpc: "2.0",
+        method: "sdk/message",
+        params: {
+          threadId: "claude-thread-1",
+          message: {
+            type: "rate_limit_event",
+            rate_limit_info: {
+              status: "allowed",
+              rateLimitType: "five_hour",
+              utilization: 0,
+            },
+          },
+        },
+      },
+      { threadId: "claude-thread-1" },
+    );
+
+    expect(topLevelOnly).toEqual([
+      expect.objectContaining({
+        type: "provider/rateLimits/updated",
+        rateLimits: expect.objectContaining({
+          windows: [
+            expect.objectContaining({
+              providerKey: "five_hour",
+              usedPercent: 0,
+            }),
+          ],
+        }),
+      }),
+    ]);
+  });
 });

@@ -450,3 +450,101 @@ it("collapses known account observations per machine, preserves unknown identiti
     await harness.lifecycle.dispose();
   }
 });
+
+it("forwards usage refreshError and observedAt from fallback measurements", async () => {
+  const observedAt = 1_796_140_000_000;
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "provider-usage",
+    sdk: {
+      system: { config: async () => ({ primaryHostId: null }) },
+      hosts: {
+        list: async () => [
+          makeHostResponse({ id: "host", status: "connected" }),
+        ],
+      },
+      providers: {
+        list: async () => [
+          {
+            id: "claude-code",
+            displayName: "Claude Code",
+            logoUrl: "/claude.svg",
+          },
+        ],
+      },
+      plugins: {
+        experimental_discoverRpc: async () => [
+          { pluginId: "claude-source", displayName: "Claude Code" },
+        ],
+        callRpc: async ({ method }) =>
+          method === usageListMethod
+            ? {
+                resources: [
+                  {
+                    accountKey: "anthropic:account:current",
+                    id: "host:claude-code",
+                    providerId: "claude-code",
+                    label: "Claude Code",
+                    scope: {
+                      kind: "host",
+                      hostId: "host",
+                      hostName: "Machine",
+                    },
+                  },
+                ],
+              }
+            : {
+                accountKey: "anthropic:account:current",
+                observedAt,
+                usage: {
+                  status: "ok",
+                  accountEmail: "claude@example.com",
+                  planLabel: "Max",
+                  refreshError:
+                    "Claude Code could not read this account's plan usage.",
+                  windows: [
+                    {
+                      kind: "weekly",
+                      id: "0:Weekly limit",
+                      label: "Weekly limit",
+                      model: null,
+                      usedPercent: 46,
+                      resetsAt: null,
+                      cost: null,
+                    },
+                  ],
+                },
+              },
+      },
+    },
+  });
+  try {
+    plugin(bb);
+    const snapshot = await harness.behavior.callRpc("getUsage", {
+      force: true,
+      machineIds: ["host"],
+      providerIds: ["claude-code"],
+      maxAgeMs: 0,
+    });
+    expect(snapshot).toMatchObject({
+      machines: [
+        {
+          id: "host",
+          providers: [
+            {
+              id: "claude-source:host:claude-code",
+              observedAt,
+              refreshError:
+                "Claude Code could not read this account's plan usage.",
+              usage: {
+                status: "ok",
+                windows: [{ label: "Weekly limit", usedPercent: 46 }],
+              },
+            },
+          ],
+        },
+      ],
+    });
+  } finally {
+    await harness.lifecycle.dispose();
+  }
+});

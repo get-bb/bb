@@ -452,11 +452,17 @@ function createAuthenticationErrorMessage(sessionId: string): SDKMessage {
   };
 }
 
-function createSystemInitMessage(sessionId: string): SDKMessage {
+function createSystemInitMessage(
+  sessionId: string,
+  apiKeySource: Extract<
+    SDKMessage,
+    { type: "system"; subtype: "init" }
+  >["apiKeySource"] = "none",
+): Extract<SDKMessage, { type: "system"; subtype: "init" }> {
   return {
     type: "system",
     subtype: "init",
-    apiKeySource: "none",
+    apiKeySource,
     claude_code_version: "2.1.322",
     cwd: "/tmp/worktree",
     tools: [],
@@ -7686,6 +7692,160 @@ describe("canonical model context-window hint", () => {
     } finally {
       queries[0]?.finish();
       bridge.restore();
+    }
+  });
+
+  it("attaches accountKey to rate_limit_event only for matching first-party sessions", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "bb-claude-account-"));
+    const accountUuid = "4f6c1d2e-8a9b-4c3d-9e1f-2a3b4c5d6e7f";
+    writeFileSync(
+      join(tempDir, ".claude.json"),
+      JSON.stringify({
+        oauthAccount: {
+          accountUuid,
+          organizationType: "claude_max",
+          emailAddress: "claude@example.com",
+        },
+      }),
+    );
+    const queries: ControlledClaudeQuery[] = [];
+    queryMock.mockImplementation(() => {
+      const query = createControlledClaudeQuery();
+      queries.push(query);
+      return query;
+    });
+
+    try {
+      vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "");
+      const oauthBridge = createBridgeJsonRpcTestHarness(handleLine);
+      try {
+        oauthBridge.sendRequest(1, "thread/start", {
+          threadId: "thread-rate-limit-oauth",
+          cwd: tempDir,
+          instructionMode: "append",
+          options: {
+            ...canonicalOptions,
+            envVars: { CLAUDE_CONFIG_DIR: "." },
+          },
+        });
+        await oauthBridge.waitForResponse(1);
+
+        oauthBridge.sendRequest(2, "turn/start", {
+          threadId: "thread-rate-limit-oauth",
+          providerThreadId: "thread-rate-limit-oauth",
+          clientRequestId: "creq_23456789ab",
+          input: [{ type: "text", text: "hi", mentions: [] }],
+          options: {
+            ...canonicalOptions,
+            envVars: { CLAUDE_CONFIG_DIR: "." },
+          },
+        });
+        await readNextPrompt(getLatestQueryCall());
+        await oauthBridge.waitForResponse(2);
+
+        queries[0]?.emit(createSystemInitMessage("session-oauth"));
+        queries[0]?.emit({
+          type: "rate_limit_event",
+          rate_limit_info: {
+            status: "allowed",
+            rateLimitType: "seven_day",
+            utilization: 0.42,
+          },
+          session_id: "session-oauth",
+        } as unknown as SDKMessage);
+        queries[0]?.emit(createSuccessfulResultMessage("session-oauth"));
+        await oauthBridge.flushWork();
+
+        const oauthEvents = assembleCapturedThreadEvents(
+          oauthBridge.messages,
+          "claude-code",
+        ).filter(
+          (
+            event,
+          ): event is Extract<
+            ThreadEvent,
+            { type: "provider/rateLimits/updated" }
+          > => event.type === "provider/rateLimits/updated",
+        );
+        expect(oauthEvents).toHaveLength(1);
+        expect(oauthEvents[0]?.rateLimits).toMatchObject({
+          accountKey: `anthropic:account:${accountUuid}`,
+          windows: [{ providerKey: "seven_day", usedPercent: 42 }],
+        });
+      } finally {
+        queries[0]?.finish();
+        oauthBridge.restore();
+      }
+
+      const pooledBridge = createBridgeJsonRpcTestHarness(handleLine);
+      try {
+        pooledBridge.sendRequest(1, "thread/start", {
+          threadId: "thread-rate-limit-pooled",
+          cwd: tempDir,
+          instructionMode: "append",
+          options: {
+            ...canonicalOptions,
+            envVars: {
+              CLAUDE_CONFIG_DIR: ".",
+              ANTHROPIC_BASE_URL: "https://pool.example.com",
+              CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
+            },
+          },
+        });
+        await pooledBridge.waitForResponse(1);
+
+        pooledBridge.sendRequest(2, "turn/start", {
+          threadId: "thread-rate-limit-pooled",
+          providerThreadId: "thread-rate-limit-pooled",
+          clientRequestId: "creq_3456789abc",
+          input: [{ type: "text", text: "hi", mentions: [] }],
+          options: {
+            ...canonicalOptions,
+            envVars: {
+              CLAUDE_CONFIG_DIR: ".",
+              ANTHROPIC_BASE_URL: "https://pool.example.com",
+              CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1",
+            },
+          },
+        });
+        await readNextPrompt(getLatestQueryCall());
+        await pooledBridge.waitForResponse(2);
+
+        queries[1]?.emit(createSystemInitMessage("session-pooled", "user"));
+        queries[1]?.emit({
+          type: "rate_limit_event",
+          rate_limit_info: {
+            status: "allowed",
+            rateLimitType: "seven_day",
+            utilization: 0.88,
+          },
+          session_id: "session-pooled",
+        } as unknown as SDKMessage);
+        queries[1]?.emit(createSuccessfulResultMessage("session-pooled"));
+        await pooledBridge.flushWork();
+
+        const pooledEvents = assembleCapturedThreadEvents(
+          pooledBridge.messages,
+          "claude-code",
+        ).filter(
+          (
+            event,
+          ): event is Extract<
+            ThreadEvent,
+            { type: "provider/rateLimits/updated" }
+          > => event.type === "provider/rateLimits/updated",
+        );
+        expect(pooledEvents).toHaveLength(1);
+        expect(pooledEvents[0]?.rateLimits.accountKey).toBeUndefined();
+        expect(pooledEvents[0]?.rateLimits.windows[0]?.usedPercent).toBe(88);
+      } finally {
+        queries[1]?.finish();
+        pooledBridge.restore();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      queries.forEach((query) => query.finish());
+      rmSync(tempDir, { recursive: true, force: true });
     }
   });
 });

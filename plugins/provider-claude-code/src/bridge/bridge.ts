@@ -78,6 +78,7 @@ import {
   forkClaudeSession,
   readClaudeForkBoundary,
 } from "./session-fork.js";
+import { resolveClaudeAccountKeySync } from "./account-profile.js";
 import {
   createClaudeCodeBridgeModelListMemo,
   listClaudeCodeBridgeModels,
@@ -289,6 +290,7 @@ interface ThreadSession {
   recoveryHintRaisedThisTurn: "authRequired" | "rateLimited" | null;
   streamEnded: boolean;
   translator: ClaudeDeltaTranslator;
+  apiKeySource?: string;
   checkMcpServerStatusAfterTurn: boolean;
   pendingInteractiveRequests: Map<string | number, PendingInteractiveRequest>;
   permissionEscalationByAgentId: Map<string, PermissionEscalation | null>;
@@ -965,9 +967,21 @@ function emitForSession(
   method: string,
   params: Record<string, unknown>,
 ): void {
+  const sdkMessage = method === "sdk/message" ? params.message : undefined;
+  const accountKey =
+    typeof sdkMessage === "object" &&
+    sdkMessage !== null &&
+    "type" in sdkMessage &&
+    sdkMessage.type === "rate_limit_event"
+      ? resolveClaudeAccountKeySync(
+          threadSession.attachment.sessionOptions.env ?? process.env,
+          threadSession.attachment.sessionConstructionConfig.sessionOptions.cwd,
+          threadSession.apiKeySource,
+        )
+      : undefined;
   const deltas = threadSession.translator.translate(
     { jsonrpc: "2.0", method, params },
-    { threadId },
+    { threadId, ...(accountKey ? { accountKey } : {}) },
   );
   sendThreadDeltas(threadId, deltas);
   for (const delta of deltas) {
@@ -1740,6 +1754,7 @@ function createOnSdkMessage(
     }
     if (message.type === "system" && message.subtype === "init") {
       sessionAnnounced = true;
+      threadSession.apiKeySource = message.apiKeySource;
     }
     const providerThreadId = sessionAnnounced
       ? (message.session_id?.trim() ?? "")

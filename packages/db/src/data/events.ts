@@ -2720,6 +2720,44 @@ export function getLatestStoredRateLimitsEvent(
   );
 }
 
+export interface StoredHostAccountRateLimitsRow {
+  createdAt: number;
+  data: string;
+}
+
+export function getLatestStoredHostAccountRateLimitsEvent(
+  db: DbQueryConnection,
+  args: {
+    hostId: string;
+    providerId: string;
+    accountKey: string;
+  },
+): StoredHostAccountRateLimitsRow | null {
+  return (
+    db.get<StoredHostAccountRateLimitsRow>(sql`
+      SELECT events.created_at AS createdAt, events.data AS data
+      FROM environments
+      INNER JOIN threads
+        ON threads.environment_id = environments.id
+      INNER JOIN events INDEXED BY events_thread_type_sequence_idx
+        ON events.thread_id = threads.id
+       AND events.type = 'provider/rateLimits/updated'
+      WHERE environments.host_id = ${args.hostId}
+        AND threads.provider_id = ${args.providerId}
+        AND events.environment_id = environments.id
+        AND json_extract(events.data, '$.rateLimits.providerId') = ${args.providerId}
+        AND json_extract(events.data, '$.rateLimits.accountKey') = ${args.accountKey}
+        AND EXISTS (
+          SELECT 1
+          FROM json_each(events.data, '$.rateLimits.windows')
+          WHERE json_type(json_each.value, '$.usedPercent') IN ('integer', 'real')
+        )
+      ORDER BY events.created_at DESC, events.sequence DESC
+      LIMIT 1
+    `) ?? null
+  );
+}
+
 export function listStoredTurnInputAcceptedRowsByClientRequestIds(
   db: DbQueryConnection,
   args: ListStoredTurnInputAcceptedRowsByClientRequestIdsArgs,

@@ -138,6 +138,7 @@ function UsageWindowRow({ window }: { window: UsageWindow }) {
 }
 
 interface ProviderUsageBlockProps {
+  observedAt?: number;
   refreshError?: string;
   accountLabel?: string;
   config: ProviderConfig;
@@ -213,6 +214,7 @@ function UsageLocationPicker({
 }
 
 function ProviderUsageBlock({
+  observedAt,
   refreshError,
   accountLabel,
   config,
@@ -257,7 +259,11 @@ function ProviderUsageBlock({
             ) : null}
             {refreshError ? (
               <p className="text-xs text-muted-foreground">
-                {refreshErrorNotice(refreshError, showsUsageWindows)}
+                {refreshErrorNotice(
+                  refreshError,
+                  showsUsageWindows,
+                  observedAt,
+                )}
               </p>
             ) : null}
             {!showsUsageWindows ? (
@@ -310,6 +316,7 @@ function UsageResourceGroup({
         return (
           <ProviderUsageBlock
             key={resource.id}
+            observedAt={resource.observedAt}
             refreshError={resource.refreshError}
             accountLabel={email ?? undefined}
             config={config}

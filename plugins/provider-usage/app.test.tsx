@@ -659,3 +659,80 @@ it("keeps a measured refresh when an older snapshot response arrives late", asyn
   expect(slot.getByText("37%")).toBeTruthy();
   await mounted.lifecycle.dispose();
 });
+
+it("shows the fallback observation timestamp when refresh fails alongside windows", async () => {
+  const observedAt = 1_796_140_000_000;
+  const expectedObserved = new Date(observedAt).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        ok: true,
+        result: {
+          machines: [
+            {
+              id: "host",
+              displayName: "Local",
+              status: "connected",
+              error: null,
+              providers: [
+                {
+                  id: "claude",
+                  providerId: "claude-code",
+                  accountLabel: null,
+                  displayName: "Claude Code",
+                  logoUrl: null,
+                  icon: null,
+                  strings: { iconTint: null },
+                  signInHint: "Sign in.",
+                  expiredHint: "Sign in again.",
+                  observedAt,
+                  refreshError:
+                    "Claude Code could not read this account's plan usage.",
+                  usage: {
+                    status: "ok",
+                    accountEmail: "claude@example.com",
+                    planLabel: "Max",
+                    windows: [
+                      {
+                        label: "Weekly limit",
+                        usedPercent: 46,
+                        resetsAt: null,
+                        cost: null,
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ),
+  );
+  const app = await loadPluginApp(() => import("./app"));
+  const mounted = await mountPluginContentScripts(app, {
+    pluginId: "bb--provider-usage",
+  });
+  const item = app.experimentalSidebarFooterItems[0];
+  if (item?.kind !== "disclosure") throw new Error("missing disclosure");
+  const slot = renderSlot(
+    item,
+    { dismiss: vi.fn() },
+    { pluginId: "bb--provider-usage" },
+  );
+  await waitFor(() =>
+    expect(
+      slot.getByText(
+        `Claude Code could not read this account's plan usage. Last observed ${expectedObserved}.`,
+      ),
+    ).toBeTruthy(),
+  );
+  expect(slot.getByText("46%")).toBeTruthy();
+  await mounted.lifecycle.dispose();
+});

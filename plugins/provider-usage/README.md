@@ -11,7 +11,7 @@ that provider's accounts are off screen. Shared sources such as Account Pooler a
 machine selection shows that machine’s local usage instead.
 
 An unconfigured shared source remains selectable and shows setup guidance.
-Failed refreshes retain the last available measurements with a retry notice.
+Failed refreshes retain the last available measurements with a retry notice and observation time, or fall back to the latest same-host, same-account turn reading when a host usage probe fails.
 Account authentication failures and plans without reported limits have separate
 states; unavailable usage is never represented as zero consumption.
 

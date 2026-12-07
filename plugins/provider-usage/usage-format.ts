@@ -30,6 +30,19 @@ export function formatUsageReset(resetsAt: string | null): string | null {
   return `Resets ${formatted}`;
 }
 
+export function formatUsageObservedAt(observedAt: number): string | null {
+  if (!Number.isFinite(observedAt)) return null;
+  const observed = new Date(observedAt);
+  if (Number.isNaN(observed.getTime())) return null;
+  const formatted = observed.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return `Last observed ${formatted}`;
+}
+
 export function formatUsdCents(
   cents: number,
   alwaysShowCents: boolean,

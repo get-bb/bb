@@ -39,6 +39,7 @@ import {
   getLatestCompletedThreadContextClearSequence,
   getLatestModelFallbackRowSinceTurnRequest,
   getLatestStoredConversationOutlineSequence,
+  getLatestStoredHostAccountRateLimitsEvent,
   getLatestStoredRateLimitsEvent,
   getLatestStoredThreadEventOfTypes,
   getLatestThreadStopAim,
@@ -1020,6 +1021,19 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
     name: `${EVENTS}#getLatestStoredRateLimitsEvent`,
     run: (db, fixture) =>
       getLatestStoredRateLimitsEvent(db, { threadId: fixture.threadId }),
+  },
+  {
+    name: `${EVENTS}#getLatestStoredHostAccountRateLimitsEvent`,
+    growsWith: {
+      history:
+        "No index keys accountKey in JSON or providerId across a host's threads, so an error fallback checks matching threads on the host and their retained rateLimits events",
+    },
+    run: (db, fixture) =>
+      getLatestStoredHostAccountRateLimitsEvent(db, {
+        hostId: fixture.hostId,
+        providerId: MISSING_KEY,
+        accountKey: MISSING_KEY,
+      }),
   },
   {
     name: `${EVENTS}#listStoredTurnInputAcceptedRowsByClientRequestIds`,

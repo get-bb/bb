@@ -10,14 +10,21 @@ const state = vi.hoisted(() => ({
   usage: {} as Pick<
     SDKControlGetUsageResponse,
     "rate_limits_available" | "rate_limits"
-  >,
+  > | null,
+  usageError: undefined as string | undefined,
   files: [] as string[],
 }));
 
 vi.mock("./initialization-probe.js", () => ({
   probeClaudeInitialization: () => Promise.resolve({ account: state.account }),
   probeClaudeUsage: () =>
-    Promise.resolve({ account: state.account, usage: state.usage }),
+    Promise.resolve({
+      account: state.account,
+      usage: state.usage,
+      ...(state.usageError === undefined
+        ? {}
+        : { usageError: state.usageError }),
+    }),
 }));
 
 vi.mock("node:fs/promises", () => ({
@@ -69,6 +76,7 @@ beforeEach(() => {
       seven_day: null,
     },
   };
+  state.usageError = undefined;
   state.files = [];
 });
 
@@ -173,6 +181,53 @@ describe("Claude Code account status", () => {
     state.account = signedOut;
     expect(await getClaudeProviderHealth(process.env)).toMatchObject({
       health: { status: "unauthenticated", accountEmail: null },
+    });
+  });
+
+  it("includes accountKey when rate_limits is null for a matching profile", async () => {
+    state.usage = { rate_limits_available: true, rate_limits: null };
+
+    expect(await getClaudeProviderUsage(process.env)).toEqual({
+      supported: true,
+      usage: {
+        status: "error",
+        message: "Claude Code could not read this account's plan usage.",
+        accountEmail: "claude@example.com",
+        planLabel: "Pro",
+        accountKey: "anthropic:account:4f6c1d2e-8a9b-4c3d-9e1f-2a3b4c5d6e7f",
+      },
+    });
+  });
+
+  it("preserves accountKey when usage control RPC fails after initialization", async () => {
+    state.usage = null;
+    state.usageError = "Usage control request timed out.";
+
+    expect(await getClaudeProviderUsage(process.env)).toEqual({
+      supported: true,
+      usage: {
+        status: "error",
+        message: "Usage control request timed out.",
+        accountEmail: "claude@example.com",
+        planLabel: "Pro",
+        accountKey: "anthropic:account:4f6c1d2e-8a9b-4c3d-9e1f-2a3b4c5d6e7f",
+      },
+    });
+  });
+
+  it("omits accountKey when external endpoint overrides auth", async () => {
+    state.usage = { rate_limits_available: true, rate_limits: null };
+    vi.stubEnv("ANTHROPIC_BASE_URL", "https://proxy.example.com");
+
+    expect(await getClaudeProviderUsage(process.env)).toEqual({
+      supported: true,
+      usage: {
+        status: "error",
+        message: "Claude Code could not read this account's plan usage.",
+        accountEmail: "claude@example.com",
+        planLabel: "Pro",
+        accountKey: null,
+      },
     });
   });
 });
