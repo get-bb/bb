@@ -4,16 +4,18 @@ import {
   type ThreadEventItemType,
   type ThreadEventType,
 } from "@bb/domain";
-import { sliceUtf16HeadAndTail } from "@bb/text-utils";
+import { sliceUtf16Head, sliceUtf16HeadAndTail } from "@bb/text-utils";
 import type { DbQueryConnection } from "../connection.js";
 import {
   COMPLETED_EVENT_OUTPUT_RETAINED_HEAD_CHARS,
   COMPLETED_EVENT_OUTPUT_RETAINED_TAIL_CHARS,
   COMPLETED_EVENT_OUTPUT_RETENTION_MS,
   COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS,
+  FILE_CHANGE_DIFF_RETAINED_HEAD_CHARS,
   RETAINED_EVENT_OUTPUT_TARGETS,
   type RetainedEventOutputPath,
   type RetainedEventOutputTarget,
+  type RetainedEventTextOutputPath,
 } from "../retained-event-output.js";
 import { events, retainedEventOutputs } from "../schema.js";
 import { queryInSqliteVariableBatches } from "./sqlite-variable-batches.js";
@@ -21,11 +23,17 @@ import { queryInSqliteVariableBatches } from "./sqlite-variable-batches.js";
 const COMPLETED_EVENT_OUTPUT_TRUNCATION_MARKER =
   "\n\n[... output truncated by retention policy; showing beginning and end ...]\n\n";
 
-interface PreparedRetainedEventOutput {
-  expiresAt: number;
-  outputPath: RetainedEventOutputPath;
-  value: string;
-}
+type PreparedRetainedEventOutput =
+  | {
+      expiresAt: number;
+      outputPath: RetainedEventTextOutputPath;
+      value: string;
+    }
+  | {
+      expiresAt: number;
+      outputPath: "changes";
+      value: unknown[];
+    };
 
 interface TruncatedOutput {
   retainedHeadLength: number;
@@ -114,7 +122,7 @@ function prepareRetainedOutputData(args: {
   createdAt: number;
   data: string;
   item: Record<string, unknown>;
-  outputPath: RetainedEventOutputPath;
+  outputPath: RetainedEventTextOutputPath;
   payload: Record<string, unknown>;
 }): PreparedCompletedEventOutputData {
   const value = args.item[args.outputPath];
@@ -154,9 +162,86 @@ function prepareRetainedOutputData(args: {
   };
 }
 
+function capFileChangeDiff(diff: string): string {
+  const head = sliceUtf16Head(diff, FILE_CHANGE_DIFF_RETAINED_HEAD_CHARS);
+  const dropped = (diff.length - head.length).toLocaleString("en-US");
+  return `${head}\n…[${dropped} more characters truncated]`;
+}
+
+function prepareFileChangeDiffData(
+  args: PrepareCompletedEventOutputDataArgs,
+): PreparedCompletedEventOutputData {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(args.data);
+  } catch {
+    return { data: args.data, retainedOutput: null };
+  }
+  if (
+    !isJsonObject(payload) ||
+    !isJsonObject(payload.item) ||
+    payload.item.type !== "fileChange" ||
+    !Array.isArray(payload.item.changes)
+  ) {
+    return { data: args.data, retainedOutput: null };
+  }
+  const changes: unknown[] = payload.item.changes;
+  let capped = false;
+  payload.item.changes = changes.map((change) => {
+    if (
+      !isJsonObject(change) ||
+      typeof change.diff !== "string" ||
+      change.diff.length <= COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS
+    ) {
+      return change;
+    }
+    capped = true;
+    return { ...change, diff: capFileChangeDiff(change.diff) };
+  });
+  if (!capped) {
+    return { data: args.data, retainedOutput: null };
+  }
+  return {
+    data: JSON.stringify(payload),
+    retainedOutput:
+      args.type === "item/completed"
+        ? {
+            expiresAt: args.createdAt + COMPLETED_EVENT_OUTPUT_RETENTION_MS,
+            outputPath: "changes",
+            value: changes,
+          }
+        : null,
+  };
+}
+
+function capsFileChangeDiffs(args: {
+  itemKind: ThreadEventItemType | null;
+  type: ThreadEventType;
+}): boolean {
+  return (
+    args.itemKind === "fileChange" &&
+    (args.type === "item/started" || args.type === "item/completed")
+  );
+}
+
+export function storedEventOutputMayBeCapped(args: {
+  itemKind: ThreadEventItemType | null;
+  type: ThreadEventType;
+}): boolean {
+  return (
+    capsFileChangeDiffs(args) ||
+    (args.type === "item/completed" && targetForItemKind(args.itemKind) !== null)
+  );
+}
+
 export function prepareCompletedEventOutputData(
   args: PrepareCompletedEventOutputDataArgs,
 ): PreparedCompletedEventOutputData {
+  if (capsFileChangeDiffs(args)) {
+    return args.data.length <= COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS
+      ? { data: args.data, retainedOutput: null }
+      : prepareFileChangeDiffData(args);
+  }
   const target =
     args.type === "item/completed" ? targetForItemKind(args.itemKind) : null;
   if (
@@ -247,8 +332,16 @@ export function copyRetainedEventOutputs(
     ORDER BY copied.key`);
 }
 
-function decodeRetainedOutputValue(encodedValue: string): string {
-  const value: unknown = JSON.parse(encodedValue);
+function decodeRetainedOutputValue(
+  output: RetainedEventOutputHydrationRow,
+): string | unknown[] {
+  const value: unknown = JSON.parse(output.encodedValue);
+  if (output.outputPath === "changes") {
+    if (!Array.isArray(value)) {
+      throw new Error("Retained file changes are not an encoded array");
+    }
+    return value;
+  }
   if (typeof value !== "string") {
     throw new Error("Retained output value is not an encoded string");
   }
@@ -285,7 +378,7 @@ function hydrateEventData(
     throw new Error("Retained output event payload is not an object");
   }
   const item = hydratableOutputItem(row, payload);
-  item[output.outputPath] = decodeRetainedOutputValue(output.encodedValue);
+  item[output.outputPath] = decodeRetainedOutputValue(output);
   removeOutputTruncation(item, output.outputPath);
   return JSON.stringify(payload);
 }
@@ -394,7 +487,7 @@ function hydratedEventDataBaseBytes(
     throw new Error("Retained output event payload is not an object");
   }
   const item = hydratableOutputItem(row, payload);
-  item[outputPath] = "";
+  item[outputPath] = outputPath === "changes" ? [] : "";
   removeOutputTruncation(item, outputPath);
   return Buffer.byteLength(JSON.stringify(payload)) - 2;
 }

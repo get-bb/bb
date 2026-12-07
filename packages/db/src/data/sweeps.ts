@@ -698,7 +698,11 @@ function migrateNextCompletedEventOutput(
   return {
     action: "migrated",
     eventId: candidate.id,
-    migratedBytes: Buffer.byteLength(retainedOutput.value),
+    migratedBytes: Buffer.byteLength(
+      retainedOutput.outputPath === "changes"
+        ? JSON.stringify(retainedOutput.value)
+        : retainedOutput.value,
+    ),
     migratedRows: 1,
     retained,
     scanRows,

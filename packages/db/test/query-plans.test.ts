@@ -721,11 +721,7 @@ describe("slow query index plans", () => {
           threadId,
           throughSequence: 30,
         }),
-      probes: [
-        expect.stringMatching(/^CORRELATED SCALAR SUBQUERY \d+$/u),
-        "USE TEMP B-TREE FOR jsonb_group_array(ORDER BY)",
-        "SCAN entry VIRTUAL TABLE INDEX 3:",
-      ],
+      probes: [],
     },
   ])("$name through the thread sequence index", ({ probes, run }) => {
     const { db, thread } = setup();

@@ -73,10 +73,7 @@ import {
   threads,
 } from "../schema.js";
 import { createEventId } from "../ids.js";
-import {
-  COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS,
-  RETAINED_EVENT_OUTPUT_TARGETS,
-} from "../retained-event-output.js";
+import { COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS } from "../retained-event-output.js";
 import { truncatedEventDataColumn } from "./event-output-truncation.js";
 import {
   bumpThreadEventRewriteGeneration,
@@ -94,6 +91,7 @@ import {
   copyRetainedEventOutputs,
   insertPreparedRetainedEventOutput,
   prepareCompletedEventOutputData,
+  storedEventOutputMayBeCapped,
 } from "./retained-event-outputs.js";
 import { queryInSqliteVariableBatches } from "./sqlite-variable-batches.js";
 
@@ -987,15 +985,6 @@ export interface CopyStoredThreadEventsArgs {
 
 const COPY_EVENT_BATCH_SIZE = 1_000;
 
-function copyMayRewriteEventData(row: StoredEventRowMetadata): boolean {
-  return (
-    row.type === "item/completed" &&
-    RETAINED_EVENT_OUTPUT_TARGETS.some(
-      (target) => target.itemKind === row.itemKind,
-    )
-  );
-}
-
 function copyReadsEventData(row: StoredEventRowMetadata): boolean {
   return (
     row.type === "client/turn/requested" || canProduceThreadSearchSegments(row)
@@ -1006,7 +995,7 @@ function listRewritableCopySourceIds(
   db: DbQueryConnection,
   rows: readonly StoredEventRowMetadata[],
 ): Set<string> {
-  const ids = rows.filter(copyMayRewriteEventData).map((row) => row.id);
+  const ids = rows.filter(storedEventOutputMayBeCapped).map((row) => row.id);
   if (ids.length === 0) {
     return new Set();
   }
