@@ -3,7 +3,11 @@ import { toWellFormedUtf16 } from "@bb/text-utils";
 import type { ChildProcess } from "node:child_process";
 import type { Writable } from "node:stream";
 import { z } from "zod";
-import { bridgeErrorDataSchema, type ProviderRecoveryHint } from "../errors.js";
+import {
+  BRIDGE_JSON_RPC_ERRORS,
+  bridgeErrorDataSchema,
+  type ProviderRecoveryHint,
+} from "../errors.js";
 import type { ProviderRequestCommandPlan } from "./contracts.js";
 
 export type JsonRpcObject = Record<string, unknown>;
@@ -60,6 +64,7 @@ export class JsonRpcResponseError extends Error {
 }
 
 export class JsonRpcRequestTimeoutError extends Error {
+  readonly code = BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT;
   readonly method: string;
 
   constructor(method: string) {

@@ -472,6 +472,11 @@ classification, not a recovery hint: the bridge rejects the request by passing
 without reading the message, so the picker can say the CLI is missing whatever
 prose the bridge chose. A `BRIDGE_ERROR` is classified generically.
 
+A request that times out waiting on the provider CLI or extension uses
+`PROVIDER_TIMEOUT` (-32005) in the same way: the host daemon reports it as
+`provider_timeout` without reading the message, and the server classifies the
+door rejection as `connection-failed`.
+
 A bridge that can heal itself does not ask the runtime to (the codex and
 claude bridges rebuild a thread's provider child before the next turn after a
 terminal account error), but it still emits `authRequired`/`rateLimited` so
