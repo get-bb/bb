@@ -18,6 +18,14 @@ import {
   SIDEBAR_WORKING_STATUS_COLOR_CLASS,
 } from "@bb/shared-ui/sidebar-row-classes";
 
+const UNREAD_WORKING_STATUS_COLOR_CLASS = "text-timeline-accent";
+
+function workingColorClass(unread: boolean): string {
+  return unread
+    ? UNREAD_WORKING_STATUS_COLOR_CLASS
+    : SIDEBAR_WORKING_STATUS_COLOR_CLASS;
+}
+
 const WORKING_ACTIVITY_ICONS = {
   workflow: "Workflow",
   "background-agent": "UserRoundPlus",
@@ -33,10 +41,12 @@ const WAITING_ICONS = {
 function ThreadDraftIndicator({
   hideIdleLabel = false,
   isWorking,
+  unread = false,
   size,
 }: {
   hideIdleLabel?: boolean;
   isWorking: boolean;
+  unread?: boolean;
   size: "default" | "compact";
 }) {
   const label = threadIndicatorLabel(isWorking ? "working-draft" : "draft");
@@ -49,9 +59,7 @@ function ThreadDraftIndicator({
       iconClassName={cn(
         "pointer-events-none shrink-0",
         size === "compact" ? "size-3.5" : SIDEBAR_STATUS_ICON_CLASS,
-        isWorking
-          ? SIDEBAR_WORKING_STATUS_COLOR_CLASS
-          : "text-muted-foreground",
+        isWorking ? workingColorClass(unread) : "text-muted-foreground",
       )}
       {...(!isWorking && hideIdleLabel
         ? { "aria-hidden": true }
@@ -62,9 +70,11 @@ function ThreadDraftIndicator({
 
 function PluginThreadRowStatusIndicator({
   status,
+  unread,
   size,
 }: {
   status: PluginComposerThreadRowStatus;
+  unread: boolean;
   size: "default" | "compact";
 }) {
   const iconSizeClass =
@@ -76,7 +86,7 @@ function PluginThreadRowStatusIndicator({
         className={cn(
           "inline-flex items-center justify-center",
           iconSizeClass,
-          "text-success",
+          unread ? UNREAD_WORKING_STATUS_COLOR_CLASS : "text-success",
         )}
       >
         <ActivityMotion
@@ -112,6 +122,7 @@ export function ThreadStatusGlyph({
   archived = false,
   rowStatus = null,
   hideIdleDraftLabel = false,
+  unread = false,
   size = "default",
 }: PluginThreadStatusGlyphProps) {
   const iconSizeClass =
@@ -128,7 +139,11 @@ export function ThreadStatusGlyph({
   const shownRowStatus = visibleThreadRowStatus(indicator, rowStatus);
   if (shownRowStatus) {
     return (
-      <PluginThreadRowStatusIndicator status={shownRowStatus} size={size} />
+      <PluginThreadRowStatusIndicator
+        status={shownRowStatus}
+        unread={unread}
+        size={size}
+      />
     );
   }
 
@@ -152,7 +167,7 @@ export function ThreadStatusGlyph({
         />
       );
     case "working-draft":
-      return <ThreadDraftIndicator isWorking size={size} />;
+      return <ThreadDraftIndicator isWorking unread={unread} size={size} />;
     case "workflow":
     case "background-agent":
     case "background-command":
@@ -161,7 +176,7 @@ export function ThreadStatusGlyph({
         <ActivityMotion
           motion="shine"
           icon={WORKING_ACTIVITY_ICONS[indicator]}
-          iconClassName={cn(SIDEBAR_WORKING_STATUS_COLOR_CLASS, iconSizeClass)}
+          iconClassName={cn(workingColorClass(unread), iconSizeClass)}
           aria-label={threadIndicatorLabel(indicator) ?? undefined}
         />
       );
@@ -170,7 +185,7 @@ export function ThreadStatusGlyph({
         <ActivityMotion
           motion="spin"
           icon="Loading"
-          iconClassName={cn(SIDEBAR_WORKING_STATUS_COLOR_CLASS, iconSizeClass)}
+          iconClassName={cn(workingColorClass(unread), iconSizeClass)}
           aria-label={threadIndicatorLabel(indicator) ?? undefined}
         />
       );

@@ -170,6 +170,7 @@ function WorkspaceGlyph({
         <ThreadStatusGlyph
           indicator={status.indicator}
           rowStatus={status.rowStatus}
+          unread={status.isUnread}
           size="compact"
         />
       </span>

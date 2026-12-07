@@ -10,12 +10,13 @@ export function ThreadListEntryStatusGlyph({
   thread: ThreadListEntry;
   idle: ReactNode;
 }) {
-  const { indicator, rowStatus } = useThreadListEntryStatus(thread);
+  const { indicator, rowStatus, isUnread } = useThreadListEntryStatus(thread);
   if (indicator === "none" && rowStatus === null) return idle;
   return (
     <ThreadStatusGlyph
       indicator={indicator}
       rowStatus={rowStatus}
+      unread={isUnread}
       size="compact"
     />
   );

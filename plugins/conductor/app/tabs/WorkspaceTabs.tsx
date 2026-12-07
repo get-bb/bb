@@ -54,7 +54,11 @@ function TabStatus({ thread }: { thread: PluginSidebarThread }) {
   }
   return (
     <span className="inline-flex size-3.5 shrink-0 items-center justify-center">
-      <ThreadStatusGlyph indicator={status.indicator} size="compact" />
+      <ThreadStatusGlyph
+        indicator={status.indicator}
+        unread={status.isUnread}
+        size="compact"
+      />
     </span>
   );
 }

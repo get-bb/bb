@@ -661,7 +661,9 @@ function PaletteMatchText({
 }
 
 function ThreadSearchPaletteStatus({ row }: { row: PaletteThreadSearchRow }) {
-  const { indicator, rowStatus, label } = useThreadListEntryStatus(row.thread);
+  const { indicator, rowStatus, label, isUnread } = useThreadListEntryStatus(
+    row.thread,
+  );
   if (label === null) return null;
   return (
     <>
@@ -683,6 +685,7 @@ function ThreadSearchPaletteStatus({ row }: { row: PaletteThreadSearchRow }) {
             <ThreadStatusGlyph
               indicator={indicator}
               rowStatus={rowStatus}
+              unread={isUnread}
               size="compact"
             />
           </span>

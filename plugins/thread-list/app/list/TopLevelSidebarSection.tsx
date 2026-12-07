@@ -140,6 +140,7 @@ export function TopLevelSidebarSection({
         <ThreadStatusGlyph
           indicator={rollup.indicator}
           rowStatus={rollup.rowStatus}
+          unread={rollup.isUnread}
         />
       )}
     </span>
