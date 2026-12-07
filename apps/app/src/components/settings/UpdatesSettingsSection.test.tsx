@@ -33,7 +33,7 @@ import {
   resetProviderCliInstallStoreForTests,
 } from "@/components/provider-cli/provider-cli-install-store";
 import { appToast } from "@/components/ui/app-toast";
-import { makePluginListItem } from "@/test/fixtures/plugins";
+import { makePluginShellSummary } from "@/test/fixtures/plugins";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { buildUpdateInventoryPlugins } from "@/hooks/useUpdateInventory";
 import { sdk } from "@/lib/sdk";
@@ -1484,7 +1484,7 @@ The published lede.
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
         plugins: buildUpdateInventoryPlugins([
-          makePluginListItem({
+          makePluginShellSummary({
             id: "notes",
             name: "Notes",
             source: "npm:@acme/notes@^1.0.0",
@@ -1495,7 +1495,7 @@ The published lede.
               availableLabel: "1.2.0",
             },
           }),
-          makePluginListItem({
+          makePluginShellSummary({
             id: "linear",
             name: "Linear",
             source: "git:github.com/acme/linear@^0.8.0",
@@ -1506,7 +1506,7 @@ The published lede.
               availableLabel: "0.8.4",
             },
           }),
-          makePluginListItem({
+          makePluginShellSummary({
             id: "legacy",
             name: "Legacy",
             source: "npm:@acme/legacy@^2.0.0",
@@ -1553,7 +1553,7 @@ The published lede.
   it("tracks plugin update jobs on their rows and counts through the batch", () => {
     useWebApp();
     const plugin = (id: string) =>
-      makePluginListItem({
+      makePluginShellSummary({
         id,
         name: id,
         source: `npm:@acme/${id}@^1.0.0`,
@@ -1643,7 +1643,7 @@ The published lede.
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
         plugins: buildUpdateInventoryPlugins([
-          makePluginListItem({
+          makePluginShellSummary({
             id: "notes",
             name: "Notes",
             source: "npm:@acme/notes@^1.0.0",

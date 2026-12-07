@@ -1,4 +1,8 @@
-import type { InstalledPlugin } from "@bb/server-contract";
+import {
+  toPluginShellSummary,
+  type InstalledPlugin,
+  type PluginShellSummary,
+} from "@bb/server-contract";
 import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
 import type { PluginRegistrationSet } from "@/lib/plugin-slots";
 
@@ -157,4 +161,10 @@ export function makeInstalledPlugin(
     app: { ...plugin.app, ...overrides.app },
     handlerStats: { ...plugin.handlerStats, ...overrides.handlerStats },
   };
+}
+
+export function makePluginShellSummary(
+  overrides: InstalledPluginOverrides = {},
+): PluginShellSummary {
+  return toPluginShellSummary(makeInstalledPlugin(overrides));
 }

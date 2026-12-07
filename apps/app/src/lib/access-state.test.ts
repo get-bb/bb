@@ -1,8 +1,20 @@
 // @vitest-environment jsdom
 
 import type { AccessSessionResponse } from "@bb/server-contract";
-import { describe, expect, it, vi } from "vitest";
-import { getAccessState, watchSessionOnSocketLoss } from "./access-state";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  getAccessState,
+  onSignedOut,
+  reportAccessError,
+  resetAccessStateForTest,
+  showPairingScreen,
+  watchSessionOnSocketLoss,
+} from "./access-state";
+import { HttpError } from "./api";
+
+afterEach(() => {
+  resetAccessStateForTest();
+});
 
 function socketLossSource() {
   const listeners = new Set<() => void>();
@@ -80,5 +92,34 @@ describe("watchSessionOnSocketLoss", () => {
 
     socket.loseSocket();
     expect(readSession).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("onSignedOut", () => {
+  it("runs once when this device goes from signed in to signed out, whichever path reports it", () => {
+    const signedOut = vi.fn();
+    const stop = onSignedOut(signedOut);
+
+    reportAccessError(new Error("network down"));
+    expect(signedOut).not.toHaveBeenCalled();
+
+    showPairingScreen();
+    showPairingScreen();
+    expect(signedOut).toHaveBeenCalledTimes(1);
+
+    resetAccessStateForTest();
+    reportAccessError(
+      new HttpError({
+        status: 401,
+        code: "unauthenticated",
+        message: "Sign in",
+      }),
+    );
+    expect(signedOut).toHaveBeenCalledTimes(2);
+
+    stop();
+    resetAccessStateForTest();
+    showPairingScreen();
+    expect(signedOut).toHaveBeenCalledTimes(2);
   });
 });

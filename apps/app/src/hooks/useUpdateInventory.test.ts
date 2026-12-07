@@ -8,7 +8,7 @@ import type {
   SystemAppUpdateStatus,
   SystemVersionResponse,
 } from "@bb/server-contract";
-import { makePluginListItem } from "@/test/fixtures/plugins";
+import { makePluginShellSummary } from "@/test/fixtures/plugins";
 import {
   buildUpdateInventoryPlugins,
   buildUpdateInventoryProviderIssues,
@@ -61,7 +61,7 @@ describe("buildUpdateInventoryProviderIssues", () => {
 
 describe("buildUpdateInventoryPlugins", () => {
   it("lists tracking plugins with compatible or blocked candidates only", () => {
-    const tracking = makePluginListItem({
+    const tracking = makePluginShellSummary({
       id: "notes",
       name: "Notes",
       source: "npm:@acme/notes@^1.0.0",
@@ -71,7 +71,7 @@ describe("buildUpdateInventoryPlugins", () => {
         availableLabel: "1.2.0",
       },
     });
-    const blocked = makePluginListItem({
+    const blocked = makePluginShellSummary({
       id: "linear",
       name: "Linear",
       source: "git:github.com/acme/linear@^0.8.0",
@@ -82,12 +82,12 @@ describe("buildUpdateInventoryPlugins", () => {
         blockedReasons: ["engines.bb requires >=2.0.0"],
       },
     });
-    const current = makePluginListItem({
+    const current = makePluginShellSummary({
       id: "current",
       source: "npm:@acme/current@^1.0.0",
       updateState: { outcome: "current" },
     });
-    const pinned = makePluginListItem({
+    const pinned = makePluginShellSummary({
       id: "pinned",
       source: "npm:@acme/pinned@1.0.0",
       updateState: {
@@ -96,12 +96,12 @@ describe("buildUpdateInventoryPlugins", () => {
         blockedLabel: "2.0.0",
       },
     });
-    const path = makePluginListItem({
+    const path = makePluginShellSummary({
       id: "local",
       source: "path:/plugins/local",
       updateState: { availableVersion: "9.9.9", availableLabel: "9.9.9" },
     });
-    const builtin = makePluginListItem({
+    const builtin = makePluginShellSummary({
       id: "git",
       source: "builtin:git",
       provenance: "builtin",
@@ -132,7 +132,7 @@ describe("buildUpdateInventoryPlugins", () => {
   });
 
   it("offers the compatible update when a newer release is also blocked", () => {
-    const plugin = makePluginListItem({
+    const plugin = makePluginShellSummary({
       source: "npm:@acme/notes@^1.0.0",
       updateState: {
         outcome: "update-available",

@@ -217,6 +217,7 @@ vi.mock("@/hooks/queries/machine-provider-queries", () => ({
 
 vi.mock("@/hooks/queries/plugin-settings-queries", () => ({
   usePluginList: () => ({ data: { plugins: mocks.plugins } }),
+  useCachedPluginList: () => undefined,
 }));
 
 vi.mock("@/lib/sdk", () => ({

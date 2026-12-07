@@ -510,6 +510,10 @@ export function registerPluginRoutes(
 
   app.get("/plugins", (context) => context.json({ plugins: plugins.list() }));
 
+  app.get("/plugins/shell-summary", (context) =>
+    context.json(plugins.shellSummary()),
+  );
+
   app.get("/plugins/contributions", (context) =>
     context.json({
       cliCommands: plugins.listCliContributions(),

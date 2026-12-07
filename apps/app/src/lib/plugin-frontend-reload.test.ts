@@ -50,8 +50,9 @@ import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
 import { PLUGIN_PANEL_ROUTE_PATH } from "./route-paths";
 import { applyAppThemeCss } from "./themes";
 import { PluginPanelView } from "@/views/PluginPanelView";
-import { makeInstalledPlugin } from "@/test/fixtures/plugins";
-import { pluginListQueryOptions } from "@/hooks/queries/plugin-settings-queries";
+import { makePluginShellSummary } from "@/test/fixtures/plugins";
+import { pluginShellSummaryQueryOptions } from "@/hooks/queries/plugin-shell-summary-queries";
+import { PLUGIN_SHELL_SUMMARY_VERSION } from "@bb/server-contract";
 
 function candidate(
   pluginId: string,
@@ -235,11 +236,12 @@ function jsonResponse(body: object, status = 200): Response {
 }
 
 function accountPoolListResponse(
-  overrides: Parameters<typeof makeInstalledPlugin>[0] = {},
+  overrides: Parameters<typeof makePluginShellSummary>[0] = {},
 ): Response {
   return jsonResponse({
+    version: PLUGIN_SHELL_SUMMARY_VERSION,
     plugins: [
-      makeInstalledPlugin({
+      makePluginShellSummary({
         id: "account-pool",
         app: { hasApp: true, bundle: candidate("account-pool", "v1").bundle },
         ...overrides,
@@ -378,7 +380,7 @@ describe("reconcilePluginFrontends", () => {
       start: (queryClient: QueryClient) => {
         const observer = new QueryObserver(
           queryClient,
-          pluginListQueryOptions({ enabled: true }),
+          pluginShellSummaryQueryOptions(),
         );
         const unsubscribe = observer.subscribe(() => {});
         return () => unsubscribe();

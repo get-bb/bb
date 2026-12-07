@@ -1879,7 +1879,7 @@ function PluginUpdateRow({
   const { plugin } = item;
   const name = pluginDisplayName(item);
   const failure =
-    item.kind === "update" ? plugin.updateState.lastFailure : null;
+    item.kind === "update" ? (plugin.update.lastFailure ?? null) : null;
   return (
     <div
       data-plugin-update-row={plugin.id}
@@ -1896,7 +1896,7 @@ function PluginUpdateRow({
           <PluginIcon
             pluginId={plugin.id}
             icon={plugin.icon}
-            compactIconUrl={plugin.compactIconUrl}
+            compactIconUrl={plugin.iconUrl}
             className="size-4 text-muted-foreground"
           />
         </span>

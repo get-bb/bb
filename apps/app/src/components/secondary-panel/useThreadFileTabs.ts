@@ -117,6 +117,11 @@ export interface UpdateBrowserTabArgs {
   title: string | null;
 }
 
+export interface RenamePluginDetailTabArgs {
+  tabId: string;
+  title: string;
+}
+
 export type OpenSecondaryPanelTabRequest =
   | {
       kind: "workspace-file-preview";
@@ -722,6 +727,22 @@ export function useThreadFileTabs({
     [updateFixedPanelTabsState],
   );
 
+  const renamePluginDetailTab = useCallback(
+    ({ tabId, title }: RenamePluginDetailTabArgs) => {
+      updateFixedPanelTabsState((state) => {
+        const tab = findSecondaryPanelTab(state.secondary.tabs, tabId);
+        if (tab?.kind !== "plugin-detail" || tab.title === title) {
+          return state;
+        }
+        return updateSecondaryPanelTabInState({
+          state,
+          tab: { ...tab, title },
+        });
+      });
+    },
+    [updateFixedPanelTabsState],
+  );
+
   const clearActiveFileTabs = useCallback(() => {
     updateFixedPanelTabsState(clearActiveSecondaryFileTabInState);
   }, [updateFixedPanelTabsState]);
@@ -807,6 +828,7 @@ export function useThreadFileTabs({
     openPluginPanel,
     openTab,
     orderedSecondaryFileTabs,
+    renamePluginDetailTab,
     reopenClosedTab,
     reorderTab,
     selectFileSearchResult,

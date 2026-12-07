@@ -46,7 +46,7 @@ import {
   usePluginCatalogSearch,
   type PluginCatalogSearchEntry,
 } from "@/hooks/queries/plugin-catalog-queries";
-import { usePluginList } from "@/hooks/queries/plugin-settings-queries";
+import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { terminalOutputTailQueryKey } from "@/hooks/queries/query-keys";
 import {
@@ -1019,10 +1019,10 @@ function PluginsStepContainer({
     loaded: catalogQuery.data !== undefined,
     timedOut: false,
   });
-  const listQuery = usePluginList({ enabled: true });
+  const listQuery = usePluginShellSummary();
   const { refetch: refetchCatalog } = catalogQuery;
 
-  const installedPlugins = listQuery.data?.plugins;
+  const installedPlugins = listQuery.data;
   const installedCount = installedPlugins?.length ?? 0;
   useEffect(() => {
     void refetchCatalog();

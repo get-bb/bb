@@ -513,6 +513,7 @@ export function PluginsView({ detailKey }: { detailKey?: string } = {}) {
     closeTab: closePanelTab,
     openPluginDetail,
     orderedSecondaryFileTabs,
+    renamePluginDetailTab,
     reorderTab,
   } = useThreadFileTabs({
     panelStateId: PLUGINS_BROWSE_PANEL_STATE_ID,
@@ -642,6 +643,7 @@ export function PluginsView({ detailKey }: { detailKey?: string } = {}) {
     terminalsById: NO_TERMINALS,
     pluginActions: [],
     workspaceTags: NO_WORKSPACE_TAGS,
+    onPluginDetailTitleResolved: renamePluginDetailTab,
   });
   const panelTabs = useMemo<readonly SecondaryPanelRenderableTab[]>(
     () =>

@@ -10,7 +10,7 @@ import {
   buildUpdateInventoryPlugins,
   type UpdateInventoryMachine,
 } from "@/hooks/useUpdateInventory";
-import { makePluginListItem } from "@/test/fixtures/plugins";
+import { makePluginShellSummary } from "@/test/fixtures/plugins";
 import {
   makeHost,
   makeProviderCliStatus,
@@ -1375,7 +1375,7 @@ export function SectionVariations() {
 }
 
 const STORY_PLUGINS = buildUpdateInventoryPlugins([
-  makePluginListItem({
+  makePluginShellSummary({
     id: "github-pr-status",
     name: "GitHub PR Status",
     icon: "GitPullRequest",
@@ -1387,7 +1387,7 @@ const STORY_PLUGINS = buildUpdateInventoryPlugins([
       availableLabel: "1.4.1",
     },
   }),
-  makePluginListItem({
+  makePluginShellSummary({
     id: "linear",
     name: "Linear",
     icon: "Zap",
@@ -1405,7 +1405,7 @@ const STORY_PLUGINS = buildUpdateInventoryPlugins([
       },
     },
   }),
-  makePluginListItem({
+  makePluginShellSummary({
     id: "notes",
     name: "Notes",
     icon: "File",
@@ -1418,7 +1418,7 @@ const STORY_PLUGINS = buildUpdateInventoryPlugins([
       blockedReasons: ["engines.bb requires >=0.40.0 (running 0.38.0)"],
     },
   }),
-  makePluginListItem({
+  makePluginShellSummary({
     id: "pinned",
     name: "Pinned",
     source: "npm:@acme/pinned@1.0.0",

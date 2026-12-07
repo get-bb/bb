@@ -6,14 +6,14 @@ import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar.js";
-import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
+import type { InstalledPlugin, PluginShellSummary } from "@bb/server-contract";
 import { SidebarPluginAttentionGlyph } from "./SidebarPluginAttentionGlyph";
-import { makePluginListItem } from "@/test/fixtures/plugins";
+import { makePluginShellSummary } from "@/test/fixtures/plugins";
 
-const usePluginListMock = vi.hoisted(() => vi.fn());
+const usePluginShellSummaryMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/hooks/queries/plugin-settings-queries", () => ({
-  usePluginList: usePluginListMock,
+vi.mock("@/hooks/queries/plugin-shell-summary-queries", () => ({
+  usePluginShellSummary: usePluginShellSummaryMock,
 }));
 
 afterEach(() => {
@@ -21,8 +21,8 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-function plugin(overrides: Partial<PluginListItem>): PluginListItem {
-  return makePluginListItem({
+function plugin(overrides: Partial<InstalledPlugin>): PluginShellSummary {
+  return makePluginShellSummary({
     id: "notify",
     name: "Notify",
     status: "incompatible",
@@ -45,10 +45,8 @@ function glyphTree() {
   );
 }
 
-function renderGlyph(plugins: PluginListItem[] | undefined) {
-  usePluginListMock.mockReturnValue({
-    data: plugins === undefined ? undefined : { plugins },
-  });
+function renderGlyph(plugins: PluginShellSummary[] | undefined) {
+  usePluginShellSummaryMock.mockReturnValue({ data: plugins });
   return render(glyphTree());
 }
 
@@ -93,7 +91,7 @@ describe("SidebarPluginAttentionGlyph", () => {
 
     const { rerender } = renderGlyph(undefined);
     expect(glyph()).toBeNull();
-    usePluginListMock.mockReturnValue({ data: { plugins: [plugin({})] } });
+    usePluginShellSummaryMock.mockReturnValue({ data: [plugin({})] });
     rerender(glyphTree());
 
     expect(glyph()).toBeNull();
@@ -108,7 +106,7 @@ describe("SidebarPluginAttentionGlyph", () => {
       plugin({ status: "starting", statusDetail: null }),
     ]);
     expect(glyph()).toBeNull();
-    usePluginListMock.mockReturnValue({ data: { plugins: [plugin({})] } });
+    usePluginShellSummaryMock.mockReturnValue({ data: [plugin({})] });
     rerender(glyphTree());
 
     expect(glyph()).toBeNull();

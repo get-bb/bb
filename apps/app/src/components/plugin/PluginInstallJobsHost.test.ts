@@ -1,14 +1,16 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
-import type {
-  PluginInstallJob,
-  PluginInstallJobState,
+import {
+  toPluginShellSummary,
+  type PluginInstallJob,
+  type PluginInstallJobState,
 } from "@bb/server-contract";
 import { makeInstalledPlugin } from "@/test/fixtures/plugins";
 import { appToast } from "@/components/ui/app-toast";
 import {
   pluginCatalogSearchQueryKey,
   pluginListQueryKey,
+  pluginShellSummaryQueryKey,
 } from "@/hooks/queries/query-keys";
 import { reportPluginInstallJobs } from "./PluginInstallJobsHost";
 
@@ -46,6 +48,7 @@ it("replaces the progress toast with the result once a watched install finishes"
   const { queryClient, publish } = createReporter();
   publish([{ ...BASE, state: "running" }]);
   queryClient.setQueryData(pluginListQueryKey(true), []);
+  queryClient.setQueryData(pluginShellSummaryQueryKey(), []);
   queryClient.setQueryData(pluginCatalogSearchQueryKey(""), []);
 
   publish([{ ...BASE, state: "succeeded", plugin: PLUGIN }]);
@@ -59,9 +62,31 @@ it("replaces the progress toast with the result once a watched install finishes"
     expect.objectContaining({ id: "plugin-install:job-1" }),
   );
   expect(queryClient.getQueryData(pluginListQueryKey(true))).toEqual([PLUGIN]);
+  expect(queryClient.getQueryData(pluginShellSummaryQueryKey())).toEqual([
+    toPluginShellSummary(PLUGIN),
+  ]);
   expect(
     queryClient.getQueryState(pluginCatalogSearchQueryKey(""))?.isInvalidated,
   ).toBe(true);
+});
+
+it("leaves the full plugin list unloaded when an install finishes with only the shell summary cached", () => {
+  vi.spyOn(appToast, "loading").mockReturnValue("toast");
+  vi.spyOn(appToast, "success").mockReturnValue("toast");
+  const { queryClient, publish } = createReporter();
+  const existing = makeInstalledPlugin({ id: "composer", name: "Composer" });
+  publish([{ ...BASE, state: "running" }]);
+  queryClient.setQueryData(pluginShellSummaryQueryKey(), [
+    toPluginShellSummary(existing),
+  ]);
+
+  publish([{ ...BASE, state: "succeeded", plugin: PLUGIN }]);
+
+  expect(queryClient.getQueryState(pluginListQueryKey(true))).toBeUndefined();
+  expect(queryClient.getQueryData(pluginShellSummaryQueryKey())).toEqual([
+    toPluginShellSummary(existing),
+    toPluginShellSummary(PLUGIN),
+  ]);
 });
 
 it("stays quiet about installs that finished before it was watching", () => {
