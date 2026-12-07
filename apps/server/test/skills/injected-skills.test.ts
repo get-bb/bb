@@ -7,6 +7,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
+import { MAX_SKILL_TREE_FILES } from "@bb/host-daemon-contract/skill-tree";
 import { makeTempDir } from "@bb/test-helpers";
 import { describe, expect, it } from "vitest";
 import { resolveBuiltinSkillsRootPath } from "../../src/services/skills/builtin-skills-copy.js";
@@ -201,7 +202,7 @@ describe("injected skill source discovery", () => {
     });
     await mkdir(path.join(tooManyFiles, "assets"));
     await Promise.all(
-      Array.from({ length: 1_000 }, (_, index) =>
+      Array.from({ length: MAX_SKILL_TREE_FILES }, (_, index) =>
         writeFile(path.join(tooManyFiles, "assets", `${index}.svg`), "<svg/>"),
       ),
     );
@@ -229,7 +230,7 @@ describe("injected skill source discovery", () => {
       }),
       expect.objectContaining({
         candidatePath: tooManyFiles,
-        reason: "Skill tree exceeds max file count 1000",
+        reason: `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}`,
       }),
     ]);
   });

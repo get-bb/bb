@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { MAX_SKILL_TREE_FILES } from "@bb/host-daemon-contract/skill-tree";
 import { skillListResponseSchema } from "@bb/server-contract";
 import { expect, it } from "vitest";
 import { getThreadOutput, sendTextMessage } from "../../helpers/api.js";
@@ -26,7 +27,7 @@ async function writeUserSkill(
 }
 
 it.each(["thread.start", "turn.submit"] as const)(
-  "leaves an over-limit user skill out of the catalog instead of failing %s",
+  "keeps a 1,500-file user skill and leaves an over-limit one out instead of failing %s",
   (command) =>
     withHarness(async (harness) => {
       const project = await createProjectFixture(harness, "Oversized skill");
@@ -41,7 +42,8 @@ it.each(["thread.start", "turn.submit"] as const)(
 
       const skillsRoot = path.join(harness.server.config.dataDir, "skills");
       await writeUserSkill(skillsRoot, "ordinary-skill", 1);
-      await writeUserSkill(skillsRoot, "oversized-skill", 1_000);
+      await writeUserSkill(skillsRoot, "asset-heavy-skill", 1_500);
+      await writeUserSkill(skillsRoot, "oversized-skill", MAX_SKILL_TREE_FILES);
 
       const response = await harness.api.projects[":id"].skills.$get({
         param: { id: project.id },
@@ -55,7 +57,7 @@ it.each(["thread.start", "turn.submit"] as const)(
             .filter(({ scope }) => scope === "bb-user")
             .map(({ name }) => name),
         )
-        .toEqual(["ordinary-skill"]);
+        .toEqual(["asset-heavy-skill", "ordinary-skill"]);
 
       if (existing === null) {
         await createReadyThread(harness, threadOptions);

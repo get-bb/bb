@@ -54,7 +54,7 @@ Skills (.bb/skills/):
   User skill roots, directories, and SKILL.md entries may be symlinks. Project
   skill and command links must stay within the workspace or repository boundary.
   Supporting files inside injected skill trees must be ordinary files/directories.
-  A skill may hold at most 1,000 files, nested at most 24 directories deep.
+  A skill may hold at most 10,000 files, nested at most 24 directories deep.
   bb leaves a larger skill out of the catalog and logs a warning naming it;
   other skills and threads are unaffected.
   Listings collapse skills that share a name and identical SKILL.md content
