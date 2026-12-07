@@ -54,6 +54,8 @@ import {
 } from "@/components/promptbox/ComposerBox";
 import { usePromptModePermissionDisplay } from "@/components/promptbox/usePromptModePermissionDisplay";
 import { usePromptVoice } from "@/components/promptbox/usePromptVoice";
+import { ComposerMaxHeightContext } from "@/components/promptbox/composer-max-height";
+import { useComposerPaneMaxHeight } from "@/components/promptbox/useComposerPaneMaxHeight";
 import { PermissionModePicker } from "@/components/pickers/PermissionModePicker";
 import {
   ExecutionControls,
@@ -878,12 +880,15 @@ function DefaultFollowUpComposer({
   stack,
   stackRef,
 }: DefaultFollowUpComposerProps) {
+  const shellRef = useRef<HTMLDivElement>(null);
+  const composerMaxHeight = useComposerPaneMaxHeight(shellRef);
   return (
     <>
       {showScrollToBottomButton ? (
         <ThreadTimelineScrollToBottomButton active={active} />
       ) : null}
       <div
+        ref={shellRef}
         data-app-composer=""
         data-app-composer-role={isPrimaryComposer ? "primary" : "secondary"}
         data-promptbox-shell=""
@@ -900,7 +905,11 @@ function DefaultFollowUpComposer({
           )}
           {pendingInteraction}
         </div>
-        <div data-follow-up-composer-anchor="">{composerElement}</div>
+        <div data-follow-up-composer-anchor="">
+          <ComposerMaxHeightContext.Provider value={composerMaxHeight}>
+            {composerElement}
+          </ComposerMaxHeightContext.Provider>
+        </div>
       </div>
     </>
   );
