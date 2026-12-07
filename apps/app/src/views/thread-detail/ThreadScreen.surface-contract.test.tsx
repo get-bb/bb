@@ -391,3 +391,41 @@ describe.each(SURFACES)("ThreadScreen surface contract: $name", (surface) => {
     await waitFor(() => expect(surface.openedReadme(hosts)).toBe(true));
   });
 });
+
+it("centers the contained side-chat transcript and composer like the main chat", async () => {
+  const main = renderSurface(SURFACES[0]!);
+  const side = renderSurface(SURFACES[2]!);
+  const mainRow = await findRow(main.container, "assistant_row");
+  const sideRow = await findRow(side.container, "assistant_row");
+
+  const getColumnLayout = (content: Element) => {
+    const column = content.closest(".mx-auto.w-full, .max-w-none");
+    return {
+      centered: column?.classList.contains("mx-auto") ?? false,
+      width: [...(column?.classList ?? [])].find((name) =>
+        name.startsWith("max-w-"),
+      ),
+      gutters: [...(column?.classList ?? [])].filter((name) =>
+        /^!?px-/.test(name),
+      ),
+    };
+  };
+
+  const mainTranscript = getColumnLayout(mainRow);
+  const mainComposer = getColumnLayout(
+    main.container.querySelector('[data-testid="prompt-area"]')!,
+  );
+
+  expect(mainTranscript).toEqual({
+    centered: true,
+    width: "max-w-[760px]",
+    gutters: ["px-4"],
+  });
+  expect(mainComposer).toEqual(mainTranscript);
+  expect({
+    transcript: getColumnLayout(sideRow),
+    composer: getColumnLayout(
+      side.container.querySelector('[data-testid="prompt-area"]')!,
+    ),
+  }).toEqual({ transcript: mainTranscript, composer: mainComposer });
+});
