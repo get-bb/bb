@@ -513,11 +513,11 @@ it("after an idle pi child exits cleanly (extension shutdown), the next turn run
   });
   expect(first.error).toBeUndefined();
   const firstBoundary = await harness.waitForTurnBoundary(threadId);
-  const [pid] = harness.runningChildPids();
-  expect(pid).toBeDefined();
-  process.kill(pid!, "SIGTERM");
+  const [child] = harness.runningChildren();
+  expect(child).toBeDefined();
+  child!.kill("SIGTERM");
   await harness.waitFor(
-    () => harness.readProcessLog().exited.includes(pid!),
+    () => child!.exitCode !== null || child!.signalCode !== null,
     "idle child exit",
   );
   await harness.waitForMessage(
@@ -560,9 +560,9 @@ it("after pi receives SIGTERM during a tool call, the next turn runs in a rebuil
       (message.params as { threadId?: unknown }).threadId === threadId,
     "forwarded item/tool/call",
   );
-  const [pid] = harness.runningChildPids();
-  expect(pid).toBeDefined();
-  process.kill(pid!, "SIGTERM");
+  const [child] = harness.runningChildren();
+  expect(child).toBeDefined();
+  child!.kill("SIGTERM");
   const failedBoundary = await harness.waitForTurnBoundary(threadId);
   const next = await harness.request((nextId += 1), "turn/start", {
     threadId,
