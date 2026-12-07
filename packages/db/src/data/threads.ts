@@ -1818,6 +1818,10 @@ function prepareThreadsWithPendingInteractionState(
   shape: ListThreadsShape,
 ) {
   let query = threadWithPendingInteractionBaseQuery(db)
+    .innerJoin(
+      projects,
+      and(eq(threads.projectId, projects.id), isNull(projects.deletedAt)),
+    )
     .where(and(...buildListThreadsFilters(shape)))
     .orderBy(...buildListThreadsOrderBy(shape))
     .$dynamic();
