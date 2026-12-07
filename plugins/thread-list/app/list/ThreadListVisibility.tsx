@@ -274,11 +274,17 @@ export function ThreadListVisibilityMenuItems({
 
 function GroupActivity({ threads }: { threads: readonly SidebarThread[] }) {
   const pluginStatus = usePluginThreadRowStatusForThreads(threads);
-  const { indicator, rowStatus } = useHiddenThreadsStatus(
+  const { indicator, rowStatus, isUnread } = useHiddenThreadsStatus(
     threads,
     pluginStatus,
   );
-  return <ThreadStatusGlyph indicator={indicator} rowStatus={rowStatus} />;
+  return (
+    <ThreadStatusGlyph
+      indicator={indicator}
+      rowStatus={rowStatus}
+      unread={isUnread}
+    />
+  );
 }
 
 function HiddenGroup({
