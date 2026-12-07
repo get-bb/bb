@@ -20,9 +20,12 @@ import {
 
 const WORKING_ACTIVITY_ICONS = {
   workflow: "Workflow",
+  "plan-mode": "ListTodo",
+} satisfies Partial<Record<PluginSidebarThreadIndicator, IconName>>;
+
+const BACKGROUND_ACTIVITY_ICONS = {
   "background-agent": "UserRoundPlus",
   "background-command": "Terminal",
-  "plan-mode": "ListTodo",
 } satisfies Partial<Record<PluginSidebarThreadIndicator, IconName>>;
 
 const WAITING_ICONS = {
@@ -154,14 +157,21 @@ export function ThreadStatusGlyph({
     case "working-draft":
       return <ThreadDraftIndicator isWorking size={size} />;
     case "workflow":
-    case "background-agent":
-    case "background-command":
     case "plan-mode":
       return (
         <ActivityMotion
           motion="shine"
           icon={WORKING_ACTIVITY_ICONS[indicator]}
           iconClassName={cn(SIDEBAR_WORKING_STATUS_COLOR_CLASS, iconSizeClass)}
+          aria-label={threadIndicatorLabel(indicator) ?? undefined}
+        />
+      );
+    case "background-agent":
+    case "background-command":
+      return (
+        <Icon
+          name={BACKGROUND_ACTIVITY_ICONS[indicator]}
+          className={cn(SIDEBAR_SUCCESS_STATUS_COLOR_CLASS, iconSizeClass)}
           aria-label={threadIndicatorLabel(indicator) ?? undefined}
         />
       );
