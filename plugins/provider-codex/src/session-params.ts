@@ -490,48 +490,21 @@ export function gitWritableRootsForWorkspace(
   return [...new Set(writableRoots)];
 }
 
-const GIT_PACKED_REFS_FILE_NAMES = new Set([
-  "packed-refs",
-  "packed-refs.lock",
-  "packed-refs.new",
-]);
-
-function toCodexWritableRoot(candidatePath: string): string | null {
-  try {
-    if (!fs.statSync(candidatePath).isDirectory()) {
-      return null;
-    }
-    return fs.lstatSync(candidatePath).isSymbolicLink()
-      ? fs.realpathSync.native(candidatePath)
-      : candidatePath;
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      "code" in error &&
-      error.code === "ENOENT" &&
-      !GIT_PACKED_REFS_FILE_NAMES.has(path.basename(candidatePath))
-    ) {
-      return candidatePath;
-    }
-    return null;
+function isCodexWritableRoot(candidatePath: string): boolean {
+  if (process.platform !== "linux") {
+    return true;
   }
+  const stats = fs.statSync(candidatePath, { throwIfNoEntry: false });
+  return stats === undefined || stats.isDirectory();
 }
 
-export function combineWorkspaceWriteRoots(
+function combineWorkspaceWriteRoots(
   roots: readonly string[],
   additionalRoots: readonly string[],
 ): string[] {
-  const writableRoots: string[] = [];
-  const seen = new Set<string>();
-  for (const candidatePath of [...additionalRoots, ...roots]) {
-    const resolved = toCodexWritableRoot(candidatePath);
-    if (!resolved || seen.has(resolved)) {
-      continue;
-    }
-    seen.add(resolved);
-    writableRoots.push(resolved);
-  }
-  return writableRoots;
+  return [...new Set([...additionalRoots, ...roots])].filter(
+    isCodexWritableRoot,
+  );
 }
 
 export function shouldCaptureWorkspaceWriteGitRoots(
