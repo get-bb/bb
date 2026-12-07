@@ -72,6 +72,9 @@ export interface DesktopWindowWebContents extends DesktopContextMenuWebContents 
   setZoomFactor(factor: number): void;
   ipc: { on(channel: string, listener: () => void): void };
   on(eventName: "dom-ready", listener: () => void): void;
+  on(eventName: "did-navigate", listener: () => void): void;
+  off(eventName: "did-navigate", listener: () => void): void;
+  stop(): void;
 }
 
 export interface DesktopBrowserWindow extends StatefulBrowserWindow {
@@ -236,6 +239,8 @@ function createWindowOptions(
 }
 
 const NET_ERROR_ABORTED = -3;
+const NET_ERROR_TIMED_OUT = -7;
+export const NAVIGATION_RESPONSE_TIMEOUT_MS = 30_000;
 
 function isAbortedLoad(error: unknown): boolean {
   return (
@@ -246,13 +251,34 @@ function isAbortedLoad(error: unknown): boolean {
 }
 
 async function loadUrlIntoWindow(args: LoadUrlIntoWindowArgs): Promise<void> {
+  const { webContents } = args.browserWindow;
+  let timedOut = false;
+  const responseTimer = setTimeout(() => {
+    timedOut = true;
+    webContents.stop();
+  }, NAVIGATION_RESPONSE_TIMEOUT_MS);
+  const onResponse = (): void => {
+    clearTimeout(responseTimer);
+  };
+  webContents.on("did-navigate", onResponse);
   try {
     await args.browserWindow.loadURL(args.url);
   } catch (error) {
+    if (timedOut) {
+      throw Object.assign(
+        new Error(
+          `ERR_TIMED_OUT (${NET_ERROR_TIMED_OUT}) loading '${args.url}'`,
+        ),
+        { code: "ERR_TIMED_OUT", errno: NET_ERROR_TIMED_OUT, url: args.url },
+      );
+    }
     if (isAbortedLoad(error)) {
       return;
     }
     throw error;
+  } finally {
+    clearTimeout(responseTimer);
+    webContents.off("did-navigate", onResponse);
   }
 }
 

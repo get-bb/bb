@@ -9,6 +9,7 @@ import {
 } from "@bb/desktop-contract";
 import {
   createDesktopWindowFactory,
+  NAVIGATION_RESPONSE_TIMEOUT_MS,
   type DesktopBrowserWindow,
   type DesktopBrowserWindowCreator,
   type DesktopWindowOpenHandler,
@@ -72,6 +73,8 @@ class FakeDesktopWindowWebContents implements DesktopWindowWebContents {
   public windowOpenHandler: DesktopWindowOpenHandler | null = null;
   public readonly zoomFactors: number[] = [];
   public readonly domReadyListeners: Array<() => void> = [];
+  public readonly navigateListeners = new Set<() => void>();
+  public stopCount = 0;
   public readonly themeColorListeners: Array<
     (event: Event, color: string | null) => void
   > = [];
@@ -94,7 +97,7 @@ class FakeDesktopWindowWebContents implements DesktopWindowWebContents {
     }
   }
 
-  on(eventName: "dom-ready", listener: () => void): void;
+  on(eventName: "dom-ready" | "did-navigate", listener: () => void): void;
   on(...args: Parameters<DesktopContextMenuWebContents["on"]>): void;
   on(
     eventName: "did-change-theme-color",
@@ -102,7 +105,7 @@ class FakeDesktopWindowWebContents implements DesktopWindowWebContents {
   ): void;
   on(
     ...args:
-      | ["dom-ready", () => void]
+      | ["dom-ready" | "did-navigate", () => void]
       | Parameters<DesktopContextMenuWebContents["on"]>
       | ["did-change-theme-color", (event: Event, color: string | null) => void]
   ): void {
@@ -111,9 +114,23 @@ class FakeDesktopWindowWebContents implements DesktopWindowWebContents {
       this.contextMenuListeners.push(listener);
     } else if (eventName === "dom-ready") {
       this.domReadyListeners.push(listener);
+    } else if (eventName === "did-navigate") {
+      this.navigateListeners.add(listener);
     } else {
       this.themeColorListeners.push(listener);
     }
+  }
+
+  off(_eventName: "did-navigate", listener: () => void): void {
+    this.navigateListeners.delete(listener);
+  }
+
+  emitNavigate(): void {
+    for (const listener of this.navigateListeners) listener();
+  }
+
+  stop(): void {
+    this.stopCount += 1;
   }
 
   copyImageAt(): void {}
@@ -477,6 +494,65 @@ describe("desktop window factory", () => {
       }
     },
   );
+
+  it("fails a load with ERR_TIMED_OUT when the server sends no response", async () => {
+    const { createdWindows, factory } = await createFactoryHarness();
+    await factory.createWindow({ initialUrl: null, stateKey: null });
+    const window = createdWindows[0];
+    if (!window) throw new Error("Expected a window");
+    window.loadURL = (url: string) =>
+      new Promise((_resolve, reject) => {
+        window.webContents.stop = () => {
+          window.webContents.stopCount += 1;
+          reject(
+            Object.assign(new Error(`ERR_FAILED (-2) loading '${url}'`), {
+              code: "ERR_FAILED",
+              errno: -2,
+              url,
+            }),
+          );
+        };
+      });
+    vi.useFakeTimers();
+    try {
+      const loading = factory.loadUrl({ url: "https://bb.example.com/" });
+      const failed = expect(loading).rejects.toMatchObject({
+        code: "ERR_TIMED_OUT",
+        errno: -7,
+        message: "ERR_TIMED_OUT (-7) loading 'https://bb.example.com/'",
+      });
+      await vi.advanceTimersByTimeAsync(NAVIGATION_RESPONSE_TIMEOUT_MS);
+      await failed;
+      expect(window.webContents.stopCount).toBe(1);
+      expect(window.webContents.navigateListeners.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps waiting for a slow page once the server has responded", async () => {
+    const { createdWindows, factory } = await createFactoryHarness();
+    await factory.createWindow({ initialUrl: null, stateKey: null });
+    const window = createdWindows[0];
+    if (!window) throw new Error("Expected a window");
+    let finishLoad = (): void => {};
+    window.loadURL = () =>
+      new Promise((resolve) => {
+        window.webContents.emitNavigate();
+        finishLoad = resolve;
+      });
+    vi.useFakeTimers();
+    try {
+      const loading = factory.loadUrl({ url: "https://bb.example.com/" });
+      await vi.advanceTimersByTimeAsync(2 * NAVIGATION_RESPONSE_TIMEOUT_MS);
+      expect(window.webContents.stopCount).toBe(0);
+      finishLoad();
+      await expect(loading).resolves.toBeUndefined();
+      expect(window.webContents.navigateListeners.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("restores the last closed window on Dock reopen and after quitting without windows", async () => {
     const { factory, createdWindows, userDataPath } =
