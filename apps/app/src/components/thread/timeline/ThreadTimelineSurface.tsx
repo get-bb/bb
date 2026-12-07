@@ -57,6 +57,7 @@ export interface ThreadTimelineSurfaceProps {
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
   instanceMessageActions?: readonly PluginMessageActionSlot[];
   onLoadOlderRows?: () => Promise<void> | void;
+  onPinnedToLatestRows?: () => void;
   onTitleAction?: TimelineTitleActionResolver;
   projectId?: string;
   resolveMentionLink?: PromptMentionLinkResolver;
@@ -149,6 +150,7 @@ export function ThreadTimelineSurface({
   inlineMessageEditor,
   instanceMessageActions,
   onLoadOlderRows,
+  onPinnedToLatestRows,
   onTitleAction,
   projectId,
   resolveMentionLink,
@@ -240,6 +242,7 @@ export function ThreadTimelineSurface({
             isCatchingUpTimeline={isCatchingUpTimeline}
             isLoadingOlderTimelineRows={isLoadingOlderTimelineRows}
             onLoadOlderRows={onLoadOlderRows}
+            onPinnedToLatestRows={onPinnedToLatestRows}
             rollUpIdleLabel={
               showOngoingIndicator ? ongoingIndicatorText : undefined
             }

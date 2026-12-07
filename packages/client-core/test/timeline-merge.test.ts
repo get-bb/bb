@@ -12,7 +12,9 @@ import type {
 import {
   mergeLoadedTimelineWithLatest,
   prependOlderTimelineRows,
+  MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW,
   recoverLoadedTimelineAfterStaleCursor,
+  releaseLoadedRowsAboveLatestWindow,
   type LoadedTimelineState,
 } from "../src/timeline/timeline-merge.js";
 
@@ -1195,5 +1197,84 @@ describe("snapshot content pagination", () => {
         loadedRows: [summary],
       }),
     ).toEqual([{ ...summary, children: [child] }]);
+  });
+});
+
+describe("releasing rows above the latest window", () => {
+  const windowSize = 20;
+  function streamedView(rowsAboveWindow: number) {
+    const total = rowsAboveWindow + windowSize;
+    const rows = Array.from({ length: total }, (_, index) =>
+      commandRow({ id: `command-${index}`, sequence: index + 1 }),
+    );
+    const latestRows = rows.slice(rowsAboveWindow);
+    const latestTimeline = makeTimelineResponse(
+      latestRows,
+      timelineCursor({ id: "latest-window", sequence: rowsAboveWindow + 1 }),
+    );
+    let current = makeLoadedTimelineState(
+      rows.slice(0, rowsAboveWindow + 1),
+      timelineCursor({ id: "first-window", sequence: 1 }),
+    );
+    for (let end = rowsAboveWindow + 2; end <= total; end += 1) {
+      current = mergeLoadedTimelineWithLatest({
+        current,
+        latestTimeline: makeTimelineResponse(
+          rows.slice(Math.max(0, end - windowSize), end),
+          timelineCursor({
+            id: "latest-window",
+            sequence: Math.max(0, end - windowSize) + 1,
+          }),
+        ),
+        surfaceKey: current.surfaceKey,
+      });
+    }
+    return { current, latestTimeline };
+  }
+
+  it("keeps every row a live push scrolled out of the window", () => {
+    const { current } = streamedView(MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW + 50);
+    expect(current.rows).toHaveLength(
+      MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW + 50 + windowSize,
+    );
+  });
+
+  it("drops back to the latest window and its cursor once too many rows sit above it", () => {
+    const { current, latestTimeline } = streamedView(
+      MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW + 1,
+    );
+    const released = releaseLoadedRowsAboveLatestWindow({
+      current,
+      latestTimeline,
+      surfaceKey: current.surfaceKey,
+    });
+    expect(released.rows.map((row) => row.id)).toEqual(
+      latestTimeline.rows.map((row) => row.id),
+    );
+    expect(released.olderCursor).toEqual(
+      latestTimeline.timelinePage.olderCursor,
+    );
+    expect(released.latestWindowEndSequence).toBe(latestTimeline.maxSeq);
+  });
+
+  it("keeps a short backlog, and a view that is behind the latest window", () => {
+    const short = streamedView(MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW);
+    expect(
+      releaseLoadedRowsAboveLatestWindow({
+        current: short.current,
+        latestTimeline: short.latestTimeline,
+        surfaceKey: short.current.surfaceKey,
+      }),
+    ).toBe(short.current);
+
+    const long = streamedView(MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW + 1);
+    const behind = { ...long.current, latestWindowEndSequence: 1 };
+    expect(
+      releaseLoadedRowsAboveLatestWindow({
+        current: behind,
+        latestTimeline: long.latestTimeline,
+        surfaceKey: behind.surfaceKey,
+      }),
+    ).toBe(behind);
   });
 });
