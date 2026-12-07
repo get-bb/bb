@@ -36,7 +36,6 @@
   "apps/app/src/lib/sidebar-thread-entries.test.tsx",
   "apps/app/src/lib/stored-order.ts",
   "apps/app/src/lib/thread-row-metadata-store.ts",
-  "apps/app/src/lib/thread-status.test.ts",
   "apps/app/src/test/fixtures/git-segment-plugin.tsx",
   "apps/app/src/views/thread-detail/useThreadDetailThread.ts",
   "apps/app/src/vite-route-modulepreload.test.ts",
