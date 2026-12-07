@@ -63,6 +63,8 @@ import {
 import { useBottomAnchoredScroll } from "@/components/ui/bottom-anchored-scroll-body.js";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { usePointerCoarse } from "@bb/shared-ui/hooks/use-pointer-coarse";
+import { COARSE_POINTER_INLINE_ICON_ACTION_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
+import { cn } from "@bb/shared-ui/lib/utils";
 import { ThreadTimelineScrollToBottomButton } from "@/views/thread-detail/ThreadTimelineScrollToBottomButton";
 import { ThreadContextWindowIndicator } from "@/components/thread/timeline";
 import { formatCompactTokenCount } from "@/components/thread/timeline/thread-context-window-usage";
@@ -799,7 +801,10 @@ function FollowUpPromptBoxWithComposer({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="ml-auto size-6 shrink-0 text-subtle-foreground"
+                className={cn(
+                  "ml-auto size-6 shrink-0 text-subtle-foreground",
+                  COARSE_POINTER_INLINE_ICON_ACTION_CLASS,
+                )}
                 onClick={execution.handoff.onExit}
                 disabled={executionControlsDisabled}
                 aria-label="Exit handoff"

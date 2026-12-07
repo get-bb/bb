@@ -145,6 +145,7 @@ import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import { useHostPathExists } from "@/hooks/queries/host-path-queries";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { COARSE_POINTER_INLINE_ICON_ACTION_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import remarkDirective from "remark-directive";
 import { PromptMentionPill } from "@/components/thread/timeline/ConversationMessageMentions.js";
 import {
@@ -843,12 +844,12 @@ function MarkdownCodeBlock({
     <div className="my-2 overflow-hidden rounded-md border border-border bg-surface-recessed">
       <div
         data-clipboard-ignore
-        className="flex items-center justify-between pl-3 pr-1.5 pt-1.5"
+        className="flex items-center justify-between pl-3 pr-1.5 pt-1.5 max-md:pointer-coarse:pr-0.5 max-md:pointer-coarse:pt-0.5"
       >
         <span className="font-mono text-xs uppercase text-muted-foreground">
           {language ?? ""}
         </span>
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center gap-0.5 max-md:pointer-coarse:gap-1">
           <TooltipProvider delayDuration={300}>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -859,7 +860,10 @@ function MarkdownCodeBlock({
                   onClick={() => {
                     setSoftWrap((value) => !value);
                   }}
-                  className="inline-flex size-5 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground aria-pressed:text-foreground"
+                  className={cn(
+                    "inline-flex size-5 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground aria-pressed:text-foreground",
+                    COARSE_POINTER_INLINE_ICON_ACTION_CLASS,
+                  )}
                 >
                   <Icon name="TextWrap" className="size-3" />
                 </button>
@@ -867,7 +871,11 @@ function MarkdownCodeBlock({
               <TooltipContent side="bottom">{LINE_WRAP_LABEL}</TooltipContent>
             </Tooltip>
           </TooltipProvider>
-          <CopyButton text={codeText} label="Copy code" />
+          <CopyButton
+            text={codeText}
+            label="Copy code"
+            className={COARSE_POINTER_INLINE_ICON_ACTION_CLASS}
+          />
         </div>
       </div>
       <pre

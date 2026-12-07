@@ -63,11 +63,23 @@ interface MessageActionBarProps {
   metadata?: ReactNode;
 }
 
-const DESKTOP_ACTION_WIDTH_PX = 20;
-const TOUCH_ACTION_WIDTH_PX = 28;
-const ACTION_ROW_GAP_PX = 8;
-const OVERFLOW_TRIGGER_GAP_PX = 4;
-const OVERFLOW_TRIGGER_TIGHTEN_CLASS = "-ml-1";
+interface MessageActionRowMetrics {
+  actionWidth: number;
+  actionGap: number;
+  overflowTriggerGap: number;
+}
+
+export const DESKTOP_MESSAGE_ACTION_ROW_METRICS: MessageActionRowMetrics = {
+  actionWidth: 20,
+  actionGap: 8,
+  overflowTriggerGap: 4,
+};
+export const TOUCH_MESSAGE_ACTION_ROW_METRICS: MessageActionRowMetrics = {
+  actionWidth: 40,
+  actionGap: 4,
+  overflowTriggerGap: 4,
+};
+const OVERFLOW_TRIGGER_TIGHTEN_CLASS = "-ml-1 max-md:pointer-coarse:ml-0";
 
 interface MessageActionRowLayout {
   inlineCount: number;
@@ -77,11 +89,11 @@ interface MessageActionRowLayout {
 export function computeMessageActionRowLayout({
   actionCount,
   availableWidth,
-  actionWidth,
+  metrics: { actionWidth, actionGap, overflowTriggerGap },
 }: {
   actionCount: number;
   availableWidth: number | undefined;
-  actionWidth: number;
+  metrics: MessageActionRowMetrics;
 }): MessageActionRowLayout {
   if (actionCount <= 0) {
     return { inlineCount: 0, overflowCount: 0 };
@@ -94,11 +106,8 @@ export function computeMessageActionRowLayout({
     Math.min(
       actionCount,
       Math.floor(
-        (availableWidth -
-          actionWidth -
-          OVERFLOW_TRIGGER_GAP_PX +
-          ACTION_ROW_GAP_PX) /
-          (actionWidth + ACTION_ROW_GAP_PX),
+        (availableWidth - actionWidth - overflowTriggerGap + actionGap) /
+          (actionWidth + actionGap),
       ),
     ),
   );
@@ -108,11 +117,11 @@ export function computeMessageActionRowLayout({
 function useMessageActionRowFit({
   enabled,
   actionCount,
-  actionWidth,
+  metrics,
 }: {
   enabled: boolean;
   actionCount: number;
-  actionWidth: number;
+  metrics: MessageActionRowMetrics;
 }): {
   slotRef: (node: HTMLElement | null) => void;
   rowRef: RefObject<HTMLDivElement | null>;
@@ -145,7 +154,7 @@ function useMessageActionRowFit({
           const nextInlineCount = computeMessageActionRowLayout({
             actionCount,
             availableWidth,
-            actionWidth,
+            metrics,
           }).inlineCount;
           if (nextInlineCount === inlineCount) return;
           inlineCount = nextInlineCount;
@@ -153,7 +162,7 @@ function useMessageActionRowFit({
         },
       });
     },
-    [enabled, actionCount, actionWidth],
+    [enabled, actionCount, metrics],
   );
   return {
     slotRef,
@@ -172,20 +181,21 @@ export const ACTION_ROW_METADATA_CLASS = cn(
   HOVER_REVEAL_CLASS,
 );
 const MOBILE_INLINE_ACTION_CLASS =
-  "max-md:pointer-coarse:size-7 max-md:pointer-coarse:[&_[data-icon-root]]:size-4";
+  "max-md:pointer-coarse:size-10 max-md:pointer-coarse:rounded-md max-md:pointer-coarse:active:bg-state-hover max-md:pointer-coarse:active:text-foreground max-md:pointer-coarse:[&_[data-icon-root]]:size-4";
 const MOBILE_OVERFLOW_ACTION_CLASS = "max-md:pointer-coarse:hidden";
 const ACTION_TOOLTIP_SIDE = "bottom";
 const MENU_CONTENT_WIDTH_CLASS = "max-w-[min(16rem,calc(100vw-1rem))]";
 
 const ACTION_ROW_POSITION_CLASS =
   "absolute top-0 flex w-max items-center gap-2 data-[menu-open]:[&_button]:opacity-100 data-[menu-open]:[&_[data-message-action-metadata]]:opacity-100";
-const ACTION_ROW_CLASS = "flex max-w-full items-center gap-2 overflow-hidden";
+const ACTION_ROW_CLASS =
+  "flex max-w-full items-center gap-2 overflow-hidden max-md:pointer-coarse:gap-1";
 
 export const BUBBLE_ALIGN_INSET_CLASS =
   "pr-[13px] max-md:pointer-coarse:pr-[11px]";
 const BUBBLE_ALIGN_OFFSET_CLASS =
-  "right-[13px] max-md:pointer-coarse:right-[11px]";
-const PROSE_ALIGN_INSET_CLASS = "-ml-1 max-md:pointer-coarse:-ml-1.5";
+  "right-[13px] max-md:pointer-coarse:right-[5px]";
+const PROSE_ALIGN_INSET_CLASS = "-ml-1 max-md:pointer-coarse:-ml-3";
 export const PROSE_COLUMN_INSET_CLASS = "px-2";
 
 export function findMessageActionTooltipCollisionBoundary(
@@ -319,9 +329,9 @@ export function MessageActionBar({
   } = useMessageActionRowFit({
     enabled: !usesOverflowOnly,
     actionCount: inlineCandidates.length,
-    actionWidth: isCompactTouch
-      ? TOUCH_ACTION_WIDTH_PX
-      : DESKTOP_ACTION_WIDTH_PX,
+    metrics: isCompactTouch
+      ? TOUCH_MESSAGE_ACTION_ROW_METRICS
+      : DESKTOP_MESSAGE_ACTION_ROW_METRICS,
   });
   const slotRef = (node: HTMLDivElement | null) => {
     measureSlotRef(node);
@@ -351,7 +361,7 @@ export function MessageActionBar({
     <TooltipProvider delayDuration={300}>
       <div
         ref={slotRef}
-        className={cn(slotClass, "h-5 max-md:pointer-coarse:h-7")}
+        className={cn(slotClass, "h-5 max-md:pointer-coarse:h-10")}
       >
         <div
           className={rowPositionClass}
