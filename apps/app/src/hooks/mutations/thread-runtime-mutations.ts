@@ -52,6 +52,7 @@ import {
 import {
   invalidateThreadBannerQueries,
   invalidateThreadHistoryRewriteQueries,
+  invalidateThreadQueuedMessageSendQueries,
 } from "../cache-owners/mutation-cache-effects";
 
 interface UpdateThreadQueuedMessageMutationRequest extends UpdateQueuedMessageRequest {
@@ -197,6 +198,17 @@ export function sendThreadMessageMutationOptions(queryClient: QueryClient) {
 export function useSendThreadMessage() {
   const queryClient = useQueryClient();
   return useMutation(sendThreadMessageMutationOptions(queryClient));
+}
+
+export function useRetryThreadTurn() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { errorMessage: "Failed to retry the message." },
+    mutationFn: (threadId: string) => sdk.threads.retry({ threadId }),
+    onSuccess: (_result, threadId) => {
+      invalidateThreadQueuedMessageSendQueries({ queryClient, threadId });
+    },
+  });
 }
 
 export function editThreadMessageMutationOptions(queryClient: QueryClient) {

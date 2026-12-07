@@ -22,6 +22,8 @@ import {
   type PromptMentionLinkResolver,
 } from "@bb/client-core";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { Button } from "@bb/shared-ui/button";
+import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
 import { OverflowFade } from "@bb/shared-ui/overflow-fade";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import {
@@ -78,6 +80,7 @@ import {
 } from "@/hooks/queries/child-thread-pending-interactions";
 import {
   useEditThreadMessage,
+  useRetryThreadTurn,
   useSendThreadMessage,
 } from "@/hooks/mutations/thread-runtime-mutations";
 import {
@@ -511,6 +514,29 @@ function useComposerFocusRequestKey(
   return focusRequest === undefined ? nonce : `${nonce}:${focusRequest}`;
 }
 
+function FailedInitialPromptNotice({ threadId }: { threadId: string }) {
+  const retry = useRetryThreadTurn();
+
+  return (
+    <PromptStackCard ariaLabel="Unsent first message" className="mb-2">
+      <div className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+        <p role="status">
+          Your first message wasn't accepted. A new message won't resend it.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={retry.isPending}
+          onClick={() => retry.mutate(threadId)}
+        >
+          Retry
+        </Button>
+      </div>
+    </PromptStackCard>
+  );
+}
+
 export function ThreadScreen({
   composer,
   environment,
@@ -559,10 +585,27 @@ export function ThreadScreen({
     composer?.focusRequest ?? undefined,
   );
   const { timelineLoading, timelineRows } = timeline;
-  const messageRowIds = useMemo(
-    () => new Set(collectConversationRows(timelineRows).map((row) => row.id)),
+  const conversationRows = useMemo(
+    () => collectConversationRows(timelineRows),
     [timelineRows],
   );
+  const messageRowIds = useMemo(
+    () => new Set(conversationRows.map((row) => row.id)),
+    [conversationRows],
+  );
+  const lastMessage = conversationRows.at(-1);
+  const initialPromptFailed =
+    thread.status === "error" &&
+    thread.archivedAt === null &&
+    thread.deletedAt === null &&
+    thread.runtime.failure !== "provisioning" &&
+    !timeline.hasOlderTimelineRows &&
+    lastMessage?.role === "user" &&
+    lastMessage.initiator === "user" &&
+    lastMessage.turnRequest.kind === "message" &&
+    conversationRows.every(
+      (row) => row.role === "user" && row.turnRequest.status !== "accepted",
+    );
   const isThreadTimelinePending = timelineLoading && timelineRows.length === 0;
 
   const { handleEditSentMessage, inlineMessageEditor, sentMessageEdit } =
@@ -679,6 +722,16 @@ export function ThreadScreen({
     />
   ) : null;
 
+  const composerFooter =
+    promptArea !== null ? (
+      <>
+        {initialPromptFailed ? (
+          <FailedInitialPromptNotice key={thread.id} threadId={thread.id} />
+        ) : null}
+        {promptArea}
+      </>
+    ) : null;
+
   switch (presentation.kind) {
     case "page":
       return (
@@ -699,7 +752,7 @@ export function ThreadScreen({
               scrollAreaClassName="scroll-pt-4"
               contentClassName="gap-2 pt-4"
               footerClassName="chat-prompt-box"
-              footer={promptArea}
+              footer={composerFooter}
               scrollOverlay={
                 <>
                   <ThreadContextCard />
@@ -722,7 +775,7 @@ export function ThreadScreen({
         <WithoutThreadContextCard>
           <ThreadScreenPanelShell
             presentation={presentation}
-            promptArea={promptArea}
+            promptArea={composerFooter}
             surface={surface}
             threadId={thread.id}
           />

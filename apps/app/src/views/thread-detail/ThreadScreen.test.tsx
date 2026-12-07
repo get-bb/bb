@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PendingInteraction } from "@bb/domain";
@@ -15,7 +16,11 @@ import type {
 } from "@/components/thread/timeline";
 import { getPromptDraftAccessor } from "@/hooks/usePromptDraftStorage";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
-import { conversationRow } from "@/test/fixtures/thread-timeline-rows";
+import { sdk } from "@/lib/sdk";
+import {
+  conversationRow,
+  systemRow,
+} from "@/test/fixtures/thread-timeline-rows";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import type { ThreadDetailSentMessageEdit } from "./ThreadDetailPromptArea";
 import { ThreadScreen, type ThreadScreenPresentation } from "./ThreadScreen";
@@ -53,15 +58,23 @@ vi.mock("@/hooks/queries/system-queries", () => ({
   useProviderDirectory: () => ({ data: undefined }),
 }));
 
-vi.mock("@/hooks/mutations/thread-runtime-mutations", () => {
-  return {
-    useEditThreadMessage: () => ({
-      isPending: false,
-      mutateAsync: mocks.editMessageMutateAsync,
-    }),
-    useSendThreadMessage: () => ({ isPending: false, mutateAsync: vi.fn() }),
-  };
-});
+vi.mock(
+  "@/hooks/mutations/thread-runtime-mutations",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@/hooks/mutations/thread-runtime-mutations")
+      >();
+    return {
+      ...actual,
+      useEditThreadMessage: () => ({
+        isPending: false,
+        mutateAsync: mocks.editMessageMutateAsync,
+      }),
+      useSendThreadMessage: () => ({ isPending: false, mutateAsync: vi.fn() }),
+    };
+  },
+);
 
 vi.mock("@/components/thread/timeline", async (importOriginal) => {
   const actual =
@@ -121,13 +134,17 @@ const TIMELINE: UseThreadTimelineControllerResult = {
 function renderScreen(
   presentation: ThreadScreenPresentation,
   timeline: UseThreadTimelineControllerResult = TIMELINE,
+  thread = THREAD,
 ) {
   mocks.timeline = timeline;
   const { wrapper: Wrapper } = createQueryClientTestHarness();
-  return render(screenElement(presentation), { wrapper: Wrapper });
+  return render(screenElement(presentation, thread), { wrapper: Wrapper });
 }
 
-function screenElement(presentation: ThreadScreenPresentation) {
+function screenElement(
+  presentation: ThreadScreenPresentation,
+  thread = THREAD,
+) {
   return (
     <ThreadScreen
       composer={{
@@ -143,7 +160,7 @@ function screenElement(presentation: ThreadScreenPresentation) {
       presentation={presentation}
       projectId={THREAD.projectId}
       resolveMentionLink={() => null}
-      thread={THREAD}
+      thread={thread}
       timelineEnabled
       timelineHost={{
         instanceMessageActions: [],
@@ -214,7 +231,76 @@ afterEach(() => {
   }).setDraft({ text: "", mentions: [], attachments: [] });
 });
 
+function failedStartTimeline(
+  status: "pending" | "accepted",
+): UseThreadTimelineControllerResult {
+  return {
+    ...TIMELINE,
+    timelineRows: [
+      conversationRow({
+        id: "initial-request",
+        seq: 1,
+        role: "user",
+        text: "Summarize the project.",
+        turnRequest: { isGrouped: false, kind: "message", status },
+      }),
+      systemRow({
+        id: "startup-failure",
+        seq: 2,
+        systemKind: "error",
+        status: "error",
+        title: "Command thread.start failed",
+        detail: "Provider initialization timed out",
+      }),
+    ],
+  };
+}
+
+const FAILED_THREAD = makeThreadResponse({
+  ...THREAD,
+  status: "error",
+  runtime: { displayStatus: "error" },
+});
+
 describe("ThreadScreen", () => {
+  it("offers to retry an unaccepted prompt and warns before a follow-up", async () => {
+    const retry = vi.spyOn(sdk.threads, "retry").mockResolvedValue({
+      ok: true,
+      delivery: "sent",
+      turnRequestId: "creq_1111111111",
+      attempt: 2,
+    });
+    try {
+      renderScreen(
+        { kind: "page" },
+        failedStartTimeline("pending"),
+        FAILED_THREAD,
+      );
+
+      const action = screen.getByRole("button", { name: "Retry" });
+      expect(screen.getByText(/a new message won't resend it/i)).toBeTruthy();
+      fireEvent.click(action);
+
+      await waitFor(() =>
+        expect(retry).toHaveBeenCalledExactlyOnceWith({
+          threadId: FAILED_THREAD.id,
+        }),
+      );
+    } finally {
+      retry.mockRestore();
+    }
+  });
+
+  it("does not warn that accepted input was lost", () => {
+    renderScreen(
+      { kind: "page" },
+      failedStartTimeline("accepted"),
+      FAILED_THREAD,
+    );
+
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
   it("quotes a diff or file selection into the thread draft and focuses the composer", () => {
     renderScreen({ kind: "page" });
     const focusKeyBefore =
