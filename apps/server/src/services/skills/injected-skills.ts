@@ -10,7 +10,11 @@ import type {
   HostDaemonInjectedSkillSource,
   HostDaemonSkillTreeFile,
 } from "@bb/host-daemon-contract";
-import { hashSkillTreeFiles } from "@bb/host-daemon-contract/skill-tree";
+import {
+  hashSkillTreeFiles,
+  MAX_SKILL_TREE_DEPTH,
+  MAX_SKILL_TREE_FILES,
+} from "@bb/host-daemon-contract/skill-tree";
 import { z } from "zod";
 import type { ServerLogger } from "../../types.js";
 import { joinHostPathSegments } from "../lib/host-path.js";
@@ -124,6 +128,14 @@ interface HashedFile {
   statKey: string;
 }
 
+interface CollectSkillTreeFilesArgs {
+  currentPath: string;
+  depth: number;
+  files: SkillTreeFile[];
+  previousFiles: ReadonlyMap<string, SkillTreeFile>;
+  rootPath: string;
+}
+
 const MAX_REGISTERED_SKILL_TREES = 4_096;
 const MAX_FILE_HASH_ATTEMPTS = 3;
 const HASH_REUSE_SETTLE_NS = 2_000_000_000n;
@@ -140,7 +152,14 @@ export class SkillTreeRegistry {
         : (this.#manifestsByHash.get(previousHash)?.files ?? [])
       ).map((file) => [file.sourcePath, file]),
     );
-    const files = await this.#collectFiles(rootPath, rootPath, previousFiles);
+    const files: SkillTreeFile[] = [];
+    await this.#collectFiles({
+      currentPath: rootPath,
+      depth: 0,
+      files,
+      previousFiles,
+      rootPath,
+    });
     const manifest: SkillTreeManifest = {
       files,
       rootPath,
@@ -180,12 +199,11 @@ export class SkillTreeRegistry {
     }
   }
 
-  async #collectFiles(
-    rootPath: string,
-    currentPath: string,
-    previousFiles: ReadonlyMap<string, SkillTreeFile>,
-  ): Promise<SkillTreeFile[]> {
-    const files: SkillTreeFile[] = [];
+  async #collectFiles(args: CollectSkillTreeFilesArgs): Promise<void> {
+    const { currentPath, files, previousFiles, rootPath } = args;
+    if (args.depth > MAX_SKILL_TREE_DEPTH) {
+      throw new Error(`Skill tree exceeds max depth ${MAX_SKILL_TREE_DEPTH}`);
+    }
     for (const entry of (
       await fsPromises.readdir(currentPath, { withFileTypes: true })
     ).sort(sortDirentsByName)) {
@@ -207,13 +225,20 @@ export class SkillTreeRegistry {
         ? await fsPromises.stat(entryPath, { bigint: true })
         : await fsPromises.lstat(entryPath, { bigint: true });
       if (stat.isDirectory()) {
-        files.push(
-          ...(await this.#collectFiles(rootPath, entryPath, previousFiles)),
-        );
+        await this.#collectFiles({
+          ...args,
+          currentPath: entryPath,
+          depth: args.depth + 1,
+        });
         continue;
       }
       if (!stat.isFile()) {
         throw new Error(`Skill tree entry is not a regular file: ${entryPath}`);
+      }
+      if (files.length >= MAX_SKILL_TREE_FILES) {
+        throw new Error(
+          `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}`,
+        );
       }
       const previous = previousFiles.get(entryPath);
       const { hashed, stat: hashedStat } =
@@ -236,7 +261,6 @@ export class SkillTreeRegistry {
         sourcePath: entryPath,
       });
     }
-    return files;
   }
 
   async #hashFile(
