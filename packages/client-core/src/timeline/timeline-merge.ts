@@ -473,6 +473,30 @@ export function mergeLoadedTimelineWithLatest({
   };
 }
 
+export const MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW = 200;
+
+interface ReleaseLoadedRowsAboveLatestWindowArgs {
+  current: LoadedTimelineState;
+  latestTimeline: ThreadTimelineResponse;
+  surfaceKey: string;
+}
+
+export function releaseLoadedRowsAboveLatestWindow({
+  current,
+  latestTimeline,
+  surfaceKey,
+}: ReleaseLoadedRowsAboveLatestWindowArgs): LoadedTimelineState {
+  if (
+    current.surfaceKey !== surfaceKey ||
+    current.latestWindowEndSequence !== latestTimeline.maxSeq ||
+    current.rows.length - latestTimeline.rows.length <=
+      MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW
+  ) {
+    return current;
+  }
+  return loadedTimelineStateFromLatest(latestTimeline, surfaceKey);
+}
+
 export function recoverLoadedTimelineAfterStaleCursor({
   current,
   latestTimeline,

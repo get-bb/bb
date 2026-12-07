@@ -611,6 +611,7 @@ export function ThreadScreen({
           onEditMessage={handleEditSentMessage}
           inlineMessageEditor={inlineMessageEditor}
           onLoadOlderRows={timeline.loadOlderTimelineRows}
+          onPinnedToLatestRows={timeline.releaseRowsAboveLatestWindow}
           onTitleAction={timelineHost.onTitleAction ?? undefined}
           projectId={projectId}
           resolveMentionLink={resolveMentionLink}

@@ -12,6 +12,7 @@ import {
   mergeLoadedTimelineWithLatest,
   prependOlderTimelineRows,
   recoverLoadedTimelineAfterStaleCursor,
+  releaseLoadedRowsAboveLatestWindow,
   resolveLoadedTimelineSurfaceKey,
   type LoadedTimelineState,
 } from "@bb/client-core";
@@ -58,6 +59,7 @@ export interface UseThreadTimelineControllerResult {
   isCatchingUpTimeline: boolean;
   isLoadingOlderTimelineRows: boolean;
   loadOlderTimelineRows: () => Promise<void>;
+  releaseRowsAboveLatestWindow: () => void;
   pendingTodos: ThreadTimelineResponse["pendingTodos"];
   timelineError: Error | null;
   timelineLoading: boolean;
@@ -327,6 +329,16 @@ export function useThreadTimelineController({
     threadId,
     updateLoadedTimeline,
   ]);
+  const releaseRowsAboveLatestWindow = useCallback(() => {
+    if (latestTimeline === undefined) return;
+    updateLoadedTimeline((current) =>
+      releaseLoadedRowsAboveLatestWindow({
+        current,
+        latestTimeline,
+        surfaceKey,
+      }),
+    );
+  }, [latestTimeline, surfaceKey, updateLoadedTimeline]);
   const loadedRows =
     loadedTimeline.surfaceKey === surfaceKey && loadedTimeline.rows.length > 0
       ? loadedTimeline.rows
@@ -377,6 +389,7 @@ export function useThreadTimelineController({
     isCatchingUpTimeline,
     isLoadingOlderTimelineRows,
     loadOlderTimelineRows,
+    releaseRowsAboveLatestWindow,
     pendingTodos: latestTimeline?.pendingTodos ?? null,
     timelineError,
     timelineLoading,
