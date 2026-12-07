@@ -18,6 +18,7 @@ function loadClaudeCodePlugin() {
 function providerOptions(
   declaration: ReturnType<typeof loadClaudeCodePlugin>["declaration"],
   settings: PluginProviderOptionsContext["settings"],
+  extensionStates?: PluginProviderOptionsContext["extensionStates"],
 ) {
   const deriveProviderOptions = declaration.deriveProviderOptions;
   if (deriveProviderOptions === undefined) {
@@ -29,6 +30,7 @@ function providerOptions(
     model: "claude-sonnet-5",
     permissionMode: "accept-edits",
     settings,
+    ...(extensionStates === undefined ? {} : { extensionStates }),
   });
 }
 
@@ -43,5 +45,31 @@ describe("the Claude Code provider settings", () => {
     expect(
       providerOptions(declaration, { sandboxEnabled: false }).sandboxEnabled,
     ).toBe(false);
+  });
+
+  it("derives claudeCodePermissionMode from persisted plan-mode extension state", () => {
+    const { declaration } = loadClaudeCodePlugin();
+
+    expect(
+      providerOptions(
+        declaration,
+        {},
+        { "provider-claude-code/plan-mode": { active: true } },
+      ).claudeCodePermissionMode,
+    ).toBe("plan");
+    expect(
+      providerOptions(
+        declaration,
+        {},
+        { "provider-claude-code/plan-mode": { active: false } },
+      ).claudeCodePermissionMode,
+    ).toBeUndefined();
+    expect(
+      providerOptions(
+        declaration,
+        {},
+        { "provider-claude-code/plan-mode": null },
+      ).claudeCodePermissionMode,
+    ).toBeUndefined();
   });
 });
