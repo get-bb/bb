@@ -1,8 +1,12 @@
 import { performance } from "node:perf_hooks";
 import { prepareCachedQuery } from "../connection.js";
 import { isBeforeLatestThreadEvent } from "./event-pruning-guards.js";
-import { events, threadPruningCursors } from "../schema.js";
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import {
+  events,
+  retainedEventOutputs,
+  threadPruningCursors,
+} from "../schema.js";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { DbQueryConnection } from "../connection.js";
 import type { ThreadEventType } from "@bb/domain";
 
@@ -528,9 +532,9 @@ function stripCompletedFileChangeDiffs(
   ids: readonly string[],
 ): number {
   if (ids.length === 0) return 0;
-  return db.run(sql`UPDATE events
+  const stripped = db.all<{ id: string }>(sql`UPDATE events
     SET data = json_set(data, '$.item.changes', (
-      SELECT json_group_array(json_remove(change.value, '$.diff'))
+      SELECT json_group_array(json_remove(change.value, '$.diff', '$.truncation'))
       FROM json_each(events.data, '$.item.changes') AS change
     ))
     WHERE id IN (${sql.join(
@@ -551,5 +555,17 @@ function stripCompletedFileChangeDiffs(
           AND completion.sequence > events.sequence
           AND completion.item_kind = 'fileChange'
           AND completion.parent_tool_call_id IS events.parent_tool_call_id
-      )`).changes;
+      )
+    RETURNING id`);
+  if (stripped.length > 0) {
+    db.delete(retainedEventOutputs)
+      .where(
+        inArray(
+          retainedEventOutputs.eventId,
+          stripped.map((row) => row.id),
+        ),
+      )
+      .run();
+  }
+  return stripped.length;
 }

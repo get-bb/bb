@@ -430,6 +430,7 @@ export interface ListThreadIdsWithLatestHostDaemonRestartInterruptionArgs {
 
 interface InsertStoredEventRowArgs {
   attachmentOwnership: ProjectAttachmentOwnershipMode;
+  writtenAt: number;
   conflict: "error" | "ignore";
   createdAt: number;
   data: string;
@@ -529,7 +530,10 @@ function insertStoredEventRow(
       args.attachmentOwnership,
     );
   }
-  if (prepared.retainedOutput !== null) {
+  if (
+    prepared.retainedOutput !== null &&
+    prepared.retainedOutput.expiresAt > args.writtenAt
+  ) {
     insertPreparedRetainedEventOutput(db, {
       eventId: id,
       output: prepared.retainedOutput,
@@ -562,6 +566,7 @@ export function insertEvents(
         const createdAt = input.createdAt ?? Date.now();
         const turnId = getThreadEventScopeTurnId(input.scope) ?? null;
         const insertResult = insertStoredEventRow(tx, {
+          writtenAt: createdAt,
           attachmentOwnership: "required",
           conflict: "ignore",
           createdAt,
@@ -924,6 +929,7 @@ export function appendDaemonEventsInTransaction(
       attachmentOwnership: "required",
       conflict: "error",
       createdAt: now,
+      writtenAt: now,
       data: input.data,
       environmentId: input.environmentId,
       itemId: input.itemId,
@@ -1119,6 +1125,7 @@ export function copyStoredThreadEventsInTransaction(
       flush();
       const insertResult = insertStoredEventRow(db, {
         ...values,
+        writtenAt: now,
         attachmentOwnership: "best-effort",
         conflict: "error",
         data,
@@ -1228,6 +1235,7 @@ export function appendStoredThreadEventsInTransaction(
       attachmentOwnership: "required",
       conflict: "error",
       createdAt: now,
+      writtenAt: now,
       data: JSON.stringify(args.data),
       environmentId: args.environmentId ?? null,
       itemId: itemFields.itemId,

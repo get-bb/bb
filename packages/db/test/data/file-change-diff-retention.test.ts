@@ -8,6 +8,7 @@ import {
   listStoredTimelineWindowEventRows,
 } from "../../src/data/events.js";
 import { upsertHost } from "../../src/data/hosts.js";
+import { advanceLiveEventPruning } from "../../src/data/resolved-item-pruning.js";
 import { createProject } from "../../src/data/projects.js";
 import {
   canHydrateRetainedEventOutputRowsWithinDataByteLimit,
@@ -20,7 +21,18 @@ import { createMigratedConnection } from "../../src/testing.js";
 
 const NOW = 1_800_000_000_000;
 
-function storeChanges(changes: readonly Record<string, unknown>[]) {
+interface StoreChangesOptions {
+  createdAt: number;
+  types: readonly ("item/started" | "item/completed")[];
+}
+
+function storeChanges(
+  changes: readonly Record<string, unknown>[],
+  options: StoreChangesOptions = {
+    createdAt: NOW,
+    types: ["item/started", "item/completed"],
+  },
+) {
   const db = createMigratedConnection();
   const host = upsertHost(db, noopNotifier, { name: "file-change-host" });
   const { project } = createProject(db, noopNotifier, {
@@ -45,9 +57,9 @@ function storeChanges(changes: readonly Record<string, unknown>[]) {
   insertEvents(
     db,
     noopNotifier,
-    (["item/started", "item/completed"] as const).map((type, index) => ({
+    options.types.map((type, index) => ({
       type,
-      createdAt: NOW,
+      createdAt: options.createdAt,
       threadId: thread.id,
       sequence: index + 1,
       scope: turnScope("turn-1"),
@@ -65,6 +77,13 @@ function readChanges(data: string): unknown {
   return JSON.parse(data).item.changes;
 }
 
+function retainedOutputCount(db: ReturnType<typeof createMigratedConnection>) {
+  return db.$client
+    .prepare("SELECT count(*) FROM retained_event_outputs")
+    .pluck()
+    .get();
+}
+
 describe("file-change diff retention", () => {
   it("stores the inline head of each oversized diff and retains the originals", () => {
     const large = "plain text\n".repeat(200_000);
@@ -80,6 +99,10 @@ describe("file-change diff retention", () => {
       {
         ...changes[0],
         diff: `${large.slice(0, 32_000)}\n…[2,168,000 more characters truncated]`,
+        truncation: {
+          originalLength: 2_200_000,
+          diffStats: { added: 200_000, removed: 0 },
+        },
       },
       changes[1],
       changes[2],
@@ -103,9 +126,9 @@ describe("file-change diff retention", () => {
       expect(read.map((row) => row.data)).toEqual(rows.map((row) => row.data));
     }
 
-    const [started, completed] = hydrateRetainedEventOutputRows(db, rows, NOW);
-    expect(started?.data).toBe(rows[0]?.data);
-    expect(completed?.data).toBe(data);
+    expect(
+      hydrateRetainedEventOutputRows(db, rows, NOW).map((row) => row.data),
+    ).toEqual([data, data]);
 
     const expired = hydrateRetainedEventOutputRows(
       db,
@@ -152,6 +175,10 @@ describe("file-change diff retention", () => {
         path: "bees.txt",
         kind: "add",
         diff: `a${"🐝".repeat(15_999)}\n…[8,002 more characters truncated]`,
+        truncation: {
+          originalLength: 40_001,
+          diffStats: { added: 1, removed: 0 },
+        },
       },
     ]);
     db.$client.close();
@@ -188,6 +215,10 @@ describe("file-change diff retention", () => {
         path: "big.txt",
         kind: "add",
         diff: `${large.slice(0, 32_000)}\n…[68,000 more characters truncated]`,
+        truncation: {
+          originalLength: 100_000,
+          diffStats: { added: 1, removed: 0 },
+        },
       },
     ];
     expect(copied.map((row) => readChanges(row.data))).toEqual([capped, capped]);
@@ -195,7 +226,7 @@ describe("file-change diff retention", () => {
       hydrateRetainedEventOutputRows(db, copied, Date.now()).map(
         (row) => row.data,
       ),
-    ).toEqual([copied[0]?.data, legacyData]);
+    ).toEqual([legacyData, legacyData]);
     db.$client.close();
   });
 
@@ -208,9 +239,162 @@ describe("file-change diff retention", () => {
     const { db, data, rows } = storeChanges(changes);
 
     expect(rows.map((row) => row.data)).toEqual([data, data]);
+    expect(retainedOutputCount(db)).toBe(0);
+    db.$client.close();
+  });
+
+  it("bounds an event of many diffs that each fit on their own", () => {
+    const diff = "z".repeat(30_000);
+    const changes = Array.from({ length: 10 }, (_, index) => ({
+      path: `file-${index}.txt`,
+      kind: "add",
+      diff,
+    }));
+    const { db, data, rows } = storeChanges(changes);
+
+    const stored = readChanges(rows[1]?.data ?? "") as {
+      diff: string;
+      truncation?: unknown;
+    }[];
+    expect(stored.slice(0, 8).map((change) => change.diff)).toEqual(
+      Array.from({ length: 8 }, () => diff),
+    );
+    const remaining = 256 * 1024 - 8 * 30_000;
+    expect(stored[8]?.diff).toBe(
+      `${diff.slice(0, remaining)}\n…[${(30_000 - remaining).toLocaleString("en-US")} more characters truncated]`,
+    );
+    expect(stored[9]?.diff).toBe("\n…[30,000 more characters truncated]");
+    for (const change of stored.slice(8)) {
+      expect(change.truncation).toEqual({
+        originalLength: 30_000,
+        diffStats: { added: 1, removed: 0 },
+      });
+    }
     expect(
-      db.$client.prepare("SELECT count(*) FROM retained_event_outputs").pluck().get(),
-    ).toBe(0);
+      hydrateRetainedEventOutputRows(db, rows, NOW).map((row) => row.data),
+    ).toEqual([data, data]);
+    db.$client.close();
+  });
+
+  it("keeps the full diff of a file change that never completes", () => {
+    const large = "q".repeat(50_000);
+    const { db, data, rows } = storeChanges(
+      [{ path: "pending.txt", kind: "add", diff: large }],
+      { createdAt: NOW, types: ["item/started"] },
+    );
+
+    expect(rows[0]?.data).not.toBe(data);
+    expect(
+      hydrateRetainedEventOutputRows(db, rows, NOW).map((row) => row.data),
+    ).toEqual([data]);
+    db.$client.close();
+  });
+
+  it("drops the started event's retained diffs when pruning strips them", () => {
+    const large = "p".repeat(50_000);
+    const { db, threadId, rows } = storeChanges([
+      { path: "done.txt", kind: "add", diff: large },
+    ]);
+    insertEvents(db, noopNotifier, [
+      {
+        type: "turn/completed",
+        createdAt: NOW,
+        threadId,
+        sequence: 3,
+        scope: turnScope("turn-1"),
+        itemKind: null,
+        itemId: null,
+        parentToolCallId: null,
+        data: JSON.stringify({ providerThreadId: "provider-root" }),
+      },
+    ]);
+    expect(retainedOutputCount(db)).toBe(2);
+
+    advanceLiveEventPruning(db, {
+      threadId,
+      kind: "file-change-diffs",
+      limit: 100,
+      deadline: Number.POSITIVE_INFINITY,
+    });
+
+    const [started, completed] = listStoredEventRows(db, { threadId });
+    expect(readChanges(started?.data ?? "")).toEqual([
+      { path: "done.txt", kind: "add" },
+    ]);
+    expect(completed?.data).toBe(rows[1]?.data);
+    expect(retainedOutputCount(db)).toBe(1);
+    expect(
+      hydrateRetainedEventOutputRows(db, [started!], NOW).map(
+        (row) => row.data,
+      ),
+    ).toEqual([started?.data]);
+    db.$client.close();
+  });
+
+  it("copies already-cut events unchanged with their retained diffs", () => {
+    const large = "c".repeat(50_000);
+    const { db, projectId, data, rows } = storeChanges([
+      { path: "cut.txt", kind: "add", diff: large },
+    ]);
+    const target = createThread(db, noopNotifier, {
+      status: "idle",
+      projectId,
+      providerId: "codex",
+    });
+
+    db.transaction(
+      (tx) =>
+        copyStoredThreadEventsInTransaction(tx, {
+          rows,
+          targetEnvironmentId: null,
+          targetThreadId: target.id,
+        }),
+      { behavior: "immediate" },
+    );
+
+    const copied = listStoredEventRows(db, { threadId: target.id });
+    expect(copied.map((row) => row.data)).toEqual(rows.map((row) => row.data));
+    expect(
+      hydrateRetainedEventOutputRows(db, copied, NOW).map((row) => row.data),
+    ).toEqual([data, data]);
+    db.$client.close();
+  });
+
+  it("does not retain diffs that are already expired when old events are copied", () => {
+    const large = "o".repeat(50_000);
+    const createdAt = Date.now() - COMPLETED_EVENT_OUTPUT_RETENTION_MS - 1;
+    const { db, projectId, threadId, data } = storeChanges([], {
+      createdAt,
+      types: ["item/started", "item/completed"],
+    });
+    const legacyData = data.replace(
+      '"changes":[]',
+      `"changes":[{"path":"old.txt","kind":"add","diff":"${large}"}]`,
+    );
+    db.$client
+      .prepare("UPDATE events SET data = ? WHERE thread_id = ?")
+      .run(legacyData, threadId);
+    const target = createThread(db, noopNotifier, {
+      status: "idle",
+      projectId,
+      providerId: "codex",
+    });
+
+    db.transaction(
+      (tx) =>
+        copyStoredThreadEventsInTransaction(tx, {
+          rows: listStoredEventRows(db, { threadId }),
+          targetEnvironmentId: null,
+          targetThreadId: target.id,
+        }),
+      { behavior: "immediate" },
+    );
+
+    const copied = listStoredEventRows(db, { threadId: target.id });
+    for (const row of copied) {
+      expect(Buffer.byteLength(row.data)).toBeLessThan(40_000);
+    }
+    expect(retainedOutputCount(db)).toBe(0);
     db.$client.close();
   });
 });

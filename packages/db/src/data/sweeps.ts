@@ -10,9 +10,9 @@ import { events, maintenanceScanCursors } from "../schema.js";
 import { bumpThreadEventRewriteGeneration } from "./event-rewrite-generation.js";
 import {
   insertPreparedRetainedEventOutput,
-  prepareCompletedEventOutputData,
+  prepareCompletedTextOutputData,
   prepareLegacyImageGenerationOutputData,
-  type PreparedCompletedEventOutputData,
+  type PreparedCompletedTextOutputData,
 } from "./retained-event-outputs.js";
 
 export const CLOSED_SESSION_ROW_RETENTION_MS = 7 * 24 * 60 * 60_000;
@@ -112,7 +112,7 @@ interface CompletedEventOutputMigrationStrategy {
   prepare: (
     candidate: CompletedEventOutputCandidateRow,
     args: MigrateNextCompletedEventItemOutputArgs,
-  ) => PreparedCompletedEventOutputData;
+  ) => PreparedCompletedTextOutputData;
   windowPolicy: string;
 }
 
@@ -523,11 +523,10 @@ const COMPLETED_EVENT_ITEM_OUTPUT_MIGRATION_STRATEGY: CompletedEventOutputMigrat
     listScanRows: listCompletedEventOutputScanRows,
     missingScanRowError: "Expected completed output migration scan row",
     prepare: (candidate, args) =>
-      prepareCompletedEventOutputData({
+      prepareCompletedTextOutputData({
         createdAt: candidate.created_at,
         data: candidate.data,
         itemKind: args.itemKind,
-        type: "item/completed",
       }),
     windowPolicy: COMPLETED_EVENT_OUTPUT_MIGRATION_WINDOW_POLICY,
   };
@@ -698,11 +697,7 @@ function migrateNextCompletedEventOutput(
   return {
     action: "migrated",
     eventId: candidate.id,
-    migratedBytes: Buffer.byteLength(
-      retainedOutput.outputPath === "changes"
-        ? JSON.stringify(retainedOutput.value)
-        : retainedOutput.value,
-    ),
+    migratedBytes: Buffer.byteLength(retainedOutput.value),
     migratedRows: 1,
     retained,
     scanRows,

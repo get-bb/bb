@@ -4,7 +4,11 @@ import {
   type ThreadEventItemType,
   type ThreadEventType,
 } from "@bb/domain";
-import { sliceUtf16Head, sliceUtf16HeadAndTail } from "@bb/text-utils";
+import {
+  getFileChangeDiffStats,
+  sliceUtf16Head,
+  sliceUtf16HeadAndTail,
+} from "@bb/text-utils";
 import type { DbQueryConnection } from "../connection.js";
 import {
   COMPLETED_EVENT_OUTPUT_RETAINED_HEAD_CHARS,
@@ -12,6 +16,7 @@ import {
   COMPLETED_EVENT_OUTPUT_RETENTION_MS,
   COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS,
   FILE_CHANGE_DIFF_RETAINED_HEAD_CHARS,
+  FILE_CHANGE_EVENT_DIFF_BUDGET_CHARS,
   RETAINED_EVENT_OUTPUT_TARGETS,
   type RetainedEventOutputPath,
   type RetainedEventOutputTarget,
@@ -23,17 +28,21 @@ import { queryInSqliteVariableBatches } from "./sqlite-variable-batches.js";
 const COMPLETED_EVENT_OUTPUT_TRUNCATION_MARKER =
   "\n\n[... output truncated by retention policy; showing beginning and end ...]\n\n";
 
+interface PreparedRetainedTextOutput {
+  expiresAt: number;
+  outputPath: RetainedEventTextOutputPath;
+  value: string;
+}
+
+interface PreparedRetainedFileChanges {
+  expiresAt: number;
+  outputPath: "changes";
+  value: unknown[];
+}
+
 type PreparedRetainedEventOutput =
-  | {
-      expiresAt: number;
-      outputPath: RetainedEventTextOutputPath;
-      value: string;
-    }
-  | {
-      expiresAt: number;
-      outputPath: "changes";
-      value: unknown[];
-    };
+  | PreparedRetainedTextOutput
+  | PreparedRetainedFileChanges;
 
 interface TruncatedOutput {
   retainedHeadLength: number;
@@ -41,10 +50,16 @@ interface TruncatedOutput {
   value: string;
 }
 
-export interface PreparedCompletedEventOutputData {
+interface PreparedEventOutputData<TOutput extends PreparedRetainedEventOutput> {
   data: string;
-  retainedOutput: PreparedRetainedEventOutput | null;
+  retainedOutput: TOutput | null;
 }
+
+export type PreparedCompletedEventOutputData =
+  PreparedEventOutputData<PreparedRetainedEventOutput>;
+
+export type PreparedCompletedTextOutputData =
+  PreparedEventOutputData<PreparedRetainedTextOutput>;
 
 interface PrepareCompletedEventOutputDataArgs {
   createdAt: number;
@@ -124,7 +139,7 @@ function prepareRetainedOutputData(args: {
   item: Record<string, unknown>;
   outputPath: RetainedEventTextOutputPath;
   payload: Record<string, unknown>;
-}): PreparedCompletedEventOutputData {
+}): PreparedCompletedTextOutputData {
   const value = args.item[args.outputPath];
   if (
     typeof value !== "string" ||
@@ -162,10 +177,14 @@ function prepareRetainedOutputData(args: {
   };
 }
 
-function capFileChangeDiff(diff: string): string {
-  const head = sliceUtf16Head(diff, FILE_CHANGE_DIFF_RETAINED_HEAD_CHARS);
+function capFileChangeDiff(diff: string, headChars: number): string {
+  const head = sliceUtf16Head(diff, headChars);
   const dropped = (diff.length - head.length).toLocaleString("en-US");
   return `${head}\n…[${dropped} more characters truncated]`;
+}
+
+function optionalString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
 }
 
 function prepareFileChangeDiffData(
@@ -186,31 +205,51 @@ function prepareFileChangeDiffData(
     return { data: args.data, retainedOutput: null };
   }
   const changes: unknown[] = payload.item.changes;
+  let remainingChars = FILE_CHANGE_EVENT_DIFF_BUDGET_CHARS;
   let capped = false;
   payload.item.changes = changes.map((change) => {
+    if (!isJsonObject(change) || typeof change.diff !== "string") {
+      return change;
+    }
+    const diff = change.diff;
     if (
-      !isJsonObject(change) ||
-      typeof change.diff !== "string" ||
-      change.diff.length <= COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS
+      change.truncation !== undefined ||
+      (diff.length <= COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS &&
+        diff.length <= remainingChars)
     ) {
+      remainingChars = Math.max(0, remainingChars - diff.length);
       return change;
     }
     capped = true;
-    return { ...change, diff: capFileChangeDiff(change.diff) };
+    const storedDiff = capFileChangeDiff(
+      diff,
+      Math.min(FILE_CHANGE_DIFF_RETAINED_HEAD_CHARS, remainingChars),
+    );
+    remainingChars = Math.max(0, remainingChars - storedDiff.length);
+    return {
+      ...change,
+      diff: storedDiff,
+      truncation: {
+        originalLength: diff.length,
+        diffStats: getFileChangeDiffStats({
+          path: optionalString(change.path) ?? "",
+          kind: optionalString(change.kind),
+          movePath: optionalString(change.movePath),
+          diff,
+        }),
+      },
+    };
   });
   if (!capped) {
     return { data: args.data, retainedOutput: null };
   }
   return {
     data: JSON.stringify(payload),
-    retainedOutput:
-      args.type === "item/completed"
-        ? {
-            expiresAt: args.createdAt + COMPLETED_EVENT_OUTPUT_RETENTION_MS,
-            outputPath: "changes",
-            value: changes,
-          }
-        : null,
+    retainedOutput: {
+      expiresAt: args.createdAt + COMPLETED_EVENT_OUTPUT_RETENTION_MS,
+      outputPath: "changes",
+      value: changes,
+    },
   };
 }
 
@@ -234,16 +273,12 @@ export function storedEventOutputMayBeCapped(args: {
   );
 }
 
-export function prepareCompletedEventOutputData(
-  args: PrepareCompletedEventOutputDataArgs,
-): PreparedCompletedEventOutputData {
-  if (capsFileChangeDiffs(args)) {
-    return args.data.length <= COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS
-      ? { data: args.data, retainedOutput: null }
-      : prepareFileChangeDiffData(args);
-  }
-  const target =
-    args.type === "item/completed" ? targetForItemKind(args.itemKind) : null;
+export function prepareCompletedTextOutputData(args: {
+  createdAt: number;
+  data: string;
+  itemKind: ThreadEventItemType | null;
+}): PreparedCompletedTextOutputData {
+  const target = targetForItemKind(args.itemKind);
   if (
     target === null ||
     args.data.length <= COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS
@@ -273,10 +308,24 @@ export function prepareCompletedEventOutputData(
   });
 }
 
+export function prepareCompletedEventOutputData(
+  args: PrepareCompletedEventOutputDataArgs,
+): PreparedCompletedEventOutputData {
+  if (capsFileChangeDiffs(args)) {
+    return args.data.length <= COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS
+      ? { data: args.data, retainedOutput: null }
+      : prepareFileChangeDiffData(args);
+  }
+  if (args.type !== "item/completed") {
+    return { data: args.data, retainedOutput: null };
+  }
+  return prepareCompletedTextOutputData(args);
+}
+
 export function prepareLegacyImageGenerationOutputData(args: {
   createdAt: number;
   data: string;
-}): PreparedCompletedEventOutputData {
+}): PreparedCompletedTextOutputData {
   let payload: unknown;
   try {
     payload = JSON.parse(args.data);
@@ -352,7 +401,10 @@ function hydratableOutputItem(
   row: HydratableStoredEventRow,
   payload: Record<string, unknown>,
 ): Record<string, unknown> {
-  if (row.type === "item/completed" && isJsonObject(payload.item)) {
+  if (
+    (row.type === "item/completed" || row.type === "item/started") &&
+    isJsonObject(payload.item)
+  ) {
     return payload.item;
   }
   if (

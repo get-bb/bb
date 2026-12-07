@@ -44,12 +44,6 @@ export {
 } from "./tool-call-parsing.js";
 export { formatShellCommandForDisplay } from "./shell-command-display.js";
 export {
-  getFileChangeAction,
-  getFileChangeDiffLines,
-  isPlainFileContentDiff,
-} from "./file-change-summary.js";
-export type { FileChangeAction } from "./file-change-summary.js";
-export {
   buildThreadTimelineFromEvents,
   buildThreadTimelineFromProjection,
   projectThreadTimelineEvents,

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   getFileChangeDiffStats,
   isPatchMetadataLine,
-} from "../src/file-change-summary.js";
+} from "../src/file-change-diff.js";
 
-describe("file-change-summary", () => {
+describe("file-change-diff", () => {
   it("recognizes patch metadata lines without treating content as metadata", () => {
     expect(isPatchMetadataLine("diff --git a/src/app.ts b/src/app.ts")).toBe(
       true,

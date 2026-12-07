@@ -293,6 +293,7 @@ function fileEditMessages(
               kind: change.kind,
               movePath: change.movePath ?? null,
               diff: change.diff,
+              truncation: change.truncation,
             },
             key:
               row?.key ?? `${record.itemId}:${change.movePath ?? change.path}`,

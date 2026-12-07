@@ -26,9 +26,9 @@ import type {
 } from "@bb/server-contract";
 import { assertNever } from "./assert-never.js";
 import { OWNERSHIP_CHANGE_VERBS } from "./family-a-verbs.js";
+import { getFileChangeAction } from "@bb/text-utils";
 import {
   formatFileChangePath,
-  getFileChangeAction,
   getFileChangeActionInfinitive,
   getFileChangeActionPastTense,
   getFileChangeActionPresentTense,
