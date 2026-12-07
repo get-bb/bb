@@ -6044,6 +6044,130 @@ describe("acp bridge: work the agent starts on its own", () => {
     }
   });
 
+  it("opens an agent turn for unprompted fs/write_text_file after turn/completed instead of dropping it to provider/unhandled", async () => {
+    const targetPath = join(workspaceDir, "late-agent-write.txt");
+    const { providerThreadId } = await startThread({
+      permissionMode: "accept-edits",
+      permissionEscalation: "ask",
+      envVars: { FAKE_ACP_WRITE_PATH: targetPath },
+    });
+    vi.useFakeTimers({ toFake: [...FAKED_TIMERS] });
+    try {
+      await runPromptedTurn(providerThreadId, "then-unprompted-write-file");
+      await waitFor(
+        () =>
+          threadEvents().some(
+            (event) =>
+              event.type === "provider/unhandled" ||
+              (event.type === "item/completed" &&
+                (event.item as { type?: string } | undefined)?.type ===
+                  "fileChange"),
+          )
+            ? true
+            : undefined,
+        "unprompted fs/write_text_file event",
+      );
+      expect(threadEventsOfType("provider/unhandled")).toEqual([]);
+      await waitForTurnStartedCount(2);
+      expect(turnStatuses()).toEqual(["completed"]);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      await waitFor(
+        () => (turnStatuses().length === 2 ? true : undefined),
+        "agent turn completion",
+      );
+      expect(turnStatuses()).toEqual(["completed", "completed"]);
+      expect(threadEventsOfType("provider/unhandled")).toEqual([]);
+      expect(readFileSync(targetPath, "utf8")).toBe("late write one\n");
+      expect(
+        threadEventsOfType("item/completed").map((event) => event.item),
+      ).toContainEqual(
+        expect.objectContaining({
+          type: "fileChange",
+          changes: [expect.objectContaining({ path: targetPath, kind: "add" })],
+        }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps subsequent late writes and replies in the agent turn opened by fs/write_text_file", async () => {
+    const targetPath = join(workspaceDir, "late-agent-sequence.txt");
+    const { providerThreadId } = await startThread({
+      permissionMode: "accept-edits",
+      permissionEscalation: "ask",
+      envVars: { FAKE_ACP_WRITE_PATH: targetPath },
+    });
+    vi.useFakeTimers({ toFake: [...FAKED_TIMERS] });
+    try {
+      await runPromptedTurn(
+        providerThreadId,
+        "then-unprompted-write-file-and-reply",
+      );
+      await waitFor(
+        () =>
+          agentMessageTexts().includes("late final reply") ? true : undefined,
+        "late final reply",
+      );
+      expect(threadEventsOfType("provider/unhandled")).toEqual([]);
+      await waitForTurnStartedCount(2);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      await waitFor(
+        () => (turnStatuses().length === 2 ? true : undefined),
+        "agent turn completion",
+      );
+      expect(turnStatuses()).toEqual(["completed", "completed"]);
+      expect(threadEventsOfType("turn/started")).toHaveLength(2);
+      expect(threadEventsOfType("provider/unhandled")).toEqual([]);
+      expect(readFileSync(targetPath, "utf8")).toBe("late write two\n");
+      expect(agentMessageTexts()).toEqual([
+        "prompted reply",
+        "late final reply",
+      ]);
+      const fileChanges = threadEventsOfType("item/completed").filter(
+        (event) =>
+          (event.item as { type?: string } | undefined)?.type === "fileChange",
+      );
+      expect(fileChanges).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("settles an agent turn opened by fs/write_text_file when the user starts the next turn", async () => {
+    const targetPath = join(workspaceDir, "late-write-then-prompt.txt");
+    const { providerThreadId } = await startThread({
+      permissionMode: "accept-edits",
+      permissionEscalation: "ask",
+      envVars: { FAKE_ACP_WRITE_PATH: targetPath },
+    });
+    await runPromptedTurn(providerThreadId, "then-unprompted-write-file");
+    await waitFor(
+      () =>
+        threadEvents().some(
+          (event) =>
+            event.type === "provider/unhandled" ||
+            (event.type === "item/completed" &&
+              (event.item as { type?: string } | undefined)?.type ===
+                "fileChange"),
+        )
+          ? true
+          : undefined,
+      "unprompted fs/write_text_file event",
+    );
+
+    await runPromptedTurn(providerThreadId, "follow up");
+    await waitFor(
+      () => (turnStatuses().length === 3 ? true : undefined),
+      "prompted turn after the agent turn",
+    );
+    expect(threadEventsOfType("provider/unhandled")).toEqual([]);
+    expect(turnStatuses()).toEqual(["completed", "completed", "completed"]);
+    expect(agentMessageTexts()).toEqual(["prompted reply", "echo:follow up"]);
+  });
+
   it("opens a turn for a compaction the agent starts on its own and keeps it open until the compaction ends", async () => {
     const { providerThreadId } = await startThread();
     vi.useFakeTimers({ toFake: [...FAKED_TIMERS] });
