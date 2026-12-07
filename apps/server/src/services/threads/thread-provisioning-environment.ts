@@ -239,6 +239,12 @@ export async function ensureThreadProvisionEnvironmentReady(
   }
   if (environment === null)
     throw new ApiError(404, "environment_not_found", "Environment not found");
+  if (environment.status === "destroyed")
+    throw new ApiError(
+      409,
+      "environment_not_ready",
+      "The selected environment was destroyed. Choose a different workspace.",
+    );
   await advanceEnvironmentProvisioning(deps, {
     environmentId: environment.id,
     threadId: thread.id,
