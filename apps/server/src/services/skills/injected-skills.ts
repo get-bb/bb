@@ -10,7 +10,10 @@ import type {
   HostDaemonInjectedSkillSource,
   HostDaemonSkillTreeFile,
 } from "@bb/host-daemon-contract";
-import { hashSkillTreeFiles } from "@bb/host-daemon-contract/skill-tree";
+import {
+  hashSkillTreeFiles,
+  MAX_SKILL_TREE_FILES,
+} from "@bb/host-daemon-contract/skill-tree";
 import { z } from "zod";
 import type { ServerLogger } from "../../types.js";
 import { joinHostPathSegments } from "../lib/host-path.js";
@@ -141,6 +144,11 @@ export class SkillTreeRegistry {
       ).map((file) => [file.sourcePath, file]),
     );
     const files = await this.#collectFiles(rootPath, rootPath, previousFiles);
+    if (files.length > MAX_SKILL_TREE_FILES) {
+      throw new Error(
+        `Skill tree has ${files.length} files, exceeding the limit of ${MAX_SKILL_TREE_FILES}`,
+      );
+    }
     const manifest: SkillTreeManifest = {
       files,
       rootPath,

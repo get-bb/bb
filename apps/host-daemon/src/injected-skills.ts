@@ -12,7 +12,10 @@ import {
   type HostDaemonSkillTreeFile,
   type HostDaemonSkillTreeManifest,
 } from "@bb/host-daemon-contract";
-import { hashSkillTreeFiles } from "@bb/host-daemon-contract/skill-tree";
+import {
+  hashSkillTreeFiles,
+  MAX_SKILL_TREE_FILES,
+} from "@bb/host-daemon-contract/skill-tree";
 import { isPathWithinDirectory } from "@bb/process-utils";
 import { SKILL_FILE_NAME } from "./command-discovery.js";
 import { isFsErrorWithCode } from "./fs-errors.js";
@@ -39,7 +42,6 @@ const STAGE_CATALOG_FILE = "catalog.json";
 const WINDOWS_RENAME_RETRY_BUDGET_MS = 5_000;
 const WINDOWS_TRANSIENT_RENAME_CODES = ["EPERM", "EACCES", "EBUSY"] as const;
 const SKILL_NAME_PATTERN = /^(?!.*--)[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
-const MAX_STAGED_SKILL_FILES = 1_000;
 const MAX_STAGED_SKILL_DEPTH = 24;
 export const EMPTY_SKILL_CATALOG_HASH = createHash("sha256")
   .update("bb-global-skills-v1-empty")
@@ -350,9 +352,9 @@ async function walkSkillTree(args: WalkSkillTreeArgs): Promise<void> {
     if (!entryStat.isFile()) {
       throw new Error(`Skill tree entry is not a regular file: ${sourcePath}`);
     }
-    if (args.state.files.length + 1 > MAX_STAGED_SKILL_FILES) {
+    if (args.state.files.length + 1 > MAX_SKILL_TREE_FILES) {
       throw new Error(
-        `Skill tree exceeds max file count ${MAX_STAGED_SKILL_FILES}: ${args.rootPath}`,
+        `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}: ${args.rootPath}`,
       );
     }
     const hashed = await hashFile(readPath);
@@ -787,9 +789,9 @@ function validatedManifestFiles(
       `Fetched skill tree hash mismatch: expected ${treeHash}, received ${manifest.treeHash}`,
     );
   }
-  if (manifest.files.length > MAX_STAGED_SKILL_FILES) {
+  if (manifest.files.length > MAX_SKILL_TREE_FILES) {
     throw new Error(
-      `Skill tree exceeds max file count ${MAX_STAGED_SKILL_FILES}`,
+      `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}`,
     );
   }
   const paths = new Set<string>();

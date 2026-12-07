@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import type { HostDaemonSkillTreeFile } from "./session.js";
 
+export const MAX_SKILL_TREE_FILES = 1_000;
+
 function compareStringsByCodePoint(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }

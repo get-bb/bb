@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { resolveDataDirSkillsRootPath } from "@bb/config/skill-storage-paths";
+import { MAX_SKILL_TREE_FILES } from "@bb/host-daemon-contract/skill-tree";
 import matter from "gray-matter";
 import { ApiError } from "../../errors.js";
 import { REGISTRY_SKILL_NAME_PATTERN } from "./registry-parse.js";
@@ -16,7 +17,6 @@ import { sliceUtf16Head } from "@bb/text-utils";
 const SKILL_FILE_NAME = "SKILL.md";
 const SKILLS_INSTALL_TIMEOUT_MS = 120_000;
 const MAX_INSTALL_OUTPUT_BYTES = 1_000_000;
-const MAX_SKILL_FILES = 1_000;
 const MAX_SKILL_DIRECTORIES = 1_000;
 const MAX_SKILL_DEPTH = 24;
 const REGISTRY_SKILLS_CLI_VERSION = "1.5.19";
@@ -227,7 +227,7 @@ async function collectBoundedSkillTree(
         throw new Error("Skill tree contains a special file");
       }
       fileCount += 1;
-      if (fileCount > MAX_SKILL_FILES) {
+      if (fileCount > MAX_SKILL_TREE_FILES) {
         throw new Error("Skill tree exceeds installation limits");
       }
       entries.push({
