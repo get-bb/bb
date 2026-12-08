@@ -520,6 +520,9 @@ importers:
       remend:
         specifier: 1.3.1
         version: 1.3.1
+      shiki:
+        specifier: 4.6.0
+        version: 4.6.0
       sonner:
         specifier: ^2.0.8
         version: 2.0.8(patch_hash=1ee8bc2eeef70fadc969449726492c55490fad5935fbc623626a75333bd6f150)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
