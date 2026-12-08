@@ -11,8 +11,8 @@ Agent mode flags:
 
 ```text
 --prompt <prompt>              Prompt to run when due
---provider <id>                Provider ID
---model <model>                Model ID
+--provider <id>                Provider ID (default: calling thread, project, or user default)
+--model <model>                Model ID (default: calling thread, project, or provider default)
 --reasoning <level>            Level id the model lists, such as low, medium, or high
 --service-tier <tier>          Literal tier id the provider lists, including none
 --clear-service-tier           Clear the tier; cannot combine with --service-tier
@@ -22,6 +22,11 @@ Agent mode flags:
 --new-environment <kind>       Create a new environment (worktree)
 --base-branch <branch>         Base branch for new managed worktrees
 ```
+
+When you omit `--provider` or `--model` on `create`, the plugin uses the calling
+thread's provider and model. Outside a thread, it uses the project defaults and
+then the user and provider defaults. Model inheritance stays within the selected
+provider.
 
 When `--permission-mode` is omitted, the plugin chooses Approve for me
 (`auto`) when the provider supports it and otherwise uses Full Access
