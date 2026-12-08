@@ -717,8 +717,17 @@ async function createPendingThreadAndAttemptFirstDispatch(
 }
 
 interface ResolveCreateThreadVisibilityArgs {
-  parentThread: Pick<Thread, "visibility"> | null;
+  parentThread: Pick<
+    Thread,
+    "originKind" | "originPluginId" | "visibility"
+  > | null;
   requestedVisibility: ThreadVisibility | undefined;
+}
+
+function isSideChatForkThread(
+  thread: Pick<Thread, "originKind" | "originPluginId">,
+): boolean {
+  return thread.originKind === "fork" && thread.originPluginId === "side-chat";
 }
 
 function resolveCreateThreadVisibility(
@@ -727,7 +736,10 @@ function resolveCreateThreadVisibility(
   if (args.requestedVisibility !== undefined) {
     return args.requestedVisibility;
   }
-  return args.parentThread?.visibility ?? "visible";
+  if (args.parentThread === null || isSideChatForkThread(args.parentThread)) {
+    return "visible";
+  }
+  return args.parentThread.visibility;
 }
 
 function resolveCreateThreadPluginMetadata(

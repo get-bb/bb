@@ -310,7 +310,8 @@ out of sidebar organization and do not contribute unread/pending favicon
 attention. They otherwise retain ordinary
 list, search, prompt-history, section, lifecycle, parent-operation, direct-open,
 and direct-ID behavior. A thread you spawn with a `parentThreadId` inherits the
-parent's visibility when you omit `visibility`, and a hidden child still
+parent's visibility when you omit `visibility` (except children of a side chat,
+which default to `visible`), and a hidden child still
 reports its turns and blockers to its parent. This is an organization contract, not a security
 boundary: plugins are full-trust server code.
 
