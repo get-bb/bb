@@ -105,6 +105,31 @@ describe("listServerOwnedEntries", () => {
     ]);
   });
 
+  it("lists a tree's files depth first in name order with their sizes", async () => {
+    const dataDir = await makeTempDir();
+    const ordered = [
+      "attachments/a/b/c/deep.txt",
+      ...Array.from(
+        { length: 40 },
+        (_, index) =>
+          `attachments/a/b/file-${String(index).padStart(2, "0")}.txt`,
+      ),
+      "attachments/a/z.txt",
+      "attachments/a-b.txt",
+      "attachments/b.txt",
+    ];
+    for (const relativePath of [...ordered].reverse()) {
+      await writeFixtureFile(dataDir, relativePath);
+    }
+
+    const [attachments] = (await listServerOwnedEntries(dataDir)).entries;
+
+    expect(attachments?.files.map((file) => file.path)).toEqual(ordered);
+    expect(attachments?.files.map((file) => file.sizeBytes)).toEqual(
+      ordered.map((relativePath) => fixtureBody(relativePath).length),
+    );
+  });
+
   it("returns an empty inventory for a daemon-only data directory", async () => {
     const dataDir = await makeTempDir();
     await writeFixtureFile(dataDir, "host-id");

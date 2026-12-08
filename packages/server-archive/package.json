@@ -19,6 +19,7 @@
   "dependencies": {
     "@bb/config": "workspace:*",
     "@bb/domain": "workspace:*",
+    "@bb/file-transfer": "workspace:*",
     "tar": "8.1.3",
     "zod": "^4.6.7"
   },

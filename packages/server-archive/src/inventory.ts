@@ -1,6 +1,7 @@
 import type { Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { mapFilesConcurrently } from "@bb/file-transfer";
 import { lstatOrNull } from "./fs-utils.js";
 import { isSafeRelativePath, resolveRelativePath } from "./relative-path.js";
 import {
@@ -45,42 +46,68 @@ async function readSortedDirectory(path: string): Promise<Dirent[]> {
   return entries.sort((left, right) => compareNames(left.name, right.name));
 }
 
+interface CandidateFile {
+  path: string;
+  absolutePath: string;
+}
+
+async function collectCandidateFiles(
+  absolutePath: string,
+  relativePath: string,
+  inventory: ServerOwnedInventory,
+): Promise<CandidateFile[]> {
+  const children = await readSortedDirectory(absolutePath);
+  const nested = await mapFilesConcurrently(
+    children,
+    async (child): Promise<CandidateFile[]> => {
+      const childRelativePath = `${relativePath}/${child.name}`;
+      const childAbsolutePath = join(absolutePath, child.name);
+      if (!isSafeRelativePath(childRelativePath)) {
+        inventory.skippedPaths.push(childRelativePath);
+        return [];
+      }
+      if (child.isDirectory()) {
+        return collectCandidateFiles(
+          childAbsolutePath,
+          childRelativePath,
+          inventory,
+        );
+      }
+      if (!child.isFile()) {
+        inventory.skippedPaths.push(childRelativePath);
+        return [];
+      }
+      return [{ path: childRelativePath, absolutePath: childAbsolutePath }];
+    },
+  );
+  return nested.flat();
+}
+
 async function collectDirectoryFiles(
   absolutePath: string,
   relativePath: string,
-  files: ServerOwnedFile[],
   inventory: ServerOwnedInventory,
-): Promise<void> {
-  for (const child of await readSortedDirectory(absolutePath)) {
-    const childRelativePath = `${relativePath}/${child.name}`;
-    const childAbsolutePath = join(absolutePath, child.name);
-    if (!isSafeRelativePath(childRelativePath)) {
-      inventory.skippedPaths.push(childRelativePath);
-      continue;
-    }
-    if (child.isDirectory()) {
-      await collectDirectoryFiles(
-        childAbsolutePath,
-        childRelativePath,
-        files,
-        inventory,
-      );
-      continue;
-    }
-    if (!child.isFile()) {
-      inventory.skippedPaths.push(childRelativePath);
-      continue;
-    }
-    const stats = await lstatOrNull(childAbsolutePath);
-    if (stats?.isFile() === true) {
-      files.push({
-        path: childRelativePath,
-        absolutePath: childAbsolutePath,
-        sizeBytes: stats.size,
-        sqliteDatabase: false,
-      });
-    }
-  }
+): Promise<ServerOwnedFile[]> {
+  const candidates = await collectCandidateFiles(
+    absolutePath,
+    relativePath,
+    inventory,
+  );
+  const stats = await mapFilesConcurrently(candidates, (candidate) =>
+    lstatOrNull(candidate.absolutePath),
+  );
+  return candidates.flatMap((candidate, index) => {
+    const candidateStats = stats[index];
+    return candidateStats?.isFile() === true
+      ? [
+          {
+            ...candidate,
+            sizeBytes: candidateStats.size,
+            sqliteDatabase: false,
+          },
+        ]
+      : [];
+  });
 }
 
 async function collectRoot(
@@ -109,9 +136,11 @@ async function collectRoot(
     return;
   }
   if (stats.isDirectory() && root.kind === "tree") {
-    const files: ServerOwnedFile[] = [];
-    await collectDirectoryFiles(absolutePath, root.path, files, inventory);
-    inventory.entries.push({ path: root.path, kind: "directory", files });
+    inventory.entries.push({
+      path: root.path,
+      kind: "directory",
+      files: await collectDirectoryFiles(absolutePath, root.path, inventory),
+    });
     return;
   }
   inventory.skippedPaths.push(root.path);

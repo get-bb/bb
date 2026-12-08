@@ -3211,6 +3211,9 @@ importers:
       '@bb/domain':
         specifier: workspace:*
         version: link:../domain
+      '@bb/file-transfer':
+        specifier: workspace:*
+        version: link:../file-transfer
       tar:
         specifier: 8.1.3
         version: 8.1.3
