@@ -1232,7 +1232,10 @@ each database. Every 100 ms it asks that connection for the WAL's size with
 `wal_checkpoint(PASSIVE)` once the WAL holds 1,000 frames the database file
 lacks, the same point SQLite's default autocheckpoint would; it checkpoints
 right away again while the WAL holds 4,096 frames or more and is still
-growing. Small commits therefore cost no fsync until 1,000 frames accumulate.
+growing. When a WAL file grows to 32 MiB or larger and all of its frames have
+been checkpointed, the worker runs a non-blocking `wal_checkpoint(TRUNCATE)`
+to shrink the `-wal` file back to zero bytes. Small commits therefore cost no
+fsync until 1,000 frames accumulate.
 The server's own connections set
 `wal_autocheckpoint=0`, so a commit no longer copies the WAL into the
 database file and fsyncs it. If sustained writes grow the WAL past 16,384
