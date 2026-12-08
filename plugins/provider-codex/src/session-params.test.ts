@@ -794,21 +794,36 @@ describe("toCodexServiceTier", () => {
 });
 
 describe("toCodexDynamicTools", () => {
+  const inputSchema = { type: "object", properties: {} };
+  const tool = (name: string, extra: { alwaysListed?: true } = {}) => ({
+    name,
+    description: name,
+    inputSchema,
+    ...extra,
+  });
+  const listed = (name: string) => ({
+    type: "function",
+    name,
+    description: name,
+    inputSchema,
+  });
+
   it("passes dynamic tool specs through with their input schema intact", () => {
     expect(
-      toCodexDynamicTools([
-        {
-          name: "bb_test_ping",
-          description: "Ping the host",
-          inputSchema: {
-            type: "object",
-            properties: {
-              ping: { type: "boolean" },
+      toCodexDynamicTools(
+        [
+          {
+            name: "bb_test_ping",
+            description: "Ping the host",
+            inputSchema: {
+              type: "object",
+              properties: { ping: { type: "boolean" } },
+              required: ["ping"],
             },
-            required: ["ping"],
           },
-        },
-      ]),
+        ],
+        { deferLoading: false },
+      ),
     ).toEqual([
       {
         type: "function",
@@ -816,14 +831,57 @@ describe("toCodexDynamicTools", () => {
         description: "Ping the host",
         inputSchema: {
           type: "object",
-          properties: {
-            ping: { type: "boolean" },
-          },
+          properties: { ping: { type: "boolean" } },
           required: ["ping"],
         },
       },
     ]);
-    expect(toCodexDynamicTools(undefined)).toBeUndefined();
+    expect(
+      toCodexDynamicTools(undefined, { deferLoading: true }),
+    ).toBeUndefined();
+  });
+
+  it("sends the flat tool list when Codex cannot defer tools", () => {
+    const tools = [
+      tool("plugin_a_do"),
+      tool("plugin_b_do", { alwaysListed: true }),
+    ];
+    expect(toCodexDynamicTools(tools, { deferLoading: false })).toEqual(
+      tools.map((entry) => listed(entry.name)),
+    );
+  });
+
+  it("keeps alwaysListed tools top-level and defers every other tool in one namespace", () => {
+    const specs = toCodexDynamicTools(
+      [
+        tool("update_environment_directory", { alwaysListed: true }),
+        tool("plugin_a_do"),
+        tool("AskUserQuestion", { alwaysListed: true }),
+        tool("plugin_b_do"),
+      ],
+      { deferLoading: true },
+    );
+    expect(specs).toEqual([
+      listed("update_environment_directory"),
+      listed("AskUserQuestion"),
+      {
+        type: "namespace",
+        name: "bb_plugins",
+        description: expect.any(String),
+        tools: [
+          { ...listed("plugin_a_do"), deferLoading: true },
+          { ...listed("plugin_b_do"), deferLoading: true },
+        ],
+      },
+    ]);
+  });
+
+  it("omits the namespace when every tool is always listed", () => {
+    expect(
+      toCodexDynamicTools([tool("only_tool", { alwaysListed: true })], {
+        deferLoading: true,
+      }),
+    ).toEqual([listed("only_tool")]);
   });
 });
 

@@ -13,6 +13,7 @@ import path from "node:path";
 import type { ReasoningEffort as CodexReasoningEffort } from "./generated/codex-app-server/schema/ReasoningEffort.js";
 import type { JsonValue } from "./generated/codex-app-server/schema/serde_json/JsonValue.js";
 import type { SandboxPolicy } from "./generated/codex-app-server/schema/v2/SandboxPolicy.js";
+import type { DynamicToolNamespaceTool } from "./generated/codex-app-server/schema/v2/DynamicToolNamespaceTool.js";
 import type { DynamicToolSpec } from "./generated/codex-app-server/schema/v2/DynamicToolSpec.js";
 import type { SandboxMode as CodexSandboxMode } from "./generated/codex-app-server/schema/v2/SandboxMode.js";
 import type { ThreadStartParams } from "./generated/codex-app-server/schema/v2/ThreadStartParams.js";
@@ -698,15 +699,42 @@ interface CodexDynamicToolInput {
   name: string;
   description: string;
   inputSchema: unknown;
+  alwaysListed?: true;
 }
+
+const CODEX_DEFERRED_TOOL_NAMESPACE = {
+  name: "bb_plugins",
+  description:
+    "bb plugin tools. Their schemas load on demand: find a tool with tool_search by name or purpose, then call it in this namespace.",
+};
 
 export function toCodexDynamicTools(
   dynamicTools: readonly CodexDynamicToolInput[] | undefined,
+  options: { deferLoading: boolean },
 ): DynamicToolSpec[] | undefined {
-  return dynamicTools?.map((tool) => ({
-    type: "function",
-    name: tool.name,
-    description: tool.description,
-    inputSchema: jsonValueSchema.parse(tool.inputSchema),
-  }));
+  if (dynamicTools === undefined) return undefined;
+  const listed: DynamicToolSpec[] = [];
+  const deferred: DynamicToolNamespaceTool[] = [];
+  for (const tool of dynamicTools) {
+    const spec = {
+      type: "function" as const,
+      name: tool.name,
+      description: tool.description,
+      inputSchema: jsonValueSchema.parse(tool.inputSchema),
+    };
+    if (options.deferLoading && tool.alwaysListed !== true) {
+      deferred.push({ ...spec, deferLoading: true });
+    } else {
+      listed.push(spec);
+    }
+  }
+  if (deferred.length === 0) return listed;
+  return [
+    ...listed,
+    {
+      type: "namespace",
+      ...CODEX_DEFERRED_TOOL_NAMESPACE,
+      tools: deferred,
+    },
+  ];
 }

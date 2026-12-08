@@ -109,6 +109,7 @@ export const RESERVED_AGENT_TOOL_NAMES: readonly string[] = [
   // (packages/provider-bridge-acp/src/bridge/deferred-tools.ts).
   "bb_search_tools",
   "bb_call_tool",
+  "bb_plugins",
 ];
 
 /** JSON values ≤256KB; larger writes are rejected with a clear error. */

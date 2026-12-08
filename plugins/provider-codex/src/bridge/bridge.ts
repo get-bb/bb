@@ -481,6 +481,10 @@ const codexThreadStatusChangedParamsSchema = z
   })
   .passthrough();
 
+interface LoadedCodexModelCatalog extends CodexModelCatalog {
+  configuredModel: string | null;
+}
+
 interface CodexBridgeSession {
   bbThreadId: string;
   codexThreadId: string | null;
@@ -503,8 +507,10 @@ interface CodexBridgeSession {
   quotaRecoveryAttempted: boolean;
   quotaRecoveryAllowed: boolean;
   rebuildBeforeNextTurnReason: string | null;
+  deferredDynamicTools: boolean;
+  deferredToolsWarnedModel: string | null;
   daybreakEnabled: boolean | null;
-  modelCatalog: Promise<CodexModelCatalog | null> | null;
+  modelCatalog: Promise<LoadedCodexModelCatalog | null> | null;
   publishedSessionOptions: string | null;
   closing: boolean;
   previousChildExit: Promise<void> | null;
@@ -1146,9 +1152,14 @@ const initializeChildResultSchema = z.object({
   userAgent: z.string().optional(),
 });
 
+interface CodexChildSupport {
+  agentsEnabled: boolean;
+  deferredDynamicTools: boolean;
+}
+
 async function initializeChild(
   connection: CodexAppServerConnection,
-): Promise<boolean> {
+): Promise<CodexChildSupport> {
   const result = await connection.request({
     method: "initialize",
     params: CODEX_INITIALIZE_PARAMS,
@@ -1166,7 +1177,12 @@ async function initializeChild(
   const version = versionFrom(
     result.userAgent?.match(/^[^/\s]+\/(\S+)/)?.[1] ?? null,
   );
-  return version !== null && compareVersions(version, "0.145.0") >= 0;
+  const atLeast = (minimum: string): boolean =>
+    version !== null && compareVersions(version, minimum) >= 0;
+  return {
+    agentsEnabled: atLeast("0.145.0"),
+    deferredDynamicTools: atLeast("0.170.0"),
+  };
 }
 
 const codexThreadIdentityResultSchema = z
@@ -1188,43 +1204,91 @@ const codexThreadIdentityResultSchema = z
 
 const SESSION_OPTIONS_STATE_KIND = "bb/session-options";
 const SESSION_MODEL_CATALOG_TIMEOUT_MS = 10_000;
+const DEFAULT_DEFERRED_TOOLS_CATALOG_WAIT_MS = 1_500;
+
+function deferredToolsCatalogWaitMs(): number {
+  const raw = Number(process.env["BB_CODEX_DEFERRED_TOOLS_CATALOG_WAIT_MS"]);
+  return Number.isFinite(raw) && raw > 0
+    ? raw
+    : DEFAULT_DEFERRED_TOOLS_CATALOG_WAIT_MS;
+}
+
+async function waitForDeferralCatalog(
+  catalogPromise: Promise<LoadedCodexModelCatalog | null>,
+): Promise<LoadedCodexModelCatalog | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      catalogPromise,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), deferredToolsCatalogWaitMs());
+        timer.unref();
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
 
 async function loadModelCatalog(
   connection: CodexAppServerConnection,
   timeoutMs: number,
-): Promise<CodexModelCatalog> {
-  const result = await connection.request({
-    method: "model/list",
-    params: {},
-    resultSchema: ignoredChildResultSchema,
-    timeoutMs,
-  });
-  const catalog = parseModelCatalog(result);
-  const configuredModel = await connection
-    .request({
-      method: "config/read",
+): Promise<LoadedCodexModelCatalog> {
+  const [result, configuredModel] = await Promise.all([
+    connection.request({
+      method: "model/list",
       params: {},
-      resultSchema: z.object({
-        config: z.object({ model: z.string().nullish() }),
-      }),
+      resultSchema: ignoredChildResultSchema,
       timeoutMs,
-    })
-    .then((configResult) => configResult.config.model)
-    .catch(() => null);
+    }),
+    connection
+      .request({
+        method: "config/read",
+        params: {},
+        resultSchema: z.object({
+          config: z.object({ model: z.string().nullish() }),
+        }),
+        timeoutMs,
+      })
+      .then((configResult) => configResult.config.model || null)
+      .catch(() => null),
+  ]);
+  const catalog = parseModelCatalog(result);
   if (catalog.models.some((model) => model.model === configuredModel)) {
     for (const model of catalog.models) {
       model.isDefault = model.model === configuredModel;
     }
   }
-  return catalog;
+  return { ...catalog, configuredModel };
 }
 
 function loadSessionModelCatalog(
   connection: CodexAppServerConnection,
-): Promise<CodexModelCatalog | null> {
+): Promise<LoadedCodexModelCatalog | null> {
   return loadModelCatalog(connection, SESSION_MODEL_CATALOG_TIMEOUT_MS).catch(
     () => null,
   );
+}
+
+function isModelInCatalog(catalog: CodexModelCatalog, model: string): boolean {
+  return (
+    catalog.models.some((entry) => entry.model === model) ||
+    catalog.selectedOnlyModels.some((entry) => entry.model === model)
+  );
+}
+
+function isSelectedModelInCatalog(
+  catalog: LoadedCodexModelCatalog | null,
+  selectedModel: string | null | undefined,
+): boolean {
+  if (catalog === null) return false;
+  const model =
+    selectedModel ??
+    catalog.configuredModel ??
+    catalog.models.find((entry) => entry.isDefault)?.model;
+  return model !== undefined && isModelInCatalog(catalog, model);
 }
 
 function publishDaybreakState(
@@ -1422,6 +1486,8 @@ async function constructThreadSession(
     quotaRecoveryAttempted: false,
     quotaRecoveryAllowed: !poolSelected,
     rebuildBeforeNextTurnReason: null,
+    deferredDynamicTools: false,
+    deferredToolsWarnedModel: null,
     daybreakEnabled: null,
     modelCatalog: null,
     publishedSessionOptions: existing?.publishedSessionOptions ?? null,
@@ -1479,17 +1545,53 @@ async function constructThreadSession(
   session.connection = connection;
 
   try {
-    const supportsAgentsEnabled = await initializeChild(connection);
+    const childSupport = await initializeChild(connection);
 
     const preparedGitRoots = translator.prepareWorkspaceWriteGitRoots({
-      supportsAgentsEnabled,
+      supportsAgentsEnabled: childSupport.agentsEnabled,
       command: {
         threadId: args.threadId,
         cwd: args.cwd,
         options: decoded.sessionOptions,
       },
     });
-    const dynamicTools = toCodexDynamicTools(args.dynamicTools);
+    const hasDeferrableTools = (args.dynamicTools ?? []).some(
+      (tool) => tool.alwaysListed !== true,
+    );
+    const catalogPromise =
+      args.request.kind === "start" &&
+      childSupport.deferredDynamicTools &&
+      hasDeferrableTools
+        ? loadSessionModelCatalog(connection)
+        : null;
+    const deferLoading =
+      catalogPromise !== null &&
+      isSelectedModelInCatalog(
+        await waitForDeferralCatalog(catalogPromise),
+        decoded.sessionOptions.model,
+      );
+    const dynamicTools =
+      args.request.kind === "start"
+        ? toCodexDynamicTools(args.dynamicTools, {
+            deferLoading,
+          })
+        : undefined;
+    const forkedSourceId =
+      args.request.kind === "fork" ? args.request.sourceProviderThreadId : null;
+    session.deferredDynamicTools =
+      args.request.kind === "start"
+        ? deferLoading
+        : (existing?.deferredDynamicTools ??
+          (forkedSourceId !== null &&
+            [...sessionsByBbThreadId.values()].some(
+              (candidate) =>
+                candidate.codexThreadId === forkedSourceId &&
+                candidate.deferredDynamicTools,
+            )));
+    session.deferredToolsWarnedModel =
+      args.request.kind === "start"
+        ? null
+        : (existing?.deferredToolsWarnedModel ?? null);
     const instructionOverrides = resolveCodexInstructionOverrides({
       instructionMode: args.instructionMode,
       options: decoded.sessionOptions,
@@ -1632,7 +1734,7 @@ async function constructThreadSession(
         decoded.daybreak,
       );
     }
-    const modelCatalog = loadSessionModelCatalog(connection);
+    const modelCatalog = catalogPromise ?? loadSessionModelCatalog(connection);
     session.modelCatalog = modelCatalog;
     void modelCatalog.then((catalog) => {
       if (!session.closing && catalog !== null) {
@@ -1699,6 +1801,8 @@ function registerResumableSession(session: CodexBridgeSession): void {
     quotaRecoveryAttempted: false,
     quotaRecoveryAllowed: session.quotaRecoveryAllowed,
     rebuildBeforeNextTurnReason: null,
+    deferredDynamicTools: session.deferredDynamicTools,
+    deferredToolsWarnedModel: session.deferredToolsWarnedModel,
     daybreakEnabled: session.daybreakEnabled,
     modelCatalog: null,
     publishedSessionOptions: session.publishedSessionOptions,
@@ -1897,6 +2001,39 @@ async function handleThreadConstruction(
   }
 }
 
+function warnIfDeferredToolsUnavailable(
+  session: CodexBridgeSession,
+  turnModel: string | undefined,
+): void {
+  if (!session.deferredDynamicTools || turnModel === undefined) {
+    return;
+  }
+  const serial = session.serial;
+  const bbThreadId = session.bbThreadId;
+  void session.modelCatalog?.then((catalog) => {
+    if (catalog === null || currentSession(bbThreadId, serial) !== session) {
+      return;
+    }
+    if (isModelInCatalog(catalog, turnModel)) {
+      session.deferredToolsWarnedModel = null;
+      return;
+    }
+    if (session.deferredToolsWarnedModel === turnModel) {
+      return;
+    }
+    session.deferredToolsWarnedModel = turnModel;
+    sendThreadDeltas(session, [
+      {
+        kind: "provider.warning",
+        category: "general",
+        summary: `Plugin tools are not available to "${turnModel}" on this thread`,
+        details:
+          "This Codex session started with deferred plugin tools, which require a model from Codex's catalog. Start a new thread with this model to list plugin tools.",
+      },
+    ]);
+  });
+}
+
 interface LiveSessionForTurn {
   session: CodexBridgeSession;
   connection: CodexAppServerConnection;
@@ -1919,6 +2056,16 @@ async function requireLiveSessionForTurn(
       ? session.environmentHash
       : environmentHash(turnEnvVars),
   );
+  const ensureCurrent = (candidate: CodexBridgeSession): void => {
+    if (
+      candidate.closing ||
+      sessionsByBbThreadId.get(params.threadId) !== candidate
+    ) {
+      throw new Error(
+        `No active codex session for thread "${params.threadId}"`,
+      );
+    }
+  };
   const revokesWriteRoot = (candidate: CodexBridgeSession): boolean =>
     candidate.grantedWriteRoots.some(
       (root) => !decoded.additionalWorkspaceWriteRoots.includes(root),
@@ -1941,6 +2088,7 @@ async function requireLiveSessionForTurn(
           : null));
   if (revokesWriteRoot(session)) {
     session = await forkWithoutRevokedRoots(session);
+    ensureCurrent(session);
   } else if (resumeReason !== null) {
     session = await rebuildThreadSession(
       session,
@@ -1948,10 +2096,13 @@ async function requireLiveSessionForTurn(
       resumeReason,
       "resume",
     );
+    ensureCurrent(session);
     if (revokesWriteRoot(session)) {
       session = await forkWithoutRevokedRoots(session);
+      ensureCurrent(session);
     }
   }
+  ensureCurrent(session);
   if (session.connection === null) {
     throw new Error(`No active codex session for thread "${params.threadId}"`);
   }
@@ -2310,6 +2461,7 @@ async function handleTurnStart(
         resultSchema: ignoredChildResultSchema,
       });
     } else {
+      warnIfDeferredToolsUnavailable(session, decoded.sessionOptions.model);
       const permissionSettings = toCodexPermissionSettings({
         additionalWorkspaceWriteRoots: decoded.additionalWorkspaceWriteRoots,
         gitWritableRoots: session.translator.getThreadGitWritableRoots(
