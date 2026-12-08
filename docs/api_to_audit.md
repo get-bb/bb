@@ -6874,8 +6874,9 @@ PATH npm with the Node that owns it, else the bundled npm; self-update uses it.
 package cannot be resolved next to the calling bundle. `experimental_spawnHostProcess`,
 `experimental_forkHostProcess`, `experimental_execHostFile`, and
 `experimental_execHostFileCallback` use it to launch processes and never wait for
-discovery. Missing executables and exit 127 start a background refresh; running
-commands are never replayed automatically. When a launch's leading Node
+discovery. Missing executables, exit 127, and non-zero exits after a login-only PATH fallback
+(rate-limited to 30 s) start a background refresh; running commands are never
+replayed automatically. When a launch's leading Node
 options (or a fork's `execArgv`, which defaults to the parent's) carry
 `--use-env-proxy`, `command` and `experimental_forkHostProcess` drop the flag if
 the child's `HTTP_PROXY`/`HTTPS_PROXY` (either case) is not an `http:`/`https:`

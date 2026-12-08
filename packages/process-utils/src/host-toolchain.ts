@@ -37,6 +37,7 @@ const SHELL_START = "__BB_SHELL_ENV_START__";
 const SHELL_END = "__BB_SHELL_ENV_END__";
 const PROBE_TIMEOUT_MS = 3000;
 const PROBE_OUTPUT_MAX_CHARS = 1024 * 1024;
+const PARTIAL_REFRESH_COOLDOWN_MS = 30_000;
 
 export interface HostCommand {
   command: string;
@@ -141,10 +142,15 @@ function runProbe(
   });
 }
 
+interface ShellEnvironmentResult {
+  env: NodeJS.ProcessEnv;
+  partial: boolean;
+}
+
 async function readShellEnvironment(
   env: NodeJS.ProcessEnv,
   retainPrevious: boolean,
-): Promise<NodeJS.ProcessEnv | null> {
+): Promise<ShellEnvironmentResult | null> {
   if (process.platform === "win32") {
     const registry = join(
       envValue(env, "SystemRoot") ?? "C:\\Windows",
@@ -188,7 +194,12 @@ async function readShellEnvironment(
     };
     return paths.length === 0
       ? null
-      : { PATH: mergePath(...paths.map(expand), envValue(env, "PATH")) };
+      : {
+          env: {
+            PATH: mergePath(...paths.map(expand), envValue(env, "PATH")),
+          },
+          partial: false,
+        };
   }
   const shell = await resolveUserShell(env);
   const command = `printf '%s\\n' ${SHELL_START}; /usr/bin/env; printf '%s\\n' ${SHELL_END}`;
@@ -216,13 +227,20 @@ async function readShellEnvironment(
       if (key === "PATH" || NETWORK_KEYS.includes(key))
         values[key] = line.slice(separator + 1);
     }
-    if (values.PATH) return values;
+    if (values.PATH) {
+      return {
+        env: values,
+        partial: shellArgs.length > 1 && arg !== shellArgs[0],
+      };
+    }
+    if (retainPrevious) return null;
   }
   return null;
 }
 
 export class HostToolchain {
   private shellEnv: NodeJS.ProcessEnv = {};
+  private partialShellEnv = false;
   private readonly inheritedPath: string | undefined;
   private readonly misses = new Set<string>();
   private nodePath: string;
@@ -243,8 +261,11 @@ export class HostToolchain {
     this.refreshedAt = Date.now();
     const retainPrevious = this.shellEnv.PATH !== undefined;
     this.refreshing = readShellEnvironment(this.baseEnv, retainPrevious)
-      .then((env) => {
-        if (env !== null) this.shellEnv = env;
+      .then((result) => {
+        if (result !== null) {
+          this.shellEnv = result.env;
+          this.partialShellEnv = result.partial;
+        }
       })
       .finally(() => {
         this.refreshing = null;
@@ -259,7 +280,15 @@ export class HostToolchain {
       "code" in errorOrCode
         ? errorOrCode.code
         : errorOrCode;
-    if (code === "ENOENT" || code === 127) void this.refresh();
+    if (
+      code === "ENOENT" ||
+      code === 127 ||
+      (this.partialShellEnv &&
+        typeof code === "number" &&
+        code !== 0 &&
+        Date.now() - this.refreshedAt >= PARTIAL_REFRESH_COOLDOWN_MS)
+    )
+      void this.refresh();
   }
 
   private searchPath(env: NodeJS.ProcessEnv): string {
