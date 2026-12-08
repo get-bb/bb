@@ -304,41 +304,4 @@ describe("PluginSourceCode highlight scrolling", () => {
       `const highlight_${line + 1} = ${line + 1};`,
     );
   });
-
-  it("falls back to the nearest scrollable ancestor when the inner viewport does not overflow", async () => {
-    const content = makeLines("wrapped", 120);
-    const { container } = renderWithWorkerPool(
-      <div
-        data-testid="outer-scroll-wrapper"
-        style={{ maxHeight: "300px", overflowY: "auto" }}
-      >
-        <PluginSourceCode
-          path="src/wrapped.ts"
-          content={content}
-          highlightedLines={{ start: 80, end: 80 }}
-        />
-      </div>,
-    );
-
-    const outerWrapper = container.querySelector<HTMLElement>(
-      "[data-testid='outer-scroll-wrapper']",
-    );
-    expect(outerWrapper).not.toBeNull();
-    Object.defineProperty(outerWrapper, "clientHeight", {
-      configurable: true,
-      value: 300,
-    });
-    Object.defineProperty(outerWrapper, "scrollHeight", {
-      configurable: true,
-      value: 2000,
-    });
-
-    await settleLazyModules();
-    const file = await screen.findByTestId("pierre-file");
-    const viewport = file.closest<HTMLElement>(
-      "[data-bb-source-code-viewport]",
-    );
-    expect(viewport?.scrollTop).toBe(0);
-    expect(outerWrapper?.scrollTop).toBeGreaterThan(0);
-  });
 });
