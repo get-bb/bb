@@ -28,6 +28,7 @@ import {
 import { GITHUB_PR_STATUS_PLUGIN_ID } from "bb-plugin-bb--github-pr-status/read-contract";
 import { z } from "zod";
 import {
+  type ThreadFailedTurn,
   type ThreadResponse,
   type ThreadTimelineResponse,
   type TimelineConversationRow,
@@ -678,6 +679,9 @@ function printThreadStatus(
       ? `  Status: ${thread.status}`
       : `  Status: ${thread.status} (archived ${new Date(thread.archivedAt).toLocaleString()})`,
   );
+  if (thread.failedTurn !== null) {
+    console.log(`  ${describeFailedTurn(thread.id, thread.failedTurn)}`);
+  }
   if (thread.title) {
     console.log(`  Title: ${thread.title}`);
   }
@@ -707,6 +711,19 @@ function printThreadStatus(
   }
   console.log(`  Created: ${new Date(thread.createdAt).toLocaleString()}`);
   console.log(`  Updated: ${new Date(thread.updatedAt).toLocaleString()}`);
+}
+
+function describeFailedTurn(
+  threadId: string,
+  failedTurn: ThreadFailedTurn,
+): string {
+  const received = failedTurn.inputAccepted
+    ? "the agent received it"
+    : "the agent never received it";
+  const next = failedTurn.retryQueued
+    ? "a retry is queued"
+    : `retry with bb thread retry ${threadId}`;
+  return `Failed turn: ${failedTurn.turnRequestId} (${received}; ${next})`;
 }
 
 function printEnvironmentPullRequest(

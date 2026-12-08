@@ -408,6 +408,7 @@ export const REALTIME_THREAD_CHANGE_REGISTRY = {
     dirty: [
       getThreadQueueContentInvalidationQueryKeys,
       dirtyActiveThreadListQueries,
+      dirtyFailedThreadDetailQueries,
     ],
   },
   "archived-changed": {
@@ -809,6 +810,21 @@ function dirtyThreadDetailQueries({
   threadId,
 }: ThreadRealtimeDirtyContext): QueryKey[] {
   return getThreadDetailInvalidationQueryKeys({ threadId });
+}
+
+function dirtyFailedThreadDetailQueries({
+  queryClient,
+  threadId,
+}: ThreadRealtimeDirtyContext): QueryKey[] {
+  if (!threadId) {
+    return [];
+  }
+  const cached = queryClient.getQueryData<ThreadWithRuntime>(
+    threadQueryKey(threadId),
+  );
+  return cached?.status === "error"
+    ? getThreadDetailInvalidationQueryKeys({ threadId })
+    : [];
 }
 
 function dirtyThreadDefaultExecutionOptionsQueries({

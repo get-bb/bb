@@ -106,6 +106,7 @@ function makeThreadResponse(
       displayStatus: "waiting-for-host",
     },
     canSpawnChild: false,
+    failedTurn: null,
     ...thread,
   });
 }

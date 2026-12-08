@@ -909,11 +909,6 @@ export interface ThreadsArea {
     args: ThreadResolveMentionsArgs,
   ): Promise<ThreadResolveMentionsResult>;
   /**
-   * Re-submit a failed turn. The retry is an ordinary dispatch attempt, so a
-   * `sendAt` in the future queues it on the clock and a `message.dispatch` hook
-   * can still hold it; the response says which of the two happened.
-   */
-  /**
    * Ask the environment provider to restore the destroyed environment of a
    * thread and attach it; the provider decides what restoring means, such as
    * checking the recorded branch out again. Sends fail until this runs. Starts
@@ -923,6 +918,12 @@ export interface ThreadsArea {
   restoreEnvironment(
     args: ThreadActionArgs,
   ): Promise<ThreadRestoreEnvironmentResult>;
+  /**
+   * Re-submit a failed turn. The retry is an ordinary dispatch attempt, so a
+   * `sendAt` in the future queues it on the clock and a `message.dispatch` hook
+   * can still hold it; the response says which of the two happened. Refused
+   * unless the thread's `failedTurn` is set and its `retryQueued` is false.
+   */
   retry(args: ThreadRetryArgs): Promise<ThreadRetryResult>;
   search(args: ThreadSearchArgs): Promise<ThreadSearchResult>;
   send(args: ThreadSendArgs): Promise<ThreadSendResult>;

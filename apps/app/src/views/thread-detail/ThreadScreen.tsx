@@ -11,7 +11,11 @@ import type { ExperimentalMessageActionSurface } from "@get-bb/plugin-sdk";
 import { MessageActionSurfaceProvider } from "@/lib/message-action-surface";
 import { nanoid } from "nanoid";
 import type { Environment } from "@bb/domain";
-import type { ThreadResponse, TimelineRow } from "@bb/server-contract";
+import type {
+  ThreadFailedTurn,
+  ThreadResponse,
+  TimelineRow,
+} from "@bb/server-contract";
 import { appendQuoteAndAttachmentsToDraft } from "@get-bb/plugin-sdk/internal/composer-handle";
 import {
   arePromptDraftStatesEqual,
@@ -514,21 +518,34 @@ function useComposerFocusRequestKey(
   return focusRequest === undefined ? nonce : `${nonce}:${focusRequest}`;
 }
 
-function FailedInitialPromptNotice({ threadId }: { threadId: string }) {
+function FailedTurnNotice({
+  failedTurn,
+  threadId,
+}: {
+  failedTurn: ThreadFailedTurn;
+  threadId: string;
+}) {
   const retry = useRetryThreadTurn();
 
   return (
-    <PromptStackCard ariaLabel="Unsent first message" className="mb-2">
+    <PromptStackCard ariaLabel="Failed turn" className="mb-2">
       <div className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
         <p role="status">
-          Your first message wasn't accepted. A new message won't resend it.
+          {failedTurn.inputAccepted
+            ? "The last turn failed before it finished."
+            : "The agent never received your last message. A new message won't resend it."}
         </p>
         <Button
           type="button"
           variant="outline"
           size="sm"
           disabled={retry.isPending}
-          onClick={() => retry.mutate(threadId)}
+          onClick={() =>
+            retry.mutate({
+              threadId,
+              turnRequestId: failedTurn.turnRequestId,
+            })
+          }
         >
           Retry
         </Button>
@@ -585,27 +602,14 @@ export function ThreadScreen({
     composer?.focusRequest ?? undefined,
   );
   const { timelineLoading, timelineRows } = timeline;
-  const conversationRows = useMemo(
-    () => collectConversationRows(timelineRows),
+  const messageRowIds = useMemo(
+    () => new Set(collectConversationRows(timelineRows).map((row) => row.id)),
     [timelineRows],
   );
-  const messageRowIds = useMemo(
-    () => new Set(conversationRows.map((row) => row.id)),
-    [conversationRows],
-  );
-  const lastMessage = conversationRows.at(-1);
-  const initialPromptFailed =
-    thread.status === "error" &&
-    thread.archivedAt === null &&
-    thread.deletedAt === null &&
-    thread.runtime.failure !== "provisioning" &&
-    !timeline.hasOlderTimelineRows &&
-    lastMessage?.role === "user" &&
-    lastMessage.initiator === "user" &&
-    lastMessage.turnRequest.kind === "message" &&
-    conversationRows.every(
-      (row) => row.role === "user" && row.turnRequest.status !== "accepted",
-    );
+  const failedTurn =
+    thread.failedTurn !== null && !thread.failedTurn.retryQueued
+      ? thread.failedTurn
+      : null;
   const isThreadTimelinePending = timelineLoading && timelineRows.length === 0;
 
   const { handleEditSentMessage, inlineMessageEditor, sentMessageEdit } =
@@ -725,8 +729,12 @@ export function ThreadScreen({
   const composerFooter =
     promptArea !== null ? (
       <>
-        {initialPromptFailed ? (
-          <FailedInitialPromptNotice key={thread.id} threadId={thread.id} />
+        {failedTurn !== null ? (
+          <FailedTurnNotice
+            key={failedTurn.turnRequestId}
+            failedTurn={failedTurn}
+            threadId={thread.id}
+          />
         ) : null}
         {promptArea}
       </>

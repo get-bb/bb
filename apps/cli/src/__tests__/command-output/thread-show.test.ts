@@ -140,6 +140,46 @@ describe("bb thread show command output", () => {
     ).toMatchObject({ thread, executionOptions });
   });
 
+  it("bb thread show reports a failed turn and whether a retry is queued", async () => {
+    const thread = fixtures.makeThreadResponse({
+      id: "thread-failed-turn",
+      projectId: "proj-1",
+      providerId: "claude-code",
+      status: "error",
+      failedTurn: {
+        turnRequestId: "creq_failed",
+        inputAccepted: false,
+        retryQueued: false,
+      },
+    });
+    const get = vi.fn(async () => thread);
+    stubServerApi({
+      "v1.threads.:id.$get": get,
+      "v1.threads.:id.head-state.$get": fixtures.makeEmptyHeadStateGetMock(),
+      "v1.threads.:id.default-execution-options.$get":
+        fixtures.makeDefaultExecutionOptionsGetMock(),
+    });
+
+    await runCommand(["thread", "show", "thread-failed-turn"], register);
+    expect(collectLogLines(vi.mocked(console.log))).toContain(
+      "  Failed turn: creq_failed (the agent never received it; retry with bb thread retry thread-failed-turn)",
+    );
+
+    vi.mocked(console.log).mockClear();
+    get.mockResolvedValue({
+      ...thread,
+      failedTurn: {
+        turnRequestId: "creq_failed",
+        inputAccepted: true,
+        retryQueued: true,
+      },
+    });
+    await runCommand(["thread", "show", "thread-failed-turn"], register);
+    expect(collectLogLines(vi.mocked(console.log))).toContain(
+      "  Failed turn: creq_failed (the agent received it; a retry is queued)",
+    );
+  });
+
   it("bb thread show --self resolves from BB_THREAD_ID", async () => {
     vi.stubEnv("BB_THREAD_ID", "thread-show-self");
     const thread = fixtures.makeThreadResponse({

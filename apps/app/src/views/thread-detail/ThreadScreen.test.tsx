@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PendingInteraction } from "@bb/domain";
+import type { ThreadFailedTurn } from "@bb/server-contract";
 import type {
   ThreadTimelineEditMessageHandler,
   UseThreadTimelineControllerResult,
@@ -17,10 +18,7 @@ import type {
 import { getPromptDraftAccessor } from "@/hooks/usePromptDraftStorage";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
 import { sdk } from "@/lib/sdk";
-import {
-  conversationRow,
-  systemRow,
-} from "@/test/fixtures/thread-timeline-rows";
+import { conversationRow } from "@/test/fixtures/thread-timeline-rows";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import type { ThreadDetailSentMessageEdit } from "./ThreadDetailPromptArea";
 import { ThreadScreen, type ThreadScreenPresentation } from "./ThreadScreen";
@@ -231,39 +229,17 @@ afterEach(() => {
   }).setDraft({ text: "", mentions: [], attachments: [] });
 });
 
-function failedStartTimeline(
-  status: "pending" | "accepted",
-): UseThreadTimelineControllerResult {
-  return {
-    ...TIMELINE,
-    timelineRows: [
-      conversationRow({
-        id: "initial-request",
-        seq: 1,
-        role: "user",
-        text: "Summarize the project.",
-        turnRequest: { isGrouped: false, kind: "message", status },
-      }),
-      systemRow({
-        id: "startup-failure",
-        seq: 2,
-        systemKind: "error",
-        status: "error",
-        title: "Command thread.start failed",
-        detail: "Provider initialization timed out",
-      }),
-    ],
-  };
+function failedThread(failedTurn: ThreadFailedTurn) {
+  return makeThreadResponse({
+    ...THREAD,
+    status: "error",
+    runtime: { displayStatus: "error" },
+    failedTurn,
+  });
 }
 
-const FAILED_THREAD = makeThreadResponse({
-  ...THREAD,
-  status: "error",
-  runtime: { displayStatus: "error" },
-});
-
 describe("ThreadScreen", () => {
-  it("offers to retry an unaccepted prompt and warns before a follow-up", async () => {
+  it("retries the failed turn the server reports and warns a follow-up won't resend it", async () => {
     const retry = vi.spyOn(sdk.threads, "retry").mockResolvedValue({
       ok: true,
       delivery: "sent",
@@ -271,19 +247,20 @@ describe("ThreadScreen", () => {
       attempt: 2,
     });
     try {
-      renderScreen(
-        { kind: "page" },
-        failedStartTimeline("pending"),
-        FAILED_THREAD,
-      );
+      const thread = failedThread({
+        turnRequestId: "creq_1111111111",
+        inputAccepted: false,
+        retryQueued: false,
+      });
+      renderScreen({ kind: "page" }, TIMELINE, thread);
 
-      const action = screen.getByRole("button", { name: "Retry" });
       expect(screen.getByText(/a new message won't resend it/i)).toBeTruthy();
-      fireEvent.click(action);
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
       await waitFor(() =>
         expect(retry).toHaveBeenCalledExactlyOnceWith({
-          threadId: FAILED_THREAD.id,
+          threadId: thread.id,
+          turnRequestId: "creq_1111111111",
         }),
       );
     } finally {
@@ -291,11 +268,30 @@ describe("ThreadScreen", () => {
     }
   });
 
-  it("does not warn that accepted input was lost", () => {
+  it("offers Retry for a failed turn the agent had received, without the resend warning", () => {
     renderScreen(
       { kind: "page" },
-      failedStartTimeline("accepted"),
-      FAILED_THREAD,
+      TIMELINE,
+      failedThread({
+        turnRequestId: "creq_1111111111",
+        inputAccepted: true,
+        retryQueued: false,
+      }),
+    );
+
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(screen.queryByText(/won't resend it/i)).toBeNull();
+  });
+
+  it("hides Retry while a retry of the failed turn is queued", () => {
+    renderScreen(
+      { kind: "page" },
+      TIMELINE,
+      failedThread({
+        turnRequestId: "creq_1111111111",
+        inputAccepted: false,
+        retryQueued: true,
+      }),
     );
 
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();

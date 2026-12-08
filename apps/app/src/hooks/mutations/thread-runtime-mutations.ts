@@ -203,9 +203,10 @@ export function useSendThreadMessage() {
 export function useRetryThreadTurn() {
   const queryClient = useQueryClient();
   return useMutation({
-    meta: { errorMessage: "Failed to retry the message." },
-    mutationFn: (threadId: string) => sdk.threads.retry({ threadId }),
-    onSuccess: (_result, threadId) => {
+    meta: { errorMessage: "Failed to retry the turn." },
+    mutationFn: (args: { threadId: string; turnRequestId: string }) =>
+      sdk.threads.retry(args),
+    onSuccess: (_result, { threadId }) => {
       invalidateThreadQueuedMessageSendQueries({ queryClient, threadId });
     },
   });
