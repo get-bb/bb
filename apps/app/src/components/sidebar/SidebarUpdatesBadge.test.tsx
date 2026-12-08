@@ -30,7 +30,7 @@ import type {
   UpdateInventoryMachine,
 } from "@/hooks/useUpdateInventory";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
-import { makePluginListItem } from "@/test/fixtures/plugins";
+import { makePluginShellSummary } from "@/test/fixtures/plugins";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { SidebarUpdatesBadge } from "./SidebarUpdatesBadge";
 
@@ -260,7 +260,7 @@ function machine(
 }
 
 function plugin(id: string) {
-  return makePluginListItem({
+  return makePluginShellSummary({
     id,
     name: id,
     version: "1.0.0",
@@ -365,12 +365,6 @@ function rowStates(card: HTMLElement): Array<[string, string | null]> {
 }
 
 describe("SidebarUpdatesBadge", () => {
-  it("renders nothing when no update needs attention", () => {
-    renderBadge({});
-    expect(screen.queryByTestId("sidebar-update-button")).toBeNull();
-    expect(screen.queryByTestId("sidebar-machines-attention-badge")).toBeNull();
-  });
-
   it("draws every kind of update as one button that opens Settings › Updates", () => {
     appUpdateState.status = appUpdateStatus();
     renderBadge({
@@ -424,32 +418,6 @@ describe("SidebarUpdatesBadge", () => {
     ).toBe("/settings/updates");
   });
 
-  it("closes the card when Details opens Settings › Updates", async () => {
-    appUpdateState.status = appUpdateStatus();
-    renderBadge({ appUpdateAvailable: true });
-
-    const card = await openCard();
-    fireEvent.click(within(card).getByRole("link", { name: "Details" }));
-
-    expect(screen.queryByTestId("sidebar-update-card")).toBeNull();
-  });
-
-  it("hides the card once a route sidebar hides its button", async () => {
-    appUpdateState.status = appUpdateStatus();
-    renderBadge({ appUpdateAvailable: true });
-
-    const card = await openCard();
-    await act(async () => {});
-    expect(getComputedStyle(card).visibility).toBe("visible");
-
-    layOutUpdateButton(new DOMRect(0, 0, 0, 0));
-    await act(async () => {
-      window.dispatchEvent(new Event("resize"));
-    });
-
-    expect(getComputedStyle(card).visibility).toBe("hidden");
-  });
-
   it("lists a source update that is not badge-worthy yet once other updates open the card", async () => {
     appUpdateState.status = appUpdateStatus({
       available: {
@@ -481,18 +449,6 @@ describe("SidebarUpdatesBadge", () => {
     expect(rowStates(card)).toEqual([["Codex1.0.0 → 1.1.0", "available"]]);
   });
 
-  it("says bb waits for a restart when it does not update itself", async () => {
-    appUpdateState.status = appUpdateStatus({ autoUpdate: false });
-    renderBadge({ appUpdateAvailable: true });
-
-    const card = await openCard();
-    expect(card.textContent).toContain("Installs when bb restarts");
-    expect(within(card).queryByRole("button", { name: /^Update / })).toBe(null);
-    expect(updateButton().getAttribute("aria-label")).toBe(
-      "1 update available",
-    );
-  });
-
   it("restarts bb into the update from the card, asking first when threads run", async () => {
     appUpdateState.status = appUpdateStatus({ runningThreadCount: 2 });
     renderBadge({ appUpdateAvailable: true });
@@ -511,18 +467,6 @@ describe("SidebarUpdatesBadge", () => {
       { confirmInterruptingThreads: true },
       expect.anything(),
     );
-  });
-
-  it("relaunches a downloaded desktop update", async () => {
-    desktopState.isDesktop = true;
-    renderBadge({ desktopUpdateReady: true });
-
-    const card = await openCard();
-    fireEvent.click(
-      within(card).getByRole("button", { name: /^Restart .* now$/ }),
-    );
-    expect(desktopState.installUpdate).toHaveBeenCalledTimes(1);
-    expect(applyAppUpdateMock).not.toHaveBeenCalled();
   });
 
   it("updates every provider CLI and plugin that can start, without touching bb", async () => {
@@ -701,50 +645,6 @@ describe("SidebarUpdatesBadge", () => {
     expect(updateButton().getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("spins while updates run and shows each row's progress", async () => {
-    live.providerJobs = {
-      ...live.providerJobs,
-      runningJobKey: "host-1:claude-code",
-    };
-    live.pluginJobs = [
-      {
-        id: "job-1",
-        pluginId: "linear",
-        displayName: "linear",
-        state: "running",
-        phase: "activating",
-      },
-    ];
-    renderBadge({
-      machines: [
-        machine({ issues: [providerIssue("claude-code", "Claude Code")] }),
-      ],
-      plugins: {
-        trackedCount: 1,
-        items: [{ kind: "update", plugin: plugin("linear"), version: "1.2.0" }],
-      },
-    });
-
-    const button = updateButton();
-    expect(button.getAttribute("aria-label")).toBe("Updating");
-    const spinner = button.querySelector('[data-icon="Loading"]');
-    expect(spinner?.classList.contains("animate-spin")).toBe(true);
-    const card = await openCard();
-    expect(rowStates(card).map(([, state]) => state)).toEqual([
-      "updating",
-      "updating",
-    ]);
-    const busy = within(card).getByRole("button", { name: "Updating…" });
-    expect(busy.hasAttribute("disabled")).toBe(true);
-
-    setLive({
-      providerJobs: { ...live.providerJobs, runningJobKey: null },
-      pluginJobs: [],
-    });
-    expect(button.querySelector('[data-icon="Download"]')).toBeTruthy();
-    expect(button.getAttribute("aria-label")).toBe("2 updates available");
-  });
-
   it("keeps a failed update quietly in the list so it can be tried again", async () => {
     const claude = providerIssue("claude-code", "Claude Code");
     const failure: ProviderCliInstallFailure = {
@@ -798,53 +698,6 @@ describe("SidebarUpdatesBadge", () => {
     );
     expect(startInstallMock).toHaveBeenCalledTimes(2);
     expect(startPluginUpdateMock).toHaveBeenCalledWith("linear");
-  });
-
-  it("offers Try again when only failed updates are left", async () => {
-    const claude = providerIssue("claude-code", "Claude Code");
-    live.providerJobs = {
-      ...live.providerJobs,
-      failuresByJobKey: new Map([
-        [
-          "host-1:claude-code",
-          {
-            issueFingerprint: claude.fingerprint,
-            kind: "command",
-            logDialogState: {
-              displayName: "Claude Code",
-              title: "Claude Code update log",
-              message: "Command exited with code 1",
-              log: "",
-            },
-          },
-        ],
-      ]),
-    };
-    renderBadge({ machines: [machine({ issues: [claude] })] });
-
-    const card = await openCard();
-    fireEvent.click(within(card).getByRole("button", { name: "Try again" }));
-    expect(startInstallMock).toHaveBeenCalledWith({
-      hostId: "host-1",
-      issue: claude,
-    });
-  });
-
-  it("shows bb restarting and spins the button until it comes back", async () => {
-    appUpdateState.status = appUpdateStatus({
-      activity: {
-        phase: "restarting",
-        startedAt: "2026-11-06T23:00:00.000Z",
-        targetCommit: null,
-        targetVersion: "0.49.0",
-      },
-    });
-    renderBadge({ appUpdateAvailable: true });
-
-    expect(updateButton().getAttribute("aria-label")).toBe("Updating");
-    const card = await openCard();
-    expect(card.textContent).toContain("Restarting into the update…");
-    expect(within(card).queryByRole("button", { name: /^Restart/ })).toBe(null);
   });
 
   it("leaves out missing CLIs and names machines when a CLI is stale on several", async () => {

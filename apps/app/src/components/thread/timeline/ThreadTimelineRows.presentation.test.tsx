@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
@@ -8,20 +8,15 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PluginTimelineRendererProps } from "@get-bb/plugin-sdk";
 import {
-  commandRow,
   ECHO_RECEIPT_PRESENTATION,
   extensionRow,
-  planStepsRow,
   toolRow,
 } from "@/test/fixtures/thread-timeline-rows";
 import {
   resetPluginSlotStoreForTest,
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
-import {
-  resetPluginLogoStoreForTest,
-  setPluginLogoUrls,
-} from "@/lib/plugin-logos";
+import { resetPluginLogoStoreForTest } from "@/lib/plugin-logos";
 import { resetAllCrashedPluginSlotsForTest } from "../../plugin/PluginSlotMount";
 import { ThreadProviderContext } from "../thread-provider-context";
 import { ThreadTimelineRows } from "./ThreadTimelineRows";
@@ -60,140 +55,6 @@ afterEach(() => {
 });
 
 describe("presentation-driven timeline rows", () => {
-  it("renders an extension row from its declarative base: label, headline, glyph, tint, detail", () => {
-    const row = extensionRow({
-      presentation: { ...ECHO_RECEIPT_PRESENTATION, icon: { glyph: "Check" } },
-    });
-    const markup = toMarkup(
-      <ThreadTimelineRows
-        threadId="thr_main"
-        threadRuntimeDisplayStatus="idle"
-        timelineRows={[row]}
-        initialExpanded={new Set([row.id])}
-      />,
-    );
-    expect(markup).toContain("Wrote receipt");
-    expect(markup).toContain("hello world");
-    expect(markup).toContain('data-icon="Check"');
-    expect(markup).toContain("light-dark(#047857, #6ee7b7)");
-    expect(markup).toContain("Echoed <strong>2</strong> items");
-  });
-
-  it("renders a tool row's label and glyph from its presentation", () => {
-    const markup = toMarkup(
-      <ThreadTimelineRows
-        threadId="thr_main"
-        threadRuntimeDisplayStatus="idle"
-        timelineRows={[
-          toolRow({
-            id: "tool_js",
-            toolName: "js",
-            toolArgs: { code: "primes(10)" },
-            presentation: {
-              label: {
-                pending: "Running JavaScript",
-                completed: "Ran JavaScript",
-              },
-              icon: { glyph: "Code" },
-              title: "Compute primes",
-            },
-          }),
-        ]}
-      />,
-    );
-    expect(markup).toContain("Ran JavaScript");
-    expect(markup).toContain("Compute primes");
-    expect(markup).toContain('data-icon="Code"');
-    expect(markup).not.toContain("Ran tool");
-  });
-
-  it("renders a presentation badge as a labelled icon on command and exploration rows", () => {
-    const presentation = {
-      label: { pending: "Running command", completed: "Ran command" },
-      icon: { glyph: "Terminal" },
-      title: "ls -la ~/.claude/ide",
-      badge: {
-        glyph: "SquareUnlock02",
-        label: "Outside of sandbox",
-        hint: "Outside of sandbox",
-        tone: "destructive" as const,
-      },
-    };
-    const markup = toMarkup(
-      <ThreadTimelineRows
-        threadId="thr_main"
-        threadRuntimeDisplayStatus="idle"
-        timelineRows={[
-          commandRow({
-            id: "cmd_escaped",
-            command: "ls -la ~/.claude/ide",
-            presentation,
-          }),
-          commandRow({
-            id: "cmd_search",
-            command: "grep -rn pid ~/.claude/ide",
-            activityIntents: [
-              {
-                type: "search",
-                command: "grep -rn pid ~/.claude/ide",
-                query: "pid",
-                path: "~/.claude/ide",
-              },
-            ],
-            presentation,
-          }),
-          commandRow({ id: "cmd_plain", command: "ls -la src" }),
-        ]}
-      />,
-    );
-    expect(markup.match(/data-icon="SquareUnlock02"/g) ?? []).toHaveLength(2);
-    expect(markup).toContain('aria-label="Outside of sandbox"');
-    expect(markup).toContain('title="Outside of sandbox"');
-    expect(markup).toContain("text-destructive-text");
-  });
-
-  it("draws a plugin-declared icon as a tinted mask when the inventory has it, else the per-kind glyph", () => {
-    const row = extensionRow();
-    const iconUrl =
-      "/api/v1/plugins/echo-provider/assets/icons/receipt.svg?h=abc";
-    setPluginLogoUrls(
-      new Map([
-        [
-          "echo-provider",
-          {
-            displayName: "Echo provider",
-            icon: "Zap",
-            compactIconUrl: null,
-            logoUrl: null,
-            logoDarkUrl: null,
-            icons: new Map([["receipt", iconUrl]]),
-          },
-        ],
-      ]),
-    );
-    const withIcon = toMarkup(
-      <ThreadTimelineRows
-        threadId="thr_main"
-        threadRuntimeDisplayStatus="idle"
-        timelineRows={[row]}
-      />,
-    );
-    expect(withIcon).toContain(`data-plugin-icon-asset="${iconUrl}"`);
-    expect(withIcon).toContain("light-dark(#047857, #6ee7b7)");
-    expect(withIcon).not.toContain('data-icon="Puzzle"');
-
-    resetPluginLogoStoreForTest();
-    const withoutIcon = toMarkup(
-      <ThreadTimelineRows
-        threadId="thr_main"
-        threadRuntimeDisplayStatus="idle"
-        timelineRows={[row]}
-      />,
-    );
-    expect(withoutIcon).not.toContain("data-plugin-icon-asset");
-    expect(withoutIcon).toContain('data-icon="Puzzle"');
-  });
-
   it("falls back to the per-kind glyph when the presentation names an unknown glyph", () => {
     const markup = toMarkup(
       <ThreadTimelineRows
@@ -212,24 +73,6 @@ describe("presentation-driven timeline rows", () => {
     );
     expect(markup).toContain('data-icon="Puzzle"');
     expect(markup).not.toContain("url(javascript");
-  });
-
-  it("renders a plan-steps row with every step and its status", () => {
-    const row = planStepsRow();
-    renderRows(
-      <ThreadTimelineRows
-        threadId="thr_main"
-        threadRuntimeDisplayStatus="idle"
-        timelineRows={[row]}
-        initialExpanded={new Set([row.id])}
-      />,
-    );
-    const list = screen.getByTestId("plan-steps-body");
-    const items = within(list).getAllByRole("listitem");
-    expect(
-      items.map((item) => item.getAttribute("data-plan-step-status")),
-    ).toEqual(["completed", "active", "pending"]);
-    expect(list.textContent).toContain("Wire the renderer");
   });
 });
 

@@ -16,7 +16,6 @@ vi.mock("./views/ToolsView", () => ({
   PluginsView: ({ detailKey }: { detailKey?: string }) => (
     <h1>Plugin detail: {detailKey}</h1>
   ),
-  SkillsView: () => <h1>Skills</h1>,
 }));
 vi.mock("./views/SplitWorkspaceRoute", () => ({
   default: () => <h1>App workspace</h1>,
@@ -77,6 +76,26 @@ describe("legacy resource redirects", () => {
   );
 
   it.each([
+    ["/plugins/bb--marketplace/browse", "/plugins"],
+    [
+      "/plugins/bb--marketplace/browse?sort=name#catalog",
+      "/plugins?sort=name#catalog",
+    ],
+    ["/plugins?view=installed", "/plugins?view=installed"],
+    [
+      "/plugins/bb--marketplace/browse/author/org%2Fteam?sort=name#top",
+      "/plugins?sort=name&author=org%2Fteam#top",
+    ],
+    [
+      "/plugins/bb--marketplace/browse/entry/github?listing=bb-official",
+      "/plugins/github?listing=bb-official",
+    ],
+    ["/skills", "/plugins/bb--skills/library"],
+    ["/skills?view=library#top", "/plugins/bb--skills/library/my-skills#top"],
+    [
+      "/skills/local%3Aexample",
+      "/plugins/bb--skills/library/skill/local%3Aexample",
+    ],
     ["/settings/usage", "/settings/plugins/bb--provider-usage"],
     ["/settings/plugins", "/settings/plugins"],
     ["/extensions?view=installed#catalog", "/plugins?view=installed#catalog"],
@@ -93,19 +112,19 @@ describe("legacy resource redirects", () => {
       "/extensions/plugins/github?view=installed#configuration",
       "/plugins/github?view=installed#configuration",
     ],
-    ["/extensions/skills", "/skills"],
+    ["/extensions/skills", "/plugins/bb--skills/library"],
     [
       "/extensions/skills/library/skill_abc123?source=local#details",
-      "/skills/library/skill_abc123?source=local#details",
+      "/plugins/bb--skills/library/skill/skill_abc123?source=local#details",
     ],
     [
       "/extensions/skills/installed/skill_abc123",
-      "/skills/library/skill_abc123",
+      "/plugins/bb--skills/library/skill/skill_abc123",
     ],
-    ["/extensions/skills/registry", "/skills/registry"],
+    ["/extensions/skills/registry", "/plugins/bb--skills/library/registry"],
     [
       "/extensions/skills/registry/moss-skills%2Fmoss-notes",
-      "/skills/registry/moss-skills%2Fmoss-notes",
+      "/plugins/bb--skills/library/registry/moss-skills%2Fmoss-notes",
     ],
     ["/tools", "/plugins"],
     ["/tools/plugins/browse", "/plugins"],
@@ -116,7 +135,7 @@ describe("legacy resource redirects", () => {
     ],
     [
       "/tools/skills/installed/skill_abc123?source=local#details",
-      "/skills/library/skill_abc123?source=local#details",
+      "/plugins/bb--skills/library/skill/skill_abc123?source=local#details",
     ],
     ["/tools/automations", "/plugins/automations/automations"],
     [

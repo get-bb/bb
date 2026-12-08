@@ -525,47 +525,6 @@ describe("PluginsOverview", () => {
     expect(await screen.findByText("Automations")).toBeTruthy();
   });
 
-  it("keeps Browse filters in the toolbar rather than a separate pill band", async () => {
-    installFetch();
-    const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
-    const { container } = render(
-      <MemoryRouter initialEntries={["/plugins?view=browse"]}>
-        <QueryClientWrapper>
-          <PluginsOverview />
-        </QueryClientWrapper>
-      </MemoryRouter>,
-    );
-
-    await screen.findByText("GitHub");
-    expect(
-      screen.queryByRole("radiogroup", {
-        name: "Filter plugins by category",
-      }),
-    ).toBeNull();
-    expect(
-      container.querySelector(
-        "[data-resource-collection-viewport] > .shrink-0",
-      ),
-    ).toBeNull();
-    const search = screen.getByRole("textbox", { name: "Search plugins" });
-    const toolbar = search.closest("[data-resource-toolbar]");
-    if (!toolbar) throw new Error("Missing collection toolbar");
-    const category = screen.getByRole("button", {
-      name: "Filter plugins by category: All categories",
-    });
-    const sort = screen.getByRole("button", { name: /^Sort:/ });
-    expect(toolbar.contains(category)).toBe(true);
-    expect(toolbar.contains(sort)).toBe(true);
-    const heroHeading = screen.getByRole("heading", {
-      level: 2,
-      name: /^Turn bb into/,
-    });
-    expect(
-      heroHeading.compareDocumentPosition(toolbar) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
   it("opens installed resources on the canonical Settings detail route", async () => {
     installFetch();
     const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();

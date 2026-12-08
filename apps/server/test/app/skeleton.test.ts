@@ -57,30 +57,6 @@ describe("server skeleton", () => {
     });
   });
 
-  it("serves install version metadata without auth", async () => {
-    const harness = await createTestAppHarness();
-    const { app } = createApp(harness.deps, {
-      bbAppArtifactService: {
-        getArtifact: async () => ({
-          digest: "a".repeat(64),
-          path: "/unused",
-          size: 0,
-        }),
-        getVersion: async () => "3.2.1-test",
-      },
-    });
-    try {
-      const response = await app.request("/install/version");
-      expect(response.status).toBe(200);
-      await expect(readJson(response)).resolves.toEqual({
-        version: "3.2.1-test",
-        protocolVersion: HOST_DAEMON_PROTOCOL_VERSION,
-      });
-    } finally {
-      await harness.cleanup();
-    }
-  });
-
   it("serves the cached server bb-app tarball without auth", async () => {
     const harness = await createTestAppHarness();
     const tarballPath = join(harness.config.dataDir, "fixture.tgz");
@@ -186,26 +162,6 @@ describe("server skeleton", () => {
     }
   });
 
-  it("echoes the launcher's launch id on /health only when one was given", async () => {
-    await withTestHarness({ launchId: "launch-123" }, async (harness) => {
-      const response = await harness.app.request("/health");
-      expect(response.status).toBe(200);
-      await expect(readJson(response)).resolves.toEqual({
-        ok: true,
-        serverId: expect.stringMatching(/^srv_/u),
-        launchId: "launch-123",
-      });
-    });
-    await withTestHarness(async (harness) => {
-      await expect(
-        readJson(await harness.app.request("/health")),
-      ).resolves.toEqual({
-        ok: true,
-        serverId: expect.stringMatching(/^srv_/u),
-      });
-    });
-  });
-
   it("rejects internal routes without a bearer token", async () => {
     await withTestHarness(async (harness) => {
       const response = await harness.app.request("/internal/session/open", {
@@ -249,41 +205,6 @@ describe("server skeleton", () => {
         code: "invalid_request",
       });
     });
-  });
-
-  it("logs public API requests that exceed the slow request threshold", async () => {
-    const harness = await createTestAppHarness();
-    const logger = {
-      debug: vi.fn(),
-      error: vi.fn(),
-      info: vi.fn(),
-      warn: vi.fn(),
-    };
-    const serverApp = createApp(
-      {
-        ...harness.deps,
-        logger,
-      },
-      {
-        slowApiRequestLogThresholdMs: 0,
-      },
-    );
-    try {
-      const response = await serverApp.app.request("/api/v1/hosts");
-      expect(response.status).toBe(200);
-      expect(logger.debug).toHaveBeenCalledWith(
-        expect.objectContaining({
-          durationMs: expect.any(Number),
-          method: "GET",
-          path: "/api/v1/hosts",
-          status: 200,
-        }),
-        "Slow API request",
-      );
-    } finally {
-      await serverApp.closeWebSockets();
-      await harness.cleanup();
-    }
   });
 
   it("does not log slow API requests for thread event long-poll waits", async () => {

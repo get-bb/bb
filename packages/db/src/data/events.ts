@@ -39,6 +39,7 @@ import type {
 import {
   LOCAL_AGENT_TASK_TYPE,
   LOCAL_BASH_TASK_TYPE,
+  LOCAL_SCRIPT_TASK_TYPE,
   LOCAL_SUBAGENT_TASK_TYPE,
   LOCAL_WORKFLOW_TASK_TYPE,
   THREAD_CONTEXT_CLEAR_OPERATION,
@@ -72,10 +73,7 @@ import {
   threads,
 } from "../schema.js";
 import { createEventId } from "../ids.js";
-import {
-  COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS,
-  RETAINED_EVENT_OUTPUT_TARGETS,
-} from "../retained-event-output.js";
+import { COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS } from "../retained-event-output.js";
 import { truncatedEventDataColumn } from "./event-output-truncation.js";
 import {
   bumpThreadEventRewriteGeneration,
@@ -93,6 +91,7 @@ import {
   copyRetainedEventOutputs,
   insertPreparedRetainedEventOutput,
   prepareCompletedEventOutputData,
+  storedEventOutputMayBeCapped,
 } from "./retained-event-outputs.js";
 import { queryInSqliteVariableBatches } from "./sqlite-variable-batches.js";
 
@@ -431,6 +430,7 @@ export interface ListThreadIdsWithLatestHostDaemonRestartInterruptionArgs {
 
 interface InsertStoredEventRowArgs {
   attachmentOwnership: ProjectAttachmentOwnershipMode;
+  writtenAt: number;
   conflict: "error" | "ignore";
   createdAt: number;
   data: string;
@@ -530,7 +530,10 @@ function insertStoredEventRow(
       args.attachmentOwnership,
     );
   }
-  if (prepared.retainedOutput !== null) {
+  if (
+    prepared.retainedOutput !== null &&
+    prepared.retainedOutput.expiresAt > args.writtenAt
+  ) {
     insertPreparedRetainedEventOutput(db, {
       eventId: id,
       output: prepared.retainedOutput,
@@ -563,6 +566,7 @@ export function insertEvents(
         const createdAt = input.createdAt ?? Date.now();
         const turnId = getThreadEventScopeTurnId(input.scope) ?? null;
         const insertResult = insertStoredEventRow(tx, {
+          writtenAt: createdAt,
           attachmentOwnership: "required",
           conflict: "ignore",
           createdAt,
@@ -925,6 +929,7 @@ export function appendDaemonEventsInTransaction(
       attachmentOwnership: "required",
       conflict: "error",
       createdAt: now,
+      writtenAt: now,
       data: input.data,
       environmentId: input.environmentId,
       itemId: input.itemId,
@@ -986,15 +991,6 @@ export interface CopyStoredThreadEventsArgs {
 
 const COPY_EVENT_BATCH_SIZE = 1_000;
 
-function copyMayRewriteEventData(row: StoredEventRowMetadata): boolean {
-  return (
-    row.type === "item/completed" &&
-    RETAINED_EVENT_OUTPUT_TARGETS.some(
-      (target) => target.itemKind === row.itemKind,
-    )
-  );
-}
-
 function copyReadsEventData(row: StoredEventRowMetadata): boolean {
   return (
     row.type === "client/turn/requested" || canProduceThreadSearchSegments(row)
@@ -1005,7 +1001,7 @@ function listRewritableCopySourceIds(
   db: DbQueryConnection,
   rows: readonly StoredEventRowMetadata[],
 ): Set<string> {
-  const ids = rows.filter(copyMayRewriteEventData).map((row) => row.id);
+  const ids = rows.filter(storedEventOutputMayBeCapped).map((row) => row.id);
   if (ids.length === 0) {
     return new Set();
   }
@@ -1129,6 +1125,7 @@ export function copyStoredThreadEventsInTransaction(
       flush();
       const insertResult = insertStoredEventRow(db, {
         ...values,
+        writtenAt: now,
         attachmentOwnership: "best-effort",
         conflict: "error",
         data,
@@ -1238,6 +1235,7 @@ export function appendStoredThreadEventsInTransaction(
       attachmentOwnership: "required",
       conflict: "error",
       createdAt: now,
+      writtenAt: now,
       data: JSON.stringify(args.data),
       environmentId: args.environmentId ?? null,
       itemId: itemFields.itemId,
@@ -2975,7 +2973,7 @@ export function listActiveBackgroundTaskCountsByThreadIds(
 ): ActiveBackgroundTaskCountRow[] {
   const rows = queryInSqliteVariableBatches({
     dedupeKey: (threadId) => threadId,
-    fixedVariableCount: 14,
+    fixedVariableCount: 16,
     queryBatch: (threadIds) => {
       const startedType = "item/started" satisfies ThreadEventType;
       const progressType =
@@ -3034,8 +3032,10 @@ export function listActiveBackgroundTaskCountsByThreadIds(
       ) AS activeBackgroundAgentCount,
       SUM(
         CASE
-          WHEN json_extract(active_event.data, '$.item.taskType') =
-            ${LOCAL_BASH_TASK_TYPE}
+          WHEN json_extract(active_event.data, '$.item.taskType') IN (
+            ${LOCAL_BASH_TASK_TYPE},
+            ${LOCAL_SCRIPT_TASK_TYPE}
+          )
           THEN 1
           ELSE 0
         END
@@ -3051,7 +3051,8 @@ export function listActiveBackgroundTaskCountsByThreadIds(
         ${LOCAL_WORKFLOW_TASK_TYPE},
         ${LOCAL_AGENT_TASK_TYPE},
         ${LOCAL_SUBAGENT_TASK_TYPE},
-        ${LOCAL_BASH_TASK_TYPE}
+        ${LOCAL_BASH_TASK_TYPE},
+        ${LOCAL_SCRIPT_TASK_TYPE}
       )
       AND COALESCE(
         json_extract(active_event.data, '$.item.skipTranscript'),
@@ -3186,6 +3187,26 @@ export function hasStoredTurnStarted(
     .get();
 
   return row !== undefined;
+}
+
+export function getLatestStoredInputAcceptedProviderThreadId(
+  db: DbQueryConnection,
+  threadId: string,
+): string | null {
+  const row = db
+    .select({ providerThreadId: events.providerThreadId })
+    .from(events)
+    .where(
+      and(
+        eq(events.threadId, threadId),
+        eq(events.type, "turn/input/accepted"),
+      ),
+    )
+    .orderBy(desc(events.sequence))
+    .limit(1)
+    .get();
+
+  return row?.providerThreadId ?? null;
 }
 
 export function hasStoredTurnCompleted(
@@ -4768,6 +4789,34 @@ const prepareActiveTurnCompleted = (db: DbQueryConnection) =>
     .limit(1)
     .prepare();
 
+const prepareLatestInputAcceptedTurn = (db: DbQueryConnection) =>
+  db
+    .select({ turnId: events.turnId })
+    .from(events)
+    .where(
+      and(
+        eq(events.threadId, placeholder("threadId")),
+        eq(events.type, "turn/input/accepted"),
+        isNotNull(events.turnId),
+      ),
+    )
+    .orderBy(desc(events.sequence))
+    .limit(1)
+    .prepare();
+
+function openStoredTurnId(
+  db: DbQueryConnection,
+  threadId: string,
+  turnId: string | null | undefined,
+): string | null {
+  if (!turnId) return null;
+  const completed = prepareCachedQuery(db, prepareActiveTurnCompleted).get({
+    threadId,
+    turnId,
+  });
+  return completed ? null : turnId;
+}
+
 export function getActiveStoredTurnId(
   db: DbQueryConnection,
   threadId: string,
@@ -4775,12 +4824,13 @@ export function getActiveStoredTurnId(
   const latestStarted = prepareCachedQuery(db, prepareActiveTurnStarted).get({
     threadId,
   });
-  if (!latestStarted?.turnId) return null;
-  const completed = prepareCachedQuery(db, prepareActiveTurnCompleted).get({
-    threadId,
-    turnId: latestStarted.turnId,
-  });
-  return completed ? null : latestStarted.turnId;
+  const openStarted = openStoredTurnId(db, threadId, latestStarted?.turnId);
+  if (openStarted) return openStarted;
+  const latestAccepted = prepareCachedQuery(
+    db,
+    prepareLatestInputAcceptedTurn,
+  ).get({ threadId });
+  return openStoredTurnId(db, threadId, latestAccepted?.turnId);
 }
 
 export function isStoredTurnMainRunIdle(

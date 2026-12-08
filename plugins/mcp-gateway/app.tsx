@@ -1,0 +1,57 @@
+import {
+  definePluginApp,
+  experimental_THREAD_INFO_SECTION_GROUPS,
+} from "@get-bb/plugin-sdk/app";
+import { McpElicitationForm } from "@/components/ui/mcp-elicitation-form";
+import { ApprovalCard, SecretCard } from "./src/approval-cards.js";
+import {
+  APPROVAL_RENDERER_ID,
+  ELICITATION_RENDERER_ID,
+  SECRET_RENDERER_ID,
+  SIGN_IN_RENDERER_ID,
+} from "./src/renderer-ids.js";
+import { ConnectionsSettings } from "./src/settings.js";
+import { SignInCard } from "./src/sign-in-card-view.js";
+import {
+  ThreadConnectionsInfoSection,
+  ThreadConnectionsSection,
+} from "./src/thread-connections.js";
+
+export default definePluginApp((app) => {
+  app.slots.pendingInteraction({
+    id: ELICITATION_RENDERER_ID,
+    component: McpElicitationForm,
+  });
+  app.slots.pendingInteraction({
+    id: SIGN_IN_RENDERER_ID,
+    component: SignInCard,
+  });
+  app.slots.pendingInteraction({
+    id: APPROVAL_RENDERER_ID,
+    component: ApprovalCard,
+  });
+  app.slots.pendingInteraction({
+    id: SECRET_RENDERER_ID,
+    component: SecretCard,
+  });
+  app.slots.settingsSection({
+    id: "connections",
+    title: "Connections",
+    description:
+      "Connect an MCP server once. Every agent in bb can use its tools.",
+    component: ConnectionsSettings,
+  });
+  app.slots.experimental_threadContextItem({
+    id: "thread-connections",
+    title: "MCP connections",
+    group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+    order: 30,
+    card: { section: ThreadConnectionsSection },
+  });
+  app.slots.experimental_threadInfoSection({
+    id: "thread-connections",
+    group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+    order: 30,
+    component: ThreadConnectionsInfoSection,
+  });
+});

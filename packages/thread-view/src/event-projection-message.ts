@@ -1,5 +1,6 @@
 import type {
   BackgroundTaskStatus,
+  BackgroundScriptSnapshot,
   BackgroundTaskUsage,
   ExtensionKind,
   JsonObject,
@@ -12,6 +13,7 @@ import type {
   SystemMessageKind,
   SystemMessageSubject,
   Thread,
+  ThreadEventFileChangeTruncation,
   ThreadEventItemPresentation,
   ThreadEventPlanStep,
   ThreadEventScope,
@@ -294,6 +296,7 @@ export interface EventProjectionFileEditChange {
   kind?: string;
   movePath?: string | null;
   diff?: string;
+  truncation?: ThreadEventFileChangeTruncation;
 }
 
 export interface EventProjectionFileEditMessage
@@ -453,6 +456,7 @@ export interface EventProjectionDelegationMessage
     EventProjectionPresentedMessage {
   kind: "delegation";
   toolName: string;
+  toolArgs?: JsonObject;
   callId: string;
   childRef: string | null;
   background: boolean;
@@ -486,6 +490,7 @@ export interface EventProjectionWorkflowMessage
   usage: BackgroundTaskUsage | null;
   summary: string | null;
   error: string | null;
+  script: BackgroundScriptSnapshot | null;
   completedAt: number | null;
 }
 

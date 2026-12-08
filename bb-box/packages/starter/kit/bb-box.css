@@ -1,0 +1,512 @@
+/* bb box's look for an app's page written without React: the shell's own pages (Settings) taken
+   apart into plain classes, with the same colours, type and spacing, light and dark. Light or
+   dark follows the shell, not the system: the page sets `data-theme` on <html> from app-kit's
+   `bb.onTheme`; until then the system's is used. What each class is for is said where it is
+   defined; the guide has them by purpose. */
+
+/* Inter, the shell's face, kept beside this file: a frame cannot borrow the shell's. Latin only;
+   other scripts fall back to the system's face. Licence: inter-license.txt. */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(inter.woff2) format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light dark;
+  --bb-font:
+    "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    system-ui, sans-serif;
+  --bb-mono:
+    ui-monospace, "SF Mono", Monaco, Consolas, "Liberation Mono", monospace;
+  /* bb box's theme's values, which are BB's (packages/ui/src/theme/bbTheme.ts): one canvas for
+     the page, its boxes and a dialog, ink, and the grays mixed between them. */
+  --bb-body: light-dark(oklch(1 0 0), oklch(0.195 0 0));
+  --bb-surface: light-dark(oklch(1 0 0), oklch(0.195 0 0));
+  --bb-raised: light-dark(oklch(1 0 0), oklch(0.195 0 0));
+  --bb-text: light-dark(oklch(0.3211 0 0), oklch(0.81 0 0));
+  --bb-muted: light-dark(oklch(0.5 0 0), oklch(0.68 0 0));
+  --bb-border: light-dark(oklch(0.905 0 0), oklch(0.3143 0 0));
+  --bb-field: light-dark(oklch(0.7997 0 0), oklch(0.3955 0 0));
+  --bb-field-focus: light-dark(oklch(0.5 0 0), oklch(0.68 0 0));
+  --bb-error: light-dark(oklch(0.45 0.19 25.86), oklch(0.65 0.16 22));
+  /* Buttons: ink for the main thing to do, a tint for the others, never blue. */
+  --bb-ink: light-dark(oklch(0.27 0 0), oklch(0.82 0 0));
+  --bb-on-ink: light-dark(oklch(1 0 0), oklch(0.2178 0 0));
+  --bb-tint: light-dark(oklch(0.3211 0 0 / 0.08), oklch(0.81 0 0 / 0.13));
+  --bb-hover: light-dark(oklch(0.3211 0 0 / 0.059), oklch(0.81 0 0 / 0.138));
+  --bb-pressed: light-dark(oklch(0.3211 0 0 / 0.118), oklch(0.81 0 0 / 0.225));
+  --bb-danger: light-dark(
+    oklch(0.45 0.19 25.86 / 0.12),
+    oklch(0.56 0.19 22.17 / 0.2)
+  );
+  --bb-on-danger: var(--bb-error);
+  --bb-overlay: light-dark(oklch(0 0 0 / 0.4), oklch(0 0 0 / 0.6));
+  --bb-focus: color-mix(in oklab, var(--bb-text) 56%, transparent);
+  --bb-radius: 0.5rem;
+  --bb-radius-small: 0.375rem;
+  /* BB's shadows: a flat 2px drop, and a soft one under it for what floats. */
+  --bb-shadow: 0px 2px 0px 0px
+    light-dark(hsl(0 0% 20% / 0.07), hsl(0 0% 0% / 0.2));
+  --bb-shadow-raised:
+    0px 2px 0px 0px light-dark(hsl(0 0% 20% / 0.15), hsl(0 0% 0% / 0.35)),
+    0px 8px 10px -1px light-dark(hsl(0 0% 20% / 0.15), hsl(0 0% 0% / 0.55));
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+}
+html {
+  background: var(--bb-body);
+  color: var(--bb-text);
+  font-family: var(--bb-font);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+/* Sizes are in rem, of the browser's 16px: the text's own size is set here, not on <html>. */
+body {
+  display: flex;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+}
+h1 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+}
+h2 {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+h3 {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+code {
+  font-family: var(--bb-mono);
+  font-size: 0.8125rem;
+}
+
+/* ---- The page ---- */
+
+/* What the page is drawn on: the canvas, edge to edge, flat, as the shell's own pages. */
+.bb-sheet {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: var(--bb-surface);
+  overflow-y: auto;
+}
+/* A page: one readable column, its head over its sections. */
+.bb-page {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 3.5rem 1.25rem 3rem;
+}
+/* A title and the line under it: a page's (h1) or a section's (h2). */
+.bb-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+/* A part of a page: its head, then its groups. */
+.bb-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+/* Things one under another, a little apart: a group's title over its box, a form's fields. */
+.bb-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* ---- Words ---- */
+
+.bb-muted {
+  color: var(--bb-muted);
+}
+/* The smaller, quieter line under something: who and when, a hint. */
+.bb-small {
+  color: var(--bb-muted);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+/* What a person wrote, shown as they wrote it: its line breaks kept, a long word broken. */
+.bb-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* What was refused, said where it happened, in the error colour. Keep it in the page with
+   `role="alert"` so that it is read out when it says something; while empty it takes no room. */
+.bb-refusal {
+  color: var(--bb-error);
+  overflow-wrap: anywhere;
+}
+.bb-refusal:empty {
+  display: none;
+}
+/* A passing state of the page as a whole ("Reconnecting."), with `role="status"`; while empty it
+   takes no room. */
+.bb-notice {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--bb-radius-small);
+  background: var(--bb-tint);
+  color: var(--bb-muted);
+}
+.bb-notice:empty {
+  display: none;
+}
+
+/* ---- Groups and rows ---- */
+
+/* A group: a box of rows with a line between each (a <ul> of <li class="bb-row">, or a <div>).
+   Its title, if it has one, is an h3 over it, the two in a `bb-stack`. */
+.bb-group {
+  padding: 0 0.5rem;
+  list-style: none;
+  border: 1px solid var(--bb-border);
+  border-radius: var(--bb-radius);
+  background: var(--bb-surface);
+}
+.bb-group > * + * {
+  border-top: 1px solid var(--bb-border);
+}
+/* A row: what it is on the left (`bb-row-text`), what can be done with it on the right
+   (`bb-row-end`), both from the top. */
+.bb-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.625rem 0.5rem;
+}
+.bb-row-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+/* A form in a row (a note being edited) takes the whole row. */
+.bb-row > form {
+  flex: 1;
+  min-width: 0;
+}
+/* A row's main words, when it has a name and lines under it. */
+.bb-row-title {
+  font-weight: 500;
+}
+.bb-row-end {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+  /* Its buttons stand level with the row's first line. */
+  margin: -0.25rem 0;
+}
+.bb-row-end button {
+  height: 1.75rem;
+}
+/* A row that is itself a link or a button: to open the thing, in a list with a detail. */
+a.bb-row,
+button.bb-row {
+  width: 100%;
+  height: auto;
+  margin: 0.25rem 0;
+  border: 0;
+  border-radius: var(--bb-radius-small);
+  background: transparent;
+  color: inherit;
+  font-weight: inherit;
+  white-space: normal;
+  text-align: start;
+  text-decoration: none;
+  justify-content: flex-start;
+}
+/* What a group says in place of rows: nothing yet, or why there is nothing. */
+.bb-empty {
+  padding: 0.875rem 0.5rem;
+  color: var(--bb-muted);
+}
+/* What a group says while its rows are on their way: only if that takes a moment. */
+.bb-loading {
+  animation: bb-appear 0.2s ease 0.4s both;
+}
+@keyframes bb-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A table of figures, in a group: headings small and quiet, figures to the right, in columns. */
+.bb-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.bb-table th,
+.bb-table td {
+  padding: 0.625rem 0.5rem;
+  text-align: start;
+  vertical-align: top;
+}
+.bb-table th {
+  color: var(--bb-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.bb-table td {
+  border-top: 1px solid var(--bb-border);
+}
+.bb-table .bb-number {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Fields ---- */
+
+/* A field: its label (and a hint under it), then the control, then what was refused of it. */
+.bb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.bb-field > label,
+.bb-label {
+  font-weight: 500;
+}
+/* A hint sits close under its label; fields one under another stand further apart. */
+.bb-field > label + .bb-small {
+  margin-top: -0.375rem;
+}
+.bb-field + .bb-field,
+.bb-field + .bb-check {
+  margin-top: 0.5rem;
+}
+input:not([type="checkbox"], [type="radio"], [type="file"]),
+textarea,
+select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0.3125rem 0.75rem;
+  border: 1px solid var(--bb-field);
+  border-radius: var(--bb-radius-small);
+  background: var(--bb-surface);
+  color: inherit;
+  font: inherit;
+}
+/* A list to choose from: the browser's own, with a chevron drawn in the theme's colours. */
+select {
+  appearance: none;
+  padding-right: 2rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--bb-muted) 50%),
+    linear-gradient(135deg, var(--bb-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.0625rem) 50%,
+    calc(100% - 0.75rem) 50%;
+  background-size: 0.3125rem 0.3125rem;
+  background-repeat: no-repeat;
+}
+::placeholder {
+  color: var(--bb-muted);
+  opacity: 1;
+}
+/* A field of several lines: it grows with what is written (where the browser can), up to a
+   point, then scrolls; it can be pulled taller. */
+textarea {
+  display: block;
+  min-height: 4.75rem;
+  max-height: 24rem;
+  padding: 0.375rem 0.75rem;
+  resize: vertical;
+  field-sizing: content;
+}
+@supports (field-sizing: content) {
+  textarea {
+    resize: none;
+  }
+}
+/* A checkbox or a radio button with its words beside it: the label holds both. */
+.bb-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--bb-ink);
+}
+/* A field and its button on one line, as a search does. */
+.bb-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* ---- Buttons ---- */
+
+/* A button is a quiet tint; `bb-primary` is the main thing to do (one a page, or a form);
+   `bb-quiet` has no tint until it is pointed at (a row's actions, Cancel); `bb-danger` does what
+   cannot be undone. */
+button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--bb-radius-small);
+  background: var(--bb-tint);
+  color: var(--bb-text);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button.bb-primary {
+  background: var(--bb-ink);
+  color: var(--bb-on-ink);
+}
+button.bb-quiet {
+  background: transparent;
+}
+button.bb-danger {
+  background: var(--bb-danger);
+  color: var(--bb-on-danger);
+}
+/* Pointed at, where there is a pointer that points (on a touch screen it would stay after a tap). */
+@media (hover: hover) {
+  button:hover {
+    background: var(--bb-pressed);
+  }
+  button.bb-primary:hover {
+    background: color-mix(in oklab, var(--bb-ink) 86%, var(--bb-surface));
+  }
+  button.bb-quiet:hover,
+  a.bb-row:hover,
+  button.bb-row:hover {
+    background: var(--bb-hover);
+  }
+  button.bb-danger:hover {
+    background: color-mix(in oklab, var(--bb-danger) 84%, var(--bb-on-danger));
+  }
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+  pointer-events: none;
+}
+/* A row of buttons at the end of a form or a dialog. Something before them (a refusal) takes
+   the room on the left. */
+.bb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.bb-actions > :not(button) {
+  flex: 1;
+  min-width: 12rem;
+}
+:focus-visible {
+  outline: 2px solid var(--bb-focus);
+  outline-offset: 1px;
+}
+/* A field in use is drawn as the shell draws one: its edge darker, no ring. */
+input:not([type="checkbox"], [type="radio"]):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+  border-color: var(--bb-field-focus);
+}
+
+/* ---- A dialog that asks ---- */
+
+/* A <dialog> opened with showModal(): its title (h2), what it asks, what was refused, then its
+   buttons. bb-box.js's `ask` makes one. */
+.bb-dialog {
+  width: min(26.25rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 1rem;
+  border: 0;
+  border-radius: var(--bb-radius);
+  box-shadow: var(--bb-shadow-raised);
+  background: var(--bb-raised);
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.bb-dialog::backdrop {
+  background: var(--bb-overlay);
+}
+.bb-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.bb-dialog .bb-actions {
+  margin-top: 1.25rem;
+}
+
+@media (max-width: 767px) {
+  .bb-page {
+    padding-top: 1.75rem;
+  }
+  /* A row's actions go under it, so that its words have the whole width. */
+  .bb-row {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .bb-row-end {
+    flex-basis: 100%;
+    margin-bottom: -0.125rem;
+  }
+  /* Quiet buttons have no edge: their words line up with the row's. */
+  .bb-row-end > .bb-quiet:first-child {
+    margin-left: -0.75rem;
+  }
+  /* What is said before a form's buttons gets a line of its own. */
+  .bb-actions > :not(button) {
+    flex-basis: 100%;
+  }
+}

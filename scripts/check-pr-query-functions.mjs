@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { untestedChangedQueryFunctions } from "./lib/pr-query-functions.mjs";
+import {
+  changedQueryFiles,
+  untestedChangedQueryFunctions,
+} from "./lib/pr-query-functions.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -18,22 +20,7 @@ if (!values.base || !values.artifacts) {
   process.exit(2);
 }
 
-const changedFiles = execFileSync(
-  "git",
-  [
-    "diff",
-    "--name-only",
-    "--diff-filter=AMR",
-    "-z",
-    values.base,
-    "HEAD",
-    "--",
-    "packages/db/src/data",
-  ],
-  { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-)
-  .split("\0")
-  .filter((file) => file.endsWith(".ts"));
+const changedFiles = changedQueryFiles(values.base);
 if (changedFiles.length === 0) {
   console.log("No query function files changed.");
   process.exit(0);

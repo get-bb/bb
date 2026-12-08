@@ -104,7 +104,10 @@ import { getPluginPagePanelStateId } from "./plugin-page-panel-state";
 import { PluginPanelTabContent } from "./PluginPanelActions";
 import { PluginDetailRouteNavigationProvider } from "@/components/ui/app-route-anchor";
 import { PluginDetailTabContent } from "./plugin-detail-navigation";
-import { usePanelTabPresenter } from "@/components/secondary-panel/usePanelTabPresenter";
+import {
+  NO_WORKSPACE_TAGS,
+  usePanelTabPresenter,
+} from "@/components/secondary-panel/usePanelTabPresenter";
 
 const EMPTY_TERMINAL_HOSTS: readonly Host[] = [];
 
@@ -323,6 +326,7 @@ export function PluginPanelRightPanelHost({
     openPluginDetail,
     openPluginPanel,
     orderedSecondaryFileTabs,
+    renamePluginDetailTab,
     reopenClosedTab,
     reorderTab,
     updateBrowserTab,
@@ -773,6 +777,8 @@ export function PluginPanelRightPanelHost({
     tabs: orderedSecondaryFileTabs,
     terminalsById,
     pluginActions: pageActions,
+    workspaceTags: NO_WORKSPACE_TAGS,
+    onPluginDetailTitleResolved: renamePluginDetailTab,
   });
   const panelTabs = useMemo<readonly SecondaryPanelRenderableTab[]>(
     () =>

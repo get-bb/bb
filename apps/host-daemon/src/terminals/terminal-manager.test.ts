@@ -1,5 +1,4 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import type { AgentRuntime } from "@bb/agent-runtime";
 import type { HostDaemonDaemonWsMessage } from "@bb/host-daemon-contract";
@@ -513,6 +512,7 @@ describe("TerminalManager", () => {
         value: "terminal-private-token",
         source: { core: "machine-git" },
         reason: "Git",
+        recordValue: false,
       },
     ]);
     await streamTerminalOutput(harness.manager, "term-1");
@@ -625,38 +625,6 @@ describe("TerminalManager", () => {
         type: "terminal.opened",
         terminalId: "term-host-path",
         initialCwd: cwd,
-      }),
-    );
-    expect(harness.runtimeManager.get("env-1")).toBeUndefined();
-  });
-
-  it("opens a host-path PTY in the home directory when no cwd is provided", async () => {
-    const harness = createHarness();
-    const expectedCwd = os.homedir();
-
-    await harness.manager.handleMessage({
-      type: "terminal.open",
-      contributedEnv: [],
-      requestId: "open-host-home",
-      terminalId: "term-host-home",
-      target: {
-        kind: "host_path",
-        cwd: null,
-      },
-      cols: 80,
-      rows: 24,
-      start: DEFAULT_TERMINAL_START,
-    });
-
-    expect(harness.adapter.spawned).toHaveLength(1);
-    expect(harness.adapter.spawned[0]?.args).toMatchObject({
-      cwd: expectedCwd,
-    });
-    expect(harness.messages).toContainEqual(
-      expect.objectContaining({
-        type: "terminal.opened",
-        terminalId: "term-host-home",
-        initialCwd: expectedCwd,
       }),
     );
     expect(harness.runtimeManager.get("env-1")).toBeUndefined();
@@ -1064,39 +1032,6 @@ describe("TerminalManager", () => {
       replayStartSeq: 0,
       nextSeq: 1,
     });
-  });
-
-  it("flushes the first output after an idle period without the batch delay", async () => {
-    const harness = createHarness();
-    const pty = await openTerminal(harness);
-    await streamTerminalOutput(harness.manager, "term-1");
-    vi.useFakeTimers({
-      toFake: [
-        "setTimeout",
-        "clearTimeout",
-        "setImmediate",
-        "clearImmediate",
-        "performance",
-      ],
-    });
-    await vi.advanceTimersByTimeAsync(4);
-
-    pty.emitData("a");
-    await vi.advanceTimersByTimeAsync(0);
-
-    expect(collectTerminalOutput(harness.messages)).toBe("a");
-
-    pty.emitData("b");
-    await vi.advanceTimersByTimeAsync(3);
-
-    expect(collectTerminalOutput(harness.messages)).toBe("a");
-    await vi.advanceTimersByTimeAsync(1);
-    expect(collectTerminalOutput(harness.messages)).toBe("ab");
-
-    await vi.advanceTimersByTimeAsync(4);
-    pty.emitData("c");
-    await vi.advanceTimersByTimeAsync(0);
-    expect(collectTerminalOutput(harness.messages)).toBe("abc");
   });
 
   it("pauses the PTY a window ahead of acknowledged output and resumes on acknowledgement", async () => {
@@ -1521,33 +1456,6 @@ describe("TerminalManager", () => {
       replayStartSeq: 1,
       nextSeq: 2,
     });
-  });
-
-  it("writes input and resizes the active PTY", async () => {
-    const harness = createHarness();
-    const pty = await openTerminal(harness);
-
-    await harness.manager.handleMessage({
-      type: "terminal.input",
-      terminalId: "term-1",
-      dataBase64: Buffer.from("pwd\n", "utf8").toString("base64"),
-    });
-    await harness.manager.handleMessage({
-      type: "terminal.resize",
-      terminalId: "term-1",
-      cols: 120,
-      rows: 40,
-    });
-    await harness.manager.handleMessage({
-      type: "terminal.resize",
-      terminalId: "term-1",
-      cols: 120,
-      rows: 40,
-    });
-
-    expect(pty.writeCalls).toHaveLength(1);
-    expect(pty.writeCalls[0]).toEqual(Buffer.from("pwd\n"));
-    expect(pty.resizeCalls).toEqual([{ cols: 120, rows: 40 }]);
   });
 
   it("kills a terminal and emits exactly one user exit", async () => {

@@ -29,14 +29,15 @@
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
-    "@types/better-sqlite3": "^7.6.13",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.5",
-    "better-sqlite3": "12.11.1",
-    "cron-parser": "^5.10.3",
-    "hono": "4.13.16",
+    "better-sqlite3": "13.0.3",
+    "cron-parser": "^5.10.7",
+    "hono": "4.13.23",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vitest": "^4.1.12"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "zod": "^4.6.7"

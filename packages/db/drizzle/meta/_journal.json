@@ -1219,6 +1219,41 @@
       "when": 1796163942393,
       "tag": "0173_access_credentials",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "6",
+      "when": 1796418755125,
+      "tag": "0174_host_owner_thread",
+      "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "6",
+      "when": 1796430744417,
+      "tag": "0175_plugin_source_installs",
+      "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "6",
+      "when": 1796490493748,
+      "tag": "0176_thread_environment_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "6",
+      "when": 1796504274670,
+      "tag": "0177_host_machine_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 178,
+      "version": "6",
+      "when": 1796504666894,
+      "tag": "0178_host_machine_overrides",
+      "breakpoints": true
     }
   ]
 }

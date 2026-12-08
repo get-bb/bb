@@ -320,7 +320,7 @@ export function registerSystemRoutes(
     });
   });
 
-  put(routes.generalSettings, (context, payload) => {
+  put(routes.generalSettings, async (context, payload) => {
     const { showUnhandledProviderEvents, ...settings } = payload;
     const current = getAppSettings(deps.db);
     const diagnosticValue =
@@ -366,6 +366,7 @@ export function registerSystemRoutes(
       deps.telemetry.capture({ name: "telemetry_disabled" });
     }
     deps.telemetry.setEnabled(updatedSettings.telemetryEnabled);
+    await pluginService.experimentsChanged();
     deps.hub.notifySystem(["config-changed"]);
     return context.json(compatibleGeneralSettings());
   });
@@ -393,10 +394,11 @@ export function registerSystemRoutes(
     return context.json(getAppKeybindingOverrides(deps.db));
   });
 
-  put(routes.experiments, (context, payload) => {
+  put(routes.experiments, async (context, payload) => {
     turnSignInOffIfServerRoutesFlips(context, deps, () =>
       setExperiments(deps.db, payload),
     );
+    await pluginService.experimentsChanged();
     deps.hub.notifySystem(["config-changed"]);
     return context.json(getExperiments(deps.db));
   });

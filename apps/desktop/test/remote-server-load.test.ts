@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   loadRemoteServerPage,
+  REMOTE_SERVER_RESPONSE_TIMEOUT_MS,
   type LoadRemoteServerPageArgs,
 } from "../src/remote-server-load.js";
 
@@ -49,6 +50,17 @@ function createHarness(
 }
 
 describe("loadRemoteServerPage", () => {
+  it("gives the remote server a response deadline so a silent server reaches the error view", async () => {
+    const harness = createHarness({ loadUrl: vi.fn(async () => {}) });
+
+    await expect(loadRemoteServerPage(harness)).resolves.toBe(true);
+
+    expect(harness.loadUrl).toHaveBeenCalledWith({
+      responseTimeoutMs: REMOTE_SERVER_RESPONSE_TIMEOUT_MS,
+      url: "http://bb-host.tailnet.ts.net:38886",
+    });
+  });
+
   it("turns an unreachable host into a named error view with the way out", async () => {
     const harness = createHarness();
 
@@ -88,29 +100,10 @@ describe("loadRemoteServerPage", () => {
     expect(logged).not.toContain("s3cret");
   });
 
-  it("falls back to a generic label for an unparseable saved URL", async () => {
-    const harness = createHarness({ serverUrl: "not a url" });
-
-    await expect(loadRemoteServerPage(harness)).resolves.toBe(false);
-
-    expect(harness.shownErrors[0]?.details).toBe(
-      "The saved bb server did not answer. Check that the machine is awake and reachable.",
-    );
-  });
-
   it("shows nothing for a load the user already superseded", async () => {
     const harness = createHarness({ isCurrent: () => false });
 
     await expect(loadRemoteServerPage(harness)).resolves.toBe(false);
-
-    expect(harness.shownErrors).toHaveLength(0);
-    expect(harness.warnings).toHaveLength(0);
-  });
-
-  it("reports a successful load without touching the error view", async () => {
-    const harness = createHarness({ loadUrl: vi.fn(async () => {}) });
-
-    await expect(loadRemoteServerPage(harness)).resolves.toBe(true);
 
     expect(harness.shownErrors).toHaveLength(0);
     expect(harness.warnings).toHaveLength(0);

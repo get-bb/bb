@@ -12,10 +12,7 @@ import {
 import { initRepo } from "@bb/test-helpers";
 import { WorkspaceReads } from "./workspace-reads.js";
 import type { WorkspaceChangeStats } from "../contract.js";
-import {
-  runGit,
-  WorkspaceError,
-} from "bb-environment-provider-host/workspace-git";
+import { runGit } from "bb-environment-provider-host/workspace-git";
 
 let repositoryTemplate: string;
 beforeAll(async () => {
@@ -374,18 +371,6 @@ describe.concurrent("WorkspaceReads", () => {
     expect(status.mergeBase?.insertions).toBe(3);
   });
 
-  it("rejects a non-positive status file cap", async ({ onTestFinished }) => {
-    const repoPath = await copyRepository(
-      await makeTempDir(onTestFinished, "bb-workspace-repo-"),
-    );
-    await expect(
-      new WorkspaceReads(repoPath, tmpdir()).getStatus({
-        freshness: fresh(),
-        maxFiles: 0,
-      }),
-    ).rejects.toBeInstanceOf(WorkspaceError);
-  });
-
   it("reports untracked files plus committed unmerged changes as dirty_and_committed_unmerged", async ({
     onTestFinished,
   }) => {
@@ -509,115 +494,125 @@ describe.concurrent("WorkspaceReads", () => {
     });
   });
 
-  it.sequential("does not report a multi-commit squash-merged branch as ahead of its merge base", async ({
-    onTestFinished,
-  }) => {
-    const { primaryRepo, worktreePath } =
-      await createPrimaryAndFeatureWorktree(onTestFinished);
-    await fs.writeFile(
-      path.join(worktreePath, "feature.txt"),
-      "feature extra\n",
-      "utf8",
-    );
-    await runGit(["add", "feature.txt"], { cwd: worktreePath });
-    await runGit(["commit", "-m", "Feature extra"], { cwd: worktreePath });
+  it(
+    "does not report a multi-commit squash-merged branch as ahead of its merge base",
+    { concurrent: false },
+    async ({ onTestFinished }) => {
+      const { primaryRepo, worktreePath } =
+        await createPrimaryAndFeatureWorktree(onTestFinished);
+      await fs.writeFile(
+        path.join(worktreePath, "feature.txt"),
+        "feature extra\n",
+        "utf8",
+      );
+      await runGit(["add", "feature.txt"], { cwd: worktreePath });
+      await runGit(["commit", "-m", "Feature extra"], { cwd: worktreePath });
 
-    const workspace = new WorkspaceReads(worktreePath, tmpdir());
-    await mergeFeatureIntoMainWithSquash(
-      primaryRepo,
-      "feat: squash merge multi-commit feature into main",
-    );
+      const workspace = new WorkspaceReads(worktreePath, tmpdir());
+      await mergeFeatureIntoMainWithSquash(
+        primaryRepo,
+        "feat: squash merge multi-commit feature into main",
+      );
 
-    const status = await workspace.getStatus({
-      freshness: fresh(),
-      mergeBaseBranch: "main",
-    });
+      const status = await workspace.getStatus({
+        freshness: fresh(),
+        mergeBaseBranch: "main",
+      });
 
-    expect(status.mergeBase).toMatchObject({
-      mergeBaseBranch: "main",
-      squashMergeCheckComplete: true,
-      hasCommittedUnmergedChanges: false,
-      aheadCount: 0,
-    });
-    expect(status.mergeBase?.commits).toEqual([]);
-    expect(status.mergeBase?.files).toEqual([]);
-    expect(status.mergeBase?.insertions).toBe(0);
-    expect(status.mergeBase?.deletions).toBe(0);
-  });
+      expect(status.mergeBase).toMatchObject({
+        mergeBaseBranch: "main",
+        squashMergeCheckComplete: true,
+        hasCommittedUnmergedChanges: false,
+        aheadCount: 0,
+      });
+      expect(status.mergeBase?.commits).toEqual([]);
+      expect(status.mergeBase?.files).toEqual([]);
+      expect(status.mergeBase?.insertions).toBe(0);
+      expect(status.mergeBase?.deletions).toBe(0);
+    },
+  );
 
-  it.sequential("recognizes squash-merged branch after main advances past the squash commit", async ({
-    onTestFinished,
-  }) => {
-    const { primaryRepo, worktreePath } =
-      await createPrimaryAndFeatureWorktree(onTestFinished);
-    await fs.writeFile(
-      path.join(worktreePath, "feature.txt"),
-      "feature extra\n",
-      "utf8",
-    );
-    await runGit(["add", "feature.txt"], { cwd: worktreePath });
-    await runGit(["commit", "-m", "Feature extra"], { cwd: worktreePath });
+  it(
+    "recognizes squash-merged branch after main advances past the squash commit",
+    { concurrent: false },
+    async ({ onTestFinished }) => {
+      const { primaryRepo, worktreePath } =
+        await createPrimaryAndFeatureWorktree(onTestFinished);
+      await fs.writeFile(
+        path.join(worktreePath, "feature.txt"),
+        "feature extra\n",
+        "utf8",
+      );
+      await runGit(["add", "feature.txt"], { cwd: worktreePath });
+      await runGit(["commit", "-m", "Feature extra"], { cwd: worktreePath });
 
-    const workspace = new WorkspaceReads(worktreePath, tmpdir());
-    await mergeFeatureIntoMainWithSquash(
-      primaryRepo,
-      "feat: squash merge feature into main",
-    );
+      const workspace = new WorkspaceReads(worktreePath, tmpdir());
+      await mergeFeatureIntoMainWithSquash(
+        primaryRepo,
+        "feat: squash merge feature into main",
+      );
 
-    await fs.writeFile(
-      path.join(primaryRepo, "after-squash.txt"),
-      "later\n",
-      "utf8",
-    );
-    await runGit(["add", "after-squash.txt"], { cwd: primaryRepo });
-    await runGit(["commit", "-m", "Main work after squash"], {
-      cwd: primaryRepo,
-    });
+      await fs.writeFile(
+        path.join(primaryRepo, "after-squash.txt"),
+        "later\n",
+        "utf8",
+      );
+      await runGit(["add", "after-squash.txt"], { cwd: primaryRepo });
+      await runGit(["commit", "-m", "Main work after squash"], {
+        cwd: primaryRepo,
+      });
 
-    const status = await workspace.getStatus({
-      freshness: fresh(),
-      mergeBaseBranch: "main",
-    });
+      const status = await workspace.getStatus({
+        freshness: fresh(),
+        mergeBaseBranch: "main",
+      });
 
-    expect(status.mergeBase).toMatchObject({
-      mergeBaseBranch: "main",
-      squashMergeCheckComplete: true,
-      hasCommittedUnmergedChanges: false,
-      aheadCount: 0,
-    });
-    expect(status.mergeBase?.behindCount).toBeGreaterThan(0);
-  });
+      expect(status.mergeBase).toMatchObject({
+        mergeBaseBranch: "main",
+        squashMergeCheckComplete: true,
+        hasCommittedUnmergedChanges: false,
+        aheadCount: 0,
+      });
+      expect(status.mergeBase?.behindCount).toBeGreaterThan(0);
+    },
+  );
 
-  it.sequential("treats a branch whose commits cancel out as merged", async ({
-    onTestFinished,
-  }) => {
-    const { primaryRepo, worktreePath } =
-      await createPrimaryAndFeatureWorktree(onTestFinished);
-    await fs.writeFile(path.join(worktreePath, "README.md"), "hello\n", "utf8");
-    await runGit(["add", "README.md"], { cwd: worktreePath });
-    await runGit(["commit", "-m", "Revert feature"], { cwd: worktreePath });
+  it(
+    "treats a branch whose commits cancel out as merged",
+    { concurrent: false },
+    async ({ onTestFinished }) => {
+      const { primaryRepo, worktreePath } =
+        await createPrimaryAndFeatureWorktree(onTestFinished);
+      await fs.writeFile(
+        path.join(worktreePath, "README.md"),
+        "hello\n",
+        "utf8",
+      );
+      await runGit(["add", "README.md"], { cwd: worktreePath });
+      await runGit(["commit", "-m", "Revert feature"], { cwd: worktreePath });
 
-    await fs.writeFile(
-      path.join(primaryRepo, "main-work.txt"),
-      "main\n",
-      "utf8",
-    );
-    await runGit(["add", "main-work.txt"], { cwd: primaryRepo });
-    await runGit(["commit", "-m", "Main advance"], { cwd: primaryRepo });
+      await fs.writeFile(
+        path.join(primaryRepo, "main-work.txt"),
+        "main\n",
+        "utf8",
+      );
+      await runGit(["add", "main-work.txt"], { cwd: primaryRepo });
+      await runGit(["commit", "-m", "Main advance"], { cwd: primaryRepo });
 
-    const workspace = new WorkspaceReads(worktreePath, tmpdir());
-    const status = await workspace.getStatus({
-      freshness: fresh(),
-      mergeBaseBranch: "main",
-    });
+      const workspace = new WorkspaceReads(worktreePath, tmpdir());
+      const status = await workspace.getStatus({
+        freshness: fresh(),
+        mergeBaseBranch: "main",
+      });
 
-    expect(status.mergeBase).toMatchObject({
-      mergeBaseBranch: "main",
-      squashMergeCheckComplete: true,
-      hasCommittedUnmergedChanges: false,
-      aheadCount: 0,
-    });
-  });
+      expect(status.mergeBase).toMatchObject({
+        mergeBaseBranch: "main",
+        squashMergeCheckComplete: true,
+        hasCommittedUnmergedChanges: false,
+        aheadCount: 0,
+      });
+    },
+  );
 
   it("still reports genuine unmerged branch commits as ahead", async ({
     onTestFinished,
@@ -642,40 +637,42 @@ describe.concurrent("WorkspaceReads", () => {
     });
   });
 
-  it.sequential("does not report squash-merged branch commits as ahead of their merge base", async ({
-    onTestFinished,
-  }) => {
-    const { primaryRepo, worktreePath } =
-      await createPrimaryAndFeatureWorktree(onTestFinished);
-    await fs.writeFile(
-      path.join(primaryRepo, "notes.txt"),
-      "main work\n",
-      "utf8",
-    );
-    await runGit(["add", "notes.txt"], { cwd: primaryRepo });
-    await runGit(["commit", "-m", "Main work"], { cwd: primaryRepo });
+  it(
+    "does not report squash-merged branch commits as ahead of their merge base",
+    { concurrent: false },
+    async ({ onTestFinished }) => {
+      const { primaryRepo, worktreePath } =
+        await createPrimaryAndFeatureWorktree(onTestFinished);
+      await fs.writeFile(
+        path.join(primaryRepo, "notes.txt"),
+        "main work\n",
+        "utf8",
+      );
+      await runGit(["add", "notes.txt"], { cwd: primaryRepo });
+      await runGit(["commit", "-m", "Main work"], { cwd: primaryRepo });
 
-    const workspace = new WorkspaceReads(worktreePath, tmpdir());
-    await mergeFeatureIntoMainWithSquash(
-      primaryRepo,
-      "feat: squash merge feature into main",
-    );
+      const workspace = new WorkspaceReads(worktreePath, tmpdir());
+      await mergeFeatureIntoMainWithSquash(
+        primaryRepo,
+        "feat: squash merge feature into main",
+      );
 
-    const status = await workspace.getStatus({
-      freshness: fresh(),
-      mergeBaseBranch: "main",
-    });
+      const status = await workspace.getStatus({
+        freshness: fresh(),
+        mergeBaseBranch: "main",
+      });
 
-    expect(status.workingTree.state).toBe("clean");
-    expect(status.mergeBase).toMatchObject({
-      mergeBaseBranch: "main",
-      squashMergeCheckComplete: true,
-      hasCommittedUnmergedChanges: false,
-      aheadCount: 0,
-      behindCount: 1,
-    });
-    expect(status.mergeBase?.commits).toEqual([]);
-  });
+      expect(status.workingTree.state).toBe("clean");
+      expect(status.mergeBase).toMatchObject({
+        mergeBaseBranch: "main",
+        squashMergeCheckComplete: true,
+        hasCommittedUnmergedChanges: false,
+        aheadCount: 0,
+        behindCount: 1,
+      });
+      expect(status.mergeBase?.commits).toEqual([]);
+    },
+  );
 
   it("reports status for git repositories with no commits yet", async ({
     onTestFinished,
@@ -1292,5 +1289,189 @@ describe.concurrent("WorkspaceReads", () => {
     expect(diff.files).not.toContain("b.txt");
     expect(diff.diff).toContain("first");
     expect(diff.diff).not.toContain("second");
+  });
+
+  it("computes exact allChanges for untracked-only, branch-modified, reverted-to-base, and renamed dirty files", async ({
+    onTestFinished,
+  }) => {
+    const repoPath = await copyRepository(
+      await makeTempDir(onTestFinished, "bb-workspace-repo-"),
+    );
+    await fs.writeFile(
+      path.join(repoPath, "old-b.ts"),
+      Array.from({ length: 10 }, (_, i) => `export const b${i} = ${i};`).join(
+        "\n",
+      ) + "\n",
+      "utf8",
+    );
+    await fs.writeFile(
+      path.join(repoPath, "c.ts"),
+      "line 1\nline 2\nline 3\n",
+      "utf8",
+    );
+    await runGit(["add", "old-b.ts", "c.ts"], { cwd: repoPath });
+    await runGit(["commit", "-m", "Base files"], { cwd: repoPath });
+
+    await runGit(["checkout", "-b", "feature"], { cwd: repoPath });
+    await fs.writeFile(path.join(repoPath, "a.ts"), "a1\na2\na3\n", "utf8");
+    await runGit(["mv", "old-b.ts", "b.ts"], { cwd: repoPath });
+    await fs.appendFile(
+      path.join(repoPath, "b.ts"),
+      "export const b10 = 10;\n",
+    );
+    await fs.writeFile(
+      path.join(repoPath, "c.ts"),
+      "line 1\nline 2 modified\nline 3\nline 4\n",
+      "utf8",
+    );
+    await fs.writeFile(
+      path.join(repoPath, "bin.dat"),
+      Buffer.from([0, 1, 2, 0, 255]),
+    );
+    await runGit(["add", "."], { cwd: repoPath });
+    await runGit(["commit", "-m", "Feature changes"], { cwd: repoPath });
+
+    const workspace = new WorkspaceReads(repoPath, tmpdir());
+    onTestFinished(() => workspace.dispose());
+    const statusOpts = {
+      mergeBaseBranch: "main",
+      maxFiles: 2,
+      maxUntrackedLineStatFiles: 50,
+      maxUntrackedLineStatBytes: 1024 * 1024,
+    };
+
+    await fs.writeFile(path.join(repoPath, "note.txt"), "u1\nu2\n", "utf8");
+    const untrackedOnly = await workspace.getStatus({
+      freshness: fresh(),
+      ...statusOpts,
+    });
+    expect(untrackedOnly.mergeBase?.files).toHaveLength(2);
+    expect(untrackedOnly.mergeBase?.fileCount).toBe(4);
+    expect(untrackedOnly.allChanges).toEqual({
+      insertions: 8,
+      deletions: 1,
+      lineStatsComplete: true,
+      fileCount: 5,
+    });
+
+    await fs.rm(path.join(repoPath, "note.txt"));
+    await fs.writeFile(
+      path.join(repoPath, "c.ts"),
+      "line 1\nline 2\nline 3\n",
+      "utf8",
+    );
+    const revertedToBase = await workspace.getStatus({
+      freshness: fresh(),
+      ...statusOpts,
+    });
+    expect(revertedToBase.allChanges).toEqual({
+      insertions: 4,
+      deletions: 0,
+      lineStatsComplete: true,
+      fileCount: 3,
+    });
+
+    await fs.writeFile(
+      path.join(repoPath, "c.ts"),
+      "line 1\nline 2 modified\nline 3\nline 4\nline 5\n",
+      "utf8",
+    );
+    await fs.appendFile(
+      path.join(repoPath, "b.ts"),
+      "export const b11 = 11;\n",
+    );
+    const editedRenameAndBranchFile = await workspace.getStatus({
+      freshness: fresh(),
+      ...statusOpts,
+    });
+    expect(editedRenameAndBranchFile.allChanges).toEqual({
+      insertions: 8,
+      deletions: 1,
+      lineStatsComplete: true,
+      fileCount: 4,
+    });
+
+    await fs.writeFile(
+      path.join(repoPath, "b.ts"),
+      "completely different content\n",
+      "utf8",
+    );
+    const brokenRename = await workspace.getStatus({
+      freshness: fresh(),
+      ...statusOpts,
+    });
+    expect(brokenRename.allChanges).toEqual({
+      insertions: 7,
+      deletions: 11,
+      lineStatsComplete: true,
+      fileCount: 5,
+    });
+  });
+
+  it("matches git's full diff when working-tree edits change which branch files pair as renames", async ({
+    onTestFinished,
+  }) => {
+    const repoPath = await copyRepository(
+      await makeTempDir(onTestFinished, "bb-workspace-repo-"),
+    );
+    const lines = (seed: string, count: number) =>
+      Array.from({ length: count }, (_, i) => `${seed} line ${i}\n`).join("");
+    const write = (file: string, content: string) =>
+      fs.writeFile(path.join(repoPath, file), content, "utf8");
+    await write("source.txt", lines("source", 40));
+    await write("gone.txt", lines("gone", 25));
+    await write("split-a.txt", lines("split", 30));
+    await write("notes[1].txt", lines("bracket", 5));
+    await write("notes1.txt", lines("plain", 5));
+    await runGit(["add", "-A"], { cwd: repoPath });
+    await runGit(["commit", "-m", "Base files"], { cwd: repoPath });
+    await runGit(["checkout", "-b", "feature"], { cwd: repoPath });
+    await write("copy.txt", lines("source", 40));
+    await fs.rm(path.join(repoPath, "gone.txt"));
+    await fs.rm(path.join(repoPath, "split-a.txt"));
+    await write("split-b.txt", lines("unrelated", 30));
+    await write("notes[1].txt", lines("bracket", 6));
+    await write("notes1.txt", lines("plain", 6));
+    await runGit(["add", "-A"], { cwd: repoPath });
+    await runGit(["commit", "-m", "Feature changes"], { cwd: repoPath });
+    const mergeBase = (
+      await runGit(["merge-base", "main", "HEAD"], { cwd: repoPath })
+    ).stdout.trim();
+    const workspace = new WorkspaceReads(repoPath, tmpdir());
+    onTestFinished(() => workspace.dispose());
+
+    const expectAllChangesToMatchGit = async () => {
+      const status = await workspace.getStatus({
+        freshness: fresh(),
+        mergeBaseBranch: "main",
+        maxFiles: 50,
+        maxUntrackedLineStatFiles: 50,
+        maxUntrackedLineStatBytes: 1024 * 1024,
+      });
+      const rows = (
+        await runGit(["diff", "--numstat", mergeBase, "--"], { cwd: repoPath })
+      ).stdout
+        .split("\n")
+        .filter(Boolean)
+        .map((row) => row.split("\t").map(Number));
+      expect(status.allChanges).toEqual({
+        insertions: rows.reduce((sum, [added = 0]) => sum + added, 0),
+        deletions: rows.reduce((sum, [, removed = 0]) => sum + removed, 0),
+        lineStatsComplete: true,
+        fileCount: rows.length,
+      });
+      await runGit(["reset", "-q", "--hard"], { cwd: repoPath });
+    };
+
+    await expectAllChangesToMatchGit();
+    await fs.rm(path.join(repoPath, "source.txt"));
+    await expectAllChangesToMatchGit();
+    await write("resurrected.txt", lines("gone", 25));
+    await runGit(["add", "resurrected.txt"], { cwd: repoPath });
+    await expectAllChangesToMatchGit();
+    await write("split-b.txt", lines("split", 30));
+    await expectAllChangesToMatchGit();
+    await fs.appendFile(path.join(repoPath, "notes[1].txt"), "edited\n");
+    await expectAllChangesToMatchGit();
   });
 });

@@ -122,13 +122,11 @@ async function runProfileWorker(): Promise<void> {
         profiles.push({ path, bytes: details.size, savedAt: details.mtimeMs });
         retainedBytes += details.size;
       } catch (error) {
-        if (
-          !(
-            error instanceof Error &&
-            "code" in error &&
-            error.code === "ENOENT"
-          )
-        )
+        if (!(
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "ENOENT"
+        ))
           throw error;
       }
     }

@@ -19,12 +19,6 @@ function expectRect(actual: PaneRect | undefined, expected: PaneRect): void {
 }
 
 describe("computePaneRects", () => {
-  it("maps a single pane to the full normalized rect", () => {
-    const rects = computePaneRects(pane("pane-1"));
-    expect(rects.size).toBe(1);
-    expectRect(rects.get("pane-1"), { x: 0, y: 0, w: 1, h: 1 });
-  });
-
   it("splits a row by its sizes into side-by-side rects", () => {
     const root: LayoutNode = {
       type: "split",

@@ -10,9 +10,11 @@ import type {
 } from "@bb/domain";
 import { parseExtensionKind } from "@bb/domain";
 import type {
+  experimental_PluginProviderPlacement as PluginProviderPlacement,
   PluginProviderExtensionKindDeclaration,
   PluginProviderOptionsContext,
 } from "@get-bb/plugin-sdk";
+import type { ServerBridgeRuntime } from "./server-bridge-runtime.js";
 import { providerAlreadyRegisteredMessage } from "@get-bb/plugin-sdk/internal/host-policy";
 
 export interface ProviderHealthCacheKey {
@@ -42,6 +44,8 @@ export interface ProviderRegistration {
   bridgeOptions: Readonly<Record<string, JsonValue>>;
   extensionKinds: ProviderExtensionKindSchemas;
   visibility: "always" | "installed";
+  placement: PluginProviderPlacement;
+  serverBridge: ServerBridgeRuntime | null;
   pluginId: string;
   fallbackModels: readonly AvailableModel[];
   envPassthrough: readonly string[];

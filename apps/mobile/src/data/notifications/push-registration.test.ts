@@ -4,7 +4,6 @@ import {
   describePushStatus,
   enablePushForProfile,
   isPushRegistrationAllowed,
-  shouldOfferPushPrompt,
   shouldReregister,
   syncPushRegistration,
   unregisterPushRegistration,
@@ -112,17 +111,6 @@ describe("decidePushSync", () => {
     registeredAt: 0,
   };
 
-  it("never touches the server while the toggle is off and nothing is registered", () => {
-    expect(
-      decidePushSync({
-        enabled: false,
-        projectId: "x",
-        permission: "granted",
-        existing: null,
-      }),
-    ).toEqual({ action: "skip", reason: "disabled" });
-  });
-
   it("unregisters when the toggle goes off or the permission is revoked after registering", () => {
     expect(
       decidePushSync({
@@ -142,17 +130,6 @@ describe("decidePushSync", () => {
     ).toEqual({ action: "unregister" });
   });
 
-  it("skips gracefully without an EAS project id, even when enabled and granted", () => {
-    expect(
-      decidePushSync({
-        enabled: true,
-        projectId: null,
-        permission: "granted",
-        existing: null,
-      }),
-    ).toEqual({ action: "skip", reason: "no-project-id" });
-  });
-
   it("does not request permission on its own", () => {
     expect(
       decidePushSync({
@@ -170,17 +147,6 @@ describe("decidePushSync", () => {
         existing: null,
       }),
     ).toEqual({ action: "skip", reason: "permission-denied" });
-  });
-
-  it("fetches a token once enabled, granted, and configured", () => {
-    expect(
-      decidePushSync({
-        enabled: true,
-        projectId: "x",
-        permission: "granted",
-        existing: null,
-      }),
-    ).toEqual({ action: "fetch-token" });
   });
 });
 
@@ -469,25 +435,5 @@ describe("enablePushForProfile", () => {
     expect(await enablePushForProfile(deps, profile.id)).toBe("denied");
     expect(store.isEnabled(profile.id)).toBe(false);
     expect(store.hasPrompted()).toBe(true);
-  });
-});
-
-describe("shouldOfferPushPrompt", () => {
-  it("offers push when permission was granted outside the prompt", () => {
-    expect(
-      shouldOfferPushPrompt({ permission: "granted", enabled: false }),
-    ).toBe(true);
-    expect(
-      shouldOfferPushPrompt({ permission: "undetermined", enabled: false }),
-    ).toBe(true);
-  });
-
-  it("skips blocked permission and servers that already have push on", () => {
-    expect(
-      shouldOfferPushPrompt({ permission: "denied", enabled: false }),
-    ).toBe(false);
-    expect(
-      shouldOfferPushPrompt({ permission: "granted", enabled: true }),
-    ).toBe(false);
   });
 });

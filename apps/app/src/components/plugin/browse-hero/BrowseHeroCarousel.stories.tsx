@@ -1,4 +1,4 @@
-import { BROWSE_ARCHETYPES } from "./browse-hero-archetypes";
+import { BROWSE_ARCHETYPES } from "@bb/client-core";
 import { BrowseHeroCarousel } from "./BrowseHeroCarousel";
 
 export default {

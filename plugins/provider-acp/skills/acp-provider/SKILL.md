@@ -26,8 +26,10 @@ be reached the saved copy is shown with the reason.
 
 To hide a detected ACP agent, use `bb provider disable acp-opencode`, or Disable
 on Settings → Providers. Restore it with `bb provider enable acp-opencode`.
-This leaves other ACP agents and the host CLI intact. Disabled agents skip
-background capability probing. `bb provider list --all` includes disabled agents.
+This leaves other ACP agents and the host CLI intact. `bb provider list --all`
+includes disabled agents. The first time an opencode, omp or Hermes Agent
+thread runs on a machine, bb asks that agent whether it supports forking and
+hides Fork if it does not.
 
 ACP agents report their own models and may reject unlisted model IDs.
 For `acp-opencode` the list mirrors the OpenCode catalog, so add a model to
@@ -97,10 +99,10 @@ end in `acp` or OpenCode 2.x rejects the rules, the session fails to start
 instead of running without them. In `full` there is nothing to enforce, so a
 launch command that does not end in `acp` only logs a warning once.
 
-Grok Build asks before every file edit, so in `accept-edits` BB approves
-its edits inside the thread's writable folders itself and shows the rest
-(edits elsewhere and the commands Grok Build treats as risky) as approvals.
-Grok Build runs commands it considers safe without asking. When you deny an
+In `accept-edits`, when any ACP agent asks before a file edit or delete
+inside the thread's writable folders, BB approves it itself. Edits elsewhere,
+commands and other tools still show as approvals. Grok Build asks before
+every file edit and runs commands it considers safe without asking. When you deny an
 approval, Grok Build ends the turn and waits for your next message. Its own
 question tool appears as a BB question.
 
@@ -110,6 +112,18 @@ names one of them in its tool `name` field (`mcp_bb-bridge_<tool>` or
 `mcp__bb-bridge__<tool>`) with no tool kind or kind `other`. A request that
 names the tool only in its title still asks, because titles can carry text
 the model chose.
+
+Antigravity (`agy`) keeps only part of a long MCP tool list: it takes tool
+definitions smallest first up to a size budget shared by every MCP server, and
+does not say which it dropped. So in an Antigravity thread `bb-bridge` lists
+only `update_environment_directory`, `AskUserQuestion` (and other tools whose
+plugin marks them always listed), plus `bb_search_tools` and `bb_call_tool`.
+Every other bb tool is still available: the agent finds it with
+`bb_search_tools`, which returns names, descriptions and input schemas, and
+runs it with `bb_call_tool` (`{ name, arguments }`). The thread's
+instructions name the tools reached this way, and the timeline shows each
+call as the tool it ran. Other agents list every bb tool. Workspace `.mcp.json`
+servers and plugin MCP servers still share agy's budget.
 
 Approving a request "for session" is remembered by BB for that thread's ACP
 session: the agent is answered with its allow-once option, and later requests
@@ -225,8 +239,19 @@ restart is needed.
   launch-time reasoning flags, `nativeReasoning` for ACP
   `session/set_config_option` reasoning, and `permissionCli` for
   permission-mode launch flags.
-- `dialect` (`grok`, `opencode`, `omp`, or `fx`) selects the vendor side
-  channels bb reads.
+- `permissionCli`: `full` holds the flags for the `full` mode and
+  `workspaceWrite` the flags for the `accept-edits` mode. bb puts them after
+  the first `insertAfterArgs` entries of `args` (default `0`: before all
+  `args`). For a shell wrapper such as
+  `"command": "/bin/sh", "args": ["-c", "exec agent acp \"$@\"", "agent"]`,
+  set `insertAfterArgs` to the length of `args` (here `3`) so that the flags
+  arrive in `"$@"`. With `0`, the shell reads the flag as its own option,
+  rejects it, and exits before the agent starts.
+  `insertAfterArgs` moves only the `permissionCli` flags; bb puts `modelCli`
+  and `reasoningCli` flags before all `args`.
+- `dialect` (`grok`, `opencode`, `omp`, `fx`, or `antigravity`) selects the
+  vendor side channels bb reads; `antigravity` also lists bb tools behind
+  search as above. A custom agent whose command is `agy` gets it by default.
 - `nativeSkillRoots` adds native skills to the composer: a `user` list resolved
   from the target host's home directory and a `project` list resolved from the
   workspace, each a relative path without dot segments.

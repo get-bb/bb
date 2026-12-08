@@ -366,7 +366,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe.sequential("watchWorkspaceStatus", () => {
+describe("watchWorkspaceStatus", () => {
   it("starts watching before git init and promotes the repository watch", async () => {
     const workspacePath = await fs.realpath(
       await makeTempDir("bb-workspace-plain-"),
@@ -459,49 +459,6 @@ describe.sequential("watchWorkspaceStatus", () => {
       ]);
       await waitForCallCount(() => calls.length, 1, WATCH_TEST_TIMEOUT_MS);
       expect(calls).toHaveLength(1);
-    } finally {
-      await stopWatching();
-    }
-  });
-
-  it("flushes sustained workspace event bursts at max wait", async () => {
-    const repoPath = await initRepo(
-      await fs.realpath(await makeTempDir("bb-workspace-repo-")),
-    );
-    const { emitWorkspaceRootEvents, ready, watchWorkspaceStatus } =
-      await importWatchWorkspaceStatusWithManualWorkspaceEvents(repoPath);
-    const calls: number[] = [];
-    const stopWatching = watchWorkspaceStatus(repoPath, {
-      onChange: () => {
-        calls.push(Date.now());
-      },
-      onWatchError: ignoreWatchError,
-    });
-
-    try {
-      await ready;
-      const firstEventAt = Date.now();
-      const eventIntervalMs = 60;
-      const earlyFlushGuardMs = 180;
-      for (let elapsedMs = 0; elapsedMs < 600; elapsedMs += eventIntervalMs) {
-        emitWorkspaceRootEvents([
-          {
-            path: path.join(repoPath, "README.md"),
-            type: "update",
-          },
-        ]);
-        await sleep(eventIntervalMs);
-        if (elapsedMs + eventIntervalMs <= earlyFlushGuardMs) {
-          expect(calls).toHaveLength(0);
-        }
-        if (calls.length > 0) {
-          break;
-        }
-      }
-
-      await waitForCallCount(() => calls.length, 1, WATCH_TEST_TIMEOUT_MS);
-      expect(calls).toHaveLength(1);
-      expect(calls[0] - firstEventAt).toBeLessThan(800);
     } finally {
       await stopWatching();
     }

@@ -4,7 +4,7 @@ import {
   BROWSE_ARCHETYPES,
   UTILITY_EXAMPLES,
   briefPrompt,
-} from "./browse-hero-archetypes";
+} from "@bb/client-core";
 
 export function BrowseArchetypeCards({
   onCreate,

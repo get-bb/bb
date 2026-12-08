@@ -16,7 +16,7 @@ import { sdk } from "@/lib/sdk";
 import {
   ChoiceDropdownSetting,
   type ChoiceDropdownOption,
-} from "./ChoiceDropdownSetting";
+} from "@bb/shared-ui/settings-choice-dropdown";
 
 type AiTaskTestResult = TestAiServiceResponse | { ok: false; message: string };
 

@@ -20,11 +20,13 @@ import type {
   HostDaemonInjectedSkillSource,
   HostDaemonSkillTreeManifest,
 } from "@bb/host-daemon-contract";
-import { hashSkillTreeFiles } from "@bb/host-daemon-contract/skill-tree";
+import {
+  hashSkillTreeFiles,
+  MAX_SKILL_TREE_FILES,
+} from "@bb/host-daemon-contract/skill-tree";
 import type { SkillTreeTransport } from "./skill-trees.js";
 import {
   cleanupInjectedSkillStagingDirs,
-  ensureDataDirSkillsRootPath,
   ensureStoredSkillTree,
   MAX_SKILL_STORE_TREES,
   stageInjectedSkillSources,
@@ -230,19 +232,6 @@ function createTreeSource(
     entryPath: "SKILL.md",
   };
 }
-
-describe("data-dir skills root", () => {
-  it("creates the global skills root so the watcher can subscribe", async () => {
-    const dataDir = await makeTempDir();
-
-    const skillsRootPath = await ensureDataDirSkillsRootPath(dataDir);
-
-    expect(skillsRootPath).toBe(path.join(dataDir, "skills"));
-    await expect(
-      lstat(skillsRootPath).then((stats) => stats.isDirectory()),
-    ).resolves.toBe(true);
-  });
-});
 
 async function countStoredTrees(dataDir: string): Promise<number> {
   const entries = await readdir(path.join(dataDir, "runtime", "skill-store"), {
@@ -1532,6 +1521,74 @@ describe("injected skill staging", () => {
         message: "Skipping injected skill during staging",
       }),
     ]);
+  });
+
+  it("stages a 1,500-file tree with a large file among small ones and rejects one over the file limit", async () => {
+    const dataDir = await makeTempDir();
+    const large = Buffer.alloc(2 * 1024 * 1024, 7);
+    const assets = Array.from({ length: 1_500 }, (_, index) => ({
+      path: `assets/${String(index).padStart(4, "0")}.svg`,
+      mode: 0o644,
+      content: index === 700 ? large : Buffer.from(`<svg id="${index}"/>`),
+    }));
+    const payload = createTreePayload("asset-heavy", "tree bytes", assets);
+    const oversized = createTreePayload(
+      "oversized",
+      "tree bytes",
+      Array.from({ length: MAX_SKILL_TREE_FILES - 1 }, (_, index) => ({
+        path: `assets/${index}.svg`,
+        mode: 0o644,
+        content: Buffer.from("<svg/>"),
+      })),
+    );
+    const skillTreeTransport = {
+      ...createTransport(payload, oversized),
+      fetchContent: async (_treeHash: string, paths: readonly string[]) =>
+        chunked(
+          Buffer.concat(
+            paths.map(
+              (requested) =>
+                payload.files.find((file) => file.path === requested)!.content,
+            ),
+          ),
+          64 * 1024,
+        ),
+    };
+
+    const staged = await stageInjectedSkillSources({
+      workspacePath: dataDir,
+      dataDir,
+      skillTreeTransport,
+      injectedSkillSources: [createTreeSource("asset-heavy", payload.treeHash)],
+    });
+    const assetsPath = path.join(
+      requireSkillRoot(staged.skillRoots).path,
+      "asset-heavy",
+      "assets",
+    );
+    await expect(readdir(assetsPath)).resolves.toHaveLength(1_500);
+    await expect(
+      readFile(path.join(assetsPath, "0699.svg"), "utf8"),
+    ).resolves.toBe('<svg id="699"/>');
+    await expect(readFile(path.join(assetsPath, "0700.svg"))).resolves.toEqual(
+      large,
+    );
+    await expect(
+      readFile(path.join(assetsPath, "1499.svg"), "utf8"),
+    ).resolves.toBe('<svg id="1499"/>');
+
+    await expect(
+      stageInjectedSkillSources({
+        workspacePath: dataDir,
+        dataDir,
+        skillTreeTransport,
+        injectedSkillSources: [
+          createTreeSource("oversized", oversized.treeHash),
+        ],
+      }),
+    ).rejects.toThrow(
+      `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}`,
+    );
   });
 });
 

@@ -70,6 +70,10 @@
     "category": "agents-and-providers",
     "screenshots": []
   },
+  "bb-harness": {
+    "category": "agents-and-providers",
+    "screenshots": []
+  },
   "keep-awake": {
     "category": "utilities",
     "screenshots": []
@@ -106,8 +110,16 @@
     "category": "tasks-and-workflows",
     "screenshots": []
   },
+  "bulk-reply": {
+    "category": "tasks-and-workflows",
+    "screenshots": []
+  },
   "drafts": {
     "category": "tasks-and-workflows",
+    "screenshots": []
+  },
+  "skills": {
+    "category": "agents-and-providers",
     "screenshots": []
   },
   "navigation": {
@@ -199,6 +211,10 @@
   },
   "prompt-library": {
     "category": "memory-and-context",
+    "screenshots": []
+  },
+  "mcp-gateway": {
+    "category": "cloud-and-remote",
     "screenshots": []
   },
   "mcp": {

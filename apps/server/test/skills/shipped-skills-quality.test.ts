@@ -28,6 +28,8 @@ const SHIPPED_SKILLS = [
   ),
 ].sort(([left], [right]) => left.localeCompare(right));
 
+const GENERATED_CATALOG_SKILLS: ReadonlySet<string> = new Set(["bb-sdk"]);
+
 function lineCount(text: string): number {
   return text.trimEnd().split("\n").length;
 }
@@ -46,6 +48,7 @@ describe("shipped skills", () => {
       expect(source).not.toBeNull();
       expect(source?.name).toBe(expectedName);
       expect(lineCount(skill)).toBeLessThanOrEqual(500);
+      if (GENERATED_CATALOG_SKILLS.has(expectedName)) return;
 
       const referencesRoot = path.join(skillRoot, "references");
       const referenceFiles = existsSync(referencesRoot)

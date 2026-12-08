@@ -379,48 +379,51 @@ describe("experimental_resolveClaudePluginRoots", () => {
   });
 
   it("honors defaultEnabled and lets project, then local settings override user settings", async () => {
-    const cacheRoot = path.join(claudeDir, "plugins", "cache", "market");
-    const optOutRoot = path.join(cacheRoot, "opt-out", "1");
-    const reenabledRoot = path.join(cacheRoot, "reenabled", "1");
-    const localOffRoot = path.join(cacheRoot, "local-off", "1");
-    const localWinsRoot = path.join(cacheRoot, "local-wins", "1");
-    await installed({
-      "opt-out@market": [{ scope: "user", installPath: optOutRoot }],
-      "reenabled@market": [{ scope: "user", installPath: reenabledRoot }],
-      "local-off@market": [{ scope: "user", installPath: localOffRoot }],
-      "local-wins@market": [{ scope: "user", installPath: localWinsRoot }],
-    });
-    await writePlugin(optOutRoot, { name: "opt-out", defaultEnabled: false });
-    await writePlugin(reenabledRoot, { name: "reenabled" });
-    await writePlugin(localOffRoot, { name: "local-off" });
-    await writePlugin(localWinsRoot, {
-      name: "local-wins",
-      defaultEnabled: false,
-    });
-    for (const root of [
-      optOutRoot,
-      reenabledRoot,
-      localOffRoot,
-      localWinsRoot,
-    ]) {
-      await mkdir(path.join(root, "skills"), { recursive: true });
-    }
-    await writeJson(path.join(claudeDir, "settings.json"), {
-      enabledPlugins: { "reenabled@market": false, "local-wins@market": true },
-    });
-    await writeJson(path.join(cwd, ".claude", "settings.json"), {
-      enabledPlugins: { "reenabled@market": true },
-    });
-    await writeJson(path.join(cwd, ".claude", "settings.local.json"), {
-      enabledPlugins: { "local-off@market": false, "local-wins@market": false },
-    });
-
-    expect(skillPaths(await resolve(cwd))).toEqual([
-      path.join(reenabledRoot, "skills"),
+    const plugins = ["opt-out", "reenabled", "local-off", "local-wins"];
+    const pluginRoot = (name: string) => path.join(homeDir, name);
+    await Promise.all([
+      installed(
+        Object.fromEntries(
+          plugins.map((name) => [
+            `${name}@market`,
+            [{ scope: "user", installPath: pluginRoot(name) }],
+          ]),
+        ),
+      ),
+      ...plugins.map(async (name) => {
+        const root = pluginRoot(name);
+        await writePlugin(root, {
+          name,
+          ...(name === "opt-out" || name === "local-wins"
+            ? { defaultEnabled: false }
+            : {}),
+        });
+        await mkdir(path.join(root, "skills"));
+      }),
+      writeJson(path.join(claudeDir, "settings.json"), {
+        enabledPlugins: {
+          "reenabled@market": false,
+          "local-wins@market": true,
+        },
+      }),
+      writeJson(path.join(cwd, ".claude", "settings.json"), {
+        enabledPlugins: { "reenabled@market": true, "local-wins@market": true },
+      }),
+      writeJson(path.join(cwd, ".claude", "settings.local.json"), {
+        enabledPlugins: {
+          "local-off@market": false,
+          "local-wins@market": false,
+        },
+      }),
     ]);
-    expect(skillPaths(await resolve(null))).toEqual([
-      path.join(localOffRoot, "skills"),
-      path.join(localWinsRoot, "skills"),
+
+    const [workspace, user] = await Promise.all([resolve(cwd), resolve(null)]);
+    expect(skillPaths(workspace)).toEqual([
+      path.join(pluginRoot("reenabled"), "skills"),
+    ]);
+    expect(skillPaths(user)).toEqual([
+      path.join(pluginRoot("local-off"), "skills"),
+      path.join(pluginRoot("local-wins"), "skills"),
     ]);
   });
 

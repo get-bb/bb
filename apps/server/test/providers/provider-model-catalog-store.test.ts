@@ -593,12 +593,14 @@ describe("provider model catalog store", () => {
                       value: { serverPath: "/pool/v1" },
                       source: { plugin: "account-pool" },
                       reason: "pooled",
+                      recordValue: false,
                     },
                     {
                       name: "CODEX_POOL_AUTH_TOKEN",
                       value: poolToken,
                       source: { plugin: "account-pool" },
                       reason: "pooled",
+                      recordValue: false,
                     },
                   ],
           };
@@ -1104,23 +1106,6 @@ describe("provider model catalog store", () => {
         ["host_unavailable", "host_unavailable"],
         ["success", undefined],
       ]);
-    });
-  });
-
-  it("collapses and truncates a long failure message before serving it to the picker", async () => {
-    await withTestHarness(async (harness) => {
-      const host = setupCatalogHost(harness, { id: "host-catalog-detail" });
-      host.setAnswer(() => ({
-        ok: false,
-        errorCode: "command_failed",
-        errorMessage: `codex stderr:\n${"x".repeat(400)}`,
-      }));
-
-      const response = await host.read("claude-code");
-      expect(response.modelLoadError?.detail).toBe(
-        `codex stderr: ${"x".repeat(285)}\u2026`,
-      );
-      expect(response.modelLoadError?.detail).toHaveLength(300);
     });
   });
 

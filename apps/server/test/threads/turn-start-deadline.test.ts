@@ -1,5 +1,6 @@
 import { getThread, updateThread } from "@bb/db";
 import {
+  encodeClientTurnRequestIdNumber,
   threadSchema,
   threadScope,
   turnRequestEventDataSchema,
@@ -267,6 +268,131 @@ describe("turn start deadline", () => {
       ).toEqual([]);
     });
   });
+
+  it.each([
+    { foreground: "running a long command", stops: false },
+    { foreground: "finished", stops: true },
+  ])(
+    "after an unlinked helper turn finishes, stops only when the turn that accepted the follow-up is $foreground",
+    async ({ stops }) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      await withTestHarness(async (harness) => {
+        const fixture = seedIdleThread(harness, 14);
+        const startedAt = Date.now();
+        await sendTurnThatNeverStarts(harness, fixture, "Run a check");
+        const context = {
+          threadId: fixture.thread.id,
+          environmentId: fixture.environment.id,
+          providerThreadId: fixture.providerThreadId,
+        };
+        const foregroundId = "turn-check";
+        const helperId = "turn-helper";
+        const foreground = turnScope(foregroundId);
+        const helper = turnScope(helperId);
+        seedTurnStarted(harness.deps, { ...context, turnId: foregroundId });
+        seedEvent(harness.deps, {
+          ...context,
+          sequence: 99,
+          type: "item/started",
+          scope: foreground,
+          data: {
+            item: {
+              id: "long-command",
+              type: "commandExecution",
+              command: "pnpm test",
+              cwd: "/workspace",
+              status: "pending",
+              approvalStatus: null,
+            },
+          },
+        });
+        seedTurnStarted(harness.deps, { ...context, turnId: helperId });
+        seedEvent(harness.deps, {
+          ...context,
+          sequence: 100,
+          type: "item/completed",
+          scope: helper,
+          data: {
+            item: {
+              id: "helper-result",
+              type: "agentMessage",
+              text: "Check returned",
+              parentToolCallId: "delegate-check",
+            },
+          },
+        });
+        seedEvent(harness.deps, {
+          ...context,
+          sequence: 101,
+          type: "turn/completed",
+          scope: helper,
+          data: {
+            providerThreadId: context.providerThreadId,
+            status: "completed",
+          },
+        });
+
+        const requestId = encodeClientTurnRequestIdNumber({ value: 102 });
+        seedEvent(harness.deps, {
+          ...context,
+          sequence: 102,
+          type: "client/turn/requested",
+          scope: threadScope(),
+          data: {
+            direction: "outbound",
+            requestId,
+            input: textInput("Also check the output"),
+            target: { kind: "steer", expectedTurnId: foregroundId },
+            initiator: "user",
+            senderThreadId: null,
+            request: { method: "turn/start", params: {} },
+            execution: {
+              model: "gpt-5",
+              serviceTier: "default",
+              reasoningLevel: "medium",
+              permissionMode: "full",
+              source: "client/turn/requested",
+            },
+            source: "tell",
+          },
+        });
+        seedEvent(harness.deps, {
+          ...context,
+          sequence: 103,
+          type: "turn/input/accepted",
+          scope: foreground,
+          data: {
+            providerThreadId: context.providerThreadId,
+            clientRequestId: requestId,
+          },
+        });
+        if (stops) {
+          seedEvent(harness.deps, {
+            ...context,
+            sequence: 104,
+            type: "turn/completed",
+            scope: foreground,
+            data: {
+              providerThreadId: context.providerThreadId,
+              status: "completed",
+            },
+          });
+        }
+
+        await sweepAt(harness, startedAt + TURN_START_DEADLINE_MS + 30_000);
+
+        expect(deadlineErrorCount(harness, fixture.thread.id)).toBe(
+          stops ? 1 : 0,
+        );
+        expect(
+          listQueuedThreadCommands(harness, "thread.stop", fixture.thread.id),
+        ).toHaveLength(stops ? 1 : 0);
+        expect(getThread(harness.db, fixture.thread.id)?.status).toBe(
+          stops ? "stopping" : "active",
+        );
+      });
+    },
+  );
 
   it("leaves a long run alone between a completed turn and its next start", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });

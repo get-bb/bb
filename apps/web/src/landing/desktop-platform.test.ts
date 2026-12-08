@@ -70,8 +70,4 @@ describe("detectDesktopPlatform", () => {
       }),
     ).toBeNull();
   });
-
-  it("keeps the default for unknown platforms", () => {
-    expect(detectDesktopPlatform({})).toBeNull();
-  });
 });

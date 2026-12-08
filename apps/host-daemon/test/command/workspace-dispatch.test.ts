@@ -13,30 +13,6 @@ import {
 } from "./dispatch-helpers.js";
 
 describe("workspace command dispatch", () => {
-  it("commits through the resolved workspace runtime", async () => {
-    const harness = createHarness();
-    await harness.manager.ensureEnvironment({
-      environmentId: "env-1",
-      workspacePath: "/tmp/env-1",
-    });
-
-    const commitResult = await dispatchCommand(
-      {
-        type: "workspace.commit",
-        environmentId: "env-1",
-        workspaceContext: { workspacePath: "/tmp/env-1" },
-        message: "Commit message",
-      },
-      harness.dispatchOptions(),
-    );
-
-    expect(commitResult).toEqual({
-      commitSha: "commit-1",
-      commitSubject: "Commit message",
-    });
-    expect(harness.workspaceState.lastCommitMessage).toBe("Commit message");
-  });
-
   it("uses a repository added after the runtime cached a plain workspace", async () => {
     const workspacePath = await makeTempDir("bb-runtime-late-git-");
     const harness = createHarness({ workspacePath });

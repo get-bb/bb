@@ -181,6 +181,7 @@ import {
   type AcpNativeModelSupport,
   type AgentModelCatalog,
 } from "./model-catalog.js";
+import { bridgeProxyTools, planBridgeToolListing } from "./deferred-tools.js";
 import {
   ACP_BRIDGE_MCP_SERVER_NAME,
   buildAcpMcpServerConfig,
@@ -190,6 +191,7 @@ import {
 } from "./tool-proxy-mcp.js";
 import {
   readWorkspaceMcpServers,
+  toContributedMcpServers,
   type AcpSessionMcpServer,
 } from "./workspace-mcp-servers.js";
 
@@ -209,6 +211,7 @@ interface AcpPendingTurnInput {
   input: PromptInput[];
   requestId: AcpBridgeRequestId | null;
   options: BridgeExecutionOptions;
+  source: "turn" | "steer";
 }
 
 interface AcpNativeConfigState {
@@ -295,7 +298,11 @@ function createBridgeAgentConnection(
 const bbThreadIdByProviderThreadId = new Map<string, string>();
 const unrestoredThreads = new Map<
   string,
-  { construction: AcpSessionParams; providerThreadId: string }
+  {
+    construction: AcpSessionParams;
+    providerThreadId: string;
+    instructionsPending: boolean;
+  }
 >();
 const pendingRuntimeRequests = new Map<
   number,
@@ -463,8 +470,10 @@ function emitSessionError(session: AcpThreadSession, message: string): void {
   });
 }
 
-function resolveBridgeProcessArgsForMcpServer(): string[] {
-  return [...process.execArgv, fileURLToPath(import.meta.url), "--mcp-stdio"];
+function resolveBridgeProcessArgsForMcpServer(
+  mode: "--mcp-stdio" | "--mcp-http-proxy",
+): string[] {
+  return [...process.execArgv, fileURLToPath(import.meta.url), mode];
 }
 
 function resolveBridgeProcessEnvForMcpServer(): AcpMcpServerConfig["env"] {
@@ -624,11 +633,32 @@ async function buildSessionMcpServers(args: {
   capabilities: AcpAgentCapabilities;
   warn: (summary: string) => void;
 }): Promise<AcpSessionMcpServer[]> {
+  const contributedServers = toContributedMcpServers({
+    mcpServers: args.params.mcpServers ?? [],
+    capabilities: args.capabilities.mcp,
+    reservedNames: new Set([ACP_BRIDGE_MCP_SERVER_NAME]),
+    stdioProxy: ({ name, url, headers }) => ({
+      name,
+      command: process.execPath,
+      args: resolveBridgeProcessArgsForMcpServer("--mcp-http-proxy"),
+      env: [
+        ...resolveBridgeProcessEnvForMcpServer(),
+        { name: "BB_ACP_MCP_HTTP", value: JSON.stringify({ url, headers }) },
+      ],
+    }),
+    log: (message) =>
+      process.stderr.write(
+        `acp bridge: ${message} for thread "${args.params.threadId}"\n`,
+      ),
+  });
   const workspaceServers = await readWorkspaceMcpServers({
     cwd: args.params.cwd,
     env: args.env,
     capabilities: args.capabilities.mcp,
-    reservedNames: new Set([ACP_BRIDGE_MCP_SERVER_NAME]),
+    reservedNames: new Set([
+      ACP_BRIDGE_MCP_SERVER_NAME,
+      ...contributedServers.map((server) => server.name),
+    ]),
     warn: args.warn,
   });
   if (workspaceServers.length > 0) {
@@ -637,9 +667,11 @@ async function buildSessionMcpServers(args: {
     );
   }
   const bridgeServer = await buildDynamicToolMcpServer(args.params);
-  return bridgeServer === null
-    ? workspaceServers
-    : [bridgeServer, ...workspaceServers];
+  return [
+    ...(bridgeServer === null ? [] : [bridgeServer]),
+    ...contributedServers,
+    ...workspaceServers,
+  ];
 }
 
 async function buildDynamicToolMcpServer(
@@ -651,8 +683,9 @@ async function buildDynamicToolMcpServer(
   }
   const bridge = await ensureDynamicToolBridge();
   const config = buildAcpMcpServerConfig({
-    bridgeArgs: resolveBridgeProcessArgsForMcpServer(),
+    bridgeArgs: resolveBridgeProcessArgsForMcpServer("--mcp-stdio"),
     command: process.execPath,
+    deferTools: params.deferBridgeTools,
     dynamicTools,
     host: bridge.host,
     port: bridge.port,
@@ -2336,7 +2369,13 @@ function namesSessionBridgeTool(
     return false;
   }
   const name = toolCall.name;
-  return (session.construction.dynamicTools ?? []).some(
+  const tools = session.construction.dynamicTools ?? [];
+  return [
+    ...tools,
+    ...bridgeProxyTools(
+      planBridgeToolListing(tools, session.construction.deferBridgeTools),
+    ),
+  ].some(
     (tool) =>
       name === `mcp_${ACP_BRIDGE_MCP_SERVER_NAME}_${tool.name}` ||
       name === `mcp__${ACP_BRIDGE_MCP_SERVER_NAME}__${tool.name}`,
@@ -2349,7 +2388,6 @@ function acceptsWorkspaceEdit(
 ): boolean {
   if (
     session.policy.permissionMode !== "accept-edits" ||
-    session.dialect.asksBeforeWorkspaceEdits !== true ||
     payload.kind !== "approval" ||
     payload.subject.kind !== "file_change"
   ) {
@@ -2494,6 +2532,7 @@ type AcpSessionStartRequest =
       params: AcpSessionParams;
       resumeProviderThreadId: string;
       continuesTurn: boolean;
+      instructionsPending: boolean;
     }
   | {
       kind: "fork";
@@ -2540,7 +2579,7 @@ function additionalSessionDirectories(
   params: AcpSessionParams,
   capabilities: AcpAgentCapabilities,
 ): { additionalDirectories?: string[] } {
-  const directories = params.workspaceWriteRoots.filter(
+  const directories = params.additionalDirectories.filter(
     (root) => root !== params.cwd,
   );
   return directories.length > 0 && capabilities.session.additionalDirectories
@@ -2570,7 +2609,15 @@ async function startAgentSession(
       fileCreatedSince(path, session.turnStartedAtMs),
   });
   translator.configureInjectedTools(
-    (params.dynamicTools ?? []).map((tool) => ({
+    [
+      ...(params.dynamicTools ?? []),
+      ...bridgeProxyTools(
+        planBridgeToolListing(
+          params.dynamicTools ?? [],
+          params.deferBridgeTools,
+        ),
+      ),
+    ].map((tool) => ({
       name: tool.name,
       ...(tool.presentation === undefined
         ? {}
@@ -2628,6 +2675,7 @@ async function startAgentSession(
       handleAgentNotification(session, method, notificationParams),
     onRequest: (method, requestParams, responder) =>
       handleAgentRequest(session, method, requestParams, responder),
+    isSessionIdle: () => session.activePromptKind === null,
     onExit: (info) => {
       const wasCurrent = sessionsByBbThreadId.get(bbThreadId) === session;
       cancelPendingPermissions(session);
@@ -2635,12 +2683,14 @@ async function startAgentSession(
         removeSession(session);
         return;
       }
-      emitSessionError(
-        session,
-        `ACP agent "${agentLabel}" exited unexpectedly` +
-          `${info.code !== null ? ` (code ${info.code})` : ""}` +
-          `${info.stderrTail ? `: ${info.stderrTail}` : ""}`,
-      );
+      if (!connection.exitedCleanlyWhileIdle) {
+        emitSessionError(
+          session,
+          `ACP agent "${agentLabel}" exited unexpectedly` +
+            `${info.code !== null ? ` (code ${info.code})` : ""}` +
+            `${info.stderrTail ? `: ${info.stderrTail}` : ""}`,
+        );
+      }
       setActivePromptKind(session, null);
     },
   });
@@ -2873,7 +2923,15 @@ async function startAgentSession(
         configOptions: loadedConfigOptions,
         models: loadedModels,
       };
-      session.pendingInstructions = undefined;
+      const instructionsStillPending =
+        request.kind === "resume" &&
+        request.instructionsPending &&
+        params.instructions !== undefined &&
+        dialect.systemPromptParams?.(params.instructions, capabilities) ===
+          undefined;
+      if (!instructionsStillPending) {
+        session.pendingInstructions = undefined;
+      }
       await selectAcpNativeModel({
         session,
         sessionId,
@@ -3048,6 +3106,7 @@ function agentTurnHasOpenWork(session: AcpThreadSession): boolean {
   return (
     session.pendingPermissions.size > 0 ||
     session.pendingElicitations.size > 0 ||
+    session.pendingToolCalls.size > 0 ||
     session.openAgentCompactionIds.size > 0 ||
     session.model.hasUnfinishedToolCalls()
   );
@@ -3456,7 +3515,11 @@ function runTurn(
       session.cancelRequested = false;
       try {
         const previousSession = session;
-        const reconciled = reconcileExecutionSettings(session, pending.options);
+        const reconciled = reconcileExecutionSettings(
+          session,
+          pending.options,
+          pending.source,
+        );
         session = reconciled instanceof Promise ? await reconciled : reconciled;
         if (session.stopping) {
           dropTurnInput(pending, "ACP session is stopping");
@@ -3571,6 +3634,7 @@ function runTurn(
 function reconcileExecutionSettings(
   session: AcpThreadSession,
   options: BridgeExecutionOptions,
+  source: AcpPendingTurnInput["source"],
 ): AcpThreadSession | Promise<AcpThreadSession> {
   if (options.permissionMode === "auto") {
     throw new Error('ACP does not support permission mode "auto".');
@@ -3590,6 +3654,10 @@ function reconcileExecutionSettings(
           ...decodeAdditionalWorkspaceWriteRoots(options.providerOptions),
         ]
       : session.policy.workspaceWriteRoots;
+  const additionalDirectories =
+    options.providerOptions === undefined
+      ? session.construction.additionalDirectories
+      : decodeAdditionalDirectories(options.providerOptions);
   const modelParams =
     launchSpec === null
       ? session.construction
@@ -3601,6 +3669,7 @@ function reconcileExecutionSettings(
     envVars,
     permissionMode: options.permissionMode,
     workspaceWriteRoots,
+    additionalDirectories,
   };
   const launchModelChanged = !isDeepStrictEqual(
     launchModelSelection(session.construction),
@@ -3634,12 +3703,16 @@ function reconcileExecutionSettings(
       additionalSessionDirectories(session.construction, session.capabilities),
       additionalSessionDirectories(construction, session.capabilities),
     );
+  const envChanged = !isDeepStrictEqual(
+    envVars ?? {},
+    session.construction.envVars ?? {},
+  );
   const restart =
     session.connection.exited ||
     session.rebuildBeforeNextPrompt !== null ||
     launchArgsChanged ||
     additionalDirectoriesChanged ||
-    !isDeepStrictEqual(envVars ?? {}, session.construction.envVars ?? {});
+    (envChanged && source === "turn");
   withdrawPendingQuestions(session, "a new prompt started before you answered");
   session.policy = {
     permissionMode: options.permissionMode,
@@ -3648,17 +3721,24 @@ function reconcileExecutionSettings(
   if (restart) {
     return rebuildAgentSession(session, construction);
   }
+  const liveConstruction: AcpSessionParams = {
+    ...construction,
+    envVars: session.construction.envVars,
+  };
   if (
     isDeepStrictEqual(
-      construction.modelSelection,
+      liveConstruction.modelSelection,
       session.construction.modelSelection,
     ) &&
-    !acpNativeModelDrifted(session.nativeConfig, construction.modelSelection)
+    !acpNativeModelDrifted(
+      session.nativeConfig,
+      liveConstruction.modelSelection,
+    )
   ) {
-    session.construction = construction;
+    session.construction = liveConstruction;
     return session;
   }
-  return applyNativeModelSelection(session, construction);
+  return applyNativeModelSelection(session, liveConstruction);
 }
 
 function launchModelSelection(params: AcpSessionParams): {
@@ -3694,7 +3774,9 @@ async function rebuildAgentSession(
 ): Promise<AcpThreadSession> {
   const previousProviderThreadId = session.providerThreadId;
   const reason = session.connection.exited
-    ? "The ACP agent exited unexpectedly; its session was rebuilt before continuing."
+    ? session.connection.exitedCleanlyWhileIdle
+      ? "The ACP agent exited while idle; its session was rebuilt before continuing."
+      : "The ACP agent exited unexpectedly; its session was rebuilt before continuing."
     : session.rebuildBeforeNextPrompt === "cancel-error"
       ? "The ACP agent failed during cancellation; its session was rebuilt before continuing."
       : session.rebuildBeforeNextPrompt === "lost-session"
@@ -3711,6 +3793,7 @@ async function rebuildAgentSession(
     session.promptRequestPending = false;
     session.cancelRequested = false;
   }
+  const instructionsPending = session.pendingInstructions !== undefined;
   let replacement: AcpThreadSession;
   try {
     replacement = await startAgentSession({
@@ -3718,11 +3801,13 @@ async function rebuildAgentSession(
       params: construction,
       resumeProviderThreadId: previousProviderThreadId,
       continuesTurn: continuingTurn,
+      instructionsPending,
     });
   } catch (error) {
     unrestoredThreads.set(session.bbThreadId, {
       construction,
       providerThreadId: previousProviderThreadId,
+      instructionsPending,
     });
     if (continuingTurn) {
       const message = error instanceof Error ? error.message : String(error);
@@ -3759,6 +3844,7 @@ async function restoreUnrestoredThread(
     params: unrestored.construction,
     resumeProviderThreadId: unrestored.providerThreadId,
     continuesTurn: false,
+    instructionsPending: unrestored.instructionsPending,
   });
   sendNotification(BRIDGE_NOTIFICATION_METHODS.sessionReplaced, {
     threadId: bbThreadId,
@@ -4219,6 +4305,7 @@ function decodeLaunchSpec(
 const acpProviderOptionsSchema = z
   .object({
     additionalWorkspaceWriteRoots: z.array(z.string()).optional(),
+    additionalDirectories: z.array(z.string()).optional(),
     acpDialect: z.string().min(1).optional(),
   })
   .passthrough();
@@ -4229,6 +4316,15 @@ function decodeAdditionalWorkspaceWriteRoots(
   return (
     acpProviderOptionsSchema.parse(providerOptions ?? {})
       .additionalWorkspaceWriteRoots ?? []
+  );
+}
+
+function decodeAdditionalDirectories(
+  providerOptions: Record<string, unknown> | undefined,
+): string[] {
+  const parsed = acpProviderOptionsSchema.parse(providerOptions ?? {});
+  return (
+    parsed.additionalDirectories ?? parsed.additionalWorkspaceWriteRoots ?? []
   );
 }
 
@@ -4279,6 +4375,7 @@ async function handleRequest(
           steerMode: "queue",
           skills: { configure: true },
           commands: { list: false },
+          mcpServers: { http: true },
         },
       };
       sendResult(request.id, result);
@@ -4374,12 +4471,16 @@ async function handleRequest(
         return;
       }
       const sessionParams = buildAcpSessionParams({
+        additionalDirectories: decodeAdditionalDirectories(
+          params.options.providerOptions,
+        ),
         additionalWorkspaceWriteRoots: decodeAdditionalWorkspaceWriteRoots(
           params.options.providerOptions,
         ),
         dialectId: decodeDialectId(params.options.providerOptions),
         cwd: params.cwd,
         dynamicTools: params.dynamicTools,
+        mcpServers: params.mcpServers,
         options: {
           ...params.options,
           skillRoots: configuredSkillRoots ?? undefined,
@@ -4395,6 +4496,8 @@ async function handleRequest(
               params: sessionParams,
               resumeProviderThreadId: request.params.providerThreadId,
               continuesTurn: false,
+              instructionsPending:
+                request.params.providerThreadPrompted === false,
             }
           : request.method === "thread/fork"
             ? {
@@ -4430,7 +4533,11 @@ async function handleRequest(
         sendError(request.id, -32000, "A turn is already active");
         return;
       }
-      const reconciled = reconcileExecutionSettings(session, params.options);
+      const reconciled = reconcileExecutionSettings(
+        session,
+        params.options,
+        "turn",
+      );
       session = reconciled instanceof Promise ? await reconciled : reconciled;
       if (params.options.sessionOptions !== undefined) {
         try {
@@ -4448,6 +4555,7 @@ async function handleRequest(
         input: params.input,
         requestId: request.id,
         options: params.options,
+        source: "turn",
       };
       if (isStandaloneBuiltinCompactCommand(params.input)) {
         startCompaction(session, pending);
@@ -4473,6 +4581,7 @@ async function handleRequest(
             input: params.input,
             requestId: null,
             options: params.options,
+            source: "steer",
           },
           true,
         );
@@ -4490,6 +4599,7 @@ async function handleRequest(
         input: params.input,
         requestId: null,
         options: params.options,
+        source: "steer",
       });
       requestSteerCancel(session);
       sendResult(request.id, { threadId: params.threadId });
@@ -4619,6 +4729,13 @@ function shutdownBridge(): void {
 
 if (process.argv.includes("--mcp-stdio")) {
   runAcpDynamicToolMcpServer();
+} else if (process.argv.includes("--mcp-http-proxy")) {
+  void import("./http-mcp-proxy.js")
+    .then(({ runHttpMcpProxy }) => runHttpMcpProxy())
+    .catch(() => {
+      process.stderr.write("ACP MCP HTTP proxy could not start\n");
+      process.exitCode = 1;
+    });
 }
 
 export const experimental_providerBridge = experimental_defineProviderBridge({

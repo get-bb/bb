@@ -1,9 +1,9 @@
-import type { SystemProvidersQuery } from "@bb/server-contract";
 import type { ExperimentalProviderModelPickerRouting } from "@get-bb/plugin-sdk";
+import type { ProviderRouting } from "@/hooks/thread-creation-options/selection-state";
 
 export interface ResolvedPluginExecutionRouting {
   key: string;
-  query: SystemProvidersQuery;
+  routing: ProviderRouting;
 }
 
 export function resolvePluginExecutionRouting(
@@ -12,14 +12,23 @@ export function resolvePluginExecutionRouting(
   if (routing?.kind === "host") {
     return {
       key: `host:${routing.hostId}`,
-      query: { hostId: routing.hostId },
+      routing: { query: { hostId: routing.hostId }, newMachine: false },
     };
   }
   if (routing?.kind === "environment") {
     return {
       key: `environment:${routing.environmentId}`,
-      query: { environmentId: routing.environmentId },
+      routing: {
+        query: { environmentId: routing.environmentId },
+        newMachine: false,
+      },
     };
   }
-  return { key: "primary", query: {} };
+  if (routing?.kind === "project") {
+    return {
+      key: `project:${routing.projectId}`,
+      routing: { query: { projectId: routing.projectId }, newMachine: false },
+    };
+  }
+  return { key: "primary", routing: { query: {}, newMachine: false } };
 }

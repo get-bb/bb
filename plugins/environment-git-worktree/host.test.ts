@@ -25,7 +25,9 @@ import {
   expect,
   it,
   type TestContext,
+  vi,
 } from "vitest";
+import * as hostGit from "bb-environment-provider-host/git";
 import { withGitRefMutationLock } from "bb-environment-provider-host/locks";
 import { createWorktreeHostEntry } from "./host.js";
 
@@ -367,9 +369,9 @@ describe.concurrent("worktree host entry", () => {
         }),
       ).toEqual({ status: "removed" });
       expect(existsSync(created.path)).toBe(false);
-      expect(await git(sourcePath, "worktree", "list", "--porcelain")).not.toContain(
-        created.path,
-      );
+      expect(
+        await git(sourcePath, "worktree", "list", "--porcelain"),
+      ).not.toContain(created.path);
       expect(await git(sourcePath, "branch", "--list", "bb/readonly")).toBe("");
     },
   );
@@ -582,8 +584,9 @@ describe.concurrent("worktree host entry", () => {
     }
   });
 
-  it.skipIf(process.platform === "win32").sequential(
+  it.skipIf(process.platform === "win32")(
     "cancels a create whose base fetch is still running",
+    { concurrent: false },
     async ({ onTestFinished }) => {
       const { root, sourcePath, dataDir } =
         await createSourceRepository(onTestFinished);
@@ -922,8 +925,9 @@ describe.concurrent("worktree host entry", () => {
     await harness.experimental_dispose();
   });
 
-  it.skipIf(process.platform === "win32").sequential(
+  it.skipIf(process.platform === "win32")(
     "settles a cancelled create promptly when Git's children are still running",
+    { concurrent: false },
     async ({ onTestFinished }) => {
       const { root, sourcePath, dataDir } =
         await createSourceRepository(onTestFinished);
@@ -1231,60 +1235,61 @@ describe.concurrent("worktree host entry", () => {
     await harness.experimental_dispose();
   });
 
-  it.sequential("leaves teardown to core, kills workspace processes, and prunes the path-key parent", async ({
-    skip,
-    onTestFinished,
-  }) => {
-    skip(
-      process.platform === "win32",
-      "killProcessesWithCwdUnder does not enumerate process working directories on Windows",
-    );
-    const { root, sourcePath, dataDir } =
-      await createSourceRepository(onTestFinished);
-    await writeFile(
-      join(sourcePath, ".bb-env-teardown.sh"),
-      `#!/usr/bin/env bash\necho teardown-ran > ${join(root, "teardown.marker")}\necho tearing-down\n`,
-    );
-    await git(sourcePath, "add", ".");
-    await git(sourcePath, "commit", "-m", "add teardown script");
-    const harness = createHarness(dataDir);
-    const created = await harness.experimental_call(
-      "create",
-      createInput({
-        operationId: "create",
-        sourcePath,
+  it(
+    "leaves teardown to core, kills workspace processes, and prunes the path-key parent",
+    { concurrent: false },
+    async ({ skip, onTestFinished }) => {
+      skip(
+        process.platform === "win32",
+        "killProcessesWithCwdUnder does not enumerate process working directories on Windows",
+      );
+      const { root, sourcePath, dataDir } =
+        await createSourceRepository(onTestFinished);
+      await writeFile(
+        join(sourcePath, ".bb-env-teardown.sh"),
+        `#!/usr/bin/env bash\necho teardown-ran > ${join(root, "teardown.marker")}\necho tearing-down\n`,
+      );
+      await git(sourcePath, "add", ".");
+      await git(sourcePath, "commit", "-m", "add teardown script");
+      const harness = createHarness(dataDir);
+      const created = await harness.experimental_call(
+        "create",
+        createInput({
+          operationId: "create",
+          sourcePath,
+          pathKey: "thr_6",
+          branchName: "bb/teardown-thr_6",
+        }),
+      );
+      if (created.status !== "created") throw new Error(created.message);
+      const lingering = spawn(
+        process.execPath,
+        ["-e", "setTimeout(() => {}, 300_000)"],
+        {
+          cwd: created.path,
+          detached: true,
+          stdio: "ignore",
+        },
+      );
+      lingering.unref();
+      const removed = await harness.experimental_call("remove", {
+        operationId: "remove",
         pathKey: "thr_6",
-        branchName: "bb/teardown-thr_6",
-      }),
-    );
-    if (created.status !== "created") throw new Error(created.message);
-    const lingering = spawn(
-      process.execPath,
-      ["-e", "setTimeout(() => {}, 300_000)"],
-      {
-        cwd: created.path,
-        detached: true,
-        stdio: "ignore",
-      },
-    );
-    lingering.unref();
-    const removed = await harness.experimental_call("remove", {
-      operationId: "remove",
-      pathKey: "thr_6",
-      path: created.path,
-      ownedBranch: null,
-      folderBranches: [],
-    });
-    if (lingering.exitCode === null && lingering.signalCode === null) {
-      await once(lingering, "exit");
-    }
-    expect(removed).toEqual({ status: "removed" });
-    expect(progressText(harness)).not.toContain("tearing-down");
-    expect(existsSync(join(root, "teardown.marker"))).toBe(false);
-    expect(existsSync(created.path)).toBe(false);
-    expect(await readdir(join(dataDir, "worktrees"))).toEqual([]);
-    await harness.experimental_dispose();
-  });
+        path: created.path,
+        ownedBranch: null,
+        folderBranches: [],
+      });
+      if (lingering.exitCode === null && lingering.signalCode === null) {
+        await once(lingering, "exit");
+      }
+      expect(removed).toEqual({ status: "removed" });
+      expect(progressText(harness)).not.toContain("tearing-down");
+      expect(existsSync(join(root, "teardown.marker"))).toBe(false);
+      expect(existsSync(created.path)).toBe(false);
+      expect(await readdir(join(dataDir, "worktrees"))).toEqual([]);
+      await harness.experimental_dispose();
+    },
+  );
   describe("owned branch cleanup", () => {
     async function createOwned(
       sourcePath: string,
@@ -1896,21 +1901,24 @@ describe("warm worktree handoff", () => {
       await warmWorktree(onTestFinished);
     const upstream = await commitIn(sourcePath, "upstream.txt");
     await git(clone, "fetch", "--quiet", "origin");
-    const commonDir = (
-      await git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    ).trim();
-    await mkdir(join(commonDir, "hooks"), { recursive: true });
-    await writeFile(
-      join(commonDir, "hooks", "post-merge"),
-      "#!/bin/sh\nsleep 3\n",
-      { mode: 0o755 },
-    );
+    const deadline = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValueOnce(deadline.signal);
+    onTestFinished(() => timeout.mockRestore());
+    const runGit = hostGit.runGit;
+    const gitSpy = vi
+      .spyOn(hostGit, "runGit")
+      .mockImplementation((args, options) => {
+        if (args[0] === "merge") deadline.abort();
+        return runGit(args, options);
+      });
+    onTestFinished(() => gitSpy.mockRestore());
+
     expect(
-      await harness.experimental_call(
-        "claimPoolMember",
-        claim(base(upstream), 1_500),
-      ),
+      await harness.experimental_call("claimPoolMember", claim(base(upstream))),
     ).toEqual({ status: "usable", base: base(upstream), head });
+    expect(deadline.signal.aborted).toBe(true);
     expect((await git(path, "rev-parse", "HEAD")).trim()).toBe(upstream);
   });
 

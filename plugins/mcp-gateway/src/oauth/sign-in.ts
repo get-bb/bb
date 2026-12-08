@@ -1,0 +1,150 @@
+import { z } from "zod";
+import { ConnectionError } from "../connections.js";
+import type { ConnectionStore, ResolvedConnection } from "../connections.js";
+import type { Gateway } from "../engine/gateway.js";
+import type { UpstreamTarget } from "../engine/upstream.js";
+import { SignInError } from "./errors.js";
+import type { OAuthConnection, OAuthManager } from "./manager.js";
+import type { Origins } from "./origins.js";
+
+export const SIGN_IN_CHANNEL = "sign-in";
+
+export const signInInputSchema = z.strictObject({
+  connection: z.string(),
+  origin: z.string().max(2048).optional(),
+  clientId: z.string().trim().min(1).max(2048).optional(),
+  clientSecret: z.string().min(1).max(8192).optional(),
+});
+export type SignInInput = z.infer<typeof signInInputSchema>;
+
+export const signInStartSchema = z.discriminatedUnion("status", [
+  z.strictObject({
+    status: z.literal("open"),
+    authorizationUrl: z.string(),
+    expiresAt: z.number(),
+  }),
+  z.strictObject({
+    status: z.literal("needs_client"),
+    message: z.string(),
+    redirectUri: z.string(),
+  }),
+]);
+export type SignInStart = z.infer<typeof signInStartSchema>;
+
+export const finishSignInInputSchema = z.strictObject({
+  callbackUrl: z.url().max(8192),
+});
+
+export const signInEventSchema = z.strictObject({
+  connectionId: z.string(),
+  outcome: z.enum(["signed_in", "signed_out", "failed"]),
+  message: z.string().nullable(),
+});
+export type SignInEvent = z.infer<typeof signInEventSchema>;
+
+export interface SignInService {
+  begin(input: SignInInput): Promise<SignInStart>;
+
+  finish(query: URLSearchParams): Promise<OAuthConnection>;
+  signOut(
+    reference: string,
+  ): Promise<{ id: string; wasSignedIn: boolean; revoked: boolean }>;
+}
+
+const ASKS_FOR_CLIENT = new Set([
+  "needs_client",
+  "registration_refused",
+  "client_mismatch",
+]);
+
+export function createSignInService(deps: {
+  connections: ConnectionStore;
+  oauth: OAuthManager;
+  origins: Origins;
+  gateway(): Pick<Gateway, "forget" | "probe">;
+  target(connection: ResolvedConnection): UpstreamTarget;
+  changed(event: SignInEvent): void;
+}): SignInService {
+  const { connections, oauth, origins } = deps;
+  const resolve = (reference: string): ResolvedConnection => {
+    const found = connections.find(reference);
+    const resolved = found === null ? null : connections.resolve(found.id);
+    if (resolved === null)
+      throw new ConnectionError("not_found", `no connection "${reference}"`);
+    return resolved;
+  };
+  return {
+    async begin(input) {
+      if (input.clientSecret !== undefined && input.clientId === undefined) {
+        throw new SignInError(
+          "bad_input",
+          "a client secret needs the client ID it belongs to",
+        );
+      }
+      const connection = resolve(input.connection);
+      const origin = await origins.pick(input.origin);
+      const redirectUri = origins.callbackUrl(origin);
+      if (!oauth.wasChallenged(connection.id))
+        await deps.gateway().probe(deps.target(connection));
+      try {
+        const started = await oauth.begin(connection, {
+          redirectUri,
+          clientDocumentUrl: await origins.reachableClientDocument(origin),
+          ...(input.clientId === undefined
+            ? {}
+            : {
+                client: {
+                  id: input.clientId,
+                  ...(input.clientSecret === undefined
+                    ? {}
+                    : { secret: input.clientSecret }),
+                },
+              }),
+        });
+        return { status: "open", ...started };
+      } catch (error) {
+        if (error instanceof SignInError && ASKS_FOR_CLIENT.has(error.code))
+          return {
+            status: "needs_client",
+            message: error.message,
+            redirectUri,
+          };
+        throw error;
+      }
+    },
+    async finish(query) {
+      try {
+        const connection = await oauth.finish(query, (id) =>
+          connections.resolve(id),
+        );
+        await deps.gateway().forget(connection.id);
+        deps.changed({
+          connectionId: connection.id,
+          outcome: "signed_in",
+          message: null,
+        });
+        return connection;
+      } catch (error) {
+        if (error instanceof SignInError && error.connectionId !== null) {
+          deps.changed({
+            connectionId: error.connectionId,
+            outcome: "failed",
+            message: error.message,
+          });
+        }
+        throw error;
+      }
+    },
+    async signOut(reference) {
+      const connection = resolve(reference);
+      const result = await oauth.signOut(connection);
+      await deps.gateway().forget(connection.id);
+      deps.changed({
+        connectionId: connection.id,
+        outcome: "signed_out",
+        message: null,
+      });
+      return { id: connection.id, ...result };
+    },
+  };
+}

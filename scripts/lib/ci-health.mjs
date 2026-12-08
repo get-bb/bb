@@ -183,6 +183,79 @@ export function summarizeCiHealth(runs) {
   };
 }
 
+async function collectRunJobs(api, run) {
+  let pageSize = 30;
+  let total;
+  const seen = new Set();
+  for (;;) {
+    const page = run.jobs.length / pageSize + 1;
+    let data;
+    try {
+      data = await api(
+        `actions/runs/${run.id}/jobs?filter=all&per_page=${pageSize}&page=${page}`,
+      );
+    } catch (error) {
+      if (error?.name !== "TimeoutError" || pageSize === 10) throw error;
+      pageSize = 10;
+      continue;
+    }
+    if (
+      !Array.isArray(data?.jobs) ||
+      !Number.isSafeInteger(data.total_count) ||
+      data.total_count < 0 ||
+      data.total_count > 6_000 ||
+      (total !== undefined && total !== data.total_count) ||
+      data.jobs.length !==
+        Math.min(pageSize, data.total_count - run.jobs.length)
+    )
+      throw new Error("Invalid or incomplete CI job inventory");
+    total = data.total_count;
+    for (const job of data.jobs) {
+      if (
+        !Number.isSafeInteger(job.id) ||
+        !Number.isSafeInteger(job.run_attempt) ||
+        typeof job.name !== "string" ||
+        !Array.isArray(job.steps) ||
+        !(job.conclusion === null || typeof job.conclusion === "string")
+      )
+        throw new Error("Invalid CI job");
+      for (const entry of [job, ...job.steps]) {
+        if (
+          typeof entry.name !== "string" ||
+          !(
+            entry.conclusion === null || typeof entry.conclusion === "string"
+          ) ||
+          [entry.started_at, entry.completed_at].some(
+            (value) => value !== null && !Number.isFinite(Date.parse(value)),
+          ) ||
+          (entry.conclusion === "success" &&
+            (!entry.started_at || !entry.completed_at))
+        )
+          throw new Error("Invalid CI job or step timestamps");
+      }
+      if (seen.has(job.id)) throw new Error("Duplicate CI job ID");
+      seen.add(job.id);
+      run.jobs.push({
+        id: job.id,
+        name: job.name,
+        run_attempt: job.run_attempt,
+        conclusion: job.conclusion,
+        started_at: job.started_at,
+        completed_at: job.completed_at,
+        steps: job.steps.map(
+          ({ name, conclusion, started_at, completed_at }) => ({
+            name,
+            conclusion,
+            started_at,
+            completed_at,
+          }),
+        ),
+      });
+    }
+    if (run.jobs.length === total) return;
+  }
+}
+
 export async function collectCiHealth(api, since, until, checkpoint) {
   const runs = [];
   const errors = [];
@@ -244,58 +317,7 @@ export async function collectCiHealth(api, since, until, checkpoint) {
         const run = runs[next++];
         if (run.conclusion === null) continue;
         try {
-          for (let page = 1; ; page++) {
-            const data = await api(
-              `actions/runs/${run.id}/jobs?filter=all&per_page=30&page=${page}`,
-            );
-            if (!Array.isArray(data?.jobs))
-              throw new Error("Invalid CI job inventory");
-            for (const job of data.jobs) {
-              if (
-                !Number.isSafeInteger(job.id) ||
-                !Number.isSafeInteger(job.run_attempt) ||
-                typeof job.name !== "string" ||
-                !Array.isArray(job.steps) ||
-                !(job.conclusion === null || typeof job.conclusion === "string")
-              )
-                throw new Error("Invalid CI job");
-              for (const entry of [job, ...job.steps]) {
-                if (
-                  typeof entry.name !== "string" ||
-                  !(
-                    entry.conclusion === null ||
-                    typeof entry.conclusion === "string"
-                  ) ||
-                  [entry.started_at, entry.completed_at].some(
-                    (value) =>
-                      value !== null && !Number.isFinite(Date.parse(value)),
-                  ) ||
-                  (entry.conclusion === "success" &&
-                    (!entry.started_at || !entry.completed_at))
-                )
-                  throw new Error("Invalid CI job or step timestamps");
-              }
-              run.jobs.push({
-                id: job.id,
-                name: job.name,
-                run_attempt: job.run_attempt,
-                conclusion: job.conclusion,
-                started_at: job.started_at,
-                completed_at: job.completed_at,
-                steps: job.steps.map(
-                  ({ name, conclusion, started_at, completed_at }) => ({
-                    name,
-                    conclusion,
-                    started_at,
-                    completed_at,
-                  }),
-                ),
-              });
-            }
-            if (data.jobs.length < 30) break;
-            if (page === 200)
-              throw new Error("CI job inventory exceeded the report limit");
-          }
+          await collectRunJobs(api, run);
           run.jobsComplete = true;
         } catch (error) {
           errors.push({

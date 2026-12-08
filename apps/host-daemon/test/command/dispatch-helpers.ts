@@ -104,6 +104,8 @@ interface FakeRuntimeState {
   runningProviders: string[];
   shutdownCount: number;
   startedDynamicTools: DynamicTool[] | undefined;
+  startedMcpServers: Parameters<AgentRuntime["startThread"]>[0]["mcpServers"];
+  resumedMcpServers: Parameters<AgentRuntime["resumeThread"]>[0]["mcpServers"];
   startedBridgeLaunch: AgentRuntimeBridgeLaunch | undefined;
   startedEnvironmentId: string | undefined;
   startedInput: PromptInput[] | undefined;
@@ -186,6 +188,8 @@ export function createFakeRuntime() {
     runningProviders: [],
     shutdownCount: 0,
     startedDynamicTools: undefined,
+    startedMcpServers: undefined,
+    resumedMcpServers: undefined,
     startedBridgeLaunch: undefined,
     startedEnvironmentId: undefined,
     startedInput: undefined,
@@ -234,6 +238,7 @@ export function createFakeRuntime() {
       state.startedEnvironmentId = args.environmentId;
       state.startedThreadId = args.threadId;
       state.startedDynamicTools = args.dynamicTools;
+      state.startedMcpServers = args.mcpServers;
       state.startedInput = args.input;
       state.startedInstructions = args.instructions;
       providerSessionsByThreadId.set(args.threadId, {
@@ -256,6 +261,7 @@ export function createFakeRuntime() {
       state.resumedEnvironmentId = args.environmentId;
       state.resumedThreadId = args.threadId;
       state.resumedProviderThreadId = args.providerThreadId;
+      state.resumedMcpServers = args.mcpServers;
       const providerThreadId =
         args.providerThreadId ?? `provider-${args.threadId}`;
       providerSessionsByThreadId.set(args.threadId, {

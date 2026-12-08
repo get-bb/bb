@@ -311,7 +311,7 @@ for (let i = fakeModels.length; i < modelCount; i += 1) {
 }
 
 process.on("SIGTERM", () => {
-  process.exit(0);
+  process.exit(Number(process.env.FAKE_ACP_SIGTERM_EXIT_CODE ?? "0"));
 });
 
 if (process.env.FAKE_ACP_LINGERING_DESCENDANT_HOLD) {
@@ -1121,6 +1121,12 @@ async function handlePrompt(message) {
         }),
       ),
     );
+  } else if (text.includes("echo-env:")) {
+    const names = text.split("echo-env:")[1].trim().split(",").filter(Boolean);
+    const values = Object.fromEntries(
+      names.map((name) => [name, process.env[name] ?? null]),
+    );
+    notifyUpdate(messageChunk(`env:${JSON.stringify(values)}`));
   } else if (text.includes("echo-argv")) {
     // Lets bridge tests assert the launch args (e.g. the --model pin).
     notifyUpdate(messageChunk(`argv:${process.argv.slice(2).join(" ")}`));
@@ -1148,6 +1154,33 @@ async function handlePrompt(message) {
       .filter((name) => typeof name === "string")
       .join(",");
     notifyUpdate(messageChunk(`mcp-servers:${names}`));
+  } else if (text.includes("call-gateway-stdio")) {
+    const { Client } =
+      await import("@modelcontextprotocol/sdk/client/index.js");
+    const { StdioClientTransport } =
+      await import("@modelcontextprotocol/sdk/client/stdio.js");
+    const server = currentMcpServers.find(({ name }) => name === "bb");
+    const client = new Client({ name: "stdio-agent", version: "1" });
+    try {
+      await client.connect(
+        new StdioClientTransport({
+          command: server.command,
+          args: server.args,
+          env: Object.fromEntries(
+            server.env.map(({ name, value }) => [name, value]),
+          ),
+        }),
+      );
+      const { tools } = await client.listTools();
+      const tool = tools.find(({ name }) => name === "fake__echo");
+      const result = await client.callTool({
+        name: tool.name,
+        arguments: { text: "stdio agent" },
+      });
+      notifyUpdate(messageChunk(result.content[0].text));
+    } finally {
+      await client.close();
+    }
   } else if (text.includes("echo-mcp-server-config")) {
     notifyUpdate(
       messageChunk(`mcp-server-config:${JSON.stringify(currentMcpServers)}`),

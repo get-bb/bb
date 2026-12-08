@@ -4,7 +4,7 @@ import {
   getFileChangeDiffLines,
   isPlainFileContentDiff,
   type FileChangeAction,
-} from "@bb/thread-view";
+} from "@bb/text-utils";
 
 export interface RenderablePatchText {
   disableLineNumbers: boolean;

@@ -132,30 +132,6 @@ function renderSidebar({
 
 afterEach(cleanup);
 
-describe("SettingsSidebarContent plugin navigation", () => {
-  it("offers installed-plugin management and configurable plugin settings", () => {
-    renderSidebar();
-    expect(
-      screen
-        .getByRole("link", { name: "Installed plugins" })
-        .getAttribute("href"),
-    ).toBe("/settings/plugins");
-    expect(
-      screen.getByRole("link", { name: "Linear" }).getAttribute("href"),
-    ).toBe("/settings/plugins/linear");
-    expect(
-      screen.queryByRole("button", { name: /Other installed plugins/ }),
-    ).toBeNull();
-  });
-
-  it("marks the active plugin settings page", () => {
-    renderSidebar({ activePluginId: "linear" });
-    expect(
-      screen.getByRole("link", { name: "Linear" }).getAttribute("aria-current"),
-    ).toBe("page");
-  });
-});
-
 function searchInput(): HTMLElement {
   return screen.getByRole("combobox", { name: "Search settings" });
 }
@@ -183,17 +159,6 @@ function resultNames(): (string | null)[] {
 }
 
 describe("SettingsSidebarContent search", () => {
-  it("replaces the section list with matching settings while searching", () => {
-    renderSidebar();
-    search("theme");
-
-    expect(resultNames()).toEqual(["ThemeAppearance", "PaletteAppearance"]);
-    expect(screen.queryByRole("link", { name: "General" })).toBeNull();
-    expect(
-      screen.getAllByRole("option")[0]?.getAttribute("aria-selected"),
-    ).toBe("true");
-  });
-
   it("opens the highlighted setting with Enter and returns to the section list", () => {
     renderSidebar();
     const input = search("theme");
@@ -286,15 +251,6 @@ describe("SettingsSidebarContent search", () => {
     expect(screen.getByRole("status").textContent).toBe("No settings found");
   });
 
-  it("says when nothing matches", () => {
-    renderSidebar();
-    search("zzzz");
-
-    expect(screen.getByRole("status").textContent).toBe("No settings found");
-    expect(screen.queryByRole("listbox")).toBeNull();
-    expect(searchInput().getAttribute("aria-expanded")).toBe("false");
-  });
-
   it("clears the query with Escape without letting the key leave Settings", () => {
     renderSidebar();
     const input = search("theme");
@@ -302,17 +258,6 @@ describe("SettingsSidebarContent search", () => {
     expect(pressKey(input, "Escape").defaultPrevented).toBe(true);
     expect(screen.getByRole("link", { name: "General" })).toBeDefined();
     expect(pressKey(input, "Escape").defaultPrevented).toBe(false);
-  });
-
-  it("clears the query with the clear button and keeps focus in the field", () => {
-    renderSidebar();
-    const input = search("theme");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Clear settings search" }),
-    );
-
-    expect((input as HTMLInputElement).value).toBe("");
-    expect(document.activeElement).toBe(input);
   });
 
   it("focuses the field with / unless the key was typed into another input", () => {

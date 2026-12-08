@@ -94,6 +94,7 @@ it(
       options: OPTIONS,
       instructionMode: "append",
     });
+    // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
     void fork;
 
     const sent = commandsSent();

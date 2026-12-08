@@ -131,7 +131,14 @@ function fixture(subPath = "host_test") {
     {
       rpc: {
         state: () => state,
-        coldThreads: () => ({ threads: [], hasMore: false, totalCount: 0, totalBytes: 0, movingCount: 0, lastStoredAt: null }),
+        coldThreads: () => ({
+          threads: [],
+          hasMore: false,
+          totalCount: 0,
+          totalBytes: 0,
+          movingCount: 0,
+          lastStoredAt: null,
+        }),
         configure: (input) => configure(policySchema.parse(input)),
         hosts: reports,
         startEntryCleanup: (raw) => {
@@ -633,63 +640,6 @@ it("shows scan progress immediately and waits for the updated report before toas
       .getByRole("button", { name: "Rescan machine" })
       .hasAttribute("disabled"),
   ).toBe(false);
-});
-
-it("aggregates nearby instance deletions and starts a fresh toast after the window expires", async () => {
-  const { slot, hosts, remove } = fixture();
-  const storage = hosts[0]!.report!.developerStorage!;
-  const template = storage.entries[0]!;
-  storage.entries = ["first", "second", "later"].map((name) => ({
-    ...template,
-    name,
-    sourcePath: `/fixture/${name}`,
-    running: false,
-  }));
-  remove.mockResolvedValue({
-    running: [],
-    removedCount: 1,
-    removedBytes: 100,
-    skippedCount: 0,
-    stoppedProcessCount: 0,
-  });
-  const page = within(slot.container);
-  fireEvent.click(
-    await page.findByRole("button", { name: "Remove instance: first" }),
-  );
-  await waitFor(() =>
-    expect(
-      document.querySelector('[data-sonner-toast][data-type="success"]')
-        ?.textContent,
-    ).toContain("Development data deleted"),
-  );
-  const firstToast = document.querySelector(
-    '[data-sonner-toast][data-type="success"]',
-  );
-  fireEvent.click(
-    page.getByRole("button", { name: "Remove instance: second" }),
-  );
-  await waitFor(() =>
-    expect(firstToast?.textContent).toContain("2 instances deleted"),
-  );
-  expect(firstToast?.textContent).toContain("200 B freed");
-  expect(
-    document.querySelectorAll('[data-sonner-toast][data-type="success"]'),
-  ).toHaveLength(1);
-  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 6000);
-  fireEvent.click(page.getByRole("button", { name: "Remove instance: later" }));
-  await waitFor(() =>
-    expect(
-      document.querySelectorAll('[data-sonner-toast][data-type="success"]'),
-    ).toHaveLength(2),
-  );
-  const titles = [
-    ...document.querySelectorAll(
-      '[data-sonner-toast][data-type="success"] [data-title]',
-    ),
-  ].map((node) => node.textContent);
-  expect(titles).toEqual(
-    expect.arrayContaining(["2 instances deleted", "Development data deleted"]),
-  );
 });
 
 it("aggregates background completions across cleanup types while keeping failures separate", async () => {

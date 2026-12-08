@@ -17,6 +17,7 @@ import {
   PULL_REQUEST_STATE_DISPLAY,
   describePullRequestStatus,
   getPullRequestGithubCheckStatus,
+  getPullRequestMark,
   getPullRequestNextStep,
   type GithubCheckStatus,
 } from "./display";
@@ -66,8 +67,7 @@ export function PullRequestBadge({
   const nextStep = getPullRequestNextStep(pullRequest);
   const action =
     nextStep?.tone === "action" ? nextStep.label.toLowerCase() : null;
-  const glyph =
-    action !== null ? "blocked" : checks === "pending" ? "running" : null;
+  const glyph = getPullRequestMark(pullRequest);
   const label = [
     ...new Set([
       `Pull request #${pullRequest.number}`,

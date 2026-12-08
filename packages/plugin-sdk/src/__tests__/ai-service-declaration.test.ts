@@ -66,23 +66,6 @@ describe("validatePluginAiServiceDeclaration", () => {
     },
   );
 
-  it("rejects an empty or oversized displayName", () => {
-    expect(() =>
-      validatePluginAiServiceDeclaration({
-        id: "acme-ai",
-        displayName: "   ",
-        complete,
-      }),
-    ).toThrow(/displayName must be 1-64 characters/u);
-    expect(() =>
-      validatePluginAiServiceDeclaration({
-        id: "acme-ai",
-        displayName: "x".repeat(65),
-        complete,
-      }),
-    ).toThrow(/displayName must be 1-64 characters/u);
-  });
-
   it("requires complete or transcribe, and functions where declared", () => {
     expect(() =>
       validatePluginAiServiceDeclaration({

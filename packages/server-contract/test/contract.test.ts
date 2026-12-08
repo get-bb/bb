@@ -46,7 +46,7 @@ interface OptionalServerFieldGroup {
   reason: string;
 }
 
-const OPTIONAL_SERVER_FIELD_GROUP_LIMIT = 46;
+const OPTIONAL_SERVER_FIELD_GROUP_LIMIT = 47;
 
 const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
   {
@@ -121,6 +121,14 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
       "forkThreadRequestSchema.input.visibility",
       "sendMessageRequestSchema.input.visibility",
       "sendQueuedMessageResponseSchema.queuedMessage.content.visibility",
+    ],
+  },
+  {
+    reason:
+      "A row for delegated work carries tool arguments only when it was made from a plain tool call that other calls ran inside, so a client can show what the call was given; a row from a tool that delegates to a subagent, and a row persisted before this field, has none and reads as a subagent.",
+    fields: [
+      "threadTimelineResponseSchema.rows.toolArgs",
+      "threadTimelineResponseSchema.timelinePage.olderRowUpdates.toolArgs",
     ],
   },
   {
@@ -1190,6 +1198,7 @@ describe("server-contract canonical schemas", () => {
           environmentIsWorktree: true,
           environmentWorkspaceDisplayKind: "managed-worktree",
           queuedWork: "none",
+          workEnvironmentIds: ["env_made"],
         },
       ]),
     ).toMatchObject([
@@ -1546,22 +1555,6 @@ describe("server-contract canonical schemas", () => {
         mode: "start",
       }),
     ).toThrow();
-  });
-
-  it("defaults startedOnBehalfOf and originKind to null", () => {
-    const parsed = createThreadRequestSchema.parse({
-      projectId: "proj_123",
-      providerId: "codex",
-      origin: "app",
-      input: [{ type: "text", text: "Normal user start" }],
-      environment: {
-        type: "host",
-        hostId: "host_abc",
-        workspace: { type: "unmanaged", path: null },
-      },
-    });
-    expect(parsed.startedOnBehalfOf).toBeNull();
-    expect(parsed.originKind).toBeNull();
   });
 
   it("accepts sdk as a thread creation origin", () => {

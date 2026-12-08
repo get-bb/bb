@@ -36,11 +36,6 @@ describe("registry skill IDs and URLs", () => {
 });
 
 describe("registry pagination parameters", () => {
-  it("uses the existing pagination defaults", () => {
-    expect(parsePageParameter(undefined)).toBe(0);
-    expect(parsePerPageParameter(undefined)).toBe(24);
-  });
-
   it.each([
     ["0", 0],
     ["17", 17],

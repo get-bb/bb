@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- data-astryx-theme: bb box's theme (its tokens) holds from the first paint, before the page's
+     script has run; light or dark is the shell's, which the script below reads from the frame's
+     address (docs/protocol/4-frames.md, "Light and dark"). -->
+<html lang="en" data-astryx-theme="bb">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Light or dark as the shell draws itself, from the first paint: the shell puts it on the
+      // frame's address (docs/protocol/4-frames.md, "Light and dark"); app-kit's bb.onTheme follows it.
+      (() => {
+        const theme = new URLSearchParams(location.search).get("bb-theme");
+        if (theme !== "light" && theme !== "dark") return;
+        document.documentElement.dataset.theme = theme;
+        document
+          .querySelector('meta[name="color-scheme"]')
+          ?.setAttribute("content", theme);
+      })();
+    </script>
+    <title>Machines</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/frontend.tsx"></script>
+  </body>
+</html>

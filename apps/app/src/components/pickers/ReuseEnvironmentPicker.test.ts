@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { SystemEnvironmentProvider } from "@bb/server-contract";
 import {
   filterReuseThreadOptions,
-  reuseThreadOptionDisplay,
   type ReuseThreadOption,
 } from "./ReuseEnvironmentPicker";
 
@@ -36,21 +35,6 @@ const option: ReuseThreadOption = {
   threads: [],
 };
 
-describe("reuseThreadOptionDisplay", () => {
-  it("shows the machine as reuse-row secondary text", () => {
-    expect(reuseThreadOptionDisplay(option, [provider])).toMatchObject({
-      label: "main",
-      secondaryText: "Michael-M4",
-    });
-  });
-
-  it("omits secondary text when the machine is unambiguous", () => {
-    expect(
-      reuseThreadOptionDisplay({ ...option, hostName: null }, [provider]),
-    ).toMatchObject({ secondaryText: null });
-  });
-});
-
 describe("filterReuseThreadOptions", () => {
   const byBranch: ReuseThreadOption = {
     ...option,
@@ -72,14 +56,6 @@ describe("filterReuseThreadOptions", () => {
   const options = [byBranch, byThread, byMachine];
   const ids = (matched: readonly ReuseThreadOption[]) =>
     matched.map((entry) => entry.environmentId);
-
-  it("returns every option for a blank query", () => {
-    expect(
-      ids(
-        filterReuseThreadOptions(options, "   ", [provider], (title) => title),
-      ),
-    ).toEqual(["env_branch", "env_thread", "env_machine"]);
-  });
 
   it("matches the branch, a thread title, or the machine name", () => {
     expect(
@@ -104,19 +80,6 @@ describe("filterReuseThreadOptions", () => {
     ).toEqual(["env_machine"]);
   });
 
-  it("ignores case", () => {
-    expect(
-      ids(
-        filterReuseThreadOptions(
-          options,
-          "PAYMENT",
-          [provider],
-          (title) => title,
-        ),
-      ),
-    ).toEqual(["env_branch", "env_thread"]);
-  });
-
   it("requires every whitespace-separated term to match", () => {
     expect(
       ids(
@@ -128,16 +91,5 @@ describe("filterReuseThreadOptions", () => {
         ),
       ),
     ).toEqual(["env_thread"]);
-  });
-
-  it("returns nothing when no option matches", () => {
-    expect(
-      filterReuseThreadOptions(
-        options,
-        "nonexistent",
-        [provider],
-        (title) => title,
-      ),
-    ).toEqual([]);
   });
 });

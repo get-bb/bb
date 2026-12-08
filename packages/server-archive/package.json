@@ -19,7 +19,8 @@
   "dependencies": {
     "@bb/config": "workspace:*",
     "@bb/domain": "workspace:*",
-    "tar": "7.5.22",
+    "@bb/file-transfer": "workspace:*",
+    "tar": "8.1.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -28,6 +29,6 @@
     "@types/node": "^22.20.5",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }

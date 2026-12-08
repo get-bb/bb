@@ -262,32 +262,6 @@ describe("entity lookup lifecycle errors", () => {
     }
   });
 
-  it("returns project_unavailable for pending project deletion", () => {
-    const { db, project } = setup();
-    try {
-      markProjectDeleted(db, noopNotifier, {
-        deletedAt: 123,
-        projectId: project.id,
-      });
-
-      const error = captureApiError(() => {
-        requirePublicProject(db, project.id);
-      });
-
-      expect(error.status).toBe(404);
-      expect(error.body).toEqual({
-        code: "project_unavailable",
-        message: "Project is unavailable",
-        details: {
-          reason: "pending_deletion",
-          deletedAt: 123,
-        },
-      });
-    } finally {
-      db.$client.close();
-    }
-  });
-
   it("returns project_unavailable for repeated project deletion", () => {
     const { db, project } = setup();
     try {

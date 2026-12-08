@@ -9,7 +9,10 @@ import {
 } from "node:fs/promises";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { init as initModuleLexer, parse as parseModule } from "es-module-lexer";
+import {
+  init as initModuleLexer,
+  parse as parseModule,
+} from "es-module-lexer/minimal";
 import { renameIntoPlace } from "./rename-into-place.js";
 import {
   isPluginSdkImportProvided,
@@ -119,7 +122,7 @@ async function transformSourceModuleLocation(
       __filename: JSON.stringify(path),
     },
   });
-  await initModuleLexer;
+  await initModuleLexer();
   const [imports] = parseModule(transformed.code);
   let code = transformed.code;
   for (const entry of [...imports].reverse()) {

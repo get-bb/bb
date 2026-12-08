@@ -1,12 +1,14 @@
 import { CompetingTurnError } from "@bb/agent-runtime";
 import { COMPETING_TURN_ERROR_CODE } from "@bb/host-daemon-contract";
 import { BRIDGE_JSON_RPC_ERRORS } from "@bb/provider-bridge-protocol";
-import { JsonRpcResponseError } from "@bb/provider-bridge-protocol/bridge-kit";
+import {
+  JsonRpcRequestTimeoutError,
+  JsonRpcResponseError,
+} from "@bb/provider-bridge-protocol/bridge-kit";
 import { describe, expect, it } from "vitest";
 import {
   CommandDispatchError,
   getErrorCode,
-  isExpectedOnlineRpcFailureError,
 } from "./command-dispatch-support.js";
 
 describe("command dispatch support", () => {
@@ -46,11 +48,17 @@ describe("command dispatch support", () => {
     ).toBe("command_failed");
   });
 
-  it("classifies oversized file reads as expected RPC failures", () => {
+  it("classifies bridge and runtime provider timeouts as provider_timeout", () => {
     expect(
-      isExpectedOnlineRpcFailureError(
-        new CommandDispatchError("file_too_large", "File exceeds the limit"),
+      getErrorCode(
+        new JsonRpcResponseError(
+          BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT,
+          "custom timeout prose",
+        ),
       ),
-    ).toBe(true);
+    ).toBe("provider_timeout");
+    expect(getErrorCode(new JsonRpcRequestTimeoutError("thread/start"))).toBe(
+      "provider_timeout",
+    );
   });
 });

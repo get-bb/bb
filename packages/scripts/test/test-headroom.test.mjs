@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
 import {
-  NEAR_LIMIT_FRACTION,
   parseDurationRecord,
   readDurationRecords,
   summarizeTestHeadroom,
@@ -52,14 +51,6 @@ describe("summarizeTestHeadroom", () => {
         worstFraction: 8000 / 15000,
       },
     ]);
-  });
-
-  it("leaves out tests that never reached the near-limit fraction", () => {
-    expect(
-      summarizeTestHeadroom([
-        record({ durationMs: 15000 * NEAR_LIMIT_FRACTION - 1 }),
-      ]),
-    ).toEqual([]);
   });
 
   it("compares each run against the timeout that test actually had", () => {

@@ -96,12 +96,16 @@ function providerModelValue(
 
 function providerModelRouting(
   environment: AgentEnvironment,
+  projectId: string,
 ): ExperimentalProviderModelPickerRouting | undefined {
   if (environment.type === "reuse") {
     return { kind: "environment", environmentId: environment.environmentId };
   }
   if (environment.type === "host" && environment.hostId !== undefined) {
     return { kind: "host", hostId: environment.hostId };
+  }
+  if (environment.type === "project-default") {
+    return { kind: "project", projectId };
   }
   return undefined;
 }
@@ -488,6 +492,7 @@ export function RunRow({
 export function AgentAutomationDefinition({
   execution,
   editing,
+  projectId,
   personalProject,
   projectContextLabel,
   pending,
@@ -496,6 +501,7 @@ export function AgentAutomationDefinition({
 }: {
   execution: Extract<AutomationExecution, { mode: "agent" }>;
   editing: boolean;
+  projectId: string;
   personalProject: boolean;
   projectContextLabel: string;
   pending: boolean;
@@ -522,7 +528,7 @@ export function AgentAutomationDefinition({
     execution.reasoningLevel,
     execution.serviceTier,
   ]);
-  const pickerRouting = providerModelRouting(execution.environment);
+  const pickerRouting = providerModelRouting(execution.environment, projectId);
   const trimmedPrompt = prompt.trim();
   const dirty =
     prompt !== execution.prompt ||
@@ -876,6 +882,7 @@ export function AutomationDetailView({
               execution={execution}
               editing={editing}
               pending={actionPending}
+              projectId={automation.projectId}
               personalProject={personalProject}
               projectContextLabel={projectContextLabel}
               onCancel={onCancelEdit}

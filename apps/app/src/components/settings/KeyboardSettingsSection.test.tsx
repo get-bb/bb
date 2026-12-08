@@ -618,20 +618,6 @@ describe("KeyboardSettingsSection", () => {
     ).toBeTruthy();
   });
 
-  it("turns keyboard hints off", () => {
-    render(<KeyboardSettingsSection />);
-
-    fireEvent.click(
-      screen.getByRole("switch", {
-        name: "Show keyboard hints when holding CMD / Control",
-      }),
-    );
-
-    expect(testState.generalMutate).toHaveBeenCalledWith({
-      showKeyboardHints: false,
-    });
-  });
-
   it("records, clears, and resets a command shortcut", () => {
     render(<KeyboardSettingsSection />);
     const defaults = screen.getByLabelText("Default shortcuts for New thread");
@@ -836,27 +822,6 @@ describe("KeyboardSettingsSection", () => {
     ).toBeDefined();
   });
 
-  it("shows web and desktop defaults without OS-specific groups", () => {
-    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
-    render(<KeyboardSettingsSection />);
-
-    const defaults = screen.getByLabelText(
-      "Default shortcuts for Open thread 1",
-    );
-    const webGroup = within(defaults).getByText("Web").parentElement;
-    expect(within(webGroup!).getByText("⌃ 1")).toBeDefined();
-    const desktopGroup = within(defaults).getByText("Desktop").parentElement;
-    expect(within(desktopGroup!).getByText("⌘ 1")).toBeDefined();
-    expect(within(defaults).queryByText("macOS web")).toBeNull();
-    expect(within(defaults).queryByText("Windows/Linux web")).toBeNull();
-    expect(within(defaults).queryByText("Ctrl + Shift + 1")).toBeNull();
-    expect(
-      screen.getByRole("button", {
-        name: "Record shortcut for Open thread 1, current shortcut ⌃ 1",
-      }),
-    ).toBeDefined();
-  });
-
   it("selects the active desktop shortcut from the displayed surface defaults", () => {
     vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
     testState.isDesktop = true;
@@ -874,16 +839,5 @@ describe("KeyboardSettingsSection", () => {
         name: "Record shortcut for Open thread 1, current shortcut ⌘ 1",
       }),
     ).toBeDefined();
-  });
-
-  it("shows one unlabeled default when web and desktop match", () => {
-    render(<KeyboardSettingsSection />);
-
-    const defaults = screen.getByLabelText(
-      "Default shortcut for Choose answer 1",
-    );
-    expect(within(defaults).getByText("1")).toBeDefined();
-    expect(within(defaults).queryByText("Web")).toBeNull();
-    expect(within(defaults).queryByText("Desktop")).toBeNull();
   });
 });

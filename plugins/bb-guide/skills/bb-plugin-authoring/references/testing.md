@@ -15,6 +15,26 @@ Either way, install its optional peers too: `better-sqlite3` for backend tests,
 and React, React DOM, and Testing Library for frontend tests. Add jsdom as a
 test-runner development dependency.
 
+Point Vitest's `globalSetup` at `@get-bb/plugin-sdk/testing/vitest-global-setup`
+so test temp files are removed when the run ends:
+
+```ts
+// vitest.config.ts
+export default defineConfig({
+  test: { globalSetup: ["@get-bb/plugin-sdk/testing/vitest-global-setup"] },
+});
+```
+
+It points `TMPDIR`, `TEMP` and `TMP` at a `bb-vt-*` sandbox for the run,
+gives Git an empty global config inside it, and deletes the sandbox at
+teardown, in Vitest's main process. A fake host creates its
+`bb-fake-plugin-host-*` directory on the first `bb.storage.database()` or
+`experimental_directory()` call, and `harness.lifecycle.dispose()` removes it.
+Without the sandbox, every host that opened storage and was never disposed
+leaves its directory behind. Code that runs outside Vitest can call the named
+`experimental_sandboxTempDir({ beforeRemove })` export, which returns the async
+teardown.
+
 The fake plugin host's `bb` satisfies `BbPluginApi` with host-faithful
 semantics: real better-sqlite3 temporary storage (never mock the db), the kv
 256KB cap, schema-RPC validation/error/strict-JSON behavior, additive events,
@@ -45,6 +65,7 @@ await plugin(bb);
 const body = JSON.stringify({ event: "test" });
 await harness.behavior.callRpc("list", { q: "x" }); // JSON round-trip like the wire
 await harness.behavior.fetchHttp("POST", "/events", {
+  experimental_caller: { kind: "machine", hostId: "host-test" },
   body,
   headers: { "content-type": "application/json" },
 });
@@ -266,7 +287,7 @@ arbitration. Use a live loop for those host boundaries.
   handler stats, and the CLI command; `bb plugin logs <id> -f` follows
   `bb.log` output and the plugin's failures, with stacks. Use `--json` only when live help lists that option.
 - Exercise wire surfaces directly: `curl -X POST -H "content-type:
-application/json" -d '{}' <server>/api/v1/plugins/<id>/rpc/<method>`,
+  application/json" -d '{}' <server>/api/v1/plugins/<id>/rpc/<method>`,
   `bb <command> …` for the CLI, `bb plugin run <id> …` as the explicit form.
 - Keep pure logic in plain functions/modules so it is unit-testable without
   a bb server; the factory file should mostly wire registrations.

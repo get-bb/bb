@@ -42,9 +42,11 @@ export type WebSocketConnectedEvent =
 type ConnectedCallback = (event: WebSocketConnectedEvent) => void;
 type ConnectionStateCallback = () => void;
 type SocketLostCallback = () => void;
-type ResumedCallback = (
-  releasedTargets: readonly RealtimeSubscriptionTarget[],
-) => void;
+export interface WebSocketResumedEvent {
+  releasedTargets: readonly RealtimeSubscriptionTarget[];
+  wakeEpisode: number;
+}
+type ResumedCallback = (event: WebSocketResumedEvent) => void;
 export type WebSocketConnectionState =
   | "connecting"
   | "connected"
@@ -61,21 +63,29 @@ export interface WebSocketManagerBrowserEvents {
   subscribeToVisibility: (listener: () => void) => () => void;
   isDocumentVisible: () => boolean;
   subscribeToOnline: (listener: () => void) => () => void;
+  subscribeToOffline: (listener: () => void) => () => void;
+}
+
+function subscribeToWindowEvent(
+  type: "online" | "offline",
+  listener: () => void,
+): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+  window.addEventListener(type, listener);
+  return () => {
+    window.removeEventListener(type, listener);
+  };
 }
 
 function createDefaultBrowserEvents(): WebSocketManagerBrowserEvents {
   return {
     subscribeToVisibility: subscribeToDocumentVisibility,
     isDocumentVisible,
-    subscribeToOnline: (listener) => {
-      if (typeof window === "undefined") {
-        return () => {};
-      }
-      window.addEventListener("online", listener);
-      return () => {
-        window.removeEventListener("online", listener);
-      };
-    },
+    subscribeToOnline: (listener) => subscribeToWindowEvent("online", listener),
+    subscribeToOffline: (listener) =>
+      subscribeToWindowEvent("offline", listener),
   };
 }
 
@@ -134,9 +144,13 @@ export class WebSocketManager {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private pongTimer: ReturnType<typeof setTimeout> | null = null;
   private pongDeadline = 0;
+  private pingInFlight = false;
+  private probeQueued = false;
   private hiddenAt: number | null = null;
   private releaseTimer: ReturnType<typeof setTimeout> | null = null;
   private watchesReleased = false;
+  private wakeEpisodeCount = 0;
+  private wakeEpisode: number | null = null;
   private readonly minReconnectionDelay =
     REALTIME_MIN_RECONNECTION_DELAY_MS +
     Math.random() * REALTIME_RECONNECTION_DELAY_JITTER_MS;
@@ -163,6 +177,7 @@ export class WebSocketManager {
       const disconnectedAt = this.disconnectedAt;
       this.disconnectedAt = null;
       this.lastServerActivityAt = Date.now();
+      this.pingInFlight = false;
       const reconnected = this.hasConnected;
       this.hasConnected = true;
       this.setConnectionState("connected");
@@ -243,15 +258,20 @@ export class WebSocketManager {
     const unsubscribeOnline = this.browserEvents.subscribeToOnline(() => {
       this.handleOnline();
     });
+    const unsubscribeOffline = this.browserEvents.subscribeToOffline(() => {
+      this.wakeEpisode = null;
+    });
     this.unsubscribeBrowserEvents = () => {
       unsubscribeVisibility();
       unsubscribeOnline();
+      unsubscribeOffline();
     };
   }
 
   private handleVisibilityChange(): void {
     if (!this.browserEvents.isDocumentVisible()) {
       this.hiddenAt ??= Date.now();
+      this.wakeEpisode = null;
       this.stopPingLoop();
       this.scheduleWatchRelease();
       return;
@@ -316,8 +336,16 @@ export class WebSocketManager {
     if (!this.socket) {
       return;
     }
+    if (this.wakeEpisode === null) {
+      this.wakeEpisodeCount += 1;
+      this.wakeEpisode = this.wakeEpisodeCount;
+    }
+    const event: WebSocketResumedEvent = {
+      releasedTargets,
+      wakeEpisode: this.wakeEpisode,
+    };
     for (const callback of this.resumedCallbacks) {
-      callback(releasedTargets);
+      callback(event);
     }
   }
 
@@ -379,12 +407,16 @@ export class WebSocketManager {
     ) {
       return;
     }
-    this.sendMessage({ type: "ping" });
     const deadline = now + timeoutMs;
-    if (this.pongTimer !== null) {
-      if (this.pongDeadline <= deadline) {
-        return;
+    if (this.pongTimer === null) {
+      if (this.pingInFlight) {
+        this.probeQueued = true;
+      } else {
+        this.sendProbe();
       }
+    } else if (this.pongDeadline <= deadline) {
+      return;
+    } else {
       clearTimeout(this.pongTimer);
     }
     this.pongDeadline = deadline;
@@ -394,7 +426,13 @@ export class WebSocketManager {
     }, timeoutMs);
   }
 
+  private sendProbe(): void {
+    this.sendMessage({ type: "ping" });
+    this.pingInFlight = true;
+  }
+
   private clearPongTimer(): void {
+    this.probeQueued = false;
     if (this.pongTimer !== null) {
       clearTimeout(this.pongTimer);
       this.pongTimer = null;
@@ -436,6 +474,12 @@ export class WebSocketManager {
     const message = result.data;
     switch (message.type) {
       case "pong":
+        this.pingInFlight = false;
+        if (this.probeQueued) {
+          this.probeQueued = false;
+          this.sendProbe();
+          return;
+        }
         this.clearPongTimer();
         return;
       case "thread-timeline": {
@@ -484,6 +528,7 @@ export class WebSocketManager {
       this.unsubscribeBrowserEvents = null;
     }
     this.hiddenAt = null;
+    this.wakeEpisode = null;
     if (this.releaseTimer !== null) {
       clearTimeout(this.releaseTimer);
       this.releaseTimer = null;

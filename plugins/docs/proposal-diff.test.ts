@@ -1,20 +1,22 @@
 // @vitest-environment jsdom
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
-import Table from "@tiptap/extension-table";
-import TableRow from "@tiptap/extension-table-row";
-import TableCell from "@tiptap/extension-table-cell";
-import TableHeader from "@tiptap/extension-table-header";
+import {
+  Table,
+  TableCell,
+  TableHeader,
+  TableRow,
+} from "@tiptap/extension-table";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { afterEach, describe, expect, it } from "vitest";
 import { createProposalDiff, proposalDiffKey } from "./proposal-diff";
 
-const editors: Editor[] = [];
+const mounted: { editor: Editor; element: HTMLElement }[] = [];
 afterEach(() => {
-  for (const editor of editors.splice(0)) {
+  for (const { editor, element } of mounted.splice(0)) {
     editor.destroy();
-    editor.options.element.remove();
+    element.remove();
   }
 });
 
@@ -25,7 +27,12 @@ function fixture(before: string, after: string) {
   const editor = new Editor({
     element,
     extensions: [
-      StarterKit,
+      StarterKit.configure({
+        link: false,
+        listKeymap: false,
+        trailingNode: false,
+        underline: false,
+      }),
       Table,
       TableRow,
       TableCell,
@@ -34,7 +41,7 @@ function fixture(before: string, after: string) {
     ],
     content: before,
   });
-  editors.push(editor);
+  mounted.push({ editor, element });
   base = editor.state.doc;
   editor.commands.setContent(after);
   return {

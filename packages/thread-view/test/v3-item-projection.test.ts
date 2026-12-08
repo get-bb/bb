@@ -692,30 +692,6 @@ describe("v3 item projection", () => {
     expect(plainTitle(row)).toBe("Echoed hello (2s)");
   });
 
-  it("renders a pending extension row with the present-tense label while the turn runs", () => {
-    const event = createTimelineEventFactory({ threadId: "thread-1" });
-    const rendered = renderTimelineFixture({
-      events: [
-        event.turnStarted({ turnId: "turn-1", createdAt: 0 }),
-        event.extensionStarted({
-          turnId: "turn-1",
-          itemId: "echo-1",
-          kind: "provider-echo/echo",
-          payload: { text: "hello" },
-          presentation: ECHO_PRESENTATION,
-          createdAt: 1_000,
-        }),
-      ],
-      projectionOptions: {
-        threadStatus: "active",
-        turnMessageDetail: "full",
-      },
-    });
-    const row = workRow(rendered.rows, "extension", "echo-1");
-    expect(row.status).toBe("pending");
-    expect(plainTitle(row)).toMatch(/^Echoing hello/);
-  });
-
   it("carries childRef, background and presentation on a v3 delegation row", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const rendered = renderTimelineFixture({

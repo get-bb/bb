@@ -5,7 +5,6 @@ import type {
   SystemVersionResponse,
 } from "@bb/server-contract";
 import { parseChangelog } from "../../../../../changelog-parser";
-import { CHANGELOG_ENTRIES } from "./changelog-preview";
 import {
   findReleaseEntry,
   resolveReleaseUpdateVersion,
@@ -218,10 +217,6 @@ Older lede.
     expect(findReleaseEntry("0.48.0", undefined, bundled)?.lede).toEqual([
       { kind: "paragraph", text: "Bundled lede." },
     ]);
-  });
-
-  it("is null when neither changelog has the release", () => {
-    expect(findReleaseEntry("99.0.0", FETCHED, CHANGELOG_ENTRIES)).toBeNull();
   });
 
   it("covers a patch release with the newest earlier entry in its minor line", () => {

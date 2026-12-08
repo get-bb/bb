@@ -320,6 +320,25 @@ interface PermissionGrantLifecycleArgs extends DefaultTurnEventOptions {
   toolName?: string;
 }
 
+interface UserQuestionLifecycleArgs extends DefaultTurnEventOptions {
+  interactionId?: string;
+  prompt?: string;
+  providerId?: string;
+  providerRequestId?: string;
+  questionId?: string;
+  status?: "pending" | "resolving" | "resolved" | "interrupted";
+  statusReason?: string | null;
+}
+
+interface PluginFormLifecycleArgs extends DefaultTurnEventOptions {
+  interactionId?: string;
+  pluginId?: string;
+  rendererId?: string;
+  status?: "pending" | "resolving" | "resolved" | "interrupted";
+  statusReason?: string | null;
+  title?: string;
+}
+
 interface LegacyUserMessageArgs extends EventFactoryRowOptions {
   text: string;
   turnId?: string;
@@ -373,6 +392,12 @@ export interface TimelineEventFactory {
   ): ThreadEventRowOfType<"system/manager/user_message">;
   permissionGrantLifecycle(
     args?: PermissionGrantLifecycleArgs,
+  ): ThreadEventRowOfType<"system/interaction/lifecycle">;
+  pluginFormLifecycle(
+    args?: PluginFormLifecycleArgs,
+  ): ThreadEventRowOfType<"system/interaction/lifecycle">;
+  userQuestionLifecycle(
+    args?: UserQuestionLifecycleArgs,
   ): ThreadEventRowOfType<"system/interaction/lifecycle">;
   providerError(
     args: ProviderErrorArgs,
@@ -930,6 +955,81 @@ export function createTimelineEventFactory(
               },
             },
             resolution: args.resolution ?? null,
+          },
+        },
+      };
+    },
+    pluginFormLifecycle(args = {}) {
+      const base = nextDefaultTurnScopedRowBase("plugin-form-lifecycle", args);
+      const status = args.status ?? "resolved";
+      return {
+        ...base,
+        type: "system/interaction/lifecycle",
+        data: {
+          interaction: {
+            id: args.interactionId ?? "pint-form-1",
+            status,
+            statusReason: args.statusReason ?? null,
+            origin: {
+              kind: "plugin",
+              pluginId: args.pluginId ?? "ask-user-question",
+              rendererId: args.rendererId ?? "ask-user-question",
+            },
+            payload: {
+              kind: "plugin",
+              title: args.title ?? "Which split?",
+            },
+            resolution:
+              status === "resolved" ? { kind: "plugin_submitted" } : null,
+          },
+        },
+      };
+    },
+    userQuestionLifecycle(args = {}) {
+      const base = nextDefaultTurnScopedRowBase(
+        "user-question-lifecycle",
+        args,
+      );
+      const status = args.status ?? "resolved";
+      const questionId = args.questionId ?? "question-1";
+      return {
+        ...base,
+        type: "system/interaction/lifecycle",
+        data: {
+          interaction: {
+            id: args.interactionId ?? "pi-user-question",
+            status,
+            statusReason: args.statusReason ?? null,
+            origin: {
+              kind: "provider",
+              providerId: args.providerId ?? "claude-code",
+              providerRequestId: args.providerRequestId ?? "request-123",
+            },
+            payload: {
+              kind: "user_question",
+              questions: [
+                {
+                  id: questionId,
+                  prompt: args.prompt ?? "Which split do you prefer?",
+                  shortLabel: "Split",
+                  multiSelect: false,
+                  options: [{ value: "split-a", label: "Split A" }],
+                  allowFreeText: true,
+                  required: true,
+                },
+              ],
+            },
+            resolution:
+              status === "resolved"
+                ? {
+                    kind: "user_answer",
+                    answers: {
+                      [questionId]: {
+                        selected: ["split-a"],
+                      },
+                    },
+                  }
+                : null,
           },
         },
       };

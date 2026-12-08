@@ -11,6 +11,7 @@ import {
 } from "@bb/domain";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
+import { persistentHostIconName } from "@/lib/host-display";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { ResourceOverflowMenu } from "@bb/shared-ui/resource-list";
 import { ProjectPathDialog } from "@/components/dialogs/ProjectPathDialog";
@@ -256,7 +257,7 @@ function MachineItem({
     <SettingsListItem
       leading={
         <Icon
-          name="Laptop"
+          name={persistentHostIconName(host)}
           className={cn(
             "size-4 text-muted-foreground",
             !connected && "opacity-60",

@@ -1,0 +1,132 @@
+{
+  "name": "test.bb.roster",
+  "permissions": {
+    "read": {
+      "title": "Read",
+      "grantedTo": "member"
+    }
+  },
+  "operations": {
+    "members": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "role": {
+                  "enum": ["owner", "member"]
+                }
+              },
+              "required": ["id", "name", "email", "role"]
+            }
+          }
+        },
+        "required": ["members"]
+      },
+      "errors": []
+    },
+    "follow": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "stop": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": []
+    },
+    "joins": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "after": {
+            "type": "string"
+          },
+          "stop": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": []
+    },
+    "seen": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "joined": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "joinedCursor": {
+            "type": "string"
+          }
+        },
+        "required": ["removed", "cursor", "joined", "joinedCursor"]
+      },
+      "errors": []
+    }
+  },
+  "topics": {},
+  "raw": []
+}

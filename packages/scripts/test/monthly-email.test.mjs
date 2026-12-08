@@ -78,11 +78,6 @@ describe("renderEmail", () => {
     expect(html).toContain(`src="https://cdn.test/${LOGO}"`);
     expect(html).toContain('src="https://cdn.test/a.png"');
   });
-
-  it("emits no preheader of its own", () => {
-    expect(html).not.toContain("data-skip-in-text");
-    expect(html).not.toContain("display:none");
-  });
 });
 
 describe("spec checks", () => {

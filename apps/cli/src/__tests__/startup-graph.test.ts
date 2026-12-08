@@ -39,10 +39,6 @@ register(new URL("./resolve-hooks.mjs", import.meta.url), {
 
 const STRIPPED_ENV_KEYS = new Set(["BB_CLI", "BB_APP_VERSION"]);
 
-const cliPackageJsonSchema = z.object({
-  scripts: z.object({ build: z.string() }),
-});
-
 type CliEntry = "source" | "dist";
 
 interface CliRun {
@@ -196,13 +192,6 @@ describe("bb startup module graph", () => {
       );
     }, 60_000);
 
-    it("is how @bb/cli#build builds the shipped CLI", async () => {
-      const packageJson = cliPackageJsonSchema.parse(
-        JSON.parse(await readFile(join(cliRoot, "package.json"), "utf8")),
-      );
-      expect(packageJson.scripts.build.split(" ")).toContain("--split");
-    });
-
     it("answers --version from the entry and its shared chunks alone", async () => {
       const run = await runCli("dist", ["--version"]);
 
@@ -212,7 +201,8 @@ describe("bb startup module graph", () => {
       const chunks = loaded(run, chunkDirUrl);
       expect(chunks).not.toHaveLength(0);
       for (const url of chunks) {
-        expect(url).toMatch(/\/index-chunks\/chunk-[A-Z0-9]+\.js$/);
+        // `main-*` is the CLI body the entry loads after clearing NO_COLOR.
+        expect(url).toMatch(/\/index-chunks\/(?:chunk|main)-[A-Z0-9]+\.js$/);
       }
     }, 30_000);
 

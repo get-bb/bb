@@ -28,7 +28,7 @@
     "@bb/domain": "workspace:*",
     "@bb/process-utils": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
-    "es-module-lexer": "^2.3.2",
+    "es-module-lexer": "^3.0.5",
     "npm": "11.21.2",
     "saxes": "^6.0.0"
   },
@@ -41,7 +41,7 @@
     "tailwindcss": "4.3.0",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "bin": {
     "bb-plugin-build": "./bin/bb-plugin-build.mjs"

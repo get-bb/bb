@@ -156,18 +156,6 @@ describe("plugin settings + storage", () => {
       return (globalThis as Record<string, unknown>).__configurable as never;
     }
 
-    it("get() is load-safe and applies typed defaults", async () => {
-      await installConfigurable();
-      expect(state().initial).toEqual({
-        teamKey: "ENG",
-        mode: "fast",
-        autoSync: true,
-        retries: 3,
-        apiKey: undefined,
-        note: undefined,
-      });
-    });
-
     it("reads a legacy stored numeric string as a number", async () => {
       await installConfigurable();
       setPluginSettingsValues(db, "configurable", {

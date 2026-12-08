@@ -53,36 +53,6 @@ describe("bb thread update command output", () => {
     );
   });
 
-  it("bb thread update changes visibility", async () => {
-    const thread = fixtures.makeThread({
-      id: "thread-update-visibility",
-      projectId: "proj-1",
-      providerId: "codex",
-      visibility: "hidden",
-    });
-    const patch = vi.fn(async () => thread);
-    stubServerApi({ "v1.threads.:id.$patch": patch });
-
-    await runCommand(
-      [
-        "thread",
-        "update",
-        "thread-update-visibility",
-        "--visibility",
-        "hidden",
-      ],
-      register,
-    );
-
-    expect(patch).toHaveBeenCalledWith({
-      param: { id: "thread-update-visibility" },
-      json: { visibility: "hidden" },
-    });
-    expect(collectLogLines(vi.mocked(console.log))).toContain(
-      "Visibility: hidden",
-    );
-  });
-
   it("bb thread update rejects invalid parent-thread values", async () => {
     const patch = vi.fn(async () =>
       fixtures.makeThread({
@@ -143,27 +113,6 @@ describe("bb thread update command output", () => {
     );
   });
 
-  it("bb thread update moves a thread into a section", async () => {
-    const thread = fixtures.makeThread({
-      id: "thread-section",
-      projectId: "proj-1",
-      providerId: "codex",
-      sectionId: "section-review",
-    });
-    const patch = vi.fn(async () => thread);
-    stubServerApi({ "v1.threads.:id.$patch": patch });
-
-    await runCommand(
-      ["thread", "update", "thread-section", "--section", "section-review"],
-      register,
-    );
-
-    expect(patch).toHaveBeenCalledWith({
-      param: { id: "thread-section" },
-      json: { sectionId: "section-review" },
-    });
-  });
-
   it("bb thread update sets a sticky model and reasoning level override", async () => {
     const thread: domain.Thread = fixtures.makeThread({
       id: "thread-update-3",
@@ -200,33 +149,6 @@ describe("bb thread update command output", () => {
     const lines = collectLogLines(vi.mocked(console.log));
     expect(lines).toContain("Model: claude-opus-4-8");
     expect(lines).toContain("Reasoning level: high");
-  });
-
-  it("bb thread update sets the model override independently", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
-      id: "thread-update-4",
-      projectId: "proj-1",
-      providerId: "claude-code",
-      status: "idle",
-      createdAt: 1,
-      updatedAt: 1,
-    });
-    const get = vi.fn(async () => thread);
-    const patch = vi.fn(async () => thread);
-    stubServerApi({
-      "v1.threads.:id.$get": get,
-      "v1.threads.:id.$patch": patch,
-    });
-
-    await runCommand(
-      ["thread", "update", "thread-update-4", "--model", "claude-opus-4-8"],
-      register,
-    );
-
-    expect(patch).toHaveBeenCalledWith({
-      param: { id: "thread-update-4" },
-      json: { model: "claude-opus-4-8" },
-    });
   });
 
   it("bb thread update sends a provider-specific reasoning level for the server to check against the model", async () => {

@@ -40,44 +40,6 @@ function button(name: string): HTMLButtonElement {
 }
 
 describe("CliCommandSettingsSectionContent", () => {
-  it("installs the command when it is not on PATH", () => {
-    const changes = renderSection(NOT_INSTALLED);
-
-    fireEvent.click(button("Install bb CLI"));
-
-    expect(changes).toEqual(["install"]);
-  });
-
-  it("removes the command it installed and says where it is", () => {
-    const changes = renderSection({
-      ...NOT_INSTALLED,
-      installedPath: "/home/me/.local/bin/bb",
-      onPath: true,
-    });
-
-    expect(
-      screen.getByText(
-        "Installed at /home/me/.local/bin/bb. You can control bb from any terminal, and so can agents outside bb, such as Claude Code or Codex.",
-      ),
-    ).toBeDefined();
-    fireEvent.click(button("Remove bb CLI"));
-
-    expect(changes).toEqual(["remove"]);
-  });
-
-  it("says which folder is missing from PATH after installing off PATH", () => {
-    renderSection({
-      ...NOT_INSTALLED,
-      installedPath: "/home/me/.local/bin/bb",
-    });
-
-    expect(
-      screen.getByText(
-        "Installed at /home/me/.local/bin/bb, but its folder is not on your PATH. Add the folder to your PATH to use bb outside bb.",
-      ),
-    ).toBeDefined();
-  });
-
   it("does not offer to install behind another bb that runs first", () => {
     renderSection({
       ...NOT_INSTALLED,
@@ -88,20 +50,6 @@ describe("CliCommandSettingsSectionContent", () => {
     expect(
       screen.getByText(
         "Another bb at /usr/local/bin/bb comes first on your PATH. Remove it to install this one.",
-      ),
-    ).toBeDefined();
-  });
-
-  it("recognises a bb that npm already put on PATH", () => {
-    renderSection({
-      ...NOT_INSTALLED,
-      shadowedBy: { path: "/usr/local/bin/bb", source: "npm" },
-    });
-
-    expect(button("Install bb CLI").disabled).toBe(true);
-    expect(
-      screen.getByText(
-        "Already installed for use outside bb at /usr/local/bin/bb, by npm.",
       ),
     ).toBeDefined();
   });

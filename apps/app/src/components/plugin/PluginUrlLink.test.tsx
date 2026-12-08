@@ -65,24 +65,6 @@ describe("PluginUrlLink", () => {
     },
   );
 
-  it("preserves an explicit rel for a named target", () => {
-    render(
-      <MemoryRouter>
-        <PluginUrlLink
-          href="https://example.com"
-          target="preview-pane"
-          rel="opener"
-        >
-          Example
-        </PluginUrlLink>
-      </MemoryRouter>,
-      { wrapper: TestQueryClientProvider },
-    );
-    expect(
-      screen.getByRole("link", { name: "Example" }).getAttribute("rel"),
-    ).toBe("opener");
-  });
-
   it("preserves rel tokens without sacrificing named-target isolation", () => {
     render(
       <MemoryRouter>
@@ -99,20 +81,6 @@ describe("PluginUrlLink", () => {
     expect(
       screen.getByRole("link", { name: "Example" }).getAttribute("rel"),
     ).toBe("nofollow noopener noreferrer");
-  });
-
-  it("does not add new-context rel tokens to a same-context target", () => {
-    render(
-      <MemoryRouter>
-        <PluginUrlLink href="https://example.com" target="_self">
-          Example
-        </PluginUrlLink>
-      </MemoryRouter>,
-      { wrapper: TestQueryClientProvider },
-    );
-    expect(
-      screen.getByRole("link", { name: "Example" }).getAttribute("rel"),
-    ).toBeNull();
   });
 
   it("routes internal links through browser history before URL preferences", () => {

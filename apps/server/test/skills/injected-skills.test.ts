@@ -7,10 +7,13 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
+import { mapFilesConcurrently } from "@bb/file-transfer";
+import { MAX_SKILL_TREE_FILES } from "@bb/host-daemon-contract/skill-tree";
 import { makeTempDir } from "@bb/test-helpers";
 import { describe, expect, it } from "vitest";
 import { resolveBuiltinSkillsRootPath } from "../../src/services/skills/builtin-skills-copy.js";
 import {
+  discoverPluginSkillIds,
   resolveProjectSkillSourceFromContent,
   resolveServerOwnedSkillCatalogEntries,
   resolveSkillCatalogEntries,
@@ -189,6 +192,96 @@ describe("injected skill source discovery", () => {
       reason: "Frontmatter name must match the skill directory name",
       sourceType: "data-dir",
     });
+  });
+
+  it("skips skill trees the daemon would reject and keeps the rest", async () => {
+    const dataDir = await makeTempDir();
+    const skillsRootPath = path.join(dataDir, "skills");
+    await writeSkill({ rootPath: skillsRootPath, name: "ordinary" });
+    const tooManyFiles = await writeSkill({
+      rootPath: skillsRootPath,
+      name: "too-many-files",
+    });
+    await mkdir(path.join(tooManyFiles, "assets"));
+    await mapFilesConcurrently(
+      Array.from({ length: MAX_SKILL_TREE_FILES }, (_, index) => index),
+      (index) =>
+        writeFile(path.join(tooManyFiles, "assets", `${index}.svg`), "<svg/>"),
+    );
+    const tooDeep = await writeSkill({
+      rootPath: skillsRootPath,
+      name: "too-deep",
+    });
+    const deepDirectory = path.join(
+      tooDeep,
+      ...Array.from({ length: 25 }, (_, index) => `d${index}`),
+    );
+    await mkdir(deepDirectory, { recursive: true });
+    await writeFile(path.join(deepDirectory, "notes.md"), "deep\n");
+    const { logger, warnings } = createCapturingLogger();
+
+    expect(
+      (await resolveInjectedSkillSources(logger, { dataDir })).map(
+        (source) => source.name,
+      ),
+    ).toEqual(["ordinary"]);
+    expect(warnings.map((warning) => warning.context)).toEqual([
+      expect.objectContaining({
+        candidatePath: tooDeep,
+        reason: "Skill tree exceeds max depth 24",
+      }),
+      expect.objectContaining({
+        candidatePath: tooManyFiles,
+        reason: `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}`,
+      }),
+    ]);
+  });
+
+  it("collects each plugin's skill names across many plugin roots", async () => {
+    const pluginsRoot = await makeTempDir();
+    const pluginSkillRoots = await Promise.all(
+      Array.from({ length: 20 }, async (_, index) => {
+        const pluginId = index === 19 ? "plugin-0" : `plugin-${index}`;
+        const rootPath = path.join(pluginsRoot, `root-${index}`);
+        await writeSkill({ rootPath, name: `skill-${index}-b` });
+        await writeSkill({ rootPath, name: `skill-${index}-a` });
+        return { pluginId, rootPath };
+      }),
+    );
+    await mkdir(
+      path.join(
+        pluginsRoot,
+        "root-7",
+        "skill-7-a",
+        ...Array.from({ length: 25 }, (_, index) => `d${index}`),
+      ),
+      { recursive: true },
+    );
+    const { logger, warnings } = createCapturingLogger();
+
+    const ids = await discoverPluginSkillIds(logger, {
+      pluginSkillRoots,
+      skillTreeRegistry: new SkillTreeRegistry(),
+    });
+
+    expect([...ids]).toEqual([
+      ["plugin-0", ["skill-0-a", "skill-0-b", "skill-19-a", "skill-19-b"]],
+      ...Array.from({ length: 18 }, (_, offset) => {
+        const index = offset + 1;
+        return [
+          `plugin-${index}`,
+          index === 7
+            ? ["skill-7-b"]
+            : [`skill-${index}-a`, `skill-${index}-b`],
+        ];
+      }),
+    ]);
+    expect(warnings.map((warning) => warning.context)).toEqual([
+      expect.objectContaining({
+        candidatePath: path.join(pluginsRoot, "root-7", "skill-7-a"),
+        reason: "Skill tree exceeds max depth 24",
+      }),
+    ]);
   });
 
   it("indexes symlinked skill directories", async () => {

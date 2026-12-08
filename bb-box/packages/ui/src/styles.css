@@ -1,0 +1,38 @@
+/* bb box's look, for the shell and every app's page: Astryx (the component library) with bb box's
+   theme. Astryx's reset, its component styles and the theme's tokens and component overrides
+   (theme/bbTheme.ts, built to theme/built/bb.css), each in its layer; then this package's pieces
+   (pieces.css), unlayered, which beat every layer. Inter is the face, served with the page from
+   bb box's own origin, as everything is (docs/protocol/4-frames.md). */
+@layer reset, astryx-base, astryx-theme;
+
+@import "@fontsource-variable/inter";
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "./theme/built/bb.css";
+@import "./pieces.css";
+
+/* The focus ring: ink at a little over half strength, plain on the canvas, the sidebar and a
+   card in both schemes without being the heaviest line beside what it rings. */
+:root,
+[data-astryx-theme] {
+  --focus-outline-color: color-mix(
+    in oklab,
+    var(--color-text-primary) 56%,
+    transparent
+  );
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+html {
+  background: var(--color-background-body);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-body);
+}
+body {
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}

@@ -17,9 +17,9 @@
     "desktop:build:win": "pnpm run build && node scripts/run-electron-builder.mjs --win --x64 --publish never",
     "desktop:version-feed": "tsx scripts/generate-version-feed.mts",
     "dev": "pnpm run prepare-runtime && pnpm run build && node --conditions=source --import tsx scripts/run-electron-dev.mjs",
-    "package": "pnpm run prepare-runtime && pnpm run build && node scripts/run-electron-builder.mjs --mac --dir --arm64",
-    "package:linux": "pnpm run prepare-runtime && pnpm run build && node scripts/run-electron-builder.mjs --linux --dir --x64",
-    "package:win": "pnpm run prepare-runtime && pnpm run build && node scripts/run-electron-builder.mjs --win --dir --x64",
+    "package": "node scripts/run-electron-builder.mjs --mac --dir --arm64",
+    "package:linux": "node scripts/run-electron-builder.mjs --linux --dir --x64",
+    "package:win": "node scripts/run-electron-builder.mjs --win --dir --x64",
     "prepare-runtime": "pnpm exec turbo run build --filter=bb-app --output-logs=new-only",
     "smoke:appimage-lifecycle": "node scripts/smoke-linux-appimage-lifecycle.mjs",
     "smoke:packaged": "node scripts/smoke-packaged-app.mjs",
@@ -39,7 +39,7 @@
     "bb-app": "workspace:*",
     "electron-updater": "^6.8.11",
     "semver": "^7.8.6",
-    "ws": "^8.22.1",
+    "ws": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -55,7 +55,7 @@
     "@types/node": "^24.19.2",
     "@types/semver": "^7.8.0",
     "@types/ws": "^8.18.2",
-    "electron": "44.10.2",
+    "electron": "45.6.1",
     "electron-builder": "^26.18.0",
     "electron-builder-squirrel-windows": "26.18.0",
     "esbuild": "^0.28.2",
@@ -63,7 +63,7 @@
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "tsx": "^4.23.15",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vitest": "^4.1.12",
+    "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   }
 }

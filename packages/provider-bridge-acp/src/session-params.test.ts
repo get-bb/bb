@@ -118,6 +118,7 @@ describe("buildAcpSessionParams", () => {
   it("prefers the spec's cwd, merges its env, and sandboxes the extra roots", () => {
     expect(
       buildAcpSessionParams({
+        additionalDirectories: ["/extra-root"],
         additionalWorkspaceWriteRoots: ["/extra-root"],
         cwd: "/workspace",
         options: {
@@ -156,6 +157,7 @@ describe("buildAcpSessionParams", () => {
   it("pins the requested model over the protocol when the spec has no model CLI", () => {
     expect(
       buildAcpSessionParams({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         cwd: "/workspace",
         options: { ...BASE_OPTIONS, model: "requested-model" },
@@ -177,6 +179,7 @@ describe("buildAcpSessionParams", () => {
   it("passes the service tier to a protocol model selection", () => {
     expect(
       buildAcpSessionParams({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         cwd: "/workspace",
         options: {
@@ -206,6 +209,7 @@ describe("buildAcpSessionParams", () => {
       defaultLevel: "high",
     };
     const args = {
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       cwd: "/workspace",
       options: { ...BASE_OPTIONS, reasoningLevel: "max" },
@@ -240,6 +244,60 @@ describe("buildAcpSessionParams", () => {
   });
 });
 
+describe("buildAcpSessionParams bb tool deferral", () => {
+  const dynamicTools = [
+    {
+      name: "AskUserQuestion",
+      description: "Ask.",
+      inputSchema: { type: "object" },
+      alwaysListed: true as const,
+    },
+    {
+      name: "probe_19",
+      description: "Probe.",
+      inputSchema: { type: "object" },
+    },
+  ];
+  function paramsFor(command: string, dialectId?: string) {
+    return buildAcpSessionParams({
+      additionalDirectories: [],
+      additionalWorkspaceWriteRoots: [],
+      cwd: "/workspace",
+      ...(dialectId === undefined ? {} : { dialectId }),
+      dynamicTools,
+      options: { ...BASE_OPTIONS, instructions: "Base instructions." },
+      launchSpec: launchSpecFor({
+        displayName: command,
+        command,
+        args: ["acp"],
+        env: {},
+      }),
+      providerLabel: command,
+      threadId: "thread-1",
+    });
+  }
+
+  it("defers bb tools for Antigravity, by dialect id or by its command", () => {
+    for (const params of [
+      paramsFor("agy"),
+      paramsFor("custom-agy", "antigravity"),
+    ]) {
+      expect(params.deferBridgeTools).toBe(true);
+      expect(params.instructions).toContain("Base instructions.");
+      expect(params.instructions).toContain(
+        "bb tools available through bb_call_tool: probe_19",
+      );
+      expect(params.instructions).not.toContain("AskUserQuestion");
+    }
+  });
+
+  it("lists every bb tool for other agents", () => {
+    const params = paramsFor("opencode");
+    expect(params.deferBridgeTools).toBe(false);
+    expect(params.instructions).toBe("Base instructions.");
+  });
+});
+
 describe("buildAcpSessionParams model selection", () => {
   const grokSpec: AcpLaunchSpec = {
     displayName: "Grok Build",
@@ -252,6 +310,7 @@ describe("buildAcpSessionParams model selection", () => {
     options: Partial<AcpSessionExecutionOptions>,
   ): AcpSessionParams {
     return buildAcpSessionParams({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       cwd: "/workspace",
       dialectId: "grok",
@@ -284,6 +343,7 @@ describe("buildAcpSessionParams model selection", () => {
 
   it("selects over the protocol when a CLI-discovered agent has no select flag", () => {
     const params = buildAcpSessionParams({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       cwd: "/workspace",
       options: { ...BASE_OPTIONS, model: "custom/strong" },
@@ -316,6 +376,7 @@ describe("buildAcpSessionParams skill instructions", () => {
     options: Partial<AcpSessionExecutionOptions>,
   ): AcpSessionParams {
     return buildAcpSessionParams({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       cwd: "/workspace",
       options: { ...BASE_OPTIONS, ...options },

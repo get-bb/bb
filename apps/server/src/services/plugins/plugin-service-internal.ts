@@ -31,6 +31,8 @@ import type {
 } from "./plugin-api.js";
 import type { HostSharedPortCoordinator } from "../../ws/host-shared-ports.js";
 import type { ProviderRegistryService } from "../providers/provider-registry.js";
+import type { ServerBridgeRuntime } from "../providers/server-bridge-runtime.js";
+import type { experimental_PluginServerBridgeFactory as PluginServerBridgeFactory } from "@get-bb/plugin-sdk";
 import type { PluginHostArtifactRegistry } from "./plugin-host-artifact-registry.js";
 
 type PluginServiceState = "running" | "backoff" | "stopped";
@@ -79,6 +81,14 @@ export interface PluginServiceDeps {
     hostId: string,
   ) => Promise<HostDaemonConnectTunnelIdentity>;
   providerRegistry?: ProviderRegistryService;
+  serverBridges?: {
+    create(args: {
+      factory: PluginServerBridgeFactory;
+      providerId: string;
+      reportProblem: (message: string) => void;
+    }): ServerBridgeRuntime;
+    registered(providerId: string): void;
+  };
   pluginHostArtifacts?: PluginHostArtifactRegistry;
   aiServices: AiServiceRegistry;
   onSettingsChanged?: (pluginId: string) => void;
@@ -184,6 +194,13 @@ export interface PluginResolvedAgentConfiguration {
   tools: PluginAgentToolContribution[];
   selectedSkillIdsByPlugin: ReadonlyMap<string, ReadonlySet<string>>;
   dynamicInstructions: Array<{ pluginId: string; text: string }>;
+}
+
+export interface PluginResolvedMcpServer {
+  name: string;
+  url: string | { serverPath: string };
+  headers: Record<string, string>;
+  source: { plugin: string };
 }
 
 export interface PluginResolvedProviderEnv {

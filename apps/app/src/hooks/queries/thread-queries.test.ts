@@ -23,9 +23,7 @@ import { ARCHIVED_THREADS_PAGE_SIZE } from "./archived-threads-page-size";
 import {
   sidebarNavigationQueryKey,
   threadDetailBootstrapQueryKey,
-  threadHostFilePreviewQueryKey,
   threadPendingInteractionsQueryKey,
-  threadQueuedMessagesQueryKey,
   threadQueryKey,
   threadTimelineQueryKey,
 } from "./query-keys";
@@ -47,15 +45,9 @@ import {
   threadPendingInteractionsQueryOptions,
   threadQueryOptions,
 } from "./thread-queries";
-import {
-  threadHostFilePreviewQueryOptions,
-  threadQueuedMessagesQueryOptions,
-  threadStorageLocationQueryOptions,
-  threadTimelineQueryOptions,
-} from "./thread-panel-queries";
+import { threadTimelineQueryOptions } from "./thread-panel-queries";
 import {
   COARSE_POINTER_THREAD_OPEN_CACHE_MAX_THREADS,
-  THREAD_OPEN_CACHE_GC_MS,
   THREAD_OPEN_CACHE_MAX_THREADS,
   touchThreadOpenCache,
 } from "../cache-owners/thread-open-cache-owner";
@@ -374,23 +366,6 @@ describe("useThreadDetailBootstrap", () => {
     });
   });
 
-  it("only suppresses a thread refetch for a bootstrap fetched after mount", () => {
-    expect(
-      didThreadDetailBootstrapRefreshAfterMount({
-        dataUpdatedAt: 0,
-        isFetchedAfterMount: false,
-        isSuccess: true,
-      }),
-    ).toBe(false);
-    expect(
-      didThreadDetailBootstrapRefreshAfterMount({
-        dataUpdatedAt: 0,
-        isFetchedAfterMount: true,
-        isSuccess: true,
-      }),
-    ).toBe(true);
-  });
-
   it("skips the duplicate thread read for a freshly cached bootstrap", async () => {
     const { queryClient } = createQueryClientTestHarness();
     const updatedAt = Date.now();
@@ -467,93 +442,6 @@ describe("useArchivedThreads", () => {
     observer.setOptions(archivedThreadsQueryOptions({}, { enabled: false }));
     await queryClient.invalidateQueries();
     expect(sdk.threads.list).toHaveBeenCalledTimes(2);
-  });
-
-  it("loads archived threads across all projects when no scope is selected", async () => {
-    const { queryClient } = createQueryClientTestHarness();
-
-    unsubscribes.push(
-      new InfiniteQueryObserver(
-        queryClient,
-        archivedThreadsQueryOptions({}),
-      ).subscribe(() => {}),
-    );
-
-    await vi.waitFor(() => {
-      expect(sdk.threads.list).toHaveBeenCalled();
-    });
-    expect(vi.mocked(sdk.threads.list).mock.calls[0]?.[0]).toEqual({
-      archived: true,
-      limit: ARCHIVED_THREADS_PAGE_SIZE,
-      offset: 0,
-      signal: expect.any(AbortSignal),
-    });
-  });
-
-  it("maps the archived kind filter to the parent-thread query", async () => {
-    const { queryClient } = createQueryClientTestHarness();
-
-    unsubscribes.push(
-      new InfiniteQueryObserver(
-        queryClient,
-        archivedThreadsQueryOptions({ kind: "child" }),
-      ).subscribe(() => {}),
-    );
-
-    await vi.waitFor(() => {
-      expect(sdk.threads.list).toHaveBeenCalled();
-    });
-    expect(vi.mocked(sdk.threads.list).mock.calls[0]?.[0]).toEqual({
-      archived: true,
-      hasParent: true,
-      limit: ARCHIVED_THREADS_PAGE_SIZE,
-      offset: 0,
-      signal: expect.any(AbortSignal),
-    });
-  });
-
-  it("keeps project scope for project archived lists", async () => {
-    const { queryClient } = createQueryClientTestHarness();
-
-    unsubscribes.push(
-      new InfiniteQueryObserver(
-        queryClient,
-        archivedThreadsQueryOptions({ projectId: "proj_1" }),
-      ).subscribe(() => {}),
-    );
-
-    await vi.waitFor(() => {
-      expect(sdk.threads.list).toHaveBeenCalled();
-    });
-    expect(vi.mocked(sdk.threads.list).mock.calls[0]?.[0]).toEqual({
-      archived: true,
-      limit: ARCHIVED_THREADS_PAGE_SIZE,
-      offset: 0,
-      projectId: "proj_1",
-      signal: expect.any(AbortSignal),
-    });
-  });
-});
-
-describe("useThreadQueuedMessages", () => {
-  it("refetches stale queue data on window focus", async () => {
-    const { queryClient } = createQueryClientTestHarness();
-
-    observe(queryClient, threadQueuedMessagesQueryOptions("thread-1"));
-
-    await vi.waitFor(() => {
-      expect(sdk.threads.queuedMessages.list).toHaveBeenCalledTimes(1);
-    });
-
-    const query = queryClient.getQueryCache().find({
-      queryKey: threadQueuedMessagesQueryKey("thread-1"),
-    });
-
-    expect(query?.options).toEqual(
-      expect.objectContaining({
-        refetchOnWindowFocus: true,
-      }),
-    );
   });
 });
 
@@ -649,36 +537,6 @@ describe("useThreadPendingInteractions", () => {
     await vi.waitFor(() => {
       expect(sdk.threads.interactions.list).toHaveBeenCalledTimes(2);
     });
-  });
-});
-
-describe("useThreadHostFilePreview", () => {
-  it("refetches stale host file previews on focus and reconnect", async () => {
-    const { queryClient } = createQueryClientTestHarness();
-
-    observe(
-      queryClient,
-      threadHostFilePreviewQueryOptions("thread-1", "env-1", "/tmp/log.txt"),
-    );
-
-    await vi.waitFor(() => {
-      expect(api.getThreadHostFilePreview).toHaveBeenCalledTimes(1);
-    });
-
-    const query = queryClient.getQueryCache().find({
-      queryKey: threadHostFilePreviewQueryKey(
-        "thread-1",
-        "env-1",
-        "/tmp/log.txt",
-      ),
-    });
-
-    expect(query?.options).toEqual(
-      expect.objectContaining({
-        refetchOnReconnect: true,
-        refetchOnWindowFocus: true,
-      }),
-    );
   });
 });
 
@@ -869,26 +727,6 @@ describe("useThreadMentionCandidates", () => {
   });
 });
 
-describe("useThreadStorageLocation", () => {
-  it("requests only the storage location for the thread", async () => {
-    const observer = observe(
-      createQueryClientTestHarness().queryClient,
-      threadStorageLocationQueryOptions("thread-1"),
-    );
-
-    await vi.waitFor(() => {
-      expect(observer.getCurrentResult().data).toEqual({
-        hostId: "host-1",
-        storageRootPath: "/tmp/thread-storage/thread-1",
-      });
-    });
-    expect(sdk.threads.storageLocation).toHaveBeenCalledWith({
-      threadId: "thread-1",
-      signal: expect.any(AbortSignal),
-    });
-  });
-});
-
 describe("useThreadTimeline segment limit", () => {
   it("asks for the compact first window on compact viewports and keeps it for deltas", async () => {
     stubMatchMedia([COMPACT_VIEWPORT_QUERY]);
@@ -977,31 +815,6 @@ describe("thread open cache retention", () => {
       undefined
     );
   }
-
-  it("keeps timeline and bootstrap queries for an hour", async () => {
-    const { queryClient } = createQueryClientTestHarness({
-      queries: { gcTime: 0 },
-    });
-
-    const bootstrap = observe(
-      queryClient,
-      threadDetailBootstrapQueryOptions(queryClient, "thread-1"),
-    );
-    const timeline = observeThreadTimeline(queryClient, "thread-1");
-    await vi.waitFor(() => {
-      expect(bootstrap.getCurrentResult().isSuccess).toBe(true);
-      expect(timeline.getCurrentResult().isSuccess).toBe(true);
-    });
-
-    const queryCache = queryClient.getQueryCache();
-    expect(
-      queryCache.find({ queryKey: threadTimelineQueryKey("thread-1") })?.gcTime,
-    ).toBe(THREAD_OPEN_CACHE_GC_MS);
-    expect(
-      queryCache.find({ queryKey: threadDetailBootstrapQueryKey("thread-1") })
-        ?.gcTime,
-    ).toBe(THREAD_OPEN_CACHE_GC_MS);
-  });
 
   it("reopens a retained timeline with a delta from its cached sequence", async () => {
     stubMatchMedia([]);

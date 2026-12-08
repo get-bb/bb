@@ -10,14 +10,19 @@ export type RetainedEventOutputItemKind = Extract<
   "commandExecution" | "imageGeneration" | "toolCall" | "webFetch" | "webSearch"
 >;
 
-export type RetainedEventOutputPath =
+export type RetainedEventTextOutputPath =
   | "aggregatedOutput"
   | "result"
   | "resultText";
 
+export type RetainedEventOutputPath = RetainedEventTextOutputPath | "changes";
+
+export const MAX_INLINE_OUTPUT_CHARS = 32_000;
+export const FILE_CHANGE_EVENT_DIFF_BUDGET_CHARS = 256 * 1024;
+
 export interface RetainedEventOutputTarget {
   itemKind: RetainedEventOutputItemKind;
-  outputPath: RetainedEventOutputPath;
+  outputPath: RetainedEventTextOutputPath;
 }
 
 export const RETAINED_EVENT_OUTPUT_TARGETS = [

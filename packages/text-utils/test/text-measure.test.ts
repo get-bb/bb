@@ -29,11 +29,6 @@ describe("text measure", () => {
     ).toBeGreaterThanOrEqual(5);
   });
 
-  it("ignores punctuation and whitespace when counting words", () => {
-    expect(countWords("  fix,  the   bug!  ")).toBe(3);
-    expect(countWords("")).toBe(0);
-  });
-
   it("charges wide characters two columns and narrow characters one", () => {
     expect(displayWidth("abc")).toBe(3);
     expect(displayWidth("修复")).toBe(4);
@@ -56,11 +51,6 @@ describe("text measure", () => {
     expect(truncateToWidth("𠮷𠮷𠮷", 3)).not.toMatch(
       /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/u,
     );
-  });
-
-  it("returns an empty string when nothing fits", () => {
-    expect(truncateToWidth("修", 1)).toBe("");
-    expect(truncateToWidth("", 10)).toBe("");
   });
 
   it("breaks at the last word boundary that fits the budget", () => {

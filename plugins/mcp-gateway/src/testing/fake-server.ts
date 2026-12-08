@@ -1,0 +1,369 @@
+import {
+  McpServer,
+  WebStandardStreamableHTTPServerTransport,
+  acceptedContent,
+  createMcpHandler,
+  inputRequired,
+  inputResponse,
+  isLegacyRequest,
+} from "@modelcontextprotocol/server";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+
+export type FakeServerMode = "dual" | "modern" | "legacy";
+
+export interface ReceivedRequest {
+  method: string;
+  headers: Record<string, string>;
+
+  rpcMethod: string | null;
+  body: unknown;
+}
+
+export interface FakeServer {
+  url: string;
+  fetch: typeof fetch;
+
+  received: ReceivedRequest[];
+
+  cancelled: string[];
+
+  setExtraTool(present: boolean): void;
+  close(): Promise<void>;
+}
+
+const colorSchema = z.object({
+  color: z.string().describe("Favourite colour"),
+});
+const colorJsonSchema = {
+  type: "object" as const,
+  properties: { color: { type: "string" as const, title: "Favourite colour" } },
+  required: ["color"],
+};
+
+function text(value: string): { content: { type: "text"; text: string }[] } {
+  return { content: [{ type: "text", text: value }] };
+}
+
+export function createFakeServer(input: {
+  mode: FakeServerMode;
+  name?: string;
+
+  requireHeader?: { name: string; value: string };
+}): FakeServer {
+  const name = input.name ?? "fake";
+  const url = `http://${name}.test/mcp`;
+  const received: ReceivedRequest[] = [];
+  const cancelled: string[] = [];
+  let extraTool = false;
+  const legacyServers = new Set<McpServer>();
+
+  function build(era: "legacy" | "modern"): McpServer {
+    const server = new McpServer(
+      { name, version: "1.0.0" },
+      {
+        capabilities: { tools: { listChanged: true } },
+        instructions: `Instructions of ${name}.`,
+      },
+    );
+    server.registerTool(
+      "echo",
+      {
+        description: "Echo text back.",
+        inputSchema: z.object({ text: z.string() }),
+      },
+      ({ text: value }) => text(`echo(${era}): ${value}`),
+    );
+    server.registerTool(
+      "slow_count",
+      {
+        description: "Counts up with a progress notification per step.",
+        inputSchema: z.object({
+          steps: z.number().int().min(1),
+          delayMs: z.number().int().min(0),
+        }),
+      },
+      async ({ steps, delayMs }, context) => {
+        const token = context.mcpReq._meta?.progressToken;
+        for (let step = 1; step <= steps; step += 1) {
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          if (context.mcpReq.signal.aborted) {
+            cancelled.push("slow_count");
+            throw new Error("cancelled");
+          }
+          if (token !== undefined) {
+            await context.mcpReq.notify({
+              method: "notifications/progress",
+              params: {
+                progressToken: token,
+                progress: step,
+                total: steps,
+                message: `step ${step}`,
+              },
+            });
+          }
+        }
+        return text(`counted to ${steps}`);
+      },
+    );
+    server.registerTool(
+      "ask_color",
+      {
+        description: "Asks for a favourite colour.",
+        inputSchema: z.object({}),
+      },
+      async (_args, context) => {
+        if (era === "modern") {
+          const view = inputResponse(context.mcpReq.inputResponses, "color");
+          if (view.kind === "missing") {
+            return inputRequired({
+              inputRequests: {
+                color: inputRequired.elicit({
+                  message: "What is your favourite colour?",
+                  requestedSchema: colorSchema,
+                }),
+              },
+              requestState: "fixture-state",
+            });
+          }
+          if (context.mcpReq.requestState() !== "fixture-state") {
+            return {
+              ...text("the request state did not come back"),
+              isError: true,
+            };
+          }
+          const accepted = acceptedContent(
+            context.mcpReq.inputResponses,
+            "color",
+            colorSchema,
+          );
+          return text(
+            accepted === undefined
+              ? `no colour (${view.kind === "elicit" ? view.action : view.kind})`
+              : `colour(modern): ${accepted.color}`,
+          );
+        }
+        const answer = await context.mcpReq.elicitInput({
+          mode: "form",
+          message: "What is your favourite colour?",
+          requestedSchema: colorJsonSchema,
+        });
+        return text(
+          answer.action === "accept"
+            ? `colour(legacy): ${String(answer.content?.color)}`
+            : `no colour (${answer.action})`,
+        );
+      },
+    );
+    server.registerTool(
+      "ask_twice",
+      {
+        description: "Asks two questions, one after the other.",
+        inputSchema: z.object({}),
+      },
+      async (_args, context) => {
+        if (era === "modern") {
+          const first = acceptedContent(
+            context.mcpReq.inputResponses,
+            "first",
+            colorSchema,
+          );
+          const state = context.mcpReq.requestState();
+          if (typeof state !== "string") {
+            return inputRequired({
+              inputRequests: {
+                first: inputRequired.elicit({
+                  message: "First colour?",
+                  requestedSchema: colorSchema,
+                }),
+              },
+              requestState: "round-1",
+            });
+          }
+          if (state === "round-1") {
+            return inputRequired({
+              inputRequests: {
+                second: inputRequired.elicit({
+                  message: "Second colour?",
+                  requestedSchema: colorSchema,
+                }),
+              },
+              requestState: `round-2:${first?.color ?? "none"}`,
+            });
+          }
+          const second = acceptedContent(
+            context.mcpReq.inputResponses,
+            "second",
+            colorSchema,
+          );
+          return text(
+            `colours(modern): ${state.slice("round-2:".length)}, ${second?.color ?? "none"}`,
+          );
+        }
+        const answers: string[] = [];
+        for (const message of ["First colour?", "Second colour?"]) {
+          const answer = await context.mcpReq.elicitInput({
+            mode: "form",
+            message,
+            requestedSchema: colorJsonSchema,
+          });
+          answers.push(
+            answer.action === "accept" ? String(answer.content?.color) : "none",
+          );
+        }
+        return text(`colours(legacy): ${answers.join(", ")}`);
+      },
+    );
+    server.registerTool(
+      "region_lookup",
+      {
+        description:
+          "Looks up a region; the argument is also sent as an HTTP header.",
+        inputSchema: z.object({
+          region: z.string().meta({ "x-mcp-header": "Region" }),
+        }),
+      },
+      ({ region }) => text(`region: ${region}`),
+    );
+    if (extraTool) {
+      server.registerTool(
+        "extra_tool",
+        {
+          description: "Present only after the tool list changed.",
+          inputSchema: z.object({}),
+        },
+        () => text("extra tool ran"),
+      );
+    }
+    server.registerResource(
+      "greeting",
+      "fixture://greeting",
+      { description: "A fixed greeting.", mimeType: "text/plain" },
+      (uri) => ({
+        contents: [
+          { uri: uri.href, mimeType: "text/plain", text: `hello from ${name}` },
+        ],
+      }),
+    );
+    server.registerPrompt(
+      "greet",
+      {
+        description: "Greets someone.",
+        argsSchema: z.object({ who: z.string() }),
+      },
+      ({ who }) => ({
+        messages: [
+          {
+            role: "user",
+            content: { type: "text", text: `Say hello to ${who}.` },
+          },
+        ],
+      }),
+    );
+    return server;
+  }
+
+  const modern = createMcpHandler(() => build("modern"), {
+    legacy: "reject",
+  });
+  const sessions = new Map<string, WebStandardStreamableHTTPServerTransport>();
+
+  async function legacy(request: Request): Promise<Response> {
+    const sessionId = request.headers.get("mcp-session-id");
+    if (sessionId !== null) {
+      const transport = sessions.get(sessionId);
+      if (transport === undefined) {
+        return Response.json(
+          {
+            jsonrpc: "2.0",
+            error: { code: -32001, message: "Session not found" },
+            id: null,
+          },
+          { status: 404 },
+        );
+      }
+      return transport.handleRequest(request);
+    }
+    const server = build("legacy");
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: () => randomUUID(),
+      onsessioninitialized: (id) => {
+        sessions.set(id, transport);
+        legacyServers.add(server);
+      },
+      onsessionclosed: (id) => {
+        sessions.delete(id);
+        legacyServers.delete(server);
+      },
+    });
+    await server.connect(transport);
+    return transport.handleRequest(request);
+  }
+
+  async function handle(request: Request): Promise<Response> {
+    const headers: Record<string, string> = {};
+    request.headers.forEach((value, key) => {
+      headers[key] = value;
+    });
+    let body: unknown = null;
+    if (request.method === "POST") {
+      body = await request
+        .clone()
+        .json()
+        .catch(() => null);
+    }
+    const rpcMethod = z.object({ method: z.string() }).safeParse(body);
+    received.push({
+      method: request.method,
+      headers,
+      rpcMethod: rpcMethod.success ? rpcMethod.data.method : null,
+      body,
+    });
+    const required = input.requireHeader;
+    if (
+      required !== undefined &&
+      request.headers.get(required.name) !== required.value
+    ) {
+      return new Response("unauthorized", { status: 401 });
+    }
+    if (input.mode === "legacy") return legacy(request);
+    if (
+      input.mode === "dual" &&
+      (request.method !== "POST" || (await isLegacyRequest(request)))
+    ) {
+      return legacy(request);
+    }
+    return modern.fetch(request);
+  }
+
+  return {
+    url,
+    fetch: (resource, init) => handle(new Request(resource, init)),
+    received,
+    cancelled,
+    setExtraTool(present) {
+      if (extraTool === present) return;
+      extraTool = present;
+      modern.notify.toolsChanged();
+      for (const server of legacyServers) {
+        if (present) {
+          server.registerTool(
+            "extra_tool",
+            {
+              description: "Present only after the tool list changed.",
+              inputSchema: z.object({}),
+            },
+            () => text("extra tool ran"),
+          );
+        }
+        server.sendToolListChanged();
+      }
+    },
+    async close() {
+      for (const transport of sessions.values())
+        await transport.close().catch(() => undefined);
+      sessions.clear();
+      await modern.close();
+    },
+  };
+}

@@ -1,0 +1,371 @@
+import { serve } from "@hono/node-server";
+import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
+import type { AddressInfo } from "node:net";
+import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import plugin, { EXPERIMENT_KEY } from "./server.js";
+import { createFakeServer } from "./testing/fake-server.js";
+import { firstText } from "./testing/harness.js";
+import { TOKEN_HEADER } from "./tokens.js";
+
+const cleanups: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+async function listen(
+  mode: "modern" | "legacy",
+  requireKey?: string,
+): Promise<string> {
+  const fake = createFakeServer({
+    mode,
+    ...(requireKey === undefined
+      ? {}
+      : {
+          requireHeader: {
+            name: "authorization",
+            value: `Bearer ${requireKey}`,
+          },
+        }),
+  });
+  const server = serve({
+    fetch: (request) => fake.fetch(request),
+    port: 0,
+    hostname: "127.0.0.1",
+  });
+  await new Promise((resolve) => server.once("listening", resolve));
+  cleanups.push(async () => {
+    await fake.close();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const { port } = server.address() as AddressInfo;
+  return `http://127.0.0.1:${port}/mcp`;
+}
+
+function load(experiments: readonly string[] = [EXPERIMENT_KEY]) {
+  const host = createFakePluginHost({
+    pluginId: "bb--mcp-gateway",
+    loopbackBaseUrl: "http://127.0.0.1:4000",
+    experiments,
+  });
+  cleanups.push(() => host.harness.lifecycle.dispose());
+  host.harness.sdk.stub("projects.list", () => []);
+  plugin(host.bb);
+  const cli = async (...argv: string[]) => {
+    const result = await host.harness.behavior.runCli(argv);
+    return {
+      ...result,
+      json: () => JSON.parse(result.stdout ?? "") as unknown,
+    };
+  };
+  return { host, cli };
+}
+
+const tokenOutput = z.object({
+  url: z.string(),
+  header: z.string(),
+  token: z.string(),
+});
+
+describe("the gateway plugin", () => {
+  it("registers nothing while the experiment is off", () => {
+    const { host } = load([]);
+    expect(host.harness.registrations.httpRoutes).toEqual([]);
+    expect(host.harness.registrations.cli).toBeNull();
+  });
+
+  it("adds a server, lists its tools and calls one from the CLI", async () => {
+    const url = await listen("legacy", "s3cret");
+    const { cli } = load();
+    expect((await cli("list")).stdout).toContain("No connections yet");
+
+    const refused = await cli("add", url, "--name", "Docs");
+    expect(refused.stdout).toContain("Could not reach the server");
+    await cli("remove", "docs");
+
+    const added = await cli("add", url, "--name", "Docs", "--bearer", "s3cret");
+    expect(added.exitCode).toBe(0);
+    expect(added.stdout).toContain('Added "Docs" as docs.');
+    expect(added.stdout).toContain("protocol 2025-11-25, 5 tools");
+
+    const listed = await cli("list", "--json");
+    expect(listed.stdout).not.toContain("s3cret");
+    expect(listed.json()).toMatchObject({
+      connections: [
+        { slug: "docs", enabled: true, headerNames: ["Authorization"] },
+      ],
+    });
+
+    expect((await cli("tools")).stdout).toContain(
+      "docs__echo  Echo text back.",
+    );
+    const called = await cli("call", "docs__echo", "--args", '{"text":"hi"}');
+    expect(called).toMatchObject({ exitCode: 0, stdout: "echo(legacy): hi" });
+    expect(
+      (await cli("call", "docs__echo", "--args", "nope")).exitCode,
+    ).not.toBe(0);
+
+    await cli("disable", "docs");
+    expect((await cli("tools")).stdout).toBe("No tools.");
+    expect((await cli("call", "docs__echo")).stdout).toBe(
+      "Unknown tool: docs__echo",
+    );
+    await cli("enable", "docs");
+    expect((await cli("test", "docs")).exitCode).toBe(0);
+    await cli("update", "docs", "--clear-headers");
+    expect((await cli("test", "docs")).exitCode).toBe(1);
+    expect((await cli("remove", "nope")).exitCode).not.toBe(0);
+  });
+
+  it("serves MCP clients that present a token, in both eras, and nobody else", async () => {
+    const url = await listen("modern");
+    const { host, cli } = load();
+    await cli("add", url, "--slug", "fake");
+    expect(
+      host.harness.registrations.httpRoutes.map((route) => [
+        route.method,
+        route.path,
+        route.auth,
+      ]),
+    ).toEqual([
+      ["GET", "/oauth/callback", "local"],
+      ["GET", "/oauth/client.json", "none"],
+      ["POST", "/mcp", "local"],
+      ["GET", "/mcp", "local"],
+      ["DELETE", "/mcp", "local"],
+    ]);
+
+    const minted = tokenOutput.parse(
+      (await cli("token", "--ttl", "5m", "--json")).json(),
+    );
+    expect(minted.url).toBe(
+      "http://127.0.0.1:4000/api/v1/plugins/bb--mcp-gateway/http/mcp",
+    );
+    expect(minted.header).toBe(TOKEN_HEADER);
+
+    const route =
+      (headers: Record<string, string>): typeof fetch =>
+      async (resource, init) => {
+        const request = new Request(resource, init);
+        const target = new URL(request.url);
+        const merged = new Headers(request.headers);
+        for (const [name, value] of Object.entries(headers))
+          merged.set(name, value);
+        return host.harness.behavior.fetchHttp(
+          request.method,
+          `${target.pathname}${target.search}`,
+          {
+            headers: Object.fromEntries(merged.entries()),
+            ...(request.method === "POST"
+              ? { body: await request.text() }
+              : {}),
+          },
+        );
+      };
+    const connect = async (
+      era: "modern" | "legacy",
+      path: string,
+      headers: Record<string, string>,
+    ) => {
+      const client = new Client(
+        { name: "test", version: "1" },
+        {
+          versionNegotiation: {
+            mode: era === "modern" ? { pin: "2026-07-28" } : "legacy",
+          },
+        },
+      );
+      await client.connect(
+        new StreamableHTTPClientTransport(
+          new URL(`http://gateway.test${path}`),
+          { fetch: route(headers) },
+        ),
+      );
+      cleanups.push(() => client.close());
+      return client;
+    };
+
+    await expect(connect("modern", "/mcp", {})).rejects.toThrow();
+    await expect(
+      connect("legacy", "/mcp", { [TOKEN_HEADER]: "bbgw_s_forged.sig" }),
+    ).rejects.toThrow();
+
+    for (const era of ["modern", "legacy"] as const) {
+      const aggregate = await connect(era, "/mcp", {
+        [TOKEN_HEADER]: minted.token,
+      });
+      const result = await aggregate.callTool({
+        name: "fake__echo",
+        arguments: { text: era },
+      });
+      expect(firstText(result)).toBe(`echo(modern): ${era}`);
+      const single = await connect(era, "/mcp?connection=fake", {
+        [TOKEN_HEADER]: minted.token,
+      });
+      expect(
+        (await single.listTools()).tools.map((tool) => tool.name),
+      ).toContain("echo");
+    }
+  });
+
+  it("offers the same operations over RPC", async () => {
+    const url = await listen("modern");
+    const { host } = load();
+    const rpc = host.harness.behavior.callRpc;
+    const added = z
+      .object({
+        connection: z.object({ id: z.string(), slug: z.string() }),
+        probe: z.object({ ok: z.boolean() }),
+      })
+      .parse(await rpc("connections.add", { name: "Fake", url }));
+    expect(added).toMatchObject({
+      connection: { slug: "fake" },
+      probe: { ok: true },
+    });
+    expect(await rpc("connections.list", null)).toMatchObject({
+      connections: [{ slug: "fake" }],
+    });
+    expect(await rpc("tools.list", { connection: "fake" })).toMatchObject({
+      failed: [],
+    });
+    expect(await rpc("connections.test", { connection: "fake" })).toMatchObject(
+      { ok: true, era: "modern" },
+    );
+    await rpc("connections.update", {
+      connection: "fake",
+      update: { enabled: false },
+    });
+    expect(await rpc("tools.list", {})).toMatchObject({
+      tools: expect.arrayContaining([
+        expect.objectContaining({ name: "fake__echo", enabled: true }),
+      ]),
+    });
+    await rpc("tools.setEnabled", {
+      connection: "fake",
+      tool: "echo",
+      enabled: false,
+    });
+    expect(await rpc("tools.list", { connection: "fake" })).toMatchObject({
+      tools: expect.arrayContaining([
+        expect.objectContaining({ name: "fake__echo", enabled: false }),
+      ]),
+    });
+    await expect(
+      rpc("connections.test", { connection: "nope" }),
+    ).rejects.toMatchObject({ code: "not_found" });
+    expect(await rpc("connections.remove", { connection: "fake" })).toEqual({
+      removed: added.connection.id,
+    });
+  });
+
+  it("gives agents tools to find and call a connection's tools", async () => {
+    const url = await listen("modern");
+    const { host, cli } = load();
+    await cli("add", url, "--name", "Fake");
+    const call = host.harness.behavior.callAgentTool;
+
+    expect(
+      host.harness.inspection.registrations.agentTools.map((tool) => tool.name),
+    ).toEqual([
+      "bb_mcp_list_connections",
+      "bb_mcp_search_tools",
+      "bb_mcp_call_tool",
+      "bb_mcp_test_connection",
+      "bb_mcp_add_connection",
+      "bb_mcp_import_connections",
+      "bb_mcp_update_connection",
+      "bb_mcp_sign_in",
+      "bb_mcp_remove_connection",
+    ]);
+    expect(String(await call("bb_mcp_list_connections", {}))).toContain(
+      '"connection": "fake"',
+    );
+
+    const found = z
+      .object({
+        tools: z.array(z.object({ name: z.string() })),
+        matched: z.number(),
+      })
+      .parse(
+        JSON.parse(
+          String(await call("bb_mcp_search_tools", { query: "echo text" })),
+        ),
+      );
+    expect(found.tools[0]?.name).toBe("fake__echo");
+    expect(found.matched).toBeLessThan(5);
+
+    expect(
+      await call("bb_mcp_call_tool", {
+        name: "fake__echo",
+        arguments: { text: "from an agent" },
+      }),
+    ).toEqual({
+      content: [{ type: "text", text: "echo(modern): from an agent" }],
+    });
+    expect(
+      await call("bb_mcp_call_tool", { name: "fake__missing" }),
+    ).toMatchObject({ isError: true });
+    expect(
+      await call("bb_mcp_test_connection", { connection: "nope" }),
+    ).toMatchObject({ isError: true });
+  });
+
+  it.each(["modern", "legacy"] as const)(
+    "shows a %s server's question to the person in the thread and passes the answer on",
+    async (era) => {
+      const url = await listen(era);
+      const { host, cli } = load();
+      await cli("add", url, "--name", "Fake");
+
+      const pending = host.harness.behavior.callAgentTool(
+        "bb_mcp_call_tool",
+        { name: "fake__ask_color" },
+        { threadId: "thr_asks" },
+      );
+      await expect
+        .poll(() => host.harness.inspection.pendingInteractions.length)
+        .toBe(1);
+      const [question] = host.harness.inspection.pendingInteractions;
+      expect(question).toMatchObject({
+        threadId: "thr_asks",
+        rendererId: "elicitation",
+        title: "Fake is asking",
+        payload: {
+          kind: "form",
+          serverName: "Fake",
+          message: "What is your favourite colour?",
+        },
+      });
+      host.harness.behavior.submitInteraction(question?.id ?? "", {
+        action: "accept",
+        content: { color: "teal" },
+      });
+      expect(await pending).toEqual({
+        content: [{ type: "text", text: `colour(${era}): teal` }],
+      });
+    },
+  );
+
+  it("ends the call as cancelled when the person dismisses the question", async () => {
+    const url = await listen("legacy");
+    const { host, cli } = load();
+    await cli("add", url, "--name", "Fake");
+    const pending = host.harness.behavior.callAgentTool(
+      "bb_mcp_call_tool",
+      { name: "fake__ask_color" },
+      { threadId: "thr_asks" },
+    );
+    await expect
+      .poll(() => host.harness.inspection.pendingInteractions.length)
+      .toBe(1);
+    host.harness.behavior.cancelInteraction(
+      host.harness.inspection.pendingInteractions[0]?.id ?? "",
+    );
+    const result = await pending;
+    expect(JSON.stringify(result)).toContain("cancel");
+  });
+});

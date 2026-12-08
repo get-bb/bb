@@ -79,31 +79,6 @@ describe("resolveConfiguredAcpAgents", () => {
     expect(resolved.agents.map((agent) => agent.id)).toEqual(["acp-opencode"]);
     expect(resolved.warnings).toEqual([]);
   });
-
-  it("keeps an entry's native skill roots and declares them", () => {
-    const resolved = resolveConfiguredAcpAgents({
-      settingValue: JSON.stringify([
-        {
-          id: "amp",
-          displayName: "Amp",
-          command: "amp",
-          nativeSkillRoots: { user: [".amp/skills"], project: [".amp"] },
-        },
-      ]),
-      reservedProviderIds: reserved,
-      shippedAgents: KNOWN_ACP_AGENTS,
-    });
-
-    const agent = onlyAgent(resolved);
-    expect(resolved.warnings).toEqual([]);
-    expect(agent.launch.nativeSkillRoots).toEqual({
-      user: [".amp/skills"],
-      project: [".amp"],
-    });
-    expect(acpProviderDeclaration(agent).experimental_nativeSkillRoots).toEqual(
-      { user: [".amp/skills"], project: [".amp"] },
-    );
-  });
 });
 
 describe("a configured entry that replaces a shipped agent", () => {

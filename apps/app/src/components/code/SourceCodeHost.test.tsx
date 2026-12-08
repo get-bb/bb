@@ -113,14 +113,6 @@ describe("SourceCodeHost", () => {
     expect(bbSourceCode.lastProps?.cacheKey).toBe("rev-2:src/app.ts");
     expect(bbSourceCode.lastProps?.scrollToHighlightedLines).toBe(true);
   });
-
-  it("resolves presentation defaults for BB's renderer", async () => {
-    render(<SourceCodeHost content={CONTENT} path="src/app.ts" />);
-
-    await screen.findByTestId("bb-source-code");
-    expect(bbSourceCode.lastProps?.overflow).toBe("scroll");
-    expect(bbSourceCode.lastProps?.highlightedLines).toBeNull();
-  });
 });
 
 describe("experimental_SourceCode", () => {

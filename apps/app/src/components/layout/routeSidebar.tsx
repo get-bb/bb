@@ -5,11 +5,7 @@ import { LazySettingsSidebar } from "@/components/settings/LazySettingsSidebar";
 import { SectionSidebar } from "@/components/sidebar/SectionSidebar";
 import { ResourceSidebar } from "@/components/tools/ResourceSidebar";
 import type { PluginNavPanelSlot } from "@/lib/plugin-slots";
-import {
-  isPluginsRoutePath,
-  isSkillsRoutePath,
-  SETTINGS_ROUTE_PATH,
-} from "@/lib/route-paths";
+import { isPluginsRoutePath, SETTINGS_ROUTE_PATH } from "@/lib/route-paths";
 
 export interface RouteSidebarProps {
   backTo: string | null;
@@ -34,16 +30,7 @@ const SETTINGS_ROUTE_SIDEBAR: RouteSidebar = {
 
 const PLUGINS_ROUTE_SIDEBAR: RouteSidebar = {
   id: "plugins",
-  render: (props) => (
-    <ResourceSidebar key="plugins" workspace="plugins" {...props} />
-  ),
-};
-
-const SKILLS_ROUTE_SIDEBAR: RouteSidebar = {
-  id: "skills",
-  render: (props) => (
-    <ResourceSidebar key="skills" workspace="skills" {...props} />
-  ),
+  render: (props) => <ResourceSidebar {...props} />,
 };
 
 function pluginPanelRouteSidebar({
@@ -78,6 +65,5 @@ export function resolveRouteSidebar(
     return SETTINGS_ROUTE_SIDEBAR;
   }
   if (isPluginsRoutePath(pathname)) return PLUGINS_ROUTE_SIDEBAR;
-  if (isSkillsRoutePath(pathname)) return SKILLS_ROUTE_SIDEBAR;
   return pluginPanel === null ? null : pluginPanelRouteSidebar(pluginPanel);
 }

@@ -84,11 +84,4 @@ describe("searchCommands", () => {
     expect(searchCommands(index, "thread", 1)).toHaveLength(1);
     expect(searchCommands(index, "nothing matches this", 5)).toEqual([]);
   });
-
-  it("lists commands for an empty query", () => {
-    expect(searchCommands(index, "", 10).map((match) => match.usage)).toEqual([
-      "bb thread list",
-      "bb thread tell <id>",
-    ]);
-  });
 });

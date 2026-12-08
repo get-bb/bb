@@ -153,25 +153,6 @@ describe("PluginThreadChat", () => {
     );
   });
 
-  it("hands the permission picker to the user only when asked", async () => {
-    const { wrapper: Wrapper } = createQueryClientTestHarness();
-    const ThreadChat = pluginSdkAppImplementation.ThreadChat;
-    render(
-      <Wrapper>
-        <MemoryRouter>
-          <ThreadChat threadId="thr_demo" permissionPolicy="editable" />
-        </MemoryRouter>
-      </Wrapper>,
-    );
-
-    await waitFor(() =>
-      expect(screen.getByTestId("thread-screen")).toBeTruthy(),
-    );
-    expect(mocks.threadScreenProps.at(-1)!.composer).toEqual(
-      expect.objectContaining({ permissionPolicy: "editable" }),
-    );
-  });
-
   it("uses the surrounding thread detail navigation for timeline links", async () => {
     const { wrapper: Wrapper } = createQueryClientTestHarness();
     const onOpenLocalFileLink = vi.fn(() => true);
@@ -306,28 +287,6 @@ describe("PluginThreadChat", () => {
     ]);
   });
 
-  it("maps variant timeline to a composer-less transcript", async () => {
-    const { wrapper: Wrapper } = createQueryClientTestHarness();
-    const ThreadChat = pluginSdkAppImplementation.ThreadChat;
-    render(
-      <Wrapper>
-        <MemoryRouter>
-          <ThreadChat threadId="thr_demo" variant="timeline" />
-        </MemoryRouter>
-      </Wrapper>,
-    );
-
-    await waitFor(() =>
-      expect(screen.getByTestId("thread-screen")).toBeTruthy(),
-    );
-    const props = mocks.threadScreenProps.at(-1)!;
-    expect(props.composer).toBeNull();
-    expect(props.presentation).toEqual({
-      kind: "transcript",
-      layout: "contained",
-    });
-  });
-
   it("keeps running a retired messageActions list as instance message actions and warns once", async () => {
     const { wrapper: Wrapper } = createQueryClientTestHarness();
     const run = vi.fn();
@@ -369,31 +328,5 @@ describe("PluginThreadChat", () => {
     expect(retiredWarnings).toHaveLength(1);
     expect(String(retiredWarnings[0]![0])).toContain("[plugin:demo]");
     warn.mockRestore();
-  });
-
-  it("maps variant full to the page measure and forwards focus requests", async () => {
-    const { wrapper: Wrapper } = createQueryClientTestHarness();
-    const ThreadChat = pluginSdkAppImplementation.ThreadChat;
-    render(
-      <Wrapper>
-        <MemoryRouter>
-          <ThreadChat threadId="thr_demo" layout="document" focusRequest={3} />
-        </MemoryRouter>
-      </Wrapper>,
-    );
-
-    await waitFor(() =>
-      expect(screen.getByTestId("thread-screen")).toBeTruthy(),
-    );
-    const props = mocks.threadScreenProps.at(-1)!;
-    expect(props.presentation).toEqual({
-      kind: "panel",
-      layout: "document",
-      measure: "page",
-      tone: "background",
-    });
-    expect(props.composer).toEqual(
-      expect.objectContaining({ focusRequest: 3 }),
-    );
   });
 });

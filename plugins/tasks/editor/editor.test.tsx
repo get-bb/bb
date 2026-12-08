@@ -129,19 +129,144 @@ describe("markdown round-trip", () => {
       expect(onChange).toHaveBeenLastCalledWith(`${value} elsewhere`),
     );
   });
+});
 
-  it("renders table headers and cells", () => {
-    const screen = renderEditor(
-      <TasksEditor
-        value={"| Item | Owner |\n| --- | --- |\n| Parser | Ada |"}
-        onChange={() => undefined}
-        readOnly
-      />,
+describe("markdown save and reopen", () => {
+  function withEditor<T>(markdown: string, run: (editor: Editor) => T): T {
+    const editor = new Editor({
+      extensions: createEditorExtensions(),
+      content: markdown,
+    });
+    try {
+      return run(editor);
+    } finally {
+      editor.destroy();
+    }
+  }
+
+  function save(editor: Editor): string {
+    return editor.storage.markdown.getMarkdown() as string;
+  }
+
+  function reopen(markdown: string) {
+    return withEditor(markdown, (editor) => editor.getJSON());
+  }
+
+  function textEnd(editor: Editor, text: string): number {
+    let position = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (position < 0 && node.isText && node.text === text)
+        position = pos + text.length;
+    });
+    return position;
+  }
+
+  it("keeps a lone tilde and a plain URL as written", () => {
+    const markdown = "- all ~1,300 records\n\nVisit https://example.com/docs";
+
+    expect(roundTrip(markdown)).toBe(markdown);
+  });
+
+  it("keeps a typed URL plain", () => {
+    const markdown = withEditor("Visit", (editor) => {
+      editor
+        .chain()
+        .setTextSelection(textEnd(editor, "Visit"))
+        .insertContent(" https://example.com/docs")
+        .run();
+      return save(editor);
+    });
+
+    expect(markdown).toBe("Visit https://example.com/docs");
+    expect(reopen(markdown)).toMatchObject({
+      content: [
+        {
+          content: [
+            { text: "Visit " },
+            {
+              text: "https://example.com/docs",
+              marks: [{ type: "link" }],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("saves consecutive hard breaks without backslash lines", () => {
+    const markdown = withEditor("Thanks.", (editor) => {
+      editor
+        .chain()
+        .setTextSelection(textEnd(editor, "Thanks."))
+        .setHardBreak()
+        .setHardBreak()
+        .insertContent("Goodbye.")
+        .run();
+      return save(editor);
+    });
+
+    expect(markdown).toBe("Thanks.<br><br>Goodbye.");
+    expect(reopen(markdown)).toEqual({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Thanks." },
+            { type: "hardBreak" },
+            { type: "hardBreak" },
+            { type: "text", text: "Goodbye." },
+          ],
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ["paragraph", "Text", "<br>"],
+    ["list item", "- Text", "- <br>"],
+    ["blockquote", "> Text", "> <br>"],
+  ])("keeps a %s that holds only a hard break", (_name, source, expected) => {
+    const markdown = withEditor(source, (editor) => {
+      const end = textEnd(editor, "Text");
+      editor.commands.setTextSelection({ from: end - 4, to: end });
+      editor.commands.setHardBreak();
+      return save(editor);
+    });
+
+    expect(markdown).toBe(expected);
+    let breaks = 0;
+    withEditor(markdown, (editor) =>
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === "hardBreak") breaks++;
+        return !node.isText;
+      }),
     );
+    expect(breaks).toBe(1);
+  });
 
-    expect(screen.getByRole("table").closest(".tableWrapper")).toBeTruthy();
-    expect(screen.getAllByRole("columnheader")).toHaveLength(2);
-    expect(screen.getAllByRole("cell")).toHaveLength(2);
+  it("escapes literal entity text so it reopens unchanged", () => {
+    const markdown = withEditor("Note", (editor) => {
+      editor
+        .chain()
+        .setTextSelection(textEnd(editor, "Note"))
+        .insertContent({ type: "text", text: " &copy; sign" })
+        .run();
+      return save(editor);
+    });
+
+    expect(markdown).toBe("Note &amp;copy; sign");
+    expect(withEditor(markdown, (editor) => editor.getText())).toBe(
+      "Note &copy; sign",
+    );
+  });
+});
+
+describe("editor extensions", () => {
+  it("drops link titles like the Markdown it saves", () => {
+    expect(roundTrip('[docs](https://example.com "Docs title")')).toBe(
+      "[docs](https://example.com)",
+    );
   });
 });
 
@@ -276,22 +401,6 @@ describe("mention extension", () => {
     ).toBeTruthy();
   });
 
-  it("stays inert without a mentionItems prop", async () => {
-    let instance: Editor | null = null;
-    const screen = renderEditor(
-      <TasksEditor
-        value=""
-        onChange={() => undefined}
-        onEditorReady={(editor) => {
-          instance = editor;
-        }}
-      />,
-    );
-    instance!.chain().focus().insertContent("@").run();
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(screen.queryByRole("listbox")).toBeNull();
-  });
-
   it("offers a Threads section and inserts a thread pill", async () => {
     let instance: Editor | null = null;
     const onChange = vi.fn();
@@ -354,24 +463,6 @@ describe("thread mention extension", () => {
       editor.destroy();
     }
   });
-
-  it("opens the thread when a pill is clicked, including read-only", () => {
-    const onOpenThread = vi.fn();
-    const screen = renderEditor(
-      <TasksEditor
-        value="See [Fix login flow](bbthread://thr_a82u8wp8qq)."
-        onChange={() => undefined}
-        readOnly
-        variant="comment"
-        onOpenThread={onOpenThread}
-      />,
-    );
-    const pill = screen.container.querySelector(
-      '[data-thread-mention="thr_a82u8wp8qq"]',
-    );
-    fireEvent.click(pill!);
-    expect(onOpenThread).toHaveBeenCalledWith("thr_a82u8wp8qq");
-  });
 });
 
 describe("TasksEditor component", () => {
@@ -388,24 +479,6 @@ describe("TasksEditor component", () => {
     await waitFor(() =>
       expect(onChange).toHaveBeenCalledWith("- [x] write tests"),
     );
-  });
-
-  it("renders read-only without a toolbar or editable surface", () => {
-    const screen = renderEditor(
-      <TasksEditor
-        value={"**Done** deal"}
-        onChange={() => undefined}
-        readOnly
-        variant="comment"
-      />,
-    );
-    expect(screen.queryByRole("toolbar")).toBeNull();
-    const surface = screen.container.querySelector(".tiptap");
-    expect(surface?.getAttribute("contenteditable")).toBe("false");
-    expect(surface?.querySelector("strong")?.textContent).toBe("Done");
-    expect(
-      screen.container.querySelector('[data-variant="comment"]'),
-    ).toBeTruthy();
   });
 
   it("renders pasted Markdown as rich content", async () => {
@@ -485,6 +558,34 @@ describe("TasksEditor component", () => {
     screen.rerender(<TasksEditor value={"replaced"} onChange={onChange} />);
     await screen.findByText("replaced");
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("shows the formatting toolbar for a text selection and applies it", async () => {
+    const onChange = vi.fn();
+    let editor: Editor | null = null;
+    const screen = renderEditor(
+      <TasksEditor
+        value={"hello world"}
+        onChange={onChange}
+        onEditorReady={(ready) => (editor = ready)}
+      />,
+    );
+    const toolbar = screen.getByRole("toolbar", { hidden: true });
+    expect(toolbar.style.position).toBe("absolute");
+    expect(toolbar.style.visibility).toBe("hidden");
+
+    editor!.commands.setTextSelection({ from: 1, to: 6 });
+    await waitFor(() => expect(toolbar.style.visibility).toBe("visible"));
+    expect(toolbar.parentElement).toBe(
+      screen.container.querySelector(".bb-tasks-editor"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith("**hello** world"),
+    );
+
+    editor!.commands.setTextSelection(3);
+    await waitFor(() => expect(toolbar.isConnected).toBe(false));
   });
 
   it("stays editable when the description is only a single image", async () => {

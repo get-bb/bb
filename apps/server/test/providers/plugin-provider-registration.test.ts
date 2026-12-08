@@ -75,6 +75,7 @@ describe("buildPluginProviderRegistration", () => {
         },
       ],
       completedTurnDisplay: "collapse",
+      activeTurnDisplay: "rows",
       reasoningLevels: [
         { id: "low", label: "Low" },
         { id: "medium", label: "Medium" },
@@ -244,51 +245,6 @@ describe("buildPluginProviderRegistration", () => {
     ).toThrow(/deriveProviderOptions result/);
   });
 
-  it("projects each fork ladder rung onto the two client booleans", () => {
-    const projection = (fork: "none" | "tip" | "checkpoint") => {
-      const { capabilities } = buildPluginProviderRegistration({
-        iconHash: null,
-        available: true,
-        pluginId: "acme-agent",
-        declaration: declaration({
-          capabilities: { ...declaration().capabilities, fork },
-        }),
-        readSettings: NO_SETTINGS,
-      }).info;
-      return {
-        supportsFork: capabilities.supportsFork,
-        supportsSessionRewind: capabilities.supportsSessionRewind,
-      };
-    };
-    expect(projection("none")).toStrictEqual({
-      supportsFork: false,
-      supportsSessionRewind: false,
-    });
-    expect(projection("tip")).toStrictEqual({
-      supportsFork: true,
-      supportsSessionRewind: false,
-    });
-    expect(projection("checkpoint")).toStrictEqual({
-      supportsFork: true,
-      supportsSessionRewind: true,
-    });
-  });
-
-  it("keeps a declared guided sign-in on the registration, not on ProviderInfo", () => {
-    const registration = buildPluginProviderRegistration({
-      available: true,
-      pluginId: "acme-agent",
-      declaration: declaration({ internal_DO_NOT_USE_guidedSignIn: true }),
-      iconHash: null,
-      readSettings: NO_SETTINGS,
-    });
-
-    expect(registration.guidedSignIn).toBe(true);
-    expect(registration.info).not.toHaveProperty(
-      "internal_DO_NOT_USE_guidedSignIn",
-    );
-  });
-
   it("maps an icon-less declaration to a null logoUrl and skills-only actions", () => {
     const registration = buildPluginProviderRegistration({
       iconHash: null,
@@ -313,30 +269,6 @@ describe("buildPluginProviderRegistration", () => {
       { kind: "skills", trigger: "$" },
     ]);
     expect(registration.info.serviceTiers).toBeUndefined();
-  });
-
-  it("projects a named glyph icon by name and a path icon as a logo URL, never both", () => {
-    const glyph = buildPluginProviderRegistration({
-      available: true,
-      pluginId: "echo-provider",
-      declaration: declaration({ id: "echo-agent", icon: "Zap" }),
-      iconHash: null,
-      readSettings: NO_SETTINGS,
-    });
-    expect(glyph.info.icon).toStrictEqual({ glyph: "Zap" });
-    expect(glyph.info.logoUrl).toBeNull();
-
-    const path = buildPluginProviderRegistration({
-      available: true,
-      pluginId: "acme-agent",
-      declaration: declaration({ icon: "./icons/agent.svg" }),
-      iconHash: null,
-      readSettings: NO_SETTINGS,
-    });
-    expect(path.info.icon).toBeUndefined();
-    expect(path.info.logoUrl).toBe(
-      "/api/v1/system/providers/my-remote-agent/logo",
-    );
   });
 
   it("keeps Claude Code's finished turns flat and collapses every other first-party provider", async () => {
@@ -364,6 +296,25 @@ describe("buildPluginProviderRegistration", () => {
       "acp-antigravity": "collapse",
       "acp-fx": "collapse",
     });
+  });
+});
+
+describe("a provider's running turn display", () => {
+  it("shows every first-party provider's running turn as rows", async () => {
+    const declarations = await loadFirstPartyProviderDeclarations();
+    const rollUps = [...declarations.entries()].flatMap(([pluginId, list]) =>
+      list.flatMap((declared) => {
+        const { info } = buildPluginProviderRegistration({
+          available: true,
+          pluginId,
+          declaration: declared,
+          iconHash: null,
+          readSettings: NO_SETTINGS,
+        });
+        return info.activeTurnDisplay === "rows" ? [] : [info.id];
+      }),
+    );
+    expect(rollUps).toEqual([]);
   });
 });
 

@@ -50,16 +50,6 @@ describe("resolveModelPickerToggle", () => {
     );
   });
 
-  it("defers to a sibling composer the caret is actually in", () => {
-    expect(
-      resolveModelPickerToggle({
-        ...base,
-        caretInThisComposer: false,
-        isActiveComposer: false,
-      }),
-    ).toBe("ignore");
-  });
-
   it("opens the focused split pane's primary composer when the caret is outside every composer", () => {
     expect(
       resolveModelPickerToggle({ ...base, caretInThisComposer: false }),

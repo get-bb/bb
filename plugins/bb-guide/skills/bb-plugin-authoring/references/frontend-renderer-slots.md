@@ -14,7 +14,7 @@
   `{ content, path, overflow, highlightedLines, Original }`;
   diff props:
   `{ patch, path, view, overflow, showLineNumbers, experimental_fullFileContents,
-Original }`. `experimental_fullFileContents` is either
+  Original }`. `experimental_fullFileContents` is either
   `{ old: { path, content }, new: { path, content } }` or `null`; a replacement
   can use those complete UTF-8 sides to implement context expansion.
   Every value is already resolved. Render `Original` (bb's
@@ -57,8 +57,10 @@ Original }`. `experimental_fullFileContents` is either
   `experimental_useComposerRenderer()` returns `input` (`surface`,
   `submission`, `mentionTriggers`, `commandTriggers`, `resolveMentionLink`,
   `attachments`, `history`, `voice`, sizing and
-  collapse state, and bb's `executionControls`, `handoff` and
-  `compactBeforeSend` controls to place as you like),
+  collapse state, bb's `executionControls` and `compactBeforeSend`
+  controls to place as you like, and `destination`, which you must render
+  whenever it is set: it says where Enter sends, such as a handoff or a
+  Reply to several threads, and carries its own controls),
   `inputLocked`, `focusComposerShortcut`, `decorationSources` (bb's and
   other plugins' highlight rules, in paint order), and host services
   (`threadLinks.parse`/`cached`/`resolve`, `clipboard.readMessage`/
@@ -137,7 +139,7 @@ Original }`. `experimental_fullFileContents` is either
   Experimental: see `docs/api_to_audit.md`.
 
 - `messageDirective` → `{ attributes, source, message,
-openWorkspaceFile }` — register a leaf
+  openWorkspaceFile }` — register a leaf
   assistant-message directive. Registration:
   `{ id, component }` where `id` is lowercase kebab-case beginning with a
   letter (e.g. `inline-vis` matches `::inline-vis{file="demo.html"}`).
@@ -170,7 +172,7 @@ openWorkspaceFile }` — register a leaf
   borderless, sandboxed frame that follows the page's height and bb's theme,
   including relative assets and normal web loading).
 - `experimental_codeFenceRenderer` → `{ code, language, status, index,
-message, Original }` — render fenced code blocks of chosen languages in
+  message, Original }` — render fenced code blocks of chosen languages in
   assistant-message Markdown with a plugin component (e.g. a ` ```ui `
   block rendered live as the reply streams). Registration:
   `{ id, languages, component }`; `id` uses letters, digits, `-`, `_` and is
@@ -229,9 +231,9 @@ message, Original }` — render fenced code blocks of chosen languages in
   embedded `ThreadChat`. bb's own Copy, Edit, Copy link, Add to chat and Fork
   are registrations of this shape. Host-rendered chrome, no plugin component.
   It follows `experimental_threadAction`'s model — registration: `{ id,
-title, icon?, experimental_surfaces?, experimental_placement?,
-experimental_group?, experimental_order?, experimental_useData?, experimental_item?,
-experimental_selectionItem? }`. `experimental_useData({ threadId })` is a
+  title, icon?, experimental_surfaces?, experimental_placement?,
+  experimental_group?, experimental_order?, experimental_useData?, experimental_item?,
+  experimental_selectionItem? }`. `experimental_useData({ threadId })` is a
   React hook bb calls once per timeline on screen, with that timeline's
   thread, while the timeline is mounted. Read the thread
   (`experimental_useThread(threadId)`) and plugin state there and return
@@ -261,22 +263,22 @@ experimental_selectionItem? }`. `experimental_useData({ threadId })` is a
   `"menu"` or `"selection"`; call `confirm()` to show a check mark on an
   inline button (it does nothing from a menu).
   `message` is a narrow stable reference `{ id, threadId, role, text,
-sourceSeqEnd, experimental_messageSeq, experimental_settled,
-experimental_attachments, experimental_imageUrls }` (never an internal
+  sourceSeqEnd, experimental_messageSeq, experimental_settled,
+  experimental_attachments, experimental_imageUrls }` (never an internal
   timeline row): `experimental_messageSeq` is the sequence `?msg=`,
   `sdk.threads.message` and `bb thread log --message` use, `sourceSeqEnd`
   anchors provider-history forks, and `experimental_settled` is false while
   the message streams or its request is pending. `requestEdit` opens bb's
   inline sent-message editor, null when bb would not offer Edit there. bb's
   Fork is `sdk.threads.fork({ sourceThreadId: message.threadId,
-sourceSeqEnd: message.sourceSeqEnd, origin: "app" })` then
+  sourceSeqEnd: message.sourceSeqEnd, origin: "app" })` then
   `navigate.toThread(fork.id)`, offered on assistant messages when
   `composer` is set and its `useData` value is true. `composer` is
   the message's thread composer on this surface (or the inline editor of one
   of its queued messages while open), else null; bb's Add to chat is
   `composer.replace((d) => experimental_appendQuoteToDraft(d, text,
-attachments))` then `composer.focus()`. `experimental_appendQuoteToDraft(draft,
-text, attachments?)` (from `@get-bb/plugin-sdk/app`) is pure: it returns the
+  attachments))` then `composer.focus()`. `experimental_appendQuoteToDraft(draft,
+  text, attachments?)` (from `@get-bb/plugin-sdk/app`) is pure: it returns the
   draft with `text` appended as a `> ` blockquote on its own lines and each
   attachment the draft lacks (by path) added. A throw from `useData`, `item` or
   `selectionItem` drops the registration and is logged; errors from `run`
@@ -284,7 +286,7 @@ text, attachments?)` (from `@get-bb/plugin-sdk/app`) is pure: it returns the
   The original form `{ id, title, icon?, experimental_surfaces?, run }` still
   works: an inline button on every user and assistant message and a
   selection-menu button, with `run({ threadId, message, selectedText?,
-composer })` plus the callback context.
+  composer })` plus the callback context.
 - `app.commands.register` → a row in bb's quick palette (Mod+Shift+P), listed
   under "Plugins" beside bb's own commands. Host-rendered chrome, no plugin
   component — registration: `{ id, title, defaultShortcut?, experimental_keyScope?, isAvailable?, run }`. Both callbacks
@@ -349,7 +351,7 @@ composer })` plus the callback context.
   through the bridge's presentation. The component receives `row` (id,
   threadId, turnId, kind, toolName, status, startedAt, completedAt),
   `payload` (the extension item's validated payload, or `{ arguments,
-output }` for a tool call), `presentation` (the bridge's label, icon,
+  output }` for a tool call), `presentation` (the bridge's label, icon,
   title, detail, suppress and tint for the row, or null for a row without
   one), `thread` (`{ id, providerId }`) and `Original`, the host's
   declarative base for the body — render `<Original />` to keep it beside

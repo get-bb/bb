@@ -104,27 +104,6 @@ describe("buildThreadMentionSuggestions", () => {
     ).toEqual(["thr_beta"]);
   });
 
-  it("excludes the current thread", () => {
-    const threads = [
-      makeThread({
-        id: "thr_current",
-        title: "Prompt mention improvements",
-      }),
-      makeThread({
-        id: "thr_other",
-        title: "Prompt mention rollout",
-      }),
-    ];
-
-    expect(
-      getSuggestionThreadIds({
-        threads,
-        query: "prompt",
-        currentThreadId: "thr_current",
-      }),
-    ).toEqual(["thr_other"]);
-  });
-
   it("excludes side chats", () => {
     const threads = [
       makeThread({

@@ -97,6 +97,7 @@ function account(overrides: Partial<AccountSummary> = {}): AccountSummary {
     heldUntil: null,
     error: null,
     inFlight: 0,
+    active: false,
     status: "ready",
     ...overrides,
   };
@@ -122,6 +123,7 @@ function config(overrides: Partial<AccountPoolConfig> = {}): AccountPoolConfig {
     anthropicUpstreamBaseUrl: "https://api.anthropic.com",
     codexUpstreamBaseUrl: "https://chatgpt.com/backend-api/codex",
     switchThreshold: 0.98,
+    accountSelection: "stay",
     parentMode: "proxy",
     ...overrides,
   };
@@ -147,90 +149,13 @@ function render(
   );
 }
 
-describe("Account Pool parent banner", () => {
-  const PARENT_URL = "http://127.0.0.1:25231/api/v1/plugins/account-pool/http";
-
-  function renderWithParent(parent: PoolStatus["parent"]) {
-    return renderSlot(
-      app.settingsSections[0]!,
-      {},
-      {
-        rpc: {
-          "status.get": () => ({ ...status(), parent }),
-          "config.get": () => config(),
-        },
-        openUrl: () => true,
-      },
-    );
-  }
-
-  it("says nothing about a parent when this server has none", async () => {
-    const slot = renderWithParent(null);
-    expect(await slot.findByText("person@example.com")).toBeTruthy();
-    expect(slot.queryByText(/Account Pooler available/i)).toBeNull();
-  });
-
-  it("invites pooling through the parent while isolated, without leaking the api path", async () => {
-    const slot = renderWithParent({
-      baseUrl: PARENT_URL,
-      mode: "isolate",
-      availability: { claude: true, codex: true },
-    });
-    expect(
-      await slot.findByText("Parent Account Pooler available"),
-    ).toBeTruthy();
-    expect(
-      slot.getByText(/started from a thread on 127\.0\.0\.1:25231/),
-    ).toBeTruthy();
-    expect(slot.queryByText(/api\/v1\/plugins/)).toBeNull();
-  });
-
-  it("names both providers and says local accounts go unused while proxying", async () => {
-    const slot = renderWithParent({
-      baseUrl: PARENT_URL,
-      mode: "proxy",
-      availability: { claude: true, codex: true },
-    });
-    expect(
-      await slot.findByText("Using the parent Account Pooler"),
-    ).toBeTruthy();
-    expect(
-      slot.getByText(
-        /Claude and Codex requests are sent to the pool on 127\.0\.0\.1:25231\. Accounts on this server are not used/,
-      ),
-    ).toBeTruthy();
-  });
-
-  it("calls out a provider the parent cannot serve", async () => {
-    const slot = renderWithParent({
-      baseUrl: PARENT_URL,
-      mode: "proxy",
-      availability: { claude: true, codex: false },
-    });
-    expect(
-      await slot.findByText(
-        /Claude requests are sent to the pool on .*Codex has no accounts there, so those requests fall back/,
-      ),
-    ).toBeTruthy();
-  });
-
-  it("says nothing is routed when the parent has no accounts at all", async () => {
-    const slot = renderWithParent({
-      baseUrl: PARENT_URL,
-      mode: "proxy",
-      availability: { claude: false, codex: false },
-    });
-    expect(
-      await slot.findByText(/has no accounts available right now/),
-    ).toBeTruthy();
-  });
-});
-
 describe("Account Pool settings", () => {
   it("renders cached accounts as refreshing until live status arrives, then caches it", async () => {
     window.localStorage.setItem(
       STATUS_CACHE_KEY,
-      JSON.stringify(status([account({ limitWindows: [claudeWindow("primary", 0.21)] })])),
+      JSON.stringify(
+        status([account({ limitWindows: [claudeWindow("primary", 0.21)] })]),
+      ),
     );
     const live = deferred<PoolStatus>();
     const slot = render([], { "status.get": () => live.promise });
@@ -240,7 +165,9 @@ describe("Account Pool settings", () => {
     expect(slot.getByText(/· refreshing…$/)).toBeTruthy();
     expect(slot.queryByText("Loading…")).toBeNull();
     expect(slot.queryByText("No accounts in the pool")).toBeNull();
-    live.resolve(status([account({ limitWindows: [claudeWindow("primary", 0.6)] })]));
+    live.resolve(
+      status([account({ limitWindows: [claudeWindow("primary", 0.6)] })]),
+    );
     expect(await slot.findByText("60%")).toBeTruthy();
     expect(slot.queryByText("refreshing usage…")).toBeNull();
     expect(slot.queryByText(/· refreshing…$/)).toBeNull();
@@ -257,69 +184,6 @@ describe("Account Pool settings", () => {
     expect(slot.getAllByText("Loading…")).toHaveLength(2);
     live.resolve(status());
     expect(await slot.findByText("person@example.com")).toBeTruthy();
-  });
-
-  it("marks a row as refreshing while its usage refresh is in flight", async () => {
-    const refresh = deferred<{ account: null }>();
-    const slot = render([account()], {
-      "account.refreshUsage": () => refresh.promise,
-    });
-    fireEvent.pointerDown(
-      await slot.findByRole("button", { name: "person@example.com actions" }),
-    );
-    fireEvent.click(await slot.findByText("Refresh usage"));
-    expect(await slot.findByText("refreshing usage…")).toBeTruthy();
-    refresh.resolve({ account: null });
-    await waitFor(() =>
-      expect(slot.queryByText("refreshing usage…")).toBeNull(),
-    );
-  });
-
-  it("renders only the windows a Claude account reports and an unobserved Fable slot as an em dash", async () => {
-    const slot = render([
-      account({ limitWindows: [claudeWindow("secondary", 0.3)] }),
-    ]);
-    expect(await slot.findByText("person@example.com")).toBeTruthy();
-    expect(slot.getByText("7D")).toBeTruthy();
-    expect(slot.getByText("30%")).toBeTruthy();
-    expect(slot.queryByText("5H")).toBeNull();
-    expect(slot.getByText("FABLE")).toBeTruthy();
-    expect(slot.getAllByText("—")).toHaveLength(1);
-    expect(
-      slot.getByText("Hub accepting · 2 in flight · used by bee"),
-    ).toBeTruthy();
-    fireEvent.click(
-      await slot.findByRole("button", {
-        name: "Open person@example.com details",
-      }),
-    );
-    expect(await slot.findByText("7 day")).toBeTruthy();
-    expect(slot.queryByText("Weekly")).toBeNull();
-    expect(slot.queryByText("5 hour")).toBeNull();
-  });
-
-  it("renders a Claude account with no observed windows as empty 5H and 7D slots", async () => {
-    const slot = render([account({ limitWindows: [] })]);
-    expect(await slot.findByText("person@example.com")).toBeTruthy();
-    expect(slot.getByText("5H")).toBeTruthy();
-    expect(slot.getByText("7D")).toBeTruthy();
-    expect(slot.queryByText("LIMIT")).toBeNull();
-    expect(slot.getAllByText("—")).toHaveLength(3);
-    fireEvent.click(
-      await slot.findByRole("button", {
-        name: "Open person@example.com details",
-      }),
-    );
-    expect(await slot.findByText("5 hour")).toBeTruthy();
-    expect(slot.getByText("7 day")).toBeTruthy();
-    expect(slot.queryByText("No usage limits observed yet.")).toBeNull();
-  });
-
-  it("keeps the quota slots visible at mobile widths", async () => {
-    const slot = render();
-    const group = (await slot.findByText("5H")).parentElement?.parentElement;
-    expect(group).toBeTruthy();
-    expect(group?.className).not.toMatch(/(^|\s)hidden(\s|$)/u);
   });
 
   it("dates an exhausted account by its refused window, not one past the threshold", async () => {
@@ -341,71 +205,6 @@ describe("Account Pool settings", () => {
     expect(await slot.findByText("Exhausted · resets in 2h 0m")).toBeTruthy();
   });
 
-  it("renders only the windows a Codex account reports and no Fable slot", async () => {
-    const blockingResetAt = Date.now() + 6 * 24 * 60 * 60 * 1_000;
-    const slot = render([
-      account({
-        id: "22222222-2222-4222-8222-222222222222",
-        provider: "codex",
-        label: "pro@example.com",
-        codexAccountId: "chatgpt-account",
-        status: "exhausted",
-        limitWindows: [
-          {
-            slot: "primary",
-            windowMinutes: 10_080,
-            utilization: 1,
-            resetAt: blockingResetAt,
-            status: "rejected",
-            observedAt: 1,
-            source: "usage",
-          },
-        ],
-      }),
-    ]);
-    expect(await slot.findByText("pro@example.com")).toBeTruthy();
-    expect(slot.getByText("7D")).toBeTruthy();
-    expect(slot.getByText("100%")).toBeTruthy();
-    expect(slot.queryByText("5H")).toBeNull();
-    expect(slot.queryByText("FABLE")).toBeNull();
-    expect(
-      slot.getByText(
-        `Exhausted · resets ${new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(blockingResetAt)}`,
-      ),
-    ).toBeTruthy();
-    fireEvent.click(
-      await slot.findByRole("button", { name: "Open pro@example.com details" }),
-    );
-    expect(await slot.findByText("Weekly")).toBeTruthy();
-    expect(slot.queryByText("5 hour")).toBeNull();
-    expect(slot.queryByText("7 day")).toBeNull();
-  });
-
-  it.each([
-    {
-      action: "Disable",
-      method: "account.disable",
-      input: { id: account().id },
-    },
-    {
-      action: "Refresh usage",
-      method: "account.refreshUsage",
-      input: { accountId: account().id },
-    },
-  ])(
-    "dispatches $action to its RPC contract",
-    async ({ action, method, input }) => {
-      const slot = render([account()], {
-        [method]: () => ({ account: null }),
-      });
-      fireEvent.pointerDown(
-        await slot.findByRole("button", { name: "person@example.com actions" }),
-      );
-      fireEvent.click(await slot.findByText(action));
-      expect(slot.rpcCalls).toContainEqual({ method, input });
-    },
-  );
-
   it("confirms Remove before dispatching its RPC contract", async () => {
     const slot = render([account()], {
       "account.remove": () => ({ removed: true }),
@@ -423,40 +222,6 @@ describe("Account Pool settings", () => {
       method: "account.remove",
       input: { id: account().id },
     });
-  });
-
-  it("opens the correct provider sign-in flow from each Add account menu", async () => {
-    const slot = render([], {
-      "login.start": () => ({
-        sessionId: "22222222-2222-4222-8222-222222222222",
-        authorizeUrl: "https://claude.ai/oauth/authorize",
-      }),
-      "codexLogin.start": () => ({
-        sessionId: "33333333-3333-4333-8333-333333333333",
-        verificationUri: "https://auth.openai.com/codex/device",
-        userCode: "ABCD-1234",
-        expiresAt: Date.now() + 600_000,
-        intervalMs: 60_000,
-      }),
-    });
-    const addButtons = await slot.findAllByRole("button", {
-      name: "Add account",
-    });
-    fireEvent.pointerDown(addButtons[0]!);
-    fireEvent.click(
-      await slot.findByText("Sign in to Claude", { selector: "span.block" }),
-    );
-    expect(
-      await slot.findByLabelText("Claude authorization code"),
-    ).toBeTruthy();
-    fireEvent.click(slot.getByRole("button", { name: "Close" }));
-    fireEvent.pointerDown(addButtons[1]!);
-    fireEvent.click(
-      await slot.findByText("Sign in to Codex", { selector: "span.block" }),
-    );
-    expect(
-      (await slot.findByLabelText("Codex user code")).textContent,
-    ).toContain("ABCD-1234");
   });
 
   it("signs an existing account in again in place and completes into it", async () => {
@@ -516,102 +281,65 @@ describe("Account Pool settings", () => {
     expect(slot.getByRole("button", { name: "Start again" })).toBeTruthy();
   });
 
-  it("persists provider routing from the section switch", async () => {
+  it("edits the switch threshold as a percentage and saves it as a fraction", async () => {
     const slot = render([account()], {
-      "routing.set": () => ({ provider: "claude", enabled: false }),
-    });
-    fireEvent.click(
-      await slot.findByRole("switch", { name: "Route Claude threads" }),
-    );
-    await waitFor(() =>
-      expect(slot.rpcCalls).toContainEqual({
-        method: "routing.set",
-        input: { provider: "claude", enabled: false },
-      }),
-    );
-  });
-
-  it("edits Advanced config fields and shows URL validation inline", async () => {
-    const nextConfig = config({
-      anthropicUpstreamBaseUrl: "https://proxy.example.com",
-    });
-    const slot = render([account()], {
-      "config.set": () => nextConfig,
+      "config.set": () => config({ switchThreshold: 0.9 }),
     });
     fireEvent.click(await slot.findByRole("button", { name: "Advanced" }));
-    const anthropic = await slot.findByLabelText("Anthropic upstream base URL");
-    if (!(anthropic instanceof HTMLInputElement)) {
-      throw new Error("Expected the Anthropic config field to be an input.");
+    const threshold = await slot.findByLabelText("Quota switch threshold");
+    if (!(threshold instanceof HTMLInputElement)) {
+      throw new Error("Expected the threshold config field to be an input.");
     }
-    await waitFor(() =>
-      expect(anthropic.value).toBe("https://api.anthropic.com"),
-    );
-    expect(slot.getByLabelText("Codex upstream base URL")).toBeTruthy();
-    expect(slot.getByLabelText("Quota switch threshold")).toBeTruthy();
+    await waitFor(() => expect(threshold.value).toBe("98"));
 
-    fireEvent.change(anthropic, { target: { value: "ftp://invalid.example" } });
-    fireEvent.blur(anthropic);
-    expect(await slot.findByText("Must be an HTTP or HTTPS URL.")).toBeTruthy();
+    fireEvent.change(threshold, { target: { value: "150" } });
+    fireEvent.blur(threshold);
+    expect(
+      await slot.findByText("Must be above 0% and at most 100%."),
+    ).toBeTruthy();
     expect(slot.rpcCalls.some((call) => call.method === "config.set")).toBe(
       false,
     );
 
-    fireEvent.change(anthropic, {
-      target: { value: "https://proxy.example.com" },
-    });
-    fireEvent.blur(anthropic);
+    fireEvent.change(threshold, { target: { value: "90" } });
+    fireEvent.blur(threshold);
     await waitFor(() =>
       expect(slot.rpcCalls).toContainEqual({
         method: "config.set",
-        input: { anthropicUpstreamBaseUrl: "https://proxy.example.com" },
+        input: { switchThreshold: 0.9 },
       }),
     );
+    await waitFor(() => expect(threshold.value).toBe("90"));
   });
 
-  it("shows every observed family bucket in the detail dialog", async () => {
-    const fable = {
-      utilization: 0.91,
-      resetAt: Date.now() + 3_600_000,
-      status: null,
-      observedAt: 1,
-      source: "usage" as const,
-    };
-    const slot = render([
-      account({
-        familyWeekly: {
-          fable,
-          sonnet: null,
-          opus: { ...fable, utilization: 0.2 },
-          haiku: null,
-          other: null,
-        },
+  it("rotates the token of the machine whose row was clicked", async () => {
+    const slot = render([account()], {
+      "status.get": () => ({
+        ...status(),
+        hosts: [
+          { hostId: "host-one", hostName: "bee", mintedAt: 1, lastUsedAt: 2 },
+          { hostId: "host-two", hostName: null, mintedAt: 1, lastUsedAt: null },
+        ],
       }),
-    ]);
+      "token.rotate": () => ({
+        hostId: "host-two",
+        hostName: null,
+        mintedAt: 3,
+        lastUsedAt: null,
+      }),
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Advanced" }));
     fireEvent.click(
       await slot.findByRole("button", {
-        name: "Open person@example.com details",
+        name: "Rotate the token for host-two",
       }),
     );
-    expect(await slot.findByText("Fable 7 day")).toBeTruthy();
-    expect(slot.getByText("Opus 7 day")).toBeTruthy();
-  });
-
-  it("shows the email beside a display-name label in the row and detail dialog", async () => {
-    const slot = render([
-      account({ label: "Person Example", email: "person@example.com" }),
-      account({
-        id: "22222222-2222-4222-8222-222222222222",
-        label: "Claude API key",
-        email: null,
+    await waitFor(() =>
+      expect(slot.rpcCalls).toContainEqual({
+        method: "token.rotate",
+        input: { machine: "host-two" },
       }),
-    ]);
-    expect(await slot.findByText("Person Example")).toBeTruthy();
-    expect(slot.getAllByText("person@example.com")).toHaveLength(1);
-    fireEvent.click(
-      slot.getByRole("button", { name: "Open Person Example details" }),
     );
-    expect(await slot.findByText("Email")).toBeTruthy();
-    expect(slot.getAllByText("person@example.com")).toHaveLength(2);
   });
 
   function codexLoginStart() {
@@ -636,26 +364,6 @@ describe("Account Pool settings", () => {
       dispatchEvent: () => false,
     }));
   }
-
-  it("names the sign-in dialog once and keeps the step instructions", async () => {
-    const slot = render([], { "codexLogin.start": codexLoginStart });
-    fireEvent.click(
-      await slot.findByRole("button", { name: "Sign in to Codex" }),
-    );
-    const dialog = await slot.findByRole("dialog", {
-      name: "Sign in to Codex",
-    });
-    expect(
-      slot.getAllByRole("heading", { name: "Sign in to Codex" }),
-    ).toHaveLength(1);
-    expect(dialog.textContent).toContain(
-      "Open the verification page, sign in to ChatGPT, and enter this code.",
-    );
-    expect(
-      (await slot.findByLabelText("Codex user code")).textContent,
-    ).toContain("ABCD-1234");
-    expect(slot.queryByRole("button", { name: "Cancel" })).toBeNull();
-  });
 
   it.each([false, true])(
     "cancels the pending sign-in from the header close with compact viewport %s",

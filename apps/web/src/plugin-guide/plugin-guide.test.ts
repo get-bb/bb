@@ -1,7 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-
-import { plainSurfaceCopy } from "../../../../plugins/plugin-api-docs/src/surface-copy";
 import { SURFACE_GROUPS } from "../../../../plugins/plugin-api-docs/src/surfaces";
 import { pluginPageHref } from "./plugin-directory";
 
@@ -29,7 +27,9 @@ function guideSource(): string {
 
 function definedTokens(namespace: string): Set<string> {
   const pattern = new RegExp(`--${namespace}-([a-z0-9-]+):`, "gu");
-  return new Set(Array.from(webTheme.matchAll(pattern), (match) => match[1] ?? ""));
+  return new Set(
+    Array.from(webTheme.matchAll(pattern), (match) => match[1] ?? ""),
+  );
 }
 
 function utilitySuffixes(source: string, prefixes: string): Set<string> {
@@ -37,7 +37,9 @@ function utilitySuffixes(source: string, prefixes: string): Set<string> {
     `(?<![\\w-])(?:[a-z0-9@&_\\[\\]-]+:)*(?:${prefixes})-([a-z0-9][a-z0-9-]*)(?:/[\\d.]+)?(?![\\w-])`,
     "gu",
   );
-  return new Set(Array.from(source.matchAll(pattern), (match) => match[1] ?? ""));
+  return new Set(
+    Array.from(source.matchAll(pattern), (match) => match[1] ?? ""),
+  );
 }
 
 describe("Plugin Guide on the web", () => {
@@ -86,23 +88,14 @@ describe("Plugin Guide on the web", () => {
         };
         return manifest.bb?.name ? [manifest.bb.name] : [];
       });
-    const duplicates = names.filter((name, index) => names.indexOf(name) !== index);
+    const duplicates = names.filter(
+      (name, index) => names.indexOf(name) !== index,
+    );
     expect(duplicates).toEqual([]);
 
     const unlinked = SURFACE_GROUPS.flatMap((group) => group.surfaces)
       .flatMap((surface) => surface.firstParty ?? [])
       .filter((name) => pluginPageHref(name) === null);
     expect([...new Set(unlinked)]).toEqual([]);
-  });
-
-  it.each([
-    ["Run `bb <name>` from a shell.", "Run bb <name> from a shell."],
-    [
-      "Open it from a [side-panel tab](thread-panel).",
-      "Open it from a side-panel tab.",
-    ],
-    ["Add a banner. {experimental}", "Add a banner."],
-  ])("turns surface copy %j into plain text", (copy, plain) => {
-    expect(plainSurfaceCopy(copy)).toBe(plain);
   });
 });

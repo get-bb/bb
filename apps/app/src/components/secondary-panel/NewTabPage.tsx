@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useNewTabActions, type UseNewTabActionsArgs } from "./NewTabActions";
 import {
   NewTabFileSearch,
@@ -6,13 +7,16 @@ import {
 
 type NewTabPageFileSearchProps = Omit<NewTabFileSearchProps, "actions">;
 
-type NewTabPageProps = NewTabPageFileSearchProps & UseNewTabActionsArgs;
+type NewTabPageProps = NewTabPageFileSearchProps &
+  UseNewTabActionsArgs & { header?: ReactNode };
 
 export function NewTabPage({
   autoFocus,
   currentThreadId,
   environmentId,
+  header,
   hostId,
+  hostPathHostId,
   initialQuery,
   onAutoFocusHandled,
   onOpenBrowser,
@@ -38,10 +42,12 @@ export function NewTabPage({
       data-panel-new-tab-page=""
       className="flex min-h-full flex-col gap-3 bg-sidebar px-4 pb-3 pt-1"
     >
+      {header}
       <NewTabFileSearch
         projectId={projectId}
         environmentId={environmentId}
         hostId={hostId}
+        hostPathHostId={hostPathHostId}
         currentThreadId={currentThreadId}
         autoFocus={autoFocus}
         actions={actions}

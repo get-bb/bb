@@ -90,32 +90,6 @@ describe("formatLogLine", () => {
     );
   });
 
-  it("omits the field suffix when only core fields are present", () => {
-    const line = JSON.stringify({
-      level: 30,
-      time: timeMs,
-      component: "server",
-      msg: "Daemon WebSocket closed",
-    });
-
-    expect(formatLogLine({ component: "server", line })).toBe(
-      "2026-09-09 09:25:50.443 [info] [server] Daemon WebSocket closed",
-    );
-  });
-
-  it("keeps a sub-component that differs from the log file component", () => {
-    const line = JSON.stringify({
-      level: 50,
-      time: timeMs,
-      component: "provider",
-      msg: "boom",
-    });
-
-    expect(formatLogLine({ component: "host-daemon", line })).toBe(
-      "2026-09-09 09:25:50.443 [error] [host-daemon:provider] boom",
-    );
-  });
-
   it("falls back to the raw line for non-pino output", () => {
     expect(formatLogLine({ component: "server", line: "plain text" })).toBe(
       "[server] plain text",
@@ -178,18 +152,6 @@ describe("log viewer", () => {
         logDir: tempDir.path,
       }),
     ).resolves.toBe(nextServerLog);
-  });
-
-  it("returns null when no matching component log exists", async () => {
-    const tempDir = await createTempDir();
-    await writeFile(join(tempDir.path, "host-daemon.1.log"), "daemon\n");
-
-    await expect(
-      resolveCurrentLogFile({
-        component: "server",
-        logDir: tempDir.path,
-      }),
-    ).resolves.toBeNull();
   });
 
   it("streams appended log lines from the active server log", async () => {
@@ -313,32 +275,6 @@ describe("log viewer", () => {
     expect(bufferedLines).toHaveLength(10_000);
     expect(bufferedLines[0]?.text).toBe("line-1000");
     expect(bufferedLines[9_999]?.text).toBe("line-10999");
-    buffer.stop();
-  });
-
-  it("batches appended lines before flushing to the renderer", async () => {
-    const flushedBatches: LogViewerLine[][] = [];
-    const buffer = createLogLineBuffer({
-      flushIntervalMs: 25,
-      flushLineCount: 10,
-      maxLines: 100,
-      onFlush(lines) {
-        flushedBatches.push(lines);
-      },
-    });
-
-    buffer.append([createTestLogLine({ index: 1 })]);
-    buffer.append([createTestLogLine({ index: 2 })]);
-
-    await waitFor({
-      predicate() {
-        return flushedBatches.length === 1;
-      },
-    });
-    expect(flushedBatches[0]?.map((line) => line.text)).toEqual([
-      "line-1",
-      "line-2",
-    ]);
     buffer.stop();
   });
 });

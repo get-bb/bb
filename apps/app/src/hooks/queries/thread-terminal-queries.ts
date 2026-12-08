@@ -29,7 +29,12 @@ interface CloseTerminalMutationRequest {
 export function terminalQueryScopeForTarget(
   target: TerminalCreateTarget,
 ): TerminalQueryScope {
-  if (target.kind !== "host_path") return target;
+  if (target.kind === "thread") {
+    return target.environmentId === undefined
+      ? target
+      : { kind: "thread", threadId: target.threadId };
+  }
+  if (target.kind === "environment") return target;
   return {
     kind: "host_path",
     hostId: target.hostId,

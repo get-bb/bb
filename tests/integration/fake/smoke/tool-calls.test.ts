@@ -12,7 +12,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "./shared.js";
 
-describe.sequential("fake provider tool-call integration", () => {
+describe("fake provider tool-call integration", () => {
   it("resolves unresolved provider turn ids before tool results unblock the provider", () =>
     withHarness(async (harness) => {
       const project = await createProjectFixture(

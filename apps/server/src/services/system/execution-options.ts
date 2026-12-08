@@ -94,6 +94,7 @@ type ListSystemProviderInfosRequest = Omit<
 > & {
   capability?: ProviderCapabilityFilter;
   onlyProviderId?: string;
+  projectId?: string;
 };
 
 interface ProviderFilter {
@@ -558,11 +559,15 @@ async function resolveExecutionOptions(
   }
 
   if (hostId === null) {
+    const serverPlaced = await loadServerPlacedProviderModels(
+      deps,
+      modelsProvider.id,
+    );
     const { models, selectedOnlyModels } = appendCustomModels(
       deps.providerRegistry,
       {
         customModels: listVisibleCustomModels(deps),
-        models: [],
+        models: serverPlaced?.models ?? [],
         providerId: modelsProvider.id,
         selectedOnlyModels: [],
       },
@@ -573,12 +578,14 @@ async function resolveExecutionOptions(
       models,
       selectedOnlyModels,
       modelLoadError:
-        hostLookupError === null
-          ? null
-          : buildModelLoadError({
-              error: hostLookupError,
-              provider: modelsProvider,
-            }),
+        serverPlaced !== null
+          ? serverPlaced.modelLoadError
+          : hostLookupError === null
+            ? null
+            : buildModelLoadError({
+                error: hostLookupError,
+                provider: modelsProvider,
+              }),
     };
   }
 
@@ -611,11 +618,46 @@ async function resolveExecutionOptions(
   };
 }
 
+export async function loadServerPlacedProviderModels(
+  deps: Pick<LoggedWorkSessionDeps, "providerRegistry">,
+  providerId: string,
+): Promise<ModelListResult | null> {
+  const registration = deps.providerRegistry.get(providerId);
+  if (registration?.placement !== "server") {
+    return null;
+  }
+  try {
+    const listed = (await registration.serverBridge?.listModels()) ?? null;
+    return {
+      models:
+        listed ??
+        registration.fallbackModels.map((model) => ({
+          ...model,
+          supportedReasoningEfforts: model.supportedReasoningEfforts.map(
+            (effort) => ({ ...effort }),
+          ),
+        })),
+      selectedOnlyModels: [],
+      modelLoadError: null,
+    };
+  } catch (error) {
+    return {
+      models: [],
+      selectedOnlyModels: [],
+      modelLoadError: {
+        providerId,
+        code: "failed",
+        detail: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+}
+
 async function loadSystemProviderModels(
   deps: LoggedWorkSessionDeps,
   args: {
     cwd: string | null;
-    hostId: string;
+    hostId: string | null;
     provider: ProviderInfo;
     access: ProviderModelCatalogAccess;
   },
@@ -623,9 +665,20 @@ async function loadSystemProviderModels(
   if (!args.provider.available) {
     return unavailableProviderModelResult(args.provider.id);
   }
+  const serverPlaced = await loadServerPlacedProviderModels(
+    deps,
+    args.provider.id,
+  );
+  if (serverPlaced !== null) {
+    return serverPlaced;
+  }
+  if (args.hostId === null) {
+    return { models: [], selectedOnlyModels: [], modelLoadError: null };
+  }
+  const hostArgs = { ...args, hostId: args.hostId };
   const result = await deps.lifecycleDedupers.providerModelCatalogs.read(
     deps,
-    args,
+    hostArgs,
   );
   if (result.kind === "catalog") {
     return {

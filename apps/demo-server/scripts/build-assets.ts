@@ -1,7 +1,10 @@
 import { PROVIDERS } from "../src/fixtures/providers.js";
 import { pluginPackageJsonSchema } from "@bb/domain";
 import {
+  PLUGIN_SHELL_SUMMARY_VERSION,
   pluginListResponseSchema,
+  pluginShellSummaryResponseSchema,
+  toPluginShellSummary,
   type InstalledPlugin,
 } from "@bb/server-contract";
 import { z } from "zod";
@@ -68,6 +71,7 @@ for (const id of ["navigation", "thread-list"]) {
     version: pkg.version,
     provenance: "builtin",
     isOrphanedBuiltin: false,
+    offeredBy: { sourceId: "bb", sourceName: "bb", installedBy: "source" },
     publisherLabel: "BB Official",
     sourceDisplay: "Built-in demo frontend",
     sourceNotice: null,
@@ -116,4 +120,13 @@ for (const id of ["navigation", "thread-list"]) {
 await writeFile(
   new URL("demo-plugins/list.json", destination),
   JSON.stringify(pluginListResponseSchema.parse({ plugins })),
+);
+await writeFile(
+  new URL("demo-plugins/shell-summary.json", destination),
+  JSON.stringify(
+    pluginShellSummaryResponseSchema.parse({
+      version: PLUGIN_SHELL_SUMMARY_VERSION,
+      plugins: plugins.map(toPluginShellSummary),
+    }),
+  ),
 );

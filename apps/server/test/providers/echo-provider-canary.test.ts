@@ -1,5 +1,4 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
@@ -159,9 +158,15 @@ describe("echo-provider canary: plugin install → server command → runtime �
 
   beforeEach(async () => {
     harness = await createTestAppHarness();
-    workspaceDir = await mkdtemp(join(tmpdir(), "bb-echo-canary-ws-"));
-    bridgeDataDir = await mkdtemp(join(tmpdir(), "bb-echo-canary-bridge-"));
-    recordDir = await mkdtemp(join(tmpdir(), "bb-echo-canary-record-"));
+    workspaceDir = await mkdtemp(
+      join(harness.config.dataDir, "echo-canary-ws-"),
+    );
+    bridgeDataDir = await mkdtemp(
+      join(harness.config.dataDir, "echo-canary-bridge-"),
+    );
+    recordDir = await mkdtemp(
+      join(harness.config.dataDir, "echo-canary-record-"),
+    );
     savedGreeting = process.env[GREETING_ENV];
     process.env[GREETING_ENV] = "hello from the daemon";
   });
@@ -175,9 +180,6 @@ describe("echo-provider canary: plugin install → server command → runtime �
       process.env[GREETING_ENV] = savedGreeting;
     }
     await harness.cleanup();
-    await rm(workspaceDir, { recursive: true, force: true });
-    await rm(bridgeDataDir, { recursive: true, force: true });
-    await rm(recordDir, { recursive: true, force: true });
   });
 
   it("persists every grammar v3 capability the third-party bridge emits", async () => {
@@ -317,6 +319,7 @@ describe("echo-provider canary: plugin install → server command → runtime �
       envPassthrough: command.bridgeLaunch.envPassthrough,
     };
     await runtimeInstance.startThread({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       bridgeLaunch,
       environmentId: environment.id,
@@ -472,6 +475,7 @@ describe("echo-provider canary: plugin install → server command → runtime �
 
     const before = rows.length;
     await runtimeInstance.runTurn({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       threadId: thread.id,
       clientRequestId: encodeClientTurnRequestIdNumber({ value: 2 }),
@@ -662,6 +666,7 @@ describe("echo-provider canary: plugin install → server command → runtime �
     });
     runtime = runtimeInstance;
     await runtimeInstance.startThread({
+      additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       bridgeLaunch: {
         pluginId: command.bridgeLaunch.pluginId,

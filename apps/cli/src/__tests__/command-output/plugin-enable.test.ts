@@ -7,7 +7,15 @@ import {
 } from "../helpers/command-output-harness.js";
 import { registerPluginCommands } from "../../commands/plugin.js";
 
-const enableResponse = (status: string, statusDetail: string | null) =>
+const enableResponse = (
+  status: string,
+  statusDetail: string | null,
+  offeredBy: {
+    sourceId: string;
+    sourceName: string;
+    installedBy: "source" | "user";
+  } | null = null,
+) =>
   Response.json(
     {
       ...(status === "error"
@@ -21,6 +29,7 @@ const enableResponse = (status: string, statusDetail: string | null) =>
         provenance: "direct",
         publisherLabel: null,
         isOrphanedBuiltin: false,
+        offeredBy,
         sourceDisplay: "path · /plugins/boom",
         sourceNotice: null,
         updateState: {},

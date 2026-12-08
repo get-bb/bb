@@ -5,6 +5,7 @@ import {
   type ParcelWatcherError,
   type ParcelWatcherEventBatch,
   type ParcelWatcherSubscribeOptions,
+  withNativeParcelBackend,
 } from "./parcel-watcher-backend.js";
 import { pathExists } from "./path-exists.js";
 import {
@@ -167,7 +168,10 @@ export class RootSubscription {
           }
           this.args.onEvents(events);
         },
-        this.args.subscribeOptions,
+        withNativeParcelBackend(
+          this.args.subscribeOptions ?? {},
+          process.platform,
+        ),
         signal,
       );
       if (this.disposed) {

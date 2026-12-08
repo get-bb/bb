@@ -1,0 +1,73 @@
+{
+  "name": "test.bb.prober",
+  "permissions": {
+    "use": {
+      "title": "Probe",
+      "grantedTo": "member"
+    }
+  },
+  "operations": {
+    "call": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string"
+          },
+          "input": {
+            "type": "string"
+          },
+          "asItself": {
+            "type": "boolean"
+          }
+        },
+        "required": ["op", "input", "asItself"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string"
+          }
+        },
+        "required": ["answer"]
+      },
+      "errors": []
+    },
+    "measure": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string"
+          },
+          "quiet": {
+            "type": "integer"
+          },
+          "held": {
+            "type": "integer"
+          }
+        },
+        "required": ["machine", "quiet", "held"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "type": "string"
+          }
+        },
+        "required": ["report"]
+      },
+      "errors": []
+    }
+  },
+  "topics": {},
+  "raw": []
+}

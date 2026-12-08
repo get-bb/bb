@@ -9,6 +9,27 @@
  */
 export * from "./app-contract.js";
 export * from "./backend-contract.js";
+export type {
+  PluginProviderPlacement as experimental_PluginProviderPlacement,
+  PluginServerBridge as experimental_PluginServerBridge,
+  PluginServerBridgeAttachment as experimental_PluginServerBridgeAttachment,
+  PluginServerBridgeAttachmentRequest as experimental_PluginServerBridgeAttachmentRequest,
+  PluginServerBridgeFactory as experimental_PluginServerBridgeFactory,
+  PluginServerBridgeHost as experimental_PluginServerBridgeHost,
+  PluginServerBridgeInteractionRequest as experimental_PluginServerBridgeInteractionRequest,
+  PluginServerBridgeModel as experimental_PluginServerBridgeModel,
+  PluginServerBridgeModelList as experimental_PluginServerBridgeModelList,
+  PluginServerBridgeRecoverableThread as experimental_PluginServerBridgeRecoverableThread,
+  PluginServerBridgeRecoverThreadsParams as experimental_PluginServerBridgeRecoverThreadsParams,
+  PluginServerBridgeRecoverThreadsResult as experimental_PluginServerBridgeRecoverThreadsResult,
+  PluginServerBridgeThreadIdentity as experimental_PluginServerBridgeThreadIdentity,
+  PluginServerBridgeThreadResumeParams as experimental_PluginServerBridgeThreadResumeParams,
+  PluginServerBridgeThreadStartParams as experimental_PluginServerBridgeThreadStartParams,
+  PluginServerBridgeThreadStopParams as experimental_PluginServerBridgeThreadStopParams,
+  PluginServerBridgeToolCallRequest as experimental_PluginServerBridgeToolCallRequest,
+  PluginServerBridgeTurnStartParams as experimental_PluginServerBridgeTurnStartParams,
+  PluginServerBridgeTurnSteerParams as experimental_PluginServerBridgeTurnSteerParams,
+} from "./server-bridge-contract.js";
 export * from "./cli-spec.js";
 export * from "./host-contract.js";
 export type * from "./json-value.js";
@@ -21,6 +42,7 @@ export {
   experimental_THREAD_INFO_SECTION_GROUPS,
 } from "./thread-info-groups.js";
 export { experimental_threadDisplayTitle } from "./thread-display-title.js";
+export { experimental_machineIconName } from "./machine-icon-name.js";
 export { BbHttpError as experimental_BbHttpError } from "@bb/sdk/http-error";
 export type {
   ExperimentalDesktopBrowsersArea,

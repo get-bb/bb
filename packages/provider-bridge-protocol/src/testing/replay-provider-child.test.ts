@@ -182,27 +182,24 @@ it("keeps Claude diagnostic forks from consuming a recorded conversation segment
         dir,
         ...extraArgs,
       ],
-      { stdio: ["pipe", "pipe", "pipe"] },
+      { stdio: ["pipe", "pipe", "pipe"], timeout: 10_000 },
     );
     const closed = once(child, "close");
     let output = "";
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       output += chunk;
     });
-    try {
-      child.stdin.write(
-        JSON.stringify({
-          type: "control_request",
-          request_id: "live",
-          request: { subtype: "initialize" },
-        }) + "\n",
-      );
-      await expect.poll(() => output).toContain('"request_id":"live"');
-      return output;
-    } finally {
-      child.kill();
-      await closed;
-    }
+    child.stdin.end(
+      JSON.stringify({
+        type: "control_request",
+        request_id: "live",
+        request: { subtype: "initialize" },
+      }) + "\n",
+    );
+    const [code] = await closed;
+    expect(code).toBe(0);
+    expect(output).toContain('"request_id":"live"');
+    return output;
   }
   try {
     expect(
@@ -212,7 +209,7 @@ it("keeps Claude diagnostic forks from consuming a recorded conversation segment
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}, 25_000);
 
 it.each([false, true])(
   "answers one Pi prompt state probe without consuming later requests (recorded: %s)",

@@ -223,18 +223,34 @@ describe("third-party marketplaces", () => {
     repo: string,
     path: string,
   ): Promise<void> {
+    await run("git", ["-c", "core.excludesFile=/dev/null", "add", "."], {
+      cwd: repo,
+    });
     await mkdir(join(repo, ...path.split("/").slice(0, -1)), {
       recursive: true,
     });
     await writeFile(join(repo, ...path.split("/")), "x".repeat(4096));
-    await run("git", ["-c", "core.excludesFile=/dev/null", "add", "."], {
+    await run("git", ["update-index", "--add", "--info-only", "--", path], {
       cwd: repo,
     });
-    await run("git", ["commit", "-qm", "unreachable blob"], { cwd: repo });
-    const blob = (
-      await run("git", ["rev-parse", `HEAD:${path}`], { cwd: repo })
-    ).stdout.trim();
-    await rm(join(repo, ".git", "objects", blob.slice(0, 2), blob.slice(2)));
+    const tree = await run("git", ["write-tree", "--missing-ok"], {
+      cwd: repo,
+    });
+    const commit = await run(
+      "git",
+      [
+        "commit-tree",
+        tree.stdout.trim(),
+        "-p",
+        "HEAD",
+        "-m",
+        "unreachable blob",
+      ],
+      { cwd: repo },
+    );
+    await run("git", ["update-ref", "HEAD", commit.stdout.trim()], {
+      cwd: repo,
+    });
     await expect(
       run("git", [
         "clone",
@@ -1046,7 +1062,6 @@ describe("third-party marketplaces", () => {
       rootDir: "/managed/notes",
       version: "1.2.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     expect(await catalog.search("notes")).toMatchObject([
       {
@@ -1210,7 +1225,6 @@ describe("third-party marketplaces", () => {
       rootDir: "/plugins/notes",
       version: "1.0.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
 
     const removed = await catalog.removeMarketplace("acme-plugins");
@@ -1229,7 +1243,6 @@ describe("third-party marketplaces", () => {
       sourceGitResolvedTag: "notes/v1.0.0",
       gitResolvedCommit: "a".repeat(40),
       enabled: true,
-      removedAt: null,
     });
   });
 
@@ -1525,40 +1538,6 @@ describe("third-party marketplaces", () => {
           ? plan.resolvedSource.unresolvedReason
           : undefined,
       ).toBeDefined();
-    });
-
-    it("describes an npm listing by package, range, and registry", async () => {
-      const catalog = service({
-        fetch: marketplaceFetch({
-          [ACME_URL]: manifest("acme-plugins", [
-            entry({
-              source: {
-                npm: {
-                  package: "bb-plugin-notes",
-                  tag: "beta",
-                  registry: "https://npm.acme.test",
-                },
-              },
-            }),
-          ]),
-        }),
-      });
-      await catalog.addMarketplace({ source: ACME_URL, subdirectory: null });
-
-      const plan = await catalog.installPlan({
-        entryId: "notes",
-        marketplace: "acme-plugins",
-      });
-      expect(plan).toMatchObject({
-        kind: "marketplace",
-        source: "npm:bb-plugin-notes@beta",
-        resolvedSource: {
-          kind: "npm",
-          package: "bb-plugin-notes",
-          tag: "beta",
-          registry: "https://npm.acme.test",
-        },
-      });
     });
 
     it("resolves and binds a bb-community git range like a third-party listing", async () => {

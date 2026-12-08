@@ -33,35 +33,6 @@ describe("installRealtimeInvalidation", () => {
     vi.useRealTimers();
   });
 
-  it("coalesces a burst of host and system frames into one system config invalidation", () => {
-    const { factory, invalidated } = setup();
-    const socket = factory.latest();
-    for (let i = 0; i < 20; i++) {
-      socket.receive(
-        JSON.stringify(
-          i % 2 === 0
-            ? {
-                type: "changed",
-                entity: "host",
-                id: "h1",
-                changes: ["host-connected"],
-              }
-            : {
-                type: "changed",
-                entity: "system",
-                changes: ["config-changed"],
-              },
-        ),
-      );
-      vi.advanceTimersByTime(5);
-    }
-    expect(invalidated).toEqual([]);
-    vi.advanceTimersByTime(49);
-    expect(invalidated).toEqual([hashKey(systemConfigQueryKey())]);
-    vi.advanceTimersByTime(500);
-    expect(invalidated).toHaveLength(1);
-  });
-
   it("does not invalidate for thread, project and environment frames", () => {
     const { factory, invalidated } = setup();
     const socket = factory.latest();

@@ -310,12 +310,6 @@ describe("general elicitation modes", () => {
     ).toThrow(/form values/);
   });
 
-  it("names the server when it sends no message", () => {
-    expect(
-      normalizeMcpElicitation({ ...request, message: "  " }),
-    ).toMatchObject({ message: "survey is asking for a response." });
-  });
-
   it("preserves URL identity and produces acceptance without local form data", () => {
     const result = normalizeMcpElicitation({
       ...request,

@@ -15,6 +15,10 @@ import {
 } from "@bb/domain/plugin-interaction-limits";
 import { PROVIDER_FORK_VALUES } from "@bb/domain/provider-fork";
 import {
+  ACTIVE_TURN_DISPLAY_VALUES,
+  DEFAULT_ACTIVE_TURN_DISPLAY,
+} from "@bb/domain/active-turn-display";
+import {
   COMPLETED_TURN_DISPLAY_VALUES,
   DEFAULT_COMPLETED_TURN_DISPLAY,
 } from "@bb/domain/completed-turn-display";
@@ -47,6 +51,7 @@ import type {
   ServerAccessProviderDeclaration,
   PluginProviderCapabilities,
   PluginProviderComposerAction,
+  PluginProviderActiveTurnDisplay,
   PluginProviderCompletedTurnDisplay,
   PluginProviderDeclaration,
   ExperimentalPluginProviderEnvEntry,
@@ -62,6 +67,7 @@ import type {
   PluginSettingValue,
 } from "../backend-contract.js";
 import type { JsonValue } from "../json-value.js";
+import type { PluginProviderPlacement } from "../server-bridge-contract.js";
 import type {
   ExperimentalPluginRpcHandlerContext,
   PluginRpcError,
@@ -99,6 +105,10 @@ export function pluginCliCollisionWarning(
  */
 export const RESERVED_AGENT_TOOL_NAMES: readonly string[] = [
   "update_environment_directory",
+  // The search and call tools an ACP bridge lists in place of deferred tools
+  // (packages/provider-bridge-acp/src/bridge/deferred-tools.ts).
+  "bb_search_tools",
+  "bb_call_tool",
 ];
 
 /** JSON values ≤256KB; larger writes are rejected with a clear error. */
@@ -136,6 +146,7 @@ const pluginProviderEnvEntrySchema = z
       z.object({ serverPath: z.string().startsWith("/") }).strict(),
     ]),
     reason: z.string(),
+    recordValue: z.boolean().optional(),
   })
   .strict();
 
@@ -170,6 +181,18 @@ export function validatePluginProviderEnvEntries(
   }
   return parsed.data;
 }
+
+export const PLUGIN_MCP_SERVER_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/u;
+export const PLUGIN_MCP_SERVERS_MAX = 16;
+const PLUGIN_MCP_SERVER_HEADERS_MAX = 32;
+const PLUGIN_MCP_SERVER_HEADER_VALUE_MAX_CHARS = 8192;
+const HTTP_HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/u;
+const HTTP_HEADER_VALUE_PATTERN = /^[\t\x20-\x7e\x80-\xff]*$/u;
+// The machine's daemon proxy sets these on every request to a plugin route.
+const PLUGIN_MCP_ROUTE_RESERVED_HEADERS: ReadonlySet<string> = new Set([
+  "authorization",
+  "host",
+]);
 
 const PLUGIN_AGENT_STATIC_INSTRUCTIONS_MAX_CHARS = 4096;
 /** Status labels ride on every tool-call event and share one timeline row. */
@@ -1006,6 +1029,27 @@ function validateProviderModelCatalogScope(
   return value as PluginProviderModelCatalogScope;
 }
 
+const PROVIDER_ACTIVE_TURN_DISPLAYS =
+  ACTIVE_TURN_DISPLAY_VALUES satisfies readonly PluginProviderActiveTurnDisplay[];
+
+function validateProviderActiveTurnDisplay(
+  providerId: string,
+  value: unknown,
+): PluginProviderActiveTurnDisplay {
+  if (value === undefined) {
+    return DEFAULT_ACTIVE_TURN_DISPLAY;
+  }
+  if (
+    typeof value !== "string" ||
+    !(PROVIDER_ACTIVE_TURN_DISPLAYS as readonly string[]).includes(value)
+  ) {
+    throw new Error(
+      `provider "${providerId}" experimental_activeTurnDisplay must be one of ${PROVIDER_ACTIVE_TURN_DISPLAYS.join(", ")}`,
+    );
+  }
+  return value as PluginProviderActiveTurnDisplay;
+}
+
 const PROVIDER_COMPLETED_TURN_DISPLAYS =
   COMPLETED_TURN_DISPLAY_VALUES satisfies readonly PluginProviderCompletedTurnDisplay[];
 
@@ -1280,12 +1324,15 @@ export type NormalizedPluginProviderDeclaration = Omit<
   | "experimental_nativeCommandRoots"
   | "experimental_resolvesNativeRoots"
   | "internal_DO_NOT_USE_guidedSignIn"
+  | "experimental_placement"
 > & {
+  readonly experimental_placement: PluginProviderPlacement;
   readonly experimental_nativeSkillRoots?: ProviderNativeRoots;
   readonly experimental_nativeCommandRoots?: ProviderNativeRoots;
   readonly experimental_resolvesNativeRoots: boolean;
   readonly internal_DO_NOT_USE_guidedSignIn: boolean;
   readonly completedTurnDisplay: PluginProviderCompletedTurnDisplay;
+  readonly experimental_activeTurnDisplay: PluginProviderActiveTurnDisplay;
   readonly maintenance: {
     readonly health: boolean;
     readonly usage: boolean;
@@ -1332,6 +1379,9 @@ const READ_EXPERIMENTAL_PROVIDER_DECLARATION_FIELDS: ReadonlySet<string> =
   new Set([
     "experimental_bridgeOptions",
     "experimental_visibility",
+    "experimental_placement",
+    "experimental_activeTurnDisplay",
+    "experimental_serverBridge",
     "experimental_nativeSkillRoots",
     "experimental_nativeCommandRoots",
     "experimental_resolvesNativeRoots",
@@ -1530,6 +1580,10 @@ export function validatePluginProviderDeclaration(
     id,
     declaration.completedTurnDisplay,
   );
+  const activeTurnDisplay = validateProviderActiveTurnDisplay(
+    id,
+    declaration.experimental_activeTurnDisplay,
+  );
   const bridgeOptions =
     declaration.experimental_bridgeOptions === undefined
       ? undefined
@@ -1537,6 +1591,23 @@ export function validatePluginProviderDeclaration(
           id,
           declaration.experimental_bridgeOptions,
         );
+  const placement = declaration.experimental_placement ?? "host";
+  if (placement !== "host" && placement !== "server") {
+    throw new Error(
+      `provider "${id}" experimental_placement must be "host" or "server"`,
+    );
+  }
+  const serverBridge = declaration.experimental_serverBridge;
+  if (placement === "server" && typeof serverBridge !== "function") {
+    throw new Error(
+      `provider "${id}" experimental_placement "server" requires experimental_serverBridge, a function (host) => bridge`,
+    );
+  }
+  if (placement === "host" && serverBridge !== undefined) {
+    throw new Error(
+      `provider "${id}" experimental_serverBridge requires experimental_placement "server"`,
+    );
+  }
   const visibility = declaration.experimental_visibility ?? "always";
   if (visibility !== "always" && visibility !== "installed") {
     throw new Error(
@@ -1637,10 +1708,15 @@ export function validatePluginProviderDeclaration(
       ? {}
       : { experimental_bridgeOptions: bridgeOptions }),
     experimental_visibility: visibility,
+    experimental_placement: placement,
+    ...(serverBridge === undefined
+      ? {}
+      : { experimental_serverBridge: serverBridge }),
     maintenance: normalizedMaintenance,
     capabilities: normalizedCapabilities,
     composerActions,
     completedTurnDisplay,
+    experimental_activeTurnDisplay: activeTurnDisplay,
     ...(strings === undefined ? {} : { strings: strings }),
     ...(serviceTiers === undefined ? {} : { serviceTiers: serviceTiers }),
     ...(reasoningLevels === undefined
@@ -2046,6 +2122,10 @@ const RENAMED_AGENT_TOOL_FIELDS: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
+const KNOWN_AGENT_TOOL_FIELDS: ReadonlySet<string> = new Set([
+  "experimental_alwaysListed",
+]);
+
 /**
  * Reject the fields a registration never reads. Renamed fields get the
  * message above; any other `experimental_` field is unknown (the same
@@ -2061,7 +2141,7 @@ function rejectStaleAgentToolFields(toolName: string, tool: object): void {
     if (renamed !== undefined) {
       throw new Error(`registerTool: ${renamed} (tool "${toolName}")`);
     }
-    if (key.startsWith("experimental_")) {
+    if (key.startsWith("experimental_") && !KNOWN_AGENT_TOOL_FIELDS.has(key)) {
       unknownKeys.push(key);
     }
   }
@@ -3367,6 +3447,7 @@ export function normalizeAgentToolRegistration(args: {
     description: string;
     instructions?: string;
     presentation?: PluginRowPresentation;
+    experimental_alwaysListed?: boolean;
     parameters: unknown;
     execute(
       params: never,
@@ -3378,6 +3459,7 @@ export function normalizeAgentToolRegistration(args: {
   description: string;
   presentation: PluginRowPresentation | null;
   instructions: string | null;
+  alwaysListed: boolean;
   inputSchema: unknown;
   parse: AgentToolParse;
   execute: AgentToolExecute;
@@ -3434,6 +3516,14 @@ export function normalizeAgentToolRegistration(args: {
       `tool "${name}" must provide an execute(params, ctx) function`,
     );
   }
+  if (
+    tool.experimental_alwaysListed !== undefined &&
+    typeof tool.experimental_alwaysListed !== "boolean"
+  ) {
+    throw new Error(
+      `tool "${name}" experimental_alwaysListed must be a boolean`,
+    );
+  }
   const parameters: unknown = tool.parameters;
   let inputSchema: unknown;
   let parse: AgentToolParse;
@@ -3482,6 +3572,7 @@ export function normalizeAgentToolRegistration(args: {
       tool.instructions !== undefined && tool.instructions.trim().length > 0
         ? tool.instructions
         : null,
+    alwaysListed: tool.experimental_alwaysListed === true,
     inputSchema,
     parse,
     execute: (tool.execute as AgentToolExecute).bind(tool),
@@ -3843,6 +3934,183 @@ export function normalizePluginAgentConfiguration(args: {
     }),
     instructions,
   };
+}
+
+/** A contributed MCP server after validation: `url` is an absolute address, or
+ * the server path of the contributing plugin's route. */
+export interface NormalizedPluginMcpServer {
+  name: string;
+  url: string | { serverPath: string };
+  headers: Record<string, string>;
+}
+
+/** Server path of a plugin's `bb.http.route` route. */
+export function pluginHttpRouteServerPath(
+  pluginId: string,
+  route: string,
+): string {
+  return `/api/v1/plugins/${pluginId}/http${route}`;
+}
+
+function normalizePluginMcpServerHeaders(
+  label: string,
+  value: unknown,
+  reserved: ReadonlySet<string>,
+): Record<string, string> {
+  if (value === undefined) return {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(`${label}.headers must be an object of strings`);
+  }
+  const entries = Object.entries(value);
+  if (entries.length > PLUGIN_MCP_SERVER_HEADERS_MAX) {
+    throw new Error(
+      `${label}.headers exceeds the ${PLUGIN_MCP_SERVER_HEADERS_MAX}-header limit`,
+    );
+  }
+  const headers: Record<string, string> = {};
+  const seen = new Set<string>();
+  for (const [name, headerValue] of entries) {
+    const lower = name.toLowerCase();
+    if (!HTTP_HEADER_NAME_PATTERN.test(name)) {
+      throw new Error(
+        `${label}.headers has an invalid header name ${JSON.stringify(name)}`,
+      );
+    }
+    if (seen.has(lower)) {
+      throw new Error(`${label}.headers names ${JSON.stringify(name)} twice`);
+    }
+    if (reserved.has(lower)) {
+      throw new Error(
+        `${label}.headers may not set ${JSON.stringify(name)}: bb sets it on requests to a plugin route`,
+      );
+    }
+    if (
+      typeof headerValue !== "string" ||
+      headerValue.length > PLUGIN_MCP_SERVER_HEADER_VALUE_MAX_CHARS ||
+      !HTTP_HEADER_VALUE_PATTERN.test(headerValue)
+    ) {
+      throw new Error(
+        `${label}.headers[${JSON.stringify(name)}] must be a header value of at most ${PLUGIN_MCP_SERVER_HEADER_VALUE_MAX_CHARS} characters`,
+      );
+    }
+    seen.add(lower);
+    headers[name] = headerValue;
+  }
+  return headers;
+}
+
+/**
+ * Validate what a plugin's `experimental_contributeMcpServers` callback
+ * returned. `routePaths` are the paths the plugin registered with
+ * `bb.http.route`. Throws on the first problem, so a malformed result
+ * contributes nothing.
+ */
+export function normalizePluginMcpServers(args: {
+  pluginId: string;
+  routePaths: ReadonlySet<string>;
+  value: unknown;
+}): NormalizedPluginMcpServer[] {
+  if (args.value === null) return [];
+  if (!Array.isArray(args.value)) {
+    throw new Error(
+      "contributeMcpServers() must return an array of { name, route | url, headers? } or null",
+    );
+  }
+  if (args.value.length > PLUGIN_MCP_SERVERS_MAX) {
+    throw new Error(
+      `contributeMcpServers() output exceeds the ${PLUGIN_MCP_SERVERS_MAX}-server limit`,
+    );
+  }
+  const servers: NormalizedPluginMcpServer[] = [];
+  const names = new Set<string>();
+  for (let index = 0; index < args.value.length; index += 1) {
+    const label = `contributeMcpServers() output[${index}]`;
+    const entry: unknown = args.value[index];
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      throw new Error(`${label} must be an object`);
+    }
+    const unknownKeys = Object.keys(entry)
+      .filter((key) => !["name", "route", "url", "headers"].includes(key))
+      .sort();
+    if (unknownKeys.length > 0) {
+      throw new Error(
+        `${label} contains unknown field${unknownKeys.length === 1 ? "" : "s"}: ${unknownKeys.join(", ")}`,
+      );
+    }
+    const name: unknown = Reflect.get(entry, "name");
+    const route: unknown = Reflect.get(entry, "route");
+    const url: unknown = Reflect.get(entry, "url");
+    if (
+      typeof name !== "string" ||
+      !PLUGIN_MCP_SERVER_NAME_PATTERN.test(name)
+    ) {
+      throw new Error(
+        `${label}.name must be 1 to 64 characters of [a-zA-Z0-9_-]`,
+      );
+    }
+    if (names.has(name)) {
+      throw new Error(
+        `contributeMcpServers() output names ${JSON.stringify(name)} twice`,
+      );
+    }
+    if ((route === undefined) === (url === undefined)) {
+      throw new Error(`${label} must have exactly one of route or url`);
+    }
+    if (route !== undefined) {
+      if (
+        typeof route !== "string" ||
+        !route.startsWith("/") ||
+        route.includes("#")
+      ) {
+        throw new Error(
+          `${label}.route must be the path of one of this plugin's HTTP routes, such as "/mcp"`,
+        );
+      }
+      const routePath = route.split("?", 1)[0] ?? route;
+      if (!args.routePaths.has(routePath)) {
+        throw new Error(
+          `${label}.route ${JSON.stringify(routePath)} is not a route plugin ${JSON.stringify(args.pluginId)} registered with bb.http.route`,
+        );
+      }
+      servers.push({
+        name,
+        url: { serverPath: pluginHttpRouteServerPath(args.pluginId, route) },
+        headers: normalizePluginMcpServerHeaders(
+          label,
+          Reflect.get(entry, "headers"),
+          PLUGIN_MCP_ROUTE_RESERVED_HEADERS,
+        ),
+      });
+    } else {
+      let parsed: URL | null = null;
+      try {
+        parsed = typeof url === "string" ? new URL(url) : null;
+      } catch {
+        parsed = null;
+      }
+      if (
+        parsed === null ||
+        (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+        parsed.username !== "" ||
+        parsed.password !== ""
+      ) {
+        throw new Error(
+          `${label}.url must be an absolute http or https address without credentials`,
+        );
+      }
+      servers.push({
+        name,
+        url: parsed.href,
+        headers: normalizePluginMcpServerHeaders(
+          label,
+          Reflect.get(entry, "headers"),
+          new Set(),
+        ),
+      });
+    }
+    names.add(name);
+  }
+  return servers;
 }
 
 function normalizeRpcIssuePath(

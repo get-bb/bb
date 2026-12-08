@@ -1,0 +1,62 @@
+<clickhouse>
+    <profiles>
+        <default>
+            <max_memory_usage>1500000000</max_memory_usage>
+            <max_bytes_before_external_group_by>750000000</max_bytes_before_external_group_by>
+            <max_bytes_before_external_sort>750000000</max_bytes_before_external_sort>
+        </default>
+        <ingest>
+            <async_insert>1</async_insert>
+            <wait_for_async_insert>1</wait_for_async_insert>
+            <async_insert_busy_timeout_max_ms>1000</async_insert_busy_timeout_max_ms>
+            <input_format_skip_unknown_fields>1</input_format_skip_unknown_fields>
+            <date_time_input_format>best_effort</date_time_input_format>
+        </ingest>
+        <reader>
+            <readonly>2</readonly>
+            <max_execution_time>60</max_execution_time>
+            <max_memory_usage>1500000000</max_memory_usage>
+            <max_bytes_before_external_group_by>750000000</max_bytes_before_external_group_by>
+            <max_bytes_before_external_sort>750000000</max_bytes_before_external_sort>
+        </reader>
+    </profiles>
+
+    <users>
+        <default>
+            <password from_env="CLICKHOUSE_ADMIN_PASSWORD"/>
+            <networks>
+                <ip>127.0.0.1</ip>
+                <ip>::1</ip>
+            </networks>
+            <profile>default</profile>
+            <quota>default</quota>
+            <access_management>1</access_management>
+            <named_collection_control>1</named_collection_control>
+        </default>
+        <ingest>
+            <password from_env="CLICKHOUSE_INGEST_PASSWORD"/>
+            <networks>
+                <ip>::/0</ip>
+            </networks>
+            <profile>ingest</profile>
+            <quota>default</quota>
+            <grants>
+                <query>GRANT INSERT ON telemetry.events</query>
+            </grants>
+        </ingest>
+        <reader>
+            <password from_env="CLICKHOUSE_READER_PASSWORD"/>
+            <networks>
+                <ip>::/0</ip>
+            </networks>
+            <profile>reader</profile>
+            <quota>default</quota>
+            <grants>
+                <query>GRANT SELECT ON telemetry.*</query>
+                <query>GRANT SELECT ON system.disks</query>
+                <query>GRANT SELECT ON system.parts</query>
+                <query>GRANT SELECT ON system.backup_log</query>
+            </grants>
+        </reader>
+    </users>
+</clickhouse>

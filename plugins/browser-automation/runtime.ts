@@ -248,6 +248,7 @@ export async function createRuntime(args: {
             `--user-data-dir=${profile}`,
             "--no-first-run",
             "--no-default-browser-check",
+            "--disable-features=MacAppCodeSignClone",
             "--window-size=1280,720",
             "about:blank",
           ],

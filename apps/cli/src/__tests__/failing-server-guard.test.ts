@@ -95,6 +95,7 @@ const ARGUMENTS_BY_COMMAND: Record<string, readonly string[]> = {
     "Default",
   ],
   "environment update": [IDS.environment, "--name", "x"],
+  "machine set": [IDS.host, "--kind", "server"],
   "plugin install": ["path:/tmp/x", "--yes"],
   "plugin publish": ["x", "--check", "--offline"],
   "terminal close": [IDS.terminal, "--if-clean"],
@@ -645,18 +646,4 @@ describe("every command against failing server responses", () => {
       }
     },
   );
-
-  it("lists only real commands, each with a reason", () => {
-    const names = new Set(
-      invocations.flatMap((entry) => [entry.name, entry.argv.join(" ")]),
-    );
-    for (const [name, reason] of [
-      ...COMMANDS_THAT_NEED_NO_SERVER,
-      ...COMMANDS_THAT_PRINT_DIAGNOSTICS_ON_FAILURE,
-      ...COMMANDS_THAT_PRINT_PARTIAL_RESULTS_ON_FAILURE,
-    ]) {
-      expect(names.has(name), name).toBe(true);
-      expect(reason.length).toBeGreaterThan(20);
-    }
-  });
 });

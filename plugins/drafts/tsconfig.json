@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["server.ts", "app.tsx", "app.test.tsx", "vitest.config.ts"]
+  "include": ["server.ts", "app.tsx", "vitest.config.ts"]
 }

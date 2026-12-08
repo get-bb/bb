@@ -223,6 +223,7 @@ interface WorkflowRowArgs extends RowBaseOverrideArgs {
   id?: string;
   itemId?: string;
   model?: string | null;
+  script?: TimelineWorkflowWorkRow["script"];
   seq?: number;
   sourceSeqEnd?: number;
   sourceSeqStart?: number;
@@ -957,6 +958,7 @@ export function workflowRow({
   threadId,
   turnId,
   usage = null,
+  script = null,
   workflow = null,
   workflowName = "fixture-workflow",
 }: WorkflowRowArgs = {}): TimelineWorkflowWorkRow {
@@ -986,6 +988,7 @@ export function workflowRow({
     usage,
     summary,
     error,
+    script,
     completedAt: completedAtFromDuration(base.startedAt, durationMs),
   };
 }
@@ -1000,6 +1003,28 @@ export function backgroundCommandRow(
     usage: null,
     ...args,
     taskType: "local_bash",
+  });
+}
+
+export function backgroundScriptRow(
+  args: WorkflowRowArgs = {},
+): TimelineWorkflowWorkRow {
+  return workflowRow({
+    description: "Running the integration suite",
+    workflowName: null,
+    workflow: null,
+    usage: null,
+    script: {
+      jobId: "j_42",
+      startedAt: null,
+      currentCall: null,
+      lastNotice: null,
+      outputTail: null,
+      outputBytes: 0,
+      result: null,
+    },
+    ...args,
+    taskType: "local_script",
   });
 }
 
@@ -1266,6 +1291,7 @@ export function delegationRow({
     description,
     output,
     completedAt: completedAtFromDuration(base.startedAt, durationMs),
+    backgroundScript: null,
     childRows,
   };
 }

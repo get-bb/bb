@@ -23,6 +23,8 @@ import {
   SIDEBAR_STANDARD_ROW_PADDING_CLASS,
 } from "@bb/shared-ui/sidebar-row-classes";
 import { ShortcutPill } from "@bb/shared-ui/shortcut-pill";
+import { splitPluginDisplayName } from "@bb/domain/plugin-display-name";
+import { PluginNameTagSlot } from "@/components/plugin/management/PluginNameTag";
 import { PluginIcon } from "@/components/plugin/PluginIcon";
 import {
   SectionSidebar,
@@ -415,20 +417,26 @@ export function SettingsSidebarContent({
                 <SectionSidebarLabel>Plugins</SectionSidebarLabel>
               </div>
               <div className="mt-1 space-y-0.5">
-                {pluginEntries.map((entry) => (
-                  <SectionSidebarRow
-                    key={entry.id}
-                    active={activePluginId === entry.id}
-                    label={entry.label}
-                    to={getSettingsTargetPath({ pluginId: entry.id })}
-                  >
-                    <PluginIcon
-                      pluginId={entry.id}
-                      icon={entry.icon}
-                      className="size-4 shrink-0"
-                    />
-                  </SectionSidebarRow>
-                ))}
+                {pluginEntries.map((entry) => {
+                  const { name, tag } = splitPluginDisplayName(entry.label);
+                  return (
+                    <SectionSidebarRow
+                      key={entry.id}
+                      active={activePluginId === entry.id}
+                      label={name}
+                      to={getSettingsTargetPath({ pluginId: entry.id })}
+                      trailing={
+                        tag ? <PluginNameTagSlot tag={tag} /> : undefined
+                      }
+                    >
+                      <PluginIcon
+                        pluginId={entry.id}
+                        icon={entry.icon}
+                        className="size-4 shrink-0"
+                      />
+                    </SectionSidebarRow>
+                  );
+                })}
               </div>
             </>
           ) : null}

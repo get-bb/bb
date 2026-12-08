@@ -96,13 +96,16 @@ export function createModalSandboxPlugin(
             host.lifecycle.phase !== "active"
           )
             continue;
+          if (host.ownerThreadId === thread.id) {
+            await bumpIdle(host.id);
+            continue;
+          }
           const resource = await bb.experimental_machines.getResource(host.id);
           if (
             resource !== null &&
             backend.allocationKey(backend.parseResource(resource)) === thread.id
           ) {
             await bumpIdle(host.id);
-            return;
           }
         }
         return;
@@ -137,6 +140,15 @@ export function createModalSandboxPlugin(
             continue;
           }
           if (deps.now() < lastActivity + resolved.settings.idleMs) continue;
+          if (host.ownerThreadId !== null) {
+            const owner = await bb.sdk.threads
+              .get({ threadId: host.ownerThreadId })
+              .catch(() => null);
+            if (owner?.status === "starting" || owner?.status === "active") {
+              await bumpIdle(host.id);
+              continue;
+            }
+          }
           await bb.sdk.hosts.experimental_suspend({ hostId: host.id });
         } catch (error) {
           if (hasErrorCode(error, "machine_busy")) continue;

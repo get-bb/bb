@@ -1,0 +1,303 @@
+# MCP connections (`bb--mcp-gateway`)
+
+bb connects to MCP servers once and serves them to agents. This file explains the code; `PLUGIN_OVERVIEW.md` is the user-facing description and `skills/mcp-gateway/SKILL.md` is what agents read.
+
+The plugin registers nothing unless the `mcpGateway` experiment is on. The experiment is in the early adopter set (`earlyAdopterExperiments` in `packages/domain/src/experiments.ts`): on by default for early adopters, off for everyone else, and a value set by hand wins either way. `bb.name` carries the `[Early access]` tag.
+
+## Layout
+
+| File                                               | What it holds                                                                                                                                                       |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/server.ts`                                    | The plugin factory: store, engine, the `/mcp` route, RPC, CLI.                                                                                                      |
+| `src/connections.ts`                               | The connection table and its validation. Header values are sealed.                                                                                                  |
+| `src/secrets.ts`                                   | AES-256-GCM sealing with a key kept in the plugin's own directory (mode 0600). Sealed text is bound to a purpose, so one row's secret does not open as another's.   |
+| `src/tokens.ts`                                    | Session tokens (`bbgw_s_…`): signed, expiring, naming a thread, its project and its machine, or none. A thread's own token is kept sealed so it survives a restart. |
+| `src/access.ts`                                    | Who can use a connection: its home, its default, project and thread switches, and tool switches.                                                                    |
+| `src/service.ts`                                   | The operations on connections. CLI and RPC both call it.                                                                                                            |
+| `src/cli.ts`                                       | `bb mcp-gateway`.                                                                                                                                                   |
+| `src/agent-tools.ts`                               | The tools every agent gets: list connections, search tools, call a tool, test a connection.                                                                         |
+| `src/manage.ts`                                    | What an agent may change, and the cards that ask the person first: add, import, change, sign in, remove. CLI and agent tools both call it.                          |
+| `src/manage-tools.ts`                              | The five agent tools over `manage.ts`.                                                                                                                              |
+| `src/proposal.ts`                                  | The digest a card is bound to, and the check for credentials in an address.                                                                                         |
+| `src/key-field.tsx`                                | The masked field for a key, shared by the key card and an imported connection's "Needs a key".                                                                      |
+| `src/cards.ts`, `src/approval-cards.tsx`           | The approval card and the masked key card: their payloads and answers (shared by server and app), and how `app.tsx` draws them.                                     |
+| `src/ask-user.ts`, `app.tsx`                       | bb's own card for a server's question.                                                                                                                              |
+| `src/native.ts`                                    | Hands the gateway to agents that have their own MCP client.                                                                                                         |
+| `src/engine/gateway.ts`                            | Serves MCP clients in both eras and reaches servers in both eras.                                                                                                   |
+| `src/engine/upstream.ts`                           | One connection to one server.                                                                                                                                       |
+| `src/engine/interact.ts`                           | The bridge between the two ways a server asks for input.                                                                                                            |
+| `src/engine/request-state.ts`                      | The sealed state between an `input_required` result and its retry.                                                                                                  |
+| `src/engine/names.ts`                              | Tool names in the aggregate view.                                                                                                                                   |
+| `src/settings.tsx`                                 | The Settings page: the list, the add form and a connection's page (overview and tools). It talks to the server only through the RPC contract.                       |
+| `src/who-can-use.tsx`                              | The "Who can use it" choice, on a connection's page and in the add form. `src/access-text.ts` turns switches into words and a choice into switches.                 |
+| `src/tools-tab.tsx`                                | A connection's Tools tab: a switch per tool.                                                                                                                        |
+| `src/project-access.tsx`                           | The "By project" view of the Settings page: a project's connections, each Default, On or Off there.                                                                 |
+| `src/thread-connections.tsx`                       | The MCP connections section of the thread context card and of the thread Info tab: a switch per connection for that thread.                                         |
+| `src/sign-in-row.tsx`                              | The Sign-in row of a connection's page.                                                                                                                             |
+| `src/sign-in-card.ts`, `src/sign-in-card-view.tsx` | The sign-in card in a thread: the prompt that shows it once per thread and connection, and the card itself.                                                         |
+| `src/oauth/`                                       | Signing in to a server with OAuth. See "Signing in" below.                                                                                                          |
+| `src/testing/`                                     | An in-memory MCP server, a fake authorization server, rigs that put the gateway in front of them, and the driver for the conformance suite's client leg.            |
+
+## The two views
+
+- **Aggregate** (`…/http/mcp`): every enabled connection's tools, each named `<short name>__<tool>`. A name that would exceed 64 characters or carries characters some model API refuses is shortened and given a hash of the original. `x-mcp-header` annotations are removed from the schemas, because the gateway builds those headers itself.
+- **One connection** (`…/http/mcp?connection=<short name>`): the server as it is, with its tools, resources, prompts and completion. Plugin routes match exact paths only, so the connection is a query parameter.
+
+## Two eras on both sides
+
+"Modern" is protocol 2026-07-28: no session, capabilities on every request, and a server asks for input by answering `input_required`. "Legacy" is 2025-11-25 and older: a session opened by `initialize`, and a server asks for input by sending a request while the call runs.
+
+Toward clients, `isLegacyRequest` decides per request. Legacy requests go to a transport per session; a session answers only to the token and the view that opened it, and is closed after 30 idle minutes. Everything else goes to the SDK's stateless handler. A modern request that is answered within a second gets a plain JSON response, so an error keeps its HTTP status (400 for a missing capability, 404 for an unknown method). One that takes longer gets the head of an event stream at once and a keep-alive comment every 20 seconds, so a call that waits for a person is not cut off by a proxy's wait for the first byte.
+
+Toward servers, the SDK client probes with `server/discover` and falls back to `initialize`. The stream for list changes (`subscriptions/listen`) opens in the background: a server that answers it slowly or wrongly must not hold up the first call.
+
+A server is told only what the caller of a call can really do. Each connection has one client that declares nothing (it lists the catalog and serves callers who cannot be asked), and further clients are opened as needed, one per set of capabilities (elicitation, sampling, roots) for a modern server, and one per caller and set of capabilities for a legacy server, because of the next section.
+
+## Who a legacy server's question belongs to
+
+A legacy server's request carries nothing that says which call caused it. `Upstream` runs every call inside an `AsyncLocalStorage` scope and wraps `fetch`: when a server request appears on the response stream of a call, it is tagged with that call. A server may instead send it on the session's separate stream; then it goes to the oldest call still running on that session. Since a legacy session serves one caller, the question always reaches the right caller. A request that arrives while no call is running is refused.
+
+## Who answers a question
+
+In order (`Interactor`):
+
+1. The caller's thread is known: bb asks the person with its own card in that thread (`src/ask-user.ts`, `bb.ui.requestInput`, rendered by `app.tsx` with the shared MCP elicitation form). The card is headed with the connection's name. This comes first because not every harness can show a question (OpenCode and Pi declare no elicitation, Codex declines when approvals are off).
+2. A legacy client that declared elicitation: the question is sent on the stream of its call.
+3. A modern client that declared elicitation: the call returns `input_required`. If the server is modern too, its requests (also sampling and roots, when the client declared them) are passed on and its `requestState` travels inside the gateway's own. If the server is legacy, the call to it stays open ("parked") until the client retries with the answer, for at most 10 minutes.
+4. Otherwise the call fails and says why: error `-32021` to a modern client, an error result to anyone else. The gateway never answers "decline" on a person's behalf.
+
+The gateway's `requestState` is sealed and names the token and a digest of the request, so it cannot be read, replayed onto another call, or used by another caller.
+
+## Who can use a connection
+
+A connection has a **home**: every project (`home_project_id` is null) or one project, outside of which it does not exist. Inside its home, whether a thread gets it is decided by the most specific switch that is set:
+
+```
+thread switch (on/off)  >  project switch (on/off)  >  the connection's default (enabled)
+```
+
+"All projects" is the default on; "only some projects" is the default off with the chosen projects switched on; "off until I turn it on" is the default off. The switches are rows of `connection_overrides`; a missing row means "follow the next level". Tool switches (`tool_overrides`) hold only the tools that are off, for every thread.
+
+Membership is computed per request with one indexed query (`AccessStore.rows`: the connections joined to the project's and the thread's rows), never cached, so a switch takes effect on the next request. Every change of a switch, a default or a home tells every connected client that the tool list changed and publishes an `access` realtime event for open pages. A tool that is off, or a connection that is off for the caller, is neither listed nor callable, through the aggregate view, the one-connection view or `bb_mcp_call_tool`; calling it answers "Unknown tool". The caller comes from the token (thread and project) or, for agent tools, from the call's context. A token without a thread sees the connections that are on by default in every project.
+
+Settings sees every connection and every tool, with the tool switches, whatever the scope (`tools.list` over RPC).
+
+### Where a person sets them
+
+- **Settings → MCP connections** lists where each connection is available ("All projects", "All projects but web", the projects it is on in, its project for a project-only connection, "Off until turned on"), worked out in the browser from `connections.list` (`enabled`, `homeProjectId`, the project switches, and the projects' names). A whole row is one button that opens the connection.
+- **A connection's page** has "Who can use it" with Change: All projects (default on), Only some projects (default off, the picked projects switched on and any other project switched on before set back to default), Off until I turn it on (default off, every project switch that was on set back to default), and This project only for a connection whose home is a project. A choice is `connections.update` with `enabled` and `homeProjectId`, then `access.setProject` for each project whose switch changes (`planAudience` in `src/access-text.ts`). The add form asks the same before it adds. Project switches that are off are kept, since a project set them.
+- **By project** (a view of the same Settings page) shows one project's connections, each Default · on, Default · off, On or Off there (`access.project`, `access.setProject`), and adds a connection that exists in that project only. bb has no app slot in a project's own settings, so this lives in the plugin's page with a project picker instead.
+- **In a thread**, an "MCP connections" section shows in two places: the thread context card (the popover from the list icon at the top right of a thread's header, or the card pinned beside the transcript in a wide pane), registered with `app.slots.experimental_threadContextItem` and a `card.section`, and the thread Info tab, registered with `app.slots.experimental_threadInfoSection`. Both are in the `related` group after bb's Child threads and Forks, and share one data hook and one row component. Its count is the number of connections on for the thread. Each connection has a switch for this thread only (`access.thread`, `access.setThread`), with "Needs sign-in" or "Can't reach" from `connections.test` beside a connection that is on (probed once when the section mounts), and the heading's Manage opens the Settings page. Like Child threads, the section is hidden when the thread has no connections, and while the experiment is off. The context card never shows on a phone, but the Info tab does (the Thread details button under the composer, or the right panel button in the header), so phones get the switches there. A thread shown inside a panel, such as a side chat, has neither, so for it a person uses Settings or `bb mcp-gateway access`. bb adds nothing to the composer.
+
+Every one of these follows the `access` and `sign-in` realtime events, so a switch flipped in one place shows in the others.
+
+## What agents get
+
+Nine tools, registered with `bb.agents.registerTool`, so they reach every harness the same way. Four use connections: `bb_mcp_list_connections`, `bb_mcp_search_tools`, `bb_mcp_call_tool` and `bb_mcp_test_connection`. Five change them, each behind a card the person answers (next section): `bb_mcp_add_connection`, `bb_mcp_import_connections`, `bb_mcp_update_connection`, `bb_mcp_sign_in` and `bb_mcp_remove_connection`. A connection added in the middle of a session is usable at once through them, which no harness's own MCP client manages reliably. When at least one connection is on, a line in the thread instructions names the connections.
+
+`bb_mcp_call_tool` calls the engine with the thread as the caller, so a question goes to that thread's person. While the card is open bb answers the tool call with a waiting notice and delivers the result as a message when the person answers.
+
+A legacy server may send its question on its own stream instead of the call's. The SDK client opens that stream right after connecting without waiting for it, so the gateway waits for it (2 seconds at most) before the first call on a new legacy session; otherwise a question asked at once is lost.
+
+## When an agent changes connections
+
+`src/manage.ts` holds every change an agent can ask for. The agent tools and the CLI run from inside a thread both go through it; the Settings page, the RPC and the CLI run from a terminal do not (they are the person).
+
+### What needs the person
+
+| Change                                                                          | Card              |
+| ------------------------------------------------------------------------------- | ----------------- |
+| Switch a connection off for a thread or a project, switch a tool off, `disable` | none              |
+| Add, import, remove                                                             | always            |
+| Switch on for a thread or project (or back to the default), `enable`            | always            |
+| Turn on a tool that is off                                                      | always            |
+| A new address, name, protocol, headers (new keys or clearing them), home        | always            |
+| Sign in                                                                         | bb's sign-in card |
+
+A change with both kinds of parts applies the narrowing parts at once and puts the rest on one card. A request that would change nothing shows no card.
+
+An agent-proposed connection (`bb_mcp_add_connection`, `bb_mcp_import_connections`, and `add` / `import --apply` from a thread) is proposed for all projects and every thread. The card lets the person narrow it on two axes before approving: **Projects** (All projects: `home_project_id` null; This project: the thread's project as home) and **Threads** (Every thread: on by default; This thread only: off by default with a thread switch on for the proposing thread, the same `connection_overrides` row the thread context section and `access.setThread` write). `home: "project"` and `thisThreadOnly: true` (`--home project`, `--this-thread-only`) only choose where the card starts; `add --off` from a thread adds a third Threads choice, Nobody until switched on, and starts there.
+
+### Bound to the exact config
+
+Each request becomes a proposal kept in memory: the exact configuration that will be applied (name, short name, address, protocol, the declared header names, home, default, the thread it is switched on for, who asked; for an import the host, project path and every entry's key, name, source, file, address, header names and values to enter; for a change the connection as it is now and every change; for a removal the connection as it is now). Its digest is SHA-256 over a canonical JSON form (keys sorted). The card's payload shows the configuration as rows and carries the proposal id and the digest; the answer must carry both. For an add or import, every combination of the Projects and Threads choices is its own proposal with its own digest, and the payload's `audience` lists them; the card starts on the one whose digest is `digest` and answers with the digest of the combination the person picked. bb applies the stored configuration of the proposal with that digest and nothing else from the answer, and the key card that follows is bound to the same digest.
+
+- A digest or proposal id that does not match refuses the change.
+- A new request for the same thing in the same thread (an add with the same short name or name, any change or removal of the same connection, any import) closes the earlier card and its tool call reports that it was replaced. The new card has a new digest, so an approval of the old one cannot apply to it.
+- A change or removal checks, after approval, that the connection is still what the card showed. If anyone changed it meanwhile, nothing is applied.
+- An import scans the machine again after approval and refuses if any approved entry changed; after the import it checks that every added connection is one of the approved entries with the approved address, and removes them all otherwise. `createImportService` reads the files again itself and its keys are bound to each definition, so a changed entry is skipped there too.
+
+The card says what will happen: the address (in full), who gets it (for an add or import, the Projects and Threads choices, and for a change "This project (name)", "Every project", or "Nobody until switched on"), and how it signs in: "An API key, which you enter next" for declared keys, otherwise "None, or a sign-in if the server asks for one". bb does not contact an address before the person approves, so it cannot know in advance whether a server wants OAuth; after approval the first contact tells, and the sign-in card follows. A query parameter named like a key (`token`, `key`, `secret`, `auth`, `sig`, …), a value or path segment with a known key prefix (`sk_`, `ghp_`, `xoxb-`, a JWT, …) or a long random-looking value is flagged on the card without repeating the value. What the agent says as its reason is shown in quotes, attributed to it.
+
+### Keys
+
+A key is declared by name only: `secrets: [{ kind: "header", name, description }]`. After the approval a second card has one masked field per key (`src/approval-cards.tsx`). The values go to the connection's sealed headers and nowhere else: they are not in any card payload, in what the row keeps (`describeSubmission` returns the names only), in a tool result or CLI output (results are also scrubbed of the values before they leave), or in a log line. For `Authorization`, a value without a scheme is sent as `Bearer <value>`. Cancelling the key card adds nothing. An import whose entries reference values asks for them the same way, per connection, after the import; cancelling leaves the connection without them and says so, and its page in Settings keeps showing "Needs a key".
+
+There is one way to enter a key, wherever it is asked for: the masked field `KeyField` (`src/key-field.tsx`), used by the key card in a thread and by "Needs a key" → Enter values on an imported connection's page, and one way to store it: `service.setHeaderValues` (RPC `connections.setHeaderValues`), which replaces only the named headers, keeps the others, and applies the `Bearer` rule. Both check a value with the same schema (`secretValueSchema`: one line, at most 8 KiB). An add stores its keys in the same step as the connection, with the same rule.
+
+### Signing in
+
+`bb_mcp_sign_in`, and an add whose server asks for a sign-in, show bb's sign-in card (`src/sign-in-card.ts`) in the thread, the same card a call that needs a sign-in shows, and report "signed in" or "declined". `bb_mcp_sign_in` asks for more access when the stored sign-in needs it. `setUpGateway` takes another `SignInPrompt` as an option, for tests.
+
+### The CLI from a thread
+
+`bb mcp-gateway add | update | enable | remove | access --set | tool` run with a thread in their context (an agent's shell has `BB_THREAD_ID`) go through the same cards in that thread and wait for the answer; the card does not depend on the command still waiting, so if the shell gives up the change still happens when the person approves. `--header` and `--bearer` are refused there: `--ask-header <name>` (or `"<name>=<what it is>"`) asks the person for the value. From a terminal without a thread the commands apply directly, as before. `bb mcp-gateway import --apply <key>… | --all` from a thread resolves the machine and project path as from a terminal, then shows one import card for exactly those entries; a listing (no `--apply`) shows no card. From a thread an import is proposed for every project and thread, narrowed on the card; from a terminal it stays every project unless `--home`.
+
+### The management setting
+
+The plan's per-thread setting (off / ask / allow in this project) is not built: every thread is "ask".
+
+### Who answers a card: what bb cannot tell
+
+This is a known limit of phase 1, to be fixed in phase 2 (the user's decision: document it now, fix it later).
+
+The plugin receives only the submitted value (`PluginInteractionResult`); it is not told who submitted it, and plugin RPC reports every caller but another plugin as `client`. So two paths get around a card:
+
+- **Answering the card itself.** `bb thread interactions respond <id> --self --value '<json>'` (`POST /threads/:id/interactions/:id/respond`) checks no caller beyond normal API access, and an agent's shell can reach it with its machine's credentials and `BB_THREAD_ID`. The payload, digest included, is readable the same way (`bb thread interactions show --self`).
+- **Skipping the card.** `bb plugin rpc call bb--mcp-gateway connections.add …` (and the other RPC methods) applies directly, as for the person in Settings. The CLI's routing through cards depends on the thread id the CLI sends, which an agent can leave out.
+
+The cards keep an agent that uses the tools and commands it is given from changing connections without the person; they are not a hard boundary against one that deliberately uses bb's API as the person. For scale: an agent with a shell on a machine can already edit its own agent's MCP configuration there.
+
+Fix options for phase 2, both in core: tell plugins who answered an interaction and who called an RPC method (the person, or a thread's credential), so the gateway can refuse a card answered by the thread that proposed it and RPC changes from a thread; or refuse `respond` and plugin RPC from a thread's own credential.
+
+## Handing the gateway to agents
+
+`src/native.ts` registers one `bb.agents.experimental_contributeMcpServers` callback. For a thread it returns one server, named `bb`, at the plugin's own `/mcp` route (the aggregate view), with a session token for that thread in `x-bb-mcp-token`. bb turns the route into the address the agent's machine uses and gives it to the agent: Claude Code names the tools `mcp__bb__<short name>__<tool>`, Codex gets `mcp_servers.bb` with a 900 second call timeout, and an ACP agent gets HTTP if it declares HTTP MCP, or a stdio command otherwise. The command runs the bridge itself as a Streamable HTTP proxy; the URL and headers come from the child environment, not the command line. Nobody writes MCP configuration by hand.
+
+It returns nothing while no connection is on for the thread, so a thread without servers has no empty MCP server. The plugin names no harness: bb gives the server only to an agent whose bridge says it takes HTTP MCP servers, so Pi and bb harness, which have no MCP client, never see it and use the agent tools above.
+
+An agent session keeps the headers it started with, and Claude Code restarts a session whose servers changed. So the token lives 30 days and the callback returns the same token for a thread until half of that is gone. The token is stored sealed in `session_tokens` (one row per token, keyed by its nonce), so a restart of bb or of the plugin hands the thread the same token. A thread that moves to another machine or project, or whose token is past half its life, gets a new one; the old one is revoked after a grace of 60 seconds for calls in flight, and `verify` refuses a revoked nonce.
+
+The route checks the token against core's HTTP caller verdict, not a header supplied by the agent:
+
+- A machine credential needs a token bound to that exact, identified host. No host ID is not a match.
+- An owner request can use a hostless token or a token bound to the server's own host. Core reads that host ID from the daemon's `host-id` file in the shared data directory. If it is missing, only a hostless token works. This exception lets a local daemon that uses the bare server URL instead of its machine-auth proxy use its own token, without letting an owner replay another machine's token.
+- Other callers, including anonymous requests when sign-in is required, cannot use a gateway token. A gateway token does not sign a client in to bb.
+
+Tokens printed by `bb mcp-gateway token` have no host and live at most 24 hours. Without a thread they are stateless. With a thread their nonce is registered too: the revocation deadline is set to the expiry so these short-lived tokens are neither reused nor rotated by native session construction. Archiving or deleting a thread deletes all its rows, including tokens still in their rotation grace. Verification requires a row for any thread token, so a thread-scoped CLI token from before this check must be reissued.
+
+`server.ts` calls `contributeNativeMcpServer` after it registers the `/mcp` routes: bb refuses a route the plugin has not registered.
+
+## Importing from agents
+
+Settings → MCP connections → Add connection → Import, the `import` CLI command and the `imports.*` RPC methods read the selected machine. Scanning never invokes an agent, runs a command, follows substitutions, contacts an MCP server or edits the source file. It is a one-time copy, not a sync. In particular, a loopback URL in the copy refers to the **bb server** when used, not to the source machine.
+
+| Agent                                                      | Files checked on that machine                                                                                                                  |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Claude Code](https://code.claude.com/docs/en/mcp)         | `~/.claude.json` (`mcpServers` and, for the chosen project path, `projects[path].mcpServers`); project `.mcp.json`                             |
+| [Codex](https://developers.openai.com/codex/mcp/)          | `~/.codex/config.toml` (`mcp_servers` tables)                                                                                                  |
+| [OpenCode](https://opencode.ai/docs/mcp-servers/)          | `~/.config/opencode/opencode.json` and `.jsonc`; the project's `opencode.json` and `.jsonc`. Reads named entries under `mcp` or `mcp.servers`. |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | User and project `.gemini/settings.json` (`mcpServers`); `httpUrl` is Streamable HTTP, `url` is SSE.                                           |
+
+The entry point is `createImportService` in `src/import/service.ts`. Each parser returns a display definition, never raw configuration. File contents come only from `bb.sdk.files.read` with an explicit host, absolute path and root. The home is `hosts.directory({hostId}).directory`: without a path the SDK browses the **host's** home. Missing files are normal; read/parse failures are reported without the underlying exception or file contents.
+
+`imports.machines(null)` lists the picker choices and default. `imports.scan({hostId, projectPath?})` returns definitions, selection keys and unreadable paths. `imports.apply({hostId, projectPath?, keys, homeProjectId?, enabled?})` reads those files again and copies matching keys without probing. A key is bound to the machine, source path, project and sanitized definition: a changed address cannot be substituted for the one the person checked. Existing addresses and stale choices are skipped. The result is `{added: [{connection, needsValues}], skipped: [{key, reason}]}`.
+
+The copy keeps header **names** to re-enter, never their values, not even environment variable references. Commands (phase 2), explicit legacy HTTP+SSE, and addresses with credentials or substitutions cannot be imported. Command arguments and environment settings do not leave the parser. An agent imports with `bb_mcp_import_connections` and from its shell with `import --apply`; both show the approval card first ("When an agent changes connections"). `IMPORT_MIGRATIONS` appends a table for the expected header names, separate from sealed, actually configured headers, and a URL lookup index. `imports.needsValues({connection})` compares the names with the current headers so the connection's page can ask for missing values even after a restart. Nothing re-reads agent configuration to show that page.
+
+## Signing in
+
+A server that wants OAuth answers 401. `src/oauth/` turns that into a sign-in a person finishes in a browser, and keeps the token so no agent and no harness ever holds it.
+
+| File                                        | What it holds                                                                                                                                                        |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manager.ts`                                | The flow: the wrapper around a connection's `fetch`, starting a sign-in, finishing it, renewing, signing out.                                                        |
+| `store.ts`                                  | Three tables, appended to the plugin's migrations after the connection table: `oauth_clients`, `oauth_tokens`, `oauth_pending`. Everything secret in them is sealed. |
+| `guard.ts`                                  | Which addresses a sign-in may make bb fetch.                                                                                                                         |
+| `origins.ts`                                | Where a sign-in may come back to, and the client document bb publishes about itself.                                                                                 |
+| `sign-in.ts`                                | The three operations (start, finish, sign out) that RPC, CLI and the callback route share.                                                                           |
+| `plugin.ts`                                 | The wiring: the two HTTP routes and the realtime event.                                                                                                              |
+| `rpc.ts`, `cli.ts`, `pages.ts`, `errors.ts` | The RPC methods, the CLI commands, the page the browser ends on, and the two error types.                                                                            |
+
+### The steps
+
+1. **Noticing.** `UpstreamTarget.authorize` wraps the `fetch` of every client the engine opens to a connection. A 401 with no stored token becomes `NeedsSignInError` (carrying the connection's id, short name and name) when the challenge names `resource_metadata`, or else when discovery finds authorization server metadata for the server (asked once, and a "no" is remembered for five minutes). A server that only wants an API key therefore still shows "Can't reach" with its 401, and a connection that sends its own `Authorization` header is left alone. The error extends the SDK's `UnauthorizedError`, so the SDK's version probe passes it through instead of trying the other era. Its message is what a caller outside a thread sees: `<name> needs you to sign in: Settings → MCP connections`; a caller in a thread gets the sign-in card instead (below). A probe reports it as `needsSignIn`, which is what tells "Needs sign-in" apart from "Can't reach".
+2. **Starting** (`connections.signIn`, `bb mcp-gateway sign-in`). The SDK's `auth()` does the work, driven through an `OAuthClientProvider` that lives for this one call: protected resource metadata (RFC 9728, from the challenge or the well-known addresses), authorization server metadata (RFC 8414, then OpenID Connect discovery) with the check that the document names the issuer it was fetched for, the choice of scope, the resource indicator (RFC 8707), registration, the PKCE pair and the authorization address. What bb adds: it refuses a server whose metadata does not list `S256`, it always sends `resource`, and it picks the client (next section). The `state` is 32 random bytes. bb stores its SHA-256 as the key of a pending row with the connection, the issuer, the redirect address and, sealed, the code verifier, the metadata and the client. A pending row lives 10 minutes and a connection has at most one.
+3. **Coming back** (the callback route, or `connections.finishSignIn` / `bb mcp-gateway finish-sign-in` with the pasted address). The pending row is deleted as it is read, so a `state` works once. Then, before anything else is looked at, the `iss` parameter is checked against the recorded issuer with the SDK's `validateAuthorizationResponseIssuer` (RFC 9207): a wrong issuer, or a missing one when the metadata promised it, ends the sign-in, and an `error` parameter that came with it is neither shown nor acted on. Only then is the code exchanged, with the SDK's `exchangeAuthorization`, against the token endpoint recorded in step 2. Nothing is discovered again at this point.
+4. **Using.** The wrapper adds `Authorization: Bearer` to requests for the connection's own origin and to no other. Tokens of any type other than Bearer are refused.
+5. **Renewing.** A token within 60 seconds of its expiry is renewed before the request; a 401 on a stored token renews once and retries the request once. Both go through one promise per connection (`refreshing`), so calls that arrive together cause one refresh and all use its result; a call that arrives with an already replaced token just uses the new one. This matters because an authorization server that rotates refresh tokens treats a second use of the old one as theft. `invalid_grant`, `invalid_client` or `unauthorized_client` deletes the tokens and the connection needs a sign-in again; any other failure (the server is down) leaves them alone.
+6. **More access.** A 403 with `insufficient_scope` that names a scope bb has not asked for yet fails the call with `<name> needs more access: sign in again in Settings → MCP connections`, and the next sign-in asks for the union of the old scopes and the new one. The same challenge a second time is a plain error.
+7. **Signing out** revokes the refresh token and the access token when the server has a revocation endpoint (RFC 7009), then deletes them either way. The client registration stays, so signing in again does not register again.
+
+The engine's own 401 handling is used instead of the SDK transport's `authProvider` for two reasons: that path refreshes without a lock, and on any 401 it would start a new interactive sign-in (registering a client and making a `state`) with no person present.
+
+### Which client bb is
+
+Per issuer, in this order: a client the person registered themselves (`--client-id`, or "Use my own OAuth app"); bb's client document, when the metadata says `client_id_metadata_document_supported` and the document can be fetched from outside; dynamic registration when there is a `registration_endpoint`; otherwise `connections.signIn` answers `needs_client` with the redirect address to register. Clients are stored by connection and issuer: a registration as soon as it is made, so sign-ins that are started and abandoned do not register again, and a person's own client only once a sign-in with it has worked. A client is never offered to another issuer: when a server moves to a new authorization server, a registered client is registered again there, and a person's own client makes the sign-in stop with an explanation instead of sending its secret somewhere new.
+
+The client document is served by the plugin at `…/http/oauth/client.json` with `auth: "none"`, because an authorization server fetches it without credentials. It is public by nature (a name and a redirect address), answers only when asked at an https address bb knows as its own (anything else gets 404), and is used only after bb has fetched it through its own public https address and read its own `client_id` back. If a gate in front of bb does not let that through, bb falls back to registration.
+
+### The callback route
+
+`GET …/http/oauth/callback` has `auth: "local"`: the browser that comes back must be signed in to bb (or bb must have sign-in turned off). That works for a redirect from another site because bb's session cookie is `SameSite=Lax` and a top-level GET sends no `Origin` header. `state` alone would be enough to make the route safe to expose, since it cannot be guessed and is single-use; requiring a bb session as well means a sign-in can only be finished in a browser of this bb's owner. When that browser cannot reach bb (bb is remote and the service only allows a loopback redirect), the address it ends on can be pasted into the dialog or given to `finish-sign-in`.
+
+The page it answers with is static HTML with no script, `Content-Security-Policy: default-src 'none'`, `no-store` and `no-referrer`. It shows the connection's name and bb's own sentences, never a value from the query. The Settings page learns the outcome from a realtime event on the `sign-in` channel.
+
+The redirect address is built from the origin the person is using bb from (`origin` in the RPC, `--origin` in the CLI). It must be one of bb's own addresses (the app URL, a route or server-access address from the system config) or this machine, and must be https unless it is this machine.
+
+### What a sign-in may make bb fetch
+
+Every address in a sign-in comes from the server or its authorization server, so `guard.ts` checks each before fetching: http or https only, no credentials in the address, never a link-local or unspecified address (the cloud metadata address among them), and a server at a public address cannot send bb to a private or loopback one, nor to plain http. A server on this machine or the local network may use its neighbours. Redirects are not followed, answers are cut off at 1 MB and requests at 15 seconds. The SDK adds two checks of its own: a token endpoint must be https unless it is on this machine, and a token or registration request is not followed to another origin.
+
+### What is stored and shown
+
+Tokens, refresh tokens, client secrets and code verifiers are sealed with `SecretBox`, bound to `oauth-<kind>:<connection id>:<issuer>`, so a row copied to another connection or issuer does not open. RPC and CLI can start a sign-in and see that one exists (issuer, scope, expiry, whether it renews); nothing returns a token. Log lines carry event names, the connection's short name, the issuer and OAuth error codes. Error text from an authorization server is clipped, stripped of control characters and scrubbed of the secrets bb sent in that request before it is shown.
+
+### The card in the thread
+
+When a tool call from a thread fails with `NeedsSignInError` (the connection has no sign-in, its sign-in ended, or a tool needs more access), the engine does not fail the call. `withSignIn` in `src/engine/gateway.ts` asks `askSignIn`, which shows bb's sign-in card in that thread (`createSignInPrompt`, `bb.ui.requestInput` with the `sign-in` renderer), waits, and runs the whole call again once: name resolution, the catalog and the call itself. It does this for every way a thread calls a tool: `bb_mcp_call_tool`, and an agent's own MCP client through the aggregate or one-connection view (the HTTP request stays open, with the keep-alives of a slow call, as for a server's question).
+
+- One card per thread and connection: calls that need the same sign-in while a card is open wait on it, and all of them are retried. A call that gives up (its client disconnects) stops waiting; the card stays, because the sign-in is still useful.
+- The card starts the same sign-in as Settings (`connections.signIn` with the address the person uses bb at), opens the authorization page, and answers itself when the `sign-in` realtime event says the connection is signed in, wherever that happened (in the card, in Settings, or a pasted address). bb does not take the card's word for it: the answer counts only if the connection really has a sign-in (and, for "needs more access", no longer needs more).
+- "Not now", the card's timeout (15 minutes), a stopped thread or an answer without a sign-in end the call with an error that says the person did not finish signing in, so the agent does not retry in a loop.
+- Callers without a thread (a token from `bb mcp-gateway token`, the CLI outside a thread) get the error as before, pointing to Settings.
+- A sign-in empties the connection's sessions (`gateway.forget`), which tells every connected client that the tool list changed. Clients that reread the list then see the connection's tools; Claude Code does not act on that notification, and its retried call returns the result anyway.
+
+### Not done
+
+Choosing among several authorization servers (the SDK takes the first), and client credentials and the other authorization extensions (DPoP, enterprise-managed, workload identity).
+
+## Not here yet
+
+Servers started as a local command (and the launch approval of plan 10.4), the per-thread management setting, logging, resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Resources and prompts are served in the one-connection view only.
+
+## Tests
+
+`pnpm exec turbo run test --filter=bb-plugin-bb--mcp-gateway`. `src/engine/gateway.test.ts` runs every combination of client era, server era and view. `src/manage.test.ts` drives the five management tools and the CLI from a thread through the fake plugin host's pending interactions: approve, decline, a wrong digest, a replaced proposal, a connection changed before approval, keys that appear in no result, row or log, narrowing without a card, import with a fake `ImportService` and with bb's own (`import --apply` from a thread and from a terminal), and sign-in through bb's card and a fake `SignInPrompt`. `app.test.tsx` covers the two cards.
+
+Sign-in is tested against `src/testing/fake-auth-server.ts`, an authorization server in memory: metadata, dynamic registration, fetching a client document, the PKCE check, `iss`, refresh with rotation and reuse detection, revocation and tokens bound to an audience. `protectServer` puts it in front of the fake MCP server. `src/oauth/manager.test.ts` drives the flow in memory (`src/testing/oauth-rig.ts`); `src/oauth/plugin.test.ts` drives the whole plugin over real sockets through RPC, CLI and the callback route and checks that no token, code or secret appears in any output or log line.
+
+### Phase 1 server end-to-end test
+
+From the repository root after `pnpm install --frozen-lockfile`:
+
+```sh
+pnpm exec turbo run test --filter=@bb/server -- test/providers/mcp-gateway.test.ts
+```
+
+The test enables the experiment in a temporary bb server, installs the builtin, adds a protected connection over RPC, starts sign-in over RPC and follows the redirect. The thread start command collects the contributed `bb` MCP server. The host's agent runtime starts the real Claude bridge and Claude Agent SDK; a fake Claude executable reads the MCP config from the SDK's initialize request. The test supplies the server URL directly to the runtime rather than starting a host daemon. No Anthropic account, model, third-party authorization server or real upstream is involved.
+
+The fake keeps one MCP client connected. It waits for the notification stream to open before reporting ready. After each access change the test waits for a new `notifications/tools/list_changed` on that client, then asks it to list and call again. Both disabling the connection and setting the thread override to off remove the tool and refuse the call; restoring the default between them restores the tool. Only the two permitted calls reach the upstream.
+
+## The official conformance suite
+
+From the same checkout, run both CI legs with one command:
+
+```sh
+pnpm --filter bb-plugin-bb--mcp-gateway conformance
+```
+
+No dev server, credentials, fixed ports or external services are needed. All listeners use free loopback ports and the temporary bb data directory and suite reports are removed at the end. CI installs the workspace dependencies and runs the same command. A clean local rehearsal on Linux with Node 22 and a warm pnpm store took about 4 seconds to install and 20 seconds to run both legs.
+
+| Leg        | Requirements | Target                                  | Scored scenarios passing | Scored checks (pass / fail) |
+| ---------- | ------------ | --------------------------------------- | ------------------------ | --------------------------- |
+| A (server) | 2026-07-28   | bb one-connection view, modern upstream | 36 / 37                  | 115 / 2                     |
+| D (client) | 2026-07-28   | gateway client driver                   | 32 / 32                  | 447 / 0                     |
+
+**A** starts the suite's reference server, installs the gateway in an isolated bb test server and adds the reference as a connection pinned to modern. A streaming proxy adds the token header (the suite cannot set it) and targets the real route with `?connection=everything`. It maps its own Host and Origin to the target's, preserves foreign values and supplies a content type on empty DELETEs.
+
+**D** runs [the client driver](src/testing/conformance-client.ts) against the suite's mock MCP and authorization servers. The driver exercises the gateway engine in memory, including its OAuth client; it follows the redirect in place of a browser. Only the suite's client-runner process preloads [loopback.mjs](conformance/loopback.mjs): its fixtures call `listen(0)` then immediately read the port. The adapter preserves synchronous port assignment while binding specifically to IPv4 loopback instead of all interfaces.
+
+[expected-failures.yaml](conformance/expected-failures.yaml) names individual checks, not entire scenarios. The suite fails CI on an unexpected failure or warning, **and** when a listed check starts passing. Two scored checks in `server-stateless` are not testable through the SDK: one reference diagnostic returns two JSON documents in one body; another omits `resultType`. The npm CLI also counts three SHOULD warnings against the baseline: two reference list-change diagnostics and the handling of extra input-response keys. Those warnings do not count as failed checks in the table. The CLI runs unscored scenarios too, including Tasks and OAuth extensions; their failures appear in the raw totals but do not belong in this requirements baseline.
+
+**Pins:** the CLI and requirement set come from the dev dependency `@modelcontextprotocol/conformance@0.2.0-alpha.12`. The npm package omits the examples. [The reference source and its license](conformance/upstream/) are copied from [modelcontextprotocol/conformance at 96a6f94](https://github.com/modelcontextprotocol/conformance/blob/96a6f9478b7f2e125cf0360a213383cf57533893/examples/servers/typescript/everything-server.ts), the revision used for the manual comparison. Only the final listen block was replaced with an app export so the runner owns the port and shutdown. When refreshing it, compare the scored checks and review each baseline entry before changing the file. The legacy and cross-era conformance legs are not part of this job.

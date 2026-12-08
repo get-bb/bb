@@ -14,6 +14,10 @@ import {
   operationInProgress,
 } from "../../services/lib/operation-response.js";
 import { listOpenThreadBackgroundTasks } from "../../services/threads/background-task-reconciliation.js";
+import {
+  isServerPlacedProvider,
+  serverBridgeForProvider,
+} from "../../services/threads/server-placed-thread.js";
 import { requireThreadHostCommandEnvironment } from "../../services/threads/thread-command-environment.js";
 import {
   LIVE_DAEMON_COMMAND_TIMEOUT_MS,
@@ -71,6 +75,38 @@ export function registerThreadBackgroundTaskRoutes(
         "invalid_request",
         "This thread's provider cannot stop a single background task",
       );
+    }
+    if (isServerPlacedProvider(deps, thread.providerId)) {
+      // A server-placed thread has no host environment: its provider runs in
+      // this process and stops its own background script.
+      const stopped =
+        task.script === undefined
+          ? null
+          : await serverBridgeForProvider(
+              deps,
+              thread.providerId,
+            )?.stopBackgroundScript({
+              jobId: task.script.jobId,
+              threadId: thread.id,
+            });
+      if (stopped === null || stopped === undefined) {
+        throw new ApiError(
+          409,
+          "invalid_request",
+          "This thread's provider cannot stop a single background task",
+        );
+      }
+      if (!stopped.stopped) {
+        throw new ApiError(
+          404,
+          "background_task_not_running",
+          `Background task ${itemId} is not running in thread ${thread.id}`,
+        );
+      }
+      const open = listOpenThreadBackgroundTasks(deps.db, {
+        threadId: thread.id,
+      }).some(isOpenTask);
+      return context.json(open ? operationInProgress() : operationComplete());
     }
     const environment = requireThreadHostCommandEnvironment({
       db: deps.db,

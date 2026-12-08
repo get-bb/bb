@@ -12,6 +12,7 @@ import {
   dropQueuedMessageDeliveryColumns,
   dropPluginFailureLabelColumns,
   dropAccessCredentialsTable,
+  rewindPluginSourceInstalls,
   dropPluginMarketplaceEnabledColumn,
   rewindMachineTeardownRecoveryColumns,
   dropEnvironmentHoldColumns,
@@ -20,6 +21,8 @@ import {
   dropProjectFolderSchema,
   dropThreadSearchOrderIndex,
   rewindThreadFailureKindColumn,
+  rewindHostOwnerThreadColumn,
+  rewindHostMachineKindColumns,
   rewindThreadPurgeStartedColumn,
   dropQueuedMessageSourcesAndCompactFirstColumns,
   dropThreadRunStateTables,
@@ -771,6 +774,7 @@ function dropMarketplaceStatsColumn(db: DbConnection): void {
 function rewindEnvironmentProvisioningMigration(db: DbConnection): void {
   dropIdleLifecycleIndexes(db);
   rewindThreadPruningWork(db);
+  rewindPluginSourceInstalls(db);
   dropPluginEnabledFollowsDefaultColumn(db);
   dropQueuedMessageEditHeldUntilColumn(db);
   dropMarketplaceSourceGitSubdirectoryColumn(db);
@@ -789,6 +793,8 @@ function rewindEnvironmentProvisioningMigration(db: DbConnection): void {
   dropEnvironmentHoldColumns(db);
   dropThreadSearchOrderIndex(db);
   rewindThreadFailureKindColumn(db);
+  rewindHostOwnerThreadColumn(db);
+  rewindHostMachineKindColumns(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   db.$client.exec("DROP TRIGGER IF EXISTS threads_lifecycle_owner_insert");
@@ -844,6 +850,7 @@ function dropQueuedMessageAttemptColumns(db: DbConnection): void {
   dropServerAccessRouteTables(db);
   dropPluginFailureLabelColumns(db);
   rewindMachineTeardownRecoveryColumns(db);
+  rewindPluginSourceInstalls(db);
   dropAccessCredentialsTable(db);
   dropPluginMarketplaceEnabledColumn(db);
   dropQueuedMessageRecheckAtColumn(db);
@@ -852,6 +859,8 @@ function dropQueuedMessageAttemptColumns(db: DbConnection): void {
   dropEnvironmentHoldColumns(db);
   dropThreadSearchOrderIndex(db);
   rewindThreadFailureKindColumn(db);
+  rewindHostOwnerThreadColumn(db);
+  rewindHostMachineKindColumns(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   const columns = db.$client
@@ -939,6 +948,7 @@ function rewindMachineProvidersMigration(db: DbConnection): void {
   dropServerAccessRouteTables(db);
   dropPluginFailureLabelColumns(db);
   rewindMachineTeardownRecoveryColumns(db);
+  rewindPluginSourceInstalls(db);
   dropAccessCredentialsTable(db);
   dropPluginMarketplaceEnabledColumn(db);
   dropQueuedMessageRecheckAtColumn(db);
@@ -947,6 +957,8 @@ function rewindMachineProvidersMigration(db: DbConnection): void {
   dropEnvironmentHoldColumns(db);
   dropThreadSearchOrderIndex(db);
   rewindThreadFailureKindColumn(db);
+  rewindHostOwnerThreadColumn(db);
+  rewindHostMachineKindColumns(db);
   rewindThreadPurgeStartedColumn(db);
   dropQueuedMessageSourcesAndCompactFirstColumns(db);
   db.$client.exec("DROP TABLE IF EXISTS ui_preference_defaults");
@@ -2756,6 +2768,7 @@ describe("migrate", () => {
       dropServerAccessRouteTables(db);
       dropPluginFailureLabelColumns(db);
       rewindMachineTeardownRecoveryColumns(db);
+      rewindPluginSourceInstalls(db);
       dropAccessCredentialsTable(db);
       dropPluginMarketplaceEnabledColumn(db);
       dropQueuedMessageRecheckAtColumn(db);
@@ -2764,6 +2777,8 @@ describe("migrate", () => {
       dropEnvironmentHoldColumns(db);
       dropThreadSearchOrderIndex(db);
       rewindThreadFailureKindColumn(db);
+      rewindHostOwnerThreadColumn(db);
+      rewindHostMachineKindColumns(db);
       rewindThreadPurgeStartedColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
       restoreDiffViewedFilesTable(db);
@@ -3605,6 +3620,7 @@ describe("migrate", () => {
       dropServerAccessRouteTables(db);
       dropPluginFailureLabelColumns(db);
       rewindMachineTeardownRecoveryColumns(db);
+      rewindPluginSourceInstalls(db);
       dropAccessCredentialsTable(db);
       dropPluginMarketplaceEnabledColumn(db);
       dropQueuedMessageRecheckAtColumn(db);
@@ -3613,6 +3629,8 @@ describe("migrate", () => {
       dropEnvironmentHoldColumns(db);
       dropThreadSearchOrderIndex(db);
       rewindThreadFailureKindColumn(db);
+      rewindHostOwnerThreadColumn(db);
+      rewindHostMachineKindColumns(db);
       rewindThreadPurgeStartedColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
       db.$client.prepare("DROP INDEX projects_deleted_idx").run();
@@ -4035,6 +4053,7 @@ describe("migrate", () => {
       dropServerAccessRouteTables(db);
       dropPluginFailureLabelColumns(db);
       rewindMachineTeardownRecoveryColumns(db);
+      rewindPluginSourceInstalls(db);
       dropAccessCredentialsTable(db);
       dropPluginMarketplaceEnabledColumn(db);
       dropQueuedMessageRecheckAtColumn(db);
@@ -4043,6 +4062,8 @@ describe("migrate", () => {
       dropEnvironmentHoldColumns(db);
       dropThreadSearchOrderIndex(db);
       rewindThreadFailureKindColumn(db);
+      rewindHostOwnerThreadColumn(db);
+      rewindHostMachineKindColumns(db);
       rewindThreadPurgeStartedColumn(db);
       dropQueuedMessageSourcesAndCompactFirstColumns(db);
 
@@ -4691,6 +4712,7 @@ describe("migrate", () => {
     const db = createConnection(":memory:");
     try {
       migrate(db);
+      rewindPluginSourceInstalls(db);
       db.$client.exec(`
         INSERT INTO plugins (id, source, root_dir, version, enabled, installed_at, updated_at, provenance, source_kind, source_builtin_name, removed_at)
         VALUES

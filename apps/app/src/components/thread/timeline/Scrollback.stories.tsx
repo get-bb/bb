@@ -286,7 +286,7 @@ function ScrollbackStory({
         ? jsonResponse(400, {
             code: "invalid_request",
             message:
-              "Timeline pagination cursor is no longer available; reload the latest page",
+              "Timeline pagination cursor is not valid or no longer available: beforeAnchorSeq and beforeAnchorId must be the timelinePage.olderCursor of a page of this thread's timeline, unchanged. Reload the latest page and page from its olderCursor",
           })
         : jsonResponse(200, page);
     };

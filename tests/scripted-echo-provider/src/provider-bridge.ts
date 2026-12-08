@@ -106,6 +106,7 @@ export const scriptedEchoOptionsSchema = z
     failStopForThreadIds: z.array(z.string().min(1)).optional(),
     emitIdentityOnSigterm: z.boolean().optional(),
     reconfiguresSkills: z.boolean().optional(),
+    acceptsHttpMcpServers: z.boolean().optional(),
   })
   .strict();
 export type ScriptedEchoOptions = z.infer<typeof scriptedEchoOptionsSchema>;
@@ -1018,6 +1019,7 @@ const handlers: Record<string, RequestHandler> = {
           configure: true,
           reconfigure: processOptions.reconfiguresSkills === true,
         },
+        mcpServers: { http: processOptions.acceptsHttpMcpServers === true },
       },
     });
   },

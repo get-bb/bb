@@ -91,7 +91,7 @@ export default function gitPlugin(bb: BbPluginApi): void {
   });
 
   let stopEnvironmentEvents: (() => void) | null = null;
-  const threadEnvironments = new Map<string, string | null>();
+  const threadEnvironments = new Map<string, readonly string[]>();
 
   function environmentChanged(
     environmentId: string,
@@ -258,7 +258,7 @@ export default function gitPlugin(bb: BbPluginApi): void {
   function threadTurnEnded(threadId: string): void {
     const known = threadEnvironments.get(threadId);
     if (known !== undefined) {
-      turnEnded(known);
+      for (const environmentId of known) turnEnded(environmentId);
       return;
     }
     void bb.sdk.threads.get({ threadId }).then(
@@ -268,8 +268,12 @@ export default function gitPlugin(bb: BbPluginApi): void {
           const [oldest] = threadEnvironments.keys();
           if (oldest !== undefined) threadEnvironments.delete(oldest);
         }
-        threadEnvironments.set(threadId, thread.environmentId);
-        turnEnded(thread.environmentId);
+        const environmentIds = [
+          ...(thread.environmentId === null ? [] : [thread.environmentId]),
+          ...thread.workEnvironmentIds,
+        ];
+        threadEnvironments.set(threadId, environmentIds);
+        for (const environmentId of environmentIds) turnEnded(environmentId);
       },
       () => undefined,
     );

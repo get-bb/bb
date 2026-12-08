@@ -16,7 +16,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "./shared.js";
 
-describe.sequential("fake provider graceful recovery integration", () => {
+describe("fake provider graceful recovery integration", () => {
   it(
     "restarts cleanly after a graceful shutdown and continues an existing thread",
     () =>

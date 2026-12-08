@@ -2,7 +2,7 @@
 
 Every Windows job in `.github/workflows/ci.yml` runs on Blacksmith Windows
 Server 2025 x64 alongside the Linux checks. Main pushes run all of them; pull
-requests run the jobs that [PR selection](ci-performance.md#pr-selection)
+requests run the jobs that PR selection (`scripts/plan-ci.mjs`)
 picks, and frontend-only pull requests leave their Windows coverage to main. A
 selected Windows job is blocking, not advisory.
 
@@ -22,7 +22,7 @@ process-heavy suites.
 Reproduce from the repository root in PowerShell:
 
 ```powershell
-npm install --global pnpm@9.15.0 --ignore-scripts
+npm install --global pnpm@12.26.0
 pnpm install --frozen-lockfile --ignore-scripts --filter bb --filter "@bb/process-utils..." --filter "@bb/host-workspace..." --filter "@bb/host-watcher..." --filter "@bb/agent-runtime..." --filter "@bb/provider-bridge-protocol..." --filter "@bb/provider-bridge-acp..." --filter "@bb/host-daemon-contract..." --filter "@bb/config..." --filter "@bb/db..." --filter "bb-plugin-provider-acp..." --filter "bb-plugin-provider-codex..." --filter "bb-plugin-echo-provider..." --filter "@bb/app..."
 pnpm exec turbo run lint typecheck test --filter=@bb/process-utils --filter=@bb/host-workspace --filter=@bb/host-watcher --filter=@bb/agent-runtime --filter=@bb/provider-bridge-protocol --filter=@bb/provider-bridge-acp --filter=@bb/host-daemon-contract --filter=@bb/config --filter=@bb/db --continue --concurrency=2 --output-logs=new-only --summarize
 ```
@@ -57,8 +57,7 @@ suite exactly once:
   negative filters exclude the groups above and the nine host packages, so a
   new package lands here without a workflow change.
 
-Shard timings depend on the selected packages and available build outputs;
-see [ci-performance.md](ci-performance.md#windows-test-shards).
+Shard timings depend on the selected packages and available build outputs.
 
 App shards install the app and database dependency closures. Server shards
 install the server, host daemon, app, and plugin dependency closures, including
@@ -110,8 +109,8 @@ the internal `BB_CI_TEST_SHARD` variable (for example `1/3`). Vitest validates
 and applies it, and Turbo hashes it only for those test tasks. Do not pass
 shard selection after Turbo's `--`: those arguments also reach prerequisite
 builds and give identical SDK type builds different cache keys. Linux caps
-workers at two with `VITEST_MAX_WORKERS`, also hashed only for test tasks;
-Windows keeps Vitest's defaults. Run one shard locally from PowerShell after a
+workers at two with `VITEST_MAX_WORKERS`; Turbo passes it through without hashing
+its value. Windows keeps Vitest's defaults. Run one shard locally from PowerShell after a
 full install:
 
 ```powershell
@@ -127,9 +126,7 @@ one and a half to two minutes of setup. Current CI omits pnpm store archives:
 the October 24 comparison found that restoring and linking a scoped store
 was slower than a fresh install. CI now restores an exact dependency disk
 when available and otherwise installs normally. Main runs warm the disk
-independently; every consumer retains its frozen install. See the
-[dependency-cache measurements](ci-performance.md#windows-dependency-cache-measurements)
-for timings, verification, cache keys, and fallback behavior.
+independently; every consumer retains its frozen install.
 
 ## Windows runner rules
 

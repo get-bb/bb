@@ -1,0 +1,220 @@
+{
+  "name": "test.bb.minter",
+  "description": "A fixture that asks the platform for tokens that act as its caller (tokens.test.ts).",
+  "permissions": {
+    "use": {
+      "title": "Use it",
+      "grantedTo": "member"
+    },
+    "admin": {
+      "title": "Run it",
+      "grantedTo": "owner",
+      "description": "What only the owner may do here."
+    }
+  },
+  "operations": {
+    "token": {
+      "kind": "mutation",
+      "description": "A token that acts as the caller, with this label.",
+      "visibility": "private",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "label": {},
+          "member": {
+            "type": "string",
+            "description": "Another member's id, in place of the caller's."
+          }
+        },
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "integer"
+          }
+        },
+        "required": ["token", "expiresAt"]
+      },
+      "errors": ["Refused"]
+    },
+    "revoke": {
+      "kind": "mutation",
+      "description": "Ends this app's tokens with this label.",
+      "visibility": "private",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": ["label"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "revoked": {
+            "type": "integer"
+          }
+        },
+        "required": ["revoked"]
+      },
+      "errors": ["Refused"]
+    },
+    "whoami": {
+      "kind": "query",
+      "description": "Who the backend was told is calling, and how.",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {}
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          }
+        }
+      },
+      "errors": []
+    },
+    "relay": {
+      "kind": "mutation",
+      "description": "Calls an operation of any API from the backend, for the caller.",
+      "visibility": "private",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "api": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "input": {
+            "type": "object"
+          }
+        },
+        "required": ["api", "operation"]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer"
+          },
+          "body": {
+            "type": "object"
+          }
+        },
+        "required": ["status", "body"]
+      },
+      "errors": []
+    },
+    "reset": {
+      "kind": "mutation",
+      "description": "Something only the owner may do.",
+      "visibility": "public",
+      "permission": "admin",
+      "input": {
+        "type": "object"
+      },
+      "output": {
+        "type": "object"
+      },
+      "errors": []
+    },
+    "apis": {
+      "kind": "query",
+      "description": "What this backend may use, asked with its own token.",
+      "visibility": "private",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "asMember": {
+            "type": "boolean"
+          }
+        }
+      },
+      "output": {
+        "type": "object"
+      },
+      "errors": []
+    }
+  },
+  "topics": {
+    "ticks": {
+      "visibility": "public",
+      "permission": "use",
+      "keyed": false,
+      "description": "A fixture topic.",
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "tick"
+              }
+            },
+            "required": ["type"]
+          }
+        ]
+      }
+    },
+    "secrets": {
+      "visibility": "private",
+      "permission": "use",
+      "keyed": false,
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "tick"
+              }
+            },
+            "required": ["type"]
+          }
+        ]
+      }
+    }
+  },
+  "raw": [
+    {
+      "prefix": "/echo",
+      "visibility": "public",
+      "permission": "use",
+      "description": "Answers who called, as plain text."
+    },
+    {
+      "prefix": "/hidden",
+      "visibility": "private",
+      "permission": "use"
+    }
+  ]
+}

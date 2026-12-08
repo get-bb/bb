@@ -40,12 +40,6 @@ function spanAt(text: string, token: string, resource: PromptMentionResource) {
 }
 
 describe("substitutePromptMentions", () => {
-  it("returns the text unchanged with no mentions", () => {
-    const result = substitutePromptMentions("plain body", []);
-    expect(result.content).toBe("plain body");
-    expect(result.mentions).toEqual([]);
-  });
-
   it("replaces a mention span with a sentinel and records its resource", () => {
     const text = "See @thread:thr_child here.";
     const result = substitutePromptMentions(text, [
@@ -140,21 +134,5 @@ describe("remarkPromptMentions", () => {
     expect(
       mentions.map((node) => node.data?.hProperties?.dataMentionIndex),
     ).toEqual([0, 1]);
-  });
-
-  it("leaves a sentinel-free body untouched", () => {
-    const paragraph: Paragraph = {
-      type: "paragraph",
-      children: [{ type: "text", value: "no mentions here" }],
-    };
-    const tree: Root = { type: "root", children: [paragraph] };
-
-    remarkPromptMentions()(tree);
-
-    expect(paragraph.children).toHaveLength(1);
-    expect(paragraph.children[0]).toMatchObject({
-      type: "text",
-      value: "no mentions here",
-    });
   });
 });

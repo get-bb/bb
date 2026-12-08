@@ -9,6 +9,7 @@ import {
   type HostDaemonSessionRow,
 } from "@bb/db";
 import type { EnvironmentRow, HostRow } from "@bb/db";
+import { resolveHostMachineSettings } from "@bb/domain";
 import type { Host, HostType } from "@bb/domain";
 import type { DbConnection } from "@bb/db";
 import type { NotificationHub } from "../../ws/hub.js";
@@ -95,6 +96,17 @@ export function toHostRecord(
     status,
     route,
     machineProviderId: row.machineProviderId,
+    ownerThreadId: row.ownerThreadId,
+    ...resolveHostMachineSettings({
+      machineProviderId: row.machineProviderId,
+      detectedKind: row.machineKind,
+      kindOverride: row.machineKindOverride,
+      notifyWhenOffline: row.notifyWhenOffline,
+    }),
+    kindOverride: row.machineKindOverride,
+    notifyWhenOffline: row.notifyWhenOffline,
+    os: row.os,
+    model: row.machineModel,
     lifecycle: {
       phase: row.phase,
       suspendedAt: row.suspendedAt,
@@ -131,7 +143,11 @@ function isStandardProject(project: ProjectRow): project is StandardProject {
 
 export function listPublicHostsWithStatus(
   deps: HostLookupDeps,
-  options?: { includeCreating?: boolean; type?: HostType },
+  options?: {
+    includeCreating?: boolean;
+    ownerThreadId?: string;
+    type?: HostType;
+  },
 ): Host[] {
   return listPublicHosts(deps.db, options).map((row) =>
     toHostWithStatus(deps, row),

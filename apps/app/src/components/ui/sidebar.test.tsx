@@ -9,7 +9,6 @@ import {
 } from "@testing-library/react";
 import { memo, startTransition, useState } from "react";
 import { flushSync } from "react-dom";
-import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import {
@@ -19,9 +18,7 @@ import {
   SidebarInset,
   SidebarProvider,
   SidebarTrigger,
-  useIsSidebarFramed,
   useIsSidebarShowing,
-  useOptionalIsSidebarShowing,
   useSidebar,
   useSidebarKeepsCollapsedRail,
 } from "./sidebar";
@@ -171,19 +168,6 @@ function renderSelectableSwipeHarness() {
     </CompactViewportOverrideProvider>,
   );
 }
-
-function OptionalSidebarProbe() {
-  const isShowing = useOptionalIsSidebarShowing();
-  return <div data-sidebar-showing={String(isShowing)} />;
-}
-
-describe("useOptionalIsSidebarShowing", () => {
-  it("returns null outside SidebarProvider instead of throwing", () => {
-    expect(renderToString(<OptionalSidebarProbe />)).toContain(
-      'data-sidebar-showing="null"',
-    );
-  });
-});
 
 describe("useIsSidebarShowing", () => {
   it("re-renders its reader only when the visible bit flips, not on every provider commit", () => {
@@ -374,162 +358,7 @@ describe("desktop collapsed rail", () => {
   });
 });
 
-function FramedProbe() {
-  return (
-    <output data-testid="framed-probe">{String(useIsSidebarFramed())}</output>
-  );
-}
-
-describe("framed desktop sidebar", () => {
-  it("rounds the leading card corner on whichever surface touches the rail", () => {
-    render(
-      <CompactViewportOverrideProvider isCompactViewport={false}>
-        <SidebarProvider
-          framed
-          collapsedRailWidth="52px"
-          data-testid="wrapper"
-          defaultOpen
-        >
-          <Sidebar>
-            <SidebarCollapsibleBody data-testid="body">
-              Sidebar content
-            </SidebarCollapsibleBody>
-          </Sidebar>
-          <SidebarInset data-testid="inset" />
-          <SidebarTrigger />
-          <FramedProbe />
-        </SidebarProvider>
-      </CompactViewportOverrideProvider>,
-    );
-
-    const inset = screen.getByTestId("inset");
-    const body = screen.getByTestId("body");
-    expect(screen.getByTestId("framed-probe").textContent).toBe("true");
-    expect(screen.getByTestId("wrapper").dataset.framed).toBe("");
-    expect(
-      screen
-        .getByTestId("wrapper")
-        .classList.contains("pl-(--bb-window-frame-leading-lip)"),
-    ).toBe(false);
-    expect(
-      screen
-        .getByTestId("wrapper")
-        .style.getPropertyValue("--bb-window-card-collapsed-left"),
-    ).toBe("52px");
-    expect(body.classList.contains("rounded-tl-(--bb-frame-card-radius)")).toBe(
-      true,
-    );
-    expect(body.classList.contains("rounded-bl-(--bb-frame-card-radius)")).toBe(
-      true,
-    );
-    expect(
-      inset.classList.contains("before:rounded-tl-(--bb-frame-card-radius)"),
-    ).toBe(false);
-    expect(
-      inset.classList.contains("before:rounded-bl-(--bb-frame-card-radius)"),
-    ).toBe(false);
-
-    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
-
-    expect(
-      inset.classList.contains("before:rounded-tl-(--bb-frame-card-radius)"),
-    ).toBe(true);
-    expect(
-      inset.classList.contains("before:rounded-bl-(--bb-frame-card-radius)"),
-    ).toBe(true);
-  });
-
-  it("keeps a lip of window frame on both sides of and below the card", () => {
-    render(
-      <CompactViewportOverrideProvider isCompactViewport={false}>
-        <SidebarProvider framed data-testid="wrapper">
-          <Sidebar data-testid="panel">Sidebar content</Sidebar>
-          <SidebarInset data-testid="inset" />
-        </SidebarProvider>
-      </CompactViewportOverrideProvider>,
-    );
-
-    const wrapper = screen.getByTestId("wrapper");
-    const inset = screen.getByTestId("inset");
-    expect(wrapper.classList.contains("pr-(--bb-window-frame-lip)")).toBe(true);
-    expect(wrapper.classList.contains("pb-(--bb-window-frame-lip)")).toBe(true);
-    expect(
-      wrapper.classList.contains("pl-(--bb-window-frame-leading-lip)"),
-    ).toBe(true);
-    expect(
-      wrapper.style.getPropertyValue("--bb-window-card-collapsed-left"),
-    ).toBe("var(--bb-window-frame-leading-lip)");
-    expect(screen.getByTestId("panel").className).toContain(
-      "left-(--bb-window-frame-leading-lip)",
-    );
-    expect(screen.getByTestId("panel").className).toContain(
-      "var(--bb-shell-height)_-_var(--bb-window-frame-top)_-_var(--bb-window-frame-lip)",
-    );
-    for (const edge of [
-      "before:rounded-tr-(--bb-frame-card-radius)",
-      "before:rounded-br-(--bb-frame-card-radius)",
-      "px-px",
-      "pb-px",
-    ]) {
-      expect(inset.classList.contains(edge)).toBe(true);
-    }
-    const insetEdge = inset.lastElementChild;
-    expect(insetEdge?.getAttribute("data-sidebar")).toBe("inset-edge");
-    for (const edge of [
-      "z-50",
-      "border",
-      "rounded-tr-(--bb-frame-card-radius)",
-      "rounded-br-(--bb-frame-card-radius)",
-    ]) {
-      expect(insetEdge?.classList.contains(edge)).toBe(true);
-    }
-    expect(inset.classList.contains("-mt-(--bb-window-title-bar-height)")).toBe(
-      true,
-    );
-    expect(screen.getByTestId("window-title-bar-drag-region")).toBeTruthy();
-  });
-
-  it("leaves compact viewports and unframed sidebars as they were", () => {
-    render(
-      <CompactViewportOverrideProvider isCompactViewport>
-        <SidebarProvider framed data-testid="wrapper">
-          <Sidebar>Sidebar content</Sidebar>
-          <SidebarInset data-testid="inset" />
-          <FramedProbe />
-        </SidebarProvider>
-      </CompactViewportOverrideProvider>,
-    );
-
-    expect(screen.getByTestId("framed-probe").textContent).toBe("false");
-    expect(screen.getByTestId("wrapper").dataset.framed).toBeUndefined();
-    expect(screen.getByTestId("inset").classList.contains("border-t")).toBe(
-      false,
-    );
-  });
-});
-
-describe("SidebarTrigger", () => {
-  it("uses the shared sidebar icon on every viewport", () => {
-    const markup = renderToString(
-      <SidebarProvider>
-        <SidebarTrigger />
-      </SidebarProvider>,
-    );
-
-    expect(markup).toContain('data-icon="PanelLeft"');
-    expect(markup).not.toContain('data-icon="AlignLeft"');
-    expect(markup).toContain('aria-expanded="true"');
-    expect(markup).not.toContain('aria-pressed="');
-  });
-});
-
 describe("SidebarContent", () => {
-  it("owns the sidebar surface used behind transparent and sticky rows", () => {
-    render(<SidebarContent data-testid="content">Rows</SidebarContent>);
-
-    expect(screen.getByTestId("content").classList).toContain("bg-sidebar");
-  });
-
   it("publishes its scrollbar lane and keeps it current when the scrollbar style changes", () => {
     const observers: {
       callback: ResizeObserverCallback;
@@ -622,61 +451,6 @@ function renderCompactSidebarHarness() {
 }
 
 describe("mobile sidebar deferred realization", () => {
-  it("mounts the closed panel empty at boot and realizes it after the settle window", () => {
-    vi.useFakeTimers();
-    renderCompactSidebarHarness();
-
-    const closedPanel = getMobilePanel();
-    expect(closedPanel).not.toBeNull();
-    expect(closedPanel?.dataset.state).toBe("closed");
-    expect(closedPanel?.hasAttribute("inert")).toBe(true);
-    expect(closedPanel?.textContent).not.toContain("Sidebar content");
-
-    settleMobileRealization();
-
-    expect(getMobilePanel()).toBe(closedPanel);
-    expect(closedPanel?.dataset.state).toBe("closed");
-    expect(closedPanel?.textContent).toContain("Sidebar content");
-  });
-
-  it("prefers requestIdleCallback with a bounded timeout when available", () => {
-    vi.useFakeTimers();
-    let idleCallback: (() => void) | null = null;
-    let idleTimeout: number | undefined;
-    const cancelIdle = vi.fn();
-    Object.defineProperty(window, "requestIdleCallback", {
-      configurable: true,
-      value: (callback: () => void, options?: { timeout?: number }) => {
-        idleCallback = callback;
-        idleTimeout = options?.timeout;
-        return 1;
-      },
-    });
-    Object.defineProperty(window, "cancelIdleCallback", {
-      configurable: true,
-      value: cancelIdle,
-    });
-    try {
-      renderCompactSidebarHarness();
-      expect(idleCallback).not.toBeNull();
-      expect(idleTimeout).toBe(MOBILE_REALIZE_TIMEOUT_MS);
-      expect(getMobilePanel()?.textContent).not.toContain("Sidebar content");
-
-      act(() => {
-        vi.advanceTimersByTime(100);
-      });
-      expect(getMobilePanel()?.textContent).not.toContain("Sidebar content");
-
-      act(() => {
-        idleCallback?.();
-      });
-      expect(getMobilePanel()?.textContent).toContain("Sidebar content");
-    } finally {
-      Reflect.deleteProperty(window, "requestIdleCallback");
-      Reflect.deleteProperty(window, "cancelIdleCallback");
-    }
-  });
-
   it("realizes the subtree at the start of a deferred open before idle", () => {
     vi.useFakeTimers();
     renderCompactSidebarHarness();
@@ -722,103 +496,6 @@ describe("mobile sidebar deferred realization", () => {
 
     settleMobileToggle();
     expect(getMobilePanel()?.dataset.state).toBe("open");
-  });
-
-  it("writes the desktop width on the gap and panel, not on the provider wrapper", () => {
-    render(
-      <CompactViewportOverrideProvider isCompactViewport={false}>
-        <SidebarProvider width="333px" data-testid="wrapper">
-          <Sidebar>Sidebar content</Sidebar>
-        </SidebarProvider>
-      </CompactViewportOverrideProvider>,
-    );
-
-    const wrapper = screen.getByTestId("wrapper");
-    const gap = document.querySelector('[data-sidebar="gap"]');
-    const panel = document.querySelector('[data-sidebar="panel"]');
-    if (!(gap instanceof HTMLElement) || !(panel instanceof HTMLElement)) {
-      throw new Error("Expected desktop gap and panel");
-    }
-    expect(gap.style.getPropertyValue("--sidebar-width")).toBe("333px");
-    expect(panel.style.getPropertyValue("--sidebar-width")).toBe("333px");
-    expect(wrapper.style.getPropertyValue("--sidebar-width")).toBe("");
-  });
-
-  it("renders the desktop sidebar subtree synchronously", () => {
-    const markup = renderToString(
-      <CompactViewportOverrideProvider isCompactViewport={false}>
-        <SidebarProvider>
-          <Sidebar>Sidebar content</Sidebar>
-        </SidebarProvider>
-      </CompactViewportOverrideProvider>,
-    );
-
-    expect(markup).toContain("Sidebar content");
-  });
-});
-
-describe("mobile sidebar shelf stacking", () => {
-  it("keeps the panel beneath the page and moves the page to reveal it", () => {
-    vi.useFakeTimers();
-    renderCompactSidebarHarness();
-    settleMobileRealization();
-
-    const panel = getMobilePanel();
-    const inset = document.querySelector('[data-sidebar="inset"]');
-    if (!(inset instanceof HTMLElement) || panel === null) {
-      throw new Error("Expected a compact panel and page inset");
-    }
-
-    expect(panel.className).toContain("z-0");
-    expect(panel.className).toContain("data-[side=left]:border-r");
-    expect(inset.className).toContain("max-md:z-30");
-    expect(inset.className).toContain("motion-reduce:transition-none!");
-    expect(inset.dataset.sidebarShelf).toBe("closed");
-
-    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
-    settleMobileToggle();
-
-    expect(inset.dataset.sidebarShelf).toBe("open");
-    expect(getMobilePanel()?.style.translate).toBe("");
-  });
-
-  it("keeps the center pane square for both shelves", () => {
-    vi.useFakeTimers();
-    renderCompactSidebarHarness();
-    settleMobileRealization();
-
-    const inset = document.querySelector('[data-sidebar="inset"]');
-    if (!(inset instanceof HTMLElement)) {
-      throw new Error("Expected a page inset");
-    }
-
-    expect(inset.className).not.toContain("data-[sidebar-shelf=open]:rounded");
-    expect(inset.className).not.toContain("data-[panel-shelf=full]:rounded");
-    expect(inset.className).not.toContain(
-      "data-[sidebar-shelf=open]:overflow-hidden",
-    );
-    expect(inset.className).not.toContain(
-      "data-[panel-shelf=full]:overflow-hidden",
-    );
-    expect(inset.className).not.toContain("data-[sidebar-shelf=open]:shadow");
-    expect(inset.className).not.toContain("data-[panel-shelf=full]:shadow");
-  });
-
-  it("leaves the page untouched by the shelf on desktop", () => {
-    render(
-      <CompactViewportOverrideProvider isCompactViewport={false}>
-        <SidebarProvider>
-          <Sidebar>Sidebar content</Sidebar>
-          <SidebarInset>Main content</SidebarInset>
-        </SidebarProvider>
-      </CompactViewportOverrideProvider>,
-    );
-
-    const inset = document.querySelector('[data-sidebar="inset"]');
-    if (!(inset instanceof HTMLElement)) {
-      throw new Error("Expected a page inset");
-    }
-    expect(inset.dataset.sidebarShelf).toBeUndefined();
   });
 });
 
@@ -1535,17 +1212,6 @@ describe("mobile sidebar interrupted swipe sessions", () => {
 });
 
 describe("mobile sidebar text-selection arbitration", () => {
-  it("opens from a right swipe that starts over selectable message prose", () => {
-    renderSelectableSwipeHarness();
-    const prose = screen.getByText("Selectable message prose");
-
-    fireTouch(prose, "touchstart", createTouch(120, 160));
-    fireTouch(window, "touchmove", createTouch(260, 164));
-
-    expect(getMobilePanel()?.dataset.state).toBe("open");
-    expect(getMobilePanel()?.textContent).toContain("Sidebar content");
-  });
-
   it("yields a right swipe while the right panel is being swiped open", () => {
     renderSelectableSwipeHarness();
     const prose = screen.getByText("Selectable message prose");

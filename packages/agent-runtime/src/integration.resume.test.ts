@@ -46,6 +46,7 @@ for (const providerId of providers) {
         providerThreadId = startResult.providerThreadId;
 
         await ctx1.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_2222222222",
           threadId: firstThreadId,
@@ -83,6 +84,7 @@ for (const providerId of providers) {
           });
 
           await ctx2.runtime.runTurn({
+            additionalDirectories: [],
             additionalWorkspaceWriteRoots: [],
             clientRequestId: "creq_2222222223",
             threadId,
@@ -180,6 +182,7 @@ describe.concurrent("codex resume scenarios", () => {
         providerThreadId = startResult.providerThreadId;
 
         await ctx1.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_2222222228",
           threadId: firstThreadId,
@@ -247,6 +250,7 @@ describe.concurrent("codex resume scenarios", () => {
         });
 
         await ctx2.runtime.runTurn({
+          additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_2222222229",
           threadId,

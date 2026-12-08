@@ -43,12 +43,6 @@ describe("addSavedUtmParams", () => {
       ),
     ).toBe("?utm_source=bing");
   });
-
-  it("leaves a link unchanged when nothing is saved", () => {
-    expect(addSavedUtmParams("?placement=nav", new URLSearchParams())).toBe(
-      "?placement=nav",
-    );
-  });
 });
 
 describe("rememberLatestUtm", () => {

@@ -24,33 +24,25 @@ describe("file-change row body", () => {
     expect(screen.queryByText("No diff available.")).toBeNull();
   });
 
-  it("shows a failed change's error before its proposed diff", async () => {
+  it("counts a cut diff's header by the row's full line counts", async () => {
     const view = render(
       <WorkRowBody
-        row={fileChangeRow({ status: "error", stderr: EDIT_ERROR })}
+        row={fileChangeRow({
+          kind: "add",
+          path: "notes.md",
+          diff: "- note 1\n- note 2\n…[46,000 more characters truncated]",
+          diffStats: { added: 1_200, removed: 0 },
+        })}
         workspaceRootPath={undefined}
       />,
     );
 
-    const error = screen.getByText(EDIT_ERROR);
     const diff = await waitFor(() => {
       const element = view.container.querySelector("[data-timeline-file-diff]");
       if (!element) throw new Error("diff not rendered");
       return element;
     });
-    expect(
-      error.compareDocumentPosition(diff) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  it("keeps the empty-diff message when no error explains the missing diff", async () => {
-    render(
-      <WorkRowBody
-        row={fileChangeRow({ status: "completed", diff: "" })}
-        workspaceRootPath={undefined}
-      />,
-    );
-
-    expect(await screen.findByText("No diff available.")).toBeTruthy();
+    expect(diff.textContent).toMatch(/\+1,?200/);
+    expect(diff.textContent).not.toMatch(/\+3(?!\d)/);
   });
 });

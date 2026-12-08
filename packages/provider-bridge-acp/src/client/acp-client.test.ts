@@ -321,6 +321,45 @@ describe("requests", () => {
     await expect(prompt).resolves.toEqual({ stopReason: "paused_by_vendor" });
   });
 
+  it("finishes a prompt between updates on either side of its response in one read", async () => {
+    const order: Array<AcpSessionUpdateNotification | "completed"> = [];
+    const peer = scriptedPeer({
+      sessionUpdate: (notification) => order.push(notification),
+    });
+    const prompt = peer.client
+      .request("session/prompt", { sessionId: "s1", prompt: [] })
+      .then(() => order.push("completed"));
+    await peer.nextWritten(1);
+    const chunk = {
+      sessionId: "s1",
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "ready" },
+      },
+    };
+    const title = {
+      sessionId: "s1",
+      update: { sessionUpdate: "session_info_update", title: "Ready" },
+    };
+    peer.feed(
+      [
+        { jsonrpc: "2.0", method: "session/update", params: chunk },
+        {
+          jsonrpc: "2.0",
+          id: peer.written[0]?.["id"],
+          result: { stopReason: "end_turn" },
+        },
+        { jsonrpc: "2.0", method: "session/update", params: title },
+      ]
+        .map((message) => JSON.stringify(message))
+        .join("\n"),
+    );
+    peer.endInput();
+    await prompt;
+    await peer.client.closed;
+    expect(order).toEqual([chunk, "completed", title]);
+  });
+
   it("rejects everything in flight when the agent's output ends", async () => {
     const peer = scriptedPeer();
     const pending = peer.client.request(

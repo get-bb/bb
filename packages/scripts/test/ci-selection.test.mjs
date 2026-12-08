@@ -60,6 +60,11 @@ function fixture() {
     ["packages/config", "@bb/config", {}],
     ["packages/text-utils", "@bb/text-utils", {}],
     ["apps/mobile", "@bb/mobile", {}],
+    [
+      "plugins/mcp-gateway",
+      "bb-plugin-bb--mcp-gateway",
+      { "@bb/config": "workspace:*" },
+    ],
     ["plugins/with-app", "bb-plugin-with-app", {}, { app: "./app.tsx" }],
     [
       "plugins/server-only",
@@ -101,7 +106,7 @@ function fixture() {
     put,
     git,
     base,
-    plan(path) {
+    plan(path, { full = false } = {}) {
       put(path, "export const value = 2;\n");
       git("add", ".");
       git("commit", "-m", "change");
@@ -129,6 +134,7 @@ function fixture() {
           process.execPath,
           [
             join(root, "scripts/plan-ci.mjs"),
+            ...(full ? ["--full"] : []),
             "--base",
             base,
             "--affected",
@@ -162,8 +168,10 @@ it("selects app checks without provisioning unrelated Windows or package smoke j
   expect(plan.tests.include.every((entry) => entry.mobile === false)).toBe(
     true,
   );
+  expect(plan.mcpGateway).toBe(false);
   expect(plan.packaging).toBe(false);
   expect(plan.foundation).toBe(false);
+  expect(plan.queryFunctions).toBe(false);
   expect(plan.forks).toBe(false);
   expect(plan.staticFilters).toContain("--filter=@bb/app");
   expect(plan.staticFilters).not.toContain("@bb/text-utils");
@@ -213,6 +221,7 @@ it("keeps dependent app tests and Windows foundation checks for shared configura
       entry.filter.includes("--filter=@bb/app"),
     ),
   ).toBe(true);
+  expect(plan.mcpGateway).toBe(true);
   expect(plan.foundation).toBe(true);
   expect(plan.staticFilters).toContain("--filter=@bb/config");
   expect(plan.staticFilters).toContain("--filter=@bb/app");
@@ -245,19 +254,47 @@ it("falls back to full coverage for unknown paths", () => {
   const plan = fixture().plan("new-tooling/settings.json");
   expect(plan.packaging).toBe(true);
   expect(plan.providers).toBe(true);
+  expect(plan.queryFunctions).toBe(false);
   expect(
     plan["windows-tests"].include.some((entry) => entry.shard === "server-3"),
   ).toBe(true);
 }, 30_000);
 
 it("skips the matrix for CI documentation", () => {
-  const plan = fixture().plan("docs/ci-performance.md");
+  const plan = fixture().plan("docs/windows-ci.md");
   expect(plan.tests.include).toEqual([]);
   expect(plan["windows-tests"].include).toEqual([]);
   expect(plan.buildNeeded).toBe(false);
   expect(plan.staticNeeded).toBe(false);
   expect(plan.packaging).toBe(false);
   expect(plan.renderInvariants).toBe(false);
+}, 30_000);
+
+it.each(["bb-box/platform/src/main.ts", ".github/workflows/bb-box.yml"])(
+  "leaves %s to bb box's own workflow",
+  (path) => {
+    const plan = fixture().plan(path);
+    expect(plan.reason).toBe("bb box only: checked by its own workflow");
+    expect(plan.tests.include).toEqual([]);
+    expect(plan["windows-tests"].include).toEqual([]);
+    expect(plan.foundation).toBe(false);
+    expect(plan.buildNeeded).toBe(false);
+    expect(plan.staticNeeded).toBe(false);
+    expect(plan.packaging).toBe(false);
+    expect(plan.forks).toBe(false);
+    expect(plan.renderInvariants).toBe(false);
+  },
+  30_000,
+);
+
+it("selects only the app's checks when a change touches the app and bb box", () => {
+  const f = fixture();
+  f.put("bb-box/platform/src/main.ts", "export const value = 2;\n");
+  const plan = f.plan("apps/app/src/index.ts");
+  expect(plan.reason).toBe("Affected checks for 1 changed paths");
+  expect(plan.tests.include.length).toBeGreaterThan(0);
+  expect(plan.packaging).toBe(false);
+  expect(plan["windows-tests"].include).toEqual([]);
 }, 30_000);
 
 it.each([
@@ -299,6 +336,7 @@ it.each(["missing base", "malformed query"])(
     );
     const plan = JSON.parse(output);
     expect(plan.reason).toBe("Full cross-platform coverage");
+    expect(plan.queryFunctions).toBe(true);
     expect(plan.foundation).toBe(true);
     expect(plan.packaging).toBe(true);
   },
@@ -314,7 +352,9 @@ it.each([
   [".pnpmfile.cjs", true],
   ["patches/sonner.patch", true],
   ["apps/app/src/index.ts", false],
-  ["docs/ci-performance.md", false],
+  ["docs/windows-ci.md", false],
+  ["bb-box/pnpm-lock.yaml", false],
+  ["bb-box/platform/package.json", false],
 ])(
   "requires dependency validation for %s: %s",
   (path, required) => {
@@ -354,6 +394,7 @@ it("compares a refreshed PR merge against its actual base without treating unrel
   f.git("branch", "feature");
   f.git("checkout", "-b", "updated-main", f.base);
   f.put("unrelated-root-config.json", "{}\n");
+  f.put("packages/db/src/data/main-only.ts", "export const query = 1;\n");
   f.git("add", ".");
   f.git("commit", "-m", "advance main after the PR event");
   const currentBase = f.git("rev-parse", "HEAD");
@@ -398,8 +439,11 @@ it("compares a refreshed PR merge against its actual base without treating unrel
       ),
     );
   };
-  expect(plan(f.base).packaging).toBe(true);
+  const stale = plan(f.base);
+  expect(stale.packaging).toBe(true);
+  expect(stale.queryFunctions).toBe(true);
   const selected = plan(resolveBase(f.base, head));
+  expect(selected.queryFunctions).toBe(false);
   expect(selected.packaging).toBe(false);
   expect(selected["windows-tests"].include).toEqual([]);
   expect(
@@ -408,3 +452,16 @@ it("compares a refreshed PR merge against its actual base without treating unrel
     ),
   ).toBe(true);
 }, 60_000);
+
+it("runs MCP conformance when the gateway changes", () => {
+  expect(fixture().plan("plugins/mcp-gateway/src/index.ts").mcpGateway).toBe(
+    true,
+  );
+}, 30_000);
+
+it("keeps full main-branch coverage but skips MCP conformance for an unrelated push", () => {
+  const plan = fixture().plan("apps/app/src/index.ts", { full: true });
+  expect(plan.packaging).toBe(true);
+  expect(plan.foundation).toBe(true);
+  expect(plan.mcpGateway).toBe(false);
+}, 30_000);

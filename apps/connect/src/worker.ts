@@ -636,6 +636,8 @@ const gate = {
     }
 
     const isMachinePath =
+      ((request.method === "GET" || request.method === "HEAD") &&
+        url.pathname === "/health") ||
       url.pathname.startsWith("/internal") ||
       url.pathname === "/api/v1" ||
       url.pathname.startsWith("/api/v1/");

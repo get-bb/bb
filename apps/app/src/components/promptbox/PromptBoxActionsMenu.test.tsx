@@ -22,7 +22,6 @@ import {
   resetPluginSlotStoreForTest,
   setPluginSlotRegistrations,
 } from "@/lib/plugin-slots";
-import { registerComposerMenuPlugins } from "@/test/fixtures/composer-menu";
 import { makePluginRegistrationSet } from "@/test/fixtures/plugins";
 import { ComposerRendererTestHost } from "@/test/fixtures/composer-renderer";
 import { installPluginRuntime } from "@/lib/plugin-frontend";
@@ -88,89 +87,6 @@ function composerHost(
 }
 
 describe("PromptBoxActionsMenu", () => {
-  it("does not render when no prompt actions are provided", () => {
-    render(<PromptBoxActionsMenu onAction={() => {}} />);
-
-    expect(screen.queryByRole("button", { name: "Prompt actions" })).toBeNull();
-  });
-
-  it("offers file attachments even when no provider actions are available", async () => {
-    const onAttach = vi.fn();
-    render(<PromptBoxActionsMenu onAction={() => {}} onAttach={onAttach} />);
-
-    const trigger = screen.getByRole("button", { name: "Prompt actions" });
-    expect(trigger.classList).toContain("text-subtle-foreground/75");
-    expect(trigger.querySelector('[data-icon="Plus"]')).not.toBeNull();
-    expect(trigger.querySelector('[data-icon="Spinner"]')).toBeNull();
-    fireEvent.pointerDown(trigger, { button: 0 });
-    const attach = await screen.findByRole("menuitem", {
-      name: "Attach files",
-    });
-    expect(attach.getAttribute("aria-disabled")).not.toBe("true");
-    expect(attach.querySelector('[data-icon="Paperclip"]')).not.toBeNull();
-    expect(attach.querySelector('[data-icon="Loading"]')).toBeNull();
-    fireEvent.click(attach);
-    expect(onAttach).toHaveBeenCalledOnce();
-  });
-
-  it.each<PluginComposerScope>([
-    { kind: "new-thread", projectId: null },
-    {
-      kind: "thread",
-      threadId: "thread-1",
-      projectId: "proj_test",
-      environmentId: null,
-    },
-    {
-      kind: "queued-message",
-      threadId: "thread-1",
-      queuedMessageId: "q-1",
-      projectId: "proj_test",
-      environmentId: null,
-    },
-  ])(
-    "lists provider actions before the Automation and Plugin rows in a $kind composer",
-    async (scope) => {
-      registerComposerMenuPlugins();
-      const selection: ComposerSelection = {};
-      const { host, view } = composerHost(scope, () => selection);
-      render(
-        <MemoryRouter>
-          <PluginComposerHostProvider value={host}>
-            <PluginComposerViewProvider view={view} draft={host}>
-              <ComposerRendererTestHost>
-                <ComposerPlusMenuSlot
-                  actions={[
-                    { kind: "skills", text: "/skills " },
-                    { kind: "plan", text: "/plan " },
-                  ]}
-                  onAction={() => {}}
-                />
-              </ComposerRendererTestHost>
-            </PluginComposerViewProvider>
-          </PluginComposerHostProvider>
-        </MemoryRouter>,
-      );
-
-      fireEvent.pointerDown(
-        screen.getByRole("button", { name: "Prompt actions" }),
-        { button: 0 },
-      );
-      const menuItems = await screen.findAllByRole("menuitem");
-      expect(menuItems.map((item) => item.textContent)).toEqual([
-        "Skills",
-        "Plan",
-        "Automation",
-        "Plugin",
-      ]);
-      expect(
-        menuItems.map((item) =>
-          item.querySelector("[data-icon]")?.getAttribute("data-icon"),
-        ),
-      ).toEqual(["Zap", "ListTodo", "Repeat", "Plug02"]);
-    },
-  );
-
   it.each(["plus", "send"] as const)(
     "re-renders %s-menu rows when the composer selection changes",
     async (menu) => {

@@ -84,7 +84,10 @@ describe("thread storage host routing", () => {
 
   it("lists the thread's storage host and root", async () => {
     const { harness, listPaths } = await setup();
-    const result = await harness.callRpc("tree", { source });
+    const result = await harness.callRpc("tree", {
+      source,
+      path: "notes/document.txt",
+    });
     expect(listPaths).toHaveBeenCalledWith({
       hostId,
       path: storageRootPath,

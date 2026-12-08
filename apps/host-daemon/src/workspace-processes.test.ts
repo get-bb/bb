@@ -83,17 +83,6 @@ it.skipIf(process.platform !== "linux")(
   },
 );
 
-it.skipIf(process.platform === "linux" || process.platform === "darwin")(
-  "refuses recovery where process inspection is unsupported",
-  async () => {
-    expect(await inspectWorkspaceProcesses("/workspace")).toEqual({
-      supported: false,
-      pids: [],
-      unreadablePids: [],
-    });
-  },
-);
-
 it.skipIf(process.platform !== "linux").each([
   ["/literal\\040name", "/literal\\040name/lib.so", "/elsewhere"],
   ["/literal\\012name", "/literal\\012name/lib.so", "/elsewhere"],

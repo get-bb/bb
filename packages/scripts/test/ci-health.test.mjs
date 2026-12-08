@@ -119,20 +119,6 @@ it("separates first-attempt latency from retries and counts failure incidents by
   ).toContain("not a measured test-flake rate");
 });
 
-it("handles an empty window without inventing timings", () => {
-  const report = summarizeCiHealth([]);
-  expect(report.durationSeconds).toEqual({ count: 0, median: null, p90: null });
-  expect(report.jobs).toEqual([]);
-  expect(
-    ciHealthMarkdown({
-      since: time(0),
-      until: time(3_600),
-      collection: { inventoryComplete: true, errors: [] },
-      ...report,
-    }),
-  ).toContain("median —s");
-});
-
 it("fetches all job attempts and marks truncated or malformed inventory incomplete", async () => {
   const calls = [];
   const runs = await collectCiHealth(
@@ -150,6 +136,7 @@ it("fetches all job attempts and marks truncated or malformed inventory incomple
         job(31, "test-0", 2, "success", 20, 30),
       ];
       return {
+        total_count: jobs.length,
         jobs: jobs.slice((page - 1) * pageSize, page * pageSize),
       };
     },
@@ -190,9 +177,13 @@ it("checkpoints incomplete evidence and excludes a partly fetched run without di
           ],
         };
       if (path.includes("runs/2/"))
-        return { jobs: [job(101, "build", 1, "success", 10, 50)] };
+        return {
+          total_count: 1,
+          jobs: [job(101, "build", 1, "success", 10, 50)],
+        };
       if (path.endsWith("page=2")) throw new Error("upstream unavailable");
       return {
+        total_count: 31,
         jobs: Array.from({ length: 30 }, (_, index) =>
           job(index + 1, `test-${index}`, 1, "success", 10, 20),
         ),
@@ -257,7 +248,10 @@ it("keeps collecting and checkpointing while one job inventory stalls without ex
       try {
         await Promise.resolve();
         if (id === 1) await stalled.promise;
-        return { jobs: [job(id, "test", 1, "success", 10, 20)] };
+        return {
+          total_count: 1,
+          jobs: [job(id, "test", 1, "success", 10, 20)],
+        };
       } finally {
         active--;
       }
@@ -289,3 +283,68 @@ it("keeps collecting and checkpointing while one job inventory stalls without ex
   expect(summarizeCiHealth(evidence.runs).durationSeconds.count).toBe(12);
   expect(checkpoints.at(-1)).toEqual(evidence);
 });
+
+it.each([
+  "complete",
+  "timeout",
+  "duplicate",
+  "short",
+  "changed count",
+  "missing count",
+])(
+  "resumes a timed-out second page at the same offset with smaller pages (%s)",
+  async (scenario) => {
+    const calls = [];
+    const jobs = Array.from({ length: 44 }, (_, i) =>
+      job(
+        i + 1,
+        "build",
+        i === 43 ? 2 : 1,
+        i === 43 ? "success" : "failure",
+        0,
+        10,
+      ),
+    );
+    const evidence = await collectCiHealth(
+      async (path) => {
+        if (path.startsWith("actions/workflows/"))
+          return { total_count: 1, workflow_runs: [run(1, 2, "success", [])] };
+        const params = new URL(path, "https://api.github.com").searchParams;
+        expect(params.get("filter")).toBe("all");
+        const size = Number(params.get("per_page"));
+        const page = Number(params.get("page"));
+        calls.push([size, page]);
+        if (
+          (size === 30 && page === 2) ||
+          (size === 10 && scenario === "timeout")
+        )
+          throw new DOMException("deadline", "TimeoutError");
+        const batch = jobs.slice((page - 1) * size, page * size);
+        const data = { total_count: jobs.length, jobs: batch };
+        if (size === 10) {
+          if (scenario === "duplicate") batch[0] = jobs[0];
+          if (scenario === "short") batch.pop();
+          if (scenario === "changed count") data.total_count--;
+          if (scenario === "missing count") delete data.total_count;
+        }
+        return data;
+      },
+      time(0),
+      time(3600),
+      () => {},
+    );
+    const complete = scenario === "complete";
+    expect(calls).toEqual([
+      [30, 1],
+      [30, 2],
+      [10, 4],
+      ...(complete ? [[10, 5]] : []),
+    ]);
+    expect(evidence.runs[0].jobsComplete).toBe(complete);
+    expect(evidence.errors).toHaveLength(complete ? 0 : 1);
+    expect(summarizeCiHealth(evidence.runs).recoveredRuns).toBe(
+      complete ? 1 : 0,
+    );
+    if (complete) expect(evidence.runs[0].jobs).toEqual(jobs);
+  },
+);

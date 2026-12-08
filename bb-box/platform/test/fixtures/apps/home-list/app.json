@@ -1,0 +1,12 @@
+{
+  "id": "home-list",
+  "name": "Items",
+  "backend": {
+    "start": "node main.ts"
+  },
+  "frontend": {
+    "dir": "public"
+  },
+  "api": "api.json",
+  "itemQuery": "list"
+}

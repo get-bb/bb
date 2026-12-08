@@ -10,10 +10,11 @@ import {
   it,
   vi,
 } from "vitest";
-import { setExperiments, setRequireSignIn } from "@bb/db";
+import { setExperiments, setRequireSignIn, upsertHost } from "@bb/db";
 import WebSocket, { type ClientOptions, type RawData } from "ws";
 import {
   createTestAppHarness,
+  createTestDaemonHostKey,
   startTestServer,
   localAuthorization,
   type RunningTestServer,
@@ -57,9 +58,11 @@ const WIRE_SOURCE = `
     },
   });
   export default function plugin(bb: any) {
+    bb.http.route("GET", "/caller", (c: any) => c.json(bb.http.experimental_caller(c)), { auth: "none" });
     bb.http.route("GET", "/hello", (c: any) => c.json({ message: "hello v1" }));
     bb.http.route("POST", "/echo", async (c: any) =>
       c.json({ echoed: await c.req.json() }));
+    bb.http.route("DELETE", "/echo", (c: any) => c.json({ deleted: true }));
     bb.http.route("POST", "/socket", async (c: any) =>
       c.json({ http: await c.req.json() }));
     bb.http.route("GET", "/guarded", (c: any) => c.json({ guarded: true }), {
@@ -286,6 +289,59 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
     expect(appOrigin.status).toBe(200);
   });
 
+  it("reports only the authenticated caller and maps a Connect machine to its bb host", async () => {
+    const caller = async (headers: Record<string, string>) => {
+      const response = await harness.app.fetch(
+        new Request(`${BASE}/api/v1/plugins/wire/http/caller`, { headers }),
+        { incoming: { socket: { remoteAddress: "127.0.0.1" } } },
+      );
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const gate = {
+      "x-bb-gate-auth": "machine",
+      "x-bb-gate-machine-id": "cloud-machine",
+    };
+    const trusted = {
+      ...gate,
+      "x-bb-tunnel-marker": harness.deps.access.tunnelMarker,
+    };
+    expect(await caller(gate)).toEqual({ kind: "other" });
+    expect(
+      await caller({
+        ...gate,
+        authorization: await localAuthorization(harness.config.dataDir),
+      }),
+    ).toEqual({ kind: "owner", serverHostId: null });
+    await writeFile(
+      join(harness.config.dataDir, "host-id"),
+      "server-local-host\n",
+    );
+    expect(
+      await caller({
+        authorization: await localAuthorization(harness.config.dataDir),
+      }),
+    ).toEqual({ kind: "owner", serverHostId: "server-local-host" });
+    expect(
+      await caller({
+        ...gate,
+        authorization: `Bearer ${createTestDaemonHostKey({ hostId: "direct-host" })}`,
+      }),
+    ).toEqual({ kind: "machine", hostId: "direct-host" });
+    expect(await caller(trusted)).toEqual({ kind: "machine", hostId: null });
+    for (const id of ["first-host", "second-host"]) {
+      upsertHost(harness.deps.db, harness.deps.hub, {
+        id,
+        name: id,
+        connectMachineId: "cloud-machine",
+      });
+      expect(await caller(trusted)).toEqual({
+        kind: "machine",
+        hostId: id === "first-host" ? id : null,
+      });
+    }
+  });
+
   it("local auth rejects foreign origins but accepts signed-in LAN and configured proxy serving", async () => {
     const authorization = await localAuthorization(harness.config.dataDir);
     const anonymousLan = await harness.app.fetch(
@@ -360,6 +416,31 @@ describe("plugin wire surfaces (http/rpc dispatcher + realtime)", () => {
     );
     expect(json.status).toBe(200);
     expect(await json.json()).toEqual({ echoed: { a: 1 } });
+  });
+
+  it("local auth lets a DELETE through without a content type, as it carries no body", async () => {
+    const bodyless = await harness.app.request(
+      `${BASE}/api/v1/plugins/wire/http/echo`,
+      { method: "DELETE" },
+    );
+    expect(bodyless.status).toBe(200);
+    expect(await bodyless.json()).toEqual({ deleted: true });
+
+    const notJson = await harness.app.request(
+      `${BASE}/api/v1/plugins/wire/http/echo`,
+      {
+        method: "DELETE",
+        headers: { "content-type": "text/plain" },
+        body: "x",
+      },
+    );
+    expect(notJson.status).toBe(415);
+
+    const hostile = await harness.app.request(
+      `${BASE}/api/v1/plugins/wire/http/echo`,
+      { method: "DELETE", headers: { origin: EVIL_ORIGIN } },
+    );
+    expect(hostile.status).toBe(403);
   });
 
   it("guards plugin install while preserving missing-Origin JSON clients", async () => {

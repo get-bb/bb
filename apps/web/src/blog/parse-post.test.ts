@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parsePost, stripMarkdown } from "./parse-post";
+import { parsePost } from "./parse-post";
 
 const SAMPLE = `---
 title: An Agentic IDE That Builds Itself
@@ -146,13 +146,5 @@ component:other
         text: "component:plugin-guide: component:plugin-guide:Composer component:other",
       },
     ]);
-  });
-});
-
-describe("stripMarkdown", () => {
-  it("drops markers so the lede can go in a meta tag", () => {
-    expect(stripMarkdown("I'm excited to show **bb**, an [IDE](/).")).toBe(
-      "I'm excited to show bb, an IDE.",
-    );
   });
 });

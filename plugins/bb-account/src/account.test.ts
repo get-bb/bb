@@ -584,24 +584,6 @@ describe("bb-account.v1.waitForStatusChange", () => {
     await expect(waiting).resolves.toMatchObject({ state: "signed-in" });
   });
 
-  it("answers with the unchanged status after 25 seconds", async () => {
-    const host = await loadAccount();
-    const current = await status(host);
-    vi.useFakeTimers();
-    const waiting = host.harness.callRpc(WAIT_FOR_STATUS_CHANGE_METHOD, {
-      afterRevision: current.revision,
-    });
-    await vi.advanceTimersByTimeAsync(24_000);
-    let settled = false;
-    void waiting.then(() => {
-      settled = true;
-    });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(1_000);
-    await expect(waiting).resolves.toEqual(current);
-  });
-
   it("keeps revisions increasing across reloads", async () => {
     const host = await loadAccount();
     const first = await status(host);

@@ -135,12 +135,6 @@ function hostChanges(): {
 }
 
 describe("configuration", () => {
-  it("uses a custom settings section rather than generic setting descriptors", async () => {
-    const { harness } = await setup();
-
-    expect(harness.registrations.settingsDescriptors).toEqual({});
-  });
-
   it("returns each host's detected automatic limit and retained offline capacity", async () => {
     const { harness } = await setup({
       hosts: [
@@ -261,6 +255,63 @@ describe("configuration", () => {
 
     status = "connected";
     changes.emitHostChanges("host-a", ["host-connected"]);
+    await vi.waitFor(() => {
+      expect(harness.experimental_hostRpcCalls).toHaveLength(1);
+    });
+
+    service.controller.abort();
+    await service.done;
+  });
+
+  it("skips a connected host until its lifecycle is active", async () => {
+    const changes = hostChanges();
+    let phase: HostResponse["lifecycle"]["phase"] = "removing";
+    const { harness } = await setup({
+      hosts: () => {
+        const host = hostRecord("host-a");
+        return [{ ...host, lifecycle: { ...host.lifecycle, phase } }];
+      },
+      subscribe: changes.subscribe,
+    });
+    const service = harness.behavior.runService("capacity-detector");
+    await vi.waitFor(() => {
+      expect(harness.inspection.sdk.callsTo("hosts.list")).toHaveLength(1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(harness.experimental_hostRpcCalls).toHaveLength(0);
+    expect(
+      harness.logEntries.filter((entry) => entry.level === "warn"),
+    ).toEqual([]);
+
+    phase = "active";
+    changes.emitHostChanges("host-a", ["host-connected"]);
+    await vi.waitFor(() => {
+      expect(harness.experimental_hostRpcCalls).toHaveLength(1);
+    });
+
+    service.controller.abort();
+    await service.done;
+  });
+
+  it("detects a host whose cancelled pause returns it to active", async () => {
+    const changes = hostChanges();
+    let phase: HostResponse["lifecycle"]["phase"] = "suspending";
+    const { harness } = await setup({
+      hosts: () => {
+        const host = hostRecord("host-a");
+        return [{ ...host, lifecycle: { ...host.lifecycle, phase } }];
+      },
+      subscribe: changes.subscribe,
+    });
+    const service = harness.behavior.runService("capacity-detector");
+    await vi.waitFor(() => {
+      expect(harness.inspection.sdk.callsTo("hosts.list")).toHaveLength(1);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(harness.experimental_hostRpcCalls).toHaveLength(0);
+
+    phase = "active";
+    changes.emitHostChanges("host-a", ["host-disconnected"]);
     await vi.waitFor(() => {
       expect(harness.experimental_hostRpcCalls).toHaveLength(1);
     });

@@ -168,6 +168,62 @@ describe("git processes per workspace change", () => {
     },
   );
 
+  it.skipIf(process.platform === "win32")(
+    "skips base numstat for untracked-only status and shares merge-base on concurrent DiffTab open",
+    async ({ onTestFinished }) => {
+      const repo = await initPullRequestRepo();
+      const reads = new WorkspaceReads(repo, tmpdir());
+      onTestFinished(() => reads.dispose());
+
+      await Promise.all([
+        reads.getStatus({
+          freshness: { work: "w1", refs: "r1" },
+          mergeBaseBranch: "main",
+          ...STATUS_BUDGET,
+        }),
+        reads.diffFiles({
+          freshness: { work: "w1", refs: "r1" },
+          target: ALL_CHANGES,
+          maxFiles: 500,
+          ignoreWhitespace: false,
+        }),
+      ]);
+      const coldCalls = await takeCalls();
+      expect(
+        coldCalls.filter((call) => call.startsWith("merge-base ")),
+      ).toHaveLength(1);
+      expect(
+        coldCalls.filter((call) => call === "diff --no-ext-diff"),
+      ).toHaveLength(3);
+
+      const untrackedPath = path.join(repo, "untracked.txt");
+      await fs.writeFile(untrackedPath, "u1\n");
+      const untrackedStat = await fs.stat(untrackedPath);
+      const signatureClock = vi
+        .spyOn(Date, "now")
+        .mockReturnValue(
+          Math.max(untrackedStat.mtimeMs, untrackedStat.ctimeMs) + 3_000,
+        );
+      onTestFinished(() => {
+        signatureClock.mockRestore();
+      });
+
+      await reads.getStatus({
+        freshness: { work: "w2", refs: "r1" },
+        mergeBaseBranch: "main",
+        ...STATUS_BUDGET,
+      });
+      expect(await takeCalls()).toEqual(
+        [
+          "status --porcelain=v2",
+          "diff --numstat",
+          "add --sparse",
+          "diff --no-ext-diff",
+        ].sort(),
+      );
+    },
+  );
+
   it("leaves the repository index untouched while reading", async () => {
     const repo = await initPullRequestRepo();
     await fs.writeFile(path.join(repo, "new.txt"), "new\n");

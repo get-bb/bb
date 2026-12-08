@@ -18,6 +18,7 @@ const UNPREFIXED_BUNDLED_PLUGIN_IDS = [
   "bb-ai",
   "bb-guide",
   "browser-automation",
+  "bulk-reply",
   "concurrency-limit",
   "connect",
   "custom-instructions",

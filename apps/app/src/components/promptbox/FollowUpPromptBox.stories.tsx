@@ -160,7 +160,19 @@ function makeEnvironmentSummary({
     host:
       machineName === undefined
         ? null
-        : { name: machineName, type: hostType, machineProviderId: null },
+        : {
+            name: machineName,
+            type: hostType,
+            machineProviderId: null,
+            kind: "laptop",
+            os: {
+              family: "macos",
+              id: null,
+              idLike: [],
+              name: "macOS",
+              version: "26.6",
+            },
+          },
     machineProviders: undefined,
   });
   const checkoutDisplay =

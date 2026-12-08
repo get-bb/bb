@@ -172,22 +172,29 @@ it("preserves identical inline and footnote occurrences when normalized streamin
       timelineRows={[conversationRow({ id: "streaming", text })]}
     />
   );
-  const { rerender } = renderTimeline(timeline("active"));
+  const { container, rerender } = renderTimeline(timeline("active"));
+  const occurrenceOffsets = () =>
+    Array.from(
+      container.querySelectorAll("img[data-markdown-image]"),
+      (image) => image.getAttribute("data-markdown-image-offset"),
+    );
+  const streamedOffsets = occurrenceOffsets();
   fireEvent.click(screen.getAllByRole("img", { name: "Same" })[1]!);
   expect(screen.getByRole("status").textContent).toBe("2 / 2");
   rerender(timeline("idle"));
+  expect(occurrenceOffsets()).toEqual(streamedOffsets);
   await waitFor(() => {
-    expect(screen.getByRole("status").textContent).toBe("1 / 2");
+    expect(screen.getByRole("status").textContent).toBe("2 / 2");
   });
+  expect(
+    screen.getByRole("button", { name: "Next image" }).hasAttribute("disabled"),
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Previous image" }));
+  expect(screen.getByRole("status").textContent).toBe("1 / 2");
   expect(
     screen
       .getByRole("button", { name: "Previous image" })
       .hasAttribute("disabled"),
-  ).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Next image" }));
-  expect(screen.getByRole("status").textContent).toBe("2 / 2");
-  expect(
-    screen.getByRole("button", { name: "Next image" }).hasAttribute("disabled"),
   ).toBe(true);
 });
 

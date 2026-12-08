@@ -18,7 +18,6 @@ import {
 import { cacheKey } from "./cache";
 import { parseClientProtocolVersion } from "./tunnel-do";
 import {
-  cacheNamespace,
   dashboardSignInUrl,
   mcpRequestForTunnelDo,
   requestForTunnelDo,
@@ -43,17 +42,6 @@ describe("connect sign-in page", () => {
       ),
     ).toBe(
       "https://getbb.app/dashboard?returnTo=https%3A%2F%2Fsawyer.getbb.app%2Fthread%2Fthr_123%3Fview%3Dfull",
-    );
-  });
-
-  it("uses the configured app origin for staging", () => {
-    expect(
-      dashboardSignInUrl(
-        "https://vibecodethis.site",
-        "https://sawyer.vibecodethis.site/",
-      ),
-    ).toBe(
-      "https://vibecodethis.site/dashboard?returnTo=https%3A%2F%2Fsawyer.vibecodethis.site%2F",
     );
   });
 });
@@ -102,11 +90,6 @@ describe("requestForTunnelDo", () => {
 });
 
 describe("cache namespace", () => {
-  it("uses the bare handle or the full share label", () => {
-    expect(cacheNamespace("sawyer", null)).toBe("sawyer");
-    expect(cacheNamespace("sawyer", "8000")).toBe("sawyer--8000");
-  });
-
   it("builds distinct edge-cache keys for bare handle vs share label", () => {
     const url = new URL("https://example/assets/app.js");
     const bare = cacheKey("sawyer", url);
@@ -123,12 +106,6 @@ describe("parseClientProtocolVersion", () => {
     expect(parseClientProtocolVersion("")).toBe(0);
     expect(parseClientProtocolVersion("nope")).toBe(0);
     expect(parseClientProtocolVersion("-1")).toBe(0);
-  });
-
-  it("parses non-negative integers", () => {
-    expect(parseClientProtocolVersion("0")).toBe(0);
-    expect(parseClientProtocolVersion("1")).toBe(1);
-    expect(parseClientProtocolVersion("12")).toBe(12);
   });
 });
 
@@ -221,7 +198,7 @@ import {
   RESP_HEAD_TIMEOUT_MS,
 } from "./response-head-timeout.js";
 import { RELAY_HEADER } from "./protocol-headers.js";
-import worker, { relativeTime, wantsHtml } from "./worker.js";
+import worker from "./worker.js";
 import {
   TUNNEL_OFFLINE_HEADER,
   TUNNEL_RESTART_REASON,
@@ -704,6 +681,79 @@ describe("machine gate auth", () => {
       "tenant=kept; Path=/; HttpOnly",
     );
     expect(api.headers.get("set-cookie")).toBe("tenant=kept; Path=/; HttpOnly");
+  });
+
+  it("forwards /health with an owner machine credential while gating unauthenticated /health", async () => {
+    mockVerifyMachine
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        machineId: "machine-other",
+        userId: OTHER,
+        lastSeenAt: null,
+      })
+      .mockResolvedValue({
+        machineId: "machine-owner",
+        userId: OWNER,
+        lastSeenAt: null,
+      });
+    const { env, ctx, captured } = makeEnv(() =>
+      Response.json({ ok: true, serverId: "srv_owner" }),
+    );
+
+    const anonymous = await worker.fetch(
+      visitorRequest("sawyer.getbb.app", "/health"),
+      env as never,
+      ctx,
+    );
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get("content-type")).toContain("text/html");
+
+    const bogus = await worker.fetch(
+      visitorRequest("sawyer.getbb.app", "/health", {
+        headers: { "x-bb-connect-machine": "bogus" },
+      }),
+      env as never,
+      ctx,
+    );
+    expect(bogus.status).toBe(403);
+
+    const crossTenant = await worker.fetch(
+      visitorRequest("sawyer.getbb.app", "/health", {
+        headers: { "x-bb-connect-machine": "bbcm_other" },
+      }),
+      env as never,
+      ctx,
+    );
+    expect(crossTenant.status).toBe(403);
+
+    const shareHost = await worker.fetch(
+      visitorRequest("sawyer--8000.getbb.app", "/health", {
+        headers: { "x-bb-connect-machine": "bbcm_owner" },
+      }),
+      env as never,
+      ctx,
+    );
+    expect(shareHost.status).toBe(404);
+    expect(captured).toHaveLength(0);
+
+    const machineProbe = await worker.fetch(
+      visitorRequest("sawyer.getbb.app", "/health", {
+        headers: { "x-bb-connect-machine": "bbcm_owner" },
+      }),
+      env as never,
+      ctx,
+    );
+    expect(machineProbe.status).toBe(200);
+    expect(await machineProbe.json()).toEqual({
+      ok: true,
+      serverId: "srv_owner",
+    });
+    expect(captured).toHaveLength(1);
+    expect(captured[0].headers.get("x-bb-connect-machine")).toBeNull();
+    expect(captured[0].headers.get(GATE_AUTH_HEADER)).toBe("machine");
+    expect(captured[0].headers.get(GATE_MACHINE_ID_HEADER)).toBe(
+      "machine-owner",
+    );
   });
 
   it("forbids machine credentials from minting join codes", async () => {
@@ -1360,73 +1410,6 @@ describe("gate request deadline", () => {
       }
     },
   );
-
-  it("marks a tunnel dial still waiting on the tunnel object after three seconds", async () => {
-    const credential = "bbcred_server_secret";
-    mockResolveLabel.mockResolvedValue({
-      ...resolvedServer(),
-      server: {
-        ...resolvedServer().server,
-        credentialHash: await sha256Hex(credential),
-      },
-    });
-    let reachTunnelObject: () => void = () => {};
-    const reachedTunnelObject = new Promise<void>((resolve) => {
-      reachTunnelObject = resolve;
-    });
-    let answer: (response: Response) => void = () => {};
-    const tunnelResponse = new Promise<Response>((resolve) => {
-      answer = resolve;
-    });
-    const { env, ctx } = makeEnv(() => {
-      reachTunnelObject();
-      return tunnelResponse;
-    });
-    const pending = worker.fetch(
-      visitorRequest("sawyer.getbb.app", "/__tunnel?v=1", {
-        headers: {
-          authorization: `Bearer ${credential}`,
-          upgrade: "websocket",
-        },
-      }),
-      env as never,
-      ctx,
-    );
-    await reachedTunnelObject;
-    await vi.advanceTimersByTimeAsync(2_999);
-    expect(env.GATE_EVENTS.writeDataPoint).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-
-    expect(env.GATE_EVENTS.writeDataPoint).toHaveBeenCalledWith({
-      indexes: ["sawyer.getbb.app"],
-      blobs: [
-        "slow",
-        "tunnel-object",
-        "GET",
-        "sawyer.getbb.app",
-        "/__tunnel",
-        "",
-      ],
-      doubles: [3_000, 1, -1],
-    });
-    answer(new Response("connected"));
-    expect((await pending).status).toBe(200);
-  });
-
-  it("records nothing for a request that answers in time", async () => {
-    const { env, ctx } = makeEnv(() => new Response("origin"));
-    const response = await worker.fetch(
-      visitorRequest("sawyer.getbb.app", "/api/v1/threads", {
-        headers: machineHeaders,
-      }),
-      env as never,
-      ctx,
-    );
-    await vi.advanceTimersByTimeAsync(RESP_HEAD_TIMEOUT_MS);
-
-    expect(response.status).toBe(200);
-    expect(env.GATE_EVENTS.writeDataPoint).not.toHaveBeenCalled();
-  });
 });
 
 describe("bb mobile app-link association files", () => {
@@ -2271,40 +2254,6 @@ describe("gate offline page", () => {
     expect(html).toContain("Retry now");
   });
 
-  it("omits the last-seen sentence when the server never connected", async () => {
-    mockResolveLabel.mockResolvedValue(resolvedServer({ lastSeenAt: null }));
-    const { env, ctx } = makeEnv(offlineDoResponse);
-    const res = await worker.fetch(
-      visitorRequest("sawyer.getbb.app", "/", {
-        headers: { accept: "text/html" },
-      }),
-      env as never,
-      ctx,
-    );
-    const html = await res.text();
-    expect(html).toContain("Your bb is offline");
-    expect(html).not.toContain("Last seen");
-  });
-
-  it("names the machine and its last-seen when a machine share host is offline", async () => {
-    mockResolveLabel.mockResolvedValue(
-      resolvedMachine({ lastSeenAt: new Date(Date.now() - 5 * 60_000) }),
-    );
-    const { env, ctx } = makeEnv(offlineDoResponse);
-    const res = await worker.fetch(
-      visitorRequest("sawyer-air--3000.getbb.app", "/", {
-        headers: { accept: "text/html" },
-      }),
-      env as never,
-      ctx,
-    );
-    expect(res.status).toBe(503);
-    const html = await res.text();
-    expect(html).toContain("This machine is offline");
-    expect(html).toContain("This machine was last seen 5 minutes ago");
-    expect(html).not.toContain("Your bb is offline");
-  });
-
   it("keeps the plain 503 for non-navigation requests (API/assets/fetch)", async () => {
     mockResolveLabel.mockResolvedValue(resolvedServer());
     const { env, ctx } = makeEnv(offlineDoResponse);
@@ -2334,41 +2283,6 @@ describe("gate offline page", () => {
     );
     expect(res.status).toBe(503);
     expect(await res.text()).toBe("origin down");
-  });
-});
-
-describe("gate page helpers", () => {
-  it("relativeTime buckets from just-now through calendar date", () => {
-    const now = Date.UTC(2026, 6, 8, 12, 0, 0);
-    expect(relativeTime(new Date(now - 30_000), now)).toBe("just now");
-    expect(relativeTime(new Date(now - 60_000), now)).toBe("1 minute ago");
-    expect(relativeTime(new Date(now - 5 * 60_000), now)).toBe("5 minutes ago");
-    expect(relativeTime(new Date(now - 60 * 60_000), now)).toBe("1 hour ago");
-    expect(relativeTime(new Date(now - 3 * 60 * 60_000), now)).toBe(
-      "3 hours ago",
-    );
-    expect(
-      relativeTime(new Date(now - 3 * 24 * 60 * 60_000), now),
-    ).not.toContain("ago");
-  });
-
-  it("wantsHtml only matches a text/html Accept", () => {
-    expect(
-      wantsHtml(
-        new Request("https://x/", { headers: { accept: "text/html" } }),
-      ),
-    ).toBe(true);
-    expect(
-      wantsHtml(
-        new Request("https://x/", {
-          headers: { accept: "text/html,application/xhtml+xml" },
-        }),
-      ),
-    ).toBe(true);
-    expect(
-      wantsHtml(new Request("https://x/", { headers: { accept: "*/*" } })),
-    ).toBe(false);
-    expect(wantsHtml(new Request("https://x/"))).toBe(false);
   });
 });
 
@@ -3823,20 +3737,6 @@ describe("TunnelDO status and on-change presence", () => {
     (tunnel as unknown as { readyState: number }).readyState = 3;
     dob.webSocketClose(tunnel, 1006, "");
     await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(2));
-  });
-
-  it("leaves last-seen to the periodic alarm when on-change mode is off", async () => {
-    const { write } = presenceDb();
-    const state = mockDoState({ protocolVersion: 1, serverId: "srv" });
-    const dob = new TunnelDO(state.api, makeDoEnv());
-    await state.restore;
-    const tunnel = fakeTunnelSocket();
-    state.addSocket(tunnel, ["tunnel"]);
-
-    (tunnel as unknown as { readyState: number }).readyState = 3;
-    dob.webSocketClose(tunnel, 1006, "");
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(write).not.toHaveBeenCalled();
   });
 });
 

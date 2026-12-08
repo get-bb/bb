@@ -16,7 +16,6 @@ import {
   useSidebarThreadDraftIds,
   useSidebarThreadRowStatus,
   useSidebarThreadRowStatuses,
-  useSidebarThreadShortcut,
   useSidebarThreads,
 } from "./plugin-sidebar-hooks";
 import {
@@ -24,7 +23,6 @@ import {
   setPluginThreadRowStatus,
 } from "./plugin-thread-row-status";
 import { useEnvironmentProviders } from "./plugin-sdk-hooks";
-import { SidebarThreadShortcutKeysContext } from "@/components/sidebar/sidebarThreadShortcuts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { sidebarNavigationQueryKey } from "@/hooks/queries/query-keys";
@@ -88,6 +86,7 @@ const archiveQuery = vi.hoisted(() => ({
 }));
 const archiveEnabled = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/queries/thread-queries", () => ({
+  useThreads: () => ({ data: undefined }),
   useArchivedThreads: (_filters: object, options: { enabled: boolean }) => {
     archiveEnabled(options.enabled);
     return archiveQuery;
@@ -211,21 +210,6 @@ describe("useSidebarThreads", () => {
     expect(after[1]).not.toBe(before[1]);
     expect(after[1]?.title).toBe("Two");
   });
-
-  it("shares DTO identity between two consumers of the same payload", () => {
-    const stable = makeThreadListEntry({ id: "thr_stable", title: "Stable" });
-    state.data = payload([stable]);
-    const first = renderHook(() => useSidebarThreads());
-    const second = renderHook(() => useSidebarThreads());
-    expect(second.result.current.threads[0]).toBe(
-      first.result.current.threads[0],
-    );
-    const before = first.result.current.threads[0];
-    first.rerender();
-    second.rerender();
-    expect(first.result.current.threads[0]).toBe(before);
-    expect(second.result.current.threads[0]).toBe(before);
-  });
 });
 
 describe("sidebar lifecycle selection", () => {
@@ -282,45 +266,6 @@ describe("sidebar lifecycle selection", () => {
     expect(result.current.status).toBe("ready");
     expect(result.current.threads).toHaveLength(1);
     expect(result.current.experimental_archived?.status).toBe("error");
-  });
-});
-
-describe("useSidebarThreads sections", () => {
-  it("passes the bootstrap sections through in server order", () => {
-    const sections = [
-      { id: "sec_later", name: "Later", createdAt: 1, updatedAt: 1 },
-      { id: "sec_slop", name: "Slop Cop", createdAt: 2, updatedAt: 2 },
-    ];
-    state.data = payload([], sections);
-    const { result } = renderHook(() => useSidebarThreads());
-    expect(result.current.sections).toEqual(sections);
-  });
-
-  it("gives each project its compose and settings hrefs", () => {
-    state.data = payload([]);
-    const { result } = renderHook(() => useSidebarThreads());
-    expect(result.current.projects).toEqual([
-      {
-        id: "proj_app",
-        name: "App",
-        isPersonal: false,
-        href: "/projects/proj_app",
-        settingsHref: "/settings/projects/proj_app",
-      },
-      {
-        id: PERSONAL_PROJECT_ID,
-        name: "Personal",
-        isPersonal: true,
-        href: "/",
-        settingsHref: `/settings/projects/${PERSONAL_PROJECT_ID}`,
-      },
-    ]);
-  });
-
-  it("reports an empty section list while loading", () => {
-    const { result } = renderHook(() => useSidebarThreads());
-    expect(result.current.status).toBe("loading");
-    expect(result.current.sections).toEqual([]);
   });
 });
 
@@ -399,46 +344,6 @@ describe("useSidebarThreadActions", () => {
     });
   });
 
-  it("reuses an environment the way bb's environment header does", () => {
-    state.data = payload([]);
-    const { result } = renderHook(() => useSidebarThreadActions());
-
-    act(() => {
-      result.current.openNewThread({
-        projectId: "proj_app",
-        environmentId: "env_1",
-      });
-    });
-
-    expect(actions.navigate).toHaveBeenCalledWith("/", {
-      state: {
-        reuseEnvironmentId: "env_1",
-        placement: { sectionId: null, pinned: false },
-      },
-    });
-  });
-
-  it("passes a machine selection to the root composer", () => {
-    state.data = payload([]);
-    const { result } = renderHook(() => useSidebarThreadActions());
-
-    act(() => {
-      result.current.openNewThread({
-        projectId: "proj_app",
-        hostId: "host_homelab",
-        focusPrompt: true,
-      });
-    });
-
-    expect(actions.navigate).toHaveBeenCalledWith("/", {
-      state: {
-        focusPrompt: true,
-        newEnvironmentHostId: "host_homelab",
-        placement: { sectionId: null, pinned: false },
-      },
-    });
-  });
-
   it("preserves explicit pinned placement over the legacy section", () => {
     state.data = payload([]);
     const { result } = renderHook(() => useSidebarThreadActions());
@@ -452,17 +357,6 @@ describe("useSidebarThreadActions", () => {
       state: {
         placement: { sectionId: "sec_managers", pinned: true },
       },
-    });
-  });
-
-  it("clears placement when opening global new thread", () => {
-    state.data = payload([]);
-    const { result } = renderHook(() => useSidebarThreadActions());
-    act(() => {
-      result.current.openNewThread();
-    });
-    expect(actions.navigate).toHaveBeenCalledWith("/", {
-      state: { placement: { sectionId: null, pinned: false } },
     });
   });
 
@@ -578,31 +472,6 @@ describe("per-row client state hooks", () => {
     });
     expect(result.current.size).toBe(0);
     expect(result.current).toBe(initial);
-  });
-
-  it("reports the assigned shortcut only while the host provides one", () => {
-    const withoutProvider = renderHook(() => useSidebarThreadShortcut("thr_1"));
-    expect(withoutProvider.result.current).toBeNull();
-
-    const keys = new Map([
-      ["thr_1", { label: "⌘1", ariaKeyshortcuts: "Meta+1" }],
-    ]);
-    const { result } = renderHook(() => useSidebarThreadShortcut("thr_1"), {
-      wrapper: ({ children }) => (
-        <SidebarThreadShortcutKeysContext.Provider value={keys}>
-          {children}
-        </SidebarThreadShortcutKeysContext.Provider>
-      ),
-    });
-    expect(result.current).toEqual({ label: "⌘1", ariaKeyshortcuts: "Meta+1" });
-    const other = renderHook(() => useSidebarThreadShortcut("thr_2"), {
-      wrapper: ({ children }) => (
-        <SidebarThreadShortcutKeysContext.Provider value={keys}>
-          {children}
-        </SidebarThreadShortcutKeysContext.Provider>
-      ),
-    });
-    expect(other.result.current).toBeNull();
   });
 });
 

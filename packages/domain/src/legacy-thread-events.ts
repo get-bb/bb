@@ -113,9 +113,34 @@ export function convertLegacyStoredThreadEvent(
         data: { interaction: legacyInteractionLifecycleRecord(rest, payload) },
       };
     }
+    case "provider.env-resolved": {
+      const entries = stored.data.entries;
+      if (!Array.isArray(entries) || !entries.some(isLegacyEnvEntry)) {
+        return stored;
+      }
+      return {
+        type: stored.type,
+        data: {
+          ...stored.data,
+          entries: entries.map((entry) => {
+            if (!isRecord(entry)) return entry;
+            const { value: _value, ...rest } = entry;
+            return rest;
+          }),
+        },
+      };
+    }
     default:
       return stored;
   }
+}
+
+function isLegacyEnvEntry(entry: unknown): boolean {
+  return (
+    isRecord(entry) &&
+    entry.value !== undefined &&
+    (entry.source === "shell" || typeof entry.value !== "string")
+  );
 }
 
 function legacyInteractionLifecycleRecord(

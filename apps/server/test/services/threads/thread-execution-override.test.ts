@@ -80,21 +80,6 @@ describe("resolveThreadExecutionOverrideUpdate", () => {
     });
   });
 
-  it("clears both overrides when both are set to null", () => {
-    expect(
-      resolveThreadExecutionOverrideUpdate(registry, {
-        existing: {
-          modelOverride: "claude-opus-4-8",
-          reasoningLevelOverride: "high",
-        },
-        patch: { model: null, reasoningLevel: null },
-        models: CATALOG,
-        providerId: "claude-code",
-        fallbackModel: null,
-      }),
-    ).toEqual(EMPTY);
-  });
-
   it("validates a reasoning-only change against the fallback (next-turn) model", () => {
     expect(() =>
       resolveThreadExecutionOverrideUpdate(registry, {

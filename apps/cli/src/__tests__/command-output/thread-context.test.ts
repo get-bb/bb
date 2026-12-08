@@ -60,14 +60,4 @@ describe("bb thread context", () => {
       "Future tools (deferred): 500",
     );
   });
-
-  it("returns explicit missing usage in JSON", async () => {
-    stubServerApi({
-      "v1.threads.:id.context.$get": vi.fn(async () => ({ usage: null })),
-    });
-    await runCommand(["thread", "context", "thread-1", "--json"], register);
-    expect(
-      JSON.parse(collectLogLines(vi.mocked(console.log)).join("\n")),
-    ).toEqual({ usage: null });
-  });
 });

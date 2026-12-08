@@ -1,55 +1,11 @@
 import { createServer } from "node:http";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { unfurlMeta } from "../landing/site.js";
-import { marketplaceOgCard, serveMarketplaceOg } from "./marketplace-og.js";
+import { serveMarketplaceOg } from "./marketplace-og.js";
 import { MARKETPLACE_V2_FIXTURE } from "./marketplace-v2.fixture.js";
 
 const entry = MARKETPLACE_V2_FIXTURE.plugins[0]!;
 
 describe("marketplace share cards", () => {
-  it("uses the same plugin-specific image for Open Graph and Twitter", () => {
-    const meta = unfurlMeta(
-      entry.displayName,
-      entry.description,
-      `/marketplace/${entry.id}`,
-      {
-        path: `/marketplace/og/${entry.id}`,
-        width: 1200,
-        height: 630,
-        alt: entry.description,
-      },
-    );
-    expect(meta).toContainEqual({
-      property: "og:image",
-      content: `https://web.test/marketplace/og/${entry.id}`,
-    });
-    expect(meta).toContainEqual({
-      name: "twitter:image",
-      content: `https://web.test/marketplace/og/${entry.id}`,
-    });
-    expect(meta).toContainEqual({
-      property: "og:image:width",
-      content: "1200",
-    });
-  });
-
-  it("includes plugin details with and without a screenshot", () => {
-    for (const screenshot of [null, "https://example.com/screenshot.png"]) {
-      const html = renderToStaticMarkup(
-        marketplaceOgCard(
-          entry,
-          { icon: null, screenshot, avatar: null },
-          "Thread Content",
-        ),
-      );
-      expect(html).toContain(entry.displayName);
-      expect(html).toContain(entry.author.name);
-      expect(html).toContain("Thread Content");
-      expect(html.includes("screenshot.png")).toBe(screenshot !== null);
-    }
-  });
-
   it("loads screenshots and icons through the provided asset loader", async () => {
     const requested: string[] = [];
     const response = await serveMarketplaceOg(

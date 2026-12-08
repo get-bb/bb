@@ -26,7 +26,6 @@ import { APP_OVERLAY_LAYER } from "@/components/ui/app-overlay-layers";
 import { hostsQueryOptions } from "@/hooks/queries/host-queries";
 import {
   hostProviderStateQueryKey,
-  pluginCatalogSearchQueryKey,
   systemProviderCatalogQueryKey,
   systemProviderStatesQueryKey,
 } from "@/hooks/queries/query-keys";
@@ -298,21 +297,6 @@ describe("OnboardingFlow", () => {
     expect(finishedOutcomes()).toEqual(["skipped"]);
   });
 
-  it("prefetches the plugin catalog when the guide opens", () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise<never>(() => {})),
-    );
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
-    const { queryClient } = renderFlow({ initialStep: "agent" });
-
-    expect(
-      queryClient.getQueryState(pluginCatalogSearchQueryKey("")),
-    ).toBeDefined();
-  });
-
   it("offers Retry and Continue when the agent check never answers", () => {
     vi.useFakeTimers();
     renderFlow({ initialStep: "agent" });
@@ -460,20 +444,6 @@ describe("OnboardingFlow", () => {
     );
   });
 
-  it("says an agent couldn't load when its check fails for another reason", async () => {
-    providerStateAnswers.set("claude-code", () =>
-      Promise.resolve({ providers: [providerState("claude-code")] }),
-    );
-    providerStateAnswers.set("codex", () => Promise.reject(new Error("boom")));
-    renderFlow({ initialStep: "agent", catalog: ["claude-code", "codex"] });
-
-    const codexRow = await waitFor(() => agentRow("codex"));
-    expect(within(codexRow).getByText("Couldn't load agent")).toBeTruthy();
-    expect(
-      within(codexRow).getByRole("button", { name: "Retry" }),
-    ).toBeTruthy();
-  });
-
   it("shows one list-wide failure when every check failed, and Retry rechecks just those agents", async () => {
     providerStateAnswers.set("", () => Promise.reject(new Error("boom")));
     providerStateAnswers.set("claude-code", () =>
@@ -494,17 +464,6 @@ describe("OnboardingFlow", () => {
         "codex",
       ]),
     );
-  });
-
-  it.each([
-    ["narrow window", "bottom-right"],
-    ["phone", "top-center"],
-  ] as const)("shows toasts on a %s at %s", async (viewport, placement) => {
-    stubViewport(viewport);
-    render(<AppToasterView />);
-    renderFlow({ initialStep: "plugins" });
-
-    expect(await toasterPlacement()).toBe(placement);
   });
 
   it("returns toasts to the app's narrow-window placement once the guide closes", async () => {

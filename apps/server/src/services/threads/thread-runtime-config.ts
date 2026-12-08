@@ -15,6 +15,7 @@ import type {
 import type {
   HostDaemonContributedEnvEntry,
   HostDaemonInjectedSkillSource,
+  HostDaemonMcpServer,
 } from "@bb/host-daemon-contract";
 import { ApiError } from "../../errors.js";
 import type { LoggedWorkSessionDeps } from "../../types.js";
@@ -25,6 +26,7 @@ import {
   listPluginInstructionContributions,
   getPluginSkillRootContributions,
   resolvePluginAgentConfiguration,
+  resolvePluginMcpServers,
   resolvePluginProviderEnv,
 } from "../plugins/plugin-agent-contributions.js";
 import { resolveSkillCatalog } from "../skills/skill-catalog.js";
@@ -48,7 +50,7 @@ import { markTurnTraceSpan } from "../system/turn-trace.js";
 import { sliceUtf16Head } from "@bb/text-utils";
 
 const UPDATE_ENVIRONMENT_DIRECTORY_INSTRUCTIONS =
-  "If the user asks you to move this thread to another checkout, worktree, or directory, make sure the target directory exists, then call `update_environment_directory` with its absolute path. After it succeeds, end the current turn; bb starts the next turn in the updated environment automatically so you can continue there.";
+  "When the user asks you to move this thread to another checkout, worktree, or directory, or when you create a worktree or center this task's work in a different repository or checkout than this thread's directory, make sure the target directory exists, then call `update_environment_directory` with its absolute path so bb's working directory and Changes view match the active repository. After it succeeds, end the current turn; bb starts the next turn in the updated environment automatically so you can continue there.";
 
 export interface ThreadRuntimeCommandEnvironment {
   hostId: string;
@@ -74,6 +76,7 @@ export interface ResolvedThreadRuntimeCommandConfig {
   injectedSkillSources: HostDaemonInjectedSkillSource[];
   instructionMode: InstructionMode;
   instructions: string;
+  mcpServers: HostDaemonMcpServer[];
   projectId: string;
   providerId: string;
   threadStoragePath: string;
@@ -149,6 +152,97 @@ async function findReposInsideWorkspaceFolders(
   }
 }
 
+export async function resolveServerPlacedRuntimeConfig(
+  deps: LoggedWorkSessionDeps,
+  args: { model: string; thread: Thread },
+): Promise<
+  Pick<
+    ResolvedThreadRuntimeCommandConfig,
+    "dynamicTools" | "instructionMode" | "instructions"
+  >
+> {
+  const { thread } = args;
+  const project = getProject(deps.db, thread.projectId);
+  if (!project) {
+    throw new ApiError(404, "project_not_found", "Project not found");
+  }
+  const configuration = await resolvePluginAgentConfiguration({
+    context: {
+      thread: {
+        id: thread.id,
+        title: thread.title,
+        parentThreadId: thread.parentThreadId,
+        sourceThreadId: thread.sourceThreadId,
+      },
+      project: {
+        id: project.id,
+        kind: project.kind,
+        name: project.name,
+        gitRemoteUrl: project.gitRemoteUrl,
+      },
+      environment: null,
+      host: null,
+      provider: {
+        id: thread.providerId,
+        model: args.model,
+        capabilities: {
+          supportsNativeUserQuestion:
+            deps.providerRegistry.get(thread.providerId)?.info.capabilities
+              .supportsNativeUserQuestion ?? false,
+        },
+      },
+      origin: {
+        kind: thread.originKind,
+        pluginId: thread.originPluginId,
+      },
+    },
+    skillIdsByPlugin: await discoverPluginSkillIds(deps.logger, {
+      pluginSkillRoots: getPluginSkillRootContributions(),
+      skillTreeRegistry: deps.skillTreeRegistry,
+    }),
+  });
+  const instructionSections: string[] = [];
+  for (const contribution of configuration.tools) {
+    if (!contribution.instructions) continue;
+    instructionSections.push(
+      `The following instructions come from the BB plugin "${contribution.pluginId}" for its tool "${contribution.tool.name}":`,
+      contribution.instructions,
+    );
+  }
+  for (const contribution of listPluginInstructionContributions()) {
+    const text = contribution.provider({
+      threadId: thread.id,
+      projectId: thread.projectId,
+    });
+    if (text === null || text.trim().length === 0) continue;
+    instructionSections.push(
+      `The following instructions come from the BB plugin "${contribution.pluginId}":`,
+      sliceUtf16Head(text, PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS),
+    );
+  }
+  for (const contribution of configuration.dynamicInstructions) {
+    instructionSections.push(
+      `The following dynamic instructions come from the BB plugin "${contribution.pluginId}":`,
+      contribution.text,
+    );
+  }
+  const dataDirAgentInstructions = readDataDirAgentInstructions(
+    deps.logger,
+    deps.config.dataDir,
+  );
+  if (dataDirAgentInstructions) {
+    instructionSections.push(
+      `The following user instructions come from <dataDir>/${DATA_DIR_AGENT_INSTRUCTIONS_RELATIVE_PATH}:`,
+      dataDirAgentInstructions,
+    );
+  }
+  return {
+    dynamicTools: configuration.tools.map((contribution) => contribution.tool),
+    instructionMode: "append",
+    instructions: instructionSections.join("\n\n"),
+  };
+}
+
 export async function resolveThreadRuntimeCommandConfig(
   deps: LoggedWorkSessionDeps,
   args: ResolveThreadRuntimeCommandConfigArgs,
@@ -198,46 +292,48 @@ export async function resolveThreadRuntimeCommandConfig(
     pluginSkillRoots,
     skillTreeRegistry: deps.skillTreeRegistry,
   });
-  const conditionalConfiguration = await resolvePluginAgentConfiguration({
-    context: {
-      thread: {
-        id: args.thread.id,
-        title: args.thread.title,
-        parentThreadId: args.thread.parentThreadId,
-        sourceThreadId: args.thread.sourceThreadId,
-      },
-      project: {
-        id: project.id,
-        kind: project.kind,
-        name: project.name,
-        gitRemoteUrl: project.gitRemoteUrl,
-      },
-      environment: {
-        id: environment.id,
-        name: environment.name,
-        path: environment.path,
-        branchName: environment.branchName,
-        workspaceProvisionType: resolveDeprecatedWorkspaceProvisionType(
-          environment.environmentProviderId,
-        ),
-      },
-      host: { id: host.id, name: host.name },
-      provider: {
-        id: args.thread.providerId,
-        model: args.model,
-        capabilities: {
-          supportsNativeUserQuestion:
-            deps.providerRegistry.get(args.thread.providerId)?.info.capabilities
-              .supportsNativeUserQuestion ?? false,
-        },
-      },
-      origin: {
-        kind: args.thread.originKind,
-        pluginId: args.thread.originPluginId,
+  const pluginContext = {
+    thread: {
+      id: args.thread.id,
+      title: args.thread.title,
+      parentThreadId: args.thread.parentThreadId,
+      sourceThreadId: args.thread.sourceThreadId,
+    },
+    project: {
+      id: project.id,
+      kind: project.kind,
+      name: project.name,
+      gitRemoteUrl: project.gitRemoteUrl,
+    },
+    environment: {
+      id: environment.id,
+      name: environment.name,
+      path: environment.path,
+      branchName: environment.branchName,
+      workspaceProvisionType: resolveDeprecatedWorkspaceProvisionType(
+        environment.environmentProviderId,
+      ),
+    },
+    host: { id: host.id, name: host.name },
+    provider: {
+      id: args.thread.providerId,
+      model: args.model,
+      capabilities: {
+        supportsNativeUserQuestion:
+          deps.providerRegistry.get(args.thread.providerId)?.info.capabilities
+            .supportsNativeUserQuestion ?? false,
       },
     },
+    origin: {
+      kind: args.thread.originKind,
+      pluginId: args.thread.originPluginId,
+    },
+  };
+  const conditionalConfiguration = await resolvePluginAgentConfiguration({
+    context: pluginContext,
     skillIdsByPlugin,
   });
+  const mcpServers = await resolvePluginMcpServers({ context: pluginContext });
   markTurnTraceSpan("runtimeConfig.pluginConfig");
   const contributedEnv = mergeHostAndProviderEnvironment(
     await resolveHostEnvironment(deps, {
@@ -345,6 +441,7 @@ export async function resolveThreadRuntimeCommandConfig(
     injectedSkillSources,
     instructionMode: "append",
     instructions,
+    mcpServers,
     projectId: args.thread.projectId,
     providerId: args.thread.providerId,
     threadStoragePath,

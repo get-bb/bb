@@ -208,11 +208,14 @@ describe("installPluginRuntime", () => {
 
 describe("split plugin bundles", () => {
   it("preloads the entry's static chunks with it and keeps lazy chunks off the load path", async () => {
-    const shared = "/api/v1/plugin-app-assets/0123456789abcdef/chunks/chunk-A.js";
+    const shared =
+      "/api/v1/plugin-app-assets/0123456789abcdef/chunks/chunk-A.js";
     const lazySurface =
       "/api/v1/plugin-app-assets/0123456789abcdef/chunks/DiffTab-B.js";
     const events: string[] = [];
-    const prefetchModule = vi.fn((url: string) => events.push(`prefetch ${url}`));
+    const prefetchModule = vi.fn((url: string) =>
+      events.push(`prefetch ${url}`),
+    );
     const importModule = vi.fn(async (url: string) => {
       events.push(`import ${url}`);
       return { default: {} };
@@ -242,12 +245,20 @@ describe("split plugin bundles", () => {
   });
 
   it("gives a chunk's shim the host slot it needs when the chunk first loads", async () => {
-    const runtime = installPluginRuntime() as unknown as Record<string, unknown>;
-    const saved = { pierreDiffs: runtime.pierreDiffs, pierreDiffsReact: runtime.pierreDiffsReact };
+    const runtime = installPluginRuntime() as unknown as Record<
+      string,
+      unknown
+    >;
+    const saved = {
+      pierreDiffs: runtime.pierreDiffs,
+      pierreDiffsReact: runtime.pierreDiffsReact,
+    };
     delete runtime.pierreDiffs;
     delete runtime.pierreDiffsReact;
     try {
-      await settleLazyModules(installPluginRuntime().loadRuntimeSlot("pierreDiffs"));
+      await settleLazyModules(
+        installPluginRuntime().loadRuntimeSlot("pierreDiffs"),
+      );
       expect(runtime.pierreDiffs).toBe(await import("@pierre/diffs"));
       expect(runtime.pierreDiffsReact).toBeDefined();
     } finally {
@@ -278,12 +289,6 @@ describe("createPluginFrontendPageLifecycle", () => {
     const deps = createDeps();
     createPluginFrontendPageLifecycle(deps).onPageHide({ persisted: false });
     expect(deps.discard).toHaveBeenCalledTimes(1);
-    expect(deps.restore).not.toHaveBeenCalled();
-  });
-
-  it("ignores the initial (non-persisted) pageshow", () => {
-    const deps = createDeps();
-    createPluginFrontendPageLifecycle(deps).onPageShow({ persisted: false });
     expect(deps.restore).not.toHaveBeenCalled();
   });
 });

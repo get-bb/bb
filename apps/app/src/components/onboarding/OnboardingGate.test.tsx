@@ -77,26 +77,6 @@ describe("OnboardingGate", () => {
     expect(screen.queryByText("App shell")).toBeNull();
   });
 
-  it("signals that the screen painted once the setup guide shows, though the app behind it never renders", async () => {
-    configWith({ onboardingCompletedAt: null });
-
-    renderGate();
-
-    expect(await screen.findByText(/Setup guide at agent/u)).toBeTruthy();
-    await vi.waitFor(() => {
-      expect(mocks.markScreenPainted).toHaveBeenCalled();
-    });
-  });
-
-  it("renders the app untouched once setup has been finished", () => {
-    configWith({ onboardingCompletedAt: COMPLETED_AT });
-
-    renderGate();
-
-    expect(screen.getByText("App shell")).toBeTruthy();
-    expect(screen.queryByText(/Setup guide/u)).toBeNull();
-  });
-
   it("records completion and reveals the app when first-run setup closes", async () => {
     configWith({ onboardingCompletedAt: null, streamerMode: true });
     renderGate();

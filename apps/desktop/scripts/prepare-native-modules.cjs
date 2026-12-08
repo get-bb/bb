@@ -190,12 +190,9 @@ async function prepareBetterSqlite3PackageDirectory(packageDirectory, options) {
     options.platform === process.platform &&
     options.arch === process.arch &&
     options.electronVersion === resolveElectronVersion();
-  const electron = createRequire(path.join(desktopPackageRoot, "package.json"))(
-    "electron",
-  );
   const verify = () =>
     execFileSync(
-      electron,
+      resolveElectronBinary(options.electronBinary),
       [
         "-e",
         "const Database = require(process.argv[1]); const db = new Database(':memory:'); if (db.prepare('SELECT 1 AS value').get().value !== 1) throw new Error('SQLite verification failed'); db.close();",
@@ -266,11 +263,8 @@ async function prepareParcelWatcherPackageDirectory(packageDirectory, options) {
   ) {
     return;
   }
-  const electron = createRequire(path.join(desktopPackageRoot, "package.json"))(
-    "electron",
-  );
   execFileSync(
-    electron,
+    resolveElectronBinary(options.electronBinary),
     ["-e", "require(process.argv[1]);", packagedPlatformDirectory],
     {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
@@ -315,6 +309,7 @@ async function preparePackagedNativeModules(appOutDir, options = {}) {
     betterSqlite3Directories.map((packageDirectory) =>
       prepareBetterSqlite3PackageDirectory(packageDirectory, {
         arch: options.arch,
+        electronBinary: options.electronBinary,
         electronVersion: options.electronVersion,
         platform: options.platform,
       }),
@@ -333,6 +328,7 @@ async function preparePackagedNativeModules(appOutDir, options = {}) {
     parcelWatcherDirectories.map((packageDirectory) =>
       prepareParcelWatcherPackageDirectory(packageDirectory, {
         arch: options.arch,
+        electronBinary: options.electronBinary,
         electronVersion: options.electronVersion,
         platform: options.platform,
       }),
@@ -340,6 +336,13 @@ async function preparePackagedNativeModules(appOutDir, options = {}) {
   );
 
   return { betterSqlite3Directories, nodePtyDirectories };
+}
+
+function resolveElectronBinary(electronBinary) {
+  return (
+    electronBinary ??
+    createRequire(path.join(desktopPackageRoot, "package.json"))("electron")
+  );
 }
 
 function resolveElectronVersion() {
@@ -369,12 +372,6 @@ async function afterPack(context) {
   if (platform !== process.platform || arch !== process.arch) {
     throw new Error("Packaged npm verification requires a native target host");
   }
-  await preparePackagedNativeModules(context.appOutDir, {
-    arch,
-    electronVersion: resolveElectronVersion(),
-    platform,
-  });
-  const { smokePackagedNpm } = await import("./smoke-packaged-npm.mjs");
   const productName = context.packager.appInfo.productFilename;
   const appBinary =
     platform === "darwin"
@@ -391,6 +388,13 @@ async function afterPack(context) {
             ? `${productName}.exe`
             : context.packager.executableName,
         );
+  await preparePackagedNativeModules(context.appOutDir, {
+    arch,
+    electronBinary: appBinary,
+    electronVersion: resolveElectronVersion(),
+    platform,
+  });
+  const { smokePackagedNpm } = await import("./smoke-packaged-npm.mjs");
   await smokePackagedNpm(appBinary);
 }
 

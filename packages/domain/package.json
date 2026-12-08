@@ -9,6 +9,11 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./machine-icon": {
+      "source": "./src/machine-icon.ts",
+      "types": "./src/machine-icon.ts",
+      "default": "./src/machine-icon.ts"
+    },
     "./thread-run-state": {
       "source": "./src/thread-run-state.ts",
       "types": "./src/thread-run-state.ts",
@@ -88,6 +93,11 @@
       "source": "./src/provider-fork.ts",
       "types": "./src/provider-fork.ts",
       "default": "./src/provider-fork.ts"
+    },
+    "./active-turn-display": {
+      "source": "./src/active-turn-display.ts",
+      "types": "./src/active-turn-display.ts",
+      "default": "./src/active-turn-display.ts"
     },
     "./completed-turn-display": {
       "source": "./src/completed-turn-display.ts",

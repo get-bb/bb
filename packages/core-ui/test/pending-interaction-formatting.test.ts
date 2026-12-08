@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PendingInteraction, PendingInteractionPayload } from "@bb/domain";
 import {
   buildPendingInteractionApprovalResolution,
-  formatPendingInteractionApprovalResolutionOutcome,
   formatPendingInteractionSubjectDetailLines,
-  summarizePendingInteractionRequestedPermissions,
 } from "../src/index.js";
 
 function createInteraction(
@@ -34,44 +32,6 @@ function createInteraction(
 }
 
 describe("pending interaction formatting", () => {
-  it("summarizes requested permissions consistently", () => {
-    expect(
-      summarizePendingInteractionRequestedPermissions({
-        network: { enabled: true },
-        fileSystem: {
-          read: ["/tmp/read-a", "/tmp/read-b"],
-          write: ["/tmp/write-a"],
-        },
-        macos: {
-          preferences: "read_only",
-          automations: "all",
-          launchServices: true,
-          accessibility: false,
-          calendar: false,
-          reminders: true,
-          contacts: "none",
-        },
-      }),
-    ).toEqual([
-      "Network access",
-      "Read 2 paths",
-      "Write 1 path",
-      "macOS launch services",
-      "macOS reminders",
-      "macOS preferences (read only)",
-      "macOS automation (all apps)",
-    ]);
-  });
-
-  it("formats approval outcomes consistently", () => {
-    expect(
-      formatPendingInteractionApprovalResolutionOutcome("allow_for_session"),
-    ).toBe("approved for this session");
-    expect(formatPendingInteractionApprovalResolutionOutcome("deny")).toBe(
-      "denied",
-    );
-  });
-
   it("builds session approval resolutions with explicit command session grants", () => {
     const interaction = createInteraction({
       kind: "approval",

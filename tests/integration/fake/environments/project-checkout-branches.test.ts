@@ -47,7 +47,7 @@ async function cloneWithDevBranch(
   return clone;
 }
 
-describe.sequential("project checkout branches", () => {
+describe("project checkout branches", () => {
   it("reads a new branch's diff against the branch it was made from", () =>
     withHarness({ builtinPlugins: ["git"] }, async (harness) => {
       const clone = await cloneWithDevBranch(harness, "merge-base");

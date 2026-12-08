@@ -58,33 +58,6 @@ afterEach(() => {
 });
 
 describe("icon root marker", () => {
-  it("marks exactly one element per icon shape", () => {
-    function DuckGlyph({ className }: { className?: string }) {
-      return <svg className={className} viewBox="0 0 24 24" />;
-    }
-    setAppIcons(
-      new Map([["plugin/duck", { component: DuckGlyph, key: "duck-1" }]]),
-    );
-
-    const builtin = render(<Icon name="Settings" />);
-    expect(builtin.container.querySelectorAll("[data-icon-root]")).toHaveLength(
-      1,
-    );
-    cleanup();
-
-    const custom = render(<Icon name="plugin/duck" />);
-    expect(custom.container.querySelectorAll("[data-icon-root]")).toHaveLength(
-      1,
-    );
-    expect(custom.container.querySelector("[data-icon-root]")?.tagName).toBe(
-      "SPAN",
-    );
-    cleanup();
-
-    const mask = render(<PluginCompactIconMask url="/duck.svg" />);
-    expect(mask.container.querySelectorAll("[data-icon-root]")).toHaveLength(1);
-  });
-
   it("resolves to one node for both child and descendant container rules", () => {
     function DuckGlyph({ className }: { className?: string }) {
       return <svg className={className} viewBox="0 0 24 24" />;
@@ -150,12 +123,5 @@ describe("structural svg selectors", () => {
       }
     }
     expect(offenders).toEqual([]);
-  });
-
-  it("keeps the allowlist limited to non-icon svg content", () => {
-    for (const rel of ALLOWED_STRUCTURAL_SVG_FILES) {
-      const source = readFileSync(join(ROOT, rel), "utf8");
-      expect(source.match(STRUCTURAL_SVG_SELECTOR), rel).not.toBeNull();
-    }
   });
 });

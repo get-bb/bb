@@ -1,4 +1,6 @@
 export const THREAD_EVENT_LIST_PAGE_SIZE = 100;
+export const DEFAULT_SIDEBAR_THREAD_PAGE_LIMIT = 50;
+export const MAX_SIDEBAR_THREAD_PAGE_LIMIT = 100;
 
 export type PathId = { param: { id: string } };
 export type PathProjectId = { param: { id: string } };

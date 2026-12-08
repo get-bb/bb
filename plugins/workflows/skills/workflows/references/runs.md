@@ -2,7 +2,10 @@
 
 ## Running and resuming
 
-`bb_workflow_run` and `bb workflows validate` accept exactly one source mode:
+`bb_workflow_run` and `bb workflows validate` require an origin thread
+with an execution environment, even for inline scripts. They cannot run
+from a server-placed bb harness thread yet. For supported threads, these
+commands accept exactly one source mode:
 
 - `script`: inline JavaScript.
 - `scriptPath`: a relative path or an absolute path confined to the workflow
@@ -35,16 +38,14 @@ JSONL page on the execution host, then use normal file-navigation tools:
 
 ```bash
 run=<run-id>
-mkdir -p "$BB_THREAD_STORAGE/workflows"
-bb workflows history "$run" --cursor 0 --limit 100 \
-  > "$BB_THREAD_STORAGE/workflows/$run.jsonl"
-jq -c 'select(.type == "page")' "$BB_THREAD_STORAGE/workflows/$run.jsonl"
+history_file=$(mktemp "${TMPDIR:-/tmp}/bb-workflow-history.XXXXXX")
+bb workflows history "$run" --cursor 0 --limit 100 > "$history_file"
+# Inspect this file on the selected machine without printing full prompts.
 ```
 
 The last `page` record supplies `nextCursor`; fetch that cursor and append the
 next page. Pages are snapshots, so rewrite from cursor `0` to refresh an active
-run. Redirection is performed by your shell, which places the file in the
-correct local or remote thread storage without giving the plugin arbitrary
+run. Redirection is performed by your shell, which places the file in a file on the machine where you ran the command without giving the plugin arbitrary
 host filesystem access.
 
 To resume after a pause, stop, restart, or script edit, relaunch with the same

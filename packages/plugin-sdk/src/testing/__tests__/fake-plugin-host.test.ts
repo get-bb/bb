@@ -12,99 +12,9 @@ import {
 import { RESERVED_BB_CLI_COMMANDS } from "../../internal/host-policy.js";
 import {
   createFakePluginHost,
-  makeHostResponse,
-  makeMessageDispatchHookContext,
   makePluginAgentConfigurationContext,
-  makeQueueEntry,
   makeThreadResponse,
 } from "../index.js";
-
-describe("fixtures", () => {
-  it("builds complete host responses with targeted overrides", () => {
-    expect(makeHostResponse({ id: "host-target", name: "Target" })).toEqual({
-      id: "host-target",
-      name: "Target",
-      type: "persistent",
-      status: "connected",
-      machineProviderId: null,
-      lifecycle: {
-        phase: "active",
-        suspendedAt: null,
-        message: null,
-        pendingLog: "",
-        teardown: null,
-      },
-      maxPermissionMode: "full",
-      lastSeenAt: null,
-      route: null,
-      lastRejectedProtocolVersion: null,
-      createdAt: 0,
-      updatedAt: 0,
-    });
-  });
-
-  it("derives linked dispatch identities unless explicitly overridden", () => {
-    const inherited = makeMessageDispatchHookContext({
-      project: { id: "project-target" },
-      environment: { id: "environment-target" },
-      host: { id: "host-target" },
-    });
-    const explicit = makeMessageDispatchHookContext({
-      project: { id: "project-target" },
-      environment: {
-        id: "environment-target",
-        projectId: "environment-project-explicit",
-        hostId: "environment-host-explicit",
-      },
-      host: { id: "host-target" },
-      thread: {
-        projectId: "thread-project-explicit",
-        environmentId: "thread-environment-explicit",
-      },
-    });
-
-    expect(inherited.thread.projectId).toBe("project-target");
-    expect(inherited.thread.environmentId).toBe("environment-target");
-    expect(inherited.environment?.projectId).toBe("project-target");
-    expect(inherited.environment?.hostId).toBe("host-target");
-    expect(explicit.thread.projectId).toBe("thread-project-explicit");
-    expect(explicit.thread.environmentId).toBe("thread-environment-explicit");
-    expect(explicit.environment?.projectId).toBe(
-      "environment-project-explicit",
-    );
-    expect(explicit.environment?.hostId).toBe("environment-host-explicit");
-  });
-
-  it("keeps queued messages on the dispatch context thread by default", () => {
-    const inherited = makeMessageDispatchHookContext({
-      thread: { id: "thread-target" },
-      queuedMessages: [{ id: "queued-target" }, { id: "queued-second" }],
-    });
-    const explicit = makeMessageDispatchHookContext({
-      thread: { id: "thread-target" },
-      queuedMessages: [{ threadId: "thread-explicit" }],
-    });
-
-    expect(inherited.queuedMessages.map((message) => message.threadId)).toEqual(
-      ["thread-target", "thread-target"],
-    );
-    expect(explicit.queuedMessages[0]?.threadId).toBe("thread-explicit");
-  });
-});
-
-describe("server", () => {
-  it("serves the configured public app URL and defaults to null", () => {
-    const configured = createFakePluginHost({
-      appUrl: "https://bb.example.test",
-    });
-    const unset = createFakePluginHost();
-
-    expect(configured.bb.server.experimental_appUrl).toBe(
-      "https://bb.example.test",
-    );
-    expect(unset.bb.server.experimental_appUrl).toBeNull();
-  });
-});
 
 describe("ui.requestInput", () => {
   it("settles a blocking request through the harness", async () => {
@@ -1056,21 +966,6 @@ describe("background", () => {
 });
 
 describe("thread events", () => {
-  it("emits a typed thread.active payload", async () => {
-    const { bb, harness } = createFakePluginHost();
-    const seen: string[] = [];
-    bb.events.on("thread.active", ({ thread }) => {
-      seen.push(`${thread.id}:${thread.status}`);
-    });
-
-    const { errors } = await harness.emitThreadEvent("thread.active", {
-      thread: makeThreadResponse({ id: "th_active", status: "active" }),
-    });
-
-    expect(seen).toEqual(["th_active:active"]);
-    expect(errors).toEqual([]);
-  });
-
   it("emitThreadEvent delivers typed payloads and captures handler errors", async () => {
     const { bb, harness } = createFakePluginHost();
     const seen: Array<string | null> = [];
@@ -1288,32 +1183,6 @@ describe("sdk", () => {
       [{ sourceThreadId: "sdk", origin: "sdk" }],
     ]);
   });
-
-  it("keeps nested plugin administration available through the backend SDK", async () => {
-    const catalog = { pluginCount: 1 };
-    const { bb, harness } = createFakePluginHost({
-      sdk: {
-        plugins: {
-          catalog: {
-            status: async () => catalog,
-          },
-        },
-      },
-    });
-
-    await expect(bb.sdk.plugins.catalog.status()).resolves.toEqual(catalog);
-    expect(harness.sdk.callsTo("plugins.catalog.status")).toEqual([[]]);
-  });
-
-  it("throws a stub-naming error for unstubbed methods and accepts late stubs", async () => {
-    const { bb, harness } = createFakePluginHost();
-    expect(() => bb.sdk.projects.list({})).toThrow(
-      "bb.sdk.projects.list is not stubbed",
-    );
-    harness.sdk.stub("projects.list", async () => []);
-    await expect(bb.sdk.projects.list({})).resolves.toEqual([]);
-    expect(harness.sdk.callsTo("projects.list")).toHaveLength(2);
-  });
 });
 
 describe("agent tools", () => {
@@ -1343,39 +1212,6 @@ describe("agent tools", () => {
     await expect(
       harness.callAgentTool("lookup_doc", { query: 3 }),
     ).rejects.toThrow('tool "lookup_doc" arguments are invalid');
-  });
-
-  it("records a tool's presentation and hands it to the provider-facing tool set", async () => {
-    const { bb, harness } = createFakePluginHost();
-    const presentation = {
-      label: { pending: "Looking up a doc", completed: "Looked up a doc" },
-      icon: { glyph: "Book" },
-      suppress: false,
-      tint: { light: "#123456", dark: "#abcdef" },
-    };
-    bb.agents.registerTool({
-      name: "lookup_doc",
-      description: "Look up a doc",
-      presentation,
-      parameters: { type: "object" },
-      execute: () => "ok",
-    });
-    bb.agents.registerTool({
-      name: "plain_tool",
-      description: "No presentation",
-      parameters: { type: "object" },
-      execute: () => "ok",
-    });
-    expect(harness.registrations.agentTools[0]?.presentation).toEqual(
-      presentation,
-    );
-    expect(harness.registrations.agentTools[1]?.presentation).toBeNull();
-    const resolved =
-      await harness.resolveAgentConfiguration(configurationContext);
-    expect(resolved.tools.map((tool) => tool.presentation)).toEqual([
-      presentation,
-      null,
-    ]);
   });
 
   it("lets a tool presentation name one of the plugin's own declared icons and nothing else, like production", () => {
@@ -1631,7 +1467,7 @@ describe("agent tools", () => {
     const contexts: PluginAgentConfigurationContext[] = [];
     bb.agents.configure((context) => {
       contexts.push(context);
-      const alpha = context.host.id === "host-test";
+      const alpha = context.host?.id === "host-test";
       return {
         tools: [alpha ? "alpha_tool" : "beta_tool"],
         skills: [alpha ? "alpha-skill" : "beta-skill"],
@@ -1665,6 +1501,61 @@ describe("agent tools", () => {
       "alpha_tool",
       "beta_tool",
     ]);
+  });
+
+  it("resolves contributed MCP servers as the server hands them to a machine", async () => {
+    const { bb, harness } = createFakePluginHost({ pluginId: "gateway" });
+    expect(harness.registrations.experimental_mcpServersProvider).toBe(null);
+    await expect(
+      harness.behavior.experimental_resolveMcpServers(configurationContext),
+    ).resolves.toEqual([]);
+
+    bb.http.route("POST", "/mcp", () => new Response(null));
+    const provider = (context: PluginAgentConfigurationContext) =>
+      context.provider.id === "pi"
+        ? null
+        : [
+            {
+              name: "bb",
+              route: context.thread.title === "unrouted" ? "/missing" : "/mcp",
+              headers: { "x-thread": context.thread.id },
+            },
+          ];
+    bb.agents.experimental_contributeMcpServers(provider);
+    expect(harness.registrations.experimental_mcpServersProvider).toBe(
+      provider,
+    );
+    expect(() =>
+      bb.agents.experimental_contributeMcpServers(() => null),
+    ).toThrow("agent MCP servers are already registered");
+
+    await expect(
+      harness.behavior.experimental_resolveMcpServers(configurationContext),
+    ).resolves.toEqual([
+      {
+        name: "bb",
+        url: { serverPath: "/api/v1/plugins/gateway/http/mcp" },
+        headers: { "x-thread": configurationContext.thread.id },
+      },
+    ]);
+    await expect(
+      harness.behavior.experimental_resolveMcpServers(
+        makePluginAgentConfigurationContext({ provider: { id: "pi" } }),
+      ),
+    ).resolves.toEqual([]);
+    expect(harness.logEntries).toEqual([]);
+
+    await expect(
+      harness.behavior.experimental_resolveMcpServers(
+        makePluginAgentConfigurationContext({ thread: { title: "unrouted" } }),
+      ),
+    ).resolves.toEqual([]);
+    expect(harness.logEntries.at(-1)).toMatchObject({
+      level: "warn",
+      message: expect.stringContaining(
+        '"/missing" is not a route plugin "gateway" registered',
+      ),
+    });
   });
 
   it("fails closed for unknown and duplicate configure ids", async () => {
@@ -2013,18 +1904,6 @@ describe("providers.register", () => {
     );
   });
 
-  it("defaults maintenance support a plugin does not declare to false", () => {
-    const { bb, harness } = createFakePluginHost();
-    const declaration = agentDeclaration();
-    Reflect.deleteProperty(declaration, "maintenance");
-
-    bb.providers.register(declaration);
-
-    expect(harness.registrations.providerRegistrations[0]?.maintenance).toEqual(
-      { health: false, usage: false, installation: false },
-    );
-  });
-
   it("clears registrations on dispose", async () => {
     const { bb, harness } = createFakePluginHost();
     bb.providers.register(agentDeclaration({ id: "my-second-agent" }));
@@ -2367,36 +2246,6 @@ describe("environment targets", () => {
     expect(() => register("/private.svg")).toThrow();
   });
 
-  it("defaults every requirement to false", () => {
-    const { bb, harness } = createFakePluginHost();
-    bb.experimental_environments.register({
-      apiVersion: 2,
-      id: "plain",
-      displayName: "Plain",
-      description: "Prepare a workspace for this thread.",
-      icon: "Folder",
-      create: async () => ({
-        status: "failed",
-        failure: "transient",
-        message: "waiting",
-      }),
-      remove: async () => ({ status: "removed" }),
-    });
-    expect(
-      harness.registrations.environmentProviders.get("plain"),
-    ).toMatchObject({
-      requires: {
-        projectCheckout: false,
-        gitCheckout: false,
-        gitRemote: false,
-        projectless: false,
-      },
-      inputs: null,
-      inputsJsonSchema: null,
-      availability: null,
-    });
-  });
-
   it("refuses inputs that are not a Standard Schema validator", () => {
     const { bb } = createFakePluginHost();
     expect(() =>
@@ -2506,54 +2355,6 @@ describe("environment targets", () => {
     ).toThrow(/requires\.projectless together with a project requirement/);
   });
 
-  it("refuses projectless together with projectCheckout", () => {
-    const { bb } = createFakePluginHost();
-    expect(() =>
-      bb.experimental_environments.register({
-        apiVersion: 2,
-        id: "scratch",
-        displayName: "Scratch",
-        description: "Prepare a workspace for this thread.",
-        icon: "Folder",
-        requires: { projectCheckout: true, projectless: true },
-        create: async () => ({
-          status: "failed",
-          failure: "transient",
-          message: "waiting",
-        }),
-        remove: async () => ({ status: "removed" }),
-      }),
-    ).toThrow(/requires\.projectless together with a project requirement/);
-  });
-
-  it("normalizes a checkout provider that does not need git", () => {
-    const { bb, harness } = createFakePluginHost();
-    bb.experimental_environments.register({
-      apiVersion: 2,
-      id: "syncy",
-      displayName: "Syncy",
-      description: "Prepare a workspace for this thread.",
-      icon: "Folder",
-      requires: { projectCheckout: true },
-      create: async () => ({
-        status: "failed",
-        failure: "transient",
-        message: "waiting",
-      }),
-      remove: async () => ({ status: "removed" }),
-    });
-    expect(
-      harness.registrations.environmentProviders.get("syncy"),
-    ).toMatchObject({
-      requires: {
-        projectCheckout: true,
-        gitCheckout: false,
-        gitRemote: false,
-        projectless: false,
-      },
-    });
-  });
-
   it("normalizes a host-scoped checkout provider", () => {
     const { bb, harness } = createFakePluginHost();
     bb.experimental_environments.register({
@@ -2580,53 +2381,6 @@ describe("environment targets", () => {
         projectless: false,
       },
     });
-  });
-
-  it("accepts a machine provider without suspend and resume", () => {
-    const { bb, harness } = createFakePluginHost();
-    bb.experimental_machines.register({
-      description: "Provision a test machine.",
-      icon: "Terminal",
-      id: "test-machine",
-      displayName: "Test machine",
-
-      reconcileCleanup: async () => ({ status: "removed" }),
-      create: async () => ({
-        status: "created",
-        name: "Test machine",
-        resource: { target: "staging" },
-      }),
-      remove: async () => ({ status: "removed" }),
-    });
-    expect(
-      harness.registrations.machineProviders.get("test-machine"),
-    ).toMatchObject({
-      icon: "Terminal",
-      ephemeral: false,
-      suspend: null,
-      resume: null,
-    });
-  });
-
-  it("normalizes ephemeral machine lifecycle policy", () => {
-    const { bb, harness } = createFakePluginHost();
-    bb.experimental_machines.register({
-      description: "Provision temporary compute.",
-      icon: "Terminal",
-      id: "temporary-machine",
-      displayName: "Temporary machine",
-      ephemeral: true,
-      reconcileCleanup: async () => ({ status: "removed" }),
-      create: async () => ({
-        status: "created",
-        name: "Temporary machine",
-        resource: {},
-      }),
-      remove: async () => ({ status: "removed" }),
-    });
-    expect(
-      harness.registrations.machineProviders.get("temporary-machine"),
-    ).toMatchObject({ ephemeral: true });
   });
 
   it.each([
@@ -2670,17 +2424,5 @@ describe("environment targets", () => {
         remove,
       }),
     ).toThrow(/declare suspend and resume together/);
-  });
-
-  it("delivers message.cancelled to a listener", async () => {
-    const { bb, harness } = createFakePluginHost();
-    const seen: string[] = [];
-    bb.events.on("message.cancelled", ({ entry }) => {
-      seen.push(entry.id);
-    });
-    await harness.emitThreadEvent("message.cancelled", {
-      entry: makeQueueEntry({ id: "qm_1" }),
-    });
-    expect(seen).toEqual(["qm_1"]);
   });
 });

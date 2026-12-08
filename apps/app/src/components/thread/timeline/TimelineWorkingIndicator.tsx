@@ -12,13 +12,20 @@ interface TimelineWorkingIndicatorProps {
   reasoningId?: string;
 }
 
+export function workingIndicatorLabel({
+  label,
+  isThinking = false,
+}: Pick<TimelineWorkingIndicatorProps, "label" | "isThinking">): string {
+  return label ?? (isThinking ? "Thinking…" : "Working...");
+}
+
 export function TimelineWorkingIndicator({
   label,
   isThinking = false,
   details,
   reasoningId,
 }: TimelineWorkingIndicatorProps) {
-  const resolvedLabel = label ?? (isThinking ? "Thinking…" : "Working...");
+  const resolvedLabel = workingIndicatorLabel({ label, isThinking });
   const hasDetails = (details?.trim().length ?? 0) > 0;
 
   if (isThinking || hasDetails) {
@@ -37,7 +44,12 @@ export function TimelineWorkingIndicator({
             action: null,
             plain: resolvedLabel,
           }}
-          renderBody={() => <TimelineReasoningDetail text={details ?? ""} />}
+          renderBody={() => (
+            <TimelineReasoningDetail
+              text={details ?? ""}
+              streaming={isThinking}
+            />
+          )}
         />
       </div>
     );

@@ -1510,11 +1510,11 @@ export async function scaffoldPlugin(args: ScaffoldPluginArgs): Promise<void> {
         },
         devDependencies: {
           "@get-bb/plugin-sdk": PLUGIN_SDK_VERSION,
-          "@types/better-sqlite3": "^7.6.12",
+          "@types/better-sqlite3": "^9.6.0",
           "@types/node": "^22.0.0",
           "@types/react": "^19.0.0",
           "@types/react-dom": "^19.0.0",
-          "better-sqlite3": "^12.0.0",
+          "better-sqlite3": "^13.0.3",
           "cron-parser": "^5.5.0",
           hono: "^4.11.9",
           typescript: "^5.7.0",

@@ -37,6 +37,7 @@ describe("runtime identity ordering", () => {
         });
       }
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         threadId: "second",
         clientRequestId: "creq_222222222e",
@@ -97,6 +98,7 @@ describe("runtime identity ordering", () => {
         });
         for (const threadId of ["source", "fork"]) {
           await runtime.runTurn({
+            additionalDirectories: [],
             additionalWorkspaceWriteRoots: [],
             threadId,
             clientRequestId:
@@ -160,6 +162,7 @@ describe("runtime identity ordering", () => {
       await runtime.stopThread({ threadId: "retired" });
       const start = events.length;
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         threadId: "remaining",
         clientRequestId: "creq_222222222c",
@@ -199,6 +202,7 @@ describe("runtime identity ordering", () => {
         threadId: "source",
       });
       await runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         threadId: "source",
         clientRequestId: "creq_222222222d",

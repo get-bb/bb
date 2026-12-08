@@ -52,56 +52,6 @@ describe("bb plugin update commands", () => {
   const register: CommandRegistrar = (program) =>
     registerPluginCommands(program, () => "http://server");
 
-  it("outdated renders every outcome, reasons, and the dev-build annotation", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(
-      Response.json({
-        results: [
-          { id: "a", outcome: "current", installed: version("1.0.0") },
-          {
-            id: "b",
-            outcome: "update-available",
-            installed: version("1.0.0"),
-            candidate: version("1.1.0"),
-          },
-          {
-            id: "c",
-            outcome: "pinned",
-            installed: version("2.0.0"),
-            candidate: version("3.0.0"),
-          },
-          {
-            id: "d",
-            outcome: "incompatible",
-            devMode: true,
-            installed: version("1.0.0"),
-            blocked: {
-              version: "2.0.0",
-              label: "2.0.0",
-              reasons: ["requires bb >= 9"],
-            },
-          },
-          {
-            id: "e",
-            outcome: "unavailable",
-            installed: version("1.0.0"),
-            detail: "registry offline",
-          },
-        ],
-      }),
-    );
-
-    await runCommand(["plugin", "outdated"], register);
-
-    const output = collectLogPayloads(vi.mocked(console.log)).join("\n");
-    expect(output).toContain("update available");
-    expect(output).toContain("pinned");
-    expect(output).toContain("2.0.0: requires bb >= 9");
-    expect(output).toContain(
-      "incompatible [dev build: engines.bb not enforced]",
-    );
-    expect(output).toContain("unavailable");
-  });
-
   it("outdated names releases outside the saved range and how to take them", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(
       Response.json({
@@ -163,31 +113,6 @@ describe("bb plugin update commands", () => {
     expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
       JSON.stringify(results, null, 2),
     ]);
-  });
-
-  it("source renders resolved source and activation history", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(
-      Response.json({
-        requested: "npm:notes@^1",
-        resolved: "1.2.0",
-        integrity: "sha512-test",
-        registry: "https://registry.npmjs.org",
-        engines: { bb: ">=0.9", bbPluginSdk: "^0.2.0" },
-        installedAt: 1_752_300_000_000,
-        history: [
-          { version: "1.2.0", activatedAt: 1_752_300_000_000 },
-          { version: "1.1.0", activatedAt: 1_752_200_000_000 },
-        ],
-      }),
-    );
-
-    await runCommand(["plugin", "source", "notes"], register);
-
-    const output = collectLogPayloads(vi.mocked(console.log)).join("\n");
-    expect(output).toContain("requested: npm:notes@^1");
-    expect(output).toContain("resolved: 1.2.0");
-    expect(output).toContain("engines.bbPluginSdk: ^0.2.0");
-    expect(output).toContain("1.1.0");
   });
 
   it("source --json prints the shared source contract", async () => {

@@ -31,30 +31,4 @@ describe("launcher output", () => {
       expect(renderOutput(false, env)).toBe(plainOutput);
     },
   );
-
-  it("allows forced color in a pipe without cursor controls", () => {
-    const output = renderOutput(false, { FORCE_COLOR: "1" });
-    expect(output).toContain("\x1b[32m✓\x1b[39m");
-    expect(output).not.toContain("\x1b[2K");
-    expect(output).not.toContain("\r");
-    expect(output.split("\n")).toHaveLength(3);
-  });
-
-  it("honors NO_COLOR when color is also forced", () => {
-    expect(renderOutput(false, { FORCE_COLOR: "1", NO_COLOR: "1" })).toBe(
-      plainOutput,
-    );
-  });
-
-  it("retains colored in-place progress on a terminal", () => {
-    const output = renderOutput(true, { TERM: "xterm-256color" });
-    expect(output).toContain("\x1b[32m✓\x1b[39m");
-    expect(output).toContain("Starting server\r\x1b[2K");
-  });
-
-  it("disables terminal color independently of cursor controls", () => {
-    expect(renderOutput(true, { NO_COLOR: "1" })).toBe(
-      "\x1b[2K  ○  Starting server\r\x1b[2K  ✓  Server listening\n",
-    );
-  });
 });

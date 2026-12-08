@@ -1,3 +1,6 @@
+import { readPrimaryHostIdFromDataDir } from "./services/hosts/primary-host.js";
+import { hostIdForConnectMachine, type DbConnection } from "@bb/db";
+import type { ExperimentalPluginHttpCaller } from "@get-bb/plugin-sdk";
 import { isLoopbackAddress } from "@bb/config/loopback";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
@@ -28,7 +31,8 @@ export type RequestAccess =
       via: "local" | "in-process" | "plugin" | "connect" | "open";
     }
   | { kind: "owner"; via: "credential"; credential: AccessCredential }
-  | { kind: "machine"; via: "connect" | "host-key" }
+  | { kind: "machine"; via: "host-key"; hostId: string }
+  | { kind: "machine"; via: "connect"; connectMachineId: string | null }
   | { kind: "oauth" }
   | {
       kind: "anonymous";
@@ -133,12 +137,17 @@ function sanitizeGateHeaders(context: Context, keepGateHeaders: boolean): void {
   for (const name of gateHeaders) headers.delete(name);
 }
 
-function connectAccess(gateAuth: string | undefined): RequestAccess {
-  switch (gateAuth) {
+function connectAccess(context: RequestReader): RequestAccess {
+  switch (context.req.header("x-bb-gate-auth")) {
     case "session":
       return { kind: "owner", via: "connect" };
     case "machine":
-      return { kind: "machine", via: "connect" };
+      return {
+        kind: "machine",
+        via: "connect",
+        connectMachineId:
+          context.req.header("x-bb-gate-machine-id")?.trim() || null,
+      };
     case "oauth":
       return { kind: "oauth" };
     default:
@@ -239,10 +248,15 @@ async function directAccess(
     }
     if (
       !context.req.path.startsWith("/internal/") &&
-      !token.startsWith(ACCESS_TOKEN_PREFIX) &&
-      (await deps.machineAuth.verifyDaemonHostKey(token)) !== null
+      !token.startsWith(ACCESS_TOKEN_PREFIX)
     ) {
-      return { kind: "machine", via: "host-key" };
+      const verified = await deps.machineAuth.verifyDaemonHostKey(token);
+      if (verified !== null)
+        return {
+          kind: "machine",
+          via: "host-key",
+          hostId: verified.metadata.hostId,
+        };
     }
   }
   const ticket = WEBSOCKET_PATH_PATTERN.test(context.req.path)
@@ -285,7 +299,7 @@ export async function resolveRequestAccess(
     marker !== undefined && deps.access.isTunnelMarker(marker.trim());
   sanitizeGateHeaders(context, viaTunnel);
   const access = viaTunnel
-    ? connectAccess(context.req.header(`${GATE_HEADER_PREFIX}auth`))
+    ? connectAccess(context)
     : openWhenSignInIsOptional(
         await directAccess(context, deps, remoteAddress),
         deps,
@@ -300,6 +314,29 @@ export function getRequestAccess(context: RequestAccessReader): RequestAccess {
     throw new Error("request access was read before it was resolved");
   }
   return access;
+}
+
+export function requestCaller(
+  context: RequestAccessReader,
+  db: DbConnection,
+  dataDir: string,
+): ExperimentalPluginHttpCaller {
+  const access = getRequestAccess(context);
+  if (access.kind === "owner")
+    return {
+      kind: "owner",
+      serverHostId: readPrimaryHostIdFromDataDir({ dataDir }),
+    };
+  if (access.kind !== "machine") return { kind: "other" };
+  if (access.via === "host-key")
+    return { kind: "machine", hostId: access.hostId };
+  return {
+    kind: "machine",
+    hostId:
+      access.connectMachineId === null
+        ? null
+        : hostIdForConnectMachine(db, access.connectMachineId),
+  };
 }
 
 export function isMachineRequest(context: RequestAccessReader): boolean {

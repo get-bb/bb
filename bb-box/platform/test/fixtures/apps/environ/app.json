@@ -1,0 +1,8 @@
+{
+  "id": "environ",
+  "name": "Environ",
+  "backend": {
+    "start": "node main.ts",
+    "env": ["BB_TEST_WANTED", "BB_TEST_GROUP_*"]
+  }
+}

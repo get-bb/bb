@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { providerRawEventSchema, threadUsageCostSchema } from "@bb/domain";
 import type { ProviderRawEvent, ThreadUsageCost } from "@bb/domain";
 import {
@@ -53,6 +54,7 @@ import {
   extractAcpStreamedCommandOutput,
   extractAcpToolCallOutputText,
   isInjectedToolCandidate,
+  proxiedBridgeToolCall,
   type AcpClassifiedToolCall,
   type AcpInjectedTool,
 } from "./tool-classification.js";
@@ -109,6 +111,25 @@ const ACP_PLAN_STEP_STATUS_BY_ENTRY_STATUS = {
 } as const;
 
 const PLAN_STEPS_CHANNEL = "planSteps";
+
+function toolItemRefreshNeeded(
+  previous: AcpClassifiedToolCall,
+  next: AcpClassifiedToolCall,
+): boolean {
+  if (previous.item.type !== next.item.type) {
+    return true;
+  }
+  if (next.item.type === "tool") {
+    return false;
+  }
+  if (!isDeepStrictEqual(previous.presentation, next.presentation)) {
+    return true;
+  }
+  if (previous.item.type === "command" && next.item.type === "command") {
+    return previous.item.command !== next.item.command;
+  }
+  return false;
+}
 
 function isTerminalAcpStatus(
   status: AcpToolCallUpdateEvent["status"],
@@ -290,6 +311,12 @@ export function createAcpDeltaTranslator(
   ): AcpInjectedTool | undefined {
     if (!isInjectedToolCandidate(event)) {
       return undefined;
+    }
+    const proxied = proxiedBridgeToolCall(event);
+    const proxiedTool =
+      proxied === undefined ? undefined : injectedToolsByName.get(proxied.name);
+    if (proxiedTool !== undefined) {
+      return proxiedTool;
     }
     const named = injectedToolNamedBy(event);
     if (named !== undefined) {
@@ -842,10 +869,8 @@ export function createAcpDeltaTranslator(
           open === undefined ? undefined : classifyCall(context, open.event);
         const refreshed: ThreadDelta[] = [];
         if (
-          previous?.item.type === "command" &&
-          classified.item.type === "command" &&
-          (previous.item.command !== classified.item.command ||
-            previous.presentation?.title !== classified.presentation?.title)
+          previous !== undefined &&
+          toolItemRefreshNeeded(previous, classified)
         ) {
           refreshed.push({
             kind: "item.open",
@@ -855,9 +880,11 @@ export function createAcpDeltaTranslator(
             noTurnFallback: noTurnFallbackFor(rawEvent),
           });
         }
+        const openedType =
+          refreshed.length > 0 ? mergedType : (open?.openedType ?? mergedType);
         mergedToolCalls.set(key, {
           event: merged,
-          openedType: open?.openedType ?? mergedType,
+          openedType,
           ...(open?.permissionTitle === undefined
             ? {}
             : { permissionTitle: open.permissionTitle }),
@@ -871,7 +898,7 @@ export function createAcpDeltaTranslator(
         if (
           event.status === "in_progress" &&
           mergedType === "command" &&
-          open?.openedType === "command"
+          openedType === "command"
         ) {
           const normalizedEvent =
             dialect.normalizeCommandEvent?.(event, merged) ?? event;
@@ -900,6 +927,7 @@ export function createAcpDeltaTranslator(
         }
         if (mergedType !== "command" && mergedType !== "fileChange") {
           return [
+            ...refreshed,
             {
               kind: "item.progress",
               key: {

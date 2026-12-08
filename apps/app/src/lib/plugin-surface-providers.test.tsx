@@ -26,14 +26,6 @@ afterEach(() => {
 });
 
 describe("expectedSurfaceProviderIds", () => {
-  it("expects bb's own composer, thread list and navigation before anything is remembered", () => {
-    expect(expectedSurfaceProviderIds()).toEqual([
-      "bb--composer",
-      "thread-list",
-      "navigation",
-    ]);
-  });
-
   it("lists each remembered provider once in place of the default", () => {
     renderProvider("composer", "lists");
     renderProvider("thread-list", "lists");

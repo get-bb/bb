@@ -183,6 +183,132 @@ export function getPullRequestGithubCheckStatus(
   }
 }
 
+export type PullRequestMark = "blocked" | "running";
+
+export function getPullRequestMark(
+  pullRequest: PullRequest,
+): PullRequestMark | null {
+  if (getPullRequestNextStep(pullRequest)?.tone === "action") return "blocked";
+  return getPullRequestGithubCheckStatus(pullRequest) === "pending"
+    ? "running"
+    : null;
+}
+
+export interface PullRequestShortStatus {
+  label: string;
+  tone: PullRequestNextStepTone;
+}
+
+function shortStatus(
+  label: string,
+  tone: PullRequestNextStepTone,
+): PullRequestShortStatus {
+  return { label, tone };
+}
+
+function counted(count: number, word: string): string {
+  return count > 0 ? `${count} ${word}` : `Checks ${word}`;
+}
+
+function shortChecksStatus(
+  pullRequest: PullRequest,
+): PullRequestShortStatus | null {
+  const { checks } = pullRequest;
+  switch (checks.state) {
+    case "failing":
+      return shortStatus(counted(checks.failedCount, "failing"), "action");
+    case "pending":
+      return shortStatus(counted(checks.pendingCount, "running"), "waiting");
+    case "passing":
+      return shortStatus("Passing", "waiting");
+    case "no_checks":
+    case "unknown":
+      return null;
+  }
+}
+
+export function getPullRequestShortStatus(
+  pullRequest: PullRequest,
+): PullRequestShortStatus | null {
+  if (pullRequest.state === "merged" || pullRequest.state === "closed") {
+    return shortStatus(
+      PULL_REQUEST_STATE_DISPLAY[pullRequest.state].label,
+      "waiting",
+    );
+  }
+  switch (pullRequest.attention) {
+    case "merged":
+    case "closed":
+      return null;
+    case "checks_failed":
+      return shortStatus(
+        counted(pullRequest.checks.failedCount, "failing"),
+        "action",
+      );
+    case "checks_pending":
+      return shortStatus(
+        counted(pullRequest.checks.pendingCount, "running"),
+        "waiting",
+      );
+    case "changes_requested":
+      return shortStatus("Changes requested", "action");
+    case "conflicts":
+      return shortStatus("Conflicts", "action");
+    case "blocked":
+      return shortStatus(
+        pullRequest.mergeability.mergeStateStatus === "BEHIND"
+          ? `Behind ${pullRequest.baseRefName}`
+          : "Blocked",
+        "action",
+      );
+    case "review_requested":
+      return shortStatus(
+        pullRequest.review.state === "review_required"
+          ? "Review required"
+          : "Review requested",
+        "waiting",
+      );
+    case "queued":
+      return shortStatus("Queued", "waiting");
+    case "ready_to_merge":
+      return shortStatus("Ready", "ready");
+    case "draft":
+    case "none":
+      return shortChecksStatus(pullRequest);
+  }
+}
+
+export interface PullRequestsSummary {
+  count: number;
+  failingCount: number;
+  checkStatus: GithubCheckStatus | null;
+  label: string;
+}
+
+export function summarizePullRequests(
+  pullRequests: readonly PullRequest[],
+): PullRequestsSummary {
+  const statuses = pullRequests.map(getPullRequestGithubCheckStatus);
+  const failingCount = statuses.filter((status) => status === "failure").length;
+  const count = pullRequests.length;
+  return {
+    count,
+    failingCount,
+    checkStatus:
+      failingCount > 0
+        ? "failure"
+        : statuses.includes("pending")
+          ? "pending"
+          : statuses.includes("success")
+            ? "success"
+            : null,
+    label:
+      failingCount > 0
+        ? `${count} PRs · ${failingCount} failing`
+        : `${count} PRs`,
+  };
+}
+
 export function getPullRequestStateDisplay(
   pullRequest: PullRequest,
 ): PullRequestStateDisplay {

@@ -3,8 +3,6 @@ import type { Environment, Thread } from "@bb/domain";
 import {
   setupCommandOutputTestEnvironment,
   collectLogLines,
-  collectLogPayloads,
-  getHelpOutput,
   runCommand,
   stubServerApi,
 } from "../helpers/command-output-harness.js";
@@ -173,48 +171,58 @@ describe("bb thread open command output", () => {
     ]);
   });
 
+  it("opens an absolute path outside the workspace from the thread host", async () => {
+    vi.stubEnv("BB_THREAD_ID", "thread-host");
+    vi.stubEnv("BB_THREAD_STORAGE", "/tmp/bb-thread-storage/thread-host");
+    const thread = fixtures.makeThread({
+      id: "thread-host",
+      projectId: "proj-host",
+      providerId: "codex",
+      environmentId: "env-host",
+    });
+    const environment = fixtures.makeEnvironment({
+      id: "env-host",
+      projectId: "proj-host",
+      hostId: "host-test-001",
+      path: "/Users/sawyerhood/project/workspaces/thread-host",
+    });
+    const { openThread } = stubThreadOpenApi({
+      environments: { "env-host": environment },
+      open: async () => ({ delivered: 1 }),
+      threads: { "thread-host": thread },
+    });
+
+    await runCommand(
+      ["thread", "open", "/Users/sawyerhood/notes/todo.md", "--line", "3"],
+      register,
+    );
+
+    expect(openThread).toHaveBeenCalledWith({
+      param: { id: "thread-host" },
+      json: {
+        file: {
+          source: "host",
+          path: "/Users/sawyerhood/notes/todo.md",
+          lineNumber: 3,
+        },
+      },
+    });
+    expect(collectLogLines(vi.mocked(console.log))).toEqual([
+      "Thread: thread-host",
+      "Split: replace",
+      "Source: host",
+      "Path: /Users/sawyerhood/notes/todo.md",
+      "Line: 3",
+      "Delivered: 1",
+    ]);
+  });
+
   it("requires an explicit thread id outside a BB thread", async () => {
     stubThreadOpenApi({});
 
     await expect(runCommand(["thread", "open"], register)).rejects.toThrow(
       "process.exit:1",
     );
-  });
-
-  it("returns the opened path as JSON", async () => {
-    const { openThread } = stubThreadOpenApi({
-      open: async () => ({ delivered: 3 }),
-    });
-
-    await runCommand(
-      ["thread", "open", "thread-explicit", "reports/status.md", "--json"],
-      register,
-    );
-
-    expect(openThread).toHaveBeenCalledWith({
-      param: { id: "thread-explicit" },
-      json: {
-        file: {
-          source: "workspace",
-          path: "reports/status.md",
-          lineNumber: null,
-        },
-      },
-    });
-    const payloads = collectLogPayloads(vi.mocked(console.log));
-    expect(payloads.join("\n")).toContain('"threadId": "thread-explicit"');
-    expect(payloads.join("\n")).toContain('"split": "replace"');
-    expect(payloads.join("\n")).toContain('"source": "workspace"');
-    expect(payloads.join("\n")).toContain('"path": "reports/status.md"');
-    expect(payloads.join("\n")).toContain('"delivered": 3');
-  });
-
-  it("does not offer the removed flags in help", async () => {
-    const help = await getHelpOutput(["thread", "open"], register);
-
-    expect(help).not.toContain("--preview");
-    expect(help).not.toContain("--source");
-    expect(help).not.toContain("--self");
   });
 
   it("opens a thread in a split without requiring a file path", async () => {

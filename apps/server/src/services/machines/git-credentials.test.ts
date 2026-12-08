@@ -65,6 +65,7 @@ describe("machine Git environment", () => {
         value: "provider-token",
         source: { plugin: "provider" },
         reason: "Override",
+        recordValue: false,
       },
     ];
     const merged = mergeHostAndProviderEnvironment(host, provider);
@@ -262,6 +263,7 @@ describe("server Git credential refresh", () => {
       value: "mutated",
       source: { core: "machine-git" },
       reason: "mutation",
+      recordValue: false,
     });
     run.mockImplementation(async (args) =>
       args[0] === "auth"

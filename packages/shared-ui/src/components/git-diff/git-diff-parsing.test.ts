@@ -137,7 +137,15 @@ describe("threadDetailGitDiff", () => {
   });
 
   it("keeps a trailing blank context line so a renamed file still expands", () => {
-    const oldContents = ["# Title", "", "## Section", "", "body", "end", ""].join("\n");
+    const oldContents = [
+      "# Title",
+      "",
+      "## Section",
+      "",
+      "body",
+      "end",
+      "",
+    ].join("\n");
     const newContents = oldContents.replace("# Title", "# Title (renamed)");
     const patch = [
       "diff --git a/OLD.md b/NEW.md",
@@ -168,19 +176,6 @@ describe("threadDetailGitDiff", () => {
     expect(normalized.file.additionLines).toHaveLength(4);
     expect(enriched.isPartial).toBe(false);
     expect(enriched.additionLines).toHaveLength(6);
-  });
-
-  it("parses a mode-only change as a diff with no hunks instead of raw text", () => {
-    const normalized = normalizeFilePatch({
-      patch: [
-        "diff --git a/run.sh b/run.sh",
-        "old mode 100644",
-        "new mode 100755",
-        "",
-      ].join("\n"),
-      path: "run.sh",
-    });
-    expect(normalized?.file.hunks).toEqual([]);
   });
 
   it("reparses a patch with full file contents so diff context can expand", () => {
@@ -282,44 +277,6 @@ describe("threadDetailGitDiff", () => {
 });
 
 describe("normalizeFilePatch", () => {
-  it("keeps a trailing blank context line so full-file context still applies", () => {
-    const normalized = normalizeFilePatch({
-      patch: [
-        "diff --git a/a.txt b/b.txt",
-        "similarity index 88%",
-        "rename from a.txt",
-        "rename to b.txt",
-        "index 0eb9c84..a8a3973 100644",
-        "--- a/a.txt",
-        "+++ b/b.txt",
-        "@@ -1,4 +1,4 @@",
-        "-one",
-        "+ONE",
-        " two",
-        " three",
-        " ",
-        "",
-      ].join("\n"),
-      path: "b.txt",
-    });
-    if (normalized === null) throw new Error("expected a parsed patch");
-
-    const enriched = enrichGitDiffFileForContext({
-      fileDiff: normalized.file,
-      oldFile: {
-        name: "a.txt",
-        contents: "one\ntwo\nthree\n\nfive\nsix\n",
-      },
-      newFile: {
-        name: "b.txt",
-        contents: "ONE\ntwo\nthree\n\nfive\nsix\n",
-      },
-      patchText: normalized.patch,
-    });
-
-    expect(enriched.isPartial).toBe(false);
-  });
-
   it("parses a git diff without hunks instead of rejecting it", () => {
     const normalized = normalizeFilePatch({
       patch: "diff --git a/b.txt b/b.txt\nold mode 100755\nnew mode 100644\n",

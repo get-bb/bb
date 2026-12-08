@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   access,
   mkdtemp,
@@ -8,14 +9,14 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { tmpdir } from "node:os";
 import Database from "better-sqlite3";
 import {
   experimental_BbHttpError,
   type PluginCliRegistration,
 } from "@get-bb/plugin-sdk";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   createFakePluginHost,
   experimental_createDescendantPipe,
@@ -53,7 +54,6 @@ import {
   executeStoredScript,
   isWakeAgentSuppressed,
   mapScriptResultToRun,
-  scriptPathEnv,
 } from "./script-runner.js";
 import { executeScriptRun, reconcileRunningAutomationRuns } from "./run.js";
 import { createScriptWorkingDirectoryResolver } from "./working-directory.js";
@@ -1471,6 +1471,83 @@ describe("automation service", () => {
     }
   });
 
+  const storedNameUuid =
+    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+  it.each([
+    {
+      label: "a name grown by earlier updates",
+      storedName: `launch.${Array.from({ length: 5 }, () => randomUUID()).join(".")}.sh`,
+      storedLength: 194,
+      updatedName: new RegExp(`^launch\\.${storedNameUuid}\\.sh$`, "u"),
+    },
+    {
+      label: "an extensionless name grown by earlier updates",
+      storedName: `run.${randomUUID()}.${randomUUID()}`,
+      storedLength: 77,
+      updatedName: new RegExp(`^run\\.${storedNameUuid}$`, "u"),
+    },
+    {
+      label: "a name at the length limit",
+      storedName: `${"a".repeat(197)}.sh`,
+      storedLength: 200,
+      updatedName: new RegExp(`^a{160}\\.${storedNameUuid}\\.sh$`, "u"),
+    },
+  ])("keeps $label bounded across inline script updates", async (args) => {
+    expect(args.storedName).toHaveLength(args.storedLength);
+    const db = createTestDb();
+    const pluginDataDir = await mkdtemp(join(tmpdir(), "bb-auto-service-"));
+    const automation = createAutomation(db, {
+      id: "auto_script_grown_name",
+      projectId: "proj_test",
+      name: "Grown script name",
+      enabled: true,
+      trigger: oneShotTrigger(),
+      runMode: "script",
+      execution: {
+        mode: "script",
+        scriptFile: args.storedName,
+        timeoutMs: 120_000,
+        workingDirectory: { type: "automation-storage" },
+      },
+      origin: "human",
+      createdByThreadId: null,
+      nextRunAt: Date.now() + 60_000,
+    });
+    const scriptDir = automationScriptDir(pluginDataDir, automation.id);
+    await mkdir(scriptDir, { recursive: true });
+    await writeFile(join(scriptDir, args.storedName), "echo old\n");
+    const service = createAutomationService({
+      bb: createAutomationServiceBb(),
+      db,
+      pluginDataDir,
+      scriptRuns: createScriptRunScope(),
+    });
+
+    try {
+      for (const content of ["echo one\n", "echo two\n", "echo three\n"]) {
+        const updated = await service.update({
+          projectId: "proj_test",
+          automationId: automation.id,
+          script: { script: content },
+        });
+        const execution = updated.execution;
+        if (execution.mode !== "script") {
+          throw new Error("Expected a script automation");
+        }
+        expect(execution.scriptFile).toMatch(args.updatedName);
+        await expect(readdir(scriptDir)).resolves.toEqual([
+          execution.scriptFile,
+        ]);
+        await expect(
+          readFile(join(scriptDir, execution.scriptFile ?? ""), "utf8"),
+        ).resolves.toBe(content);
+      }
+    } finally {
+      await rm(pluginDataDir, { recursive: true, force: true });
+    }
+  });
+
   it("removes only a superseded stored script file after a filename change", async () => {
     const db = createTestDb();
     const pluginDataDir = await mkdtemp(join(tmpdir(), "bb-auto-service-"));
@@ -2142,19 +2219,6 @@ describe("automation CLI --script-file", () => {
   });
 });
 
-describe("bb CLI injection for script runs", () => {
-  it("prepends bb's directory to PATH only when it is absolute", () => {
-    expect(scriptPathEnv("/daemon/bundle/bb", "/usr/bin:/bin")).toBe(
-      `${dirname("/daemon/bundle/bb")}${delimiter}/usr/bin:/bin`,
-    );
-    expect(scriptPathEnv("bb", "/usr/bin:/bin")).toBe("/usr/bin:/bin");
-    expect(scriptPathEnv(null, "/usr/bin:/bin")).toBe("/usr/bin:/bin");
-    expect(scriptPathEnv("/daemon/bundle/bb", undefined)).toBe(
-      "/daemon/bundle",
-    );
-  });
-});
-
 describe("script process containment", () => {
   it.skipIf(process.platform === "win32").each([0, 7])(
     "terminates an unreferenced worker after the script exits with code %i",
@@ -2815,6 +2879,7 @@ describe("legacy import", () => {
   it("ingests legacy rows, moves environment into agent execution, and imports scripts once", async () => {
     const db = createTestDb();
     const pluginDataDir = await mkdtemp(join(tmpdir(), "bb-auto-plugin-"));
+    onTestFinished(() => rm(pluginDataDir, { recursive: true, force: true }));
     await mkdir(join(pluginDataDir, "import"), { recursive: true });
     await writeFile(
       join(pluginDataDir, "import", "legacy-automations.json"),

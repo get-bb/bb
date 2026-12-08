@@ -46,6 +46,7 @@ import {
   acknowledgeInterruptedEnvironmentHookOperation,
   releaseFinishedEnvironmentPreparationOwners,
   environmentHasLiveThreads,
+  environmentHoldIsLive,
   getEnvironment,
   getEnvironmentHookOperation,
   forgetFinishedEnvironmentHookOperations,
@@ -1137,6 +1138,42 @@ export function requestEnvironmentRemoval(
   return true;
 }
 
+function recordEnvironmentRemoved(
+  deps: Deps,
+  environmentId: string,
+  row: EnvironmentRow,
+): void {
+  deps.db.transaction(() => {
+    writeEnvironment(deps, environmentId, {
+      teardownStatus: "removed",
+      teardownMessage: null,
+      claimPath: null,
+      resource: null,
+      retireAt: null,
+    });
+    applyLoggedEnvironmentLifecycleEvent(deps, {
+      environmentId,
+      event: { type: "destroy.recorded" },
+    });
+  });
+  emitPluginEnvironmentRemoved({
+    environmentId,
+    removedAt: Date.now(),
+    hostId: row.hostId,
+    path: row.path,
+    providerOwnedPath: row.providerOwnsPath,
+  });
+}
+
+function forgetEnvironmentOnRemovedMachine(
+  deps: Deps,
+  row: EnvironmentRow,
+): boolean {
+  if (!getHost(deps.db, row.hostId)?.destroyedAt) return false;
+  recordEnvironmentRemoved(deps, row.id, row);
+  return true;
+}
+
 async function runRemove(
   deps: Deps,
   environmentId: string,
@@ -1222,26 +1259,7 @@ async function runRemove(
         writeEnvironmentTeardownFailure(deps, environmentId, result.message);
         return;
       }
-      deps.db.transaction(() => {
-        writeEnvironment(deps, environmentId, {
-          teardownStatus: "removed",
-          teardownMessage: null,
-          claimPath: null,
-          resource: null,
-          retireAt: null,
-        });
-        applyLoggedEnvironmentLifecycleEvent(deps, {
-          environmentId,
-          event: { type: "destroy.recorded" },
-        });
-      });
-      emitPluginEnvironmentRemoved({
-        environmentId,
-        removedAt: Date.now(),
-        hostId: row.hostId,
-        path: row.path,
-        providerOwnedPath: row.providerOwnsPath,
-      });
+      recordEnvironmentRemoved(deps, environmentId, row);
     } catch (error) {
       writeEnvironmentTeardownFailure(deps, environmentId, errorMessage(error));
     }
@@ -1323,6 +1341,11 @@ async function sweepProviderEnvironmentInSlot(
     row.teardownStatus === "removed"
   )
     return;
+  if (
+    row.teardownStatus !== null &&
+    forgetEnvironmentOnRemovedMachine(deps, row)
+  )
+    return;
   const environmentProviderId = row.environmentProviderId;
   const machineRemoving = getHost(deps.db, row.hostId)?.phase === "removing";
   const shared =
@@ -1344,7 +1367,11 @@ async function sweepProviderEnvironmentInSlot(
   }
   const cancelled = row.ownerThreadId !== null && row.teardownStatus !== null;
   if (!cancelled && row.ownerThreadId !== null) return;
-  if (!machineRemoving && row.heldBy !== null && row.teardownStatus === null) {
+  if (
+    !machineRemoving &&
+    environmentHoldIsLive(deps.db, row) &&
+    row.teardownStatus === null
+  ) {
     if (row.retireAt !== null)
       writeEnvironment(deps, environmentId, { retireAt: null });
     return;
@@ -1399,6 +1426,7 @@ async function sweepProviderEnvironmentInSlot(
   if (!requestEnvironmentRemoval(deps, environmentId)) return;
   row = getEnvironment(deps.db, environmentId);
   if (row === null || row.teardownStatus === "removed") return;
+  if (forgetEnvironmentOnRemovedMachine(deps, row)) return;
   if (
     row.teardownStatus === "failed" &&
     row.retireAt !== null &&
@@ -1706,7 +1734,7 @@ export function refreshProviderRetirement(
   const grace = provider.provider.policy.retireGraceMs;
   const retireAt =
     grace === null ||
-    row.heldBy !== null ||
+    environmentHoldIsLive(deps.db, row) ||
     environmentHasLiveThreads(deps.db, environmentId)
       ? null
       : (row.retireAt ?? Date.now() + grace);
@@ -2848,11 +2876,12 @@ export async function advanceEnvironmentProvisioning(
                   record,
                 )
               : row.ownerThreadId === null
-                ? resolveHeldEnvironmentOperationContext(
+                ? await resolveHeldEnvironmentOperationContext(
                     deps,
                     row,
                     record,
                     startingThreadOf(deps, row.id),
+                    signal,
                   )
                 : null);
         } catch (error) {

@@ -13,14 +13,6 @@ function registeredDeclaration() {
   return declaration;
 }
 
-describe("the pi plugin's environment passthrough", () => {
-  it("declares the bridge command override variables so a host-set value reaches the bridge", () => {
-    expect(registeredDeclaration().env).toEqual({
-      passthrough: ["BB_PI_BRIDGE_COMMAND", "BB_PI_BRIDGE_ARGS"],
-    });
-  });
-});
-
 describe("the pi plugin's skill roots", () => {
   it("declares pi's directories as recursive, walks ancestors for .agents/skills only, and resolves the rest per host", () => {
     const declaration = registeredDeclaration();

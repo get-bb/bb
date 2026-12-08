@@ -31,11 +31,22 @@ export const BRIDGE_REQUEST_METHODS = {
   skillsConfigure: "skills/configure",
 } as const;
 
+export const bridgeMcpServerSchema = z
+  .object({
+    type: z.literal("http"),
+    name: z.string().min(1),
+    url: z.string().min(1),
+    headers: z.record(z.string(), z.string()),
+  })
+  .passthrough();
+export type BridgeMcpServer = z.infer<typeof bridgeMcpServerSchema>;
+
 const sessionConstructionFields = {
   threadId: z.string().min(1),
   cwd: z.string().min(1),
   options: bridgeExecutionOptionsSchema,
   dynamicTools: z.array(dynamicToolSchema).optional(),
+  mcpServers: z.array(bridgeMcpServerSchema).optional(),
   disallowedTools: z.array(z.string().min(1)).optional(),
   instructionMode: instructionModeSchema,
 };
@@ -69,6 +80,7 @@ export const threadResumeParamsSchema = z
   .object({
     ...sessionConstructionFields,
     providerThreadId: z.string().min(1),
+    providerThreadPrompted: z.boolean().optional(),
   })
   .passthrough();
 

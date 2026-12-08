@@ -65,8 +65,10 @@ before `push`. The manifest in `.bb-docs-state.json` records stable vault paths
 and remote SHA-256 versions; do not edit it. Pull and push fail closed with
 exit 3 when both the local and vault copies changed. Resolve the content
 manually, then pull or push again. `push --dry-run --diff` previews without
-writing. Inside a thread the workspace is on the thread's host; a standalone
-CLI call targets the server machine unless it passes `--workspace-host <id>`.
+writing. A host thread defaults to its environment machine. A bb harness thread has
+no environment and must pass `--workspace-host <machine>` for workspace file
+commands (pull, push, status, and proposal files); never infer the host from
+the CLI machine. Outside a thread, the server machine is the default.
 
 Local file and empty-directory deletions are ignored by default. Only use
 `push --delete` when the user explicitly asked to delete the corresponding

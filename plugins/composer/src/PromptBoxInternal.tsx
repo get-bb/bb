@@ -1012,7 +1012,7 @@ export function PromptBoxInternal({
   onEscape,
   placeholder = "Ask anything. @ to mention files, folders, or sections",
   autoFocus = true,
-  handoff,
+  destination,
   executionControls,
   compactBeforeSend,
   submission,
@@ -1074,7 +1074,7 @@ export function PromptBoxInternal({
   const isCompactViewport = useIsCompactViewport();
   const blurOnPointerSubmit =
     surface === "thread" && isCompactViewport && isPointerCoarse;
-  const isIPadOSWebKitDevice = useMemo(isIPadOSWebKit, []);
+  const isIPadOSWebKitDevice = useMemo(() => isIPadOSWebKit(), []);
   const editorEnterKeyHint = isPointerCoarse ? "enter" : "send";
   const formRef = useRef<HTMLFormElement>(null);
   const typeaheadMenuRef = useRef<HTMLDivElement>(null);
@@ -3337,12 +3337,12 @@ export function PromptBoxInternal({
         className="hidden"
         onChange={handleAttachmentInputChange}
       />
-      {handoff ? (
+      {destination ? (
         <div
           inert={showVoiceActionGroup ? true : undefined}
           className="px-3 pt-1.5"
         >
-          {handoff}
+          {destination}
         </div>
       ) : null}
       {voice && voice.failedRecordings.length > 0 ? (

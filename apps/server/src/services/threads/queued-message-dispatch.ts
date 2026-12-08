@@ -291,6 +291,7 @@ async function executePreparedQueuedMessageDispatch(
       await runWorkspaceReadyDispatch(deps, wake.threadId);
       return;
     case "thread-ready":
+      releaseProvisioningWaitsOnIdleThread(deps, wake.threadId);
       await runThreadReadyDispatch(deps, wake.threadId);
       return;
     case "turn-started":
@@ -325,6 +326,14 @@ async function executePreparedQueuedMessageDispatch(
       await orphanedPluginWaitSweep(deps, wake.plugins).run(deps, Date.now());
       return;
   }
+}
+
+function releaseProvisioningWaitsOnIdleThread(
+  deps: QueueDispatchDeps,
+  threadId: string,
+): void {
+  if (getThread(deps.db, threadId)?.status !== "idle") return;
+  clearThreadQueueWaitsOfKind(deps, { threadId, kind: "provisioning" });
 }
 
 async function runThreadReadyDispatch(
@@ -461,7 +470,8 @@ async function attemptAutomaticQueuedMessage(
     return;
   if (getQueuedThreadMessage(deps.db, row.id) === null) return;
   const thread = getThread(deps.db, row.threadId);
-  if (!thread || thread.deletedAt !== null) return;
+  if (!thread || thread.archivedAt !== null || thread.deletedAt !== null)
+    return;
   try {
     await sendQueuedMessage(deps, {
       claimPolicy: {

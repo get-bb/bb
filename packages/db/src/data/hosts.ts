@@ -3,8 +3,10 @@ import { and, desc, eq, inArray, isNull, ne, placeholder } from "drizzle-orm";
 import {
   resolveEnvironmentHostLifecycle,
   type HostChangeKind,
+  type HostOs,
   type HostType,
   type JsonValue,
+  type MachineKind,
   type PermissionMode,
 } from "@bb/domain";
 import type {
@@ -36,9 +38,14 @@ export interface UpdateHostInput {
   pendingLog?: string;
   destroyedAt?: number | null;
   lastRejectedProtocolVersion?: number | null;
+  machineKind?: MachineKind | null;
+  machineKindOverride?: MachineKind | null;
+  machineModel?: string | null;
   maxPermissionMode?: PermissionMode;
   name?: string;
   machineProviderId?: string | null;
+  notifyWhenOffline?: boolean | null;
+  os?: HostOs | null;
   phase?:
     | "creating"
     | "active"
@@ -209,13 +216,24 @@ export function getNonDestroyedHostByLaunchKey(
   );
 }
 
+export function hostIdForConnectMachine(db: DbConnection, connectMachineId: string): string | null {
+  const matches = db.select({ id: hosts.id }).from(hosts)
+    .where(and(eq(hosts.connectMachineId, connectMachineId), isNull(hosts.destroyedAt)))
+    .limit(2).all();
+  return matches.length === 1 ? matches[0]!.id : null;
+}
+
 export function listHosts(db: DbConnection) {
   return db.select().from(hosts).all();
 }
 
 export function listPublicHosts(
   db: DbConnection,
-  options?: { includeCreating?: boolean; type?: HostType },
+  options?: {
+    includeCreating?: boolean;
+    ownerThreadId?: string;
+    type?: HostType;
+  },
 ) {
   return db
     .select()
@@ -224,9 +242,20 @@ export function listPublicHosts(
       and(
         isNull(hosts.destroyedAt),
         ...(options?.includeCreating ? [] : [ne(hosts.phase, "creating")]),
+        ...(options?.ownerThreadId
+          ? [eq(hosts.ownerThreadId, options.ownerThreadId)]
+          : []),
         ...(options?.type ? [eq(hosts.type, options.type)] : []),
       ),
     )
+    .all();
+}
+
+export function listHostsOwnedByThread(db: DbConnection, threadId: string) {
+  return db
+    .select()
+    .from(hosts)
+    .where(and(eq(hosts.ownerThreadId, threadId), isNull(hosts.destroyedAt)))
     .all();
 }
 
@@ -281,6 +310,19 @@ export function updateHost(
         : {}),
       ...(input.machineProviderId !== undefined
         ? { machineProviderId: input.machineProviderId }
+        : {}),
+      ...(input.machineKind !== undefined
+        ? { machineKind: input.machineKind }
+        : {}),
+      ...(input.os !== undefined ? { os: input.os } : {}),
+      ...(input.machineModel !== undefined
+        ? { machineModel: input.machineModel }
+        : {}),
+      ...(input.machineKindOverride !== undefined
+        ? { machineKindOverride: input.machineKindOverride }
+        : {}),
+      ...(input.notifyWhenOffline !== undefined
+        ? { notifyWhenOffline: input.notifyWhenOffline }
         : {}),
       ...(input.machineOperationId !== undefined
         ? { machineOperationId: input.machineOperationId }

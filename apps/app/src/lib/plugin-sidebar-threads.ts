@@ -13,6 +13,12 @@ import {
 } from "@/components/thread/ThreadTitleMentions";
 import { getThreadDisplayTitle } from "./thread-title";
 import { getThreadLocationPath } from "./route-paths";
+import { persistentHostIconName } from "./host-display";
+
+export interface PluginSidebarThreadHostInfo {
+  name: string;
+  icon: string;
+}
 
 type PluginSidebarThreadActivityWithRetiredGoals =
   PluginSidebarThreadActivity & { goals: 0 };
@@ -40,7 +46,7 @@ export function toThreadStatusThread(
 
 export function toPluginSidebarThread(
   entry: ThreadListEntry,
-  hostNamesById: ReadonlyMap<string, string> = new Map(),
+  hostsById: ReadonlyMap<string, PluginSidebarThreadHostInfo> = new Map(),
   titleResources: ThreadTitleMentionResources = EMPTY_TITLE_MENTION_RESOURCES,
 ): PluginSidebarThread {
   const statusThread = toThreadStatusThread(entry);
@@ -98,8 +104,11 @@ export function toPluginSidebarThread(
         : {
             id: entry.environmentHostId,
             name:
-              hostNamesById.get(entry.environmentHostId) ??
+              hostsById.get(entry.environmentHostId)?.name ??
               entry.environmentHostId,
+            experimental_icon:
+              hostsById.get(entry.environmentHostId)?.icon ??
+              persistentHostIconName(null),
           },
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,

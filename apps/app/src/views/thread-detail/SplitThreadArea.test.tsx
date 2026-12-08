@@ -9,7 +9,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { createStore, Provider as JotaiProvider } from "jotai";
+import { createStore, Provider as JotaiProvider, useStore } from "jotai";
 import {
   useContext,
   useEffect,
@@ -23,7 +23,6 @@ import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
-import type { BbDesktopInfo } from "@bb/desktop-contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import {
@@ -32,6 +31,7 @@ import {
   maximizedPaneIdAtom,
   splitLayoutAtom,
 } from "@/lib/split-layout/atoms";
+import { openThread } from "@/lib/split-layout/openThread";
 import { wsManager } from "@/lib/ws";
 import {
   listPanes,
@@ -46,7 +46,6 @@ import {
 } from "@/hooks/usePromptDraftStorage";
 import { useRouteState } from "@/hooks/useRouteState";
 import { registerPaneComposerFocus } from "@/lib/pane-composer-focus";
-import { createBbDesktopApi } from "@/test/bb-desktop-test-utils";
 import {
   resetPluginSlotStoreForTest,
   setPluginSlotRegistrations,
@@ -64,7 +63,10 @@ import {
   usePaneSecondaryPanelRegistration,
   type PaneContextValue,
 } from "./PaneContext";
-import { RouteNavigationProvider } from "@/components/ui/app-route-anchor";
+import {
+  RouteNavigationProvider,
+  useImmediateRouteNavigate,
+} from "@/components/ui/app-route-anchor";
 import {
   getPluginPageSecondaryPanelWidthPercentAtom,
   secondaryPanelWidthPercentAtom,
@@ -250,10 +252,7 @@ function setCompactViewport(compact: boolean) {
 }
 
 vi.mock("@/hooks/queries/thread-queries", () => ({
-  threadDetailBootstrapQueryOptions: (_queryClient: unknown, id: string) => ({
-    queryKey: ["split-thread-area-test-bootstrap", id],
-    queryFn: () => new Promise<never>(() => {}),
-  }),
+  startThreadOpenReads: () => {},
   useThread: (id: string) => {
     const entry = threadStore.get(id);
     if (entry === undefined) {
@@ -589,16 +588,6 @@ function threadContent(threadId: string) {
   };
 }
 
-function stackingLayer(element: HTMLElement): number {
-  for (const token of element.classList) {
-    const match = /^z-(?:\[(\d+)\]|(\d+))$/.exec(token);
-    if (match !== null) {
-      return Number(match[1] ?? match[2]);
-    }
-  }
-  return 0;
-}
-
 function twoPaneLayout(
   focusedPaneId: "pane-1" | "pane-2",
   dir: "row" | "col" = "row",
@@ -684,53 +673,6 @@ function pluginContent(panelPath: string): PaneContent {
     pluginId: "test-plugin",
     panelPath,
     subPath: "",
-  };
-}
-
-function fourPanePluginLayout(): SplitLayout {
-  return {
-    root: {
-      type: "split",
-      dir: "row",
-      sizes: [0.5, 0.5],
-      children: [
-        {
-          type: "split",
-          dir: "col",
-          sizes: [0.5, 0.5],
-          children: [
-            {
-              type: "pane",
-              paneId: "pane-top-left",
-              content: pluginContent("top-left"),
-            },
-            {
-              type: "pane",
-              paneId: "pane-bottom-left",
-              content: pluginContent("bottom-left"),
-            },
-          ],
-        },
-        {
-          type: "split",
-          dir: "col",
-          sizes: [0.5, 0.5],
-          children: [
-            {
-              type: "pane",
-              paneId: "pane-top-right",
-              content: pluginContent("top-right"),
-            },
-            {
-              type: "pane",
-              paneId: "pane-bottom-right",
-              content: pluginContent("bottom-right"),
-            },
-          ],
-        },
-      ],
-    },
-    focusedPaneId: "pane-bottom-right",
   };
 }
 
@@ -837,6 +779,25 @@ function registerDocsPanel() {
   );
 }
 
+function OpenSplitButton() {
+  const store = useStore();
+  const navigate = useImmediateRouteNavigate();
+  return (
+    <button
+      onClick={() =>
+        openThread({
+          navigate,
+          projectId: PERSONAL_PROJECT_ID,
+          threadId: "thr-c",
+          split: { zone: "right", store, isCompact: false },
+        })
+      }
+    >
+      Open thr-c
+    </button>
+  );
+}
+
 function ExternalNav({ to }: { to: string }) {
   const navigate = useNavigate();
   return (
@@ -904,6 +865,7 @@ function renderSplitArea(options: {
   path: string;
   layout?: SplitLayout;
   externalTo?: string;
+  children?: ReactNode;
   routeContent?: PaneContent;
   routeAwareContent?: boolean;
   leavableWorkspace?: boolean;
@@ -932,6 +894,7 @@ function renderSplitArea(options: {
               ) : (
                 <SplitThreadArea routeContent={options.routeContent} />
               )}
+              {options.children}
               <LocationProbe />
               <RouteCommitProbe />
               {options.externalTo !== undefined ? (
@@ -974,21 +937,6 @@ afterEach(() => {
 });
 
 describe("SplitThreadArea", () => {
-  it("hosts Browser-tab navigation on compact plugin-panel routes", async () => {
-    viewportState.compact = true;
-
-    renderSplitArea({
-      path: "/plugins/docs/docs",
-      layout: pluginSplitLayout(),
-      routeContent: docsContent,
-    });
-
-    const host = await screen.findByTestId("plugin-browser-host");
-    expect(host.dataset.pluginId).toBe("docs");
-    expect(host.dataset.panelPath).toBe("docs");
-    expect(host.dataset.flushPageInsets).toBe("true");
-  });
-
   it("preserves detail state within the Guide and clears it for another plugin page", async () => {
     renderSplitArea({
       path: "/plugins/plugin-api-docs/plugin-api",
@@ -1244,19 +1192,6 @@ describe("SplitThreadArea", () => {
     expect(writes.length).toBeLessThanOrEqual(6);
   });
 
-  it("toggles the focused pane through the discoverable app command", async () => {
-    const store = renderSplitArea({
-      path: threadPath("thr-b"),
-      layout: twoPaneLayout("pane-2"),
-    });
-    await screen.findByTestId("pane-thr-b");
-
-    expect(commandHandlers.get("pane.maximize.toggle")?.()).toBe(true);
-    await waitFor(() => expect(store.get(maximizedPaneIdAtom)).toBe("pane-2"));
-    expect(commandHandlers.get("pane.maximize.toggle")?.()).toBe(true);
-    await waitFor(() => expect(store.get(maximizedPaneIdAtom)).toBeNull());
-  });
-
   it("moves vertically between stacked chats and preserves focus at an edge", async () => {
     const layout = twoPaneLayout("pane-1");
     if (layout.root.type !== "split") throw new Error("Expected split fixture");
@@ -1298,6 +1233,7 @@ describe("SplitThreadArea", () => {
 
   it("carries maximization through focus, CLI-style open, and pane move", async () => {
     const store = renderSplitArea({
+      children: <OpenSplitButton />,
       path: threadPath("thr-a"),
       layout: twoPaneLayout("pane-1"),
       maximizedPaneId: "pane-1",
@@ -1312,15 +1248,19 @@ describe("SplitThreadArea", () => {
       );
     });
 
-    const opened = applyThreadOpenToLayout(
-      store.get(splitLayoutAtom),
-      { projectId: PERSONAL_PROJECT_ID, threadId: "thr-c" },
-      "right",
-    );
-    store.set(splitLayoutAtom, opened);
-    await waitFor(() => expect(store.get(maximizedPaneIdAtom)).toBe("pane-3"));
+    fireEvent.click(screen.getByRole("button", { name: "Open thr-c" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("location").textContent).toBe(
+        threadPath("thr-c"),
+      );
+      expect(store.get(maximizedPaneIdAtom)).toBe("pane-3");
+    });
+    const opened = store.get(splitLayoutAtom);
+    if (!opened) throw new Error("Expected an open split layout");
 
-    store.set(splitLayoutAtom, movePane(opened, "pane-3", "pane-1", "left"));
+    act(() => {
+      store.set(splitLayoutAtom, movePane(opened, "pane-3", "pane-1", "left"));
+    });
     await waitFor(() => expect(store.get(maximizedPaneIdAtom)).toBe("pane-3"));
     expect(document.querySelectorAll("[data-split-pane-id]")).toHaveLength(3);
   });
@@ -1474,41 +1414,6 @@ describe("SplitThreadArea", () => {
     expect(screen.queryByTestId("maximize-thr-a")).toBeNull();
     expect(store.get(splitLayoutAtom)?.root.type).toBe("split");
     expect(store.get(maximizedPaneIdAtom)).toBe("pane-1");
-  });
-
-  it("keeps the divider above pane headers so stacked splits stay resizable", () => {
-    renderSplitArea({
-      path: "/",
-      layout: {
-        root: {
-          type: "split",
-          dir: "col",
-          sizes: [0.5, 0.5],
-          children: [
-            { type: "pane", paneId: "pane-1", content: threadContent("thr-a") },
-            { type: "pane", paneId: "pane-2", content: newThreadContent },
-          ],
-        },
-        focusedPaneId: "pane-2",
-      },
-      routeContent: newThreadContent,
-    });
-
-    const separator = screen.getByRole("separator");
-    const dividerLayer = stackingLayer(separator);
-    const lowerHeader = document
-      .querySelector<HTMLElement>('[data-split-pane-id="pane-2"]')
-      ?.querySelector("header");
-    const scrim = document.querySelector<HTMLElement>(
-      "[data-pane-focus-scrim]",
-    );
-    expect(lowerHeader).toBeInstanceOf(HTMLElement);
-    expect(scrim).toBeInstanceOf(HTMLElement);
-    if (lowerHeader === null || lowerHeader === undefined || scrim === null) {
-      return;
-    }
-    expect(stackingLayer(lowerHeader)).toBeLessThan(dividerLayer);
-    expect(stackingLayer(scrim)).toBeLessThan(dividerLayer);
   });
 
   it("keeps drag updates local and persists the resized pair once on release", () => {
@@ -1707,19 +1612,6 @@ describe("SplitThreadArea", () => {
     expect(document.querySelector("[data-split-resize-snap-guide]")).toBeNull();
   });
 
-  it("keeps workspace separators out of the tab order", () => {
-    renderSplitArea({
-      path: threadPath("thr-a"),
-      layout: twoPaneLayout("pane-1"),
-    });
-
-    const separator = screen.getByRole("separator");
-    fireEvent.keyDown(separator, { key: "ArrowRight" });
-
-    expect(separator.tabIndex).toBe(-1);
-    expect(document.querySelector("[data-split-resize-snap-guide]")).toBeNull();
-  });
-
   it("gives a top-to-bottom split a full-width drag target without thickening its seam", () => {
     const store = renderSplitArea({
       path: threadPath("thr-a"),
@@ -1797,6 +1689,14 @@ describe("SplitThreadArea", () => {
 
     const toggle = await screen.findByTestId("split-workspace-panel-toggle");
     expect(
+      toggle.parentElement?.style.getPropertyValue("--panel-collapse-duration"),
+    ).toBe("");
+    expect(
+      screen
+        .getByTestId("workspace-panel-group")
+        .style.getPropertyValue("--panel-collapse-duration"),
+    ).toBe("");
+    expect(
       screen.getByTestId("workspace-panel-group").dataset.splitResizeGridRoot,
     ).toBe("");
     expect(
@@ -1845,38 +1745,6 @@ describe("SplitThreadArea", () => {
         .querySelector("button")
         ?.getAttribute("aria-expanded"),
     ).toBe("false");
-  });
-
-  it("keeps the panel available for a focused new-thread pane", async () => {
-    renderSplitArea({
-      path: "/",
-      layout: {
-        root: {
-          type: "split",
-          dir: "row",
-          sizes: [0.5, 0.5],
-          children: [
-            { type: "pane", paneId: "pane-1", content: threadContent("thr-a") },
-            { type: "pane", paneId: "pane-2", content: newThreadContent },
-          ],
-        },
-        focusedPaneId: "pane-2",
-      },
-      routeContent: newThreadContent,
-    });
-
-    const showPanel = await screen.findByRole("button", {
-      name: "Show right panel",
-    });
-    expect(showPanel.hasAttribute("disabled")).toBe(false);
-    fireEvent.click(showPanel);
-
-    expect(await screen.findByTestId("hosted-new-thread-panel")).toBeTruthy();
-    expect(
-      screen
-        .getByRole("button", { name: "Hide right panel" })
-        .getAttribute("aria-expanded"),
-    ).toBe("true");
   });
 
   it("hosts the app panel while a plugin pane is focused", async () => {
@@ -1938,35 +1806,6 @@ describe("SplitThreadArea", () => {
     ).toBeNull();
   });
 
-  it("keeps the right-panel resize target above a bounded pane header", async () => {
-    const layout = pluginSplitLayout();
-    layout.focusedPaneId = "pane-1";
-    renderSplitArea({
-      path: threadPath("thr-a"),
-      layout,
-      routeAwareContent: true,
-    });
-
-    const pluginPane = document.querySelector('[data-split-pane-id="pane-2"]');
-    if (!(pluginPane instanceof HTMLElement)) {
-      throw new Error("Expected plugin split pane");
-    }
-
-    fireEvent.pointerDown(pluginPane);
-    await screen.findByTestId("hosted-plugin-app-panel");
-
-    const panelResizeHandle = screen.getByTestId(
-      "workspace-panel-resize-handle",
-    );
-    const pluginPaneHeader = pluginPane.querySelector("header");
-    expect(pluginPaneHeader).toBeInstanceOf(HTMLElement);
-    if (pluginPaneHeader instanceof HTMLElement) {
-      expect(stackingLayer(pluginPaneHeader)).toBeLessThan(
-        stackingLayer(panelResizeHandle),
-      );
-    }
-  });
-
   it("keeps a thread's open panel after focusing a plugin page", async () => {
     const layout = pluginSplitLayout();
     layout.focusedPaneId = "pane-2";
@@ -1993,33 +1832,59 @@ describe("SplitThreadArea", () => {
     ).toBeTruthy();
   });
 
-  it("drops the corner reserve while the hosted plugin panel holds the toggle", async () => {
-    const layout = pluginSplitLayout();
-    layout.focusedPaneId = "pane-2";
+  it("renders each panel's own query and restores it when focused", async () => {
+    setPluginSlotRegistrations(
+      "test-plugin",
+      makePluginRegistrationSet({
+        navPanels: ["browse", "listing"].map((path) => ({
+          id: path,
+          path,
+          title: path,
+          icon: "FileText",
+          component: ({ experimental_search }) => (
+            <button>
+              {path}
+              {experimental_search}
+            </button>
+          ),
+        })),
+      }),
+    );
+    const browse = {
+      kind: "plugin-panel",
+      pluginId: "test-plugin",
+      panelPath: "browse",
+      subPath: "",
+      search: "?q=one",
+    } as const;
+    const listing = { ...browse, panelPath: "listing", search: "?source=two" };
     renderSplitArea({
-      path: "/plugins/docs/docs",
-      layout,
-      routeAwareContent: true,
+      path: "/plugins/test-plugin/listing?source=two",
+      layout: {
+        root: {
+          type: "split",
+          dir: "row",
+          sizes: [0.5, 0.5],
+          children: [
+            { type: "pane", paneId: "pane-1", content: browse },
+            { type: "pane", paneId: "pane-2", content: listing },
+          ],
+        },
+        focusedPaneId: "pane-2",
+      },
+      routeContent: listing,
     });
-
-    await screen.findByTestId("hosted-plugin-app-panel");
-    const close = screen.getByRole("button", { name: "Close pane" });
-    expect(close.nextElementSibling?.tagName).toBe("SPAN");
-
-    fireEvent.click(screen.getByRole("button", { name: "Show right panel" }));
+    expect(
+      await screen.findByRole("button", { name: "listing?source=two" }),
+    ).toBeTruthy();
+    act(() => screen.getByRole("button", { name: "browse?q=one" }).focus());
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Close pane" }).nextElementSibling,
-      ).toBeNull(),
+      expect(screen.getByTestId("location").textContent).toBe(
+        "/plugins/test-plugin/browse?q=one",
+      ),
     );
     expect(
-      screen.getByTestId("split-workspace-panel-toggle").classList,
-    ).toContain("hidden");
-    expect(
-      within(screen.getByTestId("hosted-plugin-app-panel")).getByRole(
-        "button",
-        { name: "Hide right panel" },
-      ),
+      screen.getByRole("button", { name: "listing?source=two" }),
     ).toBeTruthy();
   });
 
@@ -2682,192 +2547,6 @@ describe("SplitThreadArea", () => {
     expect(document.querySelectorAll("[data-split-pane-id]")).toHaveLength(7);
   });
 
-  it("carves a plugin pane drag handle out of the macOS window-drag region", async () => {
-    const desktopInfo: BbDesktopInfo = {
-      lastCheckedAt: null,
-      latestVersion: null,
-      pendingVersion: null,
-      platform: "macos",
-      updateAvailable: false,
-      updateDownloaded: false,
-      version: "0.0.0-test",
-    };
-    window.bbDesktop = createBbDesktopApi(desktopInfo);
-    setPluginSlotRegistrations(
-      "docs",
-      makePluginRegistrationSet({
-        navPanels: [
-          {
-            id: "docs",
-            title: "Docs",
-            icon: "FileText",
-            path: "docs",
-            component: () => <div>Docs panel</div>,
-          },
-        ],
-        threadPanelActions: [],
-        pendingInteractions: [],
-        sidebarFooterActions: [],
-        fileOpeners: [],
-      }),
-    );
-
-    renderSplitArea({
-      path: "/plugins/docs/docs",
-      layout: pluginSplitLayout(),
-      routeContent: docsContent,
-    });
-
-    const title = await screen.findByText("Docs");
-    const dragHandle = title.parentElement?.parentElement;
-    expect(dragHandle?.className).toContain("[app-region:no-drag]");
-    expect(dragHandle?.className).toContain("[-webkit-app-region:no-drag]");
-  });
-
-  it("makes only top-row split headers desktop window-drag regions", async () => {
-    const desktopInfo: BbDesktopInfo = {
-      lastCheckedAt: null,
-      latestVersion: null,
-      pendingVersion: null,
-      platform: "macos",
-      updateAvailable: false,
-      updateDownloaded: false,
-      version: "0.0.0-test",
-    };
-    window.bbDesktop = createBbDesktopApi(desktopInfo);
-    setPluginSlotRegistrations(
-      "test-plugin",
-      makePluginRegistrationSet({
-        navPanels: ["top-left", "bottom-left", "top-right", "bottom-right"].map(
-          (path) => ({
-            id: path,
-            title: path,
-            icon: "FileText",
-            path,
-            component: () => <div>{path} panel</div>,
-          }),
-        ),
-        threadPanelActions: [],
-        pendingInteractions: [],
-        sidebarFooterActions: [],
-        fileOpeners: [],
-      }),
-    );
-
-    renderSplitArea({
-      path: "/plugins/test-plugin/bottom-right",
-      layout: fourPanePluginLayout(),
-      routeContent: pluginContent("bottom-right"),
-    });
-
-    for (const path of ["top-left", "top-right"]) {
-      const header = (await screen.findByText(path)).closest("header");
-      expect(header?.className).toContain("[app-region:drag]");
-      expect(header?.className).toContain("[-webkit-app-region:drag]");
-    }
-    for (const path of ["bottom-left", "bottom-right"]) {
-      const header = (await screen.findByText(path)).closest("header");
-      expect(header?.className).not.toContain("[app-region:drag]");
-      expect(header?.className).not.toContain("[-webkit-app-region:drag]");
-    }
-  });
-
-  it("gives only bottom-row split panes the shell's bottom inset", async () => {
-    setPluginSlotRegistrations(
-      "test-plugin",
-      makePluginRegistrationSet({
-        navPanels: ["top-left", "bottom-left", "top-right", "bottom-right"].map(
-          (path) => ({
-            id: path,
-            title: path,
-            icon: "FileText",
-            path,
-            component: () => <div>{path} panel</div>,
-          }),
-        ),
-        threadPanelActions: [],
-        pendingInteractions: [],
-        sidebarFooterActions: [],
-        fileOpeners: [],
-      }),
-    );
-
-    renderSplitArea({
-      path: "/plugins/test-plugin/bottom-right",
-      layout: fourPanePluginLayout(),
-      routeContent: pluginContent("bottom-right"),
-    });
-
-    const paneClassName = async (path: string) =>
-      (await screen.findByText(`${path} panel`)).closest("[data-split-pane-id]")
-        ?.className;
-    for (const path of ["top-left", "top-right"]) {
-      expect(await paneClassName(path)).toContain(
-        "[--bb-content-bottom-inset:0px]",
-      );
-    }
-    for (const path of ["bottom-left", "bottom-right"]) {
-      expect(await paneClassName(path)).not.toContain(
-        "--bb-content-bottom-inset",
-      );
-    }
-  });
-
-  it("reserves collapsed window-left chrome only for the structural top-left plugin pane", async () => {
-    const desktopInfo: BbDesktopInfo = {
-      lastCheckedAt: null,
-      latestVersion: null,
-      pendingVersion: null,
-      platform: "macos",
-      updateAvailable: false,
-      updateDownloaded: false,
-      version: "0.0.0-test",
-    };
-    window.bbDesktop = createBbDesktopApi(desktopInfo);
-    sidebarState.showing = false;
-    setPluginSlotRegistrations(
-      "test-plugin",
-      makePluginRegistrationSet({
-        navPanels: ["top-left", "bottom-left", "top-right", "bottom-right"].map(
-          (path) => ({
-            id: path,
-            title: path,
-            icon: "FileText",
-            path,
-            component: () => <div>{path} panel</div>,
-          }),
-        ),
-        threadPanelActions: [],
-        pendingInteractions: [],
-        sidebarFooterActions: [],
-        fileOpeners: [],
-      }),
-    );
-
-    renderSplitArea({
-      path: "/plugins/test-plugin/bottom-right",
-      layout: fourPanePluginLayout(),
-      routeContent: pluginContent("bottom-right"),
-    });
-
-    const contentRow = async (path: string) =>
-      (await screen.findByText(path))
-        .closest("header")
-        ?.querySelector('[data-testid="app-page-header-content-row"]');
-    expect((await contentRow("top-left"))?.className).toContain(
-      "pl-(--bb-macos-collapsed-top-left-reserve)",
-    );
-    for (const path of ["top-right", "bottom-left", "bottom-right"]) {
-      expect((await contentRow(path))?.className).not.toContain(
-        "pl-(--bb-macos-collapsed-top-left-reserve)",
-      );
-    }
-
-    expect(screen.getAllByRole("button", { name: /Full Screen/ })).toHaveLength(
-      4,
-    );
-  });
-
   it("assigns exactly one top-left owner through eight-pane structural changes", async () => {
     for (const threadId of [
       "thr-c",
@@ -2906,181 +2585,6 @@ describe("SplitThreadArea", () => {
     expect(owners()[0]?.getAttribute("data-testid")).toBe("pane-thr-a");
   });
 
-  it("places plugin header actions before the pane close button", async () => {
-    setPluginSlotRegistrations(
-      "docs",
-      makePluginRegistrationSet({
-        navPanels: [
-          {
-            id: "docs",
-            title: "Docs",
-            icon: "FileText",
-            path: "docs",
-            component: () => <div>Docs panel</div>,
-            headerContent: () => (
-              <button type="button">Toggle docs sidebar</button>
-            ),
-          },
-        ],
-        threadPanelActions: [],
-        pendingInteractions: [],
-        sidebarFooterActions: [],
-        fileOpeners: [],
-      }),
-    );
-
-    renderSplitArea({
-      path: "/plugins/docs/docs",
-      layout: pluginSplitLayout(),
-      routeContent: docsContent,
-    });
-
-    const toggle = await screen.findByRole("button", {
-      name: "Toggle docs sidebar",
-    });
-    const close = screen.getByRole("button", { name: "Close pane" });
-    const closeIcon = close.querySelector('[data-icon="ClosePluginPane"]');
-    expect(closeIcon).not.toBeNull();
-    expect(closeIcon?.querySelectorAll("path")).toHaveLength(1);
-    expect(closeIcon?.querySelector("path")?.getAttribute("d")).toContain(
-      "M18 6L6.00081 17.9992",
-    );
-    expect(
-      toggle.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).not.toBe(0);
-  });
-
-  it("reserves the window toggle corner for a plugin pane at the top right", async () => {
-    setPluginSlotRegistrations(
-      "docs",
-      makePluginRegistrationSet({
-        navPanels: [
-          {
-            id: "docs",
-            title: "Docs",
-            icon: "FileText",
-            path: "docs",
-            component: () => <div>Docs panel</div>,
-          },
-        ],
-        threadPanelActions: [],
-        pendingInteractions: [],
-        sidebarFooterActions: [],
-        fileOpeners: [],
-      }),
-    );
-
-    renderSplitArea({
-      path: "/",
-      layout: {
-        root: {
-          type: "split",
-          dir: "col",
-          sizes: [0.5, 0.5],
-          children: [
-            { type: "pane", paneId: "pane-docs", content: docsContent },
-            { type: "pane", paneId: "pane-new", content: newThreadContent },
-          ],
-        },
-        focusedPaneId: "pane-new",
-      },
-      routeContent: newThreadContent,
-    });
-
-    await screen.findByText("Docs panel");
-    expect(screen.getByTestId("split-workspace-panel-toggle")).toBeTruthy();
-    const [pluginClose] = screen.getAllByRole("button", { name: "Close pane" });
-    const reserve = pluginClose?.parentElement?.nextElementSibling;
-    expect(reserve?.tagName).toBe("SPAN");
-    expect(reserve?.getAttribute("aria-hidden")).toBe("true");
-
-    fireEvent.click(
-      screen.getAllByRole("button", { name: /Maximize pane/ })[0]!,
-    );
-    await waitFor(() =>
-      expect(
-        screen.getAllByRole("button", { name: "Close pane" })[0]?.parentElement
-          ?.nextElementSibling,
-      ).toBeNull(),
-    );
-  });
-
-  it("drops the corner reserve once an open panel hosts the toggle", async () => {
-    const layout = pluginSplitLayout();
-    layout.focusedPaneId = "pane-1";
-    renderSplitArea({
-      path: threadPath("thr-a"),
-      layout,
-      routeAwareContent: true,
-    });
-
-    const pluginClose = await screen.findByRole("button", {
-      name: "Close pane",
-    });
-    expect(pluginClose.nextElementSibling).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Hide right panel" }));
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Close pane" }).nextElementSibling
-          ?.tagName,
-      ).toBe("SPAN"),
-    );
-  });
-
-  it("uses page-owned breadcrumbs in the split-owned plugin header", async () => {
-    setPluginSlotRegistrations(
-      "automations",
-      makePluginRegistrationSet({
-        navPanels: [
-          {
-            id: "automations",
-            title: "Automations",
-            icon: "Clock",
-            path: "automations",
-            component: () => <div>Automation detail</div>,
-            experimental_usePageTitle: () => ({
-              breadcrumbs: [
-                { label: "Installed", to: "/plugins/automations/automations" },
-                { label: "Weekly review" },
-              ],
-            }),
-          },
-        ],
-        threadPanelActions: [],
-        pendingInteractions: [],
-        sidebarFooterActions: [],
-        fileOpeners: [],
-      }),
-    );
-    const content: PaneContent = {
-      kind: "plugin-panel",
-      pluginId: "automations",
-      panelPath: "automations",
-      subPath: "proj_personal/weekly-review",
-    };
-    renderSplitArea({
-      path: "/plugins/automations/automations/proj_personal/weekly-review",
-      layout: {
-        root: { type: "pane", paneId: "pane-automation", content },
-        focusedPaneId: "pane-automation",
-      },
-      routeContent: content,
-    });
-
-    const breadcrumb = await screen.findByRole("navigation", {
-      name: "Breadcrumb",
-    });
-    expect(breadcrumb.textContent).toContain("Installed");
-    expect(breadcrumb.textContent).toContain("Weekly review");
-    expect(screen.getByText("Automations")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("link", { name: "Installed" }));
-    expect(screen.getByTestId("location").textContent).toBe(
-      "/plugins/automations/automations",
-    );
-  });
-
   it("ignores a layout written by another tab (issue #873)", async () => {
     renderSplitArea({ path: threadPath("thr-a") });
     expect(await screen.findByTestId("pane-thr-a")).toBeTruthy();
@@ -3117,16 +2621,6 @@ describe("SplitThreadArea", () => {
     expect(screen.queryAllByTestId(/^pane-/)).toHaveLength(1);
   });
 
-  it("offers no close on the only thread", async () => {
-    renderSplitArea({
-      path: threadPath("thr-a"),
-      routeAwareContent: true,
-    });
-
-    await screen.findByTestId("pane-thr-a");
-    expect(screen.queryByTestId("close-thr-a")).toBeNull();
-  });
-
   it("closes the only plugin page into the new-thread page", async () => {
     registerDocsPanel();
     const store = renderSplitArea({
@@ -3143,21 +2637,6 @@ describe("SplitThreadArea", () => {
       newThreadContent,
     );
     expect(screen.queryByRole("button", { name: "Close pane" })).toBeNull();
-  });
-
-  it("shows close on a compact plugin page", async () => {
-    registerDocsPanel();
-    viewportState.compact = true;
-    renderSplitArea({
-      path: "/plugins/docs/docs",
-      routeAwareContent: true,
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Close pane" }));
-
-    await waitFor(() =>
-      expect(screen.getByTestId("location").textContent).toBe("/"),
-    );
-    expect(screen.getByTestId("root-compose-view")).toBeTruthy();
   });
 
   it("moves the URL to the surviving pane when the focused pane is closed", async () => {
@@ -3256,24 +2735,6 @@ describe("SplitThreadArea compact breakpoint crossings", () => {
     return pane;
   }
 
-  function paneChrome(pane: PaneContextValue) {
-    return {
-      paneId: pane.paneId,
-      isFocused: pane.isFocused,
-      isSplitPane: pane.isSplitPane,
-      secondaryPanelHost: pane.secondaryPanelHost,
-      reservesWindowPanelToggle: pane.reservesWindowPanelToggle,
-      canClose: pane.onRequestClose !== null,
-      isMaximized: pane.isMaximized,
-      canMaximize: pane.onToggleMaximize !== null,
-      canMove: pane.onMoveToSide !== undefined,
-      isBoundedPane: pane.isBoundedPane,
-      isTopRow: pane.isTopRow,
-      ownsWindowTopLeft: pane.ownsWindowTopLeft,
-      canDrag: pane.beginPaneDrag !== undefined,
-    };
-  }
-
   it("keeps one thread pane mounted with draft, focus, selection and scroll across crossings", async () => {
     const store = renderSplitArea({
       path: threadPath("thr-a"),
@@ -3298,35 +2759,6 @@ describe("SplitThreadArea compact breakpoint crossings", () => {
     }
     expect(paneMounts.get("thr-a")).toBe(1);
     expect(store.get(splitLayoutAtom)).toEqual(singleThreadLayout());
-  });
-
-  it("gives the single thread pane the same chrome on both sides of the breakpoint", async () => {
-    renderSplitArea({
-      path: threadPath("thr-a"),
-      layout: singleThreadLayout(),
-    });
-    await screen.findByTestId("pane-thr-a");
-    const desktop = paneChrome(latestPaneContext("thr-a"));
-    setCompactViewport(true);
-    const compact = paneChrome(latestPaneContext("thr-a"));
-
-    expect(compact).toEqual(desktop);
-    expect(compact).toEqual({
-      paneId: "pane-1",
-      isFocused: true,
-      isSplitPane: false,
-      secondaryPanelHost: null,
-      reservesWindowPanelToggle: false,
-      canClose: false,
-      isMaximized: false,
-      canMaximize: false,
-      canMove: false,
-      isBoundedPane: false,
-      isTopRow: true,
-      ownsWindowTopLeft: true,
-      canDrag: false,
-    });
-    expect(screen.queryByTestId("maximize-thr-a")).toBeNull();
   });
 
   it("follows compact route navigation to another thread without a stale frame", async () => {

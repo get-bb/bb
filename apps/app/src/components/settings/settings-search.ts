@@ -305,6 +305,10 @@ export const SETTINGS_SEARCH_INDEX: Record<
     settings: [
       { title: "Early adopter", keywords: ["beta", "opt in", "preview"] },
       {
+        title: "Sidebar pagination",
+        keywords: ["custom", "thread list", "desktop", "mobile", "load more"],
+      },
+      {
         title: "Server performance diagnostics",
         keywords: ["cpu profile", "logs"],
         when: "performanceDiagnostics",

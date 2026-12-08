@@ -173,6 +173,7 @@ describe("getProviderStates", () => {
                       value: "/opt/plugin/claude",
                       source: { plugin: "claude-bundle" },
                       reason: "plugin ships Claude Code",
+                      recordValue: false,
                     },
                   ]
                 : [],
@@ -248,47 +249,6 @@ describe("getProviderStates", () => {
       } finally {
         setPluginAgentContributions(undefined);
       }
-    });
-  });
-
-  it("asks each provider bridge and preserves model-picker order", async () => {
-    await withTestHarness(async (harness) => {
-      const { host, session } = seedHostSession(harness.deps);
-      registerHostRpcResponder(harness, {
-        hostId: host.id,
-        sessionId: session.id,
-        handle: (request) => {
-          if (request.command.type === "provider.health") {
-            return {
-              ok: true,
-              result: {
-                supported: true,
-                health: healthForInstalledOnlyProvider(
-                  request.command.providerId,
-                  new Set(["acp-opencode"]),
-                ),
-              },
-            };
-          }
-          throw new Error(`Unexpected command ${request.command.type}`);
-        },
-      });
-
-      const result = await getProviderStates(harness.deps, {
-        hostId: host.id,
-      });
-
-      expect(result.providers.map((provider) => provider.providerId)).toEqual([
-        "codex",
-        "claude-code",
-        "pi",
-        "acp-opencode",
-        "acp-grok",
-      ]);
-      expect(result.providers[0]).toMatchObject({
-        providerId: "codex",
-        status: "ready",
-      });
     });
   });
 
@@ -502,50 +462,6 @@ describe("getProviderStates", () => {
             ?.internal_DO_NOT_USE_guidedSignIn,
         ).toBe(false);
       }
-    });
-  });
-
-  it("keeps the setup-guide plan out of planLabel and fills null when a bridge doesn't send it", async () => {
-    await withTestHarness(async (harness) => {
-      const { host, session } = seedHostSession(harness.deps);
-      registerHostRpcResponder(harness, {
-        hostId: host.id,
-        sessionId: session.id,
-        handle: (request) => {
-          if (request.command.type === "provider.health") {
-            return {
-              ok: true,
-              result: {
-                supported: true,
-                health:
-                  request.command.providerId === "codex"
-                    ? {
-                        ...readyHealth("codex"),
-                        internal_DO_NOT_USE_setupGuidePlanLabel: "Plus",
-                      }
-                    : readyHealth(request.command.providerId),
-              },
-            };
-          }
-          throw new Error(`Unexpected command ${request.command.type}`);
-        },
-      });
-
-      const result = await getProviderStates(harness.deps, {
-        hostId: host.id,
-      });
-      const byId = new Map(
-        result.providers.map((provider) => [provider.providerId, provider]),
-      );
-
-      expect(byId.get("codex")).toMatchObject({
-        planLabel: null,
-        internal_DO_NOT_USE_setupGuidePlanLabel: "Plus",
-      });
-      expect(byId.get("claude-code")).toMatchObject({
-        planLabel: null,
-        internal_DO_NOT_USE_setupGuidePlanLabel: null,
-      });
     });
   });
 

@@ -357,6 +357,7 @@ function makeThread(
     environmentName: null,
     environmentBranchName: null,
     environmentWorkspaceDisplayKind: "other",
+    workEnvironmentIds: [],
     runtime: { displayStatus: "idle", failure: null },
     queuedWork: "none",
     ...overrides,
@@ -2263,6 +2264,56 @@ describe("CommandPalette", () => {
       fireEvent.keyDown(searchField(), { key: "Enter" });
 
       await waitFor(() => expect(testState.calls).toEqual(["plugin-ran"]));
+    },
+  );
+
+  it.each([
+    { mode: "commands", key: "c", shiftKey: false },
+    { mode: "threads", key: "c", shiftKey: false },
+    { mode: "commands", key: "C", shiftKey: true },
+    { mode: "threads", key: "C", shiftKey: true },
+  ])(
+    "types a bare $key shortcut into the $mode search instead of running it",
+    async ({ mode, key, shiftKey }) => {
+      const run = vi.fn();
+      setPluginSlotRegistrations(
+        "linear",
+        collectPluginAppRegistrations({
+          __bbPluginApp: true,
+          setup(app) {
+            app.commands.register({
+              id: "new-issue",
+              title: "Linear: new issue",
+              run,
+            });
+          },
+        }),
+      );
+      testState.overrides = [
+        {
+          command: "plugin:linear/new-issue",
+          shortcut: {
+            key: "c",
+            mod: false,
+            meta: false,
+            control: false,
+            alt: false,
+            shift: shiftKey,
+          },
+        },
+      ];
+      renderPalette();
+      fireEvent.keyDown(window, { key, shiftKey });
+      expect(run).toHaveBeenCalledTimes(1);
+      run.mockClear();
+
+      if (mode === "commands") await openPalette();
+      else await openThreadSearch();
+      await waitFor(() => expect(searchField()).toBeTruthy());
+
+      expect(fireEvent.keyDown(searchField(), { key, shiftKey })).toBe(true);
+      expect(run).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog")).toBeTruthy();
     },
   );
 

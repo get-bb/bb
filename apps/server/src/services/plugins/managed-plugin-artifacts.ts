@@ -14,6 +14,7 @@ import {
   type PluginArtifactRow,
   type PluginExactResolution,
   type PluginGitSelector,
+  type PluginInstalledBy,
   type PluginProvenance,
   type PluginSourceIntent,
 } from "@bb/db";
@@ -73,7 +74,14 @@ export interface InstallRegistrationIdentity {
   sourceIntent: PluginSourceIntent;
 }
 
+export interface PluginOfferedBy {
+  sourceId: string;
+  sourceName: string;
+  installedBy: PluginInstalledBy;
+}
+
 export interface RegisterInstalledArgs extends InstallRegistrationIdentity {
+  offeredBy: PluginOfferedBy | null;
   rootDir: string;
   source: string;
   exactResolution: PluginExactResolution;
@@ -1044,6 +1052,7 @@ export function createManagedPluginArtifacts(
         const reusable = await reusableArtifact(existingArtifact, targetRoot);
         if (reusable !== undefined) {
           return registerInstalled({
+            offeredBy: null,
             rootDir: targetRoot,
             source,
             ...cachedRegistrationIdentity,
@@ -1115,6 +1124,7 @@ export function createManagedPluginArtifacts(
           resetExisting: true,
         });
         return await registerInstalled({
+          offeredBy: null,
           rootDir: stagedTargetRoot,
           source,
           ...stagedRegistrationIdentity,
@@ -1267,6 +1277,7 @@ export function createManagedPluginArtifacts(
       const reusable = await reusableArtifact(existingArtifact, prefix);
       if (reusable !== undefined) {
         return await registerInstalled({
+          offeredBy: null,
           rootDir,
           source,
           ...registrationIdentity,
@@ -1336,6 +1347,7 @@ export function createManagedPluginArtifacts(
           resetExisting: true,
         });
         return await registerInstalled({
+          offeredBy: null,
           rootDir,
           source,
           ...registrationIdentity,

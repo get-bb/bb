@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Light or dark as the shell draws itself, from the first paint: the shell puts it on the
+      // frame's address (docs/protocol/4-frames.md, "Light and dark"); app-kit's bb.onTheme follows it.
+      (() => {
+        const theme = new URLSearchParams(location.search).get("bb-theme");
+        if (theme !== "light" && theme !== "dark") return;
+        document.documentElement.dataset.theme = theme;
+        document
+          .querySelector('meta[name="color-scheme"]')
+          ?.setAttribute("content", theme);
+      })();
+    </script>
+    <title>Notes</title>
+    <script>
+      // The page's files load from /apps/<id>/, whatever route the frame was opened at.
+      const base = document.createElement("base");
+      base.href = location.pathname.replace(/^(\/apps\/[^/]+\/).*$/, "$1");
+      document.head.append(base);
+    </script>
+    <link rel="stylesheet" href="vendor/bb-box.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main class="bb-sheet">
+      <div class="bb-page">
+        <header class="bb-head">
+          <h1>Notes</h1>
+          <p class="bb-muted">Short notes for everyone in this workspace.</p>
+        </header>
+        <form id="new-note" class="bb-stack">
+          <textarea
+            name="text"
+            aria-label="New note"
+            placeholder="Write a note"
+            maxlength="10000"
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+          ></textarea>
+          <div class="bb-actions">
+            <p class="bb-refusal" role="alert"></p>
+            <button class="bb-primary" disabled>Add note</button>
+          </div>
+        </form>
+        <p id="notice" class="bb-notice" role="status"></p>
+        <ul id="notes" class="bb-group" aria-label="Notes">
+          <li class="bb-empty bb-loading">Loading notes</li>
+        </ul>
+      </div>
+    </main>
+  </body>
+</html>

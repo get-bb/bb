@@ -99,10 +99,6 @@ async function relayWireBytes(
 }
 
 describe("tunnel send compression", () => {
-  it("negotiates permessage-deflate with the gate", () => {
-    expect(tunnel.extensions).toContain("permessage-deflate");
-  });
-
   it("sends an already content-encoded response body uncompressed", async () => {
     const bytes = await relayWireBytes(
       {

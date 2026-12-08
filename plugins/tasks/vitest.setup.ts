@@ -13,6 +13,14 @@ if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
   });
 }
 
+if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
+  const emptyRect = () => new DOMRect(0, 0, 0, 0);
+  Object.defineProperties(Range.prototype, {
+    getBoundingClientRect: { configurable: true, value: emptyRect },
+    getClientRects: { configurable: true, value: () => [emptyRect()] },
+  });
+}
+
 if (typeof window !== "undefined" && !window.matchMedia) {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,

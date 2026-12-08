@@ -1,4 +1,7 @@
-import type { PluginEnvironmentProvider } from "@get-bb/plugin-sdk/app";
+import {
+  experimental_machineIconName,
+  type PluginEnvironmentProvider,
+} from "@get-bb/plugin-sdk/app";
 import type { IconName } from "@/components/ui/icon";
 
 export type EnvironmentWorkspaceDisplayProviderLookup =
@@ -11,7 +14,10 @@ export type EnvironmentWorkspaceDisplayProviderLookup =
 
 export const UNNAMED_ENVIRONMENT_LABEL = "Environment";
 
-const PERSISTENT_HOST_ICON_NAME: IconName = "Laptop";
+const UNKNOWN_MACHINE_ICON_NAME: IconName = experimental_machineIconName({
+  kind: null,
+  os: null,
+});
 
 export function findEnvironmentDisplayProvider(
   providers: readonly PluginEnvironmentProvider[] | undefined,
@@ -70,10 +76,11 @@ export function resolveEnvironmentDisplayName(
 
 export function getEnvironmentLabelIconName(
   providerLookup: EnvironmentWorkspaceDisplayProviderLookup,
+  hostIcon: IconName | null,
 ): IconName {
   const provider =
     providerLookup.status === "loaded" ? providerLookup.provider : null;
   return provider === null
-    ? PERSISTENT_HOST_ICON_NAME
+    ? (hostIcon ?? UNKNOWN_MACHINE_ICON_NAME)
     : (provider.icon ?? "Zap");
 }

@@ -8,7 +8,6 @@ import type {
   CreateExecutionInputSources,
   ExecutionInputFieldSource,
   ExistingThreadExecutionInputSources,
-  SystemProvidersQuery,
 } from "@bb/server-contract";
 import type {
   StoredPermissionMode,
@@ -33,6 +32,17 @@ export type ScopedExecutionInputSources =
   | CreateExecutionInputSources
   | ExistingThreadExecutionInputSources;
 
+export interface ExecutionOptionsRouting {
+  environmentId?: string;
+  hostId?: string;
+  projectId?: string;
+}
+
+export interface ProviderRouting {
+  query: ExecutionOptionsRouting;
+  newMachine: boolean;
+}
+
 export interface UsePromptModelReasoningOptions {
   enabled?: boolean;
   environmentId?: string;
@@ -51,7 +61,7 @@ export interface UsePromptModelReasoningOptions {
   catalogProjectId?: string;
   resolveProviderRouting?: (
     environmentSelectionValue: string,
-  ) => SystemProvidersQuery;
+  ) => ProviderRouting;
 }
 
 export interface UseNewThreadCreationOptions extends UsePromptModelReasoningOptions {

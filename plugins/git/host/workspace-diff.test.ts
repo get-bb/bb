@@ -447,43 +447,45 @@ describe("Workspace.diffFiles", () => {
     expect(statusAfter.stdout).toBe(statusBefore.stdout);
   });
 
-  it.sequential("returns placeholders instead of rejecting when an untracked file disappears during indexing", async ({
-    onTestFinished,
-  }) => {
-    const repoPath = await initRepo(
-      await makeTempDir(onTestFinished, "bb-diff-repo-"),
-      {
-        commit: false,
-      },
-    );
-    await write(repoPath, "base.txt", "base\n");
-    await commitAll(repoPath, "base");
-    await write(repoPath, "gone.txt", "gone\n");
-    await write(repoPath, "keep.txt", "keep\nstill here\n");
+  it(
+    "returns placeholders instead of rejecting when an untracked file disappears during indexing",
+    { concurrent: false },
+    async ({ onTestFinished }) => {
+      const repoPath = await initRepo(
+        await makeTempDir(onTestFinished, "bb-diff-repo-"),
+        {
+          commit: false,
+        },
+      );
+      await write(repoPath, "base.txt", "base\n");
+      await commitAll(repoPath, "base");
+      await write(repoPath, "gone.txt", "gone\n");
+      await write(repoPath, "keep.txt", "keep\nstill here\n");
 
-    const result = await removeFileAfterTemporaryPathspecWrite(
-      repoPath,
-      "gone.txt",
-      () =>
-        new WorkspaceReads(repoPath, tmpdir()).diffFiles({
-          freshness: fresh(),
-          target: UNCOMMITTED,
-          maxFiles: 500,
-          ignoreWhitespace: false,
+      const result = await removeFileAfterTemporaryPathspecWrite(
+        repoPath,
+        "gone.txt",
+        () =>
+          new WorkspaceReads(repoPath, tmpdir()).diffFiles({
+            freshness: fresh(),
+            target: UNCOMMITTED,
+            maxFiles: 500,
+            ignoreWhitespace: false,
+          }),
+      );
+
+      expect(findFile(result.files, "keep.txt")).toEqual(
+        expect.objectContaining({ additions: 2, origin: "untracked" }),
+      );
+      expect(findFile(result.files, "gone.txt")).toEqual(
+        expect.objectContaining({
+          additions: 0,
+          deletions: 0,
+          origin: "untracked",
         }),
-    );
-
-    expect(findFile(result.files, "keep.txt")).toEqual(
-      expect.objectContaining({ additions: 2, origin: "untracked" }),
-    );
-    expect(findFile(result.files, "gone.txt")).toEqual(
-      expect.objectContaining({
-        additions: 0,
-        deletions: 0,
-        origin: "untracked",
-      }),
-    );
-  });
+      );
+    },
+  );
 
   it.concurrent("returns an exact truncated untracked slice at the file cap", async ({
     onTestFinished,
@@ -792,40 +794,42 @@ describe("Workspace.diffPatch", () => {
     expect(patches[0]?.patch.length).toBeGreaterThan(0);
   });
 
-  it.sequential("keeps surviving patches when another untracked file disappears during indexing", async ({
-    onTestFinished,
-  }) => {
-    const repoPath = await initRepo(
-      await makeTempDir(onTestFinished, "bb-diff-repo-"),
-      {
-        commit: false,
-      },
-    );
-    await write(repoPath, "base.txt", "base\n");
-    await commitAll(repoPath, "base");
-    await write(repoPath, "gone.txt", "gone\n");
-    await write(repoPath, "keep.txt", "keep\n");
+  it(
+    "keeps surviving patches when another untracked file disappears during indexing",
+    { concurrent: false },
+    async ({ onTestFinished }) => {
+      const repoPath = await initRepo(
+        await makeTempDir(onTestFinished, "bb-diff-repo-"),
+        {
+          commit: false,
+        },
+      );
+      await write(repoPath, "base.txt", "base\n");
+      await commitAll(repoPath, "base");
+      await write(repoPath, "gone.txt", "gone\n");
+      await write(repoPath, "keep.txt", "keep\n");
 
-    const patches = await removeFileAfterTemporaryPathspecWrite(
-      repoPath,
-      "gone.txt",
-      () =>
-        new WorkspaceReads(repoPath, tmpdir()).diffPatch({
-          freshness: fresh(),
-          target: UNCOMMITTED,
-          paths: ["gone.txt", "keep.txt"],
-          maxBytesPerFile: BIG_BUDGET,
-          ignoreWhitespace: false,
-        }),
-    );
+      const patches = await removeFileAfterTemporaryPathspecWrite(
+        repoPath,
+        "gone.txt",
+        () =>
+          new WorkspaceReads(repoPath, tmpdir()).diffPatch({
+            freshness: fresh(),
+            target: UNCOMMITTED,
+            paths: ["gone.txt", "keep.txt"],
+            maxBytesPerFile: BIG_BUDGET,
+            ignoreWhitespace: false,
+          }),
+      );
 
-    expect(patches.map((entry) => entry.path)).toEqual([
-      "gone.txt",
-      "keep.txt",
-    ]);
-    expect(patches[0]?.patch).toBe("");
-    expect(patches[1]?.patch).toContain("+keep");
-  });
+      expect(patches.map((entry) => entry.path)).toEqual([
+        "gone.txt",
+        "keep.txt",
+      ]);
+      expect(patches[0]?.patch).toBe("");
+      expect(patches[1]?.patch).toContain("+keep");
+    },
+  );
 
   it.concurrent("matches the full-diff slice for an untracked file", async ({
     onTestFinished,

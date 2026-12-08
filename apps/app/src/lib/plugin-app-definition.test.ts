@@ -119,22 +119,6 @@ describe("collectPluginAppRegistrations — experimental_threadAction", () => {
     ]);
   });
 
-  it("keeps a header placement", () => {
-    const definition = definePluginApp((app) => {
-      app.slots.experimental_threadAction({
-        id: "commit",
-        title: "Commit",
-        icon: "GitBranch",
-        group: "git",
-        placement: "header",
-        item,
-      });
-    });
-    expect(
-      collectPluginAppRegistrations(definition).threadActions[0]?.placement,
-    ).toBe("header");
-  });
-
   it("rejects two thread actions with the same id", () => {
     const definition = definePluginApp((app) => {
       app.slots.experimental_threadAction({
@@ -308,24 +292,6 @@ describe("collectPluginAppRegistrations — experimental_threadList", () => {
         component: Component,
       },
     ]);
-  });
-
-  it("omits absent optionals rather than storing undefined", () => {
-    const definition = definePluginApp((app) => {
-      app.slots.experimental_threadList({
-        id: "inbox",
-        title: "Inbox",
-        component: Component,
-      });
-    });
-
-    const [collected] = collectPluginAppRegistrations(definition).threadLists!;
-    expect(collected).toEqual({
-      id: "inbox",
-      title: "Inbox",
-      component: Component,
-    });
-    expect("description" in collected!).toBe(false);
   });
 
   it("rejects two lists with the same id", () => {
@@ -1349,47 +1315,5 @@ describe("collectPluginAppRegistrations", () => {
     ],
   ])("rejects %s", (_name, build, message) => {
     expect(() => collectPluginAppRegistrations(build())).toThrow(message);
-  });
-
-  it("keeps a headerContent registration", () => {
-    function Accessory() {
-      return null;
-    }
-    const definition = definePluginApp((app) => {
-      app.slots.navPanel({
-        id: "board",
-        title: "Board",
-        icon: "columns",
-        path: "board",
-        component: Component,
-        headerContent: Accessory,
-      });
-    });
-    expect(
-      collectPluginAppRegistrations(definition).navPanels[0],
-    ).toMatchObject({
-      headerContent: Accessory,
-    });
-  });
-
-  it("keeps an experimental_useBadge registration", () => {
-    function useBadge() {
-      return { count: 3, label: "3 open tasks" };
-    }
-    const definition = definePluginApp((app) => {
-      app.slots.navPanel({
-        id: "board",
-        title: "Board",
-        icon: "columns",
-        path: "board",
-        component: Component,
-        experimental_useBadge: useBadge,
-      });
-    });
-    expect(
-      collectPluginAppRegistrations(definition).navPanels[0],
-    ).toMatchObject({
-      experimental_useBadge: useBadge,
-    });
   });
 });

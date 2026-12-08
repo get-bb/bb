@@ -27,11 +27,13 @@ export function SectionSidebarRow({
   children,
   label,
   to,
+  trailing,
 }: {
   active: boolean;
   children?: ReactNode;
   label: string;
   to: string;
+  trailing?: ReactNode;
 }) {
   const closeOnMobile = useCloseMobileSidebar();
   return (
@@ -51,7 +53,15 @@ export function SectionSidebarRow({
         aria-current={active ? "page" : undefined}
       >
         {children}
-        <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+        <span
+          className={cn(
+            "min-w-0 truncate text-left",
+            trailing === undefined && "flex-1",
+          )}
+        >
+          {label}
+        </span>
+        {trailing}
       </Link>
     </Button>
   );

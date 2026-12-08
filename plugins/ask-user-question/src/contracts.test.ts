@@ -6,30 +6,6 @@ import {
 } from "./contracts.js";
 
 describe("ask-user-question contracts", () => {
-  it("accepts a payload with options, previews, and free text", () => {
-    const parsed = interactionPayloadSchema.safeParse({
-      questions: [
-        {
-          id: "q1",
-          prompt: "Pick a color",
-          shortLabel: "Color",
-          multiSelect: false,
-          allowFreeText: true,
-          options: [
-            {
-              value: "red",
-              label: "Red",
-              description: "Warm",
-              preview: "#f00",
-            },
-            { value: "blue", label: "Blue" },
-          ],
-        },
-      ],
-    });
-    expect(parsed.success).toBe(true);
-  });
-
   it("rejects more than the option cap and blank free text answers", () => {
     const options = Array.from({ length: MAX_OPTIONS + 1 }, (_, index) => ({
       value: `v${index}`,

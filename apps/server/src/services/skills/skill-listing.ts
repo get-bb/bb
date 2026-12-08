@@ -30,7 +30,7 @@ import {
   callHostOnlineRpcForWork,
   callHostRetryableOnlineRpc,
 } from "../hosts/online-rpc.js";
-import type { ProjectCommandWorkspace as CommandWorkspace } from "../projects/project-workspace.js";
+import type { ProjectSkillWorkspace as CommandWorkspace } from "../projects/project-workspace.js";
 import { resolveServerOwnedSkillCatalogEntries } from "./injected-skills.js";
 import { resolveSkillCatalog } from "./skill-catalog.js";
 import { readRegistrySkillProvenance } from "./registry-skill-provenance.js";
@@ -281,12 +281,51 @@ function workspaceSkillRegistrations(
   }));
 }
 
+function requireSkillHostId(workspace: CommandWorkspace): string {
+  if (workspace.hostId === null) {
+    throw new ApiError(
+      409,
+      "host_unavailable",
+      "This skill's files are on a machine, and this server has no machine of its own",
+    );
+  }
+  return workspace.hostId;
+}
+
+async function buildServerSkillIndex(
+  deps: AppDeps,
+): Promise<ProjectSkillIndex> {
+  const registrations: IndexedSkillRegistration[] = [];
+  for (const skill of await listServerSkills(deps)) {
+    await confirmServerSkillManageable(skill);
+    registrations.push({
+      ...skill,
+      realPath: await fs.realpath(skill.filePath).catch(() => skill.filePath),
+    });
+  }
+  return {
+    registrations,
+    entries: firstPerIdentity(
+      registrations,
+      (skill) => `${skill.name}\0${skill.realPath}`,
+    ).map(({ provider, realPath: _realPath, ...skill }) => ({
+      ...skill,
+      providers: [],
+      provider,
+    })),
+  };
+}
+
 async function buildProjectSkillIndex(
   deps: AppDeps,
   args: { workspace: CommandWorkspace },
 ): Promise<ProjectSkillIndex> {
+  const hostId = args.workspace.hostId;
+  if (hostId === null) {
+    return buildServerSkillIndex(deps);
+  }
   const visibleProviderIds = new Set(
-    (await listSystemProviderInfosForHost(deps, args.workspace.hostId)).map(
+    (await listSystemProviderInfosForHost(deps, hostId)).map(
       (provider) => provider.id,
     ),
   );
@@ -301,7 +340,7 @@ async function buildProjectSkillIndex(
     listNativeRootSkills(deps, {
       registrations: skillProviders,
       sharedRoots: sharedSkillNativeRoots(deps),
-      hostId: args.workspace.hostId,
+      hostId,
       cwd: args.workspace.cwd,
     }),
     listServerSkills(deps),
@@ -565,7 +604,7 @@ export async function listProjectSkillFiles(
   }
   const rootPath = hostPathDirname(skill.filePath);
   const result = await callHostRetryableOnlineRpc(deps, {
-    hostId: args.workspace.hostId,
+    hostId: requireSkillHostId(args.workspace),
     timeoutMs: COMMAND_TIMEOUT_MS,
     command: {
       type: "host.list_files",
@@ -618,7 +657,7 @@ export async function readProjectSkill(
     args.path === SKILL_FILE_NAME ? skill.realPath : skill.filePath,
   );
   const result = await callHostRetryableOnlineRpc(deps, {
-    hostId: args.workspace.hostId,
+    hostId: requireSkillHostId(args.workspace),
     timeoutMs: COMMAND_TIMEOUT_MS,
     command: {
       type: "host.read_file",
@@ -685,7 +724,7 @@ export async function writeProjectSkill(
   }
   if (editableScope.data !== "bb-user" && editableScope.data !== "bb-project") {
     const result = await callHostOnlineRpcForWork(deps, {
-      hostId: args.workspace.hostId,
+      hostId: requireSkillHostId(args.workspace),
       timeoutMs: COMMAND_TIMEOUT_MS,
       command: {
         type: "host.write_file",
@@ -703,7 +742,7 @@ export async function writeProjectSkill(
     return { filePath: skill.filePath, revision: result.sha256 };
   }
   const result = await callHostOnlineRpcForWork(deps, {
-    hostId: args.workspace.hostId,
+    hostId: requireSkillHostId(args.workspace),
     timeoutMs: COMMAND_TIMEOUT_MS,
     command: {
       type: "host.write_skill",
@@ -782,7 +821,7 @@ export async function deleteProjectSkill(
     rootPath = hostPathDirname(skillDirPath);
   }
   const result = await callHostOnlineRpcForWork(deps, {
-    hostId: args.workspace.hostId,
+    hostId: requireSkillHostId(args.workspace),
     timeoutMs: COMMAND_TIMEOUT_MS,
     command: {
       type: "host.delete_skill",

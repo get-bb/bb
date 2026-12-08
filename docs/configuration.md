@@ -263,7 +263,7 @@ change the host-daemon protocol.
 | `BB_TELEMETRY`                 | `bb-app env`, or environment                       | Startup-only            | `false` always disables anonymous usage telemetry, overriding the `telemetryEnabled` setting.                                                                                                                                                                                                                                                                                    |
 | `BB_SKIP_ONBOARDING`           | Environment                                        | Startup-only            | Default false. `1` marks first-run setup completed at startup when it is not yet, so the setup screen is skipped. Settings → General can still replay it. `pnpm dev`, `pnpm start:worktree`, and `pnpm desktop:worktree` default it to `1`; an explicit `0` retains setup.                                                                                                       |
 | `BB_PERF_DIAGNOSTICS`          | `bb-app env`, environment, or `--perf-diagnostics` | Startup-only            | Default false. Permits the `performanceDiagnostics` experiment; see [Experiments](#experiments).                                                                                                                                                                                                                                                                                 |
-| `BB_QUERY_PLAN_AUDIT`          | Environment                                        | Startup-only debugging  | Default false. `1` logs `Slow SQLite query plan` for each query whose plan walks a large table or picks a weaker index; see [diagnostics](debugging-and-qa.md#slow-sqlite-query-plans). `pnpm dev`, `pnpm start:worktree`, and `pnpm desktop:worktree` default it to `1`. The `performanceDiagnostics` experiment also turns it on.                                              |
+| `BB_QUERY_PLAN_AUDIT`          | Environment                                        | Startup-only debugging  | Default false. `1` logs `Slow SQLite query plan` for each query whose plan walks a large table or picks a weaker index. `pnpm dev`, `pnpm start:worktree`, and `pnpm desktop:worktree` default it to `1`. The `performanceDiagnostics` experiment also turns it on.                                                                                                              |
 | `BB_CLI_ERROR_LOG`             | Environment of the `bb` process                    | Optional                | `0` stops the CLI recording failed invocations (command path, error code, no argument values) to `<dataDir>/logs/cli-errors.jsonl`. See `bb guide overview`.                                                                                                                                                                                                                     |
 | `BB_ACCOUNT_POOL_PARENT_URL`   | Set automatically by a parent bb server            | Nested bb servers       | Account Pooler hub of the bb server whose thread launched this one. When present the Account Pooler plugin is enabled on first run and proxies to that parent; `bb pool parent isolate` opts out. Not a `bb-app config` key.                                                                                                                                                     |
 | `BB_ACCOUNT_POOL_PARENT_TOKEN` | Set automatically by a parent bb server            | Nested bb servers       | Machine token this nested server presents to the parent hub. Both parent variables must be well formed or proxying stays off.                                                                                                                                                                                                                                                    |
@@ -361,16 +361,23 @@ telemetry Worker in `apps/telemetry`), about once a minute and at shutdown. The
 Worker checks each batch, adds approximate location (country, region, city)
 from Cloudflare without passing on the IP address, and forwards it to PostHog
 with `$process_person_profile: false`, so PostHog keeps no person profile for
-an install. Batches carry a random install id, app version, install kind,
+an install. It also writes every event to bb's own ClickHouse database
+(`apps/telemetry/db`). Batches carry a random install id, app version, install kind,
 platform, OS release, architecture, and Node version. The id lives in
 `telemetry-id-v2` in the data directory; the older `telemetry-id` is no longer
 read. Unsent telemetry waits in `telemetry-outbox.json` in the data directory
 (not `bb.db`) and is sent on the next start; opting out deletes it.
-Threads and messages are counted, not sent one by one: the counts go out as
-`usage_counts` events, one per period, provider, and initiator, with
+Threads and messages are recorded twice. They are counted, and the counts go
+out as `usage_counts` events, one per period, provider, and initiator, with
 `threads_created`, `messages_sent`, `period` (the bucket length, now `day`), and
 `period_start` (UTC). A period is sent once it is over, or at shutdown for the
-period so far.
+period so far. Each one is also sent with the next batch as its own
+`thread_created` or `user_message_sent` event, with `provider`, `initiator`,
+`is_child_thread`, and for a message `message_source` (`thread_create`,
+`thread_send`, or `queued_message`): no thread id, title, or content. The
+Worker keeps these two events out of PostHog, which gets only the counts, and
+writes them to ClickHouse. When more than 1,000 events are waiting to be sent,
+the oldest of these two is dropped first; the counts still include it.
 The server sends events such as `app_started`, `telemetry_disabled`, and
 `plugin_installed`. The app reports setup-guide and
 first-send events through `POST /api/v1/system/telemetry/events`
@@ -782,9 +789,37 @@ selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
 (ACP `session/set_config_option` reasoning), `nativeSkillRoots`
 (`{"user": [...], "project": [...]}` relative paths; an entry is a path or
 `{"path": ..., "recursive": true, "ancestors": true}`), `permissionCli`
-(permission-mode launch flags), `supportsManualCompaction` (bb hides
+(permission-mode launch flags, see below), `supportsManualCompaction` (bb hides
 `/compact` otherwise), `providerUsage`, and `dialect` (`grok`, `opencode`,
 `omp`, or `fx`).
+
+`permissionCli` sets the launch flags for each permission mode: `full` for the
+`full` mode and `workspaceWrite` for the `accept-edits` mode. bb puts the flags
+for the thread's mode after the first `insertAfterArgs` entries of `args`. The
+default is `0`, which puts the flags before all `args`. When `command` is a
+shell that runs a script, the flags must come after the script. Set
+`insertAfterArgs` to the length of `args`, so that the flags arrive in `"$@"`:
+
+```json
+{
+  "id": "my-agent",
+  "displayName": "My agent",
+  "command": "/bin/sh",
+  "args": ["-c", "exec my-agent acp \"$@\"", "my-agent"],
+  "permissionCli": {
+    "full": ["--dangerously-skip-permissions"],
+    "insertAfterArgs": 3
+  }
+}
+```
+
+If `insertAfterArgs` is `0` here, the shell reads the flag as its own option,
+rejects it, and exits before the agent starts.
+
+`insertAfterArgs` moves only the `permissionCli` flags. bb puts the
+`modelCli` and `reasoningCli` flags before all `args`, so do not set them on a
+shell wrapper. A value larger than the length of `args` puts the flags after
+all `args`.
 
 Changes apply immediately, with no restart. A custom agent's command is local
 code execution and only works with a co-located daemon. The `customAcpAgents`
@@ -1181,20 +1216,19 @@ bb keeps itself responsive when agents saturate the CPU. The host daemon
 starts provider processes and environment setup and teardown scripts at nice
 10 (below-normal on Windows), inherited by the builds and tests they run;
 terminals keep normal priority. On macOS the launcher also starts the server
-and daemon with application scheduling (`taskpolicy -a`). See
-[slow database operations](debugging-and-qa.md#slow-database-operations).
+and daemon with application scheduling (`taskpolicy -a`).
 
 The app requests each plugin's stylesheet with
 `css-scope=plugin-attribute-v1`. bb then keys the plugin's utilities on an
 attribute named after the plugin, `data-bb-plugin-scope-<id>`, so style
 updates inside other plugins' UI, such as the sidebar and composer, skip that
 plugin's rules. The app adds the attribute to every element labeled
-`data-bb-plugin`, including ones a plugin creates itself. See
-[Plugin Stylesheet Version Skew](debugging-and-qa.md#plugin-stylesheet-version-skew).
+`data-bb-plugin`, including ones a plugin creates itself.
 
 SQLite WAL checkpoints for `bb.db` and plugin `data.db` files run off the
 server's main thread. A background worker thread opens its own connection to
-each database. Every 100 ms it reads the WAL index header and runs
+each database. Every 100 ms it asks that connection for the WAL's size with
+`wal_checkpoint(NOOP)`, which copies nothing, and runs
 `wal_checkpoint(PASSIVE)` once the WAL holds 1,000 frames the database file
 lacks, the same point SQLite's default autocheckpoint would; it checkpoints
 right away again while the WAL holds 4,096 frames or more and is still
@@ -1219,8 +1253,8 @@ bb stores only the experiments you set; the others follow the shipped default.
 The `earlyAdopter` general setting (the Become an early adopter banner on
 Settings → Experiments, `bb settings general earlyAdopter on`) switches the
 shipped default to the early adopter default: experiments marked Early adopter
-(currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, and
-`inlineVisEmbedAssets`) turn on, and the rest stay off. An experiment you set yourself keeps your value
+(currently `compactExpiredCache`, `pluginUpdates`, `serverRoutes`,
+`inlineVisEmbedAssets`, `replyToThreads`, `bbHarness`, and `mcpGateway`) turn on, and the rest stay off. An experiment you set yourself keeps your value
 either way.
 `/system/config` and `sdk.system.config()` return the resolved values in
 `experiments`.
@@ -1247,8 +1281,7 @@ either way.
   `--perf-diagnostics` (`pnpm start`, `pnpm start:worktree`, `bb-app`), which
   requires a restart; without it the toggle is hidden and cannot start
   collection. The experiment itself applies live; turning it off restores
-  normal logging and flushes the in-flight profile, keeping saved files. See
-  [diagnostics](debugging-and-qa.md#opt-in-server-performance-diagnostics).
+  normal logging and flushes the in-flight profile, keeping saved files.
 - `pluginUpdates` (on for early adopters) adds a Plugins section to
   Settings → Updates: one row per tracking plugin with an update (installed →
   candidate version and an Update button), Update all for compatible updates,
@@ -1272,6 +1305,26 @@ either way.
   never sends the bb connect session cookie, so without embedding those files
   fail to load remotely. While it is off, they load from the file routes as
   before.
+- `replyToThreads` (on for early adopters) shows the Bulk reply plugin's
+  Reply to N threads in the sidebar selection menu. It opens one composer
+  whose message is sent to every selected thread as a follow-up, queued
+  behind a running turn or steered in as `steerActiveThreadOnEnter` decides,
+  with bb's model picker when the threads share a provider. It gates only the menu entry; the plugin's
+  `bb bulk-reply send` command works either way.
+- `mcpGateway` (on for early adopters) turns on the MCP connections plugin. Connect an MCP server to
+  bb once with `bb mcp-gateway add <url>`, and its tools can be listed and
+  called from any thread with `bb mcp-gateway tools` and `bb mcp-gateway call`.
+  Header values such as API keys are stored encrypted on the server and are
+  never returned. While it is off, the plugin registers nothing: no
+  `bb mcp-gateway` command and no MCP address; stored connections are kept.
+- `bbHarness` (on for early adopters) turns on the bb harness plugin: an
+  agent that runs inside the bb server and reaches machines only through its
+  tools, so a thread needs no project, environment or machine. While it is
+  off, the plugin registers nothing: no `bb-harness` provider in the model
+  picker, no sign-in, no AI service, and its harness file is not opened. A
+  change takes effect at once, with no restart: bb reloads the plugin, which
+  stops a bb harness turn that is running. With it off, an existing bb harness
+  thread can be read but not continued until it is turned on again.
 
 ## Thread Timeline Window
 
@@ -1279,8 +1332,7 @@ either way.
 conversation groups a timeline page selects and caps the content leaves it
 returns. It is a server-start operator setting, not a hard limit on query
 bytes, events, or CPU: one large turn can need substantially more work. Pages
-target 4 MiB of rendered rows. The API and SDK contract is in
-[timeline-pagination.md](timeline-pagination.md).
+target 4 MiB of rendered rows.
 
 When you open a thread whose turn finished while you were away, the NEW
 divider sits above the turn's answer: its final assistant message, or the
@@ -1402,11 +1454,12 @@ enables it. Account tokens and per-machine hub tokens are 0600 files under
 `<dataDir>/plugins/account-pool/files/accounts/`. A pool from an earlier bb
 keeps them in `secrets/accounts/`; the plugin moves them on its next load.
 
-| Setting                    | Default                                 | Effect                                                                                                                                             |
-| -------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `switchThreshold`          | `0.98`                                  | Shared or model-family quota fraction from which other accounts are preferred; the account still serves matching traffic until upstream refuses it |
-| `anthropicUpstreamBaseUrl` | `https://api.anthropic.com`             | Upstream for Claude traffic; only for tests and QA with a fake upstream                                                                            |
-| `codexUpstreamBaseUrl`     | `https://chatgpt.com/backend-api/codex` | Upstream for Codex traffic; only for tests and QA with a fake upstream                                                                             |
+| Setting                    | Default                                 | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `switchThreshold`          | `0.98`                                  | Shared or model-family quota fraction from which other accounts are preferred; the account still serves matching traffic until upstream refuses it                                                                                                                                                                                                                                                                                                                                                                                 |
+| `accountSelection`         | `stay`                                  | `stay` keeps the current account until it passes the threshold or fails, then advances in priority order; `first` always picks the first eligible account in priority order; `spread` picks the eligible account with the fewest recent conversations, then the most weekly quota left for the time until its reset; `expiring-first` picks the eligible account whose longest limit window resets soonest. Except with `stay`, an account that just failed with HTTP 408, 5xx, 529 or a connection error goes last for one minute |
+| `anthropicUpstreamBaseUrl` | `https://api.anthropic.com`             | Upstream for Claude traffic; only for tests and QA with a fake upstream                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `codexUpstreamBaseUrl`     | `https://chatgpt.com/backend-api/codex` | Upstream for Codex traffic; only for tests and QA with a fake upstream                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 Inspect and change them with `bb pool config` and
 `bb pool config set <key> <value>`. Values stored through `bb.settings` by
@@ -1465,7 +1518,10 @@ all-or-selected host list, set on its autosaving plugin page or with
 
 The builtin Push notifications plugin's `mobileEnabled`, `webEnabled`, and
 `desktopEnabled` booleans default to `true`. `expoPushUrl` (default
-`https://exp.host/--/api/v2/push/send`) is the relay URL, read on every send.
+`https://exp.host/--/api/v2/push/send`) is the relay URL, read on every send;
+delivery receipts are read from `getReceipts` next to it, 15 to 20 minutes after
+a send and also after a server restart, and devices they report as unregistered
+are removed.
 `defaultLevel` (default `all`) and `childLevel` (default `input-only`) set
 top-level and child thread levels. `activeDeviceFirst` (default `false`) sends
 thread notifications first to the kind of device (phone, browser, or desktop
@@ -1771,8 +1827,7 @@ For source development only, `pnpm dev`, `pnpm start:worktree`,
   outputs from `apps/app`, `apps/server`, and `apps/host-daemon`.
 - `--dryrun` on `pnpm start` or `pnpm start:worktree` prepares through Turbo,
   prints the resolved ports and paths, and exits without starting services or
-  migrating data. See [Prepared Worktree
-  Restarts](debugging-and-qa.md#prepared-worktree-restarts).
+  migrating data.
 
 `pnpm dev` injects `BB_DEV_CONNECT_BASE_URL=http://bb.localhost:<worktree-cloud-port>`
 (`pnpm dev --staging` injects `https://vibecodethis.site`). With
@@ -1790,8 +1845,7 @@ every provider bridge's wire traffic as NDJSON under
 `<dir>/<providerId>/<threadId>/`; it is off by default and never reaches a
 provider child. Recordings can contain secrets; redact them with
 `scripts/provider-recordings/redact.mjs` before sharing. See
-[provider-bridge-protocol.md](provider-bridge-protocol.md) and
-[debugging-and-qa.md](debugging-and-qa.md).
+[provider-bridge-protocol.md](provider-bridge-protocol.md).
 
 App builds, the app dev server, and app tests cache React Compiler output at
 `<git-common-dir>/bb-cache/react-compiler`; it has no configuration and can be

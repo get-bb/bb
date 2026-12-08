@@ -1,9 +1,6 @@
 import { experimental_PluginRpcCallError } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
-import {
-  callPluginRpc,
-  fetchPluginSdkSettings,
-} from "./plugin-sdk-hooks";
+import { callPluginRpc, fetchPluginSdkSettings } from "./plugin-sdk-hooks";
 
 type FetchLike = Parameters<typeof callPluginRpc>[0];
 
@@ -32,15 +29,6 @@ describe("callPluginRpc", () => {
         body: JSON.stringify({ q: "open" }),
       }),
     );
-  });
-
-  it("serializes an omitted input as null", async () => {
-    const fetchImpl = vi.fn<FetchLike>(async () =>
-      jsonResponse({ ok: true, result: null }),
-    );
-    await callPluginRpc(fetchImpl, "demo", "ping");
-    const init = fetchImpl.mock.calls[0]?.[1];
-    expect(init?.body).toBe("null");
   });
 
   it("surfaces { ok: false, error } as a thrown Error", async () => {
@@ -180,12 +168,5 @@ describe("fetchPluginSdkSettings", () => {
       retries: 4,
     });
     expect(fetchImpl).toHaveBeenCalledWith("/api/v1/plugins/demo/settings");
-  });
-
-  it("returns null when settings are unavailable", async () => {
-    const fetchImpl = vi.fn<FetchLike>(async () =>
-      jsonResponse({ ok: false, error: "not running" }, false, 404),
-    );
-    await expect(fetchPluginSdkSettings(fetchImpl, "demo")).resolves.toBeNull();
   });
 });

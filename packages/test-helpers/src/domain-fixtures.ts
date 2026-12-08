@@ -71,6 +71,14 @@ export function makeHost(overrides: Partial<Host> = {}): Host {
     type: "persistent",
     status: "connected",
     machineProviderId: null,
+    ownerThreadId: null,
+    kind: null,
+    os: null,
+    model: null,
+    detectedKind: null,
+    kindOverride: null,
+    notifyWhenOffline: null,
+    warnWhenOffline: true,
     lifecycle: {
       phase: "active",
       suspendedAt: null,
@@ -200,6 +208,7 @@ export function makeThreadListEntry(
     environmentIsWorktree: null,
     environmentWorkspaceDisplayKind: "other",
     queuedWork: "none",
+    workEnvironmentIds: [],
   };
   return {
     ...entry,

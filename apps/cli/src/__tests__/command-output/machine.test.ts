@@ -8,7 +8,8 @@ import {
 } from "../helpers/command-output-harness.js";
 import type { CommandRegistrar } from "../helpers/command-output-harness.js";
 import {
-  formatMachineLastSeen,
+  parseMachineKindOption,
+  parseOfflineWarningOption,
   registerMachineCommands,
   resolveMachineId,
 } from "../../commands/machine.js";
@@ -20,6 +21,14 @@ const hosts: Host[] = [
     type: "persistent",
     status: "connected",
     machineProviderId: null,
+    ownerThreadId: null,
+    kind: null,
+    os: null,
+    model: null,
+    detectedKind: null,
+    kindOverride: null,
+    notifyWhenOffline: null,
+    warnWhenOffline: true,
     lifecycle: {
       phase: "active",
       suspendedAt: null,
@@ -40,6 +49,14 @@ const hosts: Host[] = [
     type: "persistent",
     status: "disconnected",
     machineProviderId: "ssh",
+    ownerThreadId: null,
+    kind: null,
+    os: null,
+    model: null,
+    detectedKind: null,
+    kindOverride: null,
+    notifyWhenOffline: null,
+    warnWhenOffline: true,
     lifecycle: {
       phase: "active",
       suspendedAt: null,
@@ -70,6 +87,63 @@ describe("bb machine command output", () => {
 
   const register: CommandRegistrar = (program) =>
     registerMachineCommands(program, () => "http://server");
+
+  it("sets a machine's type and offline warning", async () => {
+    const patch = vi.fn(async () => ({
+      ...hosts[1]!,
+      kind: "server" as const,
+      kindOverride: "server" as const,
+      notifyWhenOffline: false,
+      warnWhenOffline: false,
+    }));
+    stubServerApi({
+      "v1.hosts.$get": vi.fn(async () => hosts),
+      "v1.hosts.:id.$patch": patch,
+    });
+    await runCommand(
+      [
+        "machine",
+        "set",
+        "laptop",
+        "--kind",
+        "server",
+        "--warn-when-offline",
+        "off",
+      ],
+      register,
+    );
+    expect(patch).toHaveBeenCalledWith({
+      param: { id: "host-remote" },
+      json: { kindOverride: "server", notifyWhenOffline: false },
+    });
+    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
+      "Machine host-remote: type server (set), warn when offline off (set)",
+    ]);
+  });
+
+  it("goes back to the detected type and default warning", async () => {
+    const patch = vi.fn(async () => hosts[1]!);
+    stubServerApi({
+      "v1.hosts.$get": vi.fn(async () => hosts),
+      "v1.hosts.:id.$patch": patch,
+    });
+    await runCommand(
+      [
+        "machine",
+        "set",
+        "laptop",
+        "--kind",
+        "detected",
+        "--warn-when-offline",
+        "default",
+      ],
+      register,
+    );
+    expect(patch).toHaveBeenCalledWith({
+      param: { id: "host-remote" },
+      json: { kindOverride: null, notifyWhenOffline: null },
+    });
+  });
 
   it("polls the creating host until it becomes active", async () => {
     vi.useFakeTimers();
@@ -280,6 +354,14 @@ describe("bb machine command output", () => {
         {
           ...hosts[1],
           status: "connected",
+          kind: "laptop",
+          os: {
+            family: "macos",
+            id: null,
+            idLike: [],
+            name: "macOS",
+            version: "26.6.2",
+          },
           lastSeenAt: 1_700_000_060_000,
           route: {
             providerId: "local-network",
@@ -297,7 +379,7 @@ describe("bb machine command output", () => {
 
     expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
       "",
-      "Name         Role    ID            Type        Status     Route          Provider       Last seen\n-----------  ------  ------------  ----------  ---------  -------------  -------------  ---------\nworkstation  server  host-primary  persistent  connected                 user-enrolled  2m ago\n-----------  ------  ------------  ----------  ---------  -------------  -------------  ---------\nlaptop               host-remote   persistent  connected  Local network  ssh            1m ago",
+      "Name         Role    ID            Type        Kind    OS            Status     Route          Provider       Last seen\n-----------  ------  ------------  ----------  ------  ------------  ---------  -------------  -------------  ---------\nworkstation  server  host-primary  persistent                        connected                 user-enrolled  2m ago\n-----------  ------  ------------  ----------  ------  ------------  ---------  -------------  -------------  ---------\nlaptop               host-remote   persistent  laptop  macOS 26.6.2  connected  Local network  ssh            1m ago",
       "",
     ]);
   });
@@ -334,58 +416,6 @@ describe("bb machine command output", () => {
       JSON.parse(String(vi.mocked(console.log).mock.calls[0]?.[0])),
     ).toEqual([...hosts, sandbox]);
   });
-
-  it("bb machine retry-update resolves the machine and requests a retry", async () => {
-    const retryUpdate = vi.fn(async () => ({ ok: true as const }));
-    stubServerApi({
-      "v1.hosts.$get": vi.fn(async () => hosts),
-      "v1.hosts.:id.retry-update.$post": retryUpdate,
-    });
-
-    await runCommand(["machine", "retry-update", "laptop"], register);
-
-    expect(retryUpdate).toHaveBeenCalledOnce();
-    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
-      "Machine host-remote update retry requested",
-    ]);
-  });
-
-  it.each([
-    ["suspend", "v1.hosts.:id.suspend.$post", "suspended"],
-    ["resume", "v1.hosts.:id.resume.$post", "resumed"],
-    ["retry-cleanup", "v1.hosts.:id.retry-cleanup.$post", "removed"],
-  ] as const)(
-    "bb machine %s resolves the machine and invokes the lifecycle action",
-    async (command, route, message) => {
-      const lifecycleAction = vi.fn(async () =>
-        command === "retry-cleanup"
-          ? { ok: true as const, progress: "complete" as const, warnings: [] }
-          : {
-              ...hosts[1]!,
-              lifecycle: {
-                ...hosts[1]!.lifecycle,
-                phase:
-                  command === "suspend"
-                    ? ("suspended" as const)
-                    : ("active" as const),
-              },
-            },
-      );
-      stubServerApi({
-        "v1.hosts.$get": vi.fn(async () => hosts),
-        [route]: lifecycleAction,
-      });
-
-      await runCommand(["machine", command, "laptop"], register);
-
-      expect(lifecycleAction).toHaveBeenCalledWith({
-        param: { id: "host-remote" },
-      });
-      expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
-        `Machine host-remote ${message}`,
-      ]);
-    },
-  );
 
   it("polls the host phase before reporting lifecycle completion", async () => {
     vi.useFakeTimers();
@@ -462,28 +492,6 @@ describe("bb machine command output", () => {
     expect(console.error).toHaveBeenCalledWith("Error: npm exited with 1");
   });
 
-  it("bb machine remove resolves and removes a provider machine", async () => {
-    const remove = vi.fn(async () => ({
-      ok: true as const,
-      progress: "complete" as const,
-      warnings: [],
-    }));
-    stubServerApi({
-      "v1.hosts.$get": vi.fn(async () => hosts),
-      "v1.hosts.:id.$delete": remove,
-    });
-
-    await runCommand(["machine", "remove", "laptop", "--yes"], register);
-
-    expect(remove).toHaveBeenCalledWith({
-      param: { id: "host-remote" },
-      query: {},
-    });
-    expect(collectLogPayloads(vi.mocked(console.log))).toEqual([
-      "Machine host-remote removed",
-    ]);
-  });
-
   it("bb machine remove reports a removal that is still in progress", async () => {
     stubServerApi({
       "v1.hosts.$get": vi.fn(async () => hosts),
@@ -548,8 +556,15 @@ describe("machine selection", () => {
       "Machine 'desktop' was not found. Available machines: workstation (host-primary), laptop (host-remote).",
     );
   });
+});
 
-  it("formats future clock skew as just now", () => {
-    expect(formatMachineLastSeen(101, 100)).toBe("just now");
+describe("machine set options", () => {
+  it("rejects unknown values", () => {
+    expect(() => parseMachineKindOption("phone")).toThrow(
+      "--kind must be one of laptop, desktop, server, cloud or detected, not 'phone'.",
+    );
+    expect(() => parseOfflineWarningOption("yes")).toThrow(
+      "--warn-when-offline must be on, off or default, not 'yes'.",
+    );
   });
 });

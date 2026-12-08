@@ -1,16 +1,28 @@
-import { useCallback, type ReactNode } from "react";
-import type { TerminalSession } from "@bb/server-contract";
+import { useCallback, useEffect, useMemo, type ReactNode } from "react";
+import type { PluginShellSummary, TerminalSession } from "@bb/server-contract";
 import { getEnvironmentFilePreviewSourceRef } from "@bb/client-core";
 import { COARSE_POINTER_COMPACT_ICON_SIZE_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
 import { Icon } from "@bb/shared-ui/icon";
 import { PluginIcon, PluginItemIcon } from "@/components/plugin/PluginIcon";
 import { resolvePluginDetailKey } from "@/components/plugin/management/installed-plugin-catalog";
-import { usePluginCatalogSearch } from "@/hooks/queries/plugin-catalog-queries";
-import { usePluginList } from "@/hooks/queries/plugin-settings-queries";
+import { parsePluginDetailKey } from "@/components/plugin/plugin-detail-key";
+import {
+  usePluginCatalogSearch,
+  type PluginCatalogSearchEntry,
+} from "@/hooks/queries/plugin-catalog-queries";
+import {
+  useCachedPluginList,
+  type PluginListItem,
+} from "@/hooks/queries/plugin-settings-queries";
+import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
 import { getBrowserUrlHost } from "@/lib/browser-url";
-import type { SecondaryFileFixedPanelTab } from "@/lib/fixed-panel-tabs-state";
+import type {
+  PluginDetailFixedPanelTab,
+  SecondaryFileFixedPanelTab,
+} from "@/lib/fixed-panel-tabs-state";
 import { BrowserTabIcon } from "./BrowserTabIcon";
 import { RightPanelFileTabIcon } from "./RightPanelFileTabIcon";
+import type { RenamePluginDetailTabArgs } from "./useThreadFileTabs";
 
 export interface PanelTabPresentation {
   contentFillsRegion: boolean;
@@ -27,23 +39,132 @@ interface PanelTabPluginAction {
   layout?: "padded" | "flush";
 }
 
+export const NO_WORKSPACE_TAGS: ReadonlyMap<string, string> = new Map();
+
+function joinStatus(
+  parts: readonly (string | null | undefined)[],
+): string | null {
+  const present = parts.filter(
+    (part): part is string => part !== null && part !== undefined,
+  );
+  return present.length === 0 ? null : present.join(" · ");
+}
+
 function fileName(path: string): string {
   return path.split(/[\\/]/u).at(-1) ?? path;
+}
+
+type InstalledPluginsById = ReadonlyMap<string, PluginShellSummary>;
+
+function installedDetailPlugin(
+  detailKey: string,
+  installed: InstalledPluginsById,
+): PluginShellSummary | undefined {
+  const { pluginId, listing } = parsePluginDetailKey(detailKey);
+  return listing === null ? installed.get(pluginId) : undefined;
+}
+
+interface PluginDetailSources {
+  installed: InstalledPluginsById;
+  cachedPlugins: readonly PluginListItem[] | undefined;
+  entries: readonly PluginCatalogSearchEntry[] | undefined;
+}
+
+function savedPluginDetailTitle(tab: PluginDetailFixedPanelTab): string | null {
+  return tab.title === tab.detailKey ? null : tab.title;
+}
+
+function installedPluginDetailTitle(
+  tab: PluginDetailFixedPanelTab,
+  plugin: PluginShellSummary,
+  { cachedPlugins, entries }: PluginDetailSources,
+): string {
+  if (cachedPlugins !== undefined && entries !== undefined) {
+    const resolved = resolvePluginDetailKey(
+      tab.detailKey,
+      cachedPlugins,
+      entries,
+    );
+    const title = resolved.entry?.displayName ?? resolved.plugin?.name;
+    if (title) return title;
+  }
+  return savedPluginDetailTitle(tab) ?? plugin.name ?? plugin.id;
+}
+
+function pluginDetailIdentity(
+  tab: PluginDetailFixedPanelTab,
+  sources: PluginDetailSources,
+) {
+  const plugin = installedDetailPlugin(tab.detailKey, sources.installed);
+  if (plugin !== undefined) {
+    return {
+      label: installedPluginDetailTitle(tab, plugin, sources),
+      pluginId: plugin.id,
+      icon: plugin.icon,
+      compactIconUrl: plugin.iconUrl,
+    };
+  }
+  const { entry } = resolvePluginDetailKey(
+    tab.detailKey,
+    [],
+    sources.entries ?? [],
+  );
+  return {
+    label: entry?.displayName ?? tab.title,
+    pluginId: entry?.pluginId ?? parsePluginDetailKey(tab.detailKey).pluginId,
+    icon: entry?.icon ?? null,
+    compactIconUrl: undefined,
+  };
 }
 
 export function usePanelTabPresenter({
   tabs,
   terminalsById,
   pluginActions,
+  workspaceTags,
+  onPluginDetailTitleResolved,
 }: {
   tabs: readonly SecondaryFileFixedPanelTab[];
   terminalsById: ReadonlyMap<string, TerminalSession>;
   pluginActions: readonly PanelTabPluginAction[];
+  workspaceTags: ReadonlyMap<string, string>;
+  onPluginDetailTitleResolved: (args: RenamePluginDetailTabArgs) => void;
 }): (tab: SecondaryFileFixedPanelTab) => PanelTabPresentation {
-  const hasDetailTabs = tabs.some((tab) => tab.kind === "plugin-detail");
-  const plugins = usePluginList({ enabled: hasDetailTabs }).data?.plugins;
-  const entries = usePluginCatalogSearch("", { enabled: hasDetailTabs }).data
+  const detailTabs = useMemo(
+    () =>
+      tabs.filter(
+        (tab): tab is PluginDetailFixedPanelTab => tab.kind === "plugin-detail",
+      ),
+    [tabs],
+  );
+  const summary = usePluginShellSummary({
+    enabled: detailTabs.length > 0,
+  }).data;
+  const cachedPlugins = useCachedPluginList();
+  const installed = useMemo<InstalledPluginsById>(
+    () => new Map((summary ?? []).map((plugin) => [plugin.id, plugin])),
+    [summary],
+  );
+  const needsCatalog =
+    summary !== undefined &&
+    detailTabs.some(
+      (tab) => installedDetailPlugin(tab.detailKey, installed) === undefined,
+    );
+  const entries = usePluginCatalogSearch("", { enabled: needsCatalog }).data
     ?.entries;
+  const detailSources = useMemo<PluginDetailSources>(
+    () => ({ installed, cachedPlugins, entries }),
+    [cachedPlugins, entries, installed],
+  );
+  useEffect(() => {
+    if (summary === undefined) return;
+    for (const tab of detailTabs) {
+      const { label } = pluginDetailIdentity(tab, detailSources);
+      if (label !== tab.title) {
+        onPluginDetailTitleResolved({ tabId: tab.id, title: label });
+      }
+    }
+  }, [detailSources, detailTabs, onPluginDetailTitleResolved, summary]);
   return useCallback(
     (tab) => {
       switch (tab.kind) {
@@ -65,10 +186,14 @@ export function usePanelTabPresenter({
         }
         case "terminal": {
           const session = terminalsById.get(tab.terminalId);
+          const workspaceTag =
+            session === undefined || session.environmentId === null
+              ? undefined
+              : workspaceTags.get(session.environmentId);
           return {
             contentFillsRegion: false,
             isPinned: false,
-            label: session?.title ?? "Terminal",
+            label: workspaceTag ?? session?.title ?? "Terminal",
             leadingVisual: (
               <Icon
                 name="Terminal"
@@ -93,7 +218,12 @@ export function usePanelTabPresenter({
             leadingVisual: <RightPanelFileTabIcon path={tab.path} />,
             statusLabel:
               tab.kind === "workspace-file-preview"
-                ? getEnvironmentFilePreviewSourceRef(tab.source)
+                ? joinStatus([
+                    tab.environmentId === null
+                      ? null
+                      : workspaceTags.get(tab.environmentId),
+                    getEnvironmentFilePreviewSourceRef(tab.source),
+                  ])
                 : null,
           };
         case "attachment-file-preview":
@@ -140,20 +270,16 @@ export function usePanelTabPresenter({
           };
         }
         case "plugin-detail": {
-          const { plugin, entry } = resolvePluginDetailKey(
-            tab.detailKey,
-            plugins ?? [],
-            entries ?? [],
-          );
+          const identity = pluginDetailIdentity(tab, detailSources);
           return {
             contentFillsRegion: true,
             isPinned: false,
-            label: entry?.displayName ?? plugin?.name ?? tab.title,
+            label: identity.label,
             leadingVisual: (
               <PluginIcon
-                pluginId={plugin?.id ?? entry?.pluginId ?? tab.detailKey}
-                icon={entry?.icon ?? plugin?.icon ?? null}
-                compactIconUrl={plugin?.compactIconUrl}
+                pluginId={identity.pluginId}
+                icon={identity.icon}
+                compactIconUrl={identity.compactIconUrl}
                 className="size-3.5"
               />
             ),
@@ -162,6 +288,6 @@ export function usePanelTabPresenter({
         }
       }
     },
-    [entries, pluginActions, plugins, terminalsById],
+    [detailSources, pluginActions, terminalsById, workspaceTags],
   );
 }

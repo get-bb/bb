@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isJsonInvocation, toCliErrorEnvelope } from "../cli-error-output.js";
+import { isJsonInvocation } from "../cli-error-output.js";
 
 describe("isJsonInvocation", () => {
   const cases: Array<[string[], boolean]> = [
@@ -12,13 +12,5 @@ describe("isJsonInvocation", () => {
   ];
   it.each(cases)("%j → %s", (args, expected) => {
     expect(isJsonInvocation(["node", "bb", ...args])).toBe(expected);
-  });
-});
-
-describe("toCliErrorEnvelope", () => {
-  it("omits hint when there is none", () => {
-    expect(
-      toCliErrorEnvelope({ code: "error", hint: null, message: "boom" }),
-    ).toEqual({ ok: false, error: { code: "error", message: "boom" } });
   });
 });

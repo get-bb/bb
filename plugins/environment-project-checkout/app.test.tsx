@@ -53,55 +53,6 @@ describe("checkout inputs control", () => {
     });
   });
 
-  it("submits the current checkout as soon as it mounts", async () => {
-    const onChange = vi.fn();
-    renderSlot(inputsSlot(), {
-      projectId: "project-1",
-      target: { kind: "existing-host", hostId: "host-a" },
-      value: null,
-      onChange,
-    });
-    await waitFor(() => {
-      expect(onChange).toHaveBeenCalledWith({ status: "ready", value: {} });
-    });
-  });
-
-  it("renders the current checkout chip", () => {
-    const slot = renderSlot(inputsSlot(), {
-      projectId: "project-1",
-      target: { kind: "existing-host", hostId: "host-a" },
-      value: null,
-      onChange: vi.fn(),
-    });
-    expect(
-      slot.getByRole("combobox", { name: "Branch" }).textContent,
-    ).toContain("Current (main)");
-  });
-
-  it("renders an existing branch pick on the chip", () => {
-    const slot = renderSlot(inputsSlot(), {
-      projectId: "project-1",
-      target: { kind: "existing-host", hostId: "host-a" },
-      value: { branch: { kind: "existing", name: "release" } },
-      onChange: vi.fn(),
-    });
-    expect(
-      slot.getByRole("combobox", { name: "Branch" }).textContent,
-    ).toContain("Checkout:release");
-  });
-
-  it("renders a new branch base on the chip", () => {
-    const slot = renderSlot(inputsSlot(), {
-      projectId: "project-1",
-      target: { kind: "existing-host", hostId: "host-a" },
-      value: { branch: { kind: "new", baseBranch: "origin/main" } },
-      onChange: vi.fn(),
-    });
-    const chipText = slot.getByRole("combobox", { name: "Branch" }).textContent;
-    expect(chipText).toContain("New branch from");
-    expect(chipText).toContain("origin/main");
-  });
-
   it("keeps a seeded path while the branch changes", async () => {
     const onChange = vi.fn();
     const slot = renderSlot(
@@ -226,9 +177,7 @@ describe("checkout inputs control", () => {
     expect(newBranch?.getAttribute("title")).toBe(
       "Checkout blocked by uncommitted changes",
     );
-    expect(
-      slot.getByRole("status").textContent,
-    ).toBe(
+    expect(slot.getByRole("status").textContent).toBe(
       "Commit or stash the uncommitted changes in this checkout to create or switch branches.",
     );
     expect(slot.queryByRole("button", { name: "release" })).toBeNull();
@@ -259,44 +208,6 @@ describe("checkout inputs control", () => {
     expect(slot.getByRole("status").textContent).toBe(
       "Resolve the conflicts and finish or abort the Git operation to change branches.",
     );
-  });
-
-  it("matches the checkout menu structure and enters new-branch mode in place", async () => {
-    const onChange = vi.fn();
-    const slot = renderSlot(
-      inputsSlot(),
-      {
-        projectId: "project-1",
-        target: { kind: "existing-host", hostId: "host-a" },
-        value: null,
-        onChange,
-      },
-      {
-        branchesState: {
-          branches: ["main", "release"],
-          remoteBranches: ["origin/main"],
-        },
-      },
-    );
-    const trigger = slot.getByRole("combobox", { name: "Branch" });
-    fireEvent.click(trigger);
-
-    expect(await slot.findByText("Start from:")).toBeTruthy();
-    expect(slot.getAllByTitle("Current: main")).toHaveLength(2);
-    expect(slot.getByTitle("New branch")).toBeTruthy();
-    expect(slot.getByTitle("Checkout an existing branch")).toBeTruthy();
-    expect(slot.queryByRole("textbox", { name: "Search branches" })).toBeNull();
-
-    fireEvent.click(slot.getByTitle("New branch"));
-
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    expect(await slot.findByText("Branch from:")).toBeTruthy();
-    expect(slot.getByRole("textbox", { name: "Search branches" })).toBeTruthy();
-    expect(slot.getByRole("button", { name: "origin/main" })).toBeTruthy();
-    expect(onChange).toHaveBeenLastCalledWith({
-      status: "ready",
-      value: { branch: { kind: "new", baseBranch: "main" } },
-    });
   });
 
   it("reads only a well-formed branch out of the current value", () => {

@@ -22,7 +22,7 @@ env:
   BB_DESKTOP_RELEASE_CHANNEL: ${{ inputs.release_channel == 'nightly' && 'nightly' || 'latest' }}
   CSC_IDENTITY_AUTO_DISCOVERY: "false"
   NODE_VERSION: "22.x"
-  PNPM_VERSION: "9.15.0"
+  PNPM_VERSION: "12.26.0"
   RELEASE_CHANNEL: ${{ inputs.release_channel || 'qa' }}
   REQUESTED_VERSION: ${{ inputs.version }}
 
@@ -288,7 +288,7 @@ jobs:
           package-manager-cache: false
 
       - name: Set up pnpm
-        run: npm install --global pnpm@${{ env.PNPM_VERSION }} --ignore-scripts
+        run: npm install --global pnpm@${{ env.PNPM_VERSION }}
 
       - name: Install dependencies
         # Native modules ship prebuilt binaries; skipping install scripts keeps

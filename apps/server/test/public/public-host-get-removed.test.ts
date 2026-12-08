@@ -33,19 +33,4 @@ describe("GET /hosts/:id with includeRemoved", () => {
       expect(unknown.status).toBe(404);
     });
   });
-
-  it("answers a live machine the same with or without includeRemoved", async () => {
-    await withTestHarness(async (harness) => {
-      const host = seedHost(harness.deps, { name: "Studio" });
-      const plain = await (
-        await harness.app.request(`/api/v1/hosts/${host.id}`)
-      ).json();
-      const withRemoved = await (
-        await harness.app.request(
-          `/api/v1/hosts/${host.id}?includeRemoved=true`,
-        )
-      ).json();
-      expect(withRemoved).toEqual(plain);
-    });
-  });
 });

@@ -24,7 +24,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "./shared.js";
 
-describe.sequential("fake provider smoke environment integration", () => {
+describe("fake provider smoke environment integration", () => {
   it("reports workspace status, diff, and branches for a ready environment", () =>
     withHarness({ builtinPlugins: ["git"] }, async (harness) => {
       const project = await createProjectFixture(

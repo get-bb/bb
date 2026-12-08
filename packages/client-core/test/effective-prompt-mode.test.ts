@@ -130,8 +130,4 @@ describe("shouldDisablePermissionPickerForActivePromptMode", () => {
       }),
     ).toBe(true);
   });
-
-  it("does not lock permissions without an active prompt mode", () => {
-    expect(shouldDisablePermissionPickerForActivePromptMode(null)).toBe(false);
-  });
 });

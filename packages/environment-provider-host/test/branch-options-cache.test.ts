@@ -68,13 +68,10 @@ describe("branch option listing across ref changes", () => {
 
   it("lists branches of a remote fetched for the first time after the refs were last listed", async () => {
     const repo = await newRepo();
-    const remote = await makeTempDir("bb-branch-options-cache-remote-");
-    await runGit(["init", "--bare", "-q"], { cwd: remote });
-    await runGit(["push", "-q", remote, "main"], { cwd: repo });
     await ageRefStore(repo);
     expect((await listNames(repo)).remote).toEqual([]);
 
-    await runGit(["remote", "add", "upstream", remote], { cwd: repo });
+    await runGit(["remote", "add", "upstream", "."], { cwd: repo });
     await runGit(["fetch", "-q", "upstream"], { cwd: repo });
 
     expect((await listNames(repo)).remote).toEqual(["upstream/main"]);

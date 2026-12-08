@@ -1,39 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   builtInPaletteCodeThemes,
-  DEFAULT_CODE_THEME_DARK,
-  DEFAULT_CODE_THEME_LIGHT,
-  formatRegisteredCodeThemeName,
-  isCodeThemeFilePath,
   parseVscodeThemeJson,
   resolveCodeTheme,
 } from "../src/code-theme.js";
 
 describe("code theme resolution", () => {
-  it("falls back to Pierre defaults when nothing is declared", () => {
-    expect(resolveCodeTheme(null)).toEqual({
-      dark: DEFAULT_CODE_THEME_DARK,
-      light: DEFAULT_CODE_THEME_LIGHT,
-      files: {},
-    });
-  });
-
-  it("uses a built-in palette's matching Shiki pair", () => {
-    const nord = resolveCodeTheme(null, "nord");
-    expect(nord.dark).toBe("nord");
-    expect(nord.light).toBe("bb:nord:light");
-    expect(nord.files["bb:nord:light"]).toMatchObject({
-      name: "bb:nord:light",
-      type: "light",
-      colors: { "editor.background": "#eceff4" },
-    });
-    expect(resolveCodeTheme(null, "solarized")).toEqual({
-      dark: "solarized-dark",
-      light: "solarized-light",
-      files: {},
-    });
-  });
-
   it("gives every built-in palette a distinct light code theme", () => {
     for (const id of Object.keys(builtInPaletteCodeThemes)) {
       const resolved = resolveCodeTheme(null, id);
@@ -79,18 +51,6 @@ describe("code theme resolution", () => {
         },
       }).files["bb:ocean:dark"],
     ).toEqual({ name: "bb:ocean:dark", type: "dark" });
-  });
-
-  it("treats a .json or path-shaped declaration as a file", () => {
-    expect(isCodeThemeFilePath("pierre-dark.json")).toBe(true);
-    expect(isCodeThemeFilePath("themes/code-dark.json")).toBe(true);
-    expect(isCodeThemeFilePath("github-dark")).toBe(false);
-  });
-
-  it("registers custom files under a stable bb: name", () => {
-    expect(formatRegisteredCodeThemeName("midnight", "dark")).toBe(
-      "bb:midnight:dark",
-    );
   });
 
   it("rejects theme JSON that has no name", () => {

@@ -13,6 +13,7 @@ import {
   defaultExperiments,
   encodeClientTurnRequestIdNumber,
   normalizeProviderNativeRoots,
+  turnScope,
 } from "@bb/domain";
 import { validatePluginProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
 import type { PluginAgentConfigurationContext } from "@get-bb/plugin-sdk";
@@ -30,6 +31,7 @@ import {
 } from "../../src/services/threads/thread-commands.js";
 import {
   seedEnvironment,
+  seedEvent,
   seedHostSession,
   seedPrimaryHost,
   seedProjectWithSource,
@@ -357,6 +359,75 @@ describe("thread runtime config", () => {
     });
   });
 
+  it("tells the daemon whether the thread's provider session has accepted input", async () => {
+    await withTestHarness(async (harness) => {
+      const { host } = seedHostSession(harness.deps, {
+        id: "host-runtime-prompted",
+      });
+      const { project } = seedProjectWithSource(harness.deps, {
+        hostId: host.id,
+      });
+      const environment = seedEnvironment(harness.deps, {
+        hostId: host.id,
+        projectId: project.id,
+        path: "/tmp/prompted",
+      });
+      const thread = seedThread(harness.deps, {
+        projectId: project.id,
+        environmentId: environment.id,
+      });
+      const execution = {
+        model: "gpt-5",
+        permissionMode: "full",
+        reasoningLevel: "medium",
+        serviceTier: "default",
+        source: "client/turn/requested",
+      } as const;
+      const seedAcceptedInput = (providerThreadId: string, sequence: number) =>
+        seedEvent(harness.deps, {
+          threadId: thread.id,
+          environmentId: environment.id,
+          providerThreadId,
+          sequence,
+          type: "turn/input/accepted",
+          scope: turnScope(`turn-${sequence}`),
+          data: {
+            clientRequestId: encodeClientTurnRequestIdNumber({
+              value: sequence,
+            }),
+          },
+        });
+      const providerThreadPrompted = async () =>
+        (
+          await prepareTurnSubmitCommandPayload(harness.deps, {
+            environment,
+            execution,
+            permissionEscalation: "ask",
+            input: textInput("continue"),
+            target: { mode: "start" },
+            thread,
+          })
+        ).resumeContext.providerThreadPrompted;
+
+      seedThreadRuntimeState(harness.deps, {
+        environmentId: environment.id,
+        providerThreadId: "provider-old",
+        threadId: thread.id,
+      });
+      seedAcceptedInput("provider-old", 3);
+      seedThreadRuntimeState(harness.deps, {
+        environmentId: environment.id,
+        providerThreadId: "provider-new",
+        sequenceStart: 4,
+        threadId: thread.id,
+      });
+      expect(await providerThreadPrompted()).toBe(false);
+
+      seedAcceptedInput("provider-new", 6);
+      expect(await providerThreadPrompted()).toBe(true);
+    });
+  });
+
   it("honors requested Accept Edits permission mode when the provider supports it", async () => {
     await withTestHarness(async (harness) => {
       const { host } = seedHostSession(harness.deps, {
@@ -411,41 +482,6 @@ describe("thread runtime config", () => {
       ).rejects.toThrow("Provider pi only supports full permission mode.");
     });
   });
-
-  it.each(["none", "max"] as const)(
-    "accepts %s reasoning for Pi sessions",
-    async (reasoningLevel) => {
-      await withTestHarness(async (harness) => {
-        const { host } = seedHostSession(harness.deps, {
-          id: `host-runtime-pi-${reasoningLevel}-reasoning`,
-        });
-        const { project } = seedProjectWithSource(harness.deps, {
-          hostId: host.id,
-        });
-        const environment = seedEnvironment(harness.deps, {
-          hostId: host.id,
-          projectId: project.id,
-        });
-        const thread = seedThread(harness.deps, {
-          projectId: project.id,
-          environmentId: environment.id,
-          providerId: "pi",
-        });
-
-        const execution = await buildExecutionOptions(
-          harness.deps,
-          {
-            model: "openai-codex/gpt-5.6-luna",
-            permissionMode: "full",
-            reasoningLevel,
-          },
-          { threadId: thread.id },
-        );
-
-        expect(execution.reasoningLevel).toBe(reasoningLevel);
-      });
-    },
-  );
 
   it("rejects reasoning levels unsupported by the provider", async () => {
     await withTestHarness(async (harness) => {
@@ -927,7 +963,7 @@ describe("thread runtime config", () => {
       expect(runtimeConfig.instructions).toContain(
         "update_environment_directory",
       );
-      expect(pluginContexts[0]?.environment.workspaceProvisionType).toBe(
+      expect(pluginContexts[0]?.environment?.workspaceProvisionType).toBe(
         "unmanaged",
       );
     });

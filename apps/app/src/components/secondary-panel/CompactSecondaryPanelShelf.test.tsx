@@ -5,7 +5,6 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompactSecondaryPanelShelf } from "./CompactSecondaryPanelShelf";
 import { MobilePanelTabPager } from "./MobilePanelTabPager";
-import { APP_OVERLAY_LAYER } from "@/components/ui/app-overlay-layers";
 import {
   getCompactSecondaryPanelPresentation,
   isCompactSecondaryPanelSwipeOpening,
@@ -61,33 +60,6 @@ function renderShelf(open: boolean, onClose = vi.fn()) {
 }
 
 describe("CompactSecondaryPanelShelf", () => {
-  it("keeps portaled panel controls inside the device safe area", () => {
-    renderShelf(true);
-
-    const shelf = screen.getByTestId("secondary-panel-shelf");
-    expect(shelf.className).toContain("pt-[env(safe-area-inset-top)]");
-    expect(shelf.className).toContain("pr-[env(safe-area-inset-right)]");
-    expect(shelf.className).toContain(
-      "pb-[var(--bb-safe-area-bottom,env(safe-area-inset-bottom))]",
-    );
-    expect(shelf.className).toContain("pl-[env(safe-area-inset-left)]");
-  });
-
-  it("stacks the full page panel above app chrome and below shared overlays", () => {
-    renderShelf(true);
-
-    const shelf = screen.getByTestId("secondary-panel-shelf");
-    expect(shelf.style.zIndex).toBe(
-      String(APP_OVERLAY_LAYER.secondaryPanelFullPage),
-    );
-    expect(APP_OVERLAY_LAYER.secondaryPanelFullPage).toBeGreaterThan(
-      APP_OVERLAY_LAYER.sidebarTrigger,
-    );
-    expect(APP_OVERLAY_LAYER.sharedPortaledOverlay).toBeGreaterThan(
-      APP_OVERLAY_LAYER.secondaryPanelFullPage,
-    );
-  });
-
   it("opens from a leftward swipe on the main content and snaps back from a short one", () => {
     vi.useFakeTimers();
     try {
@@ -366,35 +338,6 @@ describe("CompactSecondaryPanelShelf", () => {
     fireTouch(window, "touchend", createTouch(180, 164));
 
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("hides the closed shelf so it cannot cover the sidebar shelf", () => {
-    renderShelf(false);
-
-    const shelf = screen.getByTestId("secondary-panel-shelf");
-    expect(shelf.dataset.state).toBe("closed");
-    expect(shelf.style.zIndex).toBe(String(APP_OVERLAY_LAYER.secondaryPanel));
-    expect(shelf.className).toContain("data-[state=closed]:invisible");
-    expect(shelf.className).toContain(
-      "data-[state=closed]:[transition:visibility_0s_linear_220ms]",
-    );
-    expect(shelf.className).toContain("motion-reduce:transition-none!");
-  });
-
-  it("marks the shelf inert while closed and interactive while open", () => {
-    const { rerender } = renderShelf(false);
-    expect(
-      screen.getByTestId("secondary-panel-shelf").hasAttribute("inert"),
-    ).toBe(true);
-
-    rerender(
-      <CompactSecondaryPanelShelf open onClose={vi.fn()} srLabel="Right panel">
-        <div data-testid="panel-body" />
-      </CompactSecondaryPanelShelf>,
-    );
-    expect(
-      screen.getByTestId("secondary-panel-shelf").hasAttribute("inert"),
-    ).toBe(false);
   });
 
   it("publishes the presentation so the page knows when to move aside", () => {

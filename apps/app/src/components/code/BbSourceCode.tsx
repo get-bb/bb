@@ -34,6 +34,7 @@ import {
 import { usePierreStrictModeRecoveryOptions } from "@/lib/pierre-strict-mode-recovery";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
+  hashSourceContents,
   truncateSourceCode,
   type SourceCodeTruncation,
 } from "./source-code-budget";
@@ -229,6 +230,14 @@ function buildLineSelectionText({
   return `${path}:${formatLineRange(startLineNumber, endLineNumber)}\n${selectedText}`;
 }
 
+function withoutFinalLineBreak(contents: string): string {
+  if (contents.endsWith("\r\n")) return contents.slice(0, -2);
+  if (contents.endsWith("\n") || contents.endsWith("\r")) {
+    return contents.slice(0, -1);
+  }
+  return contents;
+}
+
 function BbSourceCode({
   content,
   path,
@@ -239,9 +248,16 @@ function BbSourceCode({
   scrollToHighlightedLines = false,
   onSelectionAddToChat,
 }: BbSourceCodeProps) {
-  const fileCacheKey = cacheKey ?? path;
+  const fileCacheKey = useMemo(
+    () => cacheKey ?? `source-code:${path}:${hashSourceContents(content)}`,
+    [cacheKey, content, path],
+  );
   const file = useMemo<PierreFileContents>(
-    () => ({ name: path, contents: content, cacheKey: fileCacheKey }),
+    () => ({
+      name: path,
+      contents: withoutFinalLineBreak(content),
+      cacheKey: fileCacheKey,
+    }),
     [content, fileCacheKey, path],
   );
   const preferredTheme = usePreferredTheme();
@@ -269,7 +285,7 @@ function BbSourceCode({
     enabled: onSelectionAddToChat !== undefined,
     onSelectionAddToChat,
   });
-  const baseOptions = useMemo<FileOptions<undefined>>(
+  const baseOptions = useMemo<FileOptions<undefined, undefined>>(
     () => ({
       themeType: preferredTheme,
       theme: codeTheme,
@@ -447,6 +463,7 @@ function BbSourceCode({
   }, [
     renderedFile.contents,
     renderedFile.name,
+    renderedFileMountKey,
     shouldWaitForWorkerPool,
     targetLineNumber,
     workerHighlightCacheState,

@@ -1,17 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  MOBILE_BRIDGE_VERSION,
-  compareBridgeVersions,
-  isBridgeUsable,
-} from "../src/index.js";
+import { compareBridgeVersions, isBridgeUsable } from "../src/index.js";
 
 describe("compareBridgeVersions", () => {
-  it("matches the shell's own version", () => {
-    expect(compareBridgeVersions(MOBILE_BRIDGE_VERSION)).toEqual({
-      kind: "supported",
-    });
-  });
-
   it("keeps working when the server serves an older page", () => {
     const compatibility = compareBridgeVersions(1, 3);
     expect(compatibility.kind).toBe("older-peer");

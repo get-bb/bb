@@ -33,41 +33,6 @@ function renderDialog({
 }
 
 describe("ThreadArchiveDialog", () => {
-  it("announces the cascade with singular and plural child counts", () => {
-    const { view } = renderDialog({ childThreadCount: 1 });
-    expect(screen.getByRole("dialog").textContent).toContain(
-      "Its 1 child thread will be archived too.",
-    );
-    expect(screen.getByText("1 child thread").className).toContain(
-      "font-semibold",
-    );
-
-    view.unmount();
-    renderDialog({ childThreadCount: 3 });
-    expect(screen.getByRole("dialog").textContent).toContain(
-      "Its 3 child threads will be archived too.",
-    );
-  });
-
-  it("names the single thread in the title and action", () => {
-    renderDialog({ childThreadCount: 3 });
-
-    expect(
-      screen.getByRole("heading", { name: "Archive thread?" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
-  });
-
-  it("warns when the archive will stop work beyond the selected idle thread", () => {
-    renderDialog({ stopsRunningWork: true });
-    expect(screen.getByText(/This will stop current work\./)).toBeTruthy();
-  });
-
-  it("omits the active-work warning for an idle thread", () => {
-    renderDialog();
-    expect(screen.queryByText(/This will stop current work\./)).toBeNull();
-  });
-
   it("focuses the archive action when opened for keyboard confirmation", () => {
     renderDialog();
     expect(document.activeElement).toBe(

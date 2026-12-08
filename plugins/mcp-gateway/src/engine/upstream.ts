@@ -1,0 +1,323 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import {
+  Client,
+  ProtocolError,
+  ProtocolErrorCode,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
+import type {
+  ElicitRequest,
+  ElicitResult,
+  Implementation,
+  ServerCapabilities,
+} from "@modelcontextprotocol/client";
+
+export type ProtocolEra = "modern" | "legacy";
+
+export interface UpstreamTarget {
+  id: string;
+  slug: string;
+  name: string;
+  url: string;
+  headers: Record<string, string>;
+  era: "auto" | ProtocolEra;
+  authorize?: (inner: typeof fetch) => typeof fetch;
+}
+
+export interface CallScope {
+  elicit(params: ElicitRequest["params"]): Promise<ElicitResult>;
+}
+
+export interface InputCapabilities {
+  elicitation: boolean;
+  sampling: boolean;
+  roots: boolean;
+}
+
+export const NO_INPUT: InputCapabilities = {
+  elicitation: false,
+  sampling: false,
+  roots: false,
+};
+
+export type CatalogKind = "tools" | "resources" | "prompts";
+
+export interface UpstreamOptions {
+  clientInfo: Implementation;
+  declares: InputCapabilities;
+  watchCatalog: boolean;
+
+  requestTimeoutMs: number;
+  onCatalogChanged(kind: CatalogKind): void;
+  onClosed(): void;
+  log(event: string, detail?: Record<string, unknown>): void;
+  fetch?: typeof fetch;
+}
+
+export interface UpstreamInfo {
+  era: ProtocolEra;
+  protocolVersion: string;
+  server: Implementation;
+  capabilities: ServerCapabilities;
+  instructions: string | undefined;
+}
+
+const MODERN_VERSION = "2026-07-28";
+const STANDALONE_STREAM_WAIT_MS = 2_000;
+
+export class Upstream {
+  readonly #options: UpstreamOptions;
+  readonly #scopes = new AsyncLocalStorage<CallScope>();
+
+  readonly #requestScopes = new Map<string, CallScope>();
+
+  readonly #running = new Set<CallScope>();
+  #lastUsed = Date.now();
+  #connecting: Promise<Client> | null = null;
+  #info: UpstreamInfo | null = null;
+  #closed = false;
+  #standaloneStreamOpened: () => void = () => undefined;
+  #standaloneStream: Promise<void> = Promise.resolve();
+
+  constructor(
+    readonly target: UpstreamTarget,
+    options: UpstreamOptions,
+  ) {
+    this.#options = options;
+  }
+
+  get info(): UpstreamInfo | null {
+    return this.#info;
+  }
+
+  client(): Promise<Client> {
+    if (this.#closed)
+      return Promise.reject(new Error("the connection is closed"));
+    if (this.#connecting !== null) return this.#connecting;
+    const attempt = this.#connect();
+    this.#connecting = attempt;
+    attempt.catch(() => {
+      if (this.#connecting === attempt) this.#connecting = null;
+    });
+    return attempt;
+  }
+
+  async call<T>(
+    scope: CallScope,
+    run: (client: Client) => Promise<T>,
+  ): Promise<T> {
+    const client = await this.client();
+    if (this.#info?.era === "legacy") await this.#standaloneStream;
+    this.#running.add(scope);
+    this.#lastUsed = Date.now();
+    try {
+      return await this.#scopes.run(scope, () => run(client));
+    } finally {
+      this.#running.delete(scope);
+      this.#lastUsed = Date.now();
+    }
+  }
+
+  get idleSince(): number {
+    return this.#running.size > 0 ? Date.now() : this.#lastUsed;
+  }
+
+  async close(): Promise<void> {
+    this.#closed = true;
+    const connecting = this.#connecting;
+    this.#connecting = null;
+    if (connecting === null) return;
+    try {
+      await (await connecting).close();
+    } catch {}
+  }
+
+  async #connect(): Promise<Client> {
+    const { target } = this;
+    const { declares } = this.#options;
+    const client = new Client(this.#options.clientInfo, {
+      capabilities: {
+        ...(declares.elicitation ? { elicitation: { form: {}, url: {} } } : {}),
+        ...(declares.sampling ? { sampling: {} } : {}),
+        ...(declares.roots ? { roots: {} } : {}),
+      },
+      versionNegotiation: {
+        mode:
+          target.era === "modern"
+            ? { pin: MODERN_VERSION }
+            : target.era === "legacy"
+              ? "legacy"
+              : "auto",
+      },
+      inputRequired: { autoFulfill: false },
+    });
+    client.setNotificationHandler("notifications/tools/list_changed", () =>
+      this.#options.onCatalogChanged("tools"),
+    );
+    client.setNotificationHandler("notifications/resources/list_changed", () =>
+      this.#options.onCatalogChanged("resources"),
+    );
+    client.setNotificationHandler("notifications/prompts/list_changed", () =>
+      this.#options.onCatalogChanged("prompts"),
+    );
+    if (declares.elicitation) {
+      client.setRequestHandler(
+        "elicitation/create",
+        async (request, context) => {
+          const key = String(context.mcpReq.id);
+          const [oldest] = this.#running;
+          const scope = this.#requestScopes.get(key) ?? oldest;
+          this.#requestScopes.delete(key);
+          if (scope === undefined) {
+            this.#options.log("upstream-request-without-call", {
+              slug: target.slug,
+            });
+            throw new ProtocolError(
+              ProtocolErrorCode.InvalidRequest,
+              "bb answers a server's request only while one of its calls is running",
+            );
+          }
+          return scope.elicit(request.params);
+        },
+      );
+    }
+    client.onclose = () => {
+      if (this.#connecting !== null && !this.#closed) {
+        this.#connecting = null;
+        this.#info = null;
+        this.#options.onClosed();
+      }
+    };
+    client.onerror = (error) =>
+      this.#options.log("upstream-error", {
+        slug: target.slug,
+        error: error.message,
+      });
+
+    this.#standaloneStream = new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, STANDALONE_STREAM_WAIT_MS);
+      timer.unref();
+      this.#standaloneStreamOpened = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(target.url), {
+        requestInit: { headers: target.headers },
+        fetch: target.authorize?.(this.#taggingFetch()) ?? this.#taggingFetch(),
+      }),
+      { timeout: this.#options.requestTimeoutMs },
+    );
+    const server = client.getServerVersion() ?? {
+      name: new URL(target.url).host,
+      version: "unknown",
+    };
+    const protocolVersion = client.getNegotiatedProtocolVersion();
+    const era = client.getProtocolEra();
+    if (protocolVersion === undefined || era === undefined) {
+      await client.close();
+      throw new Error("the server did not finish introducing itself");
+    }
+    this.#info = {
+      era,
+      protocolVersion,
+      server,
+      capabilities: client.getServerCapabilities() ?? {},
+      instructions: client.getInstructions(),
+    };
+    if (era === "modern" && this.#options.watchCatalog) {
+      const advertised = this.#info.capabilities;
+      const filter = {
+        ...(advertised.tools?.listChanged ? { toolsListChanged: true } : {}),
+        ...(advertised.resources?.listChanged
+          ? { resourcesListChanged: true }
+          : {}),
+        ...(advertised.prompts?.listChanged
+          ? { promptsListChanged: true }
+          : {}),
+      };
+      if (Object.keys(filter).length > 0) {
+        client
+          .listen(filter, { timeout: this.#options.requestTimeoutMs })
+          .catch((error: unknown) =>
+            this.#options.log("upstream-listen-failed", {
+              slug: target.slug,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+      }
+    }
+    this.#options.log("upstream-connected", {
+      slug: target.slug,
+      era,
+      protocolVersion,
+    });
+    return client;
+  }
+
+  #taggingFetch(): typeof fetch {
+    const inner = this.#options.fetch ?? fetch;
+    return async (input, init) => {
+      const scope = this.#scopes.getStore();
+      if ((init?.method ?? "GET").toUpperCase() === "GET") {
+        try {
+          return await inner(input, init);
+        } finally {
+          this.#standaloneStreamOpened();
+        }
+      }
+      const response = await inner(input, init);
+      const type = response.headers.get("content-type") ?? "";
+      if (
+        scope === undefined ||
+        response.body === null ||
+        !type.includes("text/event-stream")
+      ) {
+        return response;
+      }
+      return new Response(response.body.pipeThrough(this.#tagStream(scope)), {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    };
+  }
+
+  #tagStream(scope: CallScope): TransformStream<Uint8Array, Uint8Array> {
+    const decoder = new TextDecoder();
+    let pending = "";
+    return new TransformStream({
+      transform: (chunk, controller) => {
+        pending += decoder.decode(chunk, { stream: true });
+        const events = pending.split(/\r?\n\r?\n/u);
+        pending = events.pop() ?? "";
+        for (const event of events) {
+          const id = serverRequestId(event);
+          if (id !== null) this.#requestScopes.set(id, scope);
+        }
+
+        controller.enqueue(chunk);
+      },
+    });
+  }
+}
+
+function serverRequestId(event: string): string | null {
+  const data = event
+    .split(/\r?\n/u)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trimStart())
+    .join("\n");
+  if (data === "") return null;
+  let message: unknown;
+  try {
+    message = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (typeof message !== "object" || message === null) return null;
+  if (!("method" in message) || !("id" in message)) return null;
+  const { id } = message;
+  return typeof id === "string" || typeof id === "number" ? String(id) : null;
+}

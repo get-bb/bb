@@ -3,6 +3,7 @@ import {
   operationInProgress,
 } from "../../services/lib/operation-response.js";
 import { refreshProviderRetirement } from "../../services/environments/environment-engine.js";
+import { refreshThreadOwnedRetirement } from "../../services/threads/thread-environment-providers.js";
 import {
   deleteQueuedThreadMessage,
   getEnvironment,
@@ -22,14 +23,18 @@ import {
   type SetQueuedThreadMessageGroupBoundaryResult,
 } from "@bb/db";
 import {
+  IDEMPOTENCY_KEY_HEADER,
   publicApiRoutes,
   typedRoutes,
+  type SendMessageResponse,
   type ThreadListResponse,
+  type ThreadOpenFile,
   type PublicApiSchema,
 } from "@bb/server-contract";
 import type { Hono } from "hono";
 import {
   getRelativeHostPathSegments,
+  normalizeHostPath,
   type ThreadQueuedMessage,
 } from "@bb/domain";
 import type { AppDeps } from "../../types.js";
@@ -215,6 +220,9 @@ function assertPinnedThreadOrderResult(
   }
 }
 
+/** Transport re-sends arrive within seconds; this only has to outlast them. */
+const SEND_REPLAY_WINDOW_MS = 60_000;
+
 export function registerThreadActionRoutes(
   app: Hono,
   deps: AppDeps,
@@ -225,11 +233,34 @@ export function registerThreadActionRoutes(
   });
   const routes = publicApiRoutes.threads;
 
+  // Runs each `Idempotency-Key` once, so a re-sent request gets the first
+  // attempt's result instead of queueing a copy (#8730). A failed send is
+  // forgotten at once; a finished one after the replay window.
+  const keyedSends = new Map<string, Promise<SendMessageResponse>>();
   post(routes.send, async (context, payload) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
-    return context.json(
-      await acceptThreadSendRequest(deps, { payload, thread }),
-    );
+    const key = context.req.header(IDEMPOTENCY_KEY_HEADER);
+    if (key === undefined) {
+      return context.json(
+        await acceptThreadSendRequest(deps, { payload, thread }),
+      );
+    }
+    const id = `${thread.id} ${key}`;
+    let result = keyedSends.get(id);
+    if (result === undefined) {
+      result = acceptThreadSendRequest(deps, { payload, thread });
+      keyedSends.set(id, result);
+      result.then(
+        () => {
+          setTimeout(
+            () => keyedSends.delete(id),
+            SEND_REPLAY_WINDOW_MS,
+          ).unref();
+        },
+        () => keyedSends.delete(id),
+      );
+    }
+    return context.json(await result);
   });
 
   post(routes.editMessage, async (context, payload) => {
@@ -572,15 +603,11 @@ export function registerThreadActionRoutes(
 
   post(routes.open, (context, payload) => {
     const publicThread = requirePublicThread(deps.db, context.req.param("id"));
-    if (
-      payload.file !== null &&
-      getRelativeHostPathSegments(payload.file.path) === null
-    ) {
-      throw new ApiError(400, "invalid_path", "Invalid file path");
-    }
+    const file =
+      payload.file === null ? null : normalizeThreadOpenFile(payload.file);
     const delivered = deps.hub.notifyThreadOpen(
       { projectId: publicThread.projectId, threadId: publicThread.id },
-      { split: payload.split ?? "replace", file: payload.file },
+      { split: payload.split ?? "replace", file },
     );
     return context.json({ delivered });
   });
@@ -684,6 +711,7 @@ export function registerThreadActionRoutes(
     if (unarchivedThread !== null) {
       if (unarchivedThread.environmentId !== null)
         refreshProviderRetirement(deps, unarchivedThread.environmentId);
+      refreshThreadOwnedRetirement(deps, unarchivedThread.id);
       emitPluginThreadUnarchived(unarchivedThread);
     }
     const environment = thread.environmentId
@@ -754,4 +782,18 @@ export function registerThreadActionRoutes(
     }
     return context.json(toThreadResponseFromThread(deps, { thread }));
   });
+}
+
+function normalizeThreadOpenFile(file: ThreadOpenFile): ThreadOpenFile {
+  if (file.source === "host") {
+    const path = normalizeHostPath(file.path);
+    if (path === null) {
+      throw new ApiError(400, "invalid_path", "Invalid file path");
+    }
+    return { ...file, path };
+  }
+  if (getRelativeHostPathSegments(file.path) === null) {
+    throw new ApiError(400, "invalid_path", "Invalid file path");
+  }
+  return file;
 }

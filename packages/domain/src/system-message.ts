@@ -34,6 +34,7 @@ export const systemThreadInterruptedReasonSchema = z.enum([
   "host-daemon-restarted",
   "host-removed",
   "provider-turn-idle",
+  "server-restarted",
 ]);
 export type SystemThreadInterruptedReason = z.infer<
   typeof systemThreadInterruptedReasonSchema

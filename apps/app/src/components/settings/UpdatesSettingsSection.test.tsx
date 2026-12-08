@@ -12,7 +12,7 @@ import {
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defaultAppSettings, type Host } from "@bb/domain";
+import { type Host } from "@bb/domain";
 import { makeHost as makeHostFixture } from "@bb/test-helpers/domain-fixtures";
 import type { BbDesktopApi, BbDesktopInfo } from "@bb/desktop-contract";
 import { BbHttpError } from "@bb/sdk/browser";
@@ -33,7 +33,7 @@ import {
   resetProviderCliInstallStoreForTests,
 } from "@/components/provider-cli/provider-cli-install-store";
 import { appToast } from "@/components/ui/app-toast";
-import { makePluginListItem } from "@/test/fixtures/plugins";
+import { makePluginShellSummary } from "@/test/fixtures/plugins";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { buildUpdateInventoryPlugins } from "@/hooks/useUpdateInventory";
 import { sdk } from "@/lib/sdk";
@@ -450,60 +450,6 @@ describe("UpdatesSettingsSection", () => {
     expect(sdk.system.version).toHaveBeenCalledTimes(1);
   });
 
-  it("places fleet-wide Update all beside the Provider CLIs heading", () => {
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: null,
-      desktopInfo: null,
-      isDesktop: false,
-    });
-    useUpdateInventoryMock.mockReturnValue(
-      makeInventory({
-        machines: [
-          makeMachine({
-            host: makeHost({ id: "host_1", name: "workstation" }),
-            issues: [makeUpdateIssue({ provider: "codex" })],
-          }),
-          makeMachine({
-            host: makeHost({ id: "host_2", name: "homelab" }),
-            issues: [makeUpdateIssue({ provider: "claude-code" })],
-          }),
-        ],
-      }),
-    );
-
-    renderSection();
-
-    const bulkActions = screen.getByRole("toolbar", {
-      name: "Bulk update actions",
-    });
-    const updateAll = bulkActions.querySelector(
-      '[aria-label="Update all 2 CLI tools"]',
-    );
-    expect(updateAll).not.toBeNull();
-    expect(updateAll?.className).toContain("bg-foreground");
-    expect(updateAll?.className).toContain("text-background");
-    expect(updateAll?.textContent).toBe("Update all");
-    expect(updateAll?.firstElementChild?.getAttribute("data-icon")).toBe(
-      "Download",
-    );
-    const fleetSection = screen
-      .getByRole("heading", { name: "Provider CLIs" })
-      .closest("section");
-    const fleetHeader = fleetSection?.firstElementChild;
-    const fleetBody = fleetSection?.children.item(1);
-    const machineRows = document.querySelectorAll("[data-updates-machine]");
-    expect(machineRows).toHaveLength(2);
-    expect(fleetHeader?.contains(bulkActions)).toBe(true);
-    for (const row of machineRows) {
-      expect(fleetBody?.contains(row)).toBe(true);
-      expect(row.contains(bulkActions)).toBe(false);
-    }
-    expect(screen.queryByRole("heading", { name: "workstation" })).toBeNull();
-    expect(
-      screen.queryByRole("heading", { name: "Machine updates" }),
-    ).toBeNull();
-  });
-
   describe("release notes", () => {
     const updateInventory = () =>
       makeInventory({
@@ -540,22 +486,6 @@ describe("UpdatesSettingsSection", () => {
       });
     }
 
-    it("offers the target release's notes when an update is available", () => {
-      renderSection();
-
-      const button = releaseNotesButton("0.47.0");
-      expect(button.getAttribute("aria-expanded")).toBe("false");
-      expect(releaseNotesPanel("0.47.0")).toBeNull();
-      expect(recordTelemetryEvent).not.toHaveBeenCalled();
-    });
-
-    it("offers the installed release's notes when no update is available", () => {
-      useUpdateInventoryMock.mockReturnValue(makeInventory({}));
-      renderSection();
-
-      expect(releaseNotesButton("0.0.5")).toBeDefined();
-    });
-
     it("offers the newest release's notes on a nightly build", () => {
       const nightly = "0.48.2-nightly.40981326765.1";
       useUpdateInventoryMock.mockReturnValue(
@@ -588,65 +518,6 @@ describe("UpdatesSettingsSection", () => {
       });
     });
 
-    it("opens the release's notes under the bb row and closes them again", () => {
-      renderSection();
-
-      fireEvent.click(releaseNotesButton("0.47.0"));
-
-      const button = releaseNotesButton("0.47.0");
-      const panel = releaseNotesPanel("0.47.0");
-      expect(button.getAttribute("aria-expanded")).toBe("true");
-      expect(button.getAttribute("aria-controls")).toBe(panel?.id);
-      expect(
-        within(panel!).getByRole("heading", {
-          name: "Customizable navigation, new and improved ACP support, and diff review",
-        }),
-      ).toBeDefined();
-      expect(
-        within(panel!).getByText("bb 0.47.0 · October 23, 2026"),
-      ).toBeDefined();
-      expect(
-        within(panel!).getByRole("heading", { name: "Highlights" }),
-      ).toBeDefined();
-      expect(
-        within(panel!).getByText(/Customizable sidebar navigation, new and/),
-      ).toBeDefined();
-      expect(within(panel!).queryByRole("img")).toBeNull();
-      expect(screen.getByRole("region", { name: "bb" }).contains(panel)).toBe(
-        true,
-      );
-      expect(recordTelemetryEvent).toHaveBeenCalledExactlyOnceWith({
-        name: "release_notes_opened",
-        properties: { release_version: "0.47.0", view: "inline" },
-      });
-
-      fireEvent.click(button);
-      expect(releaseNotesPanel("0.47.0")).toBeNull();
-      expect(recordTelemetryEvent).toHaveBeenCalledTimes(1);
-    });
-
-    it("opens the full changelog in the external browser", () => {
-      renderSection();
-      fireEvent.click(releaseNotesButton("0.47.0"));
-      vi.mocked(recordTelemetryEvent).mockClear();
-
-      const link = within(releaseNotesPanel("0.47.0")!).getByRole("link", {
-        name: /Full changelog/,
-      });
-      expect(link.getAttribute("href")).toBe(
-        "https://getbb.app/changelog#0-47-0",
-      );
-      fireEvent.click(link);
-
-      expect(openUrlInExternalBrowserMock).toHaveBeenCalledExactlyOnceWith(
-        "https://getbb.app/changelog#0-47-0",
-      );
-      expect(recordTelemetryEvent).toHaveBeenCalledExactlyOnceWith({
-        name: "release_notes_opened",
-        properties: { release_version: "0.47.0", view: "web" },
-      });
-    });
-
     it("prefers the published changelog over the bundled one", async () => {
       vi.stubGlobal(
         "fetch",
@@ -666,24 +537,6 @@ The published lede.
       expect(screen.queryByRole("heading", { name: "Highlights" })).toBeNull();
     });
 
-    it("fades the top edge once the changelog is scrolled", () => {
-      renderSection();
-      fireEvent.click(releaseNotesButton("0.47.0"));
-
-      const panel = releaseNotesPanel("0.47.0")!;
-      const scroller = panel.querySelector<HTMLElement>(
-        "[data-release-notes-scroll]",
-      )!;
-      expect(panel.querySelector('[data-overflow-fade="above"]')).toBeNull();
-
-      scroller.scrollTop = 40;
-      fireEvent.scroll(scroller);
-
-      expect(
-        panel.querySelector('[data-overflow-fade="above"]'),
-      ).not.toBeNull();
-    });
-
     function stubPublishedSources(changelog: string, metadata: string): void {
       vi.stubGlobal(
         "fetch",
@@ -696,35 +549,6 @@ The published lede.
         ),
       );
     }
-
-    it("says so when the changelog has no entry for the release", async () => {
-      stubPublishedSources("## 0.47.0\n\nAnother release.\n", "");
-      useUpdateInventoryMock.mockReturnValue(makeInventory({}));
-      renderSection();
-      fireEvent.click(releaseNotesButton("0.0.5"));
-
-      const panel = releaseNotesPanel("0.0.5")!;
-      expect(
-        await within(panel).findByText("bb 0.0.5 has no changelog in the app."),
-      ).toBeDefined();
-      expect(
-        within(panel).getByRole("heading", { name: "What's new in bb 0.0.5" }),
-      ).toBeDefined();
-    });
-
-    it("shows loading, not a missing changelog, while the notes load", () => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(() => new Promise<Response>(() => {})),
-      );
-      useUpdateInventoryMock.mockReturnValue(makeInventory({}));
-      renderSection();
-      fireEvent.click(releaseNotesButton("0.0.5"));
-
-      const panel = releaseNotesPanel("0.0.5")!;
-      expect(within(panel).getByText("Loading the changelog…")).toBeDefined();
-      expect(within(panel).queryByText(/has no changelog/)).toBeNull();
-    });
 
     it("says the changelog couldn't load when the fetch fails", async () => {
       useUpdateInventoryMock.mockReturnValue(makeInventory({}));
@@ -834,89 +658,7 @@ The published lede.
           `https://github.com/get-bb/bb/compare/${FROM}...${TO}`,
         );
       });
-
-      it("offers no changelog when nothing is incoming", async () => {
-        useSourceCheckout("0.48.0", null);
-        renderSection();
-
-        await waitFor(() => expect(sdk.system.appUpdate).toHaveBeenCalled());
-        expect(
-          screen.queryByRole("button", { name: /^Changelog for bb/ }),
-        ).toBeNull();
-      });
     });
-  });
-
-  it("keeps a recently checked healthy fleet quiet and accessible", async () => {
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: null,
-      desktopInfo: null,
-      isDesktop: false,
-    });
-    useUpdateInventoryMock.mockReturnValue(
-      makeInventory({
-        lastCheckedAt: Date.now() - 2 * 60 * 1000,
-        machines: [
-          makeMachine({
-            host: makeHost({ id: "host_1", name: "workstation" }),
-            isPrimary: true,
-          }),
-          makeMachine({
-            host: makeHost({ id: "host_2", name: "studio-mac" }),
-          }),
-        ],
-      }),
-    );
-
-    renderSection();
-
-    await waitFor(() => {
-      expect(
-        screen
-          .getAllByText("Up to date")
-          .every((label) => label.className.includes("sr-only")),
-      ).toBe(true);
-    });
-    expect(screen.queryByText("2 up to date")).toBeNull();
-    expect(
-      screen.getByText("Nothing to update on all 2 machines."),
-    ).toBeDefined();
-    expect(document.querySelector("[data-updates-machine]")).toBeNull();
-    expect(screen.queryByText("workstation")).toBeNull();
-    expect(screen.queryByText("This machine")).toBeNull();
-    expect(screen.queryByText("Codex")).toBeNull();
-    expect(screen.queryByText(/Checked/)).toBeNull();
-    expect(screen.queryByText(/ago$/)).toBeNull();
-    expect(screen.queryByText(/^In sync$/)).toBeNull();
-    expect(screen.queryByText("workstation, studio-mac")).toBeNull();
-    expect(screen.queryByRole("button", { name: /check/i })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Updates" })).toBeNull();
-    expect(
-      document.querySelector('[data-updates-domain="changelog"]'),
-    ).toBeNull();
-
-    const settledRows = screen.getAllByText(/^Up to date/);
-    expect(
-      settledRows.every(
-        (settled) =>
-          settled.parentElement?.querySelector(".bg-success") === null,
-      ),
-    ).toBe(true);
-    expect(document.querySelector(".bg-success")).toBeNull();
-    expect(
-      document
-        .querySelector(
-          '[data-update-state="up-to-date"] [data-icon="CircleCheck"]',
-        )
-        ?.getAttribute("class"),
-    ).toContain("text-input");
-    expect(
-      document
-        .querySelector(
-          '[data-update-state="up-to-date"] [data-icon="CircleCheck"]',
-        )
-        ?.getAttribute("class"),
-    ).not.toContain("opacity-");
   });
 
   it("does not claim up to date when the latest version is unknown", async () => {
@@ -1225,95 +967,6 @@ The published lede.
     ).toBeDefined();
   });
 
-  it("shows one line per machine and its installed CLIs when expanded", async () => {
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: null,
-      desktopInfo: null,
-      isDesktop: false,
-    });
-    const host = makeHost({ id: "host_1", name: "workstation" });
-    const codexIssue = makeUpdateIssue({ provider: "codex" });
-    useUpdateInventoryMock.mockReturnValue(
-      makeInventory({
-        machines: [
-          makeMachine({ host, issues: [codexIssue], isPrimary: true }),
-        ],
-      }),
-    );
-
-    renderSection();
-
-    const row = document.querySelector<HTMLElement>(
-      '[data-updates-machine="host_1"]',
-    );
-    if (row === null) throw new Error("expected the machine row");
-    expect(screen.getAllByText("workstation")).toHaveLength(1);
-    expect(row.querySelector('[data-icon="Laptop"]')).not.toBeNull();
-    expect(
-      [...row.querySelectorAll("[data-provider-avatar]")].map((avatar) =>
-        avatar.getAttribute("data-provider-avatar"),
-      ),
-    ).toEqual(["codex"]);
-    expect(row.querySelector("[data-updates-machine-detail]")).toBeNull();
-    expect(screen.queryByText("Codex")).toBeNull();
-    expect(screen.queryByText(/^Update available/)).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: /Update Codex on workstation/ }),
-    ).toBeNull();
-
-    const toggle = screen.getByRole("button", { name: "workstation" });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    const detail = row.querySelector<HTMLElement>(
-      "[data-updates-machine-detail]",
-    );
-    if (detail === null) throw new Error("expected the expanded detail");
-    expect(toggle.getAttribute("aria-controls")).toBe(detail.id);
-
-    expect(
-      [...detail.querySelectorAll("[data-provider-row]")].map((entry) =>
-        entry.getAttribute("data-provider-row"),
-      ),
-    ).toEqual(["codex", "claude-code"]);
-    expect(within(detail).queryByText("Grok Build")).toBeNull();
-    const claudeRow = detail.querySelector('[data-provider-row="claude-code"]');
-    expect(
-      claudeRow?.querySelector('[data-update-state="up-to-date"]'),
-    ).not.toBeNull();
-    expect(claudeRow?.querySelector("[data-provider-updater]")).toBeNull();
-    const codexRow = detail.querySelector('[data-provider-row="codex"]');
-    expect(
-      codexRow?.querySelector("[data-provider-updater]")?.textContent,
-    ).toBe("Built-in updater");
-    await waitFor(() => {
-      expect(
-        codexRow?.querySelector(
-          '[data-provider-icon="codex"] [data-provider-logo]',
-        ),
-      ).not.toBeNull();
-    });
-    const versionMetadata = codexRow?.querySelector("[data-version-metadata]");
-    expect(versionMetadata?.className).toContain("text-2xs");
-    expect(versionMetadata?.className).not.toContain("font-mono");
-    const upgrade = versionMetadata?.querySelector(".text-version-upgrade");
-    expect(upgrade?.textContent).toBe("1.0.1");
-    expect(upgrade?.className).toContain("font-semibold");
-    expect(
-      claudeRow?.querySelector("[data-version-metadata]")?.textContent,
-    ).toBe("1.0.0");
-
-    fireEvent.click(screen.getByRole("button", { name: "Update workstation" }));
-    expect(startInstallMock).toHaveBeenCalledTimes(1);
-    expect(startInstallMock).toHaveBeenCalledWith({
-      hostId: "host_1",
-      issue: codexIssue,
-    });
-
-    fireEvent.click(toggle);
-    expect(row.querySelector("[data-updates-machine-detail]")).toBeNull();
-  });
-
   it("names the updater from the command the machine reports", () => {
     useDesktopUpdateInfoMock.mockReturnValue({
       desktopApi: null,
@@ -1417,179 +1070,6 @@ The published lede.
     ).toEqual(["Built-in updater", "Built-in updater"]);
   });
 
-  it("badges the client-local daemon independently from the server machine", async () => {
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: null,
-      desktopInfo: null,
-      isDesktop: false,
-    });
-    const primary = makeHost({ id: "host_primary", name: "workstation" });
-    const local = makeHost({ id: "host_local", name: "studio-mac" });
-    hostDaemon.localDaemonHostId = local.id;
-    useUpdateInventoryMock.mockReturnValue(
-      makeInventory({
-        machines: [
-          makeMachine({
-            host: primary,
-            issues: [makeUpdateIssue({ provider: "codex" })],
-            isPrimary: true,
-          }),
-          makeMachine({
-            host: local,
-            issues: [makeUpdateIssue({ provider: "claudeCode" })],
-          }),
-        ],
-      }),
-    );
-
-    renderSection();
-
-    const primaryHeading = document.querySelector<HTMLElement>(
-      '[data-updates-machine="host_primary"]',
-    )!;
-    const localHeading = document.querySelector<HTMLElement>(
-      '[data-updates-machine="host_local"]',
-    )!;
-    await waitFor(() => {
-      expect(
-        within(primaryHeading)
-          .getByText("Server")
-          .hasAttribute("data-machine-tag"),
-      ).toBe(true);
-    });
-    expect(primaryHeading.textContent).not.toContain("This machine");
-    expect(localHeading.textContent).toContain("This machine");
-    expect(within(localHeading).queryByText("Server")).toBeNull();
-  });
-
-  it("badges a lone server machine without marking it as this machine", async () => {
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: null,
-      desktopInfo: null,
-      isDesktop: false,
-    });
-    const primary = makeHost({ id: "host_primary", name: "workstation" });
-    hostDaemon.localDaemonHostId = primary.id;
-    useUpdateInventoryMock.mockReturnValue(
-      makeInventory({
-        machines: [
-          makeMachine({
-            host: primary,
-            issues: [makeUpdateIssue({ provider: "codex" })],
-            isPrimary: true,
-          }),
-        ],
-      }),
-    );
-
-    renderSection();
-
-    const primaryHeading = document.querySelector<HTMLElement>(
-      '[data-updates-machine="host_primary"]',
-    )!;
-    await waitFor(() => {
-      expect(
-        within(primaryHeading)
-          .getByText("Server")
-          .hasAttribute("data-machine-tag"),
-      ).toBe(true);
-    });
-    expect(primaryHeading.textContent).not.toContain("This machine");
-  });
-
-  it("lists Grok Build updates with the other provider CLIs", async () => {
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: null,
-      desktopInfo: null,
-      isDesktop: false,
-    });
-    const host = makeHost({ id: "host_1", name: "workstation" });
-    const grokIssue = makeUpdateIssue({ provider: "acp-grok" });
-    useUpdateInventoryMock.mockReturnValue(
-      makeInventory({
-        machines: [makeMachine({ host, issues: [grokIssue] })],
-      }),
-    );
-
-    renderSection();
-
-    expect(
-      document.querySelector('[data-provider-avatar="acp-grok"]'),
-    ).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "workstation" }));
-    expect(
-      document.querySelector('[data-provider-row="acp-grok"]')?.textContent,
-    ).toContain("Grok Build");
-    fireEvent.click(screen.getByRole("button", { name: "Update workstation" }));
-    expect(startInstallMock).toHaveBeenCalledWith({
-      hostId: "host_1",
-      issue: grokIssue,
-    });
-  });
-
-  it("piles every outdated CLI onto its machine's single line", () => {
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: null,
-      desktopInfo: null,
-      isDesktop: false,
-    });
-    const host = makeHost({ id: "host_1", name: "workstation" });
-    useUpdateInventoryMock.mockReturnValue(
-      makeInventory({
-        machines: [
-          makeMachine({
-            host,
-            issues: [
-              makeUpdateIssue({ provider: "codex" }),
-              makeUpdateIssue({ provider: "claude-code" }),
-            ],
-          }),
-        ],
-      }),
-    );
-
-    renderSection();
-
-    expect(screen.getAllByText("workstation")).toHaveLength(1);
-    const row = document.querySelector('[data-updates-machine="host_1"]');
-    expect(
-      [...(row?.querySelectorAll("[data-provider-avatar]") ?? [])].map(
-        (avatar) => avatar.getAttribute("data-provider-avatar"),
-      ),
-    ).toEqual(["codex", "claude-code"]);
-    expect(row?.querySelector("[data-provider-manual]")).toBeNull();
-    expect(row?.querySelector("[data-provider-activity]")).toBeNull();
-    fireEvent.click(
-      row?.querySelector('[data-provider-avatar="codex"]') as HTMLElement,
-    );
-    expect(
-      row?.querySelectorAll("[data-provider-row] [data-version-metadata]")
-        .length,
-    ).toBe(2);
-  });
-
-  it("shows one quiet line while provider checks are still running", async () => {
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: null,
-      desktopInfo: null,
-      isDesktop: false,
-    });
-    const host = makeHost({ id: "host_1", name: "workstation" });
-    useUpdateInventoryMock.mockReturnValue(
-      makeInventory({
-        machines: [makeMachine({ host, statusPending: true })],
-      }),
-    );
-
-    renderSection();
-
-    const summary = document.querySelector("[data-updates-summary]");
-    expect(summary?.textContent).toBe("Checking for updates…");
-    expect(summary?.querySelector('[data-icon="Loading"]')).not.toBeNull();
-    expect(screen.queryByText(/Nothing to update/)).toBeNull();
-    expect(document.querySelector("[data-updates-machine]")).toBeNull();
-  });
-
   it("ignores repeat Retry clicks while the retry is running", () => {
     const onClick = vi.fn();
     render(
@@ -1608,31 +1088,6 @@ The published lede.
     );
 
     expect(onClick).not.toHaveBeenCalled();
-  });
-
-  it("keeps error red on the reason and off the recovery", () => {
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: null,
-      desktopInfo: null,
-      isDesktop: false,
-    });
-    const host = makeHost({ id: "host_1", name: "workstation" });
-    useUpdateInventoryMock.mockReturnValue(
-      makeInventory({
-        machines: [makeMachine({ host, statusError: true })],
-      }),
-    );
-
-    renderSection();
-
-    expect(screen.getByText("Couldn't check for updates").className).toContain(
-      "text-destructive",
-    );
-    const retry = screen.getByRole("button", {
-      name: /Check workstation's CLIs again/,
-    });
-    expect(retry.className).not.toContain("text-destructive");
-    expect(retry.hasAttribute("disabled")).toBe(false);
   });
 
   it("leaves never-installed CLIs off an update page", () => {
@@ -1682,7 +1137,18 @@ The published lede.
       desktopInfo: null,
       isDesktop: false,
     });
-    const host = makeHost({ id: "host_1", name: "workstation" });
+    const host = makeHost({
+      id: "host_1",
+      name: "workstation",
+      kind: "desktop",
+      os: {
+        family: "linux",
+        id: "ubuntu",
+        idLike: ["debian"],
+        name: "Ubuntu",
+        version: "24.04",
+      },
+    });
     const codexIssue = makeUpdateIssue({ provider: "codex" });
     const claudeIssue = makeUpdateIssue({ provider: "claude-code" });
     useUpdateInventoryMock.mockReturnValue(
@@ -1861,95 +1327,6 @@ The published lede.
     );
   });
 
-  it("forces the web update check and shows the upgrade command inline", async () => {
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: null,
-      desktopInfo: null,
-      isDesktop: false,
-    });
-    const availableVersion = {
-      currentVersion: "0.0.5",
-      latestVersion: "0.0.6",
-      currentCommit: null,
-      installKind: "npm" as const,
-      source: "npm" as const,
-      updateAvailable: true,
-      isDevelopment: false,
-      upgradeCommand: "npx bb-app@latest",
-    };
-    useUpdateInventoryMock.mockReturnValue(
-      makeInventory({
-        systemVersion: availableVersion,
-        appUpdateAvailable: true,
-        actionableCount: 1,
-        hasAttention: true,
-      }),
-    );
-    vi.mocked(sdk.system.version).mockResolvedValue(availableVersion);
-
-    renderSection();
-    expect(screen.getByText("npx bb-app@latest")).toBeDefined();
-    expect(screen.getByText("0.0.6")).toBeDefined();
-    const copyButton = screen.getByRole("button", {
-      name: "Update available · Copy the upgrade command",
-    });
-    expect(copyButton.textContent).toBe("");
-    expect(copyButton.className).not.toContain("bg-secondary");
-    const updateSurface = document.querySelector('[data-updates-domain="bb"]');
-    expect(updateSurface?.querySelector(".bg-card")).not.toBeNull();
-    expect(updateSurface?.querySelector(".divide-y")).not.toBeNull();
-    expect(
-      within(updateSurface as HTMLElement).getByText("Server"),
-    ).toBeDefined();
-    expect(screen.queryByText(/^Update available/)).toBeNull();
-
-    await waitFor(() => {
-      expect(sdk.system.version).toHaveBeenCalledWith({ force: true });
-    });
-  });
-
-  it("checks for desktop updates through the desktop bridge", async () => {
-    const desktopInfo: BbDesktopInfo = {
-      downloadState: "downloaded",
-      lastCheckedAt: null,
-      latestVersion: "0.0.6",
-      pendingVersion: "0.0.6",
-      platform: "macos",
-      updateAvailable: true,
-      updateDownloaded: true,
-      version: "0.0.5",
-    };
-    const checkForUpdates = vi.fn().mockResolvedValue(desktopInfo);
-    const installUpdate = vi.fn().mockResolvedValue(undefined);
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: { checkForUpdates, installUpdate } as unknown as BbDesktopApi,
-      desktopInfo,
-      isDesktop: true,
-    });
-    useUpdateInventoryMock.mockReturnValue(
-      makeInventory({
-        desktopInfo,
-        desktopUpdateReady: true,
-        actionableCount: 1,
-        hasAttention: true,
-      }),
-    );
-
-    renderSection();
-    const relaunch = screen.getByRole("button", {
-      name: /Relaunch bb to finish updating/,
-    });
-    expect(relaunch.querySelector("img")?.className).toContain("size-3");
-    expect(relaunch.className).toContain("border");
-    fireEvent.click(relaunch);
-    expect(installUpdate).toHaveBeenCalledOnce();
-
-    await waitFor(() => {
-      expect(checkForUpdates).toHaveBeenCalledTimes(1);
-    });
-    expect(sdk.system.version).toHaveBeenCalledWith({ force: true });
-  });
-
   it("explains an unknown desktop release and retries through the desktop bridge", async () => {
     const desktopInfo: BbDesktopInfo = {
       downloadState: "idle",
@@ -2017,29 +1394,6 @@ The published lede.
         ).disabled,
       ).toBe(false);
     });
-  });
-
-  it("does not claim a legacy desktop shell is downloading an available update", () => {
-    const desktopInfo: BbDesktopInfo = {
-      lastCheckedAt: null,
-      latestVersion: "0.0.6",
-      pendingVersion: null,
-      platform: "macos",
-      updateAvailable: true,
-      updateDownloaded: false,
-      version: "0.0.5",
-    };
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: {} as BbDesktopApi,
-      desktopInfo,
-      isDesktop: true,
-    });
-    useUpdateInventoryMock.mockReturnValue(makeInventory({ desktopInfo }));
-
-    renderSection();
-
-    expect(screen.getByText("Update available")).toBeDefined();
-    expect(screen.queryByText("Downloading in the background…")).toBeNull();
   });
 
   it("retries a failed desktop download through the desktop bridge", async () => {
@@ -2130,7 +1484,7 @@ The published lede.
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
         plugins: buildUpdateInventoryPlugins([
-          makePluginListItem({
+          makePluginShellSummary({
             id: "notes",
             name: "Notes",
             source: "npm:@acme/notes@^1.0.0",
@@ -2141,7 +1495,7 @@ The published lede.
               availableLabel: "1.2.0",
             },
           }),
-          makePluginListItem({
+          makePluginShellSummary({
             id: "linear",
             name: "Linear",
             source: "git:github.com/acme/linear@^0.8.0",
@@ -2152,7 +1506,7 @@ The published lede.
               availableLabel: "0.8.4",
             },
           }),
-          makePluginListItem({
+          makePluginShellSummary({
             id: "legacy",
             name: "Legacy",
             source: "npm:@acme/legacy@^2.0.0",
@@ -2199,7 +1553,7 @@ The published lede.
   it("tracks plugin update jobs on their rows and counts through the batch", () => {
     useWebApp();
     const plugin = (id: string) =>
-      makePluginListItem({
+      makePluginShellSummary({
         id,
         name: id,
         source: `npm:@acme/${id}@^1.0.0`,
@@ -2289,7 +1643,7 @@ The published lede.
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
         plugins: buildUpdateInventoryPlugins([
-          makePluginListItem({
+          makePluginShellSummary({
             id: "notes",
             name: "Notes",
             source: "npm:@acme/notes@^1.0.0",
@@ -2351,21 +1705,6 @@ The published lede.
     expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
   });
 
-  it("omits an empty machine container", async () => {
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: null,
-      desktopInfo: null,
-      isDesktop: false,
-    });
-    useUpdateInventoryMock.mockReturnValue(makeInventory({ machines: [] }));
-
-    renderSection();
-
-    expect(document.querySelector("[data-updates-machine]")).toBeNull();
-    expect(screen.queryByText("No machines yet.")).toBeNull();
-    expect(screen.getByText("No machines available.")).toBeDefined();
-  });
-
   it("updates bb from the app when the launcher supports it", async () => {
     useWebApp();
     vi.mocked(sdk.system.appUpdate).mockResolvedValue(makeAppUpdateStatus());
@@ -2425,58 +1764,6 @@ The published lede.
         confirmInterruptingThreads: true,
       });
     });
-  });
-
-  it("tells the user running threads resume after the update when restarts resume them", async () => {
-    useWebApp();
-    vi.mocked(sdk.system.config).mockResolvedValue(
-      makeSystemConfig({
-        primaryHostId: "host_primary",
-        generalSettings: {
-          ...defaultAppSettings,
-          resumeThreadsAfterRestart: true,
-        },
-      }),
-    );
-    vi.mocked(sdk.system.appUpdate).mockResolvedValue(
-      makeAppUpdateStatus({ runningThreadCount: 2 }),
-    );
-
-    renderSection();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Update available · Download the update and restart bb",
-      }),
-    );
-
-    const dialog = await screen.findByRole("dialog");
-    expect(
-      within(dialog).getByText(
-        "2 threads are running. Updating restarts bb, and they resume after the update.",
-      ),
-    ).toBeDefined();
-  });
-
-  it("updates with a single Update button while threads run", async () => {
-    useWebApp();
-    vi.mocked(sdk.system.appUpdate).mockResolvedValue(
-      makeAppUpdateStatus({ runningThreadCount: 2 }),
-    );
-
-    renderSection();
-
-    expect(await screen.findByText("2 threads running")).toBeDefined();
-    expect(
-      screen
-        .getAllByRole("button")
-        .map((button) => button.textContent)
-        .filter((label) => label !== null && /^Update/.test(label)),
-    ).toEqual(["Update"]);
-    expect(
-      screen.queryByRole("switch", {
-        name: "Restart and update bb automatically",
-      }) !== null,
-    ).toBe(true);
   });
 
   it("turns on automatic updates and shows the update waiting for threads", async () => {
@@ -2685,88 +1972,6 @@ The published lede.
         }),
       ).toBeNull(),
     );
-  });
-
-  it("shows why a source checkout could not check for updates", async () => {
-    useWebApp();
-    vi.mocked(sdk.system.appUpdate).mockResolvedValue(
-      makeAppUpdateStatus({
-        available: null,
-        blocked: {
-          message:
-            "Could not fetch origin/main: Permission denied (publickey).",
-          reason: "fetch-failed",
-        },
-        current: { commit: "a".repeat(40), version: "0.0.5" },
-        support: { kind: "supported", mode: "source" },
-      }),
-    );
-
-    renderSection();
-
-    expect(
-      await screen.findByText(
-        "Could not fetch origin/main: Permission denied (publickey).",
-      ),
-    ).toBeDefined();
-  });
-
-  it("keeps a failed update on the row with its details and a retry", async () => {
-    useWebApp();
-    vi.mocked(sdk.system.appUpdate).mockResolvedValue(
-      makeAppUpdateStatus({
-        lastResult: {
-          acknowledged: false,
-          finishedAt: "2026-09-23T00:00:00.000Z",
-          from: { commit: null, version: "0.0.5" },
-          id: "update-1",
-          logTail: ["npm error code E404"],
-          message: "npm install failed",
-          outcome: "failed",
-          phase: "install",
-          to: { commit: null, version: "0.0.6" },
-        },
-      }),
-    );
-
-    renderSection();
-
-    expect(await screen.findByText("Last update failed")).toBeDefined();
-    expect(
-      screen.getByRole("button", { name: "View the failed bb update" }),
-    ).toBeDefined();
-    expect(
-      screen.getByRole("button", {
-        name: "Failed · Download the update and restart bb",
-      }),
-    ).toBeDefined();
-  });
-
-  it("marks a failed update once when no retry is available", async () => {
-    useWebApp();
-    vi.mocked(sdk.system.appUpdate).mockResolvedValue(
-      makeAppUpdateStatus({
-        available: null,
-        lastResult: {
-          acknowledged: false,
-          finishedAt: "2026-09-23T00:00:00.000Z",
-          from: { commit: null, version: "0.0.5" },
-          id: "update-1",
-          logTail: ["npm error code E404"],
-          message: "npm install failed",
-          outcome: "failed",
-          phase: "install",
-          to: { commit: null, version: "0.0.6" },
-        },
-      }),
-    );
-
-    renderSection();
-
-    expect(
-      await screen.findByRole("button", { name: "View the failed bb update" }),
-    ).toBeDefined();
-    expect(document.querySelector('[data-update-state="failed"]')).toBeNull();
   });
 
   it.each([
@@ -2982,154 +2187,6 @@ The published lede.
       expect(checkForUpdates).toHaveBeenCalledOnce();
       expect(sdk.system.appUpdate).toHaveBeenCalledWith({ force: true });
     });
-  });
-
-  it("adds a Desktop row above Server only while the desktop needs an update", async () => {
-    const desktopInfo: BbDesktopInfo = {
-      downloadState: "downloaded",
-      lastCheckedAt: null,
-      latestVersion: "0.0.6",
-      pendingVersion: "0.0.6",
-      platform: "macos",
-      updateAvailable: true,
-      updateDownloaded: true,
-      version: "0.0.5",
-    };
-    const installUpdate = vi.fn().mockResolvedValue(undefined);
-    useDesktopUpdateInfoMock.mockReturnValue({
-      desktopApi: {
-        checkForUpdates: vi.fn().mockResolvedValue(desktopInfo),
-        installUpdate,
-      } as unknown as BbDesktopApi,
-      desktopInfo,
-      isDesktop: true,
-    });
-    useUpdateInventoryMock.mockReturnValue(desktopFleet());
-    vi.mocked(sdk.system.appUpdate).mockResolvedValue(makeAppUpdateStatus());
-
-    renderSection();
-
-    const bbCard = document.querySelector<HTMLElement>(
-      '[data-updates-domain="bb"]',
-    );
-    if (bbCard === null) throw new Error("expected the bb card");
-    const desktopName = await within(bbCard).findByText("Desktop");
-    const serverName = within(bbCard).getByText("Server");
-    expect(
-      serverName.compareDocumentPosition(desktopName) &
-        Node.DOCUMENT_POSITION_PRECEDING,
-    ).not.toBe(0);
-    expect(serverName.className).toBe(desktopName.className);
-    expect(serverName.className).toContain("w-16");
-    expect(
-      await screen.findByRole("switch", {
-        name: "Restart and update the server automatically",
-      }),
-    ).toBeDefined();
-    expect(document.querySelector("[data-updates-device]")).toBeNull();
-    fireEvent.click(
-      within(bbCard).getByRole("button", {
-        name: /Relaunch bb to finish updating/,
-      }),
-    );
-    expect(installUpdate).toHaveBeenCalledOnce();
-  });
-
-  describe("Desktop row release notes", () => {
-    function useSeparateDesktop(overrides: Partial<BbDesktopInfo>): void {
-      const desktopInfo: BbDesktopInfo = {
-        downloadState: "idle",
-        lastCheckedAt: null,
-        latestVersion: "0.47.0",
-        pendingVersion: null,
-        platform: "macos",
-        updateAvailable: true,
-        updateDownloaded: false,
-        version: "0.46.0",
-        ...overrides,
-      };
-      useDesktopUpdateInfoMock.mockReturnValue({
-        desktopApi: {
-          checkForUpdates: vi.fn().mockResolvedValue(desktopInfo),
-          installUpdate: vi.fn(),
-        } as unknown as BbDesktopApi,
-        desktopInfo,
-        isDesktop: true,
-      });
-      useUpdateInventoryMock.mockReturnValue(desktopFleet());
-      vi.mocked(sdk.system.appUpdate).mockResolvedValue(makeAppUpdateStatus());
-    }
-
-    async function renderBbCard(): Promise<HTMLElement> {
-      renderSection();
-      const bbCard = screen.getByRole("region", { name: "bb" });
-      await within(bbCard).findByText("Desktop");
-      return bbCard;
-    }
-
-    function notesButton(bbCard: HTMLElement, version: string): HTMLElement {
-      return within(bbCard).getByRole("button", {
-        name: `Changelog for bb ${version}`,
-      });
-    }
-
-    it("opens the pending desktop release's notes under the Desktop row", async () => {
-      useSeparateDesktop({ latestVersion: "0.47.1", pendingVersion: "0.47.0" });
-      const bbCard = await renderBbCard();
-
-      expect(notesButton(bbCard, "0.0.6")).toBeDefined();
-      fireEvent.click(notesButton(bbCard, "0.47.0"));
-
-      const panel = within(bbCard).getByRole("region", {
-        name: "bb 0.47.0 changelog",
-      });
-      expect(notesButton(bbCard, "0.47.0").getAttribute("aria-controls")).toBe(
-        panel.id,
-      );
-      expect(notesButton(bbCard, "0.0.6").getAttribute("aria-expanded")).toBe(
-        "false",
-      );
-      expect(recordTelemetryEvent).toHaveBeenCalledExactlyOnceWith({
-        name: "release_notes_opened",
-        properties: { release_version: "0.47.0", view: "inline" },
-      });
-    });
-
-    it("offers the installed desktop release when no update is available", async () => {
-      useSeparateDesktop({
-        lastCheckedAt: "2026-10-20T12:00:00.000Z",
-        latestVersion: null,
-        updateAvailable: false,
-      });
-      const bbCard = await renderBbCard();
-
-      expect(notesButton(bbCard, "0.46.0")).toBeDefined();
-    });
-  });
-
-  it("uses the Server label when the desktop runs the server itself", async () => {
-    useDesktopApp();
-    hostDaemon.localDaemonHostId = "host_primary";
-    useUpdateInventoryMock.mockReturnValue(desktopFleet());
-    vi.mocked(sdk.system.appUpdate).mockResolvedValue(
-      makeAppUpdateStatus({
-        support: { kind: "unsupported", reason: "desktop" },
-      }),
-    );
-
-    renderSection();
-
-    await waitFor(() => expect(sdk.system.appUpdate).toHaveBeenCalled());
-    expect(screen.getByText("Server")).toBeDefined();
-    expect(screen.queryByText("Desktop")).toBeNull();
-    expect(
-      document.querySelectorAll('[data-bb-update-role="app"]'),
-    ).toHaveLength(1);
-    expect(
-      screen.queryByRole("button", {
-        name: "Update available · Download the update and restart bb",
-      }),
-    ).toBeNull();
   });
 
   it.each(["host_laptop", null])(

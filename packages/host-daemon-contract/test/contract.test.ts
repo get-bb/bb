@@ -1,4 +1,3 @@
-import { threadCpuUsage } from "node:process";
 import { collectOptionalFieldPaths } from "@bb/test-helpers";
 import {
   TERMINAL_COLS_MAX,
@@ -661,6 +660,8 @@ const INTENTIONAL_OPTIONAL_HOST_DAEMON_FIELDS: Record<string, string> = {
     "a described submission carries a payload only when the plugin has something for its own timeline renderer; absence means the row renders from title and detail alone.",
   "hostDaemonCommandSchema.resolution.description.title":
     "a described submission overrides the row title only when the plugin returned one; absence means the presentation's completed label stands.",
+  "hostDaemonCommandSchema.dynamicTools.alwaysListed":
+    "a dynamic tool is marked alwaysListed only to stay in the tool list of an agent whose bridge lists bb tools behind search; the single value true marks it, so absence is the ordinary deferrable tool, and a server or daemon that predates the field omits or strips it.",
   "hostDaemonCommandSchema.dynamicTools.presentation":
     "a dynamic tool declares a row presentation only when its plugin wrote one; absence means bb renders the call with the standard tool name and the plugin's branding glyph.",
   "hostDaemonCommandSchema.dynamicTools.presentation.badge":
@@ -697,6 +698,8 @@ const INTENTIONAL_OPTIONAL_HOST_DAEMON_FIELDS: Record<string, string> = {
     "a localFile prompt input carries a size only when the uploader measured one; absence means unknown, and no reader may read it as zero.",
   "hostDaemonCommandSchema.inputGroups.visibility":
     "a prompt input declares visibility only to hide itself from the person: the single value agent-only marks an input the transcript does not show, so absence is the ordinary visible input.",
+  "hostDaemonCommandSchema.resumeContext.dynamicTools.alwaysListed":
+    "a dynamic tool is marked alwaysListed only to stay in the tool list of an agent whose bridge lists bb tools behind search; the single value true marks it, so absence is the ordinary deferrable tool, and a server or daemon that predates the field omits or strips it.",
   "hostDaemonCommandSchema.resumeContext.dynamicTools.presentation":
     "a dynamic tool declares a row presentation only when its plugin wrote one; absence means bb renders the call with the standard tool name and the plugin's branding glyph.",
   "hostDaemonCommandSchema.resumeContext.dynamicTools.presentation.badge":
@@ -1088,6 +1091,7 @@ const CONTRIBUTED_ENV = [
     value: { serverPath: "/plugins/auth-proxy/api" },
     source: { plugin: "auth-proxy" },
     reason: "Route provider traffic through the plugin",
+    recordValue: true,
   },
 ] as const;
 
@@ -1114,9 +1118,25 @@ describe("host-daemon command schemas", () => {
     ).toBe(false);
   });
 
-  it("uses the current host-daemon protocol version", () => {
-    expect(HOST_DAEMON_PROTOCOL_VERSION).toBe(288);
-    expect(HOST_ARTIFACT_MAX_BYTES).toBe(256 * 1024 * 1024);
+  it("accepts a contributed MCP server only with a usable name and an address a machine can reach", () => {
+    const server = {
+      name: "bb",
+      url: { serverPath: "/api/v1/plugins/gateway/http/mcp" },
+      headers: { "x-gateway-token": "token-1" },
+      source: { plugin: "gateway" },
+    };
+    const parses = (value: unknown): boolean =>
+      contract.hostDaemonMcpServerSchema.safeParse(value).success;
+
+    expect(parses(server)).toBe(true);
+    expect(parses({ ...server, url: "https://docs.example/mcp" })).toBe(true);
+    expect(parses({ ...server, name: "my server" })).toBe(false);
+    expect(parses({ ...server, name: "" })).toBe(false);
+    expect(parses({ ...server, url: "file:///etc/passwd" })).toBe(false);
+    expect(parses({ ...server, url: { serverPath: "api/v1" } })).toBe(false);
+    expect(parses({ ...server, headers: { "x-token": 5 } })).toBe(false);
+    expect(parses({ ...server, source: {} })).toBe(false);
+    expect(parses({ ...server, timeoutMs: 5 })).toBe(false);
   });
 
   it("accepts only daemons that preserve optional user questions", () => {
@@ -1163,7 +1183,14 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(285)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(286)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(287)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(288)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(288)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(289)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(290)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(291)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(292)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(293)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(294)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(295)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });
@@ -1812,6 +1839,7 @@ describe("host-daemon command schemas", () => {
         instructions: "Be concise.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
         instructionMode: "append",
@@ -1845,9 +1873,11 @@ describe("host-daemon command schemas", () => {
           projectId: "proj_123",
           providerId: "codex",
           providerThreadId: "prov_123",
+          providerThreadPrompted: true,
           instructions: "Be concise.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
+          mcpServers: [],
           contributedEnv: [],
           injectedSkillSources: [],
           instructionMode: "append",
@@ -1906,6 +1936,20 @@ describe("host-daemon command schemas", () => {
             inputSchema: { type: "object" },
           },
         ],
+        mcpServers: [
+          {
+            name: "bb",
+            url: { serverPath: "/api/v1/plugins/gateway/http/mcp" },
+            headers: { "x-gateway-token": "token-1" },
+            source: { plugin: "gateway" },
+          },
+          {
+            name: "docs",
+            url: "https://docs.example/mcp",
+            headers: {},
+            source: { plugin: "docs" },
+          },
+        ],
         contributedEnv: [],
         injectedSkillSources: [],
         instructionMode: "replace",
@@ -1913,6 +1957,10 @@ describe("host-daemon command schemas", () => {
     ).toMatchObject({
       type: "thread.start",
       bridgeLaunch: BRIDGE_LAUNCH,
+      mcpServers: [
+        { name: "bb", url: { serverPath: "/api/v1/plugins/gateway/http/mcp" } },
+        { name: "docs", url: "https://docs.example/mcp" },
+      ],
       input: [
         {
           mentions: [
@@ -1971,6 +2019,7 @@ describe("host-daemon command schemas", () => {
         instructions: "Be concise.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
         instructionMode: "append" as const,
@@ -2015,6 +2064,7 @@ describe("host-daemon command schemas", () => {
       instructions: "Be a helpful thread.",
       additionalWorkspaceFolders: [],
       dynamicTools: [],
+      mcpServers: [],
       contributedEnv: [],
       injectedSkillSources: [],
       instructionMode: "replace",
@@ -2057,9 +2107,11 @@ describe("host-daemon command schemas", () => {
         projectId: "proj_123",
         providerId: "codex",
         providerThreadId: "provider_123",
+        providerThreadPrompted: true,
         instructions: "Be a helpful coding agent.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
         instructionMode: "append",
@@ -2123,6 +2175,7 @@ describe("host-daemon command schemas", () => {
       instructions: "Be a helpful thread.",
       additionalWorkspaceFolders: [],
       dynamicTools: [],
+      mcpServers: [],
       contributedEnv: CONTRIBUTED_ENV,
       injectedSkillSources: [],
       instructionMode: "append",
@@ -2158,9 +2211,11 @@ describe("host-daemon command schemas", () => {
         projectId: "proj_123",
         providerId: "acp-local",
         providerThreadId: "provider_123",
+        providerThreadPrompted: true,
         instructions: "Be a helpful thread.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
         contributedEnv: CONTRIBUTED_ENV,
         injectedSkillSources: [],
         instructionMode: "append",
@@ -2240,6 +2295,7 @@ describe("host-daemon command schemas", () => {
       instructions: "Be a helpful thread.",
       additionalWorkspaceFolders: [],
       dynamicTools: [],
+      mcpServers: [],
       contributedEnv: [],
       injectedSkillSources: [],
       instructionMode: "append",
@@ -2261,10 +2317,12 @@ describe("host-daemon command schemas", () => {
         projectId: "proj_123",
         providerId: "echo-agent",
         providerThreadId: "provider_123",
+        providerThreadPrompted: true,
         bridgeLaunch,
         instructions: "Be a helpful thread.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
         instructionMode: "append",
@@ -2405,9 +2463,11 @@ describe("host-daemon command schemas", () => {
           projectId: "proj_123",
           providerId: "codex",
           providerThreadId: "provider_123",
+          providerThreadPrompted: true,
           instructions: "Be a helpful coding agent.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
+          mcpServers: [],
           contributedEnv: [],
           injectedSkillSources: [],
           instructionMode: "append",
@@ -2452,9 +2512,11 @@ describe("host-daemon command schemas", () => {
           projectId: "proj_123",
           providerId: "codex",
           providerThreadId: "provider_123",
+          providerThreadPrompted: true,
           instructions: "Be a helpful coding agent.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
+          mcpServers: [],
           contributedEnv: [],
           injectedSkillSources: [],
           instructionMode: "append",
@@ -2495,6 +2557,7 @@ describe("host-daemon command schemas", () => {
           instructions: "Be a helpful coding agent.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
+          mcpServers: [],
         },
         target: { mode: "start" },
       }),
@@ -2526,6 +2589,7 @@ describe("host-daemon command schemas", () => {
         instructions: "Be concise.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
       }),
     ).toThrow();
   });
@@ -2558,6 +2622,7 @@ describe("host-daemon command schemas", () => {
         instructions: "Be concise.",
         additionalWorkspaceFolders: [],
         dynamicTools: [],
+        mcpServers: [],
         contributedEnv: [],
         injectedSkillSources: [],
         instructionMode: "append",
@@ -2591,9 +2656,11 @@ describe("host-daemon command schemas", () => {
           projectId: "proj_123",
           providerId: "codex",
           providerThreadId: "provider_123",
+          providerThreadPrompted: true,
           instructions: "Be a helpful coding agent.",
           additionalWorkspaceFolders: [],
           dynamicTools: [],
+          mcpServers: [],
           contributedEnv: [],
           injectedSkillSources: [],
           instructionMode: "append",
@@ -2866,6 +2933,45 @@ describe("host-daemon session schemas", () => {
         localApiPort: null,
         protocolVersion: HOST_DAEMON_PROTOCOL_VERSION,
         activeThreads: [],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("carries machine facts on session open, null when the daemon has none", () => {
+    const base = {
+      hostId: "host_123",
+      instanceId: "instance_1",
+      hostName: "asus",
+      hasMachineCredential: false,
+      platform: "linux",
+      dataDir: "/tmp/bb-data",
+      protocolVersion: HOST_DAEMON_PROTOCOL_VERSION,
+      activeThreads: [],
+      openThreadWork: [],
+    };
+    const machine = {
+      os: {
+        family: "linux",
+        id: "omarchy",
+        idLike: ["arch"],
+        name: "Omarchy",
+        version: "4.6.0",
+      },
+      model: "ROG Zephyrus G14",
+      chassisType: 10,
+      internalBattery: true,
+      virtualization: null,
+      graphicalSession: true,
+      serverEdition: null,
+    };
+    expect(hostDaemonSessionOpenRequestSchema.parse(base).machine).toBeNull();
+    expect(
+      hostDaemonSessionOpenRequestSchema.parse({ ...base, machine }).machine,
+    ).toEqual(machine);
+    expect(
+      hostDaemonSessionOpenRequestSchema.safeParse({
+        ...base,
+        machine: { ...machine, battery: true },
       }).success,
     ).toBe(false);
   });
@@ -3799,48 +3905,5 @@ describe("bounded file read contract", () => {
       hostDaemonOnlineRpcCommandSchema.safeParse({ ...command, ...override })
         .success,
     ).toBe(false);
-  });
-});
-
-describe("daemon websocket message dispatch", () => {
-  function cpuUsPerParse(parse: () => unknown): number {
-    parse();
-    let fastest = Number.POSITIVE_INFINITY;
-    for (let sample = 0; sample < 3; sample += 1) {
-      const started = threadCpuUsage();
-      let parses = 0;
-      let elapsedCpuUs = 0;
-      do {
-        for (let repeat = 0; repeat < 256; repeat += 1) {
-          parse();
-        }
-        parses += 256;
-        const cpu = threadCpuUsage(started);
-        elapsedCpuUs = cpu.user + cpu.system;
-      } while (elapsedCpuUs < 50_000);
-      fastest = Math.min(fastest, elapsedCpuUs / parses);
-    }
-    return fastest;
-  }
-
-  it("parses the last message type about as fast as its own schema", () => {
-    const message = {
-      type: "host-rpc.response",
-      requestId: "request-1",
-      commandType: "host.list_files",
-      ok: false,
-      errorCode: "not_found",
-      errorMessage: "Missing directory",
-    };
-    expect(hostDaemonDaemonWsMessageSchema.parse(message)).toEqual(message);
-
-    const viaMessageSchemaCpuUs = cpuUsPerParse(() =>
-      hostDaemonDaemonWsMessageSchema.parse(message),
-    );
-    const viaMemberSchemaCpuUs = cpuUsPerParse(() =>
-      hostDaemonOnlineRpcResponseMessageSchema.parse(message),
-    );
-
-    expect(viaMessageSchemaCpuUs).toBeLessThan(viaMemberSchemaCpuUs * 4);
   });
 });

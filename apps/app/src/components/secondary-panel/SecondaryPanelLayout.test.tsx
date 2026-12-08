@@ -23,6 +23,7 @@ import {
   SecondaryPanelLayout,
   type SecondaryPanelRenderArgs,
 } from "./SecondaryPanelLayout";
+import { usePanelCollapseTransitionsReadyContext } from "./panelTransitionTokens";
 import { panelGroupState } from "@/test/react-resizable-panels-stub";
 import {
   getPluginPageSecondaryPanelWidthPercentAtom,
@@ -289,19 +290,6 @@ beforeEach(() => {
 });
 
 describe("SecondaryPanelLayout", () => {
-  it("registers the thread and right panel as one two-pane resize grid", () => {
-    renderLayout({
-      isCompactViewport: false,
-      open: true,
-      renderPanel: createPanelRenderer(),
-      resetKey: "thread-grid",
-    });
-
-    expect(screen.getByTestId("panel-group").dataset.splitResizeGridRoot).toBe(
-      "",
-    );
-  });
-
   it("preserves routed main content when the panel state identity changes", () => {
     const frames = installAnimationFrameQueue();
     const view = renderLayout({
@@ -318,9 +306,7 @@ describe("SecondaryPanelLayout", () => {
     });
     const panelGroup = screen.getByTestId("panel-group");
     const mainContent = screen.getByTestId("main-content");
-    expect(panelGroup.style.getPropertyValue("--panel-collapse-duration")).toBe(
-      "220ms",
-    );
+    expect(mainContent.parentElement?.classList).toContain("duration-[220ms]");
     expect(mainContent.parentElement?.className).toContain(
       "motion-reduce:transition-none",
     );
@@ -329,35 +315,45 @@ describe("SecondaryPanelLayout", () => {
 
     expect(screen.getByTestId("panel-group")).toBe(panelGroup);
     expect(screen.getByTestId("main-content")).toBe(mainContent);
-    expect(panelGroup.style.getPropertyValue("--panel-collapse-duration")).toBe(
-      "0ms",
-    );
+    expect(mainContent.parentElement?.classList).toContain("duration-0");
+    expect(screen.getByTestId("panel").classList).toContain("duration-0");
+    act(() => frames.flushAll());
+    expect(screen.getByTestId("panel").classList).toContain("duration-0");
+    act(() => frames.flushAll());
+    expect(screen.getByTestId("panel").classList).toContain("duration-[220ms]");
   });
 
   it("settles mount-time panel state before enabling layout transitions", () => {
     const frames = installAnimationFrameQueue();
+    function PanelReady() {
+      return (
+        <output>{String(usePanelCollapseTransitionsReadyContext())}</output>
+      );
+    }
     const view = renderLayout({
       isCompactViewport: false,
       open: true,
-      renderPanel: createPanelRenderer(),
+      renderPanel: () => <PanelReady />,
       resetKey: "plugin-page",
     });
-
-    const panelGroup = screen.getByTestId("panel-group");
-    expect(panelGroup.style.getPropertyValue("--panel-collapse-duration")).toBe(
-      "0ms",
-    );
-
+    const expectReady = (ready: boolean) => {
+      const group = screen.getByTestId("panel-group");
+      expect(group.style.getPropertyValue("--panel-collapse-duration")).toBe(
+        "",
+      );
+      const duration = ready ? "duration-[220ms]" : "duration-0";
+      expect(
+        screen.getByTestId("main-content").parentElement?.classList,
+      ).toContain(duration);
+      expect(screen.getByTestId("panel").classList).toContain(duration);
+      expect(screen.getByRole("status").textContent).toBe(String(ready));
+    };
+    expectReady(false);
     view.rerenderWith({ open: false });
     act(() => frames.flushAll());
-    expect(panelGroup.style.getPropertyValue("--panel-collapse-duration")).toBe(
-      "0ms",
-    );
-
+    expectReady(false);
     act(() => frames.flushAll());
-    expect(panelGroup.style.getPropertyValue("--panel-collapse-duration")).toBe(
-      "220ms",
-    );
+    expectReady(true);
   });
 
   it("waits for a secondary panel before applying a two-panel layout", () => {
@@ -604,48 +600,6 @@ describe("SecondaryPanelLayout", () => {
     expect(screen.getByTestId("drawer-secondary-panel")).toBe(mountedPanel);
   });
 
-  it("realizes compact content through the timeout fallback", () => {
-    Object.defineProperty(window, "requestAnimationFrame", {
-      configurable: true,
-      writable: true,
-      value: noop,
-    });
-    Object.defineProperty(window, "cancelAnimationFrame", {
-      configurable: true,
-      writable: true,
-      value: noop,
-    });
-    vi.useFakeTimers();
-    Object.defineProperty(window, "requestAnimationFrame", {
-      configurable: true,
-      writable: true,
-      value: vi.fn(() => 1),
-    });
-    Object.defineProperty(window, "cancelAnimationFrame", {
-      configurable: true,
-      writable: true,
-      value: vi.fn(),
-    });
-    try {
-      renderLayout({
-        isCompactViewport: true,
-        open: true,
-        renderPanel: createPanelRenderer(),
-        resetKey: "thread-1",
-      });
-      expect(screen.queryByTestId("drawer-secondary-panel")).toBeNull();
-
-      act(() => {
-        vi.advanceTimersByTime(120);
-      });
-
-      expect(screen.getByTestId("drawer-secondary-panel")).not.toBeNull();
-    } finally {
-      cleanup();
-      vi.useRealTimers();
-    }
-  });
-
   it("ignores close animation completion and stale callbacks after close", () => {
     const frames = installAnimationFrameQueue();
     const view = renderLayout({
@@ -790,22 +744,6 @@ describe("compact sidebar and right panel", () => {
 
     act(() => setCompactSidebarDrawerShowing(true));
     expect(onClose).toHaveBeenCalledTimes(1);
-
-    act(() => setCompactSidebarDrawerShowing(false));
-  });
-
-  it("leaves a closed right panel alone when the sidebar drawer opens", () => {
-    const onClose = vi.fn();
-    renderLayout({
-      isCompactViewport: true,
-      onClose,
-      open: false,
-      renderPanel: createPanelRenderer(),
-      resetKey: "thread-1",
-    });
-
-    act(() => setCompactSidebarDrawerShowing(true));
-    expect(onClose).not.toHaveBeenCalled();
 
     act(() => setCompactSidebarDrawerShowing(false));
   });

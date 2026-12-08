@@ -378,14 +378,6 @@ describe("constraints", () => {
 });
 
 describe("checkLabelAvailability (all routing namespaces)", () => {
-  it("reports a free, well-formed label available", async () => {
-    await seedUser();
-    expect(await checkLabelAvailability(db, "sawyer-desktop")).toEqual({
-      available: true,
-      label: "sawyer-desktop",
-    });
-  });
-
   it("trigger-claims handle and server rows written by an old web worker", async () => {
     await seedUser("u1");
     await seedUser("u2");

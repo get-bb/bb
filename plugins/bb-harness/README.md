@@ -1,0 +1,298 @@
+# bb harness
+
+An agent harness tuned for bb, based on pi-durable
+(`@earendil-works/pi-durable`). It registers the provider `bb-harness`, shown
+as "bb harness" in the model picker.
+
+It is an early adopter feature: the plugin registers nothing until the
+`bbHarness` experiment is on (Settings → Experiments, or
+`bb settings experiment bbHarness true`). bb reloads the plugin when the
+experiment changes, so no restart is needed.
+
+## Where it runs
+
+Inside the bb server, not on a machine. A thread needs no project, no
+environment and no machine to start. The agent has no working directory, files
+or shell of its own: it reaches the machines enrolled with the server only
+through its tools (`machines`, `thread_environments`, `bash`, `read`, `write`, `edit`,
+`save_attachment`), each of which names the machine it acts on. One harness
+file, `harness.sqlite` in the plugin's data directory on the server, holds every
+thread's conversation, and a turn cut off by a server restart carries on from
+it.
+
+The New thread composer keeps its project picker and its environment picker for
+a bb harness thread, and you pick a project, a machine and a checkout, worktree
+or existing environment as for any other agent. The project files the thread.
+The rest is a hint and nothing more, because the thread has no environment: the
+agent is told once, with the first message, in one sentence that names the
+project, the machine, what you picked there and the git remote when bb knows
+it. The sentence is for the agent and is not shown in the thread. No worktree
+is made and nothing is started, cloned or reserved. The pickers remember what
+you picked as they do for any agent. The project picker's no-project option
+reads "Agent chooses" here: with it the thread is filed under no project, the
+environment picker is not shown and no hint is sent. From the
+CLI the same flags as for any agent say it (`bb thread spawn --machine`,
+`--environment`, `--new-environment`, `--environment-provider`); from the
+SDK, `environment` on `threads.spawn`.
+
+## Web search
+
+`web_search({ query })` runs in the server and needs no machine. It tries, in
+order, and uses the first that answers (each within 60 seconds): a ChatGPT
+subscription sign-in (the Codex endpoint's own search, with `gpt-6-luna`), a
+Claude subscription sign-in (Anthropic's search tool, with `claude-haiku-5-5`),
+an OpenRouter sign-in (OpenRouter's `web` plugin, with
+`anthropic/claude-haiku-5.5`), then Exa's free search, which needs no account
+and sends the query to Exa. When all fail it says what each said. A
+subscription's token is renewed first if it has run out, the way a model
+request renews it. What a search spent is returned with its result, so it is
+counted in the thread's usage.
+
+## Signing in
+
+Settings → Plugins → bb harness → Model sign-ins. Sign in to a model provider
+with a subscription or an API key. There is one set of sign-ins for the whole
+server, sealed in the plugin's data directory; every bb harness thread uses
+them. The models you are signed in to are the ones the model picker offers.
+
+## Tool modes
+
+The plugin setting "How the agent calls tools" (a change applies from a
+thread's next message):
+
+- Code mode only (the default): the agent writes scripts that call the tools.
+  A script can run calls together, and calls bb's SDK through `tools.bb`.
+- Code mode and direct tools: it can also call each tool directly.
+- Direct tools only: no scripts, and no `bb` tool.
+
+Tools other plugins register with `bb.agents.registerTool` are offered in every
+mode, as the plugins' `bb.agents.configure` selects them.
+
+While a turn runs, the timeline shows its work as one line that names what the
+agent is doing now (the provider declares `experimental_activeTurnDisplay:
+"rollup"`); opening the line shows every row. Between calls the line reads
+"Thinking…" or "Working...", and the timeline shows no second working line
+under it. A message sent while the turn runs waits below the line until the
+agent takes it, without opening the line into its rows.
+
+A script's row is titled with the `description` the model gives the
+`codemode` tool, a few plain words like "Reading the config files" (at most
+80 characters shown). A script without one is titled from a leading `//`
+comment, else "Running script".
+
+What a script prints is kept up to 16,000 tokens (pi-durable's own default is
+10,000) unless its first line asks for another limit:
+`// @options: {"max_output_tokens": 30000}`. Past the limit the result keeps
+the start and the end and says the rest is not kept; nothing saves it.
+pi-durable has no setting for its default, so the plugin writes the limit into
+the script's options line before pi-durable reads it, and when it had to add
+that line it leaves it out again in the sandbox, so the line numbers of an
+error stay the script's own (`src/code-mode.ts`). A script that fails on a
+name that is not defined is told that each script starts from nothing.
+
+In a script, `tools.bb({ method: "help", args: "threads.spawn" })` returns the
+whole of one SDK method's arguments and what it returns, and with the name of
+an area (`"threads"`) the area's methods. The tool fills in what a call from a
+thread nearly always means: `threads.spawn` takes this thread's project and,
+for a thread of bb harness, `environment: { type: "project-default" }`;
+`threads.send` takes `mode: "auto"`, and a `prompt` in place of `input`;
+`threads.list` and `environments.list` take `limit: 100` (`src/bb-tool.ts`).
+
+## Background scripts
+
+A script that has not finished after 30 seconds goes on in the background.
+The `codemode` call returns what the script printed so far and a job id
+(`j_12`), the turn goes on or ends, and the script keeps running as a job of
+its thread. `yield_after_ms` sets another time: `0` for at once, `null` to
+wait for the result however long it takes. In a script, `await yieldControl()`
+does it now, and `notify(value)` tells the thread something while the script
+runs: into the turn that is running, or by waking an idle thread, at most once
+a minute.
+
+- **The end.** When a background script ends by itself the thread is told
+  once, in a message that begins `[bb background script j_12]`: it joins the
+  running turn or opens one. Nothing is sent when the agent already read the
+  result, or when the script was stopped.
+- **Tools.** `jobs_list` lists the thread's background scripts,
+  `jobs_output` reads what one printed by `offset` and `max_bytes` (with an
+  optional short `wait_ms`), and `jobs_stop` stops one. The output is kept
+  per job in a file under the plugin's storage, up to 1 MiB; the last 20 ended
+  jobs of a thread stay readable.
+- **Limits.** A script that may go to the background is stopped after 1 hour,
+  4 hours at most (`// @options: {"timeout_ms": ...}`); a call that waits
+  keeps 15 and 60 minutes. Inside such a script `bash` may ask for more than
+  600 seconds, up to what the script has left. At most 64 scripts run at once
+  on a server (the setting "Scripts running at once", about 14 MB each);
+  past it a script is refused, not queued. `store` and `load` keep both
+  sides' writes, and a script whose key something else also changed says so
+  in its result.
+- **Restarts.** A script is a pi-durable task of its conversation
+  (`src/script-jobs.ts`) that owns the journaled run, so it outlives the turn
+  that started it. After a restart of the server it is run again from its
+  start with the results it already had: finished calls are not made again, a
+  command still running on a machine is collected, and the thread is told
+  once.
+- **What the person sees.** A background script is a background task of its
+  thread (`local_script`, `src/job-view.ts`): it is listed above the
+  composer with its description, how long it has run and Stop, and by
+  `bb thread background-tasks`. Stopping the thread's turn does not stop it;
+  deleting the thread does.
+
+pi-codemode is patched for this (`patches/@earendil-works__pi-codemode@1.8.0.patch`):
+a run reports its output as it is produced, and `notify` and `yieldControl`
+reach the host.
+
+## Compaction
+
+A long thread is summarized so that it keeps fitting its model's window and
+stops paying for everything it has ever read. The summary takes the place of
+the older messages; the newest stay as they are. There are three occasions:
+
+- Near the window. pi-durable compacts a thread as its requests come close to
+  the model's window, and on a window of 1M tokens or more already at 400,000
+  (`src/compact-at.ts`). A turn that has to wait for it shows "Compacting
+  context" meanwhile.
+- At rest. About ten minutes after a thread's last answer, if that answer's
+  request was at least as large as the plugin setting "Compact a resting
+  thread above this many tokens" (250,000 by default, and never more than 70%
+  of the model's window), and the model's cache lasts long enough (below),
+  the thread is summarized while the provider still has it in its cache. The
+  summary is asked for the way the thread's own requests are made (the same
+  messages, session and cache retention, with one more message at the end),
+  so everything before that message is read from the cache instead of being
+  paid for in full. The next message then starts from a small context.
+- On request. `/compact` in the composer, `bb thread compact`,
+  `bb thread tell --compact-first`, and the SDK's `threads.compact` and
+  `compactFirst` all reach it through bb's own compaction: a turn of its own
+  that ends when the summary is in place, or says that there was nothing to
+  compact yet.
+
+At rest means: the thread is idle, has no message waiting to be sent, no
+question or approval open, and no background task running. A thread that is
+not at rest is looked at again every two minutes until ten minutes before its
+model's cache runs out (the table below), and then left to the next answer.
+An archived thread is left alone.
+The time a thread is to be looked at is kept in `harness.sqlite`, so a server
+restart in between changes nothing, and a compaction the restart cut off is
+carried on.
+
+While the cache has more than ten minutes left, the compaction near the window
+and the one on request are summarized from the cache the same way; otherwise
+pi-durable's own summarizer writes them.
+
+When the cached summary fails (the provider fails, or what comes back is not a
+summary), a thread at rest is left as it is and is not asked again for an
+hour; near the window and on request, pi-durable's summarizer takes over.
+
+A compaction shows in the timeline as bb's "Context compacted" notice, as with
+other providers. One at rest is attached to the thread's last turn: the thread
+is not shown as working and is not marked unread.
+
+Setting the number to 0 turns compaction at rest off and nothing else: the
+long cache is still asked for, and the other two compactions are still
+summarized from it.
+
+### How long a thread stays in the cache
+
+Every request of a bb harness thread asks for the longest cache its provider
+offers, whatever the setting and whatever the thread's size
+(`cacheRetention: "long"` in pi-ai, and one field bb harness raises itself).
+`src/cache-lifetimes.ts` holds what that is for each provider and model, and
+compaction at rest takes its times from it. The lifetime is counted from the
+start of the thread's last request, since a provider restarts it whenever the
+cache is read.
+
+| Signed in to                              | Models                                                                               | The request asks for                                                                  | Counted on                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Anthropic, API key or Claude subscription | all                                                                                  | `cache_control: { type: "ephemeral", ttl: "1h" }` at every breakpoint                 | 1 hour                                         |
+| OpenRouter                                | Claude                                                                               | the same                                                                              | 1 hour                                         |
+| OpenAI, API key                           | GPT-5.6 and later                                                                    | `prompt_cache_options: { ttl: "12h" }` (pi-ai asks for `"30m"`; bb harness raises it) | 12 hours                                       |
+| OpenAI, API key                           | GPT-5.5, 5.5 Pro, 5.4, 5.2, the 5.1 family, GPT-5, GPT-5 Codex, GPT-4.1              | `prompt_cache_retention: "24h"`                                                       | 24 hours, which OpenAI calls the most it keeps |
+| OpenAI, API key                           | other earlier models                                                                 | the same field, which OpenAI lists no longer cache for                                | 5 minutes                                      |
+| ChatGPT subscription                      | GPT-5.6 and later                                                                    | nothing but `prompt_cache_key`: the endpoint takes no lifetime                        | 30 minutes, assumed                            |
+| OpenRouter                                | OpenAI's GPT-5.6 and later                                                           | `prompt_cache_retention: "24h"`, which OpenRouter does not say it passes on           | 30 minutes, assumed                            |
+| OpenRouter                                | OpenAI's earlier models                                                              | the same                                                                              | 5 minutes                                      |
+| another provider                          | where pi-ai's catalog states a long lifetime (Claude through GitHub Copilot: 1 hour) | what pi-ai sends for `"long"`                                                         | what the catalog states                        |
+| another provider                          | the rest                                                                             | what pi-ai sends for `"long"`                                                         | not known                                      |
+
+From that:
+
+- A thread is looked at ten minutes after its last answer and never later
+  than ten minutes before the lifetime ends: up to 50 minutes after the last
+  request on a one-hour cache, 20 minutes on a half-hour one.
+- A model whose cache lasts 20 minutes or less is never compacted at rest.
+  Ten minutes is what "at rest" means here: sooner than that, the person is
+  often still reading or writing the next message, and a summary then throws
+  away detail they are about to use, at the cost of a request over the whole
+  thread. On a five-minute cache there is no moment that is both at rest and
+  still cached.
+- A model with no known lifetime is never compacted at rest either.
+
+Where the numbers come from (read on 2026-12-05):
+
+- Anthropic: five minutes by default and one hour with `ttl: "1h"`; reading
+  the cache restarts its lifetime, also for a request that asks for an hour
+  but reads an entry written for five minutes; a longer lifetime must come
+  before a shorter one in a request, which is why every breakpoint asks for
+  the hour. Writing costs 1.25 times the input price for five minutes and 2
+  times for an hour; reading costs 0.1 times, less on some models.
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-caching>,
+  <https://platform.claude.com/docs/en/about-claude/pricing>
+- Claude subscription: Claude Code gives its main conversation the one-hour
+  cache within the plan's limits and chooses five minutes itself once the
+  plan draws on usage credits, so the hour is taken on both; bb harness
+  always asks for the hour. <https://code.claude.com/docs/en/prompt-caching>
+- OpenAI: from GPT-5.6 on, `prompt_cache_options.ttl` is `"30m"` (the
+  default) or `"12h"`, a minimum the cache is kept; writing costs 1.25
+  times the input price for 30 minutes and 2.5 times for 12 hours. Earlier
+  models take `prompt_cache_retention`: `"24h"` on the models listed, and
+  otherwise a cache kept in memory for 5 to 10 minutes without use, an hour at
+  most. <https://developers.openai.com/api/docs/guides/prompt-caching>
+- OpenRouter: Claude takes `ttl: "1h"` (five minutes by default). OpenAI's
+  models are cached "automatically"; a lifetime is documented only for
+  OpenRouter's own explicit breakpoints on GPT-5.6 and later, 30 minutes by
+  default. <https://openrouter.ai/docs/guides/best-practices/prompt-caching>
+
+Two rows are assumptions. OpenAI documents no lifetime for the ChatGPT
+subscription's endpoint, and pi-ai can send it none; an OpenAI engineer has
+said publicly that it keeps a signed-in thread's cache without limit. bb
+harness counts on the 30 minutes OpenAI gives the same models by default
+through its API. OpenRouter documents none for OpenAI's models reached
+without breakpoints, and is counted the same way. Each summary's record says
+how much of its request was read from the cache, which is how to check
+either.
+
+## What lives here
+
+- `server.ts`: the plugin's server entry. It reads the experiment, then
+  registers the provider with a server bridge (`src/bridge.ts`), the sign-in
+  RPC (`src/sign-ins/`) and an AI service for thread titles
+  (`src/ai-service.ts`).
+- `host.ts`: the part that runs on a machine and carries out `bash`, `read`,
+  `write`, `edit` and `save_attachment` there. A command is written to a file
+  and run with bash by a process of its own that outlives the daemon
+  (`src/command-store.ts`, `src/command-runner.ts`): with sh where the
+  machine has no bash, which a failed command's last line says. No process
+  has the command's text in its arguments, so `pkill -f` and `pgrep -f` in a
+  command cannot match the shell that runs it. `BB_THREAD_ID` and
+  `BB_PROJECT_ID` are set to the calling thread and its project, so the `bb`
+  command line knows them. The command is over when its shell exits: a
+  process left in the background keeps running, but nothing reads what it
+  still writes to the command's own output. A `read` of a picture (PNG,
+  JPEG, GIF or WebP, told by its bytes) is made smaller there to what the
+  thread's model takes (`src/pictures.ts`) and shown to the model as an image;
+  in a script the picture follows the script's output and the script gets a
+  description of it (`src/read-pictures.ts`).
+- `app.tsx`, `settings-section.tsx`: the Model sign-ins section of the
+  plugin's settings page.
+- `src/system-prompt.ts`: what the agent is told, one text per tool mode.
+- `src/translate.ts`: pi-durable's conversation entries become bb's thread
+  deltas.
+- `src/idle-compaction.ts`, `src/cache-lifetimes.ts`, `src/compact-at.ts`:
+  compaction at rest and from the cache, how long each provider keeps a
+  thread in its cache, and the size at which a large window is compacted.
+- `src/plugin-tools.ts`, `src/attachments.ts`, `src/code-mode.ts`,
+  `src/bb-tool.ts`, `src/skill-tool.ts`: other plugins' tools, pictures and
+  files, scripts, the bb SDK tool and skills.
+
+What is not built yet is listed in [GAPS.md](./GAPS.md).

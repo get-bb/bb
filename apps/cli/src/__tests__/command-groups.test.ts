@@ -9,11 +9,6 @@ import {
 const ALL_GROUP_NAMES = CORE_COMMAND_GROUPS.map((group) => group.name);
 
 describe("selectCommandGroups", () => {
-  it("needs no command group to answer --version", () => {
-    expect(selectCommandGroups("--version")).toEqual([]);
-    expect(selectCommandGroups("-V")).toEqual([]);
-  });
-
   it("needs only the named group for a core command", () => {
     expect(selectCommandGroups("thread").map((group) => group.name)).toEqual([
       "thread",

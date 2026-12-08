@@ -1,0 +1,35 @@
+{
+  "name": "@bb-box/app-kit",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/declare.ts",
+    "./address": "./src/address.ts",
+    "./frontend": "./src/frontend.ts",
+    "./react": "./src/react.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "catalog:",
+    "@types/ws": "8.18.2",
+    "react": "catalog:",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}

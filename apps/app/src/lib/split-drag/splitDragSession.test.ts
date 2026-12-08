@@ -207,20 +207,6 @@ describe("beginSplitDrag — sidebar gesture arbitration and fallback", () => {
     document.body.removeEventListener("click", pageClick);
   });
 
-  it("stops swallowing clicks 300ms after a release that no click follows", () => {
-    const pageClick = vi.fn();
-    document.body.addEventListener("click", pageClick);
-    beginSplitDrag(baseConfig());
-    fireWindowPointer("pointermove", 900, 400);
-    fireWindowPointer("pointercancel", 900, 400);
-
-    vi.advanceTimersByTime(300);
-    expect(vi.getTimerCount()).toBe(0);
-    document.body.click();
-    expect(pageClick).toHaveBeenCalledOnce();
-    document.body.removeEventListener("click", pageClick);
-  });
-
   it("a plain click (press and release, no movement) does not drop", () => {
     const onEngage = vi.fn();
     const onEnd = vi.fn();

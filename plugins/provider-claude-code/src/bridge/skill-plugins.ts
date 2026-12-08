@@ -176,13 +176,11 @@ export async function filterClaudeSkillRoots(args: {
       try {
         symlinkSync(dirname(file.realPath), linkPath, "junction");
       } catch (error) {
-        if (
-          !(
-            error instanceof Error &&
-            "code" in error &&
-            error.code === "EEXIST"
-          )
-        )
+        if (!(
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "EEXIST"
+        ))
           throw error;
       }
     }

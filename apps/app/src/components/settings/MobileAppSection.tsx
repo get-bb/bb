@@ -136,11 +136,13 @@ export function MobileAppSection() {
           </a>
         </SettingsSection>
       </div>
-      <MobileServerAccess
-        renderPluginSettings={(pluginId) => (
-          <PluginMobileSettingsSections pluginId={pluginId} />
-        )}
-      />
+      {!handshake && (
+        <MobileServerAccess
+          renderPluginSettings={(pluginId) => (
+            <PluginMobileSettingsSections pluginId={pluginId} />
+          )}
+        />
+      )}
     </section>
   );
 }

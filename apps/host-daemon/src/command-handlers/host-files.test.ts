@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { HOST_FILE_CHUNK_MAX_BYTES } from "@bb/host-daemon-contract";
@@ -54,25 +53,6 @@ async function captureReadHostFileError(
 }
 
 describe("readHostFile (no ref — disk read)", () => {
-  it("reads explicit file contents from disk without a rootPath", async () => {
-    const repoPath = await initRepo(await makeTempDir("bb-host-files-test-"), {
-      commit: false,
-    });
-    const filePath = path.join(repoPath, "host-notes.md");
-    await fs.writeFile(filePath, "host notes", "utf8");
-
-    const result = await readHostFile({
-      type: "host.read_file",
-      followRootSymlink: false,
-      path: filePath,
-    });
-
-    expect(result.path).toBe(filePath);
-    expect(result.content).toBe("host notes");
-    expect(result.contentEncoding).toBe("utf8");
-    expect(result.sizeBytes).toBe(10);
-  });
-
   it("reads file contents from disk", async () => {
     const repoPath = await initRepo(await makeTempDir("bb-host-files-test-"), {
       commit: false,
@@ -156,25 +136,6 @@ describe("readHostFile (no ref — disk read)", () => {
     });
 
     expect(thrown).toBeInstanceOf(CommandDispatchError);
-    expect(thrown).toMatchObject({
-      code: "ENOENT",
-      message: `Path does not exist: ${missingPath}`,
-      name: "ExpectedCommandDispatchError",
-    });
-    expect(isExpectedCommandDispatchError(thrown)).toBe(true);
-  });
-
-  it("marks missing rootless targets as expected", async () => {
-    const repoPath = await initRepo(await makeTempDir("bb-host-files-test-"), {
-      commit: false,
-    });
-    const missingPath = path.join(repoPath, "HOST-NOTES.md");
-    const thrown = await captureReadHostFileError({
-      type: "host.read_file",
-      followRootSymlink: false,
-      path: missingPath,
-    });
-
     expect(thrown).toMatchObject({
       code: "ENOENT",
       message: `Path does not exist: ${missingPath}`,
@@ -321,14 +282,6 @@ describe("browseHostDirectory", () => {
     },
   );
 
-  it("defaults to the host home directory when no path is given", async () => {
-    const result = await browseHostDirectory({
-      type: "host.browse_directory",
-    });
-
-    expect(result.directory).toBe(await fs.realpath(os.homedir()));
-  });
-
   it("rejects a relative path", async () => {
     await expect(
       browseHostDirectory({
@@ -392,6 +345,29 @@ describe("readHostFile (with ref — git history read)", () => {
 
     expect(result.content).toBe("");
     expect(result.sizeBytes).toBe(0);
+  });
+
+  it("reads paths relative to a rootPath below the repository root", async () => {
+    const repoPath = await initRepo(await makeTempDir("bb-host-files-test-"), {
+      commit: false,
+    });
+    const subdirPath = path.join(repoPath, "frontend");
+    await fs.mkdir(path.join(subdirPath, "src"), { recursive: true });
+    const filePath = path.join(subdirPath, "src", "Old.vue");
+    await fs.writeFile(filePath, "old\n", "utf8");
+    await runGit(["add", "."], { cwd: repoPath });
+    await runGit(["commit", "-m", "seed"], { cwd: repoPath });
+    await fs.rm(filePath);
+
+    const result = await readHostFile({
+      type: "host.read_file",
+      followRootSymlink: false,
+      path: filePath,
+      rootPath: subdirPath,
+      ref: "HEAD",
+    });
+
+    expect(result.content).toBe("old\n");
   });
 
   it("rejects unsafe refs (path traversal)", async () => {

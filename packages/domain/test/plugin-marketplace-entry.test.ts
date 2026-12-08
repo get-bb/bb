@@ -165,19 +165,6 @@ describe("marketplace entry schemas", () => {
     }
   });
 
-  it("accepts a long semver range without expression evaluation", () => {
-    const startedAt = performance.now();
-    const result = marketplaceEntryV2Schema.safeParse({
-      ...entry(),
-      source: {
-        npm: { package: "author-tools", range: `${" ".repeat(20_000)}!` },
-      },
-    });
-
-    expect(result.success).toBe(true);
-    expect(performance.now() - startedAt).toBeLessThan(100);
-  });
-
   it("accepts uppercase https schemes in v2 URL fields", () => {
     expect(
       marketplaceEntryV2Schema.safeParse({

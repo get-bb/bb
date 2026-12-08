@@ -19,10 +19,10 @@
     "@bb/tsconfig": "workspace:*",
     "@types/node": "^22.20.5",
     "cross-env": "^10.1.0",
-    "playwright-core": "1.58.2",
+    "playwright-core": "1.65.2",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "tsx": "^4.23.15",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }

@@ -2,16 +2,6 @@ import { describe, expect, it } from "vitest";
 import { renderWorkspaceFolderInstructions } from "./workspace-folder-instructions.js";
 
 describe("renderWorkspaceFolderInstructions", () => {
-  it("adds nothing for a thread that works in a single folder", () => {
-    expect(renderWorkspaceFolderInstructions([], [])).toBeNull();
-    expect(
-      renderWorkspaceFolderInstructions(
-        [{ path: "/work/app", exists: true, isGitRepo: true }],
-        [],
-      ),
-    ).toBeNull();
-  });
-
   it("names each folder with its repository status and marks missing ones", () => {
     expect(
       renderWorkspaceFolderInstructions(

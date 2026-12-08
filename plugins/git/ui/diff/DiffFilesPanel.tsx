@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { experimental_useCanOpenFileExternally as useCanOpenFileExternally } from "@get-bb/plugin-sdk/app";
+import {
+  experimental_useCanOpenFileExternally as useCanOpenFileExternally,
+  type ExperimentalLiveFileTarget,
+} from "@get-bb/plugin-sdk/app";
 import type { DiffPresentation } from "@bb/shared-ui/git-diff/renderers";
 import type { RequestDiffFileContents } from "@bb/shared-ui/git-diff/card-body";
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
@@ -19,6 +22,7 @@ import {
   useDiffViewedRevisions,
   useSetDiffFileViewed,
 } from "./diff-data.js";
+import { resolveGitFilePathRoot } from "../file-target.js";
 import { DiffFileCard } from "./DiffFileCard.js";
 import {
   type DiffFileCardUiState,
@@ -49,6 +53,7 @@ interface DiffFilesPanelProps {
   isPlaceholder: boolean;
   isLive: boolean;
   filePathRoot?: string | null;
+  resolveFileTarget: (path: string) => ExperimentalLiveFileTarget;
   scrollToPath?: string | null;
   onScrolledToPath?: () => void;
   onOpenFileInEditor?: (path: string) => void;
@@ -70,6 +75,7 @@ export function DiffFilesPanel({
   isPlaceholder,
   isLive,
   filePathRoot,
+  resolveFileTarget,
   scrollToPath,
   onScrolledToPath,
   onOpenFileInEditor,
@@ -241,6 +247,7 @@ export function DiffFilesPanel({
               <DiffFileRow
                 environmentId={environmentId}
                 entry={entry}
+                repos={repos}
                 diffIdentity={diffIdentity}
                 fileCount={files.length}
                 collapsed={isCardCollapsed(entry)}
@@ -252,6 +259,7 @@ export function DiffFilesPanel({
                 isViewedDisabled={!isViewedLoaded}
                 setViewed={setViewed}
                 filePathRoot={filePathRoot}
+                resolveFileTarget={resolveFileTarget}
                 patchState={getPatchState(entry.path)}
                 loadPath={loadPath}
                 retry={retry}
@@ -322,6 +330,7 @@ function DiffRepoHeader({ header }: { header: DiffRepoHeaderModel }) {
 interface DiffFileRowProps {
   environmentId: string;
   entry: DiffFileEntry;
+  repos: readonly GitDiffRepo[];
   diffIdentity: string;
   fileCount: number;
   collapsed: boolean;
@@ -331,6 +340,7 @@ interface DiffFileRowProps {
   isViewedDisabled: boolean;
   setViewed: (entry: DiffFileEntry, viewed: boolean) => void;
   filePathRoot?: string | null;
+  resolveFileTarget: (path: string) => ExperimentalLiveFileTarget;
   patchState: DiffPatchState;
   loadPath: (path: string) => void;
   retry: (path: string) => void;
@@ -342,6 +352,7 @@ interface DiffFileRowProps {
 function DiffFileRow({
   environmentId,
   entry,
+  repos,
   diffIdentity,
   fileCount,
   collapsed,
@@ -351,6 +362,7 @@ function DiffFileRow({
   isViewedDisabled,
   setViewed,
   filePathRoot,
+  resolveFileTarget,
   patchState,
   loadPath,
   retry,
@@ -358,11 +370,9 @@ function DiffFileRow({
   onOpenFilePreview,
   onRequestFileContents,
 }: DiffFileRowProps) {
-  const canOpenFileExternally = useCanOpenFileExternally({
-    kind: "workspace",
-    environmentId,
-    path: entry.path,
-  });
+  const canOpenFileExternally = useCanOpenFileExternally(
+    resolveFileTarget(entry.path),
+  );
 
   const handleToggleCollapsed = useCallback(() => {
     const current =
@@ -394,7 +404,11 @@ function DiffFileRow({
       isViewed={isViewed}
       isViewedDisabled={isViewedDisabled}
       onViewedChange={handleViewedChange}
-      filePathRoot={filePathRoot}
+      filePathRoot={resolveGitFilePathRoot({
+        path: entry.path,
+        repos,
+        workspacePath: filePathRoot ?? null,
+      })}
       isCollapsed={collapsed}
       onToggleCollapsed={handleToggleCollapsed}
       patchState={patchState}

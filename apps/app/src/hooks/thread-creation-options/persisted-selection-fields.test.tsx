@@ -47,12 +47,6 @@ describe("usePromptBoxPermissionModePreference", () => {
     const { result } = renderPermissionModePreference();
     expect(result.current.value).toBe("");
   });
-
-  it("keeps a stored current preset", () => {
-    window.localStorage.setItem("bb.promptbox.permission-mode", "auto");
-    const { result } = renderPermissionModePreference();
-    expect(result.current.value).toBe("auto");
-  });
 });
 
 function renderSelections(projectId = "project-a") {

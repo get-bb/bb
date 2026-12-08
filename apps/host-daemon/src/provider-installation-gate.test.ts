@@ -348,6 +348,7 @@ describe("providerInstallationGateKey", () => {
             value: "/opt/codex/bin/codex",
             source: { plugin: "managed-codex" },
             reason: "plugin ships Codex",
+            recordValue: false,
           },
         ],
         bridgeLaunch: BRIDGE_LAUNCH,

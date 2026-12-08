@@ -247,7 +247,7 @@ describe("assistant streaming Markdown rendering", () => {
         (preview) =>
           Array.from(preview.querySelectorAll("p"), (p) => p.textContent),
       );
-    expect(markdownPreviewParagraphs()).toEqual([["Intro."], ["A.", "B"]]);
+    expect(markdownPreviewParagraphs()).toEqual([["Intro.", "A.", "B"]]);
     const line = view.container.querySelector("pre code span.sh__line");
     const code = line?.closest("code");
     if (!line || !code) {
@@ -265,8 +265,7 @@ describe("assistant streaming Markdown rendering", () => {
     const mutations = observer.takeRecords();
     observer.disconnect();
     expect(markdownPreviewParagraphs()).toEqual([
-      ["Intro.", "A.", "B"],
-      ["C.", "D"],
+      ["Intro.", "A.", "B", "C.", "D"],
     ]);
     expect(mutations).toHaveLength(0);
     expect(line.isConnected).toBe(true);

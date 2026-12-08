@@ -458,9 +458,9 @@ it("ignores duplicate authoritative settlement without duplicate delivery", asyn
 });
 
 it.each(["bb-first", "bb-last"])(
-  "real Pi 0.84 starts B inside an async settlement handler before A stdout (%s)",
+  "real Pi starts B inside an async settlement handler before A stdout (%s)",
   async (order) => {
-    expect(VERSION).toBe("0.84.4");
+    expect(VERSION).toBe("1.8.0");
     const h = harness();
     const dir = mkdtempSync(join(tmpdir(), "bb-pi-real-settlement-"));
     const settingsManager = SettingsManager.inMemory({

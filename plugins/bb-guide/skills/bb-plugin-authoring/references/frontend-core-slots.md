@@ -79,7 +79,11 @@ Slot props contracts (versioned, additive-only):
   `SettingsListAction` an "Add …" row at the end of a nested group. Pass
   `dividers={false}` when items nest, so the nested hairline carries the
   grouping. For a value picker in a row, put `SETTINGS_INLINE_SELECT_CLASS`
-  on the `SelectTrigger` and `align="end"` on its `SelectContent`. Use the
+  on the `SelectTrigger` and `align="end"` on its `SelectContent`. For a
+  setting whose options each need a sentence of explanation, use
+  `ChoiceDropdownSetting` from `npx shadcn add @bb/settings-choice-dropdown`:
+  a label and description with a dropdown listing each option's title and
+  description. Use the
   existing hooks (`useRpc`, `useRealtime`,
   `useRealtimeConnectionState`, `useSettings`, `useBbNavigate`, `useBbContext`)
   for data. Enabled plugins appear in the
@@ -97,7 +101,7 @@ Slot props contracts (versioned, additive-only):
   directly or use the vendored responsive overlay primitives. A crash hides
   only that overlay. Use a content script instead for DOM enhancement that does
   not need React context. Experimental: see `docs/api_to_audit.md`.
-- `navPanel` → `{ subPath: string }` — owns the whole route at
+- `navPanel` → `{ subPath: string, experimental_search?: string }` — owns the whole route at
   `/plugins/<pluginId>/<path>/*` and gets its own navigation rail destination. `subPath`
   is the route remainder after the panel root (`""` at the root) as it appears
   in the URL, with each segment still percent-encoded, so deep links like
@@ -107,6 +111,14 @@ Slot props contracts (versioned, additive-only):
   `useBbNavigate().toPluginPanel(path, { subPath, replace? })`, passing
   unencoded segments (bb encodes them) — browser back/forward then walks
   panel-internal history (prefer this over hash routing).
+  To make filters or a listing selection shareable, pass
+  `experimental_search: new URLSearchParams({ q, source }).toString()` beside
+  `subPath`. Use `replace: true` for live filter edits; omit `replace` to push
+  a selection users can return from with Back. Omit the search to clear it.
+  The main panel body and its page-title hook receive their pane's search with a leading `?` (or
+  `undefined` with no query); read it with `new URLSearchParams(experimental_search)`.
+  The query is never part of `subPath`. Header, sidebar and tab slots do not
+  receive it.
   Registration:
   `{ id, title, icon, path, component, experimental_useBadge?, experimental_usePageTitle?, headerContent?, experimental_sidebar?, experimental_headerTitle?, experimental_hideFromNavigation? }`.
   The host renders your compact plugin icon + `title` into the shared app
@@ -201,7 +213,7 @@ Slot props contracts (versioned, additive-only):
   thread action tabs.
   Experimental: see `docs/api_to_audit.md`.
 - `experimental_environmentProviderInputs` → `{ projectId, target, value,
-onChange }` — the control the New Thread environment picker renders beside
+  onChange }` — the control the New Thread environment picker renders beside
   one of this plugin's environment providers while it is selected, for the
   provider's declared `inputs` (backend-events.md). Registration:
   `{ environmentProviderId, component }`. `projectId` is null in projectless
@@ -248,7 +260,7 @@ onChange }` — the control the New Thread environment picker renders beside
   `app.experimental_sidebarFooter.register({ kind: "action", ... })` so actions
   and disclosures share one surface.
 - `experimental_sidebarNavigation` → `{ isCompactViewport, placement,
-experimental_Original }` — draws the sidebar navigation. Registration:
+  experimental_Original }` — draws the sidebar navigation. Registration:
   `{ id, title, description?, placement?, component, headerComponent? }`,
   where `placement` is `"rail"` or `"list"` (the default). The optional
   `headerComponent` receives `{ width, controlSize, isCompactViewport }` and
@@ -280,7 +292,7 @@ experimental_Original }` — draws the sidebar navigation. Registration:
   extension selects and "Open with" never lists; it shows only files the
   plugin opens with `opener`. `source` is
   `{ kind: "workspace" | "host" | "thread-storage", threadId, environmentId,
-projectId, experimental_hostId? }` (nullable fields). The optional host ID
+  projectId, experimental_hostId? }` (nullable fields). The optional host ID
   selects a project-backed workspace host and persists in opener-tab parameters.
   The `path` follows the source (workspace:
   worktree-relative; host: absolute; thread-storage: storage-relative).

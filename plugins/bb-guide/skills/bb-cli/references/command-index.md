@@ -108,6 +108,7 @@ It lists primary and selected-only models. Use `--selected-model <model-id>` to 
 - `bb machine show`
 - `bb machine reconnect`
 - `bb machine rename`
+- `bb machine set`
 - `bb machine remove`
 - `bb machine suspend`
 - `bb machine resume`
@@ -177,6 +178,7 @@ It lists primary and selected-only models. Use `--selected-model <model-id>` to 
 - `bb thread create`
 - `bb thread new`
 - `bb thread fork`
+- `bb thread sidebar-page`
 - `bb thread list`
 - `bb thread show`
 - `bb thread get`
@@ -236,6 +238,10 @@ It lists primary and selected-only models. Use `--selected-model <model-id>` to 
 - `bb thread background-tasks`
 - `bb thread background-tasks list`
 - `bb thread background-tasks stop`
+- `bb thread env`
+- `bb thread env list`
+- `bb thread env attach`
+- `bb thread env detach`
 - `bb thread interactions`
 - `bb thread interactions list`
 - `bb thread interactions show`

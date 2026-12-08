@@ -7,6 +7,8 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { GIT_DIFF_TAB_ID } from "./contract.js";
 import { GitChangesContextCardRow } from "./ui/context-card/GitChangesContextCardRow.js";
+import { WorktreesContextCardSection } from "./ui/context-card/WorktreesContextCardSection.js";
+import { WorktreesInfoSection } from "./ui/info/WorktreesInfoSection.js";
 import { useDiffTabVisible } from "./ui/diff/diff-tab-visible.js";
 import { gitDiffTabTarget } from "./ui/diff-tab-target.js";
 import {
@@ -100,6 +102,19 @@ export default definePluginApp((app) => {
     group: experimental_THREAD_INFO_SECTION_GROUPS.changes,
     order: 20,
     component: UncommittedChangesInfoSection,
+  });
+  app.slots.experimental_threadInfoSection({
+    id: "worktrees",
+    group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+    order: 30,
+    component: WorktreesInfoSection,
+  });
+  app.slots.experimental_threadContextItem({
+    id: "worktrees",
+    title: "Worktrees",
+    group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+    order: 20,
+    card: { section: WorktreesContextCardSection },
   });
   app.slots.experimental_threadContextItem({
     id: "changed-files",

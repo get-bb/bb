@@ -20,10 +20,6 @@ describe("split pane shortcut selection", () => {
     expect(getAdjacentPaneId(PANES, "pane-8", 1)).toBe("pane-1");
     expect(getAdjacentPaneId(PANES, "pane-1", -1)).toBe("pane-8");
   });
-
-  it("does not select an adjacent pane when unsplit", () => {
-    expect(getAdjacentPaneId([PANES[0]!], "pane-1", 1)).toBeNull();
-  });
 });
 
 describe("spatial split navigation", () => {

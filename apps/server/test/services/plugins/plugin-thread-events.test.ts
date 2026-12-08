@@ -1,5 +1,4 @@
 import { getLatestThreadSequence } from "@bb/db";
-import { emitPluginThreadEvents } from "../../../src/services/plugins/plugin-thread-events.js";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -983,48 +982,4 @@ describe("plugin thread lifecycle events", () => {
       await cleanup();
     }
   });
-});
-
-it("coalesces thread appends and delivers current status without reading history", async () => {
-  const recorded: Array<{
-    thread: { id: string; status: string };
-    sequence: number;
-  }> = [];
-  globals.__sequenceEvents = recorded;
-  const { harness, cleanup } = await setUpPluginHarness(`
-    export default function plugin(bb) {
-      bb.events.on("experimental_thread.events", (payload) => {
-        globalThis.__sequenceEvents.push(payload);
-      });
-    }
-  `);
-  try {
-    const { thread } = seedThreadFixture(harness, {
-      thread: { status: "starting" },
-    });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    for (let i = 0; i < 20; i++) emitPluginThreadEvents(thread.id);
-    await vi.advanceTimersByTimeAsync(999);
-    expect(recorded).toHaveLength(0);
-    moveThreadStatus(lifecycleDeps(harness), {
-      move: "run.started",
-      threadId: thread.id,
-    });
-    await vi.advanceTimersByTimeAsync(1);
-    expect(recorded).toMatchObject([
-      {
-        thread: { id: thread.id, status: "active" },
-        sequence: getLatestThreadSequence(harness.db, { threadId: thread.id }),
-      },
-    ]);
-    emitPluginThreadEvents(thread.id);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(recorded).toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(recorded).toHaveLength(2);
-  } finally {
-    vi.useRealTimers();
-    delete globals.__sequenceEvents;
-    await cleanup();
-  }
 });

@@ -74,11 +74,11 @@ export interface AcpDialect {
   readonly modelCatalogSettle?: AcpModelCatalogSettle;
   readonly elicitationDescriptionIsHeading?: boolean;
   readonly nativeQuestion?: AcpNativeQuestion;
-  readonly asksBeforeWorkspaceEdits?: boolean;
   systemPromptParams?(
     instructions: string,
     capabilities: AcpAgentCapabilities,
   ): Record<string, unknown> | undefined;
+  readonly deferBridgeTools?: boolean;
 }
 
 export interface AcpModelCatalogSettle {
@@ -495,7 +495,6 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   maintenance: GROK_ACP_MAINTENANCE,
   modelSupportFromSessionModels: grokModelSupportFromSessionModels,
   nativeQuestion: GROK_NATIVE_QUESTION,
-  asksBeforeWorkspaceEdits: true,
 };
 
 const ompBashRawInputSchema = z
@@ -706,6 +705,7 @@ const antigravitySystemPromptAppendSchema = z.object({
 
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   id: "antigravity",
+  deferBridgeTools: true,
   systemPromptParams: (instructions, capabilities) =>
     antigravitySystemPromptAppendSchema.safeParse(capabilities.meta).success
       ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } }

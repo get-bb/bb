@@ -1,7 +1,12 @@
-import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
+import type { PluginShellSummary } from "@bb/server-contract";
+
+type PluginAttentionSubject = Pick<
+  PluginShellSummary,
+  "id" | "name" | "enabled" | "status" | "statusDetail"
+>;
 
 export function pluginNeedsAttention(
-  plugin: Pick<PluginListItem, "enabled" | "status">,
+  plugin: Pick<PluginAttentionSubject, "enabled" | "status">,
 ): boolean {
   return (
     plugin.enabled &&
@@ -11,14 +16,14 @@ export function pluginNeedsAttention(
   );
 }
 
-export function pluginsNeedingAttention(
-  plugins: readonly PluginListItem[],
-): PluginListItem[] {
+export function pluginsNeedingAttention<T extends PluginAttentionSubject>(
+  plugins: readonly T[],
+): T[] {
   return plugins.filter(pluginNeedsAttention);
 }
 
 export function pluginAttentionLabel(
-  plugins: readonly PluginListItem[],
+  plugins: readonly PluginAttentionSubject[],
 ): string {
   if (plugins.length !== 1) return `${plugins.length} plugins are not running`;
   const [plugin] = plugins;

@@ -1,4 +1,5 @@
 import { resolvePortableCommand } from "@bb/process-utils";
+import type { BridgeMcpServer } from "@bb/provider-bridge-protocol";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -102,6 +103,38 @@ function toSessionMcpServer(
     url: expandEnvReferences(server.url, args.env),
     headers: expandEntries(server.headers, args.env),
   };
+}
+
+export function toContributedMcpServers(args: {
+  mcpServers: readonly BridgeMcpServer[];
+  capabilities: AcpAgentCapabilities["mcp"];
+  reservedNames: ReadonlySet<string>;
+  stdioProxy: (server: BridgeMcpServer) => AcpMcpServerConfig;
+  log: (message: string) => void;
+}): AcpSessionMcpServer[] {
+  const servers: AcpSessionMcpServer[] = [];
+  for (const server of args.mcpServers) {
+    if (args.reservedNames.has(server.name)) {
+      args.log(
+        `skipped contributed MCP server "${server.name}": the name is reserved by bb`,
+      );
+      continue;
+    }
+    if (!args.capabilities.http) {
+      servers.push(args.stdioProxy(server));
+      continue;
+    }
+    servers.push({
+      type: "http",
+      name: server.name,
+      url: server.url,
+      headers: Object.entries(server.headers).map(([name, value]) => ({
+        name,
+        value,
+      })),
+    });
+  }
+  return servers;
 }
 
 function transportSupported(

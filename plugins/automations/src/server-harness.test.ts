@@ -712,26 +712,6 @@ describe("automations server plugin harness", () => {
     await harness.dispose();
   });
 
-  it("prints help for the whole CLI and for one command with exit 0", async () => {
-    const { harness } = await bootAutomationsPlugin();
-
-    const topLevel = await harness.runCli(["--help"]);
-    expect(topLevel.exitCode, topLevel.stderr).toBe(0);
-    expect(topLevel.stdout).toContain("bb automation list");
-    expect(topLevel.stdout).toContain("bb automation delete");
-
-    const perCommand = await harness.runCli(["runs", "--help"]);
-    expect(perCommand.exitCode, perCommand.stderr).toBe(0);
-    expect(perCommand.stdout).toContain("bb automation runs <automationId>");
-    expect(perCommand.stdout).toContain("--limit <1-200>");
-
-    const bare = await harness.runCli([]);
-    expect(bare.exitCode, bare.stderr).toBe(0);
-    expect(bare.stdout).toContain("bb automation <command> [options]");
-
-    await harness.dispose();
-  });
-
   it("rejects a positional argument to list", async () => {
     const { harness } = await bootAutomationsPlugin();
 
@@ -1227,6 +1207,52 @@ describe("automations server plugin harness", () => {
       }
     },
   );
+
+  it("requires --host for hostless new-worktree placement", async () => {
+    const { harness } = await bootAutomationsPlugin();
+    try {
+      harness.sdk.stub("threads.get", async ({ threadId }) => ({
+        ...makeThreadResponse({ id: threadId }),
+        environment: null,
+      }));
+      const args = [
+        "create",
+        "--project",
+        PROJECT_ID,
+        "--name",
+        "Hostless placement",
+        "--in",
+        "30m",
+        "--prompt",
+        "Check build",
+        "--provider",
+        "codex",
+        "--model",
+        "gpt-5",
+        "--new-environment",
+        "worktree",
+      ];
+      const missing = await harness.runCli(args, { threadId: THREAD_ID });
+      expect(missing.exitCode).toBe(1);
+      expect(missing.stderr).toContain("pass --host <machine>");
+      harness.sdk.stub("hosts.list", async () => [
+        { id: "host_test", name: "bee" },
+      ]);
+      const placed = await harness.runCli(
+        [...args, "--host", "bee", "--json"],
+        { threadId: THREAD_ID },
+      );
+      expect(placed.exitCode).toBe(0);
+      expect(
+        JSON.parse(placed.stdout ?? "{}").execution.environment,
+      ).toMatchObject({
+        hostId: "host_test",
+        workspace: { type: "managed-worktree" },
+      });
+    } finally {
+      await harness.dispose();
+    }
+  });
 
   it("rejects a date-only --at as ambiguous", async () => {
     const { harness } = await bootAutomationsPlugin();

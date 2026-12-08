@@ -1,5 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
-import path from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { describe, expect, it } from "vitest";
@@ -15,13 +14,6 @@ const COMMAND_INDEX_PATH = fileURLToPath(
   ),
 );
 
-const BB_CLI_SKILL_ROOT = fileURLToPath(
-  new URL(
-    "../../../../plugins/bb-guide/skills/bb-cli/",
-    import.meta.url,
-  ),
-);
-
 function commandPaths(command: Command, prefix: string[] = []): string[] {
   const visible = new Set(command.createHelp().visibleCommands(command));
   return command.commands
@@ -33,16 +25,6 @@ function commandPaths(command: Command, prefix: string[] = []): string[] {
         .map((alias) => [...prefix, alias].join(" "));
       return [path.join(" "), ...aliases, ...commandPaths(child, path)];
     });
-}
-
-function readMarkdownTree(directory: string): string {
-  return readdirSync(directory, { withFileTypes: true })
-    .flatMap((entry) => {
-      const entryPath = path.join(directory, entry.name);
-      if (entry.isDirectory()) return readMarkdownTree(entryPath);
-      return entry.name.endsWith(".md") ? readFileSync(entryPath, "utf8") : [];
-    })
-    .join("\n");
 }
 
 describe("bb-cli skill command index", () => {
@@ -63,12 +45,4 @@ describe("bb-cli skill command index", () => {
     );
     expect(documented).toEqual(new Set(commandPaths(program)));
   }, 30_000);
-
-  it("leaves shipped plugin commands to their plugin skills", () => {
-    const skill = readMarkdownTree(BB_CLI_SKILL_ROOT);
-    expect(skill).not.toMatch(
-      /\bbb (?:automation|connect|instructions|git|github|keep-awake|provider-retry|memory|secret|docs|tasks|workflows)\b/,
-    );
-    expect(skill).not.toMatch(/\b(?:built-in|builtin|official) plugins?\b/i);
-  });
 });

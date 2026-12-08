@@ -1,0 +1,19 @@
+{
+  "no-arbitrary-text-size": {
+    "apps/app/src/components/secondary-panel/BrowserTabContent.tsx": 1,
+    "apps/app/src/components/thread/timeline/ThreadTimelineRows.tsx": 1,
+    "packages/shared-ui/src/components/ui/calendar.tsx": 2,
+    "packages/shared-ui/src/components/ui/form.tsx": 2,
+    "plugins/github/app.tsx": 2,
+    "plugins/plugin-api-docs/src/annotation.tsx": 1,
+    "plugins/theme-preview/app.tsx": 1
+  },
+  "no-achromatic-oklch": {
+    "apps/app/src/components/ui/theme.css": 18,
+    "plugins/theme-preview/server.ts": 12
+  },
+  "no-css-scope": {},
+  "no-mocked-database": {},
+  "no-direct-modal-primitive": {},
+  "vitest-shared-worker-projects": {}
+}

@@ -1,6 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { PassThrough, Writable } from "node:stream";
 import {
+  BRIDGE_JSON_RPC_ERRORS,
   experimental_isProviderBridgeRecording,
   experimental_killPortableProcess,
   experimental_readBoundedLines,
@@ -55,6 +56,15 @@ export class PiRpcChildExitedError extends Error {
       }`,
     );
     this.name = "PiRpcChildExitedError";
+  }
+}
+
+export class PiRpcTimeoutError extends Error {
+  readonly code = BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT;
+
+  constructor(message: string) {
+    super(message);
+    this.name = "PiRpcTimeoutError";
   }
 }
 
@@ -209,7 +219,9 @@ export class PiRpcChild {
           : setTimeout(() => {
               this.pending.delete(id);
               reject(
-                new Error(`pi did not answer ${String(command.type)} in time`),
+                new PiRpcTimeoutError(
+                  `pi did not answer ${String(command.type)} in time`,
+                ),
               );
             }, timeoutMs);
       timer?.unref?.();

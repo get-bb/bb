@@ -53,6 +53,102 @@ function rejections(effects: readonly ThreadLifecycleEffect[]) {
   );
 }
 
+describe("work in the server that a restart lost", () => {
+  it("interrupts an active thread with the restart as the reason and no word of a daemon", () => {
+    const transition = transitionThreadLifecycle(
+      state({
+        status: "active",
+        activeTurnId: "turn-1",
+        requests: [request({ kind: "new-turn", phase: "unconfirmed" })],
+      }),
+      { type: "server-work.lost" },
+    );
+
+    expect(transition.next.status).toBe("error");
+    expect(transition.next.requests).toEqual([]);
+    expect(transition.effects).toContainEqual({
+      kind: "append-turn-interrupted",
+      turnId: "turn-1",
+      providerCheckpointId: null,
+    });
+    expect(transition.effects).toContainEqual({
+      kind: "append-interruption",
+      reason: "server-restarted",
+      cause: null,
+      onlyIfMissing: false,
+    });
+    expect(transition.effects).toContainEqual({
+      kind: "append-system-error",
+      code: "thread_command_failed",
+      message: "Thread interrupted because the bb server restarted",
+      detail:
+        "The work in progress could not be carried on. Send a message to continue.",
+      turnId: "turn-1",
+    });
+    expect(JSON.stringify(transition.effects).toLowerCase()).not.toContain(
+      "daemon",
+    );
+  });
+
+  it("fails a start that never began, in the server's words", () => {
+    const transition = transitionThreadLifecycle(
+      state({
+        status: "starting",
+        requests: [request({ kind: "thread-start", phase: "unconfirmed" })],
+      }),
+      { type: "server-work.lost" },
+    );
+
+    expect(transition.next.status).toBe("error");
+    expect(transition.effects).toContainEqual({
+      kind: "append-system-error",
+      code: "thread_command_failed",
+      message: "Thread start was interrupted",
+      detail:
+        "The bb server restarted before the thread started. Send a message to try again.",
+      turnId: null,
+    });
+    expect(JSON.stringify(transition.effects)).not.toMatch(/daemon|machine/iu);
+  });
+
+  it("settles a stop that was waiting, and releases a completion that was held", () => {
+    const stopping = transitionThreadLifecycle(
+      state({
+        status: "stopping",
+        activeTurnId: "turn-1",
+        stop: {
+          ackedAt: null,
+          reason: "manual-stop",
+          requestedAt: 1,
+          sentAt: 1,
+        },
+      }),
+      { type: "server-work.lost" },
+    );
+    expect(stopping.next.status).toBe("idle");
+    expect(stopping.next.stop).toBeNull();
+
+    const held = transitionThreadLifecycle(
+      state({
+        status: "active",
+        heldCompletion: { status: "completed", turnId: "turn-1" },
+        requests: [request({ kind: "steer", phase: "unconfirmed" })],
+      }),
+      { type: "server-work.lost" },
+    );
+    expect(held.next.status).toBe("idle");
+    expect(kinds(held.effects)).not.toContain("append-interruption");
+  });
+
+  it("leaves an idle thread alone", () => {
+    const transition = transitionThreadLifecycle(state({ status: "idle" }), {
+      type: "server-work.lost",
+    });
+    expect(transition.next.status).toBe("idle");
+    expect(transition.effects).toEqual([]);
+  });
+});
+
 describe("server restart", () => {
   it("applies a completion that was held for a request whose answer died with the process", () => {
     const transition = transitionThreadLifecycle(
@@ -872,5 +968,35 @@ describe("lost daemons and thread starts", () => {
       sameInstance: true,
     });
     expect(reported.next.status).toBe("active");
+  });
+
+  it("records client/turn/rejected with the answer code when a thread-start request is refused", () => {
+    const refused = step(
+      state({
+        status: "starting",
+        requests: [request({ kind: "thread-start", phase: "sent" })],
+      }),
+      {
+        type: "request.answered",
+        requestId: "req-1",
+        answer: {
+          kind: "refused",
+          code: "provider_timeout",
+          commandType: "thread.start",
+          expectedTurnCompleted: false,
+          message: "pi did not answer get_state in time",
+          scopeTurnId: null,
+        },
+      },
+    );
+    expect(refused.next.status).toBe("error");
+    expect(refused.next.requests).toEqual([]);
+    expect(rejections(refused.transition.effects)).toEqual([
+      { requestId: "req-1", reason: "provider_timeout" },
+    ]);
+    expect(kinds(refused.transition.effects)).toContain(
+      "clear-provision-schedule",
+    );
+    expect(kinds(refused.transition.effects)).toContain("append-system-error");
   });
 });

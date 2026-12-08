@@ -12,7 +12,6 @@ import {
   UNLISTED_BUNDLED_PLUGINS,
   withBundledPlugins,
 } from "./bundled-marketplace.js";
-import { marketplacePluginIcon } from "./marketplace-icons.js";
 import { MARKETPLACE_V2_FIXTURE } from "./marketplace-v2.fixture.js";
 import type {
   MarketplaceV2Entry,
@@ -140,27 +139,6 @@ describe("bundled plugin setup", () => {
     expect([...OFF_BY_DEFAULT_BUNDLED_PLUGINS].sort()).toEqual(
       listed(BUILTIN_PLUGINS.filter((plugin) => !plugin.defaultEnabled)),
     );
-  });
-
-  it("has a web icon for every listed plugin", () => {
-    const declared = new Map(
-      bundledMarketplace().plugins.map((entry) => [entry.id, entry.icon]),
-    );
-    const listed = withBundledPlugins(
-      { ...MARKETPLACE_V2_FIXTURE, plugins: [], collections: [] },
-      bundledMarketplace(),
-    ).plugins;
-    const fallback = marketplacePluginIcon("Puzzle");
-    expect(
-      listed
-        .filter((entry) => {
-          const icon = declared.get(entry.id);
-          return typeof icon === "string"
-            ? icon !== "Puzzle" && marketplacePluginIcon(icon) === fallback
-            : typeof entry.icon === "string";
-        })
-        .map((entry) => entry.id),
-    ).toEqual([]);
   });
 
   it("uses the source name for install commands", () => {

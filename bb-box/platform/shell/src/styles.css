@@ -1,0 +1,541 @@
+/* The shell's own rules. bb box's look (Astryx, bb box's theme, Inter, the tokens, the sheet
+   and the page's pieces) is @bb-box/ui's, which every app's page shares. */
+:root {
+  /* The rail's width, as BB's. */
+  --rail-width: 48px;
+}
+
+/* Every icon's lines at one width in screen pixels, whatever its size. */
+svg[data-app-icon] * {
+  vector-effect: non-scaling-stroke;
+  stroke-width: var(--icon-stroke, 1.25px);
+}
+
+body {
+  overflow: hidden;
+}
+
+/* The pages before the workspace (setup, sign-in, join, an error): one small card on the body
+   wash. */
+.card-page {
+  height: 100%;
+  overflow-y: auto;
+}
+.card-page-inner {
+  display: flex;
+  min-height: 100%;
+  align-items: safe center;
+  justify-content: center;
+  padding: 2.5rem 1rem;
+  box-sizing: border-box;
+}
+.card-page form,
+.card-page .stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.card-page .lead {
+  margin: 0.375rem 0 0;
+  text-align: center;
+}
+.card-page form {
+  margin-top: 1.5rem;
+}
+.card-page .notice {
+  margin-top: 1.25rem;
+}
+.card-page .alternate {
+  margin-top: 0.5rem;
+}
+/* The page that asks about an MCP client: the facts, then Deny and Approve side by side. */
+.card-page .approve-facts {
+  margin-top: 1.5rem;
+}
+.card-page .approve-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+.card-page .approve-who {
+  margin: 1rem 0 0;
+}
+
+/* The workspace: the rail at the far left, a step darker than an app's sidebar, as BB's
+   (@bb-box/ui's theme names the step, --bb-rail); beside it an app's frame, edge to edge, or a
+   page of the shell's (Settings) on a sheet of its own. BB's chrome is flat: no gap, and no
+   sheet floating in front. */
+.shell {
+  display: flex;
+  height: 100%;
+}
+/* Beside the rail: an app's frame, edge to edge, or a page of the shell's on a sheet of its own
+   (@bb-box/ui's Sheet). */
+.sheet {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* An app's icon in its rail entry: the app's own file, as an image; with none, the first letter
+   of its name on a neutral tile. */
+.app-icon {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  object-fit: contain;
+}
+.app-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.3125rem;
+  box-shadow: inset 0 0 0 1.25px currentColor;
+  color: var(--color-text-primary);
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* Who is signed in, at the head of the account menu. */
+.account-head {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.625rem 0.75rem 0.25rem;
+}
+
+/* An app's frame fills the sheet. A frame is clear until its page draws, so what is beneath it
+   shows until then: the app shown before (leaving, until this one's page has loaded), or a word
+   that it is opening, each covered by the page's own first paint rather than drawn over it.
+   Only that the platform cannot be reached is said over the frame. */
+.app-frame,
+.app-frame-leaving {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.app-frame-leaving {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.frame-state {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: var(--color-background-surface);
+  pointer-events: none;
+}
+.frame-state[data-quiet] {
+  z-index: 0;
+  /* A frame loads quickly most of the time: the word only shows if it takes a moment. */
+  animation: frame-state-in 0.2s ease 0.4s both;
+}
+@keyframes frame-state-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The page that says there is no such app, on the sheet. */
+.page-centered {
+  display: flex;
+  height: 100%;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+/* The owner's own row keeps the role in line with the others', which have Remove beside it (84px). */
+.member-role {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+/* Apps in Settings: an app's icon beside its name, the size of a person's avatar there; its
+   own file, or the first letter of its name, on a neutral tile. */
+.apps-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  box-sizing: border-box;
+  border-radius: 0.375rem;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.apps-icon img {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  object-fit: contain;
+}
+/* A row's line: wrapped on a narrow screen rather than cut short. */
+.apps-line {
+  white-space: normal;
+}
+/* A refusal, and under it what the process printed, behind a disclosure. */
+.apps-refused {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+/* Under the upload's row, at the size of the line said there when it worked. */
+.bbx-under .apps-refused {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+}
+/* An upload being built: what is built, and under it the last lines its build printed. */
+.apps-building {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.apps-printed pre,
+.apps-building pre {
+  max-height: 16rem;
+  margin: 0;
+  padding: 0.5rem 0.625rem;
+  overflow: auto;
+  border-radius: 0.375rem;
+  background: var(--color-background-muted);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-code);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Tokens in Settings: a row's line wraps on a narrow screen rather than being cut short. */
+.tokens-line {
+  white-space: normal;
+}
+/* A token just made: the token and the sentence under it, then the ways to use it. */
+.tokens-shown,
+.tokens-way {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.tokens-ways {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+/* A phone: no rail. The sheet takes the screen, and the same entries are a row at its foot, in
+   reach of a thumb. */
+.shell[data-phone] {
+  flex-direction: column;
+}
+.phone-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.phone-bar-apps {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+}
+.phone-bar-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+[data-home] .bbx-column {
+  gap: 32px;
+  padding-top: 56px;
+}
+.home-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.home-mark {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 18px;
+  font-weight: 600;
+}
+.home-title {
+  margin: 0 0 2px;
+  color: var(--color-text-primary);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 30px;
+  letter-spacing: -0.01em;
+}
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 10px 0 14px;
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: 12px;
+  background: var(--color-background-surface);
+  box-shadow: var(--bb-shadow-composer, 0 1px 2px oklch(0 0 0 / 0.04));
+  color: var(--bb-muted-foreground);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: text;
+}
+.search-field:hover {
+  border-color: var(--color-text-secondary);
+}
+.search-placeholder {
+  flex: 1;
+}
+.quiet-link {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-decoration: none;
+}
+.quiet-link:hover {
+  color: var(--color-text-primary);
+}
+.recent {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.recent:hover {
+  background: var(--color-overlay-hover);
+}
+.recent:first-child {
+  border-radius: 8px 8px 0 0;
+}
+.recent:last-child {
+  border-radius: 0 0 8px 8px;
+}
+.recent .bbx-row {
+  min-height: 52px;
+  padding: 10px 16px;
+}
+.recent .icon {
+  color: var(--bb-muted-foreground);
+}
+
+.hit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+}
+.hit-icon {
+  display: flex;
+  color: var(--bb-muted-foreground);
+}
+.hit-label {
+  overflow: hidden;
+  color: var(--color-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hit-meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mark {
+  border-radius: 2px;
+  background: var(--color-warning-muted, oklch(0.93 0.06 90));
+  color: inherit;
+}
+
+[data-home] {
+  flex: 1;
+}
+.history {
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: var(--color-text-secondary);
+  padding: 4px;
+  cursor: pointer;
+}
+.settings-mobile {
+  display: none;
+}
+@media (max-width: 767px) {
+  .shell .bbx-sidebar {
+    display: none;
+  }
+  .settings-mobile {
+    display: block;
+    width: 100%;
+    padding: 6px;
+    background: var(--color-background-surface);
+    color: inherit;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+  }
+}
+.entry-card {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-background-surface);
+}
+.entry-card h1 {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  margin: 0;
+}
+.entry-lead {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+}
+.entry-card form,
+.setup form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.entry-card form {
+  margin: 16px 0;
+}
+.or {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.or:before,
+.or:after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--color-border);
+}
+.setup {
+  height: 100%;
+  overflow: auto;
+}
+.setup header {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.setup-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 36px 16px;
+  gap: 24px;
+}
+.setup h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+}
+.setup .lead {
+  margin: -18px 0 0;
+}
+.setup form {
+  width: 100%;
+  max-width: 520px;
+  padding: 20px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.app-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.app-toolbar > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+.app-upload:not(:last-child) {
+  margin-bottom: 4px;
+}
+.recent + .recent {
+  border-top: 1px solid var(--color-border);
+}
+.bbx-app-foot {
+  flex-wrap: wrap;
+}
+.bbx-app-icon .apps-icon {
+  border: 0;
+  box-shadow: none;
+}
+
+@media (min-width: 1100px) {
+  .bbx-page .bbx-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.astryx-command-palette-input input:focus-visible {
+  outline: none;
+}
+
+.members-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

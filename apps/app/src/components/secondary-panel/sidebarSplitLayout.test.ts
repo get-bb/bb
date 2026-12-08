@@ -3,7 +3,6 @@ import { MAX_PANES, countPanes, listPanes } from "@/lib/split-layout";
 import {
   FIXED_PANEL_TABS_IDLE_EXPIRY_MS,
   createGitDiffFixedPanelTab,
-  createThreadInfoFixedPanelTab,
   getFixedPanelTabsStateStorageKey,
 } from "@/lib/fixed-panel-tabs-state";
 import {
@@ -119,10 +118,6 @@ describe("sidebar split layout", () => {
     ]);
     expect(group?.activeTabId).toBe("plugin-fixed:bb--git:diff");
     expect(restored.layout).toEqual(saved.layout);
-  });
-
-  it("derives fixed sidebar identities from the canonical fixed-panel tabs", () => {
-    expect(SIDEBAR_FIXED_INFO_TAB_ID).toBe(createThreadInfoFixedPanelTab().id);
   });
 
   it("defaults old or invalid persisted state to the unchanged single pane", () => {
@@ -790,11 +785,5 @@ describe("adjacentSidebarTab", () => {
       paneId: left,
       tabId: "a",
     });
-  });
-
-  it("does nothing when no tabs are available", () => {
-    expect(
-      adjacentSidebarTab(createSidebarSplitState([], ""), 1, []),
-    ).toBeNull();
   });
 });

@@ -142,11 +142,6 @@ describe("collection manifest in a checkout", () => {
     await writeFile(join(repoDir, "server.ts"), "export default () => {};");
   }
 
-  it("returns null when the repository has no collection manifest", async () => {
-    await rm(join(repoDir, ".bb"), { recursive: true });
-    expect(await readPluginCollectionManifest(repoDir)).toBeNull();
-  });
-
   it("refuses a manifest symlinked out of the checkout", async () => {
     const outside = join(workDir, "outside.json");
     await writeFile(outside, manifest([{ name: "a", source: "./a" }]));

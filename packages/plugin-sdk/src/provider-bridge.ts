@@ -68,6 +68,7 @@ export {
   THREAD_DELTA_NOTIFICATION_METHOD,
   bridgeCapabilitiesSchema,
   bridgeGrammarVersionsSchema,
+  bridgeMcpServerSchema,
   bridgeSteerModeSchema,
   deltaBackgroundTaskShapeSchema,
   deltaDelegationShapeSchema,
@@ -124,6 +125,7 @@ export {
 } from "@bb/provider-bridge-protocol";
 export type {
   BridgeCapabilities,
+  BridgeMcpServer,
   BridgeExecutionOptions,
   BridgeGrammarVersions,
   BridgeSteerMode,
@@ -319,6 +321,7 @@ export type {
 export {
   HIGH_REASONING_EFFORT,
   LOCAL_BASH_TASK_TYPE,
+  LOCAL_SCRIPT_TASK_TYPE,
   LOCAL_WORKFLOW_TASK_TYPE,
   LOW_REASONING_EFFORT,
   MAX_REASONING_EFFORT,

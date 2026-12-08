@@ -1,3 +1,4 @@
+import { requestCaller } from "../../request-access.js";
 import {
   rpcInvalidationTags,
   type ContractTagDeclarations,
@@ -24,6 +25,7 @@ import Database from "better-sqlite3";
 import { CronExpressionParser } from "cron-parser";
 import {
   deletePluginKvValue,
+  getExperiments,
   getPluginKvValue,
   getHost,
   listPluginKvKeys,
@@ -64,6 +66,7 @@ import type {
   PluginMachines,
   PluginAiServices,
   PluginProviderDeclaration,
+  ExperimentalPluginMcpServer,
   ExperimentalPluginProviderEnvContext,
   ExperimentalPluginProviderEnvEntry,
   ExperimentalPluginProviderEnvHealth,
@@ -220,6 +223,7 @@ export interface PluginAgentToolRecord {
   description: string;
   presentation: PluginRowPresentation | null;
   instructions: string | null;
+  alwaysListed: boolean;
   inputSchema: unknown;
   parse(
     input: unknown,
@@ -277,6 +281,8 @@ export interface PluginApiHandle {
     listeners: PluginSettingsListener[];
   };
   databaseHandles: Database.Database[];
+  /** Each experiment key the plugin read, with the value it was given. */
+  experimentsRead: Map<string, boolean>;
   threadEventHandlers: PluginThreadEventHandlers;
   /**
    * Holds this plugin's events for a thread its own `threads.spawn` or
@@ -310,6 +316,7 @@ export interface PluginApiHandle {
   >;
   agentConfigurationProvider: PluginAgentConfigurationProvider | null;
   instructionProvider: PluginInstructionProvider | null;
+  mcpServersProvider: PluginMcpServersProvider | null;
   mentionProviders: PluginMentionProviderRecord[];
   activate(): void;
   closeWebSockets(): void;
@@ -337,6 +344,10 @@ type PluginInstructionProvider = (ctx: {
 type PluginAgentConfigurationProvider = (
   context: PluginAgentConfigurationContext,
 ) => PluginAgentConfiguration;
+
+type PluginMcpServersProvider = (
+  context: PluginAgentConfigurationContext,
+) => readonly ExperimentalPluginMcpServer[] | null;
 
 export type PluginProviderEnvResolver = (
   context: ExperimentalPluginProviderEnvContext,
@@ -506,6 +517,11 @@ function createStagedRegistrations<
 }
 
 const PLUGIN_HOST_CALL_MAX_TIMEOUT_MS = 30 * 60_000;
+
+export function experimentValue(db: DbConnection, key: string): boolean {
+  const experiments: Record<string, boolean | undefined> = getExperiments(db);
+  return experiments[key] === true;
+}
 
 export function createPluginApi(options: {
   recordPluginUse: () => void;
@@ -864,6 +880,10 @@ export function createPluginApi(options: {
   };
 
   const http: PluginHttp = {
+    experimental_caller(context) {
+      assertLive();
+      return requestCaller(context, db, dataDir);
+    },
     route(method, path, handler, opts) {
       assertLive();
       const route = normalizeHttpRouteRegistration(
@@ -971,9 +991,12 @@ export function createPluginApi(options: {
       if (refusal !== null) {
         throw new Error(refusal);
       }
+      if (normalized.experimental_placement !== "server") {
+        assertProviderRegistrable(normalized.id);
+      }
       return normalized;
     },
-    bind: assertProviderRegistrable,
+    bind: () => undefined,
     isTaken: isProviderIdTaken,
     registerLive: registerProvider,
     alreadyRegisteredMessage: providerAlreadyRegisteredMessage,
@@ -989,6 +1012,7 @@ export function createPluginApi(options: {
   let agentConfigurationProvider: PluginAgentConfigurationProvider | null =
     null;
   let instructionProvider: PluginInstructionProvider | null = null;
+  let mcpServersProvider: PluginMcpServersProvider | null = null;
 
   const agents: PluginAgents = {
     configure(provider) {
@@ -1015,11 +1039,24 @@ export function createPluginApi(options: {
       }
       instructionProvider = provider;
     },
+    experimental_contributeMcpServers(provider) {
+      assertLive();
+      if (mcpServersProvider !== null) {
+        throw new Error("agent MCP servers are already registered");
+      }
+      if (typeof provider !== "function") {
+        throw new Error(
+          "experimental_contributeMcpServers requires a provider function (context) => servers | null",
+        );
+      }
+      mcpServersProvider = provider;
+    },
     registerTool(tool: {
       name: string;
       description: string;
       instructions?: string;
       presentation?: PluginRowPresentation;
+      experimental_alwaysListed?: boolean;
       parameters: unknown;
       execute(
         params: never,
@@ -1413,7 +1450,15 @@ export function createPluginApi(options: {
     register: aiServiceRegistrations.register,
   };
 
+  const experimentsRead = new Map<string, boolean>();
+
   const api: BbPluginApi = {
+    experimental_experiment(key) {
+      assertLive();
+      const value = experimentValue(options.db, key);
+      experimentsRead.set(key, value);
+      return value;
+    },
     internal_DO_NOT_USE_recordPluginUse() {
       assertLive();
       options.recordPluginUse();
@@ -1477,6 +1522,7 @@ export function createPluginApi(options: {
     installHandlers,
     settings: settingsRecord,
     databaseHandles,
+    experimentsRead,
     threadEventHandlers,
     threadEventGate,
     hooks,
@@ -1501,6 +1547,9 @@ export function createPluginApi(options: {
     },
     get instructionProvider() {
       return instructionProvider;
+    },
+    get mcpServersProvider() {
+      return mcpServersProvider;
     },
     mentionProviders,
     activate() {

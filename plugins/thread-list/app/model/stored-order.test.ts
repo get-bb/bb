@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { haveSameOrder, reorderStoredOrder } from "./stored-order.js";
+import { reorderStoredOrder } from "./stored-order.js";
 
 describe("reorderStoredOrder", () => {
   it("moves an item onto its drop target", () => {
@@ -68,13 +68,5 @@ describe("reorderStoredOrder", () => {
         visibleIds: ["browser", "terminal"],
       }),
     ).toBeNull();
-  });
-});
-
-describe("haveSameOrder", () => {
-  it("compares by position, not membership", () => {
-    expect(haveSameOrder(["a", "b"], ["a", "b"])).toBe(true);
-    expect(haveSameOrder(["a", "b"], ["b", "a"])).toBe(false);
-    expect(haveSameOrder(["a"], ["a", "b"])).toBe(false);
   });
 });

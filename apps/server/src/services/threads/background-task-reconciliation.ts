@@ -12,6 +12,7 @@ import {
 import {
   backgroundTaskItemStatus,
   convertLegacyStoredThreadEvent,
+  isBackgroundScriptTaskType,
   isSettledBackgroundTaskStatus,
   threadEventBackgroundTaskItemSchema,
   threadEventItemSchema,
@@ -154,9 +155,26 @@ function settleBackgroundTaskRows(
 
 export function settleDanglingBackgroundTasksForStoppedThreadInTransaction(
   deps: SettleDanglingBackgroundTasksTransactionDeps,
-  args: { threadId: string },
+  args: {
+    /**
+     * A background script is run by its provider and outlives the turn that
+     * started it: stopping the thread's turn is not stopping the script, and
+     * a provider that answered the stop settles the task itself when the
+     * script ends or is stopped. Without that provider nothing ever would.
+     */
+    keepScripts: boolean;
+    threadId: string;
+  },
 ): void {
-  const rows = listOpenBackgroundTaskItemRowsForThread(deps.db, args);
+  const rows = listOpenBackgroundTaskItemRowsForThread(deps.db, {
+    threadId: args.threadId,
+  }).filter((row) => {
+    if (!args.keepScripts) {
+      return true;
+    }
+    const item = parseStoredBackgroundTaskItem(row);
+    return item === null || !isBackgroundScriptTaskType(item.taskType);
+  });
   const settledThreadIds = appendDanglingBackgroundTaskCompletions(deps, {
     ownerStopped: false,
     rows,

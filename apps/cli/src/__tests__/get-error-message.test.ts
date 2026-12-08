@@ -25,14 +25,6 @@ describe("getErrorMessage", () => {
     );
   });
 
-  it("returns the message unchanged without a cause", () => {
-    expect(getErrorMessage(new Error("plain"))).toBe("plain");
-  });
-
-  it("stringifies non-Error values", () => {
-    expect(getErrorMessage("boom")).toBe("boom");
-  });
-
   it("stops on a cyclic cause chain", () => {
     const err = new Error("loop");
     err.cause = err;

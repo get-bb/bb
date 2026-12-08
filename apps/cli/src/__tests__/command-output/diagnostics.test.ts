@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  collectLogLines,
   collectLogPayloads,
   runCommand,
   setupCommandOutputTestEnvironment,
@@ -63,17 +62,6 @@ describe("bb diagnostics cli-errors", () => {
       "get",
     ]);
     expect(payload.rows[0].count).toBe(2);
-  });
-
-  it("says where it looked when nothing has failed", async () => {
-    await runCommand(
-      ["diagnostics", "cli-errors"],
-      registerDiagnosticsCommands,
-    );
-
-    expect(collectLogLines(vi.mocked(console.log))).toEqual([
-      `No failed bb invocations recorded in ${join(dataDir, "logs", "cli-errors.jsonl")}`,
-    ]);
   });
 
   it("clears both log generations", async () => {

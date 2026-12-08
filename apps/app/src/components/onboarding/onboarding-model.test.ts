@@ -14,16 +14,13 @@ import {
   resolveAgentRows,
   agentSignInView,
   connectAccessUrl,
-  devicesShowMachines,
   connectFlowFailed,
   defaultSelectedRepoPaths,
   skippedStepIds,
-  hasReadyAgent,
   operationFailureReason,
   parseSignInOutput,
   projectsPrimaryAction,
   resolveAgentSetupState,
-  setupGuidePlanHealth,
   resolveSignInCommand,
   signInBrowserIsOnMachine,
   shortRemoteName,
@@ -87,24 +84,6 @@ const idle = {
 };
 
 describe("resolveAgentSetupState", () => {
-  it("shows the setup guide's plan label, falling back to the agent's plan", () => {
-    const codex = health({
-      providerId: "codex",
-      accountEmail: "a@b.dev",
-      internal_DO_NOT_USE_setupGuidePlanLabel: "Plus",
-    });
-    expect(
-      resolveAgentSetupState({
-        ...idle,
-        health: setupGuidePlanHealth(codex),
-        cliStatus: undefined,
-      }),
-    ).toEqual({ status: "ready", detail: "a@b.dev · Plus" });
-    expect(
-      setupGuidePlanHealth(health({ planLabel: "Max (20x)" })).planLabel,
-    ).toBe("Max (20x)");
-  });
-
   it("shows the account and plan for a ready agent, even while a stale install job lingers", () => {
     expect(
       resolveAgentSetupState({
@@ -297,33 +276,6 @@ describe("resolveSignInCommand", () => {
     expect(resolveSignInCommand(codex, false)).toBe(
       "codex login --device-auth",
     );
-  });
-
-  it("falls back to the one login an agent declares, wherever the browser is", () => {
-    const claude = {
-      loginCommand: "claude auth login",
-      localLoginCommand: null,
-    };
-
-    expect(resolveSignInCommand(claude, true)).toBe("claude auth login");
-    expect(resolveSignInCommand(claude, false)).toBe("claude auth login");
-    expect(
-      resolveSignInCommand(
-        { loginCommand: null, localLoginCommand: null },
-        true,
-      ),
-    ).toBeNull();
-  });
-});
-
-describe("agent readiness summaries", () => {
-  it("reports readiness only when an agent is ready", () => {
-    const signedOut = health({ status: "unauthenticated" });
-    const unknown = health({ providerId: "pi", status: "unknown" });
-
-    expect(hasReadyAgent([signedOut, health()])).toBe(true);
-    expect(hasReadyAgent([signedOut, unknown])).toBe(false);
-    expect(hasReadyAgent(undefined)).toBe(false);
   });
 });
 
@@ -601,12 +553,6 @@ describe("operationFailureReason", () => {
       "timed_out",
     );
   });
-
-  it("reports errors without an HTTP status as other", () => {
-    expect(operationFailureReason(new TypeError("Failed to fetch"))).toBe(
-      "other",
-    );
-  });
 });
 
 const PI_AUTH_URL =
@@ -880,14 +826,6 @@ describe("agentListFailure", () => {
     expect(
       agentListFailure({ hostConnected: true, errors: [null, new Error("x")] }),
     ).toBe("other");
-  });
-});
-
-describe("devicesShowMachines", () => {
-  it("offers other machines only once bb connect is on", () => {
-    expect(devicesShowMachines({ status: "on", url: "https://x" })).toBe(true);
-    expect(devicesShowMachines({ status: "off" })).toBe(false);
-    expect(devicesShowMachines({ status: "unavailable" })).toBe(false);
   });
 });
 

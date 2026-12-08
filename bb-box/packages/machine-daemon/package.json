@@ -1,0 +1,26 @@
+{
+  "name": "@bb-box/machine-daemon",
+  "version": "0.1.0",
+  "private": true,
+  "bin": {
+    "bb-box-daemon": "./dist/daemon.cjs"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "build:workspace": "node build.mjs"
+  },
+  "dependencies": {
+    "ws": "8.23.1",
+    "@bb-box/machine-link": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/ws": "8.18.2",
+    "esbuild": "^0.28.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

@@ -53,6 +53,7 @@ interface BuildOrderedSecondaryPanelFileTabsArgs {
   includeWorkspaceTabsOutsideEnvironment?: boolean;
   tabs: readonly FixedPanelTab[];
   resolvedEnvironmentId: string | null | undefined;
+  workEnvironmentIds: readonly string[];
 }
 
 interface PruneStorageTabsArgs {
@@ -507,10 +508,14 @@ export function clearActiveSecondaryFileTabInState(
 export function removeWorkspaceTabsForOtherEnvironments(
   tabs: readonly FixedPanelTab[],
   environmentId: string | null,
+  workEnvironmentIds: readonly string[],
 ): readonly FixedPanelTab[] {
   const nextTabs = tabs.filter(
     (tab) =>
-      !isWorkspaceFilePreviewTab(tab) || tab.environmentId === environmentId,
+      !isWorkspaceFilePreviewTab(tab) ||
+      tab.environmentId === environmentId ||
+      (tab.environmentId !== null &&
+        workEnvironmentIds.includes(tab.environmentId)),
   );
   return nextTabs.length === tabs.length ? tabs : nextTabs;
 }
@@ -542,6 +547,7 @@ export function buildOrderedSecondaryPanelFileTabs({
   includeWorkspaceTabsOutsideEnvironment = false,
   tabs,
   resolvedEnvironmentId,
+  workEnvironmentIds,
 }: BuildOrderedSecondaryPanelFileTabsArgs): readonly SecondaryFileFixedPanelTab[] {
   const displayable: SecondaryFileFixedPanelTab[] = [];
   for (const tab of tabs) {
@@ -550,7 +556,9 @@ export function buildOrderedSecondaryPanelFileTabs({
         if (
           includeWorkspaceTabsOutsideEnvironment ||
           (resolvedEnvironmentId !== undefined &&
-            tab.environmentId === resolvedEnvironmentId)
+            (tab.environmentId === resolvedEnvironmentId ||
+              (tab.environmentId !== null &&
+                workEnvironmentIds.includes(tab.environmentId))))
         ) {
           displayable.push(tab);
         }

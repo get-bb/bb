@@ -441,6 +441,7 @@ function pushSyntheticTurn(
     scope,
     data: { status: "completed" },
   });
+  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
   void threadId;
 }
 

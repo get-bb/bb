@@ -10,6 +10,7 @@ import {
   type LoadedTimelineState,
 } from "@bb/client-core";
 import {
+  MAX_INLINE_OUTPUT_CHARS,
   advanceThreadPruning,
   createConnection,
   deleteExpiredRetainedEventOutputs,
@@ -53,10 +54,7 @@ import {
   buildThreadTimelineWithProfile,
   THREAD_TIMELINE_DEFAULT_SEGMENT_LIMIT,
 } from "../../../src/services/threads/timeline.js";
-import {
-  DEFAULT_MAX_INLINE_OUTPUT_CHARS,
-  shortenTimelineResponseOutputs,
-} from "../../../src/services/threads/timeline-output-shortening.js";
+import { shortenTimelineResponseOutputs } from "../../../src/services/threads/timeline-output-shortening.js";
 import { z } from "zod";
 import { validatePluginProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
 import { buildPluginProviderRegistration } from "../../../src/services/providers/plugin-provider-registration.js";
@@ -1582,7 +1580,7 @@ function buildUncachedTimeline(
       includeClearedContextHistory: settings.keepHistoryAfterContextClear,
       includeDiagnosticOperations: settings.showDiagnosticEvents,
       includeNestedRows: args.surface.includeNestedRows,
-      maxInlineOutputChars: DEFAULT_MAX_INLINE_OUTPUT_CHARS,
+      maxInlineOutputChars: MAX_INLINE_OUTPUT_CHARS,
       providerDisplayName: resolveThreadProviderDisplayName(
         deps,
         thread.providerId,
@@ -1596,7 +1594,7 @@ function buildUncachedTimeline(
       page: { kind: "latest", segmentLimit: args.segmentLimit },
     });
     const shortened = shortenTimelineResponseOutputs(response, {
-      maxInlineOutputChars: DEFAULT_MAX_INLINE_OUTPUT_CHARS,
+      maxInlineOutputChars: MAX_INLINE_OUTPUT_CHARS,
       preview: !args.surface.includeNestedRows,
     });
     return threadTimelineResponseSchema.parse(

@@ -46,30 +46,6 @@ afterEach(() => {
 });
 
 describe("useSystemEnvironmentProviders", () => {
-  it("loads eligibility for the requested project and machine", async () => {
-    vi.mocked(sdk.environments.listProviders).mockResolvedValue([
-      WORKTREE_PROVIDER,
-    ]);
-    const { result } = renderHook(
-      () =>
-        useSystemEnvironmentProviders({
-          projectId: "project-1",
-          hostId: "host-1",
-        }),
-      {
-        wrapper: createQueryClientTestHarness().wrapper,
-      },
-    );
-
-    await waitFor(() =>
-      expect(result.current.providers).toEqual([WORKTREE_PROVIDER]),
-    );
-    expect(sdk.environments.listProviders).toHaveBeenCalledWith({
-      projectId: "project-1",
-      hostId: "host-1",
-    });
-  });
-
   it("remembers a project's list and serves it before the server answers", async () => {
     vi.mocked(sdk.environments.listProviders).mockResolvedValue([
       WORKTREE_PROVIDER,

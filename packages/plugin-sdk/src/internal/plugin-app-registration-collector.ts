@@ -332,7 +332,7 @@ type CollectedCommandShortcut = z.infer<
 
 const COMPOSER_COMMAND_SCOPES: ReadonlySet<unknown> = new Set<
   PluginComposerScope["kind"]
->(["thread", "queued-message", "new-thread"]);
+>(["thread", "queued-message", "new-thread", "threads"]);
 
 export type CollectedPluginCommandRegistration =
   | (Omit<PluginCommandRegistration, "defaultShortcut"> & {

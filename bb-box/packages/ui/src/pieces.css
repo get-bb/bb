@@ -1,0 +1,863 @@
+/* @bb-box/ui's pieces: the part of BB's look a theme cannot carry, its layout. Plain rules over
+   the theme's tokens (theme/bbTheme.ts), Astryx's roles and the theme's own `--bb-*` for BB's
+   chrome, from the approved design (spikes/bb-look-opus, docs/restyle.md). BB is flat: one
+   canvas, its parts told apart by a step of gray and a faint seam, never by a gap or a floating
+   sheet. Each piece is a component in this package; the classes are not an API. */
+
+/* An icon in a piece: its lines at one width in screen pixels, whatever its size, as the
+   shell's. */
+.bbx-icon {
+  flex-shrink: 0;
+}
+.bbx-copy svg *,
+.bbx-icon * {
+  vector-effect: non-scaling-stroke;
+  stroke-width: var(--icon-stroke, 1.25px);
+}
+
+/* A sheet: what an app's page (or a page of the shell's) is drawn on. Flat: the canvas, edge to
+   edge, no gap, border, corners or shadow. */
+.bbx-sheet {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  background: var(--color-background-surface);
+  overflow: hidden;
+}
+
+/* An app with a sidebar: the sidebar, then its view, edge to edge. */
+.bbx-layout {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+}
+
+/* The view beside a sidebar (or alone): a 48px header over what scrolls. */
+.bbx-view,
+.bbx-page {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  background: var(--color-background-surface);
+}
+.bbx-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid
+    color-mix(in oklab, var(--bb-border-seam) 60%, transparent);
+  background: var(--bb-scrim);
+}
+/* A view with no title (a new thread) has no seam under its header, as BB's home. */
+.bbx-header[data-bare] {
+  border-bottom-color: transparent;
+  background: transparent;
+}
+.bbx-header-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bbx-header-title[data-strong] {
+  font-weight: 600;
+}
+.bbx-header-end {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* What scrolls under a header, and in it one column of sections, 728px, as BB's settings. */
+.bbx-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.bbx-column {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  max-width: 728px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 24px 24px 64px;
+}
+.bbx-column[data-wide] {
+  max-width: 928px;
+}
+/* A page's line under its header's title, at the head of its column. */
+.bbx-page-lead {
+  margin: 0 0 -16px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+/* A section: BB's section head (a 13px title, a line under it, an action at its end), then
+   its cards or groups. */
+.bbx-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bbx-section-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+}
+.bbx-section-titles {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.bbx-section-title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.bbx-section-description {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.bbx-section-end {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+/* Groups in a section stand a little further apart than a group's title from its card. */
+.bbx-section > .bbx-group + .bbx-group {
+  margin-top: 8px;
+}
+/* A group: a small label over a card of rows. */
+.bbx-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bbx-group-title {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+/* A card: BB's bordered box of rows, divided, on the canvas. `muted`: BB's tinted note. */
+.bbx-card,
+.bbx-group-box {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-surface);
+}
+.bbx-card > * + *,
+.bbx-group-box > * + * {
+  border-top: 1px solid var(--color-border);
+}
+.bbx-card[data-muted] {
+  background: color-mix(in oklab, var(--bb-muted) 40%, transparent);
+}
+.bbx-group-box[data-list] {
+  padding: 0 0.5rem;
+}
+
+/* A row of a card: what it is (and a mark before it), a line on it, what can be done at its
+   end, and under its line what belongs to it (a line to copy). */
+.bbx-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+}
+.bbx-row[data-top] {
+  align-items: flex-start;
+}
+.bbx-row-start {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--bb-muted-foreground);
+}
+.bbx-row-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.bbx-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  line-height: 18px;
+}
+.bbx-row-title[data-strong] {
+  font-weight: 500;
+}
+.bbx-row-description {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.bbx-row-under {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.bbx-row-end {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+/* A row of a list: its name and marks on one line, its lines below. */
+.bbx-row-label {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+.bbx-row-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+/* A group with nothing in it yet: one quiet line in place of rows. */
+.bbx-empty {
+  margin: 0;
+  padding: 12px 16px;
+}
+/* A line under the row it belongs to, in the same card, with no divider between. */
+.bbx-group-box > .bbx-under,
+.bbx-card > .bbx-under {
+  border-top: 0;
+}
+.bbx-under {
+  padding: 0 16px 12px;
+}
+
+/* A row's facts, in BB's meta line: a dot that says on or off, then words a gap apart. */
+.bbx-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: color-mix(in oklab, var(--color-text-secondary) 75%, transparent);
+  font-size: 12px;
+  line-height: 16px;
+}
+.bbx-meta-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bbx-meta-dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+.bbx-meta-dot[data-tone="off"]::before {
+  background: var(--color-border-emphasized);
+}
+.bbx-meta-dot[data-tone="warning"]::before {
+  background: var(--color-warning);
+}
+.bbx-meta-dot[data-tone="error"]::before {
+  background: var(--color-error);
+}
+.bbx-meta [data-tone="warning"]:not(.bbx-meta-dot) {
+  color: var(--color-text-warning);
+}
+
+/* BB's note at the head of a page: a tinted card, an icon, a title and its words. */
+.bbx-note {
+  display: flex;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.bbx-note > .bbx-icon {
+  margin-top: 2px;
+  color: var(--bb-muted-foreground);
+}
+.bbx-note-title {
+  color: var(--color-text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.bbx-note-text {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 19.5px;
+}
+
+/* A grid of cards, as BB's installed plugins, and one app's card in it. */
+.bbx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
+  gap: 8px;
+}
+.bbx-app-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-background-surface);
+  color: inherit;
+  text-decoration: none;
+}
+.bbx-app-card[data-removed] {
+  border-style: dashed;
+}
+a.bbx-app-card:hover {
+  border-color: var(--color-border-emphasized);
+  background: var(--color-overlay-hover);
+}
+.bbx-app-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.bbx-app-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bbx-app-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--bb-muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+}
+.bbx-app-icon img,
+.bbx-app-icon svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.bbx-app-text {
+  flex: 1;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+.bbx-app-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.bbx-app-foot > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* An app's sidebar, or Settings': BB's, a step of ink into the canvas. A row at its top, the
+   rows that scroll, what is pinned under them, and the workspace's row at its foot. */
+.bbx-sidebar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 272px;
+  height: 100%;
+  box-sizing: border-box;
+  border-right: 1px solid var(--bb-border-seam);
+  background: var(--bb-sidebar);
+}
+.bbx-sidebar-top {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 8px;
+}
+.bbx-sidebar-top > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.bbx-sidebar-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding: 4px 8px 8px;
+}
+.bbx-sidebar-body > * {
+  flex-shrink: 0;
+}
+.bbx-sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bbx-sidebar-section + .bbx-sidebar-section {
+  margin-top: 12px;
+}
+/* Pinned under the rows that scroll, behind a seam. */
+.bbx-sidebar-pinned {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  max-height: 50%;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border-top: 1px solid var(--bb-border-seam);
+}
+.bbx-sidebar-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 24px;
+  padding: 0 8px;
+  color: color-mix(in oklab, var(--color-text-secondary) 75%, transparent);
+  font-size: 12px;
+  line-height: 16px;
+}
+/* A row of a sidebar: 28px, 13px, the open one filled. */
+.bbx-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: start;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bbx-nav-row:hover {
+  background: var(--color-overlay-hover);
+}
+.bbx-nav-row[aria-current="page"] {
+  background: var(--bb-sidebar-accent);
+}
+.bbx-nav-row[data-quiet] {
+  color: var(--color-text-secondary);
+}
+.bbx-nav-row > .bbx-icon {
+  color: var(--bb-muted-foreground);
+}
+.bbx-nav-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bbx-nav-meta {
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+/* A shelf: a quiet divider row (its name, count and a chevron, turned while open), and its
+   rows, which unfold upward from the foot. */
+.bbx-shelf {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.bbx-shelf-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+.bbx-shelf-head:hover {
+  background: var(--color-overlay-hover);
+  color: var(--color-text-primary);
+}
+.bbx-shelf-count {
+  color: var(--bb-muted-foreground);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+.bbx-shelf-head > .bbx-icon {
+  margin-left: auto;
+  color: var(--bb-muted-foreground);
+  transition: transform 160ms ease;
+}
+.bbx-shelf[data-open] .bbx-shelf-head > .bbx-icon {
+  transform: rotate(90deg);
+}
+.bbx-shelf-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  min-height: 0;
+  transition: grid-template-rows 200ms ease;
+}
+.bbx-shelf[data-open] .bbx-shelf-body {
+  grid-template-rows: 1fr;
+}
+.bbx-shelf-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.bbx-shelf-rows > * {
+  flex-shrink: 0;
+}
+/* The workspace's row at the very foot of a sidebar: its mark, its name, the app it is in, and
+   the way to that app's own settings. */
+.bbx-workspace-foot {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 0;
+  border-top: 1px solid var(--bb-border-seam);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.bbx-workspace-foot:hover {
+  background: var(--color-overlay-hover);
+}
+.bbx-workspace-foot[aria-current="page"] {
+  background: var(--bb-sidebar-accent);
+  color: var(--color-text-primary);
+}
+.bbx-workspace-foot > .bbx-icon {
+  color: var(--bb-muted-foreground);
+}
+.bbx-workspace-mark {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--bb-muted);
+  color: var(--color-text-primary);
+  font-size: 10px;
+  font-weight: 600;
+}
+.bbx-workspace-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bbx-pill {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-background-muted);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* The rail at the far left, as BB's: 48px, a step darker than a sidebar, 24px entries with the
+   open one filled; at its top the workspace's mark. */
+.bbx-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  width: 48px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  background: var(--bb-rail);
+}
+.bbx-rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.bbx-rail-group[data-grow] {
+  flex: 1;
+}
+.bbx-rail-mark {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  outline-offset: 2px;
+  background: var(--color-text-primary);
+  color: var(--color-background-surface);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+/* The mark is Home: ringed while Home is open. */
+.bbx-rail-mark[aria-current="page"] {
+  box-shadow:
+    0 0 0 2px var(--bb-rail),
+    0 0 0 3.5px var(--color-text-primary);
+}
+.bbx-rail-entry {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bb-muted-foreground);
+  cursor: pointer;
+}
+.bbx-rail-entry:hover {
+  background: var(--color-overlay-hover);
+}
+.bbx-rail-entry[aria-current="page"] {
+  background: var(--bb-state-active);
+  color: var(--color-text-primary);
+}
+
+/* A thread's status at the end of its row, as BB's ThreadTrailingIndicator: a 28px box flush
+   with the row's end, the 16px glyph centred in it. */
+.bbx-status-slot {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -8px;
+  color: var(--color-text-secondary);
+}
+.bbx-status {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+.bbx-status svg {
+  width: 16px;
+  height: 16px;
+}
+/* BB's tones: working at muted-foreground 50%, waiting at 75%, failed destructive, a draft at
+   muted-foreground. */
+.bbx-status[data-tone="working"] {
+  color: color-mix(in oklab, var(--bb-muted-foreground) 50%, transparent);
+}
+.bbx-status[data-tone="waiting"] {
+  color: color-mix(in oklab, var(--bb-muted-foreground) 75%, transparent);
+}
+.bbx-status[data-tone="error"] {
+  color: var(--color-error);
+}
+.bbx-status[data-tone="idle"] {
+  color: var(--bb-muted-foreground);
+}
+/* BB's motion: the loading ring turns once a second; the activity glyphs carry its shine
+   sweep, an animated image used as a mask (shine-sweep.png, BB's own file). */
+.bbx-status[data-motion="spin"] {
+  animation: bbx-spin 1s linear infinite;
+}
+.bbx-status[data-motion="shine"] {
+  -webkit-mask-image: url("./shine-sweep.png");
+  mask-image: url("./shine-sweep.png");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  will-change: transform;
+}
+@keyframes bbx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* An unread thread that finished: BB's 5px dot, muted-foreground at 60%. */
+.bbx-status-dot {
+  flex-shrink: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--bb-muted-foreground) 60%, transparent);
+}
+/* With reduced motion the spin and the shine stop, as in BB, and the shelf opens at once. */
+@media (prefers-reduced-motion: reduce) {
+  .bbx-status[data-motion="spin"] {
+    animation: none;
+  }
+  .bbx-status[data-motion="shine"] {
+    -webkit-mask-image: none;
+    mask-image: none;
+    will-change: auto;
+  }
+  .bbx-shelf-body,
+  .bbx-shelf-head > .bbx-icon {
+    transition: none;
+  }
+}
+
+/* A line to copy, and Copy beside it. */
+.bbx-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bbx-copy > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.bbx-copy input {
+  font-family: var(--font-family-code);
+  font-size: 12px;
+}
+/* A refusal, said where it happened; nothing is drawn while there is nothing to say. */
+.bbx-refusal {
+  margin: 0;
+  color: var(--color-text-error);
+}
+.bbx-refusal:empty {
+  display: none;
+}
+/* A dialog with a task in it: what it asks, then its buttons at the foot. */
+.bbx-task-form {
+  display: contents;
+}
+.bbx-task-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1rem;
+}
+.bbx-task-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+/* The question asked before something is undone for good. */
+.bbx-confirm,
+.bbx-confirm-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.bbx-confirm-text {
+  gap: 0.5rem;
+}
+.bbx-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+@media (max-width: 767px) {
+  .bbx-column {
+    padding: 16px 16px 48px;
+  }
+  .bbx-row {
+    flex-wrap: wrap;
+  }
+}

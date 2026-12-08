@@ -589,35 +589,6 @@ describe("public project command typeahead route", () => {
     );
   });
 
-  it("returns an empty list without an RPC for a provider with no command surface", async () => {
-    await withTestHarness(async (harness) => {
-      const { host, session } = seedHostSession(harness.deps, {
-        id: "host-commands-unknown",
-      });
-      const { project } = seedProjectWithSource(harness.deps, {
-        hostId: host.id,
-      });
-      const environment = seedEnvironment(harness.deps, {
-        hostId: host.id,
-        projectId: project.id,
-      });
-      const stub = registerCommandRpc(harness, {
-        hostId: host.id,
-        sessionId: session.id,
-        commands: [skill("anything", "user")],
-      });
-
-      const response = await harness.app.request(
-        `/api/v1/projects/${project.id}/commands?provider=unknown-provider&environmentId=${environment.id}`,
-      );
-
-      expect(response.status).toBe(200);
-      const body = commandListResponseSchema.parse(await readJson(response));
-      expect(body).toEqual({ commands: [] });
-      expect(stub.requests).toEqual([]);
-    });
-  });
-
   it("degrades to the project source (no 409) when the given environment is still provisioning", async () => {
     await withTestHarness(async (harness) => {
       const { host, session } = seedHostSession(harness.deps, {

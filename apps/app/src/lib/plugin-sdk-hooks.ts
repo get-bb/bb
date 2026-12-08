@@ -152,6 +152,7 @@ export async function callPluginRpc(
   pluginId: string,
   method: string,
   input?: unknown,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   try {
     let serializedInput: string;
@@ -166,6 +167,7 @@ export async function callPluginRpc(
         method: "POST",
         headers: { "content-type": "application/json" },
         body: serializedInput,
+        signal,
       },
     );
     const body = (await response.json().catch(() => null)) as {
@@ -849,7 +851,8 @@ function rpcQueryHostFor(
   const host: RpcQueryHost = {
     pluginId,
     queryClient,
-    call: (id, method, input) => callPluginRpc(fetch, id, method, input),
+    call: (id, method, input, signal) =>
+      callPluginRpc(fetch, id, method, input, signal),
     watch: (id, method, read) => {
       const target = {
         kind: "plugin-read",

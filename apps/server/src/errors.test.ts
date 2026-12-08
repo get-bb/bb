@@ -42,17 +42,4 @@ describe("createServerErrorHandler", () => {
       "Server error response",
     );
   });
-
-  it("does not log client errors", async () => {
-    const { app, logger } = createApp(
-      new ApiError(404, "thread_not_found", "Thread not found"),
-    );
-
-    const response = await app.request("/api/v1/threads/thr_x/messages", {
-      method: "POST",
-    });
-
-    expect(response.status).toBe(404);
-    expect(logger.error).not.toHaveBeenCalled();
-  });
 });

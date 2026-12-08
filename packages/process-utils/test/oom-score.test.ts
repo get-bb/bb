@@ -2,7 +2,10 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { preferOutOfMemoryKill } from "../src/oom-score.js";
+import {
+  preferOutOfMemoryKill,
+  workloadOomScoreAdj,
+} from "../src/oom-score.js";
 
 function readOwnOomScoreAdj(): number {
   return Number(readFileSync("/proc/self/oom_score_adj", "utf8"));
@@ -28,7 +31,7 @@ describe.runIf(process.platform === "linux")("preferOutOfMemoryKill", () => {
     child.stdin.write("report\n");
 
     expect(Number(String((await reported)[0]))).toBe(
-      Math.min(1_000, readOwnOomScoreAdj() + 500),
+      workloadOomScoreAdj(readOwnOomScoreAdj()),
     );
   });
 

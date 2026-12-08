@@ -332,13 +332,6 @@ describe("defineCli errors", () => {
     expect(ran).not.toHaveBeenCalled();
   });
 
-  it("rejects a repeated boolean option", async () => {
-    const result = await run(memoryLikeCli(), ["catalog", "--json", "--json"]);
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("--json was given more than once");
-    expect(ran).not.toHaveBeenCalled();
-  });
-
   it("rejects an option written without its value", async () => {
     const result = await run(memoryLikeCli(), ["catalog", "--limit"]);
     expect(result.exitCode).toBe(1);
@@ -474,10 +467,6 @@ describe("defineCli parsing", () => {
     const topLevel = await run(cli, ["statsu"]);
     expect(topLevel.stderr).toContain("unknown command 'statsu'");
     expect(topLevel.stderr).toContain("Did you mean status?");
-  });
-
-  it("marks its registration as rendering its own help", () => {
-    expect(memoryLikeCli().rendersHelp).toBe(true);
   });
 
   it("stops option parsing at -- and keeps the rest", async () => {

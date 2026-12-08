@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hostOsSchema, machineKindSchema } from "./machine-kind.js";
 import { permissionModeSchema } from "./shared-types.js";
 
 const hostStatusValues = ["connected", "disconnected"] as const;
@@ -52,6 +53,14 @@ export const hostSchema = z.object({
   type: hostTypeSchema,
   status: hostStatusSchema,
   machineProviderId: z.string().nullable(),
+  ownerThreadId: z.string().nullable(),
+  kind: machineKindSchema.nullable(),
+  detectedKind: machineKindSchema.nullable(),
+  kindOverride: machineKindSchema.nullable(),
+  os: hostOsSchema.nullable(),
+  model: z.string().nullable(),
+  notifyWhenOffline: z.boolean().nullable(),
+  warnWhenOffline: z.boolean(),
   lifecycle: machineLifecycleSchema,
   maxPermissionMode: permissionModeSchema,
   lastSeenAt: z.number().nullable(),

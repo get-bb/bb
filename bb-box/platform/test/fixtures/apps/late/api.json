@@ -1,0 +1,14 @@
+{
+  "name": "test.bb.late",
+  "permissions": { "read": { "title": "Read", "grantedTo": "member" } },
+  "operations": {
+    "ping": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "read",
+      "input": { "type": "object", "properties": {} },
+      "output": { "type": "object", "properties": {} },
+      "errors": []
+    }
+  }
+}

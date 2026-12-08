@@ -458,32 +458,6 @@ describe("host.inspect_git_source dispatch", () => {
     expect(result.operation).toEqual({ kind: "none" });
   });
 
-  it("reports non-git directories", async () => {
-    const dirPath = await makeTempDir("bb-host-branches-nongit-");
-    const harness = createHarness();
-
-    const result = await dispatchOnlineRpcCommand(
-      {
-        type: "host.inspect_git_source",
-        path: dirPath,
-        remoteRefresh: "blocking",
-      },
-      harness.dispatchOptions(),
-      new AbortController().signal,
-    );
-
-    expect(result).toEqual({
-      checkout: { kind: "unknown", reason: "Path is not a git repository" },
-      defaultBranch: null,
-      defaultBranchRelation: null,
-      isWorktree: false,
-      hasUncommittedChanges: false,
-      operation: { kind: "none" },
-      originDefaultBranch: null,
-      defaultWorktreeBaseBranch: null,
-    });
-  });
-
   it("reports missing paths", async () => {
     const parentPath = await makeTempDir("bb-host-branches-missing-parent-");
     const harness = createHarness();

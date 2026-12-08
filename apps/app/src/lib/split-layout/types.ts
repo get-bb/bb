@@ -12,6 +12,7 @@ export type PaneContent =
       pluginId: string;
       panelPath: string;
       subPath: string;
+      search?: string;
     }
   | {
       kind: "plugin-detail";

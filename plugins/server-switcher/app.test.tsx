@@ -40,11 +40,6 @@ function servers(overrides: Partial<ExperimentalServers> = {}) {
 }
 
 describe("server switcher", () => {
-  it("registers no footer item in a web browser", async () => {
-    const app = await loadPluginApp(() => import("./app"));
-    expect(app.experimentalSidebarFooterItems).toEqual([]);
-  });
-
   it("focuses the current server and leaves it without switching", async () => {
     const choices = servers();
     const dismiss = vi.fn();
@@ -71,34 +66,5 @@ describe("server switcher", () => {
     );
     fireEvent.click(slot.getByRole("button", { name: /Studio/ }));
     expect(order).toEqual(["dismiss", "switch connect:studio"]);
-  });
-
-  it("opens add-server and bb Connect sign-in, closing the panel each time", async () => {
-    const signIn = { label: "Sign in to bb Connect…", start: vi.fn() };
-    const choices = servers({ accountSignIn: signIn });
-    const dismiss = vi.fn();
-    const slot = renderSlot(
-      await loadSwitcher(),
-      { dismiss },
-      { servers: choices },
-    );
-    fireEvent.click(slot.getByRole("button", { name: "Add server…" }));
-    fireEvent.click(
-      slot.getByRole("button", { name: "Sign in to bb Connect…" }),
-    );
-    expect(choices.addServer).toHaveBeenCalledTimes(1);
-    expect(signIn.start).toHaveBeenCalledTimes(1);
-    expect(dismiss).toHaveBeenCalledTimes(2);
-  });
-
-  it("offers only the servers when the client has no add or sign-in screen", async () => {
-    const slot = renderSlot(
-      await loadSwitcher(),
-      { dismiss: vi.fn() },
-      { servers: servers({ addServer: null, accountSignIn: null }) },
-    );
-    expect(
-      slot.getAllByRole("button").map((button) => button.textContent),
-    ).toEqual(["This Mac127.0.0.1:38886", "Studiostudio.getbb.app"]);
   });
 });

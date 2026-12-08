@@ -1,0 +1,60 @@
+/* One card per computer, in the same column as the note and the connection card. */
+.mx-computers,
+.mx-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-computers [data-machine-row],
+.mx-pair {
+  overflow-wrap: anywhere;
+}
+.mx-computers svg * {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.25px;
+}
+.mx-row-message:not(:empty),
+.mx-row-message > span {
+  display: block;
+  margin-top: 4px;
+}
+.mx-code,
+.mx-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mx-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.mx-code > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.mx-code input,
+.mx-mono {
+  font-family: var(--font-family-code);
+  font-size: 12px;
+}
+.mx-code input {
+  width: 100%;
+}
+
+@media (max-width: 480px) {
+  .mx-computers [data-machine-row] {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  .mx-computers .bbx-row-text {
+    flex-basis: calc(100% - 28px);
+  }
+  .mx-computers .bbx-row-end {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: auto;
+  }
+}

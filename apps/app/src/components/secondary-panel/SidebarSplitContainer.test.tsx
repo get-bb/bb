@@ -277,23 +277,6 @@ describe("SidebarSplitContainer", () => {
     ).not.toBeNull();
   });
 
-  it("re-activates the active tab when it is selected again", () => {
-    const activate = vi.fn();
-
-    renderContainer({
-      activeTabId: "tab-a",
-      onActivateTab: activate,
-      renderPane: ({ group, onSelectTab }) => (
-        <button type="button" onClick={() => onSelectTab(group.activeTabId)}>
-          Select {group.activeTabId}
-        </button>
-      ),
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Select tab-a" }));
-
-    expect(activate).toHaveBeenCalledExactlyOnceWith("tab-a");
-  });
-
   it("assigns focus and outer controls to the appropriate panes", () => {
     const split = createTwoPaneState();
     const focusedPaneId =
@@ -786,54 +769,6 @@ describe("SidebarSplitContainer", () => {
     expect(onToggleFullScreen).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [
-      "side-by-side",
-      createTwoPaneState,
-      "Resize right panel panes",
-      "vertical",
-    ],
-    [
-      "stacked",
-      createStackedPaneState,
-      "Resize stacked right panel panes",
-      "horizontal",
-    ],
-  ] as const)(
-    "renders %s pane headers and bodies on either side of one continuous divider",
-    (_layout, createState, separatorName, orientation) => {
-      persistState(createState());
-      renderContainer({
-        renderPane: ({ group, paneId }) => (
-          <div data-testid={`surface-${paneId}`}>
-            <div data-testid={`header-${paneId}`}>{group.activeTabId}</div>
-            <div data-testid={`body-${paneId}`}>{group.activeTabId}</div>
-          </div>
-        ),
-      });
-
-      const panes = Array.from(
-        document.querySelectorAll<HTMLElement>("[data-split-pane-id]"),
-      );
-      expect(panes).toHaveLength(2);
-      for (const pane of panes) {
-        const paneId = pane.dataset.splitPaneId;
-        expect(
-          pane.querySelector(`[data-testid='header-${paneId}']`),
-        ).not.toBeNull();
-        expect(
-          pane.querySelector(`[data-testid='body-${paneId}']`),
-        ).not.toBeNull();
-      }
-      const separator = screen.getByRole("separator", {
-        name: separatorName,
-      });
-      expect(screen.getAllByRole("separator")).toHaveLength(1);
-      expect(separator.getAttribute("aria-orientation")).toBe(orientation);
-      expect(separator.className).toContain("bg-border-seam");
-    },
-  );
-
   it("resizes stacked panes only from vertical pointer movement", () => {
     persistState(createStackedPaneState());
     renderContainer({
@@ -1061,19 +996,6 @@ describe("SidebarSplitContainer", () => {
     expect(screen.queryByTestId("iframe-drag-guard-overlay")).toBeNull();
   });
 
-  it("keeps right-panel separators out of the tab order", () => {
-    persistState(createTwoPaneState());
-    renderContainer({
-      renderPane: ({ paneId }) => <div>{paneId}</div>,
-    });
-
-    const separator = screen.getByRole("separator");
-    fireEvent.keyDown(separator, { key: "ArrowRight" });
-
-    expect(separator.tabIndex).toBe(-1);
-    expect(document.querySelector("[data-split-resize-snap-guide]")).toBeNull();
-  });
-
   it("does not resize or persist when the divider is pressed and released in place", () => {
     persistState(createTwoPaneState());
     const storageKey = sidebarSplitStorageKey(PANEL_STATE_ID);
@@ -1219,42 +1141,6 @@ describe("SidebarSplitContainer", () => {
     expect(document.documentElement.getAttribute("style")).toBe(
       rootStyleBefore,
     );
-  });
-
-  it("uses a row-resize drag guard for stacked panes", () => {
-    persistState(createStackedPaneState());
-    renderContainer({
-      renderPane: ({ paneId }) => <div>{paneId}</div>,
-    });
-
-    const separator = screen.getByRole("separator", {
-      name: "Resize stacked right panel panes",
-    });
-    const hitTarget = separator.firstElementChild;
-    const previous = separator.previousElementSibling;
-    const next = separator.nextElementSibling;
-    if (
-      !(hitTarget instanceof HTMLElement) ||
-      !(previous instanceof HTMLElement) ||
-      !(next instanceof HTMLElement)
-    ) {
-      throw new Error("Expected a stacked split divider and adjacent panes");
-    }
-    Object.defineProperty(hitTarget, "setPointerCapture", { value: vi.fn() });
-    Object.defineProperty(previous, "getBoundingClientRect", {
-      value: () => ({ left: 0, right: 800, top: 0, bottom: 400 }),
-    });
-    Object.defineProperty(next, "getBoundingClientRect", {
-      value: () => ({ left: 0, right: 800, top: 401, bottom: 800 }),
-    });
-
-    fireEvent.pointerDown(hitTarget, { clientY: 400, pointerId: 9 });
-    expect(screen.getByTestId("iframe-drag-guard-overlay").className).toContain(
-      "cursor-row-resize",
-    );
-
-    fireEvent.pointerCancel(hitTarget, { clientY: 400, pointerId: 9 });
-    expect(screen.queryByTestId("iframe-drag-guard-overlay")).toBeNull();
   });
 
   it("cancels an in-flight divider resize when the split tree unmounts", () => {

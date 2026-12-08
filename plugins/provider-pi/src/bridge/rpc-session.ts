@@ -11,6 +11,7 @@ import {
   NO_REQUEST_TIMEOUT,
   PiRpcChild,
   PiRpcChildExitedError,
+  PiRpcTimeoutError,
   type PiRpcChildExitInfo,
 } from "./rpc-child.js";
 
@@ -424,7 +425,9 @@ export class PiRpcSession {
     const ready = this.ready;
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
-        reject(new Error("pi extension did not report ready in time"));
+        reject(
+          new PiRpcTimeoutError("pi extension did not report ready in time"),
+        );
       }, timeoutMs);
       timer.unref?.();
       ready.promise.then(
@@ -1156,7 +1159,9 @@ export class PiRpcSession {
       const timer = setTimeout(() => {
         this.channelReplies.delete(id);
         reject(
-          new Error(`pi extension did not answer ${String(request.method)}`),
+          new PiRpcTimeoutError(
+            `pi extension did not answer ${String(request.method)}`,
+          ),
         );
       }, timeoutMs);
       timer.unref?.();

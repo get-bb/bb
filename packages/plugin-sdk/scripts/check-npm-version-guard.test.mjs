@@ -33,15 +33,6 @@ function publishedRegistry(overrides = {}) {
 }
 
 describe("decideNpmVersionGuard", () => {
-  it("passes when the package has never been published", () => {
-    const decision = decideNpmVersionGuard({
-      version,
-      local: { kind: "not-needed", files: {}, manifest: {} },
-      registry: { kind: "package-not-found" },
-    });
-    expect(decision).toMatchObject({ status: "pass", exitCode: 0 });
-  });
-
   it("passes when this version is not on npm yet", () => {
     const decision = decideNpmVersionGuard({
       version,

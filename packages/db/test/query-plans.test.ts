@@ -53,7 +53,9 @@ import {
 } from "../src/data/events.js";
 import {
   MAX_COMPLETED_EVENT_OUTPUT_MIGRATION_EVENT_DATA_BYTES,
+  MAX_FILE_CHANGE_DIFF_MIGRATION_EVENT_DATA_BYTES,
   migrateNextCompletedEventItemOutput,
+  migrateNextFileChangeDiffOutput,
   migrateNextLegacyImageGenerationOutput,
   pruneClosedSessions,
 } from "../src/data/sweeps.js";
@@ -1219,7 +1221,7 @@ describe("slow query index plans", () => {
     if (!query) {
       throw new Error("Expected the active background-task count SQL");
     }
-    expect(query.params).toHaveLength(15);
+    expect(query.params).toHaveLength(17);
     const details = queryPlanDetails({
       db,
       params: query.params,
@@ -1823,6 +1825,86 @@ describe("slow query index plans", () => {
         "commandExecution",
         "$.item.aggregatedOutput",
         COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS,
+      ],
+    });
+
+    db.$client.close();
+  });
+
+  it("uses the completed-item index for file change diff migration scans", () => {
+    const { db, logger, thread } = setup();
+    const createdBefore = Date.now();
+    insertEvents(db, noopNotifier, [
+      {
+        createdAt: createdBefore - 10_000,
+        data: JSON.stringify({
+          item: {
+            changes: [{ path: "a.txt", kind: "add", diff: "small" }],
+            id: "file-change-query-plan",
+            type: "fileChange",
+          },
+        }),
+        itemId: "file-change-query-plan",
+        itemKind: "fileChange",
+        parentToolCallId: null,
+        scope: turnScope("turn_file_change_query_plan"),
+        sequence: 1,
+        threadId: thread.id,
+        type: "item/completed",
+      },
+    ]);
+    const insertedEvent = db.$client
+      .prepare<[string, number], IdentifiedRow>(
+        "SELECT id FROM events WHERE thread_id = ? AND sequence = ?",
+      )
+      .get(thread.id, 1);
+    if (!insertedEvent) {
+      throw new Error("Expected file change query-plan event");
+    }
+    logger.clear();
+
+    migrateNextFileChangeDiffOutput(db, {
+      limit: 10,
+      migratedAt: createdBefore,
+    });
+
+    const scanDebugLog = findOnlyDebugLog({
+      logger,
+      predicate: (fields) =>
+        fields.operation === "all" &&
+        fields.sql.startsWith("SELECT id, created_at FROM events") &&
+        fields.bindingArgumentCount === 6,
+    });
+    assertEmittedQueryPlanUsesIndex({
+      db,
+      debugLog: scanDebugLog,
+      indexName: "events_completed_item_truncation_idx",
+      params: ["item/completed", "fileChange", createdBefore, 0, "", 10],
+    });
+
+    const candidateDebugLog = findOnlyDebugLog({
+      logger,
+      predicate: (fields) =>
+        fields.operation === "get" &&
+        fields.sql.startsWith(
+          "SELECT id, created_at, created_at AS scan_created_at, data, thread_id FROM events",
+        ) &&
+        fields.bindingArgumentCount === 9,
+    });
+    assertEmittedQueryPlanUsesIndex({
+      db,
+      debugLog: candidateDebugLog,
+      indexName: "events_completed_item_truncation_idx",
+      params: [
+        "item/completed",
+        "fileChange",
+        createdBefore,
+        0,
+        "",
+        createdBefore - 10_000,
+        insertedEvent.id,
+        COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS,
+        MAX_FILE_CHANGE_DIFF_MIGRATION_EVENT_DATA_BYTES,
       ],
     });
 

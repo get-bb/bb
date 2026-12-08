@@ -19,6 +19,21 @@ export interface TerminalThreadScope {
   threadId: string;
 }
 
+/**
+ * A new terminal for a thread. `environmentId` picks which of the thread's
+ * environments it opens in: the one the thread runs in, or one it links.
+ * Without it the terminal opens in the one the thread runs in, or, for a
+ * thread that runs in none, in the one it links; a thread that links several
+ * is refused until one is named.
+ */
+export interface TerminalThreadCreateScope {
+  cwd?: never;
+  environmentId?: string;
+  hostId?: never;
+  kind: "thread";
+  threadId: string;
+}
+
 export interface TerminalEnvironmentScope {
   environmentId: string;
   cwd?: never;
@@ -49,7 +64,7 @@ export type TerminalListScope =
   | TerminalHostPathListScope;
 
 export type TerminalCreateScope =
-  | TerminalThreadScope
+  | TerminalThreadCreateScope
   | TerminalEnvironmentScope
   | TerminalHostPathCreateScope;
 
@@ -125,12 +140,19 @@ export interface TerminalsArea {
 
 function assertUnambiguousScope(
   scope: TerminalListScope | TerminalCreateScope,
+  threadEnvironment: "allowed" | "refused",
 ): void {
   switch (scope.kind) {
     case "thread":
-      if ("environmentId" in scope || "hostId" in scope || "cwd" in scope) {
+      if (
+        "hostId" in scope ||
+        "cwd" in scope ||
+        (threadEnvironment === "refused" && "environmentId" in scope)
+      ) {
         throw new Error(
-          "Thread terminal scope cannot include environment or host selectors.",
+          threadEnvironment === "refused"
+            ? "Thread terminal scope cannot include environment or host selectors."
+            : "Thread terminal scope cannot include host selectors.",
         );
       }
       return;
@@ -151,7 +173,7 @@ function assertUnambiguousScope(
 }
 
 function terminalListQuery(scope: TerminalListScope): TerminalListQuery {
-  assertUnambiguousScope(scope);
+  assertUnambiguousScope(scope, "refused");
   switch (scope.kind) {
     case "thread":
       return { threadId: scope.threadId };
@@ -168,10 +190,16 @@ function terminalListQuery(scope: TerminalListScope): TerminalListQuery {
 function terminalCreateTarget(
   scope: TerminalCreateScope,
 ): CreateTerminalRequest["target"] {
-  assertUnambiguousScope(scope);
+  assertUnambiguousScope(scope, "allowed");
   switch (scope.kind) {
     case "thread":
-      return { kind: "thread", threadId: scope.threadId };
+      return {
+        kind: "thread",
+        threadId: scope.threadId,
+        ...(scope.environmentId === undefined
+          ? {}
+          : { environmentId: scope.environmentId }),
+      };
     case "environment":
       return { kind: "environment", environmentId: scope.environmentId };
     case "host_path":

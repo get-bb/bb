@@ -112,12 +112,15 @@ A plugin's commands and settings are documented in that plugin's own skill.
 bb project list --json
 bb machine list --json
 bb environment providers --json
-bb provider list --environment "$BB_ENVIRONMENT_ID" --json
+bb provider list --json  # add --environment <id> when the thread has one
 bb thread show "$BB_THREAD_ID" --json
 bb thread context --self --json
 bb plugin list --json
-bb skill list --environment "$BB_ENVIRONMENT_ID" --json
+bb skill list --json  # add --environment <id> when the thread has one
 ```
+
+A server-placed bb harness thread has no `BB_ENVIRONMENT_ID` or `BB_THREAD_STORAGE`.
+Use a named environment or machine for environment-specific commands.
 
 ## Completion
 

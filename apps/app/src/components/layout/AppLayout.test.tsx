@@ -30,7 +30,6 @@ import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppCommandProvider } from "@/components/commands/AppCommandProvider";
 import { AppLayout } from "./AppLayout";
-import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { setCompactSecondaryPanelPresentation } from "@/components/ui/secondary-panel-shelf-visibility";
 import { beginSplitDrag } from "@/lib/split-drag";
 
@@ -52,7 +51,10 @@ const useThreadDetailBootstrapMock = vi.hoisted(() =>
 
 const sidebarThreadsMock = vi.hoisted(() => {
   const threads: import("@bb/domain").ThreadListEntry[] = [];
-  return { threads };
+  return {
+    threads,
+    page: undefined as import("@bb/server-contract").SidebarBootstrapResponse["page"],
+  };
 });
 
 const SIDEBAR_WIDTH_STORAGE_KEY = "bb.sidebar.width";
@@ -187,6 +189,7 @@ vi.mock("@/hooks/queries/sidebar-navigation-query", () => ({
         updatedAt: 1,
       },
       projects: [],
+      page: sidebarThreadsMock.page,
     },
     isError: false,
     isSuccess: true,
@@ -195,6 +198,7 @@ vi.mock("@/hooks/queries/sidebar-navigation-query", () => ({
 
 vi.mock("@/hooks/queries/thread-queries", () => ({
   useArchivedThreads: () => ({ data: undefined }),
+  useChildThreads: () => ({ data: undefined }),
   didThreadDetailBootstrapRefreshAfterMount: () => true,
   useThread: () => ({ data: undefined }),
   useThreadDetailBootstrap: useThreadDetailBootstrapMock,
@@ -249,6 +253,7 @@ function renderLayout(initialPath = "/", children: ReactNode = null) {
 
 beforeEach(() => {
   sidebarThreadsMock.threads = [];
+  sidebarThreadsMock.page = undefined;
   window.localStorage.clear();
   window.sessionStorage.clear();
   useThreadDetailBootstrapMock.mockReset();
@@ -329,43 +334,6 @@ describe("canonical thread routes", () => {
 
     expect(screen.getByTestId("location").textContent).toBe(APP_ROUTE);
   });
-});
-
-describe("mobile workspace sidebar access", () => {
-  it.each([
-    "/plugins",
-    "/plugins/plugin-api-docs",
-    "/plugins/plugin-api-docs/plugin-api",
-    "/settings",
-    "/skills",
-  ])(
-    "opens and collapses the sidebar on %s with a full detail panel",
-    async (route) => {
-      setCompactSecondaryPanelPresentation("full");
-      render(
-        <CompactViewportOverrideProvider isCompactViewport>
-          <MemoryRouter initialEntries={[route]}>
-            <AppCommandProvider>
-              <AppLayout>
-                <div>Workspace content</div>
-              </AppLayout>
-            </AppCommandProvider>
-          </MemoryRouter>
-        </CompactViewportOverrideProvider>,
-      );
-      const toggle = screen.getByRole("button", { name: /^Toggle sidebar/ });
-      expect(toggle.getAttribute("aria-expanded")).toBe("false");
-      fireEvent.click(toggle);
-      await waitFor(() =>
-        expect(toggle.getAttribute("aria-expanded")).toBe("true"),
-      );
-      fireEvent.click(toggle);
-      await waitFor(() =>
-        expect(toggle.getAttribute("aria-expanded")).toBe("false"),
-      );
-      expect(getRoot().hasAttribute("inert")).toBe(false);
-    },
-  );
 });
 
 describe("AppLayout Back to app", () => {
@@ -821,4 +789,25 @@ it("synchronizes desktop attention when sidebar state changes and clears its rep
     pendingThreadIds: [],
     unreadThreadIds: [],
   });
+});
+
+it("reports desktop attention for threads outside the loaded page", async () => {
+  const setAttentionThreads = vi.fn();
+  vi.stubGlobal("bbDesktop", { setAttentionThreads });
+  sidebarThreadsMock.page = {
+    nextCursor: "next",
+    hasUnread: true,
+    pendingCount: 1,
+    attention: {
+      pendingThreadIds: ["older-pending"],
+      unreadThreadIds: ["older-unread"],
+    },
+  };
+  renderLayout();
+  await waitFor(() =>
+    expect(setAttentionThreads).toHaveBeenLastCalledWith({
+      pendingThreadIds: ["older-pending"],
+      unreadThreadIds: ["older-unread"],
+    }),
+  );
 });

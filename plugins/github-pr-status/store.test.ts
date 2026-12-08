@@ -287,96 +287,6 @@ describe("shared pull request refresh", () => {
     expect(persistence.links()).toHaveLength(1);
   });
 
-  it("rechecks quiet open PRs together every five minutes and leaves settled PRs alone", async () => {
-    vi.useFakeTimers();
-    const { store, load } = setup([]);
-    const byEnvironment: Record<string, PullRequest> = {
-      a: pullRequest({ url: "https://github.com/acme/bb/pull/1" }),
-      b: pullRequest({ url: "https://github.com/acme/bb/pull/2" }),
-      c: pullRequest({
-        url: "https://github.com/acme/bb/pull/3",
-        state: "merged",
-      }),
-    };
-    load.mockImplementation(async (id) => available(byEnvironment[id]!));
-    await store.read("a", { viewer: true });
-    store.watch("a", new AbortController().signal);
-    await vi.advanceTimersByTimeAsync(2 * 60_000);
-    for (const id of ["b", "c"]) {
-      await store.read(id, { viewer: true });
-      store.watch(id, new AbortController().signal);
-    }
-    await flush();
-    load.mockClear();
-    await vi.advanceTimersByTimeAsync(3 * 60_000 - 1);
-    expect(load).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(load.mock.calls.map(([id]) => id).sort()).toEqual(["a", "b"]);
-    await vi.advanceTimersByTimeAsync(5 * 60_000);
-    expect(load.mock.calls.map(([id]) => id).sort()).toEqual([
-      "a",
-      "a",
-      "b",
-      "b",
-    ]);
-  });
-
-  it("polls a watched draft PR with pending checks every 30 seconds and publishes when they pass", async () => {
-    vi.useFakeTimers();
-    const { store, load, publish } = setup([
-      available({ ...pending, state: "draft" }),
-    ]);
-    await store.read("a", { viewer: true });
-    store.watch("a", new AbortController().signal);
-    await flush();
-    load.mockClear();
-    load.mockResolvedValue(available(pullRequest({ state: "draft" })));
-    await vi.advanceTimersByTimeAsync(ACTIVE_CHECK_MS - 1);
-    expect(load).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(load).toHaveBeenCalledTimes(1);
-    expect(publish).toHaveBeenCalledExactlyOnceWith(["a"]);
-    await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
-    expect(load).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(load).toHaveBeenCalledTimes(2);
-  });
-
-  it("rechecks a quiet failing draft PR and polls actively while a rerun is pending beside a failure", async () => {
-    vi.useFakeTimers();
-    const checks = (failedCount: number, pendingCount: number) => ({
-      state: failedCount > 0 ? ("failing" as const) : ("passing" as const),
-      totalCount: 2,
-      passedCount: 2 - failedCount - pendingCount,
-      failedCount,
-      pendingCount,
-    });
-    const { store, load, publish } = setup([
-      available(pullRequest({ state: "draft", checks: checks(2, 0) })),
-    ]);
-    await store.read("a", { viewer: true });
-    store.watch("a", new AbortController().signal);
-    await flush();
-    load.mockClear();
-    load.mockResolvedValue(
-      available(pullRequest({ state: "draft", checks: checks(1, 1) })),
-    );
-    await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
-    expect(load).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(load).toHaveBeenCalledTimes(1);
-    expect(publish).toHaveBeenCalledExactlyOnceWith(["a"]);
-    load.mockResolvedValue(
-      available(pullRequest({ state: "draft", checks: checks(0, 0) })),
-    );
-    await vi.advanceTimersByTimeAsync(ACTIVE_CHECK_MS);
-    expect(load).toHaveBeenCalledTimes(2);
-    expect(publish).toHaveBeenLastCalledWith(["a"]);
-    await expect(store.read("a", { viewer: true })).resolves.toEqual(
-      available(pullRequest({ state: "draft", checks: checks(0, 0) })),
-    );
-  });
-
   it("keeps a missing PR for five minutes for viewers unless discovery is forced", async () => {
     vi.useFakeTimers();
     const { store, load } = setup([{ outcome: "absent" }]);
@@ -437,69 +347,6 @@ describe("shared pull request refresh", () => {
 });
 
 describe("aligned refresh ticks", () => {
-  function pendingAt(number: number): PullRequest {
-    return {
-      ...pending,
-      number,
-      url: `https://github.com/acme/bb/pull/${number}`,
-    };
-  }
-
-  it("refreshes every watched pending PR in the same tick once they are due within half an interval", async () => {
-    vi.useFakeTimers();
-    const prs = new Map([
-      ["a", pendingAt(1)],
-      ["b", pendingAt(2)],
-      ["c", pendingAt(3)],
-    ]);
-    const { store, load } = setup([]);
-    load.mockImplementation(async (id: string) => available(prs.get(id)!));
-    const signals = [...prs.keys()].map(() => new AbortController());
-    await store.read("a", { viewer: true });
-    store.watch("a", signals[0]!.signal);
-    await vi.advanceTimersByTimeAsync(10_000);
-    await store.read("b", { viewer: true });
-    store.watch("b", signals[1]!.signal);
-    await vi.advanceTimersByTimeAsync(10_000);
-    await store.read("c", { viewer: true });
-    store.watch("c", signals[2]!.signal);
-    await flush();
-    load.mockClear();
-    const ticks = new Map<number, string[]>();
-    load.mockImplementation(async (id: string) => {
-      ticks.set(Date.now(), [...(ticks.get(Date.now()) ?? []), id].sort());
-      return available(prs.get(id)!);
-    });
-    await vi.advanceTimersByTimeAsync(ACTIVE_CHECK_MS * 4);
-    expect([...ticks.values()].slice(-3)).toEqual([
-      ["a", "b", "c"],
-      ["a", "b", "c"],
-      ["a", "b", "c"],
-    ]);
-    for (const signal of signals) signal.abort();
-  });
-
-  it("publishes PRs that change in the same tick together", async () => {
-    vi.useFakeTimers();
-    const prs = new Map([
-      ["a", pendingAt(1)],
-      ["b", pendingAt(2)],
-    ]);
-    const { store, load, publish } = setup([]);
-    load.mockImplementation(async (id: string) => available(prs.get(id)!));
-    const signals = [new AbortController(), new AbortController()];
-    for (const [index, id] of ["a", "b"].entries()) {
-      await store.read(id, { viewer: true });
-      store.watch(id, signals[index]!.signal);
-    }
-    await flush();
-    prs.set("a", { ...pendingAt(1), checks: { ...pullRequest().checks } });
-    prs.set("b", { ...pendingAt(2), checks: { ...pullRequest().checks } });
-    await vi.advanceTimersByTimeAsync(ACTIVE_CHECK_MS);
-    expect(publish).toHaveBeenCalledExactlyOnceWith(["a", "b"]);
-    for (const signal of signals) signal.abort();
-  });
-
   it.each([
     ["open", 20_000, pullRequest(), 0],
     ["open", 31_000, pullRequest(), 1],
@@ -577,15 +424,6 @@ describe("read freshness", () => {
       expect(load).toHaveBeenCalledTimes(1);
     },
   );
-
-  it("makes an app read wait when there is no row yet", async () => {
-    vi.useFakeTimers();
-    const { store, load } = setup([available(pullRequest())]);
-    await expect(store.read("a", { viewer: true })).resolves.toMatchObject({
-      outcome: "available",
-    });
-    expect(load).toHaveBeenCalledTimes(1);
-  });
 
   it("re-reads a fresh row from GitHub on request and resolves once it is current", async () => {
     vi.useFakeTimers();

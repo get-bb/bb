@@ -26,9 +26,9 @@ import type {
 } from "@bb/server-contract";
 import { assertNever } from "./assert-never.js";
 import { OWNERSHIP_CHANGE_VERBS } from "./family-a-verbs.js";
+import { getFileChangeAction } from "@bb/text-utils";
 import {
   formatFileChangePath,
-  getFileChangeAction,
   getFileChangeActionInfinitive,
   getFileChangeActionPastTense,
   getFileChangeActionPresentTense,
@@ -50,6 +50,7 @@ import {
 } from "./timeline-path-display.js";
 import {
   buildTimelineWorkSummaryLabelParts,
+  currentRollUpChild,
   type ThreadTimelineViewRow,
   type TimelineWorkSummaryRow,
   type TimelineViewDelegationWorkRow,
@@ -129,6 +130,7 @@ export interface BuildTimelineRowTitleOptions {
   summaryStyle: "bundle" | "background";
   workStyle: "default" | "summary";
   isActiveLatestBundle?: boolean;
+  rollUpIdleLabel?: string;
 }
 
 export interface TimelineActivityIntentTitle {
@@ -921,7 +923,104 @@ function delegationVerbForStatus(status: TimelineRowStatus): {
   }
 }
 
+function toolWithCallsVerbForStatus(status: TimelineRowStatus): {
+  text: string;
+  shimmer: boolean;
+} {
+  switch (status) {
+    case "pending":
+      return { text: "Running tool:", shimmer: true };
+    case "completed":
+      return { text: "Ran tool:", shimmer: false };
+    case "error":
+      return { text: "Failed tool:", shimmer: false };
+    case "interrupted":
+      return { text: "Interrupted tool:", shimmer: false };
+    default:
+      return assertNever(status);
+  }
+}
+
+function mapToolWithCallsTitle(
+  row: TimelineViewDelegationWorkRow,
+): TimelineTitle {
+  if (row.presentation) {
+    return presentedTitle({
+      presentation: row.presentation,
+      status: row.status,
+      startedAt: row.startedAt,
+      completedAt: row.completedAt,
+      content: row.presentation.title ?? "",
+    });
+  }
+  const verb = toolWithCallsVerbForStatus(row.status);
+  return makeTitle({
+    segments: [
+      segment(verb.text, { shimmer: verb.shimmer }),
+      segment(row.toolName, { em: true, truncate: true }),
+    ],
+    decorations: filterNull([
+      durationDecoration(row.startedAt, row.completedAt),
+    ]),
+  });
+}
+
+export const RUNNING_IN_BACKGROUND_LABEL = "Running in background:";
+
+/**
+ * A call that went on as a background script: its row reads as running in
+ * the background until the script ends, then as the call would have read
+ * had it waited, with the script's own end and outcome.
+ */
+function mapBackgroundScriptCallTitle(
+  row: TimelineViewDelegationWorkRow,
+  script: NonNullable<TimelineViewDelegationWorkRow["backgroundScript"]>,
+): TimelineTitle {
+  if (script.status === "pending") {
+    // A presenter that says everything in its label has no title: the label
+    // is then what the script is about.
+    const about =
+      row.presentation === undefined
+        ? (row.description ?? row.toolName)
+        : (row.presentation.title ??
+          presentationLabel(row.presentation, "pending"));
+    return makeTitle({
+      segments: [
+        segment(RUNNING_IN_BACKGROUND_LABEL, { shimmer: true }),
+        segment(about, { em: true, truncate: true }),
+      ],
+      decorations: filterNull([durationDecoration(row.startedAt, null)]),
+    });
+  }
+  if (row.presentation) {
+    return presentedTitle({
+      presentation: row.presentation,
+      status: script.status,
+      startedAt: row.startedAt,
+      completedAt: script.completedAt,
+    });
+  }
+  const verb = toolWithCallsVerbForStatus(script.status);
+  return makeTitle({
+    segments: [
+      segment(verb.text, { shimmer: verb.shimmer }),
+      segment(row.description ?? row.toolName, { em: true, truncate: true }),
+    ],
+    decorations: outcomeDecorations(
+      script.status,
+      row.startedAt,
+      script.completedAt,
+    ),
+  });
+}
+
 function mapDelegationTitle(row: TimelineViewDelegationWorkRow): TimelineTitle {
+  if (row.backgroundScript !== null) {
+    return mapBackgroundScriptCallTitle(row, row.backgroundScript);
+  }
+  if (row.toolArgs !== undefined) {
+    return mapToolWithCallsTitle(row);
+  }
   const description = row.description ?? (row.output.trim() || row.toolName);
   if (row.presentation) {
     return presentedTitle({
@@ -1463,6 +1562,24 @@ function mapWorkSummaryTitle(
 ): TimelineTitle {
   const isActive =
     row.kind === "bundle-summary" && options.isActiveLatestBundle === true;
+  const current =
+    isActive && row.kind === "bundle-summary" && row.rollUp === true
+      ? currentRollUpChild(row)
+      : null;
+  if (
+    current !== null &&
+    current.status !== "pending" &&
+    options.rollUpIdleLabel !== undefined
+  ) {
+    return makeTitle({
+      segments: [
+        segment(options.rollUpIdleLabel, { shimmer: true, truncate: true }),
+      ],
+    });
+  }
+  if (current !== null) {
+    return mapWorkTitle(current, { ...options, workStyle: "default" });
+  }
   const { verb, rest } = buildTimelineWorkSummaryLabelParts(row, {
     active: isActive,
   });

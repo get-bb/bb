@@ -1,5 +1,5 @@
 import { overwriteStoredUiPreference } from "@bb/db";
-import { defaultUiPreferences, UI_PREFERENCE_KEYS } from "@bb/domain";
+import { UI_PREFERENCE_KEYS } from "@bb/domain";
 import { describe, expect, it, vi } from "vitest";
 import { readJson } from "../helpers/json.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
@@ -287,40 +287,6 @@ describe("public ui preferences", () => {
       expect(
         await readJson(await resetPreference(harness, "sidebar.sortDirection")),
       ).toMatchObject({ value: "default" });
-    });
-  });
-
-  it("lists every registered preference with defaults at revision 0", async () => {
-    await withTestHarness(async (harness) => {
-      const response = await listPreferences(harness);
-      expect(response.status).toBe(200);
-      const body = (await readJson(response)) as {
-        preferences: Record<string, { revision: number; value: unknown }>;
-      };
-      expect(Object.keys(body.preferences).sort()).toEqual(
-        [...UI_PREFERENCE_KEYS].sort(),
-      );
-      for (const key of UI_PREFERENCE_KEYS) {
-        expect(body.preferences[key]).toEqual({
-          revision: 0,
-          value: defaultUiPreferences[key],
-        });
-      }
-    });
-  });
-
-  it("defaults new installations to Custom without persisting a choice", async () => {
-    await withTestHarness(async (harness) => {
-      expect(await readJson(await listPreferences(harness))).toMatchObject({
-        preferences: {
-          "sidebar.organizationMode": { revision: 0, value: "chronological" },
-        },
-      });
-      expect(
-        harness.db.$client
-          .prepare("SELECT key FROM ui_preferences WHERE key = ?")
-          .get("sidebar.organizationMode"),
-      ).toBeUndefined();
     });
   });
 

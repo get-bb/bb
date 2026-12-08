@@ -43,17 +43,17 @@ Hooks:
   package name does not share the original's state. `renderSlot` returns its
   `pluginId` option, `test-plugin` by default.
 - `experimental_useQuestionFormHost()` → `{ density, promptShownAbove,
-shortcuts, actionShortcuts, registerChoiceHandler, registerActionHandler }`
+  shortcuts, actionShortcuts, registerChoiceHandler, registerActionHandler }`
   in a `pendingInteraction` component. In a parent's Active child threads
   card: `"compact"` and the question the card shows; elsewhere `"default"`
   and null. Then answer shortcuts by
   option index, `submit`/`previous`/`next`/`cancel` action shortcuts (they also
   fire in text fields inside `data-question-form`), and handlers for both.
   bb's own and the registry's `question-form` use it.
-- `useBbNavigate()` → `{ toThread(id, options?), toProject(id), toPluginPanel(path, { subPath?, replace? }?),
-toCompose({ initialPrompt?, focusPrompt?, split? }?), openUrl(url), experimental_openFilePreview(options),
-experimental_openFileExternally(options), experimental_openTerminal({ terminalId }), experimental_toSettings(target?),
-experimental_threadHref(id, options?), experimental_settingsHref(target?) }`; see [frontend-navigation.md](frontend-navigation.md).
+- `useBbNavigate()` → `{ toThread(id, options?), toProject(id), toPluginPanel(path, { subPath?, replace?, experimental_search? }?),
+  toCompose({ initialPrompt?, focusPrompt?, split? }?), openUrl(url), experimental_openFilePreview(options),
+  experimental_openFileExternally(options), experimental_openTerminal({ terminalId }), experimental_toSettings(target?),
+  experimental_toPluginManagement(pluginId), experimental_threadHref(id, options?), experimental_settingsHref(target?) }`; see [frontend-navigation.md](frontend-navigation.md).
   `toCompose` opens the root compose screen; pass `initialPrompt` (a string or `ComposerInsertPart[]`, as `insert()` takes)
   to seed an empty draft (`experimental_replacePrompt: true` replaces one with text), `focusPrompt: true` to focus it, and `split: true` to open it beside the caller.
   Open side-panel tabs with the [panel controller](#panel-controller).
@@ -76,7 +76,7 @@ experimental_threadHref(id, options?), experimental_settingsHref(target?) }`; se
   directly (no `useRef` copy). Its reactive fields re-render the component
   when they change; depend on those fields, not on the handle, in memo
   dependency lists.
-  - State: `scope` (`thread`, `queued-message`, or `new-thread`, with that
+  - State: `scope` (`thread`, `queued-message`, `new-thread` or `threads`, with that
     surface's ids and project; thread scopes add `environmentId`), `key` (stable identity for the composer's draft:
     the same across remounts and reloads, per editing session for queued and
     sent-message editors), `layout`
@@ -126,7 +126,7 @@ experimental_threadHref(id, options?), experimental_settingsHref(target?) }`; se
     shows its usual error toast. The queued-message and sent-message editors
     reject.
   - `setSelection({ projectId?, environment?, providerId?, model?,
-reasoningLevel?, serviceTier?, permissionMode? })` sets the pickers as if
+    reasoningLevel?, serviceTier?, permissionMode? })` sets the pickers as if
     picked by hand and resolves with the settled selection; omitted fields keep
     their current values. It rejects in a
     queued-message editor. `onSubmitted(listener)` observes successful local
@@ -196,8 +196,8 @@ composer.insert("Please summarize this.", { at: "end", block: true });
 Composer customizations:
 
 - Register with `app.composer.customize({ id, scopes?, actions?, experimental_popups?, plusMenu?,
-sendMenu?, banners?, richText? })`. Omitted `scopes` means all thread,
-  queued-message, and new-thread composers.
+  sendMenu?, banners?, richText? })`. Omitted `scopes` means all thread,
+  queued-message, new-thread and threads composers.
 - `actions` and `banners` are plugin React components. `useComposer()` inside
   them is bound to the composer that mounted the component. Actions render
   before native voice/submit and are unavailable in compact layout; banners
@@ -243,7 +243,7 @@ sendMenu?, banners?, richText? })`. Omitted `scopes` means all thread,
 UI components use vendored shadcn source that you own. The app module exports
 only focused BB capability components (frontend-components.md): `ThreadChat`,
 `Markdown`, file links, pickers, source and diff viewers, and the new-thread
-composer.
+and follow-up composers.
 
 - Most builtin plugins in this repo import shared UI from `@bb/shared-ui`
   (the single source of truth the app also consumes and the registry
@@ -256,9 +256,9 @@ composer.
   responsive-overlay, drawer, hooks) into `components/ui/` etc., and writes a `components.json`
   whose `@bb` registry is pinned to the release tag matching the running
   BB. Import via the `@/*` alias: `import { Button } from
-"@/components/ui/button"` (tsconfig maps it; `bb plugin build` reads it).
+  "@/components/ui/button"` (tsconfig maps it; `bb plugin build` reads it).
 - Add more with stock shadcn tooling: `npx shadcn add @bb/select
-@bb/table` — the BB registry carries the full stock set (~46 items:
+  @bb/table` — the BB registry carries the full stock set (~46 items:
   accordion, alert-dialog, calendar, chart, command, form, sheet, table,
   …), generated from the BB app's own component source, so vendored code is
   version-matched to your BB by construction. Edit the copies freely; they
@@ -308,6 +308,7 @@ composer.
   installs each item's declared deps). Users of your prebuilt artifact need no
   npm. Managed source installs run bb's bundled npm.
 - `@bb/settings-section`: bb's settings cards and rows (frontend-core-slots.md).
+- `@bb/settings-choice-dropdown`: a settings row whose dropdown describes each option (frontend-core-slots.md).
 - `EmptyState` ships as `npx shadcn add @bb/empty-state`. There is no
   `PageBody` or `Spinner`; write your own (each is a few lines; see
   `plugins/github/components/` for reference implementations).

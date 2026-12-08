@@ -6,6 +6,7 @@ import {
   filterTree,
   type FlatEntry,
   type TreeNode,
+  absoluteTreePath,
 } from "../lib/file-tree.js";
 import { copy } from "../lib/editor-commands.js";
 import {
@@ -96,11 +97,7 @@ export function FileTreePanel({
           label: "Copy absolute path",
           onSelect: () =>
             void copy(
-              root === ""
-                ? node.path
-                : root.includes("\\")
-                  ? `${root}\\${node.path.replace(/\//g, "\\")}`
-                  : `${root}/${node.path}`,
+              absoluteTreePath(root, node.path),
               "Absolute path copied",
             ),
         },

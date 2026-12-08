@@ -10,7 +10,7 @@ import {
 import type { ExperimentalMessageActionSurface } from "@get-bb/plugin-sdk";
 import { MessageActionSurfaceProvider } from "@/lib/message-action-surface";
 import { nanoid } from "nanoid";
-import { defaultAppSettings, type Environment } from "@bb/domain";
+import type { Environment } from "@bb/domain";
 import type { ThreadResponse, TimelineRow } from "@bb/server-contract";
 import { appendQuoteAndAttachmentsToDraft } from "@get-bb/plugin-sdk/internal/composer-handle";
 import {
@@ -40,6 +40,7 @@ import { ThreadTimelinePanelLoadingSkeleton } from "@/components/thread/timeline
 import { PluginThreadRail } from "@/components/plugin/PluginThreadRail";
 import { collectConversationRows } from "@/lib/conversation-outline";
 import { TimelineViewportProvider } from "@/lib/timeline-viewport";
+import { useProviderActiveTurnDisplay } from "@/lib/provider-directory-state";
 import { TimelineViewportScrollSource } from "@/lib/timeline-viewport-scroll-source";
 import {
   ThreadContextCard,
@@ -66,7 +67,7 @@ import { getThreadDisplayTitle } from "@/lib/thread-title";
 import { getThreadLocationPath } from "@/lib/route-paths";
 import { showMutationErrorToast } from "@/lib/mutation-errors";
 import { getPromptDraftAccessor } from "@/hooks/usePromptDraftStorage";
-import { useSystemConfig } from "@/hooks/queries/system-queries";
+import { useSteerActiveThreadOnEnter } from "@/hooks/useSteerActiveThreadOnEnter";
 import {
   useChildThreads,
   useThreadPendingInteractions,
@@ -524,7 +525,7 @@ export function ThreadScreen({
     enabled: timelineEnabled,
     threadId: thread.id,
   });
-  const systemConfigQuery = useSystemConfig();
+  const activeTurnDisplay = useProviderActiveTurnDisplay(thread.providerId);
   const transcriptCenteredMinWidth =
     useThreadContextCardTranscriptCenteredMinWidth();
   const pendingInteractionsQuery = useThreadPendingInteractions(thread.id);
@@ -578,9 +579,7 @@ export function ThreadScreen({
       timelineRows,
     });
 
-  const steerActiveThreadOnEnter =
-    systemConfigQuery.data?.generalSettings.steerActiveThreadOnEnter ??
-    defaultAppSettings.steerActiveThreadOnEnter;
+  const steerActiveThreadOnEnter = useSteerActiveThreadOnEnter();
   const isPanelPresentation = presentation.kind !== "page";
   const selectionAddToChat = composer ? handleAddToChat : undefined;
   const surface = (
@@ -588,6 +587,7 @@ export function ThreadScreen({
       <MessageActionSurfaceProvider value={timelineHost.messageActionSurface}>
         <ThreadTimelineSurface
           activeThinking={timeline.activeThinking}
+          activeTurnDisplay={activeTurnDisplay}
           contextBoundarySeq={timeline.contextBoundarySeq}
           hasOlderTimelineRows={timeline.hasOlderTimelineRows}
           hostConnectionNotice={buildHostConnectionNotice(
@@ -611,6 +611,7 @@ export function ThreadScreen({
           onEditMessage={handleEditSentMessage}
           inlineMessageEditor={inlineMessageEditor}
           onLoadOlderRows={timeline.loadOlderTimelineRows}
+          onPinnedToLatestRows={timeline.releaseRowsAboveLatestWindow}
           onTitleAction={timelineHost.onTitleAction ?? undefined}
           projectId={projectId}
           resolveMentionLink={resolveMentionLink}
@@ -755,11 +756,18 @@ function ThreadScreenPanelShell({
 }) {
   const { layout, measure, tone } = presentation;
   const surfaceClassName = tone === "sidebar" ? "bg-sidebar" : "bg-background";
-  const maxWidthClassName = measure === "page" ? "max-w-[760px]" : "max-w-none";
+  const pageWidthClassName = "max-w-[760px]";
   const footer = (
     <div className={cn("relative", surfaceClassName)}>
       <OverflowFade placement="above" tone={tone} />
-      <div className="px-4 pb-4 pt-2">{promptArea}</div>
+      <div
+        className={cn(
+          "px-4 pb-4 pt-2",
+          layout === "contained" && ["mx-auto w-full", pageWidthClassName],
+        )}
+      >
+        {promptArea}
+      </div>
     </div>
   );
   if (layout === "document") {
@@ -774,7 +782,7 @@ function ThreadScreenPanelShell({
           className={cn(
             "mx-auto flex w-full min-w-0 flex-col",
             measure === "page" ? "px-4 pb-3 pt-3" : "px-2 pb-3 pt-3",
-            maxWidthClassName,
+            measure === "page" ? pageWidthClassName : "max-w-none",
           )}
         >
           {surface}
@@ -792,10 +800,8 @@ function ThreadScreenPanelShell({
       <BottomAnchoredScrollBody
         key={threadId}
         scrollAreaClassName={cn(surfaceClassName, "scroll-pt-4")}
-        contentClassName={
-          measure === "page" ? "!pb-3 !pt-4" : "!px-2 !pb-3 !pt-4"
-        }
-        maxWidthClassName={maxWidthClassName}
+        contentClassName="!pb-3 !pt-4"
+        maxWidthClassName={pageWidthClassName}
         footer={footer}
         scrollAnchorThreadId={threadId}
       >

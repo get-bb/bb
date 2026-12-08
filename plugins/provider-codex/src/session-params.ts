@@ -1,6 +1,7 @@
 import { experimental_selectedSkillMentions as selectedSkillMentions } from "@get-bb/plugin-sdk/provider-bridge";
 import {
   jsonValueSchema,
+  type BridgeMcpServer,
   type PermissionEscalation,
   type PromptInput,
   type ReasoningLevel,
@@ -489,11 +490,21 @@ export function gitWritableRootsForWorkspace(
   return [...new Set(writableRoots)];
 }
 
+function isCodexWritableRoot(candidatePath: string): boolean {
+  if (process.platform !== "linux") {
+    return true;
+  }
+  const stats = fs.statSync(candidatePath, { throwIfNoEntry: false });
+  return stats === undefined || stats.isDirectory();
+}
+
 function combineWorkspaceWriteRoots(
   roots: readonly string[],
   additionalRoots: readonly string[],
 ): string[] {
-  return [...new Set([...additionalRoots, ...roots])];
+  return [...new Set([...additionalRoots, ...roots])].filter(
+    isCodexWritableRoot,
+  );
 }
 
 export function shouldCaptureWorkspaceWriteGitRoots(
@@ -665,6 +676,22 @@ export function buildCodexConfig(
     }
   }
   return Object.keys(config).length > 0 ? config : undefined;
+}
+
+export const CONTRIBUTED_MCP_TOOL_TIMEOUT_SEC = 900;
+
+export function buildCodexMcpServersConfig(
+  mcpServers: readonly BridgeMcpServer[] | undefined,
+): { [key in string]?: JsonValue } {
+  const config: { [key in string]?: JsonValue } = {};
+  for (const server of mcpServers ?? []) {
+    config[`mcp_servers.${server.name}`] = {
+      url: server.url,
+      http_headers: { ...server.headers },
+      tool_timeout_sec: CONTRIBUTED_MCP_TOOL_TIMEOUT_SEC,
+    };
+  }
+  return config;
 }
 
 interface CodexDynamicToolInput {

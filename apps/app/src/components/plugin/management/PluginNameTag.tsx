@@ -9,15 +9,30 @@ const TONE_CLASS: Record<PluginNameTagValue["tone"], string> = {
   neutral: "border-border bg-surface-recessed text-muted-foreground",
 };
 
-export function PluginNameTag({ tag }: { tag: PluginNameTagValue }) {
+export function PluginNameTag({
+  tag,
+  className,
+}: {
+  tag: PluginNameTagValue;
+  className?: string;
+}) {
   return (
     <span
       className={cn(
         "inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 align-middle text-2xs font-medium leading-none",
         TONE_CLASS[tag.tone],
+        className,
       )}
     >
-      {tag.label}
+      <span className="truncate">{tag.label}</span>
+    </span>
+  );
+}
+
+export function PluginNameTagSlot({ tag }: { tag: PluginNameTagValue }) {
+  return (
+    <span className="flex min-w-0 flex-1 overflow-hidden">
+      <PluginNameTag tag={tag} className="min-w-0 shrink" />
     </span>
   );
 }

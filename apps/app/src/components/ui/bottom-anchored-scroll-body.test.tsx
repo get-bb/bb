@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { useContext, useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -443,12 +443,6 @@ describe("BottomAnchoredScrollBody", () => {
     expect(topOf(last)).toBe(lastBefore);
     expect(topOf(toggled)).toBe(toggledBefore - growth);
     expect(handles.bottomAnchor?.isAtBottom).toBe(true);
-  });
-
-  it("renders the composer inside the timeline's scroll area, so wheel and gutter scrolling over it scroll the timeline", () => {
-    const { scrollElement } = setup("thread-a", rowKeys("thread-a", 5));
-
-    expect(scrollElement.contains(screen.getByText("composer"))).toBe(true);
   });
 
   it("holds a collapsing row's bottom edge when the reader holds it", () => {

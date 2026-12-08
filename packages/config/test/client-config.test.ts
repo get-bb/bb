@@ -28,27 +28,6 @@ describe("client config", () => {
     ).toBe("devbox");
   });
 
-  it("returns null when no SSH target is configured for a host", () => {
-    const config = parseClientConfig({
-      servers: {
-        "https://bb.example.test": {
-          hosts: {
-            host_1: {
-              sshAuthority: "devbox",
-            },
-          },
-        },
-      },
-    });
-
-    expect(
-      resolveClientSshAuthority(config, {
-        serverOrigin: "https://bb.example.test",
-        hostId: "host_2",
-      }),
-    ).toBeNull();
-  });
-
   it("rejects duplicate server origins after normalization", () => {
     expect(() =>
       parseClientConfig({

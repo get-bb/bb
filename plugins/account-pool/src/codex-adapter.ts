@@ -472,7 +472,7 @@ export function createCodexAdapter(options: {
       const parsed = usageResponseSchema.safeParse(
         await response.json().catch(() => null),
       );
-      if (!parsed.success) return { kind: "failed", retryAt: null };
+      if (!parsed.success) return { kind: "failed" };
       if (parsed.data.plan_type != null) {
         await context.accounts.setSubscriptionType(
           context.account.id,

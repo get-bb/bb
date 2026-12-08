@@ -104,19 +104,41 @@ export function invalidateRealtimeQueriesFetchedBeforeInitialConnect({
   }
 }
 
-export function refetchActiveRealtimeQueriesOnResume({
+export function createResumeRealtimeQueryRefetch({
   queryClient,
-}: QueryClientArg): void {
-  for (const queryKey of [
-    allThreadTimelineQueryKeyPrefix(),
-    allThreadQueryKeyPrefix(),
-    sidebarNavigationQueryKey(),
-  ]) {
-    void queryClient.refetchQueries(
-      { queryKey, type: "active" },
-      { cancelRefetch: false },
-    );
-  }
+}: QueryClientArg): (wakeEpisode: number) => void {
+  let currentEpisode: number | null = null;
+  let caughtUpQueryHashes = new Set<string>();
+  return (wakeEpisode) => {
+    if (wakeEpisode !== currentEpisode) {
+      currentEpisode = wakeEpisode;
+      caughtUpQueryHashes = new Set();
+    }
+    const caughtUp = caughtUpQueryHashes;
+    for (const queryKey of [
+      allThreadTimelineQueryKeyPrefix(),
+      allThreadQueryKeyPrefix(),
+      sidebarNavigationQueryKey(),
+    ]) {
+      for (const query of queryClient
+        .getQueryCache()
+        .findAll({ queryKey, type: "active" })) {
+        if (
+          caughtUp.has(query.queryHash) ||
+          query.isDisabled() ||
+          query.isStatic()
+        ) {
+          continue;
+        }
+        query.fetch(undefined, { cancelRefetch: false }).then(
+          () => {
+            caughtUp.add(query.queryHash);
+          },
+          () => {},
+        );
+      }
+    }
+  };
 }
 
 export function invalidateSystemConfig({ queryClient }: QueryClientArg): void {

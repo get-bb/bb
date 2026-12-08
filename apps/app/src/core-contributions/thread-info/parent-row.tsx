@@ -7,9 +7,9 @@ import {
   experimental_DetailRow as DetailRow,
   experimental_showErrorToast as showErrorToast,
   experimental_ThreadTitleText as ThreadTitle,
-  experimental_useSidebarThreads as useSidebarThreads,
   experimental_useThread as useThread,
   useBbNavigate,
+  experimental_useSidebarThreads as useSidebarThreads,
   useSdk,
   UrlLink,
 } from "@get-bb/plugin-sdk/app";
@@ -104,21 +104,14 @@ export default function ParentRow({ threadId }: ExperimentalThreadInfoProps) {
   const { thread } = useThread(threadId);
   const parentThreadId = thread?.parentThreadId ?? null;
   const parent = useThread(parentThreadId ?? "");
-  const sidebar = useSidebarThreads();
   const sdk = useSdk();
   const navigate = useBbNavigate();
   const [isPending, setIsPending] = useState(false);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
-  const projectId = thread?.projectId ?? null;
-  const projectThreads = useMemo(
-    () =>
-      isPickerOpen
-        ? sidebar.threads.filter(
-            (candidate) => candidate.projectId === projectId,
-          )
-        : [],
-    [isPickerOpen, projectId, sidebar.threads],
-  );
+  const { threads: projectThreads, status } = useSidebarThreads({
+    experimental_projectFilter: { projectId: thread?.projectId },
+    experimental_enabled: isPickerOpen,
+  });
   const parentTitle = parent.thread?.title;
   const parentLabel =
     parentTitle && parentTitle.trim().length > 0
@@ -187,7 +180,7 @@ export default function ParentRow({ threadId }: ExperimentalThreadInfoProps) {
         <ParentThreadPicker
           value="none"
           options={options}
-          isLoading={sidebar.status === "loading"}
+          isLoading={status === "loading"}
           disabled={isPending}
           onChange={(value) => assignParent(value === "none" ? null : value)}
           onOpenChange={setIsPickerOpen}

@@ -4,7 +4,11 @@ import type {
   PluginMessageDirectiveMessage,
 } from "@get-bb/plugin-sdk";
 import { getEnvironmentFilePreviewSourceAtRef } from "@bb/client-core";
-import { normalizeAbsoluteFilePath } from "@bb/shared-ui/lib/absolute-file-path";
+import {
+  getAbsoluteDirname,
+  isAbsoluteFilePathWithinRoot,
+  normalizeAbsoluteFilePath,
+} from "@bb/shared-ui/lib/absolute-file-path";
 import {
   AUTHORED_MARKDOWN_THREAD_MENTIONS,
   MarkdownPreview,
@@ -24,15 +28,21 @@ import {
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
 import {
   buildEnvironmentFileContentUrl,
+  buildHostFileContentUrl,
   buildThreadStorageRawContentUrl,
 } from "@/lib/file-content-urls";
 import { normalizeExperimentalLiveFileTarget } from "@/lib/live-file-navigation";
 import { useLocalFileLinkOpener } from "@/hooks/useLocalFileLinkOpener";
 import { useResolvedLiveFileRoot } from "@/hooks/useResolvedLiveFileTarget";
 
+type PluginMarkdownDocument = NonNullable<
+  MarkdownProps["experimental_document"]
+>;
+
 function parsePluginMarkdownDocument(
-  document: NonNullable<MarkdownProps["experimental_document"]>,
-) {
+  document: PluginMarkdownDocument,
+): PluginMarkdownDocument | null {
+  if (document == null || typeof document !== "object") return null;
   const target = normalizeExperimentalLiveFileTarget(document.target);
   const threadId: unknown = document.threadId;
   const documentRootPath: unknown = document.rootPath;
@@ -40,10 +50,17 @@ function parsePluginMarkdownDocument(
     typeof documentRootPath === "string"
       ? normalizeAbsoluteFilePath({ path: documentRootPath })
       : null;
+  if (target === null || rootPath === null) return null;
+  if (target.kind === "host") {
+    return threadId === null &&
+      isAbsoluteFilePathWithinRoot({
+        rootPath,
+        candidatePath: getAbsoluteDirname({ path: target.path }),
+      })
+      ? { rootPath, target, threadId }
+      : null;
+  }
   if (
-    target === null ||
-    target.kind === "host" ||
-    rootPath === null ||
     typeof threadId !== "string" ||
     !threadId.trim() ||
     (target.kind === "thread-storage" && target.threadId !== threadId)
@@ -52,10 +69,6 @@ function parsePluginMarkdownDocument(
   }
   return { rootPath, target, threadId };
 }
-
-type PluginMarkdownDocument = NonNullable<
-  ReturnType<typeof parsePluginMarkdownDocument>
->;
 
 function usePluginMarkdownMessageRouting() {
   return useMessageLinkRouting(useThreadTimelineNavigation()?.threadId);
@@ -67,7 +80,7 @@ function PluginDocumentMarkdown({
   document,
   messageDirectives,
 }: Pick<MarkdownProps, "className" | "content"> & {
-  document: PluginMarkdownDocument;
+  document: Extract<PluginMarkdownDocument, { threadId: string }>;
   messageDirectives: MarkdownMessageDirectives | undefined;
 }) {
   const messageRouting = usePluginMarkdownMessageRouting();
@@ -140,7 +153,21 @@ function PluginMarkdownBody({
         : parsePluginMarkdownDocument(experimental_document),
     [experimental_document],
   );
-  if (document) {
+  const linkRouting = useMemo(() => {
+    if (document === undefined) return messageRouting;
+    if (document?.threadId !== null) return undefined;
+    const { rootPath, target, threadId } = document;
+    return buildMarkdownFileRouting({
+      hostId: target.hostId,
+      path: target.path,
+      rootPath,
+      threadId,
+      imagesOnly: true,
+      resolveRelativeSrc: (_relativePath, absolutePath) =>
+        buildHostFileContentUrl(target.hostId, absolutePath),
+    });
+  }, [document, messageRouting]);
+  if (document && document.threadId !== null) {
     return (
       <PluginDocumentMarkdown
         className={className}
@@ -155,7 +182,7 @@ function PluginMarkdownBody({
       allowHtml
       content={content}
       className={className}
-      linkRouting={document === null ? {} : messageRouting}
+      linkRouting={linkRouting}
       messageDirectives={messageDirectives}
       threadMentions={AUTHORED_MARKDOWN_THREAD_MENTIONS}
     />

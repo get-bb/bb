@@ -1,21 +1,15 @@
 import { mapTimelineRowTree, type TimelineRow } from "@bb/server-contract";
-import { sliceUtf16Head, sliceUtf16HeadAndTail } from "@bb/text-utils";
+import {
+  endsWithTruncationMarker,
+  sliceUtf16HeadAndTail,
+  truncateWithMarker,
+} from "@bb/text-utils";
 import type { ThreadTimelineWindow } from "./timeline.js";
 
-export const DEFAULT_MAX_INLINE_OUTPUT_CHARS = 32_000;
-
-const TRUNCATION_SUFFIX_TAIL = " more characters truncated]";
-
-function truncationSuffix(dropped: number): string {
-  return `\n…[${dropped.toLocaleString("en-US")}${TRUNCATION_SUFFIX_TAIL}`;
-}
-
 function truncateString(value: string, max: number): string {
-  if (value.length <= max || value.endsWith(TRUNCATION_SUFFIX_TAIL)) {
-    return value;
-  }
-  const head = sliceUtf16Head(value, max);
-  return `${head}${truncationSuffix(value.length - head.length)}`;
+  return endsWithTruncationMarker(value)
+    ? value
+    : truncateWithMarker(value, max);
 }
 
 function truncateRowOutputs(row: TimelineRow, max: number): TimelineRow {

@@ -6,7 +6,7 @@ import { withHarness } from "../../helpers/harness.js";
 
 const CUSTOM_CSS = ":root, .light { --canvas: oklch(0.98 0 0); }\n";
 
-describe.sequential("theme resolve integration", () => {
+describe("theme resolve integration", () => {
   it("resolves a theme by id without activating it", () =>
     withHarness(async (harness) => {
       const themeDir = path.join(

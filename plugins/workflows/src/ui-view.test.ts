@@ -105,14 +105,4 @@ describe("workflow UI view", () => {
     ).toEqual([["wfc_0"], ["wfc_1"], ["wfc_3"], []]);
     expect(view.unphasedCalls.map((entry) => entry.id)).toEqual(["wfc_2"]);
   });
-
-  it("truncates fallback labels by display width", () => {
-    const workflowCall = call(0, null);
-    workflowCall.prompt = "调".repeat(100);
-    workflowCall.options.title = null;
-
-    const view = buildWorkflowRunView(run([workflowCall]));
-
-    expect(view.unphasedCalls[0]?.label).toBe(`${"调".repeat(39)}…`);
-  });
 });

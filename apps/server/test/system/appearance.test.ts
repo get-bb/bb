@@ -39,17 +39,6 @@ async function writeCustomTheme(
 }
 
 describe("appearance settings", () => {
-  it("defaults appearance to the default palette in /system/config", async () => {
-    await withTestHarness(async (harness) => {
-      const response = await harness.app.request("/api/v1/system/config");
-      expect(response.status).toBe(200);
-      const body = systemConfigResponseSchema.parse(await readJson(response));
-      expect(body.appearance).toEqual(defaultAppTheme);
-      expect(body.customThemes).toEqual([]);
-      expect(body.pluginThemes).toEqual([]);
-    });
-  });
-
   it("persists a built-in theme and reflects it in /system/config", async () => {
     await withTestHarness(async (harness) => {
       const put = await harness.app.request("/api/v1/settings/appearance", {

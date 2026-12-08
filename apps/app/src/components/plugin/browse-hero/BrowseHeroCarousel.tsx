@@ -6,7 +6,7 @@ import {
   type ShowcaseHeroComposerConfig,
   type ShowcaseHeroCopy,
 } from "@/components/showcase-hero/ShowcaseHeroCarousel";
-import { BROWSE_ARCHETYPES } from "./browse-hero-archetypes";
+import { BROWSE_ARCHETYPES } from "@bb/client-core";
 import { MINI_APP_SCENES } from "./MiniAppScenes";
 
 const PLUGIN_RAIL: readonly IconName[] = [

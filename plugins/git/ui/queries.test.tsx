@@ -41,45 +41,6 @@ function Branches() {
   return <output>{branches.data?.branches.join(",")}</output>;
 }
 
-it("only requests the branch search a typist settles on", async () => {
-  const rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {
-    branches: () => ({
-      branches: ["main"],
-      branchesTruncated: false,
-      remoteBranches: [],
-      remoteBranchesTruncated: false,
-      selectedBranch: null,
-    }),
-  };
-  const rendered = renderSlot(
-    { component: Branches },
-    {},
-    {
-      rpc: rpc as PluginRpcTestHandlers<typeof gitRpcContract>,
-      experimental_rpcContract: gitRpcContract,
-      pluginId: "bb--git",
-    },
-  );
-  const branchCalls = () =>
-    rendered.rpcCalls.filter((call) => call.method === "branches");
-  await waitFor(() => expect(branchCalls()).toHaveLength(1));
-  vi.useFakeTimers();
-  for (const query of ["m", "ma", "mai", "main"]) {
-    await act(async () => {
-      type(query);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30);
-    });
-    expect(branchCalls()).toHaveLength(1);
-  }
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(120);
-  });
-  expect(branchCalls()).toHaveLength(2);
-  expect(branchCalls()[1]?.input).toMatchObject({ query: "main" });
-});
-
 it("keeps the last branches on screen while the next search loads", async () => {
   typed = "";
   let releaseSearch = () => {};

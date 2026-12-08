@@ -2,10 +2,13 @@ import { spawn } from "node:child_process";
 import {
   access,
   chmod,
+  copyFile,
   cp,
+  link,
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   stat,
   writeFile,
@@ -13,6 +16,7 @@ import {
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
+import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 import { describe, expect, it } from "vitest";
 import {
@@ -132,13 +136,11 @@ const desktopPackageJsonSchema = z
   })
   .passthrough();
 
-const workspacePackageJsonSchema = z
+const pnpmWorkspaceSchema = z
   .object({
-    pnpm: z.object({
-      supportedArchitectures: z.object({
-        cpu: z.array(z.string().min(1)),
-        os: z.array(z.string().min(1)),
-      }),
+    supportedArchitectures: z.object({
+      cpu: z.array(z.string().min(1)),
+      os: z.array(z.string().min(1)),
     }),
   })
   .passthrough();
@@ -363,15 +365,13 @@ describe("electron-builder signing config", () => {
   });
 
   it("installs native plugin build packages for arm64 and x64", async () => {
-    const packageJsonText = await readFile(
-      resolve(desktopPackageRoot, "..", "..", "package.json"),
+    const workspaceText = await readFile(
+      resolve(desktopPackageRoot, "..", "..", "pnpm-workspace.yaml"),
       "utf8",
     );
-    const packageJson = workspacePackageJsonSchema.parse(
-      JSON.parse(packageJsonText),
-    );
+    const workspace = pnpmWorkspaceSchema.parse(parseYaml(workspaceText));
 
-    expect(packageJson.pnpm.supportedArchitectures).toEqual({
+    expect(workspace.supportedArchitectures).toEqual({
       cpu: ["arm64", "x64"],
       os: ["current"],
     });
@@ -477,7 +477,7 @@ describe("electron-builder signing config", () => {
       );
       await mkdir(resolve(nodeModules, "@parcel/watcher"), { recursive: true });
       const result = await runNativePrepScript(appOutDir, [
-        "--electron-version=44.10.2",
+        "--electron-version=45.6.1",
       ]);
       expect(result.stderr).toBe("");
       expect(result.exitCode).toBe(0);
@@ -488,11 +488,140 @@ describe("electron-builder signing config", () => {
       );
       await writeFile(binaryPath, "invalid native binary");
       const invalidResult = await runNativePrepScript(appOutDir, [
-        "--electron-version=44.10.2",
+        "--electron-version=45.6.1",
       ]);
       expect(invalidResult.exitCode).not.toBe(0);
       expect(invalidResult.stderr).toContain(binaryPath);
       expect(invalidResult.stderr).not.toContain("prebuild-install");
+    } finally {
+      await rm(appOutDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("reuses the packaged appBinary in afterPack without loading npm electron", async () => {
+    const appOutDir = await mkdtemp(
+      resolve(tmpdir(), "bb-desktop-afterpack-binary-"),
+    );
+    const nodeModules = resolve(appOutDir, "node_modules");
+    const productName = "bb";
+    const appBinary =
+      process.platform === "darwin"
+        ? resolve(
+            appOutDir,
+            `${productName}.app`,
+            "Contents",
+            "MacOS",
+            productName,
+          )
+        : resolve(
+            appOutDir,
+            process.platform === "win32" ? `${productName}.exe` : productName,
+          );
+    const missingElectronDist = resolve(appOutDir, "missing-npm-electron-dist");
+    const sqliteMarkerPath = resolve(
+      nodeModules,
+      "better-sqlite3",
+      "verified-by.txt",
+    );
+    const watcherPlatformDir =
+      process.platform === "linux"
+        ? undefined
+        : resolve(
+            nodeModules,
+            "@parcel",
+            `watcher-${process.platform}-${process.arch}`,
+          );
+    const watcherMarkerPath =
+      watcherPlatformDir === undefined
+        ? undefined
+        : resolve(watcherPlatformDir, "verified-by.txt");
+
+    try {
+      await mkdir(dirname(appBinary), { recursive: true });
+      try {
+        await link(process.execPath, appBinary);
+      } catch {
+        await copyFile(process.execPath, appBinary);
+      }
+      const ptyLib = resolve(nodeModules, "node-pty", "lib");
+      await mkdir(ptyLib, { recursive: true });
+      await writeFile(
+        resolve(ptyLib, "unixTerminal.js"),
+        "helperPath = helperPath.replace('app.asar', 'app.asar.unpacked');",
+      );
+      const sqliteDir = resolve(nodeModules, "better-sqlite3");
+      await mkdir(sqliteDir, { recursive: true });
+      await writeFile(
+        resolve(sqliteDir, "package.json"),
+        JSON.stringify({ name: "better-sqlite3", main: "index.js" }),
+      );
+      await writeFile(
+        resolve(sqliteDir, "index.js"),
+        [
+          'const fs = require("node:fs");',
+          'const path = require("node:path");',
+          'if (process.env.ELECTRON_RUN_AS_NODE !== "1") throw new Error("Expected ELECTRON_RUN_AS_NODE=1");',
+          'fs.writeFileSync(path.join(__dirname, "verified-by.txt"), process.argv[0]);',
+          "module.exports = class Database {",
+          "  prepare() { return { get: () => ({ value: 1 }) }; }",
+          "  close() {}",
+          "};",
+        ].join("\n"),
+      );
+      await mkdir(resolve(nodeModules, "@parcel", "watcher"), {
+        recursive: true,
+      });
+      if (watcherPlatformDir !== undefined) {
+        await mkdir(watcherPlatformDir, { recursive: true });
+        await writeFile(
+          resolve(watcherPlatformDir, "index.js"),
+          [
+            'const fs = require("node:fs");',
+            'const path = require("node:path");',
+            'if (process.env.ELECTRON_RUN_AS_NODE !== "1") throw new Error("Expected ELECTRON_RUN_AS_NODE=1");',
+            'fs.writeFileSync(path.join(__dirname, "verified-by.txt"), process.argv[0]);',
+            "module.exports = {};",
+          ].join("\n"),
+        );
+      }
+
+      const runnerScript = [
+        'const afterPack = require("./scripts/prepare-native-modules.cjs");',
+        "afterPack({",
+        `  appOutDir: ${JSON.stringify(appOutDir)},`,
+        "  electronPlatformName: process.platform,",
+        `  packager: { appInfo: { productFilename: ${JSON.stringify(productName)} }, executableName: ${JSON.stringify(productName)} },`,
+        "}).catch((error) => {",
+        "  process.stderr.write(`${error instanceof Error ? (error.stack ?? error.message) : String(error)}\\n`);",
+        "  process.exitCode = 1;",
+        "});",
+      ].join("\n");
+
+      const child = spawn(process.execPath, ["-e", runnerScript], {
+        cwd: desktopPackageRoot,
+        env: {
+          ...process.env,
+          ELECTRON_OVERRIDE_DIST_PATH: missingElectronDist,
+        },
+      });
+      const stderrChunks: string[] = [];
+      child.stderr.on("data", (chunk) => {
+        stderrChunks.push(String(chunk));
+      });
+      await new Promise<number | null>((resolveExitCode) => {
+        child.on("close", resolveExitCode);
+      });
+      const stderr = stderrChunks.join("");
+
+      expect(stderr).not.toContain(missingElectronDist);
+      expect(await realpath(await readFile(sqliteMarkerPath, "utf8"))).toBe(
+        await realpath(appBinary),
+      );
+      if (watcherMarkerPath !== undefined) {
+        expect(await realpath(await readFile(watcherMarkerPath, "utf8"))).toBe(
+          await realpath(appBinary),
+        );
+      }
     } finally {
       await rm(appOutDir, { recursive: true, force: true });
     }
@@ -512,15 +641,6 @@ describe("electron-builder signing config", () => {
     await expect(
       access(resolve(desktopPackageRoot, config.mac.entitlementsInherit)),
     ).resolves.toBeUndefined();
-  });
-
-  it("packages macOS artifacts for arm64 only", async () => {
-    const config = await readStaticConfig();
-
-    expect(config.mac.target).toEqual([
-      { arch: ["arm64"], target: "dmg" },
-      { arch: ["arm64"], target: "zip" },
-    ]);
   });
 
   it("packages a Linux AppImage for x64", async () => {

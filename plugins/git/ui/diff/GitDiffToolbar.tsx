@@ -45,6 +45,7 @@ import type {
 import { cn } from "@bb/shared-ui/lib/utils";
 import type { GitDiffStats } from "@bb/shared-ui/git-diff/parsing";
 import { isNonImeKey } from "@/lib/ime-keyboard";
+import { useDiffToolbarLeading } from "./WorktreeSelector.js";
 
 const GIT_DIFF_SELECTOR_MENU_MIN_WIDTH = "20rem";
 
@@ -176,7 +177,7 @@ function GitDiffFileFilterInput({
         autoCorrect="off"
         spellCheck={false}
         className={cn(
-          "h-8 rounded-lg border-border pl-12 pr-8 text-xs focus-visible:ring-0 max-md:pointer-coarse:h-10 max-md:pointer-coarse:text-base",
+          "h-8 rounded-lg border-border pl-12 pr-8 text-xs focus-visible:border-border focus-visible:ring-0 max-md:pointer-coarse:h-10 max-md:pointer-coarse:text-base",
         )}
         placeholder="Filter files, e.g. *.md, docs/**, !*.test.ts"
         value={value}
@@ -277,6 +278,7 @@ export function GitDiffToolbar({
     : "Collapse all files";
   const rootRef = useRef<HTMLDivElement>(null!);
   const rootWidth = useMeasuredValue(rootRef, readContentBoxWidth, 0);
+  const leading = useDiffToolbarLeading();
   const changeTally = { ...stats, lineStatsComplete: true };
   const completeSummary = formatChangeSummary(changeTally);
   const truncatedFilesLabel = `${stats.filesCount}+ file${stats.filesCount === 1 ? "" : "s"}`;
@@ -291,6 +293,14 @@ export function GitDiffToolbar({
         className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2"
         data-testid="git-diff-toolbar-layout"
       >
+        {leading === null ? null : (
+          <div
+            className="min-w-0 basis-48 grow-[999]"
+            data-testid="git-diff-toolbar-worktree-slot"
+          >
+            {leading}
+          </div>
+        )}
         <div
           className="min-w-0 basis-48 grow-[999]"
           data-testid="git-diff-toolbar-selector-slot"

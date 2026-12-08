@@ -1,8 +1,6 @@
 import { Command } from "commander";
 import { describe, expect, it } from "vitest";
 import {
-  formatOptionList,
-  formatUsageLine,
   hasHelpFlag,
   resolveInvocation,
   suggestCommand,
@@ -121,24 +119,5 @@ describe("suggestOption", () => {
 
   it("returns nothing when no flag is close", () => {
     expect(suggestOption(output, "--frobnicate")).toBeNull();
-  });
-});
-
-describe("usage formatting", () => {
-  it("prints the full command path and hides hidden options", () => {
-    const program = buildProgram();
-    const invocation = resolveInvocation(
-      program,
-      argv("terminal", "output", "term_1"),
-    );
-    invocation.command.addOption(
-      new Command().createOption("--thread <id>").hideHelp(),
-    );
-    expect(formatUsageLine(invocation)).toBe(
-      "Usage: bb terminal output [options] <terminalId>",
-    );
-    expect(formatOptionList(invocation.command)).toBe(
-      "--tail-bytes <n>, --json",
-    );
   });
 });

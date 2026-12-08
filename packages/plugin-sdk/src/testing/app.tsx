@@ -166,6 +166,7 @@ import {
   type ExperimentalPanelController,
   type ExperimentalPluginFixedTabReference,
   type NewThreadComposerProps,
+  type FollowUpComposerProps,
   type BranchPickerProps,
   type CheckoutState,
   type ExperimentalPermissionModePickerProps,
@@ -179,7 +180,7 @@ import {
   type SourceCodeProps,
   type JsonValue,
 } from "@get-bb/plugin-sdk";
-import { matchesAppShortcutKey } from "@bb/domain";
+import { matchesAppShortcutKey, pluginIdSchema } from "@bb/domain";
 import {
   assertTestMessageSeq,
   assertTestSettingsTarget,
@@ -202,6 +203,7 @@ import { experimental_THREAD_ACTION_GROUPS } from "../thread-action-groups.js";
 import { experimental_MESSAGE_ACTION_GROUPS } from "../message-action-groups.js";
 import { experimental_resolveThreadStatus } from "../internal/thread-status.js";
 import { experimental_threadDisplayTitle } from "../thread-display-title.js";
+import { experimental_machineIconName } from "../machine-icon-name.js";
 import {
   parseMcpElicitation,
   validateMcpFormContent,
@@ -280,7 +282,7 @@ export type NavigateCall =
   | {
       method: "toPluginPanel";
       path: string;
-      options?: { subPath?: string; replace?: boolean };
+      options?: Parameters<BbNavigate["toPluginPanel"]>[1];
     }
   | {
       method: "toCompose";
@@ -299,6 +301,7 @@ export type NavigateCall =
       method: "experimental_openTerminal";
       options: Parameters<BbNavigate["experimental_openTerminal"]>[0];
     }
+  | { method: "experimental_toPluginManagement"; pluginId: string }
   | {
       method: "experimental_toSettings";
       target?: ExperimentalSettingsTarget;
@@ -536,6 +539,8 @@ function testComposerKey(scope: PluginComposerScope): string {
       return `test-composer:queued-message:${scope.threadId}:${scope.queuedMessageId}`;
     case "new-thread":
       return `test-composer:new-thread:${scope.projectId ?? ""}`;
+    case "threads":
+      return `test-composer:threads:${scope.threadIds.join(",")}`;
   }
 }
 
@@ -1225,6 +1230,66 @@ function TestNewThreadComposer({
   );
 }
 
+function TestFollowUpComposer({
+  threadIds,
+  projectId,
+  environmentId,
+  providerId,
+  draftKey,
+  placeholder,
+  submitLabel,
+  destination,
+  executionControls,
+  steerable,
+  onSubmit,
+}: FollowUpComposerProps) {
+  const [text, setText] = useState("");
+  const submit = (mode: "queue-if-active" | "steer-if-active") => {
+    const submitted = text;
+    setText("");
+    void Promise.resolve(
+      onSubmit({
+        input: [{ type: "text", text: submitted, mentions: [] }],
+        mode,
+      }),
+    ).catch(() => setText(submitted));
+  };
+  return (
+    <div
+      data-testid="bb-follow-up-composer"
+      data-thread-ids={threadIds.join(",")}
+      data-project-id={projectId ?? ""}
+      data-environment-id={environmentId ?? ""}
+      data-provider-id={providerId ?? ""}
+      data-draft-key={draftKey ?? ""}
+    >
+      {destination}
+      <textarea
+        data-testid="bb-follow-up-composer-input"
+        placeholder={placeholder}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+      {executionControls}
+      <button
+        type="button"
+        data-testid="bb-follow-up-composer-submit"
+        aria-label={submitLabel ?? "Send"}
+        onClick={() => submit("queue-if-active")}
+      />
+      {steerable ? (
+        <button
+          type="button"
+          data-testid="bb-follow-up-composer-steer"
+          onClick={() => submit("steer-if-active")}
+        >
+          Steer
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function TestProviderModelPicker({
   value,
   onChange,
@@ -1232,6 +1297,7 @@ function TestProviderModelPicker({
   allowProviderChange = true,
   align = "start",
   disabled,
+  mixed,
   className,
 }: ExperimentalProviderModelPickerProps) {
   const [draft, setDraft] = useState(value);
@@ -1266,10 +1332,13 @@ function TestProviderModelPicker({
           ? ""
           : routing.kind === "host"
             ? routing.hostId
-            : routing.environmentId
+            : routing.kind === "environment"
+              ? routing.environmentId
+              : routing.projectId
       }
       data-disabled={disabled ? "true" : "false"}
       data-provider-change-allowed={allowProviderChange ? "true" : "false"}
+      data-mixed={mixed ? "true" : "false"}
       data-align={align}
       className={className}
     >
@@ -1388,7 +1457,9 @@ function TestPermissionModePicker({
           ? ""
           : routing.kind === "host"
             ? routing.hostId
-            : routing.environmentId
+            : routing.kind === "environment"
+              ? routing.environmentId
+              : routing.projectId
       }
       className={className}
       onChange={(event) => {
@@ -1871,6 +1942,19 @@ function testLazy<T extends React.ComponentType<any>>(
   return TestLazy;
 }
 
+function useTestSidebarThreads(
+  options?: Parameters<PluginSdkApp["experimental_useSidebarThreads"]>[0],
+): PluginSidebarThreadsState {
+  const { sidebarThreads } = useSlotEnv("experimental_useSidebarThreads");
+  if (
+    options?.experimental_paginateActive ||
+    !sidebarThreads.experimental_page
+  ) {
+    return sidebarThreads;
+  }
+  return { ...sidebarThreads, experimental_page: undefined };
+}
+
 const testPluginSdkApp = {
   experimental_lazy: testLazy,
   experimental_getApplicationLinkApprovals: async (): Promise<string[]> => [],
@@ -2039,6 +2123,7 @@ const testPluginSdkApp = {
   ),
   UrlLink: TestUrlLink,
   experimental_NewThreadComposer: TestNewThreadComposer,
+  experimental_FollowUpComposer: TestFollowUpComposer,
   experimental_VoiceInputTextarea: TestVoiceInputTextarea,
   experimental_ComposerRoot: TestComposerRoot,
   experimental_VoiceInputButton: TestVoiceInputButton,
@@ -2096,9 +2181,7 @@ const testPluginSdkApp = {
   experimental_PanelTabIcon: TestPanelTabIcon,
   experimental_InfoList: TestInfoList,
   experimental_InfoListRow: TestInfoListRow,
-  experimental_useSidebarThreads(): PluginSidebarThreadsState {
-    return useSlotEnv("experimental_useSidebarThreads").sidebarThreads;
-  },
+  experimental_useSidebarThreads: useTestSidebarThreads,
   experimental_useThread(threadId): ExperimentalThreadState {
     return (
       useSlotEnv("experimental_useThread").threadStates.get(threadId) ??
@@ -2309,6 +2392,7 @@ const testPluginSdkApp = {
   experimental_parseMcpElicitation: parseMcpElicitation,
   experimental_validateMcpFormContent: validateMcpFormContent,
   experimental_threadDisplayTitle,
+  experimental_machineIconName,
   experimental_ThreadRowMetadata: TestThreadRowMetadata,
   useEnvironmentProviders(): PluginEnvironmentProvidersState {
     return useSlotEnv("useEnvironmentProviders").environmentProviders;
@@ -3387,6 +3471,7 @@ export function renderSlot<
     Object.entries(options.sidebarShortcuts ?? {}),
   );
   const sidebarThreads: PluginSidebarThreadsState = {
+    experimental_page: options.sidebarThreads?.experimental_page,
     experimental_archived:
       options.sidebarThreads?.experimental_archived ?? null,
     status: options.sidebarThreads?.status ?? "ready",
@@ -3516,6 +3601,12 @@ export function renderSlot<
         options: terminalOptions,
       });
       return options.openTerminal?.(terminalOptions) ?? false;
+    },
+    experimental_toPluginManagement(pluginId) {
+      navigateCalls.push({
+        method: "experimental_toPluginManagement",
+        pluginId: pluginIdSchema.parse(pluginId),
+      });
     },
     experimental_toSettings(target) {
       assertTestSettingsTarget(target);

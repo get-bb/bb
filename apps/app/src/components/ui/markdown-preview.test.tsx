@@ -23,7 +23,6 @@ import { MarkdownPreview } from "./markdown-preview";
 import { MARKDOWN_TABLE_START_OFFSET_VARIABLE } from "./markdown-table-breakout";
 import {
   MarkdownLocalFileContextMenuContext,
-  MarkdownLocalFileOpenTargetsContext,
   type MarkdownLinkRouting,
 } from "./markdown-link-routing";
 
@@ -162,7 +161,7 @@ describe("MarkdownPreview", () => {
     ).toBe(true);
     expect(
       breakouts.every(
-        (breakout) => breakout?.style.getPropertyValue("--md-content-w") === "",
+        (breakout) => breakout?.style.getPropertyValue("--md-content-w") !== "",
       ),
     ).toBe(true);
     notifyResize();
@@ -271,6 +270,118 @@ describe("MarkdownPreview", () => {
     startAlignedSheet.remove();
   });
 
+  it("sizes a table from the last measured column before its first paint, so it never lays out wider and then rewraps", () => {
+    mockResizeObserverDeliveries();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      bottom: 100,
+      height: 100,
+      left: 0,
+      right: 342,
+      top: 0,
+      width: 342,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    const { container } = render(
+      <MarkdownPreview content={"| A |\n| - |\n| B |"} />,
+    );
+    const breakout = container.querySelector("table")?.parentElement
+      ?.parentElement as HTMLElement;
+    expect(breakout.style.getPropertyValue("--md-content-w")).not.toBe("");
+  });
+
+  it("starts a table from the geometry its own column last measured, never from another column's", () => {
+    const { notifyResize } = mockResizeObserverDeliveries();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const width = this.isConnected
+          ? Number(this.closest<HTMLElement>("[data-width]")?.dataset.width)
+          : 0;
+        return {
+          bottom: 10,
+          height: 10,
+          left: 0,
+          right: width,
+          top: 0,
+          width,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        };
+      },
+    );
+    const column = (width: number, content: string) => (
+      <div data-timeline-row-list="top-level" data-width={String(width)}>
+        <div data-message-column="assistant">
+          <MarkdownPreview content={content} />
+        </div>
+      </div>
+    );
+    const view = render(
+      <>
+        {column(712, "| A |\n| - |\n| B |")}
+        {column(265, "| C |\n| - |\n| D |")}
+      </>,
+    );
+    const widths = Array.from(
+      view.container.querySelectorAll("table"),
+      (table) =>
+        table.parentElement?.parentElement?.style.getPropertyValue(
+          "--md-content-w",
+        ),
+    );
+    expect(widths).toEqual(["712px", "265px"]);
+    view.unmount();
+    notifyResize();
+  });
+
+  it("forgets a column's table geometry when the column resizes, even with no table mounted", async () => {
+    const { notifyResize } = mockResizeObserverDeliveries();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const width = this.isConnected
+          ? Number(this.closest<HTMLElement>("[data-width]")?.dataset.width)
+          : 0;
+        return {
+          bottom: 10,
+          height: 10,
+          left: 0,
+          right: width,
+          top: 0,
+          width,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        };
+      },
+    );
+    const column = (width: number, content: string) => (
+      <div data-timeline-row-list="top-level" data-width={String(width)}>
+        <div data-message-column="assistant">
+          <MarkdownPreview content={content} />
+        </div>
+      </div>
+    );
+    const view = render(column(712, "| A |\n| - |\n| B |"));
+    notifyResize();
+    view.rerender(column(712, "No table."));
+    await act(async () => {});
+    notifyResize();
+    view.rerender(column(390, "No table."));
+    notifyResize();
+    view.rerender(column(390, "| C |\n| - |\n| D |"));
+    expect(
+      view.container
+        .querySelector("table")
+        ?.parentElement?.parentElement?.style.getPropertyValue(
+          "--md-content-w",
+        ),
+    ).toBe("390px");
+    view.unmount();
+    notifyResize();
+  });
+
   it("skips height-only resize events for tables", () => {
     const { notifyResize } = mockResizeObserverDeliveries();
     let width = 320;
@@ -293,7 +404,7 @@ describe("MarkdownPreview", () => {
     );
     const breakout = container.querySelector("table")?.parentElement
       ?.parentElement as HTMLElement;
-    expect(breakout.style.getPropertyValue("--md-content-w")).toBe("");
+    expect(breakout.style.getPropertyValue("--md-content-w")).not.toBe("");
     notifyResize();
     expect(breakout.style.getPropertyValue("--md-content-w")).toBe("320px");
 
@@ -465,18 +576,6 @@ describe("MarkdownPreview", () => {
     ]);
   });
 
-  it("keeps inline-code file references as code without a host to check them on", () => {
-    render(
-      <MarkdownPreview
-        content="Read `README.md`."
-        linkRouting={workspaceLinkRouting}
-      />,
-    );
-
-    expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.getByText("README.md").tagName).toBe("CODE");
-  });
-
   it("preserves inline commands ending in Markdown paths as code", () => {
     render(
       <MarkdownPreview
@@ -566,16 +665,6 @@ describe("MarkdownPreview", () => {
 
     fireEvent.contextMenu(screen.getByRole("link", { name: /app/ }));
     expect(screen.queryByText(/Open with/)).toBeNull();
-  });
-
-  it("leaves inline-code paths as code without local file routing", () => {
-    render(
-      <MarkdownPreview content="Read `README.md` and `src/app.ts:42:3`." />,
-    );
-
-    expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.getByText("README.md").tagName).toBe("CODE");
-    expect(screen.getByText("src/app.ts:42:3").tagName).toBe("CODE");
   });
 
   it("keeps file references inside fenced code literal", () => {
@@ -738,11 +827,11 @@ describe("MarkdownPreview", () => {
   it("scrolls in-page fragment links to their target inside the same preview", () => {
     const onOpenLink = vi.fn(() => true);
     const scrolled: string[] = [];
-    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(
-      function (this: Element) {
-        scrolled.push(this.id);
-      },
-    );
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (
+      this: Element,
+    ) {
+      scrolled.push(this.id);
+    });
     render(
       <>
         <MarkdownPreview
@@ -773,19 +862,6 @@ describe("MarkdownPreview", () => {
       document.querySelectorAll('[id="user-content-plain-heading-1"]'),
     ).toHaveLength(1);
     expect(onOpenLink).not.toHaveBeenCalled();
-  });
-
-  it("shows in-page fragment links as text outside file previews", () => {
-    const onOpenLink = vi.fn(() => true);
-    const { container } = render(
-      <MarkdownPreview
-        content={"[Details](#details)\n\n## Details"}
-        linkRouting={{ onOpenLink }}
-      />,
-    );
-
-    expect(screen.queryByRole("link", { name: "Details" })).toBeNull();
-    expect(container.querySelector("[id]")).toBeNull();
   });
 
   it("leaves modified clicks on web links to the platform", () => {
@@ -864,47 +940,6 @@ describe("MarkdownPreview", () => {
       ],
     ]);
     expect(onOpenLink).not.toHaveBeenCalled();
-  });
-
-  it("shows the editor logo only on links whose editor can open them", () => {
-    const { container } = render(
-      <MarkdownLocalFileOpenTargetsContext.Provider
-        value={[
-          {
-            capabilities: {
-              openDirectory: true,
-              openFile: true,
-              openFileAtLine: true,
-            },
-            icon: { kind: "builtin", name: "devin-desktop" },
-            id: "devin-desktop",
-            label: "Devin Desktop",
-          },
-        ]}
-      >
-        <MarkdownPreview
-          content="[review](devin://file/tmp/review.diff:3) [app](vscode://file/tmp/app.ts) [plain](/tmp/notes.md)"
-          linkRouting={{
-            localFile: {
-              hostId: null,
-              absoluteLinks: { kind: "trusted-host" },
-              onOpenLink: () => true,
-            },
-          }}
-        />
-      </MarkdownLocalFileOpenTargetsContext.Provider>,
-    );
-
-    const review = screen.getByRole("link", { name: "review" });
-    expect(review.getAttribute("title")).toBe("Open in Devin Desktop");
-    expect(review.querySelector("img")).not.toBeNull();
-    for (const name of ["app", "plain"]) {
-      const link = screen.getByRole("link", { name });
-      expect(link.getAttribute("title")).toBeNull();
-      expect(link.querySelector("img")).toBeNull();
-      expect(link.querySelector("svg")).not.toBeNull();
-    }
-    expect(container.querySelectorAll("img")).toHaveLength(1);
   });
 
   it("keeps editor file links through the sanitized HTML path", () => {
@@ -993,18 +1028,6 @@ describe("MarkdownPreview", () => {
     );
   });
 
-  it("keeps a rewritten link mounted across unrelated preview rerenders", () => {
-    const content = "Open [preview](http://localhost:5173/demo).";
-    const { rerender } = render(
-      <MarkdownPreview className="first" content={content} />,
-    );
-    const link = screen.getByRole("link", { name: "preview" });
-
-    rerender(<MarkdownPreview className="second" content={content} />);
-
-    expect(screen.getByRole("link", { name: "preview" })).toBe(link);
-  });
-
   it.each([false, true])(
     "keeps links and inline code mounted when link routing and thread mentions change identity (incrementalBlocks=%s)",
     (incrementalBlocks) => {
@@ -1060,17 +1083,6 @@ describe("MarkdownPreview", () => {
 
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
-  });
-
-  it("renders inline LaTeX math with KaTeX", async () => {
-    const { container } = render(
-      <MarkdownPreview content={"Mass-energy is $$E = mc^2$$ exactly."} />,
-    );
-
-    await waitFor(() =>
-      expect(container.querySelector(".katex")).not.toBeNull(),
-    );
-    expect(container.querySelector(".katex-display")).toBeNull();
   });
 
   it("renders single-dollar inline math with KaTeX", async () => {

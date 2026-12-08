@@ -90,13 +90,17 @@ function parseStoredPromptHistoryInput(
 function portablePromptHistoryInput(
   input: PromptHistoryEntryInput,
   projectId: string,
-  hostId: string | null,
+  resolveHostId: () => string | null,
 ): PromptHistoryEntryInput {
+  let hostId: string | null | undefined;
   return input.map((chunk) => {
     if (chunk.type !== "localImage" && chunk.type !== "localFile") return chunk;
     if (!pathLooksRuntimeReadable(chunk.path))
       return { ...chunk, sourceProjectId: projectId };
-    return hostId === null ? chunk : { ...chunk, hostId: hostId };
+    if (hostId === undefined) {
+      hostId = resolveHostId();
+    }
+    return hostId === null ? chunk : { ...chunk, hostId };
   });
 }
 
@@ -160,9 +164,7 @@ function toPromptHistoryEntry(
   return {
     id: entry.id,
     createdAt: entry.createdAt,
-    input: portablePromptHistoryInput(
-      entry.input,
-      projectId,
+    input: portablePromptHistoryInput(entry.input, projectId, () =>
       hostOf(entry.threadId),
     ),
   };
@@ -231,12 +233,11 @@ export function listProjectPromptHistory(
     buildEntry: buildAcceptedPromptHistoryEntry,
   });
 
+  const hostOf = threadHostLookup(deps);
   return takeVisiblePromptHistoryEntries({
     entries: acceptedEntries,
     limit: args.limit,
-  }).map((entry) =>
-    toPromptHistoryEntry(entry, args.projectId, threadHostLookup(deps)),
-  );
+  }).map((entry) => toPromptHistoryEntry(entry, args.projectId, hostOf));
 }
 
 export function listThreadPromptHistory(
@@ -257,12 +258,18 @@ export function listThreadPromptHistory(
     buildEntry: buildAcceptedPromptHistoryEntry,
   });
 
+  let hostId: string | null | undefined;
   return buildVisibleThreadPromptHistory(
     queuedEntries,
     acceptedEntries,
     args.limit,
     thread.projectId,
-    () => threadTargetHostId(deps, thread),
+    () => {
+      if (hostId === undefined) {
+        hostId = threadTargetHostId(deps, thread);
+      }
+      return hostId;
+    },
   );
 }
 
@@ -309,7 +316,7 @@ export function listPromptHistory(
       input: portablePromptHistoryInput(
         parseStoredPromptHistoryInput(row),
         row.projectId,
-        hostOf(row.threadId),
+        () => hostOf(row.threadId),
       ),
       projectId: row.projectId,
       threadId: row.threadId,

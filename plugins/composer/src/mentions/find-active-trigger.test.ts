@@ -122,16 +122,6 @@ describe("findActiveTrigger", () => {
     ).toMatchObject({ query: "prompt!" });
   });
 
-  it("detects dollar as an explicit skill trigger", () => {
-    expect(
-      findActiveTrigger(editorWithText("$openai-docs"), [
-        { char: "@", kind: "mention" },
-        { char: "/", kind: "command" },
-        { char: "$", kind: "command" },
-      ]),
-    ).toMatchObject({ char: "$", kind: "command", query: "openai-docs" });
-  });
-
   it("detects a trigger near the caret in a very large document", () => {
     const bulk = "x".repeat(500_000);
     const text = `${bulk} /deploy`;
@@ -160,15 +150,6 @@ describe("findActiveTrigger", () => {
 });
 
 describe("commandPillDismissedRangeEnd", () => {
-  it("counts the command pill as a one-position editor atom", () => {
-    expect(
-      commandPillDismissedRangeEnd({
-        triggerPosition: 5,
-        trailingText: " ",
-      }),
-    ).toBe(7);
-  });
-
   it("does not include serialized command name length", () => {
     expect(
       commandPillDismissedRangeEnd({

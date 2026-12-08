@@ -7,11 +7,11 @@ import {
 } from "@bb/domain";
 import {
   deletePluginMarketplace,
-  getInstalledPlugin,
   getPluginMarketplace,
   getPluginMarketplaceIcon,
   listInstalledPlugins,
   listInstalledPluginsFromMarketplace,
+  listPluginMarketplaceIconMetadata,
   listPluginMarketplaces,
   recordPluginMarketplaceRefreshFailure,
   replacePluginMarketplaceIcons,
@@ -20,6 +20,7 @@ import {
   upsertPluginMarketplace,
   type DbConnection,
   type InstalledPluginRow,
+  type PluginMarketplaceIconRow,
   type PluginMarketplaceRow,
 } from "@bb/db";
 import {
@@ -469,28 +470,19 @@ export function createPluginCatalogService(deps: {
     return `/api/v1/plugin-catalog/icons/${encodeURIComponent(marketplace)}/${encodeURIComponent(entryId)}?h=${contentHash}`;
   }
 
-  function entryIconAsset(
-    marketplace: string,
-    entryId: string,
-  ): { iconUrl: string | null; iconTinted: boolean } {
-    const icon = getPluginMarketplaceIcon(deps.db, marketplace, entryId);
-    return icon === undefined
-      ? { iconUrl: null, iconTinted: false }
-      : {
-          iconUrl: entryIconAssetUrl(marketplace, entryId, icon.contentHash),
-          iconTinted: entryIconTinted(icon.contentType),
-        };
-  }
-
   async function catalogSearchResult(args: {
     entry: MarketplaceEntry;
     row: PluginMarketplaceRow;
     catalog: MarketplaceManifest;
+    installedPlugin: InstalledPluginRow | undefined;
     installedEntryIds: ReadonlySet<string>;
+    marketplaceIcon:
+      | Pick<PluginMarketplaceIconRow, "contentHash" | "contentType">
+      | undefined;
     installs: number | null;
     collections: readonly PluginCatalogCollectionMembership[];
   }): Promise<PluginCatalogSearchResult | null> {
-    const { entry, row, catalog } = args;
+    const { entry, row, catalog, installedPlugin, marketplaceIcon } = args;
     const official = isReservedMarketplace(row.name);
     const bundled = bundledRegistration(entry);
     const manifest =
@@ -502,7 +494,16 @@ export function createPluginCatalogService(deps: {
       manifest === null ? null : await bundledIcon(manifest);
     const iconAsset =
       bundled === undefined
-        ? entryIconAsset(row.name, entry.id)
+        ? marketplaceIcon === undefined
+          ? { iconUrl: null, iconTinted: false }
+          : {
+              iconUrl: entryIconAssetUrl(
+                row.name,
+                entryId,
+                marketplaceIcon.contentHash,
+              ),
+              iconTinted: entryIconTinted(marketplaceIcon.contentType),
+            }
         : bundledIconAsset === null
           ? { iconUrl: null, iconTinted: false }
           : {
@@ -530,7 +531,6 @@ export function createPluginCatalogService(deps: {
       marketplaceName: row.name,
       displayName: catalog.displayName,
     });
-    const installedPlugin = getInstalledPlugin(deps.db, pluginId);
     const installed =
       args.installedEntryIds.has(catalogEntryKey(row.name, entryId)) ||
       (installedPlugin !== undefined &&
@@ -1176,7 +1176,7 @@ export function createPluginCatalogService(deps: {
     },
 
     async search(rawQuery) {
-      const query = rawQuery.trim().toLowerCase();
+      const terms = rawQuery.toLowerCase().match(/\S+/g) ?? [];
       const collectionIndex = reservedCollections;
       const categoryOrder = new Map<string, number>(
         collectionIndex.categories.map((category, index) => [
@@ -1192,23 +1192,30 @@ export function createPluginCatalogService(deps: {
         curatedRow?.statsJson ?? null,
         (message) => deps.warn?.(message),
       );
-      const installedEntryIds = new Set(
-        listInstalledPlugins(deps.db)
-          .filter(
-            (
-              row,
-            ): row is typeof row & {
-              catalogEntryId: string;
-              catalogMarketplaceName: string;
-            } =>
-              row.catalogMarketplaceName !== null &&
-              row.catalogEntryId !== null,
-          )
-          .map((row) =>
+      const installedRows = listInstalledPlugins(deps.db);
+      const installedById = new Map(installedRows.map((row) => [row.id, row]));
+      const installedEntryIds = new Set<string>();
+      for (const row of installedRows) {
+        if (
+          row.catalogMarketplaceName !== null &&
+          row.catalogEntryId !== null
+        ) {
+          installedEntryIds.add(
             catalogEntryKey(row.catalogMarketplaceName, row.catalogEntryId),
-          ),
+          );
+        }
+      }
+      const enabledMarketplaceRows = enabledMarketplaces();
+      const marketplaceIcons = new Map(
+        listPluginMarketplaceIconMetadata(
+          deps.db,
+          enabledMarketplaceRows.map((row) => row.name),
+        ).map((icon) => [
+          catalogEntryKey(icon.marketplaceName, icon.entryId),
+          icon,
+        ]),
       );
-      const catalogEntryPromises = enabledMarketplaces().flatMap(
+      const catalogEntryPromises = enabledMarketplaceRows.flatMap(
         (row, index) => {
           const catalog = isReservedMarketplace(row.name)
             ? (collectionIndex.catalogsByMarketplace.get(row.name) ?? null)
@@ -1221,7 +1228,11 @@ export function createPluginCatalogService(deps: {
               entry,
               row,
               catalog,
+              installedPlugin: installedById.get(pluginId),
               installedEntryIds,
+              marketplaceIcon: marketplaceIcons.get(
+                catalogEntryKey(row.name, entry.id),
+              ),
               installs: isReservedMarketplace(row.name)
                 ? (curatedInstalls.get(pluginId) ?? null)
                 : null,
@@ -1251,24 +1262,23 @@ export function createPluginCatalogService(deps: {
         ),
       );
       return catalogEntries
-        .filter(
-          (entry) =>
-            query.length === 0 ||
-            [
-              entry.result.entryId,
-              entry.pluginId,
-              entry.result.displayName,
-              entry.result.description,
-              entry.result.category ?? "",
-              ...entry.result.listings.map(
-                (listing) => listing.marketplaceDisplayName,
-              ),
-              ...entry.tags,
-            ]
-              .join("\n")
-              .toLowerCase()
-              .includes(query),
-        )
+        .filter((entry) => {
+          if (terms.length === 0) return true;
+          const searchableText = [
+            entry.result.entryId,
+            entry.pluginId,
+            entry.result.displayName,
+            entry.result.description,
+            entry.result.category ?? "",
+            ...entry.result.listings.map(
+              (listing) => listing.marketplaceDisplayName,
+            ),
+            ...entry.tags,
+          ]
+            .join("\n")
+            .toLowerCase();
+          return terms.every((term) => searchableText.includes(term));
+        })
         .sort((left, right) => {
           const marketplaceDifference =
             left.marketplaceRank - right.marketplaceRank;

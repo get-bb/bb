@@ -14,7 +14,7 @@ import {
   isPromptDraftEmpty,
   queuedInputToDraft,
 } from "@bb/client-core";
-import { useLatestRef } from "@/hooks/useLatestRef";
+import { useLatestRef } from "@bb/shared-ui/hooks/use-latest-ref";
 import type { InlineComposerDraftSession } from "./useActiveComposerDraft";
 import { useQueuedMessageEditHold } from "./useQueuedMessageEditHold";
 

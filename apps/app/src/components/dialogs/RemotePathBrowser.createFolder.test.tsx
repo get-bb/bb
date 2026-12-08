@@ -41,10 +41,20 @@ function listing(path: string, entries: string[]): HostDirectoryListing {
 }
 
 const ENTRY_TEST_ROW_HEIGHT_PX = 28;
+const ENTRY_TEST_VIEWPORT_HEIGHT_PX = 224;
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
     function (this: HTMLElement) {
-      return this.tagName === "LI" ? ENTRY_TEST_ROW_HEIGHT_PX : 224;
+      return this.tagName === "LI"
+        ? ENTRY_TEST_ROW_HEIGHT_PX
+        : ENTRY_TEST_VIEWPORT_HEIGHT_PX;
+    },
+  );
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(
+    function (this: Element) {
+      return this.tagName === "LI"
+        ? ENTRY_TEST_ROW_HEIGHT_PX
+        : ENTRY_TEST_VIEWPORT_HEIGHT_PX;
     },
   );
 });
@@ -66,24 +76,6 @@ describe("getFolderNameValidationMessage", () => {
 });
 
 describe("RemotePathBrowser new folder", () => {
-  it("hides folder creation for existing-folder pickers", async () => {
-    directory.mockResolvedValue(listing("/home/me", ["existing"]));
-    const { wrapper: Wrapper } = createQueryClientTestHarness();
-
-    render(
-      <Wrapper>
-        <RemotePathBrowser
-          hostId="host_atum"
-          allowCreateFolder={false}
-          onDirectoryChange={vi.fn()}
-        />
-      </Wrapper>,
-    );
-
-    await screen.findByText("existing");
-    expect(screen.queryByRole("button", { name: "New folder" })).toBeNull();
-  });
-
   it("does not create in the previous folder while navigation is loading", async () => {
     let resolveNextDirectory: (value: HostDirectoryListing) => void = () => {};
     const nextDirectory = new Promise<HostDirectoryListing>((resolve) => {

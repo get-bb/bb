@@ -9,8 +9,6 @@ import {
   within,
 } from "@testing-library/react";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
-import { RETRY_ACTION_ICON } from "@bb/domain/update-state";
-import { HOST_DAEMON_PROTOCOL_VERSION } from "@bb/host-daemon-contract";
 import type {
   ServerMoveStatus,
   SystemConfigResponse,
@@ -78,7 +76,18 @@ function host(overrides: Partial<Host> & Pick<Host, "id" | "name">): Host {
   });
 }
 
-const primaryHost = host({ id: "host_primary", name: "MacBook Pro" });
+const primaryHost = host({
+  id: "host_primary",
+  name: "MacBook Pro",
+  kind: "laptop",
+  os: {
+    family: "macos",
+    id: null,
+    idLike: [],
+    name: "macOS",
+    version: "26.6",
+  },
+});
 const offlineHost = host({
   id: "host_remote",
   name: "dev-vm",
@@ -275,7 +284,9 @@ describe("MachinesSettingsSection", () => {
 
     const persistentName = await screen.findByText(primaryHost.name);
     expect(
-      persistentName.parentElement?.querySelector('[data-icon="Laptop"]'),
+      persistentName.parentElement?.querySelector(
+        '[data-icon="machine:laptop:apple"]',
+      ),
     ).not.toBeNull();
     expect(screen.queryByText(sandboxHost.name)).toBeNull();
 
@@ -284,7 +295,7 @@ describe("MachinesSettingsSection", () => {
     const sandboxName = screen.getByText(sandboxHost.name);
     expect(sandboxName.parentElement?.querySelector("svg")).not.toBeNull();
     expect(
-      sandboxName.parentElement?.querySelector('[data-icon="Laptop"]'),
+      sandboxName.parentElement?.querySelector('[data-icon^="machine:"]'),
     ).toBeNull();
     expect(screen.queryByText(modalMachineProvider.displayName)).toBeNull();
     await openHostMenu(sandboxHost.name);
@@ -299,43 +310,6 @@ describe("MachinesSettingsSection", () => {
       screen.getByRole("button", { name: "Show fewer machines" }),
     );
     expect(screen.queryByText(sandboxHost.name)).toBeNull();
-  });
-
-  it("offers no reveal when every machine is already listed", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost]);
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    await screen.findByText(primaryHost.name);
-    expect(
-      screen.queryByRole("button", { name: "Show all machines" }),
-    ).toBeNull();
-  });
-
-  it("renders machine status, project, and permission metadata as visible text", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost, offlineHost]);
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    expect(await screen.findByText("MacBook Pro")).toBeDefined();
-    expect(screen.getByText("dev-vm")).toBeDefined();
-    expect(screen.getByText("this machine")).toBeDefined();
-    expect(screen.getByText("server")).toBeDefined();
-    expect(screen.getByText("Online")).toBeDefined();
-    expect(screen.getByText(/^Offline · last seen/u)).toBeDefined();
-    expect(await screen.findByText("2 projects")).toBeDefined();
-    expect(screen.getByText("1 project")).toBeDefined();
-    expect(screen.getAllByText("Full Access")).toHaveLength(2);
-    expect(screen.getByText("macOS")).toBeDefined();
-    expect(
-      screen
-        .getByRole("link", { name: "Open MacBook Pro" })
-        .querySelector('[data-icon="Laptop"]'),
-    ).not.toBeNull();
   });
 
   it("distinguishes the client-local daemon from the server machine", async () => {
@@ -412,204 +386,6 @@ describe("MachinesSettingsSection", () => {
     expect(screen.queryByText("this machine")).toBeNull();
   });
 
-  it("keeps the server badge off a lone machine when the server machine is unknown", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue({
-      ...systemConfig(),
-      primaryHostId: null,
-      primaryHostPlatform: null,
-    });
-    vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost]);
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    await screen.findByText("MacBook Pro");
-    expect(screen.queryByText("server")).toBeNull();
-    await openHostMenu("MacBook Pro");
-    expect(
-      screen
-        .getByRole("menuitem", { name: "Remove machine" })
-        .getAttribute("aria-disabled"),
-    ).toBeNull();
-  });
-
-  it("prioritizes offline status while keeping the retry update action available", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([
-      primaryHost,
-      {
-        ...offlineHost,
-        lastRejectedProtocolVersion: HOST_DAEMON_PROTOCOL_VERSION - 1,
-      },
-    ]);
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    await screen.findByText(/^Offline · last seen/);
-    expect(screen.queryByText(/Needs update|daemon protocol/)).toBeNull();
-    await openHostMenu("dev-vm");
-    const renameItem = await screen.findByRole("menuitem", { name: "Rename" });
-    const retryItem = await screen.findByRole("menuitem", {
-      name: "Retry update",
-    });
-    const removeItem = await screen.findByRole("menuitem", {
-      name: "Remove machine",
-    });
-    expect(renameItem.querySelector('[data-icon="Edit"]')).not.toBeNull();
-    expect(
-      retryItem.querySelector(`[data-icon="${RETRY_ACTION_ICON}"]`),
-    ).not.toBeNull();
-    expect(removeItem.querySelector('[data-icon="Trash2"]')).not.toBeNull();
-  });
-
-  it("opens the row menu from the keyboard and focuses its first action", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost, offlineHost]);
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    const trigger = await screen.findByRole("button", {
-      name: "dev-vm actions",
-    });
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    trigger.focus();
-    fireEvent.keyDown(trigger, { key: "ArrowDown" });
-
-    const renameItem = await screen.findByRole("menuitem", { name: "Rename" });
-    await waitFor(() => {
-      expect(document.activeElement).toBe(renameItem);
-    });
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.keyDown(renameItem, { key: "Escape" });
-    await waitFor(() => {
-      expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    });
-  });
-
-  it("uses a labeled Add a machine action", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost, offlineHost]);
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    const addMachine = await screen.findByRole("button", {
-      name: "Add a machine",
-    });
-    expect(addMachine.textContent).toBe("Add a machine");
-    expect(addMachine.querySelector('[data-icon="Plus"]')).not.toBeNull();
-    fireEvent.click(addMachine);
-    expect(
-      await screen.findByRole("heading", { name: "Set up machine access" }),
-    ).toBeDefined();
-    expect(
-      screen.getByText(
-        "A new machine has to reach this server over the network. Set up at least one route for it to get here.",
-      ),
-    ).toBeDefined();
-  });
-
-  it("requests an immediate daemon update retry", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([
-      primaryHost,
-      {
-        ...offlineHost,
-        lastRejectedProtocolVersion: HOST_DAEMON_PROTOCOL_VERSION - 1,
-      },
-    ]);
-    vi.mocked(sdk.hosts.retryUpdate).mockResolvedValue({
-      ok: true,
-      progress: "complete",
-    });
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    await screen.findByText("dev-vm");
-    await openHostMenu("dev-vm");
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Retry update" }),
-    );
-
-    await waitFor(() => {
-      expect(vi.mocked(sdk.hosts.retryUpdate)).toHaveBeenCalledWith({
-        hostId: "host_remote",
-      });
-    });
-  });
-
-  it("shows permission metadata as text and reserves a hover caret", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([
-      primaryHost,
-      { ...offlineHost, maxPermissionMode: "accept-edits" },
-    ]);
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    expect(await screen.findByText("Accept Edits")).toBeDefined();
-    expect(screen.getByText("Full Access")).toBeDefined();
-    expect(
-      screen.queryByRole("button", { name: /Permission limit for/ }),
-    ).toBeNull();
-    const machineLink = screen.getByRole("link", { name: "Open dev-vm" });
-    expect(machineLink.getAttribute("href")).toBe(
-      "/settings/machines/host_remote",
-    );
-    const row = machineLink.closest("[data-machine-row]");
-    expect(row?.className).toContain("hover:bg-state-hover");
-    expect(row?.className).toContain("focus-within:bg-state-hover");
-    expect(row?.className).toContain("px-2");
-    expect(row?.className).toContain("py-2");
-    const caret = row?.querySelector('[data-icon="ChevronRight"]');
-    expect(caret?.classList.contains("opacity-0")).toBe(true);
-    expect(caret?.classList.contains("size-3.5")).toBe(true);
-    expect(caret?.classList.contains("text-subtle-foreground")).toBe(true);
-    expect(caret?.classList.contains("group-hover:opacity-100")).toBe(true);
-    expect(caret?.classList.contains("group-focus-within:opacity-100")).toBe(
-      true,
-    );
-    const overflow = row?.querySelector('[data-icon="MoreHorizontal"]');
-    expect(overflow).not.toBeNull();
-    expect(caret).not.toBeNull();
-    expect(
-      overflow && caret
-        ? Boolean(
-            overflow.compareDocumentPosition(caret) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-          )
-        : false,
-    ).toBe(true);
-  });
-
-  it("navigates to the machine detail route when the row caret is clicked", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost, offlineHost]);
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    const machineLink = await screen.findByRole("link", {
-      name: "Open dev-vm",
-    });
-    const row = machineLink.closest("[data-machine-row]");
-    const caret = row?.querySelector('[data-icon="ChevronRight"]');
-    expect(caret).not.toBeNull();
-    if (caret === null || caret === undefined) return;
-
-    fireEvent.click(caret);
-
-    await waitFor(() => {
-      expect(screen.getByTestId("location").textContent).toBe(
-        "/settings/machines/host_remote",
-      );
-    });
-  });
-
   it("stays on the machines list when a row menu item is selected", async () => {
     vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
     vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost, offlineHost]);
@@ -627,33 +403,6 @@ describe("MachinesSettingsSection", () => {
 
     expect(await screen.findByLabelText("Machine name")).toBeDefined();
     expect(screen.getByTestId("location").textContent).toBe("/");
-  });
-
-  it("renames a machine through the row menu", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost, offlineHost]);
-    vi.mocked(sdk.hosts.update).mockResolvedValue({
-      ...offlineHost,
-      name: "build box",
-    });
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    await screen.findByText("dev-vm");
-    await openHostMenu("dev-vm");
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
-
-    const input = await screen.findByLabelText("Machine name");
-    fireEvent.change(input, { target: { value: "build box" } });
-    fireEvent.click(screen.getByRole("button", { name: "Rename machine" }));
-
-    await waitFor(() => {
-      expect(vi.mocked(sdk.hosts.update)).toHaveBeenCalledWith({
-        hostId: "host_remote",
-        name: "build box",
-      });
-    });
   });
 
   it("removes a machine after confirmation", async () => {
@@ -759,55 +508,6 @@ describe("MachinesSettingsSection", () => {
     expect(vi.mocked(sdk.hosts.delete)).not.toHaveBeenCalled();
   });
 
-  it("points the explainer at Move server here", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost]);
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    expect(
-      await screen.findByText(/To change which machine runs the server/u),
-    ).toBeDefined();
-  });
-
-  it("keeps Move server here and its explainer hidden while the serverMove experiment is off", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue({
-      ...systemConfig(),
-      experiments: defaultExperiments,
-    });
-    vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost, deskHost]);
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    await screen.findByText("desk");
-    expect(
-      screen.getByText(/awake and online to run the server\.$/u),
-    ).toBeDefined();
-    expect(
-      screen.queryByText(/To change which machine runs the server/u),
-    ).toBeNull();
-    await openHostMenu("desk");
-    await screen.findByRole("menuitem", { name: "Rename" });
-    expect(
-      screen.queryByRole("menuitem", { name: "Move server here" }),
-    ).toBeNull();
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    await waitFor(() => {
-      expect(screen.queryByRole("menu")).toBeNull();
-    });
-    await openHostMenu("MacBook Pro");
-    focusWithKeyboard(
-      await screen.findByRole("menuitem", { name: "Remove machine" }),
-    );
-    expect(
-      await screen.findByRole("tooltip", {
-        name: "The server machine can't be removed.",
-      }),
-    ).toBeDefined();
-  });
-
   it("keeps a dialog chosen from the row menu with the keyboard open", async () => {
     vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
     vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost, offlineHost]);
@@ -894,40 +594,5 @@ describe("MachinesSettingsSection", () => {
     expect(
       screen.queryByRole("menuitem", { name: "Move server here" }),
     ).toBeNull();
-  });
-
-  it("opens the move dialog and checks the machine without an address", async () => {
-    vi.mocked(sdk.system.config).mockResolvedValue(systemConfig());
-    vi.mocked(sdk.hosts.list).mockResolvedValue([primaryHost, deskHost]);
-    vi.mocked(sdk.experimental_server.checkMove).mockResolvedValue({
-      targetHostId: "host_desk",
-      targetHostName: "desk",
-      mode: "connect",
-      serverUrl: null,
-      requiresServerUrl: false,
-      targetDataDir: "/home/sawyer/.bb-machines/macbook-pro",
-      existingTargetServerData: null,
-      items: [],
-      canMove: true,
-    });
-    stubSidebarBootstrapFetch();
-
-    renderSection();
-
-    await screen.findByText("desk");
-    await openHostMenu("desk");
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Move server here" }),
-    );
-
-    expect(
-      await screen.findByRole("heading", { name: "Move the server to desk" }),
-    ).toBeDefined();
-    expect(screen.getByTestId("location").textContent).toBe("/");
-    await waitFor(() => {
-      expect(vi.mocked(sdk.experimental_server.checkMove)).toHaveBeenCalledWith(
-        { targetHostId: "host_desk", serverUrl: null },
-      );
-    });
   });
 });

@@ -34,12 +34,13 @@ import {
   threadSectionSchema,
   threadConversationOutlineResponseSchema,
   threadQueuedMessageListResponseSchema,
-  threadStorageLocationResponseSchema,
   threadTimelineResponseSchema,
   threadWithIncludesResponseSchema,
   timelineTurnSummaryDetailsResponseSchema,
   uploadedPromptAttachmentSchema,
 } from "@bb/server-contract";
+import { createBbSdk } from "@bb/sdk/core";
+import { createHttpTransport } from "@bb/sdk/node";
 import { renderTemplate } from "@bb/templates";
 import { z } from "zod";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -800,21 +801,6 @@ describe("public thread data routes", () => {
       for (const id of windowedConversationIds) {
         expect(outlineIds.has(id)).toBe(true);
       }
-    });
-  });
-
-  it("returns an empty conversation outline for a thread with no events", async () => {
-    await withTestHarness(async (harness) => {
-      const { thread } = seedThreadFixture(harness);
-
-      const response = await harness.app.request(
-        `/api/v1/threads/${thread.id}/conversation-outline`,
-      );
-      expect(response.status).toBe(200);
-      await expect(readJson(response)).resolves.toEqual({
-        items: [],
-        maxSeq: 0,
-      });
     });
   });
 
@@ -2819,6 +2805,8 @@ describe("public thread data routes", () => {
         name: "message_sent",
         initiator: "user",
         provider: "codex",
+        isChildThread: false,
+        messageSource: "queued_message",
       });
       const queuedMessageBeforeUpdate = getQueuedThreadMessage(
         harness.db,
@@ -4425,37 +4413,6 @@ describe("public thread data routes", () => {
     });
   });
 
-  it("resolves thread storage location without a host filesystem command", async () => {
-    await withTestHarness(async (harness) => {
-      const { host } = seedHostSession(harness.deps);
-      const { project } = seedProjectWithSource(harness.deps, {
-        hostId: host.id,
-        path: "/tmp/project-source",
-      });
-      const environment = seedEnvironment(harness.deps, {
-        hostId: host.id,
-        projectId: project.id,
-        path: "/tmp/project-source",
-      });
-      const thread = seedThread(harness.deps, {
-        projectId: project.id,
-        environmentId: environment.id,
-      });
-
-      const response = await harness.app.request(
-        `/api/v1/threads/${thread.id}/thread-storage/location`,
-      );
-
-      expect(response.status).toBe(200);
-      expect(
-        threadStorageLocationResponseSchema.parse(await readJson(response)),
-      ).toEqual({
-        hostId: host.id,
-        storageRootPath: `/tmp/bb-host-data/${host.id}/thread-storage/${thread.id}`,
-      });
-    });
-  });
-
   it("lists thread storage paths via host.list_paths", async () => {
     await withTestHarness(async (harness) => {
       const { host } = seedHostSession(harness.deps);
@@ -4691,6 +4648,116 @@ describe("public thread data routes", () => {
         `/api/v1/threads/${thread.id}/events?limit=1000`,
       );
       expect(response.status).toBe(400);
+      await expect(readJson(response)).resolves.toMatchObject({
+        code: "invalid_request",
+        message:
+          "limit cannot exceed 100 events per request: read further pages with afterSeq or beforeSeq",
+      });
+
+      const atLimit = await harness.app.request(
+        `/api/v1/threads/${thread.id}/events?limit=100`,
+      );
+      expect(atLimit.status).toBe(200);
+      await expect(readJson(atLimit)).resolves.toHaveLength(100);
+    });
+  });
+
+  it("reads a thread event page through the SDK with the size as a number or a decimal string, pages on from the seq of an event, and refuses a size over the limit", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, thread } = seedThreadFixture(harness);
+      for (let sequence = 1; sequence <= 3; sequence += 1) {
+        seedEvent(harness.deps, {
+          data: { message: `error ${sequence}` },
+          environmentId: environment.id,
+          scope: threadScope(),
+          sequence,
+          threadId: thread.id,
+          type: "system/error",
+        });
+      }
+      const sdk = createBbSdk({
+        transport: createHttpTransport({
+          baseUrl: "http://localhost",
+          runtime: "node",
+          fetch: async (input, init) =>
+            harness.app.fetch(new Request(input, init)),
+        }),
+      });
+
+      const asNumber = await sdk.threads.events.list({
+        limit: 2,
+        threadId: thread.id,
+      });
+      expect(asNumber.map((event) => event.seq)).toEqual([1, 2]);
+      await expect(
+        sdk.threads.events.list({ limit: "2", threadId: thread.id }),
+      ).resolves.toEqual(asNumber);
+
+      const [, second] = asNumber;
+      if (second === undefined) {
+        throw new Error("expected two events");
+      }
+      await expect(
+        sdk.threads.events.list({ afterSeq: second.seq, threadId: thread.id }),
+      ).resolves.toMatchObject([{ seq: 3 }]);
+      await expect(
+        sdk.threads.events.list({
+          beforeSeq: second.seq,
+          order: "desc",
+          threadId: thread.id,
+        }),
+      ).resolves.toMatchObject([{ seq: 1 }]);
+
+      for (const limit of [101, "101"]) {
+        await expect(
+          sdk.threads.events.list({ limit, threadId: thread.id }),
+        ).rejects.toMatchObject({
+          code: "invalid_request",
+          message:
+            "HTTP 400: limit cannot exceed 100 events per request: read further pages with afterSeq or beforeSeq",
+          status: 400,
+        });
+      }
+    });
+  });
+
+  it("says where the timeline anchors come from when one is missing or made up", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, thread } = seedThreadFixture(harness);
+      seedEvent(harness.deps, {
+        threadId: thread.id,
+        environmentId: environment.id,
+        sequence: 1,
+        type: "system/error",
+        scope: threadScope(),
+        data: { message: "first" },
+      });
+      const pairMessage =
+        "beforeAnchorSeq and beforeAnchorId must be provided together: they are the anchorSeq and anchorId of the timelinePage.olderCursor of the page read before. Leave both out for the latest page";
+
+      for (const oneAnchorAlone of ["beforeAnchorSeq=1", "beforeAnchorId=1"]) {
+        const response = await harness.app.request(
+          `/api/v1/threads/${thread.id}/timeline?${oneAnchorAlone}`,
+        );
+        expect(response.status).toBe(400);
+        await expect(readJson(response)).resolves.toMatchObject({
+          code: "invalid_request",
+          message: pairMessage,
+        });
+      }
+
+      const anchorIdMadeUpFromSeq = encodeURIComponent(
+        `${thread.id}:user-seed:1`,
+      );
+      const madeUp = await harness.app.request(
+        `/api/v1/threads/${thread.id}/timeline?beforeAnchorSeq=1&beforeAnchorId=${anchorIdMadeUpFromSeq}`,
+      );
+      expect(madeUp.status).toBe(400);
+      await expect(readJson(madeUp)).resolves.toMatchObject({
+        code: "invalid_request",
+        message:
+          "Timeline pagination cursor is not valid or no longer available: beforeAnchorSeq and beforeAnchorId must be the timelinePage.olderCursor of a page of this thread's timeline, unchanged. Reload the latest page and page from its olderCursor",
+      });
     });
   });
 

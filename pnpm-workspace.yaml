@@ -8,3 +8,69 @@ packages:
   # dependencies are installed into each plugin's own node_modules — plugins
   # bring their own dependencies.
   - "examples/plugins/*"
+# pnpm reads its settings only from this file (pnpm 11+ ignores the `pnpm` field of package.json).
+supportedArchitectures:
+  os:
+    - current
+  cpu:
+    - arm64
+    - x64
+# Dependencies whose install scripts may run. The denied ones only print notices, build from
+# source on request (prebuilt binaries cover every platform), or serve features bb does not use.
+allowBuilds:
+  better-sqlite3: true
+  node-pty: true
+  esbuild: true
+  "@swc/core": true
+  workerd: true
+  "@parcel/watcher": false
+  cbor-extract: false
+  core-js: false
+  dtrace-provider: false
+  electron-winstaller: false
+  fsevents: false
+  msw: false
+  protobufjs: false
+overrides:
+  zod: 4.6.7
+  "@expo/metro-config>lightningcss": 1.30.1
+  drizzle-orm>better-sqlite3: 13.0.3
+  dompurify@^3: ^3.5.1
+  miniflare>undici: 7.30.2
+  miniflare>sharp: 0.35.6
+  eas-cli>diff: ^8.0.4
+  "@expo/rudder-sdk-node>uuid": ^11.1.1
+  "@expo/bunyan>uuid": ^11.1.1
+  xcode>uuid: ^11.1.1
+  node-forge@^1: ^1.4.4
+  tar@^7: ^7.5.24
+  cross-spawn@^7: ^7.1.2
+  ws@^8: ^8.23.1
+  ws@^7: ^7.5.14
+  terser@^5: ^5.51.4
+  glob@^14: ^14.0.7
+  glob@^13: ^13.0.7
+  minimatch@^11: ^11.0.10
+  katex: ^0.19.1
+patchedDependencies:
+  eventsource@3.0.7: patches/eventsource@3.0.7.patch
+  sonner@2.0.8: patches/sonner@2.0.8.patch
+  "@react-native-cookies/cookies@6.2.1": patches/@react-native-cookies__cookies@6.2.1.patch
+  react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch
+  "@dnd-kit/core@6.3.1": patches/@dnd-kit__core@6.3.1.patch
+  "@better-auth/api-key@1.7.29": patches/@better-auth__api-key@1.7.29.patch
+  app-builder-lib@26.18.0: patches/app-builder-lib@26.18.0.patch
+  "@earendil-works/pi-ai@1.8.0": patches/@earendil-works__pi-ai@1.8.0.patch
+  mermaid@12.4.1: patches/mermaid@12.4.1.patch
+  "@earendil-works/pi-codemode@1.8.0": patches/@earendil-works__pi-codemode@1.8.0.patch
+# minimumReleaseAge keeps its default (1 day): pnpm will not resolve a version younger than that
+# when it adds or updates a dependency. Installs from the committed lockfile are trusted, so a
+# dependency merged on the day it was published does not block `pnpm install` on main.
+# To take a same-day release on purpose (an urgent fix), exempt that exact version, e.g.
+#   minimumReleaseAgeExclude:
+#     - some-package@1.2.3
+trustLockfile: true
+# Do not link agent skills that dependencies (bb's own plugins included) ship into agent
+# directories such as .claude/skills.
+skills:
+  dirs: []

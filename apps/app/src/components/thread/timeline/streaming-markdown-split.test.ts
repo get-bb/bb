@@ -116,9 +116,8 @@ describe("splitStreamingMarkdown", () => {
   });
 });
 
-function streamingDocuments(text: string, streaming: boolean): string[] {
-  const { split, liveMarkdown } = resolveStreamingMarkdown(text, streaming);
-  return split === null ? [liveMarkdown] : [split.settled, liveMarkdown];
+function streamingDocument(text: string, streaming: boolean): string {
+  return resolveStreamingMarkdown(text, streaming);
 }
 
 describe("resolveStreamingMarkdown", () => {
@@ -130,28 +129,28 @@ describe("resolveStreamingMarkdown", () => {
   ])(
     "repairs an unsplit live tail and restores raw source on completion: %s",
     (source, repaired) => {
-      expect(streamingDocuments(source, true)).toEqual([repaired]);
-      expect(streamingDocuments(source, false)).toEqual([source]);
+      expect(streamingDocument(source, true)).toBe(repaired);
+      expect(streamingDocument(source, false)).toBe(source);
     },
   );
 
-  it("repairs only the live split tail", () => {
+  it("repairs only the live tail after the settled prefix", () => {
     expect(
-      streamingDocuments(
+      streamingDocument(
         "Settled **source.\n\nSecond paragraph.\n\n`live code",
         true,
       ),
-    ).toEqual(["Settled **source.\n\n", "Second paragraph.\n\n`live code`"]);
+    ).toBe("Settled **source.\n\nSecond paragraph.\n\n`live code`");
   });
 
   it("repairs unfinished formatting after ordinary double-colon text", () => {
     const source = "Call Namespace::Method, then **live bold";
-    expect(streamingDocuments(source, true)).toEqual([
+    expect(streamingDocument(source, true)).toBe(
       "Call Namespace::Method, then **live bold**",
-    ]);
+    );
     expect(
-      streamingDocuments(`Settled.\n\nSecond paragraph.\n\n${source}`, true),
-    ).toEqual(["Settled.\n\n", `Second paragraph.\n\n${source}**`]);
+      streamingDocument(`Settled.\n\nSecond paragraph.\n\n${source}`, true),
+    ).toBe(`Settled.\n\nSecond paragraph.\n\n${source}**`);
   });
 
   it.each([
@@ -163,17 +162,17 @@ describe("resolveStreamingMarkdown", () => {
     '::inline-vis{file="a__b.html"}',
     '::unknown{title="**source"}',
   ])("preserves directive source in a live tail: %s", (source) => {
-    expect(streamingDocuments(source, true)).toEqual([source]);
+    expect(streamingDocument(source, true)).toBe(source);
   });
 
   it("resumes repair after a directive moves into the settled prefix", () => {
     const source = '::inline-vis{file="[draft.html"}';
-    expect(streamingDocuments(`${source}\n\n**live`, true)).toEqual([
+    expect(streamingDocument(`${source}\n\n**live`, true)).toBe(
       `${source}\n\n**live`,
-    ]);
+    );
     expect(
-      streamingDocuments(`${source}\n\nSecond paragraph.\n\n**live`, true),
-    ).toEqual([`${source}\n\n`, "Second paragraph.\n\n**live**"]);
+      streamingDocument(`${source}\n\nSecond paragraph.\n\n**live`, true),
+    ).toBe(`${source}\n\nSecond paragraph.\n\n**live**`);
   });
 
   it.each([
@@ -181,24 +180,15 @@ describe("resolveStreamingMarkdown", () => {
     '> ~~~ts\n> const x = "**text";\n',
     '- ```ts\n  const x = "**text";\n',
   ])("preserves fenced code verbatim in the live tail: %s", (source) => {
-    expect(streamingDocuments(source, true)).toEqual([source]);
+    expect(streamingDocument(source, true)).toBe(source);
   });
 
-  it("keeps an open fenced block inside the live tail", () => {
-    expect(
-      streamingDocuments(
-        "Intro.\n\n```ts\nconst a = 1;\n\nconst b = 2;\n",
-        true,
-      ),
-    ).toEqual(["Intro.\n\n", "```ts\nconst a = 1;\n\nconst b = 2;\n"]);
-  });
-
-  it("returns a single document when no boundary is available or when not streaming", () => {
-    expect(streamingDocuments("Only one paragraph", true)).toEqual([
+  it("leaves complete text unchanged while streaming and returns the raw source when not streaming", () => {
+    expect(streamingDocument("Only one paragraph", true)).toBe(
       "Only one paragraph",
-    ]);
+    );
     expect(
-      streamingDocuments("Para one.\n\nPara two.\n\nPara three", false),
-    ).toEqual(["Para one.\n\nPara two.\n\nPara three"]);
+      streamingDocument("Para one.\n\nPara two.\n\nPara three", false),
+    ).toBe("Para one.\n\nPara two.\n\nPara three");
   });
 });

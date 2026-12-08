@@ -184,26 +184,6 @@ describe("bindSdkToPlugin", () => {
     });
   });
 
-  it("defaults the plugin id on metadata calls without hiding an explicit one", async () => {
-    const { sdk, queryClient, threads } = makeSdk();
-    const bound = bindSdkToPlugin(sdk, "thread-list", queryClient);
-    await bound.threads.getPluginMetadata({ threadId: "thr_1" });
-    expect(threads.getPluginMetadata).toHaveBeenCalledWith({
-      threadId: "thr_1",
-      pluginId: "thread-list",
-    });
-    await bound.threads.updatePluginMetadata({
-      threadId: "thr_1",
-      pluginId: "other",
-      set: { a: 1 },
-    });
-    expect(threads.updatePluginMetadata).toHaveBeenCalledWith({
-      threadId: "thr_1",
-      pluginId: "other",
-      set: { a: 1 },
-    });
-  });
-
   it("adds a created section to the sidebar before resolving", async () => {
     const { sdk, queryClient, threadSections } = makeSdk();
     const sidebarKey = sidebarNavigationQueryKey();

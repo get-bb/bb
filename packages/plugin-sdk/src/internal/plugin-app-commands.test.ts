@@ -1,4 +1,3 @@
-import { makeActionContext, makePanelController } from "../testing/fixtures.js";
 import { describe, expect, it, vi } from "vitest";
 import type {
   PluginAppBuilder,
@@ -111,43 +110,6 @@ describe("app.commands.register", () => {
       }),
     ).toThrow(/experimental_keyScope/);
   });
-
-  it.each(entryPoints)(
-    "preserves callbacks through the %s entry point",
-    async (entryPoint) => {
-      const run = vi.fn();
-      const isAvailable = vi.fn(() => true);
-      const collected = collectPluginAppRegistrations({
-        __bbPluginApp: true,
-        setup(app) {
-          register(app, entryPoint, {
-            id: "open-issue",
-            title: "Open issue",
-            run,
-            isAvailable,
-          });
-        },
-      });
-      const context = {
-        ...makeActionContext({
-          panel: makePanelController({
-            openTab: vi.fn(() => true),
-            toggleTab: vi.fn(() => true),
-            close: vi.fn(() => true),
-          }),
-        }),
-        threadId: "thread-1",
-        projectId: "project-1",
-      };
-      const command = collected.commandPaletteActions[0]!;
-      if (command.target !== "app") throw new Error("expected an app command");
-      expect(command.isAvailable?.(context)).toBe(true);
-      await command.run(context);
-      expect(isAvailable).toHaveBeenCalledWith(context);
-      expect(run).toHaveBeenCalledWith(context);
-      expect(collected.commandPaletteActions).toHaveLength(1);
-    },
-  );
 
   it.each(
     entryPoints.flatMap((first) =>

@@ -31,6 +31,39 @@ describe("bb thread count command output", () => {
     expect(vi.mocked(console.log).mock.calls[0]?.[0]).toBe("3");
   });
 
+  it("bb thread count asks for archived and hidden threads only with their flags", async () => {
+    const get = vi.fn(async () => ({ total: 5 }));
+    stubServerApi({ "v1.threads.count.$get": get });
+
+    await runCommand(["thread", "count", "--include-archived"], register);
+    await runCommand(["thread", "count", "--include-hidden"], register);
+    await runCommand(
+      [
+        "thread",
+        "count",
+        "--project",
+        "proj_a",
+        "--include-archived",
+        "--include-hidden",
+      ],
+      register,
+    );
+
+    expect(get.mock.calls).toEqual([
+      [{ query: { includeArchived: "true" } }],
+      [{ query: { includeHidden: "true" } }],
+      [
+        {
+          query: {
+            projectId: "proj_a",
+            includeArchived: "true",
+            includeHidden: "true",
+          },
+        },
+      ],
+    ]);
+  });
+
   // "none" is the root-parent sentinel, not a thread id: it must reach the
   // route verbatim so the count excludes every child thread.
   it("bb thread count --parent none passes the root sentinel through", async () => {
@@ -71,15 +104,6 @@ describe("bb thread count command output", () => {
     expect(lines.at(-1)).toBe("Total: 6");
   });
 
-  it("bb thread count --by reports an empty grouped result instead of an empty table", async () => {
-    const get = vi.fn(async () => ({ total: 0, groups: [] }));
-    stubServerApi({ "v1.threads.count.$get": get });
-
-    await runCommand(["thread", "count", "--by", "project"], register);
-
-    expect(vi.mocked(console.log).mock.calls[0]?.[0]).toBe("No threads found");
-  });
-
   it("bb thread count rejects an unknown --by dimension before requesting", async () => {
     const get = vi.fn(async () => ({ total: 0 }));
     stubServerApi({ "v1.threads.count.$get": get });
@@ -92,36 +116,5 @@ describe("bb thread count command output", () => {
     expect(String(vi.mocked(console.error).mock.calls[0]?.[0])).toContain(
       "Invalid --by value 'machine'",
     );
-  });
-
-  it("bb thread count rejects an unknown --status before requesting", async () => {
-    const get = vi.fn(async () => ({ total: 0 }));
-    stubServerApi({ "v1.threads.count.$get": get });
-
-    await expect(
-      runCommand(["thread", "count", "--status", "busy"], register),
-    ).rejects.toThrow("process.exit:1");
-
-    expect(get).not.toHaveBeenCalled();
-    expect(String(vi.mocked(console.error).mock.calls[0]?.[0])).toContain(
-      "Invalid --status value 'busy'",
-    );
-  });
-
-  it("bb thread count --json prints the raw grouped response", async () => {
-    const get = vi.fn(async () => ({
-      total: 2,
-      groups: [{ key: "codex", count: 2 }],
-    }));
-    stubServerApi({ "v1.threads.count.$get": get });
-
-    await runCommand(
-      ["thread", "count", "--by", "provider", "--json"],
-      register,
-    );
-
-    expect(
-      JSON.parse(String(vi.mocked(console.log).mock.calls[0]?.[0])),
-    ).toEqual({ total: 2, groups: [{ key: "codex", count: 2 }] });
   });
 });

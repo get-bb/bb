@@ -43,6 +43,9 @@ export const bridgeCapabilitiesSchema = z
     commands: z
       .object({ list: z.boolean().default(false) })
       .default({ list: false }),
+    mcpServers: z
+      .object({ http: z.boolean().default(false) })
+      .default({ http: false }),
   })
   .passthrough();
 

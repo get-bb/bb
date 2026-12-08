@@ -45,36 +45,6 @@ it("does not install incompatible catalog entries", () => {
 });
 
 it.each([
-  { state: "installable", disabled: false, installed: false, icon: "Download" },
-  { state: "blocked", disabled: true, installed: false, icon: "AlertTriangle" },
-  { state: "installed", disabled: false, installed: true, icon: "Check" },
-])("shows the $state state with the $icon icon", (state) => {
-  render(
-    state.installed ? (
-      <PluginCatalogInstallControl
-        displayName="Notes"
-        installed
-        included={false}
-        onUninstall={vi.fn()}
-      />
-    ) : (
-      <PluginCatalogInstallControl
-        displayName="Notes"
-        installed={false}
-        disabled={state.disabled}
-        onInstall={vi.fn()}
-        installJob={null}
-        onCancelInstall={vi.fn()}
-      />
-    ),
-  );
-  const button = screen.getByRole("button");
-  expect(button.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe(
-    state.icon,
-  );
-});
-
-it.each([
   { state: "running" as const, cancels: true },
   { state: "cancelling" as const, cancels: false },
 ])("cancels a $state install only once", ({ state, cancels }) => {

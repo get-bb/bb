@@ -29,8 +29,9 @@ import {
 } from "@/lib/command-palette/palette-plugin-actions";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { useAppNavigationHost } from "@/lib/app-navigation-host";
+import { isEditableKeyboardTarget } from "@/lib/app-keybindings";
 import { useBindPluginActionContext } from "@/lib/plugin-action-context-provider";
-import { pluginListQueryOptions } from "@/hooks/queries/plugin-settings-queries";
+import { pluginShellSummaryQueryOptions } from "@/hooks/queries/plugin-shell-summary-queries";
 import type { PluginSettingsCandidate } from "@/components/settings/plugin-settings-entries";
 import { appQueryClient } from "@/lib/app-query-client";
 import { LazyCommandPaletteBody } from "./LazyCommandPaletteBody";
@@ -178,7 +179,7 @@ export function CommandPalette({ threadId, projectId }: CommandPaletteProps) {
       setQuery("");
       setOpenCount((count) => count + 1);
       void appQueryClient
-        .fetchQuery(pluginListQueryOptions({ enabled: true }))
+        .fetchQuery(pluginShellSummaryQueryOptions())
         .then(setInstalledPlugins, () => {});
     },
     [buildActions, open],
@@ -269,6 +270,15 @@ export function CommandPalette({ threadId, projectId }: CommandPaletteProps) {
             !open ||
             !(event.target instanceof Node) ||
             !event.currentTarget.contains(event.target)
+          ) {
+            return;
+          }
+          if (
+            event.key.length === 1 &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey &&
+            isEditableKeyboardTarget(event.target)
           ) {
             return;
           }

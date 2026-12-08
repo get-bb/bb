@@ -25,6 +25,7 @@ import {
   usePluginCheckoutState,
 } from "@/components/plugin/usePluginBranchPickerState";
 import { PluginNewThreadComposer } from "@/components/plugin/PluginNewThreadComposer";
+import { PluginFollowUpComposer } from "@/components/plugin/PluginFollowUpComposer";
 import { useComposerRendererApi } from "@/components/promptbox/ComposerBox";
 import {
   ComposerRoot,
@@ -114,6 +115,7 @@ import {
   experimental_THREAD_INFO_ROW_GROUPS,
   experimental_THREAD_INFO_SECTION_GROUPS,
   experimental_threadDisplayTitle,
+  experimental_machineIconName,
 } from "@get-bb/plugin-sdk";
 import { experimental_resolveThreadStatus } from "@get-bb/plugin-sdk/internal/thread-status";
 import {
@@ -232,6 +234,7 @@ export const pluginSdkAppImplementation = {
   experimental_FileLink: ExperimentalFileLink,
   UrlLink: PluginUrlLink,
   experimental_NewThreadComposer: PluginNewThreadComposer,
+  experimental_FollowUpComposer: PluginFollowUpComposer,
   experimental_VoiceInputTextarea: VoiceInputTextarea,
   experimental_ProviderModelPicker: PluginProviderModelPicker,
   experimental_PermissionModePicker: PluginPermissionModePicker,
@@ -286,6 +289,7 @@ export const pluginSdkAppImplementation = {
   experimental_parseMcpElicitation: parseMcpElicitation,
   experimental_validateMcpFormContent: validateMcpFormContent,
   experimental_threadDisplayTitle,
+  experimental_machineIconName,
   useEnvironmentProviders,
   useSdk,
   experimental_useProviders: useProviders,

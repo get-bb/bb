@@ -1598,65 +1598,64 @@ export default async function plugin(bb: BbPluginApi) {
     return { repo: match[1], number: Number(match[2]) };
   }
 
+  function formatMentionContext(
+    kind: "issue" | "pr",
+    repo: string,
+    number: number,
+    fields: {
+      title: string;
+      state: string;
+      author: string;
+      url: string;
+      body: string;
+    },
+  ): { context: string } {
+    const noun = kind === "pr" ? "pull request" : "issue";
+    const subcommand = kind === "pr" ? "pr" : "issue";
+    return {
+      context: [
+        `# GitHub ${noun} ${repo}#${number}: ${fields.title}`,
+        "",
+        `State: ${fields.state} · Author: ${fields.author}`,
+        `URL: ${fields.url}`,
+        "",
+        fields.body.length > 0 ? fields.body : "(no description)",
+        "",
+        `For full comments/diff run: gh ${subcommand} view ${number} -R ${repo} --comments`,
+      ].join("\n"),
+    };
+  }
+
   async function mentionContext(
     kind: "issue" | "pr",
     itemId: string,
   ): Promise<{ context: string }> {
     const { repo, number } = parseMentionId(itemId);
-    const noun = kind === "pr" ? "pull request" : "issue";
-    try {
-      const raw = await gh(
-        kind === "pr"
-          ? [
-              "pr",
-              "view",
-              String(number),
-              "-R",
-              repo,
-              "--json",
-              "number,title,body,state,author,url",
-            ]
-          : [
-              "issue",
-              "view",
-              String(number),
-              "-R",
-              repo,
-              "--json",
-              "number,title,body,state,author,url",
-            ],
-        15_000,
-      );
-      const detail = JSON.parse(raw) as GhListEntry;
-      return {
-        context: [
-          `# GitHub ${noun} ${repo}#${number}: ${String(detail.title ?? "")}`,
-          "",
-          `State: ${String(detail.state ?? "")} · Author: ${String(detail.author?.login ?? "")}`,
-          `URL: ${String(detail.url ?? "")}`,
-          "",
-          typeof detail.body === "string" && detail.body.length > 0
-            ? detail.body
-            : "(no description)",
-          "",
-          `For full comments/diff run: gh ${kind === "pr" ? "pr" : "issue"} view ${number} -R ${repo} --comments`,
-        ].join("\n"),
-      };
-    } catch (error) {
-      const cached = getCachedItem(kind, repo, number);
-      if (cached === null)
-        throw error instanceof Error ? error : new Error(String(error));
-      return {
-        context: [
-          `# GitHub ${noun} ${repo}#${number}: ${cached.title}`,
-          "",
-          `State: ${cached.state} · Author: ${cached.author}`,
-          `URL: ${cached.url}`,
-          "",
-          cached.body.length > 0 ? cached.body : "(no description)",
-        ].join("\n"),
-      };
+    const cached = getCachedItem(kind, repo, number);
+    if (cached !== null) {
+      return formatMentionContext(kind, repo, number, cached);
     }
+    const subcommand = kind === "pr" ? "pr" : "issue";
+    const raw = await gh(
+      [
+        subcommand,
+        "view",
+        String(number),
+        "-R",
+        repo,
+        "--json",
+        "number,title,body,state,author,url",
+      ],
+      15_000,
+    );
+    const detail = JSON.parse(raw) as GhListEntry;
+    return formatMentionContext(kind, repo, number, {
+      title: String(detail.title ?? ""),
+      state: String(detail.state ?? ""),
+      author: String(detail.author?.login ?? ""),
+      url: String(detail.url ?? ""),
+      body: typeof detail.body === "string" ? detail.body : "",
+    });
   }
 
   bb.ui.registerMentionProvider({

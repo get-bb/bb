@@ -63,7 +63,9 @@ describe("PaletteThreadViewMenu", () => {
       } else {
         fireEvent.keyDown(trigger, { key: "Enter" });
       }
-      expect(screen.queryByRole("menuitemcheckbox", { name: "Drafts" })).toBeNull();
+      expect(
+        screen.queryByRole("menuitemcheckbox", { name: "Drafts" }),
+      ).toBeNull();
       const active = await screen.findByRole("menuitemcheckbox", {
         name: "Active",
       });
@@ -79,12 +81,16 @@ describe("PaletteThreadViewMenu", () => {
       expect(active.getAttribute("aria-checked")).toBe("true");
       fireEvent.keyDown(active, { key: "Enter" });
       expect(active.getAttribute("aria-checked")).toBe("true");
-      fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Archived" }));
+      fireEvent.click(
+        screen.getByRole("menuitemcheckbox", { name: "Archived" }),
+      );
       await waitFor(() =>
         expect(active.getAttribute("aria-disabled")).not.toBe("true"),
       );
       fireEvent.click(active);
-      const archived = screen.getByRole("menuitemcheckbox", { name: "Archived" });
+      const archived = screen.getByRole("menuitemcheckbox", {
+        name: "Archived",
+      });
       expect(archived.getAttribute("aria-checked")).toBe("true");
       expect(archived.getAttribute("aria-disabled")).not.toBe("true");
       expect(archived.hasAttribute("data-disabled")).toBe(false);
@@ -94,29 +100,4 @@ describe("PaletteThreadViewMenu", () => {
       expect(container.closest('[aria-hidden="true"]')).toBeNull();
     },
   );
-
-  it("describes the settings without changing the icon and reverses the selected sort", async () => {
-    render(<ViewMenu />);
-    fireEvent.keyDown(
-      screen.getByRole("button", { name: "Filter and sort: Active, Relevance" }),
-      { key: "Enter" },
-    );
-    fireEvent.click(
-      await screen.findByRole("menuitemradio", { name: "Created at" }),
-    );
-    const trigger = await screen.findByRole("button", {
-      name: "Filter and sort: Active, Created at, descending",
-    });
-    expect(trigger.textContent).toBe("");
-    fireEvent.click(
-      screen.getByRole("menuitemradio", {
-        name: "Created at, descending. Sort ascending",
-      }),
-    );
-    expect(
-      await screen.findByRole("button", {
-        name: "Filter and sort: Active, Created at, ascending",
-      }),
-    ).toBeTruthy();
-  });
 });

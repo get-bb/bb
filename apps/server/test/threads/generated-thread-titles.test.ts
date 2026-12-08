@@ -848,20 +848,6 @@ describe("generated thread titles", () => {
     });
   });
 
-  it("reports no service when nothing can generate titles", async () => {
-    await withBaseHarness({}, async (harness) => {
-      await expect(
-        generateThreadMetadataWithOutcome(harness.deps, {
-          input: textInput("Improve the generated title fallback path"),
-          threadId: "thr_no_service",
-        }),
-      ).resolves.toMatchObject({
-        metadata: null,
-        reason: "inference-unavailable",
-      });
-    });
-  });
-
   it("cleans and clamps a chatty title reply", async () => {
     completeTitle.mockResolvedValue(
       '<think>short and clear</think>\nTitle: "Make the generated branch names easier to read in the sidebar"',

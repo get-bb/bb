@@ -81,6 +81,7 @@ export interface ScriptedEchoLaunchScript {
   failStopForThreadIds?: string[];
   emitIdentityOnSigterm?: boolean;
   reconfiguresSkills?: boolean;
+  acceptsHttpMcpServers?: boolean;
 }
 
 export interface CreateScriptedEchoLaunchOptions {
@@ -157,9 +158,10 @@ type WithDefaultBridgeLaunch<TMethod extends (args: never) => unknown> = (
 type WithDefaultSessionStart<TMethod extends (args: never) => unknown> = (
   args: Omit<
     Parameters<TMethod>[0],
-    "bridgeLaunch" | "additionalWorkspaceWriteRoots"
+    "bridgeLaunch" | "additionalDirectories" | "additionalWorkspaceWriteRoots"
   > & {
     bridgeLaunch?: AgentRuntimeBridgeLaunch;
+    additionalDirectories?: readonly string[];
     additionalWorkspaceWriteRoots?: readonly string[];
   },
 ) => ReturnType<TMethod>;
@@ -172,9 +174,16 @@ export type LaunchBoundAgentRuntime = Omit<
     AgentRuntime[TMethod]
   >;
 } & {
-  [TMethod in SessionStartMethod]: WithDefaultSessionStart<
-    AgentRuntime[TMethod]
-  >;
+  [
+    TMethod in Exclude<SessionStartMethod, "resumeThread">
+  ]: WithDefaultSessionStart<AgentRuntime[TMethod]>;
+} & {
+  resumeThread: (
+    args: Omit<
+      Parameters<WithDefaultSessionStart<AgentRuntime["resumeThread"]>>[0],
+      "providerThreadPrompted"
+    > & { providerThreadPrompted?: boolean },
+  ) => ReturnType<AgentRuntime["resumeThread"]>;
 };
 
 export function withBridgeLaunch(
@@ -187,19 +196,23 @@ export function withBridgeLaunch(
     startThread: (args) =>
       runtime.startThread({
         bridgeLaunch,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         ...args,
       }),
     prepareThreadRewind: (args) =>
       runtime.prepareThreadRewind({
         bridgeLaunch,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         ...args,
       }),
     resumeThread: (args) =>
       runtime.resumeThread({
         bridgeLaunch,
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
+        providerThreadPrompted: true,
         ...args,
       }),
     archiveThread: (args) => runtime.archiveThread({ bridgeLaunch, ...args }),

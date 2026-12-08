@@ -6,11 +6,13 @@ import {
 } from "@tanstack/react-query";
 import type { ThreadTimelineResponse, TimelineRow } from "@bb/server-contract";
 import {
+  appendPendingSteerRows,
   areTimelinePaginationCursorsEqual,
   buildLoadedTimelineState,
   mergeLoadedTimelineWithLatest,
   prependOlderTimelineRows,
   recoverLoadedTimelineAfterStaleCursor,
+  releaseLoadedRowsAboveLatestWindow,
   resolveLoadedTimelineSurfaceKey,
   type LoadedTimelineState,
 } from "@bb/client-core";
@@ -57,6 +59,7 @@ export interface UseThreadTimelineControllerResult {
   isCatchingUpTimeline: boolean;
   isLoadingOlderTimelineRows: boolean;
   loadOlderTimelineRows: () => Promise<void>;
+  releaseRowsAboveLatestWindow: () => void;
   pendingTodos: ThreadTimelineResponse["pendingTodos"];
   timelineError: Error | null;
   timelineLoading: boolean;
@@ -326,13 +329,24 @@ export function useThreadTimelineController({
     threadId,
     updateLoadedTimeline,
   ]);
+  const releaseRowsAboveLatestWindow = useCallback(() => {
+    if (latestTimeline === undefined) return;
+    updateLoadedTimeline((current) =>
+      releaseLoadedRowsAboveLatestWindow({
+        current,
+        latestTimeline,
+        surfaceKey,
+      }),
+    );
+  }, [latestTimeline, surfaceKey, updateLoadedTimeline]);
   const loadedRows =
     loadedTimeline.surfaceKey === surfaceKey && loadedTimeline.rows.length > 0
       ? loadedTimeline.rows
       : (latestTimeline?.rows ?? []);
-  const pendingSteers = latestTimeline?.pendingSteers ?? [];
-  const timelineRows =
-    pendingSteers.length === 0 ? loadedRows : [...loadedRows, ...pendingSteers];
+  const timelineRows = appendPendingSteerRows(
+    loadedRows,
+    latestTimeline?.pendingSteers ?? [],
+  );
   const hasResolvedTimeline =
     latestTimelineQuery.data !== undefined || timelineRows.length > 0;
   const timelineQueryState = useConnectionAwareQueryState({
@@ -375,6 +389,7 @@ export function useThreadTimelineController({
     isCatchingUpTimeline,
     isLoadingOlderTimelineRows,
     loadOlderTimelineRows,
+    releaseRowsAboveLatestWindow,
     pendingTodos: latestTimeline?.pendingTodos ?? null,
     timelineError,
     timelineLoading,

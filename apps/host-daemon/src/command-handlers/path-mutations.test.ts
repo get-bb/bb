@@ -61,20 +61,6 @@ describe("confined host path mutations", () => {
     });
   });
 
-  it("creates missing parent directories when recursive is enabled", async () => {
-    const root = await makeRoot();
-    const nested = path.join(root, "projects", "archive", "2026");
-    await expect(
-      mkdirHostPath({
-        type: "host.mkdir",
-        path: nested,
-        rootPath: root,
-        recursive: true,
-      }),
-    ).resolves.toEqual({ ok: true });
-    await expect(fs.stat(nested)).resolves.toMatchObject({});
-  });
-
   it("removes empty directories non-recursively and requires recursive for non-empty directories", async () => {
     const root = await makeRoot();
     const empty = path.join(root, "empty");

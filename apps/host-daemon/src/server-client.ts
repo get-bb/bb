@@ -33,7 +33,11 @@ import {
   type HostDaemonSkillTreeManifest,
 } from "@bb/host-daemon-contract";
 import { HOST_ARTIFACT_MAX_BYTES } from "@bb/host-daemon-contract/protocol";
-import type { PendingInteractionCreate, ToolCallRequest } from "@bb/domain";
+import type {
+  HostMachineFacts,
+  PendingInteractionCreate,
+  ToolCallRequest,
+} from "@bb/domain";
 import type { HostDaemonLogger } from "./logger.js";
 import type { ServerRouteTarget } from "./server-routes.js";
 import type { EventPostResult } from "./event-sink.js";
@@ -186,6 +190,7 @@ interface CreateServerClientOptions {
   target: () => ServerRouteTarget;
   guardedDownloadTarget: () => ServerRouteTarget | null;
   hasMachineCredential: () => boolean;
+  machineFacts: () => Promise<HostMachineFacts | null>;
   hostKey: string;
   logger: HostDaemonLogger;
   getSessionId: () => string;
@@ -395,6 +400,7 @@ export function createServerClient(
         hostName: args.hostName,
         hasMachineCredential: options.hasMachineCredential(),
         platform: resolveHostPlatform(),
+        machine: await options.machineFacts(),
         dataDir: args.dataDir,
         localApiPort: args.localApiPort,
         protocolVersion: HOST_DAEMON_PROTOCOL_VERSION,
@@ -611,7 +617,7 @@ export function createServerClient(
               {
                 attempt: context.attemptNumber,
                 retriesLeft: context.retriesLeft,
-                ...runtimeErrorLogFields(context),
+                ...runtimeErrorLogFields(context.error),
               },
               "interactive request registration failed, retrying",
             );

@@ -20,6 +20,7 @@ function PdfFileOpener({ path, source, Original }: PluginFileOpenerProps) {
     [
       path,
       source.environmentId,
+      source.experimental_hostId,
       source.kind,
       source.projectId,
       source.threadId,

@@ -55,7 +55,7 @@ the three `bb-account.v1.*` methods.
   `rejected` when `GET /api/account/me` refuses the credential, and
   `adopted` once it is stored. It never revokes anything.
 - `connectCredential` returns `{credential: {baseUrl, serverUrl, serverId,
-credential} | null}`. Connect dials the tunnel with it and keeps its copy
+  credential} | null}`. Connect dials the tunnel with it and keeps its copy
   for older builds current.
 - `confirmRefusedCredential` (`{credential}`) is how connect reports that the
   gate refused the credential. If it is still the current one, bb account

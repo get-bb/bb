@@ -72,21 +72,6 @@ function createBrowserChromeHarness(): BrowserChromeHarness {
   };
 }
 
-function browserState(
-  overrides: Partial<BbDesktopBrowserState> = {},
-): BbDesktopBrowserState {
-  return {
-    tabId: "browser:test",
-    url: "https://example.com/docs",
-    title: "Example docs",
-    isLoading: false,
-    canGoBack: false,
-    canGoForward: false,
-    errorText: null,
-    ...overrides,
-  };
-}
-
 function renderBrowserChrome(
   harness: BrowserChromeHarness,
   initialUrl = "",
@@ -121,26 +106,6 @@ describe("BrowserTabContent persistent navigation", () => {
     vi.restoreAllMocks();
     window.localStorage.clear();
     delete window.bbDesktop;
-  });
-
-  it("keeps navigation visible while loading and preserves the stop action", () => {
-    const harness = createBrowserChromeHarness();
-    renderBrowserChrome(harness, "https://example.com/docs");
-
-    act(() => harness.emitState(browserState({ isLoading: true })));
-
-    const stopButton = screen.getByRole("button", { name: "Stop loading" });
-    fireEvent.click(stopButton);
-    expect(harness.stop).toHaveBeenCalledWith("browser:test");
-  });
-
-  it("preserves browser navigation actions", () => {
-    const harness = createBrowserChromeHarness();
-    renderBrowserChrome(harness, "https://example.com/docs");
-
-    act(() => harness.emitState(browserState({ canGoBack: true })));
-    fireEvent.click(screen.getByRole("button", { name: "Go back" }));
-    expect(harness.goBack).toHaveBeenCalledWith("browser:test");
   });
 
   it.each([

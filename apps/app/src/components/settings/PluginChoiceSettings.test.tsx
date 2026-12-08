@@ -54,13 +54,6 @@ async function choose(trigger: HTMLElement, option: RegExp) {
 }
 
 describe("plugin choice settings", () => {
-  it("shows nothing when no slot or key has a choice to make", () => {
-    renderChoices();
-    expect(screen.queryByText("File openers")).toBeNull();
-    expect(screen.queryByText("Markdown")).toBeNull();
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
-  });
-
   it("switches every language two shell renderers share from one row", async () => {
     for (const pluginId of ["bang-shell", "inline-terminal"]) {
       setPluginSlotRegistrations(

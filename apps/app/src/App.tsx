@@ -58,6 +58,15 @@ import {
   SETTINGS_ROUTE_PATH,
   SETTINGS_SECTION_ROUTE_PATH,
   SKILL_DETAIL_ROUTE_PATH,
+  LEGACY_SHORT_SKILL_DETAIL_ROUTE_PATH,
+  getSkillsRoutePath,
+  getSkillsLibraryRoutePath,
+  getRegistrySkillsRoutePath,
+  getSkillDetailRoutePath,
+  getRegistrySkillDetailRoutePath,
+  getPluginDetailRoutePath,
+  getPluginsRoutePath,
+  LEGACY_MARKETPLACE_ROUTE_PATH,
   SKILLS_ROUTE_PATH,
   TOOLS_PLUGIN_BROWSE_ROUTE_PATH,
   TOOLS_PLUGIN_DETAIL_ROUTE_PATH,
@@ -95,11 +104,6 @@ const PluginsView = lazy(() =>
     default: m.PluginsView,
   })),
 );
-const SkillsView = lazy(() =>
-  import("./views/ToolsView").then((m) => ({
-    default: m.SkillsView,
-  })),
-);
 const ProjectDetailSettingsView = lazy(() =>
   import("./views/ProjectDetailSettingsView").then((m) => ({
     default: m.ProjectDetailSettingsView,
@@ -121,6 +125,30 @@ function NavigatePreservingLocation({ pathname }: { pathname: string }) {
   return (
     <Navigate
       to={{ pathname, search: location.search, hash: location.hash }}
+      replace
+    />
+  );
+}
+
+function SkillsPanelRedirect() {
+  const { skillId, registrySkillId } = useParams();
+  const { pathname, search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  const library = params.get("view") === "library";
+  if (library) params.delete("view");
+  const target =
+    registrySkillId !== undefined
+      ? getRegistrySkillDetailRoutePath({ registrySkillId })
+      : skillId !== undefined
+        ? getSkillDetailRoutePath({ skillId })
+        : matchPath(REGISTRY_SKILLS_ROUTE_PATH, pathname)
+          ? getRegistrySkillsRoutePath()
+          : library
+            ? getSkillsLibraryRoutePath()
+            : getSkillsRoutePath();
+  return (
+    <Navigate
+      to={{ pathname: target, search: params.toString(), hash }}
       replace
     />
   );
@@ -282,12 +310,19 @@ export function HashNavigationScroll() {
   return null;
 }
 
+function preloadMarkdownHtml() {
+  void import("./components/ui/lazy-markdown-html").then(
+    ({ LazyMarkdownHtml }) => LazyMarkdownHtml.preload(),
+  );
+}
+
 export function AppRoutes() {
   const { isThreadView } = useRouteState();
   const isRootComposeView = useLocation().pathname === APP_ROOT_ROUTE_PATH;
   useEffect(() => {
     if (!isThreadView) return;
     void trackCriticalLoad(LazyThreadDetailView.preload());
+    preloadMarkdownHtml();
     preloadCoreContributionParts();
   }, [isThreadView]);
   useEffect(() => {
@@ -419,15 +454,29 @@ export function AppRoutes() {
             path={LEGACY_TOOLS_SPLAT_ROUTE_PATH}
             element={<LegacyToolsPathRedirect />}
           />
-          <Route path={SKILLS_ROUTE_PATH} element={<SkillsView />} />
-          <Route path={SKILL_DETAIL_ROUTE_PATH} element={<SkillsView />} />
-          <Route path={REGISTRY_SKILLS_ROUTE_PATH} element={<SkillsView />} />
+          <Route path={SKILLS_ROUTE_PATH} element={<SkillsPanelRedirect />} />
+          <Route
+            path={SKILL_DETAIL_ROUTE_PATH}
+            element={<SkillsPanelRedirect />}
+          />
+          <Route
+            path={REGISTRY_SKILLS_ROUTE_PATH}
+            element={<SkillsPanelRedirect />}
+          />
           <Route
             path={REGISTRY_SKILL_DETAIL_ROUTE_PATH}
-            element={<SkillsView />}
+            element={<SkillsPanelRedirect />}
+          />
+          <Route
+            path={LEGACY_SHORT_SKILL_DETAIL_ROUTE_PATH}
+            element={<SkillsPanelRedirect />}
           />
           <Route path={PLUGINS_ROUTE_PATH} element={<PluginsRoute />} />
           <Route path={PLUGIN_DETAIL_ROUTE_PATH} element={<PluginsRoute />} />
+          <Route
+            path={LEGACY_MARKETPLACE_ROUTE_PATH}
+            element={<LegacyMarketplaceRedirect />}
+          />
           <Route
             path="*"
             element={
@@ -463,6 +512,30 @@ function PluginsRoute() {
           : pluginDetailKeyFromRoute(pluginId, search)
       }
     />
+  );
+}
+
+function LegacyMarketplaceRedirect() {
+  const location = useLocation();
+  const { search, hash } = location;
+  const params = new URLSearchParams(search);
+  const prefix = LEGACY_MARKETPLACE_ROUTE_PATH.replace(/\/\*$/u, "");
+  const rest = location.pathname.startsWith(prefix)
+    ? location.pathname.slice(prefix.length)
+    : "";
+  const [kind, ...segments] = rest.split("/").filter(Boolean);
+  let id = "";
+  try {
+    id = segments.map((segment) => decodeURIComponent(segment)).join("/");
+  } catch {}
+  let pathname = getPluginsRoutePath();
+  if (kind === "entry" && id) {
+    pathname = getPluginDetailRoutePath({ pluginId: id });
+  } else if (kind === "author" && id) {
+    params.set("author", id);
+  }
+  return (
+    <Navigate to={{ pathname, search: params.toString(), hash }} replace />
   );
 }
 

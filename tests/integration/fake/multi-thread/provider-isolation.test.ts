@@ -20,7 +20,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "./shared.js";
 
-describe.sequential("fake provider provider-isolation multi-thread integration", () => {
+describe("fake provider provider-isolation multi-thread integration", () => {
   it("keeps provider processes isolated for different providers in one environment", async () => {
     await withHarness(async (harness) => {
       const project = await createProjectFixture(harness, {

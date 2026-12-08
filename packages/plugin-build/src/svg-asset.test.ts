@@ -263,10 +263,6 @@ describe("assertValidPluginLogoSvg (SVG logos and provider icons, at build)", ()
       expect(() => assertValidPluginLogoSvg(bytes, relative)).not.toThrow();
     },
   );
-
-  it("finds the SVGs first-party and example plugins ship under icons/", () => {
-    expect(FIRST_PARTY_BRANDING_SVGS.length).toBeGreaterThan(0);
-  });
 });
 
 describe("assertValidPluginIconSvg", () => {

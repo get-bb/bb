@@ -514,30 +514,6 @@ describe("bb git", () => {
     ]);
   });
 
-  it("prints an empty text file side as one empty line", async () => {
-    const { fake } = setup(unexpectedHostCall, {
-      file: {
-        path: "/work/env-1/empty.txt",
-        content: "",
-        contentEncoding: "utf8",
-        mimeType: "text/plain",
-        sizeBytes: 0,
-      },
-    });
-    expect(
-      await stdout(fake, [
-        "file",
-        "env-1",
-        "--target",
-        "uncommitted",
-        "--path",
-        "empty.txt",
-        "--side",
-        "new",
-      ]),
-    ).toBe("\n");
-  });
-
   it("describes a binary file side before its base64 content", async () => {
     const { fake } = setup(unexpectedHostCall, {
       file: {

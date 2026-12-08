@@ -12,10 +12,16 @@ import {
 import type { FileOpenerOverride } from "@/lib/plugin-slot-resolvers";
 import type { OpenSecondaryPanelTabRequest } from "./useThreadFileTabs";
 
+export interface PanelFileScopeWorktree {
+  id: string;
+  hostId: string;
+}
+
 export interface PanelFileScope {
   threadId: string | null;
   environmentId: string | null;
   hostId: string | null;
+  worktrees: readonly PanelFileScopeWorktree[];
 }
 
 interface PanelFileOpenOptions {
@@ -57,7 +63,13 @@ function livePreviewRequest(
   const lineRange = toFilePreviewLineRange(normalized.location);
   switch (target.kind) {
     case "workspace":
-      if (scope !== null && target.environmentId !== scope.environmentId) {
+      if (
+        scope !== null &&
+        target.environmentId !== scope.environmentId &&
+        !scope.worktrees.some(
+          (worktree) => worktree.id === target.environmentId,
+        )
+      ) {
         return null;
       }
       return {
@@ -81,7 +93,19 @@ function livePreviewRequest(
           tab: { lineRange, path: target.path },
         };
       }
-      if (scope.environmentId === null || target.hostId !== scope.hostId) {
+      if (scope.environmentId === null) {
+        if (
+          !scope.worktrees.some((worktree) => worktree.hostId === target.hostId)
+        ) {
+          return null;
+        }
+        return {
+          kind: "host-file-preview",
+          hostId: target.hostId,
+          tab: { lineRange, path: target.path },
+        };
+      }
+      if (target.hostId !== scope.hostId) {
         return null;
       }
       return {
@@ -97,6 +121,8 @@ function livePreviewRequest(
       };
   }
 }
+
+export const NO_PANEL_FILE_WORKTREES: readonly PanelFileScopeWorktree[] = [];
 
 export function usePanelFiles({
   available,
@@ -120,6 +146,7 @@ export function usePanelFiles({
   const scopeThreadId = scope?.threadId ?? null;
   const scopeEnvironmentId = scope?.environmentId ?? null;
   const scopeHostId = scope?.hostId ?? null;
+  const scopeWorktrees = scope?.worktrees ?? NO_PANEL_FILE_WORKTREES;
   const openFilePreview = useCallback(
     (intent: AppFilePreviewIntent) => {
       if (!available) return false;
@@ -130,6 +157,7 @@ export function usePanelFiles({
               threadId: scopeThreadId,
               environmentId: scopeEnvironmentId,
               hostId: scopeHostId,
+              worktrees: scopeWorktrees,
             }
           : null,
       );
@@ -150,6 +178,7 @@ export function usePanelFiles({
       scopeEnvironmentId,
       scopeHostId,
       scopeThreadId,
+      scopeWorktrees,
     ],
   );
   return { openFilePreview, openStorageFile, openWorkspaceFile };

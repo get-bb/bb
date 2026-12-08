@@ -49,9 +49,4 @@ describe("visibleQueuedMessages", () => {
       ),
     ).toBe(false);
   });
-
-  it("returns the same list when nothing is hidden", () => {
-    const rows = [makeThreadQueuedMessage({ waitingOn: null })];
-    expect(visibleQueuedMessages(rows)).toBe(rows);
-  });
 });

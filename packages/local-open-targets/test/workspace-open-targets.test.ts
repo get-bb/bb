@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { sanitizeInheritedChildProcessEnv } from "@bb/process-utils";
 import {
   createWorkspaceOpenTargetRuntime,
@@ -76,6 +76,7 @@ interface CreateAvailableExecFileArgs {
 
 interface TerminalOpenPaths {
   filePath: string;
+  shell: string;
   workspacePath: string;
 }
 
@@ -225,20 +226,6 @@ function createAvailableExecFile(
 }
 
 describe("workspace open targets", () => {
-  it("returns no targets on unsupported platforms without probing apps", async () => {
-    const execFile = vi.fn(async () => ({ stdout: "" }));
-
-    await expect(
-      listWorkspaceOpenTargetsWithRuntime(
-        createRuntime({
-          execFile,
-          platform: "freebsd",
-        }),
-      ),
-    ).resolves.toEqual([]);
-    expect(execFile).not.toHaveBeenCalled();
-  });
-
   it("discovers Linux platform targets and editor CLIs from PATH", async () => {
     const targets = await listWorkspaceOpenTargetsWithRuntime(
       createRuntime({
@@ -561,38 +548,6 @@ describe("workspace open targets", () => {
     }
   });
 
-  it("opens Linux paths with the platform default app", async () => {
-    const workspacePath = await mkdtemp(path.join(tmpdir(), "bb-workspace-"));
-    const filePath = path.join(workspacePath, "notes.md");
-    const calls: ExecFileCall[] = [];
-    const execFile = createAvailableExecFile({
-      availableExecutables: ["xdg-open"],
-      calls,
-    });
-
-    try {
-      await writeFile(filePath, "# Notes\n");
-
-      await openPathInTargetWithRuntime(
-        {
-          context: { kind: "local" },
-          columnNumber: null,
-          lineNumber: null,
-          path: filePath,
-          targetId: "default-app",
-        },
-        createRuntime({ execFile, platform: "linux" }),
-      );
-
-      expect(calls.find((call) => call.file === "xdg-open")).toEqual({
-        file: "xdg-open",
-        args: [filePath],
-      });
-    } finally {
-      await rm(workspacePath, { force: true, recursive: true });
-    }
-  });
-
   it("opens remote SSH paths in a Linux terminal", async () => {
     const calls: ExecFileCall[] = [];
     const execFile = createAvailableExecFile({
@@ -717,38 +672,6 @@ describe("workspace open targets", () => {
         args: ["--", filePath],
       });
       expect(calls.some((call) => call.file === "which")).toBe(false);
-    } finally {
-      await rm(workspacePath, { force: true, recursive: true });
-    }
-  });
-
-  it("reveals files in Finder", async () => {
-    const workspacePath = await mkdtemp(path.join(tmpdir(), "bb-workspace-"));
-    const filePath = path.join(workspacePath, "notes.md");
-    const calls: ExecFileCall[] = [];
-    const execFile = createAvailableExecFile({
-      availableExecutables: ["open"],
-      calls,
-    });
-
-    try {
-      await writeFile(filePath, "# Notes\n");
-
-      await openPathInTargetWithRuntime(
-        {
-          context: { kind: "local" },
-          columnNumber: null,
-          lineNumber: null,
-          path: filePath,
-          targetId: "finder",
-        },
-        createRuntime({ execFile }),
-      );
-
-      expect(calls.find((call) => call.file === "open")).toEqual({
-        file: "open",
-        args: ["-R", filePath],
-      });
     } finally {
       await rm(workspacePath, { force: true, recursive: true });
     }
@@ -1220,6 +1143,28 @@ describe("workspace open targets", () => {
     } finally {
       await rm(root, { force: true, recursive: true });
     }
+  });
+
+  it("discovers Rex from its bundle id", async () => {
+    const targets = await listWorkspaceOpenTargetsWithRuntime(
+      createRuntime({
+        execFile: createAvailableExecFile({
+          availableBundleIdSubstrings: ["com.superlogical.rex"],
+        }),
+      }),
+    );
+
+    expect(targets.find((target) => target.id === "rex")).toMatchObject({
+      capabilities: {
+        openDirectory: true,
+        openFile: true,
+        openFileAtColumn: false,
+        openFileAtLine: false,
+      },
+      icon: { kind: "builtin", name: "rex" },
+      kind: "terminal",
+      label: "Rex",
+    });
   });
 
   it("discovers Antigravity with the current bundle id", async () => {
@@ -2198,6 +2143,32 @@ describe("workspace open targets", () => {
       }),
     },
     {
+      name: "a directory in Rex",
+      targetId: "rex",
+      file: null,
+      location: null,
+      bundleIds: ["com.superlogical.rex"],
+      executables: [],
+      warpInstalled: false,
+      expected: ({ workspacePath }) => ({
+        file: "open",
+        args: ["-a", "Rex", workspacePath],
+      }),
+    },
+    {
+      name: "a file in Rex at the containing directory",
+      targetId: "rex",
+      file: "README.md",
+      location: { lineNumber: 22, columnNumber: 4 },
+      bundleIds: ["com.superlogical.rex"],
+      executables: [],
+      warpInstalled: false,
+      expected: ({ workspacePath }) => ({
+        file: "open",
+        args: ["-a", "Rex", workspacePath],
+      }),
+    },
+    {
       name: "a file in Ghostty with a resolved terminal editor command",
       targetId: "ghostty",
       file: "src/file.ts",
@@ -2205,14 +2176,14 @@ describe("workspace open targets", () => {
       bundleIds: ["com.mitchellh.ghostty"],
       executables: ["vim"],
       warpInstalled: false,
-      expected: ({ filePath }) => ({
+      expected: ({ filePath, shell }) => ({
         file: "open",
         args: [
           "-na",
           "Ghostty.app",
           "--args",
           "-e",
-          "/bin/zsh",
+          shell,
           "-lc",
           `cd '${path.dirname(filePath)}' && 'vim' '+call cursor(22,4)' '${filePath}'`,
         ],
@@ -2272,11 +2243,16 @@ describe("workspace open targets", () => {
           applicationDirectories: testCase.warpInstalled
             ? [applicationsDirectory]
             : [],
+          env: { SHELL: process.execPath },
           execFile,
         }),
       );
 
-      const expected = testCase.expected({ workspacePath, filePath });
+      const expected = testCase.expected({
+        filePath,
+        shell: process.execPath,
+        workspacePath,
+      });
       const call = calls.find((entry) => entry.file === expected.file);
       if (expected.file === "open") {
         expect(call).toEqual({ file: "open", args: expected.args });

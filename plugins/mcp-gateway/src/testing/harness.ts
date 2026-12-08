@@ -1,0 +1,215 @@
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
+import type { ElicitRequest, ElicitResult } from "@modelcontextprotocol/client";
+import { randomBytes } from "node:crypto";
+import { z } from "zod";
+import { createGateway } from "../engine/gateway.js";
+import type { Gateway, GatewayOptions, View } from "../engine/gateway.js";
+import type { UpstreamTarget } from "../engine/upstream.js";
+import { createSecretBox } from "../secrets.js";
+import type { Principal } from "../tokens.js";
+import { createFakeServer } from "./fake-server.js";
+import type { FakeServer, FakeServerMode } from "./fake-server.js";
+
+export interface TestRig {
+  gateway: Gateway;
+  servers: Record<string, FakeServer>;
+  events: { event: string; detail?: Record<string, unknown> }[];
+
+  connect(input: {
+    era: "modern" | "legacy";
+    view: View;
+    principal?: Principal;
+
+    answer?: (
+      params: ElicitRequest["params"],
+    ) => ElicitResult | Promise<ElicitResult>;
+    onToolsChanged?: () => void;
+  }): Promise<Client>;
+  close(): Promise<void>;
+}
+
+export const ANONYMOUS: Principal = {
+  tokenId: "token-anonymous",
+  threadId: null,
+  projectId: null,
+  hostId: null,
+};
+
+export function createTestRig(input: {
+  servers: Record<string, FakeServerMode>;
+  gateway?: Partial<
+    Pick<
+      GatewayOptions,
+      "askUser" | "callTimeoutMs" | "earlyHeadAfterMs" | "now" | "parkTtlMs"
+    >
+  >;
+
+  headers?: Record<string, Record<string, string>>;
+  requireHeader?: Record<string, { name: string; value: string }>;
+
+  standaloneStreamDelayMs?: number;
+}): TestRig {
+  const servers: Record<string, FakeServer> = {};
+  const targets: UpstreamTarget[] = [];
+  for (const [slug, mode] of Object.entries(input.servers)) {
+    const required = input.requireHeader?.[slug];
+    const server = createFakeServer({
+      mode,
+      name: slug,
+      ...(required === undefined ? {} : { requireHeader: required }),
+    });
+    servers[slug] = server;
+    targets.push({
+      id: `mcpc_${slug}`,
+      slug,
+      name: `${slug} server`,
+      url: server.url,
+      headers: input.headers?.[slug] ?? {},
+      era: "auto",
+    });
+  }
+  const route: typeof fetch = (resource, init) => {
+    const request = new Request(resource, init);
+    const server = Object.values(servers).find(
+      (candidate) => candidate.url === request.url,
+    );
+    if (server === undefined)
+      return Promise.reject(new Error(`no fake server at ${request.url}`));
+    const delayMs =
+      request.method === "GET" ? (input.standaloneStreamDelayMs ?? 0) : 0;
+    if (delayMs === 0) return server.fetch(request);
+    return new Promise((resolve) => {
+      setTimeout(() => resolve(server.fetch(request)), delayMs);
+    });
+  };
+  const events: TestRig["events"] = [];
+  const gateway = createGateway({
+    connections: () => targets,
+    box: createSecretBox(randomBytes(32)),
+    version: "0.0.0-test",
+    log: (event, detail) => {
+      events.push(detail === undefined ? { event } : { event, detail });
+    },
+    fetch: route,
+    ...input.gateway,
+  });
+  const clients: Client[] = [];
+  return {
+    gateway,
+    servers,
+    events,
+    async connect({
+      era,
+      view,
+      principal = ANONYMOUS,
+      answer,
+      onToolsChanged,
+    }) {
+      const client = new Client(
+        { name: `test-${era}-client`, version: "1.0.0" },
+        {
+          capabilities:
+            answer === undefined ? {} : { elicitation: { form: {} } },
+          versionNegotiation: {
+            mode: era === "modern" ? { pin: "2026-07-28" } : "legacy",
+          },
+          ...(onToolsChanged === undefined
+            ? {}
+            : { listChanged: { tools: { onChanged: onToolsChanged } } }),
+        },
+      );
+      if (answer !== undefined) {
+        client.setRequestHandler("elicitation/create", (request) =>
+          answer(request.params),
+        );
+      }
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL("http://gateway.test/mcp"), {
+          fetch: (resource, init) =>
+            gateway.handle(new Request(resource, init), view, principal),
+        }),
+      );
+      clients.push(client);
+      return client;
+    },
+    async close() {
+      for (const client of clients) await client.close().catch(() => undefined);
+      await gateway.close();
+      for (const server of Object.values(servers)) await server.close();
+    },
+  };
+}
+
+export function firstText(result: {
+  content: { type: string; text?: string }[];
+}): string {
+  const block = result.content[0];
+  return block !== undefined &&
+    block.type === "text" &&
+    block.text !== undefined
+    ? block.text
+    : JSON.stringify(result.content);
+}
+
+const rpcReplySchema = z.looseObject({
+  result: z.looseObject({}).optional(),
+  error: z.looseObject({ code: z.number(), message: z.string() }).optional(),
+});
+
+export async function modernRequest(
+  gateway: Gateway,
+  input: {
+    view: View;
+    principal: Principal;
+    method: string;
+    params: Record<string, unknown>;
+    elicitation?: boolean;
+  },
+): Promise<z.infer<typeof rpcReplySchema>> {
+  const name: Record<string, string> =
+    typeof input.params.name === "string"
+      ? { "mcp-name": input.params.name }
+      : {};
+  const response = await gateway.handle(
+    new Request("http://gateway.test/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": input.method,
+        ...name,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: input.method,
+        params: {
+          ...input.params,
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": {
+              name: "raw",
+              version: "1.0.0",
+            },
+            "io.modelcontextprotocol/clientCapabilities":
+              input.elicitation === false ? {} : { elicitation: { form: {} } },
+          },
+        },
+      }),
+    }),
+    input.view,
+    input.principal,
+  );
+  const body = await response.text();
+  const data = body
+    .split(/\r?\n/u)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trim())
+    .filter((line) => line !== "")
+    .at(-1);
+  return rpcReplySchema.parse(JSON.parse(data ?? body));
+}

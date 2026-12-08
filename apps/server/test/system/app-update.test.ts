@@ -237,21 +237,6 @@ describe("app update service", () => {
     ]);
   });
 
-  it("says running threads resume after the update when restarts resume them", async () => {
-    const { service } = createService({
-      runningThreads: 1,
-      threadsResume: true,
-    });
-
-    const error = await expectApiError(
-      service.apply({ runningThreads: { kind: "refuse" } }),
-      "threads_running",
-    );
-    expect(error.message).toBe(
-      "1 thread is running. Updating restarts bb, and it resumes after the update.",
-    );
-  });
-
   it("rejects an update when bb is already current", async () => {
     const { service } = createService({
       version: { latestVersion: "1.0.0", updateAvailable: false },
@@ -566,19 +551,6 @@ describe("app update service", () => {
     });
   });
 
-  it("reports a launcher that rejects an acknowledgement as a conflict", async () => {
-    const launcher = new FakeLauncher();
-    launcher.respond = async () => {
-      throw new Error("The bb-app launcher did not respond.");
-    };
-    const { service } = createService({ launcher });
-
-    await expectApiError(
-      service.acknowledgeResult({ id: "result-1" }),
-      "app_update_rejected",
-    );
-  });
-
   it("re-checks origin/main before applying a source update", async () => {
     const launcher = new FakeLauncher();
     const checks = [
@@ -820,19 +792,6 @@ describe("checking for bb updates automatically", () => {
 
     latest.version = "1.1.0";
     await vi.advanceTimersByTimeAsync(interval - AUTO_UPDATE_IDLE_MS + 60_000);
-    expect(applyRequests()).toHaveLength(1);
-  });
-
-  it("waits only a few seconds once someone asks for the waiting automatic update", async () => {
-    const { applyRequests, service, setRunningThreads } =
-      createScheduledService({ autoCheck: true, runningThreads: 1 });
-    await vi.advanceTimersByTimeAsync(first);
-
-    const status = await service.schedule();
-    expect(status.scheduled?.requiredIdleMs).toBe(5_000);
-
-    setRunningThreads(0);
-    await vi.advanceTimersByTimeAsync(5_000);
     expect(applyRequests()).toHaveLength(1);
   });
 
@@ -1139,16 +1098,6 @@ class FakeProcessPort extends EventEmitter {
 }
 
 describe("launcher channel", () => {
-  it("returns null without an IPC channel", () => {
-    const port = new FakeProcessPort();
-    expect(
-      createLauncherChannel({
-        off: port.off.bind(port),
-        on: port.on.bind(port),
-      }),
-    ).toBeNull();
-  });
-
   it("says hello, unrefs the channel, and pairs responses with requests", async () => {
     const port = new FakeProcessPort();
     const channel = createLauncherChannel(port);

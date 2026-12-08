@@ -1,0 +1,3368 @@
+{
+  "name": "app.bb.machines",
+  "description": "Connect and share computers, including the server's own.",
+  "permissions": {
+    "use": {
+      "title": "Use computers",
+      "grantedTo": "member",
+      "apps": true
+    }
+  },
+  "operations": {
+    "items.list": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "detail": {
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "none",
+                    "unread-error",
+                    "waiting-for-input",
+                    "working-draft",
+                    "plan-mode",
+                    "runtime",
+                    "workflow",
+                    "queued-failed",
+                    "unread-success",
+                    "background-agent",
+                    "background-command",
+                    "queued-waiting",
+                    "draft"
+                  ]
+                },
+                "path": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "label",
+                "path",
+                "updatedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "errors": []
+    },
+    "list": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "settle": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "machines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "owner": {
+                  "type": "string"
+                },
+                "app": {
+                  "type": "string"
+                },
+                "server": {
+                  "type": "boolean"
+                },
+                "shared": {
+                  "type": "boolean"
+                },
+                "sharedWith": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "sharing": {
+                  "type": "string"
+                },
+                "readOnly": {
+                  "type": "boolean"
+                },
+                "platform": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "arch": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "hostname": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "daemon": {
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "current",
+                        "updating",
+                        "outdated"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "home": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "jobsDir": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "online": {
+                  "type": "boolean"
+                },
+                "off": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "capabilities": {
+                  "type": "object",
+                  "properties": {
+                    "jobs": {
+                      "type": "boolean"
+                    },
+                    "terminals": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "jobs",
+                    "terminals"
+                  ]
+                },
+                "createdAt": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "server",
+                "shared",
+                "sharedWith",
+                "sharing",
+                "readOnly",
+                "platform",
+                "arch",
+                "hostname",
+                "daemon",
+                "home",
+                "jobsDir",
+                "online",
+                "off",
+                "capabilities",
+                "createdAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "machines"
+        ]
+      },
+      "errors": []
+    },
+    "get": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "machine"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "server": {
+            "type": "boolean"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "sharedWith": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sharing": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "platform": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arch": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hostname": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daemon": {
+            "oneOf": [
+              {
+                "enum": [
+                  "current",
+                  "updating",
+                  "outdated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "home": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jobsDir": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "off": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "jobs": {
+                "type": "boolean"
+              },
+              "terminals": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "jobs",
+              "terminals"
+            ]
+          },
+          "createdAt": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "server",
+          "shared",
+          "sharedWith",
+          "sharing",
+          "readOnly",
+          "platform",
+          "arch",
+          "hostname",
+          "daemon",
+          "home",
+          "jobsDir",
+          "online",
+          "off",
+          "capabilities",
+          "createdAt"
+        ]
+      },
+      "errors": [
+        "NotFound"
+      ]
+    },
+    "enroll": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "requestId"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "owner": {
+                "type": "string"
+              },
+              "app": {
+                "type": "string"
+              },
+              "server": {
+                "type": "boolean"
+              },
+              "shared": {
+                "type": "boolean"
+              },
+              "sharedWith": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "sharing": {
+                "type": "string"
+              },
+              "readOnly": {
+                "type": "boolean"
+              },
+              "platform": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "arch": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hostname": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "daemon": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "current",
+                      "updating",
+                      "outdated"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "home": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "jobsDir": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "online": {
+                "type": "boolean"
+              },
+              "off": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "capabilities": {
+                "type": "object",
+                "properties": {
+                  "jobs": {
+                    "type": "boolean"
+                  },
+                  "terminals": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "jobs",
+                  "terminals"
+                ]
+              },
+              "createdAt": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "server",
+              "shared",
+              "sharedWith",
+              "sharing",
+              "readOnly",
+              "platform",
+              "arch",
+              "hostname",
+              "daemon",
+              "home",
+              "jobsDir",
+              "online",
+              "off",
+              "capabilities",
+              "createdAt"
+            ]
+          },
+          "token": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine",
+          "token",
+          "server"
+        ]
+      },
+      "errors": [
+        "Invalid"
+      ]
+    },
+    "install": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "server"
+        ]
+      },
+      "errors": []
+    },
+    "pairing.get": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "home": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "platform",
+          "hostname",
+          "home",
+          "readOnly"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "TooMany"
+      ]
+    },
+    "pairing.confirm": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "shared": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "server": {
+            "type": "boolean"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "sharedWith": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sharing": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "platform": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arch": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hostname": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daemon": {
+            "oneOf": [
+              {
+                "enum": [
+                  "current",
+                  "updating",
+                  "outdated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "home": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jobsDir": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "off": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "jobs": {
+                "type": "boolean"
+              },
+              "terminals": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "jobs",
+              "terminals"
+            ]
+          },
+          "createdAt": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "server",
+          "shared",
+          "sharedWith",
+          "sharing",
+          "readOnly",
+          "platform",
+          "arch",
+          "hostname",
+          "daemon",
+          "home",
+          "jobsDir",
+          "online",
+          "off",
+          "capabilities",
+          "createdAt"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Invalid",
+        "TooMany"
+      ]
+    },
+    "pairing.refuse": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "TooMany"
+      ]
+    },
+    "update": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "readOnly": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "machine"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "server": {
+            "type": "boolean"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "sharedWith": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sharing": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "platform": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arch": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hostname": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daemon": {
+            "oneOf": [
+              {
+                "enum": [
+                  "current",
+                  "updating",
+                  "outdated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "home": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jobsDir": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "off": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "jobs": {
+                "type": "boolean"
+              },
+              "terminals": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "jobs",
+              "terminals"
+            ]
+          },
+          "createdAt": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "server",
+          "shared",
+          "sharedWith",
+          "sharing",
+          "readOnly",
+          "platform",
+          "arch",
+          "hostname",
+          "daemon",
+          "home",
+          "jobsDir",
+          "online",
+          "off",
+          "capabilities",
+          "createdAt"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Invalid"
+      ]
+    },
+    "share": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "member": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "shared": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "machine",
+          "member",
+          "shared"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "app": {
+            "type": "string"
+          },
+          "server": {
+            "type": "boolean"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "sharedWith": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sharing": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "platform": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "arch": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hostname": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daemon": {
+            "oneOf": [
+              {
+                "enum": [
+                  "current",
+                  "updating",
+                  "outdated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "home": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jobsDir": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "off": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "jobs": {
+                "type": "boolean"
+              },
+              "terminals": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "jobs",
+              "terminals"
+            ]
+          },
+          "createdAt": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "server",
+          "shared",
+          "sharedWith",
+          "sharing",
+          "readOnly",
+          "platform",
+          "arch",
+          "hostname",
+          "daemon",
+          "home",
+          "jobsDir",
+          "online",
+          "off",
+          "capabilities",
+          "createdAt"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Invalid"
+      ]
+    },
+    "daemon.update": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "machine"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "told": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "told"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied"
+      ]
+    },
+    "delete": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "machine"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied"
+      ]
+    },
+    "exec.start": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "run": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cwd": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "env": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 600000
+          },
+          "waitMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 25000
+          }
+        },
+        "required": [
+          "machine",
+          "run",
+          "command",
+          "waitMs"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "boolean"
+          },
+          "exitCode": {
+            "type": "integer"
+          },
+          "timedOut": {
+            "type": "boolean"
+          },
+          "output": {
+            "type": "string"
+          },
+          "omitted": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "done",
+          "output",
+          "omitted"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Cancelled",
+        "Lost"
+      ],
+      "maxInputBytes": 2097152
+    },
+    "exec.follow": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "run": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "waitMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 25000
+          }
+        },
+        "required": [
+          "machine",
+          "run",
+          "waitMs"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "boolean"
+          },
+          "exitCode": {
+            "type": "integer"
+          },
+          "timedOut": {
+            "type": "boolean"
+          },
+          "output": {
+            "type": "string"
+          },
+          "omitted": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "done",
+          "output",
+          "omitted"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Cancelled",
+        "Lost"
+      ]
+    },
+    "exec.cancel": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "run": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "machine",
+          "run"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid"
+      ]
+    },
+    "jobs.start": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cwd": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "env": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          },
+          "lifeMs": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 604800000
+          },
+          "waitMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 25000
+          },
+          "early": {
+            "type": "boolean"
+          },
+          "removeUnder": {
+            "type": "object",
+            "properties": {
+              "bytes": {
+                "type": "integer"
+              },
+              "lines": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "bytes",
+              "lines"
+            ]
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id",
+          "command",
+          "lifeMs",
+          "waitMs"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "running",
+              "exited",
+              "lost"
+            ]
+          },
+          "exitCode": {
+            "type": "integer"
+          },
+          "timedOut": {
+            "type": "boolean"
+          },
+          "ranMs": {
+            "type": "integer"
+          },
+          "output": {
+            "type": "string"
+          },
+          "next": {
+            "type": "integer"
+          },
+          "kept": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "output",
+          "next",
+          "kept"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Cancelled"
+      ],
+      "maxInputBytes": 2097152
+    },
+    "jobs.follow": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "from": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "waitMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 25000
+          },
+          "early": {
+            "type": "boolean"
+          },
+          "removeUnder": {
+            "type": "object",
+            "properties": {
+              "bytes": {
+                "type": "integer"
+              },
+              "lines": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "bytes",
+              "lines"
+            ]
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id",
+          "from",
+          "waitMs"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "enum": [
+              "running",
+              "exited",
+              "lost"
+            ]
+          },
+          "exitCode": {
+            "type": "integer"
+          },
+          "timedOut": {
+            "type": "boolean"
+          },
+          "ranMs": {
+            "type": "integer"
+          },
+          "output": {
+            "type": "string"
+          },
+          "next": {
+            "type": "integer"
+          },
+          "kept": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "output",
+          "next",
+          "kept"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Cancelled"
+      ]
+    },
+    "jobs.stop": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Cancelled"
+      ]
+    },
+    "jobs.check": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "ids"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "state": {
+                  "enum": [
+                    "running",
+                    "exited",
+                    "lost"
+                  ]
+                },
+                "exitCode": {
+                  "type": "integer"
+                },
+                "timedOut": {
+                  "type": "boolean"
+                },
+                "ranMs": {
+                  "type": "integer"
+                },
+                "size": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "state",
+                "size"
+              ]
+            }
+          }
+        },
+        "required": [
+          "jobs"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Cancelled"
+      ]
+    },
+    "jobs.watch": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "ids"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "watching": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "watching"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Cancelled"
+      ]
+    },
+    "jobs.remove": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "ids"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Cancelled"
+      ]
+    },
+    "terminals.open": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "cols": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "cwd": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "env": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ]
+            }
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id",
+          "cols",
+          "rows"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "cols": {
+            "type": "integer"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "cwd": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next": {
+            "type": "integer"
+          },
+          "exit": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "signal": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "signal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startedAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "cols",
+          "rows",
+          "cwd",
+          "next",
+          "exit",
+          "startedAt"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "terminals.write": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "data": {
+            "type": "string",
+            "maxLength": 131072
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id",
+          "data"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "terminals.resize": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "cols": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id",
+          "cols",
+          "rows"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "terminals.close": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "terminals.read": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "from": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "waitMs": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20000
+          }
+        },
+        "required": [
+          "machine",
+          "scope",
+          "id",
+          "from",
+          "waitMs"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "string"
+          },
+          "next": {
+            "type": "integer"
+          },
+          "exit": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "oneOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "signal": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "signal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cols": {
+            "type": "integer"
+          },
+          "rows": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offset",
+          "data",
+          "next",
+          "exit",
+          "cols",
+          "rows"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "terminals.list": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "machine",
+          "scope"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "terminals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "cols": {
+                  "type": "integer"
+                },
+                "rows": {
+                  "type": "integer"
+                },
+                "cwd": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "next": {
+                  "type": "integer"
+                },
+                "exit": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "oneOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "signal": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "signal"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "startedAt": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "cols",
+                "rows",
+                "cwd",
+                "next",
+                "exit",
+                "startedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "terminals"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "terminals.release": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "machine",
+          "scope"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "Disconnected",
+        "Unsupported"
+      ]
+    },
+    "files.stat": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "machine",
+          "path"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "stat": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "file",
+                      "directory",
+                      "symlink"
+                    ]
+                  },
+                  "size": {
+                    "type": "number"
+                  },
+                  "mtimeMs": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "size",
+                  "mtimeMs"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "stat"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ]
+    },
+    "files.realpath": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "machine",
+          "path"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ]
+    },
+    "files.list": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "after": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine",
+          "path"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "file",
+                    "directory",
+                    "symlink"
+                  ]
+                },
+                "size": {
+                  "type": "number"
+                },
+                "mtimeMs": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "name",
+                "kind",
+                "size",
+                "mtimeMs"
+              ]
+            }
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entries"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ]
+    },
+    "files.mkdir": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "recursive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "machine",
+          "path",
+          "recursive"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ]
+    },
+    "files.remove": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "recursive": {
+            "type": "boolean"
+          },
+          "force": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "machine",
+          "path",
+          "recursive",
+          "force"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ]
+    },
+    "files.rename": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "machine",
+          "path",
+          "to"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ]
+    },
+    "files.read": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "machine",
+          "path"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "data",
+          "size"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ]
+    },
+    "files.open": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "machine",
+          "path"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "handle",
+          "size"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ]
+    },
+    "files.chunk": {
+      "kind": "query",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "handle": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "length": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1048576
+          }
+        },
+        "required": [
+          "machine",
+          "handle",
+          "offset",
+          "length"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ]
+    },
+    "files.write": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "data": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine",
+          "path",
+          "data"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ],
+      "maxInputBytes": 2097152
+    },
+    "files.stage": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 26214400
+          }
+        },
+        "required": [
+          "machine",
+          "path",
+          "size"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "handle"
+        ]
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ]
+    },
+    "files.part": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "handle": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "data": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine",
+          "handle",
+          "seq",
+          "data"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ],
+      "maxInputBytes": 2097152
+    },
+    "files.commit": {
+      "kind": "mutation",
+      "visibility": "public",
+      "permission": "use",
+      "input": {
+        "type": "object",
+        "properties": {
+          "machine": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "handle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine",
+          "handle"
+        ]
+      },
+      "output": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "errors": [
+        "NotFound",
+        "Denied",
+        "Unavailable",
+        "Invalid",
+        "ReadOnly",
+        "TooLarge",
+        "NoFile",
+        "NotADirectory",
+        "IsADirectory",
+        "PermissionDenied",
+        "FileRefused",
+        "FileFailed"
+      ]
+    }
+  },
+  "topics": {
+    "computers": {
+      "visibility": "public",
+      "permission": "use",
+      "keyed": true,
+      "keys": "own",
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "changed"
+              },
+              "machine": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "machine"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "removed"
+              },
+              "machine": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "machine"
+            ]
+          }
+        ]
+      }
+    },
+    "jobs": {
+      "visibility": "public",
+      "permission": "use",
+      "keyed": true,
+      "keys": "ask",
+      "event": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "ended"
+              },
+              "machine": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string"
+              },
+              "job": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "exitCode": {
+                "type": "integer"
+              },
+              "timedOut": {
+                "type": "boolean"
+              },
+              "ranMs": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "machine",
+              "scope",
+              "job",
+              "state"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "raw": []
+}

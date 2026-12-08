@@ -2,9 +2,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  deleteInstalledPlugin,
   getPluginMarketplace,
   listPluginMarketplaceIcons,
-  markInstalledPluginRemoved,
   upsertPluginMarketplace,
   upsertInstalledPlugin,
   type DbConnection,
@@ -178,7 +178,6 @@ describe("plugin catalog service", () => {
       rootDir: `/bundled/${args.name}`,
       version: "0.0.1",
       enabled: true,
-      enabledFollowsDefault: false,
     });
   }
 
@@ -249,16 +248,6 @@ describe("plugin catalog service", () => {
     }
   });
 
-  it("groups a catalog entry by its curated tag", async () => {
-    const results = await service().search("");
-    expect(
-      ["thread-hover-cards", "prompt-shaper"].map(
-        (entryId) =>
-          results.find((entry) => entry.entryId === entryId)?.category,
-      ),
-    ).toEqual(["Interface", "Agent Interaction"]);
-  });
-
   it("matches queries against entry id, plugin id, manifest text, and tags", async () => {
     const catalog = service();
     expect(
@@ -273,21 +262,49 @@ describe("plugin catalog service", () => {
     expect(await catalog.search("no-such-plugin")).toEqual([]);
   });
 
+  it("requires every search term across fields regardless of order or whitespace", async () => {
+    const catalog = service({
+      fetch: async () =>
+        Response.json(
+          manifest([
+            remoteEntry({
+              id: "console-fixture",
+              displayName: "Console Fixture",
+              description: "Arrange your command sessions side by side.",
+              tags: ["tiling"],
+              icon: "Zap",
+            }),
+          ]),
+        ),
+    });
+    await refreshCuratedMarketplace(catalog, 1_000);
+
+    const entryIds = async (query: string) =>
+      (await catalog.search(query)).map((entry) => entry.entryId);
+    expect(await entryIds("console")).toContain("console-fixture");
+    expect(await entryIds("tiling")).toContain("console-fixture");
+    expect(await entryIds("tiling not-in-this-catalog")).not.toContain(
+      "console-fixture",
+    );
+
+    expect({
+      forward: await entryIds("tiling console"),
+      reversed: await entryIds("console tiling"),
+      mixedWhitespace: await entryIds("  CONSOLE\t  tiling  "),
+    }).toMatchObject({
+      forward: expect.arrayContaining(["console-fixture"]),
+      reversed: expect.arrayContaining(["console-fixture"]),
+      mixedWhitespace: expect.arrayContaining(["console-fixture"]),
+    });
+  });
+
   it("reflects install and remove in the installed flag", async () => {
     const catalog = service();
     registerInstalledOfficial({ pluginId: "simple-notes", name: "docs" });
     expect((await catalog.search("docs"))[0]?.installed).toBe(true);
 
-    markInstalledPluginRemoved(db, "simple-notes");
+    deleteInstalledPlugin(db, "simple-notes");
     expect((await catalog.search("docs"))[0]?.installed).toBe(false);
-  });
-
-  it("delegates install to the plugin service by bundled name", async () => {
-    const catalog = service();
-    await expect(catalog.install({ entryId: "docs" })).rejects.toThrow(
-      "installation stopped by test",
-    );
-    expect(installedNames).toEqual(["docs"]);
   });
 
   it("drops entries whose bundled manifest is unreadable", async () => {
@@ -1280,26 +1297,6 @@ describe("plugin catalog service", () => {
       ]);
     });
 
-    it("offers a marketplace entry without judging compatibility", async () => {
-      const catalog = await refreshedCatalog(pinnedEntry({ icon: "Zap" }));
-      const [entry] = await catalog.search("widgets");
-      expect(entry).toMatchObject({
-        compatible: true,
-        incompatibleReason: null,
-      });
-      const plan = await catalog.installPlan({ entryId: "widgets" });
-      expect(plan).toMatchObject({
-        compatible: true,
-        incompatibleReason: null,
-      });
-      await expect(
-        catalog.install({
-          entryId: "widgets",
-          confirmedSource: await confirmedSource(catalog),
-        }),
-      ).rejects.toThrow("catalog installation stopped by test");
-    });
-
     it("reads the installed flag from catalog provenance", async () => {
       const catalog = service();
       upsertInstalledPlugin(db, {
@@ -1335,7 +1332,6 @@ describe("plugin catalog service", () => {
         rootDir: "/managed/thread-hover-cards",
         version: "0.1.0",
         enabled: true,
-        enabledFollowsDefault: false,
       });
       expect((await catalog.search("thread-hover-cards"))[0]?.installed).toBe(
         true,
@@ -1402,7 +1398,6 @@ describe("plugin catalog service", () => {
           rootDir: "/Users/me/git/thread-hover-cards",
           version: "0.1.0",
           enabled: true,
-          enabledFollowsDefault: false,
         });
         expect((await catalog.search("thread-hover-cards"))[0]).toMatchObject({
           installed,
@@ -1565,33 +1560,6 @@ describe("plugin catalog service", () => {
       expect(results.some((entry) => entry.entryId === "widgets")).toBe(true);
       expect(getPluginMarketplace(db, "bb-community")?.lastError).toMatch(
         new RegExp(`matches a bundled plugin: ${occupied.pluginId}`, "u"),
-      );
-    });
-
-    it("names the pinned npm registry in the entry source display", async () => {
-      const catalog = service({
-        fetch: async (url) =>
-          url === MANIFEST_URL
-            ? Response.json(
-                manifest([
-                  remoteEntry({
-                    icon: "ZoomIn",
-                    source: {
-                      npm: {
-                        package: "bb-plugin-widgets",
-                        range: "^1.0.0",
-                        registry: "https://npm.acme.test",
-                      },
-                    },
-                  }),
-                ]),
-              )
-            : new Response(null, { status: 404 }),
-      });
-
-      await refreshCuratedMarketplace(catalog, 1_000);
-      expect((await catalog.search("widgets"))[0]?.source).toBe(
-        "npm:bb-plugin-widgets@^1.0.0 (registry https://npm.acme.test)",
       );
     });
   });

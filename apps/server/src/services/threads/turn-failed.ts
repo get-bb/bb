@@ -149,6 +149,12 @@ function doorRejectionErrorInfo(
         providerCode: null,
         httpStatusCode: null,
       };
+    case "provider_timeout":
+      return {
+        category: "connection-failed",
+        providerCode: null,
+        httpStatusCode: null,
+      };
     default:
       return null;
   }

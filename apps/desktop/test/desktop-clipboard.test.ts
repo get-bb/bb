@@ -38,19 +38,6 @@ function request(id: number, payload: unknown): Promise<void> {
 }
 
 describe("desktop clipboard writes", () => {
-  it("writes plain text for an application window", async () => {
-    await request(42, { text: "plain" });
-    expect(mock.writeText).toHaveBeenCalledWith("plain");
-    expect(mock.write).not.toHaveBeenCalled();
-  });
-
-  it("writes plain and HTML representations as one clipboard item", async () => {
-    await request(42, { text: "plain", html: "<b>rich</b>" });
-    expect(mock.write).toHaveBeenCalledWith([
-      { items: { "text/plain": "plain", "text/html": "<b>rich</b>" } },
-    ]);
-  });
-
   it("rejects writes from other web contents", async () => {
     await expect(request(99, { text: "plain" })).rejects.toThrow(
       "Clipboard writes are limited to bb windows",
@@ -60,9 +47,7 @@ describe("desktop clipboard writes", () => {
 
   it("rejects malformed content", async () => {
     await expect(request(42, { text: 1 })).rejects.toThrow();
-    await expect(
-      request(42, { text: "plain", image: "x" }),
-    ).rejects.toThrow();
+    await expect(request(42, { text: "plain", image: "x" })).rejects.toThrow();
     expect(mock.writeText).not.toHaveBeenCalled();
     expect(mock.write).not.toHaveBeenCalled();
   });

@@ -1,0 +1,8 @@
+{
+  "id": "hello",
+  "name": "Hello",
+  "backend": { "start": "node src/backend.ts" },
+  "frontend": { "dir": "dist" },
+  "api": "api.json",
+  "uses": ["app.bb.hello"]
+}

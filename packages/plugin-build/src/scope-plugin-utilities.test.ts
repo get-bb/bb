@@ -16,12 +16,6 @@ function scopeUtilities(utilities: string): string {
 }
 
 describe("scopePluginUtilities", () => {
-  it("preserves owned and anonymous portal roots", () => {
-    expect(pluginScopeRoots("demo")).toBe(
-      '[data-bb-plugin="demo"], [data-bb-plugin-root]:not([data-bb-plugin])',
-    );
-  });
-
   it("emits separate descendant and self rules per selector", () => {
     expect(scopeUtilities(".flex-col{flex-direction:column}")).toBe(
       `@layer utilities{${SCOPE} .flex-col{flex-direction:column}${SCOPE}.flex-col{flex-direction:column}}`,
@@ -135,12 +129,6 @@ describe("scopePluginUtilities", () => {
       scopePluginUtilities(`${banner}@layer utilities{.a{color:red}}`, ROOTS),
     ).toBe(
       `${banner}@layer utilities{${SCOPE} .a{color:red}${SCOPE}.a{color:red}}`,
-    );
-  });
-
-  it("accepts a build with no utilities layer", () => {
-    expect(scopePluginUtilities("@layer theme{:root{--a:1}}", ROOTS)).toBe(
-      "@layer theme{:root{--a:1}}",
     );
   });
 

@@ -24,6 +24,7 @@ import {
 } from "./contracts.js";
 import {
   AVAILABILITY_PATH,
+  HUB_TOKEN_HEADER,
   PARENT_TOKEN_ENV,
   PARENT_URL_ENV,
   ParentAvailability,
@@ -76,6 +77,7 @@ const PROVIDER_ROUTING_ENV: Record<PoolProvider, readonly string[]> = {
   claude: [
     "ANTHROPIC_BASE_URL",
     "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_CUSTOM_HEADERS",
     "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
     "BB_CLAUDE_MODELS_URL",
   ],
@@ -86,6 +88,7 @@ interface PoolEnvEntry {
   name: string;
   value: string | { serverPath: string };
   reason: string;
+  recordValue?: boolean;
 }
 
 export function helloResponse(): Response {
@@ -286,7 +289,7 @@ export function createAccountPoolPlugin(
           "Account Pooler retry availability for routed failed turns.",
       },
     );
-    registerUsageSource(bb, hub);
+    registerUsageSource(bb, hub, now);
     bb.rpc.register(
       accountPoolRpcContract,
       createRpcHandlers(operations, login, codexLogin, config),
@@ -304,6 +307,7 @@ export function createAccountPoolPlugin(
         name: PARENT_URL_ENV,
         value: { serverPath: HUB_BASE_PATH },
         reason: "Account Pooler hub for nested bb servers on this machine",
+        recordValue: true,
       },
       {
         name: PARENT_TOKEN_ENV,
@@ -317,6 +321,7 @@ export function createAccountPoolPlugin(
         value: "",
         reason:
           "Account Pooler is isolated from the parent bb server's pool on this instance",
+        recordValue: true,
       }));
     const contributeFor =
       (
@@ -352,6 +357,7 @@ export function createAccountPoolPlugin(
               value: "1",
               reason:
                 "Claude Code uses a 5-minute prompt cache behind a custom base URL; subscription accounts get the 1-hour cache Claude Code uses for a direct subscription login",
+              recordValue: true,
             },
           ];
     const proxiedHealth = async (provider: PoolProvider) =>
@@ -371,6 +377,7 @@ export function createAccountPoolPlugin(
           name: "ANTHROPIC_BASE_URL",
           value: { serverPath: HUB_BASE_PATH },
           reason: "Routed through the Account Pooler hub",
+          recordValue: true,
         },
         {
           name: "ANTHROPIC_AUTH_TOKEN",
@@ -378,28 +385,38 @@ export function createAccountPoolPlugin(
           reason: "Account Pooler hub token for this machine",
         },
         {
+          name: "ANTHROPIC_CUSTOM_HEADERS",
+          value: `${HUB_TOKEN_HEADER}: ${token}`,
+          reason:
+            "A remote machine's bb proxy replaces Authorization with its host key, so the hub reads this machine's token from its own header",
+        },
+        {
           name: "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST",
           value: "1",
           reason:
             "Claude Code otherwise refreshes this machine's own Claude login while routed, which can spend its single-use refresh token and sign it out",
+          recordValue: true,
         },
         {
           name: "ENABLE_TOOL_SEARCH",
           value: "true",
           reason:
             "Claude Code turns tool search off behind a custom base URL; the hub forwards tool_reference blocks",
+          recordValue: true,
         },
         {
           name: "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL",
           value: "1",
           reason:
             "Claude Code limits Opus to a 200k context window behind a custom base URL; the hub forwards to Anthropic's API",
+          recordValue: true,
         },
         {
           name: "BB_CLAUDE_MODELS_URL",
           value: { serverPath: `${HUB_BASE_PATH}${CLAUDE_MODELS_ROUTE}` },
           reason:
             "Claude Code lists only its cached models behind a custom base URL; bb lists the pooled accounts' models from the hub",
+          recordValue: true,
         },
         ...(await subscriptionCacheEntries()),
       ]),
@@ -414,6 +431,7 @@ export function createAccountPoolPlugin(
           name: "CODEX_OPENAI_BASE_URL",
           value: { serverPath: `${HUB_BASE_PATH}/v1` },
           reason: "Routed through the Account Pooler hub",
+          recordValue: true,
         },
         {
           name: "CODEX_POOL_AUTH_TOKEN",

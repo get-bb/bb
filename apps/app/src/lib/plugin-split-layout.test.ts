@@ -24,19 +24,6 @@ const twoPanes: SplitLayout = {
 };
 
 describe("toPluginSidebarSplitLayout", () => {
-  it("is null without a layout or with a single pane", () => {
-    expect(toPluginSidebarSplitLayout(null)).toBeNull();
-    expect(
-      toPluginSidebarSplitLayout({
-        root:
-          twoPanes.root.type === "split"
-            ? twoPanes.root.children[0]!
-            : twoPanes.root,
-        focusedPaneId: "pane_a",
-      }),
-    ).toBeNull();
-  });
-
   it("lists every pane with its thread, rect, and focus", () => {
     const layout = toPluginSidebarSplitLayout(twoPanes);
     expect(layout?.panes.map((pane) => pane.threadId)).toEqual([

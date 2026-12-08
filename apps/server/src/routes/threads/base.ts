@@ -1,6 +1,7 @@
 import { operationComplete } from "../../services/lib/operation-response.js";
 import { countUnarchivedThreadDescendants } from "../../services/threads/thread-archive.js";
 import { listThreadCascades } from "../../services/threads/thread-cascade.js";
+import { readSidebarThreadPage } from "../../services/threads/sidebar-thread-page.js";
 import { cancelAbandonedProviderCreations } from "../../services/threads/thread-environment-providers.js";
 import {
   THREAD_SEARCH_LIMIT_PER_GROUP_DEFAULT,
@@ -304,6 +305,15 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
     return context.json(
       listRunningThreadsWithIntendedHosts(deps) satisfies ThreadRunningResponse,
     );
+  });
+
+  get(routes.sidebarPage, (context, query) => {
+    if (query.sectionId) requireThreadSection(deps, query.sectionId);
+    const { rows, nextCursor } = readSidebarThreadPage(deps, query);
+    return context.json({
+      threads: toThreadListEntryResponses(deps, { threads: rows }),
+      nextCursor,
+    });
   });
 
   get(routes.list, (context, query) => {

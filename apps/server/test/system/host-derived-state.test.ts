@@ -157,6 +157,7 @@ describe("host-derived state owner", () => {
                     value: executable,
                     source: { plugin: "claude-pack" },
                     reason: "bundled",
+                    recordValue: false,
                   },
                 ]
               : [],

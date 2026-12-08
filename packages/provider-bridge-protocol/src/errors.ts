@@ -9,7 +9,21 @@ export const BRIDGE_JSON_RPC_ERRORS = {
   SESSION_NOT_RESTORABLE: -32002,
   FORK_CHECKPOINT_UNSUPPORTED: -32003,
   MISSING_EXECUTABLE: -32004,
+  PROVIDER_TIMEOUT: -32005,
 } as const;
+
+export type BridgeJsonRpcErrorCode =
+  (typeof BRIDGE_JSON_RPC_ERRORS)[keyof typeof BRIDGE_JSON_RPC_ERRORS];
+
+const BRIDGE_JSON_RPC_ERROR_CODES = new Set<number>(
+  Object.values(BRIDGE_JSON_RPC_ERRORS),
+);
+
+export function isBridgeJsonRpcErrorCode(
+  code: unknown,
+): code is BridgeJsonRpcErrorCode {
+  return typeof code === "number" && BRIDGE_JSON_RPC_ERROR_CODES.has(code);
+}
 
 export const providerRecoveryHintSchema = z.object({
   kind: providerRecoveryKindSchema,

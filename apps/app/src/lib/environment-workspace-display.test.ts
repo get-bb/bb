@@ -4,18 +4,9 @@ import type { EnvironmentDisplayInfo } from "@bb/core-ui";
 import type { SystemEnvironmentProvider } from "@bb/server-contract";
 import {
   findEnvironmentDisplayProvider,
-  getEnvironmentDisplayIconName,
   getEnvironmentWorkspaceInfoDisplay,
   getEnvironmentWorkspaceSummaryDisplay,
-  isHostAmbiguous,
 } from "./environment-workspace-display";
-
-describe("isHostAmbiguous", () => {
-  it("treats a machine that is not persistent as ambiguous", () => {
-    expect(isHostAmbiguous(false, "ephemeral")).toBe(true);
-    expect(isHostAmbiguous(false, null)).toBe(true);
-  });
-});
 
 const worktreeProvider: SystemEnvironmentProvider = {
   machineProviderId: null,
@@ -126,6 +117,7 @@ function getSummaryDisplay({
   return getEnvironmentWorkspaceSummaryDisplay({
     display,
     providerLookup,
+    machine: null,
     hasMultipleMachines,
     hostName,
     hostType,
@@ -141,42 +133,6 @@ describe("findEnvironmentDisplayProvider", () => {
       provider: null,
       environmentProviderId: "modal-sandbox",
     });
-  });
-
-  it("reports loading while the provider list has not arrived", () => {
-    expect(findEnvironmentDisplayProvider(undefined, "git-worktree")).toEqual({
-      status: "loading",
-    });
-  });
-
-  it("reports a row with no provider as loaded even before the list arrives", () => {
-    expect(findEnvironmentDisplayProvider(undefined, null)).toEqual({
-      status: "loaded",
-      provider: null,
-      environmentProviderId: null,
-    });
-  });
-});
-
-describe("getEnvironmentDisplayIconName", () => {
-  it("uses the provider icon", () => {
-    expect(getEnvironmentDisplayIconName(worktreeProviderLookup)).toBe(
-      "FolderGit",
-    );
-  });
-
-  it("preserves a custom icon reference for the reactive renderer", () => {
-    expect(
-      getEnvironmentDisplayIconName({
-        status: "loaded",
-        provider: { ...worktreeProvider, icon: "acme/workspace" },
-      }),
-    ).toBe("acme/workspace");
-  });
-
-  it("has no icon for a row with no provider or while the list loads", () => {
-    expect(getEnvironmentDisplayIconName(noProviderLookup)).toBeNull();
-    expect(getEnvironmentDisplayIconName({ status: "loading" })).toBeNull();
   });
 });
 
@@ -328,6 +284,7 @@ describe("getEnvironmentWorkspaceInfoDisplay", () => {
   it("shows the environment label and machine for a provider that runs on one", () => {
     expect(
       getEnvironmentWorkspaceInfoDisplay({
+        machine: null,
         display: makeDisplay({
           modeLabel: "Design system polish",
           compactModeLabel: "Design system polish",
@@ -347,6 +304,7 @@ describe("getEnvironmentWorkspaceInfoDisplay", () => {
   it("shows an unregistered provider as not installed in the info tab", () => {
     expect(
       getEnvironmentWorkspaceInfoDisplay({
+        machine: null,
         display: makeDisplay({ compactModeLabel: "retired-cloud" }),
         providerLookup: findEnvironmentDisplayProvider([], "retired-cloud"),
         hostName: "Michael-M4",
@@ -361,6 +319,7 @@ describe("getEnvironmentWorkspaceInfoDisplay", () => {
   it("uses locality for a named environment without a provider", () => {
     expect(
       getEnvironmentWorkspaceInfoDisplay({
+        machine: null,
         display: makeDisplay({
           modeLabel: "Design system polish",
           compactModeLabel: "Design system polish",

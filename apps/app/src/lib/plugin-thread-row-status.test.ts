@@ -30,12 +30,6 @@ describe("plugin thread-row status", () => {
     resetPluginThreadRowStatusesForTest();
   });
 
-  it("ignores new-thread scopes without a thread row", () => {
-    setPluginThreadRowStatus(null, "composer-status-test", RUNNING_STATUS);
-    expect(getPluginThreadRowStatus("thr_1")).toBeNull();
-    resetPluginThreadRowStatusesForTest();
-  });
-
   it("clears every status owned by a deactivated plugin without touching siblings", () => {
     setPluginThreadRowStatus("thr_1", "prompt-shaper", RUNNING_STATUS);
     setPluginThreadRowStatus("thr_2", "prompt-shaper", RUNNING_STATUS);

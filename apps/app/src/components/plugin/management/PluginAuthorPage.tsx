@@ -7,7 +7,7 @@ import {
   ResourceListState,
 } from "@bb/shared-ui/resource-list";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { TOOLS_PAGE_BAND_CLASSES } from "@/components/tools/tools-navigation";
+import { TOOLS_PAGE_BAND_CLASSES } from "@bb/shared-ui/resource-list";
 import {
   type PluginCatalogSearchEntry,
   usePluginCatalogSearch,
@@ -16,7 +16,7 @@ import { getPluginsRoutePath } from "@/lib/route-paths";
 import type { AddPluginInitial } from "./AddPluginDialog";
 import { PluginCatalogGrid } from "./PluginCatalogCard";
 import { PluginAuthorAvatar } from "./PluginAuthorAvatar";
-import { PluginCollectionToolbar } from "./PluginBrowseControls";
+import { PluginCollectionToolbar } from "@bb/shared-ui/plugin-browse-controls";
 import {
   pluginCategoryFilterId,
   pluginCategoryFilterOptions,

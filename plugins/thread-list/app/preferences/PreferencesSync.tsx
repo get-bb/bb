@@ -31,6 +31,7 @@ export function usePreferencesSync(): void {
     if (syncOwnerCount === 1) {
       hydratePreferencesFromMirror();
       void hydratePreferences(rpc).catch((error: unknown) => {
+        store.set(preferencesReadyAtom(), true);
         console.warn(
           `${pluginId}: loading preferences failed: ${
             error instanceof Error ? error.message : String(error)

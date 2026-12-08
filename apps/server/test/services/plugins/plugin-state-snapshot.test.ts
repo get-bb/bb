@@ -75,7 +75,6 @@ describe("plugin activation snapshots and garbage collection", () => {
       rootDir: pluginDir,
       version: "1.0.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     const previousRegistration = getInstalledPlugin(db, "snapshot-test");
     if (previousRegistration === undefined) {
@@ -138,7 +137,7 @@ describe("plugin activation snapshots and garbage collection", () => {
     await expect(stat(addedFilePath)).rejects.toThrow();
   });
 
-  it("reads a registration snapshotted before enabled-default tracking as an explicit choice", async () => {
+  it("reads a registration snapshotted while plugin rows still had enabled-default and removal columns", async () => {
     const pluginDir = join(dataDir, "plugins", "pre-default-tracking");
     await mkdir(pluginDir, { recursive: true });
     upsertInstalledPlugin(db, {
@@ -167,7 +166,6 @@ describe("plugin activation snapshots and garbage collection", () => {
       rootDir: pluginDir,
       version: "1.0.0",
       enabled: false,
-      enabledFollowsDefault: false,
     });
     const registration = getInstalledPlugin(db, "pre-default-tracking");
     if (registration === undefined) throw new Error("missing registration");
@@ -184,13 +182,18 @@ describe("plugin activation snapshots and garbage collection", () => {
     if (snapshot.registrationPath === null) {
       throw new Error("missing snapshot registration path");
     }
-    const { enabledFollowsDefault: _enabledFollowsDefault, ...preTracking } =
-      registration;
-    await writeFile(snapshot.registrationPath, JSON.stringify(preTracking));
+    await writeFile(
+      snapshot.registrationPath,
+      JSON.stringify({
+        ...registration,
+        enabledFollowsDefault: false,
+        removedAt: null,
+      }),
+    );
 
     await expect(
       readPluginSnapshotRegistration({ db, snapshotId: snapshot.id }),
-    ).resolves.toEqual({ ...preTracking, enabledFollowsDefault: false });
+    ).resolves.toEqual(registration);
   });
 
   it("normalizes legacy marketplace registrations against migrated provenance", async () => {
@@ -226,7 +229,6 @@ describe("plugin activation snapshots and garbage collection", () => {
       rootDir: pluginDir,
       version: "1.2.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     const registration = getInstalledPlugin(db, "legacy-snapshot");
     if (registration === undefined) throw new Error("missing registration");
@@ -377,7 +379,6 @@ describe("plugin activation snapshots and garbage collection", () => {
       rootDir: nestedPath,
       version: "1.0.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
 
     const warnings: string[] = [];
@@ -446,7 +447,6 @@ describe("plugin activation snapshots and garbage collection", () => {
       rootDir: checkout,
       version: "1.0.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
 
     const warnings: string[] = [];
@@ -515,7 +515,6 @@ describe("plugin activation snapshots and garbage collection", () => {
       rootDir: checkout,
       version: "1.0.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
 
     const warnings: string[] = [];
@@ -625,7 +624,6 @@ describe("plugin activation snapshots and garbage collection", () => {
       rootDir: activePath,
       version: "1.0.0",
       enabled: true,
-      enabledFollowsDefault: false,
     });
     const snapshotPath = join(
       dataDir,

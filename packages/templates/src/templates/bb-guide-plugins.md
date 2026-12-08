@@ -60,7 +60,11 @@ under `<bb-data-dir>/plugins/<id>/` (SQLite database, secrets, logs).
                                  admits; settings, secrets, schedules, and
                                  data are kept
   bb plugin list                 Status, services, schedules, handler timings,
-                                 and contributed CLI commands. `bb status`
+                                 contributed CLI commands, and `offered by`:
+                                 the source that keeps the plugin at its
+                                 release (bb for builtin and official store
+                                 plugins) and whether it installed the plugin
+                                 automatically or you did. `bb status`
                                  also names enabled plugins that are
                                  incompatible, failed, or missing
   bb plugin source <id> [--json] Requested and resolved source, subdirectory,
@@ -95,8 +99,9 @@ under `<bb-data-dir>/plugins/<id>/` (SQLite database, secrets, logs).
                                  replaces it
   bb plugin remove <id>          Uninstall and delete the plugin's settings,
                                  secrets, stored files, and schedules (local
-                                 path sources stay on disk; builtin removals
-                                 are remembered)
+                                 path sources stay on disk). bb remembers the
+                                 removal and does not install the plugin
+                                 automatically again until you install it
   bb plugin prune [--dry-run]    Delete cached git:/npm: plugin versions no
                                  installed plugin uses (left by earlier bb
                                  releases, rolled-back updates, or

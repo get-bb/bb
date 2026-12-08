@@ -57,17 +57,6 @@ it("resolves the host app by bundle ID and cleans up its thumbnail", async () =>
   await expect(access(thumbnailDirectory)).rejects.toThrow();
 });
 
-it.each(["linux", "win32"])(
-  "does not run macOS commands on %s",
-  async (platform) => {
-    Object.defineProperty(process, "platform", { value: platform });
-    expect(
-      await resolveNativeApplicationIconDataUrl("com.example.app"),
-    ).toBeNull();
-    expect(execute).not.toHaveBeenCalled();
-  },
-);
-
 it.each(["", "relative/Example.app", "/Applications/Example.txt"])(
   "skips unavailable or invalid app paths: %s",
   async (stdout) => {

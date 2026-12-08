@@ -1,0 +1,9 @@
+{
+  "id": "notes",
+  "name": "Notes",
+  "icon": "icon.svg",
+  "backend": { "start": "node server.js" },
+  "frontend": { "dir": "public" },
+  "api": "api.json",
+  "uses": []
+}

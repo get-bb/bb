@@ -26,6 +26,7 @@ describe("machine environment settings", () => {
           value: "builtin-token",
           source: { core: "machine-git" },
           reason: "Git",
+          recordValue: false,
         },
       ]);
     try {
@@ -222,6 +223,7 @@ it("isolates projects on a shared machine and restores global values after remov
     expect(await resolve("project-a")).toMatchObject({
       value: "region-a",
       source: { core: "project-environment" },
+      recordValue: false,
     });
     expect(await resolve("project-b")).toMatchObject({ value: "" });
     expect(await resolve(null)).toMatchObject({ value: "global-region" });
@@ -232,6 +234,7 @@ it("isolates projects on a shared machine and restores global values after remov
     expect(await resolve("project-a")).toMatchObject({
       value: "global-region",
       source: { core: "machine-environment" },
+      recordValue: false,
     });
     expect(await resolve("project-b")).toMatchObject({ value: "" });
     await expect(
@@ -260,6 +263,7 @@ it("isolates projects on a shared machine and restores global values after remov
         name: "REGION",
         value: "",
         source: { core: "project-environment" },
+        recordValue: false,
       }),
     );
   });

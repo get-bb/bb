@@ -1,0 +1,1517 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { experimental_THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin-sdk/app";
+import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { availableIn, overrideLabel, planAudience } from "./src/access-text.js";
+import { addressLabel, nameFromAddress } from "./src/settings-text.js";
+
+Element.prototype.scrollIntoView ??= function scrollIntoView() {};
+globalThis.ResizeObserver ??= class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+};
+
+const app = await loadPluginApp(() => import("./app"));
+
+afterEach(cleanup);
+
+const linear = {
+  id: "mcpc_linear",
+  slug: "linear",
+  name: "Linear",
+  url: "https://mcp.linear.app/mcp",
+  era: "auto" as const,
+  enabled: true,
+  homeProjectId: null as string | null,
+  headerNames: ["Authorization"],
+  createdBy: "user",
+  importedFrom: null,
+  createdAt: 1,
+  updatedAt: 1,
+  signIn: null,
+  projects: [] as { projectId: string; enabled: boolean }[],
+};
+const figma = {
+  ...linear,
+  id: "mcpc_figma",
+  slug: "figma",
+  name: "Figma",
+  url: "http://127.0.0.1:3845/mcp",
+  enabled: false,
+  headerNames: [],
+};
+const reached = {
+  ok: true as const,
+  era: "modern" as const,
+  protocolVersion: "2026-07-28",
+  serverName: "linear-mcp",
+  serverVersion: "1.4.0",
+  toolCount: 2,
+};
+
+function section() {
+  const found = app.settingsSections.find(
+    (candidate) => candidate.id === "connections",
+  );
+  if (found === undefined) throw new Error("no connections section");
+  return found;
+}
+
+describe("the names bb suggests", () => {
+  it("reads a name and a short address out of a server address", () => {
+    expect(nameFromAddress("https://mcp.linear.app/mcp")).toBe("Linear");
+    expect(nameFromAddress("https://api.githubcopilot.com/mcp/")).toBe(
+      "Githubcopilot",
+    );
+    expect(nameFromAddress("http://127.0.0.1:3845/mcp")).toBe("127.0.0.1:3845");
+    expect(nameFromAddress("not a url")).toBe("");
+    expect(addressLabel("https://mcp.linear.app/mcp")).toBe(
+      "mcp.linear.app/mcp",
+    );
+    expect(addressLabel("https://example.com/")).toBe("example.com");
+  });
+});
+
+describe("Settings: connections", () => {
+  it("says so when there are none", async () => {
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: { "connections.list": () => ({ connections: [], projects: [] }) },
+      },
+    );
+    await slot.findByText(/No connections yet/u);
+  });
+
+  it("lists connections with whether each can be reached", async () => {
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({
+            connections: [linear, figma],
+            projects: [],
+          }),
+          "connections.test": () => ({
+            ok: false,
+            reason: "unreachable",
+            error: "fetch failed",
+          }),
+        },
+      },
+    );
+    await slot.findByText("Linear");
+    slot.getByText("mcp.linear.app/mcp");
+    slot.getByText("127.0.0.1:3845/mcp");
+    await waitFor(() =>
+      expect(slot.getAllByText("Can't reach").length).toBeGreaterThan(0),
+    );
+    expect(slot.getAllByText("All projects").length).toBeGreaterThan(0);
+    expect(slot.getAllByText("Off until turned on").length).toBeGreaterThan(0);
+  });
+
+  it("adds a server with a sealed header and opens its page", async () => {
+    const added: unknown[] = [];
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [], projects: [] }),
+          "connections.add": (input) => {
+            added.push(input);
+            return { connection: linear, probe: reached };
+          },
+          "tools.list": () => ({
+            tools: [
+              {
+                name: "linear__create_issue",
+                tool: "create_issue",
+                connection: "linear",
+                title: null,
+                description: "Create an issue in a team.",
+                inputSchema: {},
+                enabled: true,
+              },
+            ],
+            failed: [],
+          }),
+        },
+      },
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    fireEvent.change(slot.getByLabelText("Server address"), {
+      target: { value: "https://mcp.linear.app/mcp" },
+    });
+    expect(slot.getByLabelText("Name").getAttribute("placeholder")).toBe(
+      "Linear",
+    );
+    fireEvent.click(slot.getByText("Use an API key or header"));
+    fireEvent.change(await slot.findByLabelText("Value"), {
+      target: { value: "Bearer s3cret" },
+    });
+    fireEvent.click(slot.getByRole("button", { name: "Add connection" }));
+
+    await slot.findByText("linear-mcp 1.4.0 · protocol 2026-07-28 · 2 tools");
+    expect(added).toEqual([
+      {
+        url: "https://mcp.linear.app/mcp",
+        name: "Linear",
+        headers: { Authorization: "Bearer s3cret" },
+      },
+    ]);
+    expect(slot.container.textContent).not.toContain("s3cret");
+    fireEvent.click(slot.getByRole("button", { name: "Advanced" }));
+    slot.getByText("Authorization");
+
+    fireEvent.mouseDown(slot.getByRole("tab", { name: "Tools" }));
+    fireEvent.click(slot.getByRole("tab", { name: "Tools" }));
+    await slot.findByText("create_issue");
+    slot.getByRole("switch", { name: "create_issue on for agents" });
+  });
+
+  it("shows why a server could not be added", async () => {
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [], projects: [] }),
+          "connections.add": () => {
+            throw new Error('a connection named "linear" already exists');
+          },
+        },
+      },
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    fireEvent.change(slot.getByLabelText("Server address"), {
+      target: { value: "https://mcp.linear.app/mcp" },
+    });
+    fireEvent.click(slot.getByRole("button", { name: "Add connection" }));
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "already exists",
+    );
+  });
+
+  it("turns a connection off until a project turns it on, and removes it after asking", async () => {
+    const calls: [string, unknown][] = [];
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [linear], projects: [] }),
+          "connections.test": () => reached,
+          "tools.list": () => ({ tools: [], failed: [] }),
+          "connections.update": (input) => {
+            calls.push(["update", input]);
+            return { connection: { ...linear, enabled: false } };
+          },
+          "connections.remove": (input) => {
+            calls.push(["remove", input]);
+            return { removed: linear.id };
+          },
+        },
+      },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+    await slot.findByText("All projects");
+    fireEvent.click(slot.getByRole("button", { name: "Change" }));
+    fireEvent.click(
+      slot.getByRole("radio", { name: "Off until I turn it on" }),
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Save" }));
+    await slot.findByText("Off until turned on");
+
+    fireEvent.click(slot.getByRole("button", { name: "Remove" }));
+    await slot.findByText("Remove Linear?");
+    const confirm = slot.getAllByRole("button", { name: "Remove" }).at(-1);
+    if (confirm === undefined) throw new Error("no confirm button");
+    fireEvent.click(confirm);
+    await slot.findByText(/No connections yet/u);
+    await waitFor(() =>
+      expect(calls).toEqual([
+        [
+          "update",
+          {
+            connection: "mcpc_linear",
+            update: { enabled: false, homeProjectId: null },
+          },
+        ],
+        ["remove", { connection: "mcpc_linear" }],
+      ]),
+    );
+  });
+});
+
+const notes = {
+  ...linear,
+  id: "mcpc_notes",
+  slug: "notes",
+  name: "Notes",
+  url: "https://notes.example/mcp",
+  headerNames: [],
+};
+const signedIn = {
+  issuer: "https://auth.notes.example",
+  scope: "notes.read",
+  expiresAt: 2_000_000_000_000,
+  renews: true,
+  signedInAt: 1_900_000_000_000,
+  needsMoreAccess: false,
+};
+const needsSignIn = {
+  ok: false as const,
+  reason: "needs_sign_in" as const,
+  error: "Notes needs you to sign in: Settings → MCP connections",
+};
+const AUTHORIZE =
+  "https://auth.notes.example/authorize?state=abc&code_challenge=xyz";
+
+describe("Settings: signing in", () => {
+  function signInWorld(
+    extra: Record<string, (input: unknown) => unknown> = {},
+    initial: { signedIn: boolean; signIn: typeof signedIn } = {
+      signedIn: false,
+      signIn: signedIn,
+    },
+  ) {
+    const state = { ...initial };
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({
+            connections: [
+              { ...notes, signIn: state.signedIn ? state.signIn : null },
+            ],
+            projects: [],
+          }),
+          "connections.test": () => (state.signedIn ? reached : needsSignIn),
+          "tools.list": () => ({ tools: [], failed: [] }),
+          "connections.signIn": () => ({
+            status: "open",
+            authorizationUrl: AUTHORIZE,
+            expiresAt: 2_000_000_000_000,
+          }),
+          ...extra,
+        },
+        openUrl: () => true,
+      },
+    );
+    return { slot, state };
+  }
+
+  it("tells needs sign-in apart from can't reach in the list", async () => {
+    const { slot } = signInWorld();
+    await slot.findByText("Needs sign-in");
+    expect(slot.queryByText("Can't reach")).toBeNull();
+  });
+
+  it("stops showing a sign-in the server no longer accepts", async () => {
+    const { slot, state } = signInWorld(
+      {},
+      { signedIn: true, signIn: signedIn },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    await slot.findByText("Signed in · renews by itself");
+
+    state.signedIn = false;
+    fireEvent.click(slot.getByRole("button", { name: "Test" }));
+    await slot.findByText("Needs sign-in");
+    await slot.findByRole("button", { name: "Sign in to Notes" });
+    expect(slot.queryByRole("button", { name: "Sign out" })).toBeNull();
+  });
+
+  it("opens the sign-in page, waits, and shows the result", async () => {
+    const { slot, state } = signInWorld({
+      "connections.signOut": () => {
+        state.signedIn = false;
+        return { connection: notes.id, wasSignedIn: true, revoked: true };
+      },
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    await slot.findByText("Needs sign-in");
+    slot.getByText("The server asks you to sign in.");
+    slot.getByText("bb signs in and keeps the token. Agents never see it.");
+
+    fireEvent.click(slot.getByRole("button", { name: "Sign in to Notes" }));
+    await slot.findByText("Finish signing in in the tab that opened.");
+    expect(slot.navigateCalls).toEqual([{ method: "openUrl", url: AUTHORIZE }]);
+    expect(
+      slot.rpcCalls.find((call) => call.method === "connections.signIn")?.input,
+    ).toEqual({ connection: "mcpc_notes", origin: window.location.origin });
+    expect(
+      slot.getByText("Open the sign-in page again").getAttribute("href"),
+    ).toBe(AUTHORIZE);
+
+    await slot.emitRealtime("sign-in", {
+      connectionId: "mcpc_other",
+      outcome: "signed_in",
+      message: null,
+    });
+    slot.getByText("Finish signing in in the tab that opened.");
+
+    state.signedIn = true;
+    await slot.emitRealtime("sign-in", {
+      connectionId: "mcpc_notes",
+      outcome: "signed_in",
+      message: null,
+    });
+    await slot.findByText("Signed in · renews by itself");
+    await slot.findByText("Connected");
+    expect(slot.queryByRole("button", { name: "Sign in to Notes" })).toBeNull();
+
+    fireEvent.click(slot.getByRole("button", { name: "Sign out" }));
+    await slot.findByText("Needs sign-in");
+    await slot.findByRole("button", { name: "Sign in to Notes" });
+    expect(
+      slot.rpcCalls.find((call) => call.method === "connections.signOut")
+        ?.input,
+    ).toEqual({ connection: "mcpc_notes" });
+  });
+
+  it("shows why a sign-in did not finish", async () => {
+    const { slot } = signInWorld();
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in to Notes" }),
+    );
+    await slot.findByText("Finish signing in in the tab that opened.");
+    await slot.emitRealtime("sign-in", {
+      connectionId: "mcpc_notes",
+      outcome: "failed",
+      message: "The sign-in to Notes was not completed (access_denied).",
+    });
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "was not completed",
+    );
+    await slot.findByRole("button", { name: "Sign in to Notes" });
+  });
+
+  it("asks for an OAuth app when the service will not register bb, and keeps its secret out of the page", async () => {
+    const asked: unknown[] = [];
+    const { slot } = signInWorld({
+      "connections.signIn": (input) => {
+        asked.push(input);
+        return asked.length === 1
+          ? {
+              status: "needs_client",
+              message:
+                "auth.notes.example does not let bb register itself. Create an OAuth app there.",
+              redirectUri: "http://localhost/callback",
+            }
+          : {
+              status: "open",
+              authorizationUrl: AUTHORIZE,
+              expiresAt: 2_000_000_000_000,
+            };
+      },
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in to Notes" }),
+    );
+    await slot.findByText(/does not let bb register itself/u);
+    fireEvent.change(slot.getByLabelText("Client ID"), {
+      target: { value: "my-app" },
+    });
+    fireEvent.change(slot.getByLabelText("Client secret, if it has one"), {
+      target: { value: "s3cret-value" },
+    });
+    fireEvent.click(slot.getByRole("button", { name: "Sign in to Notes" }));
+    await slot.findByText("Finish signing in in the tab that opened.");
+    expect(asked[1]).toEqual({
+      connection: "mcpc_notes",
+      origin: window.location.origin,
+      clientId: "my-app",
+      clientSecret: "s3cret-value",
+    });
+    expect(slot.container.innerHTML).not.toContain("s3cret-value");
+  });
+
+  it("finishes from a pasted address when the tab did not come back", async () => {
+    const pasted: unknown[] = [];
+    const { slot } = signInWorld({
+      "connections.finishSignIn": (input) => {
+        pasted.push(input);
+        return { connection: notes.id };
+      },
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in to Notes" }),
+    );
+    fireEvent.click(await slot.findByText("It did not come back to bb"));
+    fireEvent.change(
+      slot.getByLabelText("Paste the address the browser ended on"),
+      { target: { value: "http://127.0.0.1:4000/cb?code=c&state=s" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    await waitFor(() =>
+      expect(pasted).toEqual([
+        { callbackUrl: "http://127.0.0.1:4000/cb?code=c&state=s" },
+      ]),
+    );
+  });
+
+  it("offers to sign in again when a tool needs more access", async () => {
+    const { slot } = signInWorld(
+      {},
+      { signedIn: true, signIn: { ...signedIn, needsMoreAccess: true } },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    await slot.findByText("Signed in · a tool needs more access");
+    slot.getByRole("button", { name: "Sign in again" });
+    slot.getByRole("button", { name: "Sign out" });
+  });
+
+  it("shows no sign-in row for a server that never asked for one", async () => {
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [linear], projects: [] }),
+          "connections.test": () => reached,
+          "tools.list": () => ({ tools: [], failed: [] }),
+        },
+      },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+    await slot.findByText("All projects");
+    expect(slot.queryByText("Sign-in")).toBeNull();
+  });
+});
+
+it("imports only checked definitions from the selected machine and shows missing keys on the connection", async () => {
+  const calls: unknown[] = [];
+  const names = ["Authorization", "X-Region"];
+  let pending = names;
+  const imported = {
+    ...linear,
+    importedFrom: {
+      hostId: "remote",
+      agent: "Codex",
+      path: "/fixture",
+      name: "Linear",
+    },
+    headerNames: [],
+    enabled: false,
+  };
+  const slot = renderSlot(
+    section(),
+    {},
+    {
+      rpc: {
+        "connections.list": () => ({ connections: [], projects: [] }),
+        "imports.machines": () => ({
+          machines: [
+            { id: "server", name: "Server", status: "connected" },
+            { id: "remote", name: "Laptop", status: "connected" },
+          ],
+          defaultId: "server",
+        }),
+        "imports.scan": (input) => {
+          const remote =
+            typeof input === "object" &&
+            input !== null &&
+            "hostId" in input &&
+            input.hostId === "remote";
+          return {
+            found: remote
+              ? [
+                  {
+                    name: "Linear",
+                    key: "copy",
+                    importable: true,
+                    url: linear.url,
+                    agent: "Codex",
+                    needsValues: names,
+                  },
+                  {
+                    name: "Other",
+                    key: "omit",
+                    importable: true,
+                    url: "https://other.test/",
+                    agent: "Gemini CLI",
+                    needsValues: [],
+                  },
+                  {
+                    name: "Local",
+                    key: "local",
+                    importable: false,
+                    command: "node",
+                    transport: "stdio",
+                    agent: "OpenCode",
+                    needsValues: [],
+                  },
+                  {
+                    name: "Known",
+                    key: "known",
+                    importable: false,
+                    existing: "known",
+                    url: linear.url,
+                    agent: "Claude Code",
+                    needsValues: [],
+                  },
+                ]
+              : [],
+            unreadable: [],
+          };
+        },
+        "imports.apply": (input) => {
+          calls.push(input);
+          return {
+            added: [{ connection: imported, needsValues: names }],
+            skipped: [],
+          };
+        },
+        "imports.needsValues": () => pending,
+        "connections.setHeaderValues": (input) => {
+          calls.push(input);
+          pending = [];
+          return { connection: { ...imported, headerNames: names } };
+        },
+      },
+    },
+  );
+  fireEvent.click(await slot.findByRole("button", { name: "Add connection" }));
+  const tab = slot.getByRole("tab", { name: "Import" });
+  fireEvent.mouseDown(tab);
+  fireEvent.click(tab);
+  await slot.findByText("No server definitions found.");
+  fireEvent.change(slot.getByLabelText("Found on"), {
+    target: { value: "remote" },
+  });
+  await slot.findByText("Key to re-enter");
+  slot.getByText("Already connected");
+  slot.getByText("Later version");
+  expect(
+    slot.getByRole("checkbox", { name: "Local" }).hasAttribute("disabled"),
+  ).toBe(true);
+  fireEvent.click(slot.getByRole("checkbox", { name: "Other" }));
+  fireEvent.click(slot.getByRole("button", { name: "Import 1" }));
+  fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+  expect(calls).toEqual([
+    { hostId: "remote", projectPath: null, keys: ["copy"] },
+  ]);
+  await slot.findByText("Needs a key");
+  slot.getByText(/Re-enter Authorization/u);
+  fireEvent.click(slot.getByRole("button", { name: "Enter values" }));
+  fireEvent.change(slot.getByLabelText("Authorization"), {
+    target: { value: "Bearer fixture-new" },
+  });
+  fireEvent.change(slot.getByLabelText("X-Region"), {
+    target: { value: "local" },
+  });
+  expect(slot.getByLabelText("X-Region").getAttribute("type")).toBe("password");
+  fireEvent.click(slot.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(slot.queryByText("Needs a key")).toBeNull());
+  expect(calls.at(-1)).toEqual({
+    connection: imported.id,
+    values: { Authorization: "Bearer fixture-new", "X-Region": "local" },
+  });
+  expect(slot.container.textContent).not.toContain("fixture-new");
+});
+
+function interactionSlot(
+  id: string,
+  payload: unknown,
+  handlers: {
+    submit?: (value: unknown) => Promise<void>;
+    cancel?: () => Promise<void>;
+  } = {},
+) {
+  const registration = app.pendingInteractions.find(
+    (candidate) => candidate.id === id,
+  );
+  if (registration === undefined) throw new Error(`no ${id} renderer`);
+  return renderSlot(registration, {
+    interaction: {
+      id: "pint_test",
+      threadId: "thr_test",
+      title: "card",
+      payload: payload as never,
+      createdAt: 0,
+      expiresAt: null,
+    },
+    submit: handlers.submit ?? (async () => undefined),
+    cancel: handlers.cancel ?? (async () => undefined),
+  });
+}
+
+const DIGEST = "a".repeat(64);
+const NARROW_DIGEST = "b".repeat(64);
+const audience = {
+  projects: [
+    {
+      value: "all" as const,
+      label: "All projects",
+      detail: "Every project, now and later.",
+    },
+    {
+      value: "project" as const,
+      label: "This project (bb)",
+      detail: "Only threads in this project.",
+    },
+  ],
+  threads: [
+    {
+      value: "every" as const,
+      label: "Every thread",
+      detail: "Every thread there can use it.",
+    },
+    {
+      value: "thread" as const,
+      label: "This thread only",
+      detail: "Other threads get it only if it is switched on for them.",
+    },
+  ],
+  choices: [
+    { projects: "all" as const, threads: "every" as const, digest: DIGEST },
+    {
+      projects: "all" as const,
+      threads: "thread" as const,
+      digest: "c".repeat(64),
+    },
+    {
+      projects: "project" as const,
+      threads: "every" as const,
+      digest: "d".repeat(64),
+    },
+    {
+      projects: "project" as const,
+      threads: "thread" as const,
+      digest: NARROW_DIGEST,
+    },
+  ],
+};
+const addCard = {
+  proposalId: "mprop_1",
+  digest: DIGEST,
+  audience,
+  title: "Add Stripe?",
+  rows: [
+    {
+      label: "Address",
+      value: "https://mcp.stripe.com",
+      mono: true,
+      detail: null,
+    },
+    {
+      label: "Sign-in",
+      value: "An API key, which you enter next",
+      mono: false,
+      detail: "Sent as the Authorization header.",
+    },
+  ],
+  warnings: [],
+  requestedBy: "The agent in this thread asks.",
+  reason: "To look up failed payments.",
+  approveLabel: "Add",
+  destructive: false,
+};
+
+describe("the card that asks to approve a change", () => {
+  it("shows exactly what will happen and approves with the proposal's digest", async () => {
+    const submit = vi.fn(async (_value: unknown) => undefined);
+    const slot = interactionSlot("approval", addCard, { submit });
+    slot.getByText("Add Stripe?");
+    slot.getByText("https://mcp.stripe.com");
+    slot.getByText("An API key, which you enter next");
+    slot.getByText("To look up failed payments.");
+    expect(
+      slot
+        .getByRole("radio", { name: "All projects" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(
+      slot
+        .getByRole("radio", { name: "Every thread" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    slot.getByText("Every project, now and later.");
+    fireEvent.click(slot.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]?.[0]).toEqual({
+      decision: "approve",
+      proposalId: "mprop_1",
+      digest: DIGEST,
+    });
+  });
+
+  it("approves the digest of what the person narrowed it to", async () => {
+    const submit = vi.fn(async (_value: unknown) => undefined);
+    const slot = interactionSlot("approval", addCard, { submit });
+    fireEvent.click(slot.getByRole("radio", { name: "This project (bb)" }));
+    fireEvent.click(slot.getByRole("radio", { name: "This thread only" }));
+    slot.getByText("Only threads in this project.");
+    slot.getByText("Other threads get it only if it is switched on for them.");
+    fireEvent.click(slot.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]?.[0]).toEqual({
+      decision: "approve",
+      proposalId: "mprop_1",
+      digest: NARROW_DIGEST,
+    });
+  });
+
+  it("declines, and shows a warning about a credential in the address", async () => {
+    const submit = vi.fn(async (_value: unknown) => undefined);
+    const slot = interactionSlot(
+      "approval",
+      {
+        ...addCard,
+        audience: null,
+        title: "Remove Stripe?",
+        approveLabel: "Remove",
+        destructive: true,
+        warnings: ['The address has "api_key=sk_t…" in it.'],
+      },
+      { submit },
+    );
+    slot.getByText('The address has "api_key=sk_t…" in it.');
+    slot.getByRole("button", { name: "Remove" });
+    expect(slot.queryByRole("radio")).toBeNull();
+    fireEvent.click(slot.getByRole("button", { name: "Decline" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]?.[0]).toEqual({
+      decision: "decline",
+      proposalId: "mprop_1",
+    });
+  });
+
+  it("closes a request it cannot read", () => {
+    const cancel = vi.fn(async () => undefined);
+    const slot = interactionSlot("approval", { title: 1 }, { cancel });
+    slot.getByText("This request could not be displayed.");
+    fireEvent.click(slot.getByRole("button", { name: "Close" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the card for a key", () => {
+  const keyCard = {
+    proposalId: "mprop_1",
+    digest: DIGEST,
+    title: "Stripe API key",
+    description: "It goes to mcp.stripe.com only; the agent never sees it.",
+    fields: [
+      {
+        name: "Authorization",
+        description: null,
+        placeholder: "Paste the key; bb sends it as Bearer",
+      },
+    ],
+    saveLabel: "Save",
+  };
+
+  it("masks the value, checks it, and submits it bound to the proposal", async () => {
+    const submit = vi.fn(async (_value: unknown) => undefined);
+    const slot = interactionSlot("secret", keyCard, { submit });
+    slot.getByText("Stripe API key");
+    slot.getByText("It goes to mcp.stripe.com only; the agent never sees it.");
+    const input = slot.getByLabelText("Authorization");
+    expect(input.getAttribute("type")).toBe("password");
+    fireEvent.click(slot.getByRole("button", { name: "Show Authorization" }));
+    expect(input.getAttribute("type")).toBe("text");
+    fireEvent.click(slot.getByRole("button", { name: "Save" }));
+    await slot.findByText("Authorization: enter a value");
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "rk_live_123" } });
+    fireEvent.click(slot.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]?.[0]).toEqual({
+      proposalId: "mprop_1",
+      digest: DIGEST,
+      values: { Authorization: "rk_live_123" },
+    });
+  });
+
+  it("cancels without sending anything", () => {
+    const submit = vi.fn(async (_value: unknown) => undefined);
+    const cancel = vi.fn(async () => undefined);
+    const slot = interactionSlot("secret", keyCard, { submit, cancel });
+    fireEvent.click(slot.getByRole("button", { name: "Cancel" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(submit).not.toHaveBeenCalled();
+  });
+});
+
+const bbProject = { id: "proj_bb", name: "bb" };
+const webProject = { id: "proj_web", name: "web" };
+const docsProject = { id: "proj_docs", name: "docs" };
+const projects = [bbProject, webProject, docsProject];
+const sentry = {
+  ...linear,
+  id: "mcpc_sentry",
+  slug: "sentry",
+  name: "Sentry",
+  url: "https://mcp.sentry.dev/mcp",
+  enabled: false,
+  projects: [{ projectId: "proj_bb", enabled: true }],
+};
+const playwright = {
+  ...linear,
+  id: "mcpc_playwright",
+  slug: "playwright",
+  name: "Playwright",
+  url: "http://127.0.0.1:8742/mcp",
+  homeProjectId: "proj_web",
+};
+
+describe("who can use a connection, in words", () => {
+  it("names where a connection is available", () => {
+    expect(availableIn(linear, projects)).toBe("All projects");
+    expect(
+      availableIn(
+        { ...linear, projects: [{ projectId: "proj_web", enabled: false }] },
+        projects,
+      ),
+    ).toBe("All projects but web");
+    expect(availableIn(sentry, projects)).toBe("bb");
+    expect(
+      availableIn(
+        {
+          ...sentry,
+          projects: projects.map((project) => ({
+            projectId: project.id,
+            enabled: true,
+          })),
+        },
+        projects,
+      ),
+    ).toBe("bb, web and 1 more");
+    expect(availableIn(playwright, projects)).toBe("web");
+    expect(availableIn(figma, projects)).toBe("Off until turned on");
+    expect(
+      availableIn(
+        { ...figma, projects: [{ projectId: "proj_gone", enabled: true }] },
+        projects,
+      ),
+    ).toBe("Off until turned on");
+    expect(overrideLabel(null, true)).toBe("Default · on");
+    expect(overrideLabel(null, false)).toBe("Default · off");
+    expect(overrideLabel("off", true)).toBe("Off");
+  });
+
+  it("plans the smallest set of changes for a choice", () => {
+    expect(planAudience(linear, { kind: "all" })).toEqual({
+      update: null,
+      overrides: [],
+    });
+    expect(
+      planAudience(sentry, { kind: "some", projectIds: ["proj_web"] }),
+    ).toEqual({
+      update: null,
+      overrides: [
+        { projectId: "proj_web", override: "on" },
+        { projectId: "proj_bb", override: null },
+      ],
+    });
+    expect(planAudience(sentry, { kind: "off" })).toEqual({
+      update: null,
+      overrides: [{ projectId: "proj_bb", override: null }],
+    });
+    expect(planAudience(linear, { kind: "project", projectId: "p" })).toEqual({
+      update: { enabled: true, homeProjectId: "p" },
+      overrides: [],
+    });
+    expect(planAudience(playwright, { kind: "all" })).toEqual({
+      update: { enabled: true, homeProjectId: null },
+      overrides: [],
+    });
+  });
+});
+
+function scopedWorld(
+  extra: Record<string, (input: unknown) => unknown> = {},
+  connections: (typeof linear)[] = [linear, sentry, playwright, figma],
+) {
+  return renderSlot(
+    section(),
+    {},
+    {
+      rpc: {
+        "connections.list": () => ({ connections, projects }),
+        "connections.test": () => reached,
+        "tools.list": () => ({ tools: [], failed: [] }),
+        ...extra,
+      },
+    },
+  );
+}
+
+describe("Settings: who can use a connection", () => {
+  it("lists where each connection is available, and the whole row opens it", async () => {
+    const slot = scopedWorld();
+    await slot.findByText("Sentry");
+    const row = slot.getByRole("button", { name: "Open Sentry" });
+    expect(row.textContent).toContain("bb");
+    expect(
+      slot.getByRole("button", { name: "Open Linear" }).textContent,
+    ).toContain("All projects");
+    expect(
+      slot.getByRole("button", { name: "Open Playwright" }).textContent,
+    ).toContain("web");
+    expect(
+      slot.getByRole("button", { name: "Open Figma" }).textContent,
+    ).toContain("Off until turned on");
+    expect(row.getAttribute("aria-describedby")).toContain("mcpc_sentry");
+
+    fireEvent.click(slot.getByText("mcp.sentry.dev/mcp"));
+    await slot.findByRole("heading", { name: "Sentry" });
+    slot.getByRole("button", { name: "Change" });
+  });
+
+  it("switches a connection to some projects", async () => {
+    const calls: [string, unknown][] = [];
+    const slot = scopedWorld({
+      "connections.update": (input) => {
+        calls.push(["connections.update", input]);
+        return { connection: { ...linear, enabled: false } };
+      },
+      "access.setProject": (input) => {
+        calls.push(["access.setProject", input]);
+        return {
+          connection: {
+            ...linear,
+            enabled: false,
+            projects: [{ projectId: "proj_web", enabled: true }],
+          },
+        };
+      },
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+    fireEvent.click(await slot.findByRole("button", { name: "Change" }));
+    expect(
+      slot
+        .getByRole("radio", { name: "All projects" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(slot.queryByRole("radio", { name: "This project only" })).toBeNull();
+    const save = slot.getByRole("button", { name: "Save" });
+    expect(save.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(slot.getByRole("radio", { name: "Only some projects" }));
+    expect(
+      slot.getByRole("button", { name: "Save" }).hasAttribute("disabled"),
+    ).toBe(true);
+    fireEvent.click(slot.getByRole("checkbox", { name: "web" }));
+    fireEvent.click(slot.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls).toEqual([
+        [
+          "connections.update",
+          {
+            connection: "mcpc_linear",
+            update: { enabled: false, homeProjectId: null },
+          },
+        ],
+        [
+          "access.setProject",
+          { projectId: "proj_web", connection: "mcpc_linear", override: "on" },
+        ],
+      ]),
+    );
+    await slot.findByRole("button", { name: "Change" });
+    slot.getByText("web");
+  });
+
+  it("offers this project only for a connection that lives in a project", async () => {
+    const updates: unknown[] = [];
+    const slot = scopedWorld({
+      "connections.update": (input) => {
+        updates.push(input);
+        return { connection: { ...playwright, homeProjectId: null } };
+      },
+    });
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Open Playwright" }),
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Change" }));
+    expect(
+      slot
+        .getByRole("radio", { name: "This project only" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    slot.getByText("Agents in web, and nowhere else.");
+    fireEvent.click(slot.getByRole("radio", { name: "All projects" }));
+    fireEvent.click(slot.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(updates).toEqual([
+        {
+          connection: "mcpc_playwright",
+          update: { enabled: true, homeProjectId: null },
+        },
+      ]),
+    );
+    await slot.findByText("All projects");
+  });
+
+  it("asks who can use it when adding", async () => {
+    const calls: [string, unknown][] = [];
+    const slot = scopedWorld(
+      {
+        "connections.add": (input) => {
+          calls.push(["connections.add", input]);
+          return {
+            connection: { ...linear, enabled: false },
+            probe: reached,
+          };
+        },
+        "access.setProject": (input) => {
+          calls.push(["access.setProject", input]);
+          return {
+            connection: {
+              ...linear,
+              enabled: false,
+              projects: [
+                { projectId: "proj_bb", enabled: true },
+                { projectId: "proj_docs", enabled: true },
+              ],
+            },
+          };
+        },
+      },
+      [],
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    fireEvent.change(slot.getByLabelText("Server address"), {
+      target: { value: "https://mcp.linear.app/mcp" },
+    });
+    expect(
+      slot
+        .getByRole("radio", { name: "All projects" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.click(slot.getByRole("radio", { name: "Only some projects" }));
+    fireEvent.click(slot.getByRole("checkbox", { name: "bb" }));
+    fireEvent.click(slot.getByRole("checkbox", { name: "docs" }));
+    fireEvent.click(slot.getByRole("button", { name: "Add connection" }));
+    await slot.findByText("bb, docs");
+    expect(calls).toEqual([
+      [
+        "connections.add",
+        {
+          url: "https://mcp.linear.app/mcp",
+          name: "Linear",
+          enabled: false,
+          homeProjectId: null,
+        },
+      ],
+      [
+        "access.setProject",
+        { projectId: "proj_bb", connection: "mcpc_linear", override: "on" },
+      ],
+      [
+        "access.setProject",
+        { projectId: "proj_docs", connection: "mcpc_linear", override: "on" },
+      ],
+    ]);
+  });
+
+  it("refreshes the list when a switch changes elsewhere", async () => {
+    let current = [linear];
+    const slot = scopedWorld({
+      "connections.list": () => ({ connections: current, projects }),
+    });
+    await slot.findByText("All projects");
+    current = [{ ...linear, enabled: false }];
+    await slot.emitRealtime("access", { at: 2 });
+    await slot.findByText("Off until turned on");
+  });
+});
+
+function toolNamed(tool: string, enabled = true) {
+  return {
+    name: `linear__${tool}`,
+    tool,
+    connection: "linear",
+    title: null,
+    description: `Does ${tool}.\nMore detail that is not shown.`,
+    inputSchema: {},
+    enabled,
+  };
+}
+
+describe("Settings: a connection's tools", () => {
+  async function openTools(slot: ReturnType<typeof scopedWorld>) {
+    fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+    const tab = await slot.findByRole("tab", { name: "Tools" });
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+  }
+
+  it("switches one tool off for every agent", async () => {
+    const switched: unknown[] = [];
+    const slot = scopedWorld({
+      "tools.list": () => ({
+        tools: [toolNamed("list_issues"), toolNamed("delete_issue", false)],
+        failed: [],
+      }),
+      "tools.setEnabled": (input) => {
+        switched.push(input);
+        return { connection: linear };
+      },
+    });
+    await openTools(slot);
+    const list = await slot.findByRole("switch", {
+      name: "list_issues on for agents",
+    });
+    slot.getByText("Does list_issues.");
+    expect(slot.queryByText(/More detail/u)).toBeNull();
+    expect(
+      slot
+        .getByRole("switch", { name: "delete_issue on for agents" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    slot.getByText(/2 tools, 1 off/u);
+    fireEvent.click(list);
+    await waitFor(() =>
+      expect(switched).toEqual([
+        { connection: "mcpc_linear", tool: "list_issues", enabled: false },
+      ]),
+    );
+    expect(list.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("puts a switch back when the server refuses", async () => {
+    const slot = scopedWorld({
+      "tools.list": () => ({ tools: [toolNamed("list_issues")], failed: [] }),
+      "tools.setEnabled": () => {
+        throw new Error("no connection");
+      },
+    });
+    await openTools(slot);
+    const list = await slot.findByRole("switch", {
+      name: "list_issues on for agents",
+    });
+    fireEvent.click(list);
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "no connection",
+    );
+    expect(list.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("shows a long list a few at a time", async () => {
+    const names = Array.from({ length: 23 }, (_, index) => `tool_${index}`);
+    const slot = scopedWorld({
+      "tools.list": () => ({
+        tools: names.map((name) => toolNamed(name)),
+        failed: [],
+      }),
+    });
+    await openTools(slot);
+    await slot.findByText("tool_0");
+    expect(slot.getAllByRole("switch")).toHaveLength(6);
+    slot.getByText(/6 of 23 tools/u);
+    fireEvent.click(slot.getByRole("button", { name: "Show all" }));
+    expect(slot.getAllByRole("switch")).toHaveLength(23);
+  });
+});
+
+describe("Settings: a project's connections", () => {
+  function projectWorld(calls: [string, unknown][]) {
+    const overrides = new Map<string, "on" | "off">([["mcpc_sentry", "on"]]);
+    const entry = (connection: typeof linear) => ({
+      connection: connection.slug,
+      id: connection.id,
+      name: connection.name,
+      url: connection.url,
+      homeProjectId: connection.homeProjectId,
+      enabled: connection.enabled,
+      override: overrides.get(connection.id) ?? null,
+      on:
+        (overrides.get(connection.id) ??
+          (connection.enabled ? "on" : "off")) === "on",
+      signedIn: false,
+    });
+    return scopedWorld({
+      "access.project": (input) => {
+        calls.push(["access.project", input]);
+        const { projectId } = input as { projectId: string };
+        const project = projects.find(
+          (candidate) => candidate.id === projectId,
+        );
+        return {
+          project,
+          connections: [linear, sentry, figma, playwright]
+            .filter(
+              (connection) =>
+                connection.homeProjectId === null ||
+                connection.homeProjectId === projectId,
+            )
+            .map(entry),
+        };
+      },
+      "access.setProject": (input) => {
+        calls.push(["access.setProject", input]);
+        const { connection, override } = input as {
+          connection: string;
+          override: "on" | "off" | null;
+        };
+        if (override === null) overrides.delete(connection);
+        else overrides.set(connection, override);
+        return { connection: linear };
+      },
+      "connections.add": (input) => {
+        calls.push(["connections.add", input]);
+        return { connection: playwright, probe: reached };
+      },
+    });
+  }
+
+  it("switches a connection per project, and adds one for the project only", async () => {
+    const calls: [string, unknown][] = [];
+    const slot = projectWorld(calls);
+    fireEvent.click(await slot.findByRole("button", { name: "By project" }));
+    await slot.findByRole("heading", { name: "MCP in bb" });
+    const linearInBb = await slot.findByRole("combobox", {
+      name: "Linear in bb",
+    });
+    expect(linearInBb.textContent).toBe("Default · on");
+    expect(
+      slot.getByRole("combobox", { name: "Sentry in bb" }).textContent,
+    ).toBe("On");
+    expect(
+      slot.getByRole("combobox", { name: "Figma in bb" }).textContent,
+    ).toBe("Default · off");
+    expect(
+      slot.queryByRole("combobox", { name: "Playwright in bb" }),
+    ).toBeNull();
+
+    fireEvent.click(linearInBb);
+    fireEvent.click(await slot.findByRole("option", { name: "Off" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "access.setProject",
+        { projectId: "proj_bb", connection: "mcpc_linear", override: "off" },
+      ]),
+    );
+    await waitFor(() =>
+      expect(
+        slot.getByRole("combobox", { name: "Linear in bb" }).textContent,
+      ).toBe("Off"),
+    );
+
+    fireEvent.click(slot.getByRole("combobox", { name: "Project" }));
+    fireEvent.click(await slot.findByRole("option", { name: "web" }));
+    await slot.findByRole("heading", { name: "MCP in web" });
+    await slot.findByRole("combobox", { name: "Playwright in web" });
+    slot.getByText("This project only");
+
+    fireEvent.click(
+      slot.getByRole("button", {
+        name: "Add a connection for this project only",
+      }),
+    );
+    fireEvent.change(await slot.findByLabelText("Server address"), {
+      target: { value: "http://127.0.0.1:8742/mcp" },
+    });
+    expect(
+      slot
+        .getByRole("radio", { name: "This project only" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.click(slot.getByRole("button", { name: "Add connection" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "connections.add",
+        {
+          url: "http://127.0.0.1:8742/mcp",
+          name: "127.0.0.1:8742",
+          enabled: true,
+          homeProjectId: "proj_web",
+        },
+      ]),
+    );
+  });
+});
+
+function threadSection() {
+  const found = app.threadContextItems.find(
+    (candidate) => candidate.id === "thread-connections",
+  )?.card;
+  if (found?.kind !== "section") throw new Error("no thread context section");
+  return found;
+}
+
+function threadInfoSection() {
+  const found = app.threadInfoSections.find(
+    (candidate) => candidate.id === "thread-connections",
+  );
+  if (found === undefined) throw new Error("no thread info section");
+  return found;
+}
+
+describe("Thread: where the connections show", () => {
+  it("adds nothing to the composer", () => {
+    expect(app.composerCustomizations).toEqual([]);
+  });
+
+  it("shows in the thread context card and in the Info tab, after Child threads and Forks", () => {
+    expect(
+      app.threadContextItems.find(
+        (candidate) => candidate.id === "thread-connections",
+      ),
+    ).toMatchObject({
+      group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+      order: 30,
+    });
+    expect(threadInfoSection()).toMatchObject({
+      group: experimental_THREAD_INFO_SECTION_GROUPS.related,
+      order: 30,
+    });
+  });
+});
+
+describe.each([
+  { place: "card" as const, where: "the thread context card" },
+  { place: "info" as const, where: "the Info tab" },
+])("Thread: the connections in $where", ({ place }) => {
+  function threadEntry(connection: typeof linear, on: boolean) {
+    return {
+      connection: connection.slug,
+      id: connection.id,
+      name: connection.name,
+      url: connection.url,
+      homeProjectId: connection.homeProjectId,
+      enabled: connection.enabled,
+      override: null,
+      on,
+      signedIn: false,
+    };
+  }
+
+  function threadWorld(
+    entries: () => ReturnType<typeof threadEntry>[],
+    extra: Record<string, (input: unknown) => unknown> = {},
+    experiments: string[] = ["mcpGateway"],
+  ) {
+    const props = {
+      threadId: "thr_one",
+      projectId: "proj_bb",
+      environment: null,
+    };
+    const options = {
+      context: { threadId: "thr_one", projectId: "proj_bb" },
+      experiments,
+      rpc: {
+        "access.thread": (input: unknown) => ({
+          threadId: (input as { threadId: string }).threadId,
+          projectId: "proj_bb",
+          connections: entries(),
+        }),
+        "connections.test": (input: unknown) =>
+          (input as { connection: string }).connection === notes.id
+            ? needsSignIn
+            : reached,
+        ...extra,
+      },
+    };
+    return place === "card"
+      ? renderSlot(threadSection(), props, options)
+      : renderSlot(threadInfoSection(), props, options);
+  }
+
+  it("counts the connections on in the thread and switches one for this thread only", async () => {
+    const set: unknown[] = [];
+    let linearOn = true;
+    const slot = threadWorld(
+      () => [
+        threadEntry(linear, linearOn),
+        threadEntry(notes, true),
+        threadEntry(figma, false),
+      ],
+      {
+        "access.setThread": (input) => {
+          set.push(input);
+          linearOn = (input as { override: string }).override === "on";
+          return { connection: linear };
+        },
+      },
+    );
+    const section = await slot.findByRole("region", {
+      name: "MCP connections",
+    });
+    expect(section.querySelector("h3")?.textContent).toBe("MCP connections2");
+    const linearSwitch = await slot.findByRole("switch", {
+      name: "Linear in this thread",
+    });
+    expect(linearSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(
+      slot
+        .getByRole("switch", { name: "Figma in this thread" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    await slot.findByText("Needs sign-in");
+    expect(
+      slot.rpcCalls.filter((call) => call.method === "connections.test"),
+    ).toHaveLength(2);
+
+    fireEvent.click(linearSwitch);
+    await waitFor(() =>
+      expect(set).toEqual([
+        { threadId: "thr_one", connection: "mcpc_linear", override: "off" },
+      ]),
+    );
+    await waitFor(() =>
+      expect(
+        slot
+          .getByRole("region", { name: "MCP connections" })
+          .querySelector("h3")?.textContent,
+      ).toBe("MCP connections1"),
+    );
+
+    fireEvent.click(slot.getByRole("button", { name: "Manage" }));
+    expect(slot.navigateCalls).toContainEqual({
+      method: "experimental_toSettings",
+    });
+  });
+
+  it("follows switches changed elsewhere", async () => {
+    let on = false;
+    const slot = threadWorld(() => [threadEntry(linear, on)]);
+    const linearSwitch = await slot.findByRole("switch", {
+      name: "Linear in this thread",
+    });
+    expect(linearSwitch.getAttribute("aria-checked")).toBe("false");
+    on = true;
+    await slot.emitRealtime("access", { at: 1 });
+    await waitFor(() =>
+      expect(
+        slot
+          .getByRole("switch", { name: "Linear in this thread" })
+          .getAttribute("aria-checked"),
+      ).toBe("true"),
+    );
+  });
+
+  it("is hidden when the thread has no connections, or the experiment is off", async () => {
+    const empty = threadWorld(() => []);
+    await waitFor(() =>
+      expect(
+        empty.rpcCalls.some((call) => call.method === "access.thread"),
+      ).toBe(true),
+    );
+    expect(empty.queryByRole("region")).toBeNull();
+    cleanup();
+
+    const off = threadWorld(() => [threadEntry(linear, true)], {}, []);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(off.queryByRole("region")).toBeNull();
+    expect(off.rpcCalls).toEqual([]);
+  });
+});

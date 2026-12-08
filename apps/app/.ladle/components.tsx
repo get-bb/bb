@@ -89,10 +89,10 @@ export const Provider: GlobalProvider = ({
   );
 
   return (
-    <MemoryRouter initialEntries={["/"]}>
-      <RouteNavigationProvider>
-        <JotaiProvider store={store}>
-          <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/"]}>
+        <RouteNavigationProvider>
+          <JotaiProvider store={store}>
             <WorkerPoolContextProvider
               poolOptions={{
                 workerFactory: createDiffWorker,
@@ -109,9 +109,9 @@ export const Provider: GlobalProvider = ({
                 </div>
               </TooltipProvider>
             </WorkerPoolContextProvider>
-          </QueryClientProvider>
-        </JotaiProvider>
-      </RouteNavigationProvider>
-    </MemoryRouter>
+          </JotaiProvider>
+        </RouteNavigationProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 };

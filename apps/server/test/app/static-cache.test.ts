@@ -3,6 +3,11 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  PLUGIN_SHELL_SUMMARY_VERSION,
+  pluginListResponseSchema,
+  toPluginShellSummary,
+} from "@bb/server-contract";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../../src/server.js";
 import { createTestAppHarness } from "../helpers/test-app.js";
@@ -143,7 +148,7 @@ describe("production static cache headers", () => {
     }
   });
 
-  it("embeds the plugin list the API serves in the shell so plugin boot never waits on it", async () => {
+  it("embeds the shell summary the API serves in the shell so plugin boot never waits on it", async () => {
     const staticDir = await mkdtemp(join(tmpdir(), "bb-server-shell-"));
     await writeFile(
       join(staticDir, "index.html"),
@@ -152,9 +157,12 @@ describe("production static cache headers", () => {
     const harness = await createTestAppHarness();
     const serverApp = createApp(harness.deps, { staticDir });
     try {
-      const listed = await (
-        await serverApp.app.request("/api/v1/plugins")
+      const summarized = await (
+        await serverApp.app.request("/api/v1/plugins/shell-summary")
       ).json();
+      const listed = pluginListResponseSchema.parse(
+        await (await serverApp.app.request("/api/v1/plugins")).json(),
+      );
       const shellResponse = await serverApp.app.request("/threads/thr_123", {
         headers: { "accept-encoding": "gzip" },
       });
@@ -167,7 +175,11 @@ describe("production static cache headers", () => {
           shell,
         )?.[1];
       expect(embedded).toBeDefined();
-      expect(JSON.parse(embedded ?? "")).toEqual(listed);
+      expect(JSON.parse(embedded ?? "")).toEqual(summarized);
+      expect(summarized).toEqual({
+        version: PLUGIN_SHELL_SUMMARY_VERSION,
+        plugins: listed.plugins.map(toPluginShellSummary),
+      });
     } finally {
       await serverApp.closeWebSockets();
       await harness.cleanup();

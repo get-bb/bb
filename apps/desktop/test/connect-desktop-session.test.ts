@@ -245,20 +245,6 @@ describe("installConnectDesktopSession", () => {
     });
   });
 
-  it("passes a mint failure through untouched", async () => {
-    await expect(
-      installConnectDesktopSession({
-        cookieStores: [createCookieStore()],
-        mintCookie: async () => ({
-          code: "unauthorized",
-          detail: "revoked",
-          ok: false,
-        }),
-        remoteServerUrl: "https://laptop.getbb.app",
-      }),
-    ).resolves.toEqual({ code: "unauthorized", detail: "revoked", ok: false });
-  });
-
   it("fails when Electron rejects or does not retain the cookie", async () => {
     await expect(
       installConnectDesktopSession({

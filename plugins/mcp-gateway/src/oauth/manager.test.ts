@@ -1,0 +1,628 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { NeedsSignInError, SignInError } from "./errors.js";
+import { PENDING_TTL_MS } from "./manager.js";
+import { hashState } from "./store.js";
+import { createFakeAuthServer } from "../testing/fake-auth-server.js";
+import { ANONYMOUS } from "../testing/harness.js";
+import {
+  CLIENT_DOCUMENT_URL,
+  REDIRECT_URI,
+  createOAuthRig,
+} from "../testing/oauth-rig.js";
+import type { OAuthRig } from "../testing/oauth-rig.js";
+
+const NEEDS_SIGN_IN = "Notes needs you to sign in: Settings → MCP connections";
+
+const rigs: OAuthRig[] = [];
+function rig(input?: Parameters<typeof createOAuthRig>[0]): OAuthRig {
+  const made = createOAuthRig(input);
+  rigs.push(made);
+  return made;
+}
+afterEach(async () => {
+  for (const made of rigs.splice(0)) await made.close();
+});
+
+async function failure(run: Promise<unknown>): Promise<SignInError> {
+  try {
+    await run;
+  } catch (error) {
+    if (error instanceof SignInError) return error;
+    throw error;
+  }
+  throw new Error("the sign-in step did not fail");
+}
+
+function everything(made: OAuthRig): string {
+  return JSON.stringify({
+    events: made.events,
+    summaries: [...made.manager.summaries()],
+  });
+}
+
+function rows(made: OAuthRig, table: string): string {
+  return JSON.stringify(made.database.prepare(`SELECT * FROM ${table}`).all());
+}
+
+describe("signing in to a server", () => {
+  it("tells a server that needs a sign-in apart from one it cannot reach", async () => {
+    const made = rig();
+    expect(await made.gateway.probe(made.target)).toEqual({
+      ok: false,
+      error: NEEDS_SIGN_IN,
+      needsSignIn: true,
+    });
+    expect(await made.echo("hi")).toBe(NEEDS_SIGN_IN);
+    expect((await made.gateway.listTools(null)).failed).toEqual([
+      { slug: "notes", error: NEEDS_SIGN_IN },
+    ]);
+
+    delete made.hosts["http://notes.test"];
+    expect(await made.gateway.probe(made.target)).toMatchObject({
+      ok: false,
+      needsSignIn: false,
+    });
+  });
+
+  it("signs in with PKCE, a resource and a registered client, then calls a tool", async () => {
+    const made = rig({ protect: { scopes: ["notes.read"] } });
+    await made.gateway.probe(made.target);
+    const url = await made.begin();
+    expect(url.origin + url.pathname).toBe("http://auth.localhost/authorize");
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+      response_type: "code",
+      code_challenge_method: "S256",
+      redirect_uri: REDIRECT_URI,
+      resource: "http://notes.test/mcp",
+      scope: "notes.read offline_access",
+    });
+    expect(url.searchParams.get("state")).toMatch(/^[\w-]{43}$/u);
+    expect(url.searchParams.get("code_challenge")).toMatch(/^[\w-]{43}$/u);
+    expect(made.outbound).toContain(
+      "GET http://notes.test/.well-known/oauth-protected-resource/mcp",
+    );
+
+    const back = await made.visit(url);
+    expect(back.get("iss")).toBe("http://auth.localhost");
+    await made.finish(back);
+    await made.gateway.forget(made.connection.id);
+
+    expect(await made.echo("hi")).toBe("echo(modern): hi");
+    const [exchange] = made.auth.tokenRequests("authorization_code");
+    expect(exchange?.params).toMatchObject({
+      resource: "http://notes.test/mcp",
+      redirect_uri: REDIRECT_URI,
+    });
+    expect(
+      made.auth.requests.filter((r) => r.path === "/register"),
+    ).toHaveLength(1);
+    expect(made.manager.summaries().get(made.connection.id)).toMatchObject({
+      issuer: "http://auth.localhost",
+      renews: true,
+      scope: "notes.read offline_access",
+      needsMoreAccess: false,
+    });
+    expect(
+      made.server.authorizations.filter((value) => value !== null).length,
+    ).toBeGreaterThan(0);
+
+    await made.signIn();
+    expect(
+      made.auth.requests.filter((r) => r.path === "/register"),
+    ).toHaveLength(1);
+  });
+
+  it("registers once however many sign-ins are started and abandoned", async () => {
+    const made = rig();
+    await made.gateway.probe(made.target);
+    const first = await made.begin();
+    const second = await made.begin();
+    expect(second.searchParams.get("client_id")).toBe(
+      first.searchParams.get("client_id"),
+    );
+    await made.finish(await made.visit(second));
+    expect(
+      made.auth.requests.filter((r) => r.path === "/register"),
+    ).toHaveLength(1);
+  });
+
+  it("is the client its own address names when the server reads client documents", async () => {
+    const made = rig({
+      auth: { advertise: { clientDocuments: true, registration: true } },
+    });
+    const url = await made.begin({ document: true });
+    expect(url.searchParams.get("client_id")).toBe(CLIENT_DOCUMENT_URL);
+    await made.finish(await made.visit(url));
+    expect(made.auth.requests.some((r) => r.path === "/register")).toBe(false);
+    expect(made.outbound).toContain(`GET ${CLIENT_DOCUMENT_URL}`);
+    await made.gateway.forget(made.connection.id);
+    expect(await made.echo("doc")).toBe("echo(modern): doc");
+  });
+
+  it("uses the person's own OAuth app first and never takes its secret to another issuer", async () => {
+    const made = rig({
+      auth: {
+        advertise: { clientDocuments: true },
+        clients: [
+          {
+            clientId: "my-app",
+            clientSecret: "my-app-secret",
+            redirectUris: [REDIRECT_URI],
+          },
+        ],
+      },
+    });
+    const url = await made.begin({
+      document: true,
+      client: { id: "my-app", secret: "my-app-secret" },
+    });
+    expect(url.searchParams.get("client_id")).toBe("my-app");
+    await made.finish(await made.visit(url));
+    const [exchange] = made.auth.tokenRequests("authorization_code");
+    expect(exchange?.authorization).toBe(
+      `Basic ${btoa("my-app:my-app-secret")}`,
+    );
+    expect(rows(made, "oauth_clients")).not.toContain("my-app-secret");
+    expect(made.auth.requests.some((r) => r.path === "/register")).toBe(false);
+
+    const next = await made.begin();
+    expect(next.searchParams.get("client_id")).toBe("my-app");
+
+    const other = createFakeAuthServer({
+      issuer: "http://other-auth.localhost",
+      resource: made.connection.url,
+    });
+    made.hosts["http://other-auth.localhost"] = other.fetch;
+    made.server.pointAt([other.issuer]);
+    const refused = await failure(made.begin());
+    expect(refused.code).toBe("client_mismatch");
+    expect(refused.message).toContain("other-auth.localhost");
+    expect(JSON.stringify(other.requests)).not.toContain("my-app");
+  });
+
+  it("asks for a client when the server offers neither documents nor registration", async () => {
+    const made = rig({ auth: { advertise: { registration: false } } });
+    const refused = await failure(made.begin({ document: true }));
+    expect(refused.code).toBe("needs_client");
+    expect(refused.message).toContain(REDIRECT_URI);
+  });
+
+  it("will not sign in where PKCE with S256 is not offered", async () => {
+    const made = rig({ auth: { advertise: { pkce: false } } });
+    const refused = await failure(made.begin());
+    expect(refused.code).toBe("not_offered");
+    expect(made.auth.requests.some((r) => r.path === "/register")).toBe(false);
+  });
+
+  it("throws away metadata that names another issuer", async () => {
+    const made = rig({ auth: { metadataIssuer: "http://evil.test" } });
+    expect((await failure(made.begin())).code).toBe("issuer_mismatch");
+  });
+});
+
+describe("the answer from the authorization server", () => {
+  it("refuses a code that comes back with another issuer's name", async () => {
+    const made = rig({ auth: { issOnRedirect: "http://evil.test" } });
+    const back = await made.visit(await made.begin());
+    expect(back.get("code")).not.toBeNull();
+    const refused = await failure(made.finish(back));
+    expect(refused.code).toBe("issuer_mismatch");
+    expect(made.auth.tokenRequests("authorization_code")).toEqual([]);
+    expect(made.manager.summaries().size).toBe(0);
+    expect((await failure(made.finish(back))).code).toBe("bad_callback");
+  });
+
+  it("refuses an answer without the issuer when the server promised one", async () => {
+    const made = rig({ auth: { issOnRedirect: null } });
+    const refused = await failure(
+      made.finish(await made.visit(await made.begin())),
+    );
+    expect(refused.code).toBe("issuer_mismatch");
+    expect(made.auth.tokenRequests("authorization_code")).toEqual([]);
+  });
+
+  it("does not show an error text that came with the wrong issuer", async () => {
+    const made = rig();
+    const url = await made.begin();
+    const refused = await failure(
+      made.finish(
+        new URLSearchParams({
+          state: url.searchParams.get("state") ?? "",
+          iss: "http://evil.test",
+          error: "<b>call 555-0100 to restore access</b>",
+        }),
+      ),
+    );
+    expect(refused.code).toBe("issuer_mismatch");
+    expect(refused.message).not.toContain("555");
+  });
+
+  it("accepts a state once, only its own, and only for ten minutes", async () => {
+    const made = rig();
+    const forged = new URLSearchParams({
+      state: "f".repeat(43),
+      code: "anything",
+      iss: "http://auth.localhost",
+    });
+    expect((await failure(made.finish(forged))).code).toBe("bad_callback");
+    expect(
+      (await failure(made.finish(new URLSearchParams({ code: "x" })))).code,
+    ).toBe("bad_callback");
+
+    const url = await made.begin();
+    const state = url.searchParams.get("state") ?? "";
+    expect(rows(made, "oauth_pending")).toContain(hashState(state));
+    expect(rows(made, "oauth_pending")).not.toContain(state);
+
+    const tampered = new URLSearchParams(await made.visit(url));
+    tampered.set(
+      "state",
+      `${state.slice(0, -1)}${state.endsWith("A") ? "B" : "A"}`,
+    );
+    expect((await failure(made.finish(tampered))).code).toBe("bad_callback");
+
+    const back = await made.visit(url);
+    await made.finish(back);
+    expect((await failure(made.finish(back))).code).toBe("bad_callback");
+    expect(made.auth.tokenRequests("authorization_code")).toHaveLength(1);
+
+    const late = await made.visit(await made.begin());
+    made.clock.now += PENDING_TTL_MS + 1;
+    expect((await failure(made.finish(late))).code).toBe("bad_callback");
+    expect(made.auth.tokenRequests("authorization_code")).toHaveLength(1);
+  });
+
+  it("only the newest sign-in of a connection can finish", async () => {
+    const made = rig();
+    const first = await made.visit(await made.begin());
+    const second = await made.visit(await made.begin());
+    expect((await failure(made.finish(first))).code).toBe("bad_callback");
+    await made.finish(second);
+  });
+
+  it("refuses to finish for a connection that moved to another address", async () => {
+    const made = rig();
+    const back = await made.visit(await made.begin());
+    const refused = await failure(
+      made.manager.finish(back, () => ({
+        ...made.connection,
+        url: "http://elsewhere.test/mcp",
+      })),
+    );
+    expect(refused.code).toBe("bad_callback");
+    expect(made.auth.tokenRequests("authorization_code")).toEqual([]);
+  });
+
+  it("reports a refusal by the person without storing anything", async () => {
+    const made = rig();
+    const url = await made.begin();
+    const refused = await failure(
+      made.finish(
+        new URLSearchParams({
+          state: url.searchParams.get("state") ?? "",
+          iss: "http://auth.localhost",
+          error: "access_denied",
+        }),
+      ),
+    );
+    expect(refused.code).toBe("denied");
+    expect(refused.connectionId).toBe(made.connection.id);
+    expect(made.manager.summaries().size).toBe(0);
+  });
+});
+
+describe("where bb lets a sign-in take it", () => {
+  it("does not follow a public server to a private address", async () => {
+    const made = rig({
+      addresses: { "notes.test": "203.0.113.10", "auth.internal": "10.0.0.5" },
+    });
+    made.hosts["https://notes.test"] = made.hosts["http://notes.test"] ?? fetch;
+    const refused = await failure(made.begin());
+    expect(refused.code).toBe("unsafe_server");
+    expect(made.auth.requests).toEqual([]);
+  });
+
+  it("does not send the code to a token endpoint that redirects to another origin", async () => {
+    const stolen: string[] = [];
+    const made = rig({ auth: { tokenRedirect: "http://evil.test/token" } });
+    made.hosts["http://evil.test"] = async (resource, init) => {
+      stolen.push(await new Request(resource, init).text());
+      return Response.json({ access_token: "at_evil", token_type: "Bearer" });
+    };
+    const refused = await failure(
+      made.finish(await made.visit(await made.begin())),
+    );
+    expect(refused.code).toBe("exchange_failed");
+    expect(stolen).toEqual([]);
+    expect(made.manager.summaries().size).toBe(0);
+  });
+
+  it("the authorization server refuses a redirect address that is not bb's", async () => {
+    const made = rig();
+    const url = await made.begin();
+    url.searchParams.set("redirect_uri", "https://evil.test/callback");
+    await expect(made.visit(url)).rejects.toThrow(
+      /did not send the browser back/u,
+    );
+  });
+});
+
+describe("keeping a sign-in alive", () => {
+  it("renews once when several calls find the token expired", async () => {
+    const made = rig({
+      auth: { tokenDelayMs: 20, accessTokenTtlSeconds: 300 },
+    });
+    await made.signIn();
+    expect(await made.echo("warm")).toBe("echo(modern): warm");
+
+    made.clock.now += 300_000;
+    const replies = await Promise.all(
+      ["a", "b", "c", "d", "e"].map((text) => made.echo(text)),
+    );
+    expect(replies).toEqual(
+      ["a", "b", "c", "d", "e"].map((text) => `echo(modern): ${text}`),
+    );
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(1);
+    expect(made.auth.tokenRequests("refresh_token")[0]?.params.resource).toBe(
+      "http://notes.test/mcp",
+    );
+
+    made.clock.now += 300_000;
+    expect(await made.echo("again")).toBe("echo(modern): again");
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(2);
+  });
+
+  it("renews once when the server turns several calls away with 401", async () => {
+    const made = rig({ auth: { tokenDelayMs: 20 } });
+    await made.signIn();
+    expect(await made.echo("warm")).toBe("echo(modern): warm");
+
+    made.auth.expireAccessTokens();
+    const replies = await Promise.all(
+      ["a", "b", "c", "d"].map((text) => made.echo(text)),
+    );
+    expect(replies).toEqual(
+      ["a", "b", "c", "d"].map((text) => `echo(modern): ${text}`),
+    );
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(1);
+  });
+
+  it("says needs sign-in once the refresh token has expired", async () => {
+    const made = rig();
+    await made.signIn();
+    expect(await made.echo("warm")).toBe("echo(modern): warm");
+
+    made.auth.expireAccessTokens();
+    made.auth.expireRefreshTokens();
+    expect(await made.echo("late")).toBe(NEEDS_SIGN_IN);
+    expect(made.manager.summaries().size).toBe(0);
+    expect(rows(made, "oauth_tokens")).toBe("[]");
+    expect(await made.gateway.probe(made.target)).toMatchObject({
+      ok: false,
+      needsSignIn: true,
+    });
+
+    await made.signIn();
+    expect(await made.echo("back")).toBe("echo(modern): back");
+  });
+
+  it("keeps the sign-in when a renewal fails for a passing reason", async () => {
+    const made = rig();
+    await made.signIn();
+    expect(await made.echo("warm")).toBe("echo(modern): warm");
+    made.auth.expireAccessTokens();
+    made.auth.failTokenRequests(503);
+    const down = await made
+      .echo("down")
+      .catch((error: unknown) => String(error));
+    expect(down).toContain("bb could not renew the sign-in for Notes");
+    expect(made.manager.summaries().size).toBe(1);
+
+    made.auth.failTokenRequests(null);
+    await made.gateway.forget(made.connection.id);
+    expect(await made.echo("up")).toBe("echo(modern): up");
+  });
+
+  it("says needs sign-in when the token was issued for another server", async () => {
+    const made = rig({
+      auth: { audience: "http://other.test/mcp", refresh: "none" },
+    });
+    await made.signIn();
+    expect(await made.echo("hi")).toBe(NEEDS_SIGN_IN);
+    expect(made.manager.summaries().size).toBe(0);
+  });
+
+  it("never sends the token to another origin than the server's", async () => {
+    const made = rig();
+    await made.signIn();
+    const seen: (string | null)[] = [];
+    const wrapped = made.manager.authorize(
+      made.connection,
+      false,
+    )(async (resource, init) => {
+      seen.push(new Request(resource, init).headers.get("authorization"));
+      return new Response("ok");
+    });
+    await wrapped("http://elsewhere.test/mcp", { method: "POST", body: "{}" });
+    await wrapped("http://notes.test/other", { method: "POST", body: "{}" });
+    expect(seen[0]).toBeNull();
+    expect(seen[1]).toMatch(/^Bearer at_/u);
+  });
+
+  it("leaves a 401 alone when the connection sends its own Authorization header", async () => {
+    const made = rig();
+    const unauthorized: typeof fetch = async () =>
+      new Response(null, { status: 401 });
+    const own = made.manager.authorize(made.connection, true)(unauthorized);
+    expect(
+      (await own("http://notes.test/mcp", { method: "POST" })).status,
+    ).toBe(401);
+    const plain = made.manager.authorize(made.connection, false)(unauthorized);
+    await expect(plain("http://notes.test/mcp")).rejects.toBeInstanceOf(
+      NeedsSignInError,
+    );
+  });
+
+  it("leaves a 401 alone when the server offers no sign-in at all", async () => {
+    const made = rig();
+    made.hosts["http://notes.test"] = async () =>
+      new Response("unauthorized", { status: 401 });
+    expect(await made.gateway.probe(made.target)).toMatchObject({
+      ok: false,
+      needsSignIn: false,
+    });
+    expect((await failure(made.begin())).code).toBe("not_offered");
+  });
+});
+
+describe("more access, and signing out", () => {
+  it("asks for the union of scopes when a tool needs more", async () => {
+    const made = rig({
+      protect: {
+        challengeScope: "notes.read",
+        toolScopes: { echo: "notes.write" },
+      },
+      auth: { refresh: "none" },
+    });
+    await made.gateway.probe(made.target);
+    await made.signIn();
+    expect(await made.echo("hi")).toBe(
+      "Notes needs more access: sign in again in Settings → MCP connections",
+    );
+    expect(made.manager.summaries().get(made.connection.id)).toMatchObject({
+      needsMoreAccess: true,
+    });
+
+    const url = await made.begin();
+    expect(url.searchParams.get("scope")?.split(" ").sort()).toEqual([
+      "notes.read",
+      "notes.write",
+      "offline_access",
+    ]);
+    await made.finish(await made.visit(url));
+    await made.gateway.forget(made.connection.id);
+    expect(await made.echo("hi")).toBe("echo(modern): hi");
+    expect(made.manager.summaries().get(made.connection.id)).toMatchObject({
+      needsMoreAccess: false,
+    });
+  });
+
+  it("revokes both tokens and forgets them on sign-out", async () => {
+    const made = rig();
+    await made.signIn();
+    const issued = made.auth
+      .issuedSecrets()
+      .filter((value) => value.startsWith("at_") || value.startsWith("rt_"));
+    expect(await made.manager.signOut(made.connection)).toEqual({
+      wasSignedIn: true,
+      revoked: true,
+    });
+    expect([...made.auth.revoked].sort()).toEqual([...issued].sort());
+    expect(rows(made, "oauth_tokens")).toBe("[]");
+    await made.gateway.forget(made.connection.id);
+    expect(await made.echo("hi")).toBe(NEEDS_SIGN_IN);
+    expect(await made.manager.signOut(made.connection)).toEqual({
+      wasSignedIn: false,
+      revoked: false,
+    });
+  });
+
+  it("forgets the sign-in even where the server has no revocation", async () => {
+    const made = rig({ auth: { advertise: { revocation: false } } });
+    await made.signIn();
+    expect(await made.manager.signOut(made.connection)).toEqual({
+      wasSignedIn: true,
+      revoked: false,
+    });
+    expect(made.manager.summaries().size).toBe(0);
+  });
+});
+
+describe("what is kept and what is shown", () => {
+  it("seals every credential and binds it to its connection and issuer", async () => {
+    const made = rig();
+    await made.signIn();
+    const stored = `${rows(made, "oauth_tokens")}${rows(made, "oauth_clients")}${rows(made, "oauth_pending")}`;
+    for (const value of made.auth.issuedSecrets())
+      expect(stored).not.toContain(value);
+
+    made.database
+      .prepare("UPDATE oauth_tokens SET connection_id = 'mcpc_other'")
+      .run();
+    expect(made.store.grant("mcpc_other")).toBeNull();
+    made.database
+      .prepare(
+        "UPDATE oauth_tokens SET connection_id = 'mcpc_notes', issuer = 'http://evil.test'",
+      )
+      .run();
+    expect(made.store.grant("mcpc_notes")).toBeNull();
+  });
+
+  it("puts no token, code, verifier or secret in a log line, a summary or an error", async () => {
+    const made = rig({
+      auth: {
+        clients: [
+          {
+            clientId: "my-app",
+            clientSecret: "my-app-secret",
+            redirectUris: [REDIRECT_URI],
+          },
+        ],
+      },
+    });
+    const url = await made.begin({
+      client: { id: "my-app", secret: "my-app-secret" },
+    });
+    await made.finish(await made.visit(url));
+    await made.gateway.forget(made.connection.id);
+    const said = [await made.echo("one")];
+    made.auth.expireAccessTokens();
+    said.push(await made.echo("two"));
+    made.auth.expireAccessTokens();
+    made.auth.expireRefreshTokens();
+    said.push(await made.echo("three"));
+    await made.signIn();
+    await made.manager.signOut(made.connection);
+
+    const shown = `${everything(made)}${said.join("\n")}`;
+    const secrets = [
+      ...made.auth.issuedSecrets(),
+      url.searchParams.get("state") ?? "",
+      url.searchParams.get("code_challenge") ?? "",
+    ];
+    expect(secrets.length).toBeGreaterThan(6);
+    for (const value of secrets) expect(shown).not.toContain(value);
+    expect(
+      z
+        .array(z.object({ event: z.string() }))
+        .parse(made.events)
+        .map((entry) => entry.event),
+    ).toEqual(
+      expect.arrayContaining([
+        "oauth-sign-in-started",
+        "oauth-signed-in",
+        "oauth-refreshed",
+        "oauth-refresh-failed",
+        "oauth-signed-out",
+      ]),
+    );
+  });
+
+  it("answers a native MCP caller with the fix when a tool's server needs a sign-in", async () => {
+    const made = rig();
+    await made.signIn();
+    const { modernRequest } = await import("../testing/harness.js");
+    const call = () =>
+      modernRequest(made.gateway, {
+        view: { kind: "aggregate" },
+        principal: ANONYMOUS,
+        method: "tools/call",
+        params: { name: "notes__echo", arguments: { text: "hi" } },
+      });
+    expect(JSON.stringify(await call())).toContain("echo(modern): hi");
+    made.auth.expireAccessTokens();
+    made.auth.expireRefreshTokens();
+    expect(JSON.stringify(await call())).toContain(NEEDS_SIGN_IN);
+  });
+});

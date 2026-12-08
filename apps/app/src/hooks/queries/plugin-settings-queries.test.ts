@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { fetchFrontendCandidates } from "@/lib/plugin-frontend";
-import { markEnabledPluginListStale } from "@/hooks/cache-owners/plugin-cache-owner";
-import { pluginListQueryKey } from "./query-keys";
-import {
-  fetchInstalledPlugins,
-  removePlugin,
-  toPluginListItem,
-} from "./plugin-settings-queries";
+import { PLUGIN_SHELL_SUMMARY_VERSION } from "@bb/server-contract";
+import { makePluginShellSummary } from "@/test/fixtures/plugins";
+import { markPluginShellSummaryStale } from "@/hooks/cache-owners/plugin-cache-owner";
+import { pluginShellSummaryQueryKey } from "./query-keys";
+import { fetchInstalledPlugins } from "./plugin-list-requests";
+import { removePlugin, toPluginListItem } from "./plugin-settings-queries";
 
 const listPlugins = async (f: typeof fetch) => ({
   plugins: (await fetchInstalledPlugins(f)).map(toPluginListItem),
@@ -70,6 +69,15 @@ const ROW = {
   logoDarkUrl: null,
 };
 
+function shellSummaryBody(hash: string) {
+  return {
+    version: PLUGIN_SHELL_SUMMARY_VERSION,
+    plugins: [
+      makePluginShellSummary({ id: "linear", app: pluginWithBundle(hash).app }),
+    ],
+  };
+}
+
 function pluginWithBundle(hash: string) {
   return {
     ...ROW,
@@ -97,14 +105,13 @@ afterEach(() => {
 });
 
 describe("plugin list envelope", () => {
-  it("lets the frontend loader reuse the app plugin list", async () => {
-    const plugin = pluginWithBundle("abc");
+  it("lets the frontend loader reuse the shell summary", async () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(
-      pluginListQueryKey(true),
-      await fetchInstalledPlugins(fetchReturning({ plugins: [plugin] })),
+      pluginShellSummaryQueryKey(),
+      shellSummaryBody("abc").plugins,
     );
-    const networkFetch = vi.fn(fetchReturning({ plugins: [plugin] }));
+    const networkFetch = vi.fn(fetchReturning(shellSummaryBody("abc")));
     vi.stubGlobal("fetch", networkFetch);
 
     await expect(
@@ -128,9 +135,7 @@ describe("plugin list envelope", () => {
             resolveOlderRequest = resolve;
           }),
       )
-      .mockImplementationOnce(
-        fetchReturning({ plugins: [pluginWithBundle("new")] }),
-      );
+      .mockImplementationOnce(fetchReturning(shellSummaryBody("new")));
     vi.stubGlobal("fetch", networkFetch);
 
     const olderCandidates = fetchFrontendCandidates(
@@ -140,10 +145,8 @@ describe("plugin list envelope", () => {
     await vi.waitFor(() => {
       expect(networkFetch).toHaveBeenCalledTimes(1);
     });
-    const refresh = markEnabledPluginListStale({ queryClient });
-    resolveOlderRequest(
-      await fetchReturning({ plugins: [pluginWithBundle("old")] })(""),
-    );
+    const refresh = markPluginShellSummaryStale({ queryClient });
+    resolveOlderRequest(await fetchReturning(shellSummaryBody("old"))(""));
 
     await expect(olderCandidates).resolves.toMatchObject({
       candidates: [

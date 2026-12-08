@@ -16,8 +16,8 @@ runs:
       env:
         SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
       with:
-        path: ${{ runner.temp }}/pnpm-${{ inputs.pnpm-version }}/bin/pnpm
-        key: pnpm-executable-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.pnpm-version }}-${{ hashFiles('.github/actions/setup-workspace/pnpm-*.sha256') }}
+        path: ${{ runner.temp }}/pnpm-${{ inputs.pnpm-version }}/archive
+        key: pnpm-executable-v2-${{ runner.os }}-${{ runner.arch }}-${{ inputs.pnpm-version }}-${{ hashFiles('.github/actions/setup-workspace/pnpm-*.sha256') }}
     - name: Set up pnpm
       shell: bash
       env:

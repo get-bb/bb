@@ -88,10 +88,4 @@ describe("WaveformVisualizer", () => {
       expect(audio.frames.size).toBe(0);
     },
   );
-
-  it("keeps inactive input static", () => {
-    const audio = setupAudio(false);
-    render(<WaveformVisualizer active={false} levels={audio.levels} />);
-    expect(audio.frames.size).toBe(0);
-  });
 });

@@ -1,0 +1,39 @@
+# bb-box is a pnpm workspace of its own, apart from the repository's root workspace.
+packages:
+  - platform
+  - packages/*
+  - apps/*
+  - package
+# Astryx only prints a nudge to run its setup tool.
+allowBuilds:
+  "@astryxdesign/core": false
+  "@astryxdesign/cli": false
+  esbuild: true
+
+# The versions bb box's own pages name as `catalog:`: the shell, @bb-box/ui and every app's page
+# take Astryx, its theme, Inter, the icons and React from here, so there is one version of each and one
+# copy in a page's bundle.
+catalog:
+  "@astryxdesign/cli": 0.7.17
+  "@astryxdesign/core": 0.7.17
+  "@astryxdesign/theme-neutral": 0.7.17
+  "@fontsource-variable/inter": 5.3.0
+  "@hugeicons/core-free-icons": 4.4.0
+  "@hugeicons/react": 1.1.10
+  "@stylexjs/stylex": 0.19.2
+  "@types/react": 19.3.3
+  "@types/react-dom": 19.3.0
+  "@vitejs/plugin-react": 6.3.0
+  react: 19.3.1
+  react-dom: 19.3.1
+
+# minimumReleaseAge keeps its default (1 day): pnpm will not resolve a version younger than that
+# when it adds or updates a dependency. Installs from the committed lockfile are trusted, so a
+# dependency merged on the day it was published does not block `pnpm install`.
+# To take a same-day release on purpose (an urgent fix), exempt that exact version, e.g.
+#   minimumReleaseAgeExclude:
+#     - some-package@1.2.3
+trustLockfile: true
+# Do not link agent skills that dependencies ship into agent directories such as .claude/skills.
+skills:
+  dirs: []

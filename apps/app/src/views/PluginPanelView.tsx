@@ -10,12 +10,14 @@ interface PluginPanelViewProps {
   pluginId: string;
   panelPath: string;
   subPath: string;
+  search?: string;
 }
 
 export function PluginPanelView({
   pluginId,
   panelPath,
   subPath,
+  search,
 }: PluginPanelViewProps) {
   const navPanels = usePluginSlotKind("navPanels");
   const pluginSettled = usePluginFrontendSettled(pluginId);
@@ -54,7 +56,7 @@ export function PluginPanelView({
         slotKind="navPanel"
         slotId={panel.id}
       >
-        <panel.component subPath={subPath} />
+        <panel.component subPath={subPath} experimental_search={search} />
       </PluginSlotMount>
     </div>
   );

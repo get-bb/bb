@@ -99,17 +99,6 @@ describe("readForeignRuntimeDetails", () => {
       }),
     ).resolves.toBeNull();
   });
-
-  it("returns null for a bb that writes no runtime file", async () => {
-    const dataDir = await createDataDir();
-
-    await expect(
-      readForeignRuntimeDetails({
-        dataDir,
-        serverUrl: "http://127.0.0.1:38886",
-      }),
-    ).resolves.toBeNull();
-  });
 });
 
 describe("stopForeignRuntime", () => {

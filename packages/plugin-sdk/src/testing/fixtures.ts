@@ -74,6 +74,14 @@ export function makeHostResponse(
     type: "persistent",
     status: "connected",
     machineProviderId: null,
+    ownerThreadId: null,
+    kind: null,
+    os: null,
+    model: null,
+    detectedKind: null,
+    kindOverride: null,
+    notifyWhenOffline: null,
+    warnWhenOffline: true,
     lifecycle: {
       phase: "active",
       suspendedAt: null,
@@ -129,6 +137,7 @@ export function makeThreadResponse(
     canEditMessages: true,
     canSpawnChild: true,
     queuedMessageCount: 0,
+    workEnvironmentIds: [],
     ...overrides,
   };
 }
@@ -142,6 +151,19 @@ export function makeThreadResponse(
 export function makePluginAgentConfigurationContext(
   overrides: PluginAgentConfigurationContextOverrides = {},
 ): PluginAgentConfigurationContext {
+  const defaultEnvironment: NonNullable<
+    PluginAgentConfigurationContext["environment"]
+  > = {
+    id: "environment-test",
+    name: null,
+    path: "/tmp/test",
+    branchName: null,
+    workspaceProvisionType: null,
+  };
+  const defaultHost: NonNullable<PluginAgentConfigurationContext["host"]> = {
+    id: "host-test",
+    name: "Test host",
+  };
   const context: PluginAgentConfigurationContext = {
     pluginMetadata: {},
     thread: {
@@ -156,14 +178,8 @@ export function makePluginAgentConfigurationContext(
       name: "Test project",
       gitRemoteUrl: null,
     },
-    environment: {
-      id: "environment-test",
-      name: null,
-      path: "/tmp/test",
-      branchName: null,
-      workspaceProvisionType: null,
-    },
-    host: { id: "host-test", name: "Test host" },
+    environment: defaultEnvironment,
+    host: defaultHost,
     provider: {
       id: "test-provider",
       model: "test-model",
@@ -175,8 +191,12 @@ export function makePluginAgentConfigurationContext(
     pluginMetadata: overrides.pluginMetadata ?? context.pluginMetadata,
     thread: { ...context.thread, ...overrides.thread },
     project: { ...context.project, ...overrides.project },
-    environment: { ...context.environment, ...overrides.environment },
-    host: { ...context.host, ...overrides.host },
+    environment:
+      overrides.environment === null
+        ? null
+        : { ...defaultEnvironment, ...overrides.environment },
+    host:
+      overrides.host === null ? null : { ...defaultHost, ...overrides.host },
     provider: {
       ...context.provider,
       ...overrides.provider,

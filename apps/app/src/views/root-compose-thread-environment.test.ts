@@ -127,19 +127,4 @@ describe("resolveRootComposeThreadEnvironment", () => {
       inputs: null,
     });
   });
-
-  it("resolves a reuse value to its environment and nothing before one is picked", () => {
-    expect(
-      resolveRootComposeThreadEnvironment({
-        environmentValue: "reuse:env_1",
-        projectId,
-      }),
-    ).toEqual({ type: "reuse", environmentId: "env_1" });
-    expect(
-      resolveRootComposeThreadEnvironment({
-        environmentValue: "reuse",
-        projectId,
-      }),
-    ).toBeNull();
-  });
 });

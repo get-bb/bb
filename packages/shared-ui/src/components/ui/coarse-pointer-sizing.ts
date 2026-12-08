@@ -64,3 +64,6 @@ export const COARSE_POINTER_PROVIDER_TAB_SIZE_CLASS =
 
 export const COARSE_POINTER_ROW_ACTION_SIZE_CLASS =
   "h-7 w-7 max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-9";
+
+export const COARSE_POINTER_INLINE_ICON_ACTION_CLASS =
+  "max-md:pointer-coarse:size-10 max-md:pointer-coarse:rounded-md max-md:pointer-coarse:active:bg-state-hover max-md:pointer-coarse:active:text-foreground";

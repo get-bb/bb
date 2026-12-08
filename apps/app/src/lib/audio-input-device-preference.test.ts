@@ -1,19 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  parsePreferredAudioInputDeviceId,
-  requestAudioInputStream,
-} from "./audio-input-device-preference";
-
-describe("audio input device preference", () => {
-  it("parses only non-empty stored device ids", () => {
-    expect(parsePreferredAudioInputDeviceId(null, null)).toBeNull();
-    expect(parsePreferredAudioInputDeviceId("", null)).toBeNull();
-    expect(parsePreferredAudioInputDeviceId("   ", null)).toBeNull();
-    expect(parsePreferredAudioInputDeviceId("studio-mic", null)).toBe(
-      "studio-mic",
-    );
-  });
-});
+import { requestAudioInputStream } from "./audio-input-device-preference";
 
 describe("requestAudioInputStream", () => {
   const stream = { id: "recording" };

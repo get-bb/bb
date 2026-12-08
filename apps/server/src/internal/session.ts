@@ -19,6 +19,7 @@ import {
   type HostDaemonInternalSchema,
   type ServerMovedErrorDetails,
 } from "@bb/host-daemon-contract";
+import { classifyMachineKind } from "@bb/domain";
 import type { Hono } from "hono";
 import { z } from "zod";
 import type { AppDeps } from "../types.js";
@@ -37,10 +38,7 @@ import { requireAuthenticatedDaemonSession } from "./session-state.js";
 import { createAttachmentContentResponse } from "../services/projects/attachments.js";
 import { handleHostSessionOpened } from "./session-owner-side-effects.js";
 import { resolveReportedConnectMachineId } from "./hosts.js";
-import {
-  getGateAuthKind,
-  getTrustedRemoteAddress,
-} from "../request-context.js";
+import { getTrustedRemoteAddress } from "../request-context.js";
 import { isLoopbackAddress } from "@bb/config/loopback";
 import { isServerMachineHost } from "../services/hosts/primary-host.js";
 import {
@@ -249,6 +247,13 @@ export function registerInternalSessionRoutes(
     });
     updateHost(deps.db, deps.hub, daemon.hostId, {
       lastRejectedProtocolVersion: null,
+      ...(payload.machine === null
+        ? {}
+        : {
+            machineKind: classifyMachineKind(payload.machine),
+            os: payload.machine.os,
+            machineModel: payload.machine.model,
+          }),
     });
     const session = openSession(deps.db, {
       hostId: daemon.hostId,
@@ -263,7 +268,7 @@ export function registerInternalSessionRoutes(
       sessionId: session.id,
       route:
         payload.route ??
-        (getGateAuthKind(context) === "machine"
+        (connectMachineId !== undefined
           ? serverAccessProviderForKind(deps, "relay")
           : (() => {
               const address = getTrustedRemoteAddress(context);

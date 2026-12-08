@@ -6,7 +6,7 @@
 #   scripts/provider-corpus/snapshot-rows.sh write     # mint a new baseline
 #
 # Requires BB_PROVIDER_CORPUS_DIR (defaults to ~/.bb/provider-corpus when that
-# directory exists). See docs/debugging-and-qa.md, "Provider corpus".
+# directory exists).
 #
 # snapshots/rows is the baseline minted on main and shared by every
 # workstream. From a feature branch, compare against it with a per-workstream

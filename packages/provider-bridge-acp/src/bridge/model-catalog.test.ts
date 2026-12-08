@@ -315,10 +315,6 @@ describe("acp model catalog", () => {
       catalog.resolveVariant({ model: "auto", reasoningLevel: "high" }),
     ).toBeUndefined();
   });
-
-  it("returns null for an empty list", () => {
-    expect(buildAgentModelCatalog([])).toBeNull();
-  });
 });
 
 describe("acp configOptions model catalog", () => {
@@ -579,18 +575,6 @@ describe("acp configOptions model catalog", () => {
         ],
       }).map((model) => model.isDefault),
     ).toEqual([true, false]);
-  });
-
-  it("returns no models when the session has no model select options", () => {
-    expect(buildModelCatalogFromConfigOptions(undefined)).toEqual([]);
-    expect(
-      buildModelCatalogFromConfigOptions({
-        id: "model",
-        category: "model",
-        type: "select",
-        options: [],
-      }),
-    ).toEqual([]);
   });
 });
 

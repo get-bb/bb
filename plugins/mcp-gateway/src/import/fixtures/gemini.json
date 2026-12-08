@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "stream": {
+      "httpUrl": "https://gem.test/mcp",
+      "headers": {
+        "Authorization": "Bearer fixture-private"
+      }
+    },
+    "legacy": {
+      "url": "https://gem.test/sse"
+    },
+    "local": {
+      "command": "python",
+      "env": {
+        "TOKEN": "fixture-private"
+      }
+    },
+    "creds": {
+      "httpUrl": "https://user:fixture-private@gem.test/mcp"
+    }
+  }
+}

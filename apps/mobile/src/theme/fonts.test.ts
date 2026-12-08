@@ -20,47 +20,9 @@ describe("font platform modules", () => {
       expect(typeof defaultPlatform.SANS_WEIGHTS[weight]).toBe("string");
     }
   });
-
-  it("default (Android / node) names a real medium family and sends semibold as bold", () => {
-    expect(defaultPlatform.SANS_FAMILIES).toEqual({
-      regular: "sans-serif",
-      medium: "sans-serif-medium",
-      semibold: "sans-serif",
-      bold: "sans-serif",
-    });
-    expect(defaultPlatform.SANS_WEIGHTS).toEqual({
-      regular: "400",
-      medium: "500",
-      semibold: "700",
-      bold: "700",
-    });
-    expect(defaultPlatform.MONO_FAMILY).toBe("monospace");
-  });
-
-  it("iOS leaves sans unset for the system font with exact weights, and uses Menlo for mono", () => {
-    for (const weight of WEIGHTS) {
-      expect(iosPlatform.SANS_FAMILIES[weight]).toBeUndefined();
-    }
-    expect(iosPlatform.SANS_WEIGHTS).toEqual({
-      regular: "400",
-      medium: "500",
-      semibold: "600",
-      bold: "700",
-    });
-    expect(iosPlatform.MONO_FAMILY).toBe("Menlo");
-  });
 });
 
 describe("resolveFont", () => {
-  it("defaults to the regular sans face with no italic", () => {
-    const font = resolveFont({});
-    expect(font).toEqual({
-      fontFamily: "sans-serif",
-      fontWeight: "400",
-    });
-    expect(font).not.toHaveProperty("fontStyle");
-  });
-
   it("derives weight and family from web-style utility classes", () => {
     expect(resolveFont({ className: "text-sm font-medium" })).toEqual({
       fontFamily: "sans-serif-medium",

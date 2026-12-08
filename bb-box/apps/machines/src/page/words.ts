@@ -1,0 +1,57 @@
+/** How the Machines page describes a computer. */
+import type { OutputOf } from "@bb-box/app-kit";
+import type { MachinesApi } from "../api.ts";
+import { pairingCode } from "../code.ts";
+
+export type Machine = OutputOf<MachinesApi, "get">;
+export type Pairing = OutputOf<MachinesApi, "pairing.get">;
+export type Member = { readonly id: string; readonly name: string };
+
+/** How apps run commands, said once at the top of the page. */
+export const RUNS_AS =
+  "Apps run commands on a computer as the user who started its program. They can read and change files that user can access. Sharing a computer shares what is on it.";
+
+/** Said of the server's own computer where this server is set to run no commands there. */
+export const TURNED_OFF =
+  "This server is set to run no commands on its own computer (BB_MACHINES_SERVER_COMPUTER=0), so nothing runs here.";
+
+/** What a name becomes in Machines: lowercase letters, digits and hyphens. */
+export const NAME_HINT = "Lowercase letters, digits and hyphens, 40 at most.";
+
+/** `darwin` is macOS to a person. */
+export function platformLabel(platform: string): string {
+  if (platform === "darwin") return "macOS";
+  if (platform === "win32") return "Windows";
+  if (platform === "linux") return "Linux";
+  return platform;
+}
+
+/** A member's name, or what is said of one who has left. */
+export const nameOf = (
+  members: ReadonlyArray<Member>,
+  id: string | undefined,
+): string =>
+  members.find((member) => member.id === id)?.name ?? "Someone no longer here";
+
+/**
+ * Who may use a computer besides whoever it belongs to, in a few words: everyone, one member by
+ * name, two, or how many; null when nobody else may.
+ */
+export function sharedInWords(
+  machine: Machine,
+  members: ReadonlyArray<Member>,
+): string | null {
+  if (machine.shared) return "Shared with everyone";
+  const some = machine.sharedWith.map((id) => nameOf(members, id));
+  if (some.length === 0) return null;
+  if (some.length === 1) return `Shared with ${some[0]}`;
+  if (some.length === 2) return `Shared with ${some[0]} and ${some[1]}`;
+  return `Shared with ${some.length} people`;
+}
+
+/** The code of `/pair?code=…`, or null when the address has none. */
+export function pairingCodeOf(address: string): string | null {
+  const query = address.split("?")[1]?.split("#")[0] ?? "";
+  const code = new URLSearchParams(query).get("code")?.trim() ?? "";
+  return code.length === 0 ? null : pairingCode(code);
+}

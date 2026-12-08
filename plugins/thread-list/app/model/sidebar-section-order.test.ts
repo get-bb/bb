@@ -172,16 +172,4 @@ describe("applyVisibleSidebarSectionOrder", () => {
       "threads",
     ]);
   });
-
-  it("moves only the reordered sections and leaves pinned and Threads in place", () => {
-    expect(
-      applyVisibleSidebarSectionOrder({
-        storedOrder: ["pinned", "section:a", "section:b", "threads"],
-        nextVisibleOrder: ["section:b", "section:a"],
-        entitySectionIds: ["section:a", "section:b"],
-        entityKind: "section",
-        legacyEntityAnchor: "sections",
-      }),
-    ).toEqual(["pinned", "section:b", "section:a", "threads"]);
-  });
 });

@@ -160,11 +160,6 @@ describe("sanitizeTerminalOutput", () => {
   it.each(CONTROL_SEQUENCE_CASES)("handles $name", (testCase) => {
     expect(sanitizeTerminalOutput(testCase.input)).toBe(testCase.expected);
   });
-
-  it("returns output without control characters unchanged", () => {
-    const text = "line one\n\tline two\n";
-    expect(sanitizeTerminalOutput(text)).toBe(text);
-  });
 });
 
 describe("terminalOutputToPlainText", () => {

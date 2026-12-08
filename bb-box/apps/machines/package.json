@@ -1,0 +1,39 @@
+{
+  "name": "@bb-box/machines",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm --filter @bb-box/machine-daemon build && pnpm build:workspace",
+    "build:page": "vite build",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "build:workspace": "node scripts/catalog.ts && vite build"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "catalog:",
+    "@astryxdesign/theme-neutral": "catalog:",
+    "@bb-box/app-kit": "workspace:*",
+    "@bb-box/ui": "workspace:*",
+    "@bb-box/machine-link": "workspace:*",
+    "@bb-box/machine-daemon": "workspace:*",
+    "@effect/platform-node": "4.1.7",
+    "@hugeicons/core-free-icons": "catalog:",
+    "@hugeicons/react": "catalog:",
+    "@stylexjs/stylex": "catalog:",
+    "effect": "4.1.7",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "ws": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@types/ws": "8.18.2",
+    "@vitejs/plugin-react": "catalog:",
+    "playwright-core": "1.65.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

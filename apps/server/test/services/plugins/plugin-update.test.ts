@@ -33,7 +33,6 @@ import {
 import {
   getInstalledPlugin,
   getPluginKvValue,
-  getInstalledPluginRegistration,
   getPluginSettingsValues,
   listPluginSchedules,
   listPluginArtifacts,
@@ -410,7 +409,6 @@ describe("plugin update scheduling", () => {
         rootDir: join(schedulingWorkDir, id),
         version: "1.0.0",
         enabled: false,
-        enabledFollowsDefault: false,
       });
     };
     const restartWithScheduler = async () => {
@@ -639,7 +637,7 @@ describe("plugin update service and routes", () => {
       ok: true,
       result: { applied: true },
     });
-    const installed = getInstalledPluginRegistration(db, "updater");
+    const installed = getInstalledPlugin(db, "updater");
     expect(installed).toMatchObject({ gitResolvedCommit: nextCommit });
     const rootDir = service
       .list()
@@ -674,7 +672,7 @@ describe("plugin update service and routes", () => {
         ok: true,
         result: { applied: true },
       });
-      expect(getInstalledPluginRegistration(db, "updater")).toMatchObject({
+      expect(getInstalledPlugin(db, "updater")).toMatchObject({
         gitResolvedCommit: nextCommit,
       });
       const rootDir = service
@@ -762,7 +760,6 @@ describe("plugin update service and routes", () => {
         rootDir: join(workDir, id),
         version: "1.0.0",
         enabled: false,
-        enabledFollowsDefault: false,
       });
     }
     vi.stubGlobal(
@@ -855,7 +852,6 @@ describe("plugin update service and routes", () => {
       rootDir: join(workDir, "legacy-marketplace"),
       version: "0.2.0",
       enabled: false,
-      enabledFollowsDefault: false,
     });
     const fetched: string[] = [];
     vi.stubGlobal("fetch", async (input: string | URL | Request) => {
@@ -923,7 +919,7 @@ describe("plugin update service and routes", () => {
 
   it("rolls back when a background service crashes during stabilization", async () => {
     await installUpdater();
-    const installedCommit = getInstalledPluginRegistration(
+    const installedCommit = getInstalledPlugin(
       db,
       "updater",
     )?.gitResolvedCommit;
@@ -978,7 +974,7 @@ describe("plugin update service and routes", () => {
         detail: expect.stringContaining("service unstable crashed"),
       },
     });
-    expect(getInstalledPluginRegistration(db, "updater")).toMatchObject({
+    expect(getInstalledPlugin(db, "updater")).toMatchObject({
       gitResolvedCommit: installedCommit,
       lastFailureVersion: candidateCommit,
     });
@@ -1003,11 +999,16 @@ describe("plugin update service and routes", () => {
       "app.tsx": `export const loadPanel = () => import("./panel");\nexport default function App() { return null; }\n`,
       "panel.tsx": `export const PANEL = ${JSON.stringify(label)};\n`,
     });
-    await commitPlugin(repo, "1.0.1", undefined, undefined, splitApp("v1 panel"));
+    await commitPlugin(
+      repo,
+      "1.0.1",
+      undefined,
+      undefined,
+      splitApp("v1 panel"),
+    );
     await installUpdater();
-    const installed = service
-      .list()
-      .find((entry) => entry.id === "updater")?.app.bundle;
+    const installed = service.list().find((entry) => entry.id === "updater")
+      ?.app.bundle;
     if (installed === null || installed === undefined) {
       throw new Error("missing installed bundle");
     }
@@ -1072,9 +1073,8 @@ describe("plugin update service and routes", () => {
       result: { applied: false, outcome: "rolled-back" },
     });
 
-    const restored = service
-      .list()
-      .find((entry) => entry.id === "updater")?.app.bundle;
+    const restored = service.list().find((entry) => entry.id === "updater")
+      ?.app.bundle;
     expect(restored?.hash).toBe(installed.hash);
     expect(restored?.lazyChunkUrls).toEqual(installed.lazyChunkUrls);
     const after = await app.request(route(chunkUrl));
@@ -1087,7 +1087,7 @@ describe("plugin update service and routes", () => {
     const pluginDir = join(workDir, "data", "plugins", "updater");
     const databasePath = join(pluginDir, "data.db");
     const secretPath = join(pluginDir, "secrets", "token");
-    const oldRegistration = getInstalledPluginRegistration(db, "updater");
+    const oldRegistration = getInstalledPlugin(db, "updater");
     if (
       oldRegistration?.activeArtifactId === null ||
       oldRegistration === undefined
@@ -1156,7 +1156,7 @@ describe("plugin update service and routes", () => {
     await expect(service.applyUpdate("updater")).rejects.toThrow(
       "simulated process exit during rollback",
     );
-    expect(getInstalledPluginRegistration(db, "updater")).toMatchObject({
+    expect(getInstalledPlugin(db, "updater")).toMatchObject({
       version: "1.1.0",
       activeArtifactId: expect.not.stringMatching(
         oldRegistration.activeArtifactId,
@@ -1186,7 +1186,7 @@ describe("plugin update service and routes", () => {
     });
     await service.start();
 
-    expect(getInstalledPluginRegistration(db, "updater")).toMatchObject({
+    expect(getInstalledPlugin(db, "updater")).toMatchObject({
       version: oldRegistration.version,
       activeArtifactId: oldRegistration.activeArtifactId,
       lastFailureVersion: expect.any(String),
@@ -1249,7 +1249,6 @@ describe("plugin update service and routes", () => {
       rootDir: join(workDir, id),
       version: "1.0.0",
       enabled: false,
-      enabledFollowsDefault: false,
     });
   }
 
@@ -1302,8 +1301,7 @@ describe("plugin update service and routes", () => {
     await service.start();
     const oldArtifact = listPluginArtifacts(db, "updater").find(
       (artifact) =>
-        artifact.id ===
-        getInstalledPluginRegistration(db, "updater")?.activeArtifactId,
+        artifact.id === getInstalledPlugin(db, "updater")?.activeArtifactId,
     );
     if (oldArtifact === undefined) throw new Error("missing old artifact");
     await commitPlugin(repo, "1.1.0");
@@ -1321,7 +1319,7 @@ describe("plugin update service and routes", () => {
     const remaining = listPluginArtifacts(db, "updater");
     expect(remaining).toHaveLength(1);
     expect(remaining[0]?.id).toBe(
-      getInstalledPluginRegistration(db, "updater")?.activeArtifactId,
+      getInstalledPlugin(db, "updater")?.activeArtifactId,
     );
     await expect(stat(oldArtifact.path)).rejects.toMatchObject({
       code: "ENOENT",
@@ -1361,7 +1359,7 @@ describe("plugin update service and routes", () => {
       result: { applied: true },
     });
     await expect(removal).resolves.toBe(true);
-    expect(getInstalledPluginRegistration(db, "updater")).toBeUndefined();
+    expect(getInstalledPlugin(db, "updater")).toBeUndefined();
   });
 
   it("orders disablement after an in-flight update without re-enabling it", async () => {
@@ -1393,7 +1391,7 @@ describe("plugin update service and routes", () => {
       ok: true,
       plugin: { enabled: false },
     });
-    expect(getInstalledPluginRegistration(db, "updater")).toMatchObject({
+    expect(getInstalledPlugin(db, "updater")).toMatchObject({
       version: "1.1.0",
       enabled: false,
     });
@@ -1437,7 +1435,7 @@ describe.concurrent("independent plugin update contracts", () => {
 
       const applied = await service.applyUpdate("tagged");
       expect(applied).toMatchObject({ ok: true, result: { applied: true } });
-      expect(getInstalledPluginRegistration(db, "tagged")).toMatchObject({
+      expect(getInstalledPlugin(db, "tagged")).toMatchObject({
         sourceGitRange: "^1.0.0",
         sourceGitResolvedTag: "v1.1.0",
         gitResolvedCommit: nextCommit,
@@ -1491,7 +1489,7 @@ describe.concurrent("independent plugin update contracts", () => {
         ok: false,
         error: expect.stringContaining("changed after you reviewed it"),
       });
-      expect(getInstalledPluginRegistration(db, "tagged")).toMatchObject({
+      expect(getInstalledPlugin(db, "tagged")).toMatchObject({
         sourceGitRange: "^1.0.0",
         sourceGitResolvedTag: "v1.0.0",
       });
@@ -1505,7 +1503,7 @@ describe.concurrent("independent plugin update contracts", () => {
         ok: true,
         result: { applied: true, outcome: "updated", to: { label: "2.0.0" } },
       });
-      expect(getInstalledPluginRegistration(db, "tagged")).toMatchObject({
+      expect(getInstalledPlugin(db, "tagged")).toMatchObject({
         source: `git:${tagged}@semver:^2.0.0`,
         sourceGitRange: "^2.0.0",
         sourceGitResolvedTag: "v2.0.0",
@@ -1519,7 +1517,7 @@ describe.concurrent("independent plugin update contracts", () => {
         ok: false,
         error: expect.stringContaining("bb does not downgrade plugins"),
       });
-      expect(getInstalledPluginRegistration(db, "tagged")).toMatchObject({
+      expect(getInstalledPlugin(db, "tagged")).toMatchObject({
         sourceGitRange: "^2.0.0",
         gitResolvedCommit: majorCommit,
       });
@@ -1532,7 +1530,7 @@ describe.concurrent("independent plugin update contracts", () => {
       const { db, service, taggedRepo } = fixture;
       const tagged = await taggedRepo();
       await service.install(`git:${tagged}@semver:^1.0.0`, { kind: "root" });
-      const before = getInstalledPluginRegistration(db, "tagged");
+      const before = getInstalledPlugin(db, "tagged");
       await writeFile(
         join(tagged, "server.ts"),
         'export default function plugin() { throw new Error("major activation failed"); }',
@@ -1545,7 +1543,7 @@ describe.concurrent("independent plugin update contracts", () => {
         ok: true,
         result: { applied: false, outcome: "rolled-back" },
       });
-      expect(getInstalledPluginRegistration(db, "tagged")).toMatchObject({
+      expect(getInstalledPlugin(db, "tagged")).toMatchObject({
         source: before?.source,
         sourceGitRange: "^1.0.0",
         sourceGitResolvedTag: "v1.0.0",
@@ -1575,7 +1573,7 @@ describe.concurrent("independent plugin update contracts", () => {
         error:
           "update refused: the release changed after you reviewed it; you reviewed 2.0.0, and bb now resolves 2.1.0. Review 2.1.0 before updating",
       });
-      expect(getInstalledPluginRegistration(db, "tagged")).toMatchObject({
+      expect(getInstalledPlugin(db, "tagged")).toMatchObject({
         sourceGitRange: "^1.0.0",
         sourceGitResolvedTag: "v1.0.0",
       });
@@ -1730,7 +1728,7 @@ describe.concurrent("independent plugin update contracts", () => {
       const { db, service, taggedRepo } = fixture;
       const tagged = await taggedRepo();
       await service.install(`git:${tagged}@semver:^1.0.0`, { kind: "root" });
-      const installed = getInstalledPluginRegistration(db, "tagged");
+      const installed = getInstalledPlugin(db, "tagged");
       await writeFile(join(tagged, "release.txt"), "rewritten");
       await git(tagged, ["add", "-A"]);
       await git(tagged, ["commit", "-qm", "rewrite"]);
@@ -1751,7 +1749,7 @@ describe.concurrent("independent plugin update contracts", () => {
           `${installed?.gitResolvedCommit ?? ""} to ${moved}`,
         ),
       });
-      expect(getInstalledPluginRegistration(db, "tagged")).toMatchObject({
+      expect(getInstalledPlugin(db, "tagged")).toMatchObject({
         sourceGitResolvedTag: "v1.0.0",
         gitResolvedCommit: installed?.gitResolvedCommit,
       });
@@ -1769,7 +1767,7 @@ describe.concurrent("independent plugin update contracts", () => {
       await expect(service.install(source, { kind: "root" })).rejects.toThrow(
         /already installed/,
       );
-      const installed = getInstalledPluginRegistration(db, "tagged");
+      const installed = getInstalledPlugin(db, "tagged");
       db.$client
         .prepare("UPDATE plugins SET source_git_ref_kind = NULL WHERE id = ?")
         .run("tagged");
@@ -1792,7 +1790,7 @@ describe.concurrent("independent plugin update contracts", () => {
           }),
         ]),
       );
-      expect(getInstalledPluginRegistration(db, "tagged")).toMatchObject({
+      expect(getInstalledPlugin(db, "tagged")).toMatchObject({
         sourceGitRefKind: "tag",
         gitResolvedCommit: installed?.gitResolvedCommit,
       });
@@ -1809,7 +1807,7 @@ describe.concurrent("independent plugin update contracts", () => {
       const { db, service, taggedRepo, workDir } = fixture;
       const tagged = await taggedRepo();
       await service.install(`git:${tagged}@v1.0.0`, { kind: "root" });
-      const installed = getInstalledPluginRegistration(db, "tagged");
+      const installed = getInstalledPlugin(db, "tagged");
       db.$client
         .prepare("UPDATE plugins SET source_git_ref_kind = NULL WHERE id = ?")
         .run("tagged");
@@ -1828,7 +1826,7 @@ describe.concurrent("independent plugin update contracts", () => {
           detail: expect.stringContaining("recorded it as a tag"),
         },
       ]);
-      expect(getInstalledPluginRegistration(db, "tagged")).toMatchObject({
+      expect(getInstalledPlugin(db, "tagged")).toMatchObject({
         sourceGitRefKind: null,
         gitResolvedCommit: installed?.gitResolvedCommit,
       });
@@ -1892,7 +1890,7 @@ describe.concurrent("independent plugin update contracts", () => {
 
       const applied = await service.applyUpdate("tagged");
       expect(applied).toMatchObject({ ok: true, result: { applied: true } });
-      expect(getInstalledPluginRegistration(db, "tagged")).toMatchObject({
+      expect(getInstalledPlugin(db, "tagged")).toMatchObject({
         sourceGitResolvedTag: "v1.1.0",
         gitResolvedCommit: compatible,
       });
@@ -1923,7 +1921,7 @@ describe.concurrent("independent plugin update contracts", () => {
 
       await service.install(`git:${tagged}@semver:^1.0.0`, { kind: "root" });
 
-      expect(getInstalledPluginRegistration(db, "tagged")).toMatchObject({
+      expect(getInstalledPlugin(db, "tagged")).toMatchObject({
         sourceGitResolvedTag: "v1.0.0",
         gitResolvedCommit: compatible,
       });
@@ -1981,7 +1979,7 @@ describe.concurrent("independent plugin update contracts", () => {
           },
         ],
       });
-      expect(getInstalledPluginRegistration(db, "updater")).toMatchObject({
+      expect(getInstalledPlugin(db, "updater")).toMatchObject({
         sourceGitRefKind: "branch",
       });
 
@@ -2154,7 +2152,7 @@ describe.concurrent("independent plugin update contracts", () => {
     async ({ fixture }) => {
       const { db, repo, service, installUpdater } = fixture;
       await installUpdater();
-      const before = getInstalledPluginRegistration(db, "updater");
+      const before = getInstalledPlugin(db, "updater");
       if (before === undefined) throw new Error("missing installed updater");
       const oldRoot = before.rootDir;
       const nextCommit = await commitPlugin(repo, "1.1.0");
@@ -2187,7 +2185,7 @@ describe.concurrent("independent plugin update contracts", () => {
       expect(service.list()).toMatchObject([
         { id: "updater", version: "1.1.0", status: "running" },
       ]);
-      const updated = getInstalledPluginRegistration(db, "updater");
+      const updated = getInstalledPlugin(db, "updater");
       expect(updated).toMatchObject({
         rootDir: expect.stringContaining(nextCommit),
         activeArtifactId: expect.any(String),
@@ -2224,7 +2222,7 @@ describe.concurrent("independent plugin update contracts", () => {
 
       expect(checked).toHaveLength(1);
       expect(applied).toMatchObject({ ok: true });
-      expect(getInstalledPluginRegistration(db, "updater")).toMatchObject({
+      expect(getInstalledPlugin(db, "updater")).toMatchObject({
         gitResolvedCommit: nextCommit,
         version: "1.1.0",
       });
@@ -2285,9 +2283,7 @@ describe.concurrent("independent plugin update contracts", () => {
         ok: true,
         result: { applied: true, outcome: "updated" },
       });
-      expect(
-        getInstalledPluginRegistration(db, "nested-updater"),
-      ).toMatchObject({
+      expect(getInstalledPlugin(db, "nested-updater")).toMatchObject({
         sourceGitSubdirectory: "plugins/nested",
         gitResolvedCommit: nextCommit,
         version: "1.1.0",
@@ -2303,9 +2299,7 @@ describe.concurrent("independent plugin update contracts", () => {
         ok: true,
         result: { applied: false, outcome: "rolled-back" },
       });
-      expect(
-        getInstalledPluginRegistration(db, "nested-updater"),
-      ).toMatchObject({
+      expect(getInstalledPlugin(db, "nested-updater")).toMatchObject({
         sourceGitSubdirectory: "plugins/nested",
         gitResolvedCommit: nextCommit,
         version: "1.1.0",
@@ -2367,7 +2361,6 @@ describe.concurrent("independent plugin update contracts", () => {
         rootDir: legacyRoot,
         version: "1.0.0",
         enabled: true,
-        enabledFollowsDefault: false,
       });
       await service.reload("updater");
       expect(service.list()).toMatchObject([
@@ -2377,7 +2370,7 @@ describe.concurrent("independent plugin update contracts", () => {
       const nextCommit = await commitPlugin(repo, "1.1.0");
       const applied = await service.applyUpdate("updater");
       expect(applied).toMatchObject({ ok: true, result: { applied: true } });
-      const migrated = getInstalledPluginRegistration(db, "updater");
+      const migrated = getInstalledPlugin(db, "updater");
       expect(migrated).toMatchObject({
         rootDir: expect.stringContaining(
           join("plugins", "cache", "git", "local"),

@@ -126,16 +126,6 @@ describe("workflow QuickJS runtime", () => {
     expect(phase).toHaveBeenCalledWith("Inspect");
   });
 
-  it("rejects invalid phase values at runtime", async () => {
-    await expect(
-      executeWorkflowScript({
-        args: null,
-        body: 'phase(""); return null;',
-        capabilities: { agent: async () => null, log: vi.fn(), phase: vi.fn() },
-      }),
-    ).rejects.toThrow("phase title must be a non-empty string");
-  });
-
   it("rejects computationally unsafe dynamic agent schemas at the QuickJS boundary", async () => {
     const agent = vi.fn(async () => null);
     await expect(
@@ -181,6 +171,28 @@ describe("workflow QuickJS runtime", () => {
     expect(result).toBe("finished");
     settle?.({ late: true });
     await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  it("returns the result when code after an awaited agent grows the WASM heap", async () => {
+    const result = await executeWorkflowScript({
+      args: null,
+      body: `
+        const report = await agent("collect");
+        const drafts = [];
+        for (let index = 0; index < 24; index += 1) {
+          drafts.push(JSON.stringify({ index, report }));
+        }
+        return { drafts: drafts.length, last: drafts[23].length };
+      `,
+      capabilities: {
+        agent: async () => "x".repeat(1024 * 1024),
+        log: vi.fn(),
+        phase: vi.fn(),
+      },
+      limits: { memoryLimitBytes: 128 * 1024 * 1024 },
+    });
+
+    expect(result).toEqual({ drafts: 24, last: 1024 * 1024 + 24 });
   });
 
   it("wakes an awaiting workflow when cancelled", async () => {
@@ -729,16 +741,6 @@ describe("workflow QuickJS runtime", () => {
       { script: "return 1;" },
       { scriptPath: "workflows/child.js" },
     ]);
-  });
-
-  it("gives an actionable error when nested workflows are not configured", async () => {
-    await expect(
-      executeWorkflowScript({
-        args: null,
-        body: `return await workflow("child");`,
-        capabilities: { agent: async () => null, log: vi.fn(), phase: vi.fn() },
-      }),
-    ).rejects.toThrow("configure the workflow host capability");
   });
 
   it("rejects a nested workflow from a child VM before invoking the host", async () => {

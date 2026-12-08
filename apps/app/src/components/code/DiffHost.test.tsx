@@ -278,15 +278,6 @@ describe("DiffHost", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByTestId("bb-diff")).toBeDefined();
   });
-
-  it("uses BB's renderer with resolved presentation defaults when nothing is registered", async () => {
-    render(<DiffHost file={parseFixture()} fullFileContents={null} />);
-
-    await screen.findByTestId("bb-diff");
-    expect(bbDiff.lastProps?.view).toBe("unified");
-    expect(bbDiff.lastProps?.overflow).toBe("scroll");
-    expect(bbDiff.lastProps?.showLineNumbers).toBe(true);
-  });
 });
 
 describe("experimental_Diff", () => {

@@ -1,6 +1,7 @@
 import type { Host } from "@bb/domain";
 import { Icon, type BuiltinIconName } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { persistentHostIconName } from "@/lib/host-display";
 import {
   MachineProviderIcon,
   type MachineProviderPresentation,
@@ -8,7 +9,7 @@ import {
 
 export type MachineLabelHost = Pick<
   Host,
-  "machineProviderId" | "name" | "type"
+  "kind" | "machineProviderId" | "name" | "os" | "type"
 >;
 
 export function resolveMachineIconProvider(
@@ -42,7 +43,7 @@ export function MachineIcon({
   if (provider === null) {
     return (
       <Icon
-        name="Laptop"
+        name={persistentHostIconName(host)}
         className={cn("size-3.5 shrink-0", className)}
         aria-hidden
       />

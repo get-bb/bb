@@ -84,6 +84,7 @@ function createPtyProviderInstallationProcessSpawner(): ProviderInstallationProc
           return true;
         },
         onError(listener) {
+          // oxlint-disable-next-line typescript/no-meaningless-void-operator -- marks an intentionally unused binding
           void listener;
         },
         onClose(listener) {

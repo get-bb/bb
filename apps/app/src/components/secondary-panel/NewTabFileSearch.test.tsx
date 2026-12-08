@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import { NewTabFileSearch } from "./NewTabFileSearch";
@@ -13,6 +19,14 @@ vi.mock("@/hooks/useFileSearchSuggestions", () => ({
     isDebouncing: false,
     isUnavailable: false,
   }),
+}));
+
+const useHostDirectory = vi.fn((hostId: string | null, _path: null) => ({
+  data: hostId === null ? undefined : { directory: "/home/ada" },
+}));
+vi.mock("@/hooks/queries/host-queries", () => ({
+  useHostDirectory: (hostId: string | null, path: null) =>
+    useHostDirectory(hostId, path),
 }));
 
 vi.mock("./threadRecentItems", async (importOriginal) => {
@@ -106,5 +120,64 @@ describe("NewTabFileSearch", () => {
     act(() => nextFrame?.(0));
 
     expect(focusSpy).toHaveBeenCalledTimes(2);
+  });
+
+  describe("typed host paths", () => {
+    function renderPathSearch(hostPathHostId: string | null) {
+      const onSelect = vi.fn();
+      render(
+        <NewTabFileSearch
+          autoFocus={false}
+          projectId="proj_1"
+          environmentId="env_1"
+          hostPathHostId={hostPathHostId}
+          currentThreadId="thr_1"
+          actions={[]}
+          onAutoFocusHandled={() => undefined}
+          onSelect={onSelect}
+        />,
+      );
+      const input = screen.getByRole("combobox");
+      const search = (query: string) =>
+        fireEvent.change(input, { target: { value: query } });
+      const pressEnter = () => fireEvent.keyDown(input, { key: "Enter" });
+      return { onSelect, pressEnter, search };
+    }
+
+    it("opens an absolute path from the thread host", () => {
+      const { onSelect, pressEnter, search } = renderPathSearch("host_1");
+
+      search("  /etc/hosts.d/../hosts ");
+      expect(screen.getByTitle("/etc/hosts")).toBeTruthy();
+      pressEnter();
+
+      expect(onSelect).toHaveBeenCalledWith({
+        source: "host",
+        path: "/etc/hosts",
+      });
+    });
+
+    it("expands ~/ against the host home directory", () => {
+      const { onSelect, pressEnter, search } = renderPathSearch("host_1");
+
+      search("~/notes/todo.md");
+      pressEnter();
+
+      expect(useHostDirectory).toHaveBeenLastCalledWith("host_1", null);
+      expect(onSelect).toHaveBeenCalledWith({
+        source: "host",
+        path: "/home/ada/notes/todo.md",
+      });
+    });
+
+    it("offers no path result without a host", () => {
+      const { onSelect, pressEnter, search } = renderPathSearch(null);
+
+      search("/etc/hosts");
+      pressEnter();
+
+      expect(screen.queryByTitle("/etc/hosts")).toBeNull();
+      expect(onSelect).not.toHaveBeenCalled();
+    });
   });
 });

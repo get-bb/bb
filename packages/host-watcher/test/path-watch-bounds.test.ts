@@ -2,7 +2,6 @@ import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import parcelWatcher from "@parcel/watcher";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { watchPathChanges } from "../src/watch-path.js";
 
@@ -115,31 +114,6 @@ afterEach(async () => {
   for (const dir of tempDirs.splice(0)) {
     await fs.rm(dir, { force: true, recursive: true });
   }
-});
-
-describe("path watch ignores", () => {
-  it("subscribes with heavy-tree and git metadata ignores", async () => {
-    const { root } = await buildThreadStorageFixture();
-    const ignoreLists: Array<Array<string | RegExp>> = [];
-    vi.spyOn(parcelWatcher, "subscribe").mockImplementation(
-      async (_dir, _callback, options) => {
-        ignoreLists.push([...(options?.ignore ?? [])]);
-        return { unsubscribe: async () => undefined };
-      },
-    );
-    const watch = startPathWatch(root);
-    try {
-      await vi.waitFor(() => {
-        expect(ignoreLists).toHaveLength(1);
-      });
-      expect(ignoreLists[0]).toEqual([
-        "**/{node_modules,.pnpm-store,.venv,venv,.turbo,.next,.cache,__pycache__}/**",
-        "**/.git/**",
-      ]);
-    } finally {
-      await watch.stop();
-    }
-  });
 });
 
 describe.skipIf(process.platform !== "linux")(

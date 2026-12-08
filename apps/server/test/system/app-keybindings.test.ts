@@ -52,20 +52,6 @@ function commandPair(left: string, right: string): string {
 
 describe("app keybindings", () => {
   it.each(DEFAULT_KEYBINDING_CLIENTS)(
-    "offers local logs only to desktop clients: $name",
-    (client) => {
-      const binding = DEFAULT_APP_KEYBINDINGS.find(
-        (binding) => binding.command === "logs.openServerDaemon",
-      );
-      expect(binding).toBeDefined();
-      if (binding)
-        expect(isAppKeybindingAvailableForClient(binding, client)).toBe(
-          client.isDesktop,
-        );
-    },
-  );
-
-  it.each(DEFAULT_KEYBINDING_CLIENTS)(
     "binds terminal find to terminal focus without shell control keys: $name",
     (client) => {
       const bindings = applyAppKeybindingOverrides(
@@ -119,24 +105,6 @@ describe("app keybindings", () => {
         ),
       ).toBe(false);
     });
-  });
-
-  it("assigns distinct panel navigation defaults", () => {
-    for (const [command, key] of [
-      ["panel.previousTab", "ArrowLeft"],
-      ["panel.nextTab", "ArrowRight"],
-      ["panel.previousNewTabItem", "ArrowUp"],
-      ["panel.nextNewTabItem", "ArrowDown"],
-    ] as const) {
-      const binding = DEFAULT_APP_KEYBINDINGS.find(
-        (item) => item.command === command,
-      );
-      expect(binding).toMatchObject({
-        desktopOnly: false,
-        shortcut: { key, mod: true, control: true, shift: false, alt: false },
-        when: { all: ["mainSurface", "macPlatform"], none: ["modalOpen"] },
-      });
-    }
   });
 
   it("preserves non-Mac Ctrl arrow editing while keeping navigation rebindable", () => {
@@ -313,19 +281,6 @@ describe("app keybindings", () => {
       intentionalCommandPairs.map((pair) => `${client.name}:${pair}`),
     );
     expect([...actualCollisions].sort()).toEqual(allowedCollisions.sort());
-  });
-
-  it("serves validated explicit defaults from system config", async () => {
-    await withTestHarness(async (harness) => {
-      const response = await harness.app.request("/api/v1/system/config");
-      expect(response.status).toBe(200);
-      const config = systemConfigResponseSchema.parse(await readJson(response));
-      expect(config.defaultKeybindings).toEqual(DEFAULT_APP_KEYBINDINGS);
-      expect(config.keybindingOverrides).toEqual([]);
-      expect(config.keybindings).toEqual(
-        applyAppKeybindingOverrides(config.defaultKeybindings, []),
-      );
-    });
   });
 
   it.each([

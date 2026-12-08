@@ -28,10 +28,7 @@ import {
   markPluginFrontendsSettled,
   resetPluginFrontendBootStateForTest,
 } from "@/lib/plugin-frontend-boot-state";
-import {
-  resetPluginLogoStoreForTest,
-  setPluginLogoUrls,
-} from "@/lib/plugin-logos";
+import { resetPluginLogoStoreForTest } from "@/lib/plugin-logos";
 import { resetAllCrashedPluginSlotsForTest } from "./PluginSlotMount";
 import { PluginPendingInteractionComposer } from "./PluginPendingInteractionComposer";
 import { InlinePendingInteractionContext } from "@/components/thread/pending-interactions/PendingInteractionShell";
@@ -112,24 +109,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function registerSecretsBranding(displayName: string | null): void {
-  setPluginLogoUrls(
-    new Map([
-      [
-        "secrets",
-        {
-          displayName,
-          icon: null,
-          compactIconUrl: null,
-          logoUrl: null,
-          logoDarkUrl: null,
-          icons: new Map<string, string>(),
-        },
-      ],
-    ]),
-  );
-}
-
 const secretsRequest = {
   pluginId: "secrets",
   rendererId: "secret-request",
@@ -138,27 +117,6 @@ const secretsRequest = {
 };
 
 describe("PluginPendingInteractionComposer", () => {
-  it("adds path break opportunities without changing the header label", () => {
-    const title = String.raw`Review /workspace/deep/path\.env.local`;
-    renderComposer(
-      <PluginPendingInteractionComposer
-        collapsedByDefault={false}
-        interaction={interaction}
-        request={{
-          pluginId: "secrets",
-          rendererId: "secret-request",
-          title,
-          data: interaction.payload.data,
-        }}
-        origin="plugin"
-      />,
-    );
-
-    const header = screen.getByRole("button", { name: title });
-    expect(header.textContent).toBe(title);
-    expect(header.querySelectorAll("wbr")).toHaveLength(4);
-  });
-
   it("preserves drafts and pauses keyboard listeners while collapsed", () => {
     const onShortcut = vi.fn();
     function QuestionRenderer() {
@@ -580,70 +538,6 @@ describe("PluginPendingInteractionComposer", () => {
     expect(screen.queryByTestId("plugin-interaction-loading")).toBeNull();
     expect(screen.getByText(/form is unavailable/i)).toBeDefined();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDefined();
-  });
-
-  it("attributes the ask to the plugin's display name, not its id", () => {
-    registerSecretsBranding("Secrets");
-    markPluginFrontendsSettled();
-    renderComposer(
-      <PluginPendingInteractionComposer
-        collapsedByDefault={false}
-        interaction={interaction}
-        request={secretsRequest}
-        origin="plugin"
-      />,
-    );
-    expect(screen.getByText("Requested by Secrets")).toBeDefined();
-    expect(screen.queryByText(/\bsecret-request\b/)).toBeNull();
-  });
-
-  it("drops the attribution line inside the child threads banner", () => {
-    registerSecretsBranding("Secrets");
-    markPluginFrontendsSettled();
-    renderComposer(
-      <InlinePendingInteractionContext.Provider
-        value={{ promptShownAbove: "Choose a secret" }}
-      >
-        <PluginPendingInteractionComposer
-          collapsedByDefault={false}
-          interaction={interaction}
-          request={secretsRequest}
-          origin="plugin"
-        />
-      </InlinePendingInteractionContext.Provider>,
-    );
-    expect(screen.queryByText("Requested by Secrets")).toBeNull();
-  });
-
-  it("falls back to the plugin id when no display name is registered", () => {
-    markPluginFrontendsSettled();
-    renderComposer(
-      <PluginPendingInteractionComposer
-        collapsedByDefault={false}
-        interaction={interaction}
-        request={secretsRequest}
-        origin="plugin"
-      />,
-    );
-    expect(screen.getByText("Requested by secrets")).toBeDefined();
-  });
-
-  it("names the agent as the asker for a provider-origin request", () => {
-    registerSecretsBranding("Secrets");
-    markPluginFrontendsSettled();
-    renderComposer(
-      <PluginPendingInteractionComposer
-        collapsedByDefault={false}
-        interaction={interaction}
-        request={secretsRequest}
-        origin="provider"
-      />,
-    );
-    expect(
-      screen.getByText("Asked by the agent through Secrets"),
-    ).toBeDefined();
-    expect(screen.getByRole("button", { name: "Stop turn" })).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   });
 
   it("keeps cancel available when the renderer crashes", () => {

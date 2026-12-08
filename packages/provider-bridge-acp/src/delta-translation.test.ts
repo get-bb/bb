@@ -357,10 +357,10 @@ describe("acp delta translation (bridge-shared invariants)", () => {
     );
   });
 
-  it("settles both items at turn end when a non-terminal update changed the item type", () => {
+  it("settles the refreshed item at turn end when a non-terminal update changed the item type", () => {
     const harness = createHarness();
     harness.translate(turnStartedEvent());
-    harness.translate(
+    const started = harness.translate(
       updateEvent({
         sessionUpdate: "tool_call",
         toolCallId: "call-2",
@@ -369,7 +369,8 @@ describe("acp delta translation (bridge-shared invariants)", () => {
         status: "in_progress",
       }),
     );
-    harness.translate(
+    const startedItem = started.find((event) => event.type === "item/started");
+    const refreshed = harness.translate(
       updateEvent({
         sessionUpdate: "tool_call_update",
         toolCallId: "call-2",
@@ -379,13 +380,19 @@ describe("acp delta translation (bridge-shared invariants)", () => {
         ],
       }),
     );
+    expect(refreshed).toEqual([
+      expect.objectContaining({
+        type: "item/started",
+        item: expect.objectContaining({
+          id: startedItem?.item.id,
+          type: "fileChange",
+        }),
+      }),
+    ]);
 
     const endEvents = harness.translate(turnCompletedEvent("end_turn"));
     const settled = completedItems(endEvents);
-    expect(settled.map((item) => item.type).sort()).toEqual([
-      "fileChange",
-      "toolCall",
-    ]);
+    expect(settled.map((item) => item.type)).toEqual(["fileChange"]);
   });
 
   it("keeps unmatched fs writes standalone with distinct item ids", () => {
@@ -2405,6 +2412,192 @@ describe("acp delta translation (raw payloads and real results)", () => {
     },
   );
 
+  it.each([
+    {
+      name: "Read",
+      toolCallId: "deferred-read",
+      kind: "read" as const,
+      title: "Read",
+      rawInput: { file_path: "/repo/src/index.ts" },
+      expectedItem: {
+        type: "fileRead",
+        path: "/repo/src/index.ts",
+      },
+      expectedTitle: "index.ts",
+    },
+    {
+      name: "Glob",
+      toolCallId: "deferred-glob",
+      kind: "search" as const,
+      title: "Glob",
+      rawInput: { glob: "**/*.ts" },
+      expectedItem: {
+        type: "search",
+        mode: "path",
+        query: "**/*.ts",
+      },
+      expectedTitle: "**/*.ts",
+    },
+    {
+      name: "Grep",
+      toolCallId: "deferred-grep",
+      kind: "search" as const,
+      title: "Grep",
+      rawInput: { pattern: "needle", path: "src" },
+      expectedItem: {
+        type: "search",
+        mode: "content",
+        query: "needle",
+        path: "src",
+      },
+      expectedTitle: "needle",
+    },
+    {
+      name: "Fetch",
+      toolCallId: "deferred-fetch",
+      kind: "fetch" as const,
+      title: "Fetch",
+      rawInput: { url: "https://example.com" },
+      expectedItem: {
+        type: "webFetch",
+        url: "https://example.com",
+      },
+      expectedTitle: "https://example.com",
+    },
+    {
+      name: "Edit",
+      toolCallId: "deferred-edit",
+      kind: "edit" as const,
+      title: "Edit",
+      rawInput: { file_path: "/repo/src/app.ts" },
+      initialItem: {
+        type: "fileChange",
+        presentation: {
+          label: { pending: "Editing file", completed: "Edited file" },
+        },
+      },
+      expectedItem: {
+        type: "fileChange",
+        changes: [{ path: "/repo/src/app.ts", kind: "update" }],
+      },
+      expectedTitle: "app.ts",
+    },
+  ])(
+    "refreshes $name presentation when late rawInput arrives on tool_call_update",
+    ({
+      toolCallId,
+      kind,
+      title,
+      rawInput,
+      initialItem,
+      expectedItem,
+      expectedTitle,
+    }) => {
+      const harness = startedHarness();
+      const opened = harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call",
+          toolCallId,
+          title,
+          kind,
+          status: "in_progress",
+        }),
+      );
+      const initial = opened.find((event) => event.type === "item/started");
+      expect(initial?.item).toMatchObject(
+        initialItem ?? {
+          type: "toolCall",
+          presentation: expect.objectContaining({ title }),
+        },
+      );
+
+      const lateUpdate = {
+        sessionUpdate: "tool_call_update" as const,
+        toolCallId,
+        status: "in_progress" as const,
+        rawInput,
+      };
+      const refreshed = harness.translate(updateEvent(lateUpdate));
+      expect(refreshed).toEqual([
+        expect.objectContaining({
+          type: "item/started",
+          item: expect.objectContaining({
+            id: initial?.item.id,
+            ...expectedItem,
+            presentation: expect.objectContaining({ title: expectedTitle }),
+          }),
+        }),
+      ]);
+
+      expect(harness.translate(updateEvent(lateUpdate))).toEqual([]);
+
+      const completed = completedItems(
+        harness.translate(
+          updateEvent({
+            sessionUpdate: "tool_call_update",
+            toolCallId,
+            status: "completed",
+          }),
+        ),
+      );
+      expect(completed).toEqual([
+        expect.objectContaining({
+          id: initial?.item.id,
+          ...expectedItem,
+          presentation: expect.objectContaining({ title: expectedTitle }),
+        }),
+      ]);
+    },
+  );
+
+  it("preserves late rawInput args on generic tool completion without redundant item.open", () => {
+    const harness = startedHarness();
+    const opened = harness.translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "deferred-tool",
+        title: "custom_tool",
+        kind: "other",
+        status: "in_progress",
+      }),
+    );
+    const initial = opened.find((event) => event.type === "item/started");
+    expect(initial?.item).toMatchObject({
+      type: "toolCall",
+      tool: "other",
+      presentation: expect.objectContaining({ title: "custom_tool" }),
+    });
+
+    const lateUpdate = {
+      sessionUpdate: "tool_call_update" as const,
+      toolCallId: "deferred-tool",
+      status: "in_progress" as const,
+      rawInput: { target: "alpha" },
+    };
+    expect(harness.translate(updateEvent(lateUpdate))).toEqual([]);
+
+    const completed = completedItems(
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "tool_call_update",
+          toolCallId: "deferred-tool",
+          status: "completed",
+        }),
+      ),
+    );
+    expect(completed).toEqual([
+      expect.objectContaining({
+        id: initial?.item.id,
+        type: "toolCall",
+        arguments: { target: "alpha" },
+        status: "completed",
+        presentation: expect.objectContaining({
+          title: "custom_tool",
+        }),
+      }),
+    ]);
+  });
+
   it("streams nothing when a running command's envelope names no stream", () => {
     const harness = startedHarness();
     harness.translate(
@@ -2600,6 +2793,63 @@ describe("acp delta translation (raw payloads and real results)", () => {
         error: '{"message":"upstream refused"}',
       },
     });
+  });
+
+  function completedToolResult(rawOutput: unknown): unknown {
+    const events = startedHarness().translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "call-result",
+        title: "MCP: browser_snapshot",
+        kind: "other",
+        status: "completed",
+        rawOutput,
+      }),
+    );
+    const item =
+      events[0]?.type === "item/completed" ? events[0].item : undefined;
+    return item?.type === "toolCall" ? item.result : undefined;
+  }
+
+  it.each([
+    {
+      name: "text blocks",
+      rawOutput: [
+        { type: "text", text: "Heading\nBody" },
+        { type: "text", text: String.raw`A literal \n escape` },
+      ],
+    },
+    {
+      name: "an MCP result's text content",
+      rawOutput: {
+        content: [
+          { type: "text", text: "Heading\nBody" },
+          { type: "text", text: String.raw`A literal \n escape` },
+        ],
+        isError: false,
+      },
+    },
+  ])("stores $name as the text they carry", ({ rawOutput }) => {
+    expect(completedToolResult(rawOutput)).toBe(
+      "Heading\nBody\nA literal \\n escape",
+    );
+  });
+
+  it.each([
+    {
+      name: "mixed blocks",
+      rawOutput: [
+        { type: "text", text: "Heading\nBody" },
+        { type: "data", value: 42 },
+      ],
+    },
+    {
+      name: "an MCP result with non-text content",
+      rawOutput: { content: [{ type: "resource_link", uri: "file:///a" }] },
+    },
+    { name: "an empty block list", rawOutput: [] },
+  ])("keeps $name as structured JSON", ({ rawOutput }) => {
+    expect(completedToolResult(rawOutput)).toEqual(rawOutput);
   });
 
   it("caps an oversized raw payload instead of putting megabytes on the row", () => {
@@ -3377,6 +3627,34 @@ describe("acp delta translation (bb-injected tools)", () => {
       type: "toolCall",
       server: "bb",
       tool: "not_configured",
+    });
+  });
+
+  it("shows a bb_call_tool call as the tool it runs, with that tool's arguments", () => {
+    const { translate } = injectedHarness();
+    const [started] = translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "call-proxy",
+        title: "Run mcp_bb-bridge_bb_call_tool",
+        kind: "other",
+        status: "pending",
+        rawInput: {
+          name: "ask_user_question",
+          arguments: { question: "Which?" },
+          toolSummary: "Ask a question",
+        },
+      }),
+    );
+    expect(started).toMatchObject({
+      type: "item/started",
+      item: {
+        type: "toolCall",
+        server: "bb",
+        tool: "ask_user_question",
+        arguments: { question: "Which?" },
+        presentation: ASK_PRESENTATION,
+      },
     });
   });
 

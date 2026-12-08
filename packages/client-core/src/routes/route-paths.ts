@@ -10,7 +10,11 @@ export const SETTINGS_MACHINE_ROUTE_PATH = "/settings/machines/:hostId";
 export const SETTINGS_PROJECT_ROUTE_PATH = "/settings/projects/:projectId";
 export const PLUGINS_ROUTE_PATH = "/plugins";
 export const PLUGIN_DETAIL_ROUTE_PATH = "/plugins/:pluginId";
+export const LEGACY_MARKETPLACE_ROUTE_PATH =
+  "/plugins/bb--marketplace/browse/*";
+export const SKILLS_PLUGIN_ID = "bb--skills";
 export const SKILLS_ROUTE_PATH = "/skills";
+export const LEGACY_SHORT_SKILL_DETAIL_ROUTE_PATH = "/skills/:skillId";
 export const SKILL_DETAIL_ROUTE_PATH = "/skills/library/:skillId";
 export const REGISTRY_SKILLS_ROUTE_PATH = "/skills/registry";
 export const REGISTRY_SKILL_DETAIL_ROUTE_PATH =
@@ -84,11 +88,14 @@ export function getProjectComposeRoutePath(projectId: string): string {
 }
 
 export function getSkillsRoutePath(): string {
-  return SKILLS_ROUTE_PATH;
+  return getPluginPanelRoutePath({
+    pluginId: SKILLS_PLUGIN_ID,
+    path: "library",
+  });
 }
 
 export function getRegistrySkillsRoutePath(): string {
-  return REGISTRY_SKILLS_ROUTE_PATH;
+  return `${getSkillsRoutePath()}/registry`;
 }
 
 interface SkillDetailRoutePathArgs {
@@ -98,7 +105,7 @@ interface SkillDetailRoutePathArgs {
 export function getSkillDetailRoutePath({
   skillId,
 }: SkillDetailRoutePathArgs): string {
-  return `${SKILLS_ROUTE_PATH}/library/${encodeURIComponent(skillId)}`;
+  return `${getSkillsRoutePath()}/skill/${encodeURIComponent(skillId)}`;
 }
 
 interface RegistrySkillDetailRoutePathArgs {
@@ -108,7 +115,15 @@ interface RegistrySkillDetailRoutePathArgs {
 export function getRegistrySkillDetailRoutePath({
   registrySkillId,
 }: RegistrySkillDetailRoutePathArgs): string {
-  return `${SKILLS_ROUTE_PATH}/registry/${encodeURIComponent(registrySkillId)}`;
+  return `${getRegistrySkillsRoutePath()}/${encodeURIComponent(registrySkillId)}`;
+}
+
+export function getSkillsLibraryRoutePath(): string {
+  return `${getSkillsRoutePath()}/my-skills`;
+}
+
+export function getInstalledPluginsRoutePath(): string {
+  return `${PLUGINS_ROUTE_PATH}?view=installed`;
 }
 
 export function getPluginsRoutePath(): string {
@@ -243,6 +258,7 @@ export const ROUTE_PATTERNS: readonly string[] = [
   PLUGIN_DETAIL_ROUTE_PATH,
   SKILLS_ROUTE_PATH,
   SKILL_DETAIL_ROUTE_PATH,
+  LEGACY_SHORT_SKILL_DETAIL_ROUTE_PATH,
   REGISTRY_SKILLS_ROUTE_PATH,
   REGISTRY_SKILL_DETAIL_ROUTE_PATH,
   TOOLS_ROUTE_PATH,

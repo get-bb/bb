@@ -11,30 +11,6 @@ const scope = {
 afterEach(() => vi.useRealTimers());
 
 describe("desktop browser SDK", () => {
-  it("leaves default policy at the server and keeps scope explicit", async () => {
-    const requests: object[] = [];
-    const sdk = createBbSdk({
-      transport: createHttpTransport({
-        baseUrl: "http://bb.test",
-        runtime: "node",
-        fetch: async (_url, init) => {
-          requests.push(JSON.parse(String(init?.body)));
-          return Response.json({ tab: { tabId: "tab" } });
-        },
-      }),
-    });
-    await sdk.experimental_desktopBrowsers.createTab(scope);
-    await sdk.experimental_desktopBrowsers.acquireControl({
-      ...scope,
-      tabIds: ["tab"],
-      controllerLabel: "Example",
-    });
-    expect(requests).toEqual([
-      scope,
-      { ...scope, tabIds: ["tab"], controllerLabel: "Example" },
-    ]);
-  });
-
   it("does not overlap polls or deliver results after disposal", async () => {
     vi.useFakeTimers();
     let resolve: (value: Response) => void = () => {

@@ -29,6 +29,8 @@ import {
   normalizeInteractionRequest,
   normalizeMentionProviderRegistration,
   normalizePluginAgentConfiguration,
+  normalizePluginMcpServers,
+  type NormalizedPluginMcpServer,
   normalizeRealtimePayload,
   normalizeRpcJsonResult,
   readPluginRpcRefusal,
@@ -59,7 +61,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { CronExpressionParser } from "cron-parser";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type {
   BbPluginApi,
   PluginAgentConfiguration,
@@ -80,6 +82,7 @@ import type {
   PluginHookName,
   PluginHooks,
   PluginEvents,
+  ExperimentalPluginHttpCaller,
   PluginHttp,
   PluginHttpAuthMode,
   PluginHttpHandler,
@@ -97,6 +100,7 @@ import type {
   PluginAiServices,
   PluginProviderDeclaration,
   ExperimentalPluginProviderEnvContext,
+  ExperimentalPluginMcpServer,
   ExperimentalPluginProviderEnvEntry,
   ExperimentalPluginProviderEnvHealth,
   ExperimentalPluginProviderEnvHealthContext,
@@ -155,6 +159,11 @@ import {
  *   the host's shared file), `storage.experimental_directory()` a `files`
  *   folder in that temp directory rather than under `server.experimental_dataDir`,
  *   secret settings alongside plain values (no files).
+ *   The `bb-fake-plugin-host-*` directory in `os.tmpdir()` is created on
+ *   the first `database()` or `experimental_directory()` call and removed
+ *   by `dispose()`. A host that is never disposed leaves it behind; add
+ *   `@get-bb/plugin-sdk/testing/vitest-global-setup` to Vitest's
+ *   `globalSetup`, which removes the whole temp dir sandbox at teardown.
  * - `bb.sdk` is always bound (no listen gate) and every unstubbed method
  *   throws instead of hitting a server.
  * - http auth modes are recorded but not enforced — signature checks and
@@ -294,6 +303,13 @@ export interface FakePluginRegistrations {
   /** Provider from contributeInstructions, or null when none registered. */
   instructionProvider:
     | ((ctx: { threadId: string; projectId: string }) => string | null)
+    | null;
+  /** Provider from experimental_contributeMcpServers, or null when none
+   * registered. */
+  experimental_mcpServersProvider:
+    | ((
+        context: PluginAgentConfigurationContext,
+      ) => readonly ExperimentalPluginMcpServer[] | null)
     | null;
   threadEventHandlers: Record<PluginThreadEventName, number>;
   /** The handler registered per hook by `bb.experimental_hooks.on`. */
@@ -443,7 +459,7 @@ export interface FakePluginBehaviorDrivers {
   fetchHttp(
     method: string,
     path: string,
-    init?: RequestInit,
+    init?: RequestInit & { experimental_caller?: ExperimentalPluginHttpCaller },
   ): Promise<Response>;
   /** Open and drive an exact-match `bb.http.experimental_websocket` route. */
   experimental_openWebSocket(
@@ -501,6 +517,14 @@ export interface FakePluginBehaviorDrivers {
     skills: string[];
     instructions: string | null;
   }>;
+  /** Evaluate `bb.agents.experimental_contributeMcpServers` with production
+   * validation: a route becomes `{ serverPath }` under this plugin's HTTP
+   * prefix, as the server hands it to a machine. With no callback, a throw or
+   * a malformed result the answer is `[]`, and failures are logged. The
+   * callback receives `pluginMetadata` as `resolveAgentConfiguration` does. */
+  experimental_resolveMcpServers(
+    context: PluginAgentConfigurationContext,
+  ): Promise<NormalizedPluginMcpServer[]>;
   resolveProviderEnv(
     providerId: string,
     context: ExperimentalPluginProviderEnvContext,
@@ -551,6 +575,11 @@ export interface FakePluginHarness
 }
 
 export interface CreateFakePluginHostOptions {
+  /**
+   * The bb experiments that are on, as `bb.experimental_experiment` answers.
+   * Defaults to none.
+   */
+  experiments?: readonly string[];
   machineBootstrap?: MachineBootstrapApi;
   machineResource?: (hostId: string) => Promise<JsonValue | null>;
   /** Defaults to "test-plugin". */
@@ -675,7 +704,7 @@ function throwRpcError(error: PluginRpcError): never {
 
 interface FakePluginPersistentState {
   kvRows: Map<string, string>;
-  storageRoot: string;
+  storageRoot: string | null;
   storedSettings: Map<string, PluginSettingValue>;
 }
 
@@ -698,7 +727,7 @@ function createFakePluginHostInternal(
     sharedState ??
     ({
       kvRows: new Map<string, string>(),
-      storageRoot: mkdtempSync(join(tmpdir(), "bb-fake-plugin-host-")),
+      storageRoot: null,
       storedSettings: new Map<string, PluginSettingValue>(
         Object.entries(options.settings ?? {}),
       ),
@@ -766,7 +795,12 @@ function createFakePluginHostInternal(
     },
   };
 
-  const storageRoot = persistentState.storageRoot;
+  const storageRoot = (): string => {
+    persistentState.storageRoot ??= mkdtempSync(
+      join(tmpdir(), "bb-fake-plugin-host-"),
+    );
+    return persistentState.storageRoot;
+  };
 
   // One shared temp-file handle: every database() call sees the same data,
   // like the host's handles over one on-disk file. Like the host, a handle
@@ -777,7 +811,7 @@ function createFakePluginHostInternal(
     database() {
       assertLive();
       if (!databaseHandle?.open) {
-        databaseHandle = new Database(join(storageRoot, "data.db"));
+        databaseHandle = new Database(join(storageRoot(), "data.db"));
         databaseHandle.pragma("auto_vacuum = INCREMENTAL");
         databaseHandle.pragma("journal_mode = WAL");
         databaseHandle.pragma("busy_timeout = 5000");
@@ -790,7 +824,7 @@ function createFakePluginHostInternal(
     },
     experimental_directory() {
       assertLive();
-      const directory = join(storageRoot, "files");
+      const directory = join(storageRoot(), "files");
       mkdirSync(directory, { recursive: true, mode: 0o700 });
       return directory;
     },
@@ -882,7 +916,14 @@ function createFakePluginHostInternal(
   const websocketSessions = new Set<{
     closeForReload(): Promise<void>;
   }>();
+  const callers = new WeakMap<Context, ExperimentalPluginHttpCaller>();
   const http: PluginHttp = {
+    experimental_caller(context) {
+      assertLive();
+      const caller = callers.get(context);
+      if (!caller) throw new Error("Expected a plugin HTTP route context");
+      return caller;
+    },
     route(method, path, handler, opts) {
       assertLive();
       const route = normalizeHttpRouteRegistration(
@@ -1026,6 +1067,11 @@ function createFakePluginHostInternal(
   let instructionProvider:
     | ((ctx: { threadId: string; projectId: string }) => string | null)
     | null = null;
+  let mcpServersProvider:
+    | ((
+        context: PluginAgentConfigurationContext,
+      ) => readonly ExperimentalPluginMcpServer[] | null)
+    | null = null;
   function registerProviderDeclaration(
     declaration: PluginProviderDeclaration,
   ): { dispose(): void } {
@@ -1122,6 +1168,18 @@ function createFakePluginHostInternal(
         );
       }
       instructionProvider = provider;
+    },
+    experimental_contributeMcpServers(provider) {
+      assertLive();
+      if (mcpServersProvider !== null) {
+        throw new Error("agent MCP servers are already registered");
+      }
+      if (typeof provider !== "function") {
+        throw new Error(
+          "experimental_contributeMcpServers requires a provider function (context) => servers | null",
+        );
+      }
+      mcpServersProvider = provider;
     },
     registerTool(tool: {
       name: string;
@@ -1645,6 +1703,10 @@ function createFakePluginHostInternal(
   };
 
   const bb: BbPluginApi = {
+    experimental_experiment(key) {
+      assertLive();
+      return options.experiments?.includes(key) === true;
+    },
     internal_DO_NOT_USE_recordPluginUse() {
       assertLive();
     },
@@ -1732,8 +1794,9 @@ function createFakePluginHostInternal(
         emitLog("warn", `database close failed: ${errorMessage(error)}`);
       }
     }
-    if (cleanupStorage) {
-      rmSync(storageRoot, { recursive: true, force: true });
+    if (cleanupStorage && persistentState.storageRoot !== null) {
+      rmSync(persistentState.storageRoot, { recursive: true, force: true });
+      persistentState.storageRoot = null;
     }
     hostWorkerExitSubscriptions.splice(0);
     hostSignalSubscriptions.splice(0);
@@ -1790,6 +1853,9 @@ function createFakePluginHostInternal(
       },
       get instructionProvider() {
         return instructionProvider;
+      },
+      get experimental_mcpServersProvider() {
+        return mcpServersProvider;
       },
       get threadEventHandlers() {
         return {
@@ -1857,6 +1923,23 @@ function createFakePluginHostInternal(
       }
       for (const handler of [...hostWorkerExitSubscriptions]) {
         await handler({ hostId });
+      }
+    },
+    async experimental_resolveMcpServers(context) {
+      assertLive();
+      if (mcpServersProvider === null) return [];
+      const pluginMetadata = deepFreezePluginMetadata(
+        validatePluginMetadata(context.pluginMetadata ?? {}),
+      );
+      try {
+        return normalizePluginMcpServers({
+          pluginId,
+          routePaths: new Set(httpRoutes.map((route) => route.path)),
+          value: mcpServersProvider({ ...context, pluginMetadata }),
+        });
+      } catch (error) {
+        emitLog("warn", `agent MCP servers failed: ${errorMessage(error)}`);
+        return [];
       }
     },
     async resolveProviderEnv(providerId, context) {
@@ -2059,6 +2142,10 @@ function createFakePluginHostInternal(
       const app = new Hono();
       app.on(route.method, route.path, async (context) => {
         try {
+          callers.set(
+            context,
+            init?.experimental_caller ?? { kind: "owner", serverHostId: null },
+          );
           return adoptHttpRouteResponse(await route.handler(context));
         } catch (error) {
           const message = errorMessage(error);

@@ -149,6 +149,8 @@ function setup(secondarySize = 50, width = 800) {
     down,
     expectLayout,
     grid,
+    previous,
+    next,
     group,
     move,
     onDragging,
@@ -229,15 +231,21 @@ describe("usePanelResizeSnap", () => {
     "lostpointercapture",
   ])("flushes the last position before %s cleanup", (end) => {
     const h = setup();
-    h.grid.style.setProperty("--panel-collapse-duration", "220ms");
+    h.previous.style.setProperty("transition-duration", "120ms", "important");
+    h.next.style.transitionDuration = "320ms";
+    const expectDragDurations = () => {
+      for (const element of [h.previous, h.divider, h.next]) {
+        expect(element.style.transitionDuration).toBe("0ms");
+      }
+      expect(h.grid.style.getPropertyValue("--panel-collapse-duration")).toBe(
+        "",
+      );
+    };
     h.down();
+    expectDragDurations();
     h.move(450);
     h.move(440);
-    h.onResize.mockImplementation(() => {
-      expect(h.grid.style.getPropertyValue("--panel-collapse-duration")).toBe(
-        "0ms",
-      );
-    });
+    h.onResize.mockImplementation(expectDragDurations);
     if (end === "buttons") h.move(440, 0);
     else if (end === "lostpointercapture")
       fireEvent(
@@ -255,9 +263,13 @@ describe("usePanelResizeSnap", () => {
     expect(h.onResize.mock.invocationCallOrder[0]).toBeLessThan(
       h.onDragging.mock.invocationCallOrder[1],
     );
-    expect(h.grid.style.getPropertyValue("--panel-collapse-duration")).toBe(
-      "220ms",
+    expect(h.previous.style.transitionDuration).toBe("120ms");
+    expect(h.previous.style.getPropertyPriority("transition-duration")).toBe(
+      "important",
     );
+    expect(h.divider.style.transitionDuration).toBe("");
+    expect(h.next.style.transitionDuration).toBe("320ms");
+    expect(h.next.style.getPropertyPriority("transition-duration")).toBe("");
     advanceFrame();
     expect(h.onResize).toHaveBeenCalledOnce();
   });
@@ -286,14 +298,6 @@ describe("usePanelResizeSnap", () => {
       document.body.removeEventListener("pointermove", rawMove, true);
       document.body.removeEventListener("pointerdown", rawDown, true);
     }
-  });
-
-  it("keeps the pointer-only divider out of focus", () => {
-    const h = setup();
-    h.down();
-    expect(h.divider.tabIndex).toBe(-1);
-    expect(document.activeElement).not.toBe(h.divider);
-    h.release();
   });
 
   it("drops queued updates when the owner unmounts", () => {

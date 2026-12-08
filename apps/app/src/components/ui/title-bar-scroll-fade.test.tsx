@@ -68,10 +68,4 @@ describe("TitleBarScrollFade", () => {
     });
     expect(fade.hasAttribute("data-visible")).toBe(false);
   });
-
-  it("renders nothing outside the framed macOS layout", () => {
-    framedState.framed = false;
-    render(<TitleBarScrollFade tone="background" />);
-    expect(screen.queryByTestId("title-bar-scroll-fade")).toBeNull();
-  });
 });

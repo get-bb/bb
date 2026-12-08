@@ -65,7 +65,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe.sequential("suspended machine lifecycle policy", () => {
+describe("suspended machine lifecycle policy", () => {
   it("does not resume for execution options", async () => {
     await withTestHarness(async (harness) => {
       const { host } = seedHostSession(harness.deps);

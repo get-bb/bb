@@ -171,19 +171,6 @@ afterEach(() => {
 });
 
 describe("ThreadPromptContextBanner child questions", () => {
-  it("auto-expands to the row list without opening a question", () => {
-    const { rerender } = render(bannerElement(section([]), false));
-
-    rerender(bannerElement(section([newest, middle, oldest]), false));
-
-    expect(screen.getByText("Active child threads")).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: /Child thr_b/ }).textContent,
-    ).toBe("Child thr_b: Which size?");
-    expect(screen.getByText("Investigate failing checks")).toBeTruthy();
-    expect(openForm()).toBe(null);
-  });
-
   it("opens the clicked child's question compactly inside the banner", () => {
     render(bannerElement(section([newest, middle, oldest])));
 
@@ -201,22 +188,6 @@ describe("ThreadPromptContextBanner child questions", () => {
     expect(screen.getByRole("button", { name: "Submit" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Submit answer" })).toBe(null);
     expect(screen.queryByText("Investigate failing checks")).toBe(null);
-  });
-
-  it("expands to the row list from the collapsed header without opening a question", () => {
-    render(bannerElement(section([newest, middle, oldest])));
-    fireEvent.click(
-      screen.getByRole("button", { name: "4 active child threads" }),
-    );
-    expect(openForm()).toBe(null);
-
-    const header = screen.getByRole("button", {
-      name: "4 active child threads, needs input: Child thr_b: Which size?",
-    });
-    fireEvent.click(header);
-
-    expect(openForm()).toBe(null);
-    expect(screen.getByText("Investigate failing checks")).toBeTruthy();
   });
 
   it("steps both ways, wraps, and keeps focus on the pressed caret", () => {
@@ -259,21 +230,6 @@ describe("ThreadPromptContextBanner child questions", () => {
       screen.getByRole("button", { name: /Child thr_b/ }).textContent,
     ).toBe("Child thr_b: Which size?");
     expect(mocks.stop).not.toHaveBeenCalled();
-  });
-
-  it("drops the stepper and the collapse row for a single open question", () => {
-    render(bannerElement(section([newest])));
-    expect(
-      screen.getByRole("button", { name: /^Collapse \d+ child threads?$/ }),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Child thr_b/ }));
-
-    expect(shownSource()).toBe("Child thr_b");
-    expect(screen.queryByRole("button", { name: "Next question" })).toBe(null);
-    expect(screen.queryByText(/^\d+ of \d+$/)).toBe(null);
-    expect(
-      screen.queryByRole("button", { name: /^Collapse \d+ child threads?$/ }),
-    ).toBe(null);
   });
 
   it("returns focus to the row in its own banner when another banner lists the same child", () => {

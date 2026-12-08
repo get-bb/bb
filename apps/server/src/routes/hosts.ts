@@ -182,6 +182,7 @@ export function registerHostRoutes(
     context.json(
       listPublicHostsWithStatus(deps, {
         includeCreating: query.includeCreating === "true",
+        ownerThreadId: query.ownerThreadId,
         type: query.type,
       }),
     ),
@@ -246,6 +247,8 @@ export function registerHostRoutes(
     requireMutableHost(deps, hostId);
     const updated = updateHost(deps.db, deps.hub, hostId, {
       name: payload.name,
+      machineKindOverride: payload.kindOverride,
+      notifyWhenOffline: payload.notifyWhenOffline,
     });
     if (!updated) {
       throw new ApiError(404, "host_not_found", "Host not found");

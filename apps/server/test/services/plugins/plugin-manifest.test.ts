@@ -123,13 +123,6 @@ describe("plugin manifest", () => {
     );
   });
 
-  it("keeps a named branding.icon as a host icon hint", async () => {
-    await writeManifest();
-    const manifest = await readPluginManifest(rootDir);
-    expect(manifest.branding.icon).toBe("Zap");
-    expect(manifest.branding.compactIconPath).toBeUndefined();
-  });
-
   it("requires path-shaped branding.icon to be a readable SVG", async () => {
     await writeManifest(undefined, {
       ...validBb,

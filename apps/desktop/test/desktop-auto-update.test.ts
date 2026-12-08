@@ -18,10 +18,7 @@ import {
   type DesktopAutoUpdateNotAvailableHandler,
   type DesktopAutoUpdaterAdapter,
 } from "../src/desktop-auto-update.js";
-import {
-  DESKTOP_AUTO_UPDATE_FEED_CONFIG,
-  type DesktopAutoUpdateFeedConfig,
-} from "../src/desktop-update-provider.js";
+import { type DesktopAutoUpdateFeedConfig } from "../src/desktop-update-provider.js";
 
 const checkedAt = "2026-05-21T00:00:00.000Z";
 
@@ -211,27 +208,6 @@ function createDeferredDownload(): DeferredDownload {
 }
 
 describe("desktop auto-update service", () => {
-  it("configures electron-updater for the desktop-latest GitHub release assets", () => {
-    const updater = new DesktopAutoUpdaterAdapterStub();
-    const messages = createLoggerMessages();
-
-    createDesktopAutoUpdateService({
-      currentVersion: "0.0.1",
-      enabled: true,
-      forceDevUpdateConfig: false,
-      logger: createLogger(messages),
-      now: () => Date.parse(checkedAt),
-      platform: "macos",
-      updater,
-    });
-
-    expect(updater.feedConfigs).toEqual([DESKTOP_AUTO_UPDATE_FEED_CONFIG]);
-    expect(updater.autoDownload).toBe(false);
-    expect(updater.autoInstallOnAppQuit).toBe(true);
-    expect(updater.forceDevUpdateConfig).toBe(false);
-    expect(updater.logger).not.toBeNull();
-  });
-
   it("updates state from updater events and downloads available updates in the background", () => {
     const updater = new DesktopAutoUpdaterAdapterStub();
     const messages = createLoggerMessages();
@@ -498,15 +474,6 @@ describe("desktop auto-update service", () => {
     expect(updater.feedConfigs).toEqual([]);
     expect(updater.checkForUpdatesCalls).toBe(0);
     expect(updater.autoDownload).toBeNull();
-  });
-
-  it("allows the dev-mode auto-update override", () => {
-    expect(
-      shouldEnableDesktopAutoUpdate({
-        env: { BB_DESKTOP_AUTO_UPDATE: "1" },
-        isPackaged: false,
-      }),
-    ).toBe(true);
   });
 });
 

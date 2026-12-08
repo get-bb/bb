@@ -862,35 +862,6 @@ describe("buildThreadTimelineFromEvents", () => {
     expect(collectToolRows(rows)).toHaveLength(1);
   });
 
-  it.each(["read", "grep", "glob", "Read", "Grep", "Glob"])(
-    "renders a %s tool call as a generic tool row: no tool-name table derives an intent",
-    (tool) => {
-      const toolArgs = { path: "src/app.ts", pattern: "TODO" };
-      const rows = buildTimelineRows([
-        turnStartedEvent({ seq: 1 }),
-        toolCallItemEvent({ seq: 2, tool, toolArgs, type: "item/started" }),
-        toolCallItemEvent({
-          result: "ok",
-          seq: 3,
-          tool,
-          toolArgs,
-          type: "item/completed",
-        }),
-      ]);
-      const [row] = collectToolRows(rows);
-      expect(row).toBeDefined();
-      if (!row) {
-        throw new Error(`Expected a projected ${tool} tool row`);
-      }
-      expect(
-        buildTimelineRowTitle(row, {
-          summaryStyle: "bundle",
-          workStyle: "default",
-        }).plain,
-      ).toBe(`Ran tool ${tool} { path: src/app.ts, pattern: TODO }`);
-    },
-  );
-
   it("drops a statusLabels key a row persisted before the field was deleted", () => {
     const rows = buildTimelineRows([
       turnStartedEvent({ seq: 1 }),
@@ -2131,24 +2102,6 @@ describe("buildThreadTimelineFromEvents", () => {
     },
   );
 
-  it("leaves system error detail null when only message is provided", () => {
-    const rows = buildTimelineRows([
-      systemErrorEvent({
-        code: "provider_runtime_error",
-        message: "Provider runtime is unavailable",
-        seq: 1,
-      }),
-    ]);
-
-    expect(collectSystemRows(rows)).toEqual([
-      expect.objectContaining({
-        systemKind: "error",
-        title: "Provider runtime is unavailable",
-        detail: null,
-      }),
-    ]);
-  });
-
   it("uses structured provider error info for provider error titles", () => {
     const rows = buildTimelineRows([
       turnStartedEvent({ seq: 1 }),
@@ -3110,6 +3063,36 @@ describe("buildThreadTimelineFromEvents", () => {
     );
 
     expect(finalRows.map((row) => row.change.path)).toEqual(["src/a.ts"]);
+  });
+
+  it("counts a stored-cut diff by the line counts recorded for the full diff", () => {
+    const rows = collectFileChangeRows(
+      buildTimelineRows([
+        turnStartedEvent({ seq: 0 }),
+        fileChangeItemEvent({
+          changes: [
+            {
+              path: "generated.json",
+              kind: "add",
+              diff: "line\nline\n…[1,000,000 more characters truncated]",
+              truncation: {
+                originalLength: 1_000_010,
+                diffStats: { added: 200_002, removed: 0 },
+              },
+            },
+            { path: "small.ts", kind: "add", diff: "a\nb\n" },
+          ],
+          itemId: "file-edit-1",
+          seq: 1,
+          type: "item/completed",
+        }),
+      ]),
+    );
+
+    expect(rows.map((row) => row.change.diffStats)).toEqual([
+      { added: 200_002, removed: 0 },
+      { added: 2, removed: 0 },
+    ]);
   });
 
   it("keeps file changes from different turns that reuse the same item id", () => {

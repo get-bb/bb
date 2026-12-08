@@ -34,6 +34,7 @@ function anchorRoutes(serverUrl: string, headers: Record<string, string> = {}) {
     target: () => routes.active(),
     guardedDownloadTarget: () => routes.guardedDownloadTarget(),
     hasMachineCredential: () => routes.connectGate() !== null,
+    machineFacts: async () => null,
   };
 }
 
@@ -633,6 +634,7 @@ describe("createServerClient", () => {
       expect.objectContaining({
         attempt: 1,
         retriesLeft: expect.any(Number),
+        err: expect.any(ServerResponseError),
       }),
       "interactive request registration failed, retrying",
     );

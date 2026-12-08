@@ -60,25 +60,37 @@ export function preventOverlayTriggerSelection(event: MouseEvent): void {
   event.preventDefault();
 }
 
-let lastInputModality: "pointer" | "keyboard" = "pointer";
+const INPUT_MODALITY = Symbol.for("bb.overlay-trigger.input-modality");
+type InputModality = { lastInputWasKeyboard: boolean };
 
-if (typeof document !== "undefined") {
-  document.addEventListener(
+function trackInputModality(
+  page: Document & { [INPUT_MODALITY]?: InputModality },
+): InputModality {
+  const existing = page[INPUT_MODALITY];
+  if (existing) return existing;
+
+  const state = { lastInputWasKeyboard: false };
+  page.addEventListener(
     "keydown",
     () => {
-      lastInputModality = "keyboard";
+      state.lastInputWasKeyboard = true;
     },
     { capture: true },
   );
-  document.addEventListener(
+  page.addEventListener(
     "pointerdown",
     () => {
-      lastInputModality = "pointer";
+      state.lastInputWasKeyboard = false;
     },
     { capture: true },
   );
+  page[INPUT_MODALITY] = state;
+  return state;
 }
 
+const inputModality =
+  typeof document === "undefined" ? undefined : trackInputModality(document);
+
 export function isLastInputKeyboard(): boolean {
-  return lastInputModality === "keyboard";
+  return inputModality?.lastInputWasKeyboard ?? false;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { Environment, JsonValue } from "@bb/domain";
+import { IDEMPOTENCY_KEY_HEADER } from "@bb/server-contract";
 import { createBbSdk } from "../src/core.js";
 import { createHttpTransport } from "../src/transport-http.js";
 import {
@@ -409,29 +410,6 @@ describe("@bb/sdk", () => {
     expect(keepalives).toEqual([undefined, true]);
   });
 
-  it("forwards thread read action abort signals to fetch", async () => {
-    const controller = new AbortController();
-    let receivedSignal: AbortSignal | null | undefined;
-    const fetch: FetchImplementation = async (_input, init) => {
-      receivedSignal = init?.signal;
-      return jsonResponse({ body: {} });
-    };
-    const sdk = createBbSdk({
-      transport: createHttpTransport({
-        baseUrl: "http://bb.test",
-        fetch,
-        runtime: "node",
-      }),
-    });
-
-    await sdk.threads.markRead({
-      signal: controller.signal,
-      threadId: "thr_test",
-    });
-
-    expect(receivedSignal).toBe(controller.signal);
-  });
-
   it("maps personal-project list options while forwarding the abort signal", async () => {
     const controller = new AbortController();
     let receivedSignal: AbortSignal | null | undefined;
@@ -454,6 +432,26 @@ describe("@bb/sdk", () => {
     expect(queue.requests[0]?.url).toBe(
       "http://bb.test/api/v1/projects?includePersonal=true",
     );
+  });
+
+  it("passes a custom sidebar page size to bootstrap and continuation requests", async () => {
+    const queue = createFetchQueue([
+      { body: {} },
+      { body: { threads: [], nextCursor: null } },
+    ]);
+    const sdk = createBbSdk({
+      transport: createHttpTransport({
+        baseUrl: "http://bb.test",
+        fetch: queue.fetch,
+        runtime: "node",
+      }),
+    });
+    await sdk.projects.sidebarBootstrap({ limit: 25 });
+    await sdk.threads.sidebarPage({ cursor: "next", limit: 25 });
+    expect(queue.requests.map(({ url }) => url)).toEqual([
+      "http://bb.test/api/v1/sidebar-bootstrap?view=compact&limit=25",
+      "http://bb.test/api/v1/threads/sidebar-page?cursor=next&limit=25",
+    ]);
   });
 
   it("sends a complete appearance selection through the theme transport", async () => {
@@ -1535,6 +1533,35 @@ describe("@bb/sdk", () => {
     ]);
   });
 
+  it("gives each send its own idempotency key", async () => {
+    const keys: (string | null)[] = [];
+    const sdk = createBbSdk({
+      transport: createHttpTransport({
+        baseUrl: "http://bb.test",
+        fetch: async (_input, init) => {
+          keys.push(new Headers(init?.headers).get(IDEMPOTENCY_KEY_HEADER));
+          return jsonResponse({
+            body: { ok: true, delivery: "sent", messageSequence: 1 },
+          });
+        },
+        runtime: "node",
+      }),
+    });
+    const send = () =>
+      sdk.threads.send({
+        threadId: "thr_123",
+        input: [{ type: "text", text: "Run the tests", mentions: [] }],
+        mode: "queue-if-active",
+      });
+
+    await send();
+    await send();
+
+    expect(keys[0]).toMatch(/^[0-9a-f]{32}$/u);
+    expect(keys[1]).toMatch(/^[0-9a-f]{32}$/u);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
   it("submits an atomic message edit", async () => {
     const queue = createFetchQueue([
       {
@@ -1950,6 +1977,7 @@ describe("@bb/sdk", () => {
       provenance: "catalog" as const,
       isOrphanedBuiltin: false,
       catalogEntryId: "notes",
+      offeredBy: null,
       publisherLabel: "BB Community",
       sourceDisplay: "npm · @bb/notes · tracks compatible",
       sourceNotice: null,

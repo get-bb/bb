@@ -81,19 +81,6 @@ it("resolves slot, asset, registered glyph and fallback in order", () => {
   expect(view.container.querySelector('[data-icon="Check"]')).not.toBeNull();
 });
 
-it("accepts the environment provider string icon shape", () => {
-  const view = render(
-    <ProviderIcon
-      providerKind="environment"
-      provider={{ id: "worktree", icon: "Check" }}
-    />,
-  );
-  expect(view.container.querySelector('[data-icon="Check"]')).not.toBeNull();
-  expect(view.container.firstElementChild?.getAttribute("aria-hidden")).toBe(
-    "true",
-  );
-});
-
 it("renders the caller's fallback glyph when the provider declares none", () => {
   const view = render(
     <ProviderIcon

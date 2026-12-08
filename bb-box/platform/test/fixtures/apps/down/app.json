@@ -1,0 +1,6 @@
+{
+  "id": "down",
+  "name": "Down",
+  "backend": { "start": "node -e \"setTimeout(() => process.exit(3), 300)\"" },
+  "api": "api.json"
+}

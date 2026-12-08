@@ -1,0 +1,7 @@
+{
+  "id": "parting",
+  "name": "Parting",
+  "backend": { "start": "node main.ts" },
+  "frontend": { "dir": "dist" },
+  "api": "api.json"
+}

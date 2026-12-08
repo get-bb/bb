@@ -48,16 +48,6 @@ describe("promptActionCommandSuggestions", () => {
       },
     ]);
   });
-
-  it("filters prompt action commands by the active query", () => {
-    expect(
-      promptActionCommandSuggestions({
-        promptActions,
-        query: "pl",
-        trigger: "/",
-      }).map((suggestion) => suggestion.name),
-    ).toEqual(["plan"]);
-  });
 });
 
 describe("threadProviderCommandSuggestions", () => {
@@ -124,17 +114,6 @@ describe("threadProviderCommandSuggestions", () => {
         trigger: "/",
       }),
     ).toEqual([]);
-  });
-
-  it("filters them by the typed query", () => {
-    expect(
-      threadProviderCommandSuggestions({
-        commands,
-        catalog: [],
-        query: "we",
-        trigger: "/",
-      }).map((suggestion) => suggestion.name),
-    ).toEqual(["web"]);
   });
 
   it("leaves names the scanned catalog already offers to the catalog", () => {

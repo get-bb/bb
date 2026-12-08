@@ -84,6 +84,7 @@ export function threadListEntry(
     environmentIsWorktree: null,
     environmentWorkspaceDisplayKind: "other",
     queuedWork: "none",
+    workEnvironmentIds: [],
   };
 }
 
@@ -172,6 +173,20 @@ export function hosts(now: number): Host[] {
       type: "persistent",
       status: "connected",
       machineProviderId: null,
+      ownerThreadId: null,
+      kind: "desktop",
+      os: {
+        family: "macos",
+        id: null,
+        idLike: [],
+        name: "macOS",
+        version: "26.6",
+      },
+      model: "Mac Studio",
+      detectedKind: "desktop",
+      kindOverride: null,
+      notifyWhenOffline: null,
+      warnWhenOffline: true,
       lifecycle: {
         phase: "active",
         suspendedAt: null,

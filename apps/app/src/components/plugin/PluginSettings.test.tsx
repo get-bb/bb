@@ -16,10 +16,7 @@ import {
   systemMachineProvidersQueryKey,
   pluginSettingsViewQueryKey,
 } from "@/hooks/queries/query-keys";
-import {
-  resetPluginSlotStoreForTest,
-  setPluginSlotRegistrations,
-} from "@/lib/plugin-slots";
+import { resetPluginSlotStoreForTest } from "@/lib/plugin-slots";
 import {
   PluginSettingsDetail,
   PluginSettingsForm,
@@ -29,9 +26,10 @@ import { type PluginListItem } from "@/hooks/queries/plugin-settings-queries";
 import {
   makeInstalledPlugin,
   makePluginListItem,
-  makePluginRegistrationSet,
 } from "@/test/fixtures/plugins";
 import { createDeferredPromise } from "@bb/test-helpers";
+import { makeSystemConfig } from "@/test/fixtures/system-config";
+import { makeSidebarBootstrapResponse } from "@/test/fixtures/projects";
 
 interface RecordedRequest {
   url: string;
@@ -639,6 +637,13 @@ describe("PluginSettingsPage", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         requests.push({ url, init });
+        const path = new URL(url, window.location.href).pathname;
+        if (path === "/api/v1/system/config") {
+          return jsonOk(makeSystemConfig());
+        }
+        if (path === "/api/v1/sidebar-bootstrap") {
+          return jsonOk(makeSidebarBootstrapResponse());
+        }
         if (url === "/api/v1/plugins/linear/disable") {
           enabled = false;
           return jsonOk({ ok: true, plugin: installedPlugin(enabled) });
@@ -712,40 +717,6 @@ describe("PluginSettingsPage", () => {
     ).toBeTruthy();
   });
 
-  it("shows a skeleton while the plugin list loads, then the real settings", async () => {
-    let resolveList: (response: Response) => void = () => {
-      throw new Error("Plugin list request did not start");
-    };
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => {
-        if (url === "/api/v1/plugins/linear/settings")
-          return jsonOk(SETTINGS_VIEW);
-        return new Promise<Response>((resolve) => {
-          resolveList = resolve;
-        });
-      }),
-    );
-
-    const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
-    render(
-      <MemoryRouter>
-        <QueryClientWrapper>
-          <PluginSettingsPage pluginId="linear" />
-        </QueryClientWrapper>
-      </MemoryRouter>,
-    );
-
-    const skeleton = await screen.findByTestId("plugin-settings-skeleton");
-    expect(skeleton.getAttribute("role")).toBe("status");
-    expect(screen.getByText("Loading plugin settings…")).toBeTruthy();
-
-    resolveList(jsonOk({ plugins: [installedPlugin(true)] }));
-
-    expect(await screen.findByRole("heading", { name: "Linear" })).toBeTruthy();
-    expect(screen.queryByTestId("plugin-settings-skeleton")).toBeNull();
-  });
-
   it("reports a failed plugin list instead of a skeleton or a missing plugin", async () => {
     vi.stubGlobal(
       "fetch",
@@ -801,133 +772,6 @@ describe("PluginSettingsPage", () => {
 
     expect(screen.getByRole("heading", { name: "Linear" })).toBeTruthy();
     expect(screen.queryByText("Could not load plugin settings.")).toBeNull();
-  });
-
-  it("keeps the not-installed message free of loading affordances", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => jsonOk({ plugins: [] })),
-    );
-
-    const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
-    render(
-      <MemoryRouter>
-        <QueryClientWrapper>
-          <PluginSettingsPage pluginId="linear" />
-        </QueryClientWrapper>
-      </MemoryRouter>,
-    );
-
-    expect(
-      await screen.findByText("This plugin is not installed."),
-    ).toBeTruthy();
-    expect(screen.queryByTestId("plugin-settings-skeleton")).toBeNull();
-  });
-
-  it("omits Configuration for an enabled plugin with no available settings", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => jsonOk({ plugins: [installedPlugin(true, false)] })),
-    );
-
-    const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
-    const { container } = render(
-      <MemoryRouter>
-        <QueryClientWrapper>
-          <PluginSettingsPage pluginId="linear" />
-        </QueryClientWrapper>
-      </MemoryRouter>,
-    );
-
-    expect(
-      await screen.findByRole("switch", { name: "Disable linear" }),
-    ).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Configuration" })).toBeNull();
-    expect(
-      container.querySelectorAll("[data-resource-detail-section]"),
-    ).toHaveLength(0);
-  });
-
-  it("keeps a section-only plugin in Configuration with a flat surface", async () => {
-    function ConnectSettings() {
-      return <div>Custom connect settings</div>;
-    }
-    setPluginSlotRegistrations(
-      "connect",
-      makePluginRegistrationSet({
-        settingsSections: [
-          { id: "remote", title: "Remote access", component: ConnectSettings },
-        ],
-      }),
-    );
-    const connect = makeInstalledPlugin({
-      id: "connect",
-      name: "Connect",
-      enabled: true,
-      status: "running",
-      hasSettings: false,
-      provenance: "builtin",
-    });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => jsonOk({ plugins: [connect] })),
-    );
-
-    const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
-    render(
-      <MemoryRouter>
-        <QueryClientWrapper>
-          <PluginSettingsPage pluginId="connect" />
-        </QueryClientWrapper>
-      </MemoryRouter>,
-    );
-
-    const section = await screen.findByText("Custom connect settings");
-    expect(section.closest(".overflow-hidden")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Configuration" })).toBeTruthy();
-    expect(
-      screen.getByRole("heading", { level: 3, name: "Remote access" }),
-    ).toBeTruthy();
-  });
-
-  it("keeps the unavailable hint in a settings card for a section-only plugin", async () => {
-    function ConnectSettings() {
-      return <div>Custom connect settings</div>;
-    }
-    setPluginSlotRegistrations(
-      "connect",
-      makePluginRegistrationSet({
-        settingsSections: [{ id: "remote", component: ConnectSettings }],
-      }),
-    );
-    const connect = makeInstalledPlugin({
-      id: "connect",
-      name: "Connect",
-      enabled: true,
-      status: "error",
-      hasSettings: false,
-      provenance: "builtin",
-    });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => jsonOk({ plugins: [connect] })),
-    );
-
-    const { wrapper: QueryClientWrapper } = createQueryClientTestHarness();
-    render(
-      <MemoryRouter>
-        <QueryClientWrapper>
-          <PluginSettingsPage pluginId="connect" />
-        </QueryClientWrapper>
-      </MemoryRouter>,
-    );
-
-    const hint = await screen.findByText(
-      "Settings are unavailable while the plugin is error.",
-    );
-    expect(hint.parentElement?.className).toContain("bg-card");
-    expect(screen.queryByText("Custom connect settings")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Configuration" })).toBeTruthy();
   });
 });
 

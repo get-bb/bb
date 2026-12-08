@@ -1,6 +1,7 @@
 import type { ExperimentalThreadInfoProps } from "@get-bb/plugin-sdk";
 import {
   experimental_DetailRow as DetailRow,
+  experimental_machineIconName,
   experimental_ProviderIcon as ProviderIcon,
   experimental_useEnvironment as useEnvironment,
   experimental_useSidebarThreadActions as useSidebarThreadActions,
@@ -52,7 +53,12 @@ export default function EnvironmentRow({
             "Environment"
           )
         }
-        icon={provider !== null ? undefined : "Laptop"}
+        icon={
+          provider !== null
+            ? undefined
+            : (environment.host?.icon ??
+              experimental_machineIconName({ kind: null, os: null }))
+        }
       >
         <span className="flex min-w-0 items-center gap-1">
           <span className="min-w-0 truncate" title={environment.label}>
@@ -94,7 +100,7 @@ export default function EnvironmentRow({
             <span className="flex items-center gap-1.5">
               {machine.machineProvider === null ? (
                 <Icon
-                  name="Laptop"
+                  name={machine.icon}
                   className={cn("size-3.5 shrink-0", DETAIL_ROW_ICON_CLASS)}
                   aria-hidden
                 />

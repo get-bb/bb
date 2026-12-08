@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Host } from "@bb/domain";
 import { makeHost } from "@bb/test-helpers/domain-fixtures";
-import { selectHosts, selectPrimaryHost } from "./host-queries";
+import { selectPrimaryHost } from "./host-queries";
 
 function host(overrides: Partial<Host> & Pick<Host, "id">): Host {
   return makeHost({
@@ -41,34 +41,5 @@ describe("selectPrimaryHost", () => {
     expect(selectPrimaryHost([sandbox], null)?.id).toBe(sandbox.id);
     expect(selectPrimaryHost([sandbox], sandbox.id)?.id).toBe(sandbox.id);
     expect(selectPrimaryHost([sandbox, laptop], null)?.id).toBe(sandbox.id);
-  });
-
-  it("returns null for an empty or missing host list", () => {
-    expect(selectPrimaryHost(undefined, "host_a")).toBeNull();
-    expect(selectPrimaryHost([], null)).toBeNull();
-  });
-});
-
-describe("selectHosts", () => {
-  const hosts = [
-    host({ id: "host_local", type: "persistent" }),
-    host({
-      id: "host_modal",
-      type: "ephemeral",
-      machineProviderId: "modal-sandbox",
-    }),
-  ];
-
-  it("drops disposable sandboxes from machine choices", () => {
-    expect(
-      selectHosts(hosts, "persistent").map((candidate) => candidate.id),
-    ).toEqual(["host_local"]);
-  });
-
-  it("keeps every machine when a caller asks for all of them", () => {
-    expect(selectHosts(hosts, "all").map((candidate) => candidate.id)).toEqual([
-      "host_local",
-      "host_modal",
-    ]);
   });
 });

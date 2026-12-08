@@ -1,6 +1,11 @@
 import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { DbConnection, DbTransaction } from "../connection.js";
-import { environments, hosts, threads } from "../schema.js";
+import {
+  environments,
+  hosts,
+  threadEnvironmentLinks,
+  threads,
+} from "../schema.js";
 import { liveThread, threadHoldsEnvironment } from "./threads.js";
 
 type Connection = DbConnection | DbTransaction;
@@ -19,6 +24,10 @@ export function listProviderMachines(db: Connection, providerId: string) {
     .all();
 }
 
+/**
+ * Whether a thread that still holds environments runs in an environment on
+ * the machine, or links one.
+ */
 export function machineHasLiveThreads(db: Connection, hostId: string): boolean {
   return (
     db
@@ -26,6 +35,23 @@ export function machineHasLiveThreads(db: Connection, hostId: string): boolean {
       .from(threads)
       .innerJoin(environments, eq(threads.environmentId, environments.id))
       .where(and(eq(environments.hostId, hostId), threadHoldsEnvironment))
+      .limit(1)
+      .get() !== undefined ||
+    db
+      .select({ id: threads.id })
+      .from(environments)
+      .innerJoin(
+        threadEnvironmentLinks,
+        eq(threadEnvironmentLinks.environmentId, environments.id),
+      )
+      .innerJoin(threads, eq(threads.id, threadEnvironmentLinks.threadId))
+      .where(
+        and(
+          eq(environments.hostId, hostId),
+          ne(environments.status, "destroyed"),
+          threadHoldsEnvironment,
+        ),
+      )
       .limit(1)
       .get() !== undefined
   );
@@ -40,7 +66,13 @@ function machineHasThreadLaunchWhere(
     db
       .select({ id: threads.id })
       .from(hosts)
-      .innerJoin(threads, eq(hosts.launchKey, threads.id))
+      .innerJoin(
+        threads,
+        or(
+          eq(hosts.launchKey, threads.id),
+          eq(hosts.ownerThreadId, threads.id),
+        ),
+      )
       .where(
         and(eq(hosts.id, hostId), isNull(hosts.destroyedAt), threadCondition),
       )

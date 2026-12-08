@@ -9,7 +9,6 @@ import {
   setupCommandOutputTestEnvironment,
   collectLogLines,
   createClientMock,
-  getHelpOutput,
   runCommand,
   stubServerApi,
   type CommandRegistrar,
@@ -94,66 +93,8 @@ describe("bb thread show command output", () => {
     };
   }
 
-  it("bb thread show puts the archive time on the status line", async () => {
-    const archivedAt = 1_700_000_000_000;
-    stubServerApi({
-      "v1.threads.:id.$get": vi.fn(async () =>
-        fixtures.makeThread({
-          id: "thread-archived-1",
-          projectId: "proj-1",
-          providerId: "codex",
-          status: "idle",
-          archivedAt,
-        }),
-      ),
-      "v1.threads.:id.head-state.$get": fixtures.makeEmptyHeadStateGetMock(),
-      "v1.threads.:id.default-execution-options.$get":
-        fixtures.makeDefaultExecutionOptionsGetMock(),
-    });
-
-    await runCommand(["thread", "show", "thread-archived-1"], register);
-
-    const lines = collectLogLines(vi.mocked(console.log));
-    expect(lines).toContain(
-      `  Status: idle (archived ${new Date(archivedAt).toLocaleString()})`,
-    );
-    expect(lines.some((line) => line.includes("Archived:"))).toBe(false);
-  });
-
-  it("bb thread show prints the pinned timestamp for pinned threads", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
-      id: "thread-pinned-1",
-      projectId: "proj-1",
-      providerId: "codex",
-      status: "idle",
-      createdAt: 1,
-      updatedAt: 2,
-      pinnedAt: 1_700_000_000_000,
-    });
-    const get = vi.fn(async () => thread);
-    const headStateGet = fixtures.makeEmptyHeadStateGetMock();
-    stubServerApi({
-      "v1.threads.:id.$get": get,
-      "v1.threads.:id.head-state.$get": headStateGet,
-      "v1.threads.:id.default-execution-options.$get":
-        fixtures.makeDefaultExecutionOptionsGetMock(),
-    });
-
-    await runCommand(["thread", "show", "thread-pinned-1"], register);
-
-    expect(get).toHaveBeenCalledWith({
-      param: { id: "thread-pinned-1" },
-    });
-    expect(headStateGet).toHaveBeenCalledWith({
-      param: { id: "thread-pinned-1" },
-    });
-    const lines = collectLogLines(vi.mocked(console.log));
-    expect(lines).toContain("  Status: idle");
-    expect(lines.some((line) => line.includes("Pinned:"))).toBe(true);
-  });
-
   it("bb thread show prints the provider, and the model and reasoning level the next turn uses", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
+    const thread = fixtures.makeThreadResponse({
       id: "thread-execution-1",
       projectId: "proj-1",
       providerId: "claude-code",
@@ -201,7 +142,7 @@ describe("bb thread show command output", () => {
 
   it("bb thread show --self resolves from BB_THREAD_ID", async () => {
     vi.stubEnv("BB_THREAD_ID", "thread-show-self");
-    const thread: domain.Thread = fixtures.makeThread({
+    const thread = fixtures.makeThreadResponse({
       id: "thread-show-self",
       projectId: "proj-1",
       providerId: "codex",
@@ -227,7 +168,7 @@ describe("bb thread show command output", () => {
   });
 
   it("bb thread show --work-status prints non-git environment message", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
+    const thread = fixtures.makeThreadResponse({
       id: "thread-show-work-status",
       projectId: "proj-1",
       providerId: "codex",
@@ -279,21 +220,6 @@ describe("bb thread show command output", () => {
     ]);
   });
 
-  it("bb thread show hides the deprecated git flags from help", async () => {
-    const help = await getHelpOutput(["thread", "show"], register);
-
-    expect(help).toContain("--json");
-    for (const flag of [
-      "--work-status",
-      "--git-diff",
-      "--diff-target",
-      "--diff-sha",
-      "--diff-merge-base",
-    ]) {
-      expect(help).not.toContain(flag);
-    }
-  });
-
   it("bb thread show rejects combining a thread id with --self", async () => {
     vi.stubEnv("BB_THREAD_ID", "thread-show-self");
 
@@ -308,7 +234,7 @@ describe("bb thread show command output", () => {
   });
 
   it("bb thread show --git-diff uses the environment base branch before the repository default", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
+    const thread = fixtures.makeThreadResponse({
       id: "thread-show-diff-base",
       projectId: "proj-1",
       providerId: "codex",
@@ -363,7 +289,7 @@ describe("bb thread show command output", () => {
   });
 
   it("bb thread show names the bb git commands for every deprecated git flag", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
+    const thread = fixtures.makeThreadResponse({
       id: "thread-show-deprecated",
       projectId: "proj-1",
       providerId: "codex",
@@ -423,7 +349,7 @@ describe("bb thread show command output", () => {
   });
 
   it("bb thread show --git-diff renders an available uncommitted diff response", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
+    const thread = fixtures.makeThreadResponse({
       id: "thread-show-uncommitted-diff",
       projectId: "proj-1",
       providerId: "codex",
@@ -486,7 +412,7 @@ describe("bb thread show command output", () => {
   });
 
   it("bb thread show prints pull request details for the thread environment", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
+    const thread = fixtures.makeThreadResponse({
       id: "thread-show-pr",
       projectId: "proj-1",
       providerId: "codex",
@@ -545,8 +471,50 @@ describe("bb thread show command output", () => {
     expect(output).toContain("Merge:        mergeable");
   });
 
+  it("bb thread show lists each environment a server thread made with its own pull request", async () => {
+    const thread = fixtures.makeThreadResponse({
+      id: "thread-show-work-env",
+      projectId: "proj-1",
+      providerId: "bb-harness",
+      status: "idle",
+      createdAt: 1,
+      updatedAt: 2,
+      workEnvironmentIds: ["env-made-newest", "env-made-older"],
+    });
+    const pullRequest = makePullRequest({ title: "Made by a server thread" });
+    const environmentGet = vi.fn();
+    const rpc = stubPullRequestRpc("env-made-newest", {
+      outcome: "available",
+      pullRequest,
+    });
+    stubServerApi({
+      "v1.environments.:id.$get": environmentGet,
+      "v1.threads.:id.$get": vi.fn(async () => thread),
+      "v1.threads.:id.head-state.$get": fixtures.makeEmptyHeadStateGetMock(),
+      "v1.threads.:id.default-execution-options.$get":
+        fixtures.makeDefaultExecutionOptionsGetMock(),
+    });
+
+    await runCommand(["thread", "show", "thread-show-work-env"], register);
+
+    expect(rpc.bodies).toEqual([
+      { keys: ["env-made-newest"] },
+      { keys: ["env-made-older"] },
+    ]);
+    const lines = collectLogLines(vi.mocked(console.log));
+    expect(lines.some((line) => line.startsWith("  Environment:"))).toBe(false);
+    const newest = lines.indexOf("  Work environment: env-made-newest");
+    const older = lines.indexOf("  Work environment: env-made-older");
+    expect(newest).toBeGreaterThan(-1);
+    expect(lines[newest + 1]).toBe(
+      "    Pull request: #42 open - Made by a server thread",
+    );
+    expect(older).toBeGreaterThan(newest);
+    expect(lines[older + 1]).toBe("    Pull request: none");
+  });
+
   it("bb thread show reports a failed pull request lookup distinctly from none", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
+    const thread = fixtures.makeThreadResponse({
       id: "thread-show-pr-down",
       projectId: "proj-1",
       providerId: "codex",
@@ -586,7 +554,7 @@ describe("bb thread show command output", () => {
   });
 
   it("bb thread show --json includes pull request details", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
+    const thread = fixtures.makeThreadResponse({
       id: "thread-json-show-pr",
       projectId: "proj-1",
       providerId: "codex",
@@ -635,12 +603,13 @@ describe("bb thread show command output", () => {
           pullRequest,
         },
       },
+      workEnvironments: [],
       pendingTodos: null,
     });
   });
 
   it("bb thread show --json prints the thread in status payload format", async () => {
-    const thread: domain.Thread = fixtures.makeThread({
+    const thread = fixtures.makeThreadResponse({
       id: "thread-json-show",
       projectId: "proj-1",
       providerId: "codex",
@@ -668,6 +637,7 @@ describe("bb thread show command output", () => {
       thread,
       executionOptions: null,
       environment: null,
+      workEnvironments: [],
       pendingTodos: null,
     });
   });

@@ -96,6 +96,7 @@ for (const providerId of providers) {
 
         await Promise.all([
           ctx.runtime.runTurn({
+            additionalDirectories: [],
             additionalWorkspaceWriteRoots: [],
             threadId: firstCapture.threadId,
             clientRequestId: "creq_23456789ab",
@@ -109,6 +110,7 @@ for (const providerId of providers) {
             ],
           }),
           ctx.runtime.runTurn({
+            additionalDirectories: [],
             additionalWorkspaceWriteRoots: [],
             threadId: secondCapture.threadId,
             clientRequestId: "creq_23456789ab",
@@ -199,6 +201,7 @@ it("codex provider applies rotated and removed contributions on the next turn", 
       value,
       reason: "Verify next-turn rotation",
       source: { core: "machine-git" as const },
+      recordValue: false,
     },
   ];
   try {
@@ -218,6 +221,7 @@ it("codex provider applies rotated and removed contributions on the next turn", 
     for (const [index, value] of ["original", "rotated", ""].entries()) {
       const fileName = `rotation-${randomUUID()}.txt`;
       await ctx.runtime.runTurn({
+        additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         threadId,
         clientRequestId: `creq_23456789a${index + 2}`,

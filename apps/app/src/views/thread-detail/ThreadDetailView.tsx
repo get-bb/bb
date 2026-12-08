@@ -34,7 +34,10 @@ import {
 } from "@/components/thread/timeline";
 import { ThreadProviderContext } from "@/components/thread/thread-provider-context";
 import { isAbsoluteHostPath } from "@bb/domain";
-import type { TerminalSession } from "@bb/server-contract";
+import type {
+  TerminalCreateTarget,
+  TerminalSession,
+} from "@bb/server-contract";
 import type { WorkspaceOpenTarget } from "@bb/host-daemon-contract";
 import { copyToClipboardWithToast } from "@/lib/clipboard";
 import {
@@ -72,6 +75,12 @@ import { useThreadTimelineSubscription } from "@/hooks/queries/thread-panel-quer
 import { usePanelBrowser } from "@/components/secondary-panel/usePanelBrowser";
 import { usePanelFiles } from "@/components/secondary-panel/usePanelFiles";
 import { usePanelTerminals } from "@/components/secondary-panel/usePanelTerminals";
+import { WorktreePicker } from "@/components/secondary-panel/WorktreePicker";
+import {
+  resolvePickedWorktree,
+  resolveWorktreeFileLink,
+  useThreadWorktrees,
+} from "@/lib/thread-worktrees";
 import {
   findEnvironmentDisplayProvider,
   getEnvironmentSummaryChrome,
@@ -108,6 +117,7 @@ import { BrowserTabLifecycleObserver } from "@/components/secondary-panel/Browse
 import {
   LazyBrowserTabDeck,
   LazyHostFilePreviewTabContent,
+  LazyHostScopedFilePreviewTabContent,
   LazyNewTabPage,
   LazyThreadStorageFilePreviewTabContent,
   LazyAttachmentFilePreviewTabContent,
@@ -166,6 +176,7 @@ import {
   resolveThreadWorkspaceOpenPath,
 } from "./threadWorkspaceOpenPath";
 import { useThreadFileLinkOpener } from "@/hooks/useLocalFileLinkOpener";
+import { resolveThreadLocalFilePath } from "@/lib/thread-local-file-links";
 import {
   MarkdownLocalFileContextMenuContext,
   MarkdownLocalFileOpenTargetsContext,
@@ -275,6 +286,20 @@ function ThreadDetailViewInternal(
     staleTime: 5_000,
   });
   const environment = environmentQuery.data;
+  const worktrees = useThreadWorktrees(thread, {
+    enabled: hasThreadDetailBootstrapSettled,
+  });
+  const [pickedWorktreeId, setPickedWorktreeId] = useState<string | null>(null);
+  const pickedWorktree = resolvePickedWorktree(worktrees, pickedWorktreeId);
+  const workspaceTags = useMemo<ReadonlyMap<string, string>>(
+    () =>
+      new Map(
+        worktrees.length > 1
+          ? worktrees.map((worktree) => [worktree.id, worktree.tag])
+          : [],
+      ),
+    [worktrees],
+  );
   const {
     executionUnavailable,
     gitDiffTabStatus,
@@ -376,6 +401,7 @@ function ThreadDetailViewInternal(
     openPluginDetail,
     openPluginPanel,
     orderedSecondaryFileTabs,
+    renamePluginDetailTab,
     reopenClosedTab,
     reorderTab,
     selectFileSearchResult,
@@ -384,6 +410,8 @@ function ThreadDetailViewInternal(
     panelStateId: threadId,
     syncThreadId: threadId,
     environmentId: thread?.environmentId,
+    workEnvironmentIds:
+      thread?.environmentId === null ? thread.workEnvironmentIds : undefined,
     onCloseLastTab: secondaryPanelDrawerVisibility.closeDrawer,
     storageFiles: threadStorageFiles,
     terminalSessions: terminalsListQuery.data?.sessions,
@@ -459,6 +487,7 @@ function ThreadDetailViewInternal(
       threadId: thread?.id ?? null,
       environmentId: thread?.environmentId ?? null,
       hostId: environment?.hostId ?? null,
+      worktrees,
     },
   });
   const openLiveFilePreview = panelFiles.openFilePreview;
@@ -488,6 +517,8 @@ function ThreadDetailViewInternal(
     tabs: syncedOrderedSecondaryFileTabs,
     terminalsById,
     pluginActions: registeredThreadActions,
+    workspaceTags,
+    onPluginDetailTitleResolved: renamePluginDetailTab,
   });
   useEffect(() => {
     if (terminalsListQuery.data === undefined) {
@@ -560,11 +591,12 @@ function ThreadDetailViewInternal(
     projectId: thread?.projectId ?? projectId,
   });
   const canCreateTerminal =
-    !executionUnavailable &&
-    thread?.environmentId !== null &&
-    thread?.environmentId !== undefined &&
-    environment?.status === "ready" &&
-    connectedHostIds.has(environment.hostId);
+    thread?.environmentId === null
+      ? pickedWorktree !== null
+      : !executionUnavailable &&
+        thread?.environmentId !== undefined &&
+        environment?.status === "ready" &&
+        connectedHostIds.has(environment.hostId);
   const createThreadInEnvironment = useCreateThreadInEnvironment({
     projectId,
     environmentId: thread?.environmentId ?? "",
@@ -682,13 +714,6 @@ function ThreadDetailViewInternal(
     [panel],
   );
 
-  const handleSelectFileSearchResult = useCallback(
-    (selection: FileSearchSelection) => {
-      selectFileSearchResult(selection);
-      openCompactDrawer();
-    },
-    [openCompactDrawer, selectFileSearchResult],
-  );
   const handleActivateFileTab = useCallback(
     (tabId: string) => {
       activateTab(tabId);
@@ -852,13 +877,24 @@ function ThreadDetailViewInternal(
     (session: TerminalSession) => session.threadId === threadId,
     [threadId],
   );
+  const terminalWorktreeId = pickedWorktree?.id ?? null;
+  const terminalCreateTarget = useMemo<TerminalCreateTarget | null>(
+    () =>
+      canCreateTerminal && threadId !== undefined
+        ? {
+            kind: "thread",
+            threadId,
+            ...(terminalWorktreeId === null
+              ? {}
+              : { environmentId: terminalWorktreeId }),
+          }
+        : null,
+    [canCreateTerminal, terminalWorktreeId, threadId],
+  );
   const terminals = usePanelTerminals({
     panelStateId: threadId,
     syncThreadId: threadId,
-    createTarget:
-      canCreateTerminal && threadId !== undefined
-        ? { kind: "thread", threadId }
-        : null,
+    createTarget: terminalCreateTarget,
     isFocused,
     acceptsSession: acceptsThreadTerminal,
     tabsCarryTarget: false,
@@ -962,8 +998,17 @@ function ThreadDetailViewInternal(
     ],
   );
   const workspacePreviewRootPath = environment?.path ?? null;
+  const fileSearchRootPath =
+    workspacePreviewRootPath ?? pickedWorktree?.path ?? null;
+  const fileSearchWorktree = useMemo(
+    () =>
+      pickedWorktree === null
+        ? null
+        : { id: pickedWorktree.id, hostId: pickedWorktree.hostId },
+    [pickedWorktree],
+  );
   const {
-    openLink: handleOpenTimelineLocalFileLink,
+    openLink: openThreadLocalFileLink,
     openTargets: {
       canOpenPreferredDirectoryTarget,
       directoryOpenTargets,
@@ -979,6 +1024,45 @@ function ThreadDetailViewInternal(
     openFilePreview: openLiveFilePreview,
     threadId,
   });
+  const handleOpenTimelineLocalFileLink = useCallback<
+    typeof openThreadLocalFileLink
+  >(
+    (link, options) => {
+      const intent = resolveWorktreeFileLink(worktrees, link);
+      if (intent === null) return openThreadLocalFileLink(link, options);
+      openLiveFilePreview({ ...intent, ...options });
+      return true;
+    },
+    [openLiveFilePreview, openThreadLocalFileLink, worktrees],
+  );
+  const handleSelectFileSearchResult = useCallback(
+    (selection: FileSearchSelection) => {
+      selectFileSearchResult(
+        selection.source === "host"
+          ? resolveThreadLocalFilePath({
+              path: selection.path,
+              threadStorage:
+                threadStorageRootPath === null
+                  ? null
+                  : { rootPath: threadStorageRootPath },
+              workspace:
+                fileSearchRootPath === null
+                  ? null
+                  : { rootPath: fileSearchRootPath },
+            })
+          : selection,
+        fileSearchWorktree,
+      );
+      openCompactDrawer();
+    },
+    [
+      fileSearchRootPath,
+      fileSearchWorktree,
+      openCompactDrawer,
+      selectFileSearchResult,
+      threadStorageRootPath,
+    ],
+  );
   const handleOpenTimelineLink = useCallback<ThreadTimelineLinkHandler>(
     ({ href }) => openBrowserUrl(href),
     [openBrowserUrl],
@@ -1418,7 +1502,19 @@ function ThreadDetailViewInternal(
               tab.id === activeFixedSecondaryTabId && shouldAutoFocusNewTab
             }
             projectId={projectId ?? undefined}
-            environmentId={thread.environmentId ?? null}
+            environmentId={thread.environmentId ?? pickedWorktree?.id ?? null}
+            header={
+              worktrees.length > 1 ? (
+                <WorktreePicker
+                  onChange={setPickedWorktreeId}
+                  selectedId={pickedWorktree?.id ?? null}
+                  worktrees={worktrees}
+                />
+              ) : undefined
+            }
+            hostPathHostId={
+              environment?.hostId ?? pickedWorktree?.hostId ?? null
+            }
             currentThreadId={thread.id}
             onAutoFocusHandled={handleNewTabAutoFocusHandled}
             onSelect={handleSelectFileSearchResult}
@@ -1434,13 +1530,25 @@ function ThreadDetailViewInternal(
                   }
                 : undefined
             }
+            startTerminalTrailing={
+              worktrees.length > 1 && pickedWorktree !== null ? (
+                <span
+                  data-start-terminal-worktree=""
+                  className="min-w-0 truncate text-xs text-muted-foreground"
+                >
+                  in {pickedWorktree.tag}
+                </span>
+              ) : undefined
+            }
             pluginActions={pluginPanelActions}
           />
         );
       case "workspace-file-preview": {
         const copyPath = resolveAbsoluteFilePath({
           path: tab.path,
-          rootPath: workspacePreviewRootPath,
+          rootPath:
+            worktrees.find((worktree) => worktree.id === tab.environmentId)
+              ?.path ?? workspacePreviewRootPath,
         });
         return (
           <LazyWorkspaceFilePreviewTabContent
@@ -1457,6 +1565,20 @@ function ThreadDetailViewInternal(
         );
       }
       case "host-file-preview": {
+        if (
+          thread.environmentId === null &&
+          tab.environmentId === null &&
+          tab.hostId !== null
+        ) {
+          return (
+            <LazyHostScopedFilePreviewTabContent
+              activePath={tab.path}
+              hostId={tab.hostId}
+              isPanelOpen={isSecondaryPanelOpen}
+              lineRange={tab.lineRange}
+            />
+          );
+        }
         return (
           <LazyHostFilePreviewTabContent
             activePath={tab.path}

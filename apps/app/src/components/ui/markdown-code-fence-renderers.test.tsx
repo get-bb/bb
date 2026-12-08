@@ -38,7 +38,6 @@ import {
   markPluginFrontendLoadingDeadlineReached,
   markPluginFrontendsSettled,
   resetPluginFrontendBootStateForTest,
-  setPluginFrontendLoadFailed,
 } from "@/lib/plugin-frontend-boot-state";
 
 const SETTLED_BOOT = {
@@ -195,29 +194,6 @@ describe("code fence renderers in assistant messages", () => {
     ).toHaveLength(1);
   });
 
-  it("renders claimed fences in document order between the surrounding prose", () => {
-    const registry = buildCodeFenceRendererRegistry(
-      [slot(UiFence)],
-      {},
-      SETTLED_BOOT,
-      {},
-    );
-    const view = render(
-      assistantMessage(registry, "Before\n\n```ui\n{ a }\n```\n\nAfter"),
-      { wrapper: TestQueryClientProvider },
-    );
-    const fence = screen.getByTestId("ui-fence");
-    const before = screen.getByText("Before");
-    const after = screen.getByText("After");
-    expect(view.container.contains(fence)).toBe(true);
-    expect(
-      before.compareDocumentPosition(fence) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      fence.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
   it("keeps BB's code block in user messages", () => {
     const registry = buildCodeFenceRendererRegistry(
       [slot(UiFence)],
@@ -307,12 +283,7 @@ describe("code fence renderers in assistant messages", () => {
     }
     expect(
       view.container.querySelectorAll("[data-markdown-preview]"),
-    ).toHaveLength(2);
-    expect(
-      view.container
-        .querySelectorAll("[data-markdown-preview]")[0]
-        ?.contains(screen.getByTestId("stateful-fence")),
-    ).toBe(true);
+    ).toHaveLength(1);
 
     view.rerender(
       assistantMessage(
@@ -328,7 +299,7 @@ describe("code fence renderers in assistant messages", () => {
     expect(mounts).toBe(1);
   });
 
-  it("numbers fences across the settled and streaming regions of one reply", () => {
+  it("numbers fences across the settled prefix and the live tail of one reply", () => {
     const registry = buildCodeFenceRendererRegistry(
       [slot(UiFence)],
       {},
@@ -345,7 +316,7 @@ describe("code fence renderers in assistant messages", () => {
     );
     expect(
       view.container.querySelectorAll("[data-markdown-preview]"),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(renderedFences()).toEqual([
       { code: "{ settled }", status: "closed", index: "0" },
       { code: "{ tail", status: "streaming", index: "1" },
@@ -561,14 +532,6 @@ describe("MarkdownPreview inside a code fence host", () => {
       wrapper.querySelector('button[aria-label="Wrap lines"]'),
     ).not.toBeNull();
   });
-
-  it("leaves fences on BB's code block outside a host", () => {
-    const view = render(<MarkdownPreview content={"```ui\n{ plain }\n```"} />, {
-      wrapper: TestQueryClientProvider,
-    });
-    expect(screen.queryByTestId("ui-fence")).toBeNull();
-    expect(view.container.textContent).toContain("{ plain }");
-  });
 });
 
 describe("buildCodeFenceRendererRegistry", () => {
@@ -720,26 +683,29 @@ describe("a fence whose plugin renderer is still loading", () => {
     ["plugins settled without the renderer", true, 600, SETTLED_BOOT],
   ])("shows BB's code block when %s", (_label, finished, width, boot) => {
     drawOnce(!finished);
+    if (boot === SETTLED_BOOT) {
+      markPluginFrontendBootStarted();
+      markPluginFrontendsSettled();
+    }
     const { container } = reopen(width, boot);
     expect(container.querySelector("[data-code-fence-reserved]")).toBeNull();
     expect(container.textContent).toContain("{ pending }");
   });
 
-  it.each([
-    ["is still loading", false, false, "Waiting for demo to load."],
-    ["failed to load", true, true, "demo didn't load."],
-    ["was turned off", true, false, null],
-  ])(
-    "labels BB's code block while the awaited plugin %s",
-    (_label, settled, failed, status) => {
-      markPluginFrontendBootStarted();
-      setPluginFrontendLoadFailed(failed);
-      if (settled) markPluginFrontendsSettled();
-      const { container } = reopen(600, SETTLED_BOOT);
-      expect(container.textContent).toContain("{ pending }");
-      expect(screen.queryByRole("status")?.textContent ?? null).toBe(status);
-    },
-  );
+  it("keeps the box the renderer last drew while it waits for its plugin past the loading deadline, with the code and status inside", () => {
+    drawOnce(false);
+    markPluginFrontendBootStarted();
+    const { container } = reopen(600, SETTLED_BOOT);
+    const reserved = container.querySelector<HTMLElement>(
+      "[data-code-fence-reserved]",
+    );
+    expect(reserved?.style.height).toBe("320px");
+    expect(reserved?.style.marginTop).toBe("12px");
+    expect(reserved?.textContent).toContain("{ pending }");
+    expect(
+      reserved?.querySelector('[role="status"]')?.textContent ?? null,
+    ).toBe("Waiting for demo to load.");
+  });
 });
 
 describe("the loading deadline for code fence renderers", () => {

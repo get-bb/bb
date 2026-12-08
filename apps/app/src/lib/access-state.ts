@@ -18,12 +18,28 @@ export type AccessState =
   | { signedIn: true }
   | { signedIn: false; reason: AccessSignOutReason };
 
-let state: AccessState = { signedIn: true };
+const INITIAL_ACCESS_STATE: AccessState = { signedIn: true };
+
+let state: AccessState = INITIAL_ACCESS_STATE;
 const listeners = new Set<() => void>();
+const signedOutListeners = new Set<() => void>();
 
 function setAccessState(next: AccessState): void {
+  const wasSignedIn = state.signedIn;
   state = next;
   for (const listener of listeners) listener();
+  if (wasSignedIn && !next.signedIn) {
+    for (const listener of signedOutListeners) listener();
+  }
+}
+
+export function onSignedOut(listener: () => void): () => void {
+  signedOutListeners.add(listener);
+  return () => signedOutListeners.delete(listener);
+}
+
+export function resetAccessStateForTest(): void {
+  state = INITIAL_ACCESS_STATE;
 }
 
 export function getAccessState(): AccessState {

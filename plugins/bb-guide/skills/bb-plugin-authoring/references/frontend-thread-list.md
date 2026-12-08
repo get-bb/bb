@@ -78,7 +78,8 @@ await sdk.threads.update({ threadId: thread.id, sectionId });
 // isHidden (bb's list filters these out; the array keeps them),
 // environment { id, name, branchName, path, isWorktree, providerId,
 // workspaceDisplayKind }, where workspaceDisplayKind is deprecated
-// compatibility data; host { id, name }, createdAt, updatedAt, lastReadAt,
+// compatibility data; host { id, name, experimental_icon } (the machine's
+// kind-and-OS icon name for experimental_Icon), createdAt, updatedAt, lastReadAt,
 // latestAttentionAt, and `indicator` (bb's resolved status kind) +
 // `indicatorLabel` (its a11y string). Draw it with `experimental_ThreadStatusGlyph`
 // or your own glyph. Treat an unknown indicator, status, or runtimeStatus
@@ -124,6 +125,21 @@ await sdk.threads.markUnread({ threadId: id });
 await sdk.threads.update({ threadId: id, title: "New title" }); // silent; for inline editing
 ```
 
+To opt into server paging for active threads, pass
+`experimental_useSidebarThreads({ experimental_paginateActive: true, limit: 25 })`.
+The limit defaults to 50 unpinned roots and is capped at 100. Pinned trees and
+visible descendants do not count toward it. The hook returns the loaded rows
+in `threads` and controls in `experimental_page`: check `hasNextPage` and call
+`fetchNextPage()`, using `isFetchingNextPage` and `isFetchNextPageError` for the
+button state. If the host's sidebar pagination experiment is off, active reads
+still return the full list and `experimental_page` is absent. Archived paging
+uses `experimental_archived` separately.
+
+To read active threads in one project rather than the global list, use
+`experimental_projectFilter: { projectId }`; supply `parentThreadId` or
+`sourceThreadId` to narrow it to a relationship. Set
+`experimental_enabled: false` to defer loading while your list is not ready.
+
 Archive and delete go through bb's thread menu (below), which owns the
 confirmations: archiving a thread with children asks first and counts them,
 and deletion always asks.
@@ -139,8 +155,9 @@ plugin; see references/frontend-pull-requests.md.
 **Splits.** Rows can drag out to the split area:
 
 ```tsx
-const { splitProps, isAvailable, layout } =
-  experimental_useSidebarThreadSplit(thread.id);
+const { splitProps, isAvailable, layout } = experimental_useSidebarThreadSplit(
+  thread.id,
+);
 
 <a {...splitProps} onClick={openThread}>
   {title}

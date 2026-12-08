@@ -413,6 +413,7 @@ type ExpectedThreadsKey =
   | "experimental_listPluginMetadata"
   | "experimental_headState"
   | "experimental_backgroundTasks"
+  | "experimental_environments"
   | "experimental_regenerateTitle"
   | "experimental_export"
   | "experimental_import"
@@ -449,6 +450,7 @@ type ExpectedThreadsKey =
   | "queuedMessages"
   | "reorderPinned"
   | "resolveMentions"
+  | "sidebarPage"
   | "restoreEnvironment"
   | "retry"
   | "search"
@@ -561,9 +563,18 @@ describe("SDK public type entrypoints", () => {
       scope: {
         kind: "thread";
         threadId: string;
-        environmentId: string;
+        hostId: string;
       };
     }>().not.toMatchTypeOf<RootTerminalCreateArgs>();
+    expectTypeOf<{
+      cols: number;
+      rows: number;
+      scope: {
+        kind: "thread";
+        threadId: string;
+        environmentId: string;
+      };
+    }>().toMatchTypeOf<RootTerminalCreateArgs>();
     expectTypeOf<{
       cols: number;
       rows: number;

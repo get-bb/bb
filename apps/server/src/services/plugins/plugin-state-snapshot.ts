@@ -86,8 +86,8 @@ const installedPluginRowFields = {
   rootDir: z.string(),
   version: z.string(),
   enabled: z.boolean(),
-  enabledFollowsDefault: z.boolean().default(false),
-  removedAt: z.number().int().nullable(),
+  enabledFollowsDefault: z.boolean().optional(),
+  removedAt: z.number().int().nullable().optional(),
   installedAt: z.number().int(),
   updatedAt: z.number().int(),
 } as const;
@@ -313,9 +313,18 @@ export async function readPluginSnapshotRegistration(args: {
     await readFile(snapshot.registrationPath, "utf8"),
   );
   const current = installedPluginRowSchema.safeParse(json);
-  if (current.success) return current.data;
+  if (current.success) {
+    const { enabledFollowsDefault, removedAt, ...registration } = current.data;
+    return registration;
+  }
   const legacy = legacyInstalledPluginRowSchema.parse(json);
-  const { marketplaceId, marketplaceEntryId, ...registration } = legacy;
+  const {
+    marketplaceId,
+    marketplaceEntryId,
+    enabledFollowsDefault,
+    removedAt,
+    ...registration
+  } = legacy;
   const installed = getInstalledPlugin(args.db, legacy.id);
   if (
     legacy.provenance === "marketplace" &&

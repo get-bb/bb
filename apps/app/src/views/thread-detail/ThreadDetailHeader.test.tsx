@@ -408,10 +408,11 @@ describe("ThreadDetailHeader", () => {
     expect(closePane.classList).toContain("header-pane-action-button");
     const closeIcon = closePane.querySelector('[data-icon="CloseThreadPane"]');
     expect(closeIcon).not.toBeNull();
-    expect(closeIcon?.querySelectorAll("path")).toHaveLength(1);
-    expect(closeIcon?.querySelector("path")?.getAttribute("d")).toContain(
-      "M18 6L6.00081 17.9992",
-    );
+    expect(
+      [...(closeIcon?.querySelectorAll("path") ?? [])].map((path) =>
+        path.getAttribute("d"),
+      ),
+    ).toEqual(["M18.9991 19L5 5.00098", "M19 5L5.00092 18.999"]);
   });
 
   it("keeps responsive controls inline and out of the menu for wide split panes", () => {

@@ -198,12 +198,15 @@ export function browserRequestProblem(
   }
 
   const method = context.req.method.toUpperCase();
+  const contentType = context.req.header("content-type");
+  const bodylessDelete = method === "DELETE" && contentType === undefined;
   if (
     options.requireJsonForMutation === true &&
     method !== "GET" &&
     method !== "HEAD" &&
     method !== "OPTIONS" &&
-    !isJsonContentType(context.req.header("content-type"))
+    !bodylessDelete &&
+    !isJsonContentType(contentType)
   ) {
     return {
       status: 415,

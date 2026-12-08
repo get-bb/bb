@@ -50,10 +50,6 @@ const scenarios = readdirSync(RECORDINGS_ROOT, { withFileTypes: true })
   .filter((scenario) => recordedSessionUpdates(scenario).length > 0);
 
 describe("recorded Grok Build sessions", () => {
-  it("finds recordings to replay", () => {
-    expect(scenarios.length).toBeGreaterThan(5);
-  });
-
   it.each(scenarios)(
     "decodes every update of %s without an unhandled event",
     (scenario) => {

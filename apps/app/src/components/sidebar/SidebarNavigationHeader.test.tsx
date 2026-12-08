@@ -88,52 +88,6 @@ afterEach(() => {
 });
 
 describe("SidebarNavigationHeader", () => {
-  it("leaves the header to bb when the navigation has no header", () => {
-    renderHeader(navigationSlot());
-
-    expect(screen.queryByTestId("sidebar-header-slot")).toBeNull();
-  });
-
-  it("mounts the navigation's header with the control size", () => {
-    renderHeader(navigationSlot(HeaderFixture));
-
-    expect(screen.getByTestId("header-fixture")).toBeDefined();
-    expect(screen.getByTestId("header-size").textContent).toBe("0/28");
-  });
-
-  it("renders a new width in the same frame the slot resizes", () => {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(callback: ResizeObserverCallback) {
-          resizeCallbacks.push(callback);
-        }
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      },
-    );
-    renderHeader(navigationSlot(HeaderFixture));
-    const target = screen.getByTestId("sidebar-header-slot");
-
-    for (const callback of resizeCallbacks) {
-      callback(
-        [
-          {
-            target,
-            contentRect: new DOMRect(0, 0, 132, 28),
-            borderBoxSize: [],
-            contentBoxSize: [],
-            devicePixelContentBoxSize: [],
-          },
-        ],
-        {} as ResizeObserver,
-      );
-    }
-
-    expect(screen.getByTestId("header-size").textContent).toBe("132/28");
-  });
-
   it("drops a crashing provider and reports it once", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});

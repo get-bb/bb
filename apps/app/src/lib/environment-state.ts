@@ -19,7 +19,10 @@ import {
   getEnvironmentWorkspaceInfoDisplay,
   isHostAmbiguous,
 } from "@/lib/environment-workspace-display";
+import { environmentUnavailableLabel } from "@/lib/environment-availability";
 import { BbHttpError, sdk } from "@/lib/sdk";
+import { formatWorkspaceTag } from "@/lib/workspace-tag";
+import { persistentHostIconName } from "@/lib/host-display";
 
 const LOADING: ExperimentalEnvironmentState = {
   status: "loading",
@@ -58,6 +61,7 @@ function toEnvironmentHost(
     connected: host.status === "connected",
     local,
     named,
+    icon: persistentHostIconName(host),
     machineProvider:
       machineProvider === null
         ? null
@@ -70,11 +74,11 @@ function toEnvironmentHost(
   };
 }
 
-function useRemovedHostName(
+function useRemovedHost(
   environment: Environment | undefined,
   isListed: boolean,
   hostsLoaded: boolean,
-): string | null {
+): Host | null {
   const hostId = environment?.hostId ?? "";
   const query = useQuery({
     queryKey: removedHostQueryKey(hostId),
@@ -87,7 +91,7 @@ function useRemovedHostName(
       !isListed,
     staleTime: Infinity,
   });
-  return query.data?.name ?? null;
+  return query.data ?? null;
 }
 
 export function useEnvironmentState(
@@ -106,7 +110,7 @@ export function useEnvironmentState(
     environment === undefined
       ? null
       : (hosts?.find((host) => host.id === environment.hostId) ?? null);
-  const removedHostName = useRemovedHostName(
+  const removedHost = useRemovedHost(
     environment,
     listedHost !== null,
     hosts !== undefined,
@@ -131,13 +135,14 @@ export function useEnvironmentState(
               isHostAmbiguous(hasMultipleMachines, listedHost.type),
             machineProviders,
           })
-        : environment.hostLifecycle !== "active" && removedHostName !== null
+        : environment.hostLifecycle !== "active" && removedHost !== null
           ? {
               id: environment.hostId,
-              name: removedHostName,
+              name: removedHost.name,
               connected: false,
               local,
               named: true,
+              icon: persistentHostIconName(removedHost),
               machineProvider: null,
             }
           : null;
@@ -161,11 +166,24 @@ export function useEnvironmentState(
       display,
       providerLookup,
       hostName: host?.named === true ? host.name : null,
+      machine: listedHost ?? removedHost,
       locality,
     });
     return {
       status: "ready",
-      environment: { ...environment, label, host },
+      environment: {
+        ...environment,
+        label,
+        workspaceTag: formatWorkspaceTag({
+          branchName: environment.branchName,
+          id: environment.id,
+          machineName: host?.named === true ? host.name : null,
+          name: environment.name,
+          path: environment.path,
+        }),
+        unavailableLabel: environmentUnavailableLabel(environment, listedHost),
+        host,
+      },
     };
   }, [
     environment,
@@ -176,6 +194,6 @@ export function useEnvironmentState(
     listedHost,
     machineProviders,
     providers,
-    removedHostName,
+    removedHost,
   ]);
 }

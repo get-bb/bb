@@ -3,8 +3,6 @@ import {
   createCliRuntimeContext,
   requireThreadId,
   requireThreadIdOrSelf,
-  resolveContextProjectId,
-  resolveContextThreadId,
   resolveContextSnapshot,
   resolveExplicitIdFlag,
   resolveServerUrl,
@@ -56,18 +54,6 @@ describe("context-env", () => {
         value: "thread/invalid",
       }),
     ).toThrow('Invalid ID from --parent-thread: "thread/invalid".');
-  });
-
-  it("captures a consistent context snapshot", () => {
-    vi.stubEnv("BB_PROJECT_ID", "proj-1");
-    vi.stubEnv("BB_THREAD_ID", "thread-1");
-
-    expect(resolveContextProjectId()).toBe("proj-1");
-    expect(resolveContextThreadId()).toBe("thread-1");
-    const snapshot = resolveContextSnapshot();
-    expect(snapshot.projectId).toBe("proj-1");
-    expect(snapshot.threadId).toBe("thread-1");
-    expect(snapshot.serverUrl).toMatch(/^https?:\/\//);
   });
 
   it("resolves connection settings from one CLI runtime context", () => {

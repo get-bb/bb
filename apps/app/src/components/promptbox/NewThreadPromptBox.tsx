@@ -74,6 +74,7 @@ import { useHostDaemon } from "@/hooks/useHostDaemon";
 const NEW_THREAD_PROMPT_BOX_MIN_HEIGHT = 80;
 
 export interface NewThreadEnvironmentConfig {
+  hidden?: boolean;
   value: string;
   sources: readonly ProjectSource[];
   host: EnvironmentPickerUIProps["host"];
@@ -104,6 +105,8 @@ export interface NewThreadProjectConfig {
   value: string | null;
   onChange: (projectId: string | null) => void;
   allowNoProject?: boolean;
+  noProjectLabel?: string;
+  noProjectIcon?: string;
   createProject?: ProjectSelectorCreateProjectConfig;
   disabled?: boolean;
   isLoading?: boolean;
@@ -326,15 +329,17 @@ const DefaultNewThreadComposer = memo(function DefaultNewThreadComposer({
       />
       <div
         data-new-thread-footer=""
-        className="mt-1 flex select-none items-center justify-between gap-2 px-3.5 max-md:mt-0 max-md:gap-1 max-md:px-1"
+        className="mt-1 flex select-none items-center justify-between gap-2 px-3.5 max-md:mt-0 max-md:flex-wrap max-md:gap-1 max-md:px-1"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1 max-md:min-w-[min(100%,11.5rem)]">
           {project ? (
             <ProjectSelector
               projects={project.projects}
               value={project.value}
               onChange={project.onChange}
               allowNoProject={project.allowNoProject ?? false}
+              noProjectLabel={project.noProjectLabel}
+              noProjectIcon={project.noProjectIcon}
               createProject={project.createProject}
               disabled={project.disabled}
               isLoading={project.isLoading}
@@ -342,17 +347,19 @@ const DefaultNewThreadComposer = memo(function DefaultNewThreadComposer({
               className="shrink-0"
             />
           ) : null}
-          <EnvironmentSlot
-            projectless={project?.value === null}
-            environment={modeConfig.environment}
-            worktree={modeConfig.worktree}
-            environmentProviderInputsSlot={
-              modeConfig.environmentProviderInputsSlot
-            }
-            machineProviderInputsSlot={modeConfig.machineProviderInputsSlot}
-          />
+          {modeConfig.environment.hidden === true ? null : (
+            <EnvironmentSlot
+              projectless={project?.value === null}
+              environment={modeConfig.environment}
+              worktree={modeConfig.worktree}
+              environmentProviderInputsSlot={
+                modeConfig.environmentProviderInputsSlot
+              }
+              machineProviderInputsSlot={modeConfig.machineProviderInputsSlot}
+            />
+          )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 max-md:ml-auto">
           {modeConfig.sessionOptionsControl}
           <PermissionModePicker
             value={modeConfig.permission.value}

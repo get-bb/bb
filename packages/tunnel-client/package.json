@@ -18,8 +18,8 @@
   },
   "dependencies": {
     "@bb/tunnel-contract": "workspace:*",
-    "hono": "^4.13.16",
-    "ws": "^8.22.1"
+    "hono": "^4.13.23",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@bb/tsconfig": "workspace:*",
@@ -27,6 +27,6 @@
     "@types/ws": "^8.18.2",
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   }
 }

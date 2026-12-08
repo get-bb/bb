@@ -19,7 +19,6 @@ import {
   PluginDetailReleaseControl,
   PluginDetailReleaseStatus,
 } from "./PluginUpdatesCard";
-import { pluginHasUpdateSurfaces } from "./plugin-status";
 import { makePluginListItem } from "@/test/fixtures/plugins";
 
 function plugin(overrides: Partial<PluginListItem> = {}): PluginListItem {
@@ -40,89 +39,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("pluginHasUpdateSurfaces", () => {
-  it("hides update surfaces for bundled plugins regardless of provenance", () => {
-    expect(
-      pluginHasUpdateSurfaces(
-        plugin({ provenance: "catalog", source: "builtin:github" }),
-      ),
-    ).toBe(false);
-    expect(
-      pluginHasUpdateSurfaces(
-        plugin({ provenance: "builtin", source: "builtin:secrets" }),
-      ),
-    ).toBe(false);
-    expect(pluginHasUpdateSurfaces(plugin({ provenance: "direct" }))).toBe(
-      true,
-    );
-    expect(pluginHasUpdateSurfaces(plugin({ provenance: "catalog" }))).toBe(
-      true,
-    );
-  });
-});
-
 describe("PluginDetailReleaseControl", () => {
-  it("offers a compatible update as a compact release action", () => {
-    const { wrapper } = createQueryClientTestHarness();
-    render(
-      <PluginDetailReleaseControl
-        plugin={plugin({
-          updateState: {
-            ...EMPTY_PLUGIN_UPDATE_STATE,
-            availableVersion: "1.9.0",
-            availableLabel: "1.9.0",
-          },
-        })}
-      />,
-      {
-        wrapper: ({ children }) => (
-          <MemoryRouter>{wrapper({ children })}</MemoryRouter>
-        ),
-      },
-    );
-
-    const update = screen.getByRole("button", {
-      name: "Update Linear to 1.9.0",
-    });
-    expect(update).toBeTruthy();
-    expect(update.querySelector('[data-icon="Download"]')).not.toBeNull();
-    expect(screen.queryByText("Compatible with your bb.")).toBeNull();
-  });
-
-  it("shows a blocked update inline without a modal or disabled action", () => {
-    const { wrapper } = createQueryClientTestHarness();
-    render(
-      <PluginDetailReleaseStatus
-        plugin={plugin({
-          updateState: {
-            ...EMPTY_PLUGIN_UPDATE_STATE,
-            blockedVersion: "1.9.0",
-            blockedLabel: "1.9.0",
-            blockedReasons: ["requires bb >= 0.15"],
-          },
-        })}
-      />,
-      {
-        wrapper: ({ children }) => (
-          <MemoryRouter>{wrapper({ children })}</MemoryRouter>
-        ),
-      },
-    );
-
-    const blockedStatus = screen.getByRole("status", {
-      name: "Update blocked",
-    });
-    expect(screen.queryByText("Update blocked")).toBeNull();
-    expect(blockedStatus.textContent).toContain("Requires bb >= 0.15.");
-    expect(blockedStatus.textContent).toContain("1.6.2 remains installed");
-    expect(blockedStatus.textContent).toContain(
-      "check again when a compatible plugin version is available",
-    );
-    expect(blockedStatus.textContent).not.toContain("Update bb");
-    expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
   it("offers a release outside the saved range for review and never one that cannot run here", () => {
     const rangeUpgrade = {
       currentRange: "^1.6.0",

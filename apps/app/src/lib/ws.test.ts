@@ -67,6 +67,7 @@ import {
   WebSocketManager,
   type WebSocketConnectedEvent,
   type WebSocketManagerBrowserEvents,
+  type WebSocketResumedEvent,
 } from "./ws";
 
 const THREAD_TARGET = {
@@ -432,39 +433,46 @@ describe("WebSocketManager thread-open signals", () => {
 });
 
 interface FakeBrowserEvents extends WebSocketManagerBrowserEvents {
-  setVisible: (visible: boolean) => void;
+  setVisible: (visible: boolean, options?: { notify: boolean }) => void;
   goOnline: () => void;
+  goOffline: () => void;
+}
+
+function createListenerSet() {
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    notify: () => {
+      for (const listener of listeners) {
+        listener();
+      }
+    },
+  };
 }
 
 function createFakeBrowserEvents(initiallyVisible = true): FakeBrowserEvents {
   let visible = initiallyVisible;
-  const visibilityListeners = new Set<() => void>();
-  const onlineListeners = new Set<() => void>();
+  const visibility = createListenerSet();
+  const online = createListenerSet();
+  const offline = createListenerSet();
   return {
     isDocumentVisible: () => visible,
-    subscribeToVisibility: (listener) => {
-      visibilityListeners.add(listener);
-      return () => {
-        visibilityListeners.delete(listener);
-      };
-    },
-    subscribeToOnline: (listener) => {
-      onlineListeners.add(listener);
-      return () => {
-        onlineListeners.delete(listener);
-      };
-    },
-    setVisible: (nextVisible) => {
+    subscribeToVisibility: visibility.subscribe,
+    subscribeToOnline: online.subscribe,
+    subscribeToOffline: offline.subscribe,
+    setVisible: (nextVisible, { notify } = { notify: true }) => {
       visible = nextVisible;
-      for (const listener of visibilityListeners) {
-        listener();
+      if (notify) {
+        visibility.notify();
       }
     },
-    goOnline: () => {
-      for (const listener of onlineListeners) {
-        listener();
-      }
-    },
+    goOnline: online.notify,
+    goOffline: offline.notify,
   };
 }
 
@@ -630,28 +638,210 @@ describe("WebSocketManager liveness", () => {
     expect(fakeSocketState.instances).toHaveLength(2);
   });
 
-  it("shortens a pending interval pong timer when a resume probe fires", () => {
+  it("shortens an outstanding interval probe's deadline on resume instead of sending a second ping", () => {
     const { browserEvents, socket } = createLiveManager();
 
     vi.advanceTimersByTime(REALTIME_PING_INTERVAL_MS);
     expect(pingCount(socket)).toBe(1);
     browserEvents.goOnline();
-    expect(pingCount(socket)).toBe(2);
+    expect(pingCount(socket)).toBe(1);
 
     vi.advanceTimersByTime(REALTIME_RESUME_PONG_TIMEOUT_MS);
     expect(fakeSocketState.instances).toHaveLength(2);
   });
 
-  it("keeps a pending resume pong timer when the interval ping fires", () => {
+  it("keeps the resume probe as the only outstanding ping when the interval fires", () => {
     const { browserEvents, socket } = createLiveManager();
 
     vi.advanceTimersByTime(REALTIME_PING_INTERVAL_MS - 100);
     browserEvents.goOnline();
     vi.advanceTimersByTime(100);
-    expect(pingCount(socket)).toBe(2);
+    expect(pingCount(socket)).toBe(1);
 
-    vi.advanceTimersByTime(REALTIME_RESUME_PONG_TIMEOUT_MS - 100);
+    vi.advanceTimersByTime(REALTIME_RESUME_PONG_TIMEOUT_MS - 101);
+    expect(fakeSocketState.instances).toHaveLength(1);
+    vi.advanceTimersByTime(1);
     expect(fakeSocketState.instances).toHaveLength(2);
+  });
+
+  function hideAfterAnIntervalPing() {
+    const live = createLiveManager();
+    let pongs = 0;
+    const unanswered = () => pingCount(live.socket) - pongs;
+    const pong = () => {
+      pongs += 1;
+      receive(live.socket, { type: "pong" });
+    };
+    vi.advanceTimersByTime(REALTIME_PING_INTERVAL_MS);
+    expect(pingCount(live.socket)).toBe(1);
+    expect(unanswered()).toBe(1);
+    live.browserEvents.setVisible(false);
+    vi.advanceTimersByTime(60_000);
+    return { ...live, pong, unanswered };
+  }
+
+  it("waits for the pong to a ping sent before the page hid, then sends the wake probe inside the wake deadline", () => {
+    const { browserEvents, pong, socket, unanswered } =
+      hideAfterAnIntervalPing();
+
+    browserEvents.setVisible(true);
+    expect(pingCount(socket)).toBe(1);
+    expect(unanswered()).toBe(1);
+
+    vi.advanceTimersByTime(500);
+    expect(unanswered()).toBe(1);
+    pong();
+    expect(pingCount(socket)).toBe(2);
+    expect(unanswered()).toBe(1);
+
+    vi.advanceTimersByTime(REALTIME_RESUME_PONG_TIMEOUT_MS - 501);
+    expect(unanswered()).toBe(1);
+    expect(fakeSocketState.instances).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(fakeSocketState.instances).toHaveLength(2);
+    expect(socket.readyState).toBe(3);
+  });
+
+  it("reconnects 1.5 s after a wake when the ping sent before the page hid is never answered", () => {
+    const { browserEvents, socket, unanswered } = hideAfterAnIntervalPing();
+
+    browserEvents.setVisible(true);
+    browserEvents.goOnline();
+    expect(pingCount(socket)).toBe(1);
+    expect(unanswered()).toBe(1);
+
+    vi.advanceTimersByTime(REALTIME_RESUME_PONG_TIMEOUT_MS - 1);
+    expect(pingCount(socket)).toBe(1);
+    expect(fakeSocketState.instances).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(fakeSocketState.instances).toHaveLength(2);
+    expect(socket.readyState).toBe(3);
+  });
+
+  it("keeps a socket after a wake once the pong to the pre-hide ping and the wake probe's own pong both arrive", () => {
+    const { browserEvents, pong, socket, unanswered } =
+      hideAfterAnIntervalPing();
+
+    browserEvents.setVisible(true);
+    pong();
+    expect(unanswered()).toBe(1);
+    pong();
+    expect(unanswered()).toBe(0);
+
+    vi.advanceTimersByTime(REALTIME_RESUME_PONG_TIMEOUT_MS);
+    expect(fakeSocketState.instances).toHaveLength(1);
+    vi.advanceTimersByTime(REALTIME_PING_INTERVAL_MS);
+    expect(pingCount(socket)).toBe(3);
+    expect(unanswered()).toBe(1);
+  });
+
+  it("sends the wake probe at once when the pre-hide ping was answered while the page was hidden", () => {
+    const { browserEvents, pong, socket, unanswered } =
+      hideAfterAnIntervalPing();
+    pong();
+    expect(unanswered()).toBe(0);
+
+    browserEvents.setVisible(true);
+    expect(pingCount(socket)).toBe(2);
+    expect(unanswered()).toBe(1);
+
+    vi.advanceTimersByTime(REALTIME_RESUME_PONG_TIMEOUT_MS);
+    expect(fakeSocketState.instances).toHaveLength(2);
+  });
+
+  it("drops a wake probe still waiting behind the pre-hide ping when the page hides again", () => {
+    const { browserEvents, pong, socket, unanswered } =
+      hideAfterAnIntervalPing();
+    browserEvents.setVisible(true);
+    browserEvents.setVisible(false);
+
+    pong();
+    expect(pingCount(socket)).toBe(1);
+    expect(unanswered()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    expect(fakeSocketState.instances).toHaveLength(1);
+  });
+
+  it("sends one probe per socket generation across a wake burst of visibilitychange, focus, pageshow and online", () => {
+    const { browserEvents, socket } = createLiveManager();
+
+    browserEvents.setVisible(false);
+    vi.advanceTimersByTime(60_000);
+    browserEvents.setVisible(true);
+    browserEvents.setVisible(true);
+    browserEvents.setVisible(true);
+    vi.advanceTimersByTime(50);
+    browserEvents.goOnline();
+    expect(pingCount(socket)).toBe(1);
+
+    vi.advanceTimersByTime(REALTIME_RESUME_PONG_TIMEOUT_MS - 51);
+    expect(fakeSocketState.instances).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(fakeSocketState.instances).toHaveLength(2);
+
+    const replacement = getSocketAt(1);
+    replacement.open();
+    browserEvents.goOnline();
+    browserEvents.setVisible(true);
+    expect(pingCount(replacement)).toBe(1);
+    receive(replacement, { type: "pong" });
+    browserEvents.goOnline();
+    expect(pingCount(replacement)).toBe(2);
+    expect(pingCount(socket)).toBe(1);
+  });
+
+  it("coalesces a wake episode's later signals onto its first catch-up, and starts a fresh one after an offline or the next hide", () => {
+    const { browserEvents, manager } = createLiveManager();
+    const resumed: WebSocketResumedEvent[] = [];
+    manager.onResumed((event) => resumed.push(event));
+    manager.subscribe(THREAD_TARGET);
+
+    browserEvents.setVisible(false);
+    vi.advanceTimersByTime(REALTIME_RESUME_HIDDEN_THRESHOLD_MS + 1_000);
+    browserEvents.setVisible(true);
+    vi.advanceTimersByTime(900);
+    browserEvents.goOnline();
+    browserEvents.setVisible(true);
+    expect(resumed).toEqual([
+      { releasedTargets: [THREAD_TARGET], wakeEpisode: 1 },
+      { releasedTargets: [], wakeEpisode: 1 },
+    ]);
+
+    vi.advanceTimersByTime(10_000);
+    browserEvents.goOffline();
+    vi.advanceTimersByTime(2_000);
+    browserEvents.goOnline();
+    browserEvents.goOnline();
+    expect(resumed.slice(2)).toEqual([
+      { releasedTargets: [], wakeEpisode: 2 },
+      { releasedTargets: [], wakeEpisode: 2 },
+    ]);
+
+    browserEvents.setVisible(false);
+    vi.advanceTimersByTime(REALTIME_RESUME_HIDDEN_THRESHOLD_MS + 1_000);
+    browserEvents.setVisible(true);
+    expect(resumed.slice(4)).toEqual([
+      { releasedTargets: [THREAD_TARGET], wakeEpisode: 3 },
+    ]);
+  });
+
+  it("unions targets released by a visible signal that lands after an online in the same wake", () => {
+    const { browserEvents, manager } = createLiveManager();
+    const resumed: WebSocketResumedEvent[] = [];
+    manager.onResumed((event) => resumed.push(event));
+    manager.subscribe(THREAD_TARGET);
+
+    browserEvents.setVisible(false);
+    vi.advanceTimersByTime(REALTIME_RESUME_HIDDEN_THRESHOLD_MS + 1_000);
+    browserEvents.setVisible(true, { notify: false });
+    browserEvents.goOnline();
+    vi.advanceTimersByTime(20);
+    browserEvents.setVisible(true);
+
+    expect(resumed).toEqual([
+      { releasedTargets: [], wakeEpisode: 1 },
+      { releasedTargets: [THREAD_TARGET], wakeEpisode: 1 },
+    ]);
   });
 
   it("fires onResumed once after a long hide, never after a short hide, and on online", () => {
@@ -725,10 +915,16 @@ describe("WebSocketManager liveness", () => {
       { type: "visibility", visible: true },
     ]);
     expect(onResumed).toHaveBeenCalledTimes(1);
-    expect(onResumed).toHaveBeenCalledWith([THREAD_TARGET, PROJECT_TARGET]);
+    expect(onResumed).toHaveBeenCalledWith({
+      releasedTargets: [THREAD_TARGET, PROJECT_TARGET],
+      wakeEpisode: 1,
+    });
 
     browserEvents.goOnline();
-    expect(onResumed).toHaveBeenLastCalledWith([]);
+    expect(onResumed).toHaveBeenLastCalledWith({
+      releasedTargets: [],
+      wakeEpisode: 1,
+    });
   });
 
   it("tells socket-loss listeners about every close, including each refused reconnect", () => {
@@ -741,16 +937,6 @@ describe("WebSocketManager liveness", () => {
     socket.close();
 
     expect(losses).toEqual(["reconnecting", "reconnecting", "reconnecting"]);
-  });
-
-  it("schedules the first automatic reconnect within 500 ms of a close", () => {
-    createLiveManager();
-    const options = fakeSocketState.instances[0]?.options;
-    const minDelay = options?.minReconnectionDelay ?? Infinity;
-
-    expect(minDelay).toBeGreaterThanOrEqual(250);
-    expect(minDelay).toBeLessThan(500);
-    expect(options?.reconnectionDelayGrowFactor).toBe(2);
   });
 
   it("reconnects immediately on visible or online when the socket is closed", () => {

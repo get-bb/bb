@@ -251,6 +251,8 @@ export async function createQueuedMessageForThread(
   deps.hub.notifyThread(thread.id, ["queue-changed"]);
   if (senderThreadId === null && payload.input.length > 0) {
     countMessageSent(deps, {
+      isChildThread: thread.parentThreadId !== null,
+      messageSource: "queued_message",
       providerId: thread.providerId,
       initiator: "user",
     });
@@ -480,9 +482,9 @@ async function sendClaimedQueuedMessageForThread(
 ): Promise<ThreadQueuedMessage> {
   const queuedMessages = args.queuedMessages.map(toThreadQueuedMessage);
   const queuedMessage = queuedMessages[0]!;
-  const inputGroups = queuedMessages.map(
-    (queuedMessage) => queuedMessage.content,
-  );
+  const inputGroups = queuedMessages
+    .map((queuedMessage) => queuedMessage.content)
+    .filter((group) => group.length > 0);
   const input = flattenPromptInputGroups(inputGroups);
   const lead = args.queuedMessages[0]!;
   const mode =

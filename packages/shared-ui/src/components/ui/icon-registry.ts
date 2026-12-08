@@ -66,6 +66,7 @@ export const EXTENDED_ICON_NAMES = [
   "FolderOpen",
   "FolderEdit",
   "FolderMinus",
+  "FolderSearch",
   "Fork",
   "GitBranch",
   "GitMerge",

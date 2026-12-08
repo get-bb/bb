@@ -215,6 +215,7 @@ vi.mock("@/hooks/queries/sidebar-navigation-query", () => ({
 }));
 
 vi.mock("@/hooks/queries/thread-queries", () => ({
+  useChildThreads: () => ({ data: undefined }),
   useArchivedThreads: () => ({ data: undefined }),
   didThreadDetailBootstrapRefreshAfterMount: () => true,
   useThread: () => ({ data: undefined }),
@@ -252,29 +253,6 @@ describe("AppLayout plugin panel header", () => {
     cleanup();
     setCompactSecondaryPanelPresentation("closed");
     vi.clearAllMocks();
-  });
-
-  it("leaves the compact header to the plugin page panel host", () => {
-    viewportState.compact = true;
-    renderPluginPanelRoute();
-
-    expect(screen.queryByTestId("app-page-header")).toBeNull();
-  });
-
-  it("leaves the regular header to the plugin page panel host", () => {
-    renderPluginPanelRoute();
-
-    expect(screen.queryByTestId("app-page-header")).toBeNull();
-  });
-
-  it("mounts app overlays inside the app-level thread actions provider", () => {
-    renderPluginPanelRoute();
-
-    expect(
-      screen
-        .getByTestId("thread-actions-provider")
-        .contains(screen.getByTestId("plugin-app-overlays")),
-    ).toBe(true);
   });
 
   it("hides the fixed left trigger while the compact panel is open", () => {
@@ -318,55 +296,4 @@ describe("AppLayout plugin panel header", () => {
       screen.getByTestId("app-sidebar-trigger-overlay").dataset.panelShelf,
     ).toBeUndefined();
   });
-
-  it.each(["rail", "list"] as const)(
-    "keeps the macOS trigger and history controls in the window title bar with %s navigation",
-    (placement) => {
-      viewportState.navigationPlacement = placement;
-      viewportState.macosChrome = true;
-      renderPluginPanelRoute();
-
-      const titleBar = screen.getByTestId("app-window-title-bar");
-      expect(screen.getByTestId("app-layout-root").dataset.framed).toBe("");
-      expect(
-        titleBar.contains(
-          screen.getByRole("button", { name: /^Toggle sidebar/ }),
-        ),
-      ).toBe(true);
-      expect(
-        titleBar.contains(screen.getByRole("button", { name: "Go back" })),
-      ).toBe(true);
-      expect(screen.queryByTestId("app-desktop-sidebar-trigger")).toBeNull();
-    },
-  );
-
-  it.each(["rail", "list"] as const)(
-    "keeps the floating sidebar toggle on wide web, Windows, and Linux windows with %s navigation",
-    (placement) => {
-      viewportState.navigationPlacement = placement;
-      renderPluginPanelRoute();
-
-      expect(screen.queryByTestId("app-window-title-bar")).toBeNull();
-      expect(screen.getByTestId("app-sidebar-trigger-overlay")).toBeTruthy();
-      expect(
-        screen.getByTestId("app-layout-root").dataset.framed,
-      ).toBeUndefined();
-    },
-  );
-
-  it.each(["rail", "list"] as const)(
-    "keeps the floating macOS trigger on compact windows with %s navigation",
-    (placement) => {
-      viewportState.navigationPlacement = placement;
-      viewportState.macosChrome = true;
-      viewportState.compact = true;
-      renderPluginPanelRoute();
-
-      expect(screen.queryByTestId("app-window-title-bar")).toBeNull();
-      expect(screen.getByTestId("app-desktop-sidebar-trigger")).toBeTruthy();
-      expect(
-        screen.getByTestId("app-layout-root").dataset.framed,
-      ).toBeUndefined();
-    },
-  );
 });

@@ -36,6 +36,7 @@ const config = JSON.parse(
   await readFile(path.join(packageRoot, "registry.json"), "utf8"),
 );
 const pluginFlavors = config.pluginFlavors ?? {};
+const dependencyRanges = config.dependencyRanges ?? {};
 /** Resolve an import specifier from `importerRel` to an app-src-relative path. */
 function resolveLocal(specifier, importerRel) {
   let base;
@@ -199,7 +200,15 @@ for (const [itemName, relPath] of [...fileByItem.entries()].sort()) {
         ? `BB ${type.replace("registry:", "")} "${itemName}" — vendored from the BB app's own source (version-matched to this BB release).`
         : `BB ${type.replace("registry:", "")} "${itemName}" — the plugin version of the BB app's ${itemName}, drawing on the host app at runtime (version-matched to this BB release).`,
     ...(dependencies.size > 0
-      ? { dependencies: [...dependencies].sort() }
+      ? {
+          dependencies: [...dependencies]
+            .sort()
+            .map((name) =>
+              dependencyRanges[name] === undefined
+                ? name
+                : `${name}@${dependencyRanges[name]}`,
+            ),
+        }
       : {}),
     ...(registryDependencies.size > 0
       ? {

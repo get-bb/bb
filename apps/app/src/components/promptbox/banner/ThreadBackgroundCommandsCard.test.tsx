@@ -7,11 +7,10 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   backgroundCommandRow,
-  workflowRow,
+  backgroundScriptRow,
 } from "@/test/fixtures/thread-timeline-rows";
 import type { TimelineWorkflowWorkRow } from "@bb/server-contract";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
@@ -57,78 +56,79 @@ afterEach(() => {
   resizeObserver = null;
 });
 
-describe("ThreadBackgroundCommandsCard", () => {
-  it("summarizes and expands a single background command in compact mode", () => {
-    const description = "Poll all CI runs for batching head until completion";
-    const setIntervalSpy = vi.spyOn(window, "setInterval");
-
-    function CompactCard() {
-      const [isExpanded, setIsExpanded] = useState(false);
-      return (
-        <CompactViewportOverrideProvider isCompactViewport>
-          <ThreadBackgroundCommandsCard
-            commands={[
-              backgroundCommandRow({
-                description,
-                startedAt: 1,
-                status: "pending",
-                taskStatus: "running",
-              }),
-            ]}
-            isExpanded={isExpanded}
-            onToggle={() => setIsExpanded((value) => !value)}
-            onStop={() => {}}
-          />
-        </CompactViewportOverrideProvider>
-      );
-    }
-
-    render(<CompactCard />);
-
-    const toggle = screen.getByRole("button", {
-      name: "Running 1 background command",
-    });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(setIntervalSpy).not.toHaveBeenCalled();
-
-    fireEvent.click(toggle);
-
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText(description).textContent).toBe(description);
-    expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+function scriptRow(
+  args: Parameters<typeof backgroundScriptRow>[0] = {},
+): TimelineWorkflowWorkRow {
+  return backgroundScriptRow({
+    startedAt: 1,
+    status: "pending",
+    taskStatus: "running",
+    stoppable: true,
+    ...args,
   });
+}
 
-  it("lists every command, the newest included, as a drawer row and offers Stop only where the provider can stop it", () => {
-    vi.stubGlobal("ResizeObserver", TestResizeObserver);
+describe("ThreadBackgroundCommandsCard", () => {
+  it("names a background script as one, on one line with its Stop until it is opened", () => {
     const onStop = vi.fn();
-    const devServer = backgroundCommandRow({
-      id: "bg-dev-server",
-      description: "Run the dev server",
-      startedAt: 1,
-      status: "pending",
-      stoppable: true,
-      taskStatus: "running",
-    });
-    const tests = backgroundCommandRow({
-      id: "bg-tests",
-      description: "Watch tests",
-      startedAt: 2,
-      status: "pending",
-      stoppable: false,
-      taskStatus: "running",
-    });
-    const logs = backgroundCommandRow({
-      id: "bg-logs",
-      description: "Tail the log",
-      startedAt: 3,
-      status: "pending",
-      stoppable: true,
-      taskStatus: "running",
+    const onToggle = vi.fn();
+    const row = scriptRow({
+      script: {
+        jobId: "j_42",
+        startedAt: null,
+        currentCall: 'bash {"command":"pnpm test"}',
+        lastNotice: "half way",
+        outputTail: "83 passed, 1 failed\n",
+        outputBytes: 20,
+        result: null,
+      },
     });
     render(
       <CompactViewportOverrideProvider isCompactViewport={false}>
         <ThreadBackgroundCommandsCard
-          commands={[devServer, tests, logs]}
+          commands={[row]}
+          isExpanded={false}
+          onToggle={onToggle}
+          onStop={onStop}
+        />
+      </CompactViewportOverrideProvider>,
+    );
+
+    expect(
+      screen.getByRole("region", { name: "Background scripts" }),
+    ).not.toBeNull();
+    const toggle = screen.getByRole("button", {
+      name: "Running 1 background script: Running the integration suite",
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Stop background script: Running the integration suite",
+      }),
+    );
+    expect(onStop).toHaveBeenCalledWith(row);
+    expect(onToggle).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows what an opened background script waits for, said and printed, and stops it", () => {
+    const onStop = vi.fn();
+    const row = scriptRow({
+      script: {
+        jobId: "j_42",
+        startedAt: null,
+        currentCall: 'bash {"command":"pnpm test"}',
+        lastNotice: "half way",
+        outputTail: "83 passed, 1 failed\n",
+        outputBytes: 20,
+        result: null,
+      },
+    });
+    render(
+      <CompactViewportOverrideProvider isCompactViewport={false}>
+        <ThreadBackgroundCommandsCard
+          commands={[row]}
           isExpanded
           onToggle={() => {}}
           onStop={onStop}
@@ -136,24 +136,57 @@ describe("ThreadBackgroundCommandsCard", () => {
       </CompactViewportOverrideProvider>,
     );
 
+    const details = screen.getByLabelText(
+      "What Running the integration suite is doing",
+    );
+    expect(details.textContent).toContain(
+      'Waiting forbash {"command":"pnpm test"}',
+    );
+    expect(details.textContent).toContain("Saidhalf way");
     expect(
-      screen.getByRole("button", { name: "Running 3 background commands" }),
-    ).not.toBeNull();
-    expect(
-      screen
-        .getAllByRole("button", { name: /^Stop background command/ })
-        .map((button) => button.getAttribute("aria-label")),
-    ).toEqual([
-      "Stop background command: Run the dev server",
-      "Stop background command: Tail the log",
-    ]);
+      screen.getByLabelText("Output of Running the integration suite")
+        .textContent,
+    ).toBe("83 passed, 1 failed\n");
+    expect(details.textContent).not.toContain("Nothing printed yet");
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Stop background command: Tail the log",
+        name: "Stop background script: Running the integration suite",
       }),
     );
-    expect(onStop).toHaveBeenCalledExactlyOnceWith(logs);
+    expect(onStop).toHaveBeenCalledWith(row);
+  });
+
+  it("says that a background script printed nothing yet, and gives a command no details", () => {
+    render(
+      <CompactViewportOverrideProvider isCompactViewport={false}>
+        <ThreadBackgroundCommandsCard
+          commands={[
+            scriptRow({ id: "script", description: "Waiting for the deploy" }),
+            backgroundCommandRow({
+              id: "command",
+              description: "Run the dev server",
+              startedAt: 1,
+              status: "pending",
+              taskStatus: "running",
+            }),
+          ]}
+          isExpanded
+          onToggle={() => {}}
+          onStop={() => {}}
+        />
+      </CompactViewportOverrideProvider>,
+    );
+
+    expect(
+      screen.getByRole("region", { name: "Background activity" }),
+    ).not.toBeNull();
+    expect(
+      screen.getByLabelText("What Waiting for the deploy is doing").textContent,
+    ).toBe("Nothing printed yet");
+    expect(
+      screen.queryByLabelText("What Run the dev server is doing"),
+    ).toBeNull();
   });
 
   it("uses the card width when a narrow composer sits in a wide viewport, even when the first command starts after mount", () => {
@@ -189,120 +222,5 @@ describe("ThreadBackgroundCommandsCard", () => {
     expect(
       screen.getByRole("button", { name: "Running 1 background command" }),
     ).not.toBeNull();
-  });
-
-  it("summarizes and expands a single background agent in compact mode", () => {
-    const description = "Inspect mobile background banner";
-
-    function CompactCard() {
-      const [isExpanded, setIsExpanded] = useState(false);
-      return (
-        <CompactViewportOverrideProvider isCompactViewport>
-          <ThreadBackgroundCommandsCard
-            commands={[
-              workflowRow({
-                description,
-                model: "haiku",
-                startedAt: 1,
-                status: "pending",
-                taskStatus: "running",
-                taskType: "local_agent",
-                workflowName: null,
-              }),
-            ]}
-            isExpanded={isExpanded}
-            onToggle={() => setIsExpanded((value) => !value)}
-            onStop={() => {}}
-          />
-        </CompactViewportOverrideProvider>
-      );
-    }
-
-    render(<CompactCard />);
-
-    const toggle = screen.getByRole("button", {
-      name: "Running 1 background agent",
-    });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-
-    fireEvent.click(toggle);
-
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText(description).textContent).toBe(description);
-    expect(screen.getByTitle("Model: haiku").textContent).toBe("haiku");
-  });
-
-  it("keeps the detailed single-agent summary on wider screens", () => {
-    const description = "Inspect mobile background banner";
-    render(
-      <CompactViewportOverrideProvider isCompactViewport={false}>
-        <ThreadBackgroundCommandsCard
-          commands={[
-            workflowRow({
-              description,
-              model: "haiku",
-              startedAt: Date.now() - 2_000,
-              status: "pending",
-              taskStatus: "running",
-              taskType: "local_agent",
-              workflowName: null,
-            }),
-          ]}
-          isExpanded={false}
-          onToggle={() => {}}
-          onStop={() => {}}
-        />
-      </CompactViewportOverrideProvider>,
-    );
-
-    const item = screen.getByLabelText(
-      `Background agent: ${description} · Model haiku`,
-    );
-    expect(item.textContent).toContain("Running background agent:");
-    expect(item.textContent).toContain(description);
-    expect(screen.getByTitle("Model: haiku").textContent).toBe("haiku");
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-});
-
-describe("prompt-stack card bodies", () => {
-  it("does not mount per-row live durations for a collapsed background-activity card", () => {
-    vi.useFakeTimers();
-    const setInterval = vi.spyOn(globalThis, "setInterval");
-    const startedAt = Date.now() - 5_000;
-    function Card() {
-      const [isExpanded, setIsExpanded] = useState(false);
-      return (
-        <ThreadBackgroundCommandsCard
-          commands={[1, 2, 3].map((index) =>
-            workflowRow({
-              id: `wf_${index}`,
-              description: `Background agent ${index}`,
-              model: "haiku",
-              startedAt,
-              status: "pending",
-              taskStatus: "running",
-              taskType: "local_agent",
-              workflowName: null,
-            }),
-          )}
-          isExpanded={isExpanded}
-          onToggle={() => setIsExpanded((value) => !value)}
-          onStop={() => {}}
-        />
-      );
-    }
-    render(<Card />);
-    expect(
-      screen.getByRole("button", {
-        name: "Running 3 background agents: Background agent 1",
-      }),
-    ).not.toBeNull();
-    expect(screen.queryByText("Background agent 2")).toBeNull();
-    expect(setInterval).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { expanded: false }));
-    expect(screen.getByText("Background agent 2")).not.toBeNull();
-    expect(setInterval).toHaveBeenCalledTimes(1);
   });
 });

@@ -207,12 +207,65 @@ describe("legacy thread event conversion", () => {
     expect(convertLegacyStoredThreadEvent(current)).toBe(current);
   });
 
-  it("passes every other type through untouched", () => {
-    const stored = {
-      type: "thread/name/updated" as const,
-      data: { name: "A thread", providerThreadId: "provider-1" },
+  it("reads a provider.env-resolved row written before values were left out without any values", () => {
+    const event = parseStoredThreadEvent({
+      type: "provider.env-resolved",
+      threadId: "thread-1",
+      providerThreadId: "provider-1",
+      scope: threadScope(),
+      data: {
+        entries: [
+          { name: "PATH", source: "shell", value: "/usr/bin" },
+          {
+            name: "GH_TOKEN",
+            source: { core: "machine-git" },
+            value: { masked: true },
+            reason: "GitHub HTTPS authentication",
+          },
+          {
+            name: "ANTHROPIC_AUTH_TOKEN",
+            source: { plugin: "account-pool" },
+            value: "hub-token",
+            reason: "Routed through the Account Pooler hub",
+          },
+        ],
+      },
+    });
+    expect(event).toEqual({
+      type: "provider.env-resolved",
+      threadId: "thread-1",
+      providerThreadId: "provider-1",
+      scope: threadScope(),
+      entries: [
+        { name: "PATH", source: "shell" },
+        {
+          name: "GH_TOKEN",
+          source: { core: "machine-git" },
+          reason: "GitHub HTTPS authentication",
+        },
+        {
+          name: "ANTHROPIC_AUTH_TOKEN",
+          source: { plugin: "account-pool" },
+          reason: "Routed through the Account Pooler hub",
+        },
+      ],
+    });
+
+    const current = {
+      type: "provider.env-resolved" as const,
+      data: {
+        entries: [
+          { name: "PATH", source: "shell" },
+          {
+            name: "ANTHROPIC_BASE_URL",
+            source: { plugin: "account-pool" },
+            value: "http://127.0.0.1:4000/hub",
+            reason: "Routed through the Account Pooler hub",
+          },
+        ],
+      },
     };
-    expect(convertLegacyStoredThreadEvent(stored)).toBe(stored);
+    expect(convertLegacyStoredThreadEvent(current)).toBe(current);
   });
 });
 

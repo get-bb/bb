@@ -22,7 +22,7 @@ import {
   TURN_TIMEOUT_MS,
 } from "./shared.js";
 
-describe.sequential("fake provider shared-environment multi-thread integration", () => {
+describe("fake provider shared-environment multi-thread integration", () => {
   it("runs two threads in the same environment without cross-contaminating events", () =>
     withHarness(async (harness) => {
       const project = await createProjectFixture(harness, {

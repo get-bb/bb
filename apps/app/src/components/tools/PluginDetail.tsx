@@ -25,10 +25,8 @@ import {
 import { formatHomePathForDisplay } from "@bb/shared-ui/lib/utils";
 import { Icon } from "@bb/shared-ui/icon";
 import { useNavigate } from "react-router-dom";
-import {
-  pluginHasUpdateSurfaces,
-  reviewableRangeUpgrade,
-} from "@/components/plugin/management/plugin-status";
+import { pluginHasUpdateSurfaces } from "@bb/server-contract";
+import { reviewableRangeUpgrade } from "@/components/plugin/management/plugin-status";
 import {
   PluginDetailReleaseControl,
   PluginDetailReleaseStatus,
@@ -689,6 +687,13 @@ export function PluginDetail({
             <PluginDetailMetadataItem label="Version">
               <span className="font-mono">{plugin.version}</span>
             </PluginDetailMetadataItem>
+            {plugin.offeredBy === null ? null : (
+              <PluginDetailMetadataItem label="Installed by">
+                {plugin.offeredBy.installedBy === "source"
+                  ? `${plugin.offeredBy.sourceName}, automatically`
+                  : `You, from ${plugin.offeredBy.sourceName}`}
+              </PluginDetailMetadataItem>
+            )}
           </PluginDetailMetadata>
           {hasReleaseUpdate ? (
             <div className="space-y-1">

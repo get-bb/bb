@@ -969,6 +969,54 @@ interface SearchPickerOptionsArgs<T> {
   getAliases?: (option: T) => readonly string[];
 }
 
+interface PickerTermMatch {
+  score: number;
+  typoCount: number;
+}
+
+function isWithinOnePickerEdit(left: string, right: string): boolean {
+  if (Math.abs(left.length - right.length) > 1) return false;
+
+  let index = 0;
+  while (index < left.length && left[index] === right[index]) index += 1;
+
+  if (left.length !== right.length) {
+    const [longer, shorter] =
+      left.length > right.length ? [left, right] : [right, left];
+    return longer.slice(index + 1) === shorter.slice(index);
+  }
+
+  return (
+    left.slice(index + 1) === right.slice(index + 1) ||
+    (left[index] === right[index + 1] &&
+      left[index + 1] === right[index] &&
+      left.slice(index + 2) === right.slice(index + 2))
+  );
+}
+
+function rankPickerTermMatches<T>(
+  candidates: readonly NormalizedTextCandidate<T>[],
+  term: string,
+): Map<number, PickerTermMatch> {
+  const matches = new Map<number, PickerTermMatch>();
+  for (const match of mergeRankedTextMatches(
+    rankTextQueryMatches(candidates, term),
+  )) {
+    matches.set(match.itemIndex, { score: match.score, typoCount: 0 });
+  }
+
+  if (/^\p{L}{5,}$/u.test(term)) {
+    for (const { itemIndex, text } of candidates) {
+      if (matches.has(itemIndex)) continue;
+      const words = text.toLowerCase().match(/\p{L}+/gu);
+      if (words?.some((word) => isWithinOnePickerEdit(word, term))) {
+        matches.set(itemIndex, { score: 0, typoCount: 1 });
+      }
+    }
+  }
+  return matches;
+}
+
 export function searchPickerOptions<T>({
   options,
   query,
@@ -979,12 +1027,43 @@ export function searchPickerOptions<T>({
   if (normalizedQuery.length === 0) {
     return options;
   }
+  if (
+    options.length === 0 ||
+    normalizedQuery.length > FUZZY_MATCH_QUERY_MAX_LENGTH
+  ) {
+    return [];
+  }
 
-  return fuzzyMatchText({
-    items: options,
-    query: normalizedQuery,
-    getText: getLabel,
-    getAliases: (option) => getAliases?.(option) ?? [],
-    limit: options.length,
-  }).map((match) => match.item);
+  const terms = [...new Set(normalizedQuery.toLowerCase().split(/\s+/u))];
+  const candidates = getTextCandidates(options, getLabel, getAliases);
+  const matches = rankPickerTermMatches(candidates, terms[0]);
+  if (terms.length === 1) {
+    return [...matches.keys()].map((index) => options[index]);
+  }
+
+  for (const term of terms.slice(1)) {
+    if (matches.size === 0) return [];
+    const termMatches = rankPickerTermMatches(
+      candidates.filter(({ itemIndex }) => matches.has(itemIndex)),
+      term,
+    );
+    for (const [index, match] of matches) {
+      const next = termMatches.get(index);
+      if (next) {
+        match.score += next.score;
+        match.typoCount += next.typoCount;
+      } else {
+        matches.delete(index);
+      }
+    }
+  }
+
+  return [...matches]
+    .sort(
+      ([leftIndex, left], [rightIndex, right]) =>
+        left.typoCount - right.typoCount ||
+        right.score - left.score ||
+        leftIndex - rightIndex,
+    )
+    .map(([index]) => options[index]);
 }

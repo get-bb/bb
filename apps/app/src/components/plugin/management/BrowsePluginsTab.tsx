@@ -17,13 +17,13 @@ import {
 } from "@bb/shared-ui/resource-list";
 import { BrowseArchetypeCards } from "@/components/plugin/browse-hero/BrowseArchetypeCards";
 import { BrowseHeroCarousel } from "@/components/plugin/browse-hero/BrowseHeroCarousel";
-import { nextComposerRequestNonce } from "@/components/plugin/browse-hero/browse-hero-archetypes";
-import { TOOLS_PAGE_BAND_CLASSES } from "@/components/tools/tools-navigation";
+import { nextComposerRequestNonce } from "@/components/plugin/browse-hero/composer-request-nonce";
+import { TOOLS_PAGE_BAND_CLASSES } from "@bb/shared-ui/resource-list";
 import { getPluginsRoutePath } from "@/lib/route-paths";
 import { usePluginCatalogSearch } from "@/hooks/queries/plugin-catalog-queries";
 import type { AddPluginInitial } from "./AddPluginDialog";
 import { PluginCatalogCard, PluginCatalogGrid } from "./PluginCatalogCard";
-import { PluginCollectionToolbar } from "./PluginBrowseControls";
+import { PluginCollectionToolbar } from "@bb/shared-ui/plugin-browse-controls";
 import { PluginCreateButton } from "../PluginCreateButton";
 import { PLUGINS_BROWSE_DESCRIPTION } from "../plugins-collection-copy";
 import {

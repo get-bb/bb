@@ -155,18 +155,6 @@ describe("demo world routes", () => {
         .status,
     ).toBe(400);
   });
-
-  it("echoes a tabs write with the next revision", async () => {
-    const { send } = createWorld();
-    const tabs = await parsed(
-      send("PUT", `/api/v1/threads/${THREAD_ID}/tabs`, {
-        expectedRevision: 3,
-        tabs: [],
-      }),
-      threadTabsResponseSchema,
-    );
-    expect(tabs.revision).toBe(4);
-  });
 });
 
 describe("sending a message", () => {

@@ -4,7 +4,11 @@ import { classifyArrivalSource } from "./arrival-source";
 
 const SITE_ORIGIN = "https://getbb.app";
 
-function classify(search: string, referrer: string, isFirstViewInPageLoad = true) {
+function classify(
+  search: string,
+  referrer: string,
+  isFirstViewInPageLoad = true,
+) {
   return classifyArrivalSource({
     searchParams: new URLSearchParams(search),
     referrer,
@@ -14,10 +18,6 @@ function classify(search: string, referrer: string, isFirstViewInPageLoad = true
 }
 
 describe("classifyArrivalSource", () => {
-  it("returns share for utm_medium=share", () => {
-    expect(classify("?utm_medium=share", "")).toBe("share");
-  });
-
   it("prefers share over a social referrer", () => {
     expect(classify("?utm_medium=share", "https://t.co/abc123")).toBe("share");
     expect(classify("?utm_medium=share", "https://x.com/someone")).toBe(

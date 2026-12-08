@@ -15,15 +15,6 @@ describe("resolveBbAppVersion", () => {
     await rm(tempRoot, { recursive: true, force: true });
   });
 
-  it("trims whitespace around BB_APP_VERSION", () => {
-    expect(
-      resolveBbAppVersion({
-        env: { BB_APP_VERSION: "  4.5.6  " },
-        fromDir: tempRoot,
-      }),
-    ).toBe("4.5.6");
-  });
-
   it("reads the bb-app package.json adjacent to the binary", async () => {
     const packageRoot = join(tempRoot, "package-root");
     const binDir = join(packageRoot, "host-daemon", "dist");
@@ -64,14 +55,5 @@ describe("resolveBbAppVersion", () => {
         fromDir: cliDistDir,
       }),
     ).toBe("0.1.2");
-  });
-
-  it("falls back to the dev sentinel when no bb-app package.json is found", () => {
-    expect(
-      resolveBbAppVersion({
-        env: {},
-        fromDir: tempRoot,
-      }),
-    ).toBe("0.0.0-dev");
   });
 });

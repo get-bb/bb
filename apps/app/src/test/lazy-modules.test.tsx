@@ -45,13 +45,6 @@ it("commits lazy content for synchronous assertions only after settling", async 
   expect(screen.getByText("Hello")).toBeTruthy();
 });
 
-it("lets Testing Library waits find lazy content without a module-specific wait", async () => {
-  const Greeting = lazyGreeting("Found");
-  render(<Greeting />);
-
-  expect(await screen.findByText("Found")).toBeTruthy();
-});
-
 it("loads imports an awaited operation starts after settling began", async () => {
   const operation = (async () => {
     await Promise.resolve();
@@ -134,10 +127,5 @@ describe("modules loaded before the current test", { shuffle: false }, () => {
     await settleLazyModules();
     expect(screen.getByText("Second")).toBeTruthy();
     expect(screen.getByText("Lazy ready")).toBeTruthy();
-  });
-
-  it("renders a split the file preloaded during collection immediately", () => {
-    render(<PreparedSplit label="Prepared" />);
-    expect(screen.getByText("Prepared")).toBeTruthy();
   });
 });

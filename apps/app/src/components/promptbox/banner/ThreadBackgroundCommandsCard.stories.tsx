@@ -1,7 +1,10 @@
 import { useState } from "react";
 import type { TimelineWorkflowWorkRow } from "@bb/server-contract";
 import { ThreadBackgroundCommandsCard } from "./ThreadBackgroundCommandsCard";
-import { backgroundCommandRow } from "@/test/fixtures/thread-timeline-rows";
+import {
+  backgroundCommandRow,
+  backgroundScriptRow,
+} from "@/test/fixtures/thread-timeline-rows";
 import { StoryCard, StoryRow } from "../../../../.ladle/story-card";
 import { FauxComposer, ResponsiveStage } from "./banner-story-stages";
 
@@ -55,6 +58,67 @@ const longCommand: TimelineWorkflowWorkRow[] = [
   }),
 ];
 
+const runningScript = (
+  args: Parameters<typeof backgroundScriptRow>[0],
+): TimelineWorkflowWorkRow =>
+  backgroundScriptRow({
+    status: "pending",
+    taskStatus: "running",
+    stoppable: true,
+    summary: null,
+    ...args,
+  });
+
+const script: TimelineWorkflowWorkRow[] = [
+  runningScript({
+    id: "thr_fixture:bg:script-suite",
+    description: "Running the integration suite",
+    startedAt: Date.now() - 134_000,
+    script: {
+      jobId: "j_42",
+      startedAt: null,
+      currentCall: 'bash {"machine":"bee","command":"pnpm test"}',
+      lastNotice: "arm64 failed; other checks still running",
+      outputTail:
+        "building packages\n@bb/server: 412 passed\n@bb/app: 83 passed, 1 failed\n",
+      outputBytes: 2_114,
+      result: null,
+    },
+  }),
+];
+
+const quietScript: TimelineWorkflowWorkRow[] = [
+  runningScript({
+    id: "thr_fixture:bg:script-quiet",
+    description: "Waiting for the deploy to finish",
+    startedAt: Date.now() - 9_000,
+  }),
+];
+
+const scriptsAndCommand: TimelineWorkflowWorkRow[] = [
+  ...script,
+  runningScript({
+    id: "thr_fixture:bg:script-bisect",
+    description: "Bisecting the flaky test",
+    startedAt: Date.now() - 41_000,
+    script: {
+      jobId: "j_43",
+      startedAt: null,
+      currentCall:
+        'bash {"machine":"bee","command":"git bisect run pnpm test"}',
+      lastNotice: null,
+      outputTail: null,
+      outputBytes: 0,
+      result: null,
+    },
+  }),
+  runningCommand({
+    id: "thr_fixture:bg:dev-server-2",
+    description: "Run the dev server",
+    startedAt: Date.now() - 26_000,
+  }),
+];
+
 function ExpandableCard({
   commands,
   startExpanded = false,
@@ -101,6 +165,38 @@ export function Overview() {
       >
         <ResponsiveStage>
           <ExpandableCard commands={many} startExpanded />
+        </ResponsiveStage>
+      </StoryRow>
+      <StoryRow
+        label="script (collapsed)"
+        hint="a background script: description, elapsed time and Stop on one line; opens for what it is doing"
+      >
+        <ResponsiveStage>
+          <ExpandableCard commands={script} />
+        </ResponsiveStage>
+      </StoryRow>
+      <StoryRow
+        label="script (expanded)"
+        hint="the call it waits for, the last thing it said with notify(), and the end of its output"
+      >
+        <ResponsiveStage>
+          <ExpandableCard commands={script} startExpanded />
+        </ResponsiveStage>
+      </StoryRow>
+      <StoryRow
+        label="script that printed nothing (expanded)"
+        hint="says so instead of an empty box"
+      >
+        <ResponsiveStage>
+          <ExpandableCard commands={quietScript} startExpanded />
+        </ResponsiveStage>
+      </StoryRow>
+      <StoryRow
+        label="scripts and a command (expanded)"
+        hint="mixed kinds share one card; only scripts have details"
+      >
+        <ResponsiveStage>
+          <ExpandableCard commands={scriptsAndCommand} startExpanded />
         </ResponsiveStage>
       </StoryRow>
       <StoryRow

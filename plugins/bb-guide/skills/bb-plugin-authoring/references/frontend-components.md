@@ -7,7 +7,7 @@ Host components:
   settings sections). This is the deliberate exception to the
   no-host-components rule: a stable product capability, not a UI kit. Props:
   `{ threadId, variant?, layout?, focusRequest?, permissionPolicy?,
-className?, leadingContent?, experimental_messageActions? }` —
+  className?, leadingContent?, experimental_messageActions? }` —
   `variant` is `"full"` (standard chat controls, default), `"compact"`
   (side-panel presentation), or `"timeline"` (transcript without a
   composer); `layout` is `"contained"` (fills and scrolls within the
@@ -26,14 +26,15 @@ className?, leadingContent?, experimental_messageActions? }` —
   rendering plugin's context. It replaces the retired `messageActions`
   prop: turn each old `{ id, title, icon?, roles?, run(message) }` entry into
   `{ id, title, icon?, experimental_item: ({ message }) => roles includes
-message.role ? { label: title, run: () => run(message) } : null }`. The host owns timeline loading, streaming, drafts, send/queue/steer/stop,
+  message.role ? { label: title, run: () => run(message) } : null }`. The host owns timeline loading, streaming, drafts, send/queue/steer/stop,
   attachments, execution controls, pending interactions, and read tracking —
   do not proxy thread data through your own RPC or rebuild the composer.
 - `experimental_ProviderModelPicker` — bb's controlled provider, model, and
   reasoning picker. Props:
   `{ value: { providerId, model, reasoningLevel, serviceTier? }, onChange,
-routing?, allowProviderChange?, align?, disabled?, className? }`, where `routing` is
-  `{ kind: "host", hostId }` or `{ kind: "environment", environmentId }`.
+  routing?, allowProviderChange?, align?, disabled?, mixed?, className? }`, where `routing` is
+  `{ kind: "host", hostId }`, `{ kind: "environment", environmentId }`, or
+  `{ kind: "project", projectId }`.
   It uses the same live catalog, defaults, capability
   reconciliation, retired-model handling, search, and provider branding as
   bb's composers. Provider switches wait for the target provider's verified
@@ -62,10 +63,16 @@ routing?, allowProviderChange?, align?, disabled?, className? }`, where `routing
   reasoning, and service-tier controls available for the fixed `providerId`.
   This is independent of routing: one environment can run several providers.
   `align` optionally sets the popover to `"start"`, `"center"`, or `"end"`;
-  it defaults to `"start"`.
+  it defaults to `"start"`. `mixed` shows "Mixed" for a picker standing for
+  several threads whose settings differ: no model is checked, reasoning and
+  speed stay hidden, and nothing is reported until the user picks a model.
+  Clear it when `onChange` reports that pick.
 
   Omit `routing` for server-machine discovery. Route by host for a selected
-  machine or by environment when the catalog depends on an existing workspace.
+  machine, by environment when the catalog depends on an existing workspace,
+  or by project for the machine new threads in that project default to (the
+  server machine when it has a checkout of the project, otherwise one that
+  does).
   This is intended for settings and other compact forms that need an execution
   preference without a composer; do not fetch and reconcile provider catalogs
   again in plugin RPC. The built-in Tasks presets and Automations editor are
@@ -78,8 +85,8 @@ routing?, allowProviderChange?, align?, disabled?, className? }`, where `routing
   The host resolves the provider's supported modes and the routed machine's
   permission ceiling with the same policy as the composer; it emits a corrected
   mode when a provider or routing change makes `value` invalid. A provisional
-  or failed lookup never changes `value`. `routing` has the same host/environment
-  shape as `experimental_ProviderModelPicker`. `align` accepts `"start"`,
+  or failed lookup never changes `value`. `routing` has the same
+  host/environment/project shape as `experimental_ProviderModelPicker`. `align` accepts `"start"`,
   `"center"`, or `"end"` and defaults to `"end"`:
 
   ```tsx
@@ -131,7 +138,7 @@ routing?, allowProviderChange?, align?, disabled?, className? }`, where `routing
   visualizations `page` file opener (`plugins/inline-vis/app.tsx`).
 - `experimental_Diff` — bb's diff viewer. Props:
   `{ patch, path, view?, overflow?, showLineNumbers?, experimental_fullFileContents?,
-className? }` —
+  className? }` —
   `patch` is a unified patch for exactly ONE file and `view` is `"unified"`
   (default) or `"split"`. bb normalizes the patch, so a GitHub REST patch or
   a bare `@@` hunk works without synthesizing a `diff --git` header
@@ -156,6 +163,16 @@ className? }` —
   not, so code there renders unhighlighted rather than broken.
   Experimental: see `docs/api_to_audit.md`.
 
+  Prefer these to importing the host's `@pierre/diffs` yourself. It is now
+  1.7, which no longer exports `codeToHtml`, `createTransformerWithState`,
+  `ShikiStreamTokenizer`, `AttachedThemes`, `EMPTY_RENDER_RANGE`,
+  `DIFFS_DEVELOPMENT_BUILD`, `ALTERNATE_FILE_NAMES_GIT` or
+  `FILENAME_HEADER_REGEX_GIT`: a plugin built earlier gets `undefined` for
+  them, and `bb plugin build` fails with "No matching export". Its
+  `FileOptions` and `FileDiffOptions` take a second type parameter
+  (`FileOptions<undefined, undefined>`); repin the type-only devDependency
+  to the host's `~1.7.2` with `bb plugin types`.
+
 - `experimental_InfoSection`, `experimental_DetailRow`, `experimental_InfoList`,
   `experimental_InfoListRow` — the thread Info tab's building blocks, the ones
   bb's own rows and sections use. `experimental_InfoSection` takes
@@ -177,7 +194,7 @@ className? }` —
 
 - `experimental_ThreadContextCardRow` — the thread context card's row, the one
   bb's own rows use: `{ icon?, leading?, label, trailing?, title?, disabled?,
-onClick?, action? }`. `icon` is any name `experimental_Icon` accepts and
+  onClick?, action? }`. `icon` is any name `experimental_Icon` accepts and
   `leading` draws any node in its place (an app or site icon), `trailing`
   draws at the row's end (a count or `+4 −1`), `onClick` makes the label a
   button, and `action` is a second control, such as a `…` that opens a menu,
@@ -188,10 +205,24 @@ onClick?, action? }`. `icon` is any name `experimental_Icon` accepts and
 
 - `Markdown` — bb's chat-message markdown renderer (same typography,
   spacing, and code styling as timeline messages). Props:
-  `{ content, className? }`. Use it wherever plugin UI quotes or previews
-  message content (e.g. a reply header) so it reads like the rest of the
-  chat instead of a differently-styled bundled renderer. Renderer options
-  beyond content/className stay host-internal.
+  `{ content, className?, experimental_document?, experimental_message? }`.
+  Without a document, links use the surrounding message context. To preview
+  an installed skill, pass the skill directory and the selected file's absolute
+  path. Only images within that directory resolve to host files; local links
+  do not gain a file opener. Workspace and thread-storage documents use a
+  non-null thread id and keep their file links.
+
+  ```tsx
+  <Markdown
+    content={content}
+    experimental_document={{
+      threadId: null,
+      rootPath: skillDirectory,
+      target: { kind: "host", hostId, path: selectedAbsolutePath },
+    }}
+  />
+  ```
+
 - `UrlLink` — a real anchor whose ordinary HTTP(S) activation
   follows the current client's in-app/external-browser preference. It keeps
   internal BB routes in SPA history, preserves modifier clicks, copying,
@@ -249,9 +280,9 @@ onClick?, action? }`. `icon` is any name `experimental_Icon` accepts and
   provider's own inputs control, the reuse picker, and permission mode.
   Never hand-roll a textarea + "Start thread" button. Props:
   `{ onSubmit, defaultProjectId?, defaultProviderId?, defaultModel?,
-defaultReasoningLevel?, defaultServiceTier?, defaultPermissionMode?,
-defaultEnvironment?, initialPrompt?, placeholder?, layout?, focusRequest?,
-className?, draftKey? }` — the `default*` props are SEEDS, not controlled
+  defaultReasoningLevel?, defaultServiceTier?, defaultPermissionMode?,
+  defaultEnvironment?, initialPrompt?, placeholder?, layout?, focusRequest?,
+  className?, draftKey? }` — the `default*` props are SEEDS, not controlled
   values: the user can change every one, and each takes precedence over the
   project's remembered defaults when provided. They are value-compared each
   render; changing any of them after mount re-seeds every selection
@@ -320,7 +351,7 @@ className?, draftKey? }` — the `default*` props are SEEDS, not controlled
   submit it calls `onSubmit(request)` with a JSON-serializable
   `NewThreadRequest`
   `{ projectId, providerId, model, reasoningLevel, permissionMode,
-serviceTier?, sessionOptions?, executionInputSources, environment, input }`
+  serviceTier?, sessionOptions?, executionInputSources, environment, input }`
   (`sessionOptions` only when the user changed an agent option the provider
   declares), plus `sendAt` for a scheduled send and `pluginSubmission` when a
   plugin row such as Drafts' "Save draft" submitted with `experimental_data`;
@@ -359,6 +390,20 @@ serviceTier?, sessionOptions?, executionInputSources, environment, input }`
   `docs/api_to_audit.md` is audited. Give it real width — the control row
   does not fit in a ~420px column.
 
+- `experimental_FollowUpComposer` — bb's composer box for a message to
+  threads that already exist (SDK 0.6.227): mentions, slash commands,
+  attachments, voice, prompt history and other plugins' composer
+  customizations, which see the scope `{ kind: "threads", threadIds,
+  projectId, environmentId }`. Props: `{ threadIds, projectId, environmentId,
+  providerId, onSubmit, draftKey?, placeholder?, submitLabel?, destination?,
+  executionControls?, steerable?, autoFocus? }`. `destination` renders inside
+  the box above the editor (a recipients row); `executionControls` sits where
+  bb puts its model picker. `onSubmit({ input, mode, sendAt?,
+  pluginSubmission? })` gets fields `bb.sdk.threads.send` takes; send them to
+  each thread yourself. `steerable` adds the steer action; Enter then queues
+  or steers per the user's follow-up setting, as in a thread's composer. The
+  box clears the draft on submit and restores it if `onSubmit` rejects. Bulk reply (`plugins/bulk-reply`) is the reference
+  caller.
 - `experimental_VoiceInputTextarea` — a controlled textarea with bb's voice
   input (the prompt box's microphone preference, transcription service, and
   errors). Props: `value`, `onValueChange(value)`, optional
@@ -393,6 +438,14 @@ bundle.
 `className` for sizing and inherits color. Missing names try the fallback, then
 built-in `Zap`; throwing and recursive artwork is contained. Mounted icons update
 when plugins load, reload or unload.
+
+Machines have composite icon names, `machine:<kind>[:<os mark>]`, such as
+`machine:laptop:apple` or `machine:server:ubuntu`: the machine's kind with its
+operating system's brand mark cut into the corner. Pass one to
+`experimental_Icon` like any other name. `experimental_machineIconName(host)`
+builds it from a host's `kind` and `os` (as `useSdk().hosts` returns them);
+`PluginSidebarThread.host.experimental_icon` and
+`experimental_useEnvironment().environment.host.icon` carry it already.
 
 `experimental_ProviderIcon` requires `providerKind` (`agent`, `machine`, or
 `environment`) and the existing provider record as `provider`, plus optional `fallback` (default `Code`), `className`, `aria-label`,

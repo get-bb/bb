@@ -3,6 +3,7 @@ import { operationResponseSchema } from "./operation.js";
 import {
   hostTypeSchema,
   jsonValueSchema,
+  machineKindSchema,
   permissionModeSchema,
 } from "@bb/domain";
 import {
@@ -79,6 +80,7 @@ export const createMachineRequestSchema = z
     machineProviderId: z.string().min(1),
     inputs: jsonValueSchema.nullable(),
     key: z.string().min(1).optional(),
+    ownerThreadId: z.string().min(1).optional(),
   })
   .strict();
 export type CreateMachineRequest = z.infer<typeof createMachineRequestSchema>;
@@ -115,9 +117,18 @@ export type CreateHostJoinCodeResponse = z.infer<
 
 export const updateHostRequestSchema = z
   .object({
-    name: z.string().trim().min(1).max(100),
+    name: z.string().trim().min(1).max(100).optional(),
+    kindOverride: machineKindSchema.nullable().optional(),
+    notifyWhenOffline: z.boolean().nullable().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (request) =>
+      request.name !== undefined ||
+      request.kindOverride !== undefined ||
+      request.notifyWhenOffline !== undefined,
+    { message: "Give name, kindOverride or notifyWhenOffline" },
+  );
 export type UpdateHostRequest = z.infer<typeof updateHostRequestSchema>;
 
 export const updateHostPermissionCeilingRequestSchema = z
@@ -212,6 +223,7 @@ export type HostProviderCliInstallJobListResponse = z.infer<
 
 export const hostListQuerySchema = z.object({
   includeCreating: z.enum(["true", "false"]).optional(),
+  ownerThreadId: z.string().min(1).optional(),
   type: hostTypeSchema.optional(),
 });
 export type HostListQuery = z.input<typeof hostListQuerySchema>;

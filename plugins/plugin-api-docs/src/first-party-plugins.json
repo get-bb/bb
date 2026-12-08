@@ -50,6 +50,11 @@
     "icon": "EditFile"
   },
   {
+    "id": "bulk-reply",
+    "name": "Bulk reply",
+    "icon": "ArrowTurnBackward"
+  },
+  {
     "id": "monaco-editor",
     "name": "File Editor",
     "icon": "Code"
@@ -93,6 +98,11 @@
     "id": "memory",
     "name": "Memory",
     "icon": "Brain"
+  },
+  {
+    "id": "bb--skills",
+    "name": "Skills",
+    "icon": "Zap"
   },
   {
     "id": "navigation",

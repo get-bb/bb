@@ -7,11 +7,12 @@ on:
     paths:
       - ".github/workflows/deploy-telemetry.yml"
       - "apps/telemetry/**"
+      - "!apps/telemetry/db/**"
   workflow_dispatch:
 
 env:
   NODE_VERSION: "22.x"
-  PNPM_VERSION: "9.15.0"
+  PNPM_VERSION: "12.26.0"
 
 permissions:
   contents: read
@@ -48,7 +49,25 @@ jobs:
       - name: Test telemetry Worker
         run: pnpm --filter @bb/telemetry test
 
+      - name: Create the ClickHouse retry queues
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          for queue in bb-telemetry-clickhouse-retry bb-telemetry-clickhouse-dead; do
+            pnpm --filter @bb/telemetry exec wrangler queues info "$queue" > /dev/null 2>&1 ||
+              pnpm --filter @bb/telemetry exec wrangler queues create "$queue"
+          done
+
       - name: Deploy telemetry Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: pnpm --filter @bb/telemetry exec wrangler deploy --env=""
+          TELEMETRY_CLICKHOUSE_PASSWORD: ${{ secrets.TELEMETRY_CLICKHOUSE_PASSWORD }}
+        run: |
+          secrets=()
+          if [ -n "$TELEMETRY_CLICKHOUSE_PASSWORD" ]; then
+            (umask 077 && jq -n --arg password "$TELEMETRY_CLICKHOUSE_PASSWORD" '{CLICKHOUSE_PASSWORD: $password}' > "$RUNNER_TEMP/telemetry-secrets.json")
+            secrets=(--secrets-file "$RUNNER_TEMP/telemetry-secrets.json")
+          else
+            echo "::notice::TELEMETRY_CLICKHOUSE_PASSWORD is not set, so this deploy leaves the Worker's ClickHouse password as it is."
+          fi
+          pnpm --filter @bb/telemetry exec wrangler deploy --env="" "${secrets[@]}"

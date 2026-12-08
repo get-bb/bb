@@ -83,7 +83,8 @@ async function execPortableFileUnbounded(
     forceKillAfterDelay: 1_000,
     reject: false,
   });
-  const stopProcess = createProcessStop(subprocess);
+  const child = subprocess.nodeChildProcess;
+  const stopProcess = createProcessStop(child);
   let stopPromise: Promise<ProcessStopResult> | undefined;
   let canceled = false;
   let timedOut = false;
@@ -107,7 +108,7 @@ async function execPortableFileUnbounded(
       if (
         !stream.readableEnded &&
         (process.platform !== "win32" ||
-          (subprocess.exitCode === null && subprocess.signalCode === null))
+          (child.exitCode === null && child.signalCode === null))
       ) {
         stop();
       }
