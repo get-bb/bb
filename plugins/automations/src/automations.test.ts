@@ -2997,117 +2997,40 @@ describe("legacy import", () => {
 });
 
 describe("automation CLI agent provider and model defaults", () => {
-  type ProviderEntry = {
-    id: string;
-    available: boolean;
-    capabilities: { permissionModes: string[] };
-  };
-
-  type ModelCatalogEntry = {
-    models: Array<{ model: string; isDefault: boolean }>;
-    modelLoadError: {
-      providerId: string;
-      code: string;
-      detail: string | null;
-    } | null;
+  type NewThreadExecutionArgs = {
+    projectId: string;
+    parentThreadId?: string;
+    providerId?: string;
+    model?: string;
+    environmentId?: string;
+    hostId?: string;
   };
 
   async function setup(
-    options: {
-      threadDefaults?: Record<
-        string,
-        { providerId: string; model: string } | null
-      >;
-      projectDefaults?: Record<
-        string,
-        { providerId: string; model: string } | null
-      >;
-      providers?: ProviderEntry[];
-      modelCatalogs?: Record<string, ModelCatalogEntry>;
-    } = {},
+    resolve: (
+      args: NewThreadExecutionArgs,
+    ) => Promise<{ providerId: string; model: string }>,
   ) {
     const db = createTestDb();
     const pluginDataDir = await mkdtemp(join(tmpdir(), "bb-5927-data-"));
     const serviceBb = createAutomationServiceBb();
-    const providers: ProviderEntry[] = options.providers ?? [
-      {
-        id: "claude-code",
-        available: true,
-        capabilities: { permissionModes: ["accept-edits", "auto", "full"] },
-      },
-      {
-        id: "codex",
-        available: true,
-        capabilities: { permissionModes: ["accept-edits", "auto", "full"] },
-      },
-    ];
-    const modelCatalogs: Record<string, ModelCatalogEntry> =
-      options.modelCatalogs ?? {
-        "claude-code": {
-          models: [
-            { model: "claude-haiku-4-5", isDefault: false },
-            { model: "claude-sonnet-4", isDefault: true },
-          ],
-          modelLoadError: null,
-        },
-        codex: {
-          models: [
-            { model: "gpt-5.2", isDefault: false },
-            { model: "gpt-5.3-codex", isDefault: true },
-          ],
-          modelLoadError: null,
-        },
-      };
+    const lookups: NewThreadExecutionArgs[] = [];
     const sdk = {
       ...serviceBb.sdk,
       projects: {
         ...serviceBb.sdk.projects,
-        defaultExecutionOptions: async ({ projectId }: { projectId: string }) =>
-          options.projectDefaults?.[projectId] ?? null,
+        newThreadExecution: async (args: NewThreadExecutionArgs) => {
+          lookups.push(args);
+          return resolve(args);
+        },
       },
       providers: {
-        list: async () => providers as never,
-        models: async (args: { providerId?: string } = {}) => {
-          const targetId =
-            args.providerId ??
-            providers.find((candidate) => candidate.available)?.id ??
-            providers[0]?.id;
-          const entry = targetId
-            ? (modelCatalogs[targetId] ?? {
-                models: [],
-                modelLoadError: null,
-              })
-            : { models: [], modelLoadError: null };
-          return {
-            providers,
-            permissionCeiling: "full",
-            models: entry.models,
-            selectedOnlyModels: [],
-            modelLoadError: entry.modelLoadError,
-          } as never;
-        },
-      },
-      threads: {
-        ...serviceBb.sdk.threads,
-        get: async ({ threadId }: { threadId: string }) => {
-          const entry = options.threadDefaults?.[threadId];
-          return makeThreadResponse({
-            id: threadId,
-            ...(entry ? { providerId: entry.providerId } : {}),
-          });
-        },
-        defaultExecutionOptions: async ({ threadId }: { threadId: string }) => {
-          const entry = options.threadDefaults?.[threadId];
-          return entry
-            ? {
-                model: entry.model,
-                permissionMode: "auto",
-                reasoningLevel: "medium",
-                serviceTier: "default",
-                source: "client/turn/start",
-              }
-            : null;
-        },
+        list: async () =>
+          ["claude-code", "codex"].map((id) => ({
+            id,
+            available: true,
+            capabilities: { permissionModes: ["accept-edits", "auto", "full"] },
+          })) as never,
       },
     };
     const service = createAutomationService({
@@ -3129,256 +3052,136 @@ describe("automation CLI agent provider and model defaults", () => {
       service,
     });
     if (!cli) throw new Error("automation CLI was not registered");
+    const registered = cli;
     return {
-      cli,
+      lookups,
+      async create(flags: string[], ctx: { threadId?: string } = {}) {
+        const result = await registered.run(
+          [
+            "create",
+            "--project",
+            "proj_test",
+            "--name",
+            "Defaults",
+            "--in",
+            "1d",
+            "--prompt",
+            "Summarize the day",
+            "--disabled",
+            "--json",
+            ...flags,
+          ],
+          ctx,
+        );
+        return result;
+      },
       async cleanup() {
         await rm(pluginDataDir, { recursive: true, force: true });
       },
     };
   }
 
-  it("inherits calling thread provider and model when omitted", async () => {
-    const t = await setup({
-      threadDefaults: {
-        thr_caller: { providerId: "claude-code", model: "claude-opus-4" },
-      },
-      projectDefaults: {
-        proj_test: { providerId: "codex", model: "gpt-5.2" },
-      },
-    });
+  it("resolves omitted provider and model on the server with the calling thread as the parent", async () => {
+    const t = await setup(async () => ({
+      providerId: "claude-code",
+      model: "claude-opus-4",
+    }));
     try {
-      const result = await t.cli.run(
-        [
-          "create",
-          "--project",
-          "proj_test",
-          "--name",
-          "Thread defaults",
-          "--in",
-          "1d",
-          "--prompt",
-          "Summarize the day",
-          "--disabled",
-          "--json",
-        ],
-        { threadId: "thr_caller" },
-      );
+      const result = await t.create([], { threadId: "thr_caller" });
       expect(result.exitCode, result.stderr).toBe(0);
-      const created = JSON.parse(result.stdout ?? "");
-      expect(created.execution.providerId).toBe("claude-code");
-      expect(created.execution.model).toBe("claude-opus-4");
+      expect(JSON.parse(result.stdout ?? "").execution).toMatchObject({
+        providerId: "claude-code",
+        model: "claude-opus-4",
+      });
+      expect(t.lookups).toEqual([
+        { projectId: "proj_test", parentThreadId: "thr_caller" },
+      ]);
     } finally {
       await t.cleanup();
     }
   });
 
-  it("lets explicit flags win and keeps model inheritance within the selected provider", async () => {
-    const t = await setup({
-      threadDefaults: {
-        thr_caller: { providerId: "claude-code", model: "claude-opus-4" },
-      },
-      projectDefaults: {
-        proj_test: { providerId: "claude-code", model: "claude-haiku-4-5" },
-      },
-    });
+  it("passes one explicit flag to the lookup and skips it when both are given", async () => {
+    const t = await setup(async (args) => ({
+      providerId: args.providerId ?? "claude-code",
+      model: args.model ?? "gpt-5.3-codex",
+    }));
     try {
-      const explicitBoth = await t.cli.run(
-        [
-          "create",
-          "--project",
-          "proj_test",
-          "--name",
-          "Explicit both",
-          "--in",
-          "1d",
-          "--prompt",
-          "Check",
-          "--provider",
-          "codex",
-          "--model",
-          "gpt-5.2",
-          "--json",
-        ],
-        { threadId: "thr_caller" },
-      );
-      expect(explicitBoth.exitCode, explicitBoth.stderr).toBe(0);
-      expect(JSON.parse(explicitBoth.stdout ?? "").execution).toMatchObject({
-        providerId: "codex",
-        model: "gpt-5.2",
+      const providerOnly = await t.create(["--provider", "codex"], {
+        threadId: "thr_caller",
       });
-
-      const explicitProviderOnly = await t.cli.run(
-        [
-          "create",
-          "--project",
-          "proj_test",
-          "--name",
-          "Explicit provider",
-          "--in",
-          "1d",
-          "--prompt",
-          "Check",
-          "--provider",
-          "codex",
-          "--json",
-        ],
-        { threadId: "thr_caller" },
-      );
-      expect(explicitProviderOnly.exitCode, explicitProviderOnly.stderr).toBe(
-        0,
-      );
-      expect(
-        JSON.parse(explicitProviderOnly.stdout ?? "").execution,
-      ).toMatchObject({
+      expect(providerOnly.exitCode, providerOnly.stderr).toBe(0);
+      expect(JSON.parse(providerOnly.stdout ?? "").execution).toMatchObject({
         providerId: "codex",
         model: "gpt-5.3-codex",
       });
 
-      const explicitModelOnly = await t.cli.run(
-        [
-          "create",
-          "--project",
-          "proj_test",
-          "--name",
-          "Explicit model",
-          "--in",
-          "1d",
-          "--prompt",
-          "Check",
-          "--model",
-          "claude-haiku-4-5",
-          "--json",
-        ],
-        { threadId: "thr_caller" },
-      );
-      expect(explicitModelOnly.exitCode, explicitModelOnly.stderr).toBe(0);
-      expect(
-        JSON.parse(explicitModelOnly.stdout ?? "").execution,
-      ).toMatchObject({
+      const modelOnly = await t.create(["--model", "claude-haiku-4-5"], {
+        threadId: "thr_caller",
+      });
+      expect(modelOnly.exitCode, modelOnly.stderr).toBe(0);
+      expect(JSON.parse(modelOnly.stdout ?? "").execution).toMatchObject({
         providerId: "claude-code",
         model: "claude-haiku-4-5",
       });
+
+      const both = await t.create(
+        ["--provider", "codex", "--model", "gpt-5.2"],
+        { threadId: "thr_caller" },
+      );
+      expect(both.exitCode, both.stderr).toBe(0);
+      expect(JSON.parse(both.stdout ?? "").execution).toMatchObject({
+        providerId: "codex",
+        model: "gpt-5.2",
+      });
+
+      expect(t.lookups).toEqual([
+        {
+          projectId: "proj_test",
+          parentThreadId: "thr_caller",
+          providerId: "codex",
+        },
+        {
+          projectId: "proj_test",
+          parentThreadId: "thr_caller",
+          model: "claude-haiku-4-5",
+        },
+      ]);
     } finally {
       await t.cleanup();
     }
   });
 
-  it("falls back to project defaults and then user/provider defaults outside a thread", async () => {
-    const withProject = await setup({
-      projectDefaults: {
-        proj_test: { providerId: "codex", model: "gpt-5.2" },
-      },
-    });
+  it("outside a thread, asks for the defaults where the automation will run", async () => {
+    const t = await setup(async () => ({
+      providerId: "codex",
+      model: "gpt-5.2",
+    }));
     try {
-      const result = await withProject.cli.run(
-        [
-          "create",
-          "--project",
-          "proj_test",
-          "--name",
-          "Project defaults",
-          "--in",
-          "1d",
-          "--prompt",
-          "Check",
-          "--json",
-        ],
-        {},
-      );
-      expect(result.exitCode, result.stderr).toBe(0);
-      expect(JSON.parse(result.stdout ?? "").execution).toMatchObject({
-        providerId: "codex",
-        model: "gpt-5.2",
-      });
-    } finally {
-      await withProject.cleanup();
-    }
+      const projectDefault = await t.create([]);
+      expect(projectDefault.exitCode, projectDefault.stderr).toBe(0);
+      const reused = await t.create(["--environment", "env_existing"]);
+      expect(reused.exitCode, reused.stderr).toBe(0);
 
-    const withFallbackProvider = await setup({
-      projectDefaults: {
-        proj_test: { providerId: "unavailable-provider", model: "old-model" },
-      },
-      modelCatalogs: {
-        "claude-code": {
-          models: [],
-          modelLoadError: {
-            providerId: "claude-code",
-            code: "auth_required",
-            detail: "Sign in required",
-          },
-        },
-        codex: {
-          models: [{ model: "gpt-5.3-codex", isDefault: true }],
-          modelLoadError: null,
-        },
-      },
-    });
-    try {
-      const result = await withFallbackProvider.cli.run(
-        [
-          "create",
-          "--project",
-          "proj_test",
-          "--name",
-          "Fallback provider",
-          "--in",
-          "1d",
-          "--prompt",
-          "Check",
-          "--json",
-        ],
-        {},
-      );
-      expect(result.exitCode, result.stderr).toBe(0);
-      expect(JSON.parse(result.stdout ?? "").execution).toMatchObject({
-        providerId: "codex",
-        model: "gpt-5.3-codex",
-      });
+      expect(t.lookups).toEqual([
+        { projectId: "proj_test" },
+        { projectId: "proj_test", environmentId: "env_existing" },
+      ]);
     } finally {
-      await withFallbackProvider.cleanup();
+      await t.cleanup();
     }
   });
 
-  it("fails instead of switching providers when an explicit or thread-selected provider has no models", async () => {
-    const t = await setup({
-      threadDefaults: {
-        thr_caller: { providerId: "claude-code", model: "claude-opus-4" },
-      },
-      modelCatalogs: {
-        "claude-code": {
-          models: [{ model: "claude-sonnet-4", isDefault: true }],
-          modelLoadError: null,
-        },
-        codex: {
-          models: [],
-          modelLoadError: {
-            providerId: "codex",
-            code: "auth_required",
-            detail: "Sign in required",
-          },
-        },
-      },
+  it("fails with the server's reason when no default can be resolved", async () => {
+    const t = await setup(async () => {
+      throw new Error(
+        "Unable to load codex models to resolve the default. Sign in required",
+      );
     });
     try {
-      const result = await t.cli.run(
-        [
-          "create",
-          "--project",
-          "proj_test",
-          "--name",
-          "Empty explicit catalog",
-          "--in",
-          "1d",
-          "--prompt",
-          "Check",
-          "--provider",
-          "codex",
-          "--json",
-        ],
-        { threadId: "thr_caller" },
-      );
-      expect(result.exitCode).toBe(1);
-      expect(result.stderr).toContain("Sign in required");
+      await expect(
+        t.create(["--provider", "codex"], { threadId: "thr_caller" }),
+      ).rejects.toThrow("Sign in required");
     } finally {
       await t.cleanup();
     }

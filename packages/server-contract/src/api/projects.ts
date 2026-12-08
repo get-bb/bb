@@ -231,6 +231,25 @@ export type ProjectDefaultExecutionOptionsQuery = z.infer<
   typeof projectDefaultExecutionOptionsQuerySchema
 >;
 
+export const projectNewThreadExecutionQuerySchema = z
+  .object({
+    parentThreadId: z.string().min(1),
+    providerId: z.string().min(1),
+    model: z.string().min(1),
+    hostId: z.string().min(1),
+    environmentId: z.string().min(1),
+  })
+  .partial()
+  .superRefine(rejectMultipleWorkspaceSelectors);
+export type ProjectNewThreadExecutionQuery = z.infer<
+  typeof projectNewThreadExecutionQuerySchema
+>;
+
+export type NewThreadExecution = {
+  providerId: string;
+  model: string;
+};
+
 export const promptHistoryQuerySchema = z
   .object({
     limit: z.string().regex(/^\d+$/),

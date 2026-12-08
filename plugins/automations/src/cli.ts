@@ -624,28 +624,6 @@ type BuiltExecution = {
   scriptSource?: ScriptFileSource;
 };
 
-function pickDefaultModel(
-  models: readonly { model: string; isDefault?: boolean }[],
-): string | undefined {
-  return (models.find((candidate) => candidate.isDefault) ?? models[0])?.model;
-}
-
-function modelsRoutingArgs(
-  routing: ReturnType<typeof providerRoutingForEnvironment>,
-  projectId: string,
-):
-  | { environmentId: string }
-  | { hostId: string; projectId: string }
-  | { projectId: string } {
-  if ("environmentId" in routing && routing.environmentId !== undefined) {
-    return { environmentId: routing.environmentId };
-  }
-  if ("hostId" in routing && routing.hostId !== undefined) {
-    return { hostId: routing.hostId, projectId };
-  }
-  return { projectId };
-}
-
 async function resolveAgentExecutionSelection(
   bb: Pick<BbPluginApi, "sdk">,
   options: AgentOptionValues,
@@ -653,128 +631,24 @@ async function resolveAgentExecutionSelection(
   projectId: string,
   routing: ReturnType<typeof providerRoutingForEnvironment>,
 ): Promise<{ providerId: string; model: string }> {
-  const explicitProvider =
+  const providerId =
     options.provider === undefined
       ? undefined
       : requireOptionValue("provider", options.provider);
-  const explicitModel =
+  const model =
     options.model === undefined
       ? undefined
       : requireOptionValue("model", options.model);
-
-  if (explicitProvider !== undefined && explicitModel !== undefined) {
-    return { providerId: explicitProvider, model: explicitModel };
-  }
-
-  let providerId = explicitProvider;
-  let model = explicitModel;
-
-  if (ctx.threadId !== undefined) {
-    const [thread, threadDefaults] = await Promise.all([
-      bb.sdk.threads.get({ threadId: ctx.threadId }),
-      bb.sdk.threads.defaultExecutionOptions({ threadId: ctx.threadId }),
-    ]);
-    if (providerId === undefined) {
-      providerId = thread.providerId;
-    }
-    if (
-      model === undefined &&
-      threadDefaults !== null &&
-      providerId === thread.providerId
-    ) {
-      model = threadDefaults.model;
-    }
-  }
-
-  if (providerId === undefined || model === undefined) {
-    const projectDefaults = await bb.sdk.projects.defaultExecutionOptions({
-      projectId,
-    });
-    if (projectDefaults !== null) {
-      if (providerId === undefined) {
-        const providers = await bb.sdk.providers.list(routing);
-        const isAvailable = providers.some(
-          (candidate) =>
-            candidate.id === projectDefaults.providerId && candidate.available,
-        );
-        if (isAvailable) {
-          providerId = projectDefaults.providerId;
-        }
-      }
-      if (model === undefined && providerId === projectDefaults.providerId) {
-        model = projectDefaults.model;
-      }
-    }
-  }
-
   if (providerId !== undefined && model !== undefined) {
     return { providerId, model };
   }
-
-  const baseModelsArgs = modelsRoutingArgs(routing, projectId);
-
-  if (providerId !== undefined) {
-    const catalog = await bb.sdk.providers.models({
-      ...baseModelsArgs,
-      providerId,
-    });
-    const defaultModel = pickDefaultModel(catalog.models);
-    if (defaultModel !== undefined) {
-      return { providerId, model: defaultModel };
-    }
-    const reason = catalog.modelLoadError
-      ? `: ${catalog.modelLoadError.detail ?? catalog.modelLoadError.code}`
-      : "";
-    throw cliError(
-      `Could not resolve a default model for provider "${providerId}"${reason}. Pass --model <model>.`,
-      "missing_required",
-    );
-  }
-
-  const catalog = await bb.sdk.providers.models(baseModelsArgs);
-  const availableProviders = catalog.providers.filter(
-    (candidate) => candidate.available,
-  );
-  if (availableProviders.length === 0) {
-    throw cliError(
-      "No agent provider is available. Pass --provider and --model.",
-      "missing_required",
-    );
-  }
-
-  if (model !== undefined) {
-    return { providerId: availableProviders[0]!.id, model };
-  }
-
-  const firstProvider = availableProviders[0]!;
-  if (catalog.providers[0]?.id === firstProvider.id) {
-    const firstModel = pickDefaultModel(catalog.models);
-    if (firstModel !== undefined) {
-      return { providerId: firstProvider.id, model: firstModel };
-    }
-  }
-
-  for (const candidate of availableProviders) {
-    if (
-      candidate.id === firstProvider.id &&
-      catalog.providers[0]?.id === firstProvider.id
-    ) {
-      continue;
-    }
-    const candidateCatalog = await bb.sdk.providers.models({
-      ...baseModelsArgs,
-      providerId: candidate.id,
-    });
-    const candidateModel = pickDefaultModel(candidateCatalog.models);
-    if (candidateModel !== undefined) {
-      return { providerId: candidate.id, model: candidateModel };
-    }
-  }
-
-  throw cliError(
-    "Could not resolve a default provider and model. Pass --provider and --model.",
-    "missing_required",
-  );
+  return bb.sdk.projects.newThreadExecution({
+    ...routing,
+    projectId,
+    ...(ctx.threadId !== undefined ? { parentThreadId: ctx.threadId } : {}),
+    ...(providerId !== undefined ? { providerId } : {}),
+    ...(model !== undefined ? { model } : {}),
+  });
 }
 
 async function buildExecution(

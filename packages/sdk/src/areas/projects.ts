@@ -1,5 +1,6 @@
 import type { OperationResponse } from "@bb/server-contract";
 import type {
+  NewThreadExecution,
   MachineEnvironmentReplace,
   MachineEnvironmentSet,
   ProjectMachineEnvironmentList,
@@ -124,6 +125,18 @@ export interface ProjectDefaultExecutionOptionsArgs {
   signal?: AbortSignal;
 }
 
+export type ProjectNewThreadExecutionArgs = (
+  | { environmentId: string; hostId?: never }
+  | { environmentId?: never; hostId: string }
+  | { environmentId?: never; hostId?: never }
+) & {
+  projectId: string;
+  parentThreadId?: string;
+  providerId?: string;
+  model?: string;
+  signal?: AbortSignal;
+};
+
 export interface ProjectSidebarBootstrapArgs {
   view?: "compact";
   attention?: "ids";
@@ -218,6 +231,7 @@ export type ProjectCommandsResult = CommandListResponse;
 export type ProjectCreateResult = ProjectResponse;
 export type ProjectDefaultExecutionOptionsResult =
   ProjectExecutionDefaults | null;
+export type ProjectNewThreadExecutionResult = NewThreadExecution;
 export type ProjectDeleteResult = OperationResponse;
 export interface ProjectFileContentResult {
   content: string;
@@ -287,6 +301,16 @@ export interface ProjectsArea {
   files(args: ProjectFilesArgs): Promise<ProjectFilesResult>;
   get(args: ProjectGetArgs): Promise<ProjectGetResult>;
   list(args?: ProjectListArgs): Promise<ProjectListResult>;
+  /**
+   * The provider and model a new thread in the project would start with.
+   * Omitted `providerId` and `model` resolve the way thread creation does:
+   * the parent thread's, then the project's remembered defaults, then the
+   * user's default provider and its catalog default model on the host the
+   * thread would run on (`environmentId`, `hostId`, or the project's default).
+   */
+  newThreadExecution(
+    args: ProjectNewThreadExecutionArgs,
+  ): Promise<ProjectNewThreadExecutionResult>;
   paths(args: ProjectPathsArgs): Promise<ProjectPathsResult>;
   promptHistory(
     args: ProjectPromptHistoryArgs,
@@ -599,6 +623,23 @@ export function createProjectsArea(args: CreateSdkAreaArgs): ProjectsArea {
           {
             param: { id: input.projectId },
             query: {},
+          },
+          ...signalRequestArgs(input.signal),
+        ),
+      );
+    },
+    async newThreadExecution(input) {
+      return transport.readJson(
+        transport.api.v1.projects[":id"]["new-thread-execution"].$get(
+          {
+            param: { id: input.projectId },
+            query: {
+              environmentId: input.environmentId,
+              hostId: input.hostId,
+              model: input.model,
+              parentThreadId: input.parentThreadId,
+              providerId: input.providerId,
+            },
           },
           ...signalRequestArgs(input.signal),
         ),

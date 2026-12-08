@@ -23,10 +23,10 @@ Agent mode flags:
 --base-branch <branch>         Base branch for new managed worktrees
 ```
 
-When you omit `--provider` or `--model` on `create`, the plugin uses the calling
-thread's provider and model. Outside a thread, it uses the project defaults and
-then the user and provider defaults. Model inheritance stays within the selected
-provider.
+When you omit `--provider` or `--model` on `create`, bb picks them the way it
+does for a new thread: the calling thread's provider and model, then the
+project's remembered defaults, then your default provider and its default
+model. A model is only inherited from the same provider.
 
 When `--permission-mode` is omitted, the plugin chooses Approve for me
 (`auto`) when the provider supports it and otherwise uses Full Access
