@@ -29,7 +29,7 @@ it("shares host zod and lazy-loads settings in the Provider usage boot bundle", 
     await symlink(
       join(pluginRoot, "node_modules"),
       join(stageDir, "node_modules"),
-      "junction",
+      "dir",
     );
     const tsconfig = JSON.parse(
       await readFile(join(pluginRoot, "tsconfig.json"), "utf8"),
