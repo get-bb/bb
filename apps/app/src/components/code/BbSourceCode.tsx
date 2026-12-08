@@ -190,6 +190,10 @@ function getRenderedLineBounds(
 function scrollTargetLine(container: HTMLElement, line: HTMLElement) {
   const viewport = findVirtualizedViewport(container);
   if (viewport === null) return;
+  if (viewport.scrollHeight <= viewport.clientHeight) {
+    line.scrollIntoView({ block: "nearest" });
+    return;
+  }
 
   const lineRect = line.getBoundingClientRect();
   const viewportRect = viewport.getBoundingClientRect();
