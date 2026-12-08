@@ -8,12 +8,14 @@ import type {
   TimelineRowBase,
   TimelineRowStatus,
   TimelineToolWorkRow,
+  TimelineTurnRow,
   TimelineSystemRow,
 } from "@bb/server-contract";
 import { buildTimelineRowTitle } from "../src/timeline-row-title.js";
 import {
   buildTimelineWorkSummaryLabel,
   buildTimelineViewRows,
+  createTimelineViewRowsCache,
   endsInRollUpStep,
   type ThreadTimelineViewRow,
   type TimelineBundleSummaryRow,
@@ -1006,5 +1008,100 @@ describe("rolling up the open step of a running turn", () => {
       "conversation",
       "step-summary",
     ]);
+  });
+});
+
+describe("buildTimelineViewRows caching", () => {
+  it("preserves view row identity for unchanged turn, delegation, and closed-step work rows across deltas", () => {
+    const cache = createTimelineViewRowsCache();
+    const turnChild = commandRow({ id: "turn-cmd", sourceSeqStart: 1 });
+    const turn: TimelineTurnRow = {
+      ...baseRow("turn-row-1", { sourceSeqStart: 1, sourceSeqEnd: 2 }),
+      turnId: "turn-1",
+      kind: "turn",
+      status: "completed",
+      summaryCount: 1,
+      completedAt: 2,
+      children: [
+        turnChild,
+        assistantRow({ id: "turn-done", sourceSeqStart: 2 }),
+      ],
+    };
+    const delegation = delegationRow({
+      id: "delegation-row-1",
+      sourceSeqStart: 3,
+      sourceSeqEnd: 4,
+      childRows: [
+        commandRow({ id: "del-cmd", sourceSeqStart: 3 }),
+        assistantRow({ id: "del-done", sourceSeqStart: 4 }),
+      ],
+    });
+    const boundary1 = assistantRow({
+      id: "boundary-1",
+      sourceSeqStart: 5,
+      sourceSeqEnd: 5,
+    });
+    const closedWork = commandRow({ id: "closed-cmd", sourceSeqStart: 6 });
+    const boundary2 = assistantRow({
+      id: "boundary-2",
+      sourceSeqStart: 7,
+      sourceSeqEnd: 7,
+    });
+    const streaming1 = assistantRow({
+      id: "streaming",
+      sourceSeqStart: 8,
+      sourceSeqEnd: 8,
+      text: "hello",
+    });
+    const streaming2 = assistantRow({
+      id: "streaming",
+      sourceSeqStart: 8,
+      sourceSeqEnd: 9,
+      text: "hello world",
+    });
+
+    const first = buildTimelineViewRows(
+      [turn, delegation, boundary1, closedWork, boundary2, streaming1],
+      { cache },
+    );
+    const second = buildTimelineViewRows(
+      [turn, delegation, boundary1, closedWork, boundary2, streaming2],
+      { cache },
+    );
+
+    expect(second[0]).toBe(first[0]);
+    expect(second[1]).toBe(first[1]);
+    expect(second[2]).toBe(first[2]);
+    expect(second[3]).toBe(first[3]);
+    expect(second[4]).toBe(first[4]);
+    expect(second[5]).toBe(streaming2);
+  });
+
+  it("does not reuse open-scope cached children when a delegation completes with the same childRows array", () => {
+    const cache = createTimelineViewRowsCache();
+    const sharedChildRows = [
+      commandRow({ id: "del-cmd-1", sourceSeqStart: 1 }),
+      commandRow({ id: "del-cmd-2", sourceSeqStart: 2 }),
+    ];
+    const pendingDelegation = delegationRow({
+      id: "delegation-1",
+      status: "pending",
+      childRows: sharedChildRows,
+    });
+    const completedDelegation = delegationRow({
+      id: "delegation-1",
+      status: "completed",
+      childRows: sharedChildRows,
+    });
+
+    const first = expectDelegationWorkRow(
+      buildTimelineViewRows([pendingDelegation], { cache })[0],
+    );
+    const second = expectDelegationWorkRow(
+      buildTimelineViewRows([completedDelegation], { cache })[0],
+    );
+
+    expect(first.childRows?.map((row) => row.kind)).toEqual(["bundle-summary"]);
+    expect(second.childRows?.map((row) => row.kind)).toEqual(["step-summary"]);
   });
 });
