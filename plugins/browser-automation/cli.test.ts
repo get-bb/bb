@@ -292,4 +292,28 @@ describe("CLI boundaries", () => {
       code: "command_failed",
     });
   });
+
+  it("classifies session-loss and cancellation errors with recovery hints", () => {
+    for (const message of [
+      "Session stopped or expired; open a new session",
+      "Session does not belong to this thread",
+      "Session stopped, expired, or worker restarted; open a new session",
+      "Session expired; open a new session",
+      "Browser session stopped; open a new session",
+    ]) {
+      const failure = browserCliFailure(new Error(message));
+      expect(failure.code).toBe("session_unavailable");
+      expect(failure.message).toBe(message);
+      expect(failure.hint).toContain("bb browser-automation open");
+    }
+
+    const cancelled = browserCliFailure(
+      new Error("Browser work cancelled or timed out"),
+    );
+    expect(cancelled.code).toBe("session_unavailable");
+    expect(cancelled.message).toBe("Browser work cancelled or timed out");
+    expect(cancelled.hint).toContain("bb browser-automation open");
+    expect(cancelled.hint).toContain("--timeout");
+    expect(cancelled.hint).toContain("120");
+  });
 });
