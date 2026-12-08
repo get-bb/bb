@@ -276,6 +276,14 @@ export interface CollectedThreadContextCardSectionRegistration extends Experimen
   legacyTitle: string | null;
 }
 
+export interface CollectedFileOpenerRegistration extends Omit<
+  PluginFileOpenerRegistration,
+  "experimental_filenames"
+> {
+  /** Lowercased `experimental_filenames`; empty when the plugin names none. */
+  filenames: readonly string[];
+}
+
 export type CollectedPluginProviderIconRegistration = Omit<
   PluginProviderIconRegistration,
   "providerKind"
@@ -630,7 +638,7 @@ export interface CollectedPluginAppRegistrations {
   threadContextCardSections: CollectedThreadContextCardSectionRegistration[];
   threadActions: PluginThreadActionRegistration<unknown>[];
   browserToolbarActions: ExperimentalPluginBrowserToolbarActionRegistration[];
-  fileOpeners: PluginFileOpenerRegistration[];
+  fileOpeners: CollectedFileOpenerRegistration[];
   sourceCodeRenderers: PluginSourceCodeRendererRegistration[];
   diffRenderers: PluginDiffRendererRegistration[];
   composers: ExperimentalComposerRegistration[];
@@ -1578,10 +1586,31 @@ export function collectPluginAppRegistrations(
           }
           return extension;
         });
+        const rawFilenames = registration.experimental_filenames ?? [];
+        if (!Array.isArray(rawFilenames)) {
+          throw new Error(
+            `${kind}: "experimental_filenames" must be an array of file names`,
+          );
+        }
+        const filenames = rawFilenames.map((filename) => {
+          if (
+            typeof filename !== "string" ||
+            filename === "." ||
+            filename === ".." ||
+            !/^[^/\\\0]+$/.test(filename) ||
+            filename.replaceAll("*", "") === ""
+          ) {
+            throw new Error(
+              `${kind}: experimental_filenames must be file names or "*" patterns without "/" or "\\", with at least one character besides "*", got ${JSON.stringify(filename)}`,
+            );
+          }
+          return filename.toLowerCase();
+        });
         collected.fileOpeners.push({
           id,
           title: requireNonEmptyString(kind, "title", registration.title),
           extensions,
+          filenames,
           component: requireComponent(kind, registration.component),
         });
       },

@@ -218,6 +218,7 @@ function createUiPreferences(): UiPreferenceEntries {
       "threadRail.outlineProvider",
     ),
     "fileOpener.byExtension": uiPreferenceEntry("fileOpener.byExtension"),
+    "fileOpener.byFilename": uiPreferenceEntry("fileOpener.byFilename"),
     "codeFence.byLanguage": uiPreferenceEntry("codeFence.byLanguage"),
     "messageDirective.byName": uiPreferenceEntry("messageDirective.byName"),
     "infoPanel.collapsedSections": uiPreferenceEntry(

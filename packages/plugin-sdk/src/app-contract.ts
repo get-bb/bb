@@ -3260,9 +3260,10 @@ export interface ExperimentalSidebarNavigationRegistration {
 }
 
 /**
- * Register this plugin as a viewer/editor for file extensions. Exclusive per
- * extension (see "Exclusive slots" in the Plugin Guide); the user's picks are
- * `fileOpener.byExtension`, which can also choose BB's preview
+ * Register this plugin as a viewer/editor for file extensions and file names.
+ * Exclusive per extension and per file name (see "Exclusive slots" in the
+ * Plugin Guide); the user's picks are `fileOpener.byExtension` and
+ * `fileOpener.byFilename`, which can also choose BB's preview
  * (`__builtin__`). The file tab's "Open with" menu can override that
  * choice for one open, and so can the plugin by passing the opener's id as
  * `experimental_openFilePreview`'s `opener`. A plugin can also use its own
@@ -3282,6 +3283,17 @@ export interface PluginFileOpenerRegistration {
    * only when the plugin names it in `experimental_openFilePreview`.
    */
   extensions: readonly string[];
+  /**
+   * File names this opener handles regardless of extension: whole names such
+   * as `Dockerfile` or `.env`, or patterns where `*` stands for any run of
+   * characters, such as `.env.*`. Matched case-insensitively against the
+   * file's name, before `extensions`: a file whose name some opener claims is
+   * routed by name only, to the openers of the most specific matching entry
+   * (see `experimental_matchFileName`). No `/` or `\`, and not only `*`.
+   *
+   * @experimental Audit before relying on this as a stable contract.
+   */
+  experimental_filenames?: readonly string[];
   component: ComponentType<PluginFileOpenerProps>;
 }
 
@@ -7317,6 +7329,18 @@ export interface PluginSdkApp {
    * not a hook. Experimental: see docs/api_to_audit.md.
    */
   experimental_machineIconName(machine: ExperimentalMachineIconInput): string;
+  /**
+   * The entry of `names` that best matches the file at `path`, by the file's
+   * name and ignoring case, or null: an exact name such as `Dockerfile`, else
+   * the `*` pattern (such as `.env.*`) with the most characters besides `*`.
+   * bb routes a file to the file openers whose `experimental_filenames`
+   * contain this entry. A pure function, not a hook. Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_matchFileName(
+    path: string,
+    names: readonly string[],
+  ): string | null;
   /**
    * Every `experimental_threadRowMetadata` contribution for one thread row (see
    * {@link ExperimentalThreadRowMetadataRegistration}), the items bb's sidebar

@@ -342,6 +342,7 @@ export {
 } from "./thread-info-groups.js";
 export { experimental_threadDisplayTitle } from "./thread-display-title.js";
 export { experimental_machineIconName } from "./machine-icon-name.js";
+export { experimental_matchFileName } from "./file-name-match.js";
 export const experimental_useExperiment = runtimeFunction(
   "experimental_useExperiment",
 );

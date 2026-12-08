@@ -140,7 +140,7 @@ import {
   usePluginSlotKind,
   type PluginMessageActionSlot,
 } from "@/lib/plugin-slots";
-import { getFileExtension } from "@/lib/plugin-slot-resolvers";
+import { getFileOpenerClaim } from "@/lib/plugin-slot-resolvers";
 import { Icon } from "@bb/shared-ui/icon";
 import { getBbDesktopInfo, isDesktopBrowserAvailable } from "@/lib/bb-desktop";
 import { UrlOpenRoutingProvider } from "@/lib/url-open-routing";
@@ -1166,13 +1166,8 @@ function ThreadDetailViewInternal(
   });
   const getLocalFileContextMenuItems = useCallback(
     (link: ThreadTimelineLocalFileLink) => {
-      const extension = getFileExtension(link.path);
       const matching =
-        extension === null
-          ? []
-          : pluginFileOpeners.filter((opener) =>
-              opener.extensions.includes(extension),
-            );
+        getFileOpenerClaim(pluginFileOpeners, link.path)?.claimants ?? [];
       const lineNumber = getFilePreviewLineRangeStart({
         lineRange: link.lineRange,
       });

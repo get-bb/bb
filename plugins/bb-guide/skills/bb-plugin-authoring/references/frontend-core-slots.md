@@ -279,9 +279,15 @@ Slot props contracts (versioned, additive-only):
   frontend-thread-header-row.md.
 - `fileOpener` → `{ path: string, source, experimental_lineRange?, Original }` — register as a viewer/editor
   for file extensions: `{ id, title, extensions: ["md"], component }`.
-  Exclusive per extension (see exclusive-slots.md):
+  Add `experimental_filenames: ["Dockerfile", ".env", ".env.*"]` to claim
+  files by whole name or `*` pattern (case-insensitive); a file whose name
+  some opener claims is routed by name only, never by its extension, to the
+  openers of the most specific match. `experimental_matchFileName(path,
+  names)` gives the same answer, for picking a language or icon.
+  Exclusive per extension and per file name (see exclusive-slots.md):
   users pick BB's preview or a specific opener per extension in
-  `fileOpener.byExtension` (Settings → Files → File openers), and
+  `fileOpener.byExtension` and per file name in `fileOpener.byFilename`
+  (Settings → Files → File openers), and
   right-clicking a file link in rendered markdown offers a one-off
   "Open with …" choice; matching files opened in the right panel then
   render your component in a plugin tab instead of the built-in preview —

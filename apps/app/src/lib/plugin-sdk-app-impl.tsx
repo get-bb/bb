@@ -116,6 +116,7 @@ import {
   experimental_THREAD_INFO_SECTION_GROUPS,
   experimental_threadDisplayTitle,
   experimental_machineIconName,
+  experimental_matchFileName,
 } from "@get-bb/plugin-sdk";
 import { experimental_resolveThreadStatus } from "@get-bb/plugin-sdk/internal/thread-status";
 import {
@@ -290,6 +291,7 @@ export const pluginSdkAppImplementation = {
   experimental_validateMcpFormContent: validateMcpFormContent,
   experimental_threadDisplayTitle,
   experimental_machineIconName,
+  experimental_matchFileName,
   useEnvironmentProviders,
   useSdk,
   experimental_useProviders: useProviders,

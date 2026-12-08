@@ -74,6 +74,7 @@ export const UI_PREFERENCE_KEYS = [
   "threadHeader.titleProvider",
   "threadRail.outlineProvider",
   "fileOpener.byExtension",
+  "fileOpener.byFilename",
   "codeFence.byLanguage",
   "messageDirective.byName",
   "infoPanel.collapsedSections",
@@ -217,6 +218,11 @@ export const uiPreferenceDefinitions = {
     pickMapSchema,
     {},
     `File opener per extension, as JSON such as {"md":"simple-notes/docs"}: a plugin key or __builtin__ for bb's preview. An extension that is not listed uses Automatic: the first opener from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then bb's preview. ${EXCLUSIVE_PICK_RULE}`,
+  ),
+  "fileOpener.byFilename": defineUiPreference(
+    pickMapSchema,
+    {},
+    `File opener per file name or * pattern, lowercase, as JSON such as {".env.*":"monaco-editor/monaco"}: a plugin key or __builtin__ for bb's preview. A file whose name some opener claims is routed by name instead of by extension; a claimed name that is not listed uses Automatic: the first opener from a plugin you installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then bb's preview. ${EXCLUSIVE_PICK_RULE}`,
   ),
   "codeFence.byLanguage": defineUiPreference(
     pickMapSchema,

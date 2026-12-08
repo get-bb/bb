@@ -29,7 +29,7 @@ import {
 } from "@/lib/fixed-panel-tabs-state";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { allowBrowserViewRecreation } from "./browserViewVisibilityCoordinator";
-import { useFileOpenerPreferenceValue } from "@/lib/file-opener-preference";
+import { useFileOpenerPicks } from "@/lib/file-opener-preference";
 import { useExclusiveBootState } from "@/lib/plugin-replacement-preference";
 import {
   createFileOpenerTabForRequest,
@@ -508,7 +508,7 @@ export function useThreadFileTabs({
   ]);
 
   const fileOpeners = usePluginSlotKind("fileOpeners");
-  const fileOpenerPreference = useFileOpenerPreferenceValue();
+  const fileOpenerPicks = useFileOpenerPicks();
   const { bbPluginIds, settledOnce } = useExclusiveBootState();
 
   const openResolvedTab = useCallback(
@@ -520,7 +520,7 @@ export function useThreadFileTabs({
       const openerTab = createFileOpenerTabForRequest({
         boot: { bbPluginIds, settledOnce },
         fileOpeners,
-        preference: fileOpenerPreference,
+        picks: fileOpenerPicks,
         projectHostId,
         projectId,
         request,
@@ -562,7 +562,7 @@ export function useThreadFileTabs({
     },
     [
       bbPluginIds,
-      fileOpenerPreference,
+      fileOpenerPicks,
       fileOpeners,
       settledOnce,
       projectHostId,
