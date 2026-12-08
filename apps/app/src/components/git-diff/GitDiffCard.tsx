@@ -17,12 +17,17 @@ import {
   getGitDiffFileChangeKind,
   getOpenableGitDiffPath,
   normalizeGitDiffPath,
-  summarizeGitDiffFile,
   type ParsedGitDiffFile,
 } from "@bb/shared-ui/git-diff/parsing";
 
+interface GitDiffCardLineCounts {
+  insertions: number;
+  deletions: number;
+}
+
 interface GitDiffCardProps {
   fileDiff: ParsedGitDiffFile;
+  lineCounts: GitDiffCardLineCounts;
   presentation: DiffPresentation;
   patchText?: string;
   filePathRoot?: string | null;
@@ -33,20 +38,21 @@ interface GitDiffCardProps {
 
 function buildGitDiffCardHeaderModel(
   fileDiff: ParsedGitDiffFile,
+  lineCounts: GitDiffCardLineCounts,
 ): GitDiffCardHeaderModel {
-  const stats = summarizeGitDiffFile(fileDiff);
   return {
     label: formatGitDiffFileLabel(fileDiff),
     path: normalizeGitDiffPath(fileDiff.name) ?? fileDiff.name,
     openablePath: getOpenableGitDiffPath(fileDiff),
     changeKind: getGitDiffFileChangeKind(fileDiff),
-    insertions: stats.insertions,
-    deletions: stats.deletions,
+    insertions: lineCounts.insertions,
+    deletions: lineCounts.deletions,
   };
 }
 
 export const GitDiffCard = memo(function GitDiffCard({
   fileDiff,
+  lineCounts,
   presentation,
   patchText,
   filePathRoot,
@@ -54,9 +60,10 @@ export const GitDiffCard = memo(function GitDiffCard({
   cardClassName,
   showStuckHeaderEdge = true,
 }: GitDiffCardProps) {
+  const { insertions, deletions } = lineCounts;
   const headerModel = useMemo(
-    () => buildGitDiffCardHeaderModel(fileDiff),
-    [fileDiff],
+    () => buildGitDiffCardHeaderModel(fileDiff, { insertions, deletions }),
+    [fileDiff, insertions, deletions],
   );
   const previousPath = normalizeGitDiffPath(fileDiff.prevName) ?? null;
   const bodyState = useGitDiffCardBody({

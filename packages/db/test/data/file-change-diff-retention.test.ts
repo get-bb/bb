@@ -14,6 +14,7 @@ import {
   canHydrateRetainedEventOutputRowsWithinDataByteLimit,
   hydrateRetainedEventOutputRows,
 } from "../../src/data/retained-event-outputs.js";
+import { migrateNextFileChangeDiffOutput } from "../../src/data/sweeps.js";
 import { createThread } from "../../src/data/threads.js";
 import { noopNotifier } from "../../src/notifier.js";
 import { COMPLETED_EVENT_OUTPUT_RETENTION_MS } from "../../src/retained-event-output.js";
@@ -396,5 +397,109 @@ describe("file-change diff retention", () => {
     }
     expect(retainedOutputCount(db)).toBe(0);
     db.$client.close();
+  });
+});
+
+function storeLegacyCompletedChanges(
+  changes: readonly Record<string, unknown>[],
+  createdAt: number,
+) {
+  const { db, threadId, rows } = storeChanges([], {
+    createdAt,
+    types: ["item/completed"],
+  });
+  const legacyData = JSON.stringify({
+    ...JSON.parse(rows[0]?.data ?? "{}"),
+    item: { ...JSON.parse(rows[0]?.data ?? "{}").item, changes },
+  });
+  db.$client
+    .prepare("UPDATE events SET data = ? WHERE thread_id = ?")
+    .run(legacyData, threadId);
+  return { db, threadId, legacyData };
+}
+
+function migrateAll(db: ReturnType<typeof createMigratedConnection>, migratedAt: number) {
+  const actions: string[] = [];
+  for (let advance = 0; advance < 10; advance += 1) {
+    const { action } = migrateNextFileChangeDiffOutput(db, {
+      limit: 25,
+      migratedAt,
+    });
+    actions.push(action);
+    if (action === "complete" || action === "idle") break;
+  }
+  return actions;
+}
+
+describe("legacy file-change diff migration", () => {
+  it("cuts an old full diff in place and retains it for the rest of its window", () => {
+    const large = "row\n".repeat(20_000);
+    const createdAt = NOW - 60_000;
+    const { db, threadId, legacyData } = storeLegacyCompletedChanges(
+      [{ path: "sheet.json", kind: "add", diff: large }],
+      createdAt,
+    );
+
+    expect(migrateAll(db, NOW)).toEqual(["migrated", "complete"]);
+
+    const [stored] = listStoredEventRows(db, { threadId });
+    expect(readChanges(stored?.data ?? "")).toEqual([
+      {
+        path: "sheet.json",
+        kind: "add",
+        diff: `${large.slice(0, 32_000)}\n…[48,000 more characters truncated]`,
+        truncation: {
+          originalLength: 80_000,
+          diffStats: { added: 20_000, removed: 0 },
+        },
+      },
+    ]);
+    expect(
+      hydrateRetainedEventOutputRows(db, [stored!], NOW).map((row) => row.data),
+    ).toEqual([legacyData]);
+    db.$client.close();
+  });
+
+  it("cuts a diff older than the retention window without retaining it", () => {
+    const { db, threadId } = storeLegacyCompletedChanges(
+      [{ path: "old.txt", kind: "add", diff: "o".repeat(50_000) }],
+      NOW - COMPLETED_EVENT_OUTPUT_RETENTION_MS - 1,
+    );
+
+    expect(migrateAll(db, NOW)).toEqual(["migrated", "complete"]);
+
+    const [stored] = listStoredEventRows(db, { threadId });
+    expect(Buffer.byteLength(stored?.data ?? "")).toBeLessThan(33_000);
+    expect(retainedOutputCount(db)).toBe(0);
+    db.$client.close();
+  });
+
+  it("leaves already-cut and fitting rows unchanged", () => {
+    const cut = storeChanges([
+      { path: "cut.txt", kind: "add", diff: "c".repeat(50_000) },
+    ]);
+    const cutRows = cut.rows.map((row) => row.data);
+    expect(migrateAll(cut.db, NOW + 1)).toEqual(["scanned", "complete"]);
+    expect(
+      listStoredEventRows(cut.db, { threadId: cut.threadId }).map(
+        (row) => row.data,
+      ),
+    ).toEqual(cutRows);
+    cut.db.$client.close();
+
+    const fitting = storeLegacyCompletedChanges(
+      [
+        { path: "a.txt", kind: "add", diff: "a".repeat(20_000) },
+        { path: "b.txt", kind: "add", diff: "b".repeat(20_000) },
+      ],
+      NOW - 60_000,
+    );
+    expect(migrateAll(fitting.db, NOW)).toEqual(["scanned", "complete"]);
+    expect(
+      listStoredEventRows(fitting.db, { threadId: fitting.threadId }).map(
+        (row) => row.data,
+      ),
+    ).toEqual([fitting.legacyData]);
+    fitting.db.$client.close();
   });
 });

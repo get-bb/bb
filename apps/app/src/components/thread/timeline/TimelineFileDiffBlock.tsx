@@ -119,6 +119,10 @@ export const TimelineFileDiffBlock = memo(function TimelineFileDiffBlock({
         <div data-timeline-file-diff="">
           <GitDiffCard
             fileDiff={renderablePatch.fileDiff}
+            lineCounts={{
+              insertions: change.diffStats.added,
+              deletions: change.diffStats.removed,
+            }}
             patchText={renderablePatch.patch}
             presentation={cardPresentation}
             filePathRoot={workspaceRootPath}
