@@ -180,7 +180,6 @@ export function createThreadTimelineWindows(
           eventBudget: deps.config.featureFlags.timelineWindowEventBudget,
           maxSeq,
           page: request.page,
-          shortenInlineOutput: true,
         });
         slowTimelineBuildLogger.log({ cost, profile, threadId: thread.id });
         const window = reuseUnchangedTimelineWindowParts(built, previous);

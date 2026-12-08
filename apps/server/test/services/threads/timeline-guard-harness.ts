@@ -54,7 +54,6 @@ import {
   buildThreadTimelineWithProfile,
   THREAD_TIMELINE_DEFAULT_SEGMENT_LIMIT,
 } from "../../../src/services/threads/timeline.js";
-import { shortenTimelineResponseOutputs } from "../../../src/services/threads/timeline-output-shortening.js";
 import { z } from "zod";
 import { validatePluginProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
 import { buildPluginProviderRegistration } from "../../../src/services/providers/plugin-provider-registration.js";
@@ -1593,12 +1592,8 @@ function buildUncachedTimeline(
       maxSeq: getLatestThreadSequence(db, { threadId: args.threadId }),
       page: { kind: "latest", segmentLimit: args.segmentLimit },
     });
-    const shortened = shortenTimelineResponseOutputs(response, {
-      maxInlineOutputChars: MAX_INLINE_OUTPUT_CHARS,
-      preview: !args.surface.includeNestedRows,
-    });
     return threadTimelineResponseSchema.parse(
-      JSON.parse(JSON.stringify({ ...shortened, tag: "uncached" })),
+      JSON.parse(JSON.stringify({ ...response, tag: "uncached" })),
     );
   } finally {
     db.$client.close();

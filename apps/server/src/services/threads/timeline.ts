@@ -247,7 +247,6 @@ interface BuildThreadTimelineOptions extends ThreadTimelineSurfaceOptions {
   responseByteBudget?: number;
   maxSeq: number;
   page: ThreadTimelinePageRequest;
-  shortenInlineOutput?: boolean;
 }
 
 interface BuildTimelineTurnSummaryDetailsOptions extends TimelineTurnSummarySelection {
@@ -1743,9 +1742,9 @@ function buildThreadTimelineInternal(
     Date.now(),
   );
   const inlineOutput =
-    options.shortenInlineOutput && maxInlineOutputChars !== null
-      ? { maxInlineOutputChars, preview: !includeNestedRows }
-      : null;
+    maxInlineOutputChars === null
+      ? null
+      : { maxInlineOutputChars, preview: !includeNestedRows };
   const mappedTimelineRows = mapTimelineRowTree(
     projectedTimelineRows,
     (row) => {
@@ -1761,11 +1760,7 @@ function buildThreadTimelineInternal(
         : shortenTimelineRowOutput(deferred, inlineOutput);
     },
   );
-  const pageableRowsVariant = JSON.stringify([
-    deferContent,
-    includeNestedRows,
-    inlineOutput !== null,
-  ]);
+  const pageableRowsVariant = JSON.stringify([deferContent, includeNestedRows]);
   const pageableTimelineRows =
     memoArgs === null
       ? mappedTimelineRows

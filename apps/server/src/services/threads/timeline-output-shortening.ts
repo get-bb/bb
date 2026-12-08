@@ -1,10 +1,9 @@
-import { mapTimelineRowTree, type TimelineRow } from "@bb/server-contract";
+import type { TimelineRow } from "@bb/server-contract";
 import {
   endsWithTruncationMarker,
   sliceUtf16HeadAndTail,
   truncateWithMarker,
 } from "@bb/text-utils";
-import type { ThreadTimelineWindow } from "./timeline.js";
 
 function truncateString(value: string, max: number): string {
   return endsWithTruncationMarker(value)
@@ -102,23 +101,4 @@ export function shortenTimelineRowOutput(
 ): TimelineRow {
   const truncated = truncateRowOutputs(row, maxInlineOutputChars);
   return preview ? previewTimelineRowOutput(truncated) : truncated;
-}
-
-export function shortenTimelineResponseOutputs(
-  response: ThreadTimelineWindow,
-  options: ShortenTimelineRowOutputOptions,
-): ThreadTimelineWindow {
-  const shorten = (rows: TimelineRow[]) =>
-    mapTimelineRowTree(rows, (row) => shortenTimelineRowOutput(row, options));
-  const rows = shorten(response.rows);
-  const updates = response.timelinePage.olderRowUpdates;
-  const olderRowUpdates = updates && shorten(updates);
-  if (rows === response.rows && olderRowUpdates === updates) {
-    return response;
-  }
-  return {
-    ...response,
-    rows,
-    timelinePage: { ...response.timelinePage, olderRowUpdates },
-  };
 }
