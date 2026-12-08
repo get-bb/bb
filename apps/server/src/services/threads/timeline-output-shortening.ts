@@ -91,20 +91,25 @@ export function previewTimelineRowOutput(row: TimelineRow): TimelineRow {
   };
 }
 
-interface ShortenTimelineResponseOutputsOptions {
+interface ShortenTimelineRowOutputOptions {
   maxInlineOutputChars: number;
   preview: boolean;
 }
 
+export function shortenTimelineRowOutput(
+  row: TimelineRow,
+  { maxInlineOutputChars, preview }: ShortenTimelineRowOutputOptions,
+): TimelineRow {
+  const truncated = truncateRowOutputs(row, maxInlineOutputChars);
+  return preview ? previewTimelineRowOutput(truncated) : truncated;
+}
+
 export function shortenTimelineResponseOutputs(
   response: ThreadTimelineWindow,
-  { maxInlineOutputChars, preview }: ShortenTimelineResponseOutputsOptions,
+  options: ShortenTimelineRowOutputOptions,
 ): ThreadTimelineWindow {
   const shorten = (rows: TimelineRow[]) =>
-    mapTimelineRowTree(rows, (row) => {
-      const truncated = truncateRowOutputs(row, maxInlineOutputChars);
-      return preview ? previewTimelineRowOutput(truncated) : truncated;
-    });
+    mapTimelineRowTree(rows, (row) => shortenTimelineRowOutput(row, options));
   const rows = shorten(response.rows);
   const updates = response.timelinePage.olderRowUpdates;
   const olderRowUpdates = updates && shorten(updates);

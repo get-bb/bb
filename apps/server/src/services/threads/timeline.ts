@@ -7,7 +7,10 @@ import {
   deferSettledTimelineRow,
   timelineRowItemId,
 } from "./timeline-deferred-content.js";
-import { previewTimelineRowOutput } from "./timeline-output-shortening.js";
+import {
+  previewTimelineRowOutput,
+  shortenTimelineRowOutput,
+} from "./timeline-output-shortening.js";
 import {
   getTimelineGroupingContext,
   rootTurnJoinedByThreadRow,
@@ -244,6 +247,7 @@ interface BuildThreadTimelineOptions extends ThreadTimelineSurfaceOptions {
   responseByteBudget?: number;
   maxSeq: number;
   page: ThreadTimelinePageRequest;
+  shortenInlineOutput?: boolean;
 }
 
 interface BuildTimelineTurnSummaryDetailsOptions extends TimelineTurnSummarySelection {
@@ -1738,6 +1742,10 @@ function buildThreadTimelineInternal(
     "available",
     Date.now(),
   );
+  const inlineOutput =
+    options.shortenInlineOutput && maxInlineOutputChars !== null
+      ? { maxInlineOutputChars, preview: !includeNestedRows }
+      : null;
   const mappedTimelineRows = mapTimelineRowTree(
     projectedTimelineRows,
     (row) => {
@@ -1745,10 +1753,19 @@ function buildThreadTimelineInternal(
         row,
         retainedOutputPreviews.byCallId,
       );
-      return deferContent ? deferSettledTimelineRow(previewed) : previewed;
+      const deferred = deferContent
+        ? deferSettledTimelineRow(previewed)
+        : previewed;
+      return inlineOutput === null
+        ? deferred
+        : shortenTimelineRowOutput(deferred, inlineOutput);
     },
   );
-  const pageableRowsVariant = JSON.stringify([deferContent, includeNestedRows]);
+  const pageableRowsVariant = JSON.stringify([
+    deferContent,
+    includeNestedRows,
+    inlineOutput !== null,
+  ]);
   const pageableTimelineRows =
     memoArgs === null
       ? mappedTimelineRows
