@@ -236,9 +236,9 @@ function enrichBackgroundAgentModels(
 
     const taskFamilyId = getBackgroundTaskFamilyId(message);
     const model =
-      getBackgroundAgentModel(message, callMessageById) ??
       message.model ??
       modelByTaskFamilyId.get(taskFamilyId) ??
+      getBackgroundAgentModel(message, callMessageById) ??
       null;
     message.model = model;
     if (model !== null) {
