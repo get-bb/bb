@@ -40,7 +40,7 @@ import {
   threadTimelineQueryKeyPrefix,
   threadTimelineTurnSummaryDetailsQueryKey,
   pluginContributionsQueryKey,
-  pluginListQueryKey,
+  pluginShellSummaryQueryKey,
   pluginSafeModeQueryKey,
   uiPreferencesQueryKey,
 } from "./queries/query-keys";
@@ -51,7 +51,7 @@ import { createDeferredPromise } from "@bb/test-helpers";
 import { makeEnvironment, makeHost } from "@bb/test-helpers/domain-fixtures";
 import { createAppQueryClient } from "@/lib/query-client";
 import { schedulePluginFrontendReconcile } from "@/lib/plugin-frontend-lazy";
-import { makeInstalledPlugin } from "@/test/fixtures/plugins";
+import { makePluginShellSummary } from "@/test/fixtures/plugins";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { hasThreadTimelineUnseenEvents } from "./cache-owners/thread-timeline-unseen-events";
 import { systemEnvironmentProvidersQueryKey } from "./queries/environment-provider-queries";
@@ -183,8 +183,8 @@ describe("startup and reconnect cache recovery", () => {
       { queryKey: hostsQueryKey(), data: [host] },
       { queryKey: systemProvidersQueryKey(), data: [] },
       {
-        queryKey: pluginListQueryKey(true),
-        data: [makeInstalledPlugin({ status: "running" })],
+        queryKey: pluginShellSummaryQueryKey(),
+        data: [makePluginShellSummary({ status: "running" })],
       },
       { queryKey: pluginSafeModeQueryKey(), data: false },
       { queryKey: pluginContributionsQueryKey(), data: [] },
@@ -322,9 +322,9 @@ describe("startup and reconnect cache recovery", () => {
     async (result) => {
       vi.mocked(schedulePluginFrontendReconcile).mockClear();
       const { effects, queryClient } = createRealtimeEffectsTestContext();
-      const queryKey = pluginListQueryKey(true);
+      const queryKey = pluginShellSummaryQueryKey();
       const plugins = [
-        makeInstalledPlugin({
+        makePluginShellSummary({
           status: result === "starting" ? "starting" : "running",
         }),
       ];

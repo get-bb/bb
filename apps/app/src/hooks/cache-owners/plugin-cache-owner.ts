@@ -29,18 +29,21 @@ import {
   stampPluginShellSummary,
 } from "./plugin-shell-summary-order";
 
-export function readEnabledPluginListState(args: { queryClient: QueryClient }) {
-  return args.queryClient.getQueryState<InstalledPlugin[]>(
-    pluginListQueryKey(true),
+export function readPluginShellSummaryState(args: {
+  queryClient: QueryClient;
+}) {
+  return args.queryClient.getQueryState<PluginShellSummary[]>(
+    pluginShellSummaryQueryKey(),
   );
 }
 
-export function getPendingEnabledPluginListFetch(args: {
+export function getPendingPluginShellSummaryFetch(args: {
   queryClient: QueryClient;
-}): Promise<InstalledPlugin[]> | undefined {
-  const query = args.queryClient
-    .getQueryCache()
-    .find<InstalledPlugin[]>({ queryKey: pluginListQueryKey(true) });
+}): Promise<PluginShellSummary[]> | undefined {
+  const query = args.queryClient.getQueryCache().find<PluginShellSummary[]>({
+    exact: true,
+    queryKey: pluginShellSummaryQueryKey(),
+  });
   return query?.state.fetchStatus === "fetching" ? query.promise : undefined;
 }
 

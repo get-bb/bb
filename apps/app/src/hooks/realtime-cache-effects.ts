@@ -13,12 +13,12 @@ import {
   type ThreadChangeKind,
 } from "@bb/domain";
 import type {
-  InstalledPlugin,
+  PluginShellSummary,
   RealtimeSubscriptionTarget,
 } from "@bb/server-contract";
 import {
-  getPendingEnabledPluginListFetch,
-  readEnabledPluginListState,
+  getPendingPluginShellSummaryFetch,
+  readPluginShellSummaryState,
 } from "./cache-owners/plugin-cache-owner";
 import {
   createResumeRealtimeQueryRefetch,
@@ -404,7 +404,7 @@ export function createRealtimeCacheEffects({
 }: RealtimeCacheEffectsOptions): RealtimeCacheEffects {
   const threadChangeState = createThreadChangeState();
   let hasDeferredThreadChanges = false;
-  let initialPluginListFetch: Promise<InstalledPlugin[]> | undefined;
+  let initialPluginShellSummaryFetch: Promise<PluginShellSummary[]> | undefined;
   const deferredNonThreadChanges = createDeferredNonThreadChanges();
   const invalidationScheduler = createDebouncedCallbackScheduler({
     ...(detectCoarsePointer()
@@ -484,7 +484,7 @@ export function createRealtimeCacheEffects({
         continue;
       }
       if (changeKind === "plugins-changed") {
-        initialPluginListFetch = undefined;
+        initialPluginShellSummaryFetch = undefined;
       }
       executeRealtimeDirtyHandlers({
         context: { queryClient },
@@ -492,8 +492,8 @@ export function createRealtimeCacheEffects({
       });
     }
   };
-  const recoverInitialPluginList = (): void => {
-    const state = readEnabledPluginListState({ queryClient });
+  const recoverInitialPluginShellSummary = (): void => {
+    const state = readPluginShellSummaryState({ queryClient });
     if (
       state?.status === "error" ||
       state?.data?.some(
@@ -625,7 +625,7 @@ export function createRealtimeCacheEffects({
 
   return {
     dispose: () => {
-      initialPluginListFetch = undefined;
+      initialPluginShellSummaryFetch = undefined;
       unsubscribeVisibility();
       wakeTags.clear();
       invalidationScheduler.dispose();
@@ -739,19 +739,23 @@ export function createRealtimeCacheEffects({
         });
         return;
       }
-      const pendingPluginList = getPendingEnabledPluginListFetch({
+      const pendingPluginShellSummary = getPendingPluginShellSummaryFetch({
         queryClient,
       });
-      if (pendingPluginList) {
-        initialPluginListFetch = pendingPluginList;
+      if (pendingPluginShellSummary) {
+        initialPluginShellSummaryFetch = pendingPluginShellSummary;
         const recoverAfterFetch = () => {
-          if (initialPluginListFetch !== pendingPluginList) return;
-          initialPluginListFetch = undefined;
-          recoverInitialPluginList();
+          if (initialPluginShellSummaryFetch !== pendingPluginShellSummary)
+            return;
+          initialPluginShellSummaryFetch = undefined;
+          recoverInitialPluginShellSummary();
         };
-        void pendingPluginList.then(recoverAfterFetch, recoverAfterFetch);
+        void pendingPluginShellSummary.then(
+          recoverAfterFetch,
+          recoverAfterFetch,
+        );
       } else {
-        recoverInitialPluginList();
+        recoverInitialPluginShellSummary();
       }
       refetchErroredRealtimeQueriesOnInitialConnect({ queryClient });
       invalidateRealtimeQueriesFetchedBeforeInitialConnect({
