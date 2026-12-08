@@ -3044,6 +3044,7 @@ describe("a provider-produced environment over its life", () => {
         emitThreadParentChanged: () => {},
         emitThreadDeleted: () => {},
         emitThreadRead: () => {},
+        emitThreadCompacted: () => {},
         emitMessageQueued: () => {},
         emitMessageDispatched: () => {},
         emitMessageCancelled: () => {},

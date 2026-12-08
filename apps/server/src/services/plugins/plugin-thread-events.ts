@@ -51,6 +51,13 @@ export function emitPluginThreadRead(threadId: string): void {
   emitter?.emitThreadRead(threadId);
 }
 
+export function emitPluginThreadCompacted(
+  threadId: string,
+  sequence: number,
+): void {
+  emitter?.emitThreadCompacted(threadId, sequence);
+}
+
 export function emitPluginInteractionPending(
   thread: Thread,
   interaction: PendingInteraction,

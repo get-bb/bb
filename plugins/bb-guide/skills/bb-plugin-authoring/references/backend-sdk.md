@@ -196,6 +196,11 @@ and `previousParentThreadId`. Threads below it move with it and get no event of
 their own. Push notifications uses all three: a parent's level limits every
 thread below it.
 
+`bb.events.on("experimental_thread.compacted", handler)` fires once per
+compaction with `thread` (the current DTO) and `sequence` (the sequence of the
+persisted `thread/compacted` event). Only newly persisted events fire it, and
+clearing the context does not.
+
 `bb.events.on("experimental_thread.read", handler)` fires with `thread` after a
 thread becomes read: a client opened it or marked it read, or the user sent it
 a turn. Marking a thread unread does not fire it, and a thread that was already

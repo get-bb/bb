@@ -88,6 +88,7 @@ function recordPendingAnnouncements(): string[] {
     emitThreadArchived: () => {},
     emitThreadDeleted: () => {},
     emitThreadRead: () => {},
+    emitThreadCompacted: () => {},
     emitInteractionPending: (_thread, interaction) =>
       announced.push(interaction.id),
     emitMessageQueued: () => {},

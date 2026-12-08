@@ -263,6 +263,7 @@ export interface PluginThreadEventEmitter {
   ): void;
   emitThreadDeleted(thread: Thread): void;
   emitThreadRead(threadId: string): void;
+  emitThreadCompacted(threadId: string, sequence: number): void;
   emitInteractionPending(thread: Thread, interaction: PendingInteraction): void;
   /**
    * Queue lifecycle. The row is already in its new state when these fire; the

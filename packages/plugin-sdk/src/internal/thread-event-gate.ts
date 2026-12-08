@@ -39,6 +39,7 @@ const THREAD_OF_EVENT: ThreadOfEvent = {
   "experimental_environment.removed": () => null,
   "experimental_thread.events": ({ thread }) => fromThread(thread),
   "experimental_thread.parentChanged": ({ thread }) => fromThread(thread),
+  "experimental_thread.compacted": ({ thread }) => fromThread(thread),
   "experimental_thread.read": ({ thread }) => fromThread(thread),
   "experimental_terminal.input": () => null,
   "experimental_host.deleted": () => null,
