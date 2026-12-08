@@ -434,6 +434,26 @@ describe("@bb/sdk", () => {
     );
   });
 
+  it("passes a custom sidebar page size to bootstrap and continuation requests", async () => {
+    const queue = createFetchQueue([
+      { body: {} },
+      { body: { threads: [], nextCursor: null } },
+    ]);
+    const sdk = createBbSdk({
+      transport: createHttpTransport({
+        baseUrl: "http://bb.test",
+        fetch: queue.fetch,
+        runtime: "node",
+      }),
+    });
+    await sdk.projects.sidebarBootstrap({ limit: 25 });
+    await sdk.threads.sidebarPage({ cursor: "next", limit: 25 });
+    expect(queue.requests.map(({ url }) => url)).toEqual([
+      "http://bb.test/api/v1/sidebar-bootstrap?view=compact&limit=25",
+      "http://bb.test/api/v1/threads/sidebar-page?cursor=next&limit=25",
+    ]);
+  });
+
   it("sends a complete appearance selection through the theme transport", async () => {
     const appearance = {
       themeId: "nord",

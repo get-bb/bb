@@ -35,6 +35,7 @@ import { testTypeaheadConfig } from "@/test/fixtures/composer-search";
 vi.mock("@/hooks/queries/system-queries", () => ({
   useSystemConfig: () => ({
     data: {
+      experiments: {},
       generalSettings: { ...defaultAppSettings },
       keybindings: [
         {

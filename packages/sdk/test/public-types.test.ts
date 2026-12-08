@@ -450,6 +450,7 @@ type ExpectedThreadsKey =
   | "queuedMessages"
   | "reorderPinned"
   | "resolveMentions"
+  | "sidebarPage"
   | "restoreEnvironment"
   | "retry"
   | "search"

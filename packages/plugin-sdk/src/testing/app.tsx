@@ -1942,6 +1942,19 @@ function testLazy<T extends React.ComponentType<any>>(
   return TestLazy;
 }
 
+function useTestSidebarThreads(
+  options?: Parameters<PluginSdkApp["experimental_useSidebarThreads"]>[0],
+): PluginSidebarThreadsState {
+  const { sidebarThreads } = useSlotEnv("experimental_useSidebarThreads");
+  if (
+    options?.experimental_paginateActive ||
+    !sidebarThreads.experimental_page
+  ) {
+    return sidebarThreads;
+  }
+  return { ...sidebarThreads, experimental_page: undefined };
+}
+
 const testPluginSdkApp = {
   experimental_lazy: testLazy,
   experimental_getApplicationLinkApprovals: async (): Promise<string[]> => [],
@@ -2168,9 +2181,7 @@ const testPluginSdkApp = {
   experimental_PanelTabIcon: TestPanelTabIcon,
   experimental_InfoList: TestInfoList,
   experimental_InfoListRow: TestInfoListRow,
-  experimental_useSidebarThreads(): PluginSidebarThreadsState {
-    return useSlotEnv("experimental_useSidebarThreads").sidebarThreads;
-  },
+  experimental_useSidebarThreads: useTestSidebarThreads,
   experimental_useThread(threadId): ExperimentalThreadState {
     return (
       useSlotEnv("experimental_useThread").threadStates.get(threadId) ??
@@ -3460,6 +3471,7 @@ export function renderSlot<
     Object.entries(options.sidebarShortcuts ?? {}),
   );
   const sidebarThreads: PluginSidebarThreadsState = {
+    experimental_page: options.sidebarThreads?.experimental_page,
     experimental_archived:
       options.sidebarThreads?.experimental_archived ?? null,
     status: options.sidebarThreads?.status ?? "ready",

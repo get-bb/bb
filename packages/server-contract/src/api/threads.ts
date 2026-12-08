@@ -525,6 +525,28 @@ export type SendQueuedMessageResponse = z.infer<
 export const threadListResponseSchema = z.array(threadListEntrySchema);
 export type ThreadListResponse = z.infer<typeof threadListResponseSchema>;
 
+export const sidebarThreadPageQuerySchema = z.object({
+  cursor: z
+    .string()
+    .max(512)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional(),
+  sectionId: z.string().min(1).optional(),
+  unsectioned: z.literal("true").optional(),
+  limit: z.string().regex(/^\d+$/).optional(),
+});
+export type SidebarThreadPageQuery = z.infer<
+  typeof sidebarThreadPageQuerySchema
+>;
+
+export const sidebarThreadPageResponseSchema = z.object({
+  threads: threadListResponseSchema,
+  nextCursor: z.string().nullable(),
+});
+export type SidebarThreadPageResponse = z.infer<
+  typeof sidebarThreadPageResponseSchema
+>;
+
 export const resolveThreadMentionsRequestSchema = z
   .object({
     threadIds: z.array(rawThreadIdSchema).max(THREAD_MENTION_RESOLVE_MAX_IDS),

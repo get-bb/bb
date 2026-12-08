@@ -1,6 +1,6 @@
 # bb SDK: threads
 
-52 methods of `threads`: threads: read, start, send to, stop, organise.
+53 methods of `threads`: threads: read, start, send to, stop, organise.
 Call one from a script with `await tools.bb({ method, args })`. Never pass `signal`.
 Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edit.
 
@@ -716,6 +716,21 @@ Returns: `{ active: { total: number; totalCapped: boolean; results: { thread: { 
 Deeper fields are named only. The whole shape: `references/full/threads.send.md`.
 
 Returns: `{ ok: true; delivery: "sent"; messageSequence: number | null; } | { ok: true; delivery: "queued"; queuedMessage: { id: string; origin: "plugin" | "app" | "cli" | "sdk" | null; originPluginId: string | null; initiator: "user" | "agent" | "system"; senderThreadId: string | null; threadId: string; con…`
+
+## threads.sidebarPage
+
+`args` (optional):
+
+```ts
+{
+  cursor?: string;
+  limit?: number;
+  sectionId?: string;
+  unsectioned?: boolean;
+}
+```
+
+Returns: `{ threads: { id: string; projectId: string; environmentId: string | null; providerId: string; title: string | null; titleFallback: string | null; sectionId: string | null; status: "error" | "pending" | "active" | "idle" | "starting" | "stopping"; parentThreadId: string | null; lifecycleOwnerThreadI…`
 
 ## threads.spawn
 

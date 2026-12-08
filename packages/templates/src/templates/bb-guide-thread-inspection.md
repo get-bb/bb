@@ -211,3 +211,20 @@ The SDK uses `threads.tabs.get({ threadId })` and
 `threads.tabs.update({ threadId, expectedRevision, tabs })` for the same state.
 Selection stays local to each client. Plugin authors can find registration and
 navigation details in the Plugin Guide's Thread side-panel tabs surface.
+
+### Page through the Custom sidebar
+
+In Settings → Experiments, Sidebar pagination is on for early adopters unless
+they switch it off. It applies to Custom with default sorting and grouping on
+desktop and mobile. To opt in independently, run
+`bb settings experiment sidebarPagination on`; use `off` to opt out.
+The SDK equivalent is `system.updateExperiments({ sidebarPagination: true })`.
+
+Use `bb thread sidebar-page --json` to read the first 50 unpinned active
+thread trees in sidebar order. Pass `--cursor <nextCursor>` for the next page
+until the result's `nextCursor` is null. Use `--limit <n>` to set the page
+size (default 50, max 100). Use `--section <id>` or `--unsectioned` to
+restrict the list, and keep the same filter across pages. The limit counts
+roots; visible children are returned with their parent. The app plugin hook
+`experimental_useSidebarThreads({ experimental_paginateActive: true, limit: 25 })`
+can set the size of the initial and subsequent active pages.

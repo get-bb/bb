@@ -202,7 +202,10 @@ import {
   type SetQueuedMessageGroupBoundaryRequest,
   type SendQueuedMessageRequest,
   type SendQueuedMessageResponse,
+  type SidebarBootstrapQuery,
   type SidebarBootstrapResponse,
+  type SidebarThreadPageQuery,
+  type SidebarThreadPageResponse,
   type SystemAttentionResponse,
   type SystemConfigReloadResponse,
   type SystemConfigResponse,
@@ -391,6 +394,8 @@ import {
   threadGetQuerySchema,
   threadCountQuerySchema,
   threadListQuerySchema,
+  sidebarBootstrapQuerySchema,
+  sidebarThreadPageQuerySchema,
   threadOpenRequestSchema,
   threadPaneActionRequestSchema,
   threadSearchQuerySchema,
@@ -622,7 +627,9 @@ export const publicApiRoutes = {
     sidebarBootstrap: defineRoute({
       path: "/sidebar-bootstrap",
       method: "get",
-      request: noRequest(),
+      request: optionalQueryRequest<EmptyInput, SidebarBootstrapQuery>(
+        sidebarBootstrapQuerySchema,
+      ),
       response: jsonResponse<SidebarBootstrapResponse>(),
     }),
     get: defineRoute({
@@ -1485,6 +1492,14 @@ export const publicApiRoutes = {
   },
 
   threads: {
+    sidebarPage: defineRoute({
+      path: "/threads/sidebar-page",
+      method: "get",
+      request: optionalQueryRequest<EmptyInput, SidebarThreadPageQuery>(
+        sidebarThreadPageQuerySchema,
+      ),
+      response: jsonResponse<SidebarThreadPageResponse>(),
+    }),
     list: defineRoute({
       path: "/threads",
       method: "get",

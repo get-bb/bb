@@ -122,6 +122,12 @@ interface RootComposeMobileRecentsProps {
   projectNamesById: ReadonlyMap<string, string>;
   providersById: ReadonlyMap<string, ProviderInfo>;
   showCreatingRow: boolean;
+  page?: {
+    hasNextPage: boolean;
+    isFetchingNextPage: boolean;
+    isFetchNextPageError: boolean;
+    fetchNextPage(): Promise<void>;
+  };
   threads: readonly ThreadListEntry[];
 }
 
@@ -408,6 +414,7 @@ export function RootComposeMobileRecents({
   projectNamesById,
   providersById,
   showCreatingRow,
+  page,
   threads,
 }: RootComposeMobileRecentsProps) {
   const [visibleRowCount, setVisibleRowCount] = useState(
@@ -574,6 +581,20 @@ export function RootComposeMobileRecents({
           ) : null}
         </ul>
       ) : null}
+      {!hasMoreRows && page?.hasNextPage && (
+        <button
+          type="button"
+          className="px-2 py-2 text-sm text-muted-foreground"
+          disabled={page.isFetchingNextPage}
+          onClick={() => void page.fetchNextPage()}
+        >
+          {page.isFetchingNextPage
+            ? "Loading…"
+            : page.isFetchNextPageError
+              ? "Retry loading"
+              : "Load more threads"}
+        </button>
+      )}
     </section>
   );
 }

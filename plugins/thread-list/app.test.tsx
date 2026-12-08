@@ -154,6 +154,46 @@ afterEach(() => {
 });
 
 describe("thread-list plugin", () => {
+  it.each([false, true])(
+    "offers Load more in Custom without replacing pinned rows (mobile: %s)",
+    async (mobile) => {
+      const fetchNextPage = vi.fn(async () => {});
+      const input = props();
+      renderSlot(
+        registration,
+        { ...input, isCompactViewport: mobile },
+        {
+          sidebarThreads: {
+            projects: PROJECTS,
+            sections: SECTIONS,
+            threads: THREADS,
+            experimental_page: {
+              hasNextPage: true,
+              isFetchingNextPage: false,
+              isFetchNextPageError: false,
+              fetchNextPage,
+            },
+          },
+          rpc: {
+            listPreferences: () => ({
+              preferences: {
+                ...defaultPreferences(),
+                organizationMode: "chronological",
+              },
+            }),
+          },
+        },
+      );
+      const button = await screen.findByRole("button", {
+        name: "Load more threads",
+      });
+      expect(screen.getByText("Pinned thread")).toBeTruthy();
+      expect(fetchNextPage).not.toHaveBeenCalled();
+      fireEvent.click(button);
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it.each([
     ["empty", true],
     ["empty", false],

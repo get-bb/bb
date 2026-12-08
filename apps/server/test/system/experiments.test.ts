@@ -51,15 +51,9 @@ describe("experiments settings", () => {
       const put = await putExperiments(harness, { serverRoutes: true });
       expect(put.status).toBe(200);
       expect(experimentsSchema.parse(await readJson(put))).toEqual({
-        compactExpiredCache: false,
+        ...defaultExperiments,
         serverMove: true,
-        performanceDiagnostics: false,
-        pluginUpdates: false,
         serverRoutes: true,
-        inlineVisEmbedAssets: false,
-        replyToThreads: false,
-        bbHarness: false,
-        mcpGateway: false,
       });
       expect(
         harness.db.$client
@@ -106,6 +100,13 @@ describe("experiments settings", () => {
       harness.db.$client.prepare("DELETE FROM system_experiments").run();
       expect(await configExperiments(harness)).toEqual(earlyAdopterExperiments);
       expect((await configExperiments(harness)).pluginUpdates).toBe(true);
+      expect((await configExperiments(harness)).sidebarPagination).toBe(true);
+
+      expect(
+        (await putExperiments(harness, { sidebarPagination: false })).status,
+      ).toBe(200);
+      expect((await configExperiments(harness)).sidebarPagination).toBe(false);
+      harness.db.$client.prepare("DELETE FROM system_experiments").run();
 
       const { earlyAdopter: omitted, ...legacy } = defaultAppSettings;
       expect(omitted).toBe(false);
@@ -117,6 +118,11 @@ describe("experiments settings", () => {
         earlyAdopter: false,
       });
       expect(await configExperiments(harness)).toEqual(defaultExperiments);
+      expect((await configExperiments(harness)).sidebarPagination).toBe(false);
+      expect(
+        (await putExperiments(harness, { sidebarPagination: true })).status,
+      ).toBe(200);
+      expect((await configExperiments(harness)).sidebarPagination).toBe(true);
     });
   });
 });

@@ -125,6 +125,9 @@ export interface ProjectDefaultExecutionOptionsArgs {
 }
 
 export interface ProjectSidebarBootstrapArgs {
+  view?: "compact";
+  attention?: "ids";
+  limit?: number;
   signal?: AbortSignal;
 }
 
@@ -745,7 +748,21 @@ export function createProjectsArea(args: CreateSdkAreaArgs): ProjectsArea {
     async sidebarBootstrap(input = {}) {
       return transport.readJson(
         transport.api.v1["sidebar-bootstrap"].$get(
-          {},
+          input.view === undefined &&
+            input.attention === undefined &&
+            input.limit === undefined
+            ? {}
+            : {
+                query: {
+                  view: "compact",
+                  ...(input.limit === undefined
+                    ? {}
+                    : { limit: String(input.limit) }),
+                  ...(input.attention === undefined
+                    ? {}
+                    : { attention: input.attention }),
+                },
+              },
           ...signalRequestArgs(input.signal),
         ),
       );

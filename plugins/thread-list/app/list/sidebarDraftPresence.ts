@@ -22,8 +22,13 @@ function subscribeDraftThreadIds(listener: () => void): () => void {
   };
 }
 
-export function SidebarDraftPresenceSync(): null {
-  const draftThreadIds = useSidebarThreadDraftIds();
+export function SidebarDraftPresenceSync({
+  threads,
+}: {
+  threads?: readonly { id: string; projectId: string }[];
+}): null {
+  const draftThreadIds = useSidebarThreadDraftIds(threads);
+
   useLayoutEffect(() => {
     publishDraftThreadIds(draftThreadIds);
   }, [draftThreadIds]);
