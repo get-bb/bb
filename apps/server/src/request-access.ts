@@ -28,7 +28,13 @@ export const CREDENTIAL_REQUIRES_HTTPS_MESSAGE =
 export type RequestAccess =
   | {
       kind: "owner";
-      via: "local" | "in-process" | "plugin" | "connect" | "open";
+      via: "local" | "in-process" | "plugin" | "open";
+    }
+  | {
+      kind: "owner";
+      via: "connect";
+      /** The account the gate verified; null from a gate that predates it. */
+      accountId: string | null;
     }
   | { kind: "owner"; via: "credential"; credential: AccessCredential }
   | { kind: "machine"; via: "host-key"; hostId: string }
@@ -140,7 +146,11 @@ function sanitizeGateHeaders(context: Context, keepGateHeaders: boolean): void {
 function connectAccess(context: RequestReader): RequestAccess {
   switch (context.req.header("x-bb-gate-auth")) {
     case "session":
-      return { kind: "owner", via: "connect" };
+      return {
+        kind: "owner",
+        via: "connect",
+        accountId: context.req.header("x-bb-gate-account")?.trim() || null,
+      };
     case "machine":
       return {
         kind: "machine",

@@ -122,6 +122,7 @@ export function makePendingSteerTimelineRow(): TimelineUserConversationRow {
     mentions: [],
     initiator: "user",
     senderThreadId: null,
+    requestAuth: null,
     systemMessageKind: "unlabeled",
     systemMessageSubject: null,
     turnRequest: { isGrouped: false, kind: "steer", status: "pending" },

@@ -48,6 +48,7 @@ describe("errored thread correction", () => {
 
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {
@@ -86,6 +87,7 @@ describe("errored thread correction", () => {
       await expect(
         sendThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           originPluginId: null,
           environment,
           payload: {

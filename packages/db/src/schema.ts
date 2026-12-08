@@ -28,6 +28,7 @@ import { threadParentNotificationsValues } from "@bb/domain/thread-parent-notifi
 import { threadVisibilityValues } from "@bb/domain/thread-visibility";
 import type {
   CallerExecutionInputSource,
+  RequestAuth,
   EnvironmentHolder,
   EnvironmentProviderSelection,
   JsonValue,
@@ -1244,6 +1245,8 @@ export const queuedThreadMessages = sqliteTable(
       enum: startedOnBehalfOfInitiatorValues,
     }),
     requestedByThreadId: text("requested_by_thread_id"),
+    /** How the request that supplied `content` was authenticated; null on rows queued before bb kept it. */
+    requestAuth: text("request_auth", { mode: "json" }).$type<RequestAuth>(),
     model: text("model").notNull(),
     reasoningLevel: text("reasoning_level").notNull(),
     permissionMode: text("permission_mode").$type<PermissionMode>().notNull(),

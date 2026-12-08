@@ -347,6 +347,7 @@ export function makeQueueEntry(
     originPluginId: null,
     initiator: "user",
     senderThreadId: null,
+    requestAuth: null,
     threadId: "thread-1",
     content: [{ type: "text", text: "Queued turn", mentions: [] }],
     model: "test-model",

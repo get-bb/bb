@@ -312,6 +312,7 @@ describe("editThreadMessage", () => {
       await expect(
         editThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           environment,
           thread,
           payload: {
@@ -363,6 +364,7 @@ describe("editThreadMessage", () => {
       await expect(
         editThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           environment,
           thread,
           payload: {
@@ -393,6 +395,7 @@ describe("editThreadMessage", () => {
 
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -431,6 +434,7 @@ describe("editThreadMessage", () => {
       await expect(
         editThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           environment,
           thread,
           payload: {
@@ -528,6 +532,7 @@ describe("editThreadMessage", () => {
 
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -597,6 +602,7 @@ describe("editThreadMessage", () => {
         await expect(
           editThreadMessage(harness.deps, {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             environment,
             thread,
             payload: {
@@ -669,6 +675,7 @@ describe("editThreadMessage", () => {
       };
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload,
@@ -740,6 +747,7 @@ describe("editThreadMessage", () => {
       await expect(
         editThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           environment,
           thread,
           payload,
@@ -772,6 +780,7 @@ describe("editThreadMessage", () => {
       const { environment, thread } = seedEditableThread(harness);
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -822,12 +831,14 @@ describe("editThreadMessage", () => {
 
       const firstEdit = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload,
       });
       const secondEdit = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload,
@@ -900,6 +911,7 @@ describe("editThreadMessage", () => {
         const operationId = `edit-op-${providerId}-${name.replaceAll(" ", "-")}`;
         const editPromise = editThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           environment,
           thread,
           payload: {
@@ -975,6 +987,7 @@ describe("editThreadMessage", () => {
       }
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread: stoppedThread,
         payload: {
@@ -1026,6 +1039,7 @@ describe("editThreadMessage", () => {
       await expect(
         editThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           environment,
           thread,
           payload: {
@@ -1056,6 +1070,7 @@ describe("editThreadMessage", () => {
 
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -1094,6 +1109,7 @@ describe("editThreadMessage", () => {
 
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -1230,6 +1246,7 @@ describe("editThreadMessage", () => {
 
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -1335,6 +1352,7 @@ describe("editThreadMessage", () => {
         });
         const editing = editThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           environment,
           thread,
           payload: {
@@ -1423,6 +1441,7 @@ describe("editThreadMessage", () => {
       const before = listEvents(harness.db, { threadId: thread.id });
       const editing = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -1464,6 +1483,7 @@ describe("editThreadMessage", () => {
 
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -1513,6 +1533,7 @@ describe("editThreadMessage", () => {
       });
       const retry = createQueuedThreadMessage(harness.db, harness.deps.hub, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: thread.id,
         content: [{ type: "text", text: "Original message", mentions: [] }],
         model: "gpt-5",
@@ -1532,6 +1553,7 @@ describe("editThreadMessage", () => {
       const events = recordQueuedMessageEvents();
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -1563,6 +1585,7 @@ describe("editThreadMessage", () => {
       const { environment, thread } = seedEditableThread(harness);
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -1642,6 +1665,7 @@ describe("editThreadMessage", () => {
       try {
         const editPromise = editThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           environment,
           thread,
           payload: {
@@ -1680,6 +1704,7 @@ describe("editThreadMessage", () => {
       const { environment, thread } = seedEditableThread(harness);
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -1747,6 +1772,7 @@ describe("editThreadMessage", () => {
         await expect(
           editThreadMessage(harness.deps, {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             environment,
             thread,
             payload: {
@@ -1787,6 +1813,7 @@ describe("editThreadMessage", () => {
       const before = listEvents(harness.db, { threadId: thread.id });
       const editing = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -1852,6 +1879,7 @@ describe("editThreadMessage", () => {
       await expect(
         editThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           environment,
           thread,
           payload: {
@@ -1900,6 +1928,7 @@ describe("editThreadMessage", () => {
       await expect(
         editThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           environment,
           thread,
           payload: {
@@ -1932,6 +1961,7 @@ describe("editThreadMessage", () => {
         await expect(
           editThreadMessage(harness.deps, {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             environment,
             thread,
             payload: {
@@ -1957,6 +1987,7 @@ describe("editThreadMessage", () => {
       });
       const editPromise = editThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         environment,
         thread,
         payload: {
@@ -1996,6 +2027,7 @@ describe("editThreadMessage", () => {
         await expect(
           editThreadMessage(harness.deps, {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             environment,
             thread,
             payload: {
@@ -2022,6 +2054,7 @@ describe("editThreadMessage", () => {
         const originalEvents = listEvents(harness.db, { threadId: thread.id });
         const editPromise = editThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           environment,
           thread,
           payload: {
@@ -2094,6 +2127,7 @@ describe("editThreadMessage", () => {
         await expect(
           editThreadMessage(harness.deps, {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             environment,
             thread,
             payload: {

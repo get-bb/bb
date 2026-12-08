@@ -415,6 +415,7 @@ describe("thread execution defaults", () => {
 
       const child = await createThreadFromRequest(harness.deps, {
         createdByUserId: getOwnerUserId(harness.db),
+        requestAuth: { kind: "local" },
         projectId: project.id,
         ...(parent !== null ? { parentThreadId: parent.id } : {}),
         environment: { type: "reuse", environmentId: environment.id },

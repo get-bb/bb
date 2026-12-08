@@ -228,6 +228,7 @@ describe("hero plugin: agent-enrichment (Phase 2 surfaces)", () => {
     ];
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       originPluginId: null,
       environment,
       payload: {
@@ -267,6 +268,7 @@ describe("hero plugin: agent-enrichment (Phase 2 surfaces)", () => {
     await expect(
       sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {

@@ -708,6 +708,7 @@ class Run {
       if (thread === null) throw new Error("Thread vanished");
       const response = await acceptThreadSendRequest(this.harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         thread,
         payload: {
           input: textInput(label),
@@ -743,6 +744,7 @@ class Run {
       if (thread === null) throw new Error("Thread vanished");
       await createQueuedMessageForThread(this.harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         thread,
         payload: { input: textInput(label) },
       });

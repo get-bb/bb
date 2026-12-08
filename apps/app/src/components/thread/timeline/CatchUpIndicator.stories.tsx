@@ -39,6 +39,7 @@ function conversationRow(index: number): TimelineRow {
       role: "user",
       initiator: "user",
       senderThreadId: null,
+      requestAuth: null,
       systemMessageKind: "unlabeled",
       systemMessageSubject: null,
       turnRequest: { isGrouped: false, kind: "message", status: "accepted" },

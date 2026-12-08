@@ -140,6 +140,7 @@ describe("composed machine thread lifecycle", () => {
 
         const thread = await createThreadFromRequest(harness.deps, {
           createdByUserId: getOwnerUserId(harness.db),
+          requestAuth: { kind: "local" },
           projectId: project.id,
           environment: {
             type: "provider",

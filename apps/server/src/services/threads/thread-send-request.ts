@@ -1,6 +1,7 @@
 import {
   isStandaloneBuiltinClearCommand,
   isStandaloneBuiltinCompactCommand,
+  type RequestAuth,
   type Thread,
 } from "@bb/domain";
 import type {
@@ -18,6 +19,11 @@ import { assertProviderAcceptsPromptActions } from "../providers/provider-plan-c
 interface AcceptThreadSendRequestArgs {
   payload: SendMessageRequest;
   senderUserId: string | null;
+  /**
+   * How the request that supplied `payload` was authenticated. Null only for
+   * a legacy deferred message, stored before bb kept it.
+   */
+  requestAuth: RequestAuth | null;
   thread: Thread;
 }
 
@@ -67,6 +73,7 @@ export async function acceptThreadSendRequest(
         origin: payload.originPluginId === undefined ? null : "plugin",
         originPluginId: payload.originPluginId ?? null,
         senderUserId: args.senderUserId,
+        requestAuth: args.requestAuth,
         startedOnBehalfOf: null,
         trigger: "user",
       }),

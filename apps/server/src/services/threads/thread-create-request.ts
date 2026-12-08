@@ -1,6 +1,7 @@
 import type {
   JsonObject,
   PromptInput,
+  RequestAuth,
   StartedOnBehalfOf,
   ThreadCreateOrigin,
   ThreadOriginKind,
@@ -40,6 +41,8 @@ export interface ThreadCreateServiceRequestInput {
   permissionMode?: CreateThreadRequest["permissionMode"];
   projectId: string;
   providerId?: CreateThreadRequest["providerId"];
+  /** How the request that supplied `input` was authenticated. */
+  requestAuth: RequestAuth;
   reasoningLevel?: CreateThreadRequest["reasoningLevel"];
   serviceTier?: CreateThreadRequest["serviceTier"];
   sessionOptions?: CreateThreadRequest["sessionOptions"];

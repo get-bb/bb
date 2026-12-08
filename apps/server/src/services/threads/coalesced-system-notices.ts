@@ -6,10 +6,11 @@ import {
   updateCoalescedQueuedThreadMessageInTransaction,
   type QueuedThreadMessageRow,
 } from "@bb/db";
-import type {
-  PromptInput,
-  QueuedMessageSystemNotice,
-  ResolvedThreadExecutionOptions,
+import {
+  SERVER_REQUEST_AUTH,
+  type PromptInput,
+  type QueuedMessageSystemNotice,
+  type ResolvedThreadExecutionOptions,
 } from "@bb/domain";
 import type { AppDeps } from "../../types.js";
 import {
@@ -90,6 +91,7 @@ export function postCoalescedSystemNotice<State>(
           content: next.input,
           senderThreadId: null,
           senderUserId: null,
+          requestAuth: SERVER_REQUEST_AUTH,
           model: args.execution.model,
           reasoningLevel: args.execution.reasoningLevel,
           permissionMode: args.execution.permissionMode,

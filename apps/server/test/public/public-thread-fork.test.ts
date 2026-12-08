@@ -1042,6 +1042,7 @@ describe("public thread fork route", () => {
 
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {
@@ -1166,10 +1167,12 @@ describe("public thread fork route", () => {
       await expect(
         sendThreadMessage(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           originPluginId: null,
           beforeAppendInTransaction: ({ tx }) => {
             appendClientTurnEventInTransaction(tx, {
               senderUserId: null,
+              requestAuth: { kind: "local" },
               originPluginId: null,
               environmentId: thread.environmentId,
               execution: {

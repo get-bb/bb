@@ -250,6 +250,7 @@ describe("generated thread titles", () => {
       const input = textInput("Stop during metadata inference before setup");
       requestThreadProvision(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         author: { initiator: "user", senderThreadId: null },
         environmentIntent: {
@@ -471,6 +472,7 @@ describe("generated thread titles", () => {
       const input = textInput("Continue this fork and generate a useful title");
       const fork = await createThreadFromRequest(harness.deps, {
         createdByUserId: getOwnerUserId(harness.db),
+        requestAuth: { kind: "local" },
         environment: { type: "reuse", environmentId: environment.id },
         input,
         model: "gpt-5",
@@ -562,6 +564,7 @@ describe("generated thread titles", () => {
 
         const thread = await createThreadFromRequest(harness.deps, {
           createdByUserId: getOwnerUserId(harness.db),
+          requestAuth: { kind: "local" },
           environment: { type: "reuse", environmentId: environment.id },
           input: [attachment],
           model: "gpt-5",
@@ -680,6 +683,7 @@ describe("generated thread titles", () => {
 
       requestThreadProvision(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         author: { initiator: "user", senderThreadId: null },
         environmentIntent: {
@@ -795,6 +799,7 @@ describe("generated thread titles", () => {
 
       requestThreadProvision(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         author: { initiator: "user", senderThreadId: null },
         environmentIntent: {

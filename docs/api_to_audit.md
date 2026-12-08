@@ -7537,3 +7537,28 @@ Before stabilization, decide whether the classification rules (chassis, battery,
 graphical session) belong to the server or should be a provider hook, whether
 `os` should name the marketing version (macOS "Tahoe"), and whether other
 attention kinds (cleanup failure) should be muted per machine too.
+
+## Message author from request authentication (`requestAuth`)
+
+`requestAuth` records how the request that supplied a message's text was
+authenticated. The server sets it from the request's verified source (a plugin
+caller token) and its resolved access, never from the body or a self-declared
+header. It sits beside `senderUserId`: the user says who, `requestAuth` says
+through which credential. It is on the `client/turn/requested`
+event, on `ThreadQueuedMessage` (`threads.queuedMessages.list` and `queue.*`
+plugin events) and on timeline user rows. Kinds: `connect-session` with the
+owner's `accountId` (null from a gate that predates forwarding it),
+`credential` with `credentialId`, `credentialKind` and `parentCredentialId`,
+`plugin` with `pluginId`, `local`, `machine`, `oauth`, `unauthenticated` and
+`server`. Null means bb did not record it: messages from before the field,
+provider-reported input, and optimistic rows.
+
+Docs: `bb guide thread-messaging`
+(`packages/templates/src/templates/bb-guide-thread-messaging.md`).
+
+Core callers: none yet; the field is for consumers that must tell a person's
+message from one any same-user process could send.
+
+Before stabilization, decide whether a verified thread token (`BB_THREAD_TOKEN`)
+should get its own kind instead of `local`, and whether a loopback desktop app
+can hold a credential that other same-user processes cannot read.

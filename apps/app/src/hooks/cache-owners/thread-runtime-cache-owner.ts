@@ -382,6 +382,7 @@ function buildOptimisticQueuedMessage({
     originPluginId: null,
     initiator: "user",
     senderThreadId: null,
+    requestAuth: null,
     threadId: request.id,
     content: request.input,
     model: request.model ?? defaultExecutionOptions?.model ?? "pending",
@@ -660,6 +661,7 @@ function buildOptimisticUserMessageRow({
     attachments: timelineAttachments,
     initiator: "user",
     senderThreadId: null,
+    requestAuth: null,
     systemMessageKind: "unlabeled",
     systemMessageSubject: null,
     turnRequest: {

@@ -199,6 +199,7 @@ function startThread(
 ) {
   return createThreadFromRequest(harness.deps, {
     createdByUserId: getOwnerUserId(harness.db),
+    requestAuth: { kind: "local" },
     startedOnBehalfOf: null,
     environment: {
       type: "provider",
@@ -566,6 +567,7 @@ describe("KT2: locate()", () => {
       if (failed === null) throw new Error("Missing thread");
       await attemptDispatch(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         systemNotice: null,
         thread: failed,
         payload: { input: textInput("Retry the switch"), mode: "start" },

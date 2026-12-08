@@ -572,6 +572,7 @@ describe("thread runtime display", () => {
       for (let index = 0; index < count; index += 1) {
         createQueuedThreadMessage(db, noopNotifier, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           threadId: thread.id,
           content: [{ type: "text", text: `queued ${index}`, mentions: [] }],
           model: "gpt-5",

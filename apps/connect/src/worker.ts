@@ -58,6 +58,7 @@ import {
   stripCloudDevHeader,
 } from "./cloud-dev.js";
 import {
+  GATE_ACCOUNT_HEADER,
   GATE_AUTH_HEADER,
   GATE_MACHINE_ID_HEADER,
   GATE_OWNER_HEADER,
@@ -360,12 +361,16 @@ async function fetchTunnelDo(
   }
 }
 
+/** What the gate verified about a forwarded request, if anything. */
+export type TunnelForwardAuth =
+  | { kind: "session"; accountId: string }
+  | { kind: "machine"; machineId: string }
+  | { kind: typeof GATE_OAUTH_AUTH_KIND; oauth: McpForwardAuth };
+
 export function requestForTunnelDo(
   request: Request,
   target: string | null,
-  authKind?: "machine" | "session" | typeof GATE_OAUTH_AUTH_KIND,
-  machineId?: string,
-  oauth?: McpForwardAuth,
+  auth?: TunnelForwardAuth,
 ): Request {
   const headers = new Headers(request.headers);
   stripPlatformCookies(headers);
@@ -375,6 +380,7 @@ export function requestForTunnelDo(
   headers.delete(TUNNEL_TARGET_HEADER);
   headers.delete(MACHINE_CREDENTIAL_HEADER);
   headers.delete(GATE_AUTH_HEADER);
+  headers.delete(GATE_ACCOUNT_HEADER);
   headers.delete(GATE_MACHINE_ID_HEADER);
   headers.delete(GATE_OWNER_HEADER);
   headers.delete(RELAY_HEADER);
@@ -385,13 +391,17 @@ export function requestForTunnelDo(
   if (target !== null) {
     headers.set(TUNNEL_TARGET_HEADER, target);
   }
-  if (authKind !== undefined) {
-    headers.set(GATE_AUTH_HEADER, authKind);
+  if (auth !== undefined) {
+    headers.set(GATE_AUTH_HEADER, auth.kind);
   }
-  if (machineId !== undefined) {
-    headers.set(GATE_MACHINE_ID_HEADER, machineId);
+  if (auth?.kind === "session") {
+    headers.set(GATE_ACCOUNT_HEADER, auth.accountId);
   }
-  if (oauth !== undefined) {
+  if (auth?.kind === "machine") {
+    headers.set(GATE_MACHINE_ID_HEADER, auth.machineId);
+  }
+  if (auth?.kind === GATE_OAUTH_AUTH_KIND) {
+    const { oauth } = auth;
     headers.delete("authorization");
     headers.delete("cookie");
     headers.set(GATE_OAUTH_SCOPE_HEADER, oauth.scope);
@@ -407,13 +417,10 @@ export function mcpRequestForTunnelDo(
 ): Request {
   const forward = new URL(request.url);
   forward.pathname = MCP_LOCAL_PATH;
-  return requestForTunnelDo(
-    new Request(forward, request),
-    null,
-    GATE_OAUTH_AUTH_KIND,
-    undefined,
+  return requestForTunnelDo(new Request(forward, request), null, {
+    kind: GATE_OAUTH_AUTH_KIND,
     oauth,
-  );
+  });
 }
 
 function isHostManagementMutation(request: Request, pathname: string): boolean {
@@ -662,7 +669,10 @@ const gate = {
       ctx.waitUntil(markMachineSeen(verified, db));
       return responseForVisitor(
         await tunnelDo(
-          requestForTunnelDo(request, null, "machine", verified.machineId),
+          requestForTunnelDo(request, null, {
+            kind: "machine",
+            machineId: verified.machineId,
+          }),
         ),
         null,
         [],
@@ -706,7 +716,11 @@ const gate = {
       return text("bb connect: not your server\n", 403);
     }
 
-    const doRequest = requestForTunnelDo(request, target, "session");
+    // Only the owner gets this far, so the owner is the session's account.
+    const doRequest = requestForTunnelDo(request, target, {
+      kind: "session",
+      accountId: resolved.userId,
+    });
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
       return responseForVisitor(await tunnelDo(doRequest), null, []);
     }

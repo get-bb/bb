@@ -58,6 +58,7 @@ export function conversationRow(args: {
     },
     initiator: "user",
     senderThreadId: null,
+    requestAuth: null,
     systemMessageKind: "unlabeled",
     systemMessageSubject: null,
     turnRequest: { isGrouped: false, kind: "message", status: "accepted" },

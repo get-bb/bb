@@ -931,6 +931,7 @@ describe("public thread interaction routes", () => {
       });
       const queuedMessage = createQueuedThreadMessage(harness.db, harness.hub, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: thread.id,
         content: textInput("Queued message"),
         model: "gpt-5",

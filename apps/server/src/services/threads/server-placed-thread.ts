@@ -12,6 +12,7 @@ import type {
   QueuedMessageSystemNotice,
   ResolvedThreadExecutionOptions,
   Thread,
+  RequestAuth,
 } from "@bb/domain";
 import { ApiError } from "../../errors.js";
 import type {
@@ -54,6 +55,7 @@ interface SendServerPlacedThreadMessageArgs {
   input: PromptInput[];
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
+  requestAuth: RequestAuth | null;
   retryOf?: TurnRequestRetryMarker;
   senderUserId: string | null;
   steer: ServerPlacedSteer | null;
@@ -266,6 +268,7 @@ export function sendServerPlacedThreadMessage(
     inputGroups: args.inputGroups,
     originPluginId: args.originPluginId,
     senderUserId: args.senderUserId,
+    requestAuth: args.requestAuth,
     queueInTransaction: ({ tx }) => {
       const lifecycleDeps = { db: tx, hub: deps.hub, logger: deps.logger };
       if (thread.status === "pending") {

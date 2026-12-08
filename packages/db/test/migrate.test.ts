@@ -2574,6 +2574,7 @@ describe("migrate", () => {
       });
       const workspaceWriteQueue = createQueuedThreadMessage(db, noopNotifier, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: regularThread.id,
         content: [
           { type: "text", text: "legacy workspace write", mentions: [] },
@@ -2589,6 +2590,7 @@ describe("migrate", () => {
       });
       const inheritedQueue = createQueuedThreadMessage(db, noopNotifier, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: sideChatWithHistory.id,
         content: [{ type: "text", text: "legacy side chat", mentions: [] }],
         model: "gpt-5",
@@ -2602,6 +2604,7 @@ describe("migrate", () => {
       });
       const fallbackQueue = createQueuedThreadMessage(db, noopNotifier, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         threadId: sideChatWithoutHistory.id,
         content: [{ type: "text", text: "legacy fallback", mentions: [] }],
         model: "gpt-5",

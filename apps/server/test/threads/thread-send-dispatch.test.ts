@@ -319,6 +319,7 @@ describe("user message telemetry", () => {
 
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {
@@ -360,6 +361,7 @@ describe("user message telemetry", () => {
 
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {
@@ -399,6 +401,7 @@ describe("user message telemetry", () => {
 
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {
@@ -446,6 +449,7 @@ describe("active thread admission before host readiness", () => {
         await expect(
           acceptThreadSendRequest(harness.deps, {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             thread: snapshot === "stale" ? thread : current,
             payload: { input: textInput("begin another turn"), mode: "start" },
           }),
@@ -483,6 +487,7 @@ describe("active thread admission before host readiness", () => {
       await expect(
         acceptThreadSendRequest(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           thread,
           payload: {
             input: textInput("follow up later"),
@@ -514,6 +519,7 @@ describe("startup queue waits", () => {
         await expect(
           acceptThreadSendRequest(harness.deps, {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             payload: {
               input: textInput(text),
               mode: "steer-if-active",
@@ -662,6 +668,7 @@ describe("startup queue waits", () => {
         await expect(
           acceptThreadSendRequest(harness.deps, {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             payload: {
               input: textInput(`follow-up after ${operation}`),
               mode: "steer",
@@ -714,6 +721,7 @@ describe("startup queue waits", () => {
         await expect(
           acceptThreadSendRequest(harness.deps, {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             payload: {
               input: textInput(`scheduled send racing ${operation}`),
               mode: "auto",
@@ -758,6 +766,7 @@ describe("startup queue waits", () => {
       await expect(
         acceptThreadSendRequest(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           payload: {
             input: textInput("do not strand this steer"),
             mode: "steer",
@@ -797,6 +806,7 @@ describe("startup queue waits", () => {
 
       const sent = await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input,
           mode: "steer-if-active",
@@ -920,6 +930,7 @@ describe("startup queue waits", () => {
       await expect(
         acceptThreadSendRequest(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           payload: {
             input,
             mode: "steer",
@@ -937,6 +948,7 @@ describe("startup queue waits", () => {
       await expect(
         acceptThreadSendRequest(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           payload: {
             input: secondInput,
             mode: "auto",
@@ -1044,6 +1056,7 @@ describe("startup queue waits", () => {
       vi.spyOn(threadEvents, "getActiveTurnId").mockReturnValueOnce(null);
       const sent = await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input: textInput("send after the wake scan"),
           mode: "steer",
@@ -1200,6 +1213,7 @@ describe("startup queue waits", () => {
 
       const sent = await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         payload: {
           input: textInput("carry on without waiting for the card"),
           mode: "auto",
@@ -1274,6 +1288,7 @@ describe("turn submit failure settlement", () => {
 
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {
@@ -1332,6 +1347,7 @@ describe("turn submit failure settlement", () => {
 
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {
@@ -1398,6 +1414,7 @@ describe("turn submit failure settlement", () => {
 
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {
@@ -1480,6 +1497,7 @@ describe("unconfirmed steers", () => {
     if (!activeThread) throw new Error("Expected an active thread");
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       originPluginId: null,
       environment: fixture.environment,
       payload: {
@@ -1591,6 +1609,7 @@ describe("unconfirmed turn starts", () => {
     const fixture = seedProviderThreadFixture({ harness, value });
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       originPluginId: null,
       environment: fixture.environment,
       payload: {
@@ -1723,6 +1742,7 @@ describe("idle cold-start activation", () => {
 
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment,
         payload: {
@@ -1806,6 +1826,7 @@ describe("idle cold-start activation", () => {
 
       await sendThreadMessage(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         originPluginId: null,
         environment: targetEnvironment,
         payload: {
@@ -1883,6 +1904,7 @@ describe("session option selection dispatch", () => {
     choose(thread);
     const queued = await createQueuedMessageForThread(harness.deps, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       thread,
       payload: { input: textInput("next turn") },
     });
@@ -1944,6 +1966,7 @@ describe("service tier execution lifecycle", () => {
       });
       const queued = await createQueuedMessageForThread(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         thread,
         payload: { input: textInput("queued fast turn"), serviceTier: "fast" },
       });
@@ -1992,6 +2015,7 @@ describe("service tier execution lifecycle", () => {
         await expect(
           acceptThreadSendRequest(harness.deps, {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             thread,
             payload: {
               input: textInput("change tier"),
@@ -2029,6 +2053,7 @@ describe("service tier execution lifecycle", () => {
         });
         const older = await createQueuedMessageForThread(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           thread,
           payload: {
             input: textInput("older standard turn"),
@@ -2037,6 +2062,7 @@ describe("service tier execution lifecycle", () => {
         });
         const newer = await createQueuedMessageForThread(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           thread,
           payload: { input: textInput("newer fast turn"), serviceTier: "fast" },
         });
@@ -2132,6 +2158,7 @@ describe("service tier execution lifecycle", () => {
       });
       const result = await acceptThreadSendRequest(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         thread,
         payload: {
           input: textInput("wait for standard"),
@@ -2161,6 +2188,7 @@ describe("service tier execution lifecycle", () => {
       });
       const queued = await createQueuedMessageForThread(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         thread,
         payload: { input: textInput("standard turn"), serviceTier: "default" },
       });
@@ -2168,6 +2196,7 @@ describe("service tier execution lifecycle", () => {
       await expect(
         acceptThreadSendRequest(harness.deps, {
           senderUserId: null,
+          requestAuth: { kind: "local" },
           thread,
           payload: {
             input: textInput("rejected"),
@@ -2204,6 +2233,7 @@ describe("concurrent idle dispatch regression", () => {
         Array.from({ length: 4 }, (_, index) =>
           acceptThreadSendRequest(harness.deps, {
             senderUserId: null,
+            requestAuth: { kind: "local" },
             thread,
             payload: {
               input: textInput(`concurrent message ${index}`),
@@ -2237,6 +2267,7 @@ describe("competing turn refusals", () => {
   ) {
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       originPluginId: null,
       environment: fixture.environment,
       payload: {
@@ -2355,6 +2386,7 @@ describe("competing turn refusals", () => {
   ): Promise<void> {
     await sendThreadMessage(harness.deps, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       originPluginId: null,
       environment: fixture.environment,
       payload: {
@@ -2472,7 +2504,10 @@ describe("competing turn refusals", () => {
       name: "manual compaction",
       joins: false,
       start: (harness, fixture) =>
-        compactThreadContext(harness.deps, fixture.thread, null),
+        compactThreadContext(harness.deps, fixture.thread, {
+          requestAuth: { kind: "local" },
+          senderUserId: null,
+        }),
     },
     {
       name: "a retry of a failed turn",
@@ -2655,6 +2690,7 @@ describe("turn held open for background work", () => {
   ) {
     return acceptThreadSendRequest(harness.deps, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       payload: {
         input: textInput(text),
         mode: "queue-if-active",
@@ -2783,6 +2819,7 @@ describe("turn held open for background work", () => {
 
       const queued = await createQueuedMessageForThread(harness.deps, {
         senderUserId: null,
+        requestAuth: { kind: "local" },
         thread,
         payload: { input: textInput("queued while held") },
       });
@@ -2878,6 +2915,7 @@ describe("a turn request in flight when a turn ends", () => {
     if (!thread) throw new Error("Expected the thread");
     return acceptThreadSendRequest(harness.deps, {
       senderUserId: null,
+      requestAuth: { kind: "local" },
       payload: {
         input: textInput(text),
         mode,

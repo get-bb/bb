@@ -295,6 +295,7 @@ function restoreThreadsBeforeUsers(db: DbConnection): void {
 const USERS_MIGRATION_WHEN = 1796793724467;
 
 export function dropUsersSchema(db: DbConnection): void {
+  dropQueuedMessageRequestAuthColumn(db);
   db.$client
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
     .run(USERS_MIGRATION_WHEN);
@@ -417,6 +418,16 @@ export function dropQueuedMessageSourcesAndCompactFirstColumns(
   for (const name of ["execution_input_sources", "compact_first"])
     if (columns.some((existing) => existing.name === name))
       db.$client.exec(`ALTER TABLE queued_thread_messages DROP COLUMN ${name}`);
+}
+
+export function dropQueuedMessageRequestAuthColumn(db: DbConnection): void {
+  const columns = db.$client
+    .prepare<[], { name: string }>("PRAGMA table_info(queued_thread_messages)")
+    .all();
+  if (columns.some((column) => column.name === "request_auth"))
+    db.$client.exec(
+      "ALTER TABLE queued_thread_messages DROP COLUMN request_auth",
+    );
 }
 
 export function rewindHostMachineKindColumns(db: DbConnection): void {
