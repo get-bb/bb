@@ -363,8 +363,10 @@ async function requestOfferedProviderExecutionOptions({
   projectId,
   selectedModel,
   signal,
+  authErrorProviderId,
 }: Omit<SystemExecutionOptionsQueryArgs, "writeLastKnown"> & {
   signal: AbortSignal;
+  authErrorProviderId: string | undefined;
 }): Promise<{
   response: SystemExecutionOptionsResponse;
   loadedProviderId: string | null;
@@ -377,7 +379,10 @@ async function requestOfferedProviderExecutionOptions({
       projectId: projectId ?? undefined,
       selectedModel:
         requestedProviderId === providerId ? selectedModel : undefined,
-      preferCached: true,
+      preferCached:
+        authErrorProviderId === undefined ||
+        (requestedProviderId !== null &&
+          requestedProviderId !== authErrorProviderId),
       signal,
     });
   const response = await request(providerId);
@@ -403,15 +408,20 @@ function systemExecutionOptionsQueryOptions({
   writeLastKnown,
   selectedModel,
 }: SystemExecutionOptionsQueryArgs) {
+  const queryKey = systemExecutionOptionsQueryKey({
+    environmentId,
+    hostId,
+    providerId,
+    projectId,
+    selectedModel,
+  });
   return queryOptions<SystemExecutionOptionsResponse>({
-    queryKey: systemExecutionOptionsQueryKey({
-      environmentId,
-      hostId,
-      providerId,
-      projectId,
-      selectedModel,
-    }),
-    queryFn: async ({ signal }) => {
+    queryKey,
+    queryFn: async ({ signal, client }) => {
+      const cachedError =
+        client.getQueryData<SystemExecutionOptionsResponse>(
+          queryKey,
+        )?.modelLoadError;
       const { response, loadedProviderId } =
         await requestOfferedProviderExecutionOptions({
           environmentId,
@@ -420,6 +430,10 @@ function systemExecutionOptionsQueryOptions({
           projectId,
           signal,
           selectedModel,
+          authErrorProviderId:
+            cachedError?.code === "auth_required"
+              ? cachedError.providerId
+              : undefined,
         });
       const modelsProviderId =
         loadedProviderId ?? response.providers[0]?.id ?? null;
