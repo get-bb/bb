@@ -68,6 +68,7 @@ import {
   type ClaudeCodeSkillRoot,
 } from "../session-params.js";
 import {
+  type ClaudePermissionFlagSettings,
   isBypassPermissionsAvailable,
   SdkSession,
   type SdkSessionOptions,
@@ -630,11 +631,12 @@ async function applyPermissionSettings(
     },
     attachment.sessionOptions.env ?? {},
   );
-  const permissionSettings = {
-    sandbox: rebuilt.sandbox ?? { enabled: false },
-    permissions: {
-      additionalDirectories: [...(rebuilt.additionalDirectories ?? [])],
-    },
+  const permissions = {
+    additionalDirectories: [...(rebuilt.additionalDirectories ?? [])],
+  };
+  const permissionSettings: ClaudePermissionFlagSettings = {
+    sandbox: rebuilt.sandbox ?? null,
+    permissions,
   };
   attachment.sessionPermissionGrants = [];
   const resident = attachment.residentSession;
@@ -652,13 +654,14 @@ async function applyPermissionSettings(
   attachment.sessionConstructionConfig.sessionOptions = nextConstruction;
   attachment.permissionMode = permissionMode;
   attachment.approvedPlanPermissionMode = params.permissionMode;
-  const currentSettings =
+  const { sandbox: _previousSandbox, ...currentSettings } =
     typeof attachment.sessionOptions.settings === "object"
       ? attachment.sessionOptions.settings
       : {};
   attachment.sessionOptions.settings = {
     ...currentSettings,
-    ...permissionSettings,
+    ...(rebuilt.sandbox ? { sandbox: rebuilt.sandbox } : {}),
+    permissions,
   };
   attachment.sessionOptions.permissionMode = permissionMode;
   attachment.sessionOptions.allowBypassPermissions =

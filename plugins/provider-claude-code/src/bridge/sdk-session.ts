@@ -61,6 +61,10 @@ export type ClaudeSdkReasoningEffort =
   | "xhigh"
   | "max";
 
+export type ClaudePermissionFlagSettings = Required<
+  Pick<Parameters<Query["applyFlagSettings"]>[0], "sandbox" | "permissions">
+>;
+
 export type ClaudeMutableFlagSettings = {
   autoMemoryEnabled: boolean;
   enableWorkflows: boolean;
@@ -218,7 +222,7 @@ export class SdkSession {
   }
 
   async applyPermissionSettings(
-    settings: Pick<Settings, "sandbox" | "permissions">,
+    settings: ClaudePermissionFlagSettings,
   ): Promise<void> {
     await this.query?.applyFlagSettings(settings);
   }

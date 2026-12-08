@@ -3523,7 +3523,7 @@ describe("bridge", () => {
                     enabled: true,
                     filesystem: { allowWrite: [sharedWorktreeRoot] },
                   })
-                : { enabled: false },
+                : null,
               permissions: { additionalDirectories: [sharedWorktreeRoot] },
             });
             expect(queries).toHaveLength(1);
@@ -5321,16 +5321,18 @@ describe("bridge", () => {
             );
             expect(getLatestQueryOptions()).not.toHaveProperty("sandbox");
             expect(getLatestQueryOptions().settings).toMatchObject({
-              sandbox: { enabled: false },
               permissions: { additionalDirectories: [] },
             });
+            expect(getLatestQueryOptions().settings).not.toHaveProperty(
+              "sandbox",
+            );
           } else {
             expect(queries[1]?.setPermissionMode).toHaveBeenLastCalledWith(
               full ? "bypassPermissions" : "auto",
             );
             expect(queries[1]?.applyFlagSettings).toHaveBeenLastCalledWith({
               sandbox: full
-                ? { enabled: false }
+                ? null
                 : expect.objectContaining({
                     enabled: true,
                     filesystem: { allowWrite: [sharedWorktreeRoot] },
@@ -5470,6 +5472,82 @@ describe("bridge", () => {
       await bridge.flushWork();
       queries.at(-1)?.finish();
       await bridge.waitForResponse(4);
+      queries.forEach((query) => query.finish());
+      bridge.restore();
+    }
+  });
+
+  it("leaves the user's own Claude Code sandbox in force when permissions change without bb's sandbox", async () => {
+    const bridge = createBridgeJsonRpcTestHarness(handleLine);
+    const queries: ControlledClaudeQuery[] = [];
+    queryMock.mockImplementation(() => {
+      const query = createControlledClaudeQuery();
+      queries.push(query);
+      return query;
+    });
+    const threadId = "thread-own-sandbox";
+    const workspaceOptions = (
+      permissionMode: "accept-edits" | "auto",
+      sandboxEnabled: boolean,
+    ) => ({
+      permissionMode,
+      permissionScope: "workspace",
+      approvalReviewer: permissionMode === "auto" ? "automatic" : "user",
+      permissionEscalation: "ask",
+      instructions: "test",
+      providerOptions: { workflowsEnabled: false, sandboxEnabled },
+    });
+
+    try {
+      bridge.sendRequest(1, "thread/start", {
+        threadId,
+        cwd: "/tmp/worktree",
+        instructionMode: "append",
+        options: workspaceOptions("accept-edits", false),
+      });
+      await bridge.waitForResponse(1);
+
+      for (const [id, permissionMode, sandboxEnabled] of [
+        [2, "auto", false],
+        [3, "auto", true],
+        [4, "auto", false],
+      ] as const) {
+        bridge.sendRequest(id, "turn/start", {
+          ...canonicalTurnParams({
+            threadId,
+            providerThreadId: threadId,
+            input: [{ type: "text", text: `turn ${id}` }],
+          }),
+          options: workspaceOptions(permissionMode, sandboxEnabled),
+        });
+        await bridge.flushWork();
+        expect(queries[0]?.applyFlagSettings).toHaveBeenLastCalledWith({
+          sandbox: sandboxEnabled
+            ? expect.objectContaining({ enabled: true })
+            : null,
+          permissions: { additionalDirectories: [] },
+        });
+        await expect(readNextPromptText(getLatestQueryCall())).resolves.toBe(
+          `turn ${id}`,
+        );
+        await bridge.waitForResponse(id);
+        queries[0]?.emit(createSuccessfulResultMessage(threadId));
+        await bridge.flushWork();
+      }
+      expect(queries).toHaveLength(1);
+      expect(queries[0]?.applyFlagSettings).not.toHaveBeenCalledWith(
+        expect.objectContaining({ sandbox: { enabled: false } }),
+      );
+    } finally {
+      bridge.sendRequest(5, "thread/stop", {
+        threadId,
+        providerThreadId: threadId,
+        intent: "interrupt",
+        activeTurnId: null,
+      });
+      await bridge.flushWork();
+      queries.at(-1)?.finish();
+      await bridge.waitForResponse(5);
       queries.forEach((query) => query.finish());
       bridge.restore();
     }
