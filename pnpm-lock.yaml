@@ -3472,6 +3472,9 @@ importers:
 
   packages/skill-index:
     dependencies:
+      '@bb/file-transfer':
+        specifier: workspace:*
+        version: link:../file-transfer
       gray-matter:
         specifier: ^4.0.3
         version: 4.0.3
