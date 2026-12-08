@@ -3,6 +3,7 @@ import {
   APP_SURFACE_API,
   APP_SURFACE_HEADER_NAME,
   CALLER_THREAD_HEADER_NAME,
+  CALLER_THREAD_TOKEN_HEADER_NAME,
   CLI_REQUEST_HEADER_NAME,
   parseRequestAppSurface,
   type RequestAppSurface,
@@ -13,6 +14,7 @@ import {
   PLUGIN_RPC_CALLER_HEADER,
   type PluginRpcCallerResolution,
 } from "./services/plugins/plugin-rpc-caller.js";
+import type { ThreadTokens } from "./services/threads/thread-tokens.js";
 
 export const TRUSTED_REMOTE_ADDRESS_CONTEXT_KEY = "bbTrustedRemoteAddress";
 const GATE_OAUTH_SCOPE_HEADER_NAME = "x-bb-gate-oauth-scope";
@@ -93,7 +95,8 @@ export function resolveRequestAppSurface(
 
 export type RequestSource =
   | { kind: "plugin"; pluginId: string }
-  | { kind: "cli"; callerThreadId: string | null }
+  | { kind: "agent"; threadId: string }
+  | { kind: "cli"; unverifiedThreadId: string | null }
   | { kind: "app"; surface: Exclude<RequestAppSurface, "api"> }
   | { kind: "api" };
 
@@ -101,21 +104,29 @@ export type ResolvePluginRpcCaller = (
   token: string | undefined,
 ) => PluginRpcCallerResolution;
 
+interface RequestSourceVerifiers {
+  resolvePluginCaller: ResolvePluginRpcCaller;
+  threadTokens: Pick<ThreadTokens, "verify">;
+}
+
 export function resolveRequestSource(
   context: RequestHeaderReader,
-  resolvePluginCaller: ResolvePluginRpcCaller,
+  verifiers: RequestSourceVerifiers,
 ): RequestSource {
-  const pluginCaller = resolvePluginCaller(
+  const pluginCaller = verifiers.resolvePluginCaller(
     context.req.header(PLUGIN_RPC_CALLER_HEADER),
   );
   if (pluginCaller.ok && pluginCaller.caller.kind === "plugin") {
     return { kind: "plugin", pluginId: pluginCaller.caller.pluginId };
   }
   if (context.req.header(CLI_REQUEST_HEADER_NAME) !== undefined) {
-    return {
-      kind: "cli",
-      callerThreadId: context.req.header(CALLER_THREAD_HEADER_NAME) ?? null,
-    };
+    const threadId = context.req.header(CALLER_THREAD_HEADER_NAME) ?? null;
+    const token = context.req.header(CALLER_THREAD_TOKEN_HEADER_NAME);
+    return threadId !== null &&
+      token !== undefined &&
+      verifiers.threadTokens.verify({ threadId, token })
+      ? { kind: "agent", threadId }
+      : { kind: "cli", unverifiedThreadId: threadId };
   }
   const surface = resolveRequestAppSurface(context);
   return surface === "api" ? { kind: "api" } : { kind: "app", surface };

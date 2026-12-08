@@ -2,6 +2,7 @@ import {
   resolveHostEnvironment,
   mergeHostAndProviderEnvironment,
 } from "../hosts/host-environment.js";
+import { THREAD_TOKEN_ENV_NAME } from "@bb/config/app-surface";
 import { getEnvironment, getHost, getProject } from "@bb/db";
 import { PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS } from "@get-bb/plugin-sdk/internal/host-policy";
 import type {
@@ -336,18 +337,29 @@ export async function resolveThreadRuntimeCommandConfig(
   const mcpServers = await resolvePluginMcpServers({ context: pluginContext });
   markTurnTraceSpan("runtimeConfig.pluginConfig");
   const contributedEnv = mergeHostAndProviderEnvironment(
-    await resolveHostEnvironment(deps, {
-      hostId: host.id,
-      projectId: project.id,
-    }),
-    await resolvePluginProviderEnv({
-      providerId: args.thread.providerId,
-      context: {
-        threadId: args.thread.id,
-        projectId: project.id,
+    mergeHostAndProviderEnvironment(
+      await resolveHostEnvironment(deps, {
         hostId: host.id,
+        projectId: project.id,
+      }),
+      await resolvePluginProviderEnv({
+        providerId: args.thread.providerId,
+        context: {
+          threadId: args.thread.id,
+          projectId: project.id,
+          hostId: host.id,
+        },
+      }),
+    ),
+    [
+      {
+        name: THREAD_TOKEN_ENV_NAME,
+        value: deps.threadTokens.issue(args.thread.id),
+        source: { core: "thread-token" },
+        reason: "Proves bb CLI calls from this agent come from this thread",
+        recordValue: false,
       },
-    }),
+    ],
   );
   markTurnTraceSpan("runtimeConfig.env");
   const injectedSkillSources = (

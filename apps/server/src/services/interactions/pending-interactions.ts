@@ -382,6 +382,7 @@ export class PendingInteractionLifecycle {
       lifecycleDedupers: args.lifecycleDedupers,
       logger: args.logger,
       machineAuth: args.machineAuth,
+      threadTokens: args.threadTokens,
       providerRegistry: args.providerRegistry,
       pluginHostArtifacts: args.pluginHostArtifacts,
       aiServices: args.aiServices,

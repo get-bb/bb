@@ -41,6 +41,7 @@ type GlobalSkillInstallDeps = Pick<
   | "lifecycleDedupers"
   | "logger"
   | "machineAuth"
+  | "threadTokens"
   | "providerRegistry"
   | "aiServices"
   | "pluginHostArtifacts"
