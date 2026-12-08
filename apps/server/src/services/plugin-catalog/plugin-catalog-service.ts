@@ -1176,7 +1176,7 @@ export function createPluginCatalogService(deps: {
     },
 
     async search(rawQuery) {
-      const query = rawQuery.trim().toLowerCase();
+      const terms = rawQuery.toLowerCase().match(/\S+/g) ?? [];
       const collectionIndex = reservedCollections;
       const categoryOrder = new Map<string, number>(
         collectionIndex.categories.map((category, index) => [
@@ -1262,24 +1262,23 @@ export function createPluginCatalogService(deps: {
         ),
       );
       return catalogEntries
-        .filter(
-          (entry) =>
-            query.length === 0 ||
-            [
-              entry.result.entryId,
-              entry.pluginId,
-              entry.result.displayName,
-              entry.result.description,
-              entry.result.category ?? "",
-              ...entry.result.listings.map(
-                (listing) => listing.marketplaceDisplayName,
-              ),
-              ...entry.tags,
-            ]
-              .join("\n")
-              .toLowerCase()
-              .includes(query),
-        )
+        .filter((entry) => {
+          if (terms.length === 0) return true;
+          const searchableText = [
+            entry.result.entryId,
+            entry.pluginId,
+            entry.result.displayName,
+            entry.result.description,
+            entry.result.category ?? "",
+            ...entry.result.listings.map(
+              (listing) => listing.marketplaceDisplayName,
+            ),
+            ...entry.tags,
+          ]
+            .join("\n")
+            .toLowerCase();
+          return terms.every((term) => searchableText.includes(term));
+        })
         .sort((left, right) => {
           const marketplaceDifference =
             left.marketplaceRank - right.marketplaceRank;
