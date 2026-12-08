@@ -26,6 +26,7 @@ import {
   type PromptInput,
 } from "@bb/domain";
 import {
+  sendMessageResponseSchema,
   threadResponseSchema,
   threadTimelineResponseSchema,
 } from "@bb/server-contract";
@@ -772,6 +773,60 @@ describe("public thread fork route", () => {
       expect(sentStart.command).toMatchObject({
         fork: forkDescriptor,
         input: textInput("Continue the fork"),
+      });
+    });
+  });
+
+  it("dispatches a message queued before an idle fork is accepted", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, sourceThread } = seedForkSource(harness);
+      const response = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+      });
+      expect(response.status).toBe(201);
+      const fork = threadResponseSchema.parse(await readJson(response));
+      expect(fork.environmentId).toBe(environment.id);
+      const start = await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "thread.start" && command.threadId === fork.id,
+      );
+      expect(start.command).toMatchObject({
+        fork: { sourceProviderThreadId: "provider-fork-source" },
+        input: [],
+      });
+      expect(getThread(harness.db, fork.id)?.status).toBe("starting");
+
+      const input = textInput("Continue after fork startup");
+      const send = await harness.app.request(
+        `/api/v1/threads/${fork.id}/send`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ input, mode: "auto" }),
+        },
+      );
+      expect(send.status).toBe(200);
+      expect(
+        sendMessageResponseSchema.parse(await readJson(send)),
+      ).toMatchObject({
+        delivery: "queued",
+        queuedMessage: { waitingOn: { kind: "provisioning" } },
+      });
+
+      await reportQueuedCommandSuccess(harness, start, {
+        providerThreadId: "provider-idle-fork",
+      });
+
+      await vi.waitFor(() => {
+        const thread = getThread(harness.db, fork.id);
+        const waits = listQueuedThreadMessages(harness.db, fork.id).map(
+          (message) => message.waitingOn,
+        );
+        expect(
+          listQueuedThreadCommands(harness, "turn.submit", fork.id),
+          `fork is ${thread?.status}; queue waits: ${waits.join(", ")}`,
+        ).toMatchObject([{ input }]);
       });
     });
   });

@@ -291,6 +291,7 @@ async function executePreparedQueuedMessageDispatch(
       await runWorkspaceReadyDispatch(deps, wake.threadId);
       return;
     case "thread-ready":
+      releaseProvisioningWaitsOnIdleThread(deps, wake.threadId);
       await runThreadReadyDispatch(deps, wake.threadId);
       return;
     case "turn-started":
@@ -325,6 +326,14 @@ async function executePreparedQueuedMessageDispatch(
       await orphanedPluginWaitSweep(deps, wake.plugins).run(deps, Date.now());
       return;
   }
+}
+
+function releaseProvisioningWaitsOnIdleThread(
+  deps: QueueDispatchDeps,
+  threadId: string,
+): void {
+  if (getThread(deps.db, threadId)?.status !== "idle") return;
+  clearThreadQueueWaitsOfKind(deps, { threadId, kind: "provisioning" });
 }
 
 async function runThreadReadyDispatch(
