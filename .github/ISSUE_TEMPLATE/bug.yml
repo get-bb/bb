@@ -40,7 +40,6 @@ body:
     attributes:
       label: Expected vs actual
       description: Paste actual output verbatim (terminal, logs, HTTP responses, `bb thread log` excerpts). Attach a screenshot for visual bugs and say what to look at. Then state what you expected.
-      render: text
     validations:
       required: true
   - type: textarea
