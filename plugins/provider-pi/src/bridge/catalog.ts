@@ -11,6 +11,7 @@ import { buildPiAvailableModels, type PiCatalogModel } from "../model-list.js";
 import {
   PiRpcChild,
   PiRpcChildExitedError,
+  PiRpcTimeoutError,
   type PiRpcChildExitInfo,
 } from "./rpc-child.js";
 
@@ -207,7 +208,9 @@ async function spawnCatalog(
       return new Promise((resolveReply, rejectReply) => {
         const timeout = setTimeout(() => {
           pendingReplies.delete(id);
-          rejectReply(new Error(`pi did not answer ${method} in time`));
+          rejectReply(
+            new PiRpcTimeoutError(`pi did not answer ${method} in time`),
+          );
         }, timeoutMs);
         timeout.unref?.();
         pendingReplies.set(id, {

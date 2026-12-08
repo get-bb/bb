@@ -649,21 +649,19 @@ function refuseRequest(
 ): void {
   draft.remove(request.requestId);
   if (draft.state.deleted) return;
+  draft.effect({
+    kind: "append-request-rejected",
+    requestId: request.requestId,
+    reason: answer.code,
+    message: answer.message,
+  });
   if (request.kind === "thread-start") {
     draft.effect({ kind: "clear-provision-schedule" });
-  } else {
-    draft.effect({
-      kind: "append-request-rejected",
-      requestId: request.requestId,
-      reason: answer.code,
-      message: answer.message,
-    });
-    if (
-      answer.code === COMPETING_TURN_ERROR_CODE &&
-      draft.state.activeTurnId !== null
-    ) {
-      return;
-    }
+  } else if (
+    answer.code === COMPETING_TURN_ERROR_CODE &&
+    draft.state.activeTurnId !== null
+  ) {
+    return;
   }
   if (answer.expectedTurnCompleted) return;
   draft.effect({

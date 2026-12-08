@@ -1,4 +1,8 @@
-import type { BridgeErrorData, ProviderRecoveryHint } from "../errors.js";
+import {
+  isBridgeJsonRpcErrorCode,
+  type BridgeErrorData,
+  type ProviderRecoveryHint,
+} from "../errors.js";
 
 export type BridgeJsonRpcId = string | number;
 
@@ -101,6 +105,14 @@ export function runBridgeRequest<
       args.sendError(args.request.id, error.code, error.message, {
         recovery: error.recovery,
       });
+      return;
+    }
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      isBridgeJsonRpcErrorCode(error.code)
+    ) {
+      args.sendError(args.request.id, error.code, error.message);
       return;
     }
     const message = error instanceof Error ? error.message : String(error);

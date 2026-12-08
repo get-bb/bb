@@ -13,7 +13,7 @@ import {
   listQueuedThreadMessages,
   setThreadExecutionOverride,
 } from "@bb/db";
-import type { ThreadQueuedMessage } from "@bb/domain";
+import { threadSchema, type ThreadQueuedMessage } from "@bb/domain";
 import type { PluginHookName } from "@get-bb/plugin-sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -40,6 +40,11 @@ import {
   seedThreadRuntimeState,
 } from "../helpers/seed.js";
 import { textInput } from "../helpers/prompt-input.js";
+import {
+  forgetQueuedCommand,
+  reportQueuedCommandError,
+  waitForQueuedCommand,
+} from "../helpers/commands.js";
 import { withTestHarness, type TestAppHarness } from "../helpers/test-app.js";
 import { listEvents } from "@bb/db/testing";
 
@@ -435,6 +440,22 @@ describe("the turn.failed announcement", () => {
       expect(
         buildTurnFailedEvent(harness.db, unmapped.thread.id)?.errorInfo,
       ).toBeNull();
+
+      const timedOut = seedFailableThread(harness, "host-door-timeout");
+      seedDoorRejection(harness, {
+        environmentId: timedOut.environment.id,
+        threadId: timedOut.thread.id,
+        requestId: timedOut.requestId,
+        reason: "provider_timeout",
+      });
+      failThread(harness, timedOut.thread.id);
+      expect(
+        buildTurnFailedEvent(harness.db, timedOut.thread.id)?.errorInfo,
+      ).toEqual({
+        category: "connection-failed",
+        providerCode: null,
+        httpStatusCode: null,
+      });
     });
   });
 
@@ -1302,5 +1323,170 @@ describe("pooled provider retry integration", () => {
         await rm(dataDir, { recursive: true, force: true });
       }
     });
+  });
+
+  it.each([
+    {
+      name: "retries a thread.start failure coded as provider_timeout",
+      errorCode: "provider_timeout",
+      shouldRetry: true,
+    },
+    {
+      name: "declines a generic command_failed thread.start failure",
+      errorCode: "command_failed",
+      shouldRetry: false,
+    },
+  ])("$name", async ({ errorCode, shouldRetry }) => {
+    const scratchDir = await mkdtemp(
+      path.join(tmpdir(), "bb-thread-start-timeout-"),
+    );
+    try {
+      await withTestHarness(async (harness) => {
+        const { host } = seedHostSession(harness.deps, {
+          id: `host-start-${errorCode}`,
+        });
+        const { project } = seedProjectWithSource(harness.deps, {
+          path: scratchDir,
+          hostId: host.id,
+        });
+        const environment = seedEnvironment(harness.deps, {
+          projectId: project.id,
+          hostId: host.id,
+          path: scratchDir,
+        });
+        const text = "First prompt";
+        const response = await harness.app.request("/api/v1/threads", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            origin: "app",
+            projectId: project.id,
+            providerId: "pi",
+            model: "default",
+            input: [{ type: "text", text }],
+            environment: { type: "reuse", environmentId: environment.id },
+          }),
+        });
+        expect(response.status).toBe(201);
+        const { id: threadId } = threadSchema.parse(await response.json());
+        const isThreadStart = ({
+          command,
+        }: Awaited<ReturnType<typeof waitForQueuedCommand>>) =>
+          command.type === "thread.start" && command.threadId === threadId;
+        const start = await waitForQueuedCommand(harness, isThreadStart);
+        if (start.command.type !== "thread.start") {
+          throw new Error("Expected thread.start");
+        }
+        await reportQueuedCommandError(harness, start, {
+          errorCode,
+          errorMessage: "unclassified prose",
+        });
+        expect(getThread(harness.db, threadId)?.status).toBe("error");
+        expect(
+          listEvents(harness.db, { threadId })
+            .filter((event) => event.type === "client/turn/rejected")
+            .map((row) => JSON.parse(row.data)),
+        ).toContainEqual({
+          requestId: start.command.requestId,
+          reason: errorCode,
+          message: "unclassified prose",
+        });
+        const failure = buildTurnFailedEvent(harness.db, threadId);
+        if (failure === null) {
+          throw new Error("Expected a turn.failed payload");
+        }
+        expect(failure).toMatchObject({
+          requestId: start.command.requestId,
+          inputAccepted: false,
+          errorInfo: shouldRetry
+            ? {
+                category: "connection-failed",
+                providerCode: null,
+                httpStatusCode: null,
+              }
+            : null,
+        });
+
+        const retry = createFakePluginHost({
+          pluginId: "provider-retry",
+          sdk: {
+            threads: {
+              retry: async (request) => {
+                const thread = getThread(harness.db, request.threadId);
+                if (thread === null) {
+                  throw new Error("Retry must target the same thread");
+                }
+                return retryFailedTurn(harness.deps, {
+                  thread,
+                  request: {
+                    turnRequestId: request.turnRequestId ?? null,
+                    sendAt: request.sendAt ?? null,
+                    reason: request.reason ?? "Retry",
+                  },
+                });
+              },
+            },
+          },
+        });
+        try {
+          const { default: providerRetryPlugin } = (await import(
+            new URL(
+              "../../../../plugins/provider-retry/server.ts",
+              import.meta.url,
+            ).href
+          )) as { default: (bb: BbPluginApi) => Promise<void> };
+          await providerRetryPlugin(retry.bb);
+          const result = await retry.harness.behavior.emitThreadEvent(
+            "turn.failed",
+            failure,
+          );
+          expect(result.errors).toEqual([]);
+          const diagnostic = await retry.harness.behavior.callRpc(
+            "decision.get",
+            { threadId },
+          );
+          expect(diagnostic).toMatchObject({
+            requestId: start.command.requestId,
+            availability: { kind: "not-routed" },
+            decision: shouldRetry
+              ? { kind: "retry", reason: "Provider unavailable" }
+              : { kind: "decline", reason: "not-retryable" },
+          });
+          const queued = listQueuedThreadMessages(harness.db, threadId);
+          if (!shouldRetry) {
+            expect(queued).toEqual([]);
+            return;
+          }
+          expect(queued).toHaveLength(1);
+          const [row] = queued;
+          if (row?.sendAt == null) {
+            throw new Error("Expected a scheduled retry");
+          }
+          expect(toThreadQueuedMessage(row).payload).toMatchObject({
+            kind: "retry",
+            retryOfTurnRequestId: start.command.requestId,
+            attempt: 2,
+          });
+          await runQueuedMessageDispatch(harness.deps, {
+            kind: "time-reached",
+            now: row.sendAt + 1,
+          });
+          const restarted = await waitForQueuedCommand(harness, isThreadStart);
+          try {
+            expect(restarted.command).toMatchObject({
+              type: "thread.start",
+              threadId,
+              input: [{ type: "text", text }],
+            });
+          } finally {
+            forgetQueuedCommand(restarted);
+          }
+        } finally {
+          await retry.harness.dispose();
+        }
+      });
+    } finally {
+      await rm(scratchDir, { recursive: true, force: true });
+    }
   });
 });

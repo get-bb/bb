@@ -969,4 +969,34 @@ describe("lost daemons and thread starts", () => {
     });
     expect(reported.next.status).toBe("active");
   });
+
+  it("records client/turn/rejected with the answer code when a thread-start request is refused", () => {
+    const refused = step(
+      state({
+        status: "starting",
+        requests: [request({ kind: "thread-start", phase: "sent" })],
+      }),
+      {
+        type: "request.answered",
+        requestId: "req-1",
+        answer: {
+          kind: "refused",
+          code: "provider_timeout",
+          commandType: "thread.start",
+          expectedTurnCompleted: false,
+          message: "pi did not answer get_state in time",
+          scopeTurnId: null,
+        },
+      },
+    );
+    expect(refused.next.status).toBe("error");
+    expect(refused.next.requests).toEqual([]);
+    expect(rejections(refused.transition.effects)).toEqual([
+      { requestId: "req-1", reason: "provider_timeout" },
+    ]);
+    expect(kinds(refused.transition.effects)).toContain(
+      "clear-provision-schedule",
+    );
+    expect(kinds(refused.transition.effects)).toContain("append-system-error");
+  });
 });
