@@ -112,11 +112,36 @@ function findVirtualizedViewport(container: HTMLElement): HTMLElement | null {
   return container.querySelector<HTMLElement>("[data-bb-source-code-viewport]");
 }
 
+function isScrollableElement(element: HTMLElement): boolean {
+  if (element.scrollHeight <= element.clientHeight) {
+    return false;
+  }
+  const overflowY = window.getComputedStyle(element).overflowY;
+  return (
+    overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay"
+  );
+}
+
+function findScrollViewport(container: HTMLElement): HTMLElement | null {
+  const viewport = findVirtualizedViewport(container);
+  if (viewport !== null && viewport.scrollHeight > viewport.clientHeight) {
+    return viewport;
+  }
+  let current = container.parentElement;
+  while (current !== null) {
+    if (isScrollableElement(current)) {
+      return current;
+    }
+    current = current.parentElement;
+  }
+  return viewport;
+}
+
 function approachVirtualizedTargetLine(
   container: HTMLElement,
   lineNumber: number,
 ) {
-  const viewport = findVirtualizedViewport(container);
+  const viewport = findScrollViewport(container);
   if (viewport === null) return;
   const viewportRect = viewport.getBoundingClientRect();
   const centerOffset = viewportRect.height / 2;
@@ -188,7 +213,7 @@ function getRenderedLineBounds(
 }
 
 function scrollTargetLine(container: HTMLElement, line: HTMLElement) {
-  const viewport = findVirtualizedViewport(container);
+  const viewport = findScrollViewport(container);
   if (viewport === null) return;
 
   const lineRect = line.getBoundingClientRect();
@@ -352,7 +377,7 @@ function BbSourceCode({
     const viewport =
       containerRef.current === null
         ? null
-        : findVirtualizedViewport(containerRef.current);
+        : findScrollViewport(containerRef.current);
     pendingViewportScrollTopRef.current = viewport?.scrollTop ?? null;
     setFullFileRequestedFor(fileIdentity);
   };
@@ -363,7 +388,7 @@ function BbSourceCode({
     const viewport =
       containerRef.current === null
         ? null
-        : findVirtualizedViewport(containerRef.current);
+        : findScrollViewport(containerRef.current);
     if (viewport === null) return;
     viewport.scrollTop = scrollTop;
     const frame = window.requestAnimationFrame(() => {

@@ -9,6 +9,7 @@ import type { WorkerPoolManager, WorkerStats } from "@pierre/diffs/worker";
 import { type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PluginSourceCode } from "@/components/plugin/PluginSourceCode";
+import { SOURCE_CODE_MAX_LINES } from "./source-code-budget";
 import { FilePreview } from "@/components/secondary-panel/FilePreview";
 import {
   PierreWorkerPoolGateContext,
@@ -276,5 +277,68 @@ describe("BbSourceCode line count", () => {
     const rendered = await screen.findByTestId("pierre-file");
     expect(rendered.textContent?.split("\n")).toHaveLength(5);
     expect(rendered.textContent).toBe(lines);
+  });
+});
+
+describe("PluginSourceCode highlight scrolling", () => {
+  it.each([
+    { name: "within the preview", line: 40 },
+    { name: "beyond the preview", line: SOURCE_CODE_MAX_LINES + 1 },
+  ])("scrolls to a highlighted line $name", async ({ line }) => {
+    const content = makeLines("highlight", line + 1);
+    renderWithWorkerPool(
+      <PluginSourceCode
+        path="src/highlight.ts"
+        content={content}
+        highlightedLines={{ start: line, end: line }}
+      />,
+    );
+
+    await settleLazyModules();
+    const file = await screen.findByTestId("pierre-file");
+    const viewport = file.closest<HTMLElement>(
+      "[data-bb-source-code-viewport]",
+    );
+    expect(viewport?.scrollTop).toBeGreaterThan(0);
+    expect(file.textContent?.split("\n").at(-1)).toBe(
+      `const highlight_${line + 1} = ${line + 1};`,
+    );
+  });
+
+  it("falls back to the nearest scrollable ancestor when the inner viewport does not overflow", async () => {
+    const content = makeLines("wrapped", 120);
+    const { container } = renderWithWorkerPool(
+      <div
+        data-testid="outer-scroll-wrapper"
+        style={{ maxHeight: "300px", overflowY: "auto" }}
+      >
+        <PluginSourceCode
+          path="src/wrapped.ts"
+          content={content}
+          highlightedLines={{ start: 80, end: 80 }}
+        />
+      </div>,
+    );
+
+    const outerWrapper = container.querySelector<HTMLElement>(
+      "[data-testid='outer-scroll-wrapper']",
+    );
+    expect(outerWrapper).not.toBeNull();
+    Object.defineProperty(outerWrapper, "clientHeight", {
+      configurable: true,
+      value: 300,
+    });
+    Object.defineProperty(outerWrapper, "scrollHeight", {
+      configurable: true,
+      value: 2000,
+    });
+
+    await settleLazyModules();
+    const file = await screen.findByTestId("pierre-file");
+    const viewport = file.closest<HTMLElement>(
+      "[data-bb-source-code-viewport]",
+    );
+    expect(viewport?.scrollTop).toBe(0);
+    expect(outerWrapper?.scrollTop).toBeGreaterThan(0);
   });
 });
