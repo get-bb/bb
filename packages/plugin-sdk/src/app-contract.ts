@@ -3546,6 +3546,12 @@ export interface ExperimentalComposerHistory {
 
 export type ExperimentalVoiceDelivery = "insert" | "send";
 
+/** Live microphone loudness for a voice recording. */
+export interface ExperimentalVoiceLevels {
+  /** The current RMS amplitude of the recorded audio from 0 to 1, or `null` while no audio is flowing. */
+  read(): number | null;
+}
+
 /** A voice recording whose transcription failed, kept for retry. */
 export interface ExperimentalFailedVoiceRecording {
   id: string;
@@ -3566,7 +3572,7 @@ export interface ExperimentalComposerVoice {
   isSupported: boolean;
   /** Why voice input is unavailable, as a message safe to show; read it only while `isSupported` is false. */
   unsupportedMessage: string;
-  stream: MediaStream | null;
+  levels: ExperimentalVoiceLevels | null;
   failedRecordings: readonly ExperimentalFailedVoiceRecording[];
   start(): void | Promise<void>;
   stop(): void;
@@ -3918,7 +3924,7 @@ export interface ExperimentalVoiceRecordingBarProps {
   isCompact: boolean;
   state: "recording" | "transcribing";
   delivery: ExperimentalVoiceDelivery;
-  stream: MediaStream | null;
+  levels: ExperimentalVoiceLevels | null;
   microphoneWarning: string | null;
   submitIcon: BbIconName;
   onConfirm(): void;

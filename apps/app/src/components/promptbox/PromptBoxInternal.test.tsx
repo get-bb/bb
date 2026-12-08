@@ -179,6 +179,7 @@ function createVoiceConfig(
     microphoneWarning: null,
     isSupported: true,
     stream: null,
+    levels: null,
     failedRecordings: [],
     start: vi.fn(),
     stop: vi.fn(),

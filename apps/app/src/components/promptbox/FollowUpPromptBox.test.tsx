@@ -230,7 +230,7 @@ vi.mock("@/components/promptbox/usePromptVoice", () => ({
   usePromptVoice: () => ({
     state: mocks.voiceState,
     isSupported: false,
-    stream: null,
+    levels: null,
     start: vi.fn(),
     stop: vi.fn(),
     cancel: vi.fn(),

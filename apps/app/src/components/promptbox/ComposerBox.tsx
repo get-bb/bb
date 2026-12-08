@@ -173,6 +173,7 @@ export interface PromptVoiceConfig extends Omit<
   "unsupportedMessage"
 > {
   unsupportedReason?: VoiceUnsupportedReason | null;
+  stream: MediaStream | null;
 }
 
 export interface PromptBoxSubmissionConfig extends Omit<
