@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { isCompactSecondaryPanelSwipeOpening } from "@/components/ui/secondary-panel-shelf-visibility";
 import { SidebarInsetSwipe } from "@/components/ui/sidebar-mobile";
+import { getSidebarMobilePanelWidth } from "@/components/ui/sidebar-mobile-motion";
 import { CompactSecondaryPanelShelf } from "./CompactSecondaryPanelShelf";
 
 function touchList(...touches: Touch[]): TouchList {
@@ -58,6 +59,7 @@ it.each([
           setOpenMobile={setOpenMobile}
           setSuppressMobileOpenAnimation={() => {}}
           setSuppressMobileCloseAnimation={() => {}}
+          getMobilePanelWidth={getSidebarMobilePanelWidth}
         />
         <CompactSecondaryPanelShelf
           open={false}

@@ -89,7 +89,7 @@ const EMPTY_THREAD_SHORTCUTS: ThreadShortcuts = {
 };
 
 interface AppSidebarProps {
-  onResizeMouseDown: (event: React.MouseEvent<HTMLDivElement>) => void;
+  onResizePointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
   isResizing: boolean;
   isBodyHidden: boolean;
   navigation: ResolvedSidebarNavigation;
@@ -99,7 +99,7 @@ interface AppSidebarProps {
 }
 
 export function AppSidebar({
-  onResizeMouseDown,
+  onResizePointerDown,
   isResizing,
   isBodyHidden,
   navigation,
@@ -390,7 +390,7 @@ export function AppSidebar({
       <SidebarResizeHandle
         testId="app-sidebar-resize-handle"
         isResizing={isResizing}
-        onMouseDown={onResizeMouseDown}
+        onPointerDown={onResizePointerDown}
       />
     </>
   );
