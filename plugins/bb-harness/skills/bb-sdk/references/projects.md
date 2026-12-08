@@ -327,6 +327,9 @@ Returns: `{ builtInGit: { status: "logged in" | "not logged in" | "overridden" |
 
 ```ts
 {
+  attention?: "ids";
+  limit?: number;
+  view?: "compact";
 }
 ```
 
@@ -563,6 +566,9 @@ Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUr
 
 ```ts
 {
+  attention?: "ids";
+  limit?: number;
+  view?: "compact";
 }
 ```
 

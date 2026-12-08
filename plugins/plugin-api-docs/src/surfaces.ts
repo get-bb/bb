@@ -166,7 +166,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Replace the sidebar's thread list with one your plugin renders. With this, a plugin can:",
         bullets: [
           "Group, sort, and draw every row your own way",
-          "Read live threads, sections, projects, and run status",
+          "Read live threads, sections, projects, and run status, with opt-in paging for active threads",
           "Use optimistic SDK writes and bb's actions to move, pin, rename, restore, archive, and split threads",
           "Keep bb's New thread button, search, and footer around it",
         ],
@@ -178,6 +178,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "experimental_useThread",
           "ExperimentalThreadState",
           "ExperimentalThread",
+          "PluginSidebarThreadsState.experimental_page",
           "PluginSidebarThreadsState.experimental_archived",
           "PluginSidebarThreadsState.experimental_hosts",
           "PluginSidebarThreadsState",

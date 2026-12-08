@@ -9,6 +9,17 @@
 }
 ```
 
+### SidebarThreadPageArgs
+
+```ts
+{
+  cursor?: string;
+  limit?: number;
+  sectionId?: string;
+  unsectioned?: boolean;
+}
+```
+
 ### ThreadActionArgs
 
 ```ts

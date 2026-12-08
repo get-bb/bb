@@ -1,3 +1,4 @@
+import { useThreads } from "@/hooks/queries/thread-queries";
 import { createCoreComposerActions } from "@/lib/plugin-composer-handle";
 import {
   readPendingAttachmentUploads,
@@ -871,15 +872,35 @@ export function NewThreadComposer({
     () => new Map(availableHosts.map((host) => [host.id, host])),
     [availableHosts],
   );
+  const [requestedReuseOptions, setRequestedReuseOptions] = useState(false);
+  const hasPartialNavigation = sidebarNavigationQuery.data?.page !== undefined;
+  const projectThreadQuery = useThreads(
+    { projectId, archived: false },
+    {
+      enabled:
+        hasPartialNavigation &&
+        requestedReuseOptions &&
+        sidebarNavigationSettled,
+    },
+  );
   const projectThreads = useMemo(() => {
     const navigation = sidebarNavigationQuery.data;
     if (!navigation) return undefined;
+    if (hasPartialNavigation && projectThreadQuery.data !== undefined) {
+      return projectThreadQuery.data;
+    }
     if (isProjectless) return navigation.personalProject.threads;
     return navigation.projects.find((project) => project.id === projectId)
       ?.threads;
-  }, [isProjectless, projectId, sidebarNavigationQuery.data]);
+  }, [
+    hasPartialNavigation,
+    isProjectless,
+    projectId,
+    projectThreadQuery.data,
+    sidebarNavigationQuery.data,
+  ]);
   const reuseThreadOptionsLoading =
-    projectThreads === undefined && !sidebarNavigationSettled;
+    !sidebarNavigationSettled || projectThreadQuery.isLoading;
   const threadDerivedReuseOptions = useMemo(
     () =>
       buildReuseThreadOptions(
@@ -2067,6 +2088,7 @@ export function NewThreadComposer({
     [changeEnvironment],
   );
   const handleSelectReuse = useCallback(() => {
+    setRequestedReuseOptions(true);
     changeEnvironment(REUSE_VALUE_WITHOUT_ENVIRONMENT);
   }, [changeEnvironment]);
 

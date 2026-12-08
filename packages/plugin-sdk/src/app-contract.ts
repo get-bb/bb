@@ -1640,6 +1640,13 @@ export interface PluginSidebarSection {
 }
 
 export interface PluginSidebarThreadsState {
+  /** The bounded active list, when explicitly requested by the caller. */
+  experimental_page?: {
+    hasNextPage: boolean;
+    isFetchingNextPage: boolean;
+    isFetchNextPageError: boolean;
+    fetchNextPage(): Promise<void>;
+  };
   /** Null when archived threads were not requested. */
   experimental_archived: {
     status: "loading" | "ready" | "error";
@@ -6949,10 +6956,11 @@ export interface PluginSdkApp {
   experimental_useActiveComposer(): PluginComposerApi | null;
   /**
    * The sidebar's live thread view (see {@link PluginSidebarThreadsState}).
-   * Reads the host's own cache and realtime subscriptions, so it costs no
-   * extra request and updates exactly when the built-in sidebar does.
+   * Shares the host's query cache and realtime subscriptions with readers
+   * using the same options.
    *
-   * Active threads are uncapped. Opting into archived threads uses the host
+   * Active threads are uncapped unless experimental_paginateActive is set.
+   * Opting into archived threads uses the host
    * archive query; request more pages through `experimental_archived`.
    * `threads` contains the selected lifecycles across loaded pages. Thread
    * objects keep their identity across updates while the underlying entry is
@@ -6965,7 +6973,18 @@ export interface PluginSdkApp {
    */
   experimental_useSidebarThreads(options?: {
     /** Defaults to active threads only. An empty selection also means active. */
-    experimental_lifecycles: readonly ("active" | "archived")[];
+    experimental_lifecycles?: readonly ("active" | "archived")[];
+    /** Read pinned trees and one page of recent active roots. */
+    experimental_paginateActive?: boolean;
+    /** Unpinned active roots per page (default 50, max 100); only used when paginating. */
+    limit?: number;
+    experimental_enabled?: boolean;
+    /** Read only active threads in one project, optionally related to a thread. */
+    experimental_projectFilter?: {
+      projectId: string | undefined;
+      parentThreadId?: string;
+      sourceThreadId?: string;
+    };
   }): PluginSidebarThreadsState;
   /**
    * Thread actions bound to the host's mutations (see
@@ -7199,7 +7218,9 @@ export interface PluginSdkApp {
    * rollups on collapsed groups. One subscription for the whole list; prefer
    * {@link PluginSdkApp.useSidebarThreadDraft} inside a row.
    */
-  useSidebarThreadDraftIds(): ReadonlySet<string>;
+  useSidebarThreadDraftIds(
+    threads?: readonly Pick<PluginSidebarThread, "id" | "projectId">[],
+  ): ReadonlySet<string>;
   /**
    * The row status another plugin set on this thread (see
    * {@link PluginSidebarThreadRowStatus}), or null. Draw it where bb's row

@@ -162,7 +162,11 @@ const THREAD_LISTS: ViewFamily = {
     if (isRecord(data) && Array.isArray(data.pages))
       return data.pages.map((page: unknown, index) => ({
         key: `page:${index}`,
-        items: Array.isArray(page) ? page : [],
+        items: Array.isArray(page)
+          ? page
+          : isRecord(page) && Array.isArray(page.threads)
+            ? page.threads
+            : [],
       }));
     if (isRecord(data) && Array.isArray(data.threads))
       return [{ key: "threads", items: data.threads }];
@@ -173,15 +177,25 @@ const THREAD_LISTS: ViewFamily = {
     if (isRecord(data) && Array.isArray(data.pages))
       return {
         ...data,
-        pages: data.pages.map(
-          (page: unknown, index) => items.get(`page:${index}`) ?? page,
-        ),
+        pages: data.pages.map((page: unknown, index) => {
+          const threads = items.get(`page:${index}`);
+          return threads === undefined
+            ? page
+            : isRecord(page)
+              ? { ...page, threads }
+              : threads;
+        }),
       };
     const threads = items.get("threads");
     if (isRecord(data) && threads !== undefined) return { ...data, threads };
     return data;
   },
   ...ROW_ITEMS,
+};
+
+const SIDEBAR_PAGES: ViewFamily = {
+  ...THREAD_LISTS,
+  membership: () => "active",
 };
 
 const SEARCH: ViewFamily = {
@@ -226,8 +240,11 @@ const DETAIL: ViewFamily = {
 
 function familyOf(queryKey: QueryKey): ViewFamily | undefined {
   const [head] = queryKey;
-  if (head === sidebarNavigationQueryKey()[0])
-    return queryKey.length === 1 ? SIDEBAR : undefined;
+  if (head === sidebarNavigationQueryKey()[0]) {
+    if (queryKey[1] === "compact-pages") return SIDEBAR_PAGES;
+    if (queryKey.length === 1 || queryKey[1] === "compact") return SIDEBAR;
+    return undefined;
+  }
   if (head === threadsQueryKey()[0])
     return queryKey.length > 1 ? THREAD_LISTS : undefined;
   if (head === threadSearchQueryKeyPrefix()[0]) return SEARCH;

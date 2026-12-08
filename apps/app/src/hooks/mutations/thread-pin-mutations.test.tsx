@@ -13,6 +13,7 @@ import {
   makeSidebarBootstrapResponse,
 } from "@/test/fixtures/projects";
 import { makeThreadResponse } from "@/test/fixtures/thread-responses";
+import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import type { QueryClient } from "@tanstack/react-query";
 import {
@@ -71,6 +72,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 }));
 vi.mock("@/lib/sdk", () => ({
   sdk: {
+    system: { config: vi.fn(async () => makeSystemConfig()) },
     threads: {
       get: vi.fn(),
       list: vi.fn(),
@@ -84,6 +86,7 @@ vi.mock("@/hooks/useRealtimeSubscription", () => ({
   useEnvironmentListRealtimeSubscription: () => {},
   useHostListRealtimeSubscription: () => {},
   useProjectListRealtimeSubscription: () => {},
+  useSystemRealtimeSubscription: () => {},
   useThreadDetailRealtimeSubscription: () => {},
   useThreadListRealtimeSubscription: () => {},
 }));

@@ -1910,6 +1910,151 @@ export function listThreadsWithPendingInteractionStateForProjects(
   return rows.map(toThreadWithPendingInteractionState);
 }
 
+
+export interface SidebarThreadCursor {
+  inactive: number;
+  attentionAt: number;
+  createdAt: number;
+  id: string;
+}
+
+interface SidebarThreadPageOptions {
+  cursor: SidebarThreadCursor | null;
+  limit: number;
+  sectionId?: string | null;
+}
+
+interface SidebarThreadPage {
+  threads: ThreadWithPendingInteractionState[];
+  nextCursor: SidebarThreadCursor | null;
+}
+
+const visibleSidebarThreads = sql`
+  SELECT t.id, t.parent_thread_id, t.section_id, t.status, t.pinned_at,
+    t.latest_attention_at, t.created_at, t.last_read_at
+  FROM threads t JOIN projects p ON p.id = t.project_id
+  WHERE t.archived_at IS NULL AND t.deleted_at IS NULL AND t.visibility = 'visible'
+    AND p.deleted_at IS NULL AND p.kind IN ('standard', 'personal')
+`;
+
+export function getSidebarAttentionSummary(db: DbConnection) {
+  return db.get<{ hasUnread: number; pendingCount: number }>(sql`
+    WITH visible AS NOT MATERIALIZED (${visibleSidebarThreads})
+    SELECT
+      EXISTS(SELECT 1 FROM visible t
+        WHERE COALESCE(t.last_read_at, 0) < t.latest_attention_at) AS hasUnread,
+      (SELECT COUNT(DISTINCT i.thread_id) FROM pending_interactions i
+        JOIN visible t ON t.id = i.thread_id WHERE i.status = 'pending') AS pendingCount
+  `);
+}
+
+export function listSidebarAttentionThreadIds(db: DbConnection) {
+  const rows = db.all<{ id: string; pending: 0 | 1 }>(sql`
+    WITH visible AS NOT MATERIALIZED (${visibleSidebarThreads}),
+      pending AS (
+        SELECT DISTINCT i.thread_id AS id FROM pending_interactions i
+        JOIN visible t ON t.id = i.thread_id WHERE i.status = 'pending'
+      )
+    SELECT id, 1 AS pending FROM pending
+    UNION ALL
+    SELECT t.id, 0 AS pending FROM visible t
+      WHERE COALESCE(t.last_read_at, 0) < t.latest_attention_at
+        AND t.id NOT IN (SELECT id FROM pending)
+  `);
+  const pendingThreadIds: string[] = [];
+  const unreadThreadIds: string[] = [];
+  for (const row of rows) {
+    (row.pending === 1 ? pendingThreadIds : unreadThreadIds).push(row.id);
+  }
+  return { pendingThreadIds, unreadThreadIds };
+}
+
+const pinnedSidebarTree = sql`
+  SELECT t.id FROM threads t JOIN projects p ON p.id = t.project_id
+  WHERE t.pinned_at IS NOT NULL AND t.archived_at IS NULL
+    AND t.deleted_at IS NULL AND t.visibility = 'visible'
+    AND p.deleted_at IS NULL AND p.kind IN ('standard', 'personal')
+  UNION
+  SELECT child.id FROM pinned_tree parent
+  CROSS JOIN threads child ON child.parent_thread_id = parent.id
+  JOIN projects p ON p.id = child.project_id
+  WHERE child.archived_at IS NULL AND child.deleted_at IS NULL AND child.visibility = 'visible'
+    AND p.deleted_at IS NULL AND p.kind IN ('standard', 'personal')
+`;
+
+export function listPinnedSidebarThreads(
+  db: DbConnection,
+): ThreadWithPendingInteractionState[] {
+  const ids = db.all<{ id: string }>(sql`
+    WITH RECURSIVE pinned_tree(id) AS (${pinnedSidebarTree})
+    SELECT id FROM pinned_tree
+  `);
+  return listThreadsWithPendingInteractionState(db, {
+    threadIds: ids.map(({ id }) => id),
+    archived: false,
+  });
+}
+
+export function listSidebarThreadPage(
+  db: DbConnection,
+  { cursor, limit, sectionId }: SidebarThreadPageOptions,
+): SidebarThreadPage {
+  const sectionFilter =
+    sectionId === undefined
+      ? sql``
+      : sectionId === null
+        ? sql`AND t.section_id IS NULL`
+        : sql`AND t.section_id = ${sectionId}`;
+  const after = cursor === null
+    ? sql``
+    : sql`WHERE inactive > ${cursor.inactive}
+      OR (inactive = ${cursor.inactive} AND (
+        attentionAt < ${cursor.attentionAt}
+        OR (attentionAt = ${cursor.attentionAt} AND (
+          createdAt < ${cursor.createdAt}
+          OR (createdAt = ${cursor.createdAt} AND id > ${cursor.id})
+        ))
+      ))`;
+  const roots = db.all<SidebarThreadCursor>(sql`
+    WITH visible AS NOT MATERIALIZED (${visibleSidebarThreads}),
+      roots AS (
+        SELECT t.id, t.status <> 'active' AS inactive,
+          CASE WHEN t.status = 'active' THEN 0 ELSE t.latest_attention_at END AS attentionAt,
+          t.created_at AS createdAt
+        FROM visible t
+        WHERE t.pinned_at IS NULL
+          AND (t.parent_thread_id IS NULL
+            OR NOT EXISTS (SELECT 1 FROM visible p WHERE p.id = t.parent_thread_id))
+          ${sectionFilter}
+      )
+    SELECT id, inactive, attentionAt, createdAt FROM roots
+    ${after}
+    ORDER BY inactive ASC, attentionAt DESC, createdAt DESC, id ASC
+    LIMIT ${limit + 1}
+  `);
+  const pageRoots = roots.slice(0, limit);
+  if (pageRoots.length === 0) return { threads: [], nextCursor: null };
+  const rows = db.all<{ id: string }>(sql`
+    WITH RECURSIVE
+      visible AS NOT MATERIALIZED (${visibleSidebarThreads}),
+      page_tree(id) AS (
+        SELECT value FROM json_each(${JSON.stringify(pageRoots.map(({ id }) => id))})
+        UNION
+        SELECT child.id FROM page_tree parent
+        CROSS JOIN visible child ON child.parent_thread_id = parent.id
+        WHERE child.pinned_at IS NULL
+      )
+    SELECT id FROM page_tree
+  `);
+  return {
+    threads: listThreadsWithPendingInteractionState(db, {
+      threadIds: rows.map(({ id }) => id),
+      archived: false,
+    }),
+    nextCursor: roots.length > limit ? (pageRoots.at(-1) ?? null) : null,
+  };
+}
+
 export function listLiveThreadsInEnvironment(
   db: ThreadWriteConnection,
   args: ListLiveThreadsInEnvironmentArgs,

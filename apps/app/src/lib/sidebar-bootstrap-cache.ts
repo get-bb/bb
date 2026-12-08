@@ -11,6 +11,36 @@ const sidebarBootstrapCache = createLastKnownCache({
 });
 
 export const SIDEBAR_BOOTSTRAP_CACHE_KEY = sidebarBootstrapCache.key();
+const COMPACT_SIDEBAR_BOOTSTRAP_CACHE_KEY =
+  sidebarBootstrapCache.key("compact");
+let compactReplay: SidebarBootstrapResponse | null | undefined;
+
+export function readCachedCompactSidebarBootstrap(): SidebarBootstrapResponse | null {
+  if (compactReplay === undefined) {
+    compactReplay = sidebarBootstrapCache.read(
+      COMPACT_SIDEBAR_BOOTSTRAP_CACHE_KEY,
+    );
+  }
+  return compactReplay;
+}
+
+export function writeCachedCompactSidebarBootstrap(
+  value: SidebarBootstrapResponse,
+): void {
+  if (compactReplay === value) return;
+  compactReplay = value;
+  const saveLatest = () => {
+    if (compactReplay === value) {
+      sidebarBootstrapCache.write(COMPACT_SIDEBAR_BOOTSTRAP_CACHE_KEY, value);
+    }
+  };
+  if (typeof window === "undefined") return;
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(saveLatest, { timeout: 5_000 });
+  } else {
+    window.setTimeout(saveLatest, 1_000);
+  }
+}
 
 export const MAX_CACHED_SIDEBAR_THREADS_PER_PROJECT = 30;
 
@@ -86,5 +116,6 @@ export function writeCachedSidebarBootstrap(
 
 export function resetSidebarBootstrapCacheForTest(): void {
   replay = undefined;
+  compactReplay = undefined;
   pendingWrite = null;
 }

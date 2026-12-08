@@ -83,7 +83,9 @@ function ListableThreads({
   slots: readonly PluginThreadRowMetadataSlot[];
   mounted: readonly PluginSidebarThread[];
 }) {
-  const sidebar = useSidebarThreads().threads;
+  const sidebar = useSidebarThreads({
+    experimental_paginateActive: true,
+  }).threads;
   const threads = useMemo(() => {
     const ids = new Set(sidebar.map((thread) => thread.id));
     return [...sidebar, ...mounted.filter((thread) => !ids.has(thread.id))];

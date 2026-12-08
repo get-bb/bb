@@ -28,6 +28,8 @@ import {
   makePluginListItem,
 } from "@/test/fixtures/plugins";
 import { createDeferredPromise } from "@bb/test-helpers";
+import { makeSystemConfig } from "@/test/fixtures/system-config";
+import { makeSidebarBootstrapResponse } from "@/test/fixtures/projects";
 
 interface RecordedRequest {
   url: string;
@@ -635,6 +637,13 @@ describe("PluginSettingsPage", () => {
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         requests.push({ url, init });
+        const path = new URL(url, window.location.href).pathname;
+        if (path === "/api/v1/system/config") {
+          return jsonOk(makeSystemConfig());
+        }
+        if (path === "/api/v1/sidebar-bootstrap") {
+          return jsonOk(makeSidebarBootstrapResponse());
+        }
         if (url === "/api/v1/plugins/linear/disable") {
           enabled = false;
           return jsonOk({ ok: true, plugin: installedPlugin(enabled) });

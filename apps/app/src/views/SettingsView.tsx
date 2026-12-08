@@ -1203,6 +1203,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "Connect an MCP server to bb once and its tools are there for agents. Manage connections with bb mcp-gateway; header values such as API keys are stored encrypted on this server and are never shown again.",
   },
+  sidebarPagination: {
+    label: "Sidebar pagination",
+    description:
+      "Load the Custom thread list in pages on desktop and mobile when using default sorting and grouping. Pinned threads are always shown.",
+  },
   serverMove: {
     label: "Server move",
     description:

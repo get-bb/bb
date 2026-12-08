@@ -1313,6 +1313,7 @@ function ProjectListComponent({
     projects,
     personalProject,
     archived,
+    page,
     projectNamesById,
   } = useSidebarData();
   const personalProjectId = personalProject?.id ?? null;
@@ -1718,7 +1719,7 @@ function ProjectListComponent({
       }}
     >
       <ProjectListShell>
-        <SidebarDraftPresenceSync />
+        <SidebarDraftPresenceSync threads={threads} />
         <ActiveSidebarModeSections
           mode={organizationMode}
           renderMachine={() => (
@@ -1810,6 +1811,21 @@ function ProjectListComponent({
             />
           )}
         />
+        {page?.hasNextPage && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={page.isFetchingNextPage}
+            onClick={() => void page.fetchNextPage()}
+            aria-label="Load more threads"
+          >
+            {page.isFetchingNextPage
+              ? "Loading…"
+              : page.isFetchNextPageError
+                ? "Retry loading"
+                : "Load more threads"}
+          </Button>
+        )}
         {archived !== null && (
           <>
             {status === "ready" && archived.status !== "ready" && (

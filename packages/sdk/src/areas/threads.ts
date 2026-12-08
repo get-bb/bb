@@ -40,6 +40,7 @@ import type {
   ThreadCountQuery,
   ThreadCountResponse,
   ThreadListResponse,
+  SidebarThreadPageResponse,
   ThreadMessageResponse,
   ThreadRunningResponse,
   ThreadOpenResponse,
@@ -110,6 +111,14 @@ function createIdempotencyKey(): string {
 
 export const DEFAULT_THREAD_WAIT_TIMEOUT_MS = 20 * 60 * 1000;
 const THREAD_WAIT_REQUEST_MS = 30_000;
+
+export interface SidebarThreadPageArgs {
+  cursor?: string;
+  limit?: number;
+  sectionId?: string;
+  unsectioned?: boolean;
+  signal?: AbortSignal;
+}
 
 export interface ThreadListArgs {
   archived?: boolean;
@@ -772,6 +781,7 @@ export interface ThreadQueueArea {
 }
 
 export interface ThreadsArea {
+  sidebarPage(args?: SidebarThreadPageArgs): Promise<SidebarThreadPageResponse>;
   archive(args: ThreadActionArgs): Promise<ThreadArchiveResult>;
   archiveAll(args: ThreadActionArgs): Promise<ThreadArchiveAllResult>;
   /** Experimental: see docs/api_to_audit.md. */
@@ -1792,6 +1802,25 @@ export function createThreadsArea(args: CreateSdkAreaArgs): ThreadsArea {
     },
     queue,
     interactions,
+    async sidebarPage(input = {}) {
+      return transport.readJson(
+        transport.api.v1.threads["sidebar-page"].$get(
+          {
+            query: {
+              ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+              ...(input.sectionId === undefined
+                ? {}
+                : { sectionId: input.sectionId }),
+              ...(input.unsectioned ? { unsectioned: "true" as const } : {}),
+              ...(input.limit === undefined
+                ? {}
+                : { limit: String(input.limit) }),
+            },
+          },
+          ...signalRequestArgs(input.signal),
+        ),
+      );
+    },
     async list(input) {
       return transport.readJson(
         transport.api.v1.threads.$get(

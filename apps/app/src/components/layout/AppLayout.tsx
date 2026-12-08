@@ -1,3 +1,4 @@
+import { useChildThreads } from "@/hooks/queries/thread-queries";
 import { useCorePageTitle } from "./core-page-title";
 import { type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -694,21 +695,29 @@ function AppLayoutContent({ children }: AppLayoutProps) {
   );
   const currentThreadHasPendingInteraction =
     (currentThreadPendingInteractionsQuery.data?.length ?? 0) > 0;
-  const faviconBadge = shouldShowFaviconAttentionDot({
-    currentThreadHasPendingInteraction,
-    currentThreadId: threadId,
-    isThreadView,
-    sidebarThreads,
-    thread,
-  })
-    ? "unread"
-    : "none";
+  const compactPage = sidebarNavigationQuery.data?.page;
+  const childrenWithAttention = useChildThreads({
+    enabled: compactPage !== undefined && isThreadView,
+    parentThreadId: threadId ?? undefined,
+  }).data;
+  const showAttention =
+    !isThreadView && compactPage !== undefined
+      ? compactPage.hasUnread || compactPage.pendingCount > 0
+      : shouldShowFaviconAttentionDot({
+          currentThreadHasPendingInteraction,
+          currentThreadId: threadId,
+          isThreadView,
+          sidebarThreads: childrenWithAttention ?? sidebarThreads,
+          thread,
+        });
+  const faviconBadge = showAttention ? "unread" : "none";
   useFaviconBadge(faviconBadge);
   const attentionThreads = useMemo(
-    () => desktopAttentionThreads(sidebarThreads),
-    [sidebarThreads],
+    () => compactPage?.attention ?? desktopAttentionThreads(sidebarThreads),
+    [compactPage?.attention, sidebarThreads],
   );
-  const pendingThreadCount = attentionThreads.pendingThreadIds.length;
+  const pendingThreadCount =
+    compactPage?.pendingCount ?? attentionThreads.pendingThreadIds.length;
   useEffect(() => {
     window.bbDesktop?.setAttentionThreads?.(attentionThreads);
   }, [attentionThreads]);
