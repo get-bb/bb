@@ -462,8 +462,17 @@ describe("WatchManager", () => {
     change();
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(onWorkspaceMetadataChanged).toHaveBeenCalledTimes(2);
-    workspace.getDefaultBranch.mockResolvedValue("trunk");
-    change();
+    workspace.getSharedGitRefsSnapshot.mockResolvedValue({
+      defaultBranch: "trunk",
+      branchNamesFingerprint: "names:initial",
+      fingerprintFor: () => "shared:trunk",
+    });
+    watch?.onChange({
+      kind: "workspace-status-changed",
+      environmentId: "env-branch",
+      changeKinds: ["shared-git-refs-changed"],
+      changedPaths: [workspace.path + "/.git/refs/remotes/origin/HEAD"],
+    });
     await vi.waitFor(() =>
       expect(onWorkspaceMetadataChanged).toHaveBeenCalledTimes(3),
     );
@@ -478,6 +487,75 @@ describe("WatchManager", () => {
     expect(
       onWorkspaceMetadataChanged.mock.calls[3]?.[0].workspace,
     ).toMatchObject({ branchName: null, defaultBranch: "trunk" });
+    expect(workspace.getDefaultBranch).not.toHaveBeenCalled();
+    await manager.shutdown();
+  });
+
+  it("reuses a null resolved default branch across local git changes without calling getDefaultBranch", async () => {
+    let watch: WatchWorkspaceArgs | undefined;
+    const workspace = createFakeWorkspace("/tmp/env-null-default");
+    workspace.getSharedGitRefsSnapshot.mockResolvedValue({
+      defaultBranch: null,
+      branchNamesFingerprint: "names:initial",
+      fingerprintFor: () => "shared:initial",
+    });
+    const { hostWatcher } = createFakeHostWatcher({
+      watchWorkspaceImplementation: (args) => {
+        watch = args;
+        return () => undefined;
+      },
+    });
+    const onWorkspaceMetadataChanged = vi.fn();
+    const manager = new WatchManager({
+      hostWatcher,
+      provisionWorkspace: async () => workspace,
+      onWorkspaceMetadataChanged,
+    });
+    await manager.replaceWatchSet({
+      generation: 1,
+      workspaceTargets: [
+        {
+          environmentId: "env-null-default",
+          workspaceContext: { workspacePath: workspace.path },
+          mergeBaseBranch: null,
+        },
+      ],
+      threadStorageTargets: [],
+    });
+    watch?.onReady?.();
+    await vi.waitFor(() =>
+      expect(onWorkspaceMetadataChanged).toHaveBeenCalledTimes(1),
+    );
+    expect(
+      onWorkspaceMetadataChanged.mock.calls[0]?.[0].workspace,
+    ).toMatchObject({ branchName: "main", defaultBranch: "main" });
+    const changeLocal = () =>
+      watch?.onChange({
+        kind: "workspace-status-changed",
+        environmentId: "env-null-default",
+        changeKinds: ["workspace-git-changed"],
+        changedPaths: [workspace.path + "/.git/HEAD"],
+      });
+    workspace.setCurrentBranch("feature/other");
+    changeLocal();
+    await vi.waitFor(() =>
+      expect(onWorkspaceMetadataChanged).toHaveBeenCalledTimes(2),
+    );
+    expect(
+      onWorkspaceMetadataChanged.mock.calls[1]?.[0].workspace,
+    ).toMatchObject({
+      branchName: "feature/other",
+      defaultBranch: "feature/other",
+    });
+    workspace.setCurrentBranch(null);
+    changeLocal();
+    await vi.waitFor(() =>
+      expect(onWorkspaceMetadataChanged).toHaveBeenCalledTimes(3),
+    );
+    expect(
+      onWorkspaceMetadataChanged.mock.calls[2]?.[0].workspace,
+    ).toMatchObject({ branchName: null, defaultBranch: null });
+    expect(workspace.getDefaultBranch).not.toHaveBeenCalled();
     await manager.shutdown();
   });
 
