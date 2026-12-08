@@ -31,6 +31,9 @@ import {
 const CLAUDE_NPM_PACKAGE = "@anthropic-ai/claude-code";
 const CLAUDE_INSTALL_SCRIPT_URL = "https://claude.ai/install.sh";
 const CLAUDE_POWERSHELL_INSTALL_SCRIPT_URL = "https://claude.ai/install.ps1";
+const CLAUDE_NATIVE_RELEASES_URL =
+  "https://downloads.claude.ai/claude-code-releases";
+const CLAUDE_NATIVE_RELEASES_TIMEOUT_MS = 5_000;
 
 const claudeAccountFileSchema = z.object({
   oauthAccount: z
@@ -95,51 +98,131 @@ function isDefaultNativeClaudePath(executablePath: string | null): boolean {
   );
 }
 
+type ClaudeUpdateChannel = "latest" | "stable";
+
+const claudeUpdateChannelSettingsSchema = z.object({
+  autoUpdatesChannel: z.enum(["latest", "stable"]).optional().catch(undefined),
+});
+
+function managedClaudeSettingsDirectory(): string {
+  switch (process.platform) {
+    case "darwin":
+      return "/Library/Application Support/ClaudeCode";
+    case "win32":
+      return path.join(
+        process.env.ProgramFiles || "C:\\Program Files",
+        "ClaudeCode",
+      );
+    default:
+      return "/etc/claude-code";
+  }
+}
+
+async function claudeUpdateChannelSettingsPaths(
+  env: NodeJS.ProcessEnv,
+): Promise<string[]> {
+  const managedDirectory = managedClaudeSettingsDirectory();
+  const dropInDirectory = path.join(managedDirectory, "managed-settings.d");
+  const dropIns = await fs.readdir(dropInDirectory).catch(() => []);
+  return [
+    path.join(
+      env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"),
+      "settings.json",
+    ),
+    path.join(managedDirectory, "managed-settings.json"),
+    ...dropIns
+      .filter((name) => name.endsWith(".json") && !name.startsWith("."))
+      .sort()
+      .map((name) => path.join(dropInDirectory, name)),
+  ];
+}
+
+async function readClaudeUpdateChannel(
+  settingsPaths: readonly string[],
+): Promise<ClaudeUpdateChannel> {
+  const channels = await Promise.all(
+    settingsPaths.map(async (settingsPath) => {
+      try {
+        const parsed = claudeUpdateChannelSettingsSchema.safeParse(
+          JSON.parse(await fs.readFile(settingsPath, "utf8")),
+        );
+        return parsed.success ? parsed.data.autoUpdatesChannel : undefined;
+      } catch {
+        return undefined;
+      }
+    }),
+  );
+  return channels.filter((channel) => channel !== undefined).at(-1) ?? "latest";
+}
+
+async function nativeClaudeReleaseVersion(
+  channel: ClaudeUpdateChannel,
+): Promise<string | null> {
+  try {
+    const response = await fetch(`${CLAUDE_NATIVE_RELEASES_URL}/${channel}`, {
+      signal: AbortSignal.timeout(CLAUDE_NATIVE_RELEASES_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return null;
+    }
+    return versionFrom((await response.text()).trim());
+  } catch {
+    return null;
+  }
+}
+
+async function npmClaudeChannelVersion(
+  channel: ClaudeUpdateChannel,
+  env: NodeJS.ProcessEnv,
+): Promise<string | null> {
+  const tags = claudeDistTags(
+    await commandOutput(
+      npmCommand(),
+      ["view", CLAUDE_NPM_PACKAGE, "dist-tags", "--json"],
+      env,
+    ),
+  );
+  return tags === null ? null : tags[channel];
+}
+
 export async function getClaudeProviderInstallationStatus(
   env: NodeJS.ProcessEnv,
   checkUpdates: boolean,
 ): Promise<ProviderInstallationStatus> {
   const command = await claudeExecutable(env);
-  const [resolvedExecutable, versionOutput, tagsOutput, npmGlobal] =
+  const [resolvedExecutable, versionOutput, npmGlobal, channel] =
     await Promise.all([
       resolveExecutablePath(command, env),
       commandOutput(command, ["--version"], env),
       checkUpdates
-        ? commandOutput(
-            npmCommand(),
-            ["view", CLAUDE_NPM_PACKAGE, "dist-tags", "--json"],
-            env,
-          )
-        : null,
-      checkUpdates
         ? probeNpmGlobalPackage(CLAUDE_NPM_PACKAGE, env)
         : { npmBin: null, npmGlobalPackageVersion: null },
+      checkUpdates
+        ? claudeUpdateChannelSettingsPaths(env).then(readClaudeUpdateChannel)
+        : null,
     ]);
   const installed = resolvedExecutable !== null || versionOutput !== null;
   const currentVersion = versionFrom(versionOutput);
-  const tags = claudeDistTags(tagsOutput);
-  const latestVersion =
-    tags !== null && tags.latest === tags.stable ? tags.latest : null;
-  const definitelyNeedsUnknownChannelUpdate =
-    installed &&
-    currentVersion !== null &&
-    tags?.stable !== null &&
-    tags?.stable !== undefined &&
-    compareVersions(tags.latest, currentVersion) > 0 &&
-    compareVersions(tags.stable, currentVersion) > 0;
-  const needsUpdate =
-    installed && currentVersion !== null && latestVersion !== null
-      ? compareVersions(latestVersion, currentVersion) > 0
-      : definitelyNeedsUnknownChannelUpdate;
   const installSource = npmGlobalInstallSource({
     installed,
     executablePath: resolvedExecutable,
     npmBin: npmGlobal.npmBin,
   });
-  const canRunUpdate =
-    installSource === "npmGlobal" ||
-    (installSource === "external" &&
-      isDefaultNativeClaudePath(resolvedExecutable));
+  const nativeInstall =
+    installSource === "external" &&
+    isDefaultNativeClaudePath(resolvedExecutable);
+  const latestVersion =
+    channel === null || !installed
+      ? null
+      : nativeInstall
+        ? await nativeClaudeReleaseVersion(channel)
+        : await npmClaudeChannelVersion(channel, env);
+  const needsUpdate =
+    currentVersion !== null &&
+    latestVersion !== null &&
+    compareVersions(latestVersion, currentVersion) > 0;
+  const canRunUpdate = installSource === "npmGlobal" || nativeInstall;
   const actionKind = !installed
     ? "install"
     : needsUpdate && canRunUpdate
@@ -518,6 +601,7 @@ export async function getClaudeProviderUsage(
 }
 
 export const __testing = {
+  readClaudeUpdateChannel,
   buildProviderInstallationRun: buildClaudeProviderInstallationRun,
   normalizeUsage,
 };
