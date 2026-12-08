@@ -51,6 +51,16 @@ export function resolveContextThreadId(): string | undefined {
   return undefined;
 }
 
+export function resolveSenderThreadId(
+  targetThreadId: string,
+): string | undefined {
+  const senderThreadId = resolveContextThreadId();
+  if (!senderThreadId || senderThreadId === targetThreadId) {
+    return undefined;
+  }
+  return senderThreadId;
+}
+
 export function resolveExplicitIdFlag(
   args: ResolveExplicitIdFlagArgs,
 ): string | undefined {

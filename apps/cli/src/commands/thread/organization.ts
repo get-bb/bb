@@ -14,6 +14,7 @@ import {
   truncateCell,
 } from "../../table.js";
 import { describeQueueWait } from "./actions.js";
+import { resolveSenderThreadId } from "../../context-env.js";
 import { formatQueueSendCountdown, parseSendAt } from "./send-time.js";
 import { action } from "../../action.js";
 import { createCliBbSdk } from "../../client.js";
@@ -409,10 +410,12 @@ export function registerOrganizationCommands(
               (await sdk.threads.get({ threadId })).projectId,
             sdk,
           });
+          const senderThreadId = resolveSenderThreadId(threadId);
           const result = await sdk.threads.queuedMessages.create({
             threadId,
             input,
             ...(opts.model ? { model: opts.model } : {}),
+            ...(senderThreadId !== undefined ? { senderThreadId } : {}),
           });
           if (outputJson(opts, result)) return;
           console.log(
