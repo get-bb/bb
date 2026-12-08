@@ -41,6 +41,7 @@ beforeEach(() => {
     microphoneWarning: null,
     isSupported: true,
     unsupportedReason: null,
+    stream: null,
     levels: null,
     isRecording: false,
     isProcessing: false,

@@ -778,6 +778,7 @@ export function useVoiceInput(options: UseVoiceInputOptions) {
         : null),
     isSupported,
     unsupportedReason,
+    stream,
     levels,
     isRecording: state === "recording",
     isProcessing: state === "transcribing",

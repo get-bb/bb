@@ -129,8 +129,13 @@ export function useShellBridge(
           }
           if (message.request.kind === "voice-recording") {
             const { voiceServerUrl } = callbacksRef.current;
-            if (!voiceServerUrl || !isShellNavigation(url, voiceServerUrl))
+            if (!voiceServerUrl || !isShellNavigation(url, voiceServerUrl)) {
+              respond(message.id, {
+                ok: false,
+                error: "Voice recording isn't available on this page",
+              });
               return;
+            }
             const page = voicePage.current;
             let response: BridgeResponse;
             try {
