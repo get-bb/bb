@@ -109,7 +109,7 @@ function fireTouchEnd(target: Element | Document | Window, touch: Touch) {
 
 function firePointer(
   target: Element | Document | Window,
-  type: "pointerdown" | "pointermove" | "pointerup",
+  type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
   clientX: number,
   clientY: number,
   pointerId = 1,
@@ -1324,5 +1324,184 @@ describe("mobile sidebar text-selection arbitration", () => {
     fireTouchEnd(window, createTouch(190, 160, 2));
     settleMobileToggle();
     expect(getMobilePanel()?.dataset.state).toBe("open");
+  });
+});
+
+describe("compact sidebar drawer resize", () => {
+  function renderResizableMobileDrawer({
+    initialWidth = null,
+    innerWidth = 430,
+    onMobileWidthChange = vi.fn(),
+  }: {
+    initialWidth?: number | null;
+    innerWidth?: number;
+    onMobileWidthChange?: (width: number | null) => void;
+  } = {}) {
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      writable: true,
+      value: innerWidth,
+    });
+    function Harness() {
+      const [width, setWidth] = useState<number | null>(initialWidth);
+      const handleWidthChange = (nextWidth: number | null) => {
+        setWidth(nextWidth);
+        onMobileWidthChange(nextWidth);
+      };
+      return (
+        <CompactViewportOverrideProvider isCompactViewport>
+          <SidebarProvider
+            mobileWidth={width}
+            onMobileWidthChange={handleWidthChange}
+          >
+            <SidebarTrigger />
+            <Sidebar>Sidebar content</Sidebar>
+            <SidebarInset>Main content</SidebarInset>
+          </SidebarProvider>
+        </CompactViewportOverrideProvider>
+      );
+    }
+    return {
+      onMobileWidthChange,
+      ...render(<Harness />),
+    };
+  }
+
+  function openDrawer() {
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+    settleMobileToggle();
+  }
+
+  function getWrapperMobileWidthVar(): string {
+    const wrapper = document.querySelector(".group\\/sidebar-wrapper");
+    if (!(wrapper instanceof HTMLElement)) {
+      throw new Error("Expected sidebar wrapper");
+    }
+    return wrapper.style.getPropertyValue("--sidebar-width-mobile");
+  }
+
+  it("does not render the mobile resize handle when closed or unwired", () => {
+    render(
+      <CompactViewportOverrideProvider isCompactViewport>
+        <SidebarProvider>
+          <SidebarTrigger />
+          <Sidebar>Sidebar content</Sidebar>
+          <SidebarInset>Main content</SidebarInset>
+        </SidebarProvider>
+      </CompactViewportOverrideProvider>,
+    );
+    expect(screen.queryByTestId("sidebar-mobile-resize-handle")).toBeNull();
+    openDrawer();
+    expect(screen.queryByTestId("sidebar-mobile-resize-handle")).toBeNull();
+  });
+
+  it("previews live width on drag, commits on release, and clamps to viewport bounds", () => {
+    vi.useFakeTimers();
+    const rafCallbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+    const flushRaf = () => {
+      const cbs = rafCallbacks.splice(0);
+      act(() => {
+        for (const cb of cbs) cb(0);
+      });
+    };
+
+    const onMobileWidthChange = vi.fn();
+    renderResizableMobileDrawer({
+      innerWidth: 430,
+      onMobileWidthChange,
+    });
+    openDrawer();
+
+    const handle = screen.getByTestId("sidebar-mobile-resize-handle");
+    expect(handle.hasAttribute("data-no-sidebar-swipe")).toBe(true);
+
+    firePointer(handle, "pointerdown", 360, 200, 1);
+    expect(document.body.classList.contains("sidebar-resizing")).toBe(true);
+
+    firePointer(window, "pointermove", 280, 200, 1);
+    flushRaf();
+    expect(getWrapperMobileWidthVar()).toBe("280px");
+    expect(onMobileWidthChange).not.toHaveBeenCalled();
+
+    firePointer(window, "pointermove", 500, 200, 1);
+    flushRaf();
+    expect(getWrapperMobileWidthVar()).toBe("382px");
+
+    firePointer(window, "pointermove", 100, 200, 1);
+    flushRaf();
+    expect(getWrapperMobileWidthVar()).toBe("240px");
+
+    firePointer(window, "pointermove", 300, 200, 1);
+    flushRaf();
+    firePointer(window, "pointerup", 300, 200, 1);
+
+    expect(onMobileWidthChange).toHaveBeenCalledWith(300);
+    expect(getWrapperMobileWidthVar()).toBe("300px");
+    expect(document.body.classList.contains("sidebar-resizing")).toBe(false);
+    const panel = document.querySelector('[data-sidebar="panel"]');
+    expect(panel?.getAttribute("data-state")).toBe("open");
+  });
+
+  it("ignores a tap without drag and resets to default on double tap", () => {
+    const onMobileWidthChange = vi.fn();
+    renderResizableMobileDrawer({
+      initialWidth: 300,
+      innerWidth: 430,
+      onMobileWidthChange,
+    });
+    openDrawer();
+
+    const handle = screen.getByTestId("sidebar-mobile-resize-handle");
+    firePointer(handle, "pointerdown", 300, 200, 1);
+    firePointer(window, "pointerup", 300, 200, 1);
+    expect(onMobileWidthChange).not.toHaveBeenCalled();
+
+    firePointer(handle, "pointerdown", 300, 200, 2);
+    firePointer(window, "pointerup", 300, 200, 2);
+    expect(onMobileWidthChange).toHaveBeenCalledWith(null);
+    expect(getWrapperMobileWidthVar()).toBe("min(86vw, 360px)");
+  });
+
+  it("clears preview width without committing on Escape or pointercancel", () => {
+    vi.useFakeTimers();
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      cb(0);
+      return 1;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+    const onMobileWidthChange = vi.fn();
+    renderResizableMobileDrawer({
+      initialWidth: 300,
+      innerWidth: 430,
+      onMobileWidthChange,
+    });
+    openDrawer();
+
+    const handle = screen.getByTestId("sidebar-mobile-resize-handle");
+    firePointer(handle, "pointerdown", 300, 200, 1);
+    firePointer(window, "pointermove", 250, 200, 1);
+    expect(getWrapperMobileWidthVar()).toBe("250px");
+
+    firePointer(window, "pointercancel", 250, 200, 1);
+    expect(onMobileWidthChange).not.toHaveBeenCalled();
+    expect(getWrapperMobileWidthVar()).toBe("300px");
+    expect(document.body.classList.contains("sidebar-resizing")).toBe(false);
+
+    firePointer(handle, "pointerdown", 300, 200, 2);
+    firePointer(window, "pointermove", 260, 200, 2);
+    expect(getWrapperMobileWidthVar()).toBe("260px");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    settleMobileToggle();
+    expect(onMobileWidthChange).not.toHaveBeenCalled();
+    expect(getWrapperMobileWidthVar()).toBe("300px");
+    expect(document.body.classList.contains("sidebar-resizing")).toBe(false);
   });
 });

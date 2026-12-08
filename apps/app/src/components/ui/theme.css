@@ -1007,7 +1007,9 @@
 }
 
 body.sidebar-resizing [data-sidebar="gap"],
-body.sidebar-resizing [data-sidebar="panel"] {
+body.sidebar-resizing [data-sidebar="panel"],
+body.sidebar-resizing [data-sidebar="inset"],
+body.sidebar-resizing [data-sidebar-mobile-backdrop] {
   transition-duration: 0ms !important;
 }
 

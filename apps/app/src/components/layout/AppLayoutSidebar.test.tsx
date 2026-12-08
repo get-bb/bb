@@ -151,7 +151,7 @@ function SidebarModeHarness() {
       <AppLayoutSidebar
         routeSidebar={routeSidebar}
         isSettingsActive={pathname === "/settings"}
-        onResizeMouseDown={() => {}}
+        onResizePointerDown={() => {}}
         isResizing={false}
         settingsRoutePath="/settings"
         backToAppRoutePath={routeSidebar === null ? null : "/"}
@@ -314,12 +314,12 @@ function panelSidebarTree({
   target,
   pathname = "/plugins/home/home/inbox",
   compact = false,
-  onResizeMouseDown = vi.fn(),
+  onResizePointerDown = vi.fn(),
 }: {
   target?: ReturnType<typeof panelSidebar>;
   pathname?: string;
   compact?: boolean;
-  onResizeMouseDown?: () => void;
+  onResizePointerDown?: () => void;
 } = {}) {
   const client = new QueryClient();
   client.setQueryData(
@@ -337,7 +337,7 @@ function panelSidebarTree({
                 <AppLayoutSidebar
                   routeSidebar={routeSidebar}
                   isSettingsActive={pathname === "/settings"}
-                  onResizeMouseDown={onResizeMouseDown}
+                  onResizePointerDown={onResizePointerDown}
                   isResizing={false}
                   settingsRoutePath="/settings"
                   backToAppRoutePath={routeSidebar === null ? null : "/"}
