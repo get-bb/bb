@@ -262,6 +262,42 @@ describe("plugin catalog service", () => {
     expect(await catalog.search("no-such-plugin")).toEqual([]);
   });
 
+  it("requires every search term across fields regardless of order or whitespace", async () => {
+    const catalog = service({
+      fetch: async () =>
+        Response.json(
+          manifest([
+            remoteEntry({
+              id: "console-fixture",
+              displayName: "Console Fixture",
+              description: "Arrange your command sessions side by side.",
+              tags: ["tiling"],
+              icon: "Zap",
+            }),
+          ]),
+        ),
+    });
+    await refreshCuratedMarketplace(catalog, 1_000);
+
+    const entryIds = async (query: string) =>
+      (await catalog.search(query)).map((entry) => entry.entryId);
+    expect(await entryIds("console")).toContain("console-fixture");
+    expect(await entryIds("tiling")).toContain("console-fixture");
+    expect(await entryIds("tiling not-in-this-catalog")).not.toContain(
+      "console-fixture",
+    );
+
+    expect({
+      forward: await entryIds("tiling console"),
+      reversed: await entryIds("console tiling"),
+      mixedWhitespace: await entryIds("  CONSOLE\t  tiling  "),
+    }).toMatchObject({
+      forward: expect.arrayContaining(["console-fixture"]),
+      reversed: expect.arrayContaining(["console-fixture"]),
+      mixedWhitespace: expect.arrayContaining(["console-fixture"]),
+    });
+  });
+
   it("reflects install and remove in the installed flag", async () => {
     const catalog = service();
     registerInstalledOfficial({ pluginId: "simple-notes", name: "docs" });
