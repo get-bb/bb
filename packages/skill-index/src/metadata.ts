@@ -4,11 +4,17 @@ export interface SkillMetadata {
   name: string | null;
   description: string | null;
   argumentHint: string | null;
+  userInvocable: boolean;
   error: string | null;
 }
 
 export function parseSkillMetadata(content: string): SkillMetadata {
-  const empty = { name: null, description: null, argumentHint: null };
+  const empty = {
+    name: null,
+    description: null,
+    argumentHint: null,
+    userInvocable: true,
+  };
   if (!/^\s*---\r?\n/u.test(content)) {
     return {
       ...empty,
@@ -25,6 +31,7 @@ export function parseSkillMetadata(content: string): SkillMetadata {
       name: field("name"),
       description: field("description"),
       argumentHint: field("argument-hint"),
+      userInvocable: data["user-invocable"] !== false,
       error: null,
     };
   } catch (error) {
