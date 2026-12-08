@@ -9,9 +9,10 @@ what it shows: `info`, `file` (`path`), `browser` (`url`), `terminal`
 (`terminalId`), `new-tab`, `plugin` (`pluginId`, the tab's
 `ExperimentalTabReference`, and action `params`), or `plugin-details`
 (`pluginId`). A key identifies a tab only while it is open; do not store it.
-Code that is not a component, such as a command or thread action, reads the
-same list once with `ctx.panel.getTabs()`, from the focused
-surface for commands.
+The hook and `experimental_PanelTabIcon` show the tabs of the current render.
+After a switch to another thread or page, the first render shows the new tabs.
+Commands and thread actions read the last committed list once with
+`ctx.panel.getTabs()`. Commands read the focused surface.
 
 Act on a tab with the panel controller from `experimental_useAppPanel()`:
 `selectTab(key)` selects it and reveals the side panel, and `closeTab(key)`

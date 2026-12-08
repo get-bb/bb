@@ -116,6 +116,10 @@ export interface ContractPanelRef {
   current: ExperimentalPanelController | null;
   tabs?: ExperimentalPanelTabs;
   navigate?: BbNavigate;
+  tabCommits?: {
+    rendered: ExperimentalPanelTabs;
+    committed: ExperimentalPanelTabs;
+  }[];
 }
 
 export function readContractPanel(ref: ContractPanelRef) {
@@ -143,6 +147,7 @@ function recordProbe(
   probe.current = current;
   probe.tabs = tabs;
   probe.navigate = navigate;
+  probe.tabCommits?.push({ rendered: tabs, committed: current.getTabs() });
 }
 
 export function ContractPanelProbe({ probe }: { probe: ContractPanelRef }) {
@@ -187,6 +192,30 @@ function actionOptions(
     tab: { ...surface.action.tab, availability: "action" },
     params,
   };
+}
+
+export function itReportsCurrentPanelTabs(
+  surfaceName: string,
+  prepare: () => Promise<{
+    probe: ContractPanelRef;
+    update: () => void | Promise<void>;
+    isCurrent: (tabs: ExperimentalPanelTabs) => boolean;
+  }>,
+) {
+  it(`${surfaceName} reports current panel tabs on the first commit`, async () => {
+    const { probe, update, isCurrent } = await prepare();
+    expect(isCurrent(readContractTabs(probe))).toBe(false);
+    const commits: NonNullable<ContractPanelRef["tabCommits"]> = [];
+    probe.tabCommits = commits;
+    try {
+      await act(update);
+    } finally {
+      probe.tabCommits = undefined;
+    }
+    const first = commits.find(({ committed }) => isCurrent(committed));
+    expect(first?.committed).toBeDefined();
+    expect(first?.rendered).toEqual(first?.committed);
+  });
 }
 
 export interface PanelContractSupport {
