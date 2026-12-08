@@ -288,6 +288,27 @@ describe("the ACP plugin's capability probe", () => {
     expect(forkOf(host, "acp-omp")).toBe("tip");
   });
 
+  it("offers Antigravity fork until an agy without session/fork runs", async () => {
+    const probed: string[] = [];
+    const host = await loadPlugin({
+      probe: (command) => {
+        probed.push(command);
+        return { reachable: true, fork: false };
+      },
+    });
+    expect(forkOf(host, "acp-antigravity")).toBe("tip");
+
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-antigravity"),
+    );
+
+    await vi.waitFor(() =>
+      expect(forkOf(host, "acp-antigravity")).toBe("none"),
+    );
+    expect(probed).toEqual(["agy"]);
+  });
+
   it("probes an agent once per host however often its threads run", async () => {
     const host = await loadPlugin({
       probe: () => ({ reachable: false, reason: "not installed" }),
