@@ -147,4 +147,28 @@ describe("experimental_SourceCode", () => {
     await screen.findByTestId("bb-source-code");
     expect(bbSourceCode.lastProps?.onSelectionAddToChat).toBe(addToChat);
   });
+
+  it("scrolls BB's renderer to the highlighted lines", async () => {
+    render(
+      <PluginSourceCode
+        content={CONTENT}
+        path="src/app.ts"
+        highlightedLines={{ start: 2, end: 2 }}
+      />,
+    );
+
+    await screen.findByTestId("bb-source-code");
+    expect(bbSourceCode.lastProps?.highlightedLines).toEqual({
+      start: 2,
+      end: 2,
+    });
+    expect(bbSourceCode.lastProps?.scrollToHighlightedLines).toBe(true);
+  });
+
+  it("leaves BB's renderer unscrolled without highlightedLines", async () => {
+    render(<PluginSourceCode content={CONTENT} path="src/app.ts" />);
+
+    await screen.findByTestId("bb-source-code");
+    expect(bbSourceCode.lastProps?.scrollToHighlightedLines).toBe(false);
+  });
 });
