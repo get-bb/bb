@@ -111,7 +111,7 @@ differently encoded capture fails the run. `bb browser-automation --help` and
 `bb browser-automation <command> --help` print every flag with these limits.
 Unknown commands and flags fail with a suggestion, and with `--json` a failure
 prints `{"ok":false,"error":{"code":…,"message":…,"hint":…}}` on stdout (code
-`session_unavailable` when the session stopped or expired, `screenshot_limit`
+`session_unavailable` when the session stopped, expired, or was cancelled/timed out, `screenshot_limit`
 for capture limits) while the same message stays on stderr.
 
 An unavailable backend or a failed runtime install is an actionable setup
