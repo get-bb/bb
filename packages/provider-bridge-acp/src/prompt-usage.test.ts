@@ -151,6 +151,85 @@ describe("breakdownFromPromptUsage", () => {
       }),
     ).toMatchObject({ inputTokens: 10, cacheReadInputTokens: 100 });
   });
+
+  it("reads Antigravity 1.5.16 usage, which counts thoughts inside output (live probe)", () => {
+    expect(
+      breakdownFromPromptUsage(
+        {
+          inputTokens: 10019,
+          outputTokens: 24,
+          cachedReadTokens: 0,
+          cachedWriteTokens: 0,
+          thoughtTokens: 22,
+          totalTokens: 10043,
+        },
+        "beside",
+      ),
+    ).toEqual({
+      totalTokens: 10043,
+      inputTokens: 10019,
+      cachedInputTokens: 0,
+      cacheReadInputTokens: 0,
+      cacheWriteInputTokens: 0,
+      outputTokens: 24,
+      reasoningOutputTokens: 22,
+    });
+    const cacheHit = {
+      inputTokens: 2147,
+      outputTokens: 7,
+      cachedReadTokens: 10025,
+      cachedWriteTokens: 0,
+      thoughtTokens: 5,
+      totalTokens: 12179,
+    };
+    const expected = {
+      totalTokens: 12179,
+      inputTokens: 2147,
+      cachedInputTokens: 10025,
+      cacheReadInputTokens: 10025,
+      cacheWriteInputTokens: 0,
+      outputTokens: 7,
+      reasoningOutputTokens: 5,
+    };
+    expect(breakdownFromPromptUsage(cacheHit, "beside")).toEqual(expected);
+    expect(breakdownFromPromptUsage(cacheHit)).toEqual(expected);
+  });
+
+  it("adds cache and thoughts back for Antigravity 1.4.5, whose total leaves cache out", () => {
+    const usage = {
+      inputTokens: 42,
+      outputTokens: 3,
+      totalTokens: 54,
+      cachedReadTokens: 24,
+      cachedWriteTokens: 0,
+      thoughtTokens: 9,
+    };
+    expect(breakdownFromPromptUsage(usage, "beside")).toEqual({
+      totalTokens: 78,
+      inputTokens: 42,
+      cachedInputTokens: 24,
+      cacheReadInputTokens: 24,
+      cacheWriteInputTokens: 0,
+      outputTokens: 12,
+      reasoningOutputTokens: 9,
+    });
+    expect(breakdownFromPromptUsage(usage)).toMatchObject({ inputTokens: 18 });
+  });
+
+  it("does not count thoughts twice when cache equals thoughts and output holds them", () => {
+    expect(
+      breakdownFromPromptUsage(
+        {
+          inputTokens: 100,
+          outputTokens: 20,
+          totalTokens: 125,
+          cachedReadTokens: 5,
+          thoughtTokens: 5,
+        },
+        "beside",
+      ),
+    ).toMatchObject({ totalTokens: 125, outputTokens: 20 });
+  });
 });
 
 describe("nextPromptTokenUsage", () => {
@@ -162,14 +241,57 @@ describe("nextPromptTokenUsage", () => {
 
   it("sums per-turn usage into a running total", () => {
     const first = nextPromptTokenUsage(null, usage(100, 10));
-    expect(first).toMatchObject({
+    expect(first.usage).toMatchObject({
       last: { inputTokens: 100 },
       total: { inputTokens: 100 },
     });
-    expect(nextPromptTokenUsage(first.total, usage(30, 5))).toMatchObject({
+    const second = nextPromptTokenUsage(first.state, usage(30, 5));
+    expect(second.usage).toMatchObject({
       last: { inputTokens: 30, outputTokens: 5, totalTokens: 35 },
       total: { inputTokens: 130, outputTokens: 15, totalTokens: 145 },
     });
-    expect(first.total.inputTokens).toBe(100);
+    expect(second.state.reportsSessionTotals).toBe(false);
+    expect(first.state.total.inputTokens).toBe(100);
+  });
+
+  it("keeps per-turn reports that grow with history as per turn", () => {
+    const first = nextPromptTokenUsage(null, usage(10019, 24), "beside");
+    const second = nextPromptTokenUsage(
+      first.state,
+      usage(12074, 20),
+      "beside",
+    );
+    expect(second.usage?.total).toMatchObject({
+      inputTokens: 22093,
+      outputTokens: 44,
+    });
+  });
+
+  it("treats a report equal to the running total as a session total", () => {
+    const first = nextPromptTokenUsage(null, usage(100, 10));
+    const repeat = nextPromptTokenUsage(first.state, usage(100, 10));
+    expect(repeat.usage).toBeUndefined();
+    expect(repeat.state).toEqual({
+      total: first.state.total,
+      reportsSessionTotals: true,
+    });
+
+    const grown = nextPromptTokenUsage(repeat.state, usage(250, 20));
+    expect(grown.usage).toMatchObject({
+      last: { inputTokens: 150, outputTokens: 10, totalTokens: 160 },
+      total: { inputTokens: 250, outputTokens: 20, totalTokens: 270 },
+    });
+    expect(grown.state.reportsSessionTotals).toBe(true);
+  });
+
+  it("goes back to per turn when a report falls below the session total", () => {
+    const first = nextPromptTokenUsage(null, usage(100, 10));
+    const repeat = nextPromptTokenUsage(first.state, usage(100, 10));
+    const smaller = nextPromptTokenUsage(repeat.state, usage(40, 4));
+    expect(smaller.usage).toMatchObject({
+      last: { inputTokens: 40, outputTokens: 4 },
+      total: { inputTokens: 140, outputTokens: 14 },
+    });
+    expect(smaller.state.reportsSessionTotals).toBe(false);
   });
 });

@@ -13,7 +13,6 @@ import type {
   PromptInput,
   ReasoningLevel,
   SessionOptionSelections,
-  ThreadEventTokenUsageBreakdown,
   ThreadSessionOption,
 } from "@bb/domain";
 import { acpLaunchSpecSchema, type AcpLaunchSpec } from "../launch-spec.js";
@@ -92,6 +91,7 @@ import {
 import {
   nextPromptTokenUsage,
   promptUsageFromResult,
+  type AcpPromptUsageState,
 } from "../prompt-usage.js";
 import type { AcpMaintenanceDialect } from "./provider-maintenance.js";
 import { describeAcpSignIn } from "../auth-guidance.js";
@@ -261,7 +261,7 @@ interface AcpThreadSession {
   loadingSessionId: string | undefined;
   pendingLoadUsageUpdate: AcpUsageUpdate | undefined;
   grokContextWindowSize: number | undefined;
-  promptUsageTotal: ThreadEventTokenUsageBreakdown | null;
+  promptUsage: AcpPromptUsageState | null;
   stopping: boolean;
   turnSettled: Promise<void> | undefined;
   pendingPermissions: Set<PendingAcpPermission>;
@@ -453,13 +453,20 @@ function emitPromptTokenUsage(
   if (usage === undefined) {
     return;
   }
-  const { last, total } = nextPromptTokenUsage(session.promptUsageTotal, usage);
-  session.promptUsageTotal = total;
+  const next = nextPromptTokenUsage(
+    session.promptUsage,
+    usage,
+    session.dialect.promptUsageCache,
+  );
+  session.promptUsage = next.state;
+  if (next.usage === undefined) {
+    return;
+  }
   sendThreadDeltas(session.bbThreadId, [
     {
       kind: "usage",
-      last,
-      total,
+      last: next.usage.last,
+      total: next.usage.total,
       modelContextWindow: session.model.snapshot().usage?.size ?? null,
     },
   ]);
@@ -2759,7 +2766,7 @@ async function startAgentSession(
     loadingSessionId: undefined,
     pendingLoadUsageUpdate: undefined,
     grokContextWindowSize: undefined,
-    promptUsageTotal: null,
+    promptUsage: null,
     stopping: false,
     turnSettled: undefined,
     pendingPermissions: new Set(),

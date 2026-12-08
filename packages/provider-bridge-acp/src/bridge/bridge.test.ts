@@ -5395,15 +5395,21 @@ describe("acp bridge", () => {
       outputTokens: 4,
       reasoningOutputTokens: 0,
     };
+    const secondTurn = {
+      ...turn,
+      totalTokens: 22_883,
+      cachedInputTokens: 22_875,
+      cacheWriteInputTokens: 22_875,
+    };
     const deltas = usageDeltasFor(bbThreadId);
     expect(deltas).toHaveLength(2);
     expect(deltas[0]).toMatchObject({ last: turn, total: turn });
     expect(deltas[1]).toMatchObject({
-      last: turn,
+      last: secondTurn,
       total: {
-        totalTokens: 45_746,
+        totalTokens: 45_756,
         inputTokens: 8,
-        cacheWriteInputTokens: 45_730,
+        cacheWriteInputTokens: 45_740,
         outputTokens: 8,
       },
     });
@@ -5416,9 +5422,9 @@ describe("acp bridge", () => {
     const completed = assembled.filter(
       (event) => event.type === "turn/completed",
     );
-    events.forEach((event, index) => {
-      expect(event).toMatchObject({
-        tokenUsage: { last: turn },
+    [turn, secondTurn].forEach((last, index) => {
+      expect(events[index]).toMatchObject({
+        tokenUsage: { last },
         scope: completed[index]?.scope,
       });
     });
@@ -5432,6 +5438,55 @@ describe("acp bridge", () => {
     await waitForTurnCompleted();
     expect(usageDeltasFor(bbThreadId)).toEqual([]);
     expect(threadEventsOfType("thread/tokenUsage/updated")).toEqual([]);
+  });
+
+  it("adds cached and thought tokens back to Antigravity prompt usage", async () => {
+    const envVars = { FAKE_ACP_PROMPT_USAGE: "antigravity" };
+    const { bbThreadId, providerThreadId } = await startThread({
+      dialectId: "antigravity",
+      envVars,
+    });
+
+    await completeTurnWith(
+      providerThreadId,
+      "one",
+      executionOptions({ envVars }),
+    );
+
+    expect(usageDeltasFor(bbThreadId)).toMatchObject([
+      {
+        last: {
+          totalTokens: 78,
+          inputTokens: 42,
+          cachedInputTokens: 24,
+          cacheReadInputTokens: 24,
+          cacheWriteInputTokens: 0,
+          outputTokens: 12,
+          reasoningOutputTokens: 9,
+        },
+      },
+    ]);
+  });
+
+  it("does not double count an agent that reports session totals", async () => {
+    const envVars = { FAKE_ACP_PROMPT_USAGE: "session-totals" };
+    const { bbThreadId, providerThreadId } = await startThread({ envVars });
+    const options = executionOptions({ envVars });
+
+    await completeTurnWith(providerThreadId, "spend", options);
+    await completeTurnWith(providerThreadId, "idle", options);
+    await completeTurnWith(providerThreadId, "spend again", options);
+
+    expect(usageDeltasFor(bbThreadId)).toMatchObject([
+      {
+        last: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
+        total: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
+      },
+      {
+        last: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
+        total: { inputTokens: 200, outputTokens: 20, totalTokens: 220 },
+      },
+    ]);
   });
 
   it("ignores Grok-shaped session _meta on other ACP dialects", async () => {

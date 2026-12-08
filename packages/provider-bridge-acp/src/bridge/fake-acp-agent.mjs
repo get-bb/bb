@@ -93,7 +93,15 @@
  * - FAKE_ACP_GROK_CONTEXT=1  → advertise Grok model _meta.totalContextTokens
  *                              and prompt-result _meta.usage
  * - FAKE_ACP_PROMPT_USAGE=1  → return ACP PromptResponse.usage, counted the
- *                              way Copilot counts it (input includes cache)
+ *                              way Copilot counts it (input includes cache);
+ *                              each prompt writes 10 more tokens to the cache
+ * - FAKE_ACP_PROMPT_USAGE=antigravity
+ *                            → return usage shaped like Antigravity 1.4.5
+ *                              (cache and thoughts left out of input/output)
+ * - FAKE_ACP_PROMPT_USAGE=session-totals
+ *                            → return session totals instead of per-turn
+ *                              usage; a prompt containing "spend" adds 100
+ *                              input and 10 output, others add nothing
  * - FAKE_ACP_COMPACT_STOP_REASON
  *                            → stop reason returned for /compact
  * - FAKE_ACP_COMPACT_UPDATE_STATUS
@@ -181,7 +189,48 @@ const modelConfig = process.env.FAKE_ACP_MODEL_CONFIG === "1";
 const modelsField = process.env.FAKE_ACP_MODELS_FIELD === "1";
 const thoughtLevelConfig = process.env.FAKE_ACP_THOUGHT_LEVEL_CONFIG === "1";
 const grokContext = process.env.FAKE_ACP_GROK_CONTEXT === "1";
-const promptUsage = process.env.FAKE_ACP_PROMPT_USAGE === "1";
+const promptUsageMode = process.env.FAKE_ACP_PROMPT_USAGE;
+let sessionTotalUsage = { inputTokens: 0, outputTokens: 0 };
+let promptUsageCount = 0;
+
+function promptUsageFor(text) {
+  if (promptUsageMode === "1") {
+    const growth = 10 * promptUsageCount;
+    promptUsageCount += 1;
+    return {
+      inputTokens: 22_869 + growth,
+      outputTokens: 4,
+      totalTokens: 22_873 + growth,
+      thoughtTokens: 0,
+      cachedReadTokens: 0,
+      cachedWriteTokens: 22_865 + growth,
+    };
+  }
+  if (promptUsageMode === "antigravity") {
+    return {
+      inputTokens: 42,
+      outputTokens: 3,
+      totalTokens: 54,
+      cachedReadTokens: 24,
+      cachedWriteTokens: 0,
+      thoughtTokens: 9,
+    };
+  }
+  if (promptUsageMode === "session-totals") {
+    if (text.includes("spend")) {
+      sessionTotalUsage = {
+        inputTokens: sessionTotalUsage.inputTokens + 100,
+        outputTokens: sessionTotalUsage.outputTokens + 10,
+      };
+    }
+    return {
+      ...sessionTotalUsage,
+      totalTokens:
+        sessionTotalUsage.inputTokens + sessionTotalUsage.outputTokens,
+    };
+  }
+  return undefined;
+}
 const unmappedReasoningConfig =
   process.env.FAKE_ACP_UNMAPPED_REASONING_CONFIG === "1";
 const acceptNativeReasoning =
@@ -1207,18 +1256,9 @@ async function handlePrompt(message) {
         ...(grokContext
           ? { _meta: { usage: { inputTokens: 17_504, totalTokens: 17_531 } } }
           : {}),
-        ...(promptUsage
-          ? {
-              usage: {
-                inputTokens: 22_869,
-                outputTokens: 4,
-                totalTokens: 22_873,
-                thoughtTokens: 0,
-                cachedReadTokens: 0,
-                cachedWriteTokens: 22_865,
-              },
-            }
-          : {}),
+        ...(promptUsageMode === undefined
+          ? {}
+          : { usage: promptUsageFor(text) }),
       },
     });
   }

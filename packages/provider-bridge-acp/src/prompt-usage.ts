@@ -30,8 +30,14 @@ export function promptUsageFromResult(
   return parsed.success ? parsed.data : undefined;
 }
 
-function inputIncludesCache(usage: AcpPromptUsage, cached: number): boolean {
-  if (cached === 0) {
+export type AcpPromptUsageCacheConvention = "infer" | "beside";
+
+function inputIncludesCache(
+  usage: AcpPromptUsage,
+  cached: number,
+  convention: AcpPromptUsageCacheConvention,
+): boolean {
+  if (cached === 0 || convention === "beside") {
     return false;
   }
   const exclusiveTotal = usage.inputTokens + cached + usage.outputTokens;
@@ -44,28 +50,48 @@ function inputIncludesCache(usage: AcpPromptUsage, cached: number): boolean {
   return usage.inputTokens >= cached;
 }
 
+function thoughtOutsideOutput(
+  usage: AcpPromptUsage,
+  cached: number,
+  includesCache: boolean,
+): boolean {
+  const thought = usage.thoughtTokens ?? 0;
+  if (thought === 0) {
+    return false;
+  }
+  const withoutCache = usage.inputTokens + usage.outputTokens;
+  const withCache = withoutCache + (includesCache ? 0 : cached);
+  if (usage.totalTokens === withCache) {
+    return false;
+  }
+  return (
+    usage.totalTokens === withCache + thought ||
+    usage.totalTokens === withoutCache + thought
+  );
+}
+
 export function breakdownFromPromptUsage(
   usage: AcpPromptUsage,
+  convention: AcpPromptUsageCacheConvention = "infer",
 ): ThreadEventTokenUsageBreakdown {
   const cacheRead = usage.cachedReadTokens ?? 0;
   const cacheWrite = usage.cachedWriteTokens ?? 0;
   const cached = cacheRead + cacheWrite;
-  const includesCache = inputIncludesCache(usage, cached);
+  const includesCache = inputIncludesCache(usage, cached, convention);
   const uncached = includesCache
     ? Math.max(0, usage.inputTokens - cached)
     : usage.inputTokens;
   const thought = usage.thoughtTokens ?? 0;
-  const totalWithoutThought =
-    usage.inputTokens + usage.outputTokens + (includesCache ? 0 : cached);
-  const thoughtOutsideOutput =
-    usage.totalTokens === totalWithoutThought + thought;
+  const output =
+    usage.outputTokens +
+    (thoughtOutsideOutput(usage, cached, includesCache) ? thought : 0);
   return {
-    totalTokens: usage.totalTokens,
+    totalTokens: Math.max(usage.totalTokens, uncached + cached + output),
     inputTokens: uncached,
     cachedInputTokens: cached,
     cacheReadInputTokens: cacheRead,
     cacheWriteInputTokens: cacheWrite,
-    outputTokens: usage.outputTokens + (thoughtOutsideOutput ? thought : 0),
+    outputTokens: output,
     reasoningOutputTokens: thought,
   };
 }
@@ -80,17 +106,66 @@ const BREAKDOWN_FIELDS = [
   "reasoningOutputTokens",
 ] as const;
 
-export function nextPromptTokenUsage(
-  previousTotal: ThreadEventTokenUsageBreakdown | null,
-  usage: AcpPromptUsage,
-): AcpPromptTokenUsage {
-  const last = breakdownFromPromptUsage(usage);
-  if (previousTotal === null) {
-    return { last, total: last };
-  }
-  const total = { ...last };
+export interface AcpPromptUsageState {
+  total: ThreadEventTokenUsageBreakdown;
+  reportsSessionTotals: boolean;
+}
+
+function sameBreakdown(
+  a: ThreadEventTokenUsageBreakdown,
+  b: ThreadEventTokenUsageBreakdown,
+): boolean {
+  return BREAKDOWN_FIELDS.every((field) => (a[field] ?? 0) === (b[field] ?? 0));
+}
+
+function covers(
+  report: ThreadEventTokenUsageBreakdown,
+  total: ThreadEventTokenUsageBreakdown,
+): boolean {
+  return BREAKDOWN_FIELDS.every(
+    (field) => (report[field] ?? 0) >= (total[field] ?? 0),
+  );
+}
+
+function combine(
+  a: ThreadEventTokenUsageBreakdown,
+  b: ThreadEventTokenUsageBreakdown,
+  sign: 1 | -1,
+): ThreadEventTokenUsageBreakdown {
+  const result = { ...a };
   for (const field of BREAKDOWN_FIELDS) {
-    total[field] = (previousTotal[field] ?? 0) + (last[field] ?? 0);
+    result[field] = (a[field] ?? 0) + sign * (b[field] ?? 0);
   }
-  return { last, total };
+  return result;
+}
+
+export function nextPromptTokenUsage(
+  previous: AcpPromptUsageState | null,
+  usage: AcpPromptUsage,
+  convention: AcpPromptUsageCacheConvention = "infer",
+): { usage: AcpPromptTokenUsage | undefined; state: AcpPromptUsageState } {
+  const report = breakdownFromPromptUsage(usage, convention);
+  if (previous === null) {
+    return {
+      usage: { last: report, total: report },
+      state: { total: report, reportsSessionTotals: false },
+    };
+  }
+  if (sameBreakdown(report, previous.total)) {
+    return {
+      usage: undefined,
+      state: { total: previous.total, reportsSessionTotals: true },
+    };
+  }
+  if (previous.reportsSessionTotals && covers(report, previous.total)) {
+    return {
+      usage: { last: combine(report, previous.total, -1), total: report },
+      state: { total: report, reportsSessionTotals: true },
+    };
+  }
+  const total = combine(previous.total, report, 1);
+  return {
+    usage: { last: report, total },
+    state: { total, reportsSessionTotals: false },
+  };
 }

@@ -15,6 +15,7 @@ import {
   type AcpMaintenanceDialect,
 } from "./bridge/provider-maintenance.js";
 import type { AcpElicitationResponse } from "./elicitation.js";
+import type { AcpPromptUsageCacheConvention } from "./prompt-usage.js";
 import type { AcpAgentCapabilities } from "./client/capabilities.js";
 import { delegationPresentation } from "./presentation.js";
 import {
@@ -79,6 +80,7 @@ export interface AcpDialect {
     capabilities: AcpAgentCapabilities,
   ): Record<string, unknown> | undefined;
   readonly deferBridgeTools?: boolean;
+  readonly promptUsageCache?: AcpPromptUsageCacheConvention;
 }
 
 export interface AcpModelCatalogSettle {
@@ -706,6 +708,7 @@ const antigravitySystemPromptAppendSchema = z.object({
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   id: "antigravity",
   deferBridgeTools: true,
+  promptUsageCache: "beside",
   systemPromptParams: (instructions, capabilities) =>
     antigravitySystemPromptAppendSchema.safeParse(capabilities.meta).success
       ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } }
