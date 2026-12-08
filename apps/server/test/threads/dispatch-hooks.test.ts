@@ -1,12 +1,16 @@
 import {
   createQueuedThreadMessage,
+  getQueuedThreadMessage,
   getThread,
   listQueuedThreadMessages,
   listQueuedThreadMessagesForApi,
   listRunningThreads,
   setQueuedThreadMessageGroupBoundary,
 } from "@bb/db";
-import type { ThreadQueuedMessage } from "@bb/domain";
+import {
+  threadChangedMessageSchema,
+  type ThreadQueuedMessage,
+} from "@bb/domain";
 import { createDeferredPromise } from "@bb/test-helpers";
 import type { StartedOnBehalfOf } from "@bb/domain";
 import type {
@@ -31,6 +35,7 @@ import { attemptDispatch } from "../../src/services/threads/dispatch-attempt.js"
 import { runQueuedMessageDispatch } from "../../src/services/threads/queued-message-dispatch.js";
 import { createThreadFromRequest } from "../../src/services/threads/thread-create.js";
 import { moveThreadStatus } from "../helpers/thread-status.js";
+import { createMockHubSocket } from "../helpers/mock-hub-socket.js";
 import { createClientTurnRequestId } from "../../src/services/threads/thread-events.js";
 import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import { textInput } from "../helpers/prompt-input.js";
@@ -1182,6 +1187,95 @@ describe("message.dispatch grouped authors", () => {
 });
 
 describe("message.dispatch hooks on the queue drain", () => {
+  it.each(["existing", "pending"] as const)(
+    "notifies a connected Queue panel after dispatch consumes a held message (%s thread)",
+    async (kind) => {
+      await withTestHarness(async (harness) => {
+        let holding = true;
+        installHooks({
+          ...emptyRegistry(),
+          "message.dispatch": [
+            {
+              pluginId: "limiter",
+              handler: () =>
+                holding
+                  ? ({ action: "wait", reason: "Preparing admission" } as const)
+                  : ({ action: "proceed" } as const),
+            },
+          ],
+        });
+        let threadId: string;
+        if (kind === "pending") {
+          const { host, project } = seedDispatchFixture(
+            harness,
+            "host-queue-panel",
+          );
+          threadId = (
+            await createHookedThread(harness, {
+              hostId: host.id,
+              projectId: project.id,
+            })
+          ).id;
+        } else {
+          threadId = seedRunnableThread(harness, {
+            hostId: "host-queue-panel",
+            status: "idle",
+          }).thread.id;
+          const sent = await harness.app.request(
+            `/api/v1/threads/${threadId}/send`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                input: textInput("Do the thing"),
+                mode: "auto",
+              }),
+            },
+          );
+          expect(sent.status).toBe(200);
+          expect(await sent.json()).toMatchObject({ delivery: "queued" });
+        }
+        const queued = onlyQueuedRow(harness, threadId);
+        const turnsBefore = turnRequests(harness, threadId).length;
+        const notifiedStates: Array<string | null> = [];
+        const socket = createMockHubSocket();
+        harness.hub.subscribe(
+          {
+            ...socket,
+            send(raw) {
+              const message = threadChangedMessageSchema.safeParse(
+                JSON.parse(raw),
+              );
+              if (
+                message.success &&
+                message.data.id === threadId &&
+                message.data.changes.includes("queue-changed")
+              ) {
+                notifiedStates.push(
+                  getQueuedThreadMessage(harness.db, queued.id)?.state ?? null,
+                );
+              }
+            },
+          },
+          { kind: "thread-detail", threadId },
+        );
+
+        holding = false;
+        await runQueuedMessageDispatch(harness.deps, {
+          kind: "plugin-recheck",
+        });
+
+        const response = await harness.app.request(
+          `/api/v1/threads/${threadId}/queued-messages`,
+        );
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual([]);
+        expect(turnRequests(harness, threadId)).toHaveLength(turnsBefore + 1);
+        expect(notifiedStates.at(-1)).toBeNull();
+      });
+    },
+  );
+
   it("keeps a plugin's submitted message held by that plugin while an earlier plugin also waits", async () => {
     await withTestHarness(async (harness) => {
       vi.useFakeTimers({ toFake: ["Date"] });

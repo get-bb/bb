@@ -193,10 +193,15 @@ export function recordQueuedMessageWait(
  * AFTER the row is consumed, so a plugin listening on `message.dispatched` sees
  * the row leave the queue rather than a row that is about to.
  */
-export function settleQueueRowDispatched(args: SettleQueueRowArgs): void {
+export function settleQueueRowDispatched(
+  hub: DbNotifier,
+  args: SettleQueueRowArgs,
+): void {
   for (const row of args.rows) {
     emitPluginMessageDispatched(toThreadQueuedMessage(row));
   }
+  const lead = args.rows[0];
+  if (lead !== undefined) hub.notifyThread(lead.threadId, ["queue-changed"]);
 }
 
 /**

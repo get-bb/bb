@@ -837,7 +837,7 @@ async function runDispatchAttempt(
       );
     }
     if (claimed !== null) {
-      settleQueueRowDispatched({ rows: claimed });
+      settleQueueRowDispatched(deps.hub, { rows: claimed });
     }
     return { kind: "dispatched", messageSequence };
   }
@@ -896,7 +896,7 @@ async function runDispatchAttempt(
     );
   }
   if (claimed !== null) {
-    settleQueueRowDispatched({ rows: claimed });
+    settleQueueRowDispatched(deps.hub, { rows: claimed });
   }
   return { kind: "dispatched", messageSequence };
 }
@@ -1112,7 +1112,7 @@ async function launchAdmittedThread(
   admission: PendingThreadAdmission,
 ): Promise<void> {
   const { claimedRows, startingThread } = admission;
-  settleQueueRowDispatched({ rows: claimedRows });
+  settleQueueRowDispatched(deps.hub, { rows: claimedRows });
   scheduleThreadProvisioningAdvance(deps, startingThread.id);
 }
 
