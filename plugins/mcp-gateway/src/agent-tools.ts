@@ -4,6 +4,7 @@ import type {
   PluginAgentToolResult,
 } from "@get-bb/plugin-sdk";
 import type { CallToolResult } from "@modelcontextprotocol/client";
+import { rankByWords } from "@bb/text-utils";
 import { z } from "zod";
 import type { Scope } from "./access.js";
 import { ConnectionError } from "./connections.js";
@@ -44,32 +45,11 @@ function failure(error: unknown): PluginAgentToolResult {
   };
 }
 
-function words(text: string): string[] {
-  return text
-    .toLowerCase()
-    .split(/[^a-z0-9]+/u)
-    .filter((word) => word.length > 1);
-}
-
 export function rankTools(tools: ToolSummary[], query: string): ToolSummary[] {
-  const wanted = words(query);
-  if (wanted.length === 0) return tools;
-  return tools
-    .map((tool, index) => {
-      const name = words(tool.name);
-      const rest = words(`${tool.title ?? ""} ${tool.description ?? ""}`);
-      let score = 0;
-      for (const word of wanted) {
-        if (name.includes(word)) score += 5;
-        else if (name.some((part) => part.startsWith(word))) score += 3;
-        if (rest.includes(word)) score += 2;
-        else if (rest.some((part) => part.startsWith(word))) score += 1;
-      }
-      return { tool, index, score };
-    })
-    .filter((entry) => entry.score > 0)
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-    .map((entry) => entry.tool);
+  return rankByWords(tools, query, (tool) => ({
+    name: tool.name,
+    text: `${tool.title ?? ""} ${tool.description ?? ""}`,
+  }));
 }
 
 function clip(text: string): string {

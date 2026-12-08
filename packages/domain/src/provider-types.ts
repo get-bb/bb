@@ -189,5 +189,6 @@ export const dynamicToolSchema = z.object({
   description: z.string(),
   inputSchema: z.unknown(),
   presentation: threadEventItemPresentationSchema.optional(),
+  alwaysListed: z.literal(true).optional(),
 });
 export type DynamicTool = z.infer<typeof dynamicToolSchema>;

@@ -1332,6 +1332,16 @@ export interface PluginAgentToolRegistrationBase {
    * BB's standard rendering. See docs/api_to_audit.md.
    */
   presentation?: PluginRowPresentation;
+  /**
+   * Some agents keep only part of a long tool list (Antigravity caps the total
+   * size of its MCP tool definitions). For those, bb lists only a few tools
+   * directly and serves the rest through `bb_search_tools` and
+   * `bb_call_tool`. Set this for a tool the agent must see without searching,
+   * such as a question tool. Keep it small: bb lists marked tools only while
+   * they fit its direct-listing budget, and defers the rest. Other agents list
+   * every tool either way.
+   */
+  experimental_alwaysListed?: boolean;
 }
 
 /** Stable, plain-data context resolved by the server for one agent session. */

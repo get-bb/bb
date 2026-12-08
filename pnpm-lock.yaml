@@ -5425,6 +5425,9 @@ importers:
       '@bb/shared-ui':
         specifier: workspace:*
         version: link:../../packages/shared-ui
+      '@bb/text-utils':
+        specifier: workspace:*
+        version: link:../../packages/text-utils
       '@modelcontextprotocol/client':
         specifier: ^2.4.0
         version: 2.4.0

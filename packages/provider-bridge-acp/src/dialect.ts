@@ -78,6 +78,7 @@ export interface AcpDialect {
     instructions: string,
     capabilities: AcpAgentCapabilities,
   ): Record<string, unknown> | undefined;
+  readonly deferBridgeTools?: boolean;
 }
 
 export interface AcpModelCatalogSettle {
@@ -704,6 +705,7 @@ const antigravitySystemPromptAppendSchema = z.object({
 
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   id: "antigravity",
+  deferBridgeTools: true,
   systemPromptParams: (instructions, capabilities) =>
     antigravitySystemPromptAppendSchema.safeParse(capabilities.meta).success
       ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } }

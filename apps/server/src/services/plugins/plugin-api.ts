@@ -223,6 +223,7 @@ export interface PluginAgentToolRecord {
   description: string;
   presentation: PluginRowPresentation | null;
   instructions: string | null;
+  alwaysListed: boolean;
   inputSchema: unknown;
   parse(
     input: unknown,
@@ -1055,6 +1056,7 @@ export function createPluginApi(options: {
       description: string;
       instructions?: string;
       presentation?: PluginRowPresentation;
+      experimental_alwaysListed?: boolean;
       parameters: unknown;
       execute(
         params: never,

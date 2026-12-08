@@ -197,6 +197,48 @@ describe("bb.agents.registerTool", () => {
     expect(service.findAgentTool("missing_tool")).toBeUndefined();
   });
 
+  it("carries experimental_alwaysListed to the tool and rejects a non-boolean", async () => {
+    const rootDir = await writePlugin(workDir, {
+      name: "bb-plugin-listed",
+      serverSource: "export default function plugin() {}",
+    });
+    await service.installPath(rootDir);
+    const api = service.getApi("listed")!;
+    api.agents.registerTool({
+      name: "must_see",
+      description: "Always listed",
+      experimental_alwaysListed: true,
+      parameters: { type: "object" },
+      execute: () => "ok",
+    });
+    api.agents.registerTool({
+      name: "may_defer",
+      description: "Deferrable",
+      parameters: { type: "object" },
+      execute: () => "ok",
+    });
+    expect(() =>
+      api.agents.registerTool({
+        name: "bad_flag",
+        description: "Bad flag",
+        experimental_alwaysListed: "yes" as unknown as boolean,
+        parameters: { type: "object" },
+        execute: () => "ok",
+      }),
+    ).toThrow('tool "bad_flag" experimental_alwaysListed must be a boolean');
+    expect(
+      service
+        .listAgentTools()
+        .map((entry) => [entry.tool.name, entry.tool.alwaysListed]),
+    ).toEqual([
+      ["must_see", true],
+      ["may_defer", undefined],
+    ]);
+    expect(service.listAgentTools()[1]?.tool).not.toHaveProperty(
+      "alwaysListed",
+    );
+  });
+
   it("zod parameters: converted to JSON schema, validated per call, bad input is not a plugin error", async () => {
     const rootDir = await writePlugin(workDir, {
       name: "bb-plugin-zodded",

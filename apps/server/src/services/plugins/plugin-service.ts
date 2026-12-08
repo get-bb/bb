@@ -953,6 +953,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         description: record.description,
         inputSchema,
         presentation: resolveAgentToolPresentation(pluginId, record),
+        ...(record.alwaysListed ? { alwaysListed: true } : {}),
       },
       instructions: record.instructions,
     };

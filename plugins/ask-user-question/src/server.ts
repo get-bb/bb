@@ -75,6 +75,7 @@ export default function plugin(bb: BbPluginApi) {
   bb.agents.registerTool({
     name: TOOL_NAME,
     description: TOOL_DESCRIPTION,
+    experimental_alwaysListed: true,
     presentation: {
       label: { pending: "Asking a question", completed: "Asked a question" },
       icon: { glyph: "MessageQuestion" },
