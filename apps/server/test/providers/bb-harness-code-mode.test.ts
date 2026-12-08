@@ -394,13 +394,14 @@ describe("bb harness's code mode", () => {
       const threadId = await run(
         scriptLine(
           [
-            `const started = Date.now();`,
-            `const [a, b, slow] = await Promise.all([`,
+            `const here = (machine) => ${JSON.stringify(directory)} + "/" + machine + ".here";`,
+            `const meet = (machine, other) => tools.bash({ machine, command: "touch " + here(machine) + "; end=$((SECONDS + 15)); until [ -e " + here(other) + " ] || [ $SECONDS -ge $end ]; do sleep 0.05; done; [ -e " + here(other) + " ] && echo " + machine + " met " + other });`,
+            `const [a, b, met] = await Promise.all([`,
             `  tools.read({ machine: "bee", path: ${JSON.stringify(join(directory, "bee.txt"))} }),`,
             `  tools.read({ machine: "ant", path: ${JSON.stringify(join(directory, "ant.txt"))} }),`,
-            `  Promise.all(["bee", "ant"].map((machine) => tools.bash({ machine, command: "sleep 1; echo " + machine }))),`,
+            `  Promise.all([meet("bee", "ant"), meet("ant", "bee")]),`,
             `]);`,
-            `return { a: a.content, b: b.content, slow: slow.map((ran) => ran.output), tookMs: Date.now() - started };`,
+            `return { a: a.content, b: b.content, met: met.map((ran) => ran.output) };`,
           ].join("\n"),
         ),
       );
@@ -409,13 +410,12 @@ describe("bb harness's code mode", () => {
       expect(script).toMatchObject({ status: "completed" });
       const value = JSON.parse(
         String(script?.result).split("Output:\n")[1] ?? "{}",
-      ) as { a: string; b: string; slow: string[]; tookMs: number };
+      ) as { a: string; b: string; met: string[] };
       expect(value).toMatchObject({
         a: "from bee\n",
         b: "from ant\n",
-        slow: ["bee\n", "ant\n"],
+        met: ["bee met ant\n", "ant met bee\n"],
       });
-      expect(value.tookMs).toBeLessThan(1_900);
       const nested = closed.filter(
         (item) => item.parentToolCallId === script?.id,
       );
