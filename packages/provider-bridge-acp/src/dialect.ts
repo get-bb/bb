@@ -16,6 +16,8 @@ import {
 } from "./bridge/provider-maintenance.js";
 import type { AcpElicitationResponse } from "./elicitation.js";
 import type { AcpAgentCapabilities } from "./client/capabilities.js";
+import { AcpAgentResponseError } from "./bridge/agent-connection.js";
+import type { AcpSessionSteering } from "./steering.js";
 import { delegationPresentation } from "./presentation.js";
 import {
   acpToolItem,
@@ -25,6 +27,7 @@ import {
 } from "./tool-classification.js";
 import {
   acpToolKindSchema,
+  type AcpContentBlock,
   type AcpToolCallUpdateEvent,
   type AcpToolKind,
 } from "./wire.js";
@@ -79,6 +82,7 @@ export interface AcpDialect {
     capabilities: AcpAgentCapabilities,
   ): Record<string, unknown> | undefined;
   readonly deferBridgeTools?: boolean;
+  steering?(capabilities: AcpAgentCapabilities): AcpSessionSteering | undefined;
 }
 
 export interface AcpNativeQuestion {
@@ -483,6 +487,36 @@ const GROK_NATIVE_QUESTION: AcpNativeQuestion = {
   },
 };
 
+function steerText(prompt: readonly AcpContentBlock[]): string {
+  return prompt
+    .map((block) => (typeof block["text"] === "string" ? block["text"] : ""))
+    .join("\n");
+}
+
+const grokInterjectResultSchema = z
+  .object({
+    status: z.string().optional(),
+    result: z.object({ status: z.string() }).passthrough().optional(),
+  })
+  .passthrough();
+
+const GROK_STEERING: AcpSessionSteering = {
+  takes: () => true,
+  async send(agent, message) {
+    const result = await agent.request(
+      "_x.ai/interject",
+      {
+        sessionId: agent.sessionId,
+        text: steerText(message.prompt),
+        content: message.prompt,
+      },
+      grokInterjectResultSchema,
+    );
+    const status = result.result?.status ?? result.status;
+    return status === "queued" ? "injected" : "refused";
+  },
+};
+
 export const GROK_ACP_DIALECT: AcpDialect = {
   id: "grok",
   toolIdentity: grokToolIdentity,
@@ -490,6 +524,7 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   maintenance: GROK_ACP_MAINTENANCE,
   modelSupportFromSessionModels: grokModelSupportFromSessionModels,
   nativeQuestion: GROK_NATIVE_QUESTION,
+  steering: () => GROK_STEERING,
 };
 
 const ompBashRawInputSchema = z
@@ -684,8 +719,60 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   modelCatalogUpdateTimeoutMs: 10_000,
 };
 
+const FX_STEER_MAX_BYTES = 64 * 1024;
+const FX_TURN_ENDED_CODE = -32600;
+const fxSteeringCapabilitySchema = z.object({
+  fx: z.object({ steering: z.literal(true) }).passthrough(),
+});
+const fxSteerResultSchema = z
+  .object({
+    _meta: z
+      .object({
+        fx: z
+          .object({ steering: z.string().optional() })
+          .passthrough()
+          .optional(),
+      })
+      .passthrough()
+      .optional(),
+  })
+  .passthrough();
+
+const FX_STEERING: AcpSessionSteering = {
+  takes: (prompt) =>
+    prompt.every((block) => block.type === "text") &&
+    Buffer.byteLength(steerText(prompt)) <= FX_STEER_MAX_BYTES,
+  async send(agent, message) {
+    const response = agent.request(
+      "session/prompt",
+      {
+        sessionId: agent.sessionId,
+        prompt: message.prompt,
+        _meta: { fx: { steer: true } },
+      },
+      fxSteerResultSchema,
+    );
+    message.accept();
+    try {
+      const result = await response;
+      return result._meta?.fx?.steering === "dropped"
+        ? "promptRequired"
+        : "injected";
+    } catch (error) {
+      return error instanceof AcpAgentResponseError &&
+        error.code === FX_TURN_ENDED_CODE
+        ? "promptRequired"
+        : "refused";
+    }
+  },
+};
+
 export const FX_ACP_DIALECT: AcpDialect = {
   id: "fx",
+  steering: (capabilities) =>
+    fxSteeringCapabilitySchema.safeParse(capabilities.meta).success
+      ? FX_STEERING
+      : undefined,
   systemPromptParams: (instructions, capabilities) =>
     capabilities.session.systemPrompt
       ? { systemPrompt: [{ type: "text", text: instructions }] }

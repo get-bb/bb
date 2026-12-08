@@ -2228,9 +2228,9 @@ describe("acp bridge", () => {
     },
   );
 
-  it("applies a queued steer's changed ACP-native model before its prompt", async () => {
+  it("applies a steer's changed ACP-native model before its prompt instead of sending it into the running prompt", async () => {
     const launch: AgentLaunchArgs = {
-      envVars: { FAKE_ACP_MODEL_CONFIG: "1" },
+      envVars: { FAKE_ACP_MODEL_CONFIG: "1", FAKE_ACP_STEERING: "inject" },
     };
     const { providerThreadId } = await startThread({
       ...launch,
@@ -2253,6 +2253,7 @@ describe("acp bridge", () => {
     await waitForTurnCompleted();
 
     expect(agentMessageTexts()).toContain("selected-model:fake/strong");
+    expect(agentMessageTexts().join("")).not.toContain("steered:");
     expect(notifications("session/replaced")).toHaveLength(0);
   });
 
@@ -4611,6 +4612,188 @@ describe("acp bridge", () => {
     expect(agentMessageTexts()).toContain("echo:second-steer");
     expect(threadEventsOfType("turn/started")).toHaveLength(1);
     expect(threadEventsOfType("turn/completed")).toHaveLength(1);
+  });
+
+  describe("steering a running command", () => {
+    const RUNNING_PROMPT = "run-command:500";
+
+    function commandStatuses(): unknown[] {
+      return threadEventsOfType("item/completed").flatMap((event) => {
+        const item = z
+          .looseObject({ type: z.string(), status: z.string().optional() })
+          .safeParse(event.item);
+        return item.success && item.data.type === "commandExecution"
+          ? [item.data.status]
+          : [];
+      });
+    }
+
+    function promptTexts(requests: LoggedAcpRequest[]): string[] {
+      return requests
+        .filter((request) => request.method === "session/prompt")
+        .map((request) =>
+          z
+            .object({ prompt: z.array(z.object({ text: z.string() })) })
+            .parse(request.params)
+            .prompt.map((block) => block.text)
+            .join(""),
+        );
+    }
+
+    async function steerARunningCommand(
+      envVars: Record<string, string>,
+      dialectId?: string,
+    ): Promise<LoggedAcpRequest[]> {
+      const requestLog = join(workspaceDir, "steer-requests.jsonl");
+      const { providerThreadId } = await startThread({
+        envVars: { ...envVars, FAKE_ACP_REQUEST_LOG: requestLog },
+        ...(dialectId === undefined ? {} : { dialectId }),
+      });
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: RUNNING_PROMPT, mentions: [] }],
+        }),
+      );
+      await waitFor(
+        () =>
+          threadEventsOfType("item/started").length > 0 ? true : undefined,
+        "the command to start",
+      );
+      const steer = sendTurnRequest("turn/steer", providerThreadId, {
+        expectedTurnId: "turn-1",
+        clientRequestId: "creq_bcdefghjkm",
+        input: [{ type: "text", text: "steer-text", mentions: [] }],
+      });
+      expect((await waitForResponse(steer)).error).toBeUndefined();
+      expect(await waitForTurnCompleted()).toMatchObject({
+        status: "completed",
+      });
+      expect(threadEventsOfType("turn/started")).toHaveLength(1);
+      expect(
+        threadEventsOfType("turn/input/accepted").map(
+          (event) => event.clientRequestId,
+        ),
+      ).toEqual([CLIENT_REQUEST_ID, "creq_bcdefghjkm"]);
+      return loggedAcpRequests(requestLog);
+    }
+
+    function methods(requests: LoggedAcpRequest[]): string[] {
+      return requests.flatMap((request) => request.method ?? []);
+    }
+
+    it("sends the steer into the running prompt when the agent takes steering, leaving the command running", async () => {
+      const requests = await steerARunningCommand({
+        FAKE_ACP_STEERING: "inject",
+      });
+
+      expect(methods(requests)).not.toContain("session/cancel");
+      expect(commandStatuses()).toEqual(["completed"]);
+      expect(agentMessageTexts().join("")).toBe(
+        "steered:steer-textcommand-finished",
+      );
+      expect(promptTexts(requests)).toEqual([RUNNING_PROMPT]);
+      expect(
+        requests.find((request) => request.method === "_session/steering")
+          ?.params,
+      ).toMatchObject({
+        prompt: [{ type: "text", text: "steer-text" }],
+        _meta: { steering: { idleBehavior: "promptRequired" } },
+      });
+    });
+
+    it("cancels the running prompt and resends the steer when the agent cannot take steering", async () => {
+      const requests = await steerARunningCommand({});
+
+      expect(methods(requests)).not.toContain("_session/steering");
+      expect(methods(requests)).toContain("session/cancel");
+      expect(commandStatuses()).toEqual(["interrupted"]);
+      expect(promptTexts(requests)).toEqual([RUNNING_PROMPT, "steer-text"]);
+      expect(agentMessageTexts().join("")).toBe("echo:steer-text");
+    });
+
+    it("cancels and resends when the agent fails the steering request", async () => {
+      const requests = await steerARunningCommand({
+        FAKE_ACP_STEERING: "refuse",
+      });
+
+      expect(methods(requests)).toContain("_session/steering");
+      expect(methods(requests)).toContain("session/cancel");
+      expect(commandStatuses()).toEqual(["interrupted"]);
+      expect(promptTexts(requests)).toEqual([RUNNING_PROMPT, "steer-text"]);
+    });
+
+    function paramsOf(
+      requests: LoggedAcpRequest[],
+      method: string,
+    ): Record<string, unknown> | undefined {
+      return requests.find((request) => request.method === method)?.params;
+    }
+
+    function expectSteeredWithoutCancel(requests: LoggedAcpRequest[]): void {
+      expect(methods(requests)).not.toContain("session/cancel");
+      expect(commandStatuses()).toEqual(["completed"]);
+    }
+
+    it("sends the steer with x.ai/interject to Grok Build", async () => {
+      const requests = await steerARunningCommand(
+        { FAKE_ACP_STEERING: "grok" },
+        "grok",
+      );
+
+      expectSteeredWithoutCancel(requests);
+      expect(promptTexts(requests)).toEqual([RUNNING_PROMPT]);
+      expect(paramsOf(requests, "_x.ai/interject")).toMatchObject({
+        text: "steer-text",
+        content: [{ type: "text", text: "steer-text" }],
+      });
+      expect(agentMessageTexts().join("")).toBe(
+        "steered:steer-textcommand-finished",
+      );
+    });
+
+    it("sends the steer as an fx steering prompt and accepts it once", async () => {
+      const requests = await steerARunningCommand(
+        {
+          FAKE_ACP_STEERING: "fx",
+          FAKE_ACP_AGENT_META: JSON.stringify({ fx: { steering: true } }),
+        },
+        "fx",
+      );
+
+      expectSteeredWithoutCancel(requests);
+      expect(promptTexts(requests)).toEqual([RUNNING_PROMPT, "steer-text"]);
+      expect(
+        requests.filter((request) => request.method === "session/prompt")[1]
+          ?.params,
+      ).toMatchObject({ _meta: { fx: { steer: true } } });
+      expect(agentMessageTexts().join("")).toBe(
+        "steered:steer-textcommand-finished",
+      );
+    });
+
+    it("cancels and resends on an fx agent that does not advertise steering", async () => {
+      const requests = await steerARunningCommand(
+        { FAKE_ACP_STEERING: "fx" },
+        "fx",
+      );
+
+      expect(methods(requests)).toContain("session/cancel");
+      expect(commandStatuses()).toEqual(["interrupted"]);
+      expect(agentMessageTexts().join("")).toBe("echo:steer-text");
+    });
+
+    it("sends the steer as the next prompt when the agent answers that no prompt is running", async () => {
+      const requests = await steerARunningCommand({
+        FAKE_ACP_STEERING: "prompt-required",
+      });
+
+      expect(methods(requests)).not.toContain("session/cancel");
+      expect(commandStatuses()).toEqual(["completed"]);
+      expect(promptTexts(requests)).toEqual([RUNNING_PROMPT, "steer-text"]);
+      expect(agentMessageTexts().join("")).toBe(
+        "command-finishedecho:steer-text",
+      );
+    });
   });
 
   it("runs the builtin /compact command as compaction, not as a prompt", async () => {

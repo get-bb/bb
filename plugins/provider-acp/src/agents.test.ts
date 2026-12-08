@@ -202,6 +202,37 @@ describe("customAcpAgentDefinition", () => {
     expect(definition.supportsManualCompaction).toBe(true);
     expect(definition.fork).toBe("none");
   });
+
+  it("gives a registry agent launched with npx its dialect from the registry id", () => {
+    const definitionOf = (entry: Record<string, unknown>) => {
+      const [agent] = parseCustomAcpAgents({
+        entries: [entry],
+        reservedProviderIds: reserved,
+      }).agents;
+      if (agent === undefined) throw new Error("expected the agent to parse");
+      return customAcpAgentDefinition(agent);
+    };
+
+    expect(
+      definitionOf({
+        id: "grok-build",
+        displayName: "Grok Build",
+        command: "npx",
+        args: ["-y", "@xai-official/grok@1.0.107", "agent", "stdio"],
+      }).dialect,
+    ).toBe("grok");
+    expect(
+      definitionOf({
+        id: "grok-build",
+        displayName: "Grok Build",
+        command: "npx",
+        dialect: "acp",
+      }).dialect,
+    ).toBe("acp");
+    expect(
+      definitionOf({ id: "amp", displayName: "Amp", command: "amp" }).dialect,
+    ).toBeUndefined();
+  });
 });
 
 describe("custom agents that report usage", () => {
