@@ -28,7 +28,7 @@ import {
   type AcpToolCallPathOptions,
 } from "./tool-call-operation.js";
 import { extractAcpContentText, type AcpToolCallUpdateEvent } from "./wire.js";
-import { sliceUtf16Head } from "@bb/text-utils";
+import { truncateWithMarker } from "@bb/text-utils";
 import {
   BRIDGE_CALL_TOOL_NAME,
   readProxiedToolCall,
@@ -91,11 +91,7 @@ function scrubToolPayloadStrings(value: unknown): unknown {
 }
 
 function truncatedPayloadText(text: string): string {
-  if (text.length <= ACP_TOOL_PAYLOAD_MAX_CHARS) {
-    return text;
-  }
-  const removed = text.length - ACP_TOOL_PAYLOAD_MAX_CHARS;
-  return `${sliceUtf16Head(text, ACP_TOOL_PAYLOAD_MAX_CHARS)}\n…[${removed.toLocaleString("en-US")} more characters truncated]`;
+  return truncateWithMarker(text, ACP_TOOL_PAYLOAD_MAX_CHARS);
 }
 
 export function boundAcpToolPayload(value: unknown): unknown {

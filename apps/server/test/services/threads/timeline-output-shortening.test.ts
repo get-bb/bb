@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { MAX_INLINE_OUTPUT_CHARS } from "@bb/db";
 import type { TimelineRow } from "@bb/server-contract";
 import type { ThreadTimelineWindow } from "../../../src/services/threads/timeline.js";
-import {
-  DEFAULT_MAX_INLINE_OUTPUT_CHARS,
-  shortenTimelineResponseOutputs,
-} from "../../../src/services/threads/timeline-output-shortening.js";
+import { shortenTimelineResponseOutputs } from "../../../src/services/threads/timeline-output-shortening.js";
 
 function truncateOnly(input: ThreadTimelineWindow): ThreadTimelineWindow {
   return shortenTimelineResponseOutputs(input, {
-    maxInlineOutputChars: DEFAULT_MAX_INLINE_OUTPUT_CHARS,
+    maxInlineOutputChars: MAX_INLINE_OUTPUT_CHARS,
     preview: false,
   });
 }
@@ -69,7 +67,7 @@ function commandRow(output: string): TimelineRow {
 
 describe("shortenTimelineResponseOutputs", () => {
   it("truncates a command output above the cap and keeps a marker", () => {
-    const big = "x".repeat(DEFAULT_MAX_INLINE_OUTPUT_CHARS + 5_000);
+    const big = "x".repeat(MAX_INLINE_OUTPUT_CHARS + 5_000);
     const out = truncateOnly(response([commandRow(big)]));
     const row = out.rows[0] as Extract<
       TimelineRow,
@@ -77,13 +75,13 @@ describe("shortenTimelineResponseOutputs", () => {
     >;
     expect(row.output.length).toBeLessThan(big.length);
     expect(row.output).toContain("more characters truncated");
-    expect(
-      row.output.startsWith("x".repeat(DEFAULT_MAX_INLINE_OUTPUT_CHARS)),
-    ).toBe(true);
+    expect(row.output.startsWith("x".repeat(MAX_INLINE_OUTPUT_CHARS))).toBe(
+      true,
+    );
   });
 
   it("does not split a surrogate pair at the cap", () => {
-    const head = "x".repeat(DEFAULT_MAX_INLINE_OUTPUT_CHARS - 1);
+    const head = "x".repeat(MAX_INLINE_OUTPUT_CHARS - 1);
     const out = truncateOnly(
       response([commandRow(`${head}\u{1F600}${"y".repeat(10)}`)]),
     );
@@ -95,7 +93,7 @@ describe("shortenTimelineResponseOutputs", () => {
   });
 
   it("recurses into turn children", () => {
-    const big = "y".repeat(DEFAULT_MAX_INLINE_OUTPUT_CHARS + 1_000);
+    const big = "y".repeat(MAX_INLINE_OUTPUT_CHARS + 1_000);
     const turn: TimelineRow = {
       ...base,
       kind: "turn",
@@ -115,9 +113,9 @@ describe("shortenTimelineResponseOutputs", () => {
   });
 
   it("previews an output after truncating it", () => {
-    const big = "z".repeat(DEFAULT_MAX_INLINE_OUTPUT_CHARS + 2_000);
+    const big = "z".repeat(MAX_INLINE_OUTPUT_CHARS + 2_000);
     const out = shortenTimelineResponseOutputs(response([commandRow(big)]), {
-      maxInlineOutputChars: DEFAULT_MAX_INLINE_OUTPUT_CHARS,
+      maxInlineOutputChars: MAX_INLINE_OUTPUT_CHARS,
       preview: true,
     });
     const row = out.rows[0] as Extract<

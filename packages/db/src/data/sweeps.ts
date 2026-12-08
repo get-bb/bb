@@ -1,9 +1,11 @@
 import { markThreadPruningPolicyWork } from "./thread-pruning-work.js";
 import { and, eq, inArray } from "drizzle-orm";
 import type { DbConnection, DbQueryConnection } from "../connection.js";
+import type { ThreadEventItemType } from "@bb/domain";
 import {
   COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS,
   RETAINED_EVENT_OUTPUT_TARGETS,
+  type RetainedEventOutputPath,
   type RetainedEventOutputTarget,
 } from "../retained-event-output.js";
 import { events, maintenanceScanCursors } from "../schema.js";
@@ -11,6 +13,7 @@ import { bumpThreadEventRewriteGeneration } from "./event-rewrite-generation.js"
 import {
   insertPreparedRetainedEventOutput,
   prepareCompletedEventOutputData,
+  prepareCompletedTextOutputData,
   prepareLegacyImageGenerationOutputData,
   type PreparedCompletedEventOutputData,
 } from "./retained-event-outputs.js";
@@ -22,8 +25,11 @@ const COMPLETED_EVENT_OUTPUT_MIGRATION_COMPLETED_AT = -1;
 export const DEFAULT_CLOSED_SESSION_PRUNE_BATCH_SIZE = 1_000;
 export const DEFAULT_COMPLETED_EVENT_OUTPUT_MIGRATION_SCAN_LIMIT = 25;
 export const DEFAULT_LEGACY_IMAGE_GENERATION_MIGRATION_SCAN_LIMIT = 250;
+export const DEFAULT_FILE_CHANGE_DIFF_MIGRATION_SCAN_LIMIT = 25;
 export const MAX_COMPLETED_EVENT_OUTPUT_MIGRATION_EVENT_DATA_BYTES =
   8 * 1024 * 1024;
+export const MAX_FILE_CHANGE_DIFF_MIGRATION_EVENT_DATA_BYTES =
+  32 * 1024 * 1024;
 
 const COMPLETED_EVENT_OUTPUT_MIGRATION_CURSOR_POLICY =
   "legacy_completed_event_output_sidecar";
@@ -33,6 +39,19 @@ const LEGACY_IMAGE_GENERATION_MIGRATION_CURSOR_POLICY =
   "legacy_image_generation_output_sidecar";
 const LEGACY_IMAGE_GENERATION_MIGRATION_WINDOW_POLICY =
   "legacy_image_generation_output_sidecar_window";
+const FILE_CHANGE_DIFF_MIGRATION_CURSOR_POLICY = "legacy_file_change_diff_sidecar";
+const FILE_CHANGE_DIFF_MIGRATION_WINDOW_POLICY =
+  "legacy_file_change_diff_sidecar_window";
+
+interface CompletedEventOutputMigrationTarget {
+  itemKind: ThreadEventItemType;
+  outputPath: RetainedEventOutputPath;
+}
+
+const FILE_CHANGE_DIFF_TARGET: CompletedEventOutputMigrationTarget = {
+  itemKind: "fileChange",
+  outputPath: "changes",
+};
 
 const LEGACY_IMAGE_GENERATION_TARGET: RetainedEventOutputTarget = (() => {
   const target = RETAINED_EVENT_OUTPUT_TARGETS.find(
@@ -48,7 +67,7 @@ type ClosedSessionState = "closed";
 type ClosedSessionDeleteParameters = [ClosedSessionState, number, number];
 type CompletedEventOutputScanParameters = [
   "item/completed",
-  RetainedEventOutputTarget["itemKind"],
+  ThreadEventItemType,
   number,
   number,
   string,
@@ -56,7 +75,7 @@ type CompletedEventOutputScanParameters = [
 ];
 type CompletedEventOutputCandidateParameters = [
   "item/completed",
-  RetainedEventOutputTarget["itemKind"],
+  ThreadEventItemType,
   number,
   number,
   string,
@@ -66,8 +85,19 @@ type CompletedEventOutputCandidateParameters = [
   string,
   string,
   string,
-  RetainedEventOutputTarget["itemKind"],
+  ThreadEventItemType,
   string,
+  number,
+];
+type FileChangeDiffCandidateParameters = [
+  "item/completed",
+  "fileChange",
+  number,
+  number,
+  string,
+  number,
+  string,
+  number,
   number,
 ];
 interface CompletedEventOutputScanCursor {
@@ -99,19 +129,19 @@ interface CompletedEventOutputMigrationStrategy {
   eventChangedError: string;
   findCandidate: (
     db: DbConnection,
-    args: MigrateNextCompletedEventItemOutputArgs,
+    args: CompletedEventOutputMigrationArgs,
     cursor: CompletedEventOutputScanCursor,
     window: CompletedEventOutputScanCursor,
   ) => CompletedEventOutputCandidateRow | undefined;
   listScanRows: (
     db: DbConnection,
-    args: MigrateNextCompletedEventItemOutputArgs,
+    args: CompletedEventOutputMigrationArgs,
     cursor: CompletedEventOutputScanCursor,
   ) => CompletedEventOutputScanRow[];
   missingScanRowError: string;
   prepare: (
     candidate: CompletedEventOutputCandidateRow,
-    args: MigrateNextCompletedEventItemOutputArgs,
+    args: CompletedEventOutputMigrationArgs,
   ) => PreparedCompletedEventOutputData;
   windowPolicy: string;
 }
@@ -129,7 +159,7 @@ type LegacyImageGenerationCandidateParameters = [
   number,
 ];
 
-interface AdvanceCompletedEventOutputMigrationCursorArgs extends RetainedEventOutputTarget {
+interface AdvanceCompletedEventOutputMigrationCursorArgs extends CompletedEventOutputMigrationTarget {
   lastCreatedAt: number;
   lastEventId: string;
   updatedAt: number;
@@ -149,6 +179,11 @@ export interface MigrateNextCompletedEventItemOutputArgs extends RetainedEventOu
   migratedAt: number;
 }
 
+interface CompletedEventOutputMigrationArgs extends CompletedEventOutputMigrationTarget {
+  limit: number;
+  migratedAt: number;
+}
+
 export interface MigrateNextCompletedEventItemOutputResult {
   action: "complete" | "idle" | "migrated" | "scanned";
   eventId: string | null;
@@ -160,6 +195,11 @@ export interface MigrateNextCompletedEventItemOutputResult {
 }
 
 export interface MigrateNextLegacyImageGenerationOutputArgs {
+  limit: number;
+  migratedAt: number;
+}
+
+export interface MigrateNextFileChangeDiffOutputArgs {
   limit: number;
   migratedAt: number;
 }
@@ -189,7 +229,7 @@ export function pruneClosedSessions(
 }
 
 function buildCompletedEventOutputCursorId(
-  args: RetainedEventOutputTarget,
+  args: CompletedEventOutputMigrationTarget,
   policy: string,
 ): string {
   return [
@@ -202,7 +242,7 @@ function buildCompletedEventOutputCursorId(
 
 function getCompletedEventOutputScanState(
   db: DbQueryConnection,
-  args: RetainedEventOutputTarget,
+  args: CompletedEventOutputMigrationTarget,
   cursorPolicy: string,
   windowPolicy: string,
 ): CompletedEventOutputScanState {
@@ -230,7 +270,7 @@ function getCompletedEventOutputScanState(
 
 function listCompletedEventOutputScanRows(
   db: DbConnection,
-  args: MigrateNextCompletedEventItemOutputArgs,
+  args: CompletedEventOutputMigrationArgs,
   cursor: CompletedEventOutputScanCursor,
 ): CompletedEventOutputScanRow[] {
   if (args.limit <= 0) {
@@ -262,7 +302,7 @@ function listCompletedEventOutputScanRows(
 
 function findCompletedEventOutputCandidate(
   db: DbConnection,
-  args: MigrateNextCompletedEventItemOutputArgs,
+  args: CompletedEventOutputMigrationArgs,
   cursor: CompletedEventOutputScanCursor,
   window: CompletedEventOutputScanCursor,
 ): CompletedEventOutputCandidateRow | undefined {
@@ -311,9 +351,51 @@ function findCompletedEventOutputCandidate(
     );
 }
 
+function findFileChangeDiffCandidate(
+  db: DbConnection,
+  args: CompletedEventOutputMigrationArgs,
+  cursor: CompletedEventOutputScanCursor,
+  window: CompletedEventOutputScanCursor,
+): CompletedEventOutputCandidateRow | undefined {
+  return db.$client
+    .prepare<FileChangeDiffCandidateParameters, CompletedEventOutputCandidateRow>(
+      `
+        SELECT id, created_at, created_at AS scan_created_at, data, thread_id
+        FROM events
+        WHERE type = ?
+          AND item_kind = ?
+          AND created_at < ?
+          AND (created_at, id) > (?, ?)
+          AND (created_at, id) <= (?, ?)
+          AND CASE
+          WHEN octet_length(data) <= ? THEN 0
+          WHEN octet_length(data) > ? THEN 0
+          WHEN json_valid(data) THEN EXISTS (
+            SELECT 1 FROM json_each(data, '$.item.changes') AS change
+            WHERE json_type(change.value, '$.diff') = 'text'
+              AND json_type(change.value, '$.truncation') IS NULL
+          )
+          ELSE 0 END
+        ORDER BY created_at, id
+        LIMIT 1
+      `,
+    )
+    .get(
+      "item/completed",
+      "fileChange",
+      args.migratedAt,
+      cursor.lastCreatedAt,
+      cursor.lastEventId,
+      window.lastCreatedAt,
+      window.lastEventId,
+      COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS,
+      MAX_FILE_CHANGE_DIFF_MIGRATION_EVENT_DATA_BYTES,
+    );
+}
+
 function listLegacyImageGenerationScanRows(
   db: DbConnection,
-  args: MigrateNextCompletedEventItemOutputArgs,
+  args: CompletedEventOutputMigrationArgs,
   cursor: CompletedEventOutputScanCursor,
 ): CompletedEventOutputScanRow[] {
   if (args.limit <= 0) {
@@ -334,7 +416,7 @@ function listLegacyImageGenerationScanRows(
 
 function findLegacyImageGenerationCandidate(
   db: DbConnection,
-  args: MigrateNextCompletedEventItemOutputArgs,
+  args: CompletedEventOutputMigrationArgs,
   cursor: CompletedEventOutputScanCursor,
   window: CompletedEventOutputScanCursor,
 ): CompletedEventOutputCandidateRow | undefined {
@@ -406,7 +488,7 @@ function advanceCompletedEventOutputMigrationCursor(
 
 function clearCompletedEventOutputMigrationWindow(
   db: DbQueryConnection,
-  args: RetainedEventOutputTarget,
+  args: CompletedEventOutputMigrationTarget,
   windowPolicy: string,
 ): void {
   db.delete(maintenanceScanCursors)
@@ -442,7 +524,7 @@ function completedEventOutputScanPositionAfter(
 
 function persistCompletedEventOutputMigrationPosition(
   db: DbQueryConnection,
-  args: MigrateNextCompletedEventItemOutputArgs,
+  args: CompletedEventOutputMigrationArgs,
   position: CompletedEventOutputScanCursor,
   window: CompletedEventOutputScanCursor,
   cursorPolicy: string,
@@ -514,6 +596,17 @@ export function migrateNextLegacyImageGenerationOutput(
   );
 }
 
+export function migrateNextFileChangeDiffOutput(
+  db: DbConnection,
+  args: MigrateNextFileChangeDiffOutputArgs,
+): MigrateNextCompletedEventItemOutputResult {
+  return migrateNextCompletedEventOutput(
+    db,
+    { ...FILE_CHANGE_DIFF_TARGET, ...args },
+    FILE_CHANGE_DIFF_MIGRATION_STRATEGY,
+  );
+}
+
 const COMPLETED_EVENT_ITEM_OUTPUT_MIGRATION_STRATEGY: CompletedEventOutputMigrationStrategy =
   {
     cursorPolicy: COMPLETED_EVENT_OUTPUT_MIGRATION_CURSOR_POLICY,
@@ -523,11 +616,10 @@ const COMPLETED_EVENT_ITEM_OUTPUT_MIGRATION_STRATEGY: CompletedEventOutputMigrat
     listScanRows: listCompletedEventOutputScanRows,
     missingScanRowError: "Expected completed output migration scan row",
     prepare: (candidate, args) =>
-      prepareCompletedEventOutputData({
+      prepareCompletedTextOutputData({
         createdAt: candidate.created_at,
         data: candidate.data,
         itemKind: args.itemKind,
-        type: "item/completed",
       }),
     windowPolicy: COMPLETED_EVENT_OUTPUT_MIGRATION_WINDOW_POLICY,
   };
@@ -548,9 +640,26 @@ const LEGACY_IMAGE_GENERATION_OUTPUT_MIGRATION_STRATEGY: CompletedEventOutputMig
     windowPolicy: LEGACY_IMAGE_GENERATION_MIGRATION_WINDOW_POLICY,
   };
 
+const FILE_CHANGE_DIFF_MIGRATION_STRATEGY: CompletedEventOutputMigrationStrategy =
+  {
+    cursorPolicy: FILE_CHANGE_DIFF_MIGRATION_CURSOR_POLICY,
+    eventChangedError: "File change diff migration event changed during advance",
+    findCandidate: findFileChangeDiffCandidate,
+    listScanRows: listCompletedEventOutputScanRows,
+    missingScanRowError: "Expected file change diff migration scan row",
+    prepare: (candidate) =>
+      prepareCompletedEventOutputData({
+        createdAt: candidate.created_at,
+        data: candidate.data,
+        itemKind: "fileChange",
+        type: "item/completed",
+      }),
+    windowPolicy: FILE_CHANGE_DIFF_MIGRATION_WINDOW_POLICY,
+  };
+
 function migrateNextCompletedEventOutput(
   db: DbConnection,
-  args: MigrateNextCompletedEventItemOutputArgs,
+  args: CompletedEventOutputMigrationArgs,
   strategy: CompletedEventOutputMigrationStrategy,
 ): MigrateNextCompletedEventItemOutputResult {
   if (args.limit <= 0) {
@@ -698,7 +807,11 @@ function migrateNextCompletedEventOutput(
   return {
     action: "migrated",
     eventId: candidate.id,
-    migratedBytes: Buffer.byteLength(retainedOutput.value),
+    migratedBytes: Buffer.byteLength(
+      retainedOutput.outputPath === "changes"
+        ? JSON.stringify(retainedOutput.value)
+        : retainedOutput.value,
+    ),
     migratedRows: 1,
     retained,
     scanRows,

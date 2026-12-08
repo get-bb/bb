@@ -13,10 +13,7 @@ import type {
 } from "@bb/server-contract";
 import { assertNever } from "./assert-never.js";
 import { parseSentThreadMessage } from "./tool-call-parsing.js";
-import {
-  getFileChangeAction,
-  type FileChangeAction,
-} from "./file-change-summary.js";
+import { getFileChangeAction, type FileChangeAction } from "@bb/text-utils";
 import { plural } from "./format-helpers.js";
 import {
   getTimelineActivityIntentDetailDedupeKey,

@@ -84,8 +84,10 @@ import {
   CLOSED_SESSION_ROW_RETENTION_MS,
   DEFAULT_CLOSED_SESSION_PRUNE_BATCH_SIZE,
   DEFAULT_COMPLETED_EVENT_OUTPUT_MIGRATION_SCAN_LIMIT,
+  DEFAULT_FILE_CHANGE_DIFF_MIGRATION_SCAN_LIMIT,
   DEFAULT_LEGACY_IMAGE_GENERATION_MIGRATION_SCAN_LIMIT,
   migrateNextCompletedEventItemOutput,
+  migrateNextFileChangeDiffOutput,
   migrateNextLegacyImageGenerationOutput,
   pruneClosedSessions,
 } from "../../src/data/sweeps.js";
@@ -162,6 +164,10 @@ const IMAGE_OUTPUT_TARGET = {
   itemKind: "imageGeneration",
   outputPath: "result",
 } as const;
+const FILE_CHANGE_DIFF_TARGET = {
+  itemKind: "fileChange",
+  outputPath: "changes",
+} as const;
 
 type Case = QueryCostCase<SettingsMaintenanceSeed>;
 
@@ -219,7 +225,7 @@ function positionMigrationCursor(
   args: {
     policy: string;
     target: {
-      itemKind: "commandExecution" | "imageGeneration";
+      itemKind: "commandExecution" | "fileChange" | "imageGeneration";
       outputPath: string;
     };
     lastCreatedAt: number;
@@ -276,6 +282,29 @@ function positionCommandMigrationBefore(
   positionMigrationCursor(db, {
     policy: "legacy_completed_event_output_sidecar",
     target: COMMAND_OUTPUT_TARGET,
+    lastCreatedAt: previous.created_at,
+    lastEventId: previous.id,
+  });
+}
+
+function positionFileChangeMigrationBefore(
+  db: DbConnection,
+  eventId: string,
+): void {
+  const previous = db.$client
+    .prepare<[string], { created_at: number; id: string }>(
+      `SELECT created_at, id FROM events
+        WHERE type = 'item/completed' AND item_kind = 'fileChange'
+          AND (created_at, id) < (SELECT created_at, id FROM events WHERE id = ?)
+        ORDER BY created_at DESC, id DESC LIMIT 1`,
+    )
+    .get(eventId);
+  if (previous === undefined) {
+    throw new Error("Expected a completed file change before the legacy row");
+  }
+  positionMigrationCursor(db, {
+    policy: "legacy_file_change_diff_sidecar",
+    target: FILE_CHANGE_DIFF_TARGET,
     lastCreatedAt: previous.created_at,
     lastEventId: previous.id,
   });
@@ -705,6 +734,17 @@ const MAINTENANCE_CASES: readonly Case[] = [
       migrateNextCompletedEventItemOutput(db, {
         ...COMMAND_OUTPUT_TARGET,
         limit: DEFAULT_COMPLETED_EVENT_OUTPUT_MIGRATION_SCAN_LIMIT,
+        migratedAt: Date.now(),
+      }),
+  },
+  {
+    name: `${SWEEPS}#migrateNextFileChangeDiffOutput`,
+    prepare: (db, _fixture, seed) => {
+      positionFileChangeMigrationBefore(db, seed.legacyFileChangeEventId);
+    },
+    run: (db) =>
+      migrateNextFileChangeDiffOutput(db, {
+        limit: DEFAULT_FILE_CHANGE_DIFF_MIGRATION_SCAN_LIMIT,
         migratedAt: Date.now(),
       }),
   },

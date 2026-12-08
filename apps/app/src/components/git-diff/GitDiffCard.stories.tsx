@@ -9,7 +9,10 @@ import { Button } from "@bb/shared-ui/button";
 import { resolveAppThemeCss } from "@/lib/themes";
 import { GitDiffCard } from "@/components/git-diff/GitDiffCard";
 import type { DiffPresentation } from "@bb/shared-ui/git-diff/renderers";
-import { parseGitDiffFiles } from "@bb/shared-ui/git-diff/parsing";
+import {
+  parseGitDiffFiles,
+  summarizeGitDiffFile,
+} from "@bb/shared-ui/git-diff/parsing";
 
 export default {
   title: "Git Diff / Themed Panel",
@@ -85,6 +88,7 @@ function DiffStack() {
         <GitDiffCard
           key={`${file.name}-${index}`}
           fileDiff={file}
+          lineCounts={summarizeGitDiffFile(file)}
           presentation={DIFF_PRESENTATION}
         />
       ))}

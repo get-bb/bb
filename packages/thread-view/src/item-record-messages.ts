@@ -29,7 +29,7 @@ import {
   extractShellCommandFromString,
   parseShellCommandIntents,
 } from "./tool-call-parsing.js";
-import { sliceUtf16Head } from "@bb/text-utils";
+import { truncateWithMarker } from "@bb/text-utils";
 
 type CallStatus = EventProjectionToolCallMessage["status"];
 
@@ -169,9 +169,7 @@ function assistantRecordMessage(
 
 function normalizeReasoningDetail(detail: string): string {
   const trimmed = detail.trim();
-  if (trimmed.length <= MAX_REASONING_DETAIL_CHARS) return trimmed;
-  const dropped = trimmed.length - MAX_REASONING_DETAIL_CHARS;
-  return `${sliceUtf16Head(trimmed, MAX_REASONING_DETAIL_CHARS)}\n…[${dropped.toLocaleString("en-US")} more characters truncated]`;
+  return truncateWithMarker(trimmed, MAX_REASONING_DETAIL_CHARS);
 }
 
 function reasoningFinalText(item: ThreadEventItem | null): string {
@@ -293,6 +291,7 @@ function fileEditMessages(
               kind: change.kind,
               movePath: change.movePath ?? null,
               diff: change.diff,
+              truncation: change.truncation,
             },
             key:
               row?.key ?? `${record.itemId}:${change.movePath ?? change.path}`,

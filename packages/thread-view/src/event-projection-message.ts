@@ -13,6 +13,7 @@ import type {
   SystemMessageKind,
   SystemMessageSubject,
   Thread,
+  ThreadEventFileChangeTruncation,
   ThreadEventItemPresentation,
   ThreadEventPlanStep,
   ThreadEventScope,
@@ -295,6 +296,7 @@ export interface EventProjectionFileEditChange {
   kind?: string;
   movePath?: string | null;
   diff?: string;
+  truncation?: ThreadEventFileChangeTruncation;
 }
 
 export interface EventProjectionFileEditMessage
