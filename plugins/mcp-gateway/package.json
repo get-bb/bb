@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@bb/shared-ui": "workspace:*",
+    "@bb/text-utils": "workspace:*",
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/server": "^2.4.0",
     "smol-toml": "^1.9.1",

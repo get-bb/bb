@@ -105,6 +105,10 @@ export function pluginCliCollisionWarning(
  */
 export const RESERVED_AGENT_TOOL_NAMES: readonly string[] = [
   "update_environment_directory",
+  // The search and call tools an ACP bridge lists in place of deferred tools
+  // (packages/provider-bridge-acp/src/bridge/deferred-tools.ts).
+  "bb_search_tools",
+  "bb_call_tool",
 ];
 
 /** JSON values ≤256KB; larger writes are rejected with a clear error. */
@@ -2118,6 +2122,10 @@ const RENAMED_AGENT_TOOL_FIELDS: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
+const KNOWN_AGENT_TOOL_FIELDS: ReadonlySet<string> = new Set([
+  "experimental_alwaysListed",
+]);
+
 /**
  * Reject the fields a registration never reads. Renamed fields get the
  * message above; any other `experimental_` field is unknown (the same
@@ -2133,7 +2141,7 @@ function rejectStaleAgentToolFields(toolName: string, tool: object): void {
     if (renamed !== undefined) {
       throw new Error(`registerTool: ${renamed} (tool "${toolName}")`);
     }
-    if (key.startsWith("experimental_")) {
+    if (key.startsWith("experimental_") && !KNOWN_AGENT_TOOL_FIELDS.has(key)) {
       unknownKeys.push(key);
     }
   }
@@ -3439,6 +3447,7 @@ export function normalizeAgentToolRegistration(args: {
     description: string;
     instructions?: string;
     presentation?: PluginRowPresentation;
+    experimental_alwaysListed?: boolean;
     parameters: unknown;
     execute(
       params: never,
@@ -3450,6 +3459,7 @@ export function normalizeAgentToolRegistration(args: {
   description: string;
   presentation: PluginRowPresentation | null;
   instructions: string | null;
+  alwaysListed: boolean;
   inputSchema: unknown;
   parse: AgentToolParse;
   execute: AgentToolExecute;
@@ -3506,6 +3516,14 @@ export function normalizeAgentToolRegistration(args: {
       `tool "${name}" must provide an execute(params, ctx) function`,
     );
   }
+  if (
+    tool.experimental_alwaysListed !== undefined &&
+    typeof tool.experimental_alwaysListed !== "boolean"
+  ) {
+    throw new Error(
+      `tool "${name}" experimental_alwaysListed must be a boolean`,
+    );
+  }
   const parameters: unknown = tool.parameters;
   let inputSchema: unknown;
   let parse: AgentToolParse;
@@ -3554,6 +3572,7 @@ export function normalizeAgentToolRegistration(args: {
       tool.instructions !== undefined && tool.instructions.trim().length > 0
         ? tool.instructions
         : null,
+    alwaysListed: tool.experimental_alwaysListed === true,
     inputSchema,
     parse,
     execute: (tool.execute as AgentToolExecute).bind(tool),

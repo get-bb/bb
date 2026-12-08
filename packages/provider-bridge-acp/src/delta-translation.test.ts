@@ -3630,6 +3630,34 @@ describe("acp delta translation (bb-injected tools)", () => {
     });
   });
 
+  it("shows a bb_call_tool call as the tool it runs, with that tool's arguments", () => {
+    const { translate } = injectedHarness();
+    const [started] = translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "call-proxy",
+        title: "Run mcp_bb-bridge_bb_call_tool",
+        kind: "other",
+        status: "pending",
+        rawInput: {
+          name: "ask_user_question",
+          arguments: { question: "Which?" },
+          toolSummary: "Ask a question",
+        },
+      }),
+    );
+    expect(started).toMatchObject({
+      type: "item/started",
+      item: {
+        type: "toolCall",
+        server: "bb",
+        tool: "ask_user_question",
+        arguments: { question: "Which?" },
+        presentation: ASK_PRESENTATION,
+      },
+    });
+  });
+
   it("binds by name when the title names the tool, and never binds a command", () => {
     const { translate, translator } = injectedHarness();
     translate(

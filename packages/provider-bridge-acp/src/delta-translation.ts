@@ -54,6 +54,7 @@ import {
   extractAcpStreamedCommandOutput,
   extractAcpToolCallOutputText,
   isInjectedToolCandidate,
+  proxiedBridgeToolCall,
   type AcpClassifiedToolCall,
   type AcpInjectedTool,
 } from "./tool-classification.js";
@@ -310,6 +311,12 @@ export function createAcpDeltaTranslator(
   ): AcpInjectedTool | undefined {
     if (!isInjectedToolCandidate(event)) {
       return undefined;
+    }
+    const proxied = proxiedBridgeToolCall(event);
+    const proxiedTool =
+      proxied === undefined ? undefined : injectedToolsByName.get(proxied.name);
+    if (proxiedTool !== undefined) {
+      return proxiedTool;
     }
     const named = injectedToolNamedBy(event);
     if (named !== undefined) {

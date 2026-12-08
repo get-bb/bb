@@ -181,6 +181,7 @@ import {
   type AcpNativeModelSupport,
   type AgentModelCatalog,
 } from "./model-catalog.js";
+import { bridgeProxyTools, planBridgeToolListing } from "./deferred-tools.js";
 import {
   ACP_BRIDGE_MCP_SERVER_NAME,
   buildAcpMcpServerConfig,
@@ -684,6 +685,7 @@ async function buildDynamicToolMcpServer(
   const config = buildAcpMcpServerConfig({
     bridgeArgs: resolveBridgeProcessArgsForMcpServer("--mcp-stdio"),
     command: process.execPath,
+    deferTools: params.deferBridgeTools,
     dynamicTools,
     host: bridge.host,
     port: bridge.port,
@@ -2367,7 +2369,13 @@ function namesSessionBridgeTool(
     return false;
   }
   const name = toolCall.name;
-  return (session.construction.dynamicTools ?? []).some(
+  const tools = session.construction.dynamicTools ?? [];
+  return [
+    ...tools,
+    ...bridgeProxyTools(
+      planBridgeToolListing(tools, session.construction.deferBridgeTools),
+    ),
+  ].some(
     (tool) =>
       name === `mcp_${ACP_BRIDGE_MCP_SERVER_NAME}_${tool.name}` ||
       name === `mcp__${ACP_BRIDGE_MCP_SERVER_NAME}__${tool.name}`,
@@ -2601,7 +2609,15 @@ async function startAgentSession(
       fileCreatedSince(path, session.turnStartedAtMs),
   });
   translator.configureInjectedTools(
-    (params.dynamicTools ?? []).map((tool) => ({
+    [
+      ...(params.dynamicTools ?? []),
+      ...bridgeProxyTools(
+        planBridgeToolListing(
+          params.dynamicTools ?? [],
+          params.deferBridgeTools,
+        ),
+      ),
+    ].map((tool) => ({
       name: tool.name,
       ...(tool.presentation === undefined
         ? {}

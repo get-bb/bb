@@ -660,6 +660,8 @@ const INTENTIONAL_OPTIONAL_HOST_DAEMON_FIELDS: Record<string, string> = {
     "a described submission carries a payload only when the plugin has something for its own timeline renderer; absence means the row renders from title and detail alone.",
   "hostDaemonCommandSchema.resolution.description.title":
     "a described submission overrides the row title only when the plugin returned one; absence means the presentation's completed label stands.",
+  "hostDaemonCommandSchema.dynamicTools.alwaysListed":
+    "a dynamic tool is marked alwaysListed only to stay in the tool list of an agent whose bridge lists bb tools behind search; the single value true marks it, so absence is the ordinary deferrable tool, and a server or daemon that predates the field omits or strips it.",
   "hostDaemonCommandSchema.dynamicTools.presentation":
     "a dynamic tool declares a row presentation only when its plugin wrote one; absence means bb renders the call with the standard tool name and the plugin's branding glyph.",
   "hostDaemonCommandSchema.dynamicTools.presentation.badge":
@@ -696,6 +698,8 @@ const INTENTIONAL_OPTIONAL_HOST_DAEMON_FIELDS: Record<string, string> = {
     "a localFile prompt input carries a size only when the uploader measured one; absence means unknown, and no reader may read it as zero.",
   "hostDaemonCommandSchema.inputGroups.visibility":
     "a prompt input declares visibility only to hide itself from the person: the single value agent-only marks an input the transcript does not show, so absence is the ordinary visible input.",
+  "hostDaemonCommandSchema.resumeContext.dynamicTools.alwaysListed":
+    "a dynamic tool is marked alwaysListed only to stay in the tool list of an agent whose bridge lists bb tools behind search; the single value true marks it, so absence is the ordinary deferrable tool, and a server or daemon that predates the field omits or strips it.",
   "hostDaemonCommandSchema.resumeContext.dynamicTools.presentation":
     "a dynamic tool declares a row presentation only when its plugin wrote one; absence means bb renders the call with the standard tool name and the plugin's branding glyph.",
   "hostDaemonCommandSchema.resumeContext.dynamicTools.presentation.badge":
@@ -1185,7 +1189,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(291)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(292)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(293)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(294)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(294)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(295)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });
