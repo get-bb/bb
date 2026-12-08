@@ -10,6 +10,7 @@ import {
   replacementProviderKey,
 } from "./plugin-replacement-preference";
 import {
+  getFileExtension,
   resolveComposerActions,
   resolveComposerBanners,
   resolveComposerDraftObservers,
@@ -268,5 +269,52 @@ describe("replacement resolvers", () => {
         path: "README.md",
       }),
     ).toEqual({ kind: "plugin", registration: second });
+  });
+
+  it("matches single-dot dotfiles and claimed extensionless filenames", () => {
+    expect(getFileExtension(".env")).toBe("env");
+    expect(getFileExtension("/Users/alice/.config/app/.env")).toBe("env");
+    expect(getFileExtension("C:\\repo\\.env")).toBe("env");
+    expect(getFileExtension("Dockerfile")).toBe("dockerfile");
+    expect(getFileExtension("deploy/Dockerfile")).toBe("dockerfile");
+    expect(getFileExtension(".eslintrc.json")).toBe("json");
+    expect(getFileExtension(".")).toBeNull();
+    expect(getFileExtension("..")).toBeNull();
+    expect(getFileExtension("trailing.")).toBeNull();
+    expect(getFileExtension("")).toBeNull();
+
+    const monaco: PluginFileOpenerSlot = {
+      pluginId: "monaco-editor",
+      generation: 1,
+      id: "monaco",
+      title: "File Editor",
+      extensions: ["env", "dockerfile", "json"],
+      component: Component,
+    };
+
+    expect(
+      openerFor({
+        registrations: [monaco],
+        path: "/Users/alice/.config/app/.env",
+      }),
+    ).toEqual({ kind: "plugin", registration: monaco });
+    expect(
+      openerFor({
+        registrations: [monaco],
+        path: "Dockerfile",
+      }),
+    ).toEqual({ kind: "plugin", registration: monaco });
+    expect(
+      openerFor({
+        registrations: [monaco],
+        path: ".eslintrc.json",
+      }),
+    ).toEqual({ kind: "plugin", registration: monaco });
+    expect(
+      openerFor({
+        registrations: [monaco],
+        path: "Makefile",
+      }),
+    ).toEqual({ kind: "owner" });
   });
 });

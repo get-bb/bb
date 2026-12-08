@@ -384,9 +384,12 @@ export type FileOpenerOverride =
 export type FileOpenerPreferenceMap = Readonly<Record<string, string>>;
 
 export function getFileExtension(path: string): string | null {
-  const name = path.split("/").at(-1) ?? path;
+  const name = path.split(/[\\/]/).at(-1) ?? path;
+  if (name === "" || name === "." || name === "..") return null;
   const dotIndex = name.lastIndexOf(".");
-  if (dotIndex <= 0 || dotIndex === name.length - 1) return null;
+  if (dotIndex === name.length - 1) return null;
+  if (dotIndex === -1) return name.toLowerCase();
+  if (dotIndex === 0) return name.slice(1).toLowerCase();
   return name.slice(dotIndex + 1).toLowerCase();
 }
 
