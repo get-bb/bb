@@ -7,7 +7,10 @@ import {
   deferSettledTimelineRow,
   timelineRowItemId,
 } from "./timeline-deferred-content.js";
-import { previewTimelineRowOutput } from "./timeline-output-shortening.js";
+import {
+  previewTimelineRowOutput,
+  shortenTimelineRowOutput,
+} from "./timeline-output-shortening.js";
 import {
   getTimelineGroupingContext,
   rootTurnJoinedByThreadRow,
@@ -1738,6 +1741,10 @@ function buildThreadTimelineInternal(
     "available",
     Date.now(),
   );
+  const inlineOutput =
+    maxInlineOutputChars === null
+      ? null
+      : { maxInlineOutputChars, preview: !includeNestedRows };
   const mappedTimelineRows = mapTimelineRowTree(
     projectedTimelineRows,
     (row) => {
@@ -1745,7 +1752,12 @@ function buildThreadTimelineInternal(
         row,
         retainedOutputPreviews.byCallId,
       );
-      return deferContent ? deferSettledTimelineRow(previewed) : previewed;
+      const deferred = deferContent
+        ? deferSettledTimelineRow(previewed)
+        : previewed;
+      return inlineOutput === null
+        ? deferred
+        : shortenTimelineRowOutput(deferred, inlineOutput);
     },
   );
   const pageableRowsVariant = JSON.stringify([deferContent, includeNestedRows]);
