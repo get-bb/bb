@@ -34,9 +34,9 @@ import { LIST_HOVER_TRANSITION } from "@bb/shared-ui/motion";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   prefetchSystemExecutionOptions,
-  retryAuthRequiredExecutionOptions,
   useProviderPreviewExecutionOptions,
 } from "@/hooks/queries/system-queries";
+import { retryAuthRequiredExecutionOptions } from "@/hooks/cache-owners/system-cache-effects";
 import { resolveModelCatalogSelection } from "@/hooks/thread-creation-options/model-catalog-selection";
 import { formatModelLabel as formatFallbackModelLabel } from "@/hooks/thread-creation-options/selection-state";
 import { reasoningLevelLabel } from "@/lib/reasoning-labels";
@@ -450,7 +450,10 @@ export function ModelReasoningPicker({
       activeModelLoadError?.code === "auth_required" &&
       activeModelLoadError.providerId === activeProviderId
     ) {
-      retryAuthRequiredExecutionOptions(queryClient, activeProviderId);
+      retryAuthRequiredExecutionOptions({
+        queryClient,
+        providerId: activeProviderId,
+      });
     }
     setOpen(nextOpen);
   };

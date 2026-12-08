@@ -500,25 +500,6 @@ function systemExecutionOptionsQueryOptions({
   });
 }
 
-export function retryAuthRequiredExecutionOptions(
-  queryClient: QueryClient,
-  providerId: string,
-): void {
-  const entries = queryClient.getQueriesData<SystemExecutionOptionsResponse>({
-    queryKey: allSystemExecutionOptionsQueryKeyPrefix(),
-    type: "active",
-  });
-  for (const [queryKey, data] of entries) {
-    const error = data?.modelLoadError;
-    if (error?.code === "auth_required" && error.providerId === providerId) {
-      void queryClient.refetchQueries(
-        { queryKey, exact: true },
-        { cancelRefetch: false },
-      );
-    }
-  }
-}
-
 export function prefetchSystemExecutionOptions(
   queryClient: QueryClient,
   args: { routing: ExecutionOptionsRouting; providerId: string },
