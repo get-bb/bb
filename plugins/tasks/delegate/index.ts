@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   experimental_BbHttpError,
   type BbPluginApi,
@@ -7,6 +8,7 @@ import { z } from "zod";
 import type {
   Attachment,
   Comment,
+  DelegationAttempt,
   Preset,
   Project,
   Task,
@@ -24,6 +26,7 @@ import {
   presetReasoningLevelSchema,
   presetServiceTierSchema,
 } from "../shared/contract";
+import { errorMessage } from "../shared/errors";
 import { truncateToWidth } from "../shared/text-measure";
 import { delegationRpcContract } from "./contract";
 
@@ -281,12 +284,89 @@ function taskThreadLiveStatus(thread: SdkThread): TaskThreadLiveStatus {
   }
 }
 
+const inFlightDelegations = new WeakMap<
+  TasksApiStore,
+  Map<string, Promise<{ threadId: string }>>
+>();
+
+function storeInFlightDelegations(
+  store: TasksApiStore,
+): Map<string, Promise<{ threadId: string }>> {
+  let map = inFlightDelegations.get(store);
+  if (map === undefined) {
+    map = new Map();
+    inFlightDelegations.set(store, map);
+  }
+  return map;
+}
+
+function delegationPayloadHash(input: {
+  taskId: string;
+  presetId: string;
+  extraInstructions?: string;
+}): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        input.taskId,
+        input.presetId,
+        input.extraInstructions ?? null,
+      ]),
+    )
+    .digest("hex");
+}
+
+function unknownAttemptError(attempt: DelegationAttempt): Error {
+  const detail = attempt.errorMessage ? ` (${attempt.errorMessage})` : "";
+  return new Error(
+    `Previous dispatch attempt "${attempt.attemptId}" may have already spawned a worker and its outcome is unknown${detail}; inspect attached threads before starting a new dispatch`,
+  );
+}
+
+async function resolveExistingAttempt(
+  store: TasksApiStore,
+  attempt: DelegationAttempt,
+  payloadHash: string,
+): Promise<{ threadId: string }> {
+  if (attempt.payloadHash !== payloadHash) {
+    throw new Error(
+      `Attempt "${attempt.attemptId}" was already used with different dispatch parameters`,
+    );
+  }
+  if (attempt.status === "completed" && attempt.threadId !== null) {
+    return { threadId: attempt.threadId };
+  }
+  if (attempt.status === "unknown") {
+    throw unknownAttemptError(attempt);
+  }
+  const inFlight = storeInFlightDelegations(store).get(attempt.attemptId);
+  if (inFlight !== undefined) {
+    return await inFlight;
+  }
+  const marked = store.tasks.markDelegationAttemptUnknown(
+    attempt.attemptId,
+    "Previous dispatch attempt did not finish before reload",
+  );
+  throw unknownAttemptError(marked);
+}
+
 export function handlers(
   bb: BbPluginApi,
   store: TasksApiStore,
 ): PluginRpcHandlers<typeof delegationRpcContract> {
   return {
     async delegate(input) {
+      const attemptId = input.attemptId;
+      const payloadHash =
+        attemptId !== undefined ? delegationPayloadHash(input) : null;
+
+      if (attemptId !== undefined && payloadHash !== null) {
+        const existing = store.tasks.getDelegationAttempt(attemptId);
+        if (existing !== null) {
+          return await resolveExistingAttempt(store, existing, payloadHash);
+        }
+      }
+
       const task = requireTask(store.tasks, input.taskId);
       const project = requireProject(store.tasks, task.projectId);
       const linkedBbProjectId = requireLinkedBbProject(project);
@@ -312,53 +392,96 @@ export function handlers(
       });
 
       const environment = await presetSpawnEnvironment(bb, preset);
-      const thread = await bb.sdk.threads
-        .spawn({
-          projectId: linkedBbProjectId,
-          environment,
-          providerId: execution.providerId,
-          model: execution.model,
-          reasoningLevel: execution.reasoningLevel,
-          ...(execution.serviceTier === null
-            ? {}
-            : { serviceTier: execution.serviceTier }),
-          permissionMode: execution.permissionMode,
-          title,
-          prompt,
-        })
-        .catch((error: unknown) => mapSpawnTargetError(error, preset));
 
-      store.transaction(() => {
-        store.tasks.upsertTaskThread({
-          taskId: task.id,
-          threadId: thread.id,
-          presetName: preset.name,
-          title,
-          liveStatus: "starting",
-        });
+      const executeSpawnAndCommit = async (
+        claimedAttemptId: string | undefined,
+      ): Promise<{ threadId: string }> => {
+        const thread = await bb.sdk.threads
+          .spawn({
+            projectId: linkedBbProjectId,
+            environment,
+            providerId: execution.providerId,
+            model: execution.model,
+            reasoningLevel: execution.reasoningLevel,
+            ...(execution.serviceTier === null
+              ? {}
+              : { serviceTier: execution.serviceTier }),
+            permissionMode: execution.permissionMode,
+            title,
+            prompt,
+          })
+          .catch((error: unknown) => mapSpawnTargetError(error, preset));
 
-        if (task.status === "backlog" || task.status === "todo") {
-          store.tasks.updateTask(task.id, { status: "in_progress" });
+        store.transaction(() => {
+          store.tasks.upsertTaskThread({
+            taskId: task.id,
+            threadId: thread.id,
+            presetName: preset.name,
+            title,
+            liveStatus: "starting",
+          });
+
+          if (task.status === "backlog" || task.status === "todo") {
+            store.tasks.updateTask(task.id, { status: "in_progress" });
+            createSystemComment(store.tasks, {
+              taskId: task.id,
+              presetName: preset.name,
+              threadId: thread.id,
+              body: `Status changed to In Progress · dispatched to ${preset.name}`,
+            });
+          }
+
           createSystemComment(store.tasks, {
             taskId: task.id,
             presetName: preset.name,
             threadId: thread.id,
-            body: `Status changed to In Progress · dispatched to ${preset.name}`,
+            body: `Dispatched to ${preset.name}`,
           });
-        }
 
-        createSystemComment(store.tasks, {
-          taskId: task.id,
-          presetName: preset.name,
-          threadId: thread.id,
-          body: `Dispatched to ${preset.name}`,
+          if (claimedAttemptId !== undefined) {
+            store.tasks.completeDelegationAttempt(claimedAttemptId, thread.id);
+          }
         });
-      });
 
-      invalidateThreads(bb, task.id);
-      invalidateTaskChanged(bb, task);
-      invalidateComments(bb, task.id);
-      return { threadId: thread.id };
+        invalidateThreads(bb, task.id);
+        invalidateTaskChanged(bb, task);
+        invalidateComments(bb, task.id);
+        return { threadId: thread.id };
+      };
+
+      if (attemptId === undefined || payloadHash === null) {
+        return await executeSpawnAndCommit(undefined);
+      }
+
+      const claimed = store.tasks.claimDelegationAttempt({
+        attemptId,
+        taskId: task.id,
+        payloadHash,
+      });
+      if (!claimed.acquired) {
+        return await resolveExistingAttempt(
+          store,
+          claimed.attempt,
+          payloadHash,
+        );
+      }
+
+      const inFlight = storeInFlightDelegations(store);
+      const run = (async () => {
+        try {
+          return await executeSpawnAndCommit(attemptId);
+        } catch (error) {
+          store.tasks.markDelegationAttemptUnknown(
+            attemptId,
+            errorMessage(error),
+          );
+          throw error;
+        } finally {
+          inFlight.delete(attemptId);
+        }
+      })();
+      inFlight.set(attemptId, run);
+      return await run;
     },
 
     async taskThreadsAttach(input) {

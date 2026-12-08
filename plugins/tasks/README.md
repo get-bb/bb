@@ -42,7 +42,10 @@ bb tasks delegate PROD-1 --preset "GPT-5.6 · high"
 
 When the CLI runs inside a linked bb project, `create` and `list` infer the
 tracker project, so `--project` can be omitted. Task keys are case-insensitive
-at the CLI boundary. You can also delegate from a task's **Delegate** menu,
+at the CLI boundary. Pass `--attempt-id <id>` to `bb tasks dispatch` (or
+`delegate`) so retries after a lost response replay the original thread ID or
+report an unknown outcome without spawning a duplicate worker. You can also
+delegate from a task's **Delegate** menu,
 choose or create presets under **Manage → Presets**, and type `@` in the bb
 composer to send a task mention to an agent.
 

@@ -2187,6 +2187,85 @@ describe("bb tasks CLI", () => {
     await harness.dispose();
   });
 
+  it("passes --attempt-id on dispatch and replays without respawning", async () => {
+    let spawnCount = 0;
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "tasks",
+      sdk: {
+        threads: {
+          spawn: async () => {
+            spawnCount += 1;
+            return { id: `thr_cli_${spawnCount}` };
+          },
+        },
+      },
+    });
+    await plugin(bb);
+
+    await harness.runCli([
+      "project",
+      "create",
+      "--name",
+      "Attempt CLI",
+      "--prefix",
+      "ATTC",
+      "--bb-project",
+      "proj_bb",
+    ]);
+    await harness.runCli([
+      "create",
+      "--project",
+      "ATTC",
+      "--title",
+      "CLI idempotency",
+    ]);
+    await harness.runCli([
+      "preset",
+      "create",
+      "--name",
+      "CLI worker",
+      "--provider",
+      "codex",
+      "--model",
+      "gpt-5.6-sol",
+      "--reasoning",
+      "high",
+      "--permission",
+      "full",
+    ]);
+
+    const first = await harness.runCli([
+      "dispatch",
+      "ATTC-1",
+      "--preset",
+      "CLI worker",
+      "--attempt-id",
+      "cli-att-1",
+    ]);
+    expect(first).toEqual({
+      exitCode: 0,
+      stdout: "thr_cli_1",
+      stderr: "",
+    });
+
+    const replay = await harness.runCli([
+      "dispatch",
+      "ATTC-1",
+      "--preset",
+      "CLI worker",
+      "--attempt-id",
+      "cli-att-1",
+    ]);
+    expect(replay).toEqual({
+      exitCode: 0,
+      stdout: "thr_cli_1",
+      stderr: "",
+    });
+    expect(spawnCount).toBe(1);
+
+    await harness.dispose();
+  });
+
   it("prints help at every level and never runs a command for it", async () => {
     const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
     await plugin(bb);
