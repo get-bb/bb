@@ -111,12 +111,14 @@ const AGENT_OPTIONS = {
   provider: {
     type: "string",
     placeholder: "id",
-    description: "Provider id, for example claude-code or codex",
+    description:
+      "Provider id, for example claude-code or codex; defaults to the calling thread, project, or user default",
   },
   model: {
     type: "string",
     placeholder: "model",
-    description: "Model id the provider accepts",
+    description:
+      "Model id the provider accepts; defaults to the calling thread, project, or provider default",
   },
   reasoning: {
     type: "string",
@@ -622,10 +624,38 @@ type BuiltExecution = {
   scriptSource?: ScriptFileSource;
 };
 
+async function resolveAgentExecutionSelection(
+  bb: Pick<BbPluginApi, "sdk">,
+  options: AgentOptionValues,
+  ctx: Pick<PluginCliContext, "threadId">,
+  projectId: string,
+  routing: ReturnType<typeof providerRoutingForEnvironment>,
+): Promise<{ providerId: string; model: string }> {
+  const providerId =
+    options.provider === undefined
+      ? undefined
+      : requireOptionValue("provider", options.provider);
+  const model =
+    options.model === undefined
+      ? undefined
+      : requireOptionValue("model", options.model);
+  if (providerId !== undefined && model !== undefined) {
+    return { providerId, model };
+  }
+  return bb.sdk.projects.newThreadExecution({
+    ...routing,
+    projectId,
+    ...(ctx.threadId !== undefined ? { parentThreadId: ctx.threadId } : {}),
+    ...(providerId !== undefined ? { providerId } : {}),
+    ...(model !== undefined ? { model } : {}),
+  });
+}
+
 async function buildExecution(
   bb: Pick<BbPluginApi, "sdk">,
   options: ExecutionOptionValues,
   ctx: Pick<PluginCliContext, "cwd" | "threadId">,
+  projectId: string,
 ): Promise<BuiltExecution> {
   const prompt = options.prompt;
   const script = options.script;
@@ -652,21 +682,22 @@ async function buildExecution(
   }
   if (!hasAgent && !hasScript) {
     throw cliError(
-      "Provide an execution mode: agent (--prompt --provider --model) or script (--script-file <path> or --script <inline>).",
+      "Provide an execution mode: agent (--prompt) or script (--script-file <path> or --script <inline>).",
       "missing_required",
     );
   }
   if (hasAgent) {
-    const provider = options.provider;
-    const model = options.model;
-    if (!provider || !model) {
-      throw cliError(
-        "Agent automations require --provider and --model alongside --prompt.",
-        "missing_required",
-      );
-    }
     validateAgentTargetOptions(options);
     const environment = await buildAgentEnvironment(bb, options, ctx);
+    const routing = providerRoutingForEnvironment(environment);
+    const { providerId: provider, model } =
+      await resolveAgentExecutionSelection(
+        bb,
+        options,
+        ctx,
+        projectId,
+        routing,
+      );
     const serviceTier = options["service-tier"];
     return {
       execution: {
@@ -680,7 +711,7 @@ async function buildExecution(
           bb,
           provider,
           options["permission-mode"],
-          providerRoutingForEnvironment(environment),
+          routing,
         ),
         environment,
         ...(options["target-thread"]
@@ -879,7 +910,7 @@ async function buildUpdateRequest(
     (name) => options[name] !== undefined,
   );
   if (replacesAgentExecution) {
-    const built = await buildExecution(bb, options, ctx);
+    const built = await buildExecution(bb, options, ctx, projectId);
     request.execution = built.execution;
   } else if (hasScriptOptions) {
     if (hasAgentOptions(options)) {
@@ -890,7 +921,7 @@ async function buildUpdateRequest(
     }
     const current = await service.get({ projectId, automationId });
     if ("execution" in current && current.execution.mode === "agent") {
-      const built = await buildExecution(bb, options, ctx);
+      const built = await buildExecution(bb, options, ctx, projectId);
       request.execution = built.execution;
       scriptSource = built.scriptSource;
     } else {
@@ -1163,7 +1194,7 @@ export function registerAutomationCli(args: {
         create: cliCommand({
           summary: "Create an automation",
           description:
-            "Pick exactly one schedule flag and one execution mode: agent (--prompt --provider --model) or script (--script or --script-file).",
+            "Pick exactly one schedule flag and one execution mode: agent (--prompt) or script (--script or --script-file). Omitted --provider and --model inherit the calling thread, project, or user/provider defaults.",
           options: {
             project: PROJECT_OPTION,
             name: {
@@ -1192,6 +1223,7 @@ export function registerAutomationCli(args: {
               bb,
               input.options,
               ctx,
+              projectId,
             );
             const request: ResolvedCreateAutomationInput = {
               projectId,

@@ -67,7 +67,9 @@ import {
   requireProject,
   requirePublicProject,
   requirePublicStandardProject,
+  requirePublicThread,
 } from "../services/lib/entity-lookup.js";
+import { resolveNewThreadExecution } from "../services/threads/project-execution-defaults.js";
 import { isWindowsHostPath, PROMPT_HISTORY_ENTRY_LIMIT } from "@bb/domain";
 import { toThreadListEntryResponses } from "../services/threads/thread-runtime-display.js";
 import { readSidebarThreadPage } from "../services/threads/sidebar-thread-page.js";
@@ -537,6 +539,22 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     const projectId = context.req.param("id");
     requirePublicProject(deps.db, projectId);
     return context.json(getProjectExecutionDefaults(deps.db, { projectId }));
+  });
+
+  get(routes.newThreadExecution, async (context, query) => {
+    const projectId = context.req.param("id");
+    requirePublicProject(deps.db, projectId);
+    const { parentThreadId, ...rest } = query;
+    return context.json(
+      await resolveNewThreadExecution(deps, {
+        ...rest,
+        parentThread:
+          parentThreadId === undefined
+            ? null
+            : requirePublicThread(deps.db, parentThreadId),
+        projectId,
+      }),
+    );
   });
 
   get(routes.promptHistory, (context, query) => {

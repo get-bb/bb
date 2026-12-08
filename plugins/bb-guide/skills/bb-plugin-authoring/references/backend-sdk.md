@@ -37,7 +37,7 @@ signatures (see "Looking up the exact API" in distribution.md).
 - `threadSections`: `list` `create` `update` `delete`
 - `projects`: `list` `get` `create` `update` `delete` `reorder` `paths`
   `files` `fileContent` `branches` `commands` `defaultExecutionOptions`
-  `promptHistory` `sidebarBootstrap` `machineEnvironment`
+  `newThreadExecution` `promptHistory` `sidebarBootstrap` `machineEnvironment`
   `replaceMachineEnvironment` `setMachineEnvironmentVariable`
   `deleteMachineEnvironmentVariable`; sub-areas `attachments` (`upload` `read`
   `copy`), `sources` (`add` `update` `delete`)

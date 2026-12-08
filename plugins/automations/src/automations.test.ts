@@ -2995,3 +2995,195 @@ describe("legacy import", () => {
     }
   });
 });
+
+describe("automation CLI agent provider and model defaults", () => {
+  type NewThreadExecutionArgs = {
+    projectId: string;
+    parentThreadId?: string;
+    providerId?: string;
+    model?: string;
+    environmentId?: string;
+    hostId?: string;
+  };
+
+  async function setup(
+    resolve: (
+      args: NewThreadExecutionArgs,
+    ) => Promise<{ providerId: string; model: string }>,
+  ) {
+    const db = createTestDb();
+    const pluginDataDir = await mkdtemp(join(tmpdir(), "bb-5927-data-"));
+    const serviceBb = createAutomationServiceBb();
+    const lookups: NewThreadExecutionArgs[] = [];
+    const sdk = {
+      ...serviceBb.sdk,
+      projects: {
+        ...serviceBb.sdk.projects,
+        newThreadExecution: async (args: NewThreadExecutionArgs) => {
+          lookups.push(args);
+          return resolve(args);
+        },
+      },
+      providers: {
+        list: async () =>
+          ["claude-code", "codex"].map((id) => ({
+            id,
+            available: true,
+            capabilities: { permissionModes: ["accept-edits", "auto", "full"] },
+          })) as never,
+      },
+    };
+    const service = createAutomationService({
+      bb: { ...serviceBb, sdk: sdk as never },
+      db,
+      pluginDataDir,
+      scriptRuns: createScriptRunScope(),
+    });
+    let cli: PluginCliRegistration | undefined;
+    registerAutomationCli({
+      bb: {
+        sdk: sdk as never,
+        cli: {
+          register: (registration) => {
+            cli = registration;
+          },
+        },
+      },
+      service,
+    });
+    if (!cli) throw new Error("automation CLI was not registered");
+    const registered = cli;
+    return {
+      lookups,
+      async create(flags: string[], ctx: { threadId?: string } = {}) {
+        const result = await registered.run(
+          [
+            "create",
+            "--project",
+            "proj_test",
+            "--name",
+            "Defaults",
+            "--in",
+            "1d",
+            "--prompt",
+            "Summarize the day",
+            "--disabled",
+            "--json",
+            ...flags,
+          ],
+          ctx,
+        );
+        return result;
+      },
+      async cleanup() {
+        await rm(pluginDataDir, { recursive: true, force: true });
+      },
+    };
+  }
+
+  it("resolves omitted provider and model on the server with the calling thread as the parent", async () => {
+    const t = await setup(async () => ({
+      providerId: "claude-code",
+      model: "claude-opus-4",
+    }));
+    try {
+      const result = await t.create([], { threadId: "thr_caller" });
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout ?? "").execution).toMatchObject({
+        providerId: "claude-code",
+        model: "claude-opus-4",
+      });
+      expect(t.lookups).toEqual([
+        { projectId: "proj_test", parentThreadId: "thr_caller" },
+      ]);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("passes one explicit flag to the lookup and skips it when both are given", async () => {
+    const t = await setup(async (args) => ({
+      providerId: args.providerId ?? "claude-code",
+      model: args.model ?? "gpt-5.3-codex",
+    }));
+    try {
+      const providerOnly = await t.create(["--provider", "codex"], {
+        threadId: "thr_caller",
+      });
+      expect(providerOnly.exitCode, providerOnly.stderr).toBe(0);
+      expect(JSON.parse(providerOnly.stdout ?? "").execution).toMatchObject({
+        providerId: "codex",
+        model: "gpt-5.3-codex",
+      });
+
+      const modelOnly = await t.create(["--model", "claude-haiku-4-5"], {
+        threadId: "thr_caller",
+      });
+      expect(modelOnly.exitCode, modelOnly.stderr).toBe(0);
+      expect(JSON.parse(modelOnly.stdout ?? "").execution).toMatchObject({
+        providerId: "claude-code",
+        model: "claude-haiku-4-5",
+      });
+
+      const both = await t.create(
+        ["--provider", "codex", "--model", "gpt-5.2"],
+        { threadId: "thr_caller" },
+      );
+      expect(both.exitCode, both.stderr).toBe(0);
+      expect(JSON.parse(both.stdout ?? "").execution).toMatchObject({
+        providerId: "codex",
+        model: "gpt-5.2",
+      });
+
+      expect(t.lookups).toEqual([
+        {
+          projectId: "proj_test",
+          parentThreadId: "thr_caller",
+          providerId: "codex",
+        },
+        {
+          projectId: "proj_test",
+          parentThreadId: "thr_caller",
+          model: "claude-haiku-4-5",
+        },
+      ]);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("outside a thread, asks for the defaults where the automation will run", async () => {
+    const t = await setup(async () => ({
+      providerId: "codex",
+      model: "gpt-5.2",
+    }));
+    try {
+      const projectDefault = await t.create([]);
+      expect(projectDefault.exitCode, projectDefault.stderr).toBe(0);
+      const reused = await t.create(["--environment", "env_existing"]);
+      expect(reused.exitCode, reused.stderr).toBe(0);
+
+      expect(t.lookups).toEqual([
+        { projectId: "proj_test" },
+        { projectId: "proj_test", environmentId: "env_existing" },
+      ]);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("fails with the server's reason when no default can be resolved", async () => {
+    const t = await setup(async () => {
+      throw new Error(
+        "Unable to load codex models to resolve the default. Sign in required",
+      );
+    });
+    try {
+      await expect(
+        t.create(["--provider", "codex"], { threadId: "thr_caller" }),
+      ).rejects.toThrow("Sign in required");
+    } finally {
+      await t.cleanup();
+    }
+  });
+});
