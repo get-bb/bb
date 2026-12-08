@@ -41,7 +41,7 @@ vi.mock("./diff-worker-pool", () => ({
   },
 }));
 
-it("syntax-colors Pug and TypeScript in a Vue diff rendered by the worker", async () => {
+it("syntax-colors Pug, TypeScript and SCSS in a Vue diff rendered by the worker", async () => {
   const name = "Notice.vue";
   const source = (label: string) =>
     [
@@ -51,12 +51,15 @@ it("syntax-colors Pug and TypeScript in a Vue diff rendered by the worker", asyn
       '<script setup lang="ts">',
       "const count = 3",
       "</script>",
+      '<style lang="scss">',
+      ".notice { &__title { color: $accent; } }",
+      "</style>",
       "",
     ].join("\n");
   const patch = [
     "--- a/Notice.vue",
     "+++ b/Notice.vue",
-    "@@ -1,6 +1,6 @@",
+    "@@ -1,9 +1,9 @@",
     ' <template lang="pug">',
     "-  section.notice Waiting",
     "+  section.notice Ready",
@@ -64,6 +67,9 @@ it("syntax-colors Pug and TypeScript in a Vue diff rendered by the worker", asyn
     ' <script setup lang="ts">',
     " const count = 3",
     " </script>",
+    ' <style lang="scss">',
+    " .notice { &__title { color: $accent; } }",
+    " </style>",
     "",
   ].join("\n");
   const diff = processFile(patch, {
@@ -95,6 +101,9 @@ it("syntax-colors Pug and TypeScript in a Vue diff rendered by the worker", asyn
       "TypeScript syntax colors",
     ).toBeGreaterThan(1);
     expect(new Set(tokenStyles(1)).size, "Pug syntax colors").toBeGreaterThan(
+      1,
+    );
+    expect(new Set(tokenStyles(7)).size, "SCSS syntax colors").toBeGreaterThan(
       1,
     );
   } finally {
