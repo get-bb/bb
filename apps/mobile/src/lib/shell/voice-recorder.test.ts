@@ -11,6 +11,7 @@ const audio = vi.hoisted(() => ({
   release: vi.fn(),
   read: vi.fn(),
   remove: vi.fn(),
+  metering: undefined as number | undefined,
 }));
 
 vi.mock("expo-audio", () => ({
@@ -31,6 +32,9 @@ vi.mock("expo-audio", () => ({
       }
       stop = audio.stop;
       release = audio.release;
+      getStatus() {
+        return { metering: audio.metering };
+      }
     },
   },
 }));
@@ -50,7 +54,7 @@ beforeEach(() => {
 it("pauses other audio and releases it before reading the recording for transcription", async () => {
   audio.read.mockResolvedValue("c3BlZWNo");
   const recorder = new ShellVoiceRecorder();
-  await recorder.start();
+  await recorder.start(vi.fn());
   expect(audio.mode).toHaveBeenCalledWith(
     expect.objectContaining({ interruptionMode: "doNotMix" }),
   );
@@ -58,6 +62,7 @@ it("pauses other audio and releases it before reading the recording for transcri
     ...RecordingPresets.HIGH_QUALITY,
     numberOfChannels: 1,
     bitRate: 64000,
+    isMeteringEnabled: true,
   });
   await expect(recorder.finish("stop")).resolves.toBe("c3BlZWNo");
   expect(audio.active.mock.calls).toEqual([[true], [false]]);
@@ -72,7 +77,7 @@ it("pauses other audio and releases it before reading the recording for transcri
 
 it("releases the interruption on failed microphone preparation", async () => {
   audio.prepare.mockRejectedValueOnce(new Error("input unavailable"));
-  await expect(new ShellVoiceRecorder().start()).rejects.toThrow(
+  await expect(new ShellVoiceRecorder().start(vi.fn())).rejects.toThrow(
     "input unavailable",
   );
   expect(audio.active.mock.calls).toEqual([[true], [false]]);
@@ -81,8 +86,31 @@ it("releases the interruption on failed microphone preparation", async () => {
 
 it("discards a recording when navigation races the permission dialog", async () => {
   const recorder = new ShellVoiceRecorder();
-  await Promise.all([recorder.start(), recorder.finish("discard")]);
+  await Promise.all([recorder.start(vi.fn()), recorder.finish("discard")]);
   expect(audio.active.mock.calls).toEqual([[true], [false]]);
   expect(audio.remove).toHaveBeenCalledOnce();
   expect(audio.read).not.toHaveBeenCalled();
+});
+
+it("reports the microphone level while recording and stops when the recording ends", async () => {
+  vi.useFakeTimers();
+  try {
+    audio.read.mockResolvedValue("c3BlZWNo");
+    const onLevel = vi.fn();
+    const recorder = new ShellVoiceRecorder();
+    await recorder.start(onLevel);
+    audio.metering = -20;
+    vi.advanceTimersByTime(40);
+    expect(onLevel).toHaveBeenLastCalledWith(expect.closeTo(0.1, 5));
+    audio.metering = -160;
+    vi.advanceTimersByTime(40);
+    expect(onLevel.mock.lastCall?.[0]).toBeLessThan(0.00002);
+    await recorder.finish("stop");
+    const reported = onLevel.mock.calls.length;
+    vi.advanceTimersByTime(200);
+    expect(onLevel).toHaveBeenCalledTimes(reported);
+  } finally {
+    audio.metering = undefined;
+    vi.useRealTimers();
+  }
 });

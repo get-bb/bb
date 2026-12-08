@@ -9,6 +9,7 @@ import {
   requestAudioInputStream,
   useAudioInputDevicePreference,
 } from "@/lib/audio-input-device-preference";
+import { useStreamVoiceLevels } from "@/lib/voice-levels";
 
 export function MicrophonePreferences({
   open,
@@ -58,7 +59,8 @@ export function MicrophonePreferences({
   }, [open, testStream, onCaptureReady]);
 
   const stream = open ? testStream : null;
-  const { silent } = useMicrophoneSignal(stream, false);
+  const levels = useStreamVoiceLevels(stream);
+  const { silent } = useMicrophoneSignal(levels);
   const activeLabel = stream?.getAudioTracks()[0]?.label;
   const preferredMissing =
     hasDeviceAccess &&
@@ -84,7 +86,7 @@ export function MicrophonePreferences({
             </span>
           </div>
           <WaveformVisualizer
-            stream={stream}
+            levels={levels}
             active={open && stream !== null}
             className="h-9 w-full"
           />

@@ -101,7 +101,7 @@ export function VoiceInputTextarea({
               </Button>
               <div className="h-7 min-w-0 flex-1">
                 <WaveformVisualizer
-                  stream={voice.stream}
+                  levels={voice.levels}
                   active={voice.isRecording}
                 />
               </div>

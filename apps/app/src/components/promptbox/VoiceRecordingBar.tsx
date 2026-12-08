@@ -8,13 +8,14 @@ import {
   TooltipTrigger,
 } from "@bb/shared-ui/tooltip";
 import type { VoiceDelivery } from "@/lib/voice-recording-store";
+import type { VoiceLevels } from "@/lib/voice-levels";
 import { WaveformVisualizer } from "./WaveformVisualizer.js";
 
 interface VoiceRecordingBarProps {
   isCompact: boolean;
   state: "recording" | "transcribing";
   delivery: VoiceDelivery;
-  stream: MediaStream | null;
+  levels: VoiceLevels | null;
   microphoneWarning: string | null;
   submitIcon: IconName;
   onConfirm: () => void;
@@ -31,7 +32,7 @@ export function VoiceRecordingBar({
   isCompact,
   state,
   delivery,
-  stream,
+  levels,
   microphoneWarning,
   submitIcon,
   onConfirm,
@@ -65,7 +66,7 @@ export function VoiceRecordingBar({
         <div
           className={cn("h-7 w-full", isTranscribing && "animate-shine-icon")}
         >
-          <WaveformVisualizer stream={stream} active={!isTranscribing} />
+          <WaveformVisualizer levels={levels} active={!isTranscribing} />
         </div>
         <span className="sr-only" aria-live="polite">
           {isTranscribing ? "Transcribing" : "Recording"}

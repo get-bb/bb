@@ -267,6 +267,11 @@ customizations, as before the move; @-mentions of the draft's own
 attachments are the composer's, since it holds the draft, so bb's mention
 search returns none.
 
+Voice hands the recording bar an `ExperimentalVoiceLevels` reader, not the
+microphone `MediaStream`: the iOS app records natively and the page never has
+a stream, so bb's waveform and silence warning read the same levels whichever
+side records.
+
 `apps/app/src/components/promptbox/composer-contract.test.tsx` is the
 contract table: bb's composer and a minimal textarea composer
 (`apps/app/src/test/fixtures/minimal-composer.tsx`, public SDK only) each run

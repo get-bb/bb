@@ -137,7 +137,9 @@ export function useShellBridge(
               const { action } = message.request.payload;
               const result =
                 action === "start"
-                  ? await voice.start()
+                  ? await voice.start((level) =>
+                      send({ type: "voice-level", level }),
+                    )
                   : await voice.finish(action);
               response = { ok: true, result: result ?? null };
             } catch (error) {
@@ -171,7 +173,7 @@ export function useShellBridge(
         }
       }
     },
-    [respond, voice],
+    [respond, send, voice],
   );
 
   const onMessage = useCallback(

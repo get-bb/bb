@@ -23,7 +23,7 @@ describe("VoiceRecordingBar", () => {
         state="recording"
         delivery="insert"
         microphoneWarning={null}
-        stream={null}
+        levels={null}
         submitIcon="CornerDownLeft"
         onConfirm={onConfirm}
         onSend={onSend}
@@ -64,7 +64,7 @@ describe("VoiceRecordingBar", () => {
         state="transcribing"
         delivery="insert"
         microphoneWarning={null}
-        stream={null}
+        levels={null}
         submitIcon="CornerDownLeft"
         onConfirm={onConfirm}
         onSend={onSend}
@@ -92,7 +92,7 @@ describe("VoiceRecordingBar", () => {
   it("shows transcription progress on the action that was chosen", () => {
     const props = {
       isCompact: false,
-      stream: null,
+      levels: null,
       microphoneWarning: null,
       submitIcon: "ArrowUp" as const,
       onConfirm: vi.fn(),

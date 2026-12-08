@@ -12,10 +12,18 @@ const dictationOptions = {
   ...RecordingPresets.HIGH_QUALITY,
   numberOfChannels: 1,
   bitRate: 64000,
+  isMeteringEnabled: true,
 };
+
+const LEVEL_INTERVAL_MS = 33;
+
+function decibelsToAmplitude(decibels: number): number {
+  return Math.min(1, Math.max(0, 10 ** (decibels / 20)));
+}
 
 export class ShellVoiceRecorder {
   private recorder: AudioRecorder | null = null;
+  private levelTimer: ReturnType<typeof setInterval> | null = null;
   private pending = Promise.resolve();
 
   private serialize<T>(action: () => Promise<T>): Promise<T> {
@@ -27,7 +35,12 @@ export class ShellVoiceRecorder {
     return next;
   }
 
-  start() {
+  private stopLevels() {
+    if (this.levelTimer !== null) clearInterval(this.levelTimer);
+    this.levelTimer = null;
+  }
+
+  start(onLevel: (level: number) => void) {
     return this.serialize(async () => {
       if (this.recorder) throw new Error("Voice recording already started");
       const permission = await requestRecordingPermissionsAsync();
@@ -48,6 +61,10 @@ export class ShellVoiceRecorder {
         recorder.record();
         if (!recorder.isRecording)
           throw new Error("The microphone could not start recording");
+        this.levelTimer = setInterval(() => {
+          const { metering } = recorder.getStatus();
+          if (metering !== undefined) onLevel(decibelsToAmplitude(metering));
+        }, LEVEL_INTERVAL_MS);
       } catch (error) {
         const file = this.recorder?.uri ? new File(this.recorder.uri) : null;
         this.recorder?.release();
@@ -67,6 +84,7 @@ export class ShellVoiceRecorder {
         throw new Error("No voice recording is running");
       }
       this.recorder = null;
+      this.stopLevels();
       const file = recorder.uri ? new File(recorder.uri) : null;
       try {
         try {
