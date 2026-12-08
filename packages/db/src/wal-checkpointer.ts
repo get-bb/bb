@@ -8,6 +8,7 @@ const WAL_CHECKPOINT_INTERVAL_MS = 100;
 const WAL_CHECKPOINT_PENDING_FRAMES = 1_000;
 const WAL_CHECKPOINT_FRAME_THRESHOLD = 4_096;
 const WAL_CHECKPOINT_STARVED_FRAMES = 16_384;
+const WAL_SIZE_LIMIT_BYTES = 32 * 1024 * 1024;
 const SLOW_WAL_CHECKPOINT_MS = 100;
 const WAL_CHECKPOINT_WORKER_RESTART_DELAY_MS = 10_000;
 const WAL_CHECKPOINT_WORKER_STOP_TIMEOUT_MS = 5_000;
@@ -421,6 +422,7 @@ export function startWalCheckpointer(args: {
             ? automaticCheckpointPages
             : 1_000,
       };
+      database.pragma(`journal_size_limit = ${WAL_SIZE_LIMIT_BYTES}`);
       targets.set(database, target);
       targetsById.set(target.id, target);
       if (worker === null && restartTimer === null) spawn();
