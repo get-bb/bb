@@ -768,9 +768,8 @@ it("keeps the same recorder and captured audio when a microphone disconnects, an
 
 function renderNativeVoiceInput() {
   const listeners = new Set<(event: unknown) => void>();
-  const request = vi.fn(
-    async (_kind: string, { action }: { action: string }) =>
-      action === "stop" ? btoa("native audio") : null,
+  const request = vi.fn(async (_kind: string, { action }: { action: string }) =>
+    action === "stop" ? btoa("native audio") : null,
   );
   vi.stubGlobal("bb", {
     native: {
