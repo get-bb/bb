@@ -8,6 +8,7 @@ import {
   type KeyboardEventHandler,
 } from "react";
 import type { SystemExecutionOptionsModelLoadError } from "@bb/server-contract";
+import type { ExecutionOptionsRouting } from "@/hooks/thread-creation-options/selection-state";
 import {
   resolveServiceTierOptions,
   type ProviderOptionDescriptor,
@@ -35,7 +36,6 @@ import {
   prefetchSystemExecutionOptions,
   retryAuthRequiredExecutionOptions,
   useProviderPreviewExecutionOptions,
-  type ModelPickerExecutionOptionsRouting,
 } from "@/hooks/queries/system-queries";
 import { resolveModelCatalogSelection } from "@/hooks/thread-creation-options/model-catalog-selection";
 import { formatModelLabel as formatFallbackModelLabel } from "@/hooks/thread-creation-options/selection-state";
@@ -181,7 +181,7 @@ export function buildModelNavRows({
 }
 
 interface ModelReasoningPickerProps {
-  providerRouting?: ModelPickerExecutionOptionsRouting;
+  providerRouting?: ExecutionOptionsRouting;
   providerOptions: readonly ProviderPickerOption[];
   selectedProviderId: string;
   onSelectedProviderChange?: (value: string) => void;
@@ -450,17 +450,7 @@ export function ModelReasoningPicker({
       activeModelLoadError?.code === "auth_required" &&
       activeModelLoadError.providerId === activeProviderId
     ) {
-      const authErrorRequest = isPreviewing
-        ? undefined
-        : providerRouting?.authErrorRequest;
-      retryAuthRequiredExecutionOptions(queryClient, {
-        request: authErrorRequest ?? {
-          ...providerRouting,
-          providerId: activeProviderId,
-        },
-        errorProviderId: activeProviderId,
-        writeLastKnown: !isPreviewing,
-      });
+      retryAuthRequiredExecutionOptions(queryClient, activeProviderId);
     }
     setOpen(nextOpen);
   };

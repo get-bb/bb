@@ -42,7 +42,6 @@ import {
 } from "@bb/domain";
 import { selectPrimaryHost, useHosts } from "./queries/host-queries";
 import {
-  type ModelPickerExecutionOptionsRouting,
   useKnownProviderModelCatalogScope,
   useSystemProviderStates,
   useSystemConfig,
@@ -110,7 +109,7 @@ type ProviderModelReasoningSelectionSetter = (
 ) => void;
 
 interface UseThreadCreationOptionsResult<TExecutionInputSources> {
-  executionOptionsRouting: ModelPickerExecutionOptionsRouting;
+  executionOptionsRouting: ExecutionOptionsRouting;
   selectedProviderId: string;
   setSelectedProviderId: StringSelectionSetter;
   setProviderModelReasoning: ProviderModelReasoningSelectionSetter;
@@ -456,14 +455,11 @@ export function useThreadCreationOptions(
     selectedProviderCatalogScope === "workspace"
       ? catalogProjectId
       : undefined);
-  const executionOptionsRequest = {
+  const executionOptionsQuery = useSystemExecutionOptions({
+    enabled: executionOptionsQueryEnabled,
     ...executionOptionsRouting,
     providerId: executionOptionsProviderId,
     projectId: executionOptionsProjectId,
-  };
-  const executionOptionsQuery = useSystemExecutionOptions({
-    ...executionOptionsRequest,
-    enabled: executionOptionsQueryEnabled,
   });
   const hostsQuery = useHosts();
   const systemConfig = useSystemConfig();
@@ -1176,13 +1172,7 @@ export function useThreadCreationOptions(
   }, [scope, setRootComposeReuseValue]);
 
   return {
-    executionOptionsRouting:
-      modelLoadError?.code === "auth_required"
-        ? {
-            ...executionOptionsRouting,
-            authErrorRequest: executionOptionsRequest,
-          }
-        : executionOptionsRouting,
+    executionOptionsRouting,
     selectedProviderId: effectiveProviderId,
     setSelectedProviderId,
     setProviderModelReasoning,

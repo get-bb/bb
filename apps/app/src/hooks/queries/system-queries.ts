@@ -79,12 +79,6 @@ interface UseSystemExecutionOptionsArgs {
   projectId?: string;
 }
 
-type ModelCatalogRequest = ExecutionOptionsRouting & { providerId?: string };
-
-export interface ModelPickerExecutionOptionsRouting extends ExecutionOptionsRouting {
-  authErrorRequest?: ModelCatalogRequest;
-}
-
 interface SystemExecutionOptionsQueryArgs {
   selectedModel?: string;
   environmentId: string | null;
@@ -508,25 +502,20 @@ function systemExecutionOptionsQueryOptions({
 
 export function retryAuthRequiredExecutionOptions(
   queryClient: QueryClient,
-  args: {
-    request: ModelCatalogRequest;
-    errorProviderId: string;
-    writeLastKnown: boolean;
-  },
+  providerId: string,
 ): void {
-  const options = systemExecutionOptionsQueryOptions({
-    environmentId: args.request.environmentId ?? null,
-    hostId: args.request.hostId ?? null,
-    projectId: args.request.projectId ?? null,
-    providerId: args.request.providerId ?? null,
-    writeLastKnown: args.writeLastKnown,
+  const entries = queryClient.getQueriesData<SystemExecutionOptionsResponse>({
+    queryKey: allSystemExecutionOptionsQueryKeyPrefix(),
+    type: "active",
   });
-  const error = queryClient.getQueryData(options.queryKey)?.modelLoadError;
-  if (
-    error?.code === "auth_required" &&
-    error.providerId === args.errorProviderId
-  ) {
-    void queryClient.prefetchQuery({ ...options, staleTime: 0 });
+  for (const [queryKey, data] of entries) {
+    const error = data?.modelLoadError;
+    if (error?.code === "auth_required" && error.providerId === providerId) {
+      void queryClient.refetchQueries(
+        { queryKey, exact: true },
+        { cancelRefetch: false },
+      );
+    }
   }
 }
 
