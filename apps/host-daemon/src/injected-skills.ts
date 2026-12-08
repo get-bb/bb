@@ -4,7 +4,6 @@ import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { resolveDataDirSkillsRootPath } from "@bb/config/skill-storage-paths";
-import { getRelativeHostPathSegments } from "@bb/domain";
 import type { AgentRuntimeSkillRoot } from "@bb/agent-runtime";
 import {
   hostDaemonSkillTreeManifestSchema,
@@ -14,6 +13,7 @@ import {
 } from "@bb/host-daemon-contract";
 import {
   hashSkillTreeFiles,
+  isSkillTreeFilePath,
   MAX_SKILL_TREE_DEPTH,
   MAX_SKILL_TREE_FILES,
 } from "@bb/host-daemon-contract/skill-tree";
@@ -795,11 +795,6 @@ function resolveStoredTreeRootPath(dataDir: string, treeHash: string): string {
   return path.join(resolveSkillStoreRootPath(dataDir), treeHash);
 }
 
-function isSafeTreePath(entryPath: string): boolean {
-  const segments = getRelativeHostPathSegments(entryPath);
-  return segments !== null && segments.length <= MAX_SKILL_TREE_DEPTH + 1;
-}
-
 function validatedManifestFiles(
   manifest: HostDaemonSkillTreeManifest,
   treeHash: string,
@@ -816,7 +811,7 @@ function validatedManifestFiles(
   }
   const paths = new Set<string>();
   for (const file of manifest.files) {
-    if (!isSafeTreePath(file.path)) {
+    if (!isSkillTreeFilePath(file.path)) {
       throw new Error(`Skill tree entry has unsafe path: ${file.path}`);
     }
     if (paths.has(file.path)) {
@@ -961,7 +956,7 @@ async function indexStoredFilesBySha256(
     if (!(await isStoredTreeComplete(treeRootPath))) continue;
     const manifest = await readStoredTreeManifest(treeRootPath);
     for (const file of manifest?.files ?? []) {
-      if (!isSafeTreePath(file.path) || filesBySha256.has(file.sha256)) {
+      if (!isSkillTreeFilePath(file.path) || filesBySha256.has(file.sha256)) {
         continue;
       }
       filesBySha256.set(
