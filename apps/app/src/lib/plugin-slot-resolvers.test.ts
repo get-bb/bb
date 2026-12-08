@@ -238,6 +238,30 @@ describe("replacement resolvers", () => {
     ).toEqual({ kind: "owner" });
   });
 
+  it.each([
+    ["services/.env", "plugin"],
+    ["images/Dockerfile", "plugin"],
+    ["images/DOCKERFILE", "plugin"],
+    ["services/.eslintrc.json", "plugin"],
+    ["services/tool.env", "plugin"],
+    ["images/example.dockerfile", "plugin"],
+    ["services/.env.local", "owner"],
+    ["services/Makefile", "owner"],
+    ["services/json", "owner"],
+    ["images/Dockerfile.", "owner"],
+  ])("selects the expected file opener for %s", (path, kind) => {
+    const editor: PluginFileOpenerSlot = {
+      pluginId: "monaco-editor",
+      generation: 1,
+      id: "editor",
+      title: "File Editor",
+      extensions: ["env", "dockerfile", "json"],
+      component: Component,
+    };
+
+    expect(openerFor({ registrations: [editor], path }).kind).toBe(kind);
+  });
+
   it("reveals the next matching file opener when the first is removed", () => {
     const first: PluginFileOpenerSlot = {
       pluginId: "alpha",

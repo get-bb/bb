@@ -103,9 +103,11 @@ export const CLAIMED_EXTENSIONS: readonly string[] = Object.keys(
 ).filter((extension) => !PREVIEW_RENDERED_EXTENSIONS.has(extension));
 
 export function languageForPath(path: string): string {
-  const name = path.split("/").at(-1) ?? path;
+  const name = (path.split("/").at(-1) ?? path).toLowerCase();
+  if (name === ".env") return LANGUAGE_BY_EXTENSION.env ?? "plaintext";
+  if (name === "dockerfile")
+    return LANGUAGE_BY_EXTENSION.dockerfile ?? "plaintext";
   const dotIndex = name.lastIndexOf(".");
   if (dotIndex <= 0 || dotIndex === name.length - 1) return "plaintext";
-  const extension = name.slice(dotIndex + 1).toLowerCase();
-  return LANGUAGE_BY_EXTENSION[extension] ?? "plaintext";
+  return LANGUAGE_BY_EXTENSION[name.slice(dotIndex + 1)] ?? "plaintext";
 }

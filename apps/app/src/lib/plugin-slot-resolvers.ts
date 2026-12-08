@@ -384,10 +384,12 @@ export type FileOpenerOverride =
 export type FileOpenerPreferenceMap = Readonly<Record<string, string>>;
 
 export function getFileExtension(path: string): string | null {
-  const name = path.split("/").at(-1) ?? path;
+  const name = (path.split("/").at(-1) ?? path).toLowerCase();
+  if (name === ".env") return "env";
+  if (name === "dockerfile") return "dockerfile";
   const dotIndex = name.lastIndexOf(".");
   if (dotIndex <= 0 || dotIndex === name.length - 1) return null;
-  return name.slice(dotIndex + 1).toLowerCase();
+  return name.slice(dotIndex + 1);
 }
 
 export function resolveFileOpenerReplacement(args: {
