@@ -572,6 +572,7 @@ export function createDeltaAssembler(
         familyId: shape.familyId,
         taskType: shape.taskType,
         description: shape.description,
+        ...(shape.model === undefined ? {} : { model: shape.model }),
         status: shape.status,
         taskStatus: shape.taskStatus,
         skipTranscript: shape.skipTranscript,
