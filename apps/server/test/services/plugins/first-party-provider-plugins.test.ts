@@ -104,7 +104,7 @@ const FIRST_PARTY_PROVIDER_DECLARATIONS = [
     displayName: "Antigravity",
     supportsThreadArchive: false,
     supportsThreadRename: false,
-    fork: "none",
+    fork: "tip",
     supportsManualCompaction: true,
     supportsUsage: false,
     visibility: "installed",
