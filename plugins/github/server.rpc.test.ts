@@ -206,7 +206,7 @@ const exact = {
   "api --paginate --slurp repos/acme/widgets/pulls/42/comments?per_page=100": ${JSON.stringify(reviewComments)},
   "api --paginate --slurp repos/acme/widgets/pulls/42/files?per_page=100": ${JSON.stringify(pullFiles)},
 };
-  const prefixed = [
+const prefixed = [
   ["api graphql ", ${JSON.stringify(lists)}],
   ["issue view 7 -R acme/widgets --json", ${JSON.stringify(issueDetail)}],
   ["issue view 99 -R acme/widgets --json", ${JSON.stringify(uncachedIssueDetail)}],
