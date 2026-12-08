@@ -48,6 +48,7 @@ type StopWatching = () => void | Promise<void>;
 const STOP_WATCHING: StopWatching = () => undefined;
 const PROVIDER_MAINTENANCE_WORKSPACE_DIR = "provider-maintenance-workspace";
 const PROVIDER_MAINTENANCE_IDLE_TIMEOUT_MS = 60_000;
+const PROVIDER_MAINTENANCE_REQUEST_TIMEOUT_MS = 60_000;
 const PROVIDER_PROCESS_EXIT_DETAIL_MAX_LENGTH = 4000;
 
 interface RuntimeSkillConfig {
@@ -175,6 +176,7 @@ export interface RuntimeManagerOptions {
     options: ProvisionWorkspaceArgs,
   ) => Promise<HostWorkspace>;
   providerMaintenanceIdleTimeoutMs?: number;
+  providerMaintenanceRequestTimeoutMs?: number;
   shellEnv?: AgentRuntimeOptions["shellEnv"];
   applyMachineEnvironment?: (
     shell: NonNullable<AgentRuntimeOptions["shellEnv"]>,
@@ -965,15 +967,41 @@ export class RuntimeManager {
   }
 
   async withProviderMaintenanceRuntime<TResult>(
-    args: { dataDir: string },
+    args: { dataDir: string; timeoutMs?: number },
     request: (runtime: AgentRuntime) => Promise<TResult>,
   ): Promise<TResult> {
     this.clearProviderMaintenanceIdleTimer();
     const slot = this.currentProviderMaintenanceSlot(args);
+    const timeoutMs =
+      args.timeoutMs ??
+      this.options.providerMaintenanceRequestTimeoutMs ??
+      PROVIDER_MAINTENANCE_REQUEST_TIMEOUT_MS;
     slot.activeRequests += 1;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const requestPromise = Promise.resolve().then(async () =>
+      request(await slot.runtime),
+    );
+    requestPromise.catch(() => undefined);
     try {
-      return await request(await slot.runtime);
+      if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
+        return await requestPromise;
+      }
+      return await new Promise<TResult>((resolve, reject) => {
+        timer = setTimeout(() => {
+          timer = null;
+          reject(
+            new Error(
+              `Provider maintenance request timed out after ${timeoutMs}ms`,
+            ),
+          );
+        }, timeoutMs);
+        timer.unref();
+        requestPromise.then(resolve, reject);
+      });
     } finally {
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
       slot.activeRequests -= 1;
       if (slot.activeRequests === 0) {
         this.releaseIdleProviderMaintenanceSlot(slot);

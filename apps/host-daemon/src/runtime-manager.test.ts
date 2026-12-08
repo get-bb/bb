@@ -1251,6 +1251,117 @@ describe("RuntimeManager", () => {
     }
   });
 
+  it("times out a hung provider maintenance request and schedules idle shutdown", async () => {
+    vi.useFakeTimers();
+    try {
+      const dataDir = await makeTempDir("bb-provider-maintenance-timeout-");
+      const runtime = createFakeRuntime();
+      const manager = new RuntimeManager({
+        createRuntime: () => runtime,
+        providerMaintenanceIdleTimeoutMs: 100,
+        providerMaintenanceRequestTimeoutMs: 500,
+      });
+
+      const outcome = manager
+        .withProviderMaintenanceRuntime(
+          { dataDir },
+          () => new Promise<void>(() => undefined),
+        )
+        .then(
+          () => ({ ok: true as const }),
+          (error: unknown) => ({ ok: false as const, error }),
+        );
+
+      await vi.advanceTimersByTimeAsync(499);
+      expect(runtime.shutdown).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+      const settled = await outcome;
+      expect(settled.ok).toBe(false);
+      if (!settled.ok) {
+        expect(settled.error).toBeInstanceOf(Error);
+        expect((settled.error as Error).message).toMatch(/timed out/i);
+      }
+
+      await vi.advanceTimersByTimeAsync(99);
+      expect(runtime.shutdown).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(runtime.shutdown).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("allows a per-request timeoutMs override for long-running maintenance operations", async () => {
+    vi.useFakeTimers();
+    try {
+      const dataDir = await makeTempDir(
+        "bb-provider-maintenance-timeout-override-",
+      );
+      const runtime = createFakeRuntime();
+      const request = createDeferredPromise<string>();
+      const manager = new RuntimeManager({
+        createRuntime: () => runtime,
+        providerMaintenanceIdleTimeoutMs: 100,
+        providerMaintenanceRequestTimeoutMs: 500,
+      });
+
+      const pending = manager.withProviderMaintenanceRuntime(
+        { dataDir, timeoutMs: 2_000 },
+        () => request.promise,
+      );
+
+      await vi.advanceTimersByTimeAsync(600);
+      expect(runtime.shutdown).not.toHaveBeenCalled();
+
+      request.resolve("installed");
+      await expect(pending).resolves.toBe("installed");
+
+      await vi.advanceTimersByTimeAsync(100);
+      expect(runtime.shutdown).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shuts down an invalidated slot when a hung maintenance request times out", async () => {
+    vi.useFakeTimers();
+    try {
+      const dataDir = await makeTempDir(
+        "bb-provider-maintenance-invalidated-timeout-",
+      );
+      const runtime = createFakeRuntime();
+      const manager = new RuntimeManager({
+        createRuntime: () => runtime,
+        providerMaintenanceIdleTimeoutMs: 100,
+        providerMaintenanceRequestTimeoutMs: 500,
+        shellEnv: { PATH: "/old/bin:/usr/bin" },
+      });
+
+      const outcome = manager
+        .withProviderMaintenanceRuntime(
+          { dataDir },
+          () => new Promise<void>(() => undefined),
+        )
+        .catch((error: unknown) => error);
+
+      await vi.advanceTimersByTimeAsync(100);
+      await manager.replaceBaseShellEnv({ PATH: "/new/bin:/usr/bin" });
+      expect(runtime.shutdown).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(400);
+      const error = await outcome;
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toMatch(/timed out/i);
+      await vi.waitFor(() => {
+        expect(runtime.shutdown).toHaveBeenCalledOnce();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("retires a busy provider maintenance runtime after its requests finish when the shell env changes", async () => {
     const dataDir = await makeTempDir("bb-provider-maintenance-retire-");
     const firstRuntime = createFakeRuntime();

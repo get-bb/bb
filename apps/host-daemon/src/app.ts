@@ -85,6 +85,7 @@ const INTERACTIVE_INTERRUPT_RETRY_DELAY_MS = 1_000;
 const INTERACTIVE_INTERRUPT_MAX_RETRY_DELAY_MS = 60_000;
 const IDLE_PROVIDER_SESSION_REAP_INTERVAL_MS = 5 * 60 * 1000;
 const RUNTIME_SHELL_ENV_REFRESH_TTL_MS = 10_000;
+const PROVIDER_INSTALLATION_RUN_TIMEOUT_MS = 15 * 60 * 1000;
 const ENDED_INTERACTIVE_REQUEST_REASON =
   "The question was closed while the host was disconnected";
 
@@ -800,12 +801,17 @@ export async function createHostDaemonApp(
       : { resolvedAtMs: options.runtimeShellEnvResolvedAtMs }),
   });
   const withMaintenanceRuntime = async <TResult>(
-    shellEnv: RuntimeShellEnvRefreshArgs,
+    shellEnv: RuntimeShellEnvRefreshArgs & { timeoutMs?: number },
     request: (runtime: AgentRuntime) => Promise<TResult>,
   ): Promise<TResult> => {
     await runtimeShellEnvCache.refresh(shellEnv);
     return runtimeManager.withProviderMaintenanceRuntime(
-      { dataDir: options.dataDir },
+      {
+        dataDir: options.dataDir,
+        ...(shellEnv.timeoutMs !== undefined
+          ? { timeoutMs: shellEnv.timeoutMs }
+          : {}),
+      },
       request,
     );
   };
@@ -929,8 +935,9 @@ export async function createHostDaemonApp(
         runtime.providerInstallationStatus(args),
       ),
     providerInstallationRun: (args) =>
-      withMaintenanceRuntime({ allowStale: false }, (runtime) =>
-        runtime.providerInstallationRun(args),
+      withMaintenanceRuntime(
+        { allowStale: false, timeoutMs: PROVIDER_INSTALLATION_RUN_TIMEOUT_MS },
+        (runtime) => runtime.providerInstallationRun(args),
       ),
     refreshShellEnv: async (args) => {
       await runtimeShellEnvCache.refresh(args);
