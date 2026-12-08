@@ -26,6 +26,23 @@ describe("terminal shell policy", () => {
     ).toEqual(["/d", "/s", "/c", "pnpm dev"]);
   });
 
+  it("starts an interactive POSIX shell as a login shell and leaves Windows shells alone", () => {
+    const start = { mode: "shell" } as const;
+    expect(terminalShellArgs({ shell: "/bin/zsh", start })).toEqual(["-l"]);
+    expect(terminalShellArgs({ shell: "/usr/bin/bash", start })).toEqual([
+      "-l",
+    ]);
+    expect(terminalShellArgs({ shell: POWERSHELL_7, start })).toEqual([
+      "-NoLogo",
+    ]);
+    expect(terminalShellArgs({ shell: WINDOWS_POWERSHELL, start })).toEqual([
+      "-NoLogo",
+    ]);
+    expect(
+      terminalShellArgs({ shell: "C:\\Windows\\System32\\cmd.exe", start }),
+    ).toEqual([]);
+  });
+
   it("quotes an argument list for the shell that will parse it", () => {
     const start = {
       mode: "argv",

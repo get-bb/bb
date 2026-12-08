@@ -78,7 +78,14 @@ export function terminalShellArgs(args: {
 }): string[] {
   const kind = terminalShellKind(args.shell);
   if (args.start.mode === "shell") {
-    return kind === "powershell" ? ["-NoLogo"] : [];
+    switch (kind) {
+      case "powershell":
+        return ["-NoLogo"];
+      case "cmd":
+        return [];
+      case "posix":
+        return ["-l"];
+    }
   }
   const commandText = terminalStartCommandText(kind, args.start);
   switch (kind) {
