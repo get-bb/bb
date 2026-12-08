@@ -2,6 +2,8 @@ import type { StartupAction } from "./local-view.js";
 
 const ELECTRON_LOAD_ERROR_CODE = /\bERR_[A-Z_]+ \(-?\d+\)/u;
 
+export const REMOTE_SERVER_RESPONSE_TIMEOUT_MS = 30_000;
+
 interface RemoteServerStartupError {
   actions: StartupAction[];
   details: string;
@@ -12,7 +14,10 @@ interface RemoteServerStartupError {
 export interface LoadRemoteServerPageArgs {
   isCurrent(): boolean;
   loadStartupError(args: RemoteServerStartupError): Promise<void>;
-  loadUrl(args: { url: string }): Promise<void>;
+  loadUrl(args: {
+    responseTimeoutMs: number | null;
+    url: string;
+  }): Promise<void>;
   logWarning(message: string): void;
   serverUrl: string;
 }
@@ -36,7 +41,10 @@ export async function loadRemoteServerPage(
   args: LoadRemoteServerPageArgs,
 ): Promise<boolean> {
   try {
-    await args.loadUrl({ url: args.serverUrl });
+    await args.loadUrl({
+      responseTimeoutMs: REMOTE_SERVER_RESPONSE_TIMEOUT_MS,
+      url: args.serverUrl,
+    });
     return true;
   } catch (error) {
     if (!args.isCurrent()) {
