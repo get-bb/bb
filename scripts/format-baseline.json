@@ -56,7 +56,6 @@
   "apps/server/src/services/machines/enrollments.ts",
   "apps/server/src/services/plugins/update-resolver.ts",
   "apps/server/src/services/projects/project-source-folders.ts",
-  "apps/server/src/services/system/periodic-sweeps.ts",
   "apps/server/src/services/system/provider-cli-status-prewarm.ts",
   "apps/server/src/services/system/query-plan-audit.ts",
   "apps/server/test/ai/commit-message.test.ts",
