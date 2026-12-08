@@ -107,9 +107,9 @@ export const claudeTurnStartParamsSchema = z.object({
   claudeCodePermissionMode: z.literal("plan").optional(),
 });
 
-export const claudeTurnSteerParamsSchema = claudeTurnStartParamsSchema
-  .omit({ config: true })
-  .extend({ expectedTurnId: z.string() });
+export const claudeTurnSteerParamsSchema = claudeTurnStartParamsSchema.extend({
+  expectedTurnId: z.string(),
+});
 
 const claudeCodeCommandSchema = z.discriminatedUnion("method", [
   z.object({

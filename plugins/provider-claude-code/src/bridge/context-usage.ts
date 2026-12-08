@@ -179,15 +179,9 @@ export function normalizeClaudeContextUsage(
 export class ClaudeContextUsageCollector {
   private activeRead: AbortController | null = null;
   private revision = 0;
-  private capacityRevision = 0;
 
   invalidate(): void {
     this.revision += 1;
-  }
-
-  invalidateCapacity(): void {
-    this.capacityRevision += 1;
-    this.invalidate();
   }
 
   cancel(): void {
@@ -205,7 +199,6 @@ export class ClaudeContextUsageCollector {
     const activeRead = new AbortController();
     this.activeRead = activeRead;
     const revision = ++this.revision;
-    const capacityRevision = ++this.capacityRevision;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       const report = await Promise.race([
@@ -218,12 +211,7 @@ export class ClaudeContextUsageCollector {
           timeout.unref();
         }),
       ]);
-      if (
-        report === null ||
-        activeRead.signal.aborted ||
-        capacityRevision !== this.capacityRevision ||
-        !args.isCurrent()
-      )
+      if (report === null || activeRead.signal.aborted || !args.isCurrent())
         return;
       args.publish(
         normalizeClaudeContextUsage(report, {

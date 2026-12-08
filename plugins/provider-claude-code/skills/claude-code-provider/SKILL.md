@@ -5,6 +5,11 @@ description: "Configure or troubleshoot BB-specific Claude Code provider setting
 
 # Claude Code provider
 
+Changing the model in the picker or with `bb thread tell --model` restarts
+Claude with the new model and resumes the conversation. If you steer an
+active turn with a different model, bb ends that turn. Use `--mode queue`
+to let it finish before switching.
+
 Read settings with `bb plugin config provider-claude-code`; change a declared key
 with `bb plugin config provider-claude-code set <key> <value>`.
 

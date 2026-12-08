@@ -344,11 +344,7 @@ interface SessionConstructionConfig {
   mcpServers: ThreadResumeParams["mcpServers"];
   sessionOptions: Omit<
     BuildSessionOptionsArgs,
-    | "memoryEnabled"
-    | "model"
-    | "reasoningLevel"
-    | "serviceTier"
-    | "workflowsEnabled"
+    "memoryEnabled" | "reasoningLevel" | "serviceTier" | "workflowsEnabled"
   >;
 }
 
@@ -356,7 +352,6 @@ interface ClaudeLiveSessionSettings {
   commandDescriptionsEnabled: boolean;
   fullAccessApprovalsEnabled: boolean;
   memoryEnabled: boolean;
-  model?: string;
   providerSubagentsEnabled: boolean;
   reasoningLevel?: ReasoningLevel;
   serviceTier: ServiceTier;
@@ -477,6 +472,24 @@ function resolvePendingSessionWork(
   threadSession.contextUsageCollector.cancel();
   toolCallTracker.resolvePendingToolCalls(threadSession, message);
   resolvePendingInteractiveRequests(threadSession, message);
+}
+
+function applyModelSetting(
+  attachment: ThreadAttachment,
+  model: string | undefined,
+): boolean {
+  if (model === undefined || model === attachment.sessionOptions.model) {
+    return false;
+  }
+  attachment.sessionConstructionConfig.sessionOptions.model = model;
+  attachment.sessionOptions.model = model;
+  if (attachment.residentSession) {
+    attachment.residentSession.restartBeforeNextTurn ??= {
+      reason: "Claude Code model changed",
+      showRuntimeNote: false,
+    };
+  }
+  return true;
 }
 
 function applyChromeSetting(
@@ -870,6 +883,7 @@ async function pushPromptInput(
   );
   try {
     await threadSession.session.pushInput(input, promptId);
+    delete threadSession.attachment.sessionOptions.sessionId;
   } catch (error) {
     threadSession.permissionEscalationByPromptId.delete(promptId);
     throw error;
@@ -879,15 +893,9 @@ async function pushPromptInput(
 
 async function applyLiveSessionSettings(
   threadSession: ThreadSession,
-  threadId: string,
   next: ClaudeLiveSessionSettings,
 ): Promise<void> {
   const current = threadSession.attachment.liveSettings;
-  if (current.model !== next.model) {
-    threadSession.contextUsageCollector.invalidateCapacity();
-    await threadSession.session.setModel(next.model);
-    seedModelContextWindowHint(threadSession, threadId, next.model);
-  }
 
   if (
     current.memoryEnabled !== next.memoryEnabled ||
@@ -1131,6 +1139,7 @@ function toSessionConstructionConfig(
     sessionOptions: {
       additionalWorkspaceWriteRoots: params.additionalWorkspaceWriteRoots,
       baseInstructions: params.baseInstructions,
+      model: params.model,
       chromeEnabled: params.chromeEnabled,
       disable1MContext: params.disable1MContext,
       artifactsEnabled: params.artifactsEnabled,
@@ -1151,7 +1160,6 @@ function toInitialLiveSessionSettings(
     commandDescriptionsEnabled: params.commandDescriptionsEnabled ?? false,
     fullAccessApprovalsEnabled: params.fullAccessApprovalsEnabled,
     memoryEnabled: params.memoryEnabled ?? true,
-    ...(params.model !== undefined ? { model: params.model } : {}),
     providerSubagentsEnabled: params.providerSubagentsEnabled ?? true,
     ...(params.reasoningLevel !== undefined
       ? { reasoningLevel: params.reasoningLevel }
@@ -1165,7 +1173,6 @@ function withTurnLiveSessionSettings(
   current: ClaudeLiveSessionSettings,
   params: TurnStartParams | TurnSteerParams,
 ): ClaudeLiveSessionSettings {
-  const model = params.model ?? current.model;
   const reasoningLevel = params.reasoningLevel ?? current.reasoningLevel;
   return {
     commandDescriptionsEnabled:
@@ -1173,7 +1180,6 @@ function withTurnLiveSessionSettings(
     fullAccessApprovalsEnabled:
       params.fullAccessApprovalsEnabled ?? current.fullAccessApprovalsEnabled,
     memoryEnabled: params.memoryEnabled ?? current.memoryEnabled,
-    ...(model !== undefined ? { model } : {}),
     providerSubagentsEnabled:
       params.providerSubagentsEnabled ?? current.providerSubagentsEnabled,
     ...(reasoningLevel !== undefined ? { reasoningLevel } : {}),
@@ -1273,7 +1279,7 @@ function createThreadSession(attachment: ThreadAttachment): ThreadSession {
   seedModelContextWindowHint(
     threadSession,
     attachment.threadIdRef.current,
-    attachment.liveSettings.model,
+    attachment.sessionOptions.model,
   );
   return threadSession;
 }
@@ -1550,7 +1556,12 @@ function replaceThreadSession(args: ReplaceThreadSessionArgs): ThreadSession {
 
   const replacementSession = createThreadSession(args.attachment);
   args.attachment.residentSession = replacementSession;
-  startResidentThreadSession(args.attachment, args.providerThreadId);
+  startResidentThreadSession(
+    args.attachment,
+    args.attachment.sessionOptions.sessionId === args.providerThreadId
+      ? undefined
+      : args.providerThreadId,
+  );
   sendThreadIdentity(args.threadId, args.providerThreadId);
   sendSessionReset(args.threadId, "kept");
   return replacementSession;
@@ -2872,11 +2883,7 @@ async function handleThreadResume(
   ) {
     const liveSettings = toInitialLiveSessionSettings(params);
     if (existingSession) {
-      await applyLiveSessionSettings(
-        existingSession,
-        params.threadId,
-        liveSettings,
-      );
+      await applyLiveSessionSettings(existingSession, liveSettings);
     }
     existing.permissionEscalation = params.permissionEscalation;
     sendResult(id, {
@@ -3011,9 +3018,6 @@ async function runTurnInput(
 
   const attachment = threadAttachments.get(params.threadId);
   if (attachment) {
-    if ("config" in params) {
-      applyTurnEnvironment(attachment, params.config);
-    }
     applyChromeSetting(attachment, params.chromeEnabled);
     applySubagentSetting(attachment, params.providerSubagentsEnabled);
     applyContextWindowSetting(attachment, params.disable1MContext);
@@ -3033,9 +3037,14 @@ async function runTurnInput(
     );
     return;
   }
+  const modelChanged =
+    attachment && applyModelSetting(attachment, params.model);
+  if (attachment && (intent === "new-turn" || modelChanged)) {
+    applyTurnEnvironment(attachment, params.config);
+  }
   const threadSession = await getWritableThreadSession(
     params.threadId,
-    permissionRestartRequired ? "new-turn" : intent,
+    permissionRestartRequired || modelChanged ? "new-turn" : intent,
   );
   if (!threadSession) {
     sendError(id, -32000, "No active session");
@@ -3049,7 +3058,6 @@ async function runTurnInput(
   try {
     await applyLiveSessionSettings(
       threadSession,
-      params.threadId,
       withTurnLiveSessionSettings(
         threadSession.attachment.liveSettings,
         params,

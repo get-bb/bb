@@ -4695,7 +4695,7 @@ describe("bridge", () => {
 
       expect(queries).toHaveLength(2);
       expect(getLatestQueryOptions()).toMatchObject({
-        resume: expect.any(String),
+        sessionId: expect.any(String),
         additionalDirectories: [threadStorage],
         sandbox: expect.objectContaining({
           filesystem: { allowWrite: [threadStorage] },
@@ -4845,7 +4845,122 @@ describe("bridge", () => {
     }
   });
 
-  it("rebuilds for enforcement changes but applies model changes live", async () => {
+  it.each([
+    ["turn/start", "custom-model", "claude-sonnet-5"],
+    ["turn/steer", "claude-sonnet-5", "custom-model"],
+    ["turn/start", "custom-model", "other-custom-model"],
+  ] as const)("relaunches on %s from %s to %s", async (method, from, to) => {
+    const bridge = createBridgeJsonRpcTestHarness(handleLine);
+    const first = createControlledClaudeQuery();
+    const second = createControlledClaudeQuery();
+    queryMock.mockReturnValueOnce(first).mockReturnValue(second);
+    const threadId = `thread-switch-${to}`;
+    try {
+      bridge.sendRequest(1, "thread/start", {
+        threadId,
+        cwd: "/tmp/worktree",
+        instructionMode: "append",
+        options: { ...canonicalOptions(), model: from },
+      });
+      const providerThreadId = getProviderThreadIdFromResult(
+        await bridge.waitForResponse(1),
+      );
+      const turn = canonicalTurnParams({
+        threadId,
+        providerThreadId,
+        input: [{ type: "text", text: "continue" }],
+      });
+      bridge.sendRequest(2, "turn/start", turn);
+      await readNextPrompt(getLatestQueryCall());
+      await bridge.waitForResponse(2);
+      first.emit(createSystemInitMessage(providerThreadId));
+      if (method === "turn/start") {
+        first.emit(createSuccessfulResultMessage(providerThreadId));
+      }
+      await bridge.flushWork();
+
+      bridge.sendRequest(3, method, {
+        ...turn,
+        expectedTurnId: "active-turn",
+        options: {
+          ...canonicalOptions(),
+          model: to,
+          ...(method === "turn/steer" ? { envVars: { MODEL_ROUTE: to } } : {}),
+        },
+      });
+      await bridge.flushWork();
+      expect(first.setModel).not.toHaveBeenCalled();
+      expect(first.close).toHaveBeenCalledOnce();
+      expect(queryMock).toHaveBeenCalledTimes(2);
+      expect(getLatestQueryOptions()).toMatchObject({
+        resume: providerThreadId,
+        model: to,
+        ...(method === "turn/steer" ? { env: { MODEL_ROUTE: to } } : {}),
+      });
+      await expect(readNextPromptText(getLatestQueryCall())).resolves.toBe(
+        "continue",
+      );
+      await bridge.waitForResponse(3);
+      expect(second.setModel).not.toHaveBeenCalled();
+    } finally {
+      first.finish();
+      second.finish();
+      bridge.restore();
+    }
+  });
+
+  it("cold resumes a custom model session directly on the requested model", async () => {
+    const bridge = createBridgeJsonRpcTestHarness(handleLine);
+    const first = createControlledClaudeQuery();
+    const resumed = createControlledClaudeQuery();
+    queryMock.mockReturnValueOnce(first).mockReturnValue(resumed);
+    const threadId = "thread-cold-model-switch";
+    const session = {
+      threadId,
+      cwd: "/tmp/worktree",
+      instructionMode: "append",
+    };
+    try {
+      bridge.sendRequest(1, "thread/start", {
+        ...session,
+        options: { ...canonicalOptions(), model: "custom-model" },
+      });
+      const providerThreadId = getProviderThreadIdFromResult(
+        await bridge.waitForResponse(1),
+      );
+      await stopBridgeThread({ bridge, threadId, queries: [first] });
+
+      const options = { ...canonicalOptions(), model: "claude-opus-5-5" };
+      bridge.sendRequest(3, "thread/resume", {
+        ...session,
+        providerThreadId,
+        options,
+      });
+      await bridge.waitForResponse(3);
+      expect(getLatestQueryOptions()).toMatchObject({
+        resume: providerThreadId,
+        model: options.model,
+      });
+      bridge.sendRequest(4, "turn/start", {
+        ...canonicalTurnParams({
+          threadId,
+          providerThreadId,
+          input: [{ type: "text", text: "continue" }],
+        }),
+        options,
+      });
+      await readNextPrompt(getLatestQueryCall());
+      await bridge.waitForResponse(4);
+      expect(queryMock).toHaveBeenCalledTimes(2);
+      expect(resumed.setModel).not.toHaveBeenCalled();
+    } finally {
+      first.finish();
+      resumed.finish();
+      bridge.restore();
+    }
+  });
+
+  it("rebuilds a resident session on resume when permissions or the model change", async () => {
     const bridge = createBridgeJsonRpcTestHarness(handleLine);
     const queries: ControlledClaudeQuery[] = [];
     queryMock.mockImplementation(() => {
@@ -4956,9 +5071,12 @@ describe("bridge", () => {
       });
       await bridge.waitForResponse(4);
 
-      expect(queries).toHaveLength(3);
-      expect(queries[2]?.close).not.toHaveBeenCalled();
-      expect(queries[2]?.setModel).toHaveBeenCalledWith("claude-opus-4-1");
+      expect(queries).toHaveLength(4);
+      expect(queries[2]?.close).toHaveBeenCalledOnce();
+      expect(getLatestQueryOptions()).toMatchObject({
+        resume: providerThreadId,
+        model: "claude-opus-4-1",
+      });
 
       bridge.sendRequest(5, "thread/stop", {
         threadId,
@@ -4967,7 +5085,7 @@ describe("bridge", () => {
         activeTurnId: null,
       });
       await bridge.flushWork();
-      queries[2]?.finish();
+      queries[3]?.finish();
       await bridge.waitForResponse(5);
     } finally {
       queries.forEach((query) => query.finish());
@@ -5454,7 +5572,7 @@ describe("bridge", () => {
     }
   });
 
-  it("applies turn model, reasoning, memory, and workflow settings live", async () => {
+  it("applies reasoning, memory, and workflow settings live when the model stays the same", async () => {
     const bridge = createBridgeJsonRpcTestHarness(handleLine);
     const queries: ControlledClaudeQuery[] = [];
     queryMock.mockImplementation(() => {
@@ -5475,7 +5593,7 @@ describe("bridge", () => {
           approvalReviewer: "user",
           permissionEscalation: "ask",
           instructions: "test",
-          model: "claude-haiku-4-5",
+          model: "claude-opus-5[1m]",
           reasoningLevel: "low",
           providerOptions: {
             workflowsEnabled: false,
@@ -5518,7 +5636,7 @@ describe("bridge", () => {
 
       expect(queries).toHaveLength(1);
       expect(query.close).not.toHaveBeenCalled();
-      expect(query.setModel).toHaveBeenCalledWith("claude-opus-5[1m]");
+      expect(query.setModel).not.toHaveBeenCalled();
       expect(query.applyFlagSettings).toHaveBeenLastCalledWith({
         autoMemoryEnabled: false,
         enableWorkflows: true,
@@ -6167,6 +6285,17 @@ describe("bridge", () => {
       const startResponse = await bridge.waitForResponse(1);
       const providerThreadId = getProviderThreadIdFromResult(startResponse);
 
+      bridge.sendRequest(
+        10,
+        "turn/start",
+        canonicalTurnParams({
+          threadId,
+          providerThreadId,
+          input: [{ type: "text", text: "first" }],
+        }),
+      );
+      await readNextPrompt(getLatestQueryCall());
+      await bridge.waitForResponse(10);
       queries[0]?.fail(new Error("Claude SDK exploded"));
       await bridge.flushWork();
 
@@ -7508,7 +7637,7 @@ describe("canonical model context-window hint", () => {
     permissionEscalation: null,
   };
 
-  it("rebuilds with the same provider session when the turn environment changes", async () => {
+  it("relaunches before the first prompt without resuming an unwritten transcript", async () => {
     const bridge = createBridgeJsonRpcTestHarness(handleLine);
     const queries: ControlledClaudeQuery[] = [];
     queryMock.mockImplementation(() => {
@@ -7525,6 +7654,7 @@ describe("canonical model context-window hint", () => {
         instructionMode: "append",
         options: {
           ...canonicalOptions,
+          model: "custom-model",
           envVars: { PLUGIN_ACCESS_TOKEN: "first" },
           providerOptions: { disable1MContext: true, artifactsEnabled: true },
         },
@@ -7539,6 +7669,7 @@ describe("canonical model context-window hint", () => {
         input: [{ type: "text", text: "continue", mentions: [] }],
         options: {
           ...canonicalOptions,
+          model: "claude-sonnet-5",
           envVars: { PLUGIN_ACCESS_TOKEN: "second" },
         },
       });
@@ -7552,8 +7683,10 @@ describe("canonical model context-window hint", () => {
           CLAUDE_CODE_DISABLE_1M_CONTEXT: "1",
           CLAUDE_CODE_ARTIFACT: "1",
         },
-        resume: providerThreadId,
+        model: "claude-sonnet-5",
+        sessionId: providerThreadId,
       });
+      expect(getLatestQueryOptions().resume).toBeUndefined();
       await expect(readNextPromptText(getLatestQueryCall())).resolves.toBe(
         "continue",
       );

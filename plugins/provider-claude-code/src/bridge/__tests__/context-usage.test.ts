@@ -168,7 +168,7 @@ describe("Claude context usage capture", () => {
       publish,
       providerSessionId: "session-1",
     });
-    collector.invalidateCapacity();
+    collector.cancel();
     pending.resolve(report);
     await capture;
     expect(publish).not.toHaveBeenCalled();

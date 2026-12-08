@@ -224,11 +224,6 @@ export class SdkSession {
     await this.query.stopTask(taskId);
   }
 
-  async setModel(model: string | undefined): Promise<void> {
-    await this.query?.setModel(model);
-    this.options.model = model;
-  }
-
   async applyMutableSettings(args: {
     effort: ClaudeSdkReasoningEffort | undefined;
     settings: ClaudeMutableFlagSettings;
