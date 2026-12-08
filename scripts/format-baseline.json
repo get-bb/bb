@@ -138,7 +138,6 @@
   "plugins/plugin-api-docs/src/surface-card.tsx",
   "plugins/plugin-api-docs/src/used-by.tsx",
   "plugins/prompt-library/ranking.ts",
-  "plugins/provider-claude-code/src/bridge/session-fork.test.ts",
   "plugins/provider-claude-code/src/task-translation.ts",
   "plugins/provider-codex/src/bridge/bridge.session-signature.test.ts",
   "plugins/provider-pi/src/bridge/bridge.turn-options.test.ts",

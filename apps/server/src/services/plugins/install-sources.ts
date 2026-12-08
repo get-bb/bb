@@ -15,6 +15,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { CORE_PLUGIN_DIRECTORIES } from "@bb/domain";
+import { mapFilesConcurrently } from "@bb/file-transfer";
 import semver from "semver";
 import {
   hostToolchain,
@@ -414,27 +415,80 @@ export function gitArtifactCacheDir(
   );
 }
 
-export async function hashInstallDir(rootDir: string): Promise<string> {
-  const hash = createHash("sha256");
-  async function visit(directory: string, prefix: string): Promise<void> {
-    const entries = await readdir(directory, { withFileTypes: true });
-    entries.sort((left, right) => left.name.localeCompare(right.name));
-    for (const entry of entries) {
+type HashedEntry =
+  | { kind: "directory"; name: string }
+  | { kind: "link"; name: string; path: string }
+  | { kind: "file"; name: string; path: string; mode: number };
+
+const HASH_READ_AHEAD = 16;
+
+async function listHashedEntries(
+  directory: string,
+  prefix: string,
+): Promise<HashedEntry[]> {
+  const entries = await readdir(directory, { withFileTypes: true });
+  entries.sort((left, right) => left.name.localeCompare(right.name));
+  const nested = await mapFilesConcurrently(
+    entries,
+    async (entry): Promise<HashedEntry[]> => {
       const path = join(directory, entry.name);
       const name = prefix.length === 0 ? entry.name : `${prefix}/${entry.name}`;
       const stats = await lstat(path);
       if (stats.isDirectory()) {
-        hash.update(`d\0${name}\0`);
-        await visit(path, name);
-      } else if (stats.isSymbolicLink()) {
-        hash.update(`l\0${name}\0${await readlink(path)}\0`);
-      } else if (stats.isFile()) {
-        hash.update(`f\0${name}\0${stats.mode & 0o777}\0`);
-        hash.update(await readFile(path));
+        return [
+          { kind: "directory", name },
+          ...(await listHashedEntries(path, name)),
+        ];
       }
+      if (stats.isSymbolicLink()) return [{ kind: "link", name, path }];
+      if (stats.isFile()) {
+        return [{ kind: "file", name, path, mode: stats.mode & 0o777 }];
+      }
+      return [];
+    },
+  );
+  return nested.flat();
+}
+
+function readHashedEntry(
+  entry: HashedEntry,
+): Promise<{ bytes: string | Buffer } | { error: unknown }> {
+  const read =
+    entry.kind === "directory"
+      ? Promise.resolve(`d\0${entry.name}\0`)
+      : entry.kind === "link"
+        ? readlink(entry.path).then((target) => `l\0${entry.name}\0${target}\0`)
+        : readFile(entry.path);
+  return read.then(
+    (bytes) => ({ bytes }),
+    (error: unknown) => ({ error }),
+  );
+}
+
+export async function hashInstallDir(rootDir: string): Promise<string> {
+  const entries = await listHashedEntries(rootDir, "");
+  const hash = createHash("sha256");
+  const reads = new Map<
+    number,
+    Promise<{ bytes: string | Buffer } | { error: unknown }>
+  >();
+  for (let index = 0; index < entries.length; index += 1) {
+    for (
+      let ahead = index;
+      ahead < Math.min(entries.length, index + HASH_READ_AHEAD);
+      ahead += 1
+    ) {
+      if (!reads.has(ahead)) reads.set(ahead, readHashedEntry(entries[ahead]!));
     }
+    const entry = entries[index]!;
+    const read = await reads.get(index)!;
+    reads.delete(index);
+    if ("error" in read) throw read.error;
+    if (entry.kind === "file") {
+      hash.update(`f\0${entry.name}\0${entry.mode}\0`);
+    }
+    hash.update(read.bytes);
   }
-  await visit(rootDir, "");
   return `sha256:${hash.digest("hex")}`;
 }
 

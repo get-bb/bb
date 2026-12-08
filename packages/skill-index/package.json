@@ -30,6 +30,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@bb/file-transfer": "workspace:*",
     "gray-matter": "^4.0.3"
   }
 }
