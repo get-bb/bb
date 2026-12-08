@@ -2011,6 +2011,108 @@ describe("acp bridge", () => {
     },
   );
 
+  it("reconciles OpenCode edit permissions across Plan and Build mode changes", async () => {
+    const permissionsFile = join(workspaceDir, "opencode-permissions.json");
+    const apiLog = join(workspaceDir, "opencode-api.log");
+    writeFileSync(permissionsFile, "[]");
+    writeFileSync(apiLog, "");
+    const envVars = {
+      FAKE_ACP_AGENT_VERSION: "2.4.3",
+      FAKE_ACP_OPENCODE_PERMISSIONS_FILE: permissionsFile,
+      FAKE_ACP_OPENCODE_API_LOG: apiLog,
+      FAKE_ACP_SESSION_OPTIONS: "1",
+    };
+    const permissions = () =>
+      JSON.parse(readFileSync(permissionsFile, "utf8")) as {
+        action: string;
+        effect: string;
+      }[];
+    const editEffects = () =>
+      permissions()
+        .filter((rule) => rule.action === "edit")
+        .map((rule) => rule.effect);
+    const { providerThreadId } = await startThread({
+      dialectId: "opencode",
+      agent: { command: process.execPath, args: [FAKE_AGENT_PATH, "acp"] },
+      permissionMode: "accept-edits",
+      envVars,
+    });
+    expect(editEffects()).toEqual(["allow"]);
+
+    await completeTurnWith(providerThreadId, "plan", {
+      ...executionOptions({ permissionMode: "accept-edits", envVars }),
+      sessionOptions: { approach: "plan" },
+    });
+    expect(editEffects()).toEqual([]);
+
+    await completeTurnWith(providerThreadId, "plan again", {
+      ...executionOptions({ permissionMode: "full", envVars }),
+      sessionOptions: { approach: "plan" },
+    });
+    expect(editEffects()).toEqual([]);
+
+    await completeTurnWith(providerThreadId, "build", {
+      ...executionOptions({ permissionMode: "full", envVars }),
+      sessionOptions: { approach: "build" },
+    });
+    expect(editEffects()).toEqual(["allow"]);
+  });
+
+  it("removes a stale edit allow when an OpenCode Plan session resumes without config options", async () => {
+    const permissionsFile = join(workspaceDir, "opencode-permissions.json");
+    const apiLog = join(workspaceDir, "opencode-api.log");
+    const envVars = {
+      FAKE_ACP_AGENT_VERSION: "2.4.3",
+      FAKE_ACP_OPENCODE_PERMISSIONS_FILE: permissionsFile,
+      FAKE_ACP_OPENCODE_API_LOG: apiLog,
+      FAKE_ACP_LOAD_SESSION: "1",
+      FAKE_ACP_RESUME_ID_ONLY: "1",
+      FAKE_ACP_SESSION_OPTIONS: "1",
+      FAKE_ACP_SELECTED_APPROACH_FILE: join(workspaceDir, "selected-approach"),
+    };
+    writeFileSync(envVars.FAKE_ACP_SELECTED_APPROACH_FILE, "plan");
+    writeFileSync(
+      permissionsFile,
+      JSON.stringify([{ action: "edit", resource: "*", effect: "allow" }]),
+    );
+    writeFileSync(apiLog, "");
+    const first = await startThread({
+      dialectId: "opencode",
+      agent: { command: process.execPath, args: [FAKE_AGENT_PATH, "acp"] },
+      permissionMode: "accept-edits",
+      envVars,
+    });
+    expect(
+      JSON.parse(readFileSync(permissionsFile, "utf8")),
+    ).not.toContainEqual({ action: "edit", resource: "*", effect: "allow" });
+    await stopThread(first.providerThreadId);
+
+    const resumeId = sendRequest("thread/resume", {
+      threadId: first.bbThreadId,
+      cwd: workspaceDir,
+      instructionMode: "append",
+      options: executionOptions({
+        permissionMode: "accept-edits",
+        envVars,
+        providerOptions: {
+          acpDialect: "opencode",
+          acpLaunchSpec: acpLaunchSpec({
+            agent: {
+              command: process.execPath,
+              args: [FAKE_AGENT_PATH, "acp"],
+            },
+            envVars,
+          }),
+        },
+      }),
+      providerThreadId: first.providerThreadId,
+    });
+    expect((await waitForResponse(resumeId)).error).toBeUndefined();
+    expect(
+      JSON.parse(readFileSync(permissionsFile, "utf8")),
+    ).not.toContainEqual({ action: "edit", resource: "*", effect: "allow" });
+  });
+
   it("restores the session on the next turn when the agent exits during a session restore", async () => {
     const restoreEnv = {
       FAKE_ACP_LOAD_SESSION: "1",
