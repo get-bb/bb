@@ -2116,7 +2116,7 @@ describe("ComposerBox submit shortcuts", () => {
     { swapSubmitActions: false, touch: false },
     { swapSubmitActions: true, touch: false },
   ])(
-    "offers alternate send actions and existing draft/scheduling registrations (Enter steers: $swapSubmitActions, touch: $touch)",
+    "offers alternate send actions from a separate button (Enter steers: $swapSubmitActions, touch: $touch)",
     ({ swapSubmitActions, touch: isTouch }) => {
       const restoreMatchMedia = mockPointerCoarse(isTouch);
       vi.useFakeTimers();
@@ -2182,35 +2182,25 @@ describe("ComposerBox submit shortcuts", () => {
           </PluginComposerHostProvider>
         );
         const { rerender } = render(renderComposer("Follow up"));
-        const touch = {
-          button: 0,
-          pointerType: "touch",
-          pointerId: 1,
-          isPrimary: true,
-          clientX: 20,
-          clientY: 20,
-        };
         const openMenu = () => {
-          if (!isTouch) {
-            fireEvent.pointerDown(
-              screen.getByRole("button", { name: "Send options" }),
-              { button: 0, ctrlKey: false, pointerType: "mouse" },
-            );
-            return;
-          }
           const submit = screen.getByRole("button", { name: "Submit (Enter)" });
-          vi.spyOn(submit, "getBoundingClientRect").mockReturnValue(
-            new DOMRect(0, 0, 40, 40),
+          const group = submit.closest<HTMLElement>(
+            "[data-promptbox-submit-group]",
           );
-          fireEvent.pointerDown(submit, touch);
-          act(() => {
-            vi.advanceTimersByTime(700);
+          if (!group) throw new Error("Missing submit group");
+          const trigger = within(group).getByRole("button", {
+            name: "Send options",
           });
-          act(() => {
-            vi.advanceTimersByTime(500);
-          });
-          fireEvent.pointerUp(submit, touch);
-          fireEvent.click(submit, { detail: 1 });
+          if (isTouch) {
+            fireEvent.click(trigger);
+            act(() => vi.advanceTimersByTime(120));
+          } else {
+            fireEvent.pointerDown(trigger, {
+              button: 0,
+              ctrlKey: false,
+              pointerType: "mouse",
+            });
+          }
         };
         openMenu();
         expect(onSubmit).not.toHaveBeenCalled();
@@ -2265,10 +2255,6 @@ describe("ComposerBox submit shortcuts", () => {
         expect(
           screen.queryByRole("button", { name: "Send options" }),
         ).toBeNull();
-        if (isTouch) {
-          openMenu();
-          expect(screen.queryByRole("menuitem")).toBeNull();
-        }
 
         rerender(renderComposer("Follow up", true));
         openMenu();
@@ -2278,6 +2264,45 @@ describe("ComposerBox submit shortcuts", () => {
         expect(screen.queryByRole("menuitem")).toBeNull();
         openMenu();
         expect(screen.getAllByRole("menuitem")).toHaveLength(3);
+
+        if (isTouch) {
+          fireEvent.click(screen.getByRole("menuitem", { name: "Save draft" }));
+          onSubmit.mockClear();
+          onModifierSubmit.mockClear();
+          const submit = screen.getByRole("button", { name: "Submit (Enter)" });
+          vi.spyOn(submit, "getBoundingClientRect").mockReturnValue(
+            new DOMRect(0, 0, 40, 40),
+          );
+          const touch = {
+            button: 0,
+            pointerType: "touch",
+            pointerId: 1,
+            isPrimary: true,
+            clientX: 20,
+            clientY: 20,
+          };
+          fireEvent.pointerDown(submit, touch);
+          act(() => vi.advanceTimersByTime(700));
+          act(() => vi.advanceTimersByTime(120));
+          fireEvent.pointerUp(submit, touch);
+          fireEvent.click(submit, { detail: 1 });
+          expect(screen.getAllByRole("menuitem")).toHaveLength(3);
+          expect(onSubmit).not.toHaveBeenCalled();
+          expect(onModifierSubmit).not.toHaveBeenCalled();
+
+          fireEvent.pointerDown(
+            screen.getByRole("menuitem", { name: "Save draft" }),
+            touch,
+          );
+          fireEvent.click(screen.getByRole("menuitem", { name: "Save draft" }));
+          fireEvent.pointerDown(submit, touch);
+          fireEvent.pointerUp(submit, touch);
+          fireEvent.click(submit, { detail: 1 });
+          expect(onSubmit).toHaveBeenCalledTimes(swapSubmitActions ? 0 : 1);
+          expect(onModifierSubmit).toHaveBeenCalledTimes(
+            swapSubmitActions ? 1 : 0,
+          );
+        }
       } finally {
         vi.useRealTimers();
         restoreMatchMedia();

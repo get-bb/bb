@@ -38,14 +38,18 @@ export function ComposerSendMenu({
   onSubmit: (() => void) | undefined;
 }) {
   const isCompactViewport = useIsCompactViewport();
+  const isCompactTouch = isPointerCoarse && isCompactViewport;
+  const triggerSize = isCompactTouch ? "size-10" : "w-6";
   const { sendMenuItems: contributions, MenuEntry } =
     useComposerContributions();
   const [open, setOpen] = useState(false);
+  const [longPressOpen, setLongPressOpen] = useState(false);
   const queue = modifierKind === "queue";
 
   useEffect(() => {
     if (!canSubmit) setOpen(false);
-  }, [canSubmit]);
+    if (!canSubmit || !isCompactTouch) setLongPressOpen(false);
+  }, [canSubmit, isCompactTouch]);
   const handleOpenChange = (nextOpen: boolean) =>
     setOpen(nextOpen && canSubmit);
 
@@ -72,18 +76,17 @@ export function ComposerSendMenu({
     </>
   ) : null;
 
-  if (isPointerCoarse && isCompactViewport) {
-    if (!canSubmit) return children;
-    return (
+  const primary =
+    isCompactTouch && canSubmit ? (
       <CompactLongPressMenu
         label="Send options"
-        onOpenChange={handleOpenChange}
+        onOpenChange={setLongPressOpen}
         items={items}
       >
         <span
           className="inline-flex"
           onPointerUpCapture={(event) => {
-            if (!open) return;
+            if (!longPressOpen) return;
             event.preventDefault();
             event.stopPropagation();
           }}
@@ -91,8 +94,9 @@ export function ComposerSendMenu({
           {children}
         </span>
       </CompactLongPressMenu>
+    ) : (
+      children
     );
-  }
 
   return (
     <div
@@ -107,7 +111,7 @@ export function ComposerSendMenu({
           : "opacity-50",
       )}
     >
-      {children}
+      {primary}
       <DropdownMenu open={open && canSubmit} onOpenChange={handleOpenChange}>
         <DropdownMenuTrigger asChild>
           <Button
@@ -119,12 +123,15 @@ export function ComposerSendMenu({
             aria-hidden={hasInput ? undefined : true}
             className={cn(
               "min-w-0 overflow-hidden rounded-l-none px-0 transition-[width] duration-150 ease-out motion-reduce:transition-none",
-              hasInput ? "w-6" : "w-0",
+              hasInput ? triggerSize : "w-0",
             )}
           >
             <Icon
               name="ChevronDown"
-              className="opacity-50 transition-opacity duration-150 group-hover/send:opacity-100 group-focus-within/send:opacity-100 motion-reduce:transition-none"
+              className={cn(
+                "transition-opacity duration-150 group-hover/send:opacity-100 group-focus-within/send:opacity-100 motion-reduce:transition-none",
+                isCompactTouch ? "opacity-100" : "opacity-50",
+              )}
             />
           </Button>
         </DropdownMenuTrigger>
