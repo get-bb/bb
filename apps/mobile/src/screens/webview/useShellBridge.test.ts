@@ -35,7 +35,7 @@ vi.mock("@/lib/shell/voice-recorder", () => ({
 
 const SERVER_URL = "https://bb.example.test";
 
-function renderBridge() {
+function bridgeInputs() {
   const injectJavaScript = vi.fn();
   const webViewRef = {
     current: { injectJavaScript } as unknown as WebView,
@@ -50,22 +50,26 @@ function renderBridge() {
     onRenewSession: vi.fn(),
     onAdoptDevice: vi.fn(),
   };
-  const bridge = useShellBridge(webViewRef, callbacks);
-  const startRecording = async (url: string) => {
-    bridge.onMessage({
-      nativeEvent: {
-        url,
-        data: JSON.stringify({
-          type: "request",
-          id: "r1",
-          request: { kind: "voice-recording", payload: { action: "start" } },
-        }),
-      },
-    } as WebViewMessageEvent);
-    await vi.waitFor(() => expect(injectJavaScript).toHaveBeenCalled());
-    return injectJavaScript.mock.calls.map(([script]) => String(script));
-  };
-  return { startRecording };
+  return { injectJavaScript, webViewRef, callbacks };
+}
+
+async function startRecording(
+  bridge: ReturnType<typeof useShellBridge>,
+  injectJavaScript: ReturnType<typeof vi.fn>,
+  url: string,
+) {
+  bridge.onMessage({
+    nativeEvent: {
+      url,
+      data: JSON.stringify({
+        type: "request",
+        id: "r1",
+        request: { kind: "voice-recording", payload: { action: "start" } },
+      }),
+    },
+  } as WebViewMessageEvent);
+  await vi.waitFor(() => expect(injectJavaScript).toHaveBeenCalled());
+  return injectJavaScript.mock.calls.map(([script]) => String(script));
 }
 
 afterEach(() => {
@@ -79,7 +83,11 @@ beforeEach(() => {
 });
 
 it("answers a recording request from another page with an error instead of leaving it waiting", async () => {
-  const scripts = await renderBridge().startRecording(
+  const { injectJavaScript, webViewRef, callbacks } = bridgeInputs();
+  const bridge = useShellBridge(webViewRef, callbacks);
+  const scripts = await startRecording(
+    bridge,
+    injectJavaScript,
     "https://elsewhere.example.test/thread",
   );
   expect(voice.start).not.toHaveBeenCalled();
@@ -89,7 +97,13 @@ it("answers a recording request from another page with an error instead of leavi
 });
 
 it("starts recording for the configured server's page", async () => {
-  const scripts = await renderBridge().startRecording(`${SERVER_URL}/thread`);
+  const { injectJavaScript, webViewRef, callbacks } = bridgeInputs();
+  const bridge = useShellBridge(webViewRef, callbacks);
+  const scripts = await startRecording(
+    bridge,
+    injectJavaScript,
+    `${SERVER_URL}/thread`,
+  );
   expect(voice.start).toHaveBeenCalledOnce();
   expect(scripts.at(-1)).toContain('"ok":true');
 });
