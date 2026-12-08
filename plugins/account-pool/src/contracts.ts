@@ -103,7 +103,7 @@ export const familyQuotaSchema = z
     resetAt: z.number().int().nullable(),
     status: z.string().nullable(),
     observedAt: z.number().int(),
-    source: z.enum(["header", "usage"]),
+    source: z.enum(["header", "usage", "refusal"]),
   })
   .strict();
 

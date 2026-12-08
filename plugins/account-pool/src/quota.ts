@@ -19,6 +19,8 @@ export const CLAUDE_WINDOWS = {
   { minutes: number; header: string }
 >;
 
+const MODEL_REFUSAL_HOLD_MS = 60 * 60_000;
+
 interface ScopedHeaderValues {
   utilization: number | null;
   resetAt: number | null;
@@ -184,6 +186,26 @@ export function quotaFromHeaders(
     observedAt: hasUnifiedRateLimitHeaders(headers) ? now : previous.observedAt,
     heldUntil: previous.heldUntil,
     error: previous.error,
+  };
+}
+
+export function withModelRefusal(
+  quota: AccountQuota,
+  family: ModelFamily,
+  now: number,
+): AccountQuota {
+  return {
+    ...quota,
+    familyWeekly: {
+      ...quota.familyWeekly,
+      [family]: {
+        utilization: null,
+        resetAt: now + MODEL_REFUSAL_HOLD_MS,
+        status: "rejected",
+        observedAt: now,
+        source: "refusal",
+      },
+    },
   };
 }
 

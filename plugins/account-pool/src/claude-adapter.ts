@@ -49,6 +49,24 @@ const profileResponseSchema = z
   })
   .passthrough();
 
+const modelRefusalSchema = z.object({
+  error: z.object({
+    message: z.string(),
+    details: z.object({ error_code: z.literal("credits_required") }),
+  }),
+});
+
+function modelRefusal(body: string): string | null {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const parsed = modelRefusalSchema.safeParse(payload);
+  return parsed.success ? parsed.data.error.message : null;
+}
+
 export function createClaudeAdapter(options: {
   refreshUrl: string;
   usageUrl: string;
@@ -83,6 +101,7 @@ export function createClaudeAdapter(options: {
     },
     quotaFromHeaders,
     isQuotaRejection,
+    modelRefusal,
     async refreshSecret(context) {
       const secret = oauthSecretDueForRefresh(context);
       if (secret === null) return { secret: context.secret, refreshed: false };

@@ -35,6 +35,7 @@ import {
   longestWindowPace,
   longestWindowResetAt,
   retryAfterMilliseconds,
+  withModelRefusal,
 } from "./quota.js";
 import type {
   AccountBinding,
@@ -64,6 +65,8 @@ const UPSTREAM_REJECTION_HOLD_MS = 60_000;
 const TRANSIENT_FAILURE_COOLDOWN_MS = 60_000;
 const MAX_FAILURE_DETAIL_BYTES = 1_024;
 const FAILURE_DISPOSAL_TIMEOUT_MS = 250;
+const MAX_MODEL_REFUSAL_BYTES = 16 * 1_024;
+const MODEL_REFUSAL_READ_TIMEOUT_MS = 1_000;
 const AFFINITY_IDLE_TTL_MS = 65 * 60 * 1_000;
 
 function compareOrderKeys(
@@ -818,6 +821,15 @@ export class AccountPoolHub {
               await this.discardUpstream(upstream, false);
               break;
             }
+            const refusal = await this.readModelRefusal(upstream, adapter);
+            if (refusal !== null) {
+              this.options.quotas.put(
+                withModelRefusal(observed, family, this.options.now()),
+              );
+              await this.discardUpstream(upstream, false);
+              failure = { status: 429, message: refusal, headers: {} };
+              break;
+            }
             const waitMs = retryAfterMilliseconds(
               response.headers.get("retry-after"),
               this.options.now(),
@@ -1011,6 +1023,39 @@ export class AccountPoolHub {
       await Promise.race([reader.cancel().catch(() => undefined), deadline]);
       clearTimeout(timeout);
       upstream.release();
+    }
+  }
+
+  private async readModelRefusal(
+    upstream: UpstreamResult,
+    adapter: ProviderAdapter,
+  ): Promise<string | null> {
+    const reader = upstream.response.clone().body?.getReader();
+    if (reader === undefined) return null;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<null>((resolve) => {
+      timeout = setTimeout(() => resolve(null), MODEL_REFUSAL_READ_TIMEOUT_MS);
+    });
+    try {
+      const body = await Promise.race([
+        (async () => {
+          const decoder = new TextDecoder();
+          let text = "";
+          let bytes = 0;
+          while (bytes < MAX_MODEL_REFUSAL_BYTES) {
+            const chunk = await reader.read();
+            if (chunk.done) return text + decoder.decode();
+            bytes += chunk.value.byteLength;
+            text += decoder.decode(chunk.value, { stream: true });
+          }
+          return null;
+        })().catch(() => null),
+        deadline,
+      ]);
+      return body === null ? null : adapter.modelRefusal(body);
+    } finally {
+      clearTimeout(timeout);
+      void reader.cancel().catch(() => undefined);
     }
   }
 

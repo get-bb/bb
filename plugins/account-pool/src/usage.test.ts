@@ -4,7 +4,7 @@ import {
   type AccountQuota,
   type LimitWindow,
 } from "./contracts.js";
-import { isQuotaExhausted } from "./quota.js";
+import { isQuotaExhausted, withModelRefusal } from "./quota.js";
 import { quotaFromUsage } from "./usage.js";
 
 const ACCOUNT_ID = "11111111-1111-4111-8111-111111111111";
@@ -98,5 +98,27 @@ describe("quotaFromUsage", () => {
       NOW,
     );
     expect(next?.limitWindows).toEqual(previous.limitWindows);
+  });
+
+  it("keeps a model refusal through a usage refresh that reports no bucket for that model", () => {
+    const refused = withModelRefusal(quota([]), "fable", NOW);
+    const kept = quotaFromUsage(
+      ACCOUNT_ID,
+      { five_hour: { utilization: 38, resets_at: null }, limits: [] },
+      refused,
+      NOW + 60_000,
+    );
+    expect(kept === null ? false : isQuotaExhausted(kept, "fable", NOW)).toBe(
+      true,
+    );
+    const entitled = quotaFromUsage(
+      ACCOUNT_ID,
+      { seven_day_fable: { utilization: 10, resets_at: SEVEN_DAY_RESET } },
+      refused,
+      NOW + 60_000,
+    );
+    expect(
+      entitled === null ? true : isQuotaExhausted(entitled, "fable", NOW),
+    ).toBe(false);
   });
 });

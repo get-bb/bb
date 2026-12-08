@@ -429,6 +429,7 @@ export function createCodexAdapter(options: {
         );
       });
     },
+    modelRefusal: () => null,
     async refreshSecret(context) {
       const secret = oauthSecretDueForRefresh(context);
       if (secret === null) return { secret: context.secret, refreshed: false };

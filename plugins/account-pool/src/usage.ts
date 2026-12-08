@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   EMPTY_FAMILY_WEEKLY,
+  modelFamilySchema,
   type AccountQuota,
   type FamilyQuota,
   type FamilyWeekly,
@@ -180,6 +181,16 @@ export function quotaFromUsage(
     if (bucket == null) continue;
     const normalized = normalizeBucket(bucket, now);
     if (normalized !== null) familyWeekly[family] = normalized;
+  }
+  for (const family of modelFamilySchema.options) {
+    const prior = previous.familyWeekly[family];
+    if (
+      familyWeekly[family] === null &&
+      prior?.source === "refusal" &&
+      prior.resetAt !== null &&
+      prior.resetAt > now
+    )
+      familyWeekly[family] = prior;
   }
   const limitWindows =
     data.five_hour === undefined && data.seven_day === undefined

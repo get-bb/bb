@@ -3353,6 +3353,113 @@ describe("Account Pool plugin", () => {
     });
   });
 
+  const creditsRequired = JSON.stringify({
+    type: "error",
+    error: {
+      type: "rate_limit_error",
+      message: "Usage credits are required for this model.",
+      details: {
+        error_code: "credits_required",
+        disabled_reason: "org_level_disabled",
+        model: "claude-fable-5-2",
+      },
+    },
+  });
+
+  it("routes a model around an account that needs usage credits for it, keeping the session's pin for other models", async () => {
+    const calls: string[] = [];
+    const upstream = await startUpstream(async (request, response) => {
+      const key = request.headers["x-api-key"]?.toString() ?? "";
+      const { model } = z
+        .object({ model: z.string() })
+        .parse(JSON.parse((await readRequestBody(request)).toString()));
+      calls.push(`${key} ${model}`);
+      if (key === "sk-one" && model.includes("fable")) {
+        response.writeHead(429, {
+          "content-type": "application/json",
+          "anthropic-ratelimit-unified-5h-status": "allowed",
+          "anthropic-ratelimit-unified-7d-status": "allowed",
+        });
+        response.end(creditsRequired);
+        return;
+      }
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end("{}");
+    });
+    cleanups.push(upstream.close);
+    const fixture = await createFixture({
+      upstreamUrl: upstream.url,
+      apiKey: "sk-one",
+    });
+    await addApiAccount(fixture, "sk-two");
+
+    for (const model of [
+      "claude-opus-4-1",
+      "claude-fable-5",
+      "claude-opus-4-1",
+      "claude-fable-5",
+    ]) {
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/messages",
+        {
+          headers: authHeaders(fixture.key),
+          body: JSON.stringify({
+            model,
+            metadata: { user_id: JSON.stringify({ session_id: "session" }) },
+          }),
+        },
+      );
+      expect(response.status).toBe(200);
+      await response.text();
+    }
+
+    expect(calls).toEqual([
+      "sk-one claude-opus-4-1",
+      "sk-one claude-fable-5",
+      "sk-two claude-fable-5",
+      "sk-one claude-opus-4-1",
+      "sk-two claude-fable-5",
+    ]);
+    const accounts = z
+      .array(accountSummarySchema)
+      .parse(await fixture.host.harness.behavior.callRpc("account.list", null));
+    expect(accounts[0]).toMatchObject({
+      status: "ready",
+      familyWeekly: { fable: { status: "rejected", source: "refusal" } },
+    });
+  });
+
+  it("returns Anthropic's message when no account can use the model", async () => {
+    let calls = 0;
+    const upstream = await startUpstream(async (request, response) => {
+      calls++;
+      await readRequestBody(request);
+      response.writeHead(429, { "content-type": "application/json" });
+      response.end(creditsRequired);
+    });
+    cleanups.push(upstream.close);
+    const fixture = await createFixture({
+      upstreamUrl: upstream.url,
+      apiKey: "sk-one",
+    });
+
+    const response = await fixture.host.harness.behavior.fetchHttp(
+      "POST",
+      "/v1/messages",
+      {
+        headers: authHeaders(fixture.key),
+        body: JSON.stringify({ model: "claude-fable-5" }),
+      },
+    );
+
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({
+      error: { message: "Usage credits are required for this model." },
+    });
+    expect(calls).toBe(1);
+  });
+
   it("rotates when a same-account retry reveals a family limit", async () => {
     const keys: string[] = [];
     const fixture = await createFixture({

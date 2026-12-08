@@ -197,7 +197,14 @@ This does not enable extra usage or change spending limits on Claude.
 `account list` and `status` show an Extra usage column; JSON and the corresponding
 plugin RPCs expose `extraUsage` with status, observation time, and source.
 This state survives hub restarts. Model entitlement differences between plans
-are not inferred from missing quota buckets.
+are not inferred from missing quota buckets. When Anthropic refuses a model
+outright with HTTP 429 `credits_required` (Fable on a plan that needs usage
+credits the organization has turned off), the pool marks that model family
+`rejected` with source `refusal` for one hour and sends the request to the next
+account at once, like a model-family limit: the session's pin and the provider
+cursor stay put, and other models keep using the account. A usage refresh keeps
+the mark unless it reports a quota bucket for that family. When no other account
+can serve the model, the client gets the 429 with Anthropic's message.
 
 Codex credits use the same fallback policy and availability pill. The pool reads
 `credits.has_credits` and `credits.unlimited` from usage responses and the
