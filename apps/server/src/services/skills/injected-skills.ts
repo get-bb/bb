@@ -13,6 +13,7 @@ import type {
 } from "@bb/host-daemon-contract";
 import {
   hashSkillTreeFiles,
+  isSkillTreeFilePath,
   MAX_SKILL_TREE_DEPTH,
   MAX_SKILL_TREE_FILES,
 } from "@bb/host-daemon-contract/skill-tree";
@@ -142,6 +143,7 @@ interface CollectSkillTreeFilesArgs {
 interface FoundSkillTreeFile {
   entryPath: string;
   followSymlink: boolean;
+  path: string;
 }
 
 const MAX_REGISTERED_SKILL_TREES = 4_096;
@@ -168,7 +170,7 @@ export class SkillTreeRegistry {
       rootPath,
     });
     const files = await mapFilesConcurrently(found, (file) =>
-      this.#readFile(file, rootPath, previousFiles),
+      this.#readFile(file, previousFiles),
     );
     const manifest: SkillTreeManifest = {
       files,
@@ -245,18 +247,23 @@ export class SkillTreeRegistry {
       if (!followSymlink && !entry.isFile()) {
         throw new Error(`Skill tree entry is not a regular file: ${entryPath}`);
       }
+      const relativePath = normalizeRelativePath(
+        path.relative(rootPath, entryPath),
+      );
+      if (!isSkillTreeFilePath(relativePath)) {
+        throw new Error(`Skill tree entry has unsafe path: ${entryPath}`);
+      }
       if (files.length >= MAX_SKILL_TREE_FILES) {
         throw new Error(
           `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}`,
         );
       }
-      files.push({ entryPath, followSymlink });
+      files.push({ entryPath, followSymlink, path: relativePath });
     }
   }
 
   async #readFile(
     file: FoundSkillTreeFile,
-    rootPath: string,
     previousFiles: ReadonlyMap<string, SkillTreeFile>,
   ): Promise<SkillTreeFile> {
     const { entryPath } = file;
@@ -281,7 +288,7 @@ export class SkillTreeRegistry {
     return {
       ...hashed,
       mode: Number(hashedStat.mode & 0o777n),
-      path: normalizeRelativePath(path.relative(rootPath, entryPath)),
+      path: file.path,
       sizeBytes: Number(hashedStat.size),
       sourcePath: entryPath,
     };

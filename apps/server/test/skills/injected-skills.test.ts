@@ -218,6 +218,24 @@ describe("injected skill source discovery", () => {
     );
     await mkdir(deepDirectory, { recursive: true });
     await writeFile(path.join(deepDirectory, "notes.md"), "deep\n");
+    const unsafeFilePaths =
+      process.platform === "win32"
+        ? []
+        : await Promise.all(
+            [
+              { name: "backslash-name", entry: ["assets", "a\\b.svg"] },
+              { name: "drive-root-directory", entry: ["d:", "notes.md"] },
+              { name: "drive-root-file", entry: ["c:"] },
+            ].map(async ({ name, entry }) => {
+              const filePath = path.join(
+                await writeSkill({ rootPath: skillsRootPath, name }),
+                ...entry,
+              );
+              await mkdir(path.dirname(filePath), { recursive: true });
+              await writeFile(filePath, "");
+              return filePath;
+            }),
+          );
     const { logger, warnings } = createCapturingLogger();
 
     expect(
@@ -226,6 +244,11 @@ describe("injected skill source discovery", () => {
       ),
     ).toEqual(["ordinary"]);
     expect(warnings.map((warning) => warning.context)).toEqual([
+      ...unsafeFilePaths.map((filePath) =>
+        expect.objectContaining({
+          reason: `Skill tree entry has unsafe path: ${filePath}`,
+        }),
+      ),
       expect.objectContaining({
         candidatePath: tooDeep,
         reason: "Skill tree exceeds max depth 24",

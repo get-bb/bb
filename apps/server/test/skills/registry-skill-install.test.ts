@@ -160,6 +160,38 @@ describe("installServerRegistrySkill", () => {
     }
   });
 
+  it.skipIf(process.platform === "win32")(
+    "rejects a downloaded file name that the host daemon refuses to stage",
+    async () => {
+      const dataDir = await mkdtemp(
+        join(tmpdir(), "bb-registry-unsafe-name-test-"),
+      );
+      try {
+        stubDownloadedSkill("find-skills", undefined, undefined, [
+          { path: "assets/a\\b.svg", content: "<svg/>", mode: 0o644 },
+        ]);
+
+        await expect(
+          installServerRegistrySkill({
+            dataDir,
+            packageRef: "vercel-labs/skills",
+            registrySkillId: "github.com/vercel-labs/skills/find-skills",
+            skillId: "find-skills",
+          }),
+        ).rejects.toMatchObject({
+          status: 422,
+          body: {
+            code: "registry_skill_invalid",
+            message: "Skill tree entry has unsafe path: assets/a\\b.svg",
+          },
+        });
+        expect(existsSync(join(dataDir, "skills", "find-skills"))).toBe(false);
+      } finally {
+        await rm(dataDir, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("runs the skills CLI through the bundled npx instead of PATH", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "bb-registry-npx-test-"));
     const originalElectronRunAsNode = process.env.ELECTRON_RUN_AS_NODE;

@@ -6,6 +6,7 @@ import path from "node:path";
 import { mapFilesConcurrently } from "@bb/file-transfer";
 import { resolveDataDirSkillsRootPath } from "@bb/config/skill-storage-paths";
 import {
+  isSkillTreeFilePath,
   MAX_SKILL_TREE_DEPTH,
   MAX_SKILL_TREE_FILES,
 } from "@bb/host-daemon-contract/skill-tree";
@@ -240,6 +241,9 @@ async function collectBoundedSkillTree(
       }
       if (!stat.isFile()) {
         throw new Error("Skill tree contains a special file");
+      }
+      if (!isSkillTreeFilePath(relativePath.split(path.sep).join("/"))) {
+        throw new Error(`Skill tree entry has unsafe path: ${relativePath}`);
       }
       fileCount += 1;
       if (fileCount > MAX_SKILL_TREE_FILES) {

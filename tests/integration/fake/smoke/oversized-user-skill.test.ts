@@ -32,7 +32,7 @@ async function writeUserSkill(
 }
 
 it.each(["thread.start", "turn.submit"] as const)(
-  "keeps a 1,500-file user skill and leaves an over-limit one out instead of failing %s",
+  "keeps a 1,500-file user skill and leaves out skills the host daemon refuses instead of failing %s",
   (command) =>
     withHarness(async (harness) => {
       const project = await createProjectFixture(harness, "Oversized skill");
@@ -49,6 +49,15 @@ it.each(["thread.start", "turn.submit"] as const)(
       await writeUserSkill(skillsRoot, "ordinary-skill", 1);
       await writeUserSkill(skillsRoot, "asset-heavy-skill", 1_500);
       await writeUserSkill(skillsRoot, "oversized-skill", MAX_SKILL_TREE_FILES);
+      if (process.platform !== "win32") {
+        await writeUserSkill(skillsRoot, "backslash-skill", 1);
+        await fs.writeFile(
+          path.join(skillsRoot, "backslash-skill", "assets", "a\\b.svg"),
+          "<svg/>\n",
+        );
+        await writeUserSkill(skillsRoot, "drive-root-skill", 1);
+        await fs.writeFile(path.join(skillsRoot, "drive-root-skill", "c:"), "");
+      }
 
       const response = await harness.api.projects[":id"].skills.$get({
         param: { id: project.id },
