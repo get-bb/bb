@@ -486,7 +486,7 @@ describe("injected skill staging", () => {
   );
 
   it.runIf(process.platform === "win32")(
-    "gives up on a persistent Windows rename denial without publishing a tree",
+    "skips a tree after a persistent Windows rename denial without publishing it",
     async () => {
       const dataDir = await makeTempDir();
       const payload = createTreePayload("denied-skill");
@@ -500,6 +500,7 @@ describe("injected skill staging", () => {
           code: "EPERM",
         }),
       );
+      const { logger, warnings } = captureWarnings();
       try {
         await expect(
           stageInjectedSkillSources({
@@ -509,8 +510,21 @@ describe("injected skill staging", () => {
             injectedSkillSources: [
               createTreeSource("denied-skill", payload.treeHash),
             ],
+            logger,
           }),
-        ).rejects.toMatchObject({ code: "EPERM" });
+        ).resolves.toEqual({
+          catalogHash: EMPTY_SKILL_CATALOG_HASH,
+          skillRoots: [],
+        });
+        expect(warnings).toEqual([
+          {
+            context: expect.objectContaining({
+              name: "denied-skill",
+              reason: "EPERM: operation not permitted",
+            }),
+            message: "Skipping injected skill during staging",
+          },
+        ]);
         await expect(
           readdir(path.join(dataDir, "runtime", "skill-store")),
         ).resolves.toEqual([]);
