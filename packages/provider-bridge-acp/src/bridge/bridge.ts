@@ -2708,6 +2708,9 @@ async function startAgentSession(
     isSessionIdle: () => session.activePromptKind === null,
     onExit: (info) => {
       const wasCurrent = sessionsByBbThreadId.get(bbThreadId) === session;
+      if (wasCurrent) {
+        closeBackgroundToolCalls(session);
+      }
       cancelPendingPermissions(session);
       if (!wasCurrent || session.stopping || session.providerThreadId === "") {
         removeSession(session);
@@ -3085,9 +3088,17 @@ async function stopSession(
     }
   }
   settleInterruptedPrompt(session);
+  closeBackgroundToolCalls(session);
 
   await session.connection.kill();
   removeSession(session);
+}
+
+function closeBackgroundToolCalls(session: AcpThreadSession): void {
+  sendThreadDeltas(
+    session.bbThreadId,
+    session.translator.closeBackgroundToolCalls(session.bbThreadId),
+  );
 }
 
 function settleInterruptedPrompt(session: AcpThreadSession): void {
@@ -3351,6 +3362,13 @@ function emitSessionUpdate(
   update: unknown,
   rawUpdate: unknown,
 ): void {
+  if (session.translator.holdsBackgroundToolCall(session.bbThreadId, update)) {
+    emitForSession(session, ACP_UPDATE_METHOD, {
+      threadId: session.bbThreadId,
+      update,
+    });
+    return;
+  }
   const turnOutput = isTurnOutputUpdate(update);
   if (
     turnOutput &&
@@ -3387,6 +3405,7 @@ async function releaseSession(session: AcpThreadSession): Promise<void> {
     "ACP session released before the steer was sent",
   );
   cancelPendingPermissions(session);
+  closeBackgroundToolCalls(session);
   await session.connection.kill();
   removeSession(session);
 }
@@ -4746,6 +4765,37 @@ async function handleRequest(
     case "thread/discard":
       sendResult(request.id, { ok: true });
       return;
+
+    case "thread/backgroundTask/stop": {
+      const session = liveSessionForThread(request.params.threadId);
+      if (
+        session === undefined ||
+        session.providerThreadId !== request.params.providerThreadId
+      ) {
+        sendError(
+          request.id,
+          BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+          `Thread ${request.params.threadId} has no active ACP session`,
+        );
+        return;
+      }
+      const deltas = session.translator.closeBackgroundToolCallById(
+        session.bbThreadId,
+        request.params.familyId,
+        "Stopped tracking in bb (ACP cannot cancel individual background commands)",
+      );
+      if (deltas.length === 0) {
+        sendError(
+          request.id,
+          BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+          `ACP is not tracking background command ${request.params.familyId}`,
+        );
+        return;
+      }
+      sendThreadDeltas(session.bbThreadId, deltas);
+      sendResult(request.id, { ok: true });
+      return;
+    }
 
     case "skills/configure":
       configuredSkillRoots = request.params.roots.map((root) => ({

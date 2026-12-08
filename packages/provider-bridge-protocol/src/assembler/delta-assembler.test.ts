@@ -2922,4 +2922,101 @@ describe("delta assembler text-delta batching", () => {
       item: { type: "agentMessage", text: "partial answer" },
     });
   });
+
+  it("closes an item left open across turn.boundary onto its opening turn without re-emitting if already settled", () => {
+    const assembler = createAssembler();
+    const [started] = assemble(assembler, { kind: "turn.open" });
+    const turn1Id =
+      started?.type === "turn/started" && started.scope.kind === "turn"
+        ? started.scope.turnId
+        : undefined;
+    const [opened] = assemble(assembler, {
+      kind: "item.open",
+      key: { providerItemId: "cmd-bg" },
+      item: { type: "command", command: "sleep 30", cwd: "/repo" },
+    });
+    const bbItemId = opened?.type === "item/started" ? opened.item.id : "";
+    const boundary = assemble(assembler, {
+      kind: "turn.boundary",
+      status: "completed",
+    });
+    expect(boundary.map((event) => event.type)).toEqual(["turn/completed"]);
+
+    expect(assemble(assembler, { kind: "turn.open" })).toHaveLength(1);
+    const closed = assemble(assembler, {
+      kind: "item.close",
+      key: { providerItemId: "cmd-bg" },
+      status: "completed",
+      aggregatedOutput: "done",
+      exitCode: 0,
+      item: { type: "command", command: "sleep 30", cwd: "/repo" },
+    });
+    expect(closed).toEqual([
+      expect.objectContaining({
+        type: "item/completed",
+        scope: { kind: "turn", turnId: turn1Id },
+        item: expect.objectContaining({
+          id: bbItemId,
+          status: "completed",
+          aggregatedOutput: "done",
+          exitCode: 0,
+        }),
+      }),
+    ]);
+    expect(
+      assemble(assembler, {
+        kind: "item.close",
+        key: { providerItemId: "cmd-bg" },
+        status: "completed",
+        item: { type: "command", command: "sleep 30", cwd: "/repo" },
+      }),
+    ).toEqual([]);
+  });
+
+  it("does not emit a duplicate or post-mortem item/completed after session.ended", () => {
+    const activeAssembler = createAssembler();
+    assemble(
+      activeAssembler,
+      { kind: "turn.open" },
+      {
+        kind: "item.open",
+        key: { providerItemId: "cmd-live" },
+        item: { type: "command", command: "sleep 30", cwd: "/repo" },
+      },
+    );
+    expect(
+      assemble(activeAssembler, { kind: "session.ended" }).map(
+        (event) => event.type,
+      ),
+    ).toEqual(["item/completed", "turn/completed"]);
+    expect(
+      assemble(activeAssembler, {
+        kind: "item.close",
+        key: { providerItemId: "cmd-live" },
+        status: "completed",
+        item: { type: "command", command: "sleep 30", cwd: "/repo" },
+      }),
+    ).toEqual([]);
+
+    const idleAssembler = createAssembler();
+    assemble(
+      idleAssembler,
+      { kind: "turn.open" },
+      {
+        kind: "item.open",
+        key: { providerItemId: "cmd-idle" },
+        item: { type: "command", command: "sleep 30", cwd: "/repo" },
+      },
+      { kind: "turn.boundary", status: "completed" },
+      { kind: "session.ended" },
+    );
+    expect(
+      assemble(idleAssembler, {
+        kind: "item.close",
+        key: { providerItemId: "cmd-idle" },
+        status: "completed",
+        item: { type: "command", command: "sleep 30", cwd: "/repo" },
+      }),
+    ).toEqual([]);
+  });
 });

@@ -2,6 +2,7 @@ import path from "node:path";
 import { homedir } from "node:os";
 import { describe, expect, it } from "vitest";
 import { threadScope, turnScope, type ThreadEvent } from "@bb/domain";
+import type { ThreadDelta } from "@bb/provider-bridge-protocol";
 import type { ProviderRuntimeEvent } from "@bb/provider-bridge-protocol/bridge-kit";
 import { createDeltaAssembler } from "@bb/provider-bridge-protocol/assembler";
 import type { DeltaAssembler } from "@bb/provider-bridge-protocol/assembler";
@@ -19,8 +20,7 @@ import {
   createAcpDeltaTranslator,
   type AcpDeltaTranslator,
 } from "./delta-translation.js";
-import { resolveAcpDialect } from "./dialect.js";
-import type { AcpDialect } from "./dialect.js";
+import { resolveAcpDialect, type AcpDialect } from "./dialect.js";
 import { ACP_TOOL_PAYLOAD_MAX_CHARS } from "./tool-classification.js";
 import type { AcpToolCallUpdateEvent } from "./wire.js";
 
@@ -3822,5 +3822,322 @@ describe("acp dialect tool call event normalization", () => {
     const close = deltas.find((delta) => delta.kind === "item.close");
     expect(close).toMatchObject({ status: "completed" });
     expect(close).not.toHaveProperty("resultText");
+  });
+});
+
+describe("Antigravity background tool calls", () => {
+  const antigravityTranslator = () =>
+    createAcpDeltaTranslator({
+      cwd: SESSION_CWD,
+      dialect: resolveAcpDialect({ dialectId: "antigravity", command: "agy" }),
+    });
+
+  const openBgCommand = (
+    translator: ReturnType<typeof createAcpDeltaTranslator>,
+    toolCallId: string,
+    title: string,
+  ): ThreadDelta[] => {
+    const context = { threadId: THREAD_ID };
+    translator.translateAcpEvent(
+      {
+        jsonrpc: "2.0",
+        method: ACP_UPDATE_METHOD,
+        params: {
+          threadId: THREAD_ID,
+          update: {
+            sessionUpdate: "tool_call",
+            toolCallId,
+            title,
+            kind: "execute",
+            status: "in_progress",
+          },
+        },
+      },
+      context,
+    );
+    return translator.translateAcpEvent(
+      {
+        jsonrpc: "2.0",
+        method: ACP_TURN_COMPLETED_METHOD,
+        params: { threadId: THREAD_ID, stopReason: "end_turn" },
+      },
+      context,
+    );
+  };
+
+  const sendToolUpdate = (
+    translator: ReturnType<typeof createAcpDeltaTranslator>,
+    update: Record<string, unknown>,
+  ): ThreadDelta[] =>
+    translator.translateAcpEvent(
+      {
+        jsonrpc: "2.0",
+        method: ACP_UPDATE_METHOD,
+        params: { threadId: THREAD_ID, update },
+      },
+      { threadId: THREAD_ID },
+    );
+
+  it("holds progress, content chunks, and terminal updates, keeps command row open, and closes with exit code", () => {
+    const translator = antigravityTranslator();
+    const endTurnDeltas = openBgCommand(translator, "bg-1", "sleep 90");
+    expect(endTurnDeltas.some((d) => d.kind === "item.close")).toBe(false);
+    expect(endTurnDeltas.find((d) => d.kind === "item.open")).toMatchObject({
+      key: { providerItemId: "bg-1:background", parentRef: "bg-1" },
+      item: {
+        type: "backgroundTask",
+        taskStatus: "running",
+        stoppable: true,
+      },
+    });
+
+    const progress = {
+      sessionUpdate: "tool_call_update",
+      toolCallId: "bg-1",
+      status: "in_progress",
+    };
+    const chunk = {
+      sessionUpdate: "tool_call_content_chunk",
+      toolCallId: "bg-1",
+      content: { type: "content", content: { type: "text", text: "tick" } },
+    };
+    const terminal = {
+      sessionUpdate: "tool_call_update",
+      toolCallId: "bg-1",
+      status: "completed",
+      rawOutput: { stdout: "slept 90 seconds", exitCode: 0 },
+    };
+    expect(translator.holdsBackgroundToolCall(THREAD_ID, progress)).toBe(true);
+    expect(translator.holdsBackgroundToolCall(THREAD_ID, chunk)).toBe(true);
+    expect(translator.holdsBackgroundToolCall(THREAD_ID, terminal)).toBe(true);
+    expect(sendToolUpdate(translator, chunk)).toEqual([]);
+    const closedDeltas = sendToolUpdate(translator, terminal);
+    expect(closedDeltas).toMatchObject([
+      {
+        kind: "item.close",
+        key: { providerItemId: "bg-1" },
+        status: "completed",
+        aggregatedOutput: "slept 90 seconds",
+        exitCode: 0,
+      },
+      {
+        kind: "item.close",
+        key: { providerItemId: "bg-1:background", parentRef: "bg-1" },
+        status: "completed",
+        item: {
+          type: "backgroundTask",
+          familyId: "bg-1",
+          taskStatus: "completed",
+          summary: "slept 90 seconds (exit code 0)",
+        },
+      },
+    ]);
+    const closedTask = closedDeltas[1];
+    expect(
+      closedTask?.kind === "item.close" &&
+        closedTask.item.type === "backgroundTask"
+        ? closedTask.item.stoppable
+        : "unexpected",
+    ).toBeUndefined();
+    expect(translator.holdsBackgroundToolCall(THREAD_ID, terminal)).toBe(false);
+  });
+
+  it("handles non-zero exit, failed, cancelled, re-announce, stop dismissal, long output truncation, and dialect gating", () => {
+    const translator = antigravityTranslator();
+    openBgCommand(translator, "bg-nz", "exit 2");
+    expect(
+      sendToolUpdate(translator, {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "bg-nz",
+        status: "completed",
+        rawOutput: { stderr: "oops", exitCode: 2 },
+      }),
+    ).toMatchObject([
+      { kind: "item.close", status: "completed", exitCode: 2 },
+      {
+        kind: "item.close",
+        status: "failed",
+        item: {
+          type: "backgroundTask",
+          taskStatus: "failed",
+          summary: "oops (exit code 2)",
+        },
+      },
+    ]);
+
+    openBgCommand(translator, "bg-fail", "false");
+    expect(
+      sendToolUpdate(translator, {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "bg-fail",
+        status: "failed",
+        rawOutput: { stderr: "boom", exitCode: 1 },
+      }),
+    ).toMatchObject([
+      { kind: "item.close", status: "failed", exitCode: 1 },
+      {
+        kind: "item.close",
+        status: "failed",
+        item: { taskStatus: "failed", summary: "boom (exit code 1)" },
+      },
+    ]);
+
+    openBgCommand(translator, "bg-cancel", "sleep 60");
+    expect(
+      sendToolUpdate(translator, {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "bg-cancel",
+        status: "cancelled",
+        rawOutput: { stderr: "killed", exitCode: 143 },
+      }),
+    ).toMatchObject([
+      { kind: "item.close", status: "interrupted", exitCode: 143 },
+      {
+        kind: "item.close",
+        status: "interrupted",
+        item: { taskStatus: "stopped", summary: "killed (exit code 143)" },
+      },
+    ]);
+
+    openBgCommand(translator, "bg-long", "cat big.log");
+    const longOutput = `first line ${"x".repeat(200)}\nsecond line`;
+    const longClosed = sendToolUpdate(translator, {
+      sessionUpdate: "tool_call_update",
+      toolCallId: "bg-long",
+      status: "completed",
+      rawOutput: { stdout: longOutput, exitCode: 0 },
+    });
+    expect(longClosed[0]).toMatchObject({
+      kind: "item.close",
+      aggregatedOutput: longOutput,
+      exitCode: 0,
+    });
+    const longTask = longClosed[1];
+    const longSummary =
+      longTask?.kind === "item.close" && longTask.item.type === "backgroundTask"
+        ? longTask.item.summary
+        : undefined;
+    expect(longSummary).toMatch(/^first line x+… \(exit code 0\)$/u);
+    expect(longSummary?.length).toBeLessThanOrEqual(175);
+
+    openBgCommand(translator, "bg-reann", "make build");
+    const nonTerminalReannounce = {
+      sessionUpdate: "tool_call",
+      toolCallId: "bg-reann",
+      title: "make build",
+      kind: "execute",
+      status: "in_progress",
+    };
+    expect(
+      translator.holdsBackgroundToolCall(THREAD_ID, nonTerminalReannounce),
+    ).toBe(true);
+    expect(sendToolUpdate(translator, nonTerminalReannounce)).toEqual([]);
+
+    const terminalReannounce = {
+      sessionUpdate: "tool_call",
+      toolCallId: "bg-reann",
+      title: "make build",
+      kind: "execute",
+      status: "completed",
+      rawOutput: { stdout: "built", exitCode: 0 },
+    };
+    expect(
+      translator.holdsBackgroundToolCall(THREAD_ID, terminalReannounce),
+    ).toBe(true);
+    expect(sendToolUpdate(translator, terminalReannounce)).toMatchObject([
+      {
+        kind: "item.close",
+        key: { providerItemId: "bg-reann" },
+        status: "completed",
+        aggregatedOutput: "built",
+        exitCode: 0,
+      },
+      {
+        kind: "item.close",
+        key: { providerItemId: "bg-reann:background", parentRef: "bg-reann" },
+        status: "completed",
+        item: {
+          type: "backgroundTask",
+          taskStatus: "completed",
+          summary: "built (exit code 0)",
+        },
+      },
+    ]);
+
+    openBgCommand(translator, "bg-stop", "sleep 45");
+    expect(
+      translator.closeBackgroundToolCallById(
+        THREAD_ID,
+        "bg-stop",
+        "Stopped tracking in bb",
+      ),
+    ).toMatchObject([
+      {
+        kind: "item.close",
+        key: { providerItemId: "bg-stop" },
+        status: "interrupted",
+      },
+      {
+        kind: "item.close",
+        key: { providerItemId: "bg-stop:background", parentRef: "bg-stop" },
+        status: "interrupted",
+        item: { taskStatus: "stopped", summary: "Stopped tracking in bb" },
+      },
+    ]);
+    expect(
+      translator.closeBackgroundToolCallById(THREAD_ID, "bg-stop"),
+    ).toEqual([]);
+    const lateStopUpdate = {
+      sessionUpdate: "tool_call_update",
+      toolCallId: "bg-stop",
+      status: "completed",
+      rawOutput: { stdout: "late", exitCode: 0 },
+    };
+    const lateStopChunk = {
+      sessionUpdate: "tool_call_content_chunk",
+      toolCallId: "bg-stop",
+      content: { type: "content", content: { type: "text", text: "late" } },
+    };
+    expect(translator.holdsBackgroundToolCall(THREAD_ID, lateStopUpdate)).toBe(
+      true,
+    );
+    expect(translator.holdsBackgroundToolCall(THREAD_ID, lateStopChunk)).toBe(
+      true,
+    );
+    expect(sendToolUpdate(translator, lateStopUpdate)).toEqual([]);
+    expect(sendToolUpdate(translator, lateStopChunk)).toEqual([]);
+
+    openBgCommand(translator, "bg-close", "sleep 30");
+    expect(translator.closeBackgroundToolCalls(THREAD_ID)).toMatchObject([
+      {
+        kind: "item.close",
+        key: { providerItemId: "bg-close" },
+        status: "interrupted",
+      },
+      {
+        kind: "item.close",
+        key: { providerItemId: "bg-close:background" },
+        status: "interrupted",
+        item: { taskStatus: "stopped" },
+      },
+    ]);
+
+    const otherTranslator = createAcpDeltaTranslator({
+      cwd: SESSION_CWD,
+      dialect: resolveAcpDialect({ command: "opencode" }),
+    });
+    const deltas = openBgCommand(otherTranslator, "cmd-open", "sleep 30");
+    expect(
+      deltas.some(
+        (d) => d.kind === "item.open" && d.item.type === "backgroundTask",
+      ),
+    ).toBe(false);
+    expect(
+      otherTranslator.holdsBackgroundToolCall(THREAD_ID, {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "cmd-open",
+        status: "completed",
+      }),
+    ).toBe(false);
   });
 });
