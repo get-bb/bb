@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useId,
   useLayoutEffect,
   useMemo,
@@ -8,7 +7,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtom } from "jotai";
 import type { ExperimentalThreadContextCardProps } from "@get-bb/plugin-sdk";
 import { Button } from "@bb/shared-ui/button";
 import { CHROME_SUBTLE_ICON_BUTTON_FOREGROUND_CLASS } from "@bb/shared-ui/chrome-style-tokens";
@@ -81,11 +80,6 @@ export const threadContextCardPinnedAtom = createSyncedPreferenceAtom(
   pinnedLastKnown,
 );
 
-interface ThreadCardChoice {
-  threadId: string;
-  shown: boolean;
-}
-
 export interface ThreadContextCardEntry extends GroupedPlacement {
   pluginId: string;
   id: string;
@@ -103,10 +97,6 @@ export interface ThreadContextCardPaneState {
   popoverOpen: boolean;
   setPopoverOpen(open: boolean): void;
   hasItems: boolean;
-  threadChoice: boolean | null;
-  setThreadChoice(shown: boolean | null): void;
-  cardElement: HTMLDivElement | null;
-  setCardElement(element: HTMLDivElement | null): void;
 }
 
 function cardEntries(
@@ -157,14 +147,6 @@ export function ThreadContextCardProvider({
   const pluginItems = usePluginSlotKind("threadContextItems");
   const [layout, setLayout] = useState<ThreadContextCardLayout>("banner");
   const [popoverOpen, setPopoverOpen] = useState(false);
-  const [choice, setChoice] = useState<ThreadCardChoice | null>(null);
-  const threadChoice = choice?.threadId === threadId ? choice.shown : null;
-  const setThreadChoice = useCallback(
-    (shown: boolean | null) =>
-      setChoice(shown === null ? null : { threadId, shown }),
-    [threadId],
-  );
-  const [cardElement, setCardElement] = useState<HTMLDivElement | null>(null);
   const environmentId = environment?.id ?? null;
   const sortedRows = useMemo(
     () => (enabled ? cardEntries([...coreItems, ...pluginItems], "row") : []),
@@ -192,17 +174,10 @@ export function ThreadContextCardProvider({
       popoverOpen,
       setPopoverOpen,
       hasItems,
-      threadChoice,
-      setThreadChoice,
-      cardElement,
-      setCardElement,
     }),
     [
-      cardElement,
       environmentId,
       hasItems,
-      setThreadChoice,
-      threadChoice,
       layout,
       popoverOpen,
       projectId,
@@ -230,24 +205,15 @@ export function WithoutThreadContextCard({
   );
 }
 
-function useCardShown(state: ThreadContextCardPaneState | null): boolean {
-  const pinned = useAtomValue(threadContextCardPinnedAtom);
-  if (state === null) return false;
-  return state.threadChoice ?? pinned;
-}
-
 export function useThreadContextCardTranscriptCenteredMinWidth():
   | number
   | undefined {
   const state = usePaneState();
-  const shown = useCardShown(state);
-  return state !== null && state.layout === "card" && shown
+  const [pinned] = useAtom(threadContextCardPinnedAtom);
+  return state !== null && state.layout === "card" && pinned
     ? TRANSCRIPT_CENTERED_MIN_WIDTH_PX
     : undefined;
 }
-
-const CONTENT_SELECTOR =
-  "[data-thread-context-card-body] :not([data-bb-plugin-root])";
 
 const EMPTY_BLOCK_CLASS =
   "[&:not(:has([data-thread-context-card-body]_:not([data-bb-plugin-root])))]:hidden";
@@ -378,10 +344,9 @@ const CARD_CLASS =
 
 export function ThreadContextCard() {
   const state = usePaneState();
-  const shown = useCardShown(state);
+  const [pinned] = useAtom(threadContextCardPinnedAtom);
   const probeRef = useRef<HTMLSpanElement>(null);
   const setLayout = state?.setLayout;
-  const setCardElement = state?.setCardElement;
 
   useLayoutEffect(() => {
     const overlay = probeRef.current?.closest<HTMLElement>(
@@ -399,11 +364,10 @@ export function ThreadContextCard() {
       <span ref={probeRef} aria-hidden className="hidden" />
       {state.layout !== "banner" ? (
         <div
-          ref={setCardElement}
           role="group"
           aria-label="Thread context"
           data-thread-context-card=""
-          hidden={!shown}
+          hidden={!pinned}
           className={cn(
             "pointer-events-auto max-h-[min(36rem,calc(100%-0.75rem))] w-72 shrink-0",
             CARD_CLASS,
@@ -424,11 +388,10 @@ const HEADER_BUTTON_CLASS = cn(
 
 export function ThreadContextCardHeaderButton() {
   const state = usePaneState();
-  const shown = useCardShown(state);
-  const setPinned = useSetAtom(threadContextCardPinnedAtom);
+  const [pinned, setPinned] = useAtom(threadContextCardPinnedAtom);
   if (state === null) return null;
   if (state.layout !== "banner") {
-    const label = shown ? "Unpin thread context" : "Pin thread context";
+    const label = pinned ? "Unpin thread context" : "Pin thread context";
     return (
       <Tooltip>
         <TooltipTrigger asChild>
@@ -437,18 +400,9 @@ export function ThreadContextCardHeaderButton() {
             variant="ghost"
             size="icon"
             aria-label={label}
-            aria-pressed={shown}
+            aria-pressed={pinned}
             className={HEADER_BUTTON_CLASS}
-            onClick={() => {
-              const hasContent =
-                state.cardElement?.querySelector(CONTENT_SELECTOR) != null;
-              if (hasContent) {
-                setPinned(!shown);
-                state.setThreadChoice(null);
-              } else {
-                state.setThreadChoice(!shown);
-              }
-            }}
+            onClick={() => setPinned(!pinned)}
           >
             <Icon name="LayoutList" />
           </Button>

@@ -371,7 +371,7 @@ describe("thread context card", () => {
     expect(screen.queryByTestId("section")).toBeNull();
   });
 
-  it("opens and closes an empty card for one thread without changing the synced pin", () => {
+  it("changes the synced pin from an empty card's header, in every pane", () => {
     const store = createStore();
     renderPane({
       store,
@@ -379,25 +379,23 @@ describe("thread context card", () => {
       threadIds: ["thr_1", "thr_2"],
       core: coreItems(Empty, Empty),
     });
-    act(() => store.set(threadContextCardPinnedAtom, false));
+    expect(centeredMinWidths()).toEqual(["1384", "1384"]);
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Unpin thread context" })[0]!,
+    );
+    expect(store.get(threadContextCardPinnedAtom)).toBe(false);
+    expect(centeredMinWidths()).toEqual(["none", "none"]);
     expect(shownCards()).toBe(0);
 
     fireEvent.click(
-      screen.getAllByRole("button", { name: "Pin thread context" })[0]!,
-    );
-    expect(store.get(threadContextCardPinnedAtom)).toBe(false);
-    expect(centeredMinWidths()).toEqual(["1384", "none"]);
-    expect(
-      screen.getByRole("group", { name: "Thread context" }).textContent,
-    ).toContain("Nothing to show yet");
-
-    act(() => store.set(threadContextCardPinnedAtom, true));
-    expect(centeredMinWidths()).toEqual(["1384", "1384"]);
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Unpin thread context" })[1]!,
+      screen.getAllByRole("button", { name: "Pin thread context" })[1]!,
     );
     expect(store.get(threadContextCardPinnedAtom)).toBe(true);
-    expect(centeredMinWidths()).toEqual(["1384", "none"]);
+    expect(centeredMinWidths()).toEqual(["1384", "1384"]);
+    expect(
+      screen.getAllByRole("group", { name: "Thread context" })[0]!.textContent,
+    ).toContain("Nothing to show yet");
   });
 
   it("changes the synced pin from the header when the card has content", () => {
