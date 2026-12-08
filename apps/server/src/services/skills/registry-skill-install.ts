@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { mapFilesConcurrently } from "@bb/file-transfer";
 import { resolveDataDirSkillsRootPath } from "@bb/config/skill-storage-paths";
 import {
   MAX_SKILL_TREE_DEPTH,
@@ -178,14 +179,21 @@ async function copyBoundedSkillTree(args: {
   const entries = await collectBoundedSkillTree(args.sourcePath);
   await fs.mkdir(args.destinationPath, { recursive: true });
   for (const entry of entries) {
-    const destinationPath = path.join(args.destinationPath, entry.path);
     if (entry.kind === "directory") {
-      await fs.mkdir(destinationPath);
-      continue;
+      await fs.mkdir(path.join(args.destinationPath, entry.path));
     }
-    await fs.copyFile(path.join(args.sourcePath, entry.path), destinationPath);
-    await fs.chmod(destinationPath, entry.mode);
   }
+  await mapFilesConcurrently(
+    entries.filter((entry) => entry.kind === "file"),
+    async (entry) => {
+      const destinationPath = path.join(args.destinationPath, entry.path);
+      await fs.copyFile(
+        path.join(args.sourcePath, entry.path),
+        destinationPath,
+      );
+      await fs.chmod(destinationPath, entry.mode);
+    },
+  );
 }
 
 type SkillTreeEntry =
@@ -209,10 +217,15 @@ async function collectBoundedSkillTree(
     }
     const children = await fs.readdir(currentPath, { withFileTypes: true });
     children.sort((left, right) => left.name.localeCompare(right.name));
-    for (const child of children) {
-      const childPath = path.join(currentPath, child.name);
+    const childPaths = children.map((child) =>
+      path.join(currentPath, child.name),
+    );
+    const stats = await mapFilesConcurrently(childPaths, (childPath) =>
+      fs.lstat(childPath),
+    );
+    for (const [index, childPath] of childPaths.entries()) {
       const relativePath = path.relative(rootPath, childPath);
-      const stat = await fs.lstat(childPath);
+      const stat = stats[index]!;
       if (stat.isSymbolicLink()) {
         throw new Error("Skill tree contains a symlink");
       }
@@ -255,6 +268,7 @@ async function boundedSkillTreesMatch(
       collectBoundedSkillTree(rightRootPath),
     ]);
     if (leftEntries.length !== rightEntries.length) return false;
+    const files: string[] = [];
     for (const [index, left] of leftEntries.entries()) {
       const right = rightEntries[index];
       if (
@@ -271,12 +285,17 @@ async function boundedSkillTreesMatch(
       ) {
         return false;
       }
-      const [leftBytes, rightBytes] = await Promise.all([
-        fs.readFile(path.join(leftRootPath, left.path)),
-        fs.readFile(path.join(rightRootPath, right.path)),
-      ]);
-      if (!leftBytes.equals(rightBytes)) return false;
+      files.push(left.path);
     }
+    await mapFilesConcurrently(files, async (filePath) => {
+      const [leftBytes, rightBytes] = await Promise.all([
+        fs.readFile(path.join(leftRootPath, filePath)),
+        fs.readFile(path.join(rightRootPath, filePath)),
+      ]);
+      if (!leftBytes.equals(rightBytes)) {
+        throw new Error(`Skill file differs: ${filePath}`);
+      }
+    });
     return true;
   } catch {
     return false;
