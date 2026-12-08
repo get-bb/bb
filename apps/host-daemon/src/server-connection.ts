@@ -200,7 +200,9 @@ export class ServerConnection {
 
   sendMessage(message: HostDaemonDaemonWsMessage): boolean {
     const parsed =
-      message.type === "terminal.output" || message.type === "terminal.replay"
+      message.type === "terminal.output" ||
+      message.type === "terminal.replay" ||
+      (message.type === "host-rpc.response" && message.ok)
         ? message
         : hostDaemonDaemonWsMessageSchema.parse(message);
     const recoverableKey = recoverableMessageKey(parsed);
