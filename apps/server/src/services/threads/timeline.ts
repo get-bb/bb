@@ -10,6 +10,7 @@ import {
 import {
   DEFAULT_MAX_INLINE_OUTPUT_CHARS,
   previewTimelineRowOutput,
+  truncateRowOutputs,
 } from "./timeline-output-shortening.js";
 import {
   getTimelineGroupingContext,
@@ -1747,7 +1748,12 @@ function buildThreadTimelineInternal(
         row,
         retainedOutputPreviews.byCallId,
       );
-      return deferContent ? deferSettledTimelineRow(previewed) : previewed;
+      const deferred = deferContent
+        ? deferSettledTimelineRow(previewed)
+        : previewed;
+      if (maxInlineOutputChars === null) return deferred;
+      const shortened = truncateRowOutputs(deferred, maxInlineOutputChars);
+      return includeNestedRows ? shortened : previewTimelineRowOutput(shortened);
     },
   );
   const pageableRowsVariant = JSON.stringify([deferContent, includeNestedRows]);

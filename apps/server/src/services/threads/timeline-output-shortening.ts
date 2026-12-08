@@ -18,7 +18,7 @@ function truncateString(value: string, max: number): string {
   return `${head}${truncationSuffix(value.length - head.length)}`;
 }
 
-function truncateRowOutputs(row: TimelineRow, max: number): TimelineRow {
+export function truncateRowOutputs(row: TimelineRow, max: number): TimelineRow {
   if (row.kind !== "work") {
     return row;
   }
