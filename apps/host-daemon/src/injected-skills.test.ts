@@ -27,6 +27,7 @@ import {
 import type { SkillTreeTransport } from "./skill-trees.js";
 import {
   cleanupInjectedSkillStagingDirs,
+  EMPTY_SKILL_CATALOG_HASH,
   ensureStoredSkillTree,
   MAX_SKILL_STORE_TREES,
   stageInjectedSkillSources,
@@ -47,6 +48,18 @@ interface StageSourceArgs {
 interface CapturedWarning {
   context: object;
   message: string;
+}
+
+function captureWarnings() {
+  const warnings: CapturedWarning[] = [];
+  return {
+    logger: {
+      debug: () => undefined,
+      warn: (context: object, message: string) =>
+        warnings.push({ context, message }),
+    },
+    warnings,
+  };
 }
 
 function requireSkillRoot(
@@ -508,33 +521,42 @@ describe("injected skill staging", () => {
     },
   );
 
-  it("surfaces a failed required tree pull instead of silently skipping it", async () => {
+  it("skips a tree whose pull fails with a warning and stages the others", async () => {
     const dataDir = await makeTempDir();
-    const payload = createTreePayload("failed-pull");
-    const warnings: CapturedWarning[] = [];
-    const failure = new Error("server unavailable");
+    const failing = createTreePayload("failed-pull");
+    const healthy = createTreePayload("healthy-pull");
+    const transport = createTransport(failing, healthy);
+    const { logger, warnings } = captureWarnings();
 
-    await expect(
-      stageInjectedSkillSources({
-        workspacePath: dataDir,
-        dataDir,
-        skillTreeTransport: {
-          ...createTransport(payload),
-          fetchManifest: async () => Promise.reject(failure),
-        },
-        injectedSkillSources: [
-          createTreeSource("failed-pull", payload.treeHash),
-        ],
-        logger: {
-          debug: () => undefined,
-          warn: (context, message) => warnings.push({ context, message }),
-        },
-      }),
-    ).rejects.toThrow("server unavailable");
+    const staged = await stageInjectedSkillSources({
+      workspacePath: dataDir,
+      dataDir,
+      skillTreeTransport: {
+        ...transport,
+        fetchManifest: async (treeHash) =>
+          treeHash === failing.treeHash
+            ? Promise.reject(new Error("server unavailable"))
+            : transport.fetchManifest(treeHash),
+      },
+      injectedSkillSources: [
+        createTreeSource("failed-pull", failing.treeHash),
+        createTreeSource("healthy-pull", healthy.treeHash),
+      ],
+      logger,
+    });
+
+    expect(requireSkillRoot(staged.skillRoots).skills).toEqual([
+      expect.objectContaining({ name: "healthy-pull" }),
+    ]);
     expect(warnings).toEqual([
-      expect.objectContaining({
-        message: "Failed to pull required injected skill tree",
-      }),
+      {
+        context: expect.objectContaining({
+          name: "failed-pull",
+          reason: "server unavailable",
+          treeHash: failing.treeHash,
+        }),
+        message: "Skipping injected skill during staging",
+      },
     ]);
   });
 
@@ -607,9 +629,10 @@ describe("injected skill staging", () => {
           ),
       }),
     },
-  ])("rejects $failure without publishing a stored tree", async (args) => {
+  ])("skips a tree with $failure without publishing it", async (args) => {
     const dataDir = await makeTempDir();
     const payload = createTreePayload("tampered-tree");
+    const { logger, warnings } = captureWarnings();
 
     await expect(
       stageInjectedSkillSources({
@@ -619,8 +642,20 @@ describe("injected skill staging", () => {
         injectedSkillSources: [
           createTreeSource("tampered-tree", payload.treeHash),
         ],
+        logger,
       }),
-    ).rejects.toThrow(args.error);
+    ).resolves.toEqual({
+      catalogHash: EMPTY_SKILL_CATALOG_HASH,
+      skillRoots: [],
+    });
+    expect(warnings).toEqual([
+      {
+        context: expect.objectContaining({
+          reason: expect.stringContaining(args.error),
+        }),
+        message: "Skipping injected skill during staging",
+      },
+    ]);
     await expect(
       readdir(path.join(dataDir, "runtime", "skill-store")).catch(() => []),
     ).resolves.toEqual([]);
@@ -703,6 +738,150 @@ describe("injected skill staging", () => {
         "utf8",
       ),
     ).resolves.toBe("#!/bin/sh\necho synced\n");
+  });
+
+  it("re-pulls a stored tree whose files no longer match its manifest instead of staging them", async () => {
+    const dataDir = await makeTempDir();
+    const payload = createTreePayload("emptied-store");
+    const storedRoot = await seedStoredTree(dataDir, payload);
+    await writeFile(path.join(storedRoot, "content", "SKILL.md"), "");
+    const skillTreeTransport = createTransport(payload);
+    const { logger, warnings } = captureWarnings();
+
+    const staged = await stageInjectedSkillSources({
+      workspacePath: dataDir,
+      dataDir,
+      skillTreeTransport,
+      injectedSkillSources: [
+        createTreeSource("emptied-store", payload.treeHash),
+      ],
+      logger,
+    });
+
+    const skillFile = payload.files[0]!.content;
+    await expect(
+      readFile(
+        path.join(
+          requireSkillRoot(staged.skillRoots).path,
+          "emptied-store",
+          "SKILL.md",
+        ),
+      ),
+    ).resolves.toEqual(skillFile);
+    await expect(
+      readFile(path.join(storedRoot, "content", "SKILL.md")),
+    ).resolves.toEqual(skillFile);
+    expect(skillTreeTransport.fetchManifest).toHaveBeenCalledTimes(1);
+    expect(warnings).toEqual([
+      {
+        context: expect.objectContaining({
+          reason: `has SKILL.md at 0 bytes, expected ${skillFile.byteLength}`,
+          treeHash: payload.treeHash,
+        }),
+        message:
+          "Discarding a stored injected skill tree that does not match its manifest",
+      },
+    ]);
+  });
+
+  it("forgets a remembered tree whose stored files changed and re-reads it before retrying", async () => {
+    const dataDir = await makeTempDir();
+    const payload = createTreePayload("remembered-tree");
+    const skillTreeTransport = createTransport(payload);
+    const treeSource = createTreeSource("remembered-tree", payload.treeHash);
+    await stageInjectedSkillSources({
+      workspacePath: dataDir,
+      dataDir,
+      skillTreeTransport,
+      injectedSkillSources: [treeSource],
+    });
+    const storedSkillFile = path.join(
+      dataDir,
+      "runtime",
+      "skill-store",
+      payload.treeHash,
+      "content",
+      "SKILL.md",
+    );
+    await writeFile(storedSkillFile, "rewritten with a different size\n");
+    const projectSkillRoot = await writeSkill({
+      name: "new-catalog",
+      rootPath: path.join(dataDir, "project-skills"),
+    });
+    const { logger, warnings } = captureWarnings();
+
+    const staged = await stageInjectedSkillSources({
+      workspacePath: dataDir,
+      dataDir,
+      skillTreeTransport,
+      injectedSkillSources: [
+        treeSource,
+        createDataDirSource({
+          dataDir,
+          skillName: "new-catalog",
+          skillRootPath: projectSkillRoot,
+        }),
+      ],
+      logger,
+    });
+
+    await expect(
+      readFile(
+        path.join(
+          requireSkillRoot(staged.skillRoots).path,
+          "remembered-tree",
+          "SKILL.md",
+        ),
+      ),
+    ).resolves.toEqual(payload.files[0]!.content);
+    expect(warnings.map((warning) => warning.message)).toEqual([
+      "Discarding a stored injected skill tree that does not match its manifest",
+    ]);
+  });
+
+  it("skips a remembered tree that can no longer be pulled and stages the rest", async () => {
+    const dataDir = await makeTempDir();
+    const lost = createTreePayload("lost-tree");
+    const kept = createTreePayload("kept-tree");
+    const transport = createTransport(lost, kept);
+    await stageInjectedSkillSources({
+      workspacePath: dataDir,
+      dataDir,
+      skillTreeTransport: transport,
+      injectedSkillSources: [createTreeSource("lost-tree", lost.treeHash)],
+    });
+    await rm(path.join(dataDir, "runtime"), { recursive: true, force: true });
+    const { logger, warnings } = captureWarnings();
+
+    const staged = await stageInjectedSkillSources({
+      workspacePath: dataDir,
+      dataDir,
+      skillTreeTransport: {
+        ...transport,
+        fetchManifest: async (treeHash) =>
+          treeHash === lost.treeHash
+            ? Promise.reject(new Error("tree no longer offered"))
+            : transport.fetchManifest(treeHash),
+      },
+      injectedSkillSources: [
+        createTreeSource("lost-tree", lost.treeHash),
+        createTreeSource("kept-tree", kept.treeHash),
+      ],
+      logger,
+    });
+
+    expect(requireSkillRoot(staged.skillRoots).skills).toEqual([
+      expect.objectContaining({ name: "kept-tree" }),
+    ]);
+    expect(warnings).toEqual([
+      {
+        context: expect.objectContaining({
+          name: "lost-tree",
+          reason: "tree no longer offered",
+        }),
+        message: "Skipping injected skill during staging",
+      },
+    ]);
   });
 
   it("pulls a tree once for concurrent stages that need it", async () => {
@@ -879,7 +1058,7 @@ describe("injected skill staging", () => {
     expect((await pulls).slice(0, 12)).toEqual((await pulls).slice(12));
   });
 
-  it("drains sibling pulls before failing a stage and retries an incomplete tree", async () => {
+  it("drains sibling pulls before skipping a failed tree and retries it on the next stage", async () => {
     const dataDir = await makeTempDir();
     const bad = createTreePayload("a-failed");
     const siblings = Array.from(
@@ -938,7 +1117,10 @@ describe("injected skill staging", () => {
       release.resolve();
       await observed;
     }
-    await expect(stage).rejects.toThrow("broken stream");
+    const staged = await stage;
+    expect(
+      requireSkillRoot(staged.skillRoots).skills.map((skill) => skill.name),
+    ).toEqual(siblings.map((_, index) => `b-blocked-${index}`).sort());
     const storeRoot = path.join(dataDir, "runtime", "skill-store");
     expect(transport.fetchContent).toHaveBeenCalledTimes(siblings.length);
     await expect(
@@ -1523,7 +1705,7 @@ describe("injected skill staging", () => {
     ]);
   });
 
-  it("stages a 1,500-file tree with a large file among small ones and rejects one over the file limit", async () => {
+  it("stages a 1,500-file tree with a large file among small ones and skips one over the file limit", async () => {
     const dataDir = await makeTempDir();
     const large = Buffer.alloc(2 * 1024 * 1024, 7);
     const assets = Array.from({ length: 1_500 }, (_, index) => ({
@@ -1577,6 +1759,7 @@ describe("injected skill staging", () => {
       readFile(path.join(assetsPath, "1499.svg"), "utf8"),
     ).resolves.toBe('<svg id="1499"/>');
 
+    const { logger, warnings } = captureWarnings();
     await expect(
       stageInjectedSkillSources({
         workspacePath: dataDir,
@@ -1585,10 +1768,16 @@ describe("injected skill staging", () => {
         injectedSkillSources: [
           createTreeSource("oversized", oversized.treeHash),
         ],
+        logger,
       }),
-    ).rejects.toThrow(
-      `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}`,
-    );
+    ).resolves.toMatchObject({ skillRoots: [] });
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        context: expect.objectContaining({
+          reason: `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}`,
+        }),
+      }),
+    ]);
   });
 });
 

@@ -60,6 +60,11 @@ Skills (.bb/skills/):
   bb leaves a skill that breaks these rules out of the catalog and logs a
   warning naming it; other skills and threads are unaffected.
   `bb skill install` refuses such a skill.
+  When a thread starts or a message is sent, the machine copies each skill.
+  A skill it cannot copy, for example because the server no longer offers it,
+  is left out of that thread with a warning in the host daemon log; the thread
+  still starts. The machine re-checks its cached skill files and fetches them
+  again when they no longer match.
   Listings collapse skills that share a name and identical SKILL.md content
   across roots; different content or a different name stays distinct. Existing IDs still address the original
   registration. Linked registrations are read-only. Codex receives a selected
