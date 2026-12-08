@@ -7,10 +7,7 @@ import {
   deferSettledTimelineRow,
   timelineRowItemId,
 } from "./timeline-deferred-content.js";
-import {
-  DEFAULT_MAX_INLINE_OUTPUT_CHARS,
-  previewTimelineRowOutput,
-} from "./timeline-output-shortening.js";
+import { previewTimelineRowOutput } from "./timeline-output-shortening.js";
 import {
   getTimelineGroupingContext,
   rootTurnJoinedByThreadRow,
@@ -65,6 +62,7 @@ import {
   timelineRowChildren,
 } from "@bb/server-contract";
 import {
+  MAX_INLINE_OUTPUT_CHARS,
   findStoredTimelineWindowByteBudgetFloor,
   findTimelineWindowBudgetFloorSequence,
   hydrateRetainedEventOutputRows,
@@ -2576,7 +2574,7 @@ function projectTimelineTurnSummaryDetails(
   });
   let detailsInlineOutputLimit: InlineOutputCharLimit = null;
   if (fullDetailsFloor.kind !== "fits") {
-    detailsInlineOutputLimit = DEFAULT_MAX_INLINE_OUTPUT_CHARS;
+    detailsInlineOutputLimit = MAX_INLINE_OUTPUT_CHARS;
   }
   const exactEventRows = listStoredTimelineWindowEventRows(db, {
     ...detailsWindow,

@@ -17,7 +17,7 @@ export type RetainedEventTextOutputPath =
 
 export type RetainedEventOutputPath = RetainedEventTextOutputPath | "changes";
 
-export const FILE_CHANGE_DIFF_RETAINED_HEAD_CHARS = 32_000;
+export const MAX_INLINE_OUTPUT_CHARS = 32_000;
 export const FILE_CHANGE_EVENT_DIFF_BUDGET_CHARS = 256 * 1024;
 
 export interface RetainedEventOutputTarget {

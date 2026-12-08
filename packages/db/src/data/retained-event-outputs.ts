@@ -6,8 +6,8 @@ import {
 } from "@bb/domain";
 import {
   getFileChangeDiffStats,
-  sliceUtf16Head,
   sliceUtf16HeadAndTail,
+  truncateWithMarker,
 } from "@bb/text-utils";
 import type { DbQueryConnection } from "../connection.js";
 import {
@@ -15,7 +15,7 @@ import {
   COMPLETED_EVENT_OUTPUT_RETAINED_TAIL_CHARS,
   COMPLETED_EVENT_OUTPUT_RETENTION_MS,
   COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS,
-  FILE_CHANGE_DIFF_RETAINED_HEAD_CHARS,
+  MAX_INLINE_OUTPUT_CHARS,
   FILE_CHANGE_EVENT_DIFF_BUDGET_CHARS,
   RETAINED_EVENT_OUTPUT_TARGETS,
   type RetainedEventOutputPath,
@@ -177,12 +177,6 @@ function prepareRetainedOutputData(args: {
   };
 }
 
-function capFileChangeDiff(diff: string, headChars: number): string {
-  const head = sliceUtf16Head(diff, headChars);
-  const dropped = (diff.length - head.length).toLocaleString("en-US");
-  return `${head}\n…[${dropped} more characters truncated]`;
-}
-
 function optionalString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
@@ -221,9 +215,9 @@ function prepareFileChangeDiffData(
       return change;
     }
     capped = true;
-    const storedDiff = capFileChangeDiff(
+    const storedDiff = truncateWithMarker(
       diff,
-      Math.min(FILE_CHANGE_DIFF_RETAINED_HEAD_CHARS, remainingChars),
+      Math.min(MAX_INLINE_OUTPUT_CHARS, remainingChars),
     );
     remainingChars = Math.max(0, remainingChars - storedDiff.length);
     return {
