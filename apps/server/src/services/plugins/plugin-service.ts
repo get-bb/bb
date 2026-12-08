@@ -524,6 +524,8 @@ export interface PluginService {
     query: string;
     projectId: string | null;
     threadId: string | null;
+    pluginId: string | null;
+    providerId: string | null;
     signal: AbortSignal;
   }): Promise<PluginMentionSearchGroup[]>;
   resolveMention(args: {
@@ -2870,13 +2872,16 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async searchMentions(args) {
-      const entries = [...loaded.entries()].sort(([a], [b]) =>
-        a.localeCompare(b),
-      );
+      const entries = [...loaded.entries()]
+        .filter(([id]) => args.pluginId === null || id === args.pluginId)
+        .sort(([a], [b]) => a.localeCompare(b));
       if (entries.length === 0) return [];
       const tasks: Array<Promise<PluginMentionSearchGroup | null>> = [];
       for (const [id, plugin] of entries) {
         for (const record of [...plugin.handle.mentionProviders]) {
+          if (args.providerId !== null && record.id !== args.providerId) {
+            continue;
+          }
           if (!record.triggers.includes(args.trigger)) continue;
           tasks.push(
             (async () => {

@@ -125,6 +125,8 @@ describe("fetchPluginMentionSearch", () => {
           query: "42",
           projectId: "proj_1",
           threadId: null,
+          pluginId: "github",
+          providerId: "issue",
         },
         new AbortController().signal,
       ),
@@ -144,7 +146,7 @@ describe("fetchPluginMentionSearch", () => {
       },
     ]);
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/plugins/mentions/search?q=42&trigger=%23&projectId=proj_1",
+      "/api/v1/plugins/mentions/search?q=42&trigger=%23&projectId=proj_1&pluginId=github&providerId=issue",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
   });

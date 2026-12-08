@@ -150,6 +150,8 @@ function searchAs(service: PluginService, query: string, signal: AbortSignal) {
     query,
     projectId: null,
     threadId: null,
+    pluginId: null,
+    providerId: null,
     signal,
   });
 }
@@ -337,6 +339,49 @@ describe("plugin mention providers (bb.ui.registerMentionProvider)", () => {
         ],
       },
     ]);
+  });
+
+  it("filters search by pluginId and providerId query params", async () => {
+    const byBoth = await harness.app.request(
+      `${BASE}/api/v1/plugins/mentions/search?q=fix&pluginId=mentions&providerId=docs`,
+    );
+    expect(byBoth.status).toBe(200);
+    expect(await byBoth.json()).toEqual({
+      ok: true,
+      groups: [
+        {
+          pluginId: "mentions",
+          providerId: "docs",
+          label: "Docs",
+          items: [
+            {
+              itemId: "docs:onboarding",
+              title: "Onboarding guide",
+              subtitle: null,
+              icon: null,
+            },
+          ],
+        },
+      ],
+    });
+
+    const byPluginOnly = await harness.app.request(
+      `${BASE}/api/v1/plugins/mentions/search?q=fix&pluginId=mentions`,
+    );
+    expect(byPluginOnly.status).toBe(200);
+    const byPluginBody = (await byPluginOnly.json()) as {
+      groups: Array<{ providerId: string }>;
+    };
+    expect(byPluginBody.groups.map((group) => group.providerId)).toEqual([
+      "issues",
+      "docs",
+    ]);
+
+    const missing = await harness.app.request(
+      `${BASE}/api/v1/plugins/mentions/search?q=fix&pluginId=mentions&providerId=unknown`,
+    );
+    expect(missing.status).toBe(200);
+    expect(await missing.json()).toEqual({ ok: true, groups: [] });
   });
 
   it("rejects invalid search trigger params", async () => {
@@ -820,6 +865,8 @@ describe("mention search time box", () => {
           query: "ready",
           projectId: null,
           threadId: null,
+          pluginId: null,
+          providerId: null,
           signal: new AbortController().signal,
         });
       await Promise.all([search(), search()]);
@@ -906,6 +953,8 @@ describe("mention search time box", () => {
       query: "o",
       projectId: null,
       threadId: null,
+      pluginId: null,
+      providerId: null,
       signal: new AbortController().signal,
     });
     expect(groups).toEqual([
@@ -922,6 +971,56 @@ describe("mention search time box", () => {
       .list()
       .find((plugin) => plugin.id === "slow-mentions");
     expect(listEntry?.handlerStats.errorCount).toBe(1);
+  });
+
+  it("returns a fast provider immediately when filtered by pluginId and providerId while slow is pending", async () => {
+    const rootDir = await writePlugin(workDir, {
+      name: "bb-plugin-progressive-mentions",
+      serverSource: `
+        export default function plugin(bb: any) {
+          bb.ui.registerMentionProvider({
+            id: "fast",
+            label: "Fast",
+            search: () => [{ id: "one", title: "One" }],
+            resolve: () => ({ context: "one" }),
+          });
+          bb.ui.registerMentionProvider({
+            id: "slow",
+            label: "Slow",
+            search: () => new Promise((resolve) => {
+              setTimeout(() => resolve([{ id: "late", title: "Late" }]), 1000);
+            }),
+            resolve: () => ({ context: "late" }),
+          });
+        }
+      `,
+    });
+    const entry = await service.installPath(rootDir);
+    expect(entry.status).toBe("running");
+
+    const groups = await service.searchMentions({
+      trigger: "@",
+      query: "o",
+      projectId: null,
+      threadId: null,
+      pluginId: "progressive-mentions",
+      providerId: "fast",
+      signal: new AbortController().signal,
+    });
+    expect(groups).toEqual([
+      {
+        pluginId: "progressive-mentions",
+        providerId: "fast",
+        label: "Fast",
+        items: [
+          { itemId: "fast:one", title: "One", subtitle: null, icon: null },
+        ],
+      },
+    ]);
+    const listEntry = service
+      .list()
+      .find((plugin) => plugin.id === "progressive-mentions");
+    expect(listEntry?.handlerStats.errorCount).toBe(0);
   });
 });
 

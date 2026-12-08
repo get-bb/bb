@@ -104,6 +104,8 @@ export interface PluginMentionSearchArgs {
   query: string;
   projectId: string | null;
   threadId: string | null;
+  pluginId: string | null;
+  providerId: string | null;
 }
 
 export async function fetchPluginMentionSearch(
@@ -116,6 +118,8 @@ export async function fetchPluginMentionSearch(
   });
   if (args.projectId !== null) params.set("projectId", args.projectId);
   if (args.threadId !== null) params.set("threadId", args.threadId);
+  if (args.pluginId !== null) params.set("pluginId", args.pluginId);
+  if (args.providerId !== null) params.set("providerId", args.providerId);
   const response = await fetch(
     `/api/v1/plugins/mentions/search?${params.toString()}`,
     { signal },

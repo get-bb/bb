@@ -9,7 +9,7 @@ import { buildPathMentionSuggestions } from "./pathMentionSuggestions";
 import { buildPluginMentionSuggestions } from "./pluginMentionSuggestions";
 import {
   usePluginContributions,
-  usePluginMentionSearch,
+  usePluginMentionSearches,
 } from "./queries/plugin-contribution-queries";
 import { useSidebarNavigation } from "./queries/sidebar-navigation-query";
 import { useThreadMentionCandidates } from "./queries/thread-queries";
@@ -139,22 +139,27 @@ export function usePromptMentions(
     enabled: includeBuiltInSources && hasQuery,
   });
   const pluginContributions = usePluginContributions();
-  const hasMentionProviders =
-    pluginContributions.data?.mentionProviders.some((provider) =>
-      provider.triggers.includes(trigger),
-    ) ?? false;
+  const matchingMentionProviders = useMemo(
+    () =>
+      (pluginContributions.data?.mentionProviders ?? []).filter((provider) =>
+        provider.triggers.includes(trigger),
+      ),
+    [pluginContributions.data?.mentionProviders, trigger],
+  );
+  const hasMentionProviders = matchingMentionProviders.length > 0;
   const debouncedQuery = useDebouncedValue(
     trimmedQuery,
     PATH_SUGGESTION_DEBOUNCE_MS,
   );
   const pluginSearchMatchesInput = debouncedQuery === trimmedQuery;
-  const pluginSearch = usePluginMentionSearch(
+  const pluginSearch = usePluginMentionSearches(
     {
       trigger,
       query: debouncedQuery,
       projectId: projectId ?? null,
       threadId: options.currentThreadId ?? null,
     },
+    matchingMentionProviders,
     {
       enabled:
         hasMentionProviders &&

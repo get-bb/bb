@@ -532,6 +532,8 @@ export function registerPluginRoutes(
     }
     const projectId = context.req.query("projectId") ?? null;
     const threadId = context.req.query("threadId") ?? null;
+    const pluginId = context.req.query("pluginId") ?? null;
+    const providerId = context.req.query("providerId") ?? null;
     const trigger = parsePluginMentionTrigger(context.req.query("trigger"));
     if (trigger === null) {
       return context.json(
@@ -547,6 +549,9 @@ export function registerPluginRoutes(
       query,
       projectId: projectId !== null && projectId.length > 0 ? projectId : null,
       threadId: threadId !== null && threadId.length > 0 ? threadId : null,
+      pluginId: pluginId !== null && pluginId.length > 0 ? pluginId : null,
+      providerId:
+        providerId !== null && providerId.length > 0 ? providerId : null,
       signal: context.req.raw.signal,
     });
     return context.json({ ok: true, groups });
