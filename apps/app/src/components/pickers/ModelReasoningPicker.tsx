@@ -8,7 +8,6 @@ import {
   type KeyboardEventHandler,
 } from "react";
 import type { SystemExecutionOptionsModelLoadError } from "@bb/server-contract";
-import type { ExecutionOptionsRouting } from "@/hooks/thread-creation-options/selection-state";
 import {
   resolveServiceTierOptions,
   type ProviderOptionDescriptor,
@@ -34,7 +33,9 @@ import { LIST_HOVER_TRANSITION } from "@bb/shared-ui/motion";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   prefetchSystemExecutionOptions,
+  retryAuthRequiredExecutionOptions,
   useProviderPreviewExecutionOptions,
+  type ModelPickerExecutionOptionsRouting,
 } from "@/hooks/queries/system-queries";
 import { resolveModelCatalogSelection } from "@/hooks/thread-creation-options/model-catalog-selection";
 import { formatModelLabel as formatFallbackModelLabel } from "@/hooks/thread-creation-options/selection-state";
@@ -180,7 +181,7 @@ export function buildModelNavRows({
 }
 
 interface ModelReasoningPickerProps {
-  providerRouting?: ExecutionOptionsRouting;
+  providerRouting?: ModelPickerExecutionOptionsRouting;
   providerOptions: readonly ProviderPickerOption[];
   selectedProviderId: string;
   onSelectedProviderChange?: (value: string) => void;
@@ -442,6 +443,27 @@ export function ModelReasoningPicker({
   const activeModelLoadError = isPreviewing
     ? (previewQuery.data?.modelLoadError ?? null)
     : (modelLoadError ?? null);
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (
+      nextOpen &&
+      !open &&
+      activeModelLoadError?.code === "auth_required" &&
+      activeModelLoadError.providerId === activeProviderId
+    ) {
+      const authErrorRequest = isPreviewing
+        ? undefined
+        : providerRouting?.authErrorRequest;
+      retryAuthRequiredExecutionOptions(queryClient, {
+        request: authErrorRequest ?? {
+          ...providerRouting,
+          providerId: activeProviderId,
+        },
+        errorProviderId: activeProviderId,
+        writeLastKnown: !isPreviewing,
+      });
+    }
+    setOpen(nextOpen);
+  };
   const activeModelIsLoading = isPreviewing
     ? previewQuery.isLoading
     : modelIsLoading;
@@ -755,7 +777,7 @@ export function ModelReasoningPicker({
         ...resolveCommandScope(target),
       });
       if (action === "ignore") return false;
-      setOpen(action === "open");
+      handleOpenChange(action === "open");
       return true;
     },
     50,
@@ -1075,7 +1097,7 @@ export function ModelReasoningPicker({
         MODEL_SEARCH_MIN_OPTIONS);
 
   return (
-    <Popover open={open} onOpenChange={setOpen} modal={modal}>
+    <Popover open={open} onOpenChange={handleOpenChange} modal={modal}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         align={align}

@@ -5,10 +5,8 @@ import type {
   ReasoningLevel,
   ServiceTier,
 } from "@bb/domain";
-import type {
-  SystemExecutionOptionsModelLoadError,
-  SystemProvidersQuery,
-} from "@bb/server-contract";
+import type { SystemExecutionOptionsModelLoadError } from "@bb/server-contract";
+import type { ModelPickerExecutionOptionsRouting } from "@/hooks/queries/system-queries";
 import { formatModelLabel } from "@/hooks/useThreadCreationOptions";
 import {
   ModelReasoningPicker,
@@ -70,7 +68,7 @@ export interface ExecutionAgentOptionsConfig {
 }
 
 export interface ExecutionControlsProps {
-  providerRouting?: SystemProvidersQuery;
+  providerRouting?: ModelPickerExecutionOptionsRouting;
   provider: ExecutionProviderConfig;
   model: ExecutionModelConfig;
   serviceTier?: ExecutionServiceTierConfig;

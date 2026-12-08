@@ -79,6 +79,12 @@ interface UseSystemExecutionOptionsArgs {
   projectId?: string;
 }
 
+type ModelCatalogRequest = ExecutionOptionsRouting & { providerId?: string };
+
+export interface ModelPickerExecutionOptionsRouting extends ExecutionOptionsRouting {
+  authErrorRequest?: ModelCatalogRequest;
+}
+
 interface SystemExecutionOptionsQueryArgs {
   selectedModel?: string;
   environmentId: string | null;
@@ -363,8 +369,10 @@ async function requestOfferedProviderExecutionOptions({
   projectId,
   selectedModel,
   signal,
+  authErrorProviderId,
 }: Omit<SystemExecutionOptionsQueryArgs, "writeLastKnown"> & {
   signal: AbortSignal;
+  authErrorProviderId: string | undefined;
 }): Promise<{
   response: SystemExecutionOptionsResponse;
   loadedProviderId: string | null;
@@ -377,7 +385,10 @@ async function requestOfferedProviderExecutionOptions({
       projectId: projectId ?? undefined,
       selectedModel:
         requestedProviderId === providerId ? selectedModel : undefined,
-      preferCached: true,
+      preferCached:
+        authErrorProviderId === undefined ||
+        (requestedProviderId !== null &&
+          requestedProviderId !== authErrorProviderId),
       signal,
     });
   const response = await request(providerId);
@@ -403,15 +414,20 @@ function systemExecutionOptionsQueryOptions({
   writeLastKnown,
   selectedModel,
 }: SystemExecutionOptionsQueryArgs) {
+  const queryKey = systemExecutionOptionsQueryKey({
+    environmentId,
+    hostId,
+    providerId,
+    projectId,
+    selectedModel,
+  });
   return queryOptions<SystemExecutionOptionsResponse>({
-    queryKey: systemExecutionOptionsQueryKey({
-      environmentId,
-      hostId,
-      providerId,
-      projectId,
-      selectedModel,
-    }),
-    queryFn: async ({ signal }) => {
+    queryKey,
+    queryFn: async ({ signal, client }) => {
+      const cachedError =
+        client.getQueryData<SystemExecutionOptionsResponse>(
+          queryKey,
+        )?.modelLoadError;
       const { response, loadedProviderId } =
         await requestOfferedProviderExecutionOptions({
           environmentId,
@@ -420,6 +436,10 @@ function systemExecutionOptionsQueryOptions({
           projectId,
           signal,
           selectedModel,
+          authErrorProviderId:
+            cachedError?.code === "auth_required"
+              ? cachedError.providerId
+              : undefined,
         });
       const modelsProviderId =
         loadedProviderId ?? response.providers[0]?.id ?? null;
@@ -484,6 +504,30 @@ function systemExecutionOptionsQueryOptions({
     retry: shouldRetrySystemExecutionOptions,
     retryDelay: SYSTEM_EXECUTION_OPTIONS_RETRY_DELAY_MS,
   });
+}
+
+export function retryAuthRequiredExecutionOptions(
+  queryClient: QueryClient,
+  args: {
+    request: ModelCatalogRequest;
+    errorProviderId: string;
+    writeLastKnown: boolean;
+  },
+): void {
+  const options = systemExecutionOptionsQueryOptions({
+    environmentId: args.request.environmentId ?? null,
+    hostId: args.request.hostId ?? null,
+    projectId: args.request.projectId ?? null,
+    providerId: args.request.providerId ?? null,
+    writeLastKnown: args.writeLastKnown,
+  });
+  const error = queryClient.getQueryData(options.queryKey)?.modelLoadError;
+  if (
+    error?.code === "auth_required" &&
+    error.providerId === args.errorProviderId
+  ) {
+    void queryClient.prefetchQuery({ ...options, staleTime: 0 });
+  }
 }
 
 export function prefetchSystemExecutionOptions(
