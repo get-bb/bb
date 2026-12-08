@@ -311,7 +311,7 @@ for (let i = fakeModels.length; i < modelCount; i += 1) {
 }
 
 process.on("SIGTERM", () => {
-  process.exit(0);
+  process.exit(Number(process.env.FAKE_ACP_SIGTERM_EXIT_CODE ?? "0"));
 });
 
 if (process.env.FAKE_ACP_LINGERING_DESCENDANT_HOLD) {

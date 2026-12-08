@@ -40,6 +40,7 @@ interface CreateAcpAgentConnectionOptions {
     params: unknown,
     responder: AcpAgentRequestResponder,
   ): void;
+  isSessionIdle?(): boolean;
   onExit(info: AcpAgentExitInfo): void;
 }
 
@@ -62,6 +63,7 @@ export interface AcpAgentConnection {
   notify(method: string, params: unknown): void;
   kill(): Promise<void>;
   readonly exited: boolean;
+  readonly exitedCleanlyWhileIdle: boolean;
 }
 
 export class AcpAgentExitedError extends Error {
@@ -136,6 +138,8 @@ export function createAcpAgentConnection(
   let stderrPartialLine = "";
   let client: AcpClient | undefined;
   let exited = false;
+  let exitedCleanlyWhileIdle = false;
+  let pendingRequests = 0;
   let stopping = false;
   let stopPromise: Promise<void> | undefined;
   let stopNotes: string[] = [];
@@ -149,6 +153,13 @@ export function createAcpAgentConnection(
       }
     });
     return stopPromise;
+  }
+
+  function trackRequest<T>(request: Promise<T>): Promise<T> {
+    pendingRequests += 1;
+    return request.finally(() => {
+      pendingRequests -= 1;
+    });
   }
 
   function rejectAllPending(error: Error): void {
@@ -215,8 +226,8 @@ export function createAcpAgentConnection(
     const requests: Record<string, (params: unknown) => Promise<unknown>> = {};
     for (const method of options.requestMethods ??
       ACP_CORE_CLIENT_REQUEST_METHODS) {
-      requests[method] = (params) =>
-        new Promise((resolveResult, rejectResult) => {
+      requests[method] = (params) => {
+        const response = new Promise<unknown>((resolveResult, rejectResult) => {
           if (stopping) {
             return;
           }
@@ -234,6 +245,8 @@ export function createAcpAgentConnection(
             },
           });
         });
+        return trackRequest(response);
+      };
     }
     client = connectAcpClient({
       input: child.stdout,
@@ -290,6 +303,8 @@ export function createAcpAgentConnection(
       return;
     }
     exited = true;
+    exitedCleanlyWhileIdle =
+      code === 0 && pendingRequests === 0 && options.isSessionIdle?.() === true;
     const tail = stderrTail().join("\n");
     rejectAllPending(
       new AcpAgentExitedError(
@@ -318,6 +333,9 @@ export function createAcpAgentConnection(
     get exited() {
       return stopping || exited;
     },
+    get exitedCleanlyWhileIdle() {
+      return exitedCleanlyWhileIdle;
+    },
 
     request({ method, params, resultSchema, timeoutMs }) {
       if (stopping || exited || !client) {
@@ -327,7 +345,7 @@ export function createAcpAgentConnection(
         closeForAgentStdin(new Error("stdin is not writable"));
         return Promise.reject(notRunningError());
       }
-      return client
+      const response = client
         .extensionRequest(method, params, { timeoutMs: timeoutMs ?? null })
         .then(
           (value) => {
@@ -351,6 +369,7 @@ export function createAcpAgentConnection(
             throw error;
           },
         );
+      return trackRequest(response);
     },
 
     notify(method, params) {

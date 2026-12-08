@@ -296,6 +296,37 @@ describe("ACP agent stdio lifecycle", () => {
     }
   });
 
+  it("does not classify a zero exit with a pending request as idle", async () => {
+    const exited = deferred<AcpAgentExitInfo>();
+    const connection = createAcpAgentConnection({
+      recordThreadId: null,
+      command: process.execPath,
+      args: ["-e", 'process.stdin.once("data", () => process.exit(0));'],
+      cwd: process.cwd(),
+      env: process.env,
+      isSessionIdle: () => true,
+      onNotification() {},
+      onRequest() {},
+      onExit: exited.resolve,
+    });
+
+    try {
+      const request = connection.request({
+        method: "fixture/pending",
+        params: null,
+        resultSchema: z.unknown(),
+      });
+      await expect(request).rejects.toBeInstanceOf(AcpAgentExitedError);
+      await expect(exited.promise).resolves.toMatchObject({
+        code: 0,
+        signal: null,
+      });
+      expect(connection.exitedCleanlyWhileIdle).toBe(false);
+    } finally {
+      await stopConnection(connection, exited.promise);
+    }
+  });
+
   it("reports the agent's stderr when it exits before reading stdin", async () => {
     const exited = deferred<AcpAgentExitInfo>();
     const connection = createAcpAgentConnection({
