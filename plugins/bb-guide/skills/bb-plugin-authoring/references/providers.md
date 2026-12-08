@@ -258,6 +258,11 @@ cannot be replaced. `@get-bb/plugin-sdk/provider-bridge/acp-next` is a
 deprecated alias of the same entrypoint; import every member from one subpath,
 since a dialect registered through one is not seen by the other's bridge.
 
+Set `modelCatalogUpdateTimeoutMs` for a dialect whose agent can publish a
+replacement model list after session setup. Discovery waits for a
+`config_option_update` that changes the model IDs, up to the timeout. This
+hook replaces `modelCatalogSettle`.
+
 ### Testing a bridge
 
 **Conformance.** Ship a test that drives the published kit,

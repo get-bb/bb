@@ -1525,24 +1525,20 @@ describe("acp bridge", () => {
     });
   });
 
-  it("lists the models an OpenCode-dialect agent announces after session/new", async () => {
+  it("uses the model list an OpenCode-dialect agent sends after session/new", async () => {
     const modelListId = sendModelList({
       dialectId: "opencode",
       envVars: {
         FAKE_ACP_MODEL_CONFIG: "1",
-        FAKE_ACP_LATE_MODEL: "zai/glm-late",
-        FAKE_ACP_LATE_MODEL_DELAY_MS: "500",
+        FAKE_ACP_LATE_MODEL: "opencode-go/glm-5.4",
+        FAKE_ACP_LATE_MODEL_DELAY_MS: "3500",
       },
     });
 
     expect((await waitForResponse(modelListId)).result).toMatchObject({
-      models: [
-        { id: "fake/default" },
-        { id: "fake/strong" },
-        { id: "zai/glm-late" },
-      ],
+      models: [{ id: "fake/default" }, { id: "opencode-go/glm-5.4" }],
     });
-  });
+  }, 15_000);
 
   it("advertises launch-time reasoning CLI levels on ACP-native models", async () => {
     const modelListId = sendModelList({
@@ -7390,8 +7386,10 @@ describe("acp bridge: live session state", () => {
           ...launch,
           envVars: {
             ...launch.envVars,
-            FAKE_ACP_SESSION_OPTIONS: "1",
             FAKE_ACP_SESSION_DELETE_LOG: deleteLog,
+            FAKE_ACP_MODEL_CONFIG: "1",
+            FAKE_ACP_LATE_MODEL: "fake/late",
+            FAKE_ACP_LATE_MODEL_DELAY_MS: "0",
           },
         }),
       );
