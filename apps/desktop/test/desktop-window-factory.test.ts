@@ -9,7 +9,6 @@ import {
 } from "@bb/desktop-contract";
 import {
   createDesktopWindowFactory,
-  NAVIGATION_RESPONSE_TIMEOUT_MS,
   type DesktopBrowserWindow,
   type DesktopBrowserWindowCreator,
   type DesktopWindowOpenHandler,
@@ -51,6 +50,8 @@ afterEach(async () => {
     }
   }
 });
+
+const RESPONSE_TIMEOUT_MS = 30_000;
 
 class FakeDesktopWindowWebContents implements DesktopWindowWebContents {
   public devToolsOpenCount = 0;
@@ -486,7 +487,10 @@ describe("desktop window factory", () => {
           url,
         });
       };
-      const loading = factory.loadUrl({ url: "data:text/html,loading" });
+      const loading = factory.loadUrl({
+        responseTimeoutMs: null,
+        url: "data:text/html,loading",
+      });
       if (rejects) {
         await expect(loading).rejects.toThrow(`(${errno})`);
       } else {
@@ -515,13 +519,16 @@ describe("desktop window factory", () => {
       });
     vi.useFakeTimers();
     try {
-      const loading = factory.loadUrl({ url: "https://bb.example.com/" });
+      const loading = factory.loadUrl({
+        responseTimeoutMs: RESPONSE_TIMEOUT_MS,
+        url: "https://bb.example.com/",
+      });
       const failed = expect(loading).rejects.toMatchObject({
         code: "ERR_TIMED_OUT",
         errno: -7,
         message: "ERR_TIMED_OUT (-7) loading 'https://bb.example.com/'",
       });
-      await vi.advanceTimersByTimeAsync(NAVIGATION_RESPONSE_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(RESPONSE_TIMEOUT_MS);
       await failed;
       expect(window.webContents.stopCount).toBe(1);
       expect(window.webContents.navigateListeners.size).toBe(0);
@@ -543,12 +550,41 @@ describe("desktop window factory", () => {
       });
     vi.useFakeTimers();
     try {
-      const loading = factory.loadUrl({ url: "https://bb.example.com/" });
-      await vi.advanceTimersByTimeAsync(2 * NAVIGATION_RESPONSE_TIMEOUT_MS);
+      const loading = factory.loadUrl({
+        responseTimeoutMs: RESPONSE_TIMEOUT_MS,
+        url: "https://bb.example.com/",
+      });
+      await vi.advanceTimersByTimeAsync(2 * RESPONSE_TIMEOUT_MS);
       expect(window.webContents.stopCount).toBe(0);
       finishLoad();
       await expect(loading).resolves.toBeUndefined();
       expect(window.webContents.navigateListeners.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits for a silent server when the load has no deadline", async () => {
+    const { createdWindows, factory } = await createFactoryHarness();
+    await factory.createWindow({ initialUrl: null, stateKey: null });
+    const window = createdWindows[0];
+    if (!window) throw new Error("Expected a window");
+    let finishLoad = (): void => {};
+    window.loadURL = () =>
+      new Promise((resolve) => {
+        finishLoad = resolve;
+      });
+    vi.useFakeTimers();
+    try {
+      const loading = factory.loadUrl({
+        responseTimeoutMs: null,
+        url: "http://127.0.0.1:38886/",
+      });
+      await vi.advanceTimersByTimeAsync(10 * RESPONSE_TIMEOUT_MS);
+      expect(window.webContents.stopCount).toBe(0);
+      expect(window.webContents.navigateListeners.size).toBe(0);
+      finishLoad();
+      await expect(loading).resolves.toBeUndefined();
     } finally {
       vi.useRealTimers();
     }
@@ -640,7 +676,10 @@ describe("desktop window factory", () => {
       stateKey: null,
     });
     factory.zoom(createdWindows[1]!.webContents.id, "in");
-    await factory.loadUrl({ url: "https://two.example" });
+    await factory.loadUrl({
+      responseTimeoutMs: null,
+      url: "https://two.example",
+    });
     expect(
       createdWindows.map((window) => window.webContents.getZoomFactor()),
     ).toEqual([1.5, 1.5]);

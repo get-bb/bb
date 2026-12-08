@@ -142,6 +142,7 @@ interface RestoreDesktopWindowsArgs {
 }
 
 interface LoadDesktopWindowsUrlArgs {
+  responseTimeoutMs: number | null;
   url: string;
 }
 
@@ -167,6 +168,7 @@ interface ResolveWindowStateKeyArgs {
 
 interface LoadUrlIntoWindowArgs {
   browserWindow: DesktopBrowserWindow;
+  responseTimeoutMs: number | null;
   url: string;
 }
 
@@ -240,7 +242,6 @@ function createWindowOptions(
 
 const NET_ERROR_ABORTED = -3;
 const NET_ERROR_TIMED_OUT = -7;
-export const NAVIGATION_RESPONSE_TIMEOUT_MS = 30_000;
 
 function isAbortedLoad(error: unknown): boolean {
   return (
@@ -251,16 +252,20 @@ function isAbortedLoad(error: unknown): boolean {
 }
 
 async function loadUrlIntoWindow(args: LoadUrlIntoWindowArgs): Promise<void> {
+  const { responseTimeoutMs } = args;
   const { webContents } = args.browserWindow;
   let timedOut = false;
-  const responseTimer = setTimeout(() => {
-    timedOut = true;
-    webContents.stop();
-  }, NAVIGATION_RESPONSE_TIMEOUT_MS);
+  let responseTimer: ReturnType<typeof setTimeout> | null = null;
   const onResponse = (): void => {
-    clearTimeout(responseTimer);
+    if (responseTimer !== null) clearTimeout(responseTimer);
   };
-  webContents.on("did-navigate", onResponse);
+  if (responseTimeoutMs !== null) {
+    responseTimer = setTimeout(() => {
+      timedOut = true;
+      webContents.stop();
+    }, responseTimeoutMs);
+    webContents.on("did-navigate", onResponse);
+  }
   try {
     await args.browserWindow.loadURL(args.url);
   } catch (error) {
@@ -277,8 +282,10 @@ async function loadUrlIntoWindow(args: LoadUrlIntoWindowArgs): Promise<void> {
     }
     throw error;
   } finally {
-    clearTimeout(responseTimer);
-    webContents.off("did-navigate", onResponse);
+    if (responseTimer !== null) {
+      clearTimeout(responseTimer);
+      webContents.off("did-navigate", onResponse);
+    }
   }
 }
 
@@ -454,6 +461,7 @@ export function createDesktopWindowFactory(
       if (createArgs.initialUrl !== null) {
         await loadUrlIntoWindow({
           browserWindow,
+          responseTimeoutMs: null,
           url: createArgs.initialUrl,
         });
       }
@@ -495,6 +503,7 @@ export function createDesktopWindowFactory(
       loadPromises.push(
         loadUrlIntoWindow({
           browserWindow,
+          responseTimeoutMs: args.responseTimeoutMs,
           url: args.url,
         }),
       );
