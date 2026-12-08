@@ -91,6 +91,21 @@ export function previewTimelineRowOutput(row: TimelineRow): TimelineRow {
   };
 }
 
+const shortenedRowCaches = new Map<string, WeakMap<TimelineRow, TimelineRow>>();
+
+function getShortenedRowCache(
+  maxInlineOutputChars: number,
+  preview: boolean,
+): WeakMap<TimelineRow, TimelineRow> {
+  const cacheKey = `${maxInlineOutputChars}:${preview}`;
+  let cache = shortenedRowCaches.get(cacheKey);
+  if (cache === undefined) {
+    cache = new WeakMap();
+    shortenedRowCaches.set(cacheKey, cache);
+  }
+  return cache;
+}
+
 interface ShortenTimelineResponseOutputsOptions {
   maxInlineOutputChars: number;
   preview: boolean;
@@ -100,11 +115,16 @@ export function shortenTimelineResponseOutputs(
   response: ThreadTimelineWindow,
   { maxInlineOutputChars, preview }: ShortenTimelineResponseOutputsOptions,
 ): ThreadTimelineWindow {
+  const rowCache = getShortenedRowCache(maxInlineOutputChars, preview);
   const shorten = (rows: TimelineRow[]) =>
-    mapTimelineRowTree(rows, (row) => {
-      const truncated = truncateRowOutputs(row, maxInlineOutputChars);
-      return preview ? previewTimelineRowOutput(truncated) : truncated;
-    });
+    mapTimelineRowTree(
+      rows,
+      (row) => {
+        const truncated = truncateRowOutputs(row, maxInlineOutputChars);
+        return preview ? previewTimelineRowOutput(truncated) : truncated;
+      },
+      rowCache,
+    );
   const rows = shorten(response.rows);
   const updates = response.timelinePage.olderRowUpdates;
   const olderRowUpdates = updates && shorten(updates);
