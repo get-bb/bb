@@ -27,6 +27,10 @@ import { registerPluginRoutes } from "../../../src/routes/plugins.js";
 import { createPluginInstallJobs } from "../../../src/services/plugins/plugin-install-jobs.js";
 import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
 import {
+  resetEventLoopWorkForTests,
+  takeEventLoopWorkWindowSnapshot,
+} from "../../../src/services/system/event-loop-work.js";
+import {
   createPluginService,
   type PluginService,
 } from "../../../src/services/plugins/plugin-service.js";
@@ -787,5 +791,64 @@ describe("plugin settings + storage", () => {
     expect(service.list().find((p) => p.id === "healthy")?.status).toBe(
       "running",
     );
+  });
+
+  it("attributes slow plugin SQLite transactions after an await to the plugin invocation", async () => {
+    const rootDir = await writePlugin(workDir, {
+      name: "bb-plugin-slow-sqlite",
+      serverSource: `
+        export default function plugin(bb: any) {
+          const pluginDb = bb.storage.database();
+          pluginDb.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL)");
+          const blocker = new Int32Array(new SharedArrayBuffer(4));
+          pluginDb.function("block_main_thread", () => {
+            Atomics.wait(blocker, 0, 0, 60);
+            return 0;
+          });
+          const insert = pluginDb.prepare("INSERT INTO items (name) VALUES (?)");
+          const slowRead = pluginDb.prepare("SELECT block_main_thread()");
+          const writeAndBlock = pluginDb.transaction(() => {
+            insert.run("item");
+            slowRead.get();
+          });
+          bb.http.route(
+            "POST",
+            "/",
+            async (c: any) => {
+              await new Promise((resolve) => setTimeout(resolve, 0));
+              writeAndBlock.immediate();
+              return c.json({ ok: true });
+            },
+            { auth: "none" },
+          );
+        }
+      `,
+    });
+    await service.installPath(rootDir);
+    const app = new Hono();
+    registerPluginRoutes(
+      app,
+      { config: { serverPort: 3334 }, db },
+      service,
+      createPluginInstallJobs({ notifyChanged: () => {} }),
+      createPluginUpdateJobs({ notifyChanged: () => {} }),
+    );
+    resetEventLoopWorkForTests();
+    takeEventLoopWorkWindowSnapshot();
+
+    const response = await app.request("/plugins/slow-sqlite/http/", {
+      method: "POST",
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+
+    const snapshot = takeEventLoopWorkWindowSnapshot();
+    expect(snapshot.longestSynchronousWork).toMatch(
+      /^db:transaction immediate: INSERT INTO items/u,
+    );
+    expect(snapshot.longestSynchronousWorkCaller).toBe(
+      "plugin:slow-sqlite http POST /",
+    );
+    expect(snapshot.longestSynchronousWorkWallMs).toBeGreaterThanOrEqual(55);
   });
 });
