@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   definePluginApp,
+  experimental_lazy,
   experimental_ProviderIcon as ProviderIcon,
   experimental_useSidebarThreads,
   experimental_usePluginId,
@@ -54,7 +55,11 @@ import {
   usageFeedbackMessages,
 } from "./usage-feedback.js";
 
-import { UsageSettings } from "./settings.js";
+const UsageSettings = experimental_lazy(() =>
+  import("./settings.js").then((module) => ({
+    default: module.UsageSettings,
+  })),
+);
 
 export interface UsageStoreSnapshot {
   data: UsageSnapshot | null;
