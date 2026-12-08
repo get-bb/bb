@@ -1198,6 +1198,46 @@ describe("snapshot content pagination", () => {
       }),
     ).toEqual([{ ...summary, children: [child] }]);
   });
+
+  it("deduplicates shared turn children on the first merge and preserves the merged turn object on later deltas", () => {
+    const child = commandRow({ id: "repeated-command", sequence: 2 });
+    const summary = turnSummaryRow({
+      id: "summary",
+      sequence: 2,
+      children: [child, child],
+    });
+    const firstReply = userRow({ id: "user-1", sequence: 3 });
+    const current = makeLoadedTimelineState([summary], null);
+    const firstLatest = makeTimelineResponse([summary, firstReply], null);
+    firstLatest.timelinePage.historySnapshot =
+      current.historySnapshot ?? firstLatest.timelinePage.historySnapshot;
+
+    const afterFirst = mergeLoadedTimelineWithLatest({
+      current,
+      latestTimeline: firstLatest,
+      surfaceKey: current.surfaceKey,
+    });
+    const mergedSummary = afterFirst.rows[0]!;
+    expect(mergedSummary).not.toBe(summary);
+    expect(
+      mergedSummary.kind === "turn" ? mergedSummary.children : null,
+    ).toEqual([child]);
+
+    const secondReply = userRow({ id: "user-2", sequence: 4 });
+    const secondLatest = makeTimelineResponse(
+      [mergedSummary, firstReply, secondReply],
+      null,
+    );
+    secondLatest.timelinePage.historySnapshot =
+      afterFirst.historySnapshot ?? secondLatest.timelinePage.historySnapshot;
+
+    const afterSecond = mergeLoadedTimelineWithLatest({
+      current: afterFirst,
+      latestTimeline: secondLatest,
+      surfaceKey: afterFirst.surfaceKey,
+    });
+    expect(afterSecond.rows[0]).toBe(mergedSummary);
+  });
 });
 
 describe("releasing rows above the latest window", () => {
