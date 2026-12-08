@@ -2,7 +2,7 @@ import type { PostHog } from "posthog-js";
 import { useEffect } from "react";
 import type { ArrivalSource } from "./arrival-source";
 import { POSTHOG_PROXY_PATH, POSTHOG_UI_HOST } from "./posthog-proxy";
-import type { CtaPlacement } from "./site";
+import type { CtaPlacement, MobileAppPlatform } from "./site";
 import type { TestimonialSource } from "./testimonials";
 
 type LandingEvent =
@@ -37,6 +37,10 @@ type LandingEvent =
   | {
       name: "landing_send_to_computer_clicked";
       properties: { placement: CtaPlacement };
+    }
+  | {
+      name: "landing_mobile_app_clicked";
+      properties: { placement: CtaPlacement; platform: MobileAppPlatform };
     }
   | {
       name: "guide_prompt_copied";

@@ -568,6 +568,24 @@ html:has(.nav-sticky) {
   gap: 13px;
 }
 
+.install-phone {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--subtle);
+}
+
+.install-phone a {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--ink) 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.install-phone a:hover {
+  text-decoration-color: currentColor;
+}
+
 .install-actions {
   display: flex;
   gap: 12px 36px;
