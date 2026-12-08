@@ -4173,6 +4173,14 @@ describe("Account Pool plugin", () => {
       expect(stillRejected?.error).toBe(
         "OAuth refresh failed with HTTP 400. invalid_grant.",
       );
+      const expiredUsage = usageMeasurementSchema.parse(
+        await fixture.host.harness.behavior.callRpc(usageFetchMethod, {
+          resourceId: fixture.account.id,
+          refresh: false,
+        }),
+      ).usage;
+      expect(expiredUsage.status).toBe("expired");
+      expect(refreshCalls).toBe(2);
       expect(fixture.host.harness.inspection.logEntries).toContainEqual({
         level: "warn",
         message: expect.stringContaining(

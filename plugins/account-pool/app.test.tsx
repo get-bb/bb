@@ -251,6 +251,34 @@ describe("Account Pool settings", () => {
     expect(slot.queryByRole("button", { name: "Add another" })).toBeNull();
   });
 
+  it("marks an OAuth account whose login failed and offers sign-in on its row", async () => {
+    const slot = render(
+      [
+        account({
+          status: "error",
+          error: "OAuth refresh failed with HTTP 400. invalid_grant.",
+        }),
+      ],
+      {
+        "login.start": () => ({
+          sessionId: "22222222-2222-4222-8222-222222222222",
+          authorizeUrl: "https://claude.ai/oauth/authorize?state=state",
+        }),
+      },
+    );
+    expect(await slot.findByText("Sign-in needed")).toBeTruthy();
+    fireEvent.click(slot.getByRole("button", { name: "Sign in again" }));
+    expect(
+      await slot.findByRole("dialog", {
+        name: "Sign in again to person@example.com",
+      }),
+    ).toBeTruthy();
+    expect(slot.rpcCalls).toContainEqual({
+      method: "login.start",
+      input: { kind: "relogin", accountId: account().id },
+    });
+  });
+
   it("shows a refused Claude re-login inside the sign-in dialog", async () => {
     const refusal =
       "This login is for spouse@example.com, not person@example.com.";

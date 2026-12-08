@@ -130,3 +130,57 @@ export const usageSourceRpcContract = defineRpcContract({
       "Returns actual usage for exactly one listed resource, even when refresh is false. False permits cached observations; true requests a fresh attempt. Never collects other resources as a side effect. A removed resource fails the RPC; consumers relist. Per-account authentication and collection failures are usage states. observedAt is the last successful measurement time.",
   },
 });
+
+export const usageSignInStartMethod = "provider-usage.v1.startSignIn";
+export const usageSignInFinishMethod = "provider-usage.v1.finishSignIn";
+export const usageSignInStartOutputSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z
+      .literal("code")
+      .describe(
+        "Open url in a browser; the provider shows a code that the user pastes back.",
+      ),
+    sessionId: z.string().min(1),
+    url: z.string().url(),
+  }),
+  z.object({
+    kind: z
+      .literal("device")
+      .describe(
+        "Open url in a browser and enter userCode there; poll finishSignIn until it completes.",
+      ),
+    sessionId: z.string().min(1),
+    url: z.string().url(),
+    userCode: z.string().min(1),
+    intervalMs: z.number().int().positive(),
+  }),
+]);
+export const usageSignInFinishOutputSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("pending") }),
+  z.object({ status: z.literal("complete") }),
+  z.object({ status: z.literal("error"), message: z.string().min(1) }),
+]);
+export const usageSignInRpcContract = defineRpcContract({
+  [usageSignInStartMethod]: {
+    input: z.object({ resourceId: z.string().min(1) }),
+    output: usageSignInStartOutputSchema,
+    experimental_description:
+      "Optional. Starts signing one listed resource's account in again, for a resource whose usage is expired or unauthenticated.",
+  },
+  [usageSignInFinishMethod]: {
+    input: z.object({
+      sessionId: z.string().min(1),
+      code: z
+        .string()
+        .trim()
+        .min(1)
+        .nullable()
+        .describe(
+          "The pasted code for a code sign-in; null to poll a device sign-in.",
+        ),
+    }),
+    output: usageSignInFinishOutputSchema,
+    experimental_description:
+      "Optional. Completes a code sign-in with its pasted code, or polls a device sign-in. complete means the account's next usage fetch is fresh.",
+  },
+});

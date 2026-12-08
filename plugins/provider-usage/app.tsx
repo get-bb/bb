@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useState,
@@ -14,6 +15,7 @@ import {
   experimental_usePluginId,
   type ExperimentalSidebarFooterDisclosureProps,
   useBbContext,
+  useBbNavigate,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
@@ -55,6 +57,15 @@ import {
 } from "./usage-feedback.js";
 
 import { UsageSettings } from "./settings.js";
+import {
+  finishSourceSignIn,
+  openSourcePluginSettings,
+  sourcePluginId,
+  sourceResourceId,
+  startSourceSignIn,
+  type PluginManagementNavigate,
+  type SourceSignInFinish,
+} from "./source-sign-in.js";
 
 export interface UsageStoreSnapshot {
   data: UsageSnapshot | null;
@@ -350,16 +361,275 @@ function accountStatusMessage(
   }
 }
 
+type SignInStep =
+  | { step: "idle"; error: string | null }
+  | { step: "starting" }
+  | {
+      step: "code";
+      sessionId: string;
+      url: string;
+      code: string;
+      submitting: boolean;
+      error: string | null;
+    }
+  | {
+      step: "device";
+      sessionId: string;
+      url: string;
+      userCode: string;
+      intervalMs: number;
+    };
+
+function SourceSignIn({
+  pluginId,
+  resourceId,
+  onSignedIn,
+}: {
+  pluginId: string;
+  resourceId: string;
+  onSignedIn: () => void;
+}) {
+  const navigate = useBbNavigate() as PluginManagementNavigate;
+  const ownPluginId = experimental_usePluginId();
+  const [state, setState] = useState<SignInStep>({ step: "idle", error: null });
+  const target = { pluginId, resourceId };
+
+  const start = async () => {
+    setState({ step: "starting" });
+    try {
+      const started = await startSourceSignIn(ownPluginId, target);
+      navigate.openUrl(started.url);
+      setState(
+        started.kind === "code"
+          ? {
+              step: "code",
+              sessionId: started.sessionId,
+              url: started.url,
+              code: "",
+              submitting: false,
+              error: null,
+            }
+          : {
+              step: "device",
+              sessionId: started.sessionId,
+              url: started.url,
+              userCode: started.userCode,
+              intervalMs: started.intervalMs,
+            },
+      );
+    } catch (cause) {
+      setState({
+        step: "idle",
+        error: cause instanceof Error ? cause.message : String(cause),
+      });
+    }
+  };
+
+  const finished = (result: SourceSignInFinish) => {
+    if (result.status === "complete") {
+      setState({ step: "idle", error: null });
+      onSignedIn();
+      return true;
+    }
+    if (result.status === "error") {
+      setState({ step: "idle", error: result.message });
+      return true;
+    }
+    return false;
+  };
+
+  const submitCode = async () => {
+    if (state.step !== "code" || state.code.trim() === "") return;
+    const { sessionId } = state;
+    setState({ ...state, submitting: true, error: null });
+    try {
+      finished(
+        await finishSourceSignIn(ownPluginId, {
+          ...target,
+          sessionId,
+          code: state.code.trim(),
+        }),
+      );
+    } catch (cause) {
+      setState((current) =>
+        current.step === "code"
+          ? {
+              ...current,
+              submitting: false,
+              error: cause instanceof Error ? cause.message : String(cause),
+            }
+          : current,
+      );
+    }
+  };
+
+  const deviceSessionId = state.step === "device" ? state.sessionId : null;
+  const deviceIntervalMs = state.step === "device" ? state.intervalMs : null;
+  const pollDevice = useEffectEvent(
+    (sessionId: string, stop: () => void, isStopped: () => boolean) => {
+      void finishSourceSignIn(ownPluginId, {
+        ...target,
+        sessionId,
+        code: null,
+      })
+        .then((result) => {
+          if (!isStopped() && finished(result)) stop();
+        })
+        .catch(() => undefined);
+    },
+  );
+  useEffect(() => {
+    if (deviceSessionId === null || deviceIntervalMs === null) return;
+    let stopped = false;
+    const timer = window.setInterval(
+      () =>
+        pollDevice(
+          deviceSessionId,
+          () => window.clearInterval(timer),
+          () => stopped,
+        ),
+      deviceIntervalMs,
+    );
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [deviceSessionId, deviceIntervalMs]);
+
+  if (state.step === "code")
+    return (
+      <form
+        className="col-span-full flex flex-col gap-1.5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submitCode();
+        }}
+      >
+        <p className="text-2xs text-subtle-foreground">
+          Sign in in the browser, then paste the code it shows.{" "}
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-sidebar-foreground"
+            onClick={() => navigate.openUrl(state.url)}
+          >
+            Open again
+          </button>
+        </p>
+        <div className="flex gap-1.5">
+          <input
+            aria-label="Sign-in code"
+            autoFocus
+            value={state.code}
+            disabled={state.submitting}
+            placeholder="Paste code"
+            className="h-6 min-w-0 flex-1 rounded-sm border border-sidebar-border bg-transparent px-1.5 text-2xs text-sidebar-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            onChange={(event) =>
+              setState({ ...state, code: event.target.value, error: null })
+            }
+          />
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            className="h-6 px-2 text-2xs"
+            disabled={state.submitting || state.code.trim() === ""}
+          >
+            {state.submitting ? "Signing in…" : "Done"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-6 px-2 text-2xs"
+            disabled={state.submitting}
+            onClick={() => setState({ step: "idle", error: null })}
+          >
+            Cancel
+          </Button>
+        </div>
+        {state.error === null ? null : (
+          <p className="text-2xs text-destructive">{state.error}</p>
+        )}
+      </form>
+    );
+
+  if (state.step === "device")
+    return (
+      <div className="col-span-full flex flex-col gap-1.5">
+        <p className="text-2xs text-subtle-foreground">
+          Enter{" "}
+          <span className="font-mono text-sidebar-foreground">
+            {state.userCode}
+          </span>{" "}
+          in the browser. Usage updates once you finish.{" "}
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-sidebar-foreground"
+            onClick={() => navigate.openUrl(state.url)}
+          >
+            Open again
+          </button>
+        </p>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-6 justify-self-start px-2 text-2xs"
+          onClick={() => setState({ step: "idle", error: null })}
+        >
+          Cancel
+        </Button>
+      </div>
+    );
+
+  return (
+    <div className="col-span-full flex flex-col items-start gap-1.5">
+      <div className="flex gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-6 px-2 text-2xs"
+          disabled={state.step === "starting"}
+          onClick={() => void start()}
+        >
+          {state.step === "starting" ? "Opening browser…" : "Sign in"}
+        </Button>
+        {state.step === "idle" && state.error !== null ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-6 px-2 text-2xs"
+            onClick={() =>
+              openSourcePluginSettings(navigate, ownPluginId, pluginId)
+            }
+          >
+            Open settings
+          </Button>
+        ) : null}
+      </div>
+      {state.step === "idle" && state.error !== null ? (
+        <p className="text-2xs text-destructive">{state.error}</p>
+      ) : null}
+    </div>
+  );
+}
+
 function AccountUsage({
   account,
   loading,
   unavailable,
   showProvider,
+  sourcePluginId,
+  onSignedIn,
 }: {
   account: UsageProvider;
   loading: boolean;
   unavailable: boolean;
   showProvider: boolean;
+  sourcePluginId: string | null;
+  onSignedIn: () => void;
 }) {
   const usage = account.usage;
   const email = usage?.status === "ok" ? usage.accountEmail : null;
@@ -367,6 +637,11 @@ function AccountUsage({
   const plan = usage?.status === "ok" ? usage.planLabel : null;
   const windows =
     usage?.status === "ok" ? currentUsageWindows(usage.windows) : [];
+  const signInResourceId =
+    sourcePluginId !== null &&
+    (usage?.status === "expired" || usage?.status === "unauthenticated")
+      ? sourceResourceId(account.id, sourcePluginId)
+      : null;
   const message =
     usage === null && loading
       ? usageFeedbackMessages.loading
@@ -416,11 +691,19 @@ function AccountUsage({
         <p className="col-span-full text-2xs text-subtle-foreground">
           {message}
         </p>
-      ) : (
-        windows.map((window) => (
-          <UsageWindow key={window.label} window={window} />
-        ))
-      )}
+      ) : null}
+      {signInResourceId !== null && sourcePluginId !== null ? (
+        <SourceSignIn
+          pluginId={sourcePluginId}
+          resourceId={signInResourceId}
+          onSignedIn={onSignedIn}
+        />
+      ) : null}
+      {message !== null
+        ? null
+        : windows.map((window) => (
+            <UsageWindow key={window.label} window={window} />
+          ))}
     </section>
   );
 }
@@ -430,11 +713,15 @@ function ProviderAccounts({
   loading,
   unavailable,
   showProvider,
+  sourcePluginId,
+  onSignedIn,
 }: {
   accounts: UsageProvider[];
   loading: boolean;
   unavailable: boolean;
   showProvider: boolean;
+  sourcePluginId: string | null;
+  onSignedIn: () => void;
 }) {
   return accounts.map((account) => (
     <AccountUsage
@@ -443,6 +730,8 @@ function ProviderAccounts({
       loading={loading}
       unavailable={unavailable}
       showProvider={showProvider}
+      sourcePluginId={sourcePluginId}
+      onSignedIn={onSignedIn}
     />
   ));
 }
@@ -915,6 +1204,8 @@ export function ProviderUsageStatusContent({
                   loading={snapshot.isRefreshing}
                   unavailable={unavailable}
                   showProvider
+                  sourcePluginId={sourcePluginId(activeMachine?.id)}
+                  onSignedIn={reload}
                 />
               </div>
             ))}
@@ -926,6 +1217,8 @@ export function ProviderUsageStatusContent({
               loading={snapshot.isRefreshing}
               unavailable={unavailable}
               showProvider={false}
+              sourcePluginId={sourcePluginId(activeMachine?.id)}
+              onSignedIn={reload}
             />
           </div>
         )}

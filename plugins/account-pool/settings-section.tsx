@@ -225,6 +225,10 @@ function writeCachedStatus(status: PoolStatus): void {
   }
 }
 
+function needsSignIn(account: AccountSummary): boolean {
+  return account.kind === "oauth" && account.status === "error";
+}
+
 function statusPresentation(account: AccountSummary): {
   label: string;
   dot: string;
@@ -241,6 +245,8 @@ function statusPresentation(account: AccountSummary): {
       dot: "bg-destructive",
     };
   }
+  if (needsSignIn(account))
+    return { label: "Sign-in needed", dot: "bg-destructive" };
   if (account.status === "error")
     return { label: "Error", dot: "bg-destructive" };
   if (account.status === "disabled")
@@ -512,6 +518,17 @@ function AccountRow({
             ))}
           </div>
         </button>
+        {needsSignIn(account) ? (
+          <Button
+            size="sm"
+            variant="outline"
+            className="relative shrink-0"
+            disabled={pending}
+            onClick={() => onAction("relogin")}
+          >
+            Sign in again
+          </Button>
+        ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button

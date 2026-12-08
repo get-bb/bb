@@ -1,11 +1,18 @@
 import { type BbPluginApi } from "@get-bb/plugin-sdk";
 import { accountPlan, type AccountSummary } from "./contracts.js";
 import type { AccountPoolHub } from "./hub.js";
+import type { ClaudeOAuthLogin } from "./oauth-login.js";
+import type { CodexDeviceLogin } from "./codex-device-login.js";
 import {
   usageSourceRpcContract,
   usageListMethod,
   usageFetchMethod,
+  usageSignInRpcContract,
+  usageSignInStartMethod,
+  usageSignInFinishMethod,
   type UsageResource,
+  type UsageSignInFinish,
+  type UsageSignInStart,
 } from "./usage-contract.js";
 
 export function usageWindowLabel(
@@ -129,6 +136,17 @@ export function registerUsageSource(
             accountEmail: account.email,
             planLabel: plan?.label ?? null,
           };
+          if (account.error !== null)
+            return {
+              id: account.id,
+              accountKey: accountKey(account),
+              providerId:
+                account.provider === "claude" ? "claude-code" : "codex",
+              label: account.label,
+              scope: { kind: "shared" },
+              observedAt: account.observedAt,
+              usage: { status: "expired", ...accountFields },
+            };
           const currentTime = now();
           const hasCurrentWindow =
             account.limitWindows.some(
@@ -146,9 +164,6 @@ export function registerUsageSource(
           const surfaceCheckFailure =
             refresh || account.observedAt === null || !hasCurrentWindow;
           const error =
-            (account.error === null
-              ? null
-              : "Usage could not be collected for this account. Try refreshing usage.") ??
             (surfaceCheckFailure
               ? checkFailure === "rate-limited"
                 ? `${account.provider === "claude" ? "Anthropic" : "OpenAI"} is rate-limiting usage checks for this account.`
@@ -184,6 +199,100 @@ export function registerUsageSource(
       experimental_discoverable: true,
       experimental_description:
         "Usage windows for Account Pooler's signed-in subscription accounts, independent of routing settings and host-local credentials. API-key accounts have no usage windows and are not listed.",
+    },
+  );
+}
+
+export function registerUsageSignIn(
+  bb: BbPluginApi,
+  hub: AccountPoolHub,
+  login: Pick<ClaudeOAuthLogin, "start" | "complete">,
+  codexLogin: Pick<CodexDeviceLogin, "start" | "poll">,
+) {
+  const sessions = new Map<
+    string,
+    { provider: "claude" | "codex"; accountId: string }
+  >();
+  const completed = async (
+    sessionId: string,
+    accountId: string,
+  ): Promise<UsageSignInFinish> => {
+    sessions.delete(sessionId);
+    await hub.refreshUsage(accountId, true).catch(() => undefined);
+    return { status: "complete" };
+  };
+  bb.rpc.register(
+    usageSignInRpcContract,
+    {
+      async [usageSignInStartMethod]({
+        resourceId,
+      }): Promise<UsageSignInStart> {
+        const account = (await subscriptionAccounts(hub)).find(
+          (candidate) => candidate.id === resourceId,
+        );
+        if (account === undefined)
+          throw new Error("Usage resource no longer exists.");
+        const target = { kind: "relogin" as const, accountId: account.id };
+        if (account.provider === "claude") {
+          const started = await login.start(target);
+          sessions.set(started.sessionId, {
+            provider: "claude",
+            accountId: account.id,
+          });
+          return {
+            kind: "code",
+            sessionId: started.sessionId,
+            url: started.authorizeUrl,
+          };
+        }
+        const started = await codexLogin.start(target);
+        sessions.set(started.sessionId, {
+          provider: "codex",
+          accountId: account.id,
+        });
+        return {
+          kind: "device",
+          sessionId: started.sessionId,
+          url: started.verificationUri,
+          userCode: started.userCode,
+          intervalMs: started.intervalMs,
+        };
+      },
+      async [usageSignInFinishMethod]({
+        sessionId,
+        code,
+      }): Promise<UsageSignInFinish> {
+        const session = sessions.get(sessionId);
+        if (session === undefined)
+          return {
+            status: "error",
+            message: "This sign-in expired. Start again.",
+          };
+        if (session.provider === "claude") {
+          if (code === null) return { status: "pending" };
+          try {
+            await login.complete({ sessionId, pasted: code });
+          } catch (error) {
+            return {
+              status: "error",
+              message: error instanceof Error ? error.message : String(error),
+            };
+          }
+          return completed(sessionId, session.accountId);
+        }
+        const polled = await codexLogin.poll({ sessionId });
+        if (polled.status === "pending") return { status: "pending" };
+        if (polled.status === "error") {
+          sessions.delete(sessionId);
+          return { status: "error", message: polled.message };
+        }
+        return completed(sessionId, session.accountId);
+      },
+    },
+    {
+      experimental_discoverable: true,
+      experimental_description:
+        "Signs an Account Pooler subscription account in again from its usage card.",
     },
   );
 }

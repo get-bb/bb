@@ -14,6 +14,14 @@ import {
   type LoginTarget,
 } from "./contracts.js";
 import { createAccountPoolPlugin } from "./server.js";
+import {
+  usageFetchMethod,
+  usageMeasurementSchema,
+  usageSignInFinishMethod,
+  usageSignInFinishOutputSchema,
+  usageSignInStartMethod,
+  usageSignInStartOutputSchema,
+} from "./usage-contract.js";
 import { AccountStore } from "./store.js";
 
 const UPSTREAM = "https://anthropic.test";
@@ -291,6 +299,85 @@ async function sendMessage(pool: Pool, sessionId: string): Promise<number> {
 }
 
 describe("Account Pooler logins", () => {
+  it("signs an expired account in again from its usage card", async () => {
+    const providers = new FakeProviders();
+    const pool = await startPool(providers);
+    const stale = providers.grant(ME);
+    const account = await pool.store.add(
+      {
+        provider: "claude",
+        kind: "oauth",
+        label: "Card",
+        email: ME.email,
+        accountUuid: ME.uuid,
+        subscriptionType: "max",
+        rateLimitTier: null,
+        enabled: true,
+        priority: 7,
+      },
+      {
+        kind: "oauth",
+        accessToken: stale.access,
+        refreshToken: stale.refresh,
+        expiresAt: Date.now() - 1_000,
+      },
+    );
+    providers.refresh(stale.refresh);
+    expect(await sendMessage(pool, "session-card")).not.toBe(200);
+    const usage = async () =>
+      usageMeasurementSchema.parse(
+        await pool.host.harness.behavior.callRpc(usageFetchMethod, {
+          resourceId: account.id,
+          refresh: false,
+        }),
+      ).usage;
+    expect((await usage()).status).toBe("expired");
+
+    const started = usageSignInStartOutputSchema.parse(
+      await pool.host.harness.behavior.callRpc(usageSignInStartMethod, {
+        resourceId: account.id,
+      }),
+    );
+    if (started.kind !== "code") throw new Error("Expected a code sign-in.");
+    const state = new URL(started.url).searchParams.get("state");
+    const finish = async (code: string | null) =>
+      usageSignInFinishOutputSchema.parse(
+        await pool.host.harness.behavior.callRpc(usageSignInFinishMethod, {
+          sessionId: started.sessionId,
+          code,
+        }),
+      );
+    expect(await finish(null)).toEqual({ status: "pending" });
+    providers.nextClaudeLogin = SPOUSE;
+    expect(await finish(`code#${state}`)).toMatchObject({ status: "error" });
+    expect((await summary(pool, account.id)).error).not.toBeNull();
+
+    const again = usageSignInStartOutputSchema.parse(
+      await pool.host.harness.behavior.callRpc(usageSignInStartMethod, {
+        resourceId: account.id,
+      }),
+    );
+    providers.nextClaudeLogin = ME;
+    expect(
+      usageSignInFinishOutputSchema.parse(
+        await pool.host.harness.behavior.callRpc(usageSignInFinishMethod, {
+          sessionId: again.sessionId,
+          code: `code#${new URL(again.url).searchParams.get("state")}`,
+        }),
+      ),
+    ).toEqual({ status: "complete" });
+    expect((await summary(pool, account.id)).error).toBeNull();
+    expect((await usage()).status).not.toBe("expired");
+    expect(
+      usageSignInFinishOutputSchema.parse(
+        await pool.host.harness.behavior.callRpc(usageSignInFinishMethod, {
+          sessionId: again.sessionId,
+          code: "code#state",
+        }),
+      ),
+    ).toMatchObject({ status: "error" });
+  });
+
   it("re-login replaces a refresh chain shared with this machine without touching the machine's chain", async () => {
     const providers = new FakeProviders();
     const pool = await startPool(providers);

@@ -592,7 +592,7 @@ it.each([
                 ],
         };
   const account: UsageProvider = {
-    id: "account",
+    id: "pool:account",
     providerId: "codex",
     accountLabel: "review@example.com",
     displayName: "Codex",
@@ -638,6 +638,9 @@ it.each([
   );
   await waitFor(() =>
     expect(slot.getByText(expected, { exact: false })).toBeTruthy(),
+  );
+  expect(slot.queryByRole("button", { name: "Sign in" }) !== null).toBe(
+    state === "expired" || state === "unauthenticated",
   );
   if (state === "reset-since-update") {
     expect(slot.queryByText("42%")).toBeNull();
@@ -741,4 +744,145 @@ it("keeps a measured refresh when an older snapshot response arrives late", asyn
   expect(slot.queryByText("Usage not reported.")).toBeNull();
   expect(slot.getByText("37%")).toBeTruthy();
   await mounted.lifecycle.dispose();
+});
+
+describe("openSourcePluginSettings", () => {
+  it("opens the source plugin's management page when the host supports it", async () => {
+    const { openSourcePluginSettings } = await import("./source-sign-in");
+    const toPluginManagement = vi.fn();
+    const assign = vi.fn();
+    openSourcePluginSettings(
+      {
+        experimental_settingsHref: () => "/settings/plugins/bb--provider-usage",
+        experimental_toPluginManagement: toPluginManagement,
+      } as never,
+      "bb--provider-usage",
+      "account-pool",
+      assign,
+    );
+    expect(toPluginManagement).toHaveBeenCalledWith("account-pool");
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the source plugin's settings route on older hosts", async () => {
+    const { openSourcePluginSettings } = await import("./source-sign-in");
+    const assign = vi.fn();
+    openSourcePluginSettings(
+      {
+        experimental_settingsHref: () => "/settings/plugins/bb--provider-usage",
+      } as never,
+      "bb--provider-usage",
+      "account-pool",
+      assign,
+    );
+    expect(assign).toHaveBeenCalledWith("/settings/plugins/account-pool");
+  });
+});
+
+it("signs an expired shared account in from its card and reloads its usage", async () => {
+  const card = (usage: UsageProvider["usage"]): UsageProvider => ({
+    id: "pool:account",
+    providerId: "claude-code",
+    accountLabel: "review@example.com",
+    displayName: "Claude Code",
+    logoUrl: null,
+    icon: null,
+    strings: { iconTint: null },
+    signInHint: "This account isn’t signed in.",
+    expiredHint: "This account’s session expired.",
+    usage,
+  });
+  let signedIn = false;
+  const requests: Array<{ path: string; body: unknown }> = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), "http://bb.test").pathname;
+      const body: unknown = JSON.parse(String(init?.body ?? "null"));
+      requests.push({ path, body });
+      if (path.endsWith("/rpc/startSignIn"))
+        return Response.json({
+          ok: true,
+          result: {
+            kind: "code",
+            sessionId: "session-1",
+            url: "https://claude.ai/oauth/authorize?state=s",
+          },
+        });
+      if (path.endsWith("/rpc/finishSignIn")) {
+        signedIn = true;
+        return Response.json({ ok: true, result: { status: "complete" } });
+      }
+      return Response.json({
+        ok: true,
+        result: {
+          machines: [
+            {
+              id: "source:pool",
+              displayName: "Review pool",
+              status: "connected",
+              providers: [
+                card(
+                  signedIn
+                    ? {
+                        status: "ok",
+                        accountEmail: "review@example.com",
+                        planLabel: null,
+                        windows: [
+                          {
+                            label: "Weekly limit",
+                            usedPercent: 38,
+                            resetsAt: null,
+                            cost: null,
+                          },
+                        ],
+                      }
+                    : { status: "expired" },
+                ),
+              ],
+              error: null,
+            },
+          ],
+        },
+      });
+    }),
+  );
+  const app = await loadPluginApp(() => import("./app"));
+  const mounted = await mountPluginContentScripts(app, {
+    pluginId: "bb--provider-usage",
+  });
+  const item = app.experimentalSidebarFooterItems[0];
+  if (item?.kind !== "disclosure") throw new Error("missing disclosure");
+  const slot = renderSlot(
+    item,
+    { dismiss: vi.fn() },
+    { pluginId: "bb--provider-usage" },
+  );
+  try {
+    fireEvent.click(await slot.findByRole("button", { name: "Sign in" }));
+    const code = await slot.findByLabelText("Sign-in code");
+    expect(slot.navigateCalls).toContainEqual({
+      method: "openUrl",
+      url: "https://claude.ai/oauth/authorize?state=s",
+    });
+    expect(requests).toContainEqual({
+      path: "/api/v1/plugins/bb--provider-usage/rpc/startSignIn",
+      body: { pluginId: "pool", resourceId: "account" },
+    });
+    fireEvent.change(code, { target: { value: " code#s " } });
+    fireEvent.click(slot.getByRole("button", { name: "Done" }));
+    expect(await slot.findByText("38%")).toBeTruthy();
+    expect(requests).toContainEqual({
+      path: "/api/v1/plugins/bb--provider-usage/rpc/finishSignIn",
+      body: {
+        pluginId: "pool",
+        resourceId: "account",
+        sessionId: "session-1",
+        code: "code#s",
+      },
+    });
+    expect(slot.queryByRole("button", { name: "Sign in" })).toBeNull();
+  } finally {
+    await mounted.lifecycle.dispose();
+  }
 });

@@ -5,7 +5,7 @@ import {
 } from "./retry-contract.js";
 import { modelFamily } from "./quota.js";
 import { modelFamilySchema } from "./contracts.js";
-import { registerUsageSource } from "./usage-source.js";
+import { registerUsageSignIn, registerUsageSource } from "./usage-source.js";
 import {
   createUpstreamTransport,
   transportErrorCode,
@@ -290,6 +290,7 @@ export function createAccountPoolPlugin(
       },
     );
     registerUsageSource(bb, hub, now);
+    registerUsageSignIn(bb, hub, login, codexLogin);
     bb.rpc.register(
       accountPoolRpcContract,
       createRpcHandlers(operations, login, codexLogin, config),

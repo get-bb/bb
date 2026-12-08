@@ -18,6 +18,9 @@ import {
   type UsageResourceList,
   type UsageMeasurement,
   usageSourceRpcContract,
+  usageSignInRpcContract,
+  usageSignInStartMethod,
+  usageSignInFinishMethod,
   type UsageResource as Resource,
 } from "./usage-source-contract.js";
 
@@ -40,6 +43,22 @@ export const providerUsageRpcContract = defineRpcContract({
       maxAgeMs: z.number().check(z.int(), z.nonnegative()),
     }),
     output: usageSnapshotSchema,
+  },
+  startSignIn: {
+    input: z.strictObject({
+      pluginId: z.string().check(z.minLength(1)),
+      resourceId: z.string().check(z.minLength(1)),
+    }),
+    output: usageSignInRpcContract[usageSignInStartMethod].output,
+  },
+  finishSignIn: {
+    input: z.strictObject({
+      pluginId: z.string().check(z.minLength(1)),
+      resourceId: z.string().check(z.minLength(1)),
+      sessionId: z.string().check(z.minLength(1)),
+      code: z.nullable(z.string().check(z.minLength(1))),
+    }),
+    output: usageSignInRpcContract[usageSignInFinishMethod].output,
   },
 });
 
@@ -141,10 +160,8 @@ function resourceProvider(
     ),
     ...(resource.scope.kind === "shared"
       ? {
-          signInHint:
-            "Sign in to this account in the source plugin’s settings, then reload usage.",
-          expiredHint:
-            "This account’s session expired. Sign in again in the source plugin’s settings, then reload usage.",
+          signInHint: "This account isn’t signed in.",
+          expiredHint: "This account’s session expired.",
         }
       : {}),
     id: `${pluginId}:${resource.id}`,
@@ -381,7 +398,39 @@ export default function providerUsagePlugin(bb: BbPluginApi): void {
       );
     return { machines };
   };
-  bb.rpc.register(providerUsageRpcContract, { getUsage: readUsage });
+  const startSignIn = (input: { pluginId: string; resourceId: string }) =>
+    bb.sdk.plugins.callRpc({
+      pluginId: input.pluginId,
+      method: usageSignInStartMethod,
+      input: { resourceId: input.resourceId },
+      outputSchema: usageSignInRpcContract[usageSignInStartMethod].output,
+      signal: AbortSignal.timeout(45_000),
+    });
+  const finishSignIn = async (input: {
+    pluginId: string;
+    resourceId: string;
+    sessionId: string;
+    code: string | null;
+  }) => {
+    const result = await bb.sdk.plugins.callRpc({
+      pluginId: input.pluginId,
+      method: usageSignInFinishMethod,
+      input: { sessionId: input.sessionId, code: input.code },
+      outputSchema: usageSignInRpcContract[usageSignInFinishMethod].output,
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (result.status === "complete") {
+      const key = keyOf(input.pluginId, input.resourceId);
+      measurements.delete(key);
+      failures.delete(key);
+    }
+    return result;
+  };
+  bb.rpc.register(providerUsageRpcContract, {
+    getUsage: readUsage,
+    startSignIn,
+    finishSignIn,
+  });
   const markDirty = () => {
     for (const value of measurements.values()) value.loadedAt = 0;
   };
