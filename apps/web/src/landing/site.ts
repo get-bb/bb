@@ -59,6 +59,9 @@ export const SUBSCRIBE_PATH = "/api/subscribe";
 export const CLI_COMMAND = "npx bb-app@latest";
 export const WINDOWS_DOWNLOAD_URL = "/download/windows";
 export const DOWNLOAD_PAGE_PATH = "/download";
+export const DOWNLOAD_PHONES_PATH = `${DOWNLOAD_PAGE_PATH}#phones`;
+
+export type MobileAppPlatform = "ios" | "android";
 
 export type CtaPlacement =
   | "nav"
