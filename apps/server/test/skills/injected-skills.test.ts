@@ -13,6 +13,7 @@ import { makeTempDir } from "@bb/test-helpers";
 import { describe, expect, it } from "vitest";
 import { resolveBuiltinSkillsRootPath } from "../../src/services/skills/builtin-skills-copy.js";
 import {
+  discoverPluginSkillIds,
   resolveProjectSkillSourceFromContent,
   resolveServerOwnedSkillCatalogEntries,
   resolveSkillCatalogEntries,
@@ -232,6 +233,53 @@ describe("injected skill source discovery", () => {
       expect.objectContaining({
         candidatePath: tooManyFiles,
         reason: `Skill tree exceeds max file count ${MAX_SKILL_TREE_FILES}`,
+      }),
+    ]);
+  });
+
+  it("collects each plugin's skill names across many plugin roots", async () => {
+    const pluginsRoot = await makeTempDir();
+    const pluginSkillRoots = await Promise.all(
+      Array.from({ length: 20 }, async (_, index) => {
+        const pluginId = index === 19 ? "plugin-0" : `plugin-${index}`;
+        const rootPath = path.join(pluginsRoot, `root-${index}`);
+        await writeSkill({ rootPath, name: `skill-${index}-b` });
+        await writeSkill({ rootPath, name: `skill-${index}-a` });
+        return { pluginId, rootPath };
+      }),
+    );
+    await mkdir(
+      path.join(
+        pluginsRoot,
+        "root-7",
+        "skill-7-a",
+        ...Array.from({ length: 25 }, (_, index) => `d${index}`),
+      ),
+      { recursive: true },
+    );
+    const { logger, warnings } = createCapturingLogger();
+
+    const ids = await discoverPluginSkillIds(logger, {
+      pluginSkillRoots,
+      skillTreeRegistry: new SkillTreeRegistry(),
+    });
+
+    expect([...ids]).toEqual([
+      ["plugin-0", ["skill-0-a", "skill-0-b", "skill-19-a", "skill-19-b"]],
+      ...Array.from({ length: 18 }, (_, offset) => {
+        const index = offset + 1;
+        return [
+          `plugin-${index}`,
+          index === 7
+            ? ["skill-7-b"]
+            : [`skill-${index}-a`, `skill-${index}-b`],
+        ];
+      }),
+    ]);
+    expect(warnings.map((warning) => warning.context)).toEqual([
+      expect.objectContaining({
+        candidatePath: path.join(pluginsRoot, "root-7", "skill-7-a"),
+        reason: "Skill tree exceeds max depth 24",
       }),
     ]);
   });
