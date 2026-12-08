@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS `events_owner_stopped_background_task_idx` ON `events` (`thread_id`,`created_at`,`sequence`) WHERE "events"."item_kind" = 'backgroundTask' AND "events"."type" = 'item/backgroundTask/completed' AND "events"."item_id" IS NOT NULL AND (CASE WHEN json_valid("events"."data") THEN json_extract("events"."data", '$.item.ownerStopped') END) = 1;

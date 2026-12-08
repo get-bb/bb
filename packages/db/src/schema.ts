@@ -1045,6 +1045,11 @@ export const events = sqliteTable(
     index("events_background_task_thread_type_item_sequence_idx")
       .on(table.threadId, table.type, table.itemId, table.sequence)
       .where(sql`${table.itemKind} = 'backgroundTask'`),
+    index("events_owner_stopped_background_task_idx")
+      .on(table.threadId, table.createdAt, table.sequence)
+      .where(
+        sql`${table.itemKind} = 'backgroundTask' AND ${table.type} = 'item/backgroundTask/completed' AND ${table.itemId} IS NOT NULL AND (CASE WHEN json_valid(${table.data}) THEN json_extract(${table.data}, '$.item.ownerStopped') END) = 1`,
+      ),
     index("events_thread_type_sequence_idx").on(
       table.threadId,
       table.type,
