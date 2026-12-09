@@ -9,12 +9,15 @@ import {
   deletePluginMarketplace,
   getPluginMarketplace,
   getPluginMarketplaceIcon,
+  getPluginMarketplaceScreenshot,
+  listPluginMarketplaceScreenshots,
   listInstalledPlugins,
   listInstalledPluginsFromMarketplace,
   listPluginMarketplaceIconMetadata,
   listPluginMarketplaces,
   recordPluginMarketplaceRefreshFailure,
   replacePluginMarketplaceIcons,
+  replacePluginMarketplaceScreenshots,
   setInstalledPluginDirectProvenance,
   setPluginMarketplaceEnabled,
   upsertPluginMarketplace,
@@ -59,6 +62,10 @@ import {
 } from "../plugins/update-resolver.js";
 import { normalizePluginSubdirectory } from "../plugins/install-sources.js";
 import { fetchMarketplaceIcons } from "./marketplace-icons.js";
+import {
+  readMarketplaceScreenshots,
+  storedScreenshotsByEntry,
+} from "./marketplace-screenshots.js";
 import {
   fetchMarketplaceStats,
   installCountsFromStatsJson,
@@ -140,6 +147,12 @@ export interface PluginCatalogService {
     marketplace: string,
     entryId: string,
   ): Promise<PluginCatalogIcon | undefined>;
+
+  screenshot(
+    marketplace: string,
+    entryId: string,
+    position: number,
+  ): PluginCatalogIcon | undefined;
   listMarketplaces(): PluginMarketplace[];
   addMarketplace(input: {
     source: string;
@@ -481,6 +494,8 @@ export function createPluginCatalogService(deps: {
       | undefined;
     installs: number | null;
     collections: readonly PluginCatalogCollectionMembership[];
+
+    storedScreenshots?: ReadonlyMap<number, { contentHash: string }>;
   }): Promise<PluginCatalogSearchResult | null> {
     const { entry, row, catalog, installedPlugin, marketplaceIcon } = args;
     const official = isReservedMarketplace(row.name);
@@ -525,6 +540,9 @@ export function createPluginCatalogService(deps: {
       manifest: catalog,
       entry,
       base: marketplaceRowIconBase(row),
+      ...(args.storedScreenshots === undefined
+        ? {}
+        : { storedScreenshots: args.storedScreenshots }),
     });
     const overview = entryOverview(entry, deps.warn);
     const publisherLabel = marketplacePublisherLabel({
@@ -688,6 +706,15 @@ export function createPluginCatalogService(deps: {
         fetch: fetchMarketplace,
         ...(deps.warn === undefined ? {} : { warn: deps.warn }),
       });
+      const screenshots = materialized.unchanged
+        ? null
+        : await readMarketplaceScreenshots({
+            db: deps.db,
+            marketplaceName: row.name,
+            base: materialized.iconBase,
+            entries: catalog.plugins,
+            ...(deps.warn === undefined ? {} : { warn: deps.warn }),
+          });
       const statsJson = await refreshedStatsJson(row);
       deps.db.transaction((tx) => {
         upsertPluginMarketplace(tx, {
@@ -703,6 +730,9 @@ export function createPluginCatalogService(deps: {
           lastError: collisionError,
         });
         replacePluginMarketplaceIcons(tx, row.name, icons);
+        if (screenshots !== null) {
+          replacePluginMarketplaceScreenshots(tx, row.name, screenshots);
+        }
       });
       if (nextReservedCollections !== null) {
         reservedCollections = nextReservedCollections;
@@ -1059,6 +1089,22 @@ export function createPluginCatalogService(deps: {
           };
     },
 
+    screenshot(marketplace, entryId, position) {
+      const row = getPluginMarketplaceScreenshot(
+        deps.db,
+        marketplace,
+        entryId,
+        position,
+      );
+      return row === undefined
+        ? undefined
+        : {
+            bytes: row.bytes,
+            contentType: row.contentType,
+            hash: row.contentHash,
+          };
+    },
+
     listMarketplaces() {
       return orderedMarketplaces().map(marketplaceView);
     },
@@ -1101,6 +1147,13 @@ export function createPluginCatalogService(deps: {
             fetch: fetchMarketplace,
             ...(deps.warn === undefined ? {} : { warn: deps.warn }),
           });
+          const screenshots = await readMarketplaceScreenshots({
+            db: deps.db,
+            marketplaceName: name,
+            base: materialized.iconBase,
+            entries: materialized.catalog.plugins,
+            ...(deps.warn === undefined ? {} : { warn: deps.warn }),
+          });
           const addedAt = Date.now();
           deps.db.transaction((tx) => {
             upsertPluginMarketplace(tx, {
@@ -1116,6 +1169,7 @@ export function createPluginCatalogService(deps: {
               lastError: null,
             });
             replacePluginMarketplaceIcons(tx, name, icons);
+            replacePluginMarketplaceScreenshots(tx, name, screenshots);
           });
           deps.notifyCatalogChanged?.();
           return marketplaceView(requireRow(name));
@@ -1221,9 +1275,17 @@ export function createPluginCatalogService(deps: {
             ? (collectionIndex.catalogsByMarketplace.get(row.name) ?? null)
             : catalogOf(row);
           if (catalog === null) return [];
+
+          const screenshotsByEntry =
+            row.sourceKind === "https"
+              ? null
+              : storedScreenshotsByEntry(
+                  listPluginMarketplaceScreenshots(deps.db, row.name),
+                );
           return catalog.plugins.map(async (entry) => {
             const bundled = bundledRegistration(entry);
             const pluginId = bundled?.pluginId ?? entry.id;
+            const storedScreenshots = screenshotsByEntry?.get(entry.id);
             const result = await catalogSearchResult({
               entry,
               row,
@@ -1233,6 +1295,7 @@ export function createPluginCatalogService(deps: {
               marketplaceIcon: marketplaceIcons.get(
                 catalogEntryKey(row.name, entry.id),
               ),
+              ...(storedScreenshots === undefined ? {} : { storedScreenshots }),
               installs: isReservedMarketplace(row.name)
                 ? (curatedInstalls.get(pluginId) ?? null)
                 : null,

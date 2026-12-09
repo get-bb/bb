@@ -857,6 +857,74 @@ describe("third-party marketplaces", () => {
     expect(getPluginMarketplaceIcon(db, "acme-plugins", "notes")).toBeDefined();
   });
 
+  it("stores a path marketplace's screenshots and serves them from the catalog", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "bb-marketplace-shots-"));
+    cleanup.push(directory);
+    await mkdir(join(directory, "screenshots", "notes"), { recursive: true });
+
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    await writeFile(join(directory, "screenshots", "notes", "board.png"), png);
+    await writeFile(
+      join(directory, "screenshots", "notes", "broken.png"),
+      "not a png",
+    );
+    await writeFile(
+      join(directory, "marketplace.json"),
+      JSON.stringify(
+        manifest(
+          "acme-plugins",
+          [
+            entry({
+              category: "utilities",
+              screenshots: [
+                "./screenshots/notes/board.png",
+                "./screenshots/notes/broken.png",
+                "./screenshots/notes/missing.png",
+              ],
+            }),
+          ],
+          { schemaVersion: 2 },
+        ),
+      ),
+    );
+    const warnings: string[] = [];
+    const catalog = service({
+      fetch: marketplaceFetch({}),
+      warn: (message) => warnings.push(message),
+    });
+    await catalog.addMarketplace({
+      source: `path:${directory}`,
+      subdirectory: null,
+    });
+
+    const stored = catalog.screenshot("acme-plugins", "notes", 0);
+    expect(stored).toMatchObject({ contentType: "image/png" });
+    expect(Buffer.from(stored?.bytes ?? []).equals(png)).toBe(true);
+    expect(catalog.screenshot("acme-plugins", "notes", 1)).toBeUndefined();
+    expect(catalog.screenshot("acme-plugins", "notes", 2)).toBeUndefined();
+    expect(warnings).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining(
+          "broken.png was skipped: screenshot is not a PNG file",
+        ),
+        expect.stringContaining("missing.png was skipped"),
+      ]),
+    );
+
+    const result = (await catalog.search("")).find(
+      (candidate) => candidate.entryId === "notes",
+    );
+    expect(result?.screenshots).toEqual([
+      `/api/v1/plugin-catalog/screenshots/acme-plugins/notes/0?h=${stored?.hash}`,
+    ]);
+
+    await catalog.removeMarketplace("acme-plugins");
+    expect(catalog.screenshot("acme-plugins", "notes", 0)).toBeUndefined();
+  });
+
   it("rejects a bundled source from a fetched marketplace", async () => {
     const bundledUrl = "https://acme.test/bundled-marketplace.json";
     const catalog = service({

@@ -1,6 +1,10 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { DbConnection, DbQueryConnection } from "../connection.js";
-import { pluginMarketplaceIcons, pluginMarketplaces } from "../schema.js";
+import {
+  pluginMarketplaceIcons,
+  pluginMarketplaceScreenshots,
+  pluginMarketplaces,
+} from "../schema.js";
 
 export type PluginMarketplaceSourceKind = "https" | "git" | "path";
 
@@ -39,6 +43,24 @@ export interface PluginMarketplaceIconRow {
   updatedAt: number;
 }
 
+export interface PluginMarketplaceScreenshotRow {
+  marketplaceName: string;
+  entryId: string;
+  
+  position: number;
+  
+  sourceUrl: string;
+  contentType: string;
+  contentHash: string;
+  bytes: Buffer;
+  updatedAt: number;
+}
+
+export type UpsertPluginMarketplaceScreenshotInput = Omit<
+  PluginMarketplaceScreenshotRow,
+  "updatedAt"
+>;
+
 export type UpsertPluginMarketplaceIconInput = Omit<
   PluginMarketplaceIconRow,
   "updatedAt"
@@ -71,6 +93,9 @@ export function deletePluginMarketplace(
 ): boolean {
   db.delete(pluginMarketplaceIcons)
     .where(eq(pluginMarketplaceIcons.marketplaceName, name))
+    .run();
+  db.delete(pluginMarketplaceScreenshots)
+    .where(eq(pluginMarketplaceScreenshots.marketplaceName, name))
     .run();
   return (
     db.delete(pluginMarketplaces).where(eq(pluginMarketplaces.name, name)).run()
@@ -204,4 +229,64 @@ export function replacePluginMarketplaceIcons(
     .where(eq(pluginMarketplaceIcons.marketplaceName, marketplaceName))
     .run();
   for (const icon of icons) upsertPluginMarketplaceIcon(db, icon);
+}
+
+
+export function listPluginMarketplaceScreenshots(
+  db: DbQueryConnection,
+  marketplaceName: string,
+): Omit<PluginMarketplaceScreenshotRow, "bytes">[] {
+  return db
+    .select({
+      marketplaceName: pluginMarketplaceScreenshots.marketplaceName,
+      entryId: pluginMarketplaceScreenshots.entryId,
+      position: pluginMarketplaceScreenshots.position,
+      sourceUrl: pluginMarketplaceScreenshots.sourceUrl,
+      contentType: pluginMarketplaceScreenshots.contentType,
+      contentHash: pluginMarketplaceScreenshots.contentHash,
+      updatedAt: pluginMarketplaceScreenshots.updatedAt,
+    })
+    .from(pluginMarketplaceScreenshots)
+    .where(eq(pluginMarketplaceScreenshots.marketplaceName, marketplaceName))
+    .orderBy(
+      asc(pluginMarketplaceScreenshots.entryId),
+      asc(pluginMarketplaceScreenshots.position),
+    )
+    .all();
+}
+
+export function getPluginMarketplaceScreenshot(
+  db: DbQueryConnection,
+  marketplaceName: string,
+  entryId: string,
+  position: number,
+): PluginMarketplaceScreenshotRow | undefined {
+  return db
+    .select()
+    .from(pluginMarketplaceScreenshots)
+    .where(
+      and(
+        eq(pluginMarketplaceScreenshots.marketplaceName, marketplaceName),
+        eq(pluginMarketplaceScreenshots.entryId, entryId),
+        eq(pluginMarketplaceScreenshots.position, position),
+      ),
+    )
+    .get();
+}
+
+
+export function replacePluginMarketplaceScreenshots(
+  db: DbQueryConnection,
+  marketplaceName: string,
+  screenshots: readonly UpsertPluginMarketplaceScreenshotInput[],
+): void {
+  db.delete(pluginMarketplaceScreenshots)
+    .where(eq(pluginMarketplaceScreenshots.marketplaceName, marketplaceName))
+    .run();
+  const now = Date.now();
+  for (const screenshot of screenshots) {
+    db.insert(pluginMarketplaceScreenshots)
+      .values({ ...screenshot, updatedAt: now })
+      .run();
+  }
 }

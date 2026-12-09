@@ -15,12 +15,13 @@ import {
   type MarketplaceFetch,
 } from "./marketplace-http.js";
 import {
-  entryScreenshotUrls,
+  resolveEntryScreenshots,
   parseMarketplaceManifest,
   parseMarketplaceManifestJson,
   resolveEntryIcon,
   type MarketplaceIconBase,
   type MarketplaceIconLocation,
+  type MarketplaceScreenshotLocation,
   type MarketplaceManifest,
 } from "./marketplace-manifest.js";
 
@@ -258,7 +259,7 @@ async function materializeHttps(
         manifestUrl: source.manifestUrl,
       } as const;
       for (const entry of cachedCatalog.plugins) {
-        entryScreenshotUrls(entry, iconBase, warn);
+        resolveEntryScreenshots(entry, iconBase);
       }
       return {
         catalog: cachedCatalog,
@@ -303,7 +304,7 @@ async function materializeHttps(
   }
   const iconBase = { kind: "url", manifestUrl } as const;
   for (const entry of catalog.plugins) {
-    entryScreenshotUrls(entry, iconBase, warn);
+    resolveEntryScreenshots(entry, iconBase);
   }
   return {
     catalog,
@@ -343,9 +344,13 @@ async function materializeLocal(
       "marketplace manifest",
       warn,
     );
-    const iconBase = { kind: "dir", root } as const;
+    const iconBase = {
+      kind: "dir",
+      root,
+      marketplaceName: catalog.name,
+    } as const;
     for (const entry of catalog.plugins) {
-      entryScreenshotUrls(entry, iconBase, warn);
+      resolveEntryScreenshots(entry, iconBase);
     }
     return {
       catalog,
@@ -391,9 +396,13 @@ function unchangedGitMarketplace(
     "stored marketplace catalog",
     warn,
   );
-  const iconBase = { kind: "dir", root: source.url } as const;
+  const iconBase = {
+    kind: "dir",
+    root: source.url,
+    marketplaceName: catalog.name,
+  } as const;
   for (const entry of catalog.plugins) {
-    entryScreenshotUrls(entry, iconBase, warn);
+    resolveEntryScreenshots(entry, iconBase);
   }
   return {
     catalog,
@@ -415,19 +424,29 @@ async function disableSparseCheckout(checkout: string): Promise<void> {
   await gitCommand(checkout, ["sparse-checkout", "disable"]);
 }
 
-function manifestLocalIconPaths(
+function manifestLocalAssetPaths(
   catalog: MarketplaceManifest,
   root: string,
 ): string[] {
+  const base = { kind: "dir", root, marketplaceName: catalog.name } as const;
   const paths = new Set<string>();
   for (const entry of catalog.plugins) {
     let icon: MarketplaceIconLocation | null;
     try {
-      icon = resolveEntryIcon(entry, { kind: "dir", root });
+      icon = resolveEntryIcon(entry, base);
     } catch {
       continue;
     }
     if (icon !== null && icon.kind === "local") paths.add(icon.relativePath);
+    let screenshots: MarketplaceScreenshotLocation[];
+    try {
+      screenshots = resolveEntryScreenshots(entry, base);
+    } catch {
+      continue;
+    }
+    for (const screenshot of screenshots) {
+      if (screenshot.kind === "local") paths.add(screenshot.relativePath);
+    }
   }
   return [...paths];
 }
@@ -465,14 +484,14 @@ async function sparseCheckoutHoldsCatalog(
   } catch {
     return true;
   }
-  const iconPaths = manifestLocalIconPaths(
+  const assetPaths = manifestLocalAssetPaths(
     catalog,
     join(checkout, ...(subdirectory === null ? [] : subdirectory.split("/"))),
   );
   if (subdirectory === null) {
     const directories = [
       ...new Set(
-        iconPaths.map((path) => dirname(path)).filter((path) => path !== "."),
+        assetPaths.map((path) => dirname(path)).filter((path) => path !== "."),
       ),
     ];
     if (
@@ -496,7 +515,7 @@ async function sparseCheckoutHoldsCatalog(
       return false;
     }
   }
-  for (const path of iconPaths) {
+  for (const path of assetPaths) {
     if (await crossesSymlink(checkout, inRoot(path))) return false;
   }
   return true;

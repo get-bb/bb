@@ -63,6 +63,36 @@ export function registerPluginCatalogRoutes(
     });
   });
 
+  app.get(
+    "/plugin-catalog/screenshots/:marketplace/:entryId/:position",
+    (context) => {
+      const position = Number(context.req.param("position"));
+      const screenshot =
+        Number.isInteger(position) && position >= 0
+          ? catalog.screenshot(
+              context.req.param("marketplace"),
+              context.req.param("entryId"),
+              position,
+            )
+          : undefined;
+      if (screenshot === undefined) {
+        return context.json(
+          { ok: false, error: "unknown catalog screenshot" },
+          404,
+        );
+      }
+      return context.body(new Uint8Array(screenshot.bytes), 200, {
+        "content-type": screenshot.contentType,
+        "cache-control": hashedAssetCacheControl(
+          context.req.query("h"),
+          screenshot.hash,
+        ),
+        "content-security-policy": "default-src 'none'; sandbox",
+        "x-content-type-options": "nosniff",
+      });
+    },
+  );
+
   app.get("/plugin-catalog/install-plan", async (context) => {
     const selector = entrySelector(
       context.req.query("entryId"),

@@ -89,6 +89,7 @@ import {
   listPendingGitPluginArtifacts,
   getPluginMarketplace,
   listPluginMarketplaces,
+  listPluginMarketplaceScreenshots,
   listPluginSchedules,
   listThreadPluginMetadataRows,
   getPluginSourceInstall,
@@ -113,6 +114,7 @@ import {
   parseStoredMarketplaceManifest,
   type MarketplaceManifest,
 } from "../plugin-catalog/marketplace-manifest.js";
+import { storedScreenshotsByEntry } from "../plugin-catalog/marketplace-screenshots.js";
 import {
   getLastThreadErrorMessage,
   getLatestTurnFinalOutput,
@@ -1377,6 +1379,12 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       );
       if (manifest === null) continue;
       const marketplaceRows = rowsByMarketplace.get(marketplaceName) ?? [];
+      const screenshotsByEntry =
+        marketplace.sourceKind === "https"
+          ? null
+          : storedScreenshotsByEntry(
+              listPluginMarketplaceScreenshots(deps.db, marketplace.name),
+            );
       const entriesById = new Map<
         string,
         MarketplaceManifest["plugins"][number]
@@ -1396,6 +1404,9 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
               manifest,
               entry,
               base: marketplaceRowIconBase(marketplace),
+              ...(screenshotsByEntry?.get(entry.id) === undefined
+                ? {}
+                : { storedScreenshots: screenshotsByEntry.get(entry.id) }),
             }),
             collections: marketplaceEntryCollections(manifest, entry.id),
           });
