@@ -50,7 +50,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   tool: vi.fn((_name, _desc, _schema, handler) => handler),
 }));
 
-import { handleLine } from "../bridge.js";
+import { experimental_providerBridge, handleLine } from "../bridge.js";
 import { buildSessionOptions } from "../session-options.js";
 import {
   type ClaudePermissionMode,
@@ -7532,6 +7532,25 @@ describe("canonical skills/configure", () => {
     approvalReviewer: null,
     permissionEscalation: null,
   };
+  let suiteRoot: string;
+
+  beforeEach(() => {
+    suiteRoot = mkdtempSync(join(tmpdir(), "bb-claude-bridge-skills-suite-"));
+    experimental_providerBridge.start?.({
+      pluginId: "provider-claude-code",
+      dataDir: join(suiteRoot, "bridge-data"),
+      tempDir: join(suiteRoot, "temp"),
+    });
+  });
+
+  afterEach(() => {
+    experimental_providerBridge.start?.({
+      pluginId: "provider-claude-code",
+      dataDir: "",
+      tempDir: "",
+    });
+    rmSync(suiteRoot, { recursive: true, force: true });
+  });
 
   it("assembles a local plugin per generic skill root and loads them on canonical sessions", async () => {
     const bridge = createBridgeJsonRpcTestHarness(handleLine);
@@ -7616,6 +7635,135 @@ describe("canonical skills/configure", () => {
       queries[0]?.finish();
       bridge.restore();
       rmSync(stagedRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("reuses the same global-skills plugin path across two consecutive sessions and bridge tempDir changes", async () => {
+    const bridge = createBridgeJsonRpcTestHarness(handleLine);
+    const queries: ControlledClaudeQuery[] = [];
+    queryMock.mockImplementation(() => {
+      const query = createControlledClaudeQuery();
+      queries.push(query);
+      return query;
+    });
+    const fixtureRoot = mkdtempSync(join(tmpdir(), "bb-claude-stable-skills-"));
+    const dataDir = join(fixtureRoot, "bridge-data");
+    const tempDirA = join(fixtureRoot, "temp-a");
+    const tempDirB = join(fixtureRoot, "temp-b");
+    const hashA = "1".repeat(64);
+    const hashB = "2".repeat(64);
+    const skillsA = join(
+      fixtureRoot,
+      "runtime",
+      "global-skills",
+      hashA,
+      "skills",
+    );
+    const skillsB = join(
+      fixtureRoot,
+      "runtime",
+      "global-skills",
+      hashB,
+      "skills",
+    );
+    for (const [dir, body] of [
+      [skillsA, "v1"],
+      [skillsB, "v2"],
+    ] as const) {
+      mkdirSync(join(dir, "demo"), { recursive: true });
+      writeFileSync(
+        join(dir, "demo", "SKILL.md"),
+        `---\nname: demo\n---\n${body}\n`,
+      );
+    }
+
+    try {
+      experimental_providerBridge.start?.({
+        pluginId: "provider-claude-code",
+        dataDir,
+        tempDir: tempDirA,
+      });
+      bridge.sendRequest(1, "skills/configure", {
+        roots: [
+          {
+            id: `global-skills:${hashA}`,
+            path: skillsA,
+            skills: [{ name: "demo", description: "" }],
+          },
+        ],
+      });
+      await bridge.waitForResponse(1);
+
+      bridge.sendRequest(2, "thread/start", {
+        threadId: "thread-stable-1",
+        cwd: "/tmp/worktree",
+        instructionMode: "append",
+        options: canonicalOptions,
+      });
+      await bridge.waitForResponse(2);
+      const firstOptions = getLatestQueryOptions() as {
+        plugins?: { type: string; path: string }[];
+      };
+      const firstPath = firstOptions.plugins?.[0]?.path;
+      expect(firstPath).toBeTruthy();
+
+      bridge.sendRequest(3, "thread/stop", {
+        threadId: "thread-stable-1",
+        providerThreadId: "thread-stable-1",
+        intent: "interrupt",
+        activeTurnId: null,
+      });
+      await bridge.flushWork();
+      queries[0]?.finish();
+      await bridge.waitForResponse(3);
+
+      experimental_providerBridge.start?.({
+        pluginId: "provider-claude-code",
+        dataDir,
+        tempDir: tempDirB,
+      });
+      bridge.sendRequest(4, "skills/configure", {
+        roots: [
+          {
+            id: `global-skills:${hashB}`,
+            path: skillsB,
+            skills: [{ name: "demo", description: "" }],
+          },
+        ],
+      });
+      await bridge.waitForResponse(4);
+
+      bridge.sendRequest(5, "thread/start", {
+        threadId: "thread-stable-2",
+        cwd: "/tmp/worktree",
+        instructionMode: "append",
+        options: canonicalOptions,
+      });
+      await bridge.waitForResponse(5);
+      const secondOptions = getLatestQueryOptions() as {
+        plugins?: { type: string; path: string }[];
+      };
+      const secondPath = secondOptions.plugins?.[0]?.path;
+      expect(secondPath).toBe(firstPath);
+      expect(secondPath?.startsWith(dataDir)).toBe(true);
+      expect(
+        readFileSync(join(secondPath!, "skills", "demo", "SKILL.md"), "utf8"),
+      ).toContain("v2");
+
+      bridge.sendRequest(6, "thread/stop", {
+        threadId: "thread-stable-2",
+        providerThreadId: "thread-stable-2",
+        intent: "interrupt",
+        activeTurnId: null,
+      });
+      await bridge.flushWork();
+      queries[1]?.finish();
+      await bridge.waitForResponse(6);
+    } finally {
+      bridge.sendRequest(99, "skills/configure", { roots: [] });
+      for (const q of queries) q.finish();
+      bridge.restore();
+      rmSync(fixtureRoot, { recursive: true, force: true });
     }
   });
 });
