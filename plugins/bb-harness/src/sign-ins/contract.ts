@@ -16,6 +16,7 @@ export const signInAccountSchema = signInSchema.extend({
   id: z.string(),
   label: z.string(),
   isDefault: z.boolean(),
+  ranOut: z.boolean().optional(),
 });
 export type SignInAccount = z.infer<typeof signInAccountSchema>;
 

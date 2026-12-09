@@ -277,6 +277,7 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
       if (signal?.aborted === true) {
         throw error;
       }
+      await args.store.markRanOut(model.provider).catch(() => undefined);
       return `The sign-in to ${name} has run out and could not be renewed (${reason(error)}). Sign in to ${name} again under ${WHERE_TO_SIGN_IN}, then send the message again.`;
     }
     return null;

@@ -66,6 +66,17 @@ function settle(found: SignInProvider): SignInProvider {
   return found;
 }
 
+async function choose(
+  slot: ReturnType<typeof render>,
+  trigger: string,
+  item: string,
+): Promise<void> {
+  fireEvent.pointerDown(slot.getByRole("button", { name: trigger }), {
+    button: 0,
+  });
+  fireEvent.click(await slot.findByRole("menuitem", { name: item }));
+}
+
 function step(overrides: Partial<SignInStepView>): SignInStepView {
   return {
     id: "flow-1",
@@ -262,7 +273,11 @@ describe("bb harness's settings page", () => {
     fireEvent.change(field, { target: { value: " the-code#state " } });
     fireEvent.click(slot.getByRole("button", { name: "Continue" }));
 
-    await slot.findByText("Signed in with a subscription, 3 models");
+    await slot.findByText(
+      "Signed in with a subscription, 3 models",
+      {},
+      { timeout: 5_000 },
+    );
     expect(server.answered).toEqual(["the-code#state"]);
     slot.getByRole("button", { name: "Sign out" });
     expect(slot.queryByText(/Not signed in to any model provider/u)).toBeNull();
@@ -369,52 +384,55 @@ describe("bb harness's settings page", () => {
         .map((call) => call.input),
     ).toEqual([{ provider: "anthropic" }]);
   });
-  it("adds a second account, names it, makes it the one new threads use, and signs out of one account only", async () => {
+  it("adds another account from the end of the list, names it, makes it the default, and signs out of one account only", async () => {
     const server = fresh();
     server.providers[0]!.accounts = [account("anthropic", "Account 1", true)];
     settle(server.providers[0]!);
     server.steps = [step({ rev: 1, status: "done" })];
     const slot = render(server);
 
-    fireEvent.click(
-      await slot.findByRole("button", { name: "Add an account to Anthropic" }),
+    await slot.findByText("Signed in with a subscription, 3 models");
+    expect(
+      slot.queryByRole("button", { name: "Actions for Account 1" }),
+    ).toBeNull();
+    fireEvent.pointerDown(
+      slot.getByRole("button", { name: "Add another account" }),
+      { button: 0 },
     );
+    fireEvent.click(await slot.findByRole("menuitem", { name: "Anthropic" }));
+    slot.getByText("New Anthropic account");
     fireEvent.click(
       slot.getByRole("button", {
         name: "Sign in to another Anthropic account",
       }),
     );
-    await slot.findByText(
-      "2 accounts. New threads use Account 1; a thread can switch in the model picker.",
-    );
+    await slot.findByRole("button", { name: "Actions for Account 2" });
+    slot.getByRole("button", { name: "Actions for Account 1" });
     slot.getByText("Default");
 
-    fireEvent.click(slot.getByRole("button", { name: "Rename Account 2" }));
+    await choose(slot, "Actions for Account 2", "Rename");
     const field = slot.getByLabelText("Name of Account 2");
     fireEvent.change(field, { target: { value: " Work " } });
     fireEvent.click(slot.getByRole("button", { name: "Save" }));
-    await slot.findByRole("button", { name: "Rename Work" });
+    await slot.findByRole("button", { name: "Actions for Work" });
 
-    fireEvent.click(
-      slot.getByRole("button", { name: "Use Work for new threads" }),
-    );
-    await slot.findByText(
-      "2 accounts. New threads use Work; a thread can switch in the model picker.",
+    await choose(slot, "Actions for Work", "Make default");
+    await waitFor(() =>
+      expect(server.providers[0]!.accounts[1]!.isDefault).toBe(true),
     );
 
-    fireEvent.click(
-      slot.getByRole("button", { name: "Sign out of Account 1" }),
-    );
+    await choose(slot, "Actions for Account 1", "Sign out");
     slot.getByText("Threads that use this account switch to Work.");
     fireEvent.click(
       slot.getByRole("button", { name: "Sign out of Account 1" }),
     );
     await waitFor(() =>
       expect(
-        slot.queryByRole("button", { name: "Rename Account 1" }),
+        slot.queryByRole("button", { name: "Actions for Work" }),
       ).toBeNull(),
     );
-    slot.getByRole("button", { name: "Rename Work" });
+    slot.getByText("Anthropic");
+    slot.getByRole("button", { name: "Sign out" });
     const asked = new Set([
       "signIns.start",
       "signIns.rename",
@@ -439,15 +457,61 @@ describe("bb harness's settings page", () => {
     ]);
   });
 
+  it("says an account's sign-in ran out and signs in to that account again", async () => {
+    const server = fresh();
+    server.providers[0]!.accounts = [
+      account("anthropic", "Personal", true),
+      { ...account("anthropic#2", "Work", false), ranOut: true },
+    ];
+    settle(server.providers[0]!);
+    server.steps = [
+      step({
+        prompt: { id: "prompt-1", type: "text", message: "Paste the code" },
+      }),
+    ];
+    const slot = render(server);
+
+    await slot.findByText(
+      "The sign-in has run out. Sign in again to use this account.",
+    );
+    fireEvent.click(
+      slot.getByRole("button", { name: "Sign in to Work again" }),
+    );
+    await slot.findByLabelText("Paste the code");
+    expect(
+      slot.rpcCalls
+        .filter((call) => call.method === "signIns.start")
+        .map((call) => call.input),
+    ).toEqual([
+      { provider: "anthropic", kind: "subscription", account: "anthropic#2" },
+    ]);
+  });
+
+  it("keeps a provider's only account on one row, and says when its sign-in ran out", async () => {
+    const server = fresh();
+    server.providers[0]!.accounts = [
+      { ...account("anthropic", "Account 1", true), ranOut: true },
+    ];
+    settle(server.providers[0]!);
+    const slot = render(server);
+
+    await slot.findByText(
+      "The sign-in has run out. Sign in again to use its models.",
+    );
+    slot.getByRole("button", { name: "Sign in to Anthropic again" });
+    slot.getByRole("button", { name: "Sign out" });
+    expect(slot.queryByText("Account 1")).toBeNull();
+  });
+
   it("offers no second account of a provider that takes one only", async () => {
     const server = fresh();
     server.providers[0]!.accounts = [account("anthropic", "Account 1", true)];
     server.providers[0]!.multipleAccounts = false;
     settle(server.providers[0]!);
     const slot = render(server);
-    await slot.findByRole("button", { name: "Rename Account 1" });
+    await slot.findByRole("button", { name: "Sign out" });
     expect(
-      slot.queryByRole("button", { name: "Add an account to Anthropic" }),
+      slot.queryByRole("button", { name: "Add another account" }),
     ).toBeNull();
   });
 });

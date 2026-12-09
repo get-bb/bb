@@ -59,11 +59,15 @@ them. The models you are signed in to are the ones the model picker offers.
 ### More than one account
 
 A provider can be signed in to with several accounts, say a work and a
-personal Claude subscription, or a subscription and an API key. "Add account"
-on a signed-in provider signs in to another; each account can be renamed,
-signed out of on its own, and made the default, the account new threads use.
-An account is named after the email address its sign-in carries (ChatGPT's
-does), else "Account 2", "Account 3", ….
+personal Claude subscription, or a subscription and an API key. "Add another
+account" at the end of the signed-in list asks which provider and signs in to
+another of its accounts. A provider with one account keeps its single row; with
+more, each account has a row of its own ("Work · Anthropic · Default") and a
+menu to make it the default (the account new threads use), rename it, sign in
+to it again, or sign out of it. An account whose sign-in ran out and could not
+be renewed says so, with "Sign in again" on its row, until it is signed in to
+again. An account is named after the email address its sign-in carries
+(ChatGPT's does), else "Account 2", "Account 3", ….
 
 A thread picks its account in the model picker: a provider with more than one
 account adds an "<provider> account" choice there, for the new-thread picker

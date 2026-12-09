@@ -187,4 +187,16 @@ describe("the store of sign-ins", () => {
     expect(later.newAccountId("anthropic")).toBe("anthropic");
     await expect(later.setDefault(second)).rejects.toThrow(/no account/u);
   });
+
+  it("remembers that an account's sign-in ran out until it is signed in to again", async () => {
+    const store = createSignInStore({ directory, now: () => 1_000 });
+    await store.put("anthropic", oauth("token-first", 9_000));
+    await store.markRanOut("anthropic");
+    await store.markRanOut("anthropic#missing");
+    expect(createSignInStore({ directory }).accounts("anthropic")).toEqual([
+      expect.objectContaining({ id: "anthropic", ranOut: true }),
+    ]);
+    await store.put("anthropic", oauth("token-again", 19_000));
+    expect(store.accounts("anthropic")[0]).not.toHaveProperty("ranOut");
+  });
 });

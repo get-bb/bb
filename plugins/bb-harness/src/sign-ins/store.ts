@@ -24,6 +24,7 @@ interface KeptSignIn extends SignInRecord {
   sealed: string;
   added?: number;
   label?: string;
+  ranOut?: number;
 }
 
 interface Book {
@@ -37,6 +38,7 @@ export interface AccountRecord extends SignInRecord {
   id: string;
   provider: string;
   label: string | undefined;
+  ranOut?: true;
 }
 
 export interface SignInStore extends CredentialStore {
@@ -50,6 +52,7 @@ export interface SignInStore extends CredentialStore {
   defaultAccount(providerId: string): string | undefined;
   setDefault(accountId: string): Promise<void>;
   rename(accountId: string, label: string): Promise<void>;
+  markRanOut(accountId: string): Promise<void>;
   newAccountId(providerId: string): string;
   deviceId(): string;
   onChange(listener: () => void): void;
@@ -197,6 +200,7 @@ export function createSignInStore(args: SignInStoreArgs): SignInStore {
         type: kept.type,
         at: kept.at,
         ...(kept.expires === undefined ? {} : { expires: kept.expires }),
+        ...(kept.ranOut === undefined ? {} : { ranOut: true as const }),
         order: kept.added ?? kept.at,
       }))
       .sort(
@@ -292,6 +296,18 @@ export function createSignInStore(args: SignInStoreArgs): SignInStore {
         } else {
           kept.label = named;
         }
+        persist();
+        changed();
+      });
+    },
+
+    markRanOut(accountId) {
+      return queue(accountId, async () => {
+        const kept = load().items[accountId];
+        if (kept === undefined || kept.ranOut !== undefined) {
+          return;
+        }
+        kept.ranOut = now();
         persist();
         changed();
       });

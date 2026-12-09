@@ -91,6 +91,7 @@ export function createSignIns(args: SignInsArgs): SignIns {
         ...(account.expires === undefined
           ? {}
           : { expiresAt: account.expires }),
+        ...(account.ranOut === true ? { ranOut: true } : {}),
         models: handled === undefined ? 0 : provider.getModels().length,
       };
     });

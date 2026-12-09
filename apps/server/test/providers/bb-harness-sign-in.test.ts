@@ -452,8 +452,13 @@ describe("bb harness: signing in to model providers", () => {
       "The sign-in to Stand-in has run out and could not be renewed (The token exchange was refused (400: invalid_grant)).",
     );
     expect(timeline).toContain(`Sign in to Stand-in again under ${WHERE}`);
+    const ranOut = async () =>
+      ((await listedOne("stand-in")) as { accounts?: { ranOut?: boolean }[] })
+        .accounts?.[0]?.ranOut;
+    expect(await ranOut()).toBe(true);
 
     await signInByKey("standin-key-again");
+    expect(await ranOut()).toBeUndefined();
     await send(harness, created.id, "and now");
     await waitForStatus(harness, created.id, "idle", SLOW);
     expect(completedTurns(harness, created.id)).toEqual([
