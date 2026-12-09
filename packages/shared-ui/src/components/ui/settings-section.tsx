@@ -14,7 +14,7 @@ interface SettingsSectionProps {
   banner?: ReactNode;
   children: ReactNode;
   description?: string;
-  title: ReactNode;
+  title?: ReactNode;
   bodyClassName?: string;
 }
 
@@ -27,39 +27,52 @@ export function SettingsSection({
   title,
   bodyClassName,
 }: SettingsSectionProps) {
+  const hasHeader =
+    title !== undefined || description !== undefined || action !== undefined;
   return (
     <section
       data-settings-anchor={typeof title === "string" ? title : undefined}
       className="@container/settings scroll-mt-4 space-y-3"
     >
-      <div
-        className={cn(
-          actionPlacement === "inline"
-            ? "flex flex-row justify-between gap-4"
-            : "flex flex-col gap-3 @min-[36rem]/settings:flex-row @min-[36rem]/settings:justify-between @min-[36rem]/settings:gap-4",
-          description
-            ? actionPlacement === "inline"
-              ? "items-start"
-              : "@min-[36rem]/settings:items-start"
-            : actionPlacement === "inline"
-              ? "items-center"
-              : "@min-[36rem]/settings:items-center",
-        )}
-      >
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <h2 className="min-w-0 text-sm font-semibold text-foreground">
-              {title}
-            </h2>
+      {hasHeader ? (
+        <div
+          className={cn(
+            actionPlacement === "inline"
+              ? "flex flex-row justify-between gap-4"
+              : "flex flex-col gap-3 @min-[36rem]/settings:flex-row @min-[36rem]/settings:justify-between @min-[36rem]/settings:gap-4",
+            description && title !== undefined
+              ? actionPlacement === "inline"
+                ? "items-start"
+                : "@min-[36rem]/settings:items-start"
+              : actionPlacement === "inline"
+                ? "items-center"
+                : "@min-[36rem]/settings:items-center",
+          )}
+        >
+          <div className="min-w-0">
+            {title === undefined ? null : (
+              <h2 className="min-w-0 text-sm font-semibold text-foreground">
+                {title}
+              </h2>
+            )}
+            {description ? (
+              <p
+                className={cn(
+                  "text-xs leading-snug text-subtle-foreground/75",
+                  title !== undefined && "mt-0.5",
+                )}
+              >
+                {description}
+              </p>
+            ) : null}
           </div>
-          {description ? (
-            <p className="mt-0.5 text-xs leading-snug text-subtle-foreground/75">
-              {description}
-            </p>
+          {action ? (
+            <div className="shrink-0 self-start @min-[36rem]/settings:ml-auto">
+              {action}
+            </div>
           ) : null}
         </div>
-        {action ? <div className="shrink-0 self-start">{action}</div> : null}
-      </div>
+      ) : null}
       {banner}
       <div className={cn(SETTINGS_CARD_CLASS, bodyClassName)}>{children}</div>
     </section>

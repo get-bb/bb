@@ -155,8 +155,8 @@ in `bb guide machines`; prefer `bb server access` for the route keys.
 
 `bb settings replay-onboarding` clears `onboardingCompletedAt`, so the
 first-run setup guide (connect an agent, add projects, pick plugins, set up
-devices) shows again in every open client. Settings → General → Setup guide has
-the same button.
+devices) shows again in every open client. Settings → Help & community →
+Setup guide has the same button.
 
 `bb settings usage --refresh` fetches fresh provider usage; ordinary reads may
 reuse results for 10 seconds. The SDK equivalent is

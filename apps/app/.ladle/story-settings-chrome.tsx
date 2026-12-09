@@ -2,6 +2,10 @@ import type { CSSProperties, ReactNode } from "react";
 import { matchPath, useLocation } from "react-router-dom";
 import { AppPageHeader } from "@/components/layout/AppPageHeader";
 import { SettingsSidebarContent } from "@/components/settings/SettingsSidebar";
+import {
+  SettingsPage,
+  settingsPageOwnsHeader,
+} from "@/components/settings/SettingsPage";
 import type { PluginSettingsEntry } from "@/components/settings/plugin-settings-entries";
 import type { SettingsSearchCondition } from "@/components/settings/settings-search";
 import {
@@ -137,8 +141,14 @@ export function SettingsStoryChrome({
               children
             ) : (
               <PageShell contentClassName="pt-4 md:pt-5">
-                <div className="mx-auto w-full max-w-3xl space-y-10">
-                  {children}
+                <div className="mx-auto w-full max-w-3xl pb-10">
+                  {settingsPageOwnsHeader(resolvedActiveSection) ? (
+                    children
+                  ) : (
+                    <SettingsPage section={resolvedActiveSection}>
+                      {children}
+                    </SettingsPage>
+                  )}
                 </div>
               </PageShell>
             )}

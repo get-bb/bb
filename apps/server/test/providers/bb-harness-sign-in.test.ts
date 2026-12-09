@@ -680,18 +680,19 @@ describe("bb harness: signing in to model providers", () => {
       "stand-in-device",
     ]);
     const real = providers.slice(2);
-    expect(real.slice(0, 7).map((provider) => provider.id)).toEqual([
+    expect(real.slice(0, 8).map((provider) => provider.id)).toEqual([
       "anthropic",
       "openai",
       "openai-codex",
       "github-copilot",
       "openrouter",
       "google",
+      "google-ai-ultra",
       "xai",
     ]);
-    expect(real.slice(0, 7).every((provider) => provider.featured)).toBe(true);
-    expect(real.slice(7).some((provider) => provider.featured)).toBe(false);
-    expect(real.length).toBe(39);
+    expect(real.slice(0, 8).every((provider) => provider.featured)).toBe(true);
+    expect(real.slice(8).some((provider) => provider.featured)).toBe(false);
+    expect(real.length).toBe(40);
     expect(real.every((provider) => provider.methods.length > 0)).toBe(true);
     expect(real.every((provider) => provider.signIn === null)).toBe(true);
     const ways = (id: string) =>
@@ -706,6 +707,29 @@ describe("bb harness: signing in to model providers", () => {
       "subscription: OpenAI (ChatGPT Plus/Pro)",
     ]);
     expect(ways("github-copilot")?.[0]).toBe("subscription: GitHub Copilot");
+    expect(ways("google-ai-ultra")).toEqual([
+      "subscription: Google AI Ultra plan",
+    ]);
+
+    // Google AI Ultra signs in as Pi: a Google link back to a loopback port on the server,
+    // and a prompt for the final URL when the browser is on another machine.
+    const ultra = await rpc<Step>("signIns.start", {
+      provider: "google-ai-ultra",
+      kind: "subscription",
+    });
+    expect(ultra.status).toBe("waiting");
+    const ultraLink = new URL(ultra.authUrl?.url ?? "");
+    expect(ultraLink.origin).toBe("https://accounts.google.com");
+    expect(ultraLink.searchParams.get("client_id")).toMatch(
+      /\.apps\.googleusercontent\.com$/u,
+    );
+    expect(ultraLink.searchParams.get("redirect_uri") ?? "").toMatch(
+      /^http:\/\/127\.0\.0\.1:\d+\/oauth2callback$/u,
+    );
+    expect(ultra.prompt?.type).toBe("manual_code");
+    expect((await rpc<Step>("signIns.cancel", { id: ultra.id })).status).toBe(
+      "cancelled",
+    );
 
     const started = await rpc<Step>("signIns.start", {
       provider: "anthropic",

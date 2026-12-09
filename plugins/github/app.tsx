@@ -1831,15 +1831,16 @@ function scopeLabel(scope: string): string {
 }
 
 function PullScopeSelect({
+  status,
   scope,
   projectRepos,
   onScopeChange,
 }: {
+  status: Status | null;
   scope: string;
   projectRepos: string[];
   onScopeChange: (scope: string) => void;
 }) {
-  const { status } = useStatus();
   const repos = useMemo(() => {
     const tracked = status?.repos.map((entry) => entry.repo) ?? [];
     return [
@@ -1870,28 +1871,58 @@ function PullScopeSelect({
   );
 }
 
-function PullPickerList({
+function PullPicker({
   scope,
   projectRepos,
+  onScopeChange,
   onPick,
 }: {
   scope: string;
   projectRepos: string[];
+  onScopeChange: (scope: string) => void;
   onPick: (repo: string, number: number) => void;
 }) {
   const { items, error } = useItems("pr");
-  if (error !== null) return <EmptyState message={error} />;
-  if (items === null) {
-    return (
-      <DelayedLoading>
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-5 w-full" />
-          <Skeleton className="h-5 w-5/6" />
-          <Skeleton className="h-5 w-2/3" />
-        </div>
-      </DelayedLoading>
-    );
-  }
+  const { status } = useStatus();
+  if (items === null && error === null) return <DetailSkeleton />;
+  return (
+    <div className="flex flex-col">
+      <div className="sticky -top-4 z-10 -mt-4 flex flex-col gap-3 bg-sidebar pt-4 pb-3">
+        <p className="text-xs text-muted-foreground">
+          No pull request is linked to this thread yet — pick one:
+        </p>
+        <PullScopeSelect
+          status={status}
+          scope={scope}
+          projectRepos={projectRepos}
+          onScopeChange={onScopeChange}
+        />
+      </div>
+      {error !== null ? (
+        <EmptyState message={error} />
+      ) : items !== null ? (
+        <PullPickerList
+          items={items}
+          scope={scope}
+          projectRepos={projectRepos}
+          onPick={onPick}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function PullPickerList({
+  items,
+  scope,
+  projectRepos,
+  onPick,
+}: {
+  items: Item[];
+  scope: string;
+  projectRepos: string[];
+  onPick: (repo: string, number: number) => void;
+}) {
   const open = items.filter(
     (item) =>
       item.state === "OPEN" && scopeIncludes(scope, projectRepos, item.repo),
@@ -1970,25 +2001,14 @@ function PullPanelTab({ threadId }: ExperimentalThreadActionTabProps) {
     const repos = projectRepos ?? [];
     const scope = chosenScope ?? defaultPullScope(repos);
     return (
-      <div className="flex flex-col">
-        <div className="sticky -top-4 z-10 -mt-4 flex flex-col gap-3 bg-sidebar pt-4 pb-3">
-          <p className="text-xs text-muted-foreground">
-            No pull request is linked to this thread yet — pick one:
-          </p>
-          <PullScopeSelect
-            scope={scope}
-            projectRepos={repos}
-            onScopeChange={setChosenScope}
-          />
-        </div>
-        <PullPickerList
-          scope={scope}
-          projectRepos={repos}
-          onPick={(repo, number) =>
-            setSelected({ repo, number, environmentId: null })
-          }
-        />
-      </div>
+      <PullPicker
+        scope={scope}
+        projectRepos={repos}
+        onScopeChange={setChosenScope}
+        onPick={(repo, number) =>
+          setSelected({ repo, number, environmentId: null })
+        }
+      />
     );
   }
   return (

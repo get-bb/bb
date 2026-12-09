@@ -117,7 +117,7 @@ export function VoiceInputSettingsSectionContent({
 
   return (
     <SettingsSection
-      title="Voice Input"
+      title="Voice input"
       actionPlacement="inline"
       action={
         <Tooltip delayDuration={300} disableHoverableContent>

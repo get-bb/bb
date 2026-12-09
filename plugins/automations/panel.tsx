@@ -66,7 +66,6 @@ interface DeleteTarget {
   name: string;
 }
 
-
 function useOverview(): {
   entries: OverviewEntry[] | null;
   error: string | null;
@@ -238,6 +237,7 @@ export function AutomationsThreadInfoSection({
 interface RunsState {
   runs: AutomationRunResponse[];
   nextCursor: string | null;
+  firstPageSettled: boolean;
   loading: boolean;
   loadingMore: boolean;
   error: string | null;
@@ -251,6 +251,7 @@ function useRuns(
   const [state, setState] = useState<RunsState>({
     runs: [],
     nextCursor: null,
+    firstPageSettled: false,
     loading: true,
     loadingMore: false,
     error: null,
@@ -268,6 +269,7 @@ function useRuns(
         setState({
           runs: page.runs,
           nextCursor: page.nextCursor,
+          firstPageSettled: true,
           loading: false,
           loadingMore: false,
           error: null,
@@ -278,6 +280,7 @@ function useRuns(
         setState({
           runs: [],
           nextCursor: null,
+          firstPageSettled: true,
           loading: false,
           loadingMore: false,
           error: errorText(error),
@@ -625,7 +628,7 @@ function DetailView({
     );
   }
 
-  if (automation === null) {
+  if (automation === null || !runsState.firstPageSettled) {
     return (
       <DelayedLoading>
         <ResourceListState
@@ -778,4 +781,3 @@ export function AutomationsPanel({ subPath }: PluginNavPanelProps) {
     </AutomationsPageFrame>
   );
 }
-

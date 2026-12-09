@@ -15,7 +15,6 @@ import { useAtomValue } from "jotai";
 import { CORE_PLUGIN_ID } from "@bb/domain";
 import { Icon } from "@bb/shared-ui/icon";
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
-import { SecondaryPanelContentSkeleton } from "./SecondaryPanelContentSkeleton";
 import { TabVisibleContext } from "./tab-visibility";
 import { Panel, PanelResizeHandle } from "react-resizable-panels";
 import { Button } from "@bb/shared-ui/button";
@@ -784,9 +783,8 @@ export function ThreadSecondaryPanel({
               <TitleBarScrollFade tone="sidebar" />
             ) : null}
             {browserSurface}
-            {isBrowserSurfaceActive ? null : holdsPanelContent ? (
-              <SecondaryPanelContentSkeleton />
-            ) : hasActiveSurfaceTab ? (
+            {isBrowserSurfaceActive ||
+            holdsPanelContent ? null : hasActiveSurfaceTab ? (
               <div
                 className={
                   isSurfaceTerminalActive || surfaceContentFillsRegion
