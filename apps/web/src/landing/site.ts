@@ -57,6 +57,7 @@ export const DESKTOP_DOWNLOADS: Record<DesktopPlatform, DesktopDownload> = {
 };
 export const SUBSCRIBE_PATH = "/api/subscribe";
 export const CLI_COMMAND = "npx bb-app@latest";
+export const HOMEBREW_COMMAND = "brew install --cask bb";
 export const WINDOWS_DOWNLOAD_URL = "/download/windows";
 export const DOWNLOAD_PAGE_PATH = "/download";
 export const DOWNLOAD_PHONES_PATH = `${DOWNLOAD_PAGE_PATH}#phones`;

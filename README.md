@@ -44,6 +44,16 @@ Early adopters can install
 alongside the stable desktop app. It has a separate application identity,
 yellow icon, and auto-update feed.
 
+### Or install with Homebrew
+
+```bash
+brew install --cask bb
+```
+
+The Homebrew cask installs the stable desktop app on macOS on Apple Silicon
+(macOS 13 Ventura or later) and the Linux x64 AppImage. The app then updates
+itself.
+
 ### Or run it anywhere with npx
 
 ```bash

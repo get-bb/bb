@@ -51,6 +51,10 @@ function UninstallRoute() {
               then <strong>Uninstall</strong>.
             </li>
             <li>Linux: delete the bb AppImage.</li>
+            <li>
+              Homebrew: if you installed bb with Homebrew, run{" "}
+              <code>brew uninstall --cask bb</code> instead.
+            </li>
           </ul>
 
           <h2>3. Remove the bb CLI</h2>

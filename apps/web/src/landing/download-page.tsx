@@ -14,7 +14,7 @@ import {
 import { useDesktopPlatform } from "./desktop-platform";
 import { SendToComputerButton } from "./send-to-computer-button";
 import { SiteFooter, SiteNav } from "./site-chrome";
-import { CLI_COMMAND } from "./site";
+import { CLI_COMMAND, HOMEBREW_COMMAND } from "./site";
 import type { DesktopPlatform } from "./site";
 
 export const DOWNLOAD_PAGE_TITLE = "Download bb";
@@ -35,36 +35,54 @@ const BUTTON_NOTES: Record<DesktopPlatform, ReactNode> = {
   linux: "x64 AppImage · alpha",
 };
 
-type DownloadKind = DesktopPlatform | "terminal" | "ios" | "android";
+type DownloadKind =
+  | DesktopPlatform
+  | "homebrew"
+  | "terminal"
+  | "ios"
+  | "android";
 
 const ROWS: Record<DownloadKind, { name: string; tag: string }> = {
   macos: { name: "macOS", tag: "Apple Silicon" },
   windows: { name: "Windows", tag: "Alpha" },
   linux: { name: "Linux", tag: "Alpha · AppImage" },
+  homebrew: { name: "Homebrew", tag: "Apple Silicon Macs, Linux x64" },
   terminal: { name: "Terminal", tag: "Intel Macs, servers" },
   ios: { name: "iPhone", tag: "Beta · TestFlight" },
   android: { name: "Android", tag: "Alpha · APK" },
 };
 
-const COMPUTER_KINDS = ["macos", "windows", "linux", "terminal"] as const;
+const COMPUTER_KINDS = [
+  "macos",
+  "windows",
+  "linux",
+  "homebrew",
+  "terminal",
+] as const;
 const PHONE_KINDS = ["ios", "android"] as const;
+
+function InstallCommandButton({ command }: { command: string }) {
+  return (
+    <CommandButton
+      command={command}
+      label={`Copy install command: ${command}`}
+      size="compact"
+      onCopy={() =>
+        trackLandingEvent({
+          name: "landing_cli_command_copied",
+          properties: { placement: PLACEMENT, command },
+        })
+      }
+    />
+  );
+}
 
 function RowAction({ kind }: { kind: DownloadKind }) {
   switch (kind) {
+    case "homebrew":
+      return <InstallCommandButton command={HOMEBREW_COMMAND} />;
     case "terminal":
-      return (
-        <CommandButton
-          command={CLI_COMMAND}
-          label={`Copy install command: ${CLI_COMMAND}`}
-          size="compact"
-          onCopy={() =>
-            trackLandingEvent({
-              name: "landing_cli_command_copied",
-              properties: { placement: PLACEMENT, command: CLI_COMMAND },
-            })
-          }
-        />
-      );
+      return <InstallCommandButton command={CLI_COMMAND} />;
     case "ios":
       return (
         <a className="btn btn-sm btn-ghost" href={mobileAppDownloads.ios}>
