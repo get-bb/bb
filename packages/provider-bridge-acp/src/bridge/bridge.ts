@@ -524,7 +524,11 @@ async function forwardDynamicToolCall(
 
   const controller = new AbortController();
   session.pendingToolCalls.add(controller);
-  session.translator.noteInjectedToolCall(session.bbThreadId, args.tool);
+  session.translator.noteInjectedToolCall(
+    session.bbThreadId,
+    args.tool,
+    args.arguments,
+  );
   try {
     const result = await sendRuntimeRequest(
       "item/tool/call",

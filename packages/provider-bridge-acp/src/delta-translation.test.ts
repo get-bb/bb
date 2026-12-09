@@ -3506,7 +3506,7 @@ describe("acp delta translation (dialects)", () => {
   it("keeps a bb-injected tool binding ahead of the dialect", () => {
     const harness = dialectHarness("grok");
     harness.translator.configureInjectedTools([{ name: "AskUserQuestion" }]);
-    harness.translator.noteInjectedToolCall(THREAD_ID, "AskUserQuestion");
+    harness.translator.noteInjectedToolCall(THREAD_ID, "AskUserQuestion", {});
     expect(
       harness.translate(
         updateEvent({
@@ -3549,7 +3549,7 @@ describe("acp delta translation (bb-injected tools)", () => {
     return { translate, translator };
   }
 
-  it("binds the agent's announced MCP call when the proxy forwards the bb tool call", () => {
+  it("binds the agent's announced MCP call when the bridge runs the bb tool call it carries", () => {
     const { translate, translator } = injectedHarness();
     const [started] = translate(
       updateEvent({
@@ -3558,6 +3558,11 @@ describe("acp delta translation (bb-injected tools)", () => {
         title: "MCP: tool",
         kind: "other",
         status: "pending",
+        rawInput: {
+          server: "bb-bridge",
+          tool: "ask_user_question",
+          arguments: { question: "Which?" },
+        },
       }),
     );
     expect(started).toMatchObject({
@@ -3565,7 +3570,9 @@ describe("acp delta translation (bb-injected tools)", () => {
       item: { type: "toolCall", tool: "other" },
     });
 
-    translator.noteInjectedToolCall(THREAD_ID, "ask_user_question");
+    translator.noteInjectedToolCall(THREAD_ID, "ask_user_question", {
+      question: "Which?",
+    });
 
     const [completed] = completedItems(
       translate(
@@ -3580,6 +3587,7 @@ describe("acp delta translation (bb-injected tools)", () => {
       type: "toolCall",
       server: "bb",
       tool: "ask_user_question",
+      arguments: { question: "Which?" },
       status: "completed",
       presentation: ASK_PRESENTATION,
     });
@@ -3587,16 +3595,19 @@ describe("acp delta translation (bb-injected tools)", () => {
 
   it("holds a proxied call until the agent announces it, and presents an unknown definition generically", () => {
     const { translate, translator } = injectedHarness();
-    translator.noteInjectedToolCall(THREAD_ID, "bb_workflow_run");
-    translator.noteInjectedToolCall(THREAD_ID, "not_configured");
+    translator.noteInjectedToolCall(THREAD_ID, "bb_workflow_run", {
+      workflow: "deploy",
+    });
+    translator.noteInjectedToolCall(THREAD_ID, "not_configured", {});
 
     const first = completedItems(
       translate(
         updateEvent({
           sessionUpdate: "tool_call",
           toolCallId: "mcp-2",
-          title: "tool",
+          title: "bb-bridge/bb_workflow_run",
           status: "completed",
+          rawInput: { workflow: "deploy" },
         }),
       ),
     );
@@ -3617,9 +3628,10 @@ describe("acp delta translation (bb-injected tools)", () => {
         updateEvent({
           sessionUpdate: "tool_call",
           toolCallId: "mcp-3",
-          title: "tool",
+          title: "bb-bridge/not_configured",
           kind: "other",
           status: "completed",
+          rawInput: {},
         }),
       ),
     );
@@ -3628,6 +3640,51 @@ describe("acp delta translation (bb-injected tools)", () => {
       server: "bb",
       tool: "not_configured",
     });
+  });
+
+  it("redraws a command-kind wrapper as the bb tool it ran", () => {
+    const { translate, translator } = injectedHarness();
+    const [started] = translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "wrapper",
+        title: "MCP Tool bb_workflow_run",
+        kind: "execute",
+        status: "in_progress",
+        rawInput: {
+          Arguments: { workflow: "deploy" },
+          ServerName: "bb-bridge",
+          ToolName: "bb_workflow_run",
+        },
+      }),
+    );
+    expect(started).toMatchObject({
+      type: "item/started",
+      item: { type: "commandExecution" },
+    });
+
+    translator.noteInjectedToolCall(THREAD_ID, "bb_workflow_run", {
+      workflow: "deploy",
+    });
+
+    expect(
+      completedItems(
+        translate(
+          updateEvent({
+            sessionUpdate: "tool_call_update",
+            toolCallId: "wrapper",
+            status: "completed",
+          }),
+        ),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        type: "toolCall",
+        server: "bb",
+        tool: "bb_workflow_run",
+        arguments: { workflow: "deploy" },
+      }),
+    ]);
   });
 
   it("shows a bb_call_tool call as the tool it runs, with that tool's arguments", () => {
@@ -3658,7 +3715,7 @@ describe("acp delta translation (bb-injected tools)", () => {
     });
   });
 
-  it("binds by name when the title names the tool, and never binds a command", () => {
+  it("binds by name when the title names the tool, and never binds a command that does not carry the call", () => {
     const { translate, translator } = injectedHarness();
     translate(
       updateEvent({
@@ -3684,7 +3741,7 @@ describe("acp delta translation (bb-injected tools)", () => {
       item: { type: "toolCall", server: "bb", tool: "ask_user_question" },
     });
 
-    translator.noteInjectedToolCall(THREAD_ID, "bb_workflow_run");
+    translator.noteInjectedToolCall(THREAD_ID, "bb_workflow_run", {});
     const settled = completedItems(translate(turnCompletedEvent("end_turn")));
     expect(settled.map((item) => item.type)).toEqual([
       "commandExecution",
