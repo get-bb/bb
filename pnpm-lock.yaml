@@ -2633,6 +2633,9 @@ importers:
 
   packages/plugin-build:
     dependencies:
+      '@bb/config':
+        specifier: workspace:*
+        version: link:../config
       '@bb/domain':
         specifier: workspace:*
         version: link:../domain
@@ -2645,6 +2648,9 @@ importers:
       es-module-lexer:
         specifier: ^3.0.5
         version: 3.0.5
+      fs-native-extensions:
+        specifier: 1.5.0
+        version: 1.5.0
       npm:
         specifier: 11.21.2
         version: 11.21.2

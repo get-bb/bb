@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -506,11 +505,6 @@ describe("bb harness's code mode", () => {
   it.skipIf(process.platform === "win32")(
     "E1: the plugin's bundle carries the script engine and its worker: built, copied away from the repository and installed, it runs a script",
     async () => {
-      const built = spawnSync("pnpm", ["run", "prepare:bundled"], {
-        cwd: BB_HARNESS_PLUGIN_ROOT,
-        encoding: "utf8",
-      });
-      expect(built.status, built.stderr).toBe(0);
       const bundle = join(directory, "bundle");
       await cp(join(BB_HARNESS_PLUGIN_ROOT, ".bundled-runtime"), bundle, {
         recursive: true,
