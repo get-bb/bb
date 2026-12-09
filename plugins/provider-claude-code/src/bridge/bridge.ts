@@ -630,12 +630,16 @@ async function applyPermissionSettings(
     },
     attachment.sessionOptions.env ?? {},
   );
-  const permissionSettings = {
-    sandbox: rebuilt.sandbox ?? { enabled: false },
-    permissions: {
-      additionalDirectories: [...(rebuilt.additionalDirectories ?? [])],
-    },
+  const permissions = {
+    additionalDirectories: [...(rebuilt.additionalDirectories ?? [])],
   };
+  const permissionSettings = {
+    ...(rebuilt.sandbox ? { sandbox: rebuilt.sandbox } : {}),
+    permissions,
+  };
+  const sandboxTurnedOff =
+    attachment.sessionOptions.sandbox !== undefined &&
+    rebuilt.sandbox === undefined;
   attachment.sessionPermissionGrants = [];
   const resident = attachment.residentSession;
   const needsRestart =
@@ -656,10 +660,7 @@ async function applyPermissionSettings(
     typeof attachment.sessionOptions.settings === "object"
       ? attachment.sessionOptions.settings
       : {};
-  attachment.sessionOptions.settings = {
-    ...currentSettings,
-    ...permissionSettings,
-  };
+  attachment.sessionOptions.settings = { ...currentSettings, permissions };
   attachment.sessionOptions.permissionMode = permissionMode;
   attachment.sessionOptions.allowBypassPermissions =
     rebuilt.allowBypassPermissions;
@@ -677,6 +678,11 @@ async function applyPermissionSettings(
   if (resident && needsRestart) {
     resident.restartBeforeNextTurn = {
       reason: "Claude Code permissions changed",
+      showRuntimeNote: false,
+    };
+  } else if (resident && sandboxTurnedOff) {
+    resident.restartBeforeNextTurn = {
+      reason: "Claude Code sandbox turned off",
       showRuntimeNote: false,
     };
   } else if (resident && writeRootRemoved) {
