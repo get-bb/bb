@@ -1210,8 +1210,12 @@ their context row, and a new thread's composer is unchanged.
 A header button opens the card or pins it: a pinned card sits beside the
 transcript in a wide pane and moves the transcript aside in a medium one,
 and a narrow pane or window keeps the context row above the composer and
-opens the card over the transcript. Phones keep the context row above the
-composer and show no card. Plugins register thread context with
+opens the card over the transcript. The pin applies to every thread. A
+pinned card keeps its place from the first frame, so the transcript never
+moves when rows load. If no row has anything to show after a second, the
+card fades in saying "Nothing to show yet". Before the saved pin arrives, the card lays out from the
+pin this device last saw, or pinned if it has seen none. Phones keep the
+context row above the composer and show no card. Plugins register thread context with
 `app.slots.experimental_threadContextItem` and bb places it in the context row,
 the card, or both.
 
