@@ -48,9 +48,7 @@ export async function watchPluginSources(
     ignoreInitial: true,
     followSymlinks: false,
     ignored: (file) => isIgnoredPluginDevPath(relative(root, file)),
-    usePolling: process.platform === "darwin",
-    interval: 1000,
-    binaryInterval: 1000,
+    usePolling: false,
   });
   const close = () => {
     loop.dispose();
