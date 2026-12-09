@@ -292,7 +292,24 @@
     "raw / 1.2 KB brotli with the code that moved there. The split boundaries",
     "below keep each new module out of the closures that do not use it.",
     "zod's JSON Schema code stays on boot: classic zod wires it into every",
-    "schema constructor and the plugin runtime re-exports zod.toJSONSchema."
+    "schema constructor and the plugin runtime re-exports zod.toJSONSchema.",
+    "",
+    "On 2026-12-09 the plugin runtime stopped carrying SDK components that",
+    "only some plugins render: the new-thread composer, the provider/model,",
+    "permission-mode and branch pickers, the follow-up composer, the voice",
+    "textarea and the image lightbox. Each is a preload split",
+    "(src/components/plugin/lazy-sdk-components.tsx). A plugin slot that",
+    "renders one before it loads waits for it before it first appears, and on",
+    "a plugin page the splits start loading with the plugin runtime rather",
+    "than at idle. The follow-up composer, voice textarea and lightbox share",
+    "the plugin-sdk-thread-members journey chunk, so none of them loads",
+    "thread-detail. Against 45e087dddcb, PluginFrontend went from",
+    "908.4 KB raw / 238.6 KB brotli to 627.1 / 167.4, ThreadPage from",
+    "1930.4 / 512.1 to 1801.3 / 484.6 and NewThreadPage from 1054.2 / 283.1",
+    "to 998.7 / 273.0. Boot gained 0.5 KB raw (the slot reveal signal in",
+    "PluginSlotMount). The limits did not change; the new splitBoundaries",
+    "keep the moved modules out of PluginFrontend and the pages that do not",
+    "render them."
   ],
   "maxBootBytes": 1722436,
   "maxBootBrotliBytes": 429151,
@@ -593,6 +610,64 @@
       "boot",
       "ThreadPage",
       "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/plugin/PluginNewThreadComposer.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/plugin/PluginProviderModelPicker.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/plugin/PluginPermissionModePicker.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/plugin/PluginBranchPicker.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/plugin/plugin-sdk-thread-members.ts": [
+      "boot",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/plugin/PluginFollowUpComposer.tsx": [
+      "boot",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/ui/image-lightbox.tsx": [
+      "boot",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/promptbox/VoiceInputTextarea.tsx": [
+      "boot",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/promptbox/NewThreadComposer.tsx": [
+      "boot",
+      "ThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/pickers/EnvironmentPicker.tsx": [
+      "boot",
+      "ThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/pickers/ModelReasoningPicker.tsx": [
+      "boot",
       "PluginFrontend"
     ]
   },
