@@ -16,7 +16,11 @@ import {
   listQueuedThreadMessages,
   setThreadExecutionOverride,
 } from "@bb/db";
-import { threadSchema, type ThreadQueuedMessage } from "@bb/domain";
+import {
+  THREAD_PROVIDER_SWITCH_OPERATION,
+  threadSchema,
+  type ThreadQueuedMessage,
+} from "@bb/domain";
 import type { PluginHookName } from "@get-bb/plugin-sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -947,6 +951,54 @@ describe("retrying a failed turn", () => {
       await expect(retry(requestId)).rejects.toMatchObject({
         body: { code: "retry_already_queued" },
       });
+    });
+  });
+
+  it("offers no retry of a turn that failed before the thread switched provider", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, thread } = seedFailableThread(
+        harness,
+        "host-switched-after-failure",
+      );
+      failThread(harness, thread.id);
+      seedEvent(harness.deps, {
+        threadId: thread.id,
+        environmentId: environment.id,
+        sequence:
+          getLatestThreadSequence(harness.db, { threadId: thread.id }) + 1,
+        type: "system/operation",
+        scope: { kind: "thread" },
+        data: {
+          operation: THREAD_PROVIDER_SWITCH_OPERATION,
+          operationId: "switch-after-failure",
+          status: "completed",
+          message:
+            "Claude Code continues this thread with the conversation so far.",
+          metadata: {
+            fromProviderId: "codex",
+            fromProviderName: "Codex",
+            toProviderId: "claude-code",
+            toProviderName: "Claude Code",
+            model: "claude-opus-5",
+          },
+        },
+      });
+
+      const response = await harness.app.request(
+        `/api/v1/threads/${thread.id}`,
+      );
+      expect(
+        threadFailedTurnBody.parse(await response.json()).failedTurn,
+      ).toBeNull();
+      const retry = await harness.app.request(
+        `/api/v1/threads/${thread.id}/retry`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        },
+      );
+      expect(retry.status).toBe(409);
     });
   });
 
