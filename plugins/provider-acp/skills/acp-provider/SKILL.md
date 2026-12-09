@@ -149,6 +149,25 @@ servers only when the agent advertises that MCP transport. A server named
 parse, shows as a provider warning in the thread. Edits apply when the next ACP
 session starts.
 
+A message steered into a running ACP turn (a steer from the composer or
+`bb thread tell`, or a bb notice such as a child thread finishing) goes into the
+agent's running prompt when the agent can take it, and the agent's current work
+keeps running:
+
+- Agents that advertise `_session/steering` in their initialize result
+  (`_meta.steering.supported`): claude-agent-acp, codex-acp, OpenCode 2.2.7+,
+  and omp 18.13+.
+- Grok Build, through `x.ai/interject`.
+- fx 0.0.18+ (`agentCapabilities._meta.fx.steering`), text only.
+
+For every other agent, bb cancels the running prompt and sends the message as
+the next prompt in the same turn, which stops any command the agent was
+running. A steer that changes the model, reasoning level, permission mode, or
+another setting always takes the cancel-and-resend path, because the running
+prompt cannot switch settings. The registry's Grok Build (`grok-build`), which
+launches through npx, gets the `grok` dialect from its registry id; a custom
+agent can set `dialect` (`grok` or `fx`) itself.
+
 OpenCode, Grok Build, and Antigravity ACP support the core `bb thread compact`
 command; fx ACP does not expose compatible compaction (fx answers `/compact` with a summary but keeps the context). Check the actual agent's capabilities
 before attempting provider-specific recovery.

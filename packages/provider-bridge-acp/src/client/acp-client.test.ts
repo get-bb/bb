@@ -439,6 +439,7 @@ describe("agent capabilities", () => {
         systemPrompt: false,
       },
       logout: false,
+      steering: false,
       authMethods: [
         {
           id: "cached_token",
@@ -457,6 +458,20 @@ describe("agent capabilities", () => {
       ],
       meta: { "x.ai/fs_notify": true },
     });
+  });
+
+  it("reads steering support from the top-level _meta, not the agent's", () => {
+    const advertised = {
+      protocolVersion: 1,
+      agentCapabilities: { _meta: { steering: { supported: true } } },
+    };
+    expect(readAcpAgentCapabilities(advertised).steering).toBe(false);
+    expect(
+      readAcpAgentCapabilities({
+        ...advertised,
+        _meta: { steering: { supported: true } },
+      }).steering,
+    ).toBe(true);
   });
 
   it("refuses an agent that answers in another protocol generation", () => {

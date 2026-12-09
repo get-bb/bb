@@ -34,6 +34,7 @@ export interface AcpAgentCapabilities {
     systemPrompt: boolean;
   };
   logout: boolean;
+  steering: boolean;
   authMethods: AcpAuthMethod[];
   meta: AcpJsonObject;
 }
@@ -162,6 +163,10 @@ export function readAcpAgentCapabilities(
       systemPrompt: isPresent(session, "systemPrompt"),
     },
     logout: isPresent(auth, "logout"),
+    steering: isTrue(
+      objectAt(objectAt(initializeResult, "_meta"), "steering"),
+      "supported",
+    ),
     authMethods: decodeAuthMethods(initializeResult["authMethods"]),
     meta: readMeta(agent) ?? {},
   };
