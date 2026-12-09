@@ -44,9 +44,12 @@ import { xiaomiTokenPlanSgpProvider } from "@earendil-works/pi-ai/providers/xiao
 import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
 import { zaiCodingCnProvider } from "@earendil-works/pi-ai/providers/zai-coding-cn";
 
+import { ACCOUNT_POOL_PROVIDER } from "./account-pool.js";
+
 registerBunOAuthFlows();
 
 const FEATURED = [
+  ACCOUNT_POOL_PROVIDER,
   "anthropic",
   "openai",
   "openai-codex",

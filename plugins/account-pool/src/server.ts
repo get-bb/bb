@@ -32,6 +32,11 @@ import {
   type ParentPool,
 } from "./parent-pool.js";
 import { createHub } from "./hub.js";
+import {
+  createPluginRouteHandler,
+  pluginRouteContract,
+  pluginRouteMethod,
+} from "./plugin-route.js";
 import { PoolOperations } from "./operations.js";
 import { accountPoolRpcContract, createRpcHandlers } from "./rpc.js";
 import { ClaudeOAuthLogin } from "./oauth-login.js";
@@ -145,6 +150,10 @@ export function createAccountPoolPlugin(
     await hubTokens.initialize();
     const enrolledHosts = await bb.sdk.hosts.list();
     await hubTokens.prune(enrolledHosts.map((host) => host.id));
+    const installedPlugins = await bb.sdk.plugins.list();
+    await hubTokens.prunePlugins(
+      installedPlugins.plugins.map((plugin) => plugin.id),
+    );
     const routing = new RoutingStore(bb.storage.kv, now);
     const parentPool = readParentPool(options.env ?? process.env);
     const proxyingParent = (): ParentPool | null =>
@@ -302,6 +311,21 @@ export function createAccountPoolPlugin(
       }
       return operations.hasUsableEnabledAccount(provider);
     };
+    bb.rpc.register(
+      pluginRouteContract,
+      {
+        [pluginRouteMethod]: createPluginRouteHandler({
+          canServe,
+          baseUrl: () => `${bb.server.loopbackBaseUrl}${HUB_BASE_PATH}`,
+          tokenFor: (principal) => hubTokens.forHost(principal),
+        }),
+      },
+      {
+        experimental_discoverable: true,
+        experimental_description:
+          "Account Pooler routes for plugins that call a provider's model API from inside the bb server.",
+      },
+    );
     const markerEntries = (token: string): PoolEnvEntry[] => [
       {
         name: PARENT_URL_ENV,

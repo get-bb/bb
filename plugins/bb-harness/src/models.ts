@@ -21,6 +21,7 @@ import {
   ECHO_MODEL_ID,
   ECHO_PROVIDER,
 } from "./echo-model.js";
+import { accountPoolSession } from "./sign-ins/account-pool.js";
 import { reason } from "./sign-ins/flows.js";
 import { inOfferedOrder, nameOf } from "./sign-ins/providers.js";
 import type { SignInStore } from "./sign-ins/store.js";
@@ -194,6 +195,7 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
   type StreamName = "stream" | "streamSimple";
   interface StreamOptions {
     signal?: AbortSignal;
+    sessionId?: string;
     onPayload?: PayloadHook;
   }
   type InnerStream = (
@@ -225,6 +227,7 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
           }
           const made = make(model, context, {
             ...options,
+            ...accountPoolSession(model, options?.sessionId),
             onPayload: askingLongestCache(options?.onPayload),
           });
           for await (const event of made) {

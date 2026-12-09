@@ -1,5 +1,5 @@
 diff --git a/dist/api/anthropic-messages.js b/dist/api/anthropic-messages.js
-index e54a4db..9801d53 100644
+index e54a4db070ccad890d530adf8fcda5e8acc31cd9..b7fe9bce78bf45ec4b36d00827ebaf7beed960a9 100644
 --- a/dist/api/anthropic-messages.js
 +++ b/dist/api/anthropic-messages.js
 @@ -611,8 +611,29 @@ export const stream = (model, context, options) => {
@@ -33,3 +33,47 @@ index e54a4db..9801d53 100644
                          }
                          continue;
                      }
+@@ -891,7 +912,7 @@ function createClient(model, apiKey, optionsHeaders, fetch, dynamicHeaders, sess
+         return { client, isOAuthToken: false };
+     }
+     // OAuth: Bearer auth, Claude Code identity headers instead of the client identity.
+-    if (apiKey && isOAuthToken(apiKey)) {
++    if (apiKey && (isOAuthToken(apiKey) || model.compat?.claudeSubscriptionAuth === true)) {
+         const client = new PiAnthropic({
+             apiKey: null,
+             authToken: apiKey,
+diff --git a/dist/providers/compat-schema.d.ts b/dist/providers/compat-schema.d.ts
+index f02f19adfeabb3da3362031164849a1d4e1e80c1..242eac02686c370cf9e48fe429e2cbc07decd170 100644
+--- a/dist/providers/compat-schema.d.ts
++++ b/dist/providers/compat-schema.d.ts
+@@ -163,6 +163,7 @@ export declare const AnthropicMessagesCompatSchema: import("@earendil-works/pi-s
+     supportsMidConvoSystemMessages?: boolean | undefined;
+     supportsMidConvoToolChanges?: boolean | undefined;
+     supportsMessageThreads?: boolean | undefined;
++    claudeSubscriptionAuth?: boolean | undefined;
+     allowedFallbackModels?: {
+         provider: string;
+         model: string;
+@@ -448,6 +449,7 @@ export declare const ProviderCompatSchema: import("@earendil-works/pi-schema").S
+     supportsStrictTools?: boolean | undefined;
+     supportsMidConvoToolChanges?: boolean | undefined;
+     supportsMessageThreads?: boolean | undefined;
++    claudeSubscriptionAuth?: boolean | undefined;
+     allowedFallbackModels?: {
+         provider: string;
+         model: string;
+diff --git a/dist/providers/compat-schema.js b/dist/providers/compat-schema.js
+index 83a0c47cd4e3a5335d8e1f968397e225f9d2b3d7..ba29061214efbccacc91388956fd38072b60e3f8 100644
+--- a/dist/providers/compat-schema.js
++++ b/dist/providers/compat-schema.js
+@@ -325,6 +325,10 @@ const AnthropicMessagesCompatProperties = {
+     supportsMessageThreads: optionalCompatBoolean({
+         description: "Whether the endpoint supports Anthropic message threads, which let a request with a session id send only the new messages and continue from the previous reply. Default: true for a baseUrl on api.anthropic.com, false otherwise. Set true for gateways that forward the thread request field.",
+     }),
++    claudeSubscriptionAuth: opt(bool({
++        description: "Whether the key stands for a Claude subscription that the endpoint signs requests with, as an account pool does. When true, requests take the shape a Claude subscription (OAuth) token needs whatever the key looks like: Bearer auth, the Claude Code identity and betas, and Claude Code tool names.",
++        default: false,
++    })),
+     allowedFallbackModels: opt(arr(AnthropicAllowedFallbackModelSchema, {
+         maxItems: 3,
+         description: "Models Anthropic accepts for server-side refusal fallback, with local pricing metadata for returned fallback responses. When absent or empty, callers must omit fallbacks; Anthropic rejects the field for models with no permitted fallback targets.",

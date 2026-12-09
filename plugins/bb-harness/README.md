@@ -55,6 +55,21 @@ with a subscription or an API key. There is one set of sign-ins for the whole
 server, sealed in the plugin's data directory; every bb harness thread uses
 them. The models you are signed in to are the ones the model picker offers.
 
+### Through the Account Pooler
+
+With the Account Pooler plugin on and a Claude account in it, the first row is
+"Claude through Account Pooler". Signing in to it asks the pool for a route of
+this plugin's own (the discoverable `account-pool.v1.route` RPC) and keeps no
+Claude login here: the pool's hub picks the account for each request, fails
+over and renews logins, as it does for Claude Code threads. The models are
+Claude's, sent in the request shape a Claude subscription takes
+(`claudeSubscriptionAuth` in the pi-ai patch), with the thread's session in
+`metadata.user_id`, so the pool keeps a thread on one account and its prompt
+cache. The route is asked for again every ten minutes. From the CLI:
+`bb plugin rpc call bb--harness signIns.start --input-file <file>` with
+`{"provider":"account-pool-claude","kind":"subscription"}`. Web search does
+not use the pool yet.
+
 ## Tool modes
 
 The plugin setting "How the agent calls tools" (a change applies from a

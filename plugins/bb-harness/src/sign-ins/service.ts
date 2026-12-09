@@ -20,6 +20,7 @@ import {
   nameOf,
   signInMethods,
 } from "./providers.js";
+import { accountPoolProviders, type AskAccountPool } from "./account-pool.js";
 import { STAND_IN_ENV, standInProviders } from "./stand-in.js";
 import { createSignInStore, type SignInStore } from "./store.js";
 
@@ -36,6 +37,7 @@ export interface SignInsArgs {
   agentName: string;
   log: (message: string, detail?: unknown) => void;
   standInUrl?: string | undefined;
+  accountPool?: AskAccountPool | undefined;
 }
 
 export function createSignIns(args: SignInsArgs): SignIns {
@@ -48,6 +50,9 @@ export function createSignIns(args: SignInsArgs): SignIns {
     ...(standInUrl === undefined || standInUrl === ""
       ? []
       : standInProviders(standInUrl)),
+    ...(args.accountPool === undefined
+      ? []
+      : accountPoolProviders(args.accountPool)),
     ...modelProviders(),
   ];
   const providers = (): readonly Provider[] => offered;

@@ -31,6 +31,7 @@ import {
 } from "./contracts.js";
 import { z } from "zod";
 import { PARENT_TOKEN_ENV, PARENT_URL_ENV } from "./parent-pool.js";
+import { pluginRouteMethod, pluginRouteSchema } from "./plugin-route.js";
 import { AccountStore, HubTokenStore } from "./store.js";
 import {
   createAccountPoolPlugin,
@@ -464,6 +465,84 @@ async function movePoolToOtherAccount(
 
 const EMPTY_USAGE_URL = "data:application/json,{}";
 const CODEX_USAGE_STUB_URL = "https://usage.example/wham/usage";
+
+describe("Account Pool plugin routes", () => {
+  async function routeFor(fixture: Fixture, pluginId: string) {
+    return pluginRouteSchema.parse(
+      await fixture.host.harness.behavior.callRpc(
+        pluginRouteMethod,
+        { provider: "claude" },
+        { experimental_caller: { kind: "plugin", pluginId } },
+      ),
+    );
+  }
+
+  it("gives a plugin the hub's base URL and a token of its own that the hub serves", async () => {
+    const seen: Array<{ url: string | undefined; apiKey: unknown }> = [];
+    const upstream = await startUpstream((request, response) => {
+      seen.push({ url: request.url, apiKey: request.headers["x-api-key"] });
+      response.setHeader("content-type", "application/json");
+      response.end("{}");
+    });
+    cleanups.push(upstream.close);
+    const fixture = await createFixture({
+      upstreamUrl: upstream.url,
+      apiKey: "sk-pooled",
+    });
+    const route = await routeFor(fixture, "bb-harness");
+    if (route.kind !== "routed") throw new Error("The plugin was not routed.");
+    expect(route.baseUrl).toBe(
+      "http://127.0.0.1:38886/api/v1/plugins/account-pool/http",
+    );
+    expect(route.token).not.toBe(fixture.key);
+    expect(await routeFor(fixture, "bb-harness")).toEqual(route);
+    const response = await fixture.host.harness.behavior.fetchHttp(
+      "POST",
+      "/v1/messages",
+      {
+        headers: {
+          "x-bb-account-pool-token": route.token,
+          "content-type": "application/json",
+          "anthropic-version": "2023-06-01",
+        },
+        body: "{}",
+      },
+    );
+    expect(response.status).toBe(200);
+    await response.text();
+    expect(seen).toEqual([{ url: "/v1/messages", apiKey: "sk-pooled" }]);
+    const status = statusReportSchema.parse(
+      JSON.parse(
+        (await fixture.host.harness.behavior.runCli(["status", "--json"]))
+          .stdout,
+      ),
+    );
+    expect(status.hosts.map((host) => host.hostId)).toContain(
+      "plugin-bb-harness",
+    );
+  });
+
+  it("refuses a caller that is not a plugin", async () => {
+    const fixture = await createFixture({
+      upstreamUrl: "http://127.0.0.1:9",
+    });
+    await expect(
+      fixture.host.harness.behavior.callRpc(pluginRouteMethod, {
+        provider: "claude",
+      }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+  });
+
+  it("answers unavailable while routing is off for the provider", async () => {
+    const fixture = await createFixture({
+      upstreamUrl: "http://127.0.0.1:9",
+    });
+    await fixture.host.harness.behavior.runCli(["routing", "claude", "--off"]);
+    expect(await routeFor(fixture, "bb-harness")).toEqual({
+      kind: "unavailable",
+    });
+  });
+});
 
 describe("Account Pool config schema", () => {
   it("fills defaults and rejects invalid URLs and thresholds", () => {
