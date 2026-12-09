@@ -1,5 +1,16 @@
+import { once } from "node:events";
+import { realpath } from "node:fs/promises";
+import { relative } from "node:path";
+import { watch } from "chokidar";
+
 const DEBOUNCE_MS = 300;
-const IGNORED_SEGMENTS = new Set(["dist", "node_modules", ".git"]);
+const IGNORED_SEGMENTS = new Set([
+  "dist",
+  "node_modules",
+  ".git",
+  ".bundled-runtime",
+  ".turbo",
+]);
 
 export function isIgnoredPluginDevPath(relativePath: string): boolean {
   return relativePath
@@ -25,6 +36,40 @@ interface PluginDevLoop {
   handleChange: (relativePath: string) => void;
   settled: () => Promise<void>;
   dispose: () => void;
+}
+
+export async function watchPluginSources(
+  rootDir: string,
+  loop: Pick<PluginDevLoop, "handleChange" | "dispose">,
+  onError: (error: Error) => void,
+): Promise<() => Promise<void>> {
+  const root = await realpath(rootDir);
+  const watcher = watch(root, {
+    ignoreInitial: true,
+    followSymlinks: false,
+    ignored: (file) => isIgnoredPluginDevPath(relative(root, file)),
+    usePolling: process.platform === "darwin",
+    interval: 1000,
+    binaryInterval: 1000,
+  });
+  const close = () => {
+    loop.dispose();
+    return watcher.close();
+  };
+  watcher.on("all", (_event, file) =>
+    loop.handleChange(relative(root, file) || "."),
+  );
+  try {
+    await once(watcher, "ready");
+  } catch (error) {
+    await close();
+    throw error;
+  }
+  watcher.on("error", (error) => {
+    void close();
+    onError(error instanceof Error ? error : new Error(String(error)));
+  });
+  return close;
 }
 
 function errorMessage(error: unknown): string {

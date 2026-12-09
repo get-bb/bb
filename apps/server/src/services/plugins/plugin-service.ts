@@ -8,7 +8,6 @@ import type {
   PublishedPluginRpcMethod,
 } from "@bb/server-contract";
 import type Database from "better-sqlite3";
-import { watch } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -49,7 +48,11 @@ import {
   validateRpcValue,
   validateSettingsUpdate,
 } from "@get-bb/plugin-sdk/internal/host-policy";
-import { buildPluginApp, createPluginDevLoop } from "@bb/plugin-build";
+import {
+  buildPluginApp,
+  createPluginDevLoop,
+  watchPluginSources,
+} from "@bb/plugin-build";
 import { getPluginBuildToolchain } from "./build-toolchain.js";
 import { buildMutablePluginHost } from "./mutable-plugin-artifacts.js";
 import {
@@ -247,31 +250,6 @@ export type PluginSettingsUpdateOutcome =
 export type PluginEnabledOutcome =
   | { ok: true; plugin: InstalledPlugin }
   | { ok: false; error: string; plugin: InstalledPlugin };
-
-export function dispatchPluginSourceWatchChange(
-  handleChange: (relativePath: string) => void,
-  filename: string | null,
-): void {
-  handleChange(filename === null || filename.length === 0 ? "." : filename);
-}
-
-interface BuiltinPluginSourceWatcher {
-  close(): void;
-  on(event: "close", listener: () => void): unknown;
-  on(event: "error", listener: (error: Error) => void): unknown;
-}
-
-export function superviseBuiltinPluginSourceWatcher(args: {
-  watcher: BuiltinPluginSourceWatcher;
-  onClose: () => void;
-  onError: (error: Error) => void;
-}): void {
-  args.watcher.on("close", args.onClose);
-  args.watcher.on("error", (error) => {
-    args.onError(error);
-    args.watcher.close();
-  });
-}
 
 export interface PluginStartOptions {
   hold: PluginLoadHold;
@@ -738,6 +716,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
   const runningSchedules = new Set<string>();
   let loadPassActive = false;
   const suspendedPluginIds = new Set<string>();
+  const builtinSourceWatchers: Array<() => Promise<void>> = [];
 
   const {
     REGISTRATION_MUTATION_KEY,
@@ -746,7 +725,6 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     bindSdk: bindRuntimeSdk,
     resolveRpcCaller,
     buildThreadDto,
-    builtinSourceWatchers,
     checkEngineRange,
     checkPluginSdkRange,
     disposeAll,
@@ -1809,23 +1787,18 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
             },
             log: (message) => pluginLog.info(row.id, message),
           });
-          const watcher = watch(
-            bundled.rootDir,
-            { recursive: true },
-            (_event, filename) => {
-              dispatchPluginSourceWatchChange(loop.handleChange, filename);
-            },
-          );
-          superviseBuiltinPluginSourceWatcher({
-            watcher,
-            onClose: () => loop.dispose(),
-            onError: (error) =>
-              pluginLog.warn(
-                row.id,
-                `source watcher failed; hot reload is off until the server restarts: ${error.message}`,
-              ),
-          });
-          builtinSourceWatchers.push(watcher);
+          const reportWatchError = (error: unknown) =>
+            pluginLog.warn(
+              row.id,
+              `source watcher failed; hot reload is off until the server restarts: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          try {
+            builtinSourceWatchers.push(
+              await watchPluginSources(bundled.rootDir, loop, reportWatchError),
+            );
+          } catch (error) {
+            reportWatchError(error);
+          }
         }
       }
       await syncCliSkill();
@@ -1833,7 +1806,9 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     },
 
     async stop() {
-      for (const watcher of builtinSourceWatchers.splice(0)) watcher.close();
+      await Promise.all(
+        builtinSourceWatchers.splice(0).map((close) => close()),
+      );
       await disposeAll();
       await syncCliSkill();
     },

@@ -1,4 +1,4 @@
-import { watch } from "node:fs";
+import { EventEmitter, once } from "node:events";
 import { homedir } from "node:os";
 import { access, readFile, realpath } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
@@ -48,6 +48,7 @@ import {
   buildPluginHost,
   buildPluginServer,
   createPluginDevLoop,
+  watchPluginSources,
   findPluginSdkInstallImports,
   type PluginSdkInstallImport,
   PLUGIN_TOOLCHAIN_PINS,
@@ -2023,27 +2024,23 @@ export function registerPluginCommands(
           },
           log: (line) => console.log(line),
         });
-        const watcher = watch(
-          rootDir,
-          { recursive: true },
-          (_event, filename) => {
-            if (typeof filename === "string" && filename.length > 0) {
-              loop.handleChange(filename);
-            }
-          },
+        const lifecycle = new EventEmitter();
+        const close = await watchPluginSources(rootDir, loop, (error) =>
+          lifecycle.emit("error", error),
         );
         console.log(
           `Watching ${rootDir} for plugin "${entry.id}"${hasApp || hasHost ? ` (${[hasApp ? "frontend" : null, hasHost ? "host" : null].filter(Boolean).join(" + ")} rebuild + reload on change)` : " (reload on change)"} — Ctrl+C to stop.`,
         );
-        await new Promise<void>((resolveDone) => {
-          const stop = (): void => {
-            watcher.close();
-            loop.dispose();
-            resolveDone();
-          };
-          process.once("SIGINT", stop);
-          process.once("SIGTERM", stop);
-        });
+        const stop = () => lifecycle.emit("stop");
+        process.once("SIGINT", stop);
+        process.once("SIGTERM", stop);
+        try {
+          await once(lifecycle, "stop");
+        } finally {
+          process.off("SIGINT", stop);
+          process.off("SIGTERM", stop);
+          await close();
+        }
       }),
     );
 

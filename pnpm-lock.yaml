@@ -2642,6 +2642,9 @@ importers:
       '@get-bb/plugin-sdk':
         specifier: workspace:*
         version: link:../plugin-sdk
+      chokidar:
+        specifier: 4.0.3
+        version: 4.0.3
       es-module-lexer:
         specifier: ^3.0.5
         version: 3.0.5

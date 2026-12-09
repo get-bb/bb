@@ -23,7 +23,6 @@ import {
   existsSync,
   readFileSync,
   realpathSync,
-  type FSWatcher,
 } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, extname, join, resolve, sep } from "node:path";
@@ -462,7 +461,6 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
   const loadAttempts = new Map<string, AbortController>();
   const abandonedLoadWork = new Map<string, Set<Promise<unknown>>>();
   const REGISTRATION_MUTATION_KEY = "plugin-registration-mutations";
-  const builtinSourceWatchers: FSWatcher[] = [];
 
   const statuses = new Map<
     string,
@@ -2582,7 +2580,6 @@ export function createPluginRuntime(context: PluginRuntimeContext) {
     bindSdk,
     resolveRpcCaller: rpcCallers.resolve,
     buildThreadDto,
-    builtinSourceWatchers,
     checkEngineRange,
     checkPluginSdkRange,
     disposeAll,

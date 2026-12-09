@@ -28,6 +28,7 @@
     "@bb/domain": "workspace:*",
     "@bb/process-utils": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
+    "chokidar": "4.0.3",
     "es-module-lexer": "^3.0.5",
     "npm": "11.21.2",
     "saxes": "^6.0.0"

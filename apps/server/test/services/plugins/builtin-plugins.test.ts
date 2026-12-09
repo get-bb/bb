@@ -1,4 +1,3 @@
-import { EventEmitter } from "node:events";
 import {
   cp,
   mkdir,
@@ -28,8 +27,6 @@ import type { Logger } from "@bb/logger";
 import { createAiServiceRegistry } from "../../../src/services/ai/ai-service-registry.js";
 import {
   createPluginService,
-  dispatchPluginSourceWatchChange,
-  superviseBuiltinPluginSourceWatcher,
   type PluginService,
 } from "../../../src/services/plugins/plugin-service.js";
 import { resolveBuiltinPluginRootPath } from "../../../src/services/plugins/builtin-registry.js";
@@ -236,43 +233,6 @@ describe("builtin plugin reconciliation", () => {
   let db: DbConnection;
   let workDir: string;
   let service: PluginService | undefined;
-
-  it("reloads when the source watcher omits the changed filename", () => {
-    const changes: string[] = [];
-
-    dispatchPluginSourceWatchChange((path) => changes.push(path), null);
-
-    expect(changes).toEqual(["."]);
-  });
-
-  it("reports and closes a builtin source watcher that fails instead of throwing", () => {
-    class FakeSourceWatcher extends EventEmitter {
-      close(): void {
-        this.emit("close");
-      }
-    }
-    const watcher = new FakeSourceWatcher();
-    const errors: string[] = [];
-    let loopDisposals = 0;
-    superviseBuiltinPluginSourceWatcher({
-      watcher,
-      onClose: () => {
-        loopDisposals += 1;
-      },
-      onError: (error) => errors.push(error.message),
-    });
-
-    const failure = Object.assign(
-      new Error(
-        "ENOSPC: System limit for number of file watchers reached, watch '/plugin/src'",
-      ),
-      { code: "ENOSPC" },
-    );
-    expect(() => watcher.emit("error", failure)).not.toThrow();
-
-    expect(errors).toEqual([failure.message]);
-    expect(loopDisposals).toBe(1);
-  });
 
   beforeEach(async () => {
     delete globals.__builtinFixtureLoads;
