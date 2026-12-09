@@ -160,11 +160,14 @@ keeps running:
 - Grok Build, through `x.ai/interject`.
 - fx 0.0.18+ (`agentCapabilities._meta.fx.steering`), text only.
 
-For every other agent, bb cancels the running prompt and sends the message as
-the next prompt in the same turn, which stops any command the agent was
-running. A steer that changes the model, reasoning level, permission mode, or
-another setting always takes the cancel-and-resend path, because the running
-prompt cannot switch settings. The registry's Grok Build (`grok-build`), which
+For every other agent, such as Antigravity, bb cancels the running prompt and
+sends the message as the next prompt in the same turn. The cancel waits until
+no tool call is running, so a command the agent is running finishes first; if
+the prompt ends before then, the message is sent without a cancel. An agent
+waiting on a permission prompt or question is cancelled at once. A steer that
+changes the model, reasoning level, permission mode, or another setting always
+takes this cancel-and-resend path, because the running prompt cannot switch
+settings. The registry's Grok Build (`grok-build`), which
 launches through npx, gets the `grok` dialect from its registry id; a custom
 agent can set `dialect` (`grok` or `fx`) itself.
 

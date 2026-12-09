@@ -259,6 +259,7 @@ interface AcpThreadSession {
   promptOptions: BridgeExecutionOptions | undefined;
   promptRequestPending: boolean;
   cancelRequested: boolean;
+  steerCancelHeld: boolean;
   turnStartedAtMs: number | undefined;
   rebuildBeforeNextPrompt: AcpSessionRebuildCause | null;
   loading: boolean;
@@ -460,6 +461,13 @@ function emitForSession(
       { threadId: session.bbThreadId },
     ),
   );
+  releaseHeldSteerCancel(session);
+}
+
+function releaseHeldSteerCancel(session: AcpThreadSession): void {
+  if (session.steerCancelHeld) {
+    requestSteerCancel(session);
+  }
 }
 
 function emitSessionError(session: AcpThreadSession, message: string): void {
@@ -2191,6 +2199,7 @@ function handleElicitationRequest(
   }
   const withdrawal = new AbortController();
   session.pendingElicitations.set(responder, withdrawal);
+  releaseHeldSteerCancel(session);
   void sendRuntimeRequest(
     BRIDGE_INBOUND_REQUEST_METHODS.interactionRequest,
     {
@@ -2352,6 +2361,7 @@ function handlePermissionRequest(
     openAgentTurn(session);
   }
   session.pendingPermissions.add(pending);
+  releaseHeldSteerCancel(session);
   void sendRuntimeRequest(
     BRIDGE_INBOUND_REQUEST_METHODS.interactionRequest,
     {
@@ -2764,6 +2774,7 @@ async function startAgentSession(
     promptOptions: undefined,
     promptRequestPending: false,
     cancelRequested: false,
+    steerCancelHeld: false,
     turnStartedAtMs: undefined,
     rebuildBeforeNextPrompt: null,
     loading: false,
@@ -3480,13 +3491,27 @@ function requestSteerCancel(session: AcpThreadSession): void {
     !session.promptRequestPending ||
     session.connection.exited
   ) {
+    session.steerCancelHeld = false;
     return;
   }
+  if (toolCallRunning(session)) {
+    session.steerCancelHeld = true;
+    return;
+  }
+  session.steerCancelHeld = false;
   session.cancelRequested = true;
   cancelPendingPermissions(session);
   session.connection.notify("session/cancel", {
     sessionId: session.providerThreadId,
   });
+}
+
+function toolCallRunning(session: AcpThreadSession): boolean {
+  return (
+    session.pendingPermissions.size === 0 &&
+    session.pendingElicitations.size === 0 &&
+    session.translator.hasOpenToolCalls({ threadId: session.bbThreadId })
+  );
 }
 
 function acceptTurnInput(
@@ -3658,6 +3683,7 @@ function runTurn(
         session.turnStartedAtMs ??= Date.now();
         for (;;) {
           session.promptRequestPending = true;
+          session.steerCancelHeld = false;
           session.promptOptions = pending.options;
           const promptResult = session.connection.request({
             method: "session/prompt",

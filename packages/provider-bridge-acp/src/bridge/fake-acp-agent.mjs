@@ -150,7 +150,8 @@
  * - "hang-with-open-command"     → start a command, then hang until cancelled
  *                                  without ever closing it
  * - "run-command:<ms>"           → run a command for <ms>, then finish it and
- *                                  the prompt
+ *                                  the prompt; with "then-hang", hang after the
+ *                                  command until cancelled
  * - "stop-reason:<reason>"       → end the turn with that stop reason
  * - "advertise-commands"         → advertise two slash commands, twice
  * - "ask-grok-question"          → ask two questions with Grok Build's
@@ -1152,6 +1153,9 @@ async function handlePrompt(message) {
       status: "completed",
       rawOutput: { output: "command-finished" },
     });
+    if (text.includes("then-hang")) {
+      return;
+    }
     notifyUpdate(messageChunk("command-finished"));
   } else if (text.includes("hang-with-open-command")) {
     notifyUpdate({

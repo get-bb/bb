@@ -238,7 +238,8 @@ function supportedLevel(
   const levels = model.supportedReasoningEfforts.map(
     (effort) => effort.reasoningEffort,
   );
-  return (levels.includes(wanted) ? wanted : levels[0]) as ReasoningLevel;
+  if (levels.length === 0 || levels.includes(wanted)) return wanted;
+  return levels[0] as ReasoningLevel;
 }
 
 async function startThread(ctx: Ctx, settings: Settings): Promise<string> {
