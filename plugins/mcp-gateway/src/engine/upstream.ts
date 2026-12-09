@@ -11,6 +11,8 @@ import type {
   Implementation,
   ServerCapabilities,
 } from "@modelcontextprotocol/client";
+import { createAddressGuard, systemResolve } from "../oauth/guard.js";
+import type { Resolve } from "../oauth/guard.js";
 
 export type ProtocolEra = "modern" | "legacy";
 
@@ -52,6 +54,7 @@ export interface UpstreamOptions {
   onClosed(): void;
   log(event: string, detail?: Record<string, unknown>): void;
   fetch?: typeof fetch;
+  resolve?: Resolve;
 }
 
 export interface UpstreamInfo {
@@ -257,17 +260,23 @@ export class Upstream {
   }
 
   #taggingFetch(): typeof fetch {
-    const inner = this.#options.fetch ?? fetch;
+    const { send } = createAddressGuard({
+      serverUrl: this.target.url,
+      resolve: this.#options.resolve ?? systemResolve,
+      ...(this.#options.fetch === undefined
+        ? {}
+        : { fetch: this.#options.fetch }),
+    });
     return async (input, init) => {
       const scope = this.#scopes.getStore();
       if ((init?.method ?? "GET").toUpperCase() === "GET") {
         try {
-          return await inner(input, init);
+          return await send(input, init);
         } finally {
           this.#standaloneStreamOpened();
         }
       }
-      const response = await inner(input, init);
+      const response = await send(input, init);
       const type = response.headers.get("content-type") ?? "";
       if (
         scope === undefined ||

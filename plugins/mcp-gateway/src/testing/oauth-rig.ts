@@ -101,12 +101,15 @@ export function createOAuthRig(
   ) => {
     events.push(detail === undefined ? { event } : { event, detail });
   };
+  const resolve = async (hostname: string): Promise<string[]> => [
+    input.addresses?.[hostname] ?? "127.0.0.1",
+  ];
   const manager = createOAuthManager({
     store,
     log,
     fetch: route,
     now,
-    resolve: async (hostname) => [input.addresses?.[hostname] ?? "127.0.0.1"],
+    resolve,
   });
   const connection: OAuthConnection = {
     id: "mcpc_notes",
@@ -124,6 +127,7 @@ export function createOAuthRig(
     version: "0.0.0-test",
     log,
     fetch: route,
+    resolve,
     now,
   });
 

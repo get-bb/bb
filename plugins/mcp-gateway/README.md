@@ -203,7 +203,7 @@ A server that wants OAuth answers 401. `src/oauth/` turns that into a sign-in a 
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `manager.ts`                                | The flow: the wrapper around a connection's `fetch`, starting a sign-in, finishing it, renewing, signing out.                                                        |
 | `store.ts`                                  | Three tables, appended to the plugin's migrations after the connection table: `oauth_clients`, `oauth_tokens`, `oauth_pending`. Everything secret in them is sealed. |
-| `guard.ts`                                  | Which addresses a sign-in may make bb fetch.                                                                                                                         |
+| `guard.ts`                                  | Which addresses a sign-in or a connection may make bb fetch, and the connection pinned to them.                                                                      |
 | `origins.ts`                                | Where a sign-in may come back to, and the client document bb publishes about itself.                                                                                 |
 | `sign-in.ts`                                | The three operations (start, finish, sign out) that RPC, CLI and the callback route share.                                                                           |
 | `plugin.ts`                                 | The wiring: the two HTTP routes and the realtime event.                                                                                                              |
@@ -235,9 +235,11 @@ The page it answers with is static HTML with no script, `Content-Security-Policy
 
 The redirect address is built from the origin the person is using bb from (`origin` in the RPC, `--origin` in the CLI). It must be one of bb's own addresses (the app URL, a route or server-access address from the system config) or this machine, and must be https unless it is this machine.
 
-### What a sign-in may make bb fetch
+### What a sign-in or a connection may make bb fetch
 
 Every address in a sign-in comes from the server or its authorization server, so `guard.ts` checks each before fetching: http or https only, no credentials in the address, never a link-local or unspecified address (the cloud metadata address among them), and a server at a public address cannot send bb to a private or loopback one, nor to plain http. A server on this machine or the local network may use its neighbours. The connection goes to the addresses that the check saw: bb does not look the name up again, so a name that changes its answer after the check (DNS rebinding) cannot move the request. Redirects are not followed, answers are cut off at 1 MB and requests at 15 seconds. The SDK adds two checks of its own: a token endpoint must be https unless it is on this machine, and a token or registration request is not followed to another origin.
+
+Every MCP request to a connection goes through the same check and the same pinned connection (`guard.send`), also each redirect that the SDK follows (the SDK follows a redirect only in the same origin). A connection on a public address cannot reach the metadata address, this machine or the local network, also when its name changes its answer. MCP requests do not get the https rule, the 1 MB cap or the 15 second limit: a connection may use plain http, as before, and its streams stay open.
 
 ### What is stored and shown
 
