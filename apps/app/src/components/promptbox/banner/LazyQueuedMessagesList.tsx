@@ -12,7 +12,7 @@ import { QueuedMessagesCountPill } from "@/components/promptbox/banner/QueuedMes
 import {
   getQueuedMessagesDrawerHeight,
   QUEUED_MESSAGES_COLLAPSED_HEIGHT,
-  queuedMessageRowMetrics,
+  QUEUED_MESSAGE_ROW_HEIGHT,
   useQueuedMessagesDrawerViewport,
 } from "@/components/promptbox/banner/queued-messages-layout";
 import type { PromptMentionLinkResolver } from "@bb/client-core";
@@ -137,8 +137,7 @@ function QueuedMessagesListLoading(props: QueuedMessagesListProps) {
               key={message.id}
               className="flex items-center px-3.5 text-xs"
               style={{
-                height: queuedMessageRowMetrics(drawerViewport.compactTouch)
-                  .rowHeight,
+                height: QUEUED_MESSAGE_ROW_HEIGHT,
               }}
             >
               <span className="truncate">

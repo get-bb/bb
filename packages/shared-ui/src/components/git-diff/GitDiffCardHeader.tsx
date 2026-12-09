@@ -73,7 +73,6 @@ export function GitDiffCardRawToggle({
       className={cn(
         "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring aria-pressed:bg-state-active aria-pressed:text-foreground",
         COARSE_POINTER_INLINE_ICON_ACTION_CLASS,
-        "max-md:pointer-coarse:-my-1.5",
       )}
       onClick={onToggle}
       aria-label={label}

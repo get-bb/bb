@@ -844,12 +844,12 @@ function MarkdownCodeBlock({
     <div className="my-2 overflow-hidden rounded-md border border-border bg-surface-recessed">
       <div
         data-clipboard-ignore
-        className="flex items-center justify-between pl-3 pr-1.5 pt-1.5 max-md:pointer-coarse:pr-0.5 max-md:pointer-coarse:pt-0.5"
+        className="flex items-center justify-between pl-3 pr-1.5 pt-1.5"
       >
         <span className="font-mono text-xs uppercase text-muted-foreground">
           {language ?? ""}
         </span>
-        <div className="flex items-center gap-0.5 max-md:pointer-coarse:gap-1">
+        <div className="flex items-center gap-0.5 max-md:pointer-coarse:gap-5">
           <TooltipProvider delayDuration={300}>
             <Tooltip>
               <TooltipTrigger asChild>

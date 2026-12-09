@@ -11,51 +11,25 @@ const DRAWER_CHROME_HEIGHT = 1 + 32 + 18 + 12 + 2;
 const DRAWER_LIST_PADDING = 4;
 export const QUEUED_MESSAGES_TIMELINE_RESERVE = 96;
 
-interface QueuedMessageRowMetrics {
-  rowHeight: number;
-  secondLineHeight: number;
-  senderPillLineHeight: number;
-  groupDividerHeight: number;
-}
-
-const FINE_POINTER_QUEUED_MESSAGE_ROW_METRICS: QueuedMessageRowMetrics = {
-  rowHeight: 33,
-  secondLineHeight: 16,
-  senderPillLineHeight: 22,
-  groupDividerHeight: 0,
-};
-
-const COARSE_POINTER_QUEUED_MESSAGE_ROW_METRICS: QueuedMessageRowMetrics = {
-  rowHeight: 49,
-  secondLineHeight: 2,
-  senderPillLineHeight: 8,
-  groupDividerHeight: 44,
-};
+export const QUEUED_MESSAGE_ROW_HEIGHT = 33;
+const QUEUED_MESSAGE_SECOND_LINE_HEIGHT = 16;
+const QUEUED_MESSAGE_SENDER_PILL_LINE_HEIGHT = 22;
 
 export interface QueuedMessagesDrawerViewport {
   viewportHeight: number;
   compactTouch: boolean;
 }
 
-export function queuedMessageRowMetrics(
-  compactTouch: boolean,
-): QueuedMessageRowMetrics {
-  return compactTouch
-    ? COARSE_POINTER_QUEUED_MESSAGE_ROW_METRICS
-    : FINE_POINTER_QUEUED_MESSAGE_ROW_METRICS;
-}
-
 function queuedMessageSecondLineHeight(
   queuedMessage: ThreadQueuedMessage,
   processingMessageId: string | null,
-  rowMetrics: QueuedMessageRowMetrics,
 ): number {
   if (
     queuedMessage.initiator === "agent" &&
     queuedMessage.senderThreadId !== null &&
     queuedMessage.payload.kind !== "retry"
   ) {
-    return rowMetrics.senderPillLineHeight;
+    return QUEUED_MESSAGE_SENDER_PILL_LINE_HEIGHT;
   }
   if (
     (queuedMessage.initiator === "agent" &&
@@ -63,7 +37,7 @@ function queuedMessageSecondLineHeight(
     queuedMessageHasWaitLine(queuedMessage) ||
     queuedMessage.id === processingMessageId
   ) {
-    return rowMetrics.secondLineHeight;
+    return QUEUED_MESSAGE_SECOND_LINE_HEIGHT;
   }
   return 0;
 }
@@ -78,13 +52,8 @@ function getViewportShareMaxHeight(viewportHeight: number): number {
   );
 }
 
-function getQueuedMessagesDrawerMinHeight(compactTouch: boolean): number {
-  return (
-    DRAWER_CHROME_HEIGHT +
-    DRAWER_LIST_PADDING +
-    queuedMessageRowMetrics(compactTouch).rowHeight
-  );
-}
+const DRAWER_MIN_HEIGHT =
+  DRAWER_CHROME_HEIGHT + DRAWER_LIST_PADDING + QUEUED_MESSAGE_ROW_HEIGHT;
 
 export function getQueuedMessagesDrawerMaxHeight({
   viewport,
@@ -102,7 +71,7 @@ export function getQueuedMessagesDrawerMaxHeight({
   return Math.min(
     viewportShareMaxHeight,
     Math.max(
-      getQueuedMessagesDrawerMinHeight(viewport.compactTouch),
+      DRAWER_MIN_HEIGHT,
       availableSurfaceHeight - QUEUED_MESSAGES_TIMELINE_RESERVE,
     ),
   );
@@ -111,25 +80,17 @@ export function getQueuedMessagesDrawerMaxHeight({
 function getQueuedMessagesRowsHeight({
   queuedMessages,
   processingMessageId,
-  rowMetrics,
 }: {
   queuedMessages: readonly ThreadQueuedMessage[];
   processingMessageId: string | null;
-  rowMetrics: QueuedMessageRowMetrics;
 }): number {
-  if (queuedMessages.length === 0) return rowMetrics.rowHeight;
-  const groupDividerHeight =
-    queuedMessages.length < 2 ? 0 : rowMetrics.groupDividerHeight;
+  if (queuedMessages.length === 0) return QUEUED_MESSAGE_ROW_HEIGHT;
   return queuedMessages.reduce(
     (total, queuedMessage) =>
       total +
-      rowMetrics.rowHeight +
-      queuedMessageSecondLineHeight(
-        queuedMessage,
-        processingMessageId,
-        rowMetrics,
-      ),
-    groupDividerHeight,
+      QUEUED_MESSAGE_ROW_HEIGHT +
+      queuedMessageSecondLineHeight(queuedMessage, processingMessageId),
+    0,
   );
 }
 
@@ -148,11 +109,7 @@ export function getQueuedMessagesDrawerHeight({
     getQueuedMessagesDrawerMaxHeight({ viewport, availableSurfaceHeight }),
     DRAWER_CHROME_HEIGHT +
       DRAWER_LIST_PADDING +
-      getQueuedMessagesRowsHeight({
-        queuedMessages,
-        processingMessageId,
-        rowMetrics: queuedMessageRowMetrics(viewport.compactTouch),
-      }),
+      getQueuedMessagesRowsHeight({ queuedMessages, processingMessageId }),
   );
 }
 

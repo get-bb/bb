@@ -75,7 +75,6 @@ export function ThreadModelFallbackCard({
           className={cn(
             "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground",
             COARSE_POINTER_INLINE_ICON_ACTION_CLASS,
-            "max-md:pointer-coarse:-my-1.5 max-md:pointer-coarse:-mr-2",
           )}
           onClick={() => {
             rawStringLocalStorage.setItem(storageKey, occurrence);

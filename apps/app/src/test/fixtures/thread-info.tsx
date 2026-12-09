@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
-import { MemoryRouter } from "react-router-dom";
 import type {
   Environment,
   Host,
@@ -118,15 +117,13 @@ export function ThreadInfoFixtureProvider({
   return (
     <JotaiProvider>
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <ThreadActionsProvider>
-            <TooltipProvider>
-              <TabVisibleContext.Provider value>
-                {children}
-              </TabVisibleContext.Provider>
-            </TooltipProvider>
-          </ThreadActionsProvider>
-        </MemoryRouter>
+        <ThreadActionsProvider>
+          <TooltipProvider>
+            <TabVisibleContext.Provider value>
+              {children}
+            </TabVisibleContext.Provider>
+          </TooltipProvider>
+        </ThreadActionsProvider>
       </QueryClientProvider>
     </JotaiProvider>
   );
