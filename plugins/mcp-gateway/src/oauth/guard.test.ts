@@ -21,7 +21,27 @@ describe("the addresses a sign-in may reach", () => {
     expect(classifyAddress("fe80::1")).toBe("blocked");
     expect(classifyAddress("0.0.0.0")).toBe("blocked");
     expect(classifyAddress("::ffff:10.0.0.1")).toBe("private");
+    expect(classifyAddress("::ffff:a00:1")).toBe("private");
     expect(classifyAddress("::ffff:169.254.169.254")).toBe("blocked");
+    expect(classifyAddress("::ffff:a9fe:a9fe")).toBe("blocked");
+    expect(classifyAddress("::FFFF:A9FE:A9FE")).toBe("blocked");
+    expect(classifyAddress("::ffff:7f00:1")).toBe("loopback");
+    expect(classifyAddress("::ffff:5db8:d822")).toBe("public");
+    expect(classifyAddress("0:0:0:0:0:ffff:a9fe:a9fe")).toBe("blocked");
+    expect(classifyAddress("0000:0000:0000:0000:0000:ffff:7f00:0001")).toBe(
+      "loopback",
+    );
+    expect(classifyAddress("0:0:0:0:0:ffff:169.254.169.254")).toBe("blocked");
+    expect(classifyAddress("0:0:0:0:0:0:0:1")).toBe("loopback");
+    expect(classifyAddress("0:0:0:0:0:0:0:0")).toBe("blocked");
+    expect(classifyAddress("fd00:0ec2::254")).toBe("blocked");
+    expect(classifyAddress("::169.254.169.254")).toBe("blocked");
+    expect(classifyAddress("::7f00:1")).toBe("loopback");
+    expect(classifyAddress("::ffff:0:169.254.169.254")).toBe("blocked");
+    expect(classifyAddress("::ffff:0:a9fe:a9fe")).toBe("blocked");
+    expect(classifyAddress("::1%lo0")).toBe("loopback");
+    expect(classifyAddress("fe80::1%eth0")).toBe("blocked");
+    expect(classifyAddress("::ffff:127.0.0.1%eth0")).toBe("loopback");
     expect(classifyAddress("not an address")).toBe("blocked");
   });
 
@@ -65,6 +85,36 @@ describe("the addresses a sign-in may reach", () => {
       await expect(guard.fetch(address)).rejects.toBeInstanceOf(SignInError);
     }
     expect(reached).toEqual(["https://auth.example/token"]);
+  });
+
+  it("classifies WHATWG URL-normalized IPv4-mapped IPv6 literals", async () => {
+    const reached: string[] = [];
+    const guard = createAddressGuard({
+      serverUrl: "https://mcp.example/mcp",
+      resolve: at({
+        "mcp.example": ["93.184.216.34"],
+      }),
+      fetch: async (resource) => {
+        reached.push(String(resource));
+        return new Response("ok");
+      },
+    });
+    const publicMapped = new URL("https://[::ffff:93.184.216.34]/token");
+    await expect(guard.check(publicMapped)).resolves.toBeUndefined();
+    await expect(guard.fetch(publicMapped)).resolves.toHaveProperty(
+      "status",
+      200,
+    );
+    for (const raw of [
+      "https://[::ffff:169.254.169.254]/latest/meta-data",
+      "https://[::ffff:127.0.0.1]/token",
+      "https://[::ffff:10.0.0.1]/token",
+    ]) {
+      const url = new URL(raw);
+      await expect(guard.check(url)).rejects.toBeInstanceOf(SignInError);
+      await expect(guard.fetch(url)).rejects.toBeInstanceOf(SignInError);
+    }
+    expect(reached).toEqual([publicMapped.href]);
   });
 
   it("lets a server on this machine or network use its own neighbours, never the metadata address", async () => {

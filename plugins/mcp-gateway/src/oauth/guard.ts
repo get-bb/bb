@@ -19,17 +19,69 @@ function classifyV4(address: string): AddressKind {
   return "public";
 }
 
+function parseV6Groups(segment: string): number[] {
+  if (segment === "") return [];
+  const groups: number[] = [];
+  for (const part of segment.split(":")) {
+    if (part.includes(".")) {
+      const [a = 0, b = 0, c = 0, d = 0] = part.split(".").map(Number);
+      groups.push((a << 8) | b, (c << 8) | d);
+    } else {
+      groups.push(Number.parseInt(part, 16));
+    }
+  }
+  return groups;
+}
+
+function parseV6(address: string): number[] {
+  const noZone = address.split("%", 1)[0] ?? address;
+  const doubleColon = noZone.indexOf("::");
+  if (doubleColon === -1) return parseV6Groups(noZone);
+  const head = parseV6Groups(noZone.slice(0, doubleColon));
+  const tail = parseV6Groups(noZone.slice(doubleColon + 2));
+  const missing = 8 - head.length - tail.length;
+  return [...head, ...new Array<number>(missing).fill(0), ...tail];
+}
+
+function v4FromGroups(hi: number, lo: number): string {
+  return `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+}
+
+function classifyV6(address: string): AddressKind {
+  const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] =
+    parseV6(address);
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0) {
+    if (g4 === 0 && g5 === 0) {
+      if (g6 === 0 && g7 === 0) return "blocked";
+      if (g6 === 0 && g7 === 1) return "loopback";
+      return classifyV4(v4FromGroups(g6, g7));
+    }
+    if ((g4 === 0 && g5 === 0xffff) || (g4 === 0xffff && g5 === 0)) {
+      return classifyV4(v4FromGroups(g6, g7));
+    }
+  }
+  if (
+    g0 === 0xfd00 &&
+    g1 === 0x0ec2 &&
+    g2 === 0 &&
+    g3 === 0 &&
+    g4 === 0 &&
+    g5 === 0 &&
+    g6 === 0 &&
+    g7 === 0x0254
+  ) {
+    return "blocked";
+  }
+  if (g0 >= 0xfe00) return "blocked";
+  if (g0 >= 0xfc00) return "private";
+  return "public";
+}
+
 export function classifyAddress(address: string): AddressKind {
   const bare = address.replace(/^\[|\]$/gu, "").toLowerCase();
   if (isIP(bare) === 4) return classifyV4(bare);
   if (isIP(bare) !== 6) return "blocked";
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/u.exec(bare);
-  if (mapped?.[1] !== undefined) return classifyV4(mapped[1]);
-  if (bare === "::1") return "loopback";
-  if (bare === "::" || bare === "fd00:ec2::254") return "blocked";
-  if (bare.startsWith("fe") || bare.startsWith("ff")) return "blocked";
-  if (bare.startsWith("fc") || bare.startsWith("fd")) return "private";
-  return "public";
+  return classifyV6(bare);
 }
 
 export const systemResolve: Resolve = async (hostname) =>
