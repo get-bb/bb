@@ -39,12 +39,16 @@ export type MentionMenuState =
       refreshing: boolean;
     };
 
+export type MenuCommandGroup = ExperimentalComposerCommandSuggestionGroup & {
+  truncated?: boolean;
+};
+
 export type CommandMenuState =
   | { kind: "loading" }
   | { kind: "error" }
   | {
       kind: "results";
-      groups: readonly ExperimentalComposerCommandSuggestionGroup[];
+      groups: readonly MenuCommandGroup[];
       refreshing: boolean;
     };
 

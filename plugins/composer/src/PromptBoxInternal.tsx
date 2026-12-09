@@ -140,6 +140,7 @@ import { isImeComposing, isNonImeKey } from "@/lib/ime-keyboard";
 
 const PROMPTBOX_MIN_HEIGHT = 68;
 const DEFAULT_MENTION_TRIGGER = "@";
+const VISIBLE_SKILL_RESULT_LIMIT = 40;
 const PROMPTBOX_SELECTION_REVEAL_MARGIN = 12;
 const COMPACT_PROMPT_ACTION_BUTTON_CLASS =
   "size-8 p-0 transition-all [&_[data-icon-root]]:size-4 max-md:pointer-coarse:size-10";
@@ -1204,7 +1205,23 @@ export function PromptBoxInternal({
   const mentionLoading = mentionSearch.status === "loading";
   const mentionRefreshing = mentionSearch.refreshing;
   const mentionError = mentionSearch.status === "error";
-  const commandGroups = commandSearch.groups;
+  const commandGroups = useMemo(
+    () =>
+      commandSearch.groups.map((group) => {
+        if (
+          group.key !== "skill" ||
+          group.suggestions.length <= VISIBLE_SKILL_RESULT_LIMIT
+        ) {
+          return group;
+        }
+        return {
+          ...group,
+          suggestions: group.suggestions.slice(0, VISIBLE_SKILL_RESULT_LIMIT),
+          truncated: true,
+        };
+      }),
+    [commandSearch.groups],
+  );
   const commandLoading = commandSearch.status === "loading";
   const commandRefreshing = commandSearch.refreshing;
   const commandError = commandSearch.status === "error";

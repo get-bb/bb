@@ -5447,6 +5447,47 @@ describe("ComposerBox command typeahead submit", () => {
 });
 
 describe("ComposerBox command typeahead navigation", () => {
+  it("bounds the visible skill list and still selects skills from the full search", async () => {
+    const skills = Array.from(
+      { length: 60 },
+      (_, index): ProviderCommandSuggestion => ({
+        kind: "command",
+        name: `skill-${index + 1}`,
+        source: "skill",
+        origin: "user",
+        description: null,
+        argumentHint: null,
+        submitOnSelect: false,
+      }),
+    );
+    const { changes, promptBoxRef } = renderPromptBox("/", {
+      commandSuggestions: skills,
+    });
+
+    await focusPromptEnd(promptBoxRef);
+    expect(await screen.findByRole("button", { name: "skill-1" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "skill-60" })).toBeNull();
+    expect(screen.getByText("Type to narrow skill results")).toBeTruthy();
+
+    const editor = getPromptEditorElement();
+    await act(async () => {
+      fireEvent.keyDown(editor, { key: "ArrowUp" });
+    });
+    expect(
+      screen.getByRole("button", { name: "skill-40" }).className,
+    ).toContain("bg-state-active");
+    const tiptapEditor = (editor as TiptapEditorHTMLElement).editor;
+    if (!tiptapEditor) throw new Error("Composer editor is missing");
+    await act(async () => {
+      tiptapEditor.view.dispatch(tiptapEditor.state.tr.insertText("skill-60"));
+    });
+    const matchingSkill = await screen.findByRole("button", {
+      name: "skill-60",
+    });
+    fireEvent.mouseDown(matchingSkill);
+    await waitFor(() => expect(latestValue(changes)).toBe("/skill-60 "));
+  });
+
   it("uses the rendered section order for Arrow keys and Enter", async () => {
     const { changes, promptBoxRef } = renderPromptBox("/", {
       commandSuggestions: [

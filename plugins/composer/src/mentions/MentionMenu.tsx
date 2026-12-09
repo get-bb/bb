@@ -5,7 +5,6 @@ import {
   experimental_ThreadTitleText as ThreadTitle,
   experimental_useThreadTitleDisplayText as useThreadTitleDisplayText,
   type ExperimentalComposerCommandSuggestion,
-  type ExperimentalComposerCommandSuggestionGroup,
   type ExperimentalComposerCommandTrigger,
   type ExperimentalComposerThreadRelation,
 } from "@get-bb/plugin-sdk/app";
@@ -16,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { commandMentionTarget } from "../editor/composer-mentions";
 import {
   typeaheadSuggestionKey,
+  type MenuCommandGroup,
   type MenuMentionGroup,
   type MenuMentionSuggestion,
   type TypeaheadMenuState,
@@ -39,7 +39,7 @@ interface MentionResultsProps {
 }
 
 interface CommandResultsProps {
-  groups: readonly ExperimentalComposerCommandSuggestionGroup[];
+  groups: readonly MenuCommandGroup[];
   refreshing: boolean;
   trigger: ExperimentalComposerCommandTrigger;
   selectedIndex: number;
@@ -492,6 +492,11 @@ function CommandResults({
                 />
               ))}
             </div>
+            {group.truncated ? (
+              <div className="px-3 py-1.5 text-xs text-muted-foreground">
+                Type to narrow skill results
+              </div>
+            ) : null}
           </div>
         );
       })}
