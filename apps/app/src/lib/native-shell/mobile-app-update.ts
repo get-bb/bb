@@ -5,8 +5,6 @@ export const RECOMMENDED_MOBILE_APP = {
   bridgeVersion: 6,
   updateReason: "This version of the bb app can't sign in to bb on its own.",
   updateBenefit: "Update it to keep using bb when sign-in is required.",
-  learnMoreUrl:
-    "https://github.com/get-bb/bb/blob/main/docs/multiple-devices.md#sign-in",
 } as const;
 
 export interface MobileAppInstall {

@@ -2376,9 +2376,5 @@ describe("MobileAppUpdatesSection", () => {
     expect(
       screen.getByRole("button", { name: /Open the bb app download/ }),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: /Learn more/ }));
-    expect(openUrlInExternalBrowserMock).toHaveBeenCalledWith(
-      "https://github.com/get-bb/bb/blob/main/docs/multiple-devices.md#sign-in",
-    );
   });
 });

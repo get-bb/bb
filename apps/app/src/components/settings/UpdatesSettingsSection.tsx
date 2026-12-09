@@ -17,8 +17,10 @@ import type {
 } from "@bb/server-contract";
 import { MobilePlatformIcon } from "@bb/shared-ui/mobile-platform-icon";
 import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
-import type { MobileAppInstall } from "@/lib/native-shell/mobile-app-update";
-import { MobileAppUpdateExplanation } from "@/components/promptbox/banner/MobileAppUpdateBanner";
+import {
+  RECOMMENDED_MOBILE_APP,
+  type MobileAppInstall,
+} from "@/lib/native-shell/mobile-app-update";
 import {
   RETRY_ACTION_ICON,
   UPDATE_ACTION_ICON,
@@ -1652,7 +1654,11 @@ function MobileAppUpdateRow({
   const openDownload = () => openUrlInExternalBrowser(install.downloadUrl);
   return (
     <UpdatesRow
-      note={install.updateNeeded ? <MobileAppUpdateExplanation /> : null}
+      note={
+        install.updateNeeded
+          ? `${RECOMMENDED_MOBILE_APP.updateReason} ${RECOMMENDED_MOBILE_APP.updateBenefit}`
+          : null
+      }
       leading={
         <span data-bb-update-role="mobile-app" aria-hidden>
           <MobilePlatformIcon platform={install.platform} />
