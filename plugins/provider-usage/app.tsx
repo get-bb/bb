@@ -195,9 +195,9 @@ function formatResetCountdown(resetsAt: string | null): string | null {
 }
 function shortWindowLabel(label: string): string {
   return label
-    .replace(/^Five-hour limit$|^5 hours$/u, "5h")
+    .replace(/^Five-hour limit(?= · |$)|^5 hours$/u, "5h")
     .replace(/^Weekly limit$|^Weekly/u, "7d")
-    .replace(/^Daily limit$/u, "1d");
+    .replace(/^Daily limit(?= · |$)/u, "1d");
 }
 
 function usageToneTextClass(usedPercent: number): string {

@@ -225,6 +225,25 @@ environment. A custom OpenCode wrapper must declare
 Missing credentials, rejected keys, and collection errors remain unavailable
 states rather than zero usage. Never print API keys when diagnosing setup.
 
+## Antigravity usage
+
+Install Google's Antigravity CLI (`agy`) 1.5.22 or later on the thread's host
+and sign in with `agy acp --login`. The detected `acp-antigravity` provider
+exposes model-group quotas and reset times in Provider usage,
+`bb settings usage --machine <id> --json`, and
+`bb.sdk.system.usageLimits({ hostId, providerId: "acp-antigravity" })`.
+The collector runs `agy usage --json`, which starts no conversation, and
+converts remaining fractions to percentage consumed. It does not infer a plan
+or account identity from the quota groups. A signed-out `agy` reports
+`unauthenticated`. An `agy` older than 1.5.22 reports an error that asks for an
+update. Other failures return a fixed error message that points to `agy usage`,
+without raw CLI diagnostics, and are never zero usage.
+Custom launch environment values take precedence over the host
+environment. A custom Antigravity entry, including one replacing the detected
+agent, needs `providerUsage: true`, and `dialect: "antigravity"` when its
+command is not named `agy`. Its command must accept `usage --json` as well as
+`acp`.
+
 ## Custom ACP agents
 
 Register another ACP agent in the ACP providers plugin's `customAgents`

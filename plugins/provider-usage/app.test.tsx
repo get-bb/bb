@@ -656,6 +656,72 @@ it.each([
   await mounted.lifecycle.dispose();
 });
 
+it("shortens model-scoped window labels in the sidebar card", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        ok: true,
+        result: {
+          machines: [
+            {
+              id: "host-m4",
+              displayName: "M4",
+              status: "connected",
+              error: null,
+              providers: [
+                {
+                  id: "acp-antigravity",
+                  providerId: "acp-antigravity",
+                  accountLabel: null,
+                  displayName: "Antigravity",
+                  logoUrl: null,
+                  icon: null,
+                  strings: { iconTint: null },
+                  signInHint: "Sign in to Antigravity.",
+                  expiredHint: "Sign in to Antigravity again.",
+                  usage: {
+                    status: "ok",
+                    accountEmail: null,
+                    planLabel: null,
+                    windows: [
+                      "Five-hour limit · Gemini Models",
+                      "Daily limit · Gemini Models",
+                      "Weekly · Gemini Models",
+                    ].map((label) => ({
+                      label,
+                      usedPercent: 10,
+                      resetsAt: null,
+                      cost: null,
+                    })),
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ),
+  );
+  const app = await loadPluginApp(() => import("./app"));
+  const mounted = await mountPluginContentScripts(app, {
+    pluginId: "bb--provider-usage",
+  });
+  const item = app.experimentalSidebarFooterItems[0];
+  if (item?.kind !== "disclosure") throw new Error("missing disclosure");
+  const slot = renderSlot(
+    item,
+    { dismiss: vi.fn() },
+    { pluginId: "bb--provider-usage" },
+  );
+  await waitFor(() =>
+    expect(slot.getByText("5h · Gemini Models")).toBeTruthy(),
+  );
+  expect(slot.getByText("1d · Gemini Models")).toBeTruthy();
+  expect(slot.getByText("7d · Gemini Models")).toBeTruthy();
+  await mounted.lifecycle.dispose();
+});
+
 it("keeps a measured refresh when an older snapshot response arrives late", async () => {
   const account = (usage: UsageProvider["usage"]): UsageProvider => ({
     id: "account",
