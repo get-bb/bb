@@ -426,7 +426,10 @@ describe("bb harness's settings page", () => {
         .filter((call) => asked.has(call.method))
         .map((call) => [call.method, call.input]),
     ).toEqual([
-      ["signIns.start", { provider: "anthropic", kind: "subscription" }],
+      [
+        "signIns.start",
+        { provider: "anthropic", kind: "subscription", add: true },
+      ],
       [
         "signIns.rename",
         { provider: "anthropic", account: "anthropic#2", label: "Work" },

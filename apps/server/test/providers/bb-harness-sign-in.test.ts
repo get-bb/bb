@@ -574,9 +574,24 @@ describe("bb harness: signing in to model providers", () => {
     await settled(tokened.id);
     expect(completedTurns(harness, tokened.id).at(-1)).toBe("failed");
 
+    const secondKey = "standin-key-of-a-second-account-41d2e8";
+    standIn.validKeys.add(secondKey);
+    const added = await rpc<{ accounts: { id: string }[] }>("signIns.setKey", {
+      provider: "stand-in",
+      key: secondKey,
+      add: true,
+    });
+    expect(added.accounts).toHaveLength(2);
+    const second = added.accounts.find((one) => one.id !== "stand-in")!.id;
+    const seconded = await thread("with a second account", LARGE, {
+      sessionOptions: { "account:stand-in": second },
+    });
+    await waitForStatus(harness, seconded.id, "idle", SLOW);
+    expect(standIn.requests.at(-1)?.auth).toBe(secondKey);
+
     await listed();
     await offeredModels();
-    for (const id of [keyed.id, tokened.id]) {
+    for (const id of [keyed.id, tokened.id, seconded.id]) {
       answers.push(JSON.stringify(await getThread(harness, id)));
       answers.push(await timelineText(harness, id));
     }
@@ -588,7 +603,7 @@ describe("bb harness: signing in to model providers", () => {
     expect(secrets.length).toBeGreaterThanOrEqual(6);
     expect(secrets).toContain(key);
     const used = new Set(standIn.requests.map((request) => request.auth));
-    expect(secrets.filter((secret) => used.has(secret)).length).toBe(2);
+    expect(secrets.filter((secret) => used.has(secret)).length).toBe(3);
 
     const database = harness.db.$client.serialize();
     const tables = harness.db.$client
@@ -601,7 +616,7 @@ describe("bb harness: signing in to model providers", () => {
         ),
       )
       .join("\n");
-    const events = [keyed.id, tokened.id]
+    const events = [keyed.id, tokened.id, seconded.id]
       .map((id) => JSON.stringify(storedRows(harness, id)))
       .join("\n");
     expect(events.length).toBeGreaterThan(1_000);
@@ -648,6 +663,8 @@ describe("bb harness: signing in to model providers", () => {
     ) as { items: Record<string, { sealed: string; type: string }> };
     expect(book.items["stand-in"]?.type).toBe("oauth");
     expect(book.items["stand-in"]?.sealed).toMatch(/^v1\.[^.]+\.[^.]+$/u);
+    expect(book.items[second]?.type).toBe("api_key");
+    expect(book.items[second]?.sealed).toMatch(/^v1\.[^.]+\.[^.]+$/u);
     expect(logLines.length).toBeGreaterThan(0);
   }, 90_000);
 

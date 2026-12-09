@@ -186,16 +186,16 @@ export function registerSignInsRpc(bb: BbPluginApi, signIns: SignIns): void {
       holder: "server" as const,
       providers: await signIns.listed(),
     }),
-    "signIns.start": ({ provider, kind, account }) =>
-      refusing(() => flows.start(provider, kind, account)),
+    "signIns.start": ({ provider, kind, account, add }) =>
+      refusing(() => flows.start(provider, kind, account, add)),
     "signIns.step": ({ id, rev, waitMs }) =>
       refusing(() => flows.step(id, rev, waitMs ?? MAX_WAIT_MS)),
     "signIns.answer": ({ id, promptId, value }) =>
       refusing(() => flows.answer(id, promptId, value)),
     "signIns.cancel": ({ id }) => refusing(async () => flows.cancel(id)),
-    "signIns.setKey": ({ provider, key, account }) =>
+    "signIns.setKey": ({ provider, key, account, add }) =>
       refusing(async () => {
-        await flows.setKey(provider, key, account);
+        await flows.setKey(provider, key, account, add);
         return signIns.describe(providerOf(provider));
       }),
     "signIns.signOut": ({ provider, account }) =>

@@ -76,9 +76,9 @@ the provider's id, as before there could be several, and every other one under
 `<provider>#<suffix>`, which to pi is a provider of its own
 (`src/sign-ins/accounts.ts`): the thread's model names the account, so a
 restart keeps it. The Account Pooler's rows take one account, since the pool
-picks among its own. From the CLI: `signIns.start` and `signIns.setKey` add an
-account (or, with `account`, sign in to that one again), `signIns.signOut`
-with `account` signs out of one, and `signIns.rename` and
+picks among its own. From the CLI: `signIns.start` and `signIns.setKey` sign in
+to the default account again, add one with `add: true`, or sign in to another
+again with `account`; `signIns.signOut` with `account` signs out of one, and `signIns.rename` and
 `signIns.setDefault` take `{ provider, account }`. A thread's account is
 `bb thread options <thread> --set account:<provider>=<account id>`.
 

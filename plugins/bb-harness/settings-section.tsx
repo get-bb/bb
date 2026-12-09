@@ -126,6 +126,7 @@ function SubscriptionSignIn(props: {
   rpc: Rpc;
   provider: SignInProvider;
   account?: string | undefined;
+  add?: boolean | undefined;
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -143,6 +144,7 @@ function SignInAttempt({
   rpc,
   provider,
   account,
+  add,
   onDone,
   onClose,
   onRetry,
@@ -150,6 +152,7 @@ function SignInAttempt({
   rpc: Rpc;
   provider: SignInProvider;
   account?: string | undefined;
+  add?: boolean | undefined;
   onDone: () => void;
   onClose: () => void;
   onRetry: () => void;
@@ -171,6 +174,7 @@ function SignInAttempt({
         provider: provider.id,
         kind: "subscription",
         ...(account === undefined ? {} : { account }),
+        ...(add === true ? { add } : {}),
       })
       .then(
         (started) => {
@@ -193,7 +197,7 @@ function SignInAttempt({
         void rpc.call("signIns.cancel", { id: left.id }).catch(() => {});
       }
     };
-  }, [account, provider.id, rpc]);
+  }, [account, add, provider.id, rpc]);
 
   const waitingId = step?.status === "waiting" ? step.id : null;
   const rev = step?.rev;
@@ -348,12 +352,14 @@ function KeyForm({
   rpc,
   provider,
   account,
+  add,
   onDone,
   onClose,
 }: {
   rpc: Rpc;
   provider: SignInProvider;
   account?: string | undefined;
+  add?: boolean | undefined;
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -373,6 +379,7 @@ function KeyForm({
             provider: provider.id,
             key: key.trim(),
             ...(account === undefined ? {} : { account }),
+            ...(add === true ? { add } : {}),
           })
           .then(
             () => {
@@ -528,6 +535,7 @@ function SignInPanel({
   provider,
   what,
   account,
+  add,
   onDone,
   onClose,
 }: {
@@ -535,6 +543,7 @@ function SignInPanel({
   provider: SignInProvider;
   what: What | null;
   account?: string | undefined;
+  add?: boolean | undefined;
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -544,6 +553,7 @@ function SignInPanel({
         rpc={rpc}
         provider={provider}
         account={account}
+        add={add}
         onDone={onDone}
         onClose={onClose}
       />
@@ -555,6 +565,7 @@ function SignInPanel({
         rpc={rpc}
         provider={provider}
         account={account}
+        add={add}
         onDone={onDone}
         onClose={onClose}
       />
@@ -773,6 +784,7 @@ function ProviderRow({
         rpc={rpc}
         provider={provider}
         what={mine}
+        add
         onDone={done}
         onClose={close}
       />

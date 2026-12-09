@@ -125,6 +125,7 @@ export interface SignInFlows {
     providerId: string,
     kind: SignInKind,
     account?: string,
+    add?: boolean,
   ): Promise<SignInStep>;
   step(
     id: string,
@@ -133,7 +134,12 @@ export interface SignInFlows {
   ): Promise<SignInStep>;
   answer(id: string, promptId: string, value: string): Promise<SignInStep>;
   cancel(id: string): SignInStep;
-  setKey(providerId: string, key: string, account?: string): Promise<void>;
+  setKey(
+    providerId: string,
+    key: string,
+    account?: string,
+    add?: boolean,
+  ): Promise<void>;
   dispose(): void;
 }
 
@@ -163,7 +169,11 @@ export function createSignInFlows(args: SignInFlowsArgs): SignInFlows {
     return found;
   }
 
-  function accountTo(providerId: string, account: string | undefined): string {
+  function accountTo(
+    providerId: string,
+    account: string | undefined,
+    add: boolean | undefined,
+  ): string {
     if (account !== undefined) {
       if (
         providerOfAccount(account) !== providerId ||
@@ -176,10 +186,10 @@ export function createSignInFlows(args: SignInFlowsArgs): SignInFlows {
       }
       return account;
     }
-    if (args.single?.(providerId) === true) {
-      return args.store.defaultAccount(providerId) ?? providerId;
+    if (add === true && args.single?.(providerId) !== true) {
+      return args.store.newAccountId(providerId);
     }
-    return args.store.newAccountId(providerId);
+    return args.store.defaultAccount(providerId) ?? providerId;
   }
 
   function labelFor(providerId: string, credential: Credential): string {
@@ -377,9 +387,9 @@ export function createSignInFlows(args: SignInFlowsArgs): SignInFlows {
   }
 
   return {
-    async start(providerId, kind, account) {
+    async start(providerId, kind, account, add) {
       const from = providerOf(providerId);
-      const accountId = accountTo(from.id, account);
+      const accountId = accountTo(from.id, account, add);
       const method =
         kind === "subscription" ? from.auth.oauth : from.auth.apiKey;
       const login = method?.login?.bind(method) as
@@ -502,9 +512,9 @@ export function createSignInFlows(args: SignInFlowsArgs): SignInFlows {
       return shown(one);
     },
 
-    async setKey(providerId, key, account) {
+    async setKey(providerId, key, account, add) {
       const from = providerOf(providerId);
-      const accountId = accountTo(from.id, account);
+      const accountId = accountTo(from.id, account, add);
       if (!signInMethods(from).some((entry) => entry.kind === "key")) {
         throw new SignInError(
           "invalid",
