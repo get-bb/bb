@@ -388,6 +388,13 @@ function computeTimelineRowRenderSignature(row: ThreadTimelineViewRow): string {
         row.status,
         timelineRowsSignature(row.children),
       ]);
+    case "group":
+      return joinSignatureParts([
+        baseSignature,
+        row.status,
+        row.label,
+        timelineRowsSignature(row.children),
+      ]);
     case "turn":
       return joinSignatureParts([
         baseSignature,

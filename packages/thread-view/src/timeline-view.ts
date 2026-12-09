@@ -88,10 +88,19 @@ export interface TimelineViewTurnRow extends Omit<TimelineTurnRow, "children"> {
   children: ThreadTimelineViewRow[] | null;
 }
 
+export interface TimelineGroupRow extends TimelineRowBase {
+  kind: "group";
+  status: TimelineRowStatus;
+  owner: string;
+  label: string;
+  children: ThreadTimelineViewRow[];
+}
+
 export type ThreadTimelineViewRow =
   | TimelineViewSourceRow
   | TimelineWorkSummaryRow
-  | TimelineViewTurnRow;
+  | TimelineViewTurnRow
+  | TimelineGroupRow;
 
 type TimelineExplorationKind = "files" | "searches" | "lists";
 
