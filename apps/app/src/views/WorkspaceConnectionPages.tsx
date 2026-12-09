@@ -2,121 +2,230 @@ import { Button } from "@bb/shared-ui/button";
 import { Input } from "@bb/shared-ui/input";
 import type { IncomingConnectionRequest } from "@bb/server-contract";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent, type ReactNode } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { BbLogo } from "@/components/ui/bb-logo";
+import { CopyButton } from "@/components/ui/copy-button";
 import { asHttpError, getHttpErrorMessage } from "@/lib/http-error";
 import { BbHttpError, sdk } from "@/lib/sdk";
 
-const SCOPE_DESCRIPTIONS: Record<string, string> = {
+const SCOPE_TITLES: Record<string, string> = {
   "threads:read": "See your threads, their timelines and status",
   "threads:tell": "Send messages to your threads",
 };
 
-function errorMessage(error: unknown): string {
-  const http = asHttpError(error);
+function Row({ title, description }: { title: string; description?: string }) {
   return (
-    (http === null ? null : getHttpErrorMessage(http)) ??
-    "Something went wrong. Try again."
+    <li className="border-b border-border px-3 py-3 last:border-b-0">
+      <p className="text-sm font-medium break-words">{title}</p>
+      {description !== undefined && (
+        <p className="mt-0.5 text-xs break-all text-muted-foreground">
+          {description}
+        </p>
+      )}
+    </li>
   );
 }
 
-function ConnectionCard({
+function Page({
   title,
+  description,
   children,
 }: {
   title: string;
+  description: ReactNode;
   children?: ReactNode;
 }) {
+  useEffect(() => {
+    document.title = `${title} · bb`;
+  }, [title]);
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background px-4">
-      <div className="w-full max-w-sm space-y-4 rounded-lg border border-border bg-card p-5">
-        <h1 className="text-base font-semibold">{title}</h1>
-        {children}
+    <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-10 text-foreground">
+      <div className="w-full max-w-[420px]">
+        <BbLogo className="mb-4 h-5 w-6" />
+        <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 sm:p-6">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
+            <p className="text-sm text-muted-foreground">{description}</p>
+          </div>
+          {children}
+        </div>
       </div>
     </main>
   );
 }
 
-function Note({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-subtle-foreground">{children}</p>;
-}
-
-const ERROR_TITLES: Record<string, string> = {
-  signed_in_session_required: "Open this page in a signed-in bb",
-  workspace_connections_disabled: "Workspace connections are off",
-};
-
-function ErrorCard({
-  error,
-  title,
-  children,
-}: {
-  error: unknown;
-  title: string;
-  children?: ReactNode;
-}) {
-  const code = error instanceof BbHttpError ? error.code : null;
+function List({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <ConnectionCard
-      title={(code === null ? null : ERROR_TITLES[code]) ?? title}
-    >
-      <p role="alert" className="text-sm text-subtle-foreground">
-        {errorMessage(error)}
-      </p>
-      {children}
-    </ConnectionCard>
+    <section aria-label={label} className="flex flex-col gap-1.5">
+      <h2 className="text-xs font-medium text-subtle-foreground">{label}</h2>
+      <ul className="rounded-lg border border-border">{children}</ul>
+    </section>
   );
 }
 
-function ConnectionRequest({
+function Actions({ children }: { children: ReactNode }) {
+  return <div className="flex gap-2 *:flex-1">{children}</div>;
+}
+
+function Footnote({ children }: { children: ReactNode }) {
+  return <p className="text-xs text-subtle-foreground">{children}</p>;
+}
+
+function Loading() {
+  return <div className="min-h-dvh bg-background" />;
+}
+
+interface ErrorCopy {
+  title: string;
+  description: string;
+}
+
+const SIGN_IN_EXPIRED: ErrorCopy = {
+  title: "This sign-in expired",
+  description: "Nothing was connected. Run bb connection add again.",
+};
+
+const ERROR_COPY: Record<string, ErrorCopy> = {
+  signed_in_session_required: {
+    title: "Open this in a signed-in bb",
+    description:
+      "Connections are approved only from a browser or the bb desktop app signed in to this bb. The local token, the CLI and agents can't approve them.",
+  },
+  workspace_connections_disabled: {
+    title: "Workspace connections are off",
+    description:
+      "Turn on Workspace connections in Settings → Experiments, then open the link again.",
+  },
+  invalid_connection_request: {
+    title: "This request is no longer valid",
+    description:
+      "It expired or was already used. Run bb connection add on the other workspace again.",
+  },
+  connection_request_expired: {
+    title: "This request expired",
+    description:
+      "Nothing was connected. Run bb connection add on the other workspace again.",
+  },
+  sign_in_not_found: SIGN_IN_EXPIRED,
+};
+
+function errorCode(error: unknown): string | null {
+  return error instanceof BbHttpError ? error.code : null;
+}
+
+function errorCopy(error: unknown, fallbackTitle: string): ErrorCopy {
+  const code = errorCode(error);
+  const known = code === null ? undefined : ERROR_COPY[code];
+  if (known !== undefined) return known;
+  const http = asHttpError(error);
+  return {
+    title: fallbackTitle,
+    description:
+      (http === null ? null : getHttpErrorMessage(http)) ??
+      "Something went wrong. Try again.",
+  };
+}
+
+function ErrorPage({ error, title }: { error: unknown; title: string }) {
+  const copy = errorCopy(error, title);
+  return (
+    <Page
+      title={copy.title}
+      description={<span role="alert">{copy.description}</span>}
+    >
+      {errorCode(error) === "workspace_connections_disabled" && (
+        <Actions>
+          <Button variant="outline" asChild>
+            <Link to="/settings/experiments">Open Experiments</Link>
+          </Button>
+        </Actions>
+      )}
+    </Page>
+  );
+}
+
+type Decision = "approve" | "deny";
+
+function busyDecision(
+  active: boolean,
+  approve: boolean | undefined,
+): Decision | null {
+  if (!active || approve === undefined) return null;
+  return approve ? "approve" : "deny";
+}
+
+function RequestPage({
   request,
-  pending,
+  userCode,
+  busy,
   onDecide,
 }: {
   request: IncomingConnectionRequest;
-  pending: boolean;
+  userCode: string | null;
+  busy: Decision | null;
   onDecide: (approve: boolean) => void;
 }) {
   return (
-    <>
-      <Note>
-        <strong className="font-medium text-foreground">
-          {request.clientName}
-        </strong>{" "}
-        wants to connect to this bb as you. It will be able to:
-      </Note>
-      <ul className="space-y-1.5 text-sm">
-        {request.scopes.map((scope) => (
-          <li key={scope} className="flex flex-col">
-            <span>{SCOPE_DESCRIPTIONS[scope] ?? scope}</span>
-            <code className="text-xs text-subtle-foreground">{scope}</code>
-          </li>
-        ))}
-      </ul>
-      {request.redirectHost !== null && (
-        <Note>
-          After you decide, this browser returns to{" "}
-          <code>{request.redirectHost}</code>.
-        </Note>
-      )}
-      <div className="flex gap-2">
-        <Button
-          className="flex-1"
-          disabled={pending}
-          onClick={() => onDecide(true)}
+    <Page
+      title="Connect a workspace?"
+      description={
+        <>
+          <span className="font-medium text-foreground">
+            {request.clientName}
+          </span>{" "}
+          wants to use this bb as you. Approve only if you just ran bb
+          connection add there.
+        </>
+      }
+    >
+      {userCode !== null && (
+        <section
+          aria-label="Code"
+          className="flex flex-col items-center gap-1 rounded-lg border border-border px-3 py-4"
         >
-          Allow
-        </Button>
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-2xl font-semibold tracking-[0.2em]">
+              {userCode}
+            </span>
+            <CopyButton text={userCode} label="Copy code" />
+          </div>
+          <span className="text-xs text-muted-foreground">
+            Check that the other workspace shows this code
+          </span>
+        </section>
+      )}
+      <section
+        aria-label="It will be able to"
+        className="flex flex-col gap-1.5"
+      >
+        <h2 className="text-xs font-medium text-subtle-foreground">
+          It will be able to
+        </h2>
+        <ul className="list-disc space-y-1 pl-5 text-sm marker:text-subtle-foreground">
+          {request.scopes.map((scope) => (
+            <li key={scope}>{SCOPE_TITLES[scope] ?? scope}</li>
+          ))}
+        </ul>
+      </section>
+      <Actions>
         <Button
-          className="flex-1"
           variant="outline"
-          disabled={pending}
+          disabled={busy !== null}
           onClick={() => onDecide(false)}
         >
-          Deny
+          {busy === "deny" ? "Denying…" : "Deny"}
         </Button>
-      </div>
-    </>
+        <Button disabled={busy !== null} onClick={() => onDecide(true)}>
+          {busy === "approve" ? "Approving…" : "Approve"}
+        </Button>
+      </Actions>
+      <Footnote>
+        Revoke it any time with bb connection revoke.
+        {request.redirectHost !== null &&
+          ` Afterwards this browser returns to ${request.redirectHost}.`}
+      </Footnote>
+    </Page>
   );
 }
 
@@ -138,68 +247,77 @@ export function ConnectionConsentPage() {
 
   if (oauthQuery.length === 0) {
     return (
-      <ConnectionCard title="This connection request is invalid">
-        <Note>
-          Open the link the other workspace gave you, or run{" "}
-          <code>bb connection add</code> there again.
-        </Note>
-      </ConnectionCard>
+      <Page
+        title="This link is incomplete"
+        description="Open the full link the other workspace gave you, or run bb connection add there again."
+      />
     );
   }
   if (request.isError) {
-    return <ErrorCard error={request.error} title="Can't connect" />;
+    return <ErrorPage error={request.error} title="Can't connect" />;
   }
   if (decide.isError) {
-    return <ErrorCard error={decide.error} title="Start again" />;
+    return <ErrorPage error={decide.error} title="Can't connect" />;
   }
+  if (request.data === undefined) return <Loading />;
   return (
-    <ConnectionCard title="Connect a workspace">
-      {request.data !== undefined && (
-        <ConnectionRequest
-          request={request.data}
-          pending={decide.isPending || decide.isSuccess}
-          onDecide={(approve) => decide.mutate(approve)}
-        />
+    <RequestPage
+      request={request.data}
+      userCode={null}
+      busy={busyDecision(
+        decide.isPending || decide.isSuccess,
+        decide.variables,
       )}
-    </ConnectionCard>
+      onDecide={(approve) => decide.mutate(approve)}
+    />
   );
 }
 
-function DeviceCodeForm() {
+function DeviceCodeForm({
+  initial,
+  invalid,
+}: {
+  initial: string;
+  invalid: boolean;
+}) {
   const [, setSearchParams] = useSearchParams();
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(initial);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const userCode = code.trim();
     if (userCode.length > 0) setSearchParams({ user_code: userCode });
   };
   return (
-    <ConnectionCard title="Connect a workspace">
-      <form onSubmit={submit} className="space-y-4">
-        <label className="block space-y-1.5">
-          <span className="text-sm text-subtle-foreground">
-            Enter the code the other workspace shows.
-          </span>
-          <Input
-            autoFocus
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="XXXXXXXX"
-            className="font-mono tracking-widest"
-            value={code}
-            onChange={(event) => setCode(event.target.value.toUpperCase())}
-          />
-        </label>
-        <Button
-          type="submit"
-          className="w-full"
-          disabled={code.trim().length === 0}
-        >
-          Continue
-        </Button>
+    <Page
+      title="Enter connection code"
+      description="Run bb connection add --device on the other workspace, then enter the code it shows."
+    >
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <Input
+          autoFocus
+          aria-label="Connection code"
+          aria-invalid={invalid}
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="ABCD1234"
+          className="font-mono tracking-[0.2em]"
+          value={code}
+          onChange={(event) => setCode(event.target.value.toUpperCase())}
+        />
+        {invalid && (
+          <p role="alert" className="text-xs text-destructive-text">
+            That code isn&rsquo;t valid. It may have expired or already been
+            used.
+          </p>
+        )}
+        <Actions>
+          <Button type="submit" disabled={code.trim().length === 0}>
+            Continue
+          </Button>
+        </Actions>
       </form>
-    </ConnectionCard>
+    </Page>
   );
 }
 
@@ -217,47 +335,34 @@ function DeviceCodeApproval({ userCode }: { userCode: string }) {
   });
 
   if (decide.isSuccess) {
-    return decide.data.approved ? (
-      <ConnectionCard title="Allowed">
-        <Note>
-          {decide.data.clientName} is connecting. You can close this tab.
-        </Note>
-      </ConnectionCard>
-    ) : (
-      <ConnectionCard title="Denied">
-        <Note>{decide.data.clientName} was not connected.</Note>
-      </ConnectionCard>
+    const { approved, clientName } = decide.data;
+    return (
+      <Page
+        title={approved ? "Connection approved" : "Request denied"}
+        description={
+          approved
+            ? `${clientName} is finishing its sign-in. You can close this page.`
+            : `${clientName} was not connected. You can close this page.`
+        }
+      />
     );
   }
   const error = request.error ?? decide.error;
   if (error !== null) {
-    const accessProblem =
-      error instanceof BbHttpError &&
-      error.code !== null &&
-      error.code in ERROR_TITLES;
-    return (
-      <ErrorCard
-        error={error}
-        title={request.isError ? "Unknown code" : "Start again"}
-      >
-        {!accessProblem && (
-          <Button variant="outline" className="w-full" asChild>
-            <a href={window.location.pathname}>Try another code</a>
-          </Button>
-        )}
-      </ErrorCard>
+    return errorCode(error) === "device_code_not_found" ? (
+      <DeviceCodeForm initial={userCode} invalid />
+    ) : (
+      <ErrorPage error={error} title="Can't connect" />
     );
   }
+  if (request.data === undefined) return <Loading />;
   return (
-    <ConnectionCard title="Connect a workspace">
-      {request.data !== undefined && (
-        <ConnectionRequest
-          request={request.data}
-          pending={decide.isPending}
-          onDecide={(approve) => decide.mutate(approve)}
-        />
-      )}
-    </ConnectionCard>
+    <RequestPage
+      request={request.data}
+      userCode={userCode}
+      busy={busyDecision(decide.isPending, decide.variables)}
+      onDecide={(approve) => decide.mutate(approve)}
+    />
   );
 }
 
@@ -265,7 +370,7 @@ export function ConnectionDevicePage() {
   const [searchParams] = useSearchParams();
   const userCode = searchParams.get("user_code")?.trim() ?? "";
   return userCode.length === 0 ? (
-    <DeviceCodeForm />
+    <DeviceCodeForm initial="" invalid={false} />
   ) : (
     <DeviceCodeApproval key={userCode} userCode={userCode} />
   );
@@ -285,78 +390,82 @@ export function ConnectionResumePage() {
   if (resume.isSuccess) {
     const count = resume.data.connections.length;
     return (
-      <ConnectionCard title="Resumed">
-        <Note>
-          {count} connection{count === 1 ? "" : "s"} will dial again. You can
-          close this tab.
-        </Note>
-      </ConnectionCard>
+      <Page
+        title="Connections resumed"
+        description={`${count} connection${count === 1 ? "" : "s"} will dial again. You can close this page.`}
+      />
     );
   }
   if (connections.isError || resume.isError) {
     return (
-      <ErrorCard
+      <ErrorPage
         error={connections.error ?? resume.error}
         title="Can't resume connections"
       />
     );
   }
-  if (connections.data === undefined) return <ConnectionCard title="" />;
-  const held = connections.data.connections.filter(
-    (connection) => connection.status === "held",
-  );
+  if (connections.data === undefined) return <Loading />;
+  const all = connections.data.connections;
+  const held = all.filter((connection) => connection.status === "held");
   if (held.length === 0) {
     return (
-      <ConnectionCard title="Nothing is held">
-        <Note>This bb's workspace connections are already dialing.</Note>
-      </ConnectionCard>
+      <Page
+        title="Nothing to resume"
+        description={
+          all.length === 0
+            ? "This bb has no workspace connections."
+            : "This bb's workspace connections are already dialing."
+        }
+      />
     );
   }
   return (
-    <ConnectionCard title="Resume workspace connections">
-      <Note>
-        This bb's data directory was copied or restored, so these connections
-        are held:
-      </Note>
-      <ul className="space-y-1.5 text-sm">
+    <Page
+      title="Resume connections?"
+      description="This bb's data was copied or restored, so it paused these connections. Resume them only on the copy you keep using; the other copy must stay stopped."
+    >
+      <List label="Paused">
         {held.map((connection) => (
-          <li key={connection.id} className="flex flex-col">
-            <span className="font-medium">{connection.name}</span>
-            <code className="text-xs text-subtle-foreground">
-              {connection.url}
-            </code>
-          </li>
+          <Row
+            key={connection.id}
+            title={connection.name}
+            description={connection.url}
+          />
         ))}
-      </ul>
-      <Note>
-        Resume them only on the copy you keep using. The other copy must stay
-        stopped or be removed.
-      </Note>
-      <Button
-        className="w-full"
-        disabled={resume.isPending}
-        onClick={() => resume.mutate()}
-      >
-        Resume
-      </Button>
-    </ConnectionCard>
+      </List>
+      <Actions>
+        <Button disabled={resume.isPending} onClick={() => resume.mutate()}>
+          {resume.isPending ? "Resuming…" : "Resume"}
+        </Button>
+      </Actions>
+    </Page>
   );
 }
 
 export function ConnectionSignInPage() {
   const { search } = useLocation();
   return (
-    <ConnectionCard title="Open this page in a signed-in bb">
-      <Note>
-        Connections are approved only from a browser or the bb desktop app
-        signed in to this bb. Open this link there, or sign this browser in with{" "}
-        <code>bb access pair</code> on this bb's machine and continue.
-      </Note>
-      <Button className="w-full" asChild>
-        <a href={`/oauth2/authorize${search}`}>Continue</a>
-      </Button>
-    </ConnectionCard>
+    <Page
+      title="Sign in to approve"
+      description="Connections are approved only from a browser or the bb desktop app signed in to this bb."
+    >
+      <Actions>
+        <Button asChild>
+          <a href={`/oauth2/authorize${search}`}>Continue</a>
+        </Button>
+      </Actions>
+      <Footnote>
+        Open this link where you use this bb, or sign this browser in with bb
+        access pair on this bb&rsquo;s machine, then continue.
+      </Footnote>
+    </Page>
   );
+}
+
+function shellWord(value: string): string {
+  return /^[\w.@:-]+$/.test(value)
+    ? value
+    : `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 export function ConnectionSignInResultPage() {
@@ -372,44 +481,36 @@ export function ConnectionSignInResultPage() {
   });
 
   if (state.isError) {
-    return <ErrorCard error={state.error} title="Not connected" />;
+    return <ErrorPage error={state.error} title="Not connected" />;
   }
-  if (flowId.length === 0) {
-    return (
-      <ConnectionCard title="Not connected">
-        <Note>
-          This sign-in expired or was already used. Run{" "}
-          <code>bb connection add</code> again.
-        </Note>
-      </ConnectionCard>
-    );
-  }
-  if (state.data === undefined) return <ConnectionCard title="" />;
+  if (flowId.length === 0) return <Page {...SIGN_IN_EXPIRED} />;
+  if (state.data === undefined) return <Loading />;
   switch (state.data.status) {
-    case "connected":
+    case "connected": {
+      const { connection } = state.data;
       return (
-        <ConnectionCard title="Connected">
-          <Note>
-            This bb is now connected to <code>{state.data.connection.url}</code>{" "}
-            as{" "}
-            <strong className="font-medium text-foreground">
-              {state.data.connection.name}
-            </strong>
-            . You can close this tab.
-          </Note>
-        </ConnectionCard>
+        <Page
+          title="Workspace connected"
+          description="This bb can now use the other workspace. You can close this page."
+        >
+          <List label="Connection">
+            <Row title={connection.name} description={connection.url} />
+          </List>
+          <Footnote>
+            List its threads with bb thread list --workspace{" "}
+            {shellWord(connection.name)}.
+          </Footnote>
+        </Page>
       );
+    }
     case "failed":
-      return (
-        <ConnectionCard title="Not connected">
-          <Note>{state.data.message}</Note>
-        </ConnectionCard>
-      );
+      return <Page title="Not connected" description={state.data.message} />;
     case "pending":
       return (
-        <ConnectionCard title="Connecting…">
-          <Note>Finishing the sign-in with the other workspace.</Note>
-        </ConnectionCard>
+        <Page
+          title="Connecting…"
+          description="Finishing the sign-in with the other workspace."
+        />
       );
   }
 }
