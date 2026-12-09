@@ -258,7 +258,24 @@
     "(+8.9 KB raw, +2.0 KB brotli). The compose view uses the install store,",
     "so NewThreadPage grew 23.5 KB raw. Boot plus every page journey is",
     "smaller. The split boundaries and forbidden hover-card keep them off boot.",
-    "No limit changed."
+    "No limit changed.",
+    "",
+    "On 2026-12-09 the boot payload dropped from 1,604,465 to 1,558,732",
+    "bytes raw (403,487 to 393,690 brotli). The command palette's dialog, its",
+    "command metadata and mode chip load after first paint; the palette's",
+    "shortcuts and plugin app-command handlers stay on boot and open the",
+    "dialog once it arrives. The rename dialog and the sidebar navigation",
+    "customize panel also load after first paint. The palette was the last",
+    "boot user of radix dialog, so it now counts in PluginFrontend, which",
+    "re-exports it to plugins (+17.2 KB raw, +3.6 KB brotli across",
+    "PluginFrontend, ThreadPage and NewThreadPage); boot plus every page",
+    "journey is about 6 KB brotli smaller. The Radix menu stack did not",
+    "move: the plugin runtime provides the Radix menu packages to plugins and",
+    "every thread row mounts a context menu, so taking it off boot only moved",
+    "it into PluginFrontend. ThreadActionsProvider, the thread action",
+    "registry, core thread actions and AppCommandProvider are shared with the",
+    "plugin runtime and stay. The split boundaries and forbidden radix dialog",
+    "keep them off boot. No limit changed."
   ],
   "maxBootBytes": 1722436,
   "maxBootBrotliBytes": 429151,
@@ -270,6 +287,7 @@
     "@pierre/diffs",
     "@pierre/theming",
     "@pierre/trees",
+    "@radix-ui/react-dialog",
     "@radix-ui/react-hover-card",
     "@radix-ui/react-scroll-area",
     "@shikijs/core",
@@ -385,6 +403,24 @@
       "boot",
       "ThreadPage",
       "NewThreadPage"
+    ],
+    "src/components/commands/CommandPaletteDialog.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/lib/app-command-metadata.ts": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/sidebar/SidebarNavigationCustomize.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
     ],
     "src/components/commands/PaletteShell.tsx": [
       "boot",
