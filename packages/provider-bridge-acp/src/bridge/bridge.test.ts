@@ -811,6 +811,14 @@ afterEach(async () => {
       20_000,
       null,
     );
+    for (const id of sentRequestIds) {
+      expect(
+        output.messages.filter(
+          (message) => message.id === id && message.method === undefined,
+        ),
+        `answers to request ${id}`,
+      ).toHaveLength(1);
+    }
   } finally {
     childProcesses.dispose();
     sentRequestIds.clear();
@@ -4796,6 +4804,162 @@ describe("acp bridge", () => {
       expect(agentMessageTexts().join("")).toBe(
         "command-finishedecho:steer-text",
       );
+    });
+
+    it("drops an in-flight steer instead of emitting input.accepted when the turn fails before _session/steering resolves", async () => {
+      const requestLog = join(workspaceDir, "steer-after-fail.jsonl");
+      const { providerThreadId } = await startThread({
+        envVars: {
+          FAKE_ACP_STEERING: "inject",
+          FAKE_ACP_STEERING_DELAY_MS: "400",
+          FAKE_ACP_REQUEST_LOG: requestLog,
+        },
+      });
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: "fail-command:200", mentions: [] }],
+        }),
+      );
+      await waitFor(
+        () =>
+          threadEventsOfType("item/started").length > 0 ? true : undefined,
+        "the command to start",
+      );
+
+      const steer = sendTurnRequest("turn/steer", providerThreadId, {
+        expectedTurnId: "turn-1",
+        clientRequestId: "creq_bcdefghjkm",
+        input: [{ type: "text", text: "steer-text", mentions: [] }],
+      });
+
+      await waitFor(
+        () =>
+          loggedAcpRequests(requestLog).some(
+            (request) => request.method === "_session/steering",
+          )
+            ? true
+            : undefined,
+        "the steering request to be sent",
+      );
+
+      expect(await waitForTurnCompleted()).toMatchObject({
+        status: "failed",
+      });
+
+      expect((await waitForResponse(steer)).error).toEqual({
+        code: -32000,
+        message: "ACP turn ended before the steer was sent",
+      });
+      expect(
+        threadEventsOfType("turn/input/accepted").map(
+          (event) => event.clientRequestId,
+        ),
+      ).toEqual([CLIENT_REQUEST_ID]);
+    });
+
+    it("drops a stale in-flight steer from a failed turn even after a new turn starts", async () => {
+      const requestLog = join(workspaceDir, "steer-after-fail-new-turn.jsonl");
+      const { providerThreadId } = await startThread({
+        envVars: {
+          FAKE_ACP_STEERING: "inject",
+          FAKE_ACP_STEERING_DELAY_MS: "450",
+          FAKE_ACP_REQUEST_LOG: requestLog,
+        },
+      });
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: "fail-command:200", mentions: [] }],
+        }),
+      );
+      await waitFor(
+        () =>
+          threadEventsOfType("item/started").length > 0 ? true : undefined,
+        "the command to start",
+      );
+
+      const steer = sendTurnRequest("turn/steer", providerThreadId, {
+        expectedTurnId: "turn-1",
+        clientRequestId: "creq_bcdefghjkn",
+        input: [{ type: "text", text: "stale-steer", mentions: [] }],
+      });
+
+      await waitFor(
+        () =>
+          loggedAcpRequests(requestLog).some(
+            (request) => request.method === "_session/steering",
+          )
+            ? true
+            : undefined,
+        "the steering request to be sent",
+      );
+
+      expect(await waitForTurnCompleted()).toMatchObject({
+        status: "failed",
+      });
+
+      const secondTurn = sendTurnRequest("turn/start", providerThreadId, {
+        clientRequestId: "creq_bcdefghjkp",
+        input: [{ type: "text", text: "run-command:500", mentions: [] }],
+      });
+      expect((await waitForResponse(secondTurn)).error).toBeUndefined();
+
+      expect((await waitForResponse(steer)).error).toEqual({
+        code: -32000,
+        message: "ACP turn ended before the steer was sent",
+      });
+      expect(
+        output.messages.findIndex((message) => message.id === steer),
+      ).toBeGreaterThan(
+        output.messages.findIndex((message) => message.id === secondTurn),
+      );
+      expect(await waitForTurnCompleted(1)).toMatchObject({
+        status: "completed",
+      });
+      expect(
+        threadEventsOfType("turn/input/accepted").map(
+          (event) => event.clientRequestId,
+        ),
+      ).toEqual([CLIENT_REQUEST_ID, "creq_bcdefghjkp"]);
+    });
+
+    it("fails the turn without hanging when the agent never answers _session/steering after session/prompt fails", async () => {
+      const requestLog = join(workspaceDir, "steer-hang-on-fail.jsonl");
+      const { providerThreadId } = await startThread({
+        envVars: {
+          FAKE_ACP_STEERING: "hang",
+          FAKE_ACP_REQUEST_LOG: requestLog,
+        },
+      });
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: "fail-command:200", mentions: [] }],
+        }),
+      );
+      await waitFor(
+        () =>
+          threadEventsOfType("item/started").length > 0 ? true : undefined,
+        "the command to start",
+      );
+
+      sendTurnRequest("turn/steer", providerThreadId, {
+        expectedTurnId: "turn-1",
+        clientRequestId: "creq_bcdefghjkq",
+        input: [{ type: "text", text: "steer-text", mentions: [] }],
+      });
+
+      await waitFor(
+        () =>
+          loggedAcpRequests(requestLog).some(
+            (request) => request.method === "_session/steering",
+          )
+            ? true
+            : undefined,
+        "the steering request to be sent",
+      );
+
+      expect(await waitForTurnCompleted()).toMatchObject({
+        status: "failed",
+      });
     });
   });
 

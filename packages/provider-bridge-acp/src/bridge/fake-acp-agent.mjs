@@ -245,6 +245,7 @@ const advertisesSessionSteering = [
   "inject",
   "prompt-required",
   "refuse",
+  "hang",
 ].includes(steering);
 const resumeSession = process.env.FAKE_ACP_RESUME_SESSION === "1";
 let sessionBusyPromptsLeft = Number(
@@ -1133,6 +1134,26 @@ async function handlePrompt(message) {
     }, UNPROMPTED_DELAY_MS);
   } else if (text.includes("end-silently")) {
     notifyUpdate({ sessionUpdate: "usage_update", used: 100, size: 1000 });
+  } else if (/fail-command:(\d+)/.test(text)) {
+    notifyUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId: "failing-command",
+      title: "`sleep`",
+      kind: "execute",
+      status: "in_progress",
+      rawInput: { command: "sleep" },
+    });
+    await sleep(Number(/fail-command:(\d+)/.exec(text)[1]));
+    if (activePromptId !== message.id) {
+      return;
+    }
+    activePromptId = null;
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      error: { code: -32000, message: "Fake prompt failure" },
+    });
+    return;
   } else if (/run-command:(\d+)/.test(text)) {
     notifyUpdate({
       sessionUpdate: "tool_call",
@@ -1710,6 +1731,9 @@ async function handleMessage(message) {
       });
       return;
     case "_session/steering": {
+      if (steering === "hang") {
+        return;
+      }
       if (steering === "refuse") {
         send({
           jsonrpc: "2.0",
@@ -1719,14 +1743,22 @@ async function handleMessage(message) {
         return;
       }
       if (steering === "inject" && activePromptId !== null) {
-        notifyUpdate(
-          messageChunk(`steered:${promptText(message.params?.prompt)}`),
-        );
-        send({
-          jsonrpc: "2.0",
-          id: message.id,
-          result: { outcome: "injected" },
-        });
+        const delayMs = Number(process.env.FAKE_ACP_STEERING_DELAY_MS ?? "0");
+        const replyInjected = () => {
+          notifyUpdate(
+            messageChunk(`steered:${promptText(message.params?.prompt)}`),
+          );
+          send({
+            jsonrpc: "2.0",
+            id: message.id,
+            result: { outcome: "injected" },
+          });
+        };
+        if (delayMs > 0) {
+          void sleep(delayMs).then(replyInjected);
+        } else {
+          replyInjected();
+        }
         return;
       }
       send({

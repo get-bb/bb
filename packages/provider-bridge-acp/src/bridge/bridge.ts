@@ -3444,6 +3444,7 @@ async function pushSteer(
   pending: AcpPendingTurnInput,
   prompt: AcpContentBlock[],
 ): Promise<void> {
+  const turn = session.turnSettled;
   let outcome: AcpSteerOutcome;
   try {
     outcome = await steering.send(steerAgent(session), {
@@ -3453,12 +3454,16 @@ async function pushSteer(
   } catch {
     outcome = "refused";
   }
-  if (outcome === "injected") {
-    acceptTurnInput(session, pending);
+  if (
+    session.stopping ||
+    session.activePromptKind !== "turn" ||
+    session.turnSettled !== turn
+  ) {
+    dropTurnInput(pending, "ACP turn ended before the steer was sent");
     return;
   }
-  if (session.stopping || session.activePromptKind !== "turn") {
-    dropTurnInput(pending, "ACP turn ended before the steer was sent");
+  if (outcome === "injected") {
+    acceptTurnInput(session, pending);
     return;
   }
   session.queuedInputs.push(pending);
