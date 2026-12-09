@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { whenCriticalLoadsSettled } from "./lib/split-prefetch";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { AppRoutes } from "./App";
 
@@ -37,6 +38,7 @@ function LocationPath() {
   );
 }
 
+afterAll(() => whenCriticalLoadsSettled());
 afterEach(cleanup);
 
 describe("legacy resource redirects", () => {
