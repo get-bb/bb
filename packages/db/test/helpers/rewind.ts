@@ -348,3 +348,12 @@ export function restoreDiffViewedFilesTable(db: DbConnection): void {
     )
   `);
 }
+
+const PLUGIN_MARKETPLACE_SCREENSHOTS_MIGRATION_TIMESTAMP = 1796824124387;
+
+export function rewindPluginMarketplaceScreenshots(db: DbConnection): void {
+  db.$client.exec("DROP TABLE IF EXISTS plugin_marketplace_screenshots");
+  db.$client
+    .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
+    .run(PLUGIN_MARKETPLACE_SCREENSHOTS_MIGRATION_TIMESTAMP);
+}

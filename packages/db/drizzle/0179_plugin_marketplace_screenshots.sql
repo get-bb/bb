@@ -9,3 +9,5 @@ CREATE TABLE IF NOT EXISTS `plugin_marketplace_screenshots` (
 	`updated_at` integer NOT NULL,
 	PRIMARY KEY(`marketplace_name`, `entry_id`, `position`)
 );
+--> statement-breakpoint
+UPDATE `plugin_marketplaces` SET `source_git_commit` = NULL WHERE `source_git_commit` IS NOT NULL;
