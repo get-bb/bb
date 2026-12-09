@@ -49,6 +49,9 @@ type AcpCompactionOutcome =
 export interface AcpDialect {
   readonly id: string;
   toolIdentity?(event: AcpToolCallUpdateEvent): AcpToolIdentity | undefined;
+  wrappedMcpToolCall?(
+    event: AcpToolCallUpdateEvent,
+  ): { server: string; tool: string } | undefined;
   classifyToolCall?(
     event: AcpToolCallUpdateEvent,
   ): AcpClassifiedToolCall | undefined;
@@ -698,9 +701,22 @@ const antigravitySystemPromptAppendSchema = z.object({
   }),
 });
 
+const antigravityMcpToolInputSchema = z
+  .object({ ServerName: z.string(), ToolName: z.string() })
+  .passthrough();
+
 export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   id: "antigravity",
   deferBridgeTools: true,
+  wrappedMcpToolCall: (event) => {
+    if (event.kind !== "execute") {
+      return undefined;
+    }
+    const input = antigravityMcpToolInputSchema.safeParse(event.rawInput);
+    return input.success
+      ? { server: input.data.ServerName, tool: input.data.ToolName }
+      : undefined;
+  },
   systemPromptParams: (instructions, capabilities) =>
     antigravitySystemPromptAppendSchema.safeParse(capabilities.meta).success
       ? { _meta: { antigravity: { systemPrompt: { append: instructions } } } }

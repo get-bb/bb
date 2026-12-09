@@ -1,10 +1,13 @@
 import { expect, it } from "vitest";
 import { ACP_UPDATE_METHOD } from "./bridge-protocol.js";
 import { createAcpDeltaTranslator } from "./delta-translation.js";
+import { ANTIGRAVITY_ACP_DIALECT } from "./dialect.js";
 
 function harness() {
   const threadId = "binding-repro";
-  const translator = createAcpDeltaTranslator();
+  const translator = createAcpDeltaTranslator({
+    dialect: ANTIGRAVITY_ACP_DIALECT,
+  });
   translator.configureInjectedTools([{ name: "lookup_note" }]);
   const update = (fields: Record<string, unknown>) =>
     translator.translateAcpEvent(
@@ -111,4 +114,14 @@ it("matches each open execute announcement to at most one bridge notification", 
   );
 
   expect(late?.item).toMatchObject({ server: "bb", tool: "lookup_note" });
+});
+
+it("does not queue the name when the execute-kind call is announced after its notification", () => {
+  const { announce, invokeNoteLookup } = harness();
+  invokeNoteLookup();
+  announce(noteCall());
+
+  const next = announce(listCall).find((delta) => delta.kind === "item.open");
+
+  expect(next?.item).toEqual(listItem);
 });

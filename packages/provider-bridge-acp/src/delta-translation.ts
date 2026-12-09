@@ -327,20 +327,37 @@ export function createAcpDeltaTranslator(
     return pendingInjectedCalls.get(context?.threadId ?? "")?.shift();
   }
 
+  function bridgeToolWrappedBy(
+    event: AcpToolCallUpdateEvent,
+  ): string | undefined {
+    const wrapped = dialect.wrappedMcpToolCall?.(event);
+    return wrapped?.server === ACP_BRIDGE_MCP_SERVER_NAME
+      ? wrapped.tool
+      : undefined;
+  }
+
+  function takePendingInjectedCall(
+    threadId: string,
+    toolName: string,
+  ): boolean {
+    const queue = pendingInjectedCalls.get(threadId);
+    const index = queue?.findIndex((tool) => tool.name === toolName) ?? -1;
+    if (queue === undefined || index < 0) {
+      return false;
+    }
+    queue.splice(index, 1);
+    return true;
+  }
+
   function noteInjectedToolCall(threadId: string, toolName: string): void {
     const calls = threadCallEntries({ threadId });
-    const announcedExecuteCall = calls.find(([, open]) => {
-      const { kind, rawInput } = open.event;
-      return (
+    const wrapper = calls.find(
+      ([, open]) =>
         !open.injectedNotificationSeen &&
-        kind === "execute" &&
-        isJsonObject(rawInput) &&
-        rawInput["ServerName"] === ACP_BRIDGE_MCP_SERVER_NAME &&
-        rawInput["ToolName"] === toolName
-      );
-    })?.[1];
-    if (announcedExecuteCall !== undefined) {
-      announcedExecuteCall.injectedNotificationSeen = true;
+        bridgeToolWrappedBy(open.event) === toolName,
+    )?.[1];
+    if (wrapper !== undefined) {
+      wrapper.injectedNotificationSeen = true;
       return;
     }
 
@@ -820,7 +837,14 @@ export function createAcpDeltaTranslator(
         const event = withDialectIdentity(parsed.data);
         const flush = [closeThoughtStream(), closeAssistantStream()];
         const announcedKey = callKey(context, event.toolCallId);
-        const bound = bindAnnouncedCall(context, event);
+        const wrappedBridgeTool = bridgeToolWrappedBy(event);
+        const injectedNotificationSeen =
+          wrappedBridgeTool !== undefined &&
+          takePendingInjectedCall(context?.threadId ?? "", wrappedBridgeTool);
+        const bound =
+          wrappedBridgeTool === undefined
+            ? bindAnnouncedCall(context, event)
+            : undefined;
         if (bound !== undefined) {
           injectedToolBindings.set(announcedKey, bound);
         }
@@ -840,6 +864,9 @@ export function createAcpDeltaTranslator(
         mergedToolCalls.set(announcedKey, {
           event,
           openedType: classified.item.type,
+          ...(injectedNotificationSeen
+            ? { injectedNotificationSeen: true as const }
+            : {}),
         });
         return [
           ...flush,
