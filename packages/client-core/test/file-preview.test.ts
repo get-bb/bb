@@ -3,7 +3,7 @@ import {
   FILE_PREVIEW_TEXT_MAX_BYTES,
   buildFilePreview,
   buildFilePreviewFromSample,
-} from "../src/file-preview.js";
+} from "../src/file-preview-content.js";
 
 describe("file-preview", () => {
   it("builds text previews from declared text mime types or detected UTF-8 content", () => {

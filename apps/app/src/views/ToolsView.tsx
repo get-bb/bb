@@ -79,10 +79,10 @@ import {
   type PluginCatalogSearchEntry,
 } from "@/hooks/queries/plugin-catalog-queries";
 import {
-  removePlugin,
   usePluginList,
   type PluginListItem,
 } from "@/hooks/queries/plugin-settings-queries";
+import { removePlugin } from "@/hooks/queries/plugin-management-queries";
 import { useLocalOpenTargets } from "@/hooks/useLocalOpenTargets";
 import { pluginAdminErrorMessage } from "@/lib/plugin-admin-error";
 import {

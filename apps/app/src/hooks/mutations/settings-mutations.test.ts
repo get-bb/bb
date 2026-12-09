@@ -26,10 +26,8 @@ import {
   threadTimelineQueryKey,
   threadTimelineTurnSummaryDetailsQueryKey,
 } from "../queries/query-keys";
-import {
-  generalSettingsMutationOptions,
-  keyboardSettingsMutationOptions,
-} from "./settings-mutations";
+import { generalSettingsMutationOptions } from "./settings-mutations";
+import { keyboardSettingsMutationOptions } from "./settings-page-mutations";
 
 vi.mock("@/lib/sdk", () => {
   return {
@@ -204,11 +202,17 @@ describe("general settings mutation", () => {
       expect(
         queryClient.getQueryData<SystemConfigResponse>(configKey)
           ?.generalSettings,
-      ).toMatchObject({ summarizeShellCommands: false, confirmThreadArchive: false }),
+      ).toMatchObject({
+        summarizeShellCommands: false,
+        confirmThreadArchive: false,
+      }),
     );
     expect(sdk.system.updateGeneralSettings).toHaveBeenCalledOnce();
 
-    firstWrite.resolve({ ...defaultAppSettings, summarizeShellCommands: false });
+    firstWrite.resolve({
+      ...defaultAppSettings,
+      summarizeShellCommands: false,
+    });
     await firstSave;
     await vi.waitFor(() =>
       expect(sdk.system.updateGeneralSettings).toHaveBeenCalledTimes(2),
@@ -216,7 +220,10 @@ describe("general settings mutation", () => {
     expect(queryClient.getQueryState(configKey)?.isInvalidated).toBe(false);
     expect(
       vi.mocked(sdk.system.updateGeneralSettings).mock.calls[1]?.[0],
-    ).toMatchObject({ summarizeShellCommands: false, confirmThreadArchive: false });
+    ).toMatchObject({
+      summarizeShellCommands: false,
+      confirmThreadArchive: false,
+    });
 
     secondWrite.resolve({
       ...defaultAppSettings,
@@ -254,10 +261,16 @@ describe("general settings mutation", () => {
     expect(
       queryClient.getQueryData<SystemConfigResponse>(configKey)
         ?.generalSettings,
-    ).toMatchObject({ summarizeShellCommands: true, confirmThreadArchive: false });
+    ).toMatchObject({
+      summarizeShellCommands: true,
+      confirmThreadArchive: false,
+    });
     expect(
       vi.mocked(sdk.system.updateGeneralSettings).mock.calls[1]?.[0],
-    ).toMatchObject({ summarizeShellCommands: true, confirmThreadArchive: false });
+    ).toMatchObject({
+      summarizeShellCommands: true,
+      confirmThreadArchive: false,
+    });
   });
 
   it("drops cached model catalogs when streamer mode flips", async () => {

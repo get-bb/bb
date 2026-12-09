@@ -41,7 +41,7 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import { AppCommandShortcutHint } from "@/components/commands/AppCommandShortcutHint";
 import { useAppCommandShortcut } from "@/components/commands/AppCommandProvider";
 import { formatRelativeTime } from "@/lib/relative-time";
-import { useHostDirectory } from "@/hooks/queries/host-queries";
+import { useHostDirectory } from "@/hooks/queries/host-browse-queries";
 import {
   LAUNCHER_ROW_BASE_CLASS,
   LAUNCHER_ROW_ICON_CLASS,

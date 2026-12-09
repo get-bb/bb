@@ -19,7 +19,7 @@ import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import { pluginAdminErrorMessage } from "@/lib/plugin-admin-error";
 import { applyPluginInstallJob } from "@/hooks/cache-owners/plugin-cache-owner";
-import { useCatalogInstallPlan } from "@/hooks/queries/plugin-catalog-queries";
+import { useCatalogInstallPlan } from "@/hooks/queries/plugin-management-queries";
 import {
   startCatalogPluginInstall,
   startPluginInstall,

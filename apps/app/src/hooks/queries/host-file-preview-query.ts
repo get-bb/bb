@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
-import { loadFilePreview } from "@/lib/api";
+import { loadFilePreview } from "@/lib/file-preview-requests";
 import { buildHostFileContentUrl } from "@/lib/file-content-urls";
 import type { FilePreview } from "@bb/client-core";
 import type { QueryOptions } from "./query-helpers";

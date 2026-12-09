@@ -192,6 +192,8 @@ vi.mock("@/hooks/queries/thread-panel-queries", async (importOriginal) => ({
     isLoading: false,
     refetch: vi.fn(),
   }),
+}));
+vi.mock("@/hooks/queries/file-preview-queries", () => ({
   useThreadStorageFilePreview: () => ({
     data: undefined,
     error: null,

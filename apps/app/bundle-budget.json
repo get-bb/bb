@@ -275,7 +275,24 @@
     "it into PluginFrontend. ThreadActionsProvider, the thread action",
     "registry, core thread actions and AppCommandProvider are shared with the",
     "plugin runtime and stay. The split boundaries and forbidden radix dialog",
-    "keep them off boot. No limit changed."
+    "keep them off boot. No limit changed.",
+    "",
+    "On 2026-12-09 the data layer stopped riding on the boot payload. Rolldown",
+    "keeps a module in one chunk, so when boot needed one export of a query",
+    "module, every export a page used came along. Page-only reads and writes",
+    "moved to their own modules: file previews (and the client-core preview",
+    "builders), thread timeline, turn summary and prompt history reads (and",
+    "client-core timeline-merge), settings, onboarding and plugin management",
+    "queries and mutations, project source edits, host folder browsing and",
+    "thread search. Boot went from 1566.9 KB raw / 394.0 KB brotli to",
+    "1536.6 / 387.1, 7.6% under the 419.1 KB brotli limit.",
+    "PluginFrontend grew 2.6 KB raw / 0.5 KB brotli: file-content-urls",
+    "and the file-preview tab helpers it uses itself had been on boot.",
+    "ThreadPage grew 17.1 KB raw / 4.1 KB brotli and NewThreadPage 3.9 KB",
+    "raw / 0.7 KB brotli with the code that moved there. The split boundaries",
+    "below keep each new module out of the closures that do not use it.",
+    "zod's JSON Schema code stays on boot: classic zod wires it into every",
+    "schema constructor and the plugin runtime re-exports zod.toJSONSchema."
   ],
   "maxBootBytes": 1722436,
   "maxBootBrotliBytes": 429151,
@@ -513,7 +530,71 @@
     ],
     "src/components/provider-cli/provider-cli-install.tsx": ["boot"],
     "src/components/provider-cli/provider-cli-install-store.ts": ["boot"],
-    "src/components/dialogs/ProviderCliInstallLogDialog.tsx": ["boot"]
+    "src/components/dialogs/ProviderCliInstallLogDialog.tsx": ["boot"],
+    "src/lib/file-preview-requests.ts": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/hooks/queries/file-preview-queries.ts": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/hooks/queries/thread-detail-queries.ts": [
+      "boot",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/hooks/queries/system-provider-info-query.ts": [
+      "boot",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/hooks/queries/system-settings-queries.ts": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/hooks/queries/host-provider-state-queries.ts": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/hooks/queries/plugin-management-queries.ts": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/hooks/queries/host-browse-queries.ts": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/hooks/queries/thread-search-queries.ts": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/hooks/mutations/settings-page-mutations.ts": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/hooks/mutations/project-settings-mutations.ts": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ]
   },
   "onDemandPackages": {
     "ansi-to-html": "src/components/thread/timeline/TerminalOutputBlock.tsx",

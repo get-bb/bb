@@ -34,10 +34,10 @@ import {
   providerDirectoryQueryOptions,
   liveSystemExecutionOptionsQueryOptions,
   prefetchSystemExecutionOptions,
-  resolveSystemProviderInfo,
   systemProviderStatesQueryOptions,
   systemProvidersQueryOptions,
 } from "./system-queries";
+import { resolveSystemProviderInfo } from "./system-provider-info-query";
 
 vi.mock("@/lib/sdk", () => ({
   BbHttpError: class BbHttpError extends Error {},

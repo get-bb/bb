@@ -69,17 +69,14 @@ vi.mock("@/hooks/queries/environment-queries", () => ({
   useEnvironment: () => ({
     data: { path: "/workspace", projectId: "proj_preview" },
   }),
-  useEnvironmentFilePreview: (_environmentId: string, path: string) =>
-    previewQuery(path),
 }));
 
-vi.mock("@/hooks/queries/project-queries", () => ({
+vi.mock("@/hooks/queries/file-preview-queries", () => ({
+  useEnvironmentFilePreview: (_environmentId: string, path: string) =>
+    previewQuery(path),
   useProjectFilePreview: projectPreviewQuery.mockImplementation(
     (_projectId, path) => previewQuery(path),
   ),
-}));
-
-vi.mock("@/hooks/queries/thread-panel-queries", () => ({
   useThreadHostFilePreview: (
     _threadId: string,
     _environmentId: string,
@@ -87,6 +84,9 @@ vi.mock("@/hooks/queries/thread-panel-queries", () => ({
   ) => previewQuery(path),
   useThreadStorageFilePreview: (_threadId: string, path: string) =>
     previewQuery(path),
+}));
+
+vi.mock("@/hooks/queries/thread-panel-queries", () => ({
   useThreadStorageLocation: () => ({ data: undefined }),
 }));
 

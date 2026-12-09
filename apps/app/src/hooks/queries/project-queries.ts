@@ -8,19 +8,11 @@ import type {
   WorkspacePathSearchFolders,
   WorkspaceSearchPathListResponse,
 } from "@bb/server-contract";
-import type { FilePreview } from "@bb/client-core";
-import { loadFilePreview } from "@/lib/api";
-import {
-  buildProjectAttachmentContentUrl,
-  buildProjectFileContentUrl,
-} from "@/lib/file-content-urls";
 import { readProjectBranchOptions } from "@/lib/project-branch-options";
 import { sdk } from "@/lib/sdk";
 import { useProjectDetailRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import {
-  projectAttachmentPreviewQueryKey,
   projectCommandsQueryKey,
-  projectFilePreviewQueryKey,
   projectPathsQueryKey,
   projectPromptHistoryQueryKey,
   projectSourceBranchesQueryKey,
@@ -34,10 +26,7 @@ import {
   type QueryOptions,
 } from "./query-helpers";
 import {
-  EXPENSIVE_MANUAL_QUERY_POLICY,
-  HEAVY_PAYLOAD_QUERY_POLICY,
   REALTIME_OWNED_NO_FOCUS_QUERY_POLICY,
-  SESSION_STATIC_QUERY_POLICY,
   TYPEAHEAD_QUERY_POLICY,
 } from "./query-policies";
 
@@ -248,57 +237,6 @@ export function useProjectPathSuggestions(args: UseProjectPathSuggestionsArgs) {
   });
 }
 
-interface ProjectFileRouting {
-  environmentId: string | null;
-  hostId: string | null;
-}
-
-export function useProjectFilePreview(
-  projectId: string | undefined,
-  path: string | null,
-  routing: ProjectFileRouting,
-  options?: QueryOptions,
-) {
-  const enabled =
-    (options?.enabled ?? true) && Boolean(projectId) && Boolean(path);
-  useProjectDetailRealtimeSubscription(projectId, { enabled });
-
-  return useQuery<FilePreview>({
-    queryKey: projectFilePreviewQueryKey(
-      projectId,
-      routing.environmentId,
-      routing.hostId,
-      path,
-    ),
-    queryFn: async ({ signal }) => {
-      const requiredProjectId = requireProjectId(
-        projectId,
-        "useProjectFilePreview",
-      );
-      const requiredPath = requireEnabledQueryArg({
-        value: path,
-        hookName: "useProjectFilePreview",
-        argName: "path",
-      });
-      return loadFilePreview(
-        {
-          name: requiredPath.split("/").at(-1),
-          path: requiredPath,
-          url: buildProjectFileContentUrl(
-            requiredProjectId,
-            requiredPath,
-            routing,
-          ),
-        },
-        signal,
-      );
-    },
-    enabled,
-    ...EXPENSIVE_MANUAL_QUERY_POLICY,
-    ...HEAVY_PAYLOAD_QUERY_POLICY,
-  });
-}
-
 export function useProjectCommands(
   args: UseProjectCommandsArgs,
   options?: QueryOptions,
@@ -330,28 +268,5 @@ export function useProjectCommands(
     enabled,
     ...TYPEAHEAD_QUERY_POLICY,
     staleTime: 0,
-  });
-}
-
-export function useProjectAttachmentPreview(
-  projectId: string,
-  path: string,
-  name: string,
-  options?: QueryOptions,
-) {
-  return useQuery<FilePreview>({
-    queryKey: projectAttachmentPreviewQueryKey(projectId, path),
-    queryFn: ({ signal }) =>
-      loadFilePreview(
-        {
-          name,
-          path: name,
-          url: buildProjectAttachmentContentUrl(projectId, path),
-        },
-        signal,
-      ),
-    enabled: options?.enabled ?? true,
-    ...SESSION_STATIC_QUERY_POLICY,
-    ...HEAVY_PAYLOAD_QUERY_POLICY,
   });
 }

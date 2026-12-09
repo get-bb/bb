@@ -1,18 +1,16 @@
 import { useMemo } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import {
-  useEnvironment,
-  useEnvironmentFilePreview,
-} from "@/hooks/queries/environment-queries";
+import { useEnvironment } from "@/hooks/queries/environment-queries";
+import { useEnvironmentFilePreview } from "@/hooks/queries/file-preview-queries";
 import {
   useProjectAttachmentPreview,
   useProjectFilePreview,
-} from "@/hooks/queries/project-queries";
+} from "@/hooks/queries/file-preview-queries";
+import { useThreadStorageLocation } from "@/hooks/queries/thread-panel-queries";
 import {
   useThreadHostFilePreview,
   useThreadStorageFilePreview,
-  useThreadStorageLocation,
-} from "@/hooks/queries/thread-panel-queries";
+} from "@/hooks/queries/file-preview-queries";
 import { useHostFilePreview } from "@/hooks/queries/host-file-preview-query";
 import {
   buildEnvironmentFileContentUrl,

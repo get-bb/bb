@@ -12,9 +12,9 @@ import {
 } from "@bb/shared-ui/settings-section";
 import { appToast } from "@/components/ui/app-toast";
 import { InstallCliSkillsDialog } from "@/components/settings/InstallCliSkillsDialog";
-import { useInstallCliSkills } from "@/hooks/mutations/settings-mutations";
+import { useInstallCliSkills } from "@/hooks/mutations/settings-page-mutations";
 import { selectHosts, useHosts } from "@/hooks/queries/host-queries";
-import { useCliSkillsStatus } from "@/hooks/queries/system-queries";
+import { useCliSkillsStatus } from "@/hooks/queries/system-settings-queries";
 
 const CLI_SKILLS_SETTING_LABEL = "bb CLI skills";
 

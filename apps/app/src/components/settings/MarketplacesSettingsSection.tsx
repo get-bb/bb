@@ -20,7 +20,7 @@ import {
   removePluginMarketplace,
   setPluginMarketplaceEnabled,
   usePluginMarketplaces,
-} from "@/hooks/queries/plugin-catalog-queries";
+} from "@/hooks/queries/plugin-management-queries";
 
 const SOURCE_PLACEHOLDER = "https://example.com/marketplace.json";
 const SUBDIRECTORY_PLACEHOLDER = "Subdirectory (optional)";

@@ -69,11 +69,11 @@ import {
   PluginBannerBar,
   PluginBannerOpenButton,
 } from "@/components/tools/plugin-detail-banner";
+import { type PluginCatalogSearchEntry } from "@/hooks/queries/plugin-catalog-queries";
 import {
   usePluginSource,
   usePluginUpdateCheck,
-  type PluginCatalogSearchEntry,
-} from "@/hooks/queries/plugin-catalog-queries";
+} from "@/hooks/queries/plugin-management-queries";
 import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
 import {
   getPluginFrontendDiagnostics,

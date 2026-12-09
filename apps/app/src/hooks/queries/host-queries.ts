@@ -1,25 +1,11 @@
 import { useMemo } from "react";
-import {
-  keepPreviousData,
-  queryOptions,
-  skipToken,
-  useQuery,
-} from "@tanstack/react-query";
+import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import type { Host } from "@bb/domain";
-import type {
-  HostDirectoryListing,
-  HostDiscoveredReposResponse,
-} from "@bb/server-contract";
 import { sdk } from "@/lib/sdk";
 import { useHostListRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { keepNewerByUpdatedAt } from "@/hooks/cache-owners/cache-effect-utils";
-import {
-  hostCloneDefaultPathQueryKey,
-  hostDirectoryQueryKey,
-  hostDiscoveredReposQueryKey,
-  hostsQueryKey,
-} from "./query-keys";
+import { hostCloneDefaultPathQueryKey, hostsQueryKey } from "./query-keys";
 import type { QueryOptions } from "./query-helpers";
 
 export function useHosts(
@@ -103,37 +89,5 @@ export function useHostCloneDefaultPath(
               .path
         : skipToken,
     staleTime: 60_000,
-  });
-}
-
-export function useHostDiscoveredRepos(
-  hostId: string | null,
-  options?: QueryOptions,
-) {
-  return useQuery<HostDiscoveredReposResponse>({
-    queryKey: hostDiscoveredReposQueryKey(hostId),
-    queryFn:
-      hostId === null
-        ? skipToken
-        : ({ signal }) =>
-            sdk.hosts.experimental_discoverRepos({ hostId, signal }),
-    enabled: options?.enabled ?? true,
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-}
-
-export function useHostDirectory(hostId: string | null, path: string | null) {
-  return useQuery<HostDirectoryListing>({
-    queryKey: hostDirectoryQueryKey(hostId, path),
-    queryFn: ({ signal }) =>
-      sdk.hosts.directory({
-        hostId: hostId as string,
-        ...(path ? { path } : {}),
-        signal,
-      }),
-    enabled: hostId != null,
-    placeholderData: keepPreviousData,
-    staleTime: 30_000,
   });
 }

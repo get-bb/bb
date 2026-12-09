@@ -71,10 +71,10 @@ vi.mock("@/lib/sdk", async (importOriginal) => {
   };
 });
 
-vi.mock("@/hooks/queries/thread-panel-queries", async (importOriginal) => {
+vi.mock("@/hooks/queries/thread-detail-queries", async (importOriginal) => {
   const actual =
     await importOriginal<
-      typeof import("@/hooks/queries/thread-panel-queries")
+      typeof import("@/hooks/queries/thread-detail-queries")
     >();
   return {
     ...actual,

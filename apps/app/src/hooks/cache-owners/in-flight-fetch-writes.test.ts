@@ -11,7 +11,7 @@ import type {
   SystemAppUpdateStatus,
   SystemVersionResponse,
 } from "@bb/server-contract";
-import type { PluginSettingsView } from "../queries/plugin-settings-queries";
+import type { PluginSettingsView } from "../queries/plugin-management-queries";
 import {
   pluginInstallJobsQueryKey,
   pluginSettingsViewQueryKey,

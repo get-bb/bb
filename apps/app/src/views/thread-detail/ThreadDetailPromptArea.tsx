@@ -125,10 +125,8 @@ import {
   useUnarchiveThread,
 } from "@/hooks/mutations/thread-state-mutations";
 import { orderPendingInteractions } from "@/hooks/queries/thread-queries";
-import {
-  useThreadQueuedMessages,
-  useThreadPromptHistory,
-} from "@/hooks/queries/thread-panel-queries";
+import { useThreadQueuedMessages } from "@/hooks/queries/thread-panel-queries";
+import { useThreadPromptHistory } from "@/hooks/queries/thread-detail-queries";
 import { useThreadDefaultExecutionOptions } from "@/hooks/queries/thread-default-execution-options-query";
 import {
   getMutationErrorMessage,

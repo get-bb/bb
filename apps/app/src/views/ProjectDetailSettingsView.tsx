@@ -54,14 +54,16 @@ import {
 } from "@bb/shared-ui/settings-section";
 import {
   useAddLocalProjectSource,
+  useDeleteProject,
+  useUpdateProject,
+} from "@/hooks/mutations/project-mutations";
+import {
   useAddProjectSourceFolder,
   useDeleteLocalProjectSource,
   useRemoveProjectSourceFolder,
   useUpdateProjectSourceFolder,
-  useDeleteProject,
   useUpdateLocalProjectSource,
-  useUpdateProject,
-} from "@/hooks/mutations/project-mutations";
+} from "@/hooks/mutations/project-settings-mutations";
 import {
   isHostPathMissing,
   useHostPathExistence,

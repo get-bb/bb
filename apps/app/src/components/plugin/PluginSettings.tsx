@@ -27,12 +27,14 @@ import { PluginNameTagSlot } from "@/components/plugin/management/PluginNameTag"
 import { splitPluginDisplayName } from "@bb/domain/plugin-display-name";
 import { applyPluginSettingsView } from "@/hooks/cache-owners/plugin-cache-owner";
 import {
-  updatePluginSettings,
   usePluginList,
-  usePluginSettingsView,
   type PluginListItem,
-  type PluginSettingFieldDescriptor,
 } from "@/hooks/queries/plugin-settings-queries";
+import {
+  updatePluginSettings,
+  usePluginSettingsView,
+  type PluginSettingFieldDescriptor,
+} from "@/hooks/queries/plugin-management-queries";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { arePluginSettingsAvailable } from "@/lib/plugin-settings-availability";

@@ -281,9 +281,11 @@ function setSearchResponse(response: ThreadSearchResponse) {
   });
 }
 
-vi.mock("@/hooks/queries/thread-queries", async (importOriginal) => {
+vi.mock("@/hooks/queries/thread-search-queries", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("@/hooks/queries/thread-queries")>();
+    await importOriginal<
+      typeof import("@/hooks/queries/thread-search-queries")
+    >();
   return {
     ...actual,
     useThreadSearch: ({ query }: { query: string }) => ({

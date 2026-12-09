@@ -32,7 +32,7 @@ const ENVIRONMENT = makeEnvironment({ id: "env_push", projectId: "proj_push" });
 
 vi.mock("./ThreadScreen", async (importOriginal) => {
   const { useThreadTimeline } =
-    await import("@/hooks/queries/thread-panel-queries");
+    await import("@/hooks/queries/thread-detail-queries");
   function TimelineProbe({ threadId }: { threadId: string }) {
     const rowCount = useThreadTimeline(threadId, { enabled: false }).data?.rows
       .length;

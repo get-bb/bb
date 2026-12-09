@@ -3,10 +3,8 @@ import type { ThreadListResponse } from "@bb/server-contract";
 import { useThreadListRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
 import { sdk } from "@/lib/sdk";
 import { threadListQueryKey } from "./query-keys";
-import {
-  THREAD_LIST_STALE_TIME_MS,
-  THREAD_SEARCH_LIMIT_PER_GROUP,
-} from "./thread-queries";
+import { THREAD_LIST_STALE_TIME_MS } from "./thread-queries";
+import { THREAD_SEARCH_LIMIT_PER_GROUP } from "./thread-search-queries";
 
 export function paletteRecentArchivedThreadsQueryOptions({
   enabled,

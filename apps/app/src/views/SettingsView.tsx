@@ -80,11 +80,11 @@ import { ArchivedThreadsSettingsSection } from "@/components/settings/ArchivedTh
 import { CliCommandSettingsSection } from "@/components/settings/CliCommandSettingsSection";
 import { CliSkillsSettingsSection } from "@/components/settings/CliSkillsSettingsSection";
 import { MarketplacesSettingsSection } from "@/components/settings/MarketplacesSettingsSection";
+import { useUpdateGeneralSettings } from "@/hooks/mutations/settings-mutations";
 import {
-  useUpdateGeneralSettings,
   useUpdateAppearance,
   useUpdateExperiments,
-} from "@/hooks/mutations/settings-mutations";
+} from "@/hooks/mutations/settings-page-mutations";
 import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useWorkspaceOpenTargets } from "@/hooks/useWorkspaceOpenTargets";
 import { useIsDesktopLocalServerActive } from "@/hooks/useServerChoices";

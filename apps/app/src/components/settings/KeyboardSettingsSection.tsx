@@ -38,10 +38,8 @@ import {
   presentAppShortcut,
   appShortcutMatchesQuery,
 } from "@/lib/app-keybindings";
-import {
-  useUpdateGeneralSettings,
-  useUpdateKeyboardSettings,
-} from "@/hooks/mutations/settings-mutations";
+import { useUpdateGeneralSettings } from "@/hooks/mutations/settings-mutations";
+import { useUpdateKeyboardSettings } from "@/hooks/mutations/settings-page-mutations";
 import { pluginCommandId } from "@bb/domain";
 import { usePluginCommandBindings } from "@/hooks/usePluginCommandBindings";
 import { useSystemConfig } from "@/hooks/queries/system-queries";

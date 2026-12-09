@@ -15,7 +15,7 @@ import type {
 } from "@bb/server-contract";
 import { COMPACT_VIEWPORT_QUERY } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
-import * as api from "@/lib/api";
+import * as filePreviewRequests from "@/lib/file-preview-requests";
 import { sdk } from "@/lib/sdk";
 import { makeThreadListEntry } from "@bb/test-helpers/domain-fixtures";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
@@ -63,8 +63,9 @@ import {
   makeThreadTimelineResponse,
 } from "@/test/fixtures/thread-responses";
 
-vi.mock("@/lib/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/api")>();
+vi.mock("@/lib/file-preview-requests", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/lib/file-preview-requests")>();
   return {
     ...actual,
     getThreadHostFilePreview: vi.fn(),
@@ -261,7 +262,7 @@ beforeEach(() => {
       },
     }),
   );
-  vi.mocked(api.getThreadHostFilePreview).mockResolvedValue({
+  vi.mocked(filePreviewRequests.getThreadHostFilePreview).mockResolvedValue({
     kind: "text",
     path: "/tmp/log.txt",
     url: "/api/v1/threads/thread-1/host-files/tmp/log.txt",
