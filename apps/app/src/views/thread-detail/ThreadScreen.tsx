@@ -27,6 +27,7 @@ import {
 } from "@bb/client-core";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { Button } from "@bb/shared-ui/button";
+import { Icon } from "@bb/shared-ui/icon";
 import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
 import { OverflowFade } from "@bb/shared-ui/overflow-fade";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
@@ -528,17 +529,29 @@ function FailedTurnNotice({
   const retry = useRetryThreadTurn();
 
   return (
-    <PromptStackCard ariaLabel="Failed turn" className="mb-2">
-      <div className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
-        <p role="status">
+    <PromptStackCard ariaLabel="Failed turn" className="mb-2 overflow-hidden">
+      <div
+        role="status"
+        className="flex min-h-8 items-center gap-1.5 py-1 pr-1 pl-3 text-xs"
+      >
+        <Icon
+          name="AlertTriangle"
+          className="size-3.5 shrink-0 text-warning-text"
+          aria-hidden="true"
+        />
+        <span className="shrink-0 font-medium text-foreground">
+          {failedTurn.inputAccepted ? "Turn failed" : "Not delivered"}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">
           {failedTurn.inputAccepted
-            ? "The last turn failed before it finished."
-            : "The agent never received your last message. A new message won't resend it."}
-        </p>
+            ? "The agent stopped before finishing this turn."
+            : "The agent never received this message."}
+        </span>
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="sm"
+          className="h-6 px-2"
           disabled={retry.isPending}
           onClick={() =>
             retry.mutate({
@@ -547,7 +560,7 @@ function FailedTurnNotice({
             })
           }
         >
-          Retry
+          {failedTurn.inputAccepted ? "Continue" : "Resend"}
         </Button>
       </div>
     </PromptStackCard>

@@ -239,7 +239,7 @@ function failedThread(failedTurn: ThreadFailedTurn) {
 }
 
 describe("ThreadScreen", () => {
-  it("retries the failed turn the server reports and warns a follow-up won't resend it", async () => {
+  it("resends a failed turn the agent never received", async () => {
     const retry = vi.spyOn(sdk.threads, "retry").mockResolvedValue({
       ok: true,
       delivery: "sent",
@@ -254,8 +254,8 @@ describe("ThreadScreen", () => {
       });
       renderScreen({ kind: "page" }, TIMELINE, thread);
 
-      expect(screen.getByText(/a new message won't resend it/i)).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(screen.getByText("Not delivered")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Resend" }));
 
       await waitFor(() =>
         expect(retry).toHaveBeenCalledExactlyOnceWith({
@@ -268,7 +268,7 @@ describe("ThreadScreen", () => {
     }
   });
 
-  it("offers Retry for a failed turn the agent had received, without the resend warning", () => {
+  it("offers Continue instead of Resend for a failed turn the agent had received", () => {
     renderScreen(
       { kind: "page" },
       TIMELINE,
@@ -279,11 +279,12 @@ describe("ThreadScreen", () => {
       }),
     );
 
-    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
-    expect(screen.queryByText(/won't resend it/i)).toBeNull();
+    expect(screen.getByText("Turn failed")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Resend" })).toBeNull();
   });
 
-  it("hides Retry while a retry of the failed turn is queued", () => {
+  it("hides the failed-turn notice while a retry of it is queued", () => {
     renderScreen(
       { kind: "page" },
       TIMELINE,
@@ -294,7 +295,7 @@ describe("ThreadScreen", () => {
       }),
     );
 
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Failed turn" })).toBeNull();
   });
 
   it("quotes a diff or file selection into the thread draft and focuses the composer", () => {
