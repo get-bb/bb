@@ -249,7 +249,6 @@ describe("marketplace manifest schema", () => {
     });
 
     it("serves a git or path marketplace's relative screenshot from the stored copy", () => {
-      const warnings: string[] = [];
       const parsed = parseMarketplaceManifest(
         manifestV2([
           entry({
@@ -300,21 +299,14 @@ describe("marketplace manifest schema", () => {
         },
       ]);
 
-      expect(
-        entryScreenshotUrls(parsedEntry, base, (message) =>
-          warnings.push(message),
-        ),
-      ).toEqual(["https://example.com/widgets/remote.png"]);
-      expect(warnings).toEqual([
-        expect.stringContaining("is not stored yet"),
-        expect.stringContaining("is not stored yet"),
+      expect(entryScreenshotUrls(parsedEntry, base)).toEqual([
+        "https://example.com/widgets/remote.png",
       ]);
 
       expect(
         entryScreenshotUrls(
           parsedEntry,
           base,
-          undefined,
           new Map([[1, { contentHash: "abc123" }]]),
         ),
       ).toEqual([

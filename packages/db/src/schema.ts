@@ -481,25 +481,6 @@ export const pluginMarketplaceIcons = sqliteTable(
   (table) => [primaryKey({ columns: [table.marketplaceName, table.entryId] })],
 );
 
-export const pluginMarketplaceScreenshots = sqliteTable(
-  "plugin_marketplace_screenshots",
-  {
-    marketplaceName: text("marketplace_name").notNull(),
-    entryId: text("entry_id").notNull(),
-    position: integer("position").notNull(),
-    sourceUrl: text("source_url").notNull(),
-    contentType: text("content_type").notNull(),
-    contentHash: text("content_hash").notNull(),
-    bytes: blob("bytes", { mode: "buffer" }).notNull(),
-    updatedAt: integer("updated_at").notNull(),
-  },
-  (table) => [
-    primaryKey({
-      columns: [table.marketplaceName, table.entryId, table.position],
-    }),
-  ],
-);
-
 export const pluginStateSnapshots = sqliteTable(
   "plugin_state_snapshots",
   {

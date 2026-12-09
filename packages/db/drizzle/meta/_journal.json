@@ -1254,13 +1254,6 @@
       "when": 1796504666894,
       "tag": "0178_host_machine_overrides",
       "breakpoints": true
-    },
-    {
-      "idx": 179,
-      "version": "6",
-      "when": 1796824124387,
-      "tag": "0179_plugin_marketplace_screenshots",
-      "breakpoints": true
     }
   ]
 }

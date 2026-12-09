@@ -572,18 +572,12 @@ export function entryScreenshotAssetUrl(
 export function entryScreenshotUrls(
   entry: MarketplaceEntry,
   base: MarketplaceIconBase,
-  warn?: (message: string) => void,
   stored?: ReadonlyMap<number, { contentHash: string }>,
 ): string[] {
   return resolveEntryScreenshots(entry, base).flatMap((screenshot) => {
     if (screenshot.kind === "remote") return [screenshot.url];
     const copy = stored?.get(screenshot.position);
-    if (copy === undefined) {
-      warn?.(
-        `marketplace entry "${entry.id}" screenshot ${JSON.stringify(screenshot.relativePath)} is not stored yet; it shows after the next refresh`,
-      );
-      return [];
-    }
+    if (copy === undefined) return [];
     return [
       entryScreenshotAssetUrl(
         base.kind === "dir" ? base.marketplaceName : "",
@@ -641,12 +635,7 @@ export function catalogEntryMetadata(args: {
       : category === undefined
         ? {}
         : { categoryId: category.id, category: category.displayName }),
-    screenshots: entryScreenshotUrls(
-      entry,
-      args.base,
-      undefined,
-      args.storedScreenshots,
-    ),
+    screenshots: entryScreenshotUrls(entry, args.base, args.storedScreenshots),
     ...("publishedAt" in entry && typeof entry.publishedAt === "string"
       ? { publishedAt: entry.publishedAt }
       : {}),

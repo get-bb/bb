@@ -65,11 +65,11 @@ export function registerPluginCatalogRoutes(
 
   app.get(
     "/plugin-catalog/screenshots/:marketplace/:entryId/:position",
-    (context) => {
+    async (context) => {
       const position = Number(context.req.param("position"));
       const screenshot =
         Number.isInteger(position) && position >= 0
-          ? catalog.screenshot(
+          ? await catalog.screenshot(
               context.req.param("marketplace"),
               context.req.param("entryId"),
               position,
