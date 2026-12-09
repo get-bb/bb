@@ -309,15 +309,9 @@ and follow-up composers.
   npm. Managed source installs run bb's bundled npm.
 - `@bb/settings-section`: bb's settings cards and rows (frontend-core-slots.md).
 - `@bb/settings-choice-dropdown`: a settings row whose dropdown describes each option (frontend-core-slots.md).
-- `EmptyState` ships as `npx shadcn add @bb/empty-state`. There is no
-  `PageBody`; write your own (a few lines; see `plugins/github/components/`
-  for a reference implementation).
-- Spinners, pulsing dots and the working shimmer: `npx shadcn add
-  @bb/activity-motion`, then `<ActivityMotion motion="spin" icon="Spinner" />`
-  (or `motion="pulse" | "shine" | "sweep"` around children). It runs on the
-  compositor in stepped frames and pauses off screen and in hidden windows.
-  Tailwind's `animate-spin`/`animate-pulse` redraw the whole page every frame
-  while mounted.
+- `EmptyState`: `npx shadcn add @bb/empty-state`. Spinners and shimmer: `@bb/activity-motion`
+  (`<ActivityMotion motion="spin" icon="Spinner" />`; a raw `animate-spin` redraws every frame).
+  There is no `PageBody`; write your own (see `plugins/github/components/`).
 
 One deviation from stock shadcn: `Dialog` renders as a bottom drawer on
 compact viewports (the host's responsive behavior) — same API.

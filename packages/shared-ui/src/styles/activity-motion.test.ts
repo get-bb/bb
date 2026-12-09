@@ -6,6 +6,10 @@ import { describe, expect, it } from "vitest";
 const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(join(here, "activity-motion.css"), "utf8");
 const sweepPng = readFileSync(join(here, "shine-sweep.png"));
+const flatCss = css
+  .replace(/\s+/g, " ")
+  .replace(/\( /g, "(")
+  .replace(/ \)/g, ")");
 
 function ruleBody(selector: string): string {
   const at = css.indexOf(`${selector} {`);
@@ -52,8 +56,8 @@ describe("activity-motion.css", () => {
   });
 
   it("pauses every keyframe motion off screen and in hidden documents", () => {
-    const paused = css.match(
-      /:is\(\.bb-motion-spin, \.bb-motion-pulse, \.bb-motion-sweep\)\[data-motion-offscreen\],\s*:root\[data-bb-document-hidden\]\s*:is\(\.bb-motion-spin, \.bb-motion-pulse, \.bb-motion-sweep\) \{([^}]*)\}/,
+    const paused = flatCss.match(
+      /:is\(\.bb-motion-spin, \.bb-motion-pulse, \.bb-motion-sweep\)\[data-motion-offscreen\], :root\[data-bb-document-hidden\] :is\(\.bb-motion-spin, \.bb-motion-pulse, \.bb-motion-sweep\) \{([^}]*)\}/,
     )?.[1];
     expect(paused).toMatch(/animation-play-state:\s*paused;/);
   });
@@ -71,8 +75,8 @@ describe("activity-motion.css", () => {
   });
 
   it("drops the shine mask off screen, in hidden documents and under inert or aria-hidden hosts", () => {
-    const rule = css.match(
-      /\.bb-motion-shine\[data-motion-offscreen\],\s*:root\[data-bb-document-hidden\] \.bb-motion-shine,\s*\[inert\] \.bb-motion-shine,\s*\[aria-hidden="true"\] \.bb-motion-shine \{([^}]*)\}/,
+    const rule = flatCss.match(
+      /\.bb-motion-shine\[data-motion-offscreen\], :root\[data-bb-document-hidden\] \.bb-motion-shine, \[inert\] \.bb-motion-shine, \[aria-hidden="true"\] \.bb-motion-shine \{([^}]*)\}/,
     )?.[1];
     expect(rule).toMatch(/(?<!-)mask-image:\s*none;/);
     expect(rule).toMatch(/-webkit-mask-image:\s*none;/);
@@ -80,11 +84,11 @@ describe("activity-motion.css", () => {
   });
 
   it("drops all motion under reduced motion", () => {
-    const reduced = css.slice(
-      css.indexOf("@media (prefers-reduced-motion: reduce)"),
+    const reduced = flatCss.slice(
+      flatCss.indexOf("@media (prefers-reduced-motion: reduce)"),
     );
     expect(reduced).toMatch(
-      /\.bb-motion-spin,\s*\.bb-motion-pulse,\s*\.bb-motion-sweep \{\s*animation: none;/,
+      /\.bb-motion-spin, \.bb-motion-pulse, \.bb-motion-sweep \{ animation: none;/,
     );
     const shine = reduced.match(/\.bb-motion-shine \{([^}]*)\}/)?.[1];
     expect(shine).toMatch(/(?<!-)mask-image:\s*none;/);

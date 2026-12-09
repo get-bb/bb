@@ -20,23 +20,45 @@ afterEach(() => {
 
 describe("ThreadTimelineSurface load-older control", () => {
   it("resumes auto-loading after a context boundary replaces a timeline whose older page failed", async () => {
-    const intersectionCallbacks: IntersectionObserverCallback[] = [];
+    const observers = new Set<{
+      callback: IntersectionObserverCallback;
+      targets: Set<Element>;
+    }>();
     vi.stubGlobal(
       "IntersectionObserver",
       class {
+        private readonly entry = {
+          callback: (() => {}) as IntersectionObserverCallback,
+          targets: new Set<Element>(),
+        };
         constructor(callback: IntersectionObserverCallback) {
-          intersectionCallbacks.push(callback);
+          this.entry.callback = callback;
+          observers.add(this.entry);
         }
-        observe(): void {}
-        disconnect(): void {}
+        observe(target: Element): void {
+          this.entry.targets.add(target);
+        }
+        unobserve(target: Element): void {
+          this.entry.targets.delete(target);
+        }
+        disconnect(): void {
+          this.entry.targets.clear();
+          observers.delete(this.entry);
+        }
       },
     );
     const emitLatestSentinelIntersection = () => {
       act(() => {
-        intersectionCallbacks.at(-1)?.(
-          [{ isIntersecting: true } as IntersectionObserverEntry],
-          {} as IntersectionObserver,
-        );
+        for (const observer of observers) {
+          if (observer.targets.size === 0) continue;
+          observer.callback(
+            [...observer.targets].map(
+              (target) =>
+                ({ target, isIntersecting: true }) as IntersectionObserverEntry,
+            ),
+            {} as IntersectionObserver,
+          );
+        }
       });
     };
     const scrollElement = document.createElement("div");
