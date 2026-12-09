@@ -9,6 +9,7 @@ import {
   insertHeldEnvironment,
   linkThreadEnvironment,
   listEnvironmentsLinkedToThread,
+  listLinkedEnvironmentStatusesByThreadIds,
   listProviderLifecycleEnvironments,
   listThreadEnvironmentLinks,
   listThreadIdsLinkedToEnvironment,
@@ -158,6 +159,27 @@ describe("a thread's links to the environments it works in", () => {
         .map((environment) => environment.id)
         .sort(),
     ).toEqual([ownEnvironment.id, ...expected].sort());
+    expect(
+      listLinkedEnvironmentStatusesByThreadIds(db, { threadIds: [] }).size,
+    ).toBe(0);
+    expect(
+      (
+        listLinkedEnvironmentStatusesByThreadIds(db, {
+          threadIds: [runner.id],
+        }).get(runner.id) ?? []
+      )
+        .map(
+          (environment) => `${environment.environmentId}:${environment.status}`,
+        )
+        .sort(),
+    ).toEqual(
+      [
+        `${ownEnvironment.id}:ready`,
+        `${newer.id}:ready`,
+        `${older.id}:ready`,
+        `${settingUp.id}:provisioning`,
+      ].sort(),
+    );
 
     expect(
       unlinkThreadEnvironment(db, {

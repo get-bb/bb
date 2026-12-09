@@ -1,5 +1,8 @@
 import { and, asc, eq, ne, placeholder, sql } from "drizzle-orm";
-import type { ThreadEnvironmentLinkOrigin } from "@bb/domain";
+import type {
+  EnvironmentStatus,
+  ThreadEnvironmentLinkOrigin,
+} from "@bb/domain";
 import {
   prepareCachedQuery,
   type DbConnection,
@@ -218,4 +221,48 @@ export function listEnvironmentsLinkedToThread(
     )
     .all()
     .map((row) => row.environment);
+}
+
+const prepareListLinkedEnvironmentStatuses = (db: DbQueryConnection) =>
+  db
+    .select({
+      threadId: threadEnvironmentLinks.threadId,
+      environmentId: environments.id,
+      status: environments.status,
+    })
+    .from(threadEnvironmentLinks)
+    .innerJoin(
+      environments,
+      eq(environments.id, threadEnvironmentLinks.environmentId),
+    )
+    .where(
+      and(
+        sql`${threadEnvironmentLinks.threadId} IN (SELECT value FROM json_each(${placeholder("threadIds")}))`,
+        ne(environments.status, "destroyed"),
+      ),
+    )
+    .prepare();
+
+export function listLinkedEnvironmentStatusesByThreadIds(
+  db: DbQueryConnection,
+  args: { threadIds: readonly string[] },
+): Map<string, Array<{ environmentId: string; status: EnvironmentStatus }>> {
+  if (args.threadIds.length === 0) return new Map();
+  const rows = prepareCachedQuery(
+    db,
+    prepareListLinkedEnvironmentStatuses,
+  ).all({
+    threadIds: JSON.stringify(args.threadIds),
+  });
+  const result = new Map<
+    string,
+    Array<{ environmentId: string; status: EnvironmentStatus }>
+  >();
+  for (const row of rows) {
+    const entry = { environmentId: row.environmentId, status: row.status };
+    const list = result.get(row.threadId);
+    if (list) list.push(entry);
+    else result.set(row.threadId, [entry]);
+  }
+  return result;
 }
