@@ -871,9 +871,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/render-invariants/package.json') }}
 
+      # Without --with-deps: the runner image already has Chromium's libraries, and the
+      # apt-get update it triggers can spend the whole timeout on a stalled Ubuntu mirror.
       - name: Install Chromium
         timeout-minutes: 5
-        run: pnpm --filter @bb/render-invariants exec playwright-core install --with-deps --only-shell chromium
+        run: pnpm --filter @bb/render-invariants exec playwright-core install --only-shell chromium
 
       - name: Check render invariants
         run: pnpm exec turbo run test:render-invariants --filter=@bb/render-invariants --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --summarize --concurrency=4
