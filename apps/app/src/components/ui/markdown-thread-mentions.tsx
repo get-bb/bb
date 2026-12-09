@@ -1,8 +1,11 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import type { InlineCode, Nodes, Parent, PhrasingContent, Text } from "mdast";
 import type {} from "mdast-util-to-hast";
 import { visit } from "unist-util-visit";
 import {
+  GENERATED_ID_ALPHABET,
+  GENERATED_ID_SUFFIX_LENGTH,
+  PERSONAL_PROJECT_ID,
   isRawThreadId,
   RAW_THREAD_ID_PATTERN_SOURCE,
   type PromptMentionResource,
@@ -18,21 +21,33 @@ import {
   isMentionEndBoundary,
   isRawThreadIdBoundary,
   isRawThreadIdEndBoundary,
+  useProjectMentionLabel,
   useRawThreadMentionResource,
   useSidebarThreadMentionResource,
   useThreadMentionResource,
 } from "@/components/thread/ThreadTitleMentions.js";
 import { replaceTextMatches } from "./markdown-text-matches.js";
 
-const THREAD_MENTION_PATTERN = new RegExp(
-  `@thread:([A-Za-z0-9_-]+)(?:#msg=(0|[1-9]\\d*))?|(${RAW_THREAD_ID_PATTERN_SOURCE})`,
-  "gu",
+const THREAD_MENTION_PREFIX = "@thread";
+const PROJECT_MENTION_PREFIX = "@project";
+const THREAD_MENTION_ID_PATTERN = /^[A-Za-z0-9_-]+$/u;
+const PROJECT_ID_SOURCE = `(?:${PERSONAL_PROJECT_ID}|proj_[${GENERATED_ID_ALPHABET}]{${GENERATED_ID_SUFFIX_LENGTH}})`;
+const PROJECT_ID_PATTERN = new RegExp(`^${PROJECT_ID_SOURCE}$`, "u");
+const MESSAGE_SEQUENCE_SOURCE = "0|[1-9]\\d*";
+const MESSAGE_SUFFIX_PATTERN = new RegExp(
+  `^#msg=(${MESSAGE_SEQUENCE_SOURCE})`,
+  "u",
 );
-const MESSAGE_SUFFIX_PATTERN = /^#msg=(0|[1-9]\d*)/u;
+const MENTION_SOURCE = [
+  `${THREAD_MENTION_PREFIX}:(?<thread>[A-Za-z0-9_-]+)(?:#msg=(?<message>${MESSAGE_SEQUENCE_SOURCE}))?`,
+  `@(?<shortThread>${RAW_THREAD_ID_PATTERN_SOURCE})(?:#msg=(?<shortMessage>${MESSAGE_SEQUENCE_SOURCE}))?`,
+  `(?<rawThread>${RAW_THREAD_ID_PATTERN_SOURCE})`,
+  `(?:${PROJECT_MENTION_PREFIX}:|@)(?<project>${PROJECT_ID_SOURCE})`,
+].join("|");
+const PROSE_MENTION_PATTERN = new RegExp(MENTION_SOURCE, "gu");
+const INLINE_MENTION_PATTERN = new RegExp(`^(?:${MENTION_SOURCE})$`, "u");
 const RAW_THREAD_ID_PATTERN = new RegExp(RAW_THREAD_ID_PATTERN_SOURCE, "gu");
 const CHARACTER_REFERENCE_PATTERN = /&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/iu;
-const THREAD_MENTION_PREFIX = "@thread";
-const THREAD_MENTION_ID_PATTERN = /^[A-Za-z0-9_-]+$/u;
 
 const THREAD_MENTION_HAST_NAME = "bb-thread-mention";
 const THREAD_MENTION_THREAD_ID_PROPERTY = "dataThreadId";
@@ -41,6 +56,7 @@ const RAW_THREAD_INLINE_CODE_PROPERTY = "dataRawThreadInlineCode";
 const MESSAGE_SEQ_PROPERTY = "dataMessageSeq";
 
 interface ThreadMentionNodeArgs {
+  source: string;
   threadId: string;
   messageSeq: string | null;
   rawThreadId: boolean;
@@ -48,6 +64,7 @@ interface ThreadMentionNodeArgs {
 }
 
 function threadMentionNode({
+  source,
   threadId,
   messageSeq,
   rawThreadId,
@@ -55,7 +72,7 @@ function threadMentionNode({
 }: ThreadMentionNodeArgs): Text {
   return {
     type: "text",
-    value: "",
+    value: source,
     data: {
       hName: THREAD_MENTION_HAST_NAME,
       hProperties: {
@@ -111,40 +128,71 @@ function collectPhrasingTextContexts(
   return contexts;
 }
 
+function projectMentionNode(projectId: string, source: string): Text {
+  return {
+    type: "text",
+    value: source,
+    data: {
+      hName: "bb-project-mention",
+      hProperties: { dataProjectId: projectId },
+    },
+  };
+}
+
+function mentionNodeFromMatch(
+  match: RegExpExecArray,
+  boundaryText: string,
+  boundaryStart: number,
+  inlineCode: boolean,
+): Text | null {
+  const { thread, shortThread, rawThread, message, shortMessage, project } =
+    match.groups ?? {};
+  const source = match[0];
+  const threadId = thread ?? shortThread ?? rawThread;
+  const lookupRawId = shortThread !== undefined || rawThread !== undefined;
+  const boundaryEnd = boundaryStart + source.length;
+  if (
+    !(lookupRawId ? isRawThreadIdBoundary : isMentionBoundary)(
+      boundaryText,
+      boundaryStart,
+    ) ||
+    !(lookupRawId ? isRawThreadIdEndBoundary : isMentionEndBoundary)(
+      boundaryText,
+      boundaryEnd,
+    )
+  ) {
+    return null;
+  }
+  if (project !== undefined) {
+    return projectMentionNode(project, source);
+  }
+  if (threadId === undefined || (inlineCode && !isRawThreadId(threadId))) {
+    return null;
+  }
+  return threadMentionNode({
+    source,
+    threadId,
+    messageSeq: message ?? shortMessage ?? null,
+    rawThreadId: lookupRawId,
+    rawThreadInlineCode: inlineCode && lookupRawId,
+  });
+}
+
 function splitTextNodeOnMentions(
   node: Text,
   context: PhrasingTextContext | undefined,
 ): PhrasingContent[] {
-  const { value } = node;
-  return replaceTextMatches(node, THREAD_MENTION_PATTERN, (match) => {
-    const serializedThreadId = match[1];
-    const messageSeq = match[2] ?? null;
-    const rawThreadId = match[3];
-    const threadId = serializedThreadId ?? rawThreadId;
-    const matchEnd = match.index + match[0].length;
-    const boundaryText = rawThreadId === undefined ? value : context?.text;
-    const boundaryStart =
-      rawThreadId === undefined
-        ? match.index
-        : (context?.offset ?? 0) + match.index;
-    const boundaryEnd = boundaryStart + match[0].length;
-    if (
-      threadId === undefined ||
-      !(rawThreadId === undefined
-        ? isMentionBoundary(value, match.index)
-        : isRawThreadIdBoundary(boundaryText ?? value, boundaryStart)) ||
-      !(rawThreadId === undefined
-        ? isMentionEndBoundary(value, matchEnd)
-        : isRawThreadIdEndBoundary(boundaryText ?? value, boundaryEnd))
-    ) {
-      return null;
-    }
-    return threadMentionNode({
-      threadId,
-      messageSeq,
-      rawThreadId: rawThreadId !== undefined,
-      rawThreadInlineCode: false,
-    });
+  return replaceTextMatches(node, PROSE_MENTION_PATTERN, (match) => {
+    const needsRawIdBoundaries =
+      match.groups?.rawThread !== undefined ||
+      match.groups?.shortThread !== undefined;
+    const boundaries = needsRawIdBoundaries ? context : undefined;
+    return mentionNodeFromMatch(
+      match,
+      boundaries?.text ?? node.value,
+      (boundaries?.offset ?? 0) + match.index,
+      false,
+    );
   });
 }
 
@@ -270,6 +318,7 @@ function markdownMayContainThreadMention(markdown: string): boolean {
     : markdown;
   return (
     unescaped.includes(THREAD_MENTION_PREFIX) ||
+    unescaped.includes("@proj") ||
     unescaped.search(RAW_THREAD_ID_PATTERN) !== -1
   );
 }
@@ -291,29 +340,25 @@ export function remarkThreadMentions() {
         if (
           parent === undefined ||
           index === undefined ||
-          authoredMarkdownLinkNodes.has(node) ||
-          !isRawThreadId(node.value) ||
-          !isRawThreadIdBoundary(
-            phrasingTextContexts.get(node)?.text ?? node.value,
-            phrasingTextContexts.get(node)?.offset ?? 0,
-          ) ||
-          !isRawThreadIdEndBoundary(
-            phrasingTextContexts.get(node)?.text ?? node.value,
-            (phrasingTextContexts.get(node)?.offset ?? 0) + node.value.length,
-          )
+          authoredMarkdownLinkNodes.has(node)
         ) {
           return;
         }
-        parent.children.splice(
-          index,
-          1,
-          threadMentionNode({
-            threadId: node.value,
-            messageSeq: null,
-            rawThreadId: true,
-            rawThreadInlineCode: true,
-          }),
+        const match = INLINE_MENTION_PATTERN.exec(node.value);
+        if (match === null) {
+          return;
+        }
+        const context = phrasingTextContexts.get(node);
+        const mention = mentionNodeFromMatch(
+          match,
+          context?.text ?? node.value,
+          context?.offset ?? 0,
+          true,
         );
+        if (mention === null) {
+          return;
+        }
+        parent.children.splice(index, 1, mention);
         return index + 1;
       },
     );
@@ -321,6 +366,7 @@ export function remarkThreadMentions() {
       if (
         parent === undefined ||
         index === undefined ||
+        node.data?.hName !== undefined ||
         authoredMarkdownLinkNodes.has(node)
       ) {
         return;
@@ -351,11 +397,21 @@ export function remarkThreadMentions() {
       if (previous?.type !== "text") {
         return;
       }
-      const prefixStart = previous.value.length - THREAD_MENTION_PREFIX.length;
-      if (prefixStart < 0 || !previous.value.endsWith(THREAD_MENTION_PREFIX)) {
+      const prefix = previous.value.endsWith(THREAD_MENTION_PREFIX)
+        ? THREAD_MENTION_PREFIX
+        : previous.value.endsWith(PROJECT_MENTION_PREFIX) &&
+            PROJECT_ID_PATTERN.test(directive.name)
+          ? PROJECT_MENTION_PREFIX
+          : null;
+      if (prefix === null) {
         return;
       }
-      const messageSuffix = directiveMessageSuffix(parent, index);
+      const prefixStart = previous.value.length - prefix.length;
+      const source = `${prefix}:${directive.name}`;
+      const messageSuffix =
+        prefix === THREAD_MENTION_PREFIX
+          ? directiveMessageSuffix(parent, index)
+          : null;
       if (
         !isMentionBoundary(previous.value, prefixStart) ||
         !isDirectiveMentionEndBoundary(
@@ -368,7 +424,7 @@ export function remarkThreadMentions() {
         const leadingText = previous.value.slice(0, prefixStart);
         const mentionText: Text = {
           type: "text",
-          value: `${THREAD_MENTION_PREFIX}:${directive.name}`,
+          value: source,
         };
         if (leadingText.length === 0) {
           parent.children.splice(index - 1, 2, mentionText);
@@ -386,12 +442,18 @@ export function remarkThreadMentions() {
       parent.children.splice(
         index,
         1,
-        threadMentionNode({
-          threadId: directive.name,
-          messageSeq: messageSuffix?.messageSeq ?? null,
-          rawThreadId: false,
-          rawThreadInlineCode: false,
-        }),
+        prefix === PROJECT_MENTION_PREFIX
+          ? projectMentionNode(directive.name, source)
+          : threadMentionNode({
+              source:
+                messageSuffix === null
+                  ? source
+                  : `${source}#msg=${messageSuffix.messageSeq}`,
+              threadId: directive.name,
+              messageSeq: messageSuffix?.messageSeq ?? null,
+              rawThreadId: false,
+              rawThreadInlineCode: false,
+            }),
       );
       return index + 1;
     });
@@ -399,16 +461,23 @@ export function remarkThreadMentions() {
 }
 
 interface ThreadMentionElementProps {
+  children?: ReactNode;
   "data-message-seq"?: string;
   "data-raw-thread-id"?: string;
   "data-raw-thread-inline-code"?: string;
   "data-thread-id"?: string;
 }
 
+interface ProjectMentionElementProps {
+  children?: ReactNode;
+  "data-project-id"?: string;
+}
+
 declare module "react" {
   namespace JSX {
     interface IntrinsicElements {
       "bb-thread-mention": ThreadMentionElementProps;
+      "bb-project-mention": ProjectMentionElementProps;
     }
   }
 }
@@ -421,22 +490,35 @@ export const ThreadMentionsContext = createContext<
 
 function RawThreadMentionPillWithQuery({
   inlineCode,
+  messageSeq,
+  source,
   threadId,
 }: {
   inlineCode: boolean;
+  messageSeq: number | null;
+  source: string;
   threadId: string;
 }) {
   const resource = useRawThreadMentionResource(threadId);
   if (resource === null) {
     return inlineCode ? (
       <code className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-xs">
-        {threadId}
+        {source}
       </code>
     ) : (
-      threadId
+      source
     );
   }
-  return <PromptMentionPill resource={resource} serializedText={threadId} />;
+  if (messageSeq !== null) {
+    return (
+      <MessageMentionPill
+        messageSeq={messageSeq}
+        resource={resource}
+        threadId={threadId}
+      />
+    );
+  }
+  return <PromptMentionPill resource={resource} serializedText={source} />;
 }
 
 function ResolvedThreadMentionPill({
@@ -499,6 +581,8 @@ export function ThreadMentionElement(props: ThreadMentionElementProps) {
     return (
       <RawThreadMentionPillWithQuery
         inlineCode={props["data-raw-thread-inline-code"] !== undefined}
+        messageSeq={messageSeq}
+        source={typeof props.children === "string" ? props.children : threadId}
         threadId={threadId}
       />
     );
@@ -519,6 +603,20 @@ export function ThreadMentionElement(props: ThreadMentionElementProps) {
       messageSeq={messageSeq}
       resource={resource}
       threadId={threadId}
+    />
+  );
+}
+
+export function ProjectMentionElement(props: ProjectMentionElementProps) {
+  const projectId = props["data-project-id"] ?? "";
+  const label = useProjectMentionLabel(projectId);
+  if (!PROJECT_ID_PATTERN.test(projectId)) {
+    return props.children;
+  }
+  return (
+    <PromptMentionPill
+      resource={{ kind: "project", projectId, label }}
+      serializedText={`@project:${projectId}`}
     />
   );
 }

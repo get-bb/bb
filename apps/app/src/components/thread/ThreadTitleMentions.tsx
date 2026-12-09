@@ -789,6 +789,11 @@ export function useThreadTitleDisplayText(title: string): string {
   );
 }
 
+export function useProjectMentionLabel(projectId: string): string {
+  const { projectNamesById } = useContext(ThreadTitleMentionResourcesContext);
+  return projectNamesById.get(projectId) ?? projectId;
+}
+
 export function useSidebarThreadMentionResource(
   threadId: string,
 ): PromptMentionResource | null {
