@@ -51,6 +51,7 @@ import {
 import type { HistoryFixture } from "../../src/history-fixture.js";
 import { scaled } from "./case.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 const DAY_MS = 24 * 60 * 60_000;
 const PROVIDER_ID = "query-costs";
 const RATE_LIMIT_TURNS = 5_000;
@@ -368,6 +369,7 @@ function seedRateLimitThread(
   legacyFileChangeEventId: string;
 } {
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: fixture.projectId,
     environmentId: fixture.environmentId,
     providerId: PROVIDER_ID,

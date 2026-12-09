@@ -215,6 +215,7 @@ function createScrollbackStory(delivery: TimelineDelivery): {
       titleFallback: "Scrollback",
     }),
     canSpawnChild: false,
+    failedTurn: null,
   });
   const timelineKey = threadTimelineQueryKey(THREAD_ID);
   queryClient.setQueryData(threadDetailBootstrapQueryKey(THREAD_ID), thread);

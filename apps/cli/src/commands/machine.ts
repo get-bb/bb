@@ -882,7 +882,7 @@ function printMachineRecoveryHints(hosts: readonly Host[]): void {
     console.log(
       blocker === null
         ? `\n${host.name} (${host.id}): ${host.lifecycle.message ?? "Needs recovery."} Inspect the machine, then run bb machine retry-cleanup ${host.id}.`
-        : `\n${host.name} (${host.id}): waiting on environment ${blocker}, whose cleanup needs recovery. Inspect the workspace, then run bb environment cleanup ${blocker} --recover.`,
+        : `\n${host.name} (${host.id}): waiting on environment ${blocker}, whose cleanup needs recovery. Inspect its folder, then run bb environment cleanup ${blocker} --recover.`,
     );
   }
 }

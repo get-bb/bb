@@ -105,7 +105,7 @@ need to inspect logs, refresh the page, or stop the process later.
 
 Run a command and get its result
 
-Use your own shell for commands in your current workspace. Use `bb terminal
+Use your own shell for commands in your current environment. Use `bb terminal
 run` to run a command on another machine or in another environment and get its
 output and exit code in one call. It takes the same scope flags as `create`:
 

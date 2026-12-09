@@ -63,6 +63,11 @@ import { syncThreadTitleToProvider } from "../../services/threads/thread-command
 import { requestThreadStorageDeletion } from "../../services/threads/thread-lifecycle.js";
 import { createThreadFromRequest } from "../../services/threads/thread-create.js";
 import { createThreadForkFromRequest } from "../../services/threads/thread-fork.js";
+import {
+  attributeToVerifiedCaller,
+  getRequestSource,
+  getRequestUser,
+} from "../../request-context.js";
 import { requireChildThreadsConfirmation } from "../../services/threads/child-thread-confirmation.js";
 import {
   toThreadListEntryResponses,
@@ -410,13 +415,20 @@ export function registerThreadBaseRoutes(app: Hono, deps: AppDeps): void {
     }
     const thread = await createThreadFromRequest(deps, {
       ...payload,
+      ...attributeToVerifiedCaller(deps.logger, getRequestSource(context), {
+        senderThreadId: payload.senderThreadId,
+        originPluginId: payload.originPluginId,
+      }),
+      createdByUserId: getRequestUser(context),
       origin: payload.origin,
     });
     return context.json(toThreadResponseFromThread(deps, { thread }), 201);
   });
 
   post(routes.fork, async (context, payload) => {
-    const thread = await createThreadForkFromRequest(deps, payload);
+    const thread = await createThreadForkFromRequest(deps, payload, {
+      createdByUserId: getRequestUser(context),
+    });
     return context.json(toThreadResponseFromThread(deps, { thread }), 201);
   });
 

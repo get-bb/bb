@@ -130,7 +130,7 @@ export function buildReadonlyDenialMessage(): string {
 }
 
 export function buildWorkspaceWriteDenialMessage(): string {
-  return "bb's workspace sandbox allows work inside the current workspace only. Stay inside the workspace or explain why extra access is needed.";
+  return "bb's folder sandbox allows work inside the thread's folders only. Stay inside them or explain why extra access is needed.";
 }
 
 function isWorkspaceWriteSession(params: WorkspaceWriteSandboxArgs): boolean {

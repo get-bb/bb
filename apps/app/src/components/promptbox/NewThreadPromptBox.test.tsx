@@ -31,7 +31,7 @@ describe("EnvironmentSlot", () => {
   const personalProvider: SystemEnvironmentProvider = {
     machineProviderId: null,
     id: "personal-workspace",
-    displayName: "Personal workspace",
+    displayName: "Personal folder",
     description: "Prepare a workspace for this thread.",
     icon: "Folder",
     logoUrl: null,

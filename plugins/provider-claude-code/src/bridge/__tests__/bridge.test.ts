@@ -2295,7 +2295,7 @@ describe("bridge", () => {
         },
         expected: {
           behavior: "deny",
-          messageIncludes: "bb's workspace sandbox allows work inside",
+          messageIncludes: "bb's folder sandbox allows work inside",
         },
       },
       {
@@ -2311,7 +2311,7 @@ describe("bridge", () => {
         },
         expected: {
           behavior: "deny",
-          messageIncludes: "bb's workspace sandbox allows work inside",
+          messageIncludes: "bb's folder sandbox allows work inside",
         },
       },
       {
@@ -2326,7 +2326,7 @@ describe("bridge", () => {
         },
         expected: {
           behavior: "deny",
-          messageIncludes: "bb's workspace sandbox allows work inside",
+          messageIncludes: "bb's folder sandbox allows work inside",
         },
       },
     ] satisfies CanUseToolPolicyCase[];
@@ -3517,16 +3517,24 @@ describe("bridge", () => {
               },
             });
             await bridge.flushWork();
-            expect(queries[0]?.applyFlagSettings).toHaveBeenLastCalledWith({
-              sandbox: sandboxEnabled
-                ? expect.objectContaining({
-                    enabled: true,
-                    filesystem: { allowWrite: [sharedWorktreeRoot] },
-                  })
-                : { enabled: false },
-              permissions: { additionalDirectories: [sharedWorktreeRoot] },
-            });
-            expect(queries).toHaveLength(1);
+            expect(queries).toHaveLength(2);
+            if (sandboxEnabled) {
+              expect(queries[1]?.applyFlagSettings).toHaveBeenLastCalledWith({
+                sandbox: expect.objectContaining({
+                  enabled: true,
+                  filesystem: { allowWrite: [sharedWorktreeRoot] },
+                }),
+                permissions: { additionalDirectories: [sharedWorktreeRoot] },
+              });
+            } else {
+              expect(queries[0]?.applyFlagSettings).toHaveBeenLastCalledWith({
+                permissions: { additionalDirectories: [sharedWorktreeRoot] },
+              });
+              expect(getLatestQueryOptions()).not.toHaveProperty("sandbox");
+              expect(getLatestQueryOptions().settings).not.toHaveProperty(
+                "sandbox",
+              );
+            }
             await readNextPrompt(getLatestQueryCall());
             await bridge.waitForResponse(id);
           }
@@ -5307,38 +5315,44 @@ describe("bridge", () => {
             options: options(full),
           });
           await bridge.flushWork();
-          expect(queries).toHaveLength(2);
+          const leftSandbox = id === 5 && method === "turn/start";
+          expect(queries).toHaveLength(leftSandbox ? 3 : 2);
           expect(queries[0]?.close).toHaveBeenCalledTimes(1);
-          expect(queries[1]?.close).not.toHaveBeenCalled();
+          expect(queries[1]?.close).toHaveBeenCalledTimes(leftSandbox ? 1 : 0);
           expect(queries[1]?.interrupt).not.toHaveBeenCalled();
           expect(getLatestQueryOptions()).toMatchObject({
             resume: providerThreadId,
             allowDangerouslySkipPermissions: true,
           });
-          if (id === 3) {
-            expect(getLatestQueryOptions().permissionMode).toBe(
-              "bypassPermissions",
-            );
-            expect(getLatestQueryOptions()).not.toHaveProperty("sandbox");
-            expect(getLatestQueryOptions().settings).toMatchObject({
-              sandbox: { enabled: false },
-              permissions: { additionalDirectories: [] },
-            });
-          } else {
+          if (id !== 3) {
             expect(queries[1]?.setPermissionMode).toHaveBeenLastCalledWith(
               full ? "bypassPermissions" : "auto",
             );
             expect(queries[1]?.applyFlagSettings).toHaveBeenLastCalledWith({
-              sandbox: full
-                ? { enabled: false }
-                : expect.objectContaining({
-                    enabled: true,
-                    filesystem: { allowWrite: [sharedWorktreeRoot] },
+              ...(full
+                ? {}
+                : {
+                    sandbox: expect.objectContaining({
+                      enabled: true,
+                      filesystem: { allowWrite: [sharedWorktreeRoot] },
+                    }),
                   }),
               permissions: {
                 additionalDirectories: full ? [] : [sharedWorktreeRoot],
               },
             });
+          }
+          if (id === 3 || leftSandbox) {
+            expect(getLatestQueryOptions().permissionMode).toBe(
+              "bypassPermissions",
+            );
+            expect(getLatestQueryOptions()).not.toHaveProperty("sandbox");
+            expect(getLatestQueryOptions().settings).toMatchObject({
+              permissions: { additionalDirectories: [] },
+            });
+            expect(getLatestQueryOptions().settings).not.toHaveProperty(
+              "sandbox",
+            );
           }
           await expect(readNextPromptText(getLatestQueryCall())).resolves.toBe(
             `permissions ${id}`,
@@ -5351,7 +5365,8 @@ describe("bridge", () => {
             await bridge.flushWork();
           }
         }
-        queries[1]?.setPermissionMode.mockRejectedValueOnce(
+        const live = queries.at(-1);
+        live?.setPermissionMode.mockRejectedValueOnce(
           new Error("permission mode refused"),
         );
         bridge.sendRequest(6, method, {
@@ -5379,8 +5394,8 @@ describe("bridge", () => {
           "retry input",
         );
         await bridge.waitForResponse(7);
-        expect(queries).toHaveLength(2);
-        expect(queries[1]?.setPermissionMode).toHaveBeenLastCalledWith("auto");
+        expect(queries.at(-1)).toBe(live);
+        expect(live?.setPermissionMode).toHaveBeenLastCalledWith("auto");
       } finally {
         queries.forEach((query) => query.finish());
         bridge.restore();
@@ -5388,7 +5403,7 @@ describe("bridge", () => {
     },
   );
 
-  it("applies sandbox changes live without replacing the Claude process", async () => {
+  it("applies a sandbox turned on live and restarts Claude without it when turned off", async () => {
     const bridge = createBridgeJsonRpcTestHarness(handleLine);
     const queries: ControlledClaudeQuery[] = [];
     queryMock.mockImplementation(() => {
@@ -5460,8 +5475,42 @@ describe("bridge", () => {
           (message) => message.method === "session/replaced",
         ),
       ).toHaveLength(0);
+      queries[0]?.emit(createSuccessfulResultMessage(threadId));
+      await bridge.flushWork();
+
+      bridge.sendRequest(
+        4,
+        "turn/start",
+        canonicalTurnParams({
+          threadId,
+          providerThreadId: threadId,
+          input: [{ type: "text", text: "sandbox turned off" }],
+          providerOptions: { sandboxEnabled: false },
+        }),
+      );
+      await bridge.flushWork();
+      expect(queries[0]?.applyFlagSettings).toHaveBeenLastCalledWith({
+        permissions: { additionalDirectories: [] },
+      });
+      expect(queries).toHaveLength(2);
+      expect(queries[0]?.close).toHaveBeenCalled();
+      expect(getLatestQueryOptions()).not.toHaveProperty("sandbox");
+      expect(getLatestQueryOptions().settings).not.toHaveProperty("sandbox");
+      await expect(readNextPromptText(getLatestQueryCall())).resolves.toBe(
+        "sandbox turned off",
+      );
+      await bridge.waitForResponse(4);
+      expect(
+        bridge.messages.filter(
+          (message) => message.method === "session/replaced",
+        ),
+      ).toContainEqual(
+        expect.objectContaining({
+          params: expect.objectContaining({ contextLost: false }),
+        }),
+      );
     } finally {
-      bridge.sendRequest(4, "thread/stop", {
+      bridge.sendRequest(5, "thread/stop", {
         threadId,
         providerThreadId: threadId,
         intent: "interrupt",
@@ -5469,7 +5518,7 @@ describe("bridge", () => {
       });
       await bridge.flushWork();
       queries.at(-1)?.finish();
-      await bridge.waitForResponse(4);
+      await bridge.waitForResponse(5);
       queries.forEach((query) => query.finish());
       bridge.restore();
     }

@@ -279,7 +279,7 @@ function leftoverFailure(error: unknown): LeftoverCleanup {
   if (text.includes("process inspection"))
     return { state: "recoveryUnsupported" };
   if (
-    text.includes("workspace processes remain") ||
+    text.includes("processes remain") ||
     text.includes("cannot inspect same-user processes") ||
     text.includes("setup or a hook is still running")
   )
@@ -1642,7 +1642,7 @@ export function createStorage(
       if (workspace?.inUse === true) {
         if (archivedAt !== null) return { ok: true as const };
         throw new Error(
-          `This thread’s storage contains the workspace ${workspace.path}, which an environment still uses`,
+          `This thread’s storage contains the folder ${workspace.path}, which an environment still uses`,
         );
       }
       if (workspace !== undefined) await releaseWorkspace(workspace);

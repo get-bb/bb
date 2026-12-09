@@ -22,6 +22,7 @@ import { describe, expect, it, vi } from "vitest";
 import { hosts, threadSearchSegments, threads } from "../src/schema.js";
 import { eq } from "drizzle-orm";
 
+import { getOwnerUserId } from "../src/data/users.js";
 describe("connection prepared queries", () => {
   it.each([
     { lookup: getHost, missing: null },
@@ -74,6 +75,7 @@ describe("connection prepared queries", () => {
       try {
         const project = ensurePersonalProject(db);
         const thread = createThread(db, noopNotifier, {
+          createdByUserId: getOwnerUserId(db),
           projectId: project.id,
           providerId: "codex",
         });
@@ -186,6 +188,7 @@ describe("connection prepared queries", () => {
       });
       const startupContext = JSON.stringify({ historyCopy: "copying" });
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         environmentId: environment.id,
         providerId: "codex",

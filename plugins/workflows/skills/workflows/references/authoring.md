@@ -96,7 +96,7 @@ prompt/label by index. No filesystem, shell, network, imports, or Node.js API
 access.
 
 Workers spawned by `agent()` are normal BB threads and retain the tools and
-workspace access allowed by their BB permission mode. The QuickJS script itself
+folder access allowed by their BB permission mode. The QuickJS script itself
 never receives that access.
 
 ## Agent selection

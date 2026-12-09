@@ -257,7 +257,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         summary:
           "Replace the thread title text in the header of every thread pane. With this, a plugin can:",
         bullets: [
-          "Show a project › workspace breadcrumb when a [header row](thread-header-row) shows the title",
+          "Show a project › branch breadcrumb when a [header row](thread-header-row) shows the title",
           "Put links and buttons in the title while bb keeps the thread menu, header buttons and pane controls",
           "Step aside for bb's rename field while the user renames the thread",
           "Fall back to bb's title on a crash; users pick one title ([exclusive slots](exclusive-slots))",
@@ -275,7 +275,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         summary:
           'Add a button to the header of an open thread: a thread action with placement "header". With this, a plugin can:',
         bullets: [
-          "Show an icon-and-label button after the workspace's Open button while it applies",
+          "Show an icon-and-label button after the thread's Open button while it applies",
           "Fold into the thread menu on phones and in narrow split panes",
           "Load data only for the threads whose header is on screen",
         ],
@@ -412,7 +412,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         bullets: [
           "Let an agent write `::name` to place your component in its message",
           "Show charts, task lists, or previews inline in the conversation",
-          "Open workspace files when someone clicks the embed",
+          "Open the thread's files when someone clicks the embed",
           "Share a name only by the [user's pick](exclusive-slots); it shows as text until then",
         ],
         apiSymbols: [
@@ -1340,6 +1340,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "ExperimentalPluginRpcHandlersWithContext",
           "ExperimentalPluginRpcHandlerContext",
           "ExperimentalPluginRpcCaller",
+          "ExperimentalPluginRpcUser",
           "PluginBbSdk.plugins.experimental_discoverRpc",
           "PluginHttp",
           "PluginHttpRouteOptions",
@@ -1486,10 +1487,10 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         summary:
           "Provide new places a thread can run, picked like any environment. With this, a plugin can:",
         bullets: [
-          "Create a workspace for each thread, such as a worktree or a cloud checkout",
+          "Create a folder for each thread, such as a worktree or a cloud checkout",
           "Ask for inputs, such as a branch, on the new-thread screen",
           "Stream setup progress, and clean up when the thread is done",
-          "Restore a workspace, or keep ready ones to hand to new threads",
+          "Restore a folder, or keep ready ones to hand to new threads",
         ],
         reference: [
           "Keep prebuilt environments by creating them with bb.sdk.environments.experimental_create({ projectId, hostId, provider: { id }, hold: 'plugin' }). Core runs your create and setup without a thread, and threads cannot join them. Your create also runs for these, with heldBy set to your plugin; for any other environment, list yours with sdk.environments.list({ heldBy: 'plugin:<id>' }), call ctx.adopt(environmentId, resource) on a ready one, and return created with its path and resource. The thread takes the environment as it is, setup and additionalPaths included; returning additionalPaths replaces them. A rejected adopt changes nothing. restore builds a new environment, so return the folders it built (previous.environment.additionalPaths lists the ones it had), or adopt a warm one.",
@@ -1530,7 +1531,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         ],
         firstParty: [
           "Modal Sandbox [Experimental]",
-          "Personal workspace",
+          "Personal folder",
           "Project checkout",
           "Worktree",
         ],
@@ -1616,7 +1617,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         bullets: [
           "Watch files, hold a wake lock, or run local commands on that machine",
           "Call the worker from server code over typed RPC",
-          "Stop leftover processes before a workspace is deleted",
+          "Stop leftover processes before a thread's folder is deleted",
           "Queue git and gh with priority, cancellation, and reserved foreground capacity",
         ],
         apiSymbols: [
@@ -1649,7 +1650,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Concurrency limit",
           "GitHub PR Status",
           "Keep Awake",
-          "Personal workspace",
+          "Personal folder",
           "Pi provider",
           "Project checkout",
           "Worktree",
@@ -1841,7 +1842,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Create threads attributed to the plugin, send messages, and manage projects and machines",
           "Run plugin updates and provider CLI installs in the background and follow them to the end",
           "Find plugin releases outside the saved version range and change the range to take one",
-          "Retry failed environment cleanup with recover: true after inspecting processes using the workspace",
+          "Retry failed environment cleanup with recover: true after inspecting processes using the folder",
         ],
         reference: [
           "Normalize and resolve host paths with experimental_normalizeHostPath(path) and experimental_resolveHostPath({ rootPath, path }) from @get-bb/plugin-sdk; invalid paths return null",
@@ -2152,7 +2153,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Memory",
           "Modal Sandbox [Experimental]",
           "PDF preview",
-          "Personal workspace",
+          "Personal folder",
           "Pi provider",
           "Project checkout",
           "Provider retry",

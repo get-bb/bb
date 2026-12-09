@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   acquireProjectAttachmentOwnership,
   getThread,
+  getOwnerUserId,
   getThreadPurge,
   insertHiddenThreadRow,
   requestThreadPurge,
@@ -657,7 +658,10 @@ describe("thread files", () => {
       harness.db.delete(threads).where(eq(threads.id, thread.id)).run();
       const release = holdThreadPurge(thread.id, "exclusive");
       const now = Date.now();
-      insertHiddenThreadRow(harness.db, threadRow, now);
+      insertHiddenThreadRow(harness.db, threadRow, {
+        hiddenAt: now,
+        importedByUserId: getOwnerUserId(harness.db),
+      });
       requestThreadPurge(harness.db, { now, threadId: thread.id });
 
       await runThreadPurges(harness.deps);

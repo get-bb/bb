@@ -27,6 +27,7 @@ import {
 } from "../src/index.js";
 import * as schema from "../src/schema.js";
 
+import { getOwnerUserId } from "../src/data/users.js";
 interface ColumnNameRow {
   name: string;
 }
@@ -248,6 +249,7 @@ describe("db rebuild schema", () => {
       .run();
     db.insert(threads)
       .values({
+        createdByUserId: getOwnerUserId(db),
         id: threadId,
         projectId,
         environmentId,
@@ -295,6 +297,7 @@ describe("db rebuild schema", () => {
       .run();
     db.insert(threads)
       .values({
+        createdByUserId: getOwnerUserId(db),
         id: threadId,
         projectId,
         providerId: "codex",
@@ -431,6 +434,7 @@ describe("db rebuild schema", () => {
       .run();
     db.insert(threads)
       .values({
+        createdByUserId: getOwnerUserId(db),
         id: threadId,
         projectId,
         environmentId,
@@ -479,6 +483,7 @@ describe("db rebuild schema", () => {
       .run();
     db.insert(threads)
       .values({
+        createdByUserId: getOwnerUserId(db),
         id: threadId,
         projectId,
         providerId: "codex",
@@ -552,6 +557,7 @@ describe("db rebuild schema", () => {
       .run();
     db.insert(threads)
       .values({
+        createdByUserId: getOwnerUserId(db),
         id: threadId,
         projectId,
         providerId: "codex",

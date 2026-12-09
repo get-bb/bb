@@ -25,6 +25,7 @@ import { COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS } from "../../src/ret
 import { events } from "../../src/schema.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 interface RewriteCase {
   between?: (threadId: string) => InsertEventInput[];
   name: string;
@@ -42,6 +43,7 @@ function setup() {
   });
   const createCodexThread = () =>
     createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       status: "idle",
       projectId: project.id,
       providerId: "codex",

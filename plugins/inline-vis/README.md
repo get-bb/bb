@@ -24,7 +24,7 @@ stream. The component renders by fence status:
 - `unclosed`, or a fence whose body is empty: bb's normal code block.
 
 The page needs no file and no RPC. Its base URL is the app's root, so it
-cannot reference workspace files by relative path. A page that contains three
+cannot reference folder files by relative path. A page that contains three
 backticks needs a four-backtick fence.
 
 ## Directive
@@ -77,7 +77,7 @@ bb replaces the directive with this plugin's React component, which:
    URL. A button that appears on
    hover opens the file in a sidebar tab: bb's file preview (header, Raw view,
    menu and refresh) with the page drawn in the same themed frame at the
-   tab's full height, from the workspace or the thread's storage directory.
+   tab's full height, from the thread's folder or its storage directory.
    The tab is the plugin's `page` file opener, which no extension selects, so
    other HTML files keep bb's own preview. The button is a link to the rendered page:
    Cmd-click, Ctrl-click, or middle-click opens it in a browser tab (the
@@ -93,8 +93,8 @@ bb replaces the directive with this plugin's React component, which:
    relative to the document's directory in the selected source. For
    `::inline-vis{source="thread-storage" file="reports/report.md"}`,
    `[Notes](notes.md)` and `![Chart](chart.svg)` refer to files under
-   `reports/` in that thread's storage. The same rule applies to workspace
-   reports.
+   `reports/` in that thread's storage. The same rule applies to reports in
+   the thread's folder.
 
 ## The HTML frame
 
@@ -128,10 +128,10 @@ in `app.tsx`):
 ## Backend security
 
 `preparePreview` narrows `unknown` input immediately (rejects unknown keys and
-source values). Workspace previews load the thread with
+source values). Folder previews load the thread with
 `include: "environment"` and require its live `path` and `hostId`. Thread
 storage previews use `bb.sdk.threads.storageLocation` instead and do not resolve
-the workspace. Both sources confine the relative `.html`, `.htm`, `.md`, or
+the environment. Both sources confine the relative `.html`, `.htm`, `.md`, or
 `.markdown` path under the returned root and read it through `bb.sdk.files`
 (host-routed). Absolute paths, traversal, unsupported extensions, missing files,
 non-UTF-8 content, and files over 5 MiB are rejected. HTML previews render the

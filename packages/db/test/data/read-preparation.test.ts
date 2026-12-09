@@ -37,6 +37,7 @@ import {
 import { noopNotifier } from "../../src/notifier.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 interface Subject {
   projectId: string;
   threadId: string;
@@ -319,6 +320,7 @@ function seedWorld() {
   const emptyProject = makeProject("empty");
   const makeThread = (projectId: string, extra: Partial<CreateThreadInput>) =>
     createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId,
       providerId: "codex",
       status: "idle",

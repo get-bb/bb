@@ -294,9 +294,9 @@ function automationEnvironmentLabel(
   if (environment.type === "reuse") return "Reuse environment";
   if (environment.type === "project-default") return "Project default";
   if (environment.workspace.type === "managed-worktree") return "New worktree";
-  if (environment.workspace.type === "personal") return "Personal workspace";
+  if (environment.workspace.type === "personal") return "Personal folder";
   return environment.workspace.path == null
-    ? "Workspace"
+    ? "Folder"
     : formatHomePathForDisplay(environment.workspace.path);
 }
 
@@ -308,9 +308,9 @@ function automationEnvironmentCompactLabel(
   if (environment.type === "reuse") return "Reuse environment";
   if (environment.type === "project-default") return "Default";
   if (environment.workspace.type === "managed-worktree") return "Worktree";
-  if (environment.workspace.type === "personal") return "Personal workspace";
+  if (environment.workspace.type === "personal") return "Personal folder";
   return environment.workspace.path === null
-    ? "Workspace"
+    ? "Folder"
     : formatHomePathForDisplay(environment.workspace.path);
 }
 

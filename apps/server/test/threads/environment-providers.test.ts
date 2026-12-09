@@ -31,6 +31,7 @@ import {
   setProjectGitRemoteUrlIfMissing,
   updateHost,
   threads,
+  getOwnerUserId,
 } from "@bb/db";
 import { PERSONAL_PROJECT_ID, type JsonValue } from "@bb/domain";
 import type {
@@ -304,6 +305,7 @@ describe("machine and environment provider composition", () => {
       });
 
       const thread = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         environment: {
           type: "provider",
           environmentProviderId: "test-sandbox",
@@ -369,6 +371,7 @@ describe("machine and environment provider composition", () => {
       );
 
       await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         environment: {
           type: "provider",
           environmentProviderId: "test-sandbox",
@@ -415,6 +418,7 @@ describe("machine and environment provider composition", () => {
 
       await expect(
         createThreadFromRequest(harness.deps, {
+          createdByUserId: getOwnerUserId(harness.db),
           environment: {
             type: "provider",
             environmentProviderId: "test-sandbox",
@@ -512,6 +516,7 @@ describe("machine and environment provider composition", () => {
       );
 
       const thread = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         environment: {
           type: "provider",
           environmentProviderId: "test-sandbox",
@@ -591,6 +596,7 @@ function createTargetThread(
   const sourceHostId = source?.type === "local_path" ? source.hostId : null;
   const hostId = args.hostId ?? sourceHostId ?? "host-1";
   return createThreadFromRequest(harness.deps, {
+    createdByUserId: getOwnerUserId(harness.db),
     environment: {
       type: "provider",
       environmentProviderId: args.environmentProviderId ?? PROVIDER_ID,
@@ -703,6 +709,7 @@ describe("shared machine preparation retention", () => {
         let nextThreadId: string | null = null;
         try {
           const next = await createThreadFromRequest(harness.deps, {
+            createdByUserId: getOwnerUserId(harness.db),
             projectId: otherProject.id,
             environment: {
               type: "provider",
@@ -898,6 +905,7 @@ describe("environment providers are asked inside provisioning", () => {
       });
 
       const child = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         environment: { type: "project-default" },
         input: textInput("Do the thing"),
         origin: "cli",
@@ -957,6 +965,7 @@ describe("environment providers are asked inside provisioning", () => {
         });
 
         const child = await createThreadFromRequest(harness.deps, {
+          createdByUserId: getOwnerUserId(harness.db),
           environment,
           input: textInput("Start child"),
           origin: "cli",
@@ -1002,6 +1011,7 @@ describe("environment providers are asked inside provisioning", () => {
 
       await expect(
         createThreadFromRequest(harness.deps, {
+          createdByUserId: getOwnerUserId(harness.db),
           environment: { type: "reuse", environmentId: personalWorkspace.id },
           input: textInput("Reuse a personal workspace"),
           origin: "cli",
@@ -1046,7 +1056,7 @@ describe("environment providers are asked inside provisioning", () => {
       expect(contexts[0]?.thread.id).toBe(created.id);
       expect(contexts[0]?.inputs).toEqual({ image: "img", cpus: 2 });
       const entries = blockEntries(harness, created.id);
-      expect(entries[0]).toEqual(["step", "Preparing workspace"]);
+      expect(entries[0]).toEqual(["step", "Preparing Fake container…"]);
       expect(
         provisioningEvents(harness, created.id).every(
           (event) => event.status === "active",
@@ -1676,6 +1686,7 @@ describe("environment providers are asked inside provisioning", () => {
       if (failedThread === null) return;
 
       const outcome = await attemptDispatch(harness.deps, {
+        senderUserId: null,
         systemNotice: null,
         thread: failedThread,
         payload: { input: textInput("Retry the task"), mode: "start" },
@@ -1881,6 +1892,7 @@ describe("provider validate at create time", () => {
         .get();
       await expect(
         createThreadFromRequest(harness.deps, {
+          createdByUserId: getOwnerUserId(harness.db),
           environment: { type: "project-default" },
           input: textInput("test"),
           origin: "cli",
@@ -2661,6 +2673,7 @@ describe("core's worktree beside providers", () => {
       });
 
       const created = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         environment: {
           type: "host",
           hostId: host.id,
@@ -3181,6 +3194,7 @@ it.each([
 
       await expect(
         createThreadFromRequest(harness.deps, {
+          createdByUserId: getOwnerUserId(harness.db),
           environment: { type: "host", hostId: host.id, workspace },
           input: textInput("Check workspace admission"),
           origin: "app",

@@ -95,15 +95,14 @@ export function resolveConfinedWorkflowPath(
   requestedPath: string,
   basePath = rootPath,
 ): string {
-  if (rootPath.length === 0)
-    throw new Error("Workflow workspace path is empty");
+  if (rootPath.length === 0) throw new Error("Workflow folder path is empty");
   if (requestedPath.length === 0)
     throw new Error("Workflow scriptPath must not be empty");
   if (requestedPath.includes("\0"))
     throw new Error("Workflow scriptPath contains a NUL byte");
 
   if (normalizeHostPath(rootPath) === null) {
-    throw new Error("Workflow workspace root must be an absolute path");
+    throw new Error("Workflow folder root must be an absolute path");
   }
   const candidate = resolveHostPath({
     rootPath: basePath,
@@ -114,7 +113,7 @@ export function resolveConfinedWorkflowPath(
     !isHostPathWithin({ rootPath, candidatePath: candidate })
   ) {
     throw new Error(
-      `Workflow scriptPath must stay inside the origin workspace: ${requestedPath}`,
+      `Workflow scriptPath must stay inside the origin folder: ${requestedPath}`,
     );
   }
   return candidate;
@@ -184,7 +183,7 @@ export async function resolveWorkflowSource(
   }
   if (environment.path === null || environment.path.length === 0) {
     throw new Error(
-      "Workflow origin environment has no workspace path for file resolution",
+      "Workflow origin environment has no folder path for file resolution",
     );
   }
   const absolutePath =

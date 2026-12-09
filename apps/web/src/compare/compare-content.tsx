@@ -38,7 +38,7 @@ export const BB_ROWS = {
     feature: "Run agents on other machines",
     bb: cell("yes", "Any computer you own"),
   },
-  cloud: { feature: "Cloud workspaces", bb: cell("yes", "Via plugins") },
+  cloud: { feature: "Cloud environments", bb: cell("yes", "Via plugins") },
   automations: {
     feature: "Scheduled automations",
     bb: cell("yes", "On your own machines"),

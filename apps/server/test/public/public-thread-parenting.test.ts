@@ -4,6 +4,7 @@ import {
   createThreadSection,
   getThread,
   markThreadDeleted,
+  getOwnerUserId,
 } from "@bb/db";
 import { threadSchema } from "@bb/domain";
 import {
@@ -51,11 +52,13 @@ describe("public thread parenting routes", () => {
           name: "Child section",
         }).section;
         const parent = createThread(harness.db, harness.deps.hub, {
+          createdByUserId: getOwnerUserId(harness.db),
           projectId: project.id,
           providerId: "codex",
           sectionId: parentSection ? section.id : null,
         });
         const child = createThread(harness.db, harness.deps.hub, {
+          createdByUserId: getOwnerUserId(harness.db),
           projectId: project.id,
           providerId: "codex",
           parentThreadId: mode === "root" ? null : parent.id,

@@ -151,7 +151,7 @@ const AGENT_OPTIONS = {
     type: "string",
     placeholder: "id-or-path",
     description:
-      "Existing environment id, or a workspace path on the calling thread's machine (hostless threads must pass --host)",
+      "Existing environment id, or a folder path on the calling thread's machine (hostless threads must pass --host)",
   },
   "new-environment": {
     type: "enum",

@@ -1,10 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
+import { streamPluginMentionSearchIntoCache } from "../cache-owners/plugin-cache-owner";
 import {
   fetchPluginContributions,
-  fetchPluginMentionSearch,
   type PluginMentionSearchArgs,
 } from "./plugin-contribution-requests";
-import { pluginContributionsQueryKey } from "./query-keys";
+import {
+  pluginContributionsQueryKey,
+  pluginMentionSearchQueryKey,
+} from "./query-keys";
 
 export function usePluginContributions() {
   return useQuery({
@@ -19,14 +22,13 @@ export function usePluginMentionSearch(
   options: { enabled: boolean },
 ) {
   return useQuery({
-    queryKey: [
-      "plugin-mention-search",
-      args.trigger,
-      args.query,
-      args.projectId,
-      args.threadId,
-    ],
-    queryFn: ({ signal }) => fetchPluginMentionSearch(args, signal),
+    queryKey: pluginMentionSearchQueryKey(args),
+    queryFn: ({ client, signal }) =>
+      streamPluginMentionSearchIntoCache({
+        queryClient: client,
+        search: args,
+        signal,
+      }),
     enabled: options.enabled,
     staleTime: 15_000,
     placeholderData: (previous, previousQuery) =>

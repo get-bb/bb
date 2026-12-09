@@ -153,7 +153,7 @@ describe("bindSdkToPlugin", () => {
     expect(queryClient.getQueryData(threadQueryKey("thr_fork"))).toEqual(fork);
   });
 
-  it("keeps an explicit non-plugin origin and an explicit plugin id", async () => {
+  it("keeps an explicit non-plugin origin and always names the bound plugin", async () => {
     const { sdk, queryClient, threads } = makeSdk();
     const bound = bindSdkToPlugin(sdk, "thread-list", queryClient);
     await bound.threads.spawn({ prompt: "hi", origin: "user" } as never);
@@ -169,7 +169,7 @@ describe("bindSdkToPlugin", () => {
     expect(threads.spawn).toHaveBeenLastCalledWith({
       prompt: "hi",
       origin: "plugin",
-      originPluginId: "other",
+      originPluginId: "thread-list",
     });
     await bound.threads.spawn({
       prompt: "hi",

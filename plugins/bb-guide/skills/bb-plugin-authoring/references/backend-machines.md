@@ -124,7 +124,7 @@ required `id`, `displayName`, `description`, `icon`, `machineProviderId` and
 `environmentProviderId` to offer a new machine plus a concrete environment;
 the composition appears once in the picker, outside existing-host groups.
 Choosing it creates the machine, then asks the named environment provider for
-a workspace on it. CLI users select `--environment-provider <composition-id>`
+an environment on it. CLI users select `--environment-provider <composition-id>`
 without machine selectors and may pass `--machine-inputs <json>` for the
 composition's machine inputs. Explicit `--new-machine <id>` always requires
 `--environment-provider <id>`.
@@ -133,7 +133,7 @@ Machine plugins do not clone projects. After a new machine connects, before
 invoking an environment provider that requires `projectCheckout`, core sets up
 the project's Git remote on that host and registers its source if none exists
 yet; an existing source is reused. Providers without that requirement,
-including personal workspace, do not trigger source setup.
+including personal folder, do not trigger source setup.
 
 ### Creating machines from the SDK and CLI
 
@@ -281,7 +281,7 @@ thread, so core can also create the environment before any thread exists
 A provider calls core's steps in the order it needs: `branchName()` resolves
 to `<prefix><slug>-<id>` once the thread's title settles (at once from the
 environment's name and id without a thread), so await it late; `setup(path)`
-claims `path` as a provider-owned workspace and starts core's setup there
+claims `path` as a provider-owned folder and starts core's setup there
 while create continues. The thread starts only after create returns `created`
 with the same path; without a call, core runs setup after create.
 `setup(path, { folders })` sets up each new folder once, in order, before
@@ -289,7 +289,7 @@ with the same path; without a call, core runs setup after create.
 `projectCheckout.ownsPath` says bb cloned the checkout.
 
 Path keys come from the driving thread when there is one, so thread
-workspaces keep their names, and from the environment id otherwise.
+folders keep their names, and from the environment id otherwise.
 
 Providers built before `apiVersion: 2` still run, but the types no longer
 offer their contexts, and the plugin shows a problem asking to migrate:

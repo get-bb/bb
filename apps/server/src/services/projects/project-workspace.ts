@@ -85,7 +85,7 @@ export function resolveProjectWorkspaceTarget(
       throw new ApiError(
         409,
         "environment_not_ready",
-        "Environment workspace is not ready",
+        "Environment folder is not ready",
       );
     }
     return { hostId: environment.hostId, path: environment.path };

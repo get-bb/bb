@@ -132,6 +132,13 @@ const handlers = {
 };
 ```
 
+The context's `experimental_user` is `{ id }`, the bb user the call acts for:
+the person behind a signed-in device, the person who started the calling
+agent's thread, and otherwise this bb's owner. Calls from plugins and from bb
+itself act for the owner. A personal bb has one user. Tests set it with
+`harness.callRpc(method, input, { experimental_user })`; the default is
+`{ id: "usr_fake_owner" }`.
+
 The context's `experimental_signal` aborts when the caller stops waiting
 (its HTTP request disconnects) or when this plugin generation is reloaded,
 disabled or removed. Pass it to long work and stop when it aborts.
@@ -239,7 +246,9 @@ prompts, provider or host payloads, or model input.
 
 `threads.spawn` takes `prompt` (a string) or `input` (structured prompt
 inputs) — never both. `threads.spawn` and `threads.fork` auto-fill attribution:
-`origin: "plugin"` and `originPluginId: <your id>` unless you set them. Seeding
+`origin: "plugin"` unless you set another origin, and for that origin
+`originPluginId` is always your id; the server rejects naming another plugin
+by using yours instead. Seeding
 `pluginMetadata` always attributes the new thread to your plugin, overriding an
 explicit `origin` or `originPluginId`. Your `bb.events` handlers get no event
 for a thread your `spawn` or `fork` may have created until that call returns;
@@ -413,10 +422,10 @@ depth or an exact root-relative path with `/` separators. `.git` and symlinks ar
 `move` refuses to replace an existing destination, and `remove` requires
 `recursive: true` for non-empty directories.
 
-Project and environment workspace file searches honor Git ignore rules, retaining
+Project and environment file searches honor Git ignore rules, retaining
 tracked and non-ignored untracked files, including hidden files. Generic
 `files.list` and `files.listPaths` retain filesystem listing behavior so tools
-can inspect ignored files. Non-Git workspaces use filesystem listings.
+can inspect ignored files. Non-Git folders use filesystem listings.
 
 `bb.sdk.files.createPreview({ hostId?, rootPath, ttlMs? })` returns a temporary
 path-shaped `baseUrl`. Append individually encoded relative path segments to

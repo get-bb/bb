@@ -19,6 +19,7 @@ import {
   readThreadTableRows,
 } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 function setup() {
   const db = createMigratedConnection();
   const host = upsertHost(db, noopNotifier, { name: "test-host" });
@@ -42,6 +43,7 @@ function seedThread(
   options: { archived?: boolean; parentThreadId?: string } = {},
 ) {
   const thread = createThread(context.db, noopNotifier, {
+    createdByUserId: getOwnerUserId(context.db),
     projectId: context.project.id,
     providerId: "codex",
     environmentId: context.environment.id,
@@ -136,7 +138,10 @@ describe("thread file rows", () => {
     const [threadRow, ...otherRows] = rows;
     if (threadRow === undefined) throw new Error("Expected a thread row");
     expect(() => insertThreadTableRow(context.db, threadRow)).toThrow();
-    insertHiddenThreadRow(context.db, threadRow, 1234);
+    insertHiddenThreadRow(context.db, threadRow, {
+      hiddenAt: 1234,
+      importedByUserId: getOwnerUserId(context.db),
+    });
     for (const row of otherRows) insertThreadTableRow(context.db, row);
 
     expect(getThread(context.db, thread.id)).toEqual({

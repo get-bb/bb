@@ -2777,7 +2777,7 @@ it("clears a thread's workspace and deletes its environment once no live thread 
     await expect(
       host.harness.callRpc("clearThread", { threadId: "thr_owner" }),
     ).rejects.toThrow(
-      `contains the workspace ${path.join(root, "thr_owner", "repair")}`,
+      `contains the folder ${path.join(root, "thr_owner", "repair")}`,
     );
 
     await expect
@@ -2815,7 +2815,7 @@ it("clears a thread's workspace and deletes its environment once no live thread 
     await expect(
       host.harness.callRpc("clearThread", { threadId: "thr_kept" }),
     ).rejects.toThrow(
-      `contains the workspace ${path.join(root, "thr_kept", "scratch")}`,
+      `contains the folder ${path.join(root, "thr_kept", "scratch")}`,
     );
     expect(report.archivedFiles.threadCount).toBe(0);
     expect(report.orphanCount).toBe(2);
@@ -3243,7 +3243,7 @@ it("refuses to clear storage containing a live Windows workspace with different 
   try {
     await expect(
       host.harness.callRpc("clearThread", { threadId: "thr_owner" }),
-    ).rejects.toThrow("contains the workspace");
+    ).rejects.toThrow("contains the folder");
     expect(worker).not.toHaveBeenCalled();
   } finally {
     await host.harness.lifecycle.dispose();
@@ -3350,7 +3350,7 @@ it("recovers interrupted checkouts without uncommitted changes and explains the 
               status: 409,
               code: "environment_needs_recovery",
               message:
-                "Needs recovery. Inspect the workspace, then run bb environment cleanup env_raced --recover.",
+                "Needs recovery. Inspect its folder, then run bb environment cleanup env_raced --recover.",
               body: null,
             });
           return null;

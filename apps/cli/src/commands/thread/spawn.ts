@@ -342,7 +342,7 @@ export function registerSpawnCommand(
     .requiredOption("--project <id>", "Project ID")
     .option(
       "--environment <id-or-path>",
-      "Existing environment ID or unmanaged workspace path",
+      "Existing environment ID or unmanaged folder path",
     )
     .option(
       "--new-environment <kind>",

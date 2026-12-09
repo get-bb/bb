@@ -12,6 +12,7 @@ import {
   type ThreadFileTableRow,
 } from "../../src/data/thread-files.js";
 import type { HistoryFixture } from "../../src/history-fixture.js";
+import { getOwnerUserId } from "../../src/data/users.js";
 import { registerCostGroup, type QueryCostCase } from "./case.js";
 
 const THREAD_FILES = "packages/db/src/data/thread-files.ts";
@@ -77,12 +78,18 @@ const THREAD_FILE_CASES: readonly QueryCostCase<ThreadFilesSeed>[] = [
   {
     name: `${THREAD_FILES}#insertHiddenThreadRow`,
     run: (db, _fixture, seed) =>
-      insertHiddenThreadRow(db, restoredThreadRow(seed), Date.now()),
+      insertHiddenThreadRow(db, restoredThreadRow(seed), {
+        hiddenAt: Date.now(),
+        importedByUserId: getOwnerUserId(db),
+      }),
   },
   {
     name: `${THREAD_FILES}#insertThreadTableRow`,
     prepare: (db, _fixture, seed) => {
-      insertHiddenThreadRow(db, restoredThreadRow(seed), Date.now());
+      insertHiddenThreadRow(db, restoredThreadRow(seed), {
+        hiddenAt: Date.now(),
+        importedByUserId: getOwnerUserId(db),
+      });
     },
     run: (db) =>
       insertThreadTableRow(db, {
@@ -101,7 +108,10 @@ const THREAD_FILE_CASES: readonly QueryCostCase<ThreadFilesSeed>[] = [
   {
     name: `${THREAD_FILES}#insertThreadHistoryRows`,
     prepare: (db, _fixture, seed) => {
-      insertHiddenThreadRow(db, restoredThreadRow(seed), Date.now());
+      insertHiddenThreadRow(db, restoredThreadRow(seed), {
+        hiddenAt: Date.now(),
+        importedByUserId: getOwnerUserId(db),
+      });
     },
     run: (db, _fixture, seed) =>
       insertThreadHistoryRows(db, {

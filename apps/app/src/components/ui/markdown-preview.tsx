@@ -99,6 +99,7 @@ import {
 } from "./markdown-link-routing.js";
 import {
   EMPTY_THREAD_MENTIONS,
+  ProjectMentionElement,
   ThreadMentionElement,
   ThreadMentionsContext,
   remarkThreadMentions,
@@ -372,7 +373,7 @@ function resolveMarkdownRemarkPlugins({
     return cached;
   }
   const plugins: MarkdownRemarkPlugins = [
-    remarkGfm,
+    [remarkGfm, { singleTilde: false }],
     [remarkMath, { singleDollarTextMath: false }],
     remarkInlineDollarMath,
   ];
@@ -1615,6 +1616,7 @@ function buildMarkdownComponents({
 
   if (hasThreadMentions) {
     components["bb-thread-mention"] = ThreadMentionElement;
+    components["bb-project-mention"] = ProjectMentionElement;
   }
 
   if (hasPromptMentions) {

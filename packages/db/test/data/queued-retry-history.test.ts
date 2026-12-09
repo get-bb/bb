@@ -12,6 +12,7 @@ import { createThread } from "../../src/data/threads.js";
 import { noopNotifier } from "../../src/notifier.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 it("supersedes an unaccepted retry without repeatedly walking long request history", () => {
   const db = createMigratedConnection();
   try {
@@ -25,6 +26,7 @@ it("supersedes an unaccepted retry without repeatedly walking long request histo
       },
     });
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -64,6 +66,7 @@ it("supersedes an unaccepted retry without repeatedly walking long request histo
       }
     })();
     const retry = createQueuedThreadMessage(db, noopNotifier, {
+      senderUserId: null,
       threadId: thread.id,
       content: [],
       model: "gpt-5",
@@ -156,10 +159,12 @@ it.each([
         },
       });
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
       const other = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
@@ -195,6 +200,7 @@ it.each([
         }),
       );
       const retry = createQueuedThreadMessage(db, noopNotifier, {
+        senderUserId: null,
         threadId: thread.id,
         content: [],
         model: "gpt-5",

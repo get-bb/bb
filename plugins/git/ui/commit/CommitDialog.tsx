@@ -135,7 +135,7 @@ export function CommitDialogContent({
       <DialogHeader className="px-6 pt-5 pb-3">
         <DialogTitle>Commit changes</DialogTitle>
         <DialogDescription>
-          Create a commit from the current workspace changes.
+          Create a commit from the current uncommitted changes.
         </DialogDescription>
       </DialogHeader>
       <form className="space-y-4 px-6 pt-1 pb-5" onSubmit={handleSubmit}>

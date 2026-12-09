@@ -45,7 +45,7 @@ export function registerOpenCommand(
     )
     .argument(
       "[path]",
-      "Thread-relative or absolute file path to open; absolute paths outside the workspace open from the thread's host",
+      "Thread-relative or absolute file path to open; absolute paths outside the thread's folder open from the thread's host",
     )
     .option("--line <number>", "Line number to focus")
     .option(
@@ -207,13 +207,13 @@ async function resolveThreadWorkspaceRoot(
 ): Promise<string> {
   const thread = await sdk.threads.get({ threadId });
   if (thread.environmentId === null) {
-    throw new Error(`Thread ${threadId} does not have an attached workspace.`);
+    throw new Error(`Thread ${threadId} does not have an attached folder.`);
   }
   const environment = await sdk.environments.get({
     environmentId: thread.environmentId,
   });
   if (environment.path === null) {
-    throw new Error(`Thread ${threadId} does not have a local workspace path.`);
+    throw new Error(`Thread ${threadId} does not have a local folder path.`);
   }
   return path.resolve(environment.path);
 }

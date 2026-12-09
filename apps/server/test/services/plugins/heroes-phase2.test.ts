@@ -186,12 +186,12 @@ describe("hero plugin: agent-enrichment (Phase 2 surfaces)", () => {
       "http://127.0.0.1:3334/api/v1/plugins/mentions/search?q=test",
     );
     expect(search.status).toBe(200);
-    const searchBody = (await search.json()) as {
-      ok: boolean;
-      groups: unknown;
-    };
-    expect(searchBody.ok).toBe(true);
-    expect(searchBody.groups).toEqual([
+    const groups = (await search.text())
+      .split("\n")
+      .filter((line) => line.length > 0)
+      .map((line) => JSON.parse(line) as { items: unknown[] })
+      .filter((group) => group.items.length > 0);
+    expect(groups).toEqual([
       {
         pluginId: "agent-enrichment",
         providerId: "docs",
@@ -227,6 +227,7 @@ describe("hero plugin: agent-enrichment (Phase 2 surfaces)", () => {
       },
     ];
     await sendThreadMessage(harness.deps, {
+      senderUserId: null,
       originPluginId: null,
       environment,
       payload: {
@@ -265,6 +266,7 @@ describe("hero plugin: agent-enrichment (Phase 2 surfaces)", () => {
     const { environment, thread } = seedThreadFixture(4);
     await expect(
       sendThreadMessage(harness.deps, {
+        senderUserId: null,
         originPluginId: null,
         environment,
         payload: {

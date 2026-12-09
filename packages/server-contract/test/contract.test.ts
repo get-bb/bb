@@ -331,7 +331,7 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
   },
   {
     reason:
-      "Personal workspace requests may omit hostId so the server can use the default connected local host.",
+      "Personal folder requests may omit hostId so the server can use the default connected local host.",
     fields: [
       "createThreadRequestSchema.environment.hostId",
       "forkThreadRequestSchema.environment.hostId",

@@ -58,6 +58,32 @@ describe("pi catalog child generations", () => {
     expect(second.models[0]?.isDefault).toBe(true);
     expect(readFileSync(spawnCounterPath, "utf8")).toBe("2");
   }, 60_000);
+
+  it("kills the catalog child when initial probe fails", async () => {
+    const workspace = mkdtempSync(join(tmpdir(), "bb-pi-catalog-"));
+    tempDirs.push(workspace);
+    const extensionPath = join(workspace, "bb-extension.mjs");
+    writeFileSync(extensionPath, BB_PI_EXTENSION_SOURCE);
+
+    const children = experimental_trackChildProcesses();
+    onTestFinished(() => {
+      children.killRunning();
+      children.dispose();
+    });
+
+    process.env[PI_BRIDGE_COMMAND_ENV] = process.execPath;
+    process.env[PI_BRIDGE_ARGS_ENV] = JSON.stringify([fakePiPath]);
+    process.env.FAKE_PI_FAIL_GET_STATE = "1";
+
+    await expect(getPiCatalog(workspace, extensionPath, {})).rejects.toThrow(
+      "probe failed",
+    );
+    await closeAllPiCatalogs();
+
+    const [piChild] = children.children;
+    expect(piChild).toBeDefined();
+    expect(children.running()).not.toContain(piChild);
+  }, 60_000);
 });
 
 const FAKE_MODEL = {

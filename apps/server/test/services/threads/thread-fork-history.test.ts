@@ -11,6 +11,7 @@ import {
   noopNotifier,
   upsertHost,
   type DbConnection,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import {
@@ -43,10 +44,12 @@ function seedSource(db: DbConnection) {
     source: { type: "local_path", hostId: host.id, path: "/tmp/fork-history" },
   });
   const source = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "codex",
   });
   const fork = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "codex",
     status: "pending",

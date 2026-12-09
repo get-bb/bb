@@ -95,7 +95,7 @@ type Step<R> =
 
 interface RunningCall<R> {
   next(): Promise<Step<R>>;
-  abort(): void;
+  abort(reason?: unknown): void;
 }
 
 interface Parked<R> {
@@ -174,8 +174,20 @@ export class Interactor<R> {
         const answer = elicitResultSchema.safeParse(
           caller.retry.inputResponses[PARKED_QUESTION],
         );
+        const onRetryAbort = (): void => {
+          parked.call.abort(caller.signal.reason);
+        };
+        if (caller.signal.aborted) {
+          onRetryAbort();
+        } else {
+          caller.signal.addEventListener("abort", onRetryAbort, { once: true });
+        }
         parked.answer(answer.success ? answer.data : CANCELLED);
-        return this.#settle(parked.call, seal);
+        try {
+          return await this.#settle(parked.call, seal);
+        } finally {
+          caller.signal.removeEventListener("abort", onRetryAbort);
+        }
       }
       first = {
         inputResponses: caller.retry.inputResponses,
@@ -403,7 +415,7 @@ export class Interactor<R> {
           waiter = resolve;
         });
       },
-      abort: () => abort.abort(),
+      abort: (reason?: unknown) => abort.abort(reason),
     };
   }
 }

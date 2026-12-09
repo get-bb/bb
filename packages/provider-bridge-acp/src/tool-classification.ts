@@ -562,7 +562,7 @@ export function classifyAcpToolCall(
   injected?: AcpInjectedTool,
   options?: AcpToolCallPathOptions,
 ): AcpClassifiedToolCall {
-  if (injected !== undefined && isInjectedToolCandidate(event)) {
+  if (injected !== undefined) {
     return bbToolItem(event, injected);
   }
   const operation = classifyAcpToolCallOperation(event, options);

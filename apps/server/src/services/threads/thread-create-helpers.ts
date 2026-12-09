@@ -100,6 +100,7 @@ export function createThreadRecord(
   try {
     const thread = createThread(deps.db, deps.hub, {
       projectId: args.request.projectId,
+      createdByUserId: args.request.createdByUserId,
       environmentId: args.environmentId,
       providerId: args.request.providerId,
       title: args.request.title ?? null,

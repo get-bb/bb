@@ -173,6 +173,15 @@ afterEach(() => {
 });
 
 describe("QueuedMessagesList", () => {
+  it("keeps approximation tildes literal in the Markdown preview", () => {
+    const text = "The pilot (~$5) and the full run (~$25).";
+    const { container, getByText } = renderQueuedMessages([
+      makeQueuedMessage("tilde-row", text),
+    ]);
+    expect(getByText(text)).toBeTruthy();
+    expect(container.querySelector("del")).toBeNull();
+  });
+
   it.each([
     { kind: "host-offline", hostName: "M4" },
     { kind: "provisioning" },
@@ -264,7 +273,7 @@ describe("QueuedMessagesList", () => {
       container.querySelector(
         '[data-queued-message-id="q_system"] [data-queued-message-wait]',
       )?.textContent,
-    ).toContain("Waiting for workspace");
+    ).toContain("Waiting for environment");
     expect(
       getByText("thr_sender").closest(".prompt-mention-pill"),
     ).not.toBeNull();
@@ -1911,7 +1920,7 @@ describe("queued row affordances", () => {
     expect(
       getByText("Thread stopped before the message could dispatch"),
     ).toBeDefined();
-    expect(queryByText("Waiting for workspace")).toBeNull();
+    expect(queryByText("Waiting for environment")).toBeNull();
     expect(
       container.querySelector("[data-queued-message-failed]"),
     ).not.toBeNull();

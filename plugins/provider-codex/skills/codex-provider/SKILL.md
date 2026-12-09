@@ -25,7 +25,7 @@ When switching between local Codex and Account Pooler routing, bb checks the
 provider returned by a successful resume and handles Codex's structured
 provider-mismatch and missing-pool errors. When migration is needed, bb forks
 the complete native history into the selected provider before sending a turn.
-BB retains the thread, workspace, visible history, and original native session.
+BB retains the thread, environment, visible history, and original native session.
 A copied Goal waits for the next explicit turn. A failed migration stops the
 turn and reports the provider error. This recovery applies to BB sessions.
 

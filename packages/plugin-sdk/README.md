@@ -39,7 +39,7 @@ adds `noopener noreferrer` unless `rel` explicitly contains `opener`, so a
 newly opened page cannot control BB by accident. The frontend harness records
 both forms in `navigateCalls` and accepts an `openUrl` behavior option.
 
-Use `experimental_FileLink` for an explicit live workspace, host, or
+Use `experimental_FileLink` for an explicit live folder, host, or
 thread-storage file. Ordinary activation opens the shared BB preview and its
 context menu exposes built-in/plugin viewers, preferred external opening, and
 copy actions. Valid targets expose an encoded, scheme-safe anchor href so
@@ -55,7 +55,7 @@ the current host accepted the intent. Pass `opener: "<id>"` to
 `experimental_useCanOpenFileExternally(target)` hook reports whether the
 external open can succeed now (false while loading) and re-renders the
 component when that changes; use it to disable an Open externally control.
-Targets never infer an ambient workspace.
+Targets never infer an ambient environment.
 The frontend harness records both methods and accepts `openFilePreview`,
 `openFileExternally`, and `canOpenFileExternally` behavior options.
 

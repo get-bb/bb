@@ -1042,6 +1042,7 @@ export interface PluginRpc {
    * `{ ok: false, error: { code, message, issues? } }`. Each handler gets
    * the call's context as its second argument; `experimental_caller` names
    * the plugin that called through `bb.sdk.plugins.callRpc`, or `client`,
+   * `experimental_user` is the bb user the call acts for,
    * and `experimental_signal` aborts when the caller stops waiting or this
    * plugin instance is reloaded, disabled or removed.
    */
@@ -2528,8 +2529,8 @@ export interface BbPluginApi {
    * server binds it before loading plugins, so it is available from the
    * moment factories run there — but isolated harnesses may not, so prefer
    * using it from handlers, services, and timers for portability.
-   * `threads.spawn` and `threads.fork` default `origin` to "plugin" and, for
-   * that origin, `originPluginId` to this plugin's id unless you set them.
+   * `threads.spawn` and `threads.fork` default `origin` to "plugin", and for
+   * that origin `originPluginId` is always this plugin's id.
    * Seeding `pluginMetadata` always attributes the new thread to this plugin,
    * overriding an explicit `origin` or `originPluginId`.
    */

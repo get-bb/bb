@@ -879,7 +879,7 @@ describe("CommandPalette", () => {
 
     const actionRows = within(bucketGroup("Actions")).getAllByRole("option");
     expect(actionRows[0]?.textContent).not.toContain("Window and layout");
-    expect(actionRows[1]?.textContent).not.toContain("Workspace");
+    expect(actionRows[1]?.textContent).not.toContain("Files and terminal");
     expect(actionRows[2]?.textContent).not.toContain("Composer and models");
     expect(actionRows[3]?.textContent).toContain("Browser");
     for (const row of [...threadRows, ...actionRows]) {
@@ -2046,7 +2046,7 @@ describe("CommandPalette", () => {
 
     await waitFor(() => expect(optionTitles()).toHaveLength(1));
     expect(selectedOption()?.textContent).toContain("Open terminal");
-    expect(selectedOption()?.textContent).not.toContain("Workspace");
+    expect(selectedOption()?.textContent).not.toContain("Files and terminal");
     expect(within(commandList()).queryAllByRole("group")).toHaveLength(0);
   });
 
@@ -2057,7 +2057,7 @@ describe("CommandPalette", () => {
 
     for (const [query, title] of [
       ["window and layout", "Toggle panel"],
-      ["workspace", "Open terminal"],
+      ["files and terminal", "Open terminal"],
       ["composer and models", "Focus composer"],
     ]) {
       fireEvent.change(searchField(), { target: { value: query } });

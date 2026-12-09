@@ -42,7 +42,7 @@ const gitSecondaries: SplitButtonMenuAction[] = [
 ];
 
 const openInVSCodeAction: SplitButtonAction = {
-  label: "Open workspace in VS Code",
+  label: "Open folder in VS Code",
   onSelect: noop,
   content: <EditorIcon src={vscodeIcon} alt="VS Code" />,
 };
@@ -121,9 +121,9 @@ export function Overview() {
           primaryTooltip="Open in VS Code"
           secondaryActions={editorSecondaries}
           className="px-1"
-          triggerLabel="Choose another app to open workspace"
+          triggerLabel="Choose another app to open folder"
           triggerTooltip="Choose another app"
-          mobileTitle="Open Workspace"
+          mobileTitle="Open Folder"
         />
       </StoryRow>
       <StoryRow label="disabled">
@@ -140,9 +140,9 @@ export function Overview() {
           primaryTooltip="Open in VS Code"
           secondaryActions={editorSecondaries}
           className="px-1"
-          triggerLabel="Choose another app to open workspace"
+          triggerLabel="Choose another app to open folder"
           triggerTooltip="Choose another app"
-          mobileTitle="Open Workspace"
+          mobileTitle="Open Folder"
           defaultOpen
           modal={false}
         />

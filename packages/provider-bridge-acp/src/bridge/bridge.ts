@@ -524,7 +524,11 @@ async function forwardDynamicToolCall(
 
   const controller = new AbortController();
   session.pendingToolCalls.add(controller);
-  session.translator.noteInjectedToolCall(session.bbThreadId, args.tool);
+  session.translator.noteInjectedToolCall(
+    session.bbThreadId,
+    args.tool,
+    args.arguments,
+  );
   try {
     const result = await sendRuntimeRequest(
       "item/tool/call",
@@ -2494,7 +2498,7 @@ async function handleFsWriteTextFile(
   ) {
     responder.error(
       -32000,
-      `File writes outside the workspace are denied by BB's accept-edits permission mode: ${parsed.data.path}`,
+      `File writes outside the thread's folders are denied by BB's accept-edits permission mode: ${parsed.data.path}`,
     );
     return;
   }

@@ -227,11 +227,11 @@ and list a skill file that several of them read once, as Shared. BB also
 reads configured Pi, omp, Grok, and Hermes skill directories, plus enabled
 provider plugin skills.
 
-BB reads Pi's global `~/.pi/agent` files and each workspace's `.pi` files.
+BB reads Pi's global `~/.pi/agent` files and each thread folder's `.pi` files.
 This includes settings, credentials, models, packages, extensions, skills,
 prompts, themes, and context files. Pi extensions can add models and tools.
 BB loads project resources only after Pi's saved or global trust policy approves
-the workspace. An unresolved `ask` decision stays untrusted because BB has no Pi
+the folder. An unresolved `ask` decision stays untrusted because BB has no Pi
 trust prompt.
 You can still use the Pi CLI and `/login` to create this configuration.
 
@@ -241,7 +241,7 @@ Custom ACP agents are configured through the ACP providers plugin's
 `reasoningCli` or `nativeReasoning` reasoning settings. The optional
 `nativeSkillRoots` field adds provider-native skills to the composer. Its
 `user` paths resolve from the target host home directory. Its `project` paths
-resolve from the selected workspace.
+resolve from the selected environment's folder.
 Top-level `sharedSkillRoots` uses the same `user` and `project` path format.
 BB lists these sources as read-only skills. BB injects them into Codex, Claude,
 Pi, and ACP threads. This permits one physical skill collection for BB and a

@@ -4372,7 +4372,7 @@ describe("ComposerBox mention triggers", () => {
     });
 
     await focusPromptEnd(promptBoxRef);
-    const workspaceLabel = await screen.findByText("Workspace");
+    const workspaceLabel = await screen.findByText("Folder");
     const menu = workspaceLabel.closest(".overflow-hidden");
     if (!(menu instanceof HTMLElement)) {
       throw new Error("Expected mention menu");

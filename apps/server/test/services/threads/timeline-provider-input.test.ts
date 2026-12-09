@@ -11,6 +11,7 @@ import {
   insertEvents,
   noopNotifier,
   upsertHost,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { DbConnection } from "@bb/db";
@@ -32,6 +33,7 @@ function setup(): { db: DbConnection; thread: Thread } {
     source: { type: "local_path", hostId: host.id, path: "/tmp/test" },
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     originPluginId: "timeline-launcher",
     pluginMetadata: {
       pluginId: "timeline-launcher",

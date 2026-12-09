@@ -30,10 +30,10 @@ describe("GitStatusRowView", () => {
         failure: undefined,
         errorMessage,
       });
-    const stale = render("Workspace status unavailable.");
+    const stale = render("Git status unavailable.");
     expect(stale).toContain("3 ahead of main");
     expect(stale).toContain(
-      "Couldn&#x27;t refresh: Workspace status unavailable. Showing the last known status.",
+      "Couldn&#x27;t refresh: Git status unavailable. Showing the last known status.",
     );
     expect(render(null)).not.toContain("Couldn&#x27;t refresh");
   });

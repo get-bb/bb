@@ -332,6 +332,7 @@ vi.mock("@/hooks/queries/system-queries", () => ({
     data: {
       primaryHostId: "host_1",
       generalSettings: defaultAppSettings,
+      experiments: { serverRoutes: false },
       serverAccess: {
         providers: [
           {
@@ -641,7 +642,7 @@ const CHECKOUT_PROVIDER: SystemEnvironmentProvider = {
 const PERSONAL_WORKSPACE_PROVIDER: SystemEnvironmentProvider = {
   machineProviderId: null,
   id: "personal-workspace",
-  displayName: "Personal workspace",
+  displayName: "Personal folder",
   description: "Prepare a workspace for this thread.",
   icon: "Folder",
   logoUrl: null,

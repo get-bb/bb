@@ -373,7 +373,7 @@ function groupLabel(
   }
   return item.mention.source === "thread-storage"
     ? ["path:thread-storage", "Thread storage"]
-    : ["path:workspace", "Workspace"];
+    : ["path:workspace", "Folder"];
 }
 
 function resultsState(

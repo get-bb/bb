@@ -84,7 +84,7 @@ function createLifecycleDiagramTransitionGroups(
           groups,
           transition: {
             from,
-            label: `${label} (workspace on disk)`,
+            label: `${label} (folder on disk)`,
             to: to.withWorkspacePath,
           },
         });
@@ -92,7 +92,7 @@ function createLifecycleDiagramTransitionGroups(
           groups,
           transition: {
             from,
-            label: `${label} (no workspace)`,
+            label: `${label} (no folder)`,
             to: to.withoutWorkspacePath,
           },
         });

@@ -407,7 +407,7 @@ describe("ThreadPromptContextBanner", () => {
     expect(markup).toContain("Environment unavailable");
     expect(markup).not.toContain("Thread is archived");
     expect(markup).toContain(">Unarchive<");
-    expect(markup).not.toContain("Restore workspace");
+    expect(markup).not.toContain("Restore environment");
   });
 
   it("offers restoring the workspace once the thread is live again", () => {
@@ -424,7 +424,7 @@ describe("ThreadPromptContextBanner", () => {
     );
 
     expect(markup).toContain("Environment unavailable");
-    expect(markup).toContain(">Restore workspace<");
+    expect(markup).toContain(">Restore environment<");
   });
 
   it("shows the restore action as pending while it runs", () => {

@@ -444,7 +444,7 @@ describe("bb thread organization commands", () => {
       json: { mode: "steer" },
     });
     expect(console.log).toHaveBeenCalledWith(
-      "Queued message queued-1 is still queued (waiting for the workspace)",
+      "Queued message queued-1 is still queued (waiting for the environment)",
     );
   });
 });

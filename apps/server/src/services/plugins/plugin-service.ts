@@ -35,6 +35,7 @@ import {
   type ExperimentalPluginProviderEnvHealthContext,
   type PluginRpcError,
   type ExperimentalPluginRpcCaller,
+  type ExperimentalPluginRpcUser,
 } from "@get-bb/plugin-sdk";
 import {
   enforcePluginCliOutputLimit,
@@ -477,6 +478,7 @@ export interface PluginService {
     handler: PluginRpcHandler,
     input: unknown,
     caller: ExperimentalPluginRpcCaller,
+    user: ExperimentalPluginRpcUser,
     signal: AbortSignal | null,
   ): Promise<
     { ok: true; result: JsonValue } | { ok: false; error: PluginRpcError }
@@ -525,7 +527,7 @@ export interface PluginService {
     projectId: string | null;
     threadId: string | null;
     signal: AbortSignal;
-  }): Promise<PluginMentionSearchGroup[]>;
+  }): AsyncIterable<PluginMentionSearchGroup>;
   resolveMention(args: {
     pluginId: string;
     itemId: string;
@@ -540,6 +542,11 @@ export interface PluginService {
 }
 
 const DEFAULT_MENTION_SEARCH_TIMEOUT_MS = 2_000;
+
+interface PendingMentionSearch {
+  index: number;
+  group: PluginMentionSearchGroup;
+}
 const DEFAULT_MENTION_RESOLVE_TIMEOUT_MS = 10_000;
 const DEFAULT_PROVIDER_ENV_RESOLVE_TIMEOUT_MS = 5_000;
 const DEFAULT_STABILIZATION_WINDOW_MS = 30_000;
@@ -2421,7 +2428,15 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       );
     },
 
-    async invokeRpcHandler(owner, method, handler, input, caller, signal) {
+    async invokeRpcHandler(
+      owner,
+      method,
+      handler,
+      input,
+      caller,
+      user,
+      signal,
+    ) {
       const outcome = await invokeWrapped(
         owner,
         `rpc ${method}`,
@@ -2436,6 +2451,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           try {
             result = await handler.handler(parsedInput, {
               experimental_caller: caller,
+              experimental_user: user,
               experimental_signal: invocationSignal,
             });
           } catch (error) {
@@ -2869,16 +2885,17 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       return contributions;
     },
 
-    async searchMentions(args) {
+    async *searchMentions(args) {
       const entries = [...loaded.entries()].sort(([a], [b]) =>
         a.localeCompare(b),
       );
-      if (entries.length === 0) return [];
-      const tasks: Array<Promise<PluginMentionSearchGroup | null>> = [];
+      const pending = new Map<number, Promise<PendingMentionSearch>>();
       for (const [id, plugin] of entries) {
         for (const record of [...plugin.handle.mentionProviders]) {
           if (!record.triggers.includes(args.trigger)) continue;
-          tasks.push(
+          const index = pending.size;
+          pending.set(
+            index,
             (async () => {
               const outcome = await invokeWrapped(
                 plugin,
@@ -2902,20 +2919,24 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
                 },
                 args.signal,
               );
-              if (!outcome.ok || outcome.value.length === 0) return null;
               return {
-                pluginId: id,
-                providerId: record.id,
-                label: record.label,
-                items: outcome.value,
+                index,
+                group: {
+                  pluginId: id,
+                  providerId: record.id,
+                  label: record.label,
+                  items: outcome.ok ? outcome.value : [],
+                },
               };
             })(),
           );
         }
       }
-      return (await Promise.all(tasks)).filter(
-        (group): group is PluginMentionSearchGroup => group !== null,
-      );
+      while (pending.size > 0) {
+        const settled = await Promise.race(pending.values());
+        pending.delete(settled.index);
+        yield settled.group;
+      }
     },
 
     async resolveMention({ pluginId, itemId }) {

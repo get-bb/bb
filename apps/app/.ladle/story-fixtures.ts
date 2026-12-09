@@ -368,7 +368,7 @@ export const STORY_ENVIRONMENT_PROVIDERS: readonly SystemEnvironmentProvider[] =
     {
       machineProviderId: null,
       id: "personal-workspace",
-      displayName: "Personal workspace",
+      displayName: "Personal folder",
       description: "Create a personal directory without a project.",
       icon: "Folder",
       logoUrl: null,

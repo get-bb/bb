@@ -220,7 +220,7 @@ describe("bb git", () => {
       { environment: { ...ENVIRONMENT, isGitRepo: false } },
     );
     expect(await stdout(fake, ["status", "env-1"])).toBe(
-      "Status unavailable: Workspace status is not available for non-git environments\n",
+      "Status unavailable: Git status is not available for non-git environments\n",
     );
   });
 

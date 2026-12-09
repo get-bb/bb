@@ -10,6 +10,7 @@ import {
   noopNotifier,
   getLatestStoredConversationOutlineSequence,
   getLatestThreadSequence,
+  getOwnerUserId,
 } from "@bb/db";
 import {
   buildThreadConversationOutline,
@@ -719,6 +720,7 @@ describe("incremental conversation outlines", () => {
       const firstThread = testThread.thread;
       for (let index = 0; index < 16; index += 1) {
         testThread.thread = createThread(testThread.db, noopNotifier, {
+          createdByUserId: getOwnerUserId(testThread.db),
           projectId: testThread.projectId,
           providerId: "codex",
           status: "active",

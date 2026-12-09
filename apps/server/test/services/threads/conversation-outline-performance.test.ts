@@ -12,6 +12,7 @@ import {
   threads,
   upsertHost,
   type SlowDbQueryLogFields,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import { eq } from "drizzle-orm";
@@ -38,6 +39,7 @@ function setup(status: Thread["status"] = "starting") {
     source: { type: "local_path", hostId: host.id, path: "/tmp/test" },
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "codex",
     status,

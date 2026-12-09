@@ -419,6 +419,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
 
   let disposed = false;
   const killing = new Map<string, Promise<void>>();
+  const executingCommands = new Set<string>();
 
   async function killOnce(memo: WorkMemo): Promise<boolean> {
     try {
@@ -769,6 +770,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
           },
         };
       };
+      executingCommands.add(memo.id);
       try {
         if (first) {
           const env = await commandEnvironment(api.conversationId);
@@ -872,6 +874,8 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
           return uncollected("unreachable", spanText(error.waitedMs));
         }
         throw error;
+      } finally {
+        executingCommands.delete(memo.id);
       }
     },
   });
@@ -1207,7 +1211,7 @@ export function createMachineTools(args: MachineToolsArgs): MachineTools {
     tools,
     stopLeftover(memos) {
       const memo = memos?.[COMMAND_MEMO];
-      if (isWorkMemo(memo)) {
+      if (isWorkMemo(memo) && !executingCommands.has(memo.id)) {
         void killCommand(memo);
       }
     },

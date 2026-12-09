@@ -32,6 +32,7 @@ import {
 import { upsertHost } from "../../src/data/hosts.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 function textInput(text: string): PromptInput[] {
   return [{ type: "text", text, mentions: [] }];
 }
@@ -46,6 +47,7 @@ function setup() {
     source: { type: "local_path", hostId: host.id, path: "/tmp/test" },
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "codex",
   });
@@ -58,6 +60,7 @@ function queue(
   text = "hello",
 ) {
   return createQueuedThreadMessage(db, noopNotifier, {
+    senderUserId: null,
     threadId,
     content: textInput(text),
     model: "gpt-5",
@@ -171,6 +174,7 @@ describe("queued message waits", () => {
   it("refuses to write a wait on a row belonging to another thread", () => {
     const { db, project, thread } = setup();
     const other = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -274,6 +278,7 @@ describe("listDueScheduledQueuedThreadMessages", () => {
       ["deleted", deleteThread],
     ] as const) {
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
@@ -333,6 +338,7 @@ describe("wait lookups", () => {
   it("lists a thread's rows by wait kind, in queue order, scoped to that thread", () => {
     const { db, project, thread } = setup();
     const otherThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });

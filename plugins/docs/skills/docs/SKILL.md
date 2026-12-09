@@ -60,13 +60,13 @@ bb docs pull plans --folder --vault personal --into ./docs-work
 bb docs pull --all --vault personal --into ./docs-work
 ```
 
-Always edit the pulled files with ordinary workspace tools, then run `status`
+Always edit the pulled files with ordinary file tools, then run `status`
 before `push`. The manifest in `.bb-docs-state.json` records stable vault paths
 and remote SHA-256 versions; do not edit it. Pull and push fail closed with
 exit 3 when both the local and vault copies changed. Resolve the content
 manually, then pull or push again. `push --dry-run --diff` previews without
 writing. A host thread defaults to its environment machine. A bb harness thread has
-no environment and must pass `--workspace-host <machine>` for workspace file
+no environment and must pass `--workspace-host <machine>` for local file
 commands (pull, push, status, and proposal files); never infer the host from
 the CLI machine. Outside a thread, the server machine is the default.
 
@@ -109,7 +109,7 @@ Markdown documents and full HTML artifacts.
 
 When the user asks to update a mentioned document or revise a pending proposal,
 keep the saved file intact and propose the revision for approval. Read the
-current file and proposal first, write the complete candidate into a workspace
+current file and proposal first, write the complete candidate into a local
 Markdown file, then run:
 
 ```sh

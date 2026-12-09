@@ -3,13 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Give every thread without a project its own personal workspace on the machine",
+  "description": "Give every thread without a project its own personal folder on the machine",
   "engines": {
     "bb": ">=0.0"
   },
   "bb": {
-    "name": "Personal workspace",
-    "description": "Give every thread without a project its own personal workspace on the machine",
+    "name": "Personal folder",
+    "description": "Give every thread without a project its own personal folder on the machine",
     "branding": {
       "icon": "Folder"
     },

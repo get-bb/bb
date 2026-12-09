@@ -1296,7 +1296,7 @@ class World {
   async writeWork(label: string, kind: RecordedWork["kind"]): Promise<void> {
     await this.step(`write ${kind} in ${label}`, async () => {
       const path = this.environmentOf(label).path;
-      if (path === null) throw new Error(`${label} has no workspace path`);
+      if (path === null) throw new Error(`${label} has no folder path`);
       const name = `${kind}-${this.work.length}`;
       if (kind === "worktree-ref") {
         await git(path, "update-ref", `refs/worktree/${name}`, "HEAD");

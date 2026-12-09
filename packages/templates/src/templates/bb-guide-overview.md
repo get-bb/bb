@@ -58,7 +58,7 @@ to <dataDir>/logs/cli-errors.jsonl; `bb diagnostics cli-errors [--since 7d]
 
 To make a repo work with bb worktrees, run `bb guide environments` for the
 repo-level `.bb-env-setup.sh` and `.bb-env-teardown.sh` hooks. Run `bb guide
-agent-configuration` for the data-dir and workspace files that customize agent
+agent-configuration` for the data-dir and folder files that customize agent
 behavior.
 
 Run `bb guide <chapter>` for command details:

@@ -96,6 +96,7 @@ function makeThreadResponse(
       displayStatus: "pending",
     },
     canSpawnChild: false,
+    failedTurn: null,
     queuedMessageCount: 1,
     ...thread,
   });

@@ -96,7 +96,11 @@ import {
   scheduleThreadProvisioningAdvance,
 } from "../../services/threads/thread-provisioning.js";
 import { archiveThreadAndChildren } from "../../services/threads/thread-archive.js";
-import { getRequestSource } from "../../request-context.js";
+import {
+  attributeToVerifiedCaller,
+  getRequestSource,
+  getRequestUser,
+} from "../../request-context.js";
 import {
   requireThreadCommandEnvironment,
   requireThreadHostCommandEnvironment,
@@ -232,16 +236,32 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
   const keyedSends = new Map<string, Promise<SendMessageResponse>>();
   post(routes.send, async (context, payload) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
+    const attributedPayload = {
+      ...payload,
+      ...attributeToVerifiedCaller(deps.logger, getRequestSource(context), {
+        senderThreadId: payload.senderThreadId,
+        originPluginId: payload.originPluginId,
+      }),
+    };
+    const senderUserId = getRequestUser(context);
     const key = context.req.header(IDEMPOTENCY_KEY_HEADER);
     if (key === undefined) {
       return context.json(
-        await acceptThreadSendRequest(deps, { payload, thread }),
+        await acceptThreadSendRequest(deps, {
+          payload: attributedPayload,
+          senderUserId,
+          thread,
+        }),
       );
     }
     const id = `${thread.id} ${key}`;
     let result = keyedSends.get(id);
     if (result === undefined) {
-      result = acceptThreadSendRequest(deps, { payload, thread });
+      result = acceptThreadSendRequest(deps, {
+        payload: attributedPayload,
+        senderUserId,
+        thread,
+      });
       keyedSends.set(id, result);
       result.then(
         () => {
@@ -264,6 +284,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
     const result = await editThreadMessage(deps, {
       environment,
       payload,
+      senderUserId: getRequestUser(context),
       thread,
     });
     return context.json(result);
@@ -278,8 +299,14 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
 
   post(routes.createQueuedMessage, async (context, payload) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
+    const { senderThreadId } = attributeToVerifiedCaller(
+      deps.logger,
+      getRequestSource(context),
+      { senderThreadId: payload.senderThreadId, originPluginId: undefined },
+    );
     const queuedMessage = await createQueuedMessageForThread(deps, {
-      payload,
+      payload: { ...payload, senderThreadId },
+      senderUserId: getRequestUser(context),
       thread,
     });
     return context.json(queuedMessage, 201);
@@ -496,7 +523,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
 
   post(routes.compact, async (context) => {
     const thread = requirePublicThread(deps.db, context.req.param("id"));
-    await compactThreadContext(deps, thread);
+    await compactThreadContext(deps, thread, getRequestUser(context));
     return context.json(operationInProgress());
   });
 
@@ -739,7 +766,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
       throw new ApiError(
         409,
         "invalid_request",
-        "Thread is no longer idle, so its workspace cannot be restored",
+        "Thread is no longer idle, so its environment cannot be restored",
       );
     }
     const restoringThread = requirePublicThread(deps.db, thread.id);

@@ -114,7 +114,7 @@ Android APK; see [configuration.md](configuration.md)).
 
 ### Windows drive-letter paths
 
-Native Windows hosts use drive-letter paths for projects and workspaces:
+Native Windows hosts use drive-letter paths for projects and folders:
 
 - A drive-letter path such as `C:\Users\me\repo` is stored in one spelling:
   upper-case drive letter, backslash separators, and no trailing separator.
@@ -124,8 +124,8 @@ Native Windows hosts use drive-letter paths for projects and workspaces:
   case-sensitive.
 - UNC network paths (`\\server\share\repo`) are refused; map the share to a
   drive letter.
-- Paths relative to a workspace stay `/`-separated in the API on every
-  platform.
+- Paths relative to an environment's folder stay `/`-separated in the API on
+  every platform.
 
 ### Maintainer-only or best-effort surfaces
 

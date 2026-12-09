@@ -23,7 +23,9 @@ import { WorkspaceChangesList } from "../workspace-changes-list.js";
 import { useChangedFileActions } from "../changed-files.js";
 import { useMergeBase, type MergeBaseState } from "../merge-base.js";
 import {
+  useGitOtherRepoChanges,
   useGitStatus,
+  useGitStatusRows,
   useGitWorkspaces,
   useShowGitChanges,
 } from "../queries.js";
@@ -37,6 +39,7 @@ import {
   WorktreeIcon,
   WorktreeLabel,
   WorktreeState,
+  worktreeChangeTally,
   worktreeTitle,
   type Worktree,
   type WorktreeTallies,
@@ -51,26 +54,22 @@ const BODY_ID = "thread-prompt-banner-git-body";
 
 type SegmentPart = "summary" | "action" | "details";
 
-interface WorktreeChanges {
-  environmentId: string;
-  section: WorkspaceChangedFilesSection<WorkspaceFileStatus>;
-}
-
-function useWorktreeChanges(
-  threadId: string,
-  enabled: boolean,
-): readonly WorktreeChanges[] {
+function useWorktreesHaveChanges(threadId: string, enabled: boolean): boolean {
   const environmentIds = useThreadWorktreeIds(threadId, enabled);
   const workspaces = useGitWorkspaces(environmentIds);
-  return useMemo(
-    () =>
-      environmentIds.flatMap((environmentId) => {
-        const section = selectWorkspaceChangedFilesSection(
-          workspaces.get(environmentId),
-        );
-        return section === null ? [] : [{ environmentId, section }];
-      }),
-    [environmentIds, workspaces],
+  const statusRows = useGitStatusRows(environmentIds);
+  const otherRepos = useGitOtherRepoChanges(
+    environmentIds.filter((environmentId) => {
+      const outcome = statusRows?.[environmentId]?.outcome;
+      return outcome === "available" || outcome === "not_applicable";
+    }),
+  );
+  return environmentIds.some(
+    (environmentId) =>
+      (worktreeChangeTally(
+        workspaces.get(environmentId),
+        otherRepos?.[environmentId]?.repos ?? null,
+      )?.filesCount ?? 0) > 0,
   );
 }
 
@@ -81,11 +80,11 @@ export function useChangedFilesSegmentVisible({
   const show = useShowGitChanges();
   const environmentId = show ? (environment?.id ?? null) : null;
   const { workspace } = useGitStatus(environmentId);
-  const worktreeChanges = useWorktreeChanges(
+  const worktreesHaveChanges = useWorktreesHaveChanges(
     threadId,
     show && environment === null,
   );
-  if (environment === null) return worktreeChanges.length > 0;
+  if (environment === null) return worktreesHaveChanges;
   return (
     environmentId !== null &&
     selectWorkspaceChangedFilesSection(workspace) !== null

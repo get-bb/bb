@@ -10,7 +10,7 @@ Environment commands
 Environments determine where threads run. Multiple threads can share an environment
 (e.g., a coding thread and a review thread in the same worktree).
 The first-party choices are Project checkout (the project's existing directory),
-Worktree (a fresh Git worktree), and Personal workspace (a projectless workspace).
+Worktree (a fresh Git worktree), and Personal folder (a projectless folder).
 
 New Worktree branches start at the selected base without an upstream, regardless
 of Git's branch.autoSetupMerge setting. Publish with `git push -u origin HEAD`
@@ -25,7 +25,7 @@ Making your repo work with bb:
 
   Commit a .bb-env-setup.sh script at the repo root when new bb worktrees need
   repo-specific setup. After bb creates a new managed worktree environment, it
-  looks for .bb-env-setup.sh inside that new workspace. If the file is absent,
+  looks for .bb-env-setup.sh inside that new worktree. If the file is absent,
   provisioning continues with no error.
 
   The script must be tracked by git. A fresh worktree only checks out tracked
@@ -33,7 +33,7 @@ Making your repo work with bb:
   present and will not run.
 
   BB runs the hook as `env bash .bb-env-setup.sh` with cwd set to the new
-  workspace. On Windows it runs the script with the bash that Git for Windows
+  worktree. On Windows it runs the script with the bash that Git for Windows
   installs, so the same script works there; without Git for Windows the hook
   fails with a message naming it. The hook
   inherits the host daemon's sanitized environment: NODE_ENV and every BB_*
@@ -42,14 +42,14 @@ Making your repo work with bb:
 
   When an environment also creates folder worktrees of the project's other
   repositories, each new folder worktree runs its own .bb-env-setup.sh first,
-  in order, then the main workspace's runs; teardown runs in the main
-  workspace first, then in each folder in reverse. Setup runs only for new
+  in order, then the main folder's runs; teardown runs in the main
+  folder first, then in each folder in reverse. Setup runs only for new
   contents: when a thread takes a warm worktree, a folder worktree that had to
   be moved to its repository's newer default branch runs its setup again,
-  then the main workspace's; untouched folders do not.
+  then the main folder's; untouched folders do not.
 
   Hooks run only in paths bb created and owns, such as new worktrees and
-  checkouts bb cloned; attached project checkouts and personal workspaces never
+  checkouts bb cloned; attached project checkouts and personal folders never
   run hooks. A server restart does not interrupt a running hook, but a daemon
   restart leaves its outcome unknown.
 
@@ -122,7 +122,7 @@ Making your repo work with bb:
     --machine <id-or-name>               Machine; defaults to the project's default checkout machine
     --host <id-or-name>                  Alias for --machine
     --provider <id>                       Environment provider; defaults to worktree (personal
-                                          workspace for the personal project). Providers written for
+                                          folder for the personal project). Providers written for
                                           the version-1 contract are refused: they need a thread
     --inputs <json>                       Provider inputs (requires --provider); omitted means {},
                                           so the provider's defaults apply
@@ -159,7 +159,7 @@ Making your repo work with bb:
                                           its main folder, its extra folders, and repos found
                                           up to two levels inside a folder that is not a repo
 
-  bb environment paths <id>               Search workspace paths
+  bb environment paths <id>               Search folder paths
     --query <query>                       Fuzzy path query
     --limit <count>                       Maximum results
     --files                               Include only files unless combined with --directories
@@ -210,22 +210,22 @@ Making your repo work with bb:
 
   Recovery requires a Linux or macOS host. It refuses while a setup/hook is
   still active, while any process owned by the daemon UID has its cwd or a
-  mapped file path under the workspace, or while any such process cannot be
+  mapped file path under the folder, or while any such process cannot be
   inspected. Linux reads `/proc`; macOS uses `lsof` and refuses recovery if
   `lsof` is missing or fails. An uninspectable setuid process that runs under
   another effective UID, such as the `login` process behind each macOS
   terminal tab or `fusermount3` on Linux, counts as another user's process.
   On Linux, an uninspectable process in the daemon's own mount namespace, such
   as `systemd --user`, `sshd-session` or `gpg-agent`, is not a blocker, so a
-  non-dumpable program running inside the workspace is not detected. A process
+  non-dumpable program running inside the folder is not detected. A process
   in another mount namespace, such as a container, is checked through its own
   mount table: it blocks recovery when its cwd or a mapped file is in the
-  workspace, or, if it cannot be inspected, when one of its mounts exposes the
-  workspace or a parent directory. The guard compares paths,
+  folder, or, if it cannot be inspected, when one of its mounts exposes the
+  folder or a parent directory. The guard compares paths,
   including deleted paths, rather than shared inode identity. It does not kill
   processes. Processes owned by other users require separate inspection before
-  recovery. Stop or move your own workspace users first. Windows hosts and
-  unavailable daemons refuse recovery.
+  recovery. Stop or move your own processes using the folder first. Windows
+  hosts and unavailable daemons refuse recovery.
   Existing cleanup callers can use the additive `recover` option on
   `sdk.environments.experimental_cleanup({ environmentId, recover: true })`.
   Inspect `bb environment show <id>` after recovery to confirm removal.

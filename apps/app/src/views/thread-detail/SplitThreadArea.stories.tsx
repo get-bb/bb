@@ -41,6 +41,7 @@ function storyThread(id: string, title: string): ThreadResponse {
       titleFallback: title,
     }),
     canSpawnChild: false,
+    failedTurn: null,
   });
 }
 

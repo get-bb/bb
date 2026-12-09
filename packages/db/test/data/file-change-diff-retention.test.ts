@@ -16,6 +16,7 @@ import {
 } from "../../src/data/retained-event-outputs.js";
 import { migrateNextFileChangeDiffOutput } from "../../src/data/sweeps.js";
 import { createThread } from "../../src/data/threads.js";
+import { getOwnerUserId } from "../../src/data/users.js";
 import { noopNotifier } from "../../src/notifier.js";
 import { COMPLETED_EVENT_OUTPUT_RETENTION_MS } from "../../src/retained-event-output.js";
 import { createMigratedConnection } from "../../src/testing.js";
@@ -41,6 +42,7 @@ function storeChanges(
     source: { type: "local_path", hostId: host.id, path: "/tmp/file-change" },
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     status: "idle",
     projectId: project.id,
     providerId: "codex",
@@ -195,6 +197,7 @@ describe("file-change diff retention", () => {
     const sourceRows = listStoredEventRows(db, { threadId });
     expect(sourceRows.map((row) => row.data)).toEqual([legacyData, legacyData]);
     const target = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       status: "idle",
       projectId,
       providerId: "codex",
@@ -338,6 +341,7 @@ describe("file-change diff retention", () => {
       { path: "cut.txt", kind: "add", diff: large },
     ]);
     const target = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       status: "idle",
       projectId,
       providerId: "codex",
@@ -376,6 +380,7 @@ describe("file-change diff retention", () => {
       .prepare("UPDATE events SET data = ? WHERE thread_id = ?")
       .run(legacyData, threadId);
     const target = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       status: "idle",
       projectId,
       providerId: "codex",

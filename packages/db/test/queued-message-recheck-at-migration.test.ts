@@ -9,6 +9,7 @@ import {
 } from "../src/index.js";
 import { rewindQueuedMessageRecheckAtMigration } from "./helpers/rewind.js";
 
+import { getOwnerUserId } from "../src/data/users.js";
 const limiter = JSON.stringify({
   kind: "plugin",
   pluginId: "limiter",
@@ -64,6 +65,7 @@ describe("queued message recheck_at migration", () => {
     try {
       migrate(db);
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: PERSONAL_PROJECT_ID,
         providerId: "test-provider",
         status: "idle",

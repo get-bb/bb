@@ -10,6 +10,7 @@ import {
   openSession,
   upsertHost,
   type DbConnection,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import {
@@ -131,6 +132,7 @@ function setup(status: ThreadStatus): Setup {
     status: "ready",
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     environmentId: environment.id,
     providerId: "codex",

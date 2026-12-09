@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeWorkspaceStatus } from "./testing.js";
 import { gitDiffResultSchema, gitStatusResultSchema } from "./contract.js";
-import type {
-  WorkspaceResolutionFailure,
-} from "bb-environment-provider-host/git-types";
+import type { WorkspaceResolutionFailure } from "bb-environment-provider-host/git-types";
 
 const WORKSPACE_RESOLUTION_FAILURE: WorkspaceResolutionFailure = {
   code: "path_not_found",
@@ -23,7 +21,7 @@ describe("git read results", () => {
       gitStatusResultSchema.safeParse({
         outcome: "not_applicable",
         reason: "non_git_environment",
-        message: "Workspace status is not available for non-git environments",
+        message: "Git status is not available for non-git environments",
       }).success,
     ).toBe(true);
     expect(
@@ -57,7 +55,7 @@ describe("git read results", () => {
       gitDiffResultSchema.safeParse({
         outcome: "not_applicable",
         reason: "non_git_environment",
-        message: "Workspace diff is not available for non-git environments",
+        message: "Git diff is not available for non-git environments",
       }).success,
     ).toBe(true);
     expect(
@@ -73,5 +71,4 @@ describe("git read results", () => {
       }).success,
     ).toBe(false);
   });
-
 });

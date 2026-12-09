@@ -354,6 +354,7 @@ async function sendMessage(
   const thread = getThread(harness.db, args.threadId);
   if (thread === null) throw new Error("expected a thread");
   await acceptThreadSendRequest(harness.deps, {
+    senderUserId: null,
     payload: { input: textInput(args.text), mode: args.mode },
     thread,
   });
@@ -375,6 +376,7 @@ async function failWithScheduledRetryBehindAMessage(harness: TestAppHarness) {
   const failed = getThread(harness.db, thread.id);
   if (failed === null) throw new Error("expected a thread");
   await acceptThreadSendRequest(harness.deps, {
+    senderUserId: null,
     payload: {
       input: textInput("Also update the docs"),
       mode: "auto",

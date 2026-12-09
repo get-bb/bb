@@ -13,6 +13,7 @@ import {
   upsertHost,
   type DbConnection,
   type StoredEventRow,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import {
@@ -43,6 +44,7 @@ beforeAll(() => {
     source: { type: "local_path", hostId: host.id, path: "/tmp/decode" },
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "codex",
   });

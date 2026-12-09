@@ -63,8 +63,8 @@ export function ThreadWorkspaceOpenButton({
   const primaryAction: SplitButtonAction = {
     ariaKeyshortcuts: shortcut?.ariaKeyshortcuts,
     label: shortcut
-      ? `Open workspace in ${preferredTarget.label} (${shortcut.label})`
-      : `Open workspace in ${preferredTarget.label}`,
+      ? `Open folder in ${preferredTarget.label} (${shortcut.label})`
+      : `Open folder in ${preferredTarget.label}`,
     onSelect: () => {
       void openTarget(preferredTarget, onOpenPreferredTarget);
     },
@@ -101,9 +101,9 @@ export function ThreadWorkspaceOpenButton({
         primaryAction={primaryAction}
         primaryTooltip={`Open in ${preferredTarget.label}`}
         secondaryActions={secondaryActions}
-        triggerLabel="Choose another app to open workspace"
+        triggerLabel="Choose another app to open folder"
         triggerTooltip="Choose another app"
-        mobileTitle="Open Workspace"
+        mobileTitle="Open Folder"
       />
     </span>
   );

@@ -581,7 +581,7 @@ describe("workspace state", () => {
       }),
     ).resolves.toEqual({
       outcome: "unavailable",
-      message: `Workspace path no longer exists: ${missing}`,
+      message: `Folder path no longer exists: ${missing}`,
     });
   });
 

@@ -197,7 +197,7 @@ Each bundled plugin documents its commands and behavior in its own skill.
   to the agent; see the `secrets` skill.
 - Inline previews (builtin): shows an HTML page inline in a reply, from a
   fenced `inline-vis` code block or a `::inline-vis{file="demo.html"}`
-  workspace or thread-storage file; see the `inline-vis` skill.
+  folder or thread-storage file; see the `inline-vis` skill.
 - MCP server (builtin, disabled by default): `bb plugin enable bb--mcp` lets
   ChatGPT, Claude, or another MCP client control this bb; an approved app can
   run any `bb` command. `bb mcp status|clients|revoke`; see the `mcp` skill.
@@ -334,7 +334,7 @@ updates. Change a pinned git:/npm: source with `bb plugin remove` (which
 deletes settings, secrets, stored files, and schedules) and a fresh install. Edit a local
 path plugin in place and `bb plugin reload <id>`, or move it with
 `bb plugin install path:<new dir>`; both keep its configuration. Before bb
-deletes a thread's storage folder or removes a bb-managed workspace (such as
+deletes a thread's storage folder or removes a bb-managed folder (such as
 a worktree), it copies any path plugin installed from inside it to
 <dataDir>/plugins/<id>/preserved-source and moves the plugin there, keeping
 its configuration. Such a plugin carries a `sourceNotice` that says so;

@@ -75,6 +75,7 @@ export interface QueuedDispatchMessage {
    */
   origin: ThreadCreateOrigin | null;
   originPluginId: string | null;
+  senderUserId: string | null;
   requestedBy: StartedOnBehalfOf | null;
   payload: QueuedMessagePayload;
   /** Non-null only when core is queueing one of its own system notices. */
@@ -139,6 +140,7 @@ export function recordQueuedMessageWait(
           threadId: args.thread.id,
           content: args.message.input,
           senderThreadId: args.message.senderThreadId,
+          senderUserId: args.message.senderUserId,
           origin: args.message.origin,
           originPluginId: args.message.originPluginId,
           requestedBy: args.message.requestedBy,

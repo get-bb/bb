@@ -217,7 +217,9 @@ describe("bb harness behind the bbHarness experiment", () => {
     ).toBe("rollup");
     expect(await aiServiceIds(harness)).toContain(BB_HARNESS_PROVIDER_ID);
     expect((await signInsList(harness)).status).toBe(200);
-    expect(existsSync(harnessFile(harness))).toBe(true);
+    await expect
+      .poll(() => existsSync(harnessFile(harness)), { timeout: SLOW })
+      .toBe(true);
     const thread = await createServerPlacedThread(
       harness,
       BB_HARNESS_PROVIDER_ID,

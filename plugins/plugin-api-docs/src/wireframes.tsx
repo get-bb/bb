@@ -1049,7 +1049,7 @@ export function AppShellWireframe({
         <>
           <MeasuredBadge
             id="thread-header"
-            label="Plugin header buttons, after the workspace's Open button"
+            label="Plugin header buttons, after the thread's Open button"
             anchor='[data-guide-region="thread-header"]'
             at="above"
           />
@@ -1200,7 +1200,7 @@ function AppShellWireframeBody({
             <span className="flex-1" />
             <Mark
               id="thread-header"
-              label="Plugin header buttons, after the workspace's Open button"
+              label="Plugin header buttons, after the thread's Open button"
               className="flex h-6.5 items-center gap-1 px-2"
               showChip={false}
             >

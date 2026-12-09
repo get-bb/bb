@@ -1391,7 +1391,7 @@ describe("workflow service policy integration", () => {
         args: null,
         resumedFromRunId: ancestor.id,
       }),
-    ).rejects.toThrow("different environment or workspace");
+    ).rejects.toThrow("different environment or folder");
   });
 
   it.each([

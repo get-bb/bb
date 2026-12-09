@@ -167,7 +167,7 @@ export const comparison: Comparison = {
       ],
     },
     {
-      title: "Workspace and teams",
+      title: "Worktrees, tools and teams",
       rows: [
         {
           ...BB_ROWS.worktrees,

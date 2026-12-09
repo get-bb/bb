@@ -642,7 +642,7 @@ export function createWorkflowService(
       }
       if (previous.environmentId !== origin.environmentId) {
         throw new Error(
-          `Cannot resume workflow run ${input.resumedFromRunId} from a different environment or workspace`,
+          `Cannot resume workflow run ${input.resumedFromRunId} from a different environment or folder`,
         );
       }
     }

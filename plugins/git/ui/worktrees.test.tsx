@@ -21,6 +21,7 @@ import {
   type GitStatusRow,
 } from "../contract.js";
 import { gitRpcContract } from "../rpc-contract.js";
+import { countOtherRepoChanges } from "../server/other-repo-changes.js";
 import { makeWorkspaceStatus, makeWorkspaceWorkingTree } from "../testing.js";
 import { WorktreesContextCardSection } from "./context-card/WorktreesContextCardSection.js";
 import { DiffTab } from "./diff/DiffTab.js";
@@ -194,6 +195,18 @@ function threads(
   };
 }
 
+function uncommittedFiles(environmentId: string) {
+  return {
+    outcome: "available" as const,
+    files: [...(FIXTURES[environmentId]?.uncommitted ?? [])],
+    truncated: false,
+    shortstat: "",
+    mergeBaseRef: null,
+    initialPatches: [],
+    repos: [...(FIXTURES[environmentId]?.repos ?? [])],
+  };
+}
+
 function options(workEnvironmentIds: readonly string[]) {
   const rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {
     status: ({ keys }) =>
@@ -208,15 +221,20 @@ function options(workEnvironmentIds: readonly string[]) {
         ({ label, rootPath, source }) => ({ label, rootPath, source }),
       ),
     }),
-    files: ({ environmentId }) => ({
-      outcome: "available",
-      files: [...(FIXTURES[environmentId]?.uncommitted ?? [])],
-      truncated: false,
-      shortstat: "",
-      mergeBaseRef: null,
-      initialPatches: [],
-      repos: [...(FIXTURES[environmentId]?.repos ?? [])],
-    }),
+    files: ({ environmentId }) => uncommittedFiles(environmentId),
+    otherRepoChanges: ({ keys }) =>
+      Object.fromEntries(
+        keys.map((key) => [
+          key,
+          {
+            repos: (FIXTURES[key]?.repos ?? []).some(
+              (repo) => repo.source !== "main",
+            )
+              ? countOtherRepoChanges(uncommittedFiles(key))
+              : null,
+          },
+        ]),
+      ),
     patches: ({ keys }) =>
       Object.fromEntries(
         keys.map((key) => [

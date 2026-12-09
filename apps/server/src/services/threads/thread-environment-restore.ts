@@ -116,13 +116,13 @@ export function throwThreadEnvironmentRestoreRefusal(
       throw new ApiError(
         409,
         "invalid_request",
-        "Thread workspace is not destroyed, so there is nothing to restore",
+        "Thread environment is not destroyed, so there is nothing to restore",
       );
     case "thread_busy":
       return throwThreadNotWritable(
         thread,
         threadNotWritableReasonForStatus(thread.status),
-        "Thread must be settled to restore its workspace",
+        "Thread must be settled to restore its environment",
       );
     case "unrecoverable":
       return throwThreadEnvironmentUnavailable(

@@ -90,6 +90,7 @@ import {
   listTerminalSessions,
 } from "../src/data/terminal-sessions.js";
 
+import { getOwnerUserId } from "../src/data/users.js";
 type SqliteParameter = string | number | bigint | Buffer | null;
 type LoggedSqlPredicate = (fields: SlowDbQueryLogFields) => boolean;
 type CloseSessionAtParameters = ["closed", number, number, string];
@@ -172,6 +173,7 @@ function setup(): TestDb {
     source: { type: "local_path", hostId: host.id, path: "/tmp/query-plan" },
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     status: "idle",
     projectId: project.id,
     providerId: "codex",
@@ -939,6 +941,7 @@ describe("slow query index plans", () => {
       status: "ready",
     });
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       status: "idle",
       projectId: project.id,
       environmentId: environment.id,
@@ -2283,6 +2286,7 @@ describe("slow query index plans", () => {
   it("rescans only state rows newer than the cached scan watermark", () => {
     const { db, project, thread } = setup();
     const otherThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });

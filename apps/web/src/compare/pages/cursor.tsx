@@ -129,7 +129,7 @@ export const comparison: Comparison = {
       ],
     },
     {
-      title: "Workspace",
+      title: "Worktrees and tools",
       rows: [
         {
           feature: "Parallel agents in Git worktrees",

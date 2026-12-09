@@ -8,8 +8,14 @@ import {
   parseRequestAppSurface,
   type RequestAppSurface,
 } from "@bb/config/app-surface";
+import { getOwnerUserId, getThread, type DbConnection } from "@bb/db";
 import type { Context } from "hono";
-import { getRequestAccess, isLoopbackPeer } from "./request-access.js";
+import { ApiError } from "./errors.js";
+import {
+  getRequestAccess,
+  isAuthenticatedAccess,
+  isLoopbackPeer,
+} from "./request-access.js";
 import {
   PLUGIN_RPC_CALLER_HEADER,
   type PluginRpcCallerResolution,
@@ -28,11 +34,13 @@ export interface TrustedRemoteAddressReader {
 }
 
 const REQUEST_SOURCE_CONTEXT_KEY = "bbRequestSource";
+const REQUEST_USER_CONTEXT_KEY = "bbRequestUser";
 
 declare module "hono" {
   interface ContextVariableMap {
     [TRUSTED_REMOTE_ADDRESS_CONTEXT_KEY]: string | undefined;
     [REQUEST_SOURCE_CONTEXT_KEY]: RequestSource;
+    [REQUEST_USER_CONTEXT_KEY]: string | null;
   }
 }
 
@@ -153,4 +161,70 @@ export function getRequestSource(context: {
     throw new Error("request source was read before it was resolved");
   }
   return source;
+}
+
+function resolveRequestUser(context: Context, db: DbConnection): string | null {
+  const access = getRequestAccess(context);
+  if (!isAuthenticatedAccess(access)) return null;
+  const source = getRequestSource(context);
+  if (source.kind === "agent") {
+    const thread = getThread(db, source.threadId);
+    if (thread !== null) return thread.createdByUserId;
+  }
+  if (access.kind === "owner" && access.via === "credential") {
+    return access.credential.userId;
+  }
+  return getOwnerUserId(db);
+}
+
+export function captureRequestUser(context: Context, db: DbConnection): void {
+  context.set(REQUEST_USER_CONTEXT_KEY, resolveRequestUser(context, db));
+}
+
+export function getRequestUser(context: {
+  get(key: typeof REQUEST_USER_CONTEXT_KEY): string | null | undefined;
+}): string {
+  const userId = context.get(REQUEST_USER_CONTEXT_KEY);
+  if (userId === undefined) {
+    throw new Error("request user was read before it was resolved");
+  }
+  if (userId === null) {
+    throw new ApiError(401, "unauthenticated", "Sign in to this bb first");
+  }
+  return userId;
+}
+
+interface CallerAttribution {
+  senderThreadId: string | undefined;
+  originPluginId: string | undefined;
+}
+
+export function attributeToVerifiedCaller(
+  logger: { warn(fields: object, message: string): void },
+  source: RequestSource,
+  claim: CallerAttribution,
+): CallerAttribution {
+  if (
+    source.kind === "agent" &&
+    claim.senderThreadId !== undefined &&
+    claim.senderThreadId !== source.threadId
+  ) {
+    logger.warn(
+      { claimedSenderThreadId: claim.senderThreadId, source },
+      "Request named a sender thread other than the verified caller",
+    );
+    return { ...claim, senderThreadId: source.threadId };
+  }
+  if (
+    source.kind === "plugin" &&
+    claim.originPluginId !== undefined &&
+    claim.originPluginId !== source.pluginId
+  ) {
+    logger.warn(
+      { claimedOriginPluginId: claim.originPluginId, source },
+      "Request named an origin plugin other than the verified caller",
+    );
+    return { ...claim, originPluginId: source.pluginId };
+  }
+  return claim;
 }

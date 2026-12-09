@@ -1,5 +1,6 @@
 import {
   cp,
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -10,6 +11,8 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { withFileLock } from "@bb/config/file-lock";
+import { renameIntoPlace } from "./rename-into-place.js";
 import { isPluginOwnedIconPath, pluginPackageJsonSchema } from "@bb/domain";
 import { buildPluginApp } from "./build-plugin-app.js";
 import { buildPluginServer } from "./build-plugin-server.js";
@@ -60,7 +63,7 @@ async function runStageAssets(sourceRoot: string): Promise<void> {
   await import(pathToFileURL(scriptPath).href);
 }
 
-export async function copyPluginRuntime(args: {
+async function writePluginRuntime(args: {
   sourceRoot: string;
   targetDir: string;
 }): Promise<void> {
@@ -111,6 +114,59 @@ export async function copyPluginRuntime(args: {
     await mkdir(path.dirname(targetPath), { recursive: true });
     await cp(sourcePath, targetPath);
   }
+}
+
+async function entryExists(file: string): Promise<boolean> {
+  try {
+    await lstat(file);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      return false;
+    throw error;
+  }
+}
+
+export async function copyPluginRuntime(args: {
+  sourceRoot: string;
+  targetDir: string;
+}): Promise<void> {
+  const target = path.resolve(args.targetDir);
+  const workspace = path.join(
+    path.dirname(target),
+    ".turbo",
+    "plugin-runtime",
+    path.basename(target),
+  );
+  await withFileLock({
+    path: path.join(workspace, "publish.lock"),
+    timeoutMs: 60_000,
+    work: async () => {
+      const staged = path.join(workspace, "next");
+      const previous = path.join(workspace, "previous");
+      if (await entryExists(previous)) {
+        if (await entryExists(target)) await rm(previous, { recursive: true });
+        else await renameIntoPlace(previous, target);
+      }
+      try {
+        await writePluginRuntime({
+          sourceRoot: args.sourceRoot,
+          targetDir: staged,
+        });
+        const replacing = await entryExists(target);
+        if (replacing) await renameIntoPlace(target, previous);
+        try {
+          await renameIntoPlace(staged, target);
+        } catch (error) {
+          if (replacing) await renameIntoPlace(previous, target);
+          throw error;
+        }
+        if (replacing) await rm(previous, { recursive: true });
+      } finally {
+        await rm(staged, { recursive: true, force: true });
+      }
+    },
+  });
 }
 
 export async function preparePluginRuntime(args: {

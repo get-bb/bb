@@ -65,7 +65,7 @@ class CliUsageError extends PluginCliError {
 
 const DOCS_DESCRIPTION = [
   "Vaults hold the documents; every path is relative to its vault.",
-  "Pull a scope into a workspace directory, edit the files with normal tools, then run status and push.",
+  "Pull a scope into a local directory, edit the files with normal tools, then run status and push.",
 ].join("\n");
 
 const DOCS_STATUS_DESCRIPTION = [
@@ -97,7 +97,7 @@ const WORKSPACE_HOST_OPTION = {
   placeholder: "id",
   aliases: ["host", "host-id"],
   description:
-    "Host holding the workspace directory; required for file operations from a thread without an environment",
+    "Host holding the local directory; required for file operations from a thread without an environment",
 } as const;
 
 const JSON_OPTION = {
@@ -809,7 +809,7 @@ export default async function plugin(
         environmentId: source.environmentId,
       });
       if (!environment.path) {
-        throw new Error("This environment has no workspace path");
+        throw new Error("This environment has no folder path");
       }
       return {
         path: localFilePath(environment.path, filePath),
@@ -834,16 +834,16 @@ export default async function plugin(
       if (!projectSource) {
         throw new Error(
           source.experimental_hostId
-            ? "This project has no workspace on the selected host"
-            : "This project has no workspace on the server machine",
+            ? "This project has no folder on the selected host"
+            : "This project has no folder on the server machine",
         );
       }
       if (matchingSources.length > 1) {
-        throw new Error("This project has multiple workspaces on that host");
+        throw new Error("This project has multiple folders on that host");
       }
       const rootPath = normalizeHostRoot(projectSource.path);
       if (!isAbsoluteHostPath(rootPath)) {
-        throw new Error("This project has no absolute workspace path");
+        throw new Error("This project has no absolute folder path");
       }
       return {
         path: localFilePath(rootPath, filePath),
@@ -870,7 +870,7 @@ export default async function plugin(
       };
     }
     throw new Error(
-      "Docs can open workspace, host, and thread-storage files only",
+      "Docs can open folder, host, and thread-storage files only",
     );
   }
 
@@ -1871,7 +1871,7 @@ export default async function plugin(
     const thread = await bb.sdk.threads.get({ threadId: context.threadId });
     if (!thread.environmentId)
       throw new CliUsageError(
-        "This thread has no environment for workspace files; pass --workspace-host <machine>.",
+        "This thread has no environment for local files; pass --host <machine>.",
       );
     const environment = await bb.sdk.environments.get({
       environmentId: thread.environmentId,
@@ -1913,13 +1913,13 @@ export default async function plugin(
       parsed = JSON.parse(file.content);
     } catch {
       throw new Error(
-        `${SYNC_STATE_FILE} is malformed; move this workspace aside and pull into a clean directory`,
+        `${SYNC_STATE_FILE} is malformed; move this directory aside and pull into a clean directory`,
       );
     }
     const result = syncStateSchema.safeParse(parsed);
     if (!result.success) {
       throw new Error(
-        `${SYNC_STATE_FILE} is invalid: ${z.prettifyError(result.error)}. Move this workspace aside and pull into a clean directory`,
+        `${SYNC_STATE_FILE} is invalid: ${z.prettifyError(result.error)}. Move this directory aside and pull into a clean directory`,
       );
     }
     const remotePaths = result.data.entries.map((entry) => entry.remotePath);
@@ -1963,7 +1963,7 @@ export default async function plugin(
     });
     if (result.outcome === "conflict") {
       throw new Error(
-        `${SYNC_STATE_FILE} changed concurrently; remote changes were left intact and the workspace can be recovered by rerunning pull`,
+        `${SYNC_STATE_FILE} changed concurrently; remote changes were left intact and the directory can be recovered by rerunning pull`,
       );
     }
   }
@@ -2248,7 +2248,7 @@ export default async function plugin(
       args.positionals[0] ?? args.into ?? `docs-${defaultVault.id}`,
     );
     if (args.positionals.length > 1) {
-      throw new Error("push/status accepts only one workspace directory");
+      throw new Error("push/status accepts only one directory");
     }
     const hostId = await resolveWorkspaceHostId(args, context);
     const existing = await readSyncState(rootPath, hostId);
@@ -2259,7 +2259,7 @@ export default async function plugin(
     }
     if (args.vaultId && args.vaultId !== existing.state.vault.id) {
       throw new Error(
-        `Workspace belongs to vault ${existing.state.vault.id}, not ${args.vaultId}`,
+        `Directory belongs to vault ${existing.state.vault.id}, not ${args.vaultId}`,
       );
     }
     const snapshot = await syncSnapshot(
@@ -2276,7 +2276,7 @@ export default async function plugin(
     });
     if (listing.truncated) {
       throw new Error(
-        `Local workspace exceeds ${MAX_TREE_ENTRIES} entries; narrow the pull scope`,
+        `Local directory exceeds ${MAX_TREE_ENTRIES} entries; narrow the pull scope`,
       );
     }
     const localPaths = listing.paths
@@ -2566,7 +2566,7 @@ export default async function plugin(
       const warnings = Array.isArray(result.warnings) ? result.warnings : [];
       const conflicts = Array.isArray(result.conflicts) ? result.conflicts : [];
       const lines = [
-        `Docs workspace: ${String(result.rootPath)}`,
+        `Docs directory: ${String(result.rootPath)}`,
         `Vault: ${String(result.vaultId)}`,
         `Changes: ${writes.length} write(s), ${deletes.length} file deletion(s), ${directories.length} directory creation(s), ${deleteDirectories.length} directory deletion(s), ${warnings.length} warning(s), ${conflicts.length} conflict(s)`,
       ];
@@ -2750,7 +2750,7 @@ export default async function plugin(
               type: "string",
               required: true,
               description:
-                "Workspace UTF-8 file containing the complete proposed Markdown",
+                "Local UTF-8 file containing the complete proposed Markdown",
             },
             "workspace-host": WORKSPACE_HOST_OPTION,
           },
@@ -2922,7 +2922,7 @@ export default async function plugin(
         pull: cliCommand({
           summary: "Pull one file, a folder subtree, or a whole vault",
           description:
-            "Writes the scope into a workspace directory with a .bb-docs-state.json manifest. Edit the files with ordinary tools, then run bb docs status and bb docs push.",
+            "Writes the scope into a local directory with a .bb-docs-state.json manifest. Edit the files with ordinary tools, then run bb docs status and bb docs push.",
           suggestFor: ["fetch", "clone", "checkout"],
           positionals: [
             {
@@ -2938,7 +2938,7 @@ export default async function plugin(
               placeholder: "dir",
               aliases: ["dir", "target"],
               description:
-                "Workspace directory to pull into; defaults to docs-<vault-id> under the working directory",
+                "Local directory to pull into; defaults to docs-<vault-id> under the working directory",
             },
             "workspace-host": WORKSPACE_HOST_OPTION,
             all: {
@@ -2983,9 +2983,9 @@ export default async function plugin(
           description: DOCS_STATUS_DESCRIPTION,
           positionals: [
             {
-              name: "workspace-dir",
+              name: "directory",
               description:
-                "Pulled workspace directory; defaults to --into or docs-<vault-id>",
+                "Pulled local directory; defaults to --into or docs-<vault-id>",
             },
           ],
           options: {
@@ -2996,7 +2996,7 @@ export default async function plugin(
             json: JSON_OPTION,
           },
           run: async (input, context) => {
-            const directory = input.positionals["workspace-dir"];
+            const directory = input.positionals["directory"];
             const result = await runPushPlan(
               workspaceArgs({
                 positionals: directory === undefined ? [] : [directory],
@@ -3021,9 +3021,9 @@ export default async function plugin(
             "Refuses to write when a vault file changed since the pull; resolve the conflict, then pull or push again.",
           positionals: [
             {
-              name: "workspace-dir",
+              name: "directory",
               description:
-                "Pulled workspace directory; defaults to --into or docs-<vault-id>",
+                "Pulled local directory; defaults to --into or docs-<vault-id>",
             },
           ],
           options: {
@@ -3039,7 +3039,7 @@ export default async function plugin(
             json: JSON_OPTION,
           },
           run: async (input, context) => {
-            const directory = input.positionals["workspace-dir"];
+            const directory = input.positionals["directory"];
             const result = await runPushPlan(
               workspaceArgs({
                 positionals: directory === undefined ? [] : [directory],

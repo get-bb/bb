@@ -11,6 +11,7 @@ import {
 } from "../../src/data/threads.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 function setup() {
   const db = createMigratedConnection();
   const hostA = upsertHost(db, noopNotifier, {
@@ -53,6 +54,7 @@ describe("listRunningThreads", () => {
       ids.set(
         status,
         createThread(db, noopNotifier, {
+          createdByUserId: getOwnerUserId(db),
           environmentId: environmentA.id,
           projectId: project.id,
           providerId: "codex",
@@ -72,6 +74,7 @@ describe("listRunningThreads", () => {
     const { db, environmentA, project } = setup();
     const make = (visibility: "visible" | "hidden" = "visible") =>
       createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         environmentId: environmentA.id,
         projectId: project.id,
         providerId: "codex",
@@ -95,12 +98,14 @@ describe("listRunningThreads", () => {
   it("resolves the host through the thread's environment, null when it has none", () => {
     const { db, environmentA, environmentB, hostA, hostB, project } = setup();
     const onA = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       projectId: project.id,
       providerId: "codex",
       status: "active",
     });
     const onB = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentB.id,
       projectId: project.id,
       providerId: "codex",
@@ -108,6 +113,7 @@ describe("listRunningThreads", () => {
     });
     // A thread admitted but not yet provisioned: counts globally, on no host.
     const unplaced = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: null,
       projectId: project.id,
       providerId: "codex",
@@ -128,12 +134,14 @@ describe("listRunningThreads", () => {
     // that hid them would under-report what is running.
     const { db, environmentA, project } = setup();
     const parent = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       projectId: project.id,
       providerId: "codex",
       status: "active",
     });
     const child = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       projectId: project.id,
       providerId: "codex",
@@ -141,6 +149,7 @@ describe("listRunningThreads", () => {
       parentThreadId: parent.id,
     });
     const spawned = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       projectId: project.id,
       providerId: "codex",
