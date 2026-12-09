@@ -1,4 +1,10 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   experimental_PluginIcon as PluginIcon,
   experimental_PromptMentionIcon as PromptMentionIcon,
@@ -12,6 +18,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Pill } from "@/components/ui/pill";
 import { TruncateStart } from "@/components/ui/truncate-start";
+import { observeSharedResize } from "@/lib/shared-resize-observer";
 import { cn } from "@/lib/utils";
 import { commandMentionTarget } from "../editor/composer-mentions";
 import {
@@ -40,6 +47,7 @@ interface MentionResultsProps {
 
 interface CommandResultsProps {
   groups: readonly ExperimentalComposerCommandSuggestionGroup[];
+  scrollRef: RefObject<HTMLDivElement | null>;
   refreshing: boolean;
   trigger: ExperimentalComposerCommandTrigger;
   selectedIndex: number;
@@ -436,8 +444,106 @@ function MentionResults({
   );
 }
 
+const COMMAND_ROW_HEIGHT = 28;
+const COMMAND_ROW_STRIDE = COMMAND_ROW_HEIGHT + 1;
+const COMMAND_WINDOW_OVERSCAN = 4;
+const COMMAND_WINDOW_THRESHOLD = 24;
+
+function WindowedCommandRows({
+  groups,
+  count,
+  selected,
+  scrollRef,
+  renderRow,
+}: {
+  groups: CommandResultsProps["groups"];
+  count: number;
+  selected: number;
+  scrollRef: CommandResultsProps["scrollRef"];
+  renderRow: (index: number) => ReactNode;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [range, setRange] = useState({ start: 0, end: 12 });
+
+  useEffect(() => {
+    const viewport = scrollRef.current;
+    const list = listRef.current;
+    if (!viewport || !list) return;
+
+    const readRange = () => {
+      const top =
+        viewport.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      const bottom = top + viewport.clientHeight;
+      const start = Math.min(
+        count,
+        Math.max(
+          0,
+          Math.floor(top / COMMAND_ROW_STRIDE) - COMMAND_WINDOW_OVERSCAN,
+        ),
+      );
+      const end = Math.max(
+        start,
+        Math.min(
+          count,
+          Math.ceil(bottom / COMMAND_ROW_STRIDE) + COMMAND_WINDOW_OVERSCAN,
+        ),
+      );
+      return { start, end };
+    };
+    const applyRange = (next: { start: number; end: number }) => {
+      setRange((current) =>
+        current.start === next.start && current.end === next.end
+          ? current
+          : next,
+      );
+    };
+    const onScroll = () => applyRange(readRange());
+
+    onScroll();
+    viewport.addEventListener("scroll", onScroll, { passive: true });
+    const unobserve = observeSharedResize(viewport, {
+      read: readRange,
+      write: applyRange,
+    });
+    return () => {
+      viewport.removeEventListener("scroll", onScroll);
+      unobserve();
+    };
+  }, [count, groups, scrollRef]);
+
+  const start = Math.min(count, range.start);
+  const end = Math.min(count, range.end);
+  const indexes = Array.from({ length: end - start }, (_, i) => start + i);
+  if (selected >= 0 && selected < count) {
+    if (selected < start) indexes.unshift(selected);
+    else if (selected >= end) indexes.push(selected);
+  }
+
+  return (
+    <div
+      ref={listRef}
+      className="relative [overflow-anchor:none]"
+      style={{ height: count * COMMAND_ROW_STRIDE - 1 }}
+    >
+      {indexes.map((index) => (
+        <div
+          key={index}
+          className="absolute inset-x-1 flex"
+          style={{
+            top: index * COMMAND_ROW_STRIDE,
+            height: COMMAND_ROW_HEIGHT,
+          }}
+        >
+          {renderRow(index)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function CommandResults({
   groups,
+  scrollRef,
   refreshing,
   trigger,
   selectedIndex,
@@ -454,6 +560,37 @@ function CommandResults({
     <div className="pb-1">
       {groups.map((group, groupIndex) => {
         const startIndex = startIndexes[groupIndex]!;
+        const renderRow = (
+          item: ExperimentalComposerCommandSuggestion,
+          itemIndex: number,
+        ) => (
+          <SuggestionRow
+            key={typeaheadSuggestionKey(item)}
+            index={startIndex + itemIndex}
+            selectedIndex={selectedIndex}
+            icon={getCommandIcon(item, trigger)}
+            primary={item.name}
+            trailing={
+              item.description === null && item.argumentHint === null ? null : (
+                <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                  {item.description !== null ? (
+                    <span className="max-w-max flex-1 truncate text-subtle-foreground">
+                      {item.description}
+                    </span>
+                  ) : null}
+                  {item.argumentHint !== null ? (
+                    <span className="truncate text-subtle-foreground">
+                      {item.argumentHint}
+                    </span>
+                  ) : null}
+                </span>
+              )
+            }
+            title={item.description ?? item.name}
+            onApply={() => onApply(item)}
+            itemRefs={itemRefs}
+          />
+        );
         return (
           <div key={group.key}>
             <MenuSectionHeader
@@ -461,37 +598,22 @@ function CommandResults({
               refreshing={groupIndex === 0 && refreshing}
               onDismiss={groupIndex === 0 ? onDismiss : undefined}
             />
-            <div className="flex flex-col gap-px px-1">
-              {group.suggestions.map((item, itemIndex) => (
-                <SuggestionRow
-                  key={typeaheadSuggestionKey(item)}
-                  index={startIndex + itemIndex}
-                  selectedIndex={selectedIndex}
-                  icon={getCommandIcon(item, trigger)}
-                  primary={item.name}
-                  trailing={
-                    item.description === null &&
-                    item.argumentHint === null ? null : (
-                      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                        {item.description !== null ? (
-                          <span className="max-w-max flex-1 truncate text-subtle-foreground">
-                            {item.description}
-                          </span>
-                        ) : null}
-                        {item.argumentHint !== null ? (
-                          <span className="truncate text-subtle-foreground">
-                            {item.argumentHint}
-                          </span>
-                        ) : null}
-                      </span>
-                    )
-                  }
-                  title={item.description ?? item.name}
-                  onApply={() => onApply(item)}
-                  itemRefs={itemRefs}
-                />
-              ))}
-            </div>
+            {group.suggestions.length > COMMAND_WINDOW_THRESHOLD ? (
+              <WindowedCommandRows
+                groups={groups}
+                count={group.suggestions.length}
+                selected={selectedIndex - startIndex}
+                scrollRef={scrollRef}
+                renderRow={(index) => {
+                  const item = group.suggestions[index];
+                  return item && renderRow(item, index);
+                }}
+              />
+            ) : (
+              <div className="flex flex-col gap-px px-1">
+                {group.suggestions.map(renderRow)}
+              </div>
+            )}
           </div>
         );
       })}
@@ -515,6 +637,7 @@ export function MentionMenu({
   onDismiss,
 }: MentionMenuProps) {
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const innerState = state.state;
   const resultsLength = typeaheadResultsLength(state);
@@ -532,7 +655,7 @@ export function MentionMenu({
 
   return (
     <div className="@container/mention-menu flex max-h-(--promptbox-typeahead-max-height) flex-col overflow-hidden rounded-md border border-border bg-popover text-popover-foreground">
-      <div className="max-h-48 min-h-0 overflow-y-auto">
+      <div ref={scrollRef} className="max-h-48 min-h-0 overflow-y-auto">
         {innerState.kind === "hint" ? (
           <MenuStatusRow
             onDismiss={onDismiss}
@@ -562,6 +685,7 @@ export function MentionMenu({
           state.state.kind === "results" ? (
             <CommandResults
               groups={state.state.groups}
+              scrollRef={scrollRef}
               refreshing={state.state.refreshing}
               trigger={state.char}
               selectedIndex={selectedIndex}
