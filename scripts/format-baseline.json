@@ -104,7 +104,6 @@
   "plugins/docs/app.tsx",
   "plugins/environment-modal-sandbox/providers/modal/backend.ts",
   "plugins/git/contract-copies.test.ts",
-  "plugins/git/contract.ts",
   "plugins/git/host.test.ts",
   "plugins/git/host.ts",
   "plugins/git/host/commit-cache.ts",

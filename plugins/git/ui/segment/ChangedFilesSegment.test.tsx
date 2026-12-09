@@ -17,11 +17,13 @@ import {
 } from "@bb/test-helpers/domain-fixtures";
 import {
   GIT_SHOW_CHANGES_SETTING,
+  gitFilesTag,
   type DiffFileEntry,
   type GitDiffRepo,
   type GitStatusRow,
 } from "../../contract.js";
 import { gitRpcContract } from "../../rpc-contract.js";
+import { countOtherRepoChanges } from "../../server/other-repo-changes.js";
 import {
   makeWorkspaceStatus,
   makeWorkspaceWorkingTree,
@@ -67,16 +69,25 @@ const STATUS: Readonly<Record<string, GitStatusRow>> = {
   "env-paused": { outcome: "failed", message: "Host is suspended" },
   "env-multi": { outcome: "available", workspace: dirty(2, 10, 1) },
   "env-multi-2": { outcome: "available", workspace: dirty(1, 2, 0) },
+  "env-clean-other": { outcome: "available", workspace: makeWorkspaceStatus() },
+  "env-later-other": { outcome: "available", workspace: makeWorkspaceStatus() },
+  "env-folder-other": {
+    outcome: "not_applicable",
+    reason: "non_git_environment",
+    message: "Not a git repository",
+  },
+};
+
+const SHARED_REPO: GitDiffRepo = {
+  label: "../shared",
+  rootPath: "/work/shared",
+  source: "folder",
+  error: null,
 };
 
 const MULTI_REPOS: readonly GitDiffRepo[] = [
   { label: "", rootPath: "/work/env-multi/app", source: "main", error: null },
-  {
-    label: "../shared",
-    rootPath: "/work/shared",
-    source: "folder",
-    error: null,
-  },
+  SHARED_REPO,
 ];
 
 function changed(path: string, additions: number, deletions: number) {
@@ -105,7 +116,20 @@ const MULTI_UNCOMMITTED: Readonly<Record<string, readonly DiffFileEntry[]>> = {
     ...SHARED_UNCOMMITTED,
   ],
   "env-multi-2": [changed("src/file-0.ts", 2, 0), ...SHARED_UNCOMMITTED],
+  "env-clean-other": [...SHARED_UNCOMMITTED],
+  "env-folder-other": [...SHARED_UNCOMMITTED],
 };
+
+const REPOS_BY_ENV: Readonly<Record<string, readonly GitDiffRepo[]>> = {
+  "env-multi": MULTI_REPOS,
+  "env-multi-2": MULTI_REPOS,
+  "env-clean-other": MULTI_REPOS,
+  "env-later-other": MULTI_REPOS,
+  "env-folder-other": [SHARED_REPO],
+};
+
+const laterEdits = new Map<string, readonly DiffFileEntry[]>();
+afterEach(() => laterEdits.clear());
 
 function thread(
   workEnvironmentIds: readonly string[],
@@ -139,6 +163,21 @@ function environments(): Record<string, ExperimentalEnvironmentState> {
   );
 }
 
+function uncommittedFiles(environmentId: string) {
+  return {
+    outcome: "available" as const,
+    files: [
+      ...(MULTI_UNCOMMITTED[environmentId] ?? []),
+      ...(laterEdits.get(environmentId) ?? []),
+    ],
+    truncated: false,
+    shortstat: "",
+    mergeBaseRef: null,
+    initialPatches: [],
+    repos: [...(REPOS_BY_ENV[environmentId] ?? [])],
+  };
+}
+
 function options(workEnvironmentIds: readonly string[]) {
   const rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {
     status: ({ keys }) =>
@@ -149,24 +188,28 @@ function options(workEnvironmentIds: readonly string[]) {
         ]),
       ),
     repos: ({ environmentId }) => ({
-      repos:
-        environmentId in MULTI_UNCOMMITTED
-          ? MULTI_REPOS.map(({ label, rootPath, source }) => ({
-              label,
-              rootPath,
-              source,
-            }))
-          : [],
+      repos: (REPOS_BY_ENV[environmentId] ?? []).map(
+        ({ label, rootPath, source }) => ({
+          label,
+          rootPath,
+          source,
+        }),
+      ),
     }),
-    files: ({ environmentId }) => ({
-      outcome: "available",
-      files: [...(MULTI_UNCOMMITTED[environmentId] ?? [])],
-      truncated: false,
-      shortstat: "",
-      mergeBaseRef: null,
-      initialPatches: [],
-      repos: environmentId in MULTI_UNCOMMITTED ? [...MULTI_REPOS] : [],
-    }),
+    files: ({ environmentId }) => uncommittedFiles(environmentId),
+    otherRepoChanges: ({ keys }) =>
+      Object.fromEntries(
+        keys.map((key) => [
+          key,
+          {
+            repos: (REPOS_BY_ENV[key] ?? []).some(
+              (repo) => repo.source !== "main",
+            )
+              ? countOtherRepoChanges(uncommittedFiles(key))
+              : null,
+          },
+        ]),
+      ),
     viewed: () => ({ files: [] }),
     branches: () => ({
       branches: [],
@@ -440,6 +483,54 @@ describe("worktrees whose environments hold several git repositories", () => {
         name: "Changed files: 1 worktree, 4 files, +22 -3",
       }),
     ).toBeTruthy();
+  });
+
+  it("shows the segment when a worktree has a clean main repo and dirty otherRepos", async () => {
+    const rendered = renderSegment(["env-clean-other"]);
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Changed files: 1 worktree, 2 files, +12 -2",
+      }),
+    ).toBeTruthy();
+    await waitFor(() => expect(segmentVisible()).toBe("true"));
+    expect(
+      [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
+        (row) => row.textContent,
+      ),
+    ).toEqual(["app/bb/env-clean-other2 files +12 -2"]);
+  });
+
+  it("shows the segment once a worktree's other repo changes while its main repo stays clean", async () => {
+    const rendered = renderSegment(["env-later-other"]);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(segmentVisible()).toBe("false");
+
+    laterEdits.set("env-later-other", SHARED_UNCOMMITTED);
+    await rendered.experimental_invalidateRpc([gitFilesTag("env-later-other")]);
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Changed files: 1 worktree, 2 files, +12 -2",
+      }),
+    ).toBeTruthy();
+    expect(segmentVisible()).toBe("true");
+  });
+
+  it("shows the segment when a not_applicable folder worktree has dirty otherRepos", async () => {
+    const rendered = renderSegment(["env-folder-other"]);
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Changed files: 1 worktree, 2 files, +12 -2",
+      }),
+    ).toBeTruthy();
+    await waitFor(() => expect(segmentVisible()).toBe("true"));
+    expect(
+      [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
+        (row) => row.textContent,
+      ),
+    ).toEqual(["app/bb/env-folder-other2 files +12 -2"]);
   });
 });
 
