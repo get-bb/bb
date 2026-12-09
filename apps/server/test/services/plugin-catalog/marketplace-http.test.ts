@@ -274,7 +274,10 @@ describe("marketplace HTTP policy", () => {
         });
         response.end(bomb);
       },
-      { timeouts: TEST_TIMEOUTS, maxResponseBytes: 1024 * 1024 },
+      {
+        timeouts: { responseMs: 2_000, stallMs: 5_000 },
+        maxResponseBytes: 1024 * 1024,
+      },
       async (fetchMarketplace) => {
         await expect(
           boundedResponseBytes(

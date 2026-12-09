@@ -105,7 +105,7 @@ jobs:
     name: Warm Windows dependencies
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: blacksmith-4vcpu-windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 15
     continue-on-error: true
     permissions:
       contents: read
@@ -131,7 +131,7 @@ jobs:
           'P:\pnpm-cli' >> $env:GITHUB_PATH
       - name: Populate dependency image
         if: steps.dependencies.outputs.active == 'true'
-        timeout-minutes: 5
+        timeout-minutes: 10
         shell: bash
         run: bash .github/actions/setup-workspace/install-dependencies.sh --ignore-scripts --filter '!@bb/mobile'
       - name: Detach populated dependency image
