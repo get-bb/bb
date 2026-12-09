@@ -369,7 +369,7 @@ export function ThreadContextCard() {
           data-thread-context-card=""
           hidden={!pinned}
           className={cn(
-            "pointer-events-auto max-h-[min(36rem,calc(100%-0.75rem))] w-72 shrink-0",
+            "pointer-events-auto max-h-[min(36rem,calc(100%-1.5rem))] w-72 shrink-0",
             CARD_CLASS,
           )}
         >

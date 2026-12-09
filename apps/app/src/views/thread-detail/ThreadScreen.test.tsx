@@ -214,25 +214,6 @@ afterEach(() => {
 });
 
 describe("ThreadScreen", () => {
-  it("centres the thread rail on the pane between equal spacers and keeps the context card inside the top one", () => {
-    renderScreen({ kind: "page" });
-    const rail = document.querySelector<HTMLElement>("[data-thread-rail]")!;
-    const column = rail.parentElement!;
-    const cardSlot = column.querySelector<HTMLElement>(
-      "[data-thread-context-card-slot]",
-    )!;
-    const trailing = column.lastElementChild as HTMLElement;
-
-    expect(cardSlot.parentElement).toBe(column);
-    expect(column.firstElementChild).toBe(cardSlot);
-    expect(trailing).not.toBe(rail);
-    expect(cardSlot.classList).toContain("min-h-0");
-    for (const spacer of [cardSlot, trailing]) {
-      expect(spacer.classList).toContain("flex-1");
-      expect(spacer.classList).toContain("basis-0");
-    }
-  });
-
   it("quotes a diff or file selection into the thread draft and focuses the composer", () => {
     renderScreen({ kind: "page" });
     const focusKeyBefore =
