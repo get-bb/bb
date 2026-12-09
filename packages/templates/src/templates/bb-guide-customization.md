@@ -155,8 +155,8 @@ in `bb guide machines`; prefer `bb server access` for the route keys.
 
 `bb settings replay-onboarding` clears `onboardingCompletedAt`, so the
 first-run setup guide (connect an agent, add projects, pick plugins, set up
-devices) shows again in every open client. Settings → General → Setup guide has
-the same button.
+devices) shows again in every open client. Settings → Help & community →
+Setup guide has the same button.
 
 `bb settings usage --refresh` fetches fresh provider usage; ordinary reads may
 reuse results for 10 seconds. The SDK equivalent is
@@ -480,7 +480,7 @@ recordings up to 25 MB, and each service may set a lower limit; Codex takes up
 to 20 MB. These limits apply to the app, SDK, and CLI. The app's microphone
 choice is per browser and has no `bb` command. Right-click the composer
 microphone, press Shift+F10, or click the Microphone control in Settings →
-Voice Input to open preferences in a desktop popover or mobile drawer.
+AI services → Voice input to open preferences in a desktop popover or mobile drawer.
 Opening starts a local waveform preview; closing releases it. Recording
 controls contain cancel, stop, and send; preferences are available while idle.
 

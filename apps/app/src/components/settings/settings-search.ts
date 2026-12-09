@@ -64,10 +64,6 @@ export const SETTINGS_SEARCH_INDEX: Record<
         keywords: ["history", "clear context"],
       },
       {
-        title: "Setup guide",
-        keywords: ["onboarding", "getting started", "welcome"],
-      },
-      {
         title: "App links",
         keywords: [
           "always allow",
@@ -102,10 +98,6 @@ export const SETTINGS_SEARCH_INDEX: Record<
         when: "cliCommand",
       },
       { title: "bb CLI skills", keywords: ["agents", "install"] },
-      {
-        title: "Microphone",
-        keywords: ["voice input", "audio", "dictation", "speech"],
-      },
       {
         title: "Streamer mode",
         keywords: ["privacy", "screen share", "hide models"],
@@ -144,6 +136,10 @@ export const SETTINGS_SEARCH_INDEX: Record<
       {
         title: "Voice input",
         keywords: ["transcription", "dictation", "microphone", "speech"],
+      },
+      {
+        title: "Microphone",
+        keywords: ["voice input", "audio", "dictation", "speech"],
       },
     ],
   },
@@ -229,8 +225,14 @@ export const SETTINGS_SEARCH_INDEX: Record<
     keywords: ["editor", "open with"],
     settings: [
       {
-        title: "File preferences",
-        keywords: ["editor", "directory default", "file default", "open with"],
+        title: "Default apps",
+        keywords: [
+          "editor",
+          "directory default",
+          "file default",
+          "open with",
+          "file preferences",
+        ],
         when: "filePreferences",
       },
       {
@@ -322,6 +324,10 @@ export const SETTINGS_SEARCH_INDEX: Record<
   community: {
     keywords: ["help", "support", "feedback"],
     settings: [
+      {
+        title: "Setup guide",
+        keywords: ["onboarding", "getting started", "welcome"],
+      },
       { title: "Discord", keywords: ["chat", "support"] },
       {
         title: "GitHub",

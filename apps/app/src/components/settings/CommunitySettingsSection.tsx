@@ -50,29 +50,52 @@ function CommunityLinkRow({
   );
 }
 
-export function CommunitySettingsSection() {
+interface CommunitySettingsSectionProps {
+  onReplaySetupGuide: () => void;
+  setupGuideDisabled: boolean;
+}
+
+export function CommunitySettingsSection({
+  onReplaySetupGuide,
+  setupGuideDisabled,
+}: CommunitySettingsSectionProps) {
   return (
-    <SettingsSection
-      title="Community"
-      description="Chat with other bb users and follow development on GitHub."
-    >
-      <div className="space-y-5">
-        <CommunityLinkRow
-          label="Discord"
-          description="Join the server for support, feedback, and announcements."
-          href={DISCORD_INVITE_URL}
-          icon="DiscordLogo"
-          iconClassName="text-brand-discord"
-          openLabel="Join Discord"
-        />
-        <CommunityLinkRow
-          label="GitHub"
-          description="Source code, issues, and releases for the bb project."
-          href={GITHUB_REPO_URL}
-          icon="GithubLogo"
-          openLabel="View on GitHub"
-        />
-      </div>
-    </SettingsSection>
+    <>
+      <SettingsSection title="Help">
+        <SettingsWithControl
+          label="Setup guide"
+          description="Walk through connecting an agent, adding projects, plugins, and devices again."
+        >
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={setupGuideDisabled}
+            onClick={onReplaySetupGuide}
+          >
+            Show setup guide
+          </Button>
+        </SettingsWithControl>
+      </SettingsSection>
+      <SettingsSection title="Community">
+        <div className="space-y-5">
+          <CommunityLinkRow
+            label="Discord"
+            description="Join the server for support, feedback, and announcements."
+            href={DISCORD_INVITE_URL}
+            icon="DiscordLogo"
+            iconClassName="text-brand-discord"
+            openLabel="Join Discord"
+          />
+          <CommunityLinkRow
+            label="GitHub"
+            description="Source code, issues, and releases for the bb project."
+            href={GITHUB_REPO_URL}
+            icon="GithubLogo"
+            openLabel="View on GitHub"
+          />
+        </div>
+      </SettingsSection>
+    </>
   );
 }

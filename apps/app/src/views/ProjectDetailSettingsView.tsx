@@ -522,7 +522,7 @@ export function ProjectDetailSettingsView() {
                   name="FolderGit"
                   className="size-4 shrink-0 text-muted-foreground"
                 />
-                <h1 className="min-w-0 truncate text-sm font-semibold text-foreground">
+                <h1 className="min-w-0 truncate text-lg font-semibold text-foreground">
                   {project.name}
                 </h1>
                 {configuredCount === 0 ? (

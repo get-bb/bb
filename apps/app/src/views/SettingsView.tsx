@@ -59,6 +59,10 @@ import {
 } from "@/components/settings/PluginChoiceSettings";
 import { SplitDimmingSetting } from "@/components/settings/SplitDimmingSetting";
 import { useSettingsNavState } from "@/components/settings/settings-nav";
+import {
+  SettingsPage,
+  settingsPageOwnsHeader,
+} from "@/components/settings/SettingsPage";
 import { useRevealSettingsSearchTarget } from "@/components/settings/useRevealSettingsSearchTarget";
 import { PluginsOverview } from "@/components/plugin/PluginsOverview";
 import { PluginDetailPaneView } from "@/views/ToolsView";
@@ -186,7 +190,6 @@ interface GeneralSettingsSectionProps {
   onManagedBranchPrefixChange: (prefix: string) => Promise<void> | void;
   onNavigateToThreadAfterCreateChange: (enabled: boolean) => void;
   onOpenLinksInAppBrowserChange: (enabled: boolean) => void;
-  onReplaySetupGuide: () => void;
   onRewriteLocalhostLinksChange: (enabled: boolean) => void;
   onSteerActiveThreadOnEnterChange: (enabled: boolean) => void;
   onTerminalCopyOnSelectChange: (enabled: boolean) => void;
@@ -544,7 +547,7 @@ export function LocalOpenTargetSettingsSection({
           : "Enable";
 
     return (
-      <SettingsSection title="File preferences">
+      <SettingsSection title="Default apps">
         <SettingsWithControl
           label="Local editor integration"
           description={
@@ -585,7 +588,7 @@ export function LocalOpenTargetSettingsSection({
   }
 
   return (
-    <SettingsSection title="File preferences">
+    <SettingsSection title="Default apps">
       <div className="space-y-5">
         <LocalOpenTargetPreferenceControl
           definition={DIRECTORY_TARGET_PREFERENCE}
@@ -722,8 +725,8 @@ export function AppearanceSettingsSection({
     onAppearanceThemeChange(themeId);
   };
   return (
-    <div className="space-y-6">
-      <SettingsSection title="Appearance">
+    <>
+      <SettingsSection title="Theme">
         <div className="space-y-5">
           <SettingsWithControl label="Theme">
             <DropdownMenu>
@@ -857,17 +860,17 @@ export function AppearanceSettingsSection({
             faviconColor={faviconColor}
             onFaviconColorChange={onFaviconColorChange}
           />
-          <SplitDimmingSetting />
         </div>
       </SettingsSection>
       <SettingsSection title="Interface">
         <div className="space-y-5">
+          <SplitDimmingSetting />
           <PluginSlotChoiceRows />
           <SidebarFooterSettings />
         </div>
       </SettingsSection>
       <MarkdownRendererChoicesSection />
-    </div>
+    </>
   );
 }
 
@@ -890,7 +893,6 @@ export function GeneralSettingsSection({
   onManagedBranchPrefixChange,
   onNavigateToThreadAfterCreateChange,
   onOpenLinksInAppBrowserChange,
-  onReplaySetupGuide,
   onRewriteLocalhostLinksChange,
   onSteerActiveThreadOnEnterChange,
   onTerminalCopyOnSelectChange,
@@ -904,7 +906,7 @@ export function GeneralSettingsSection({
   );
   return (
     <>
-      <SettingsSection title="Threads & editing">
+      <SettingsSection title="Threads">
         <div className="space-y-5">
           <SettingsWithControl
             label={NAVIGATE_TO_THREAD_AFTER_CREATE_SETTING_LABEL}
@@ -1029,21 +1031,6 @@ export function GeneralSettingsSection({
               onCheckedChange={onSummarizeShellCommandsChange}
               aria-label="Summarize shell commands"
             />
-          </SettingsWithControl>
-
-          <SettingsWithControl
-            label="Setup guide"
-            description="Walk through connecting an agent, adding projects, plugins, and devices again."
-          >
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={generalSettingsDisabled}
-              onClick={onReplaySetupGuide}
-            >
-              Show setup guide
-            </Button>
           </SettingsWithControl>
         </div>
       </SettingsSection>
@@ -1237,8 +1224,6 @@ export function ExperimentsSettingsSection({
   return (
     <>
       <SettingsSection
-        title="Experiments"
-        description="Early features that are off by default. Opt in to try them."
         banner={
           <section
             data-settings-anchor={EARLY_ADOPTER_LABEL}
@@ -1377,7 +1362,12 @@ export function SettingsView() {
       />
     );
   } else if (activeSection === "ai-services") {
-    content = <AiServicesSettingsSection />;
+    content = (
+      <>
+        <AiServicesSettingsSection />
+        <VoiceInputSettingsSection />
+      </>
+    );
   } else if (activeSection === "appearance") {
     content = (
       <AppearanceSettingsSection
@@ -1440,10 +1430,9 @@ export function SettingsView() {
     content = <ProjectsSettingsSection />;
   } else if (activeSection === "machines") {
     content = (
-      <>
-        <MachinesSettingsSection />
+      <MachinesSettingsSection>
         <MachineAccessSettings />
-      </>
+      </MachinesSettingsSection>
     );
   } else if (activeSection === "environment-variables") {
     content = <MachineEnvironmentSettings />;
@@ -1473,7 +1462,17 @@ export function SettingsView() {
   } else if (activeSection === "marketplaces") {
     content = <MarketplacesSettingsSection />;
   } else if (activeSection === "community") {
-    content = <CommunitySettingsSection />;
+    content = (
+      <CommunitySettingsSection
+        setupGuideDisabled={systemConfigQuery.data === undefined}
+        onReplaySetupGuide={() =>
+          updateGeneralSettingsMutation.mutate({
+            ...generalSettings,
+            onboardingCompletedAt: null,
+          })
+        }
+      />
+    );
   } else if (activeSection === "archived") {
     content = <ArchivedThreadsSettingsSection />;
   } else {
@@ -1514,12 +1513,6 @@ export function SettingsView() {
               summarizeShellCommands: enabled,
             })
           }
-          onReplaySetupGuide={() =>
-            updateGeneralSettingsMutation.mutate({
-              ...generalSettings,
-              onboardingCompletedAt: null,
-            })
-          }
           desktopBrowserAvailable={desktopBrowserAvailable}
           generalSettingsDisabled={systemConfigQuery.data === undefined}
           managedBranchPrefix={generalSettings.managedBranchPrefix}
@@ -1550,7 +1543,6 @@ export function SettingsView() {
         />
         <CliCommandSettingsSection />
         <CliSkillsSettingsSection />
-        <VoiceInputSettingsSection />
         <PrivacySettingsSection
           telemetryEnabled={generalSettings.telemetryEnabled}
           onTelemetryEnabledChange={(enabled) =>
@@ -1578,7 +1570,13 @@ export function SettingsView() {
 
   return (
     <PageShell contentClassName="pt-4 md:pt-5">
-      <div className="mx-auto w-full max-w-3xl space-y-10">{content}</div>
+      <div className="mx-auto w-full max-w-3xl pb-10">
+        {activeSection === null || settingsPageOwnsHeader(activeSection) ? (
+          content
+        ) : (
+          <SettingsPage section={activeSection}>{content}</SettingsPage>
+        )}
+      </div>
     </PageShell>
   );
 }

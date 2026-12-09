@@ -267,11 +267,7 @@ export function MachineEnvironmentSettingsContent({
     rows.some((row) => row.name === "GH_TOKEN") ||
     inheritedNames.has("GH_TOKEN");
   return (
-    <SettingsSection
-      title="Environment variables"
-      description="Global variables are available to BB-managed processes on every connected machine. Project variables override them for work in that project."
-      bodyClassName="space-y-8"
-    >
+    <SettingsSection bodyClassName="space-y-8">
       <div className="space-y-5">
         {scopeControl}
         {environment === null && !loadFailed && (

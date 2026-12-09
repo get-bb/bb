@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { SettingsPage } from "@/components/settings/SettingsPage";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { Host, PermissionMode } from "@bb/domain";
 import type { SystemMachineProvider } from "@bb/server-contract";
@@ -196,7 +197,11 @@ export function MachineRowContent({
   );
 }
 
-export function MachinesSettingsSection() {
+export function MachinesSettingsSection({
+  children,
+}: {
+  children?: ReactNode;
+}) {
   const systemConfig = useSystemConfig();
   const [openedAt] = useState(Date.now);
   const hostsQuery = useHosts({ includeCreating: true });
@@ -344,21 +349,20 @@ export function MachinesSettingsSection() {
   );
 
   return (
-    <>
-      <SettingsSection
-        title="Machines"
-        bodyClassName="space-y-3 border-0 bg-transparent p-0"
-        action={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setAddDialogOpen(true)}
-          >
-            <Icon name="Plus" className="size-3.5" />
-            Add a machine
-          </Button>
-        }
-      >
+    <SettingsPage
+      section="machines"
+      action={
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setAddDialogOpen(true)}
+        >
+          <Icon name="Plus" className="size-3.5" />
+          Add a machine
+        </Button>
+      }
+    >
+      <SettingsSection bodyClassName="space-y-3 border-0 bg-transparent p-0">
         {attentionHosts.length > 0 ? (
           <AttentionBanner
             title={
@@ -460,6 +464,7 @@ export function MachinesSettingsSection() {
           ) : null}
         </div>
       </SettingsSection>
+      {children}
 
       <AddMachineDialog open={addDialogOpen} onOpenChange={setAddDialogOpen} />
 
@@ -505,6 +510,6 @@ export function MachinesSettingsSection() {
           if (!open) setMoveServerTarget(null);
         }}
       />
-    </>
+    </SettingsPage>
   );
 }

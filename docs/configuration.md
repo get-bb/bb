@@ -574,7 +574,7 @@ machine or pick another voice service.
 
 Open microphone preferences by right-clicking the composer microphone, pressing
 Shift+F10 while it is focused, or clicking the Microphone control in Settings →
-Voice Input; desktop uses an anchored popover and mobile a drawer. Preferences
+AI services → Voice input; desktop uses an anchored popover and mobile a drawer. Preferences
 are available only while idle; the recording row contains only cancel, stop,
 and send. Opening preferences starts a local microphone preview with the
 recording waveform and a list of inputs; the preview is not saved or

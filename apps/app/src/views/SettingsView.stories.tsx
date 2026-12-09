@@ -230,7 +230,6 @@ function GeneralSettingsStory({
           state.setNavigateToThreadAfterCreate
         }
         onOpenLinksInAppBrowserChange={state.setOpenLinksInAppBrowser}
-        onReplaySetupGuide={() => {}}
         onRewriteLocalhostLinksChange={state.setRewriteLocalhostLinks}
         onSteerActiveThreadOnEnterChange={state.setSteerActiveThreadOnEnter}
         openLinksInAppBrowser={state.openLinksInAppBrowser}
@@ -253,7 +252,6 @@ function GeneralSettingsStory({
         pending={false}
         statusBadge={null}
       />
-      <VoiceInputStory />
       <PrivacySettingsSection
         onStreamerModeChange={state.setStreamerMode}
         telemetryEnabled={state.telemetryEnabled}
@@ -381,7 +379,12 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
     case "providers":
       return <ProvidersSettingsStory />;
     case "ai-services":
-      return <AiServicesSettingsSection />;
+      return (
+        <>
+          <AiServicesSettingsSection />
+          <VoiceInputStory />
+        </>
+      );
     case "appearance":
       return <AppearanceSettingsStory />;
     case "keyboard":
@@ -405,7 +408,12 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
     case "marketplaces":
       return <MarketplacesSettingsSection />;
     case "community":
-      return <CommunitySettingsSection />;
+      return (
+        <CommunitySettingsSection
+          setupGuideDisabled={false}
+          onReplaySetupGuide={() => undefined}
+        />
+      );
     case "archived":
       return <ArchivedThreadsSettingsSection />;
     case "general":

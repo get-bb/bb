@@ -743,7 +743,6 @@ export function KeyboardSettingsSection() {
         </Button>
       }
       description="Click a shortcut, then press its new keys. Changes sync to every bb window."
-      title="Keyboard shortcuts"
     >
       <div className="space-y-5">
         <SettingsWithControl
