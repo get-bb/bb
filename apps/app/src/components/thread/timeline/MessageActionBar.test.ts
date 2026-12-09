@@ -42,19 +42,19 @@ describe("computeMessageActionRowLayout", () => {
     ).toEqual({ inlineCount: 1, overflowCount: 2 });
   });
 
-  it("fits 40px touch targets with their tighter gap", () => {
+  it("fits touch actions at their 40px hit-area pitch", () => {
     const touch = { metrics: TOUCH_MESSAGE_ACTION_ROW_METRICS };
     expect(
       computeMessageActionRowLayout({
         actionCount: 3,
-        availableWidth: 172,
+        availableWidth: 148,
         ...touch,
       }),
     ).toEqual({ inlineCount: 3, overflowCount: 0 });
     expect(
       computeMessageActionRowLayout({
         actionCount: 3,
-        availableWidth: 171,
+        availableWidth: 147,
         ...touch,
       }),
     ).toEqual({ inlineCount: 2, overflowCount: 1 });

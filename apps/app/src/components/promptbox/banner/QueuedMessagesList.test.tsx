@@ -1098,7 +1098,7 @@ describe("QueuedMessagesList", () => {
     containerHeight = 400;
     fireEvent(window, new Event("resize"));
 
-    await waitFor(() => expect(surface?.style.height).toBe("118px"));
+    await waitFor(() => expect(surface?.style.height).toBe("102px"));
   });
 
   it("grows edit mode to fit the measured editor and its immediate neighbors", async () => {

@@ -7,6 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ExperimentalThreadInfoProps } from "@get-bb/plugin-sdk";
 import {
@@ -44,12 +45,14 @@ async function renderInfo(
   const queryClient = createThreadInfoQueryClient();
   seedThreadInfo(queryClient, fixture);
   const view = render(
-    <ThreadInfoFixtureProvider queryClient={queryClient}>
-      <ThreadInfo
-        threadId={threadId}
-        environment={environmentId === null ? null : { id: environmentId }}
-      />
-    </ThreadInfoFixtureProvider>,
+    <MemoryRouter>
+      <ThreadInfoFixtureProvider queryClient={queryClient}>
+        <ThreadInfo
+          threadId={threadId}
+          environment={environmentId === null ? null : { id: environmentId }}
+        />
+      </ThreadInfoFixtureProvider>
+    </MemoryRouter>,
   );
   await waitFor(() =>
     expect(

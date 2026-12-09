@@ -79,7 +79,7 @@ describe("getQueuedMessagesDrawerHeight", () => {
   });
 
   it.each([194, 46, 0])(
-    "keeps the chrome and one full touch row when the pane leaves %i px",
+    "keeps the chrome and one full row when the pane leaves %i px",
     (availableSurfaceHeight) => {
       expect(
         drawerHeight({
@@ -87,16 +87,7 @@ describe("getQueuedMessagesDrawerHeight", () => {
           compactTouch: true,
           availableSurfaceHeight,
         }),
-      ).toBe(118);
+      ).toBe(102);
     },
   );
-
-  it("sizes touch rows and the group divider band between them", () => {
-    expect(
-      drawerHeight({ compactTouch: true, queuedMessages: tenRows.slice(0, 1) }),
-    ).toBe(118);
-    expect(
-      drawerHeight({ compactTouch: true, queuedMessages: tenRows.slice(0, 2) }),
-    ).toBe(211);
-  });
 });

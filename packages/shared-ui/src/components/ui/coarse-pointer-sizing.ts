@@ -66,4 +66,4 @@ export const COARSE_POINTER_ROW_ACTION_SIZE_CLASS =
   "h-7 w-7 max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-9";
 
 export const COARSE_POINTER_INLINE_ICON_ACTION_CLASS =
-  "max-md:pointer-coarse:size-10 max-md:pointer-coarse:rounded-md max-md:pointer-coarse:active:bg-state-hover max-md:pointer-coarse:active:text-foreground";
+  "max-md:pointer-coarse:relative max-md:pointer-coarse:rounded-md max-md:pointer-coarse:after:absolute max-md:pointer-coarse:after:top-1/2 max-md:pointer-coarse:after:left-1/2 max-md:pointer-coarse:after:size-10 max-md:pointer-coarse:after:-translate-x-1/2 max-md:pointer-coarse:after:-translate-y-1/2 max-md:pointer-coarse:after:content-[''] max-md:pointer-coarse:active:bg-state-hover max-md:pointer-coarse:active:text-foreground";

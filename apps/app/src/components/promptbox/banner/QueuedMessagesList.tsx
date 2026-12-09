@@ -160,7 +160,7 @@ const WORKSPACE_CHROME_HEIGHT = 56;
 const WORKSPACE_ROW_HEIGHT = 40;
 const TYPEAHEAD_MENU_GAP = 8;
 const QUEUED_MESSAGE_ACTION_BUTTON_CLASS =
-  "shrink-0 text-muted-foreground max-md:pointer-coarse:size-11 max-md:pointer-coarse:active:bg-state-hover";
+  "shrink-0 text-muted-foreground max-md:pointer-coarse:size-8 max-md:pointer-coarse:active:bg-state-hover";
 type QueueSurfaceMode = "collapsed" | "drawer" | "workspace";
 
 function getWorkspaceHeight({
@@ -885,9 +885,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
       data-queued-message-group-boundary-row={isGroupBoundary ? "" : undefined}
       className={cn(
         "group/dispatch-row relative border-b border-border/35 px-2.5 py-0.5",
-        isGroupBoundary
-          ? "max-md:pointer-coarse:border-b-0"
-          : "last:border-b-0",
+        !isGroupBoundary && "last:border-b-0",
         isDragging &&
           "z-20 rounded-lg border border-border bg-background opacity-90 shadow-lift",
       )}
@@ -898,7 +896,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
           type="button"
           variant="ghost"
           className={cn(
-            "-ml-2 flex h-7 w-5 shrink-0 touch-none items-center justify-center rounded-md px-0.5 text-muted-foreground max-md:pointer-coarse:-ml-2.5 max-md:pointer-coarse:h-11 max-md:pointer-coarse:w-9",
+            "-ml-2 flex h-7 w-5 shrink-0 touch-none items-center justify-center rounded-md px-0.5 text-muted-foreground max-md:pointer-coarse:relative max-md:pointer-coarse:after:absolute max-md:pointer-coarse:after:-inset-x-2 max-md:pointer-coarse:after:-inset-y-0.5 max-md:pointer-coarse:after:content-['']",
             !dragDisabled && "cursor-grab active:cursor-grabbing",
           )}
           disabled={dragDisabled}
@@ -1008,7 +1006,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
                 data-queued-message-actions=""
                 className={cn(
                   PROMPT_STACK_ROW_ACTION_TAKEOVER_CLASS,
-                  "pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 items-center gap-0.5 rounded-md opacity-0 transition-opacity duration-[120ms] ease-out md:flex max-md:pointer-coarse:right-1 max-md:pointer-coarse:gap-2",
+                  "pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 items-center gap-0.5 rounded-md opacity-0 transition-opacity duration-[120ms] ease-out md:flex max-md:pointer-coarse:gap-2",
                   mobileActionsExpanded
                     ? "flex max-md:pointer-events-auto max-md:opacity-100"
                     : "max-md:hidden",
@@ -1121,12 +1119,12 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
               variant="ghost"
               className={cn(
                 PROMPT_STACK_ROW_ACTION_TAKEOVER_CLASS,
-                "pointer-events-none absolute right-2.5 top-1/2 shrink-0 -translate-y-1/2 text-muted-foreground opacity-0 transition-opacity duration-[120ms] ease-out md:hidden max-md:pointer-coarse:right-1 max-md:pointer-coarse:active:bg-state-hover",
+                "pointer-events-none absolute right-2.5 top-1/2 shrink-0 -translate-y-1/2 text-muted-foreground opacity-0 transition-opacity duration-[120ms] ease-out md:hidden max-md:pointer-coarse:active:bg-state-hover",
                 "group-hover/dispatch-row:pointer-events-auto group-hover/dispatch-row:opacity-100",
                 "group-focus-within/dispatch-row:pointer-events-auto group-focus-within/dispatch-row:opacity-100",
                 "[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
                 compact ? "size-7" : "size-8",
-                "max-md:pointer-coarse:size-11",
+                "max-md:pointer-coarse:size-8",
                 mobileActionsExpanded && "hidden",
               )}
               disabled={actionDisabled}
@@ -1168,12 +1166,9 @@ function SortableGroupBoundaryHandle({ disabled }: { disabled: boolean }) {
         transform: isDragging ? CSS.Translate.toString(transform) : undefined,
         transition: isDragging ? transition : undefined,
       }}
-      className={cn(
-        "pointer-events-none relative z-10 h-0 list-none",
-        "max-md:pointer-coarse:h-11 max-md:pointer-coarse:before:absolute max-md:pointer-coarse:before:inset-x-2.5 max-md:pointer-coarse:before:top-1/2 max-md:pointer-coarse:before:border-t max-md:pointer-coarse:before:border-border/35 max-md:pointer-coarse:before:content-['']",
-      )}
+      className="pointer-events-none relative z-10 h-0 list-none"
     >
-      <div className="absolute left-1/2 top-[-0.5px] -translate-x-1/2 -translate-y-1/2 max-md:pointer-coarse:top-1/2">
+      <div className="absolute left-1/2 top-[-0.5px] -translate-x-1/2 -translate-y-1/2">
         <div className="pointer-events-none">
           <TooltipProvider delayDuration={300}>
             <Tooltip>
@@ -1182,7 +1177,7 @@ function SortableGroupBoundaryHandle({ disabled }: { disabled: boolean }) {
                   ref={setActivatorNodeRef}
                   type="button"
                   className={cn(
-                    "pointer-events-auto relative flex size-6 shrink-0 touch-none max-md:pointer-coarse:after:absolute max-md:pointer-coarse:after:-inset-2.5 max-md:pointer-coarse:after:rounded-full max-md:pointer-coarse:after:content-[''] select-none items-center justify-center rounded-full border border-transparent bg-transparent text-muted-foreground transition-[background-color,border-color,box-shadow,color] focus-visible:border-border focus-visible:bg-background focus-visible:shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring queue-boundary-row-hover:border-border queue-boundary-row-hover:bg-background queue-boundary-row-hover:shadow-sm queue-boundary-row-focus-within:border-border queue-boundary-row-focus-within:bg-background queue-boundary-row-focus-within:shadow-sm hover:border-border hover:bg-background hover:shadow-sm [@media(hover:none)]:border-border [@media(hover:none)]:bg-background [@media(hover:none)]:shadow-sm",
+                    "pointer-events-auto flex size-6 shrink-0 touch-none select-none items-center justify-center rounded-full border border-transparent bg-transparent text-muted-foreground transition-[background-color,border-color,box-shadow,color] focus-visible:border-border focus-visible:bg-background focus-visible:shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring queue-boundary-row-hover:border-border queue-boundary-row-hover:bg-background queue-boundary-row-hover:shadow-sm queue-boundary-row-focus-within:border-border queue-boundary-row-focus-within:bg-background queue-boundary-row-focus-within:shadow-sm hover:border-border hover:bg-background hover:shadow-sm [@media(hover:none)]:border-border [@media(hover:none)]:bg-background [@media(hover:none)]:shadow-sm",
                     anotherItemIsDragging
                       ? "pointer-events-none opacity-0"
                       : "opacity-100",

@@ -75,11 +75,11 @@ export const DESKTOP_MESSAGE_ACTION_ROW_METRICS: MessageActionRowMetrics = {
   overflowTriggerGap: 4,
 };
 export const TOUCH_MESSAGE_ACTION_ROW_METRICS: MessageActionRowMetrics = {
-  actionWidth: 40,
-  actionGap: 4,
-  overflowTriggerGap: 4,
+  actionWidth: 28,
+  actionGap: 12,
+  overflowTriggerGap: 12,
 };
-const OVERFLOW_TRIGGER_TIGHTEN_CLASS = "-ml-1 max-md:pointer-coarse:ml-0";
+const OVERFLOW_TRIGGER_TIGHTEN_CLASS = "-ml-1 max-md:pointer-coarse:-ml-1.5";
 
 interface MessageActionRowLayout {
   inlineCount: number;
@@ -181,7 +181,7 @@ export const ACTION_ROW_METADATA_CLASS = cn(
   HOVER_REVEAL_CLASS,
 );
 const MOBILE_INLINE_ACTION_CLASS =
-  "max-md:pointer-coarse:size-10 max-md:pointer-coarse:rounded-md max-md:pointer-coarse:active:bg-state-hover max-md:pointer-coarse:active:text-foreground max-md:pointer-coarse:[&_[data-icon-root]]:size-4";
+  "max-md:pointer-coarse:-m-1.5 max-md:pointer-coarse:size-10 max-md:pointer-coarse:rounded-md max-md:pointer-coarse:active:bg-state-hover max-md:pointer-coarse:active:text-foreground max-md:pointer-coarse:[&_[data-icon-root]]:size-4";
 const MOBILE_OVERFLOW_ACTION_CLASS = "max-md:pointer-coarse:hidden";
 const ACTION_TOOLTIP_SIDE = "bottom";
 const MENU_CONTENT_WIDTH_CLASS = "max-w-[min(16rem,calc(100vw-1rem))]";
@@ -189,13 +189,13 @@ const MENU_CONTENT_WIDTH_CLASS = "max-w-[min(16rem,calc(100vw-1rem))]";
 const ACTION_ROW_POSITION_CLASS =
   "absolute top-0 flex w-max items-center gap-2 data-[menu-open]:[&_button]:opacity-100 data-[menu-open]:[&_[data-message-action-metadata]]:opacity-100";
 const ACTION_ROW_CLASS =
-  "flex max-w-full items-center gap-2 overflow-hidden max-md:pointer-coarse:gap-1";
+  "flex max-w-full items-center gap-2 overflow-hidden max-md:pointer-coarse:-m-1.5 max-md:pointer-coarse:gap-3 max-md:pointer-coarse:p-1.5";
 
 export const BUBBLE_ALIGN_INSET_CLASS =
   "pr-[13px] max-md:pointer-coarse:pr-[11px]";
 const BUBBLE_ALIGN_OFFSET_CLASS =
-  "right-[13px] max-md:pointer-coarse:right-[5px]";
-const PROSE_ALIGN_INSET_CLASS = "-ml-1 max-md:pointer-coarse:-ml-3";
+  "right-[13px] max-md:pointer-coarse:right-[11px]";
+const PROSE_ALIGN_INSET_CLASS = "-ml-1 max-md:pointer-coarse:-ml-1.5";
 export const PROSE_COLUMN_INSET_CLASS = "px-2";
 
 export function findMessageActionTooltipCollisionBoundary(
@@ -361,7 +361,7 @@ export function MessageActionBar({
     <TooltipProvider delayDuration={300}>
       <div
         ref={slotRef}
-        className={cn(slotClass, "h-5 max-md:pointer-coarse:h-10")}
+        className={cn(slotClass, "h-5 max-md:pointer-coarse:h-7")}
       >
         <div
           className={rowPositionClass}
