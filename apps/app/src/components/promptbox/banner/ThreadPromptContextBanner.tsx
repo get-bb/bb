@@ -941,32 +941,30 @@ export function ThreadPromptContextBanner({
       : null;
     return (
       <ReadOnlyContextBanner
-          input={input}
-          iconName={environmentGoneSection ? "CircleX" : "Archive"}
-          statusLabel={
-            environmentGoneCopy?.label ?? ARCHIVED_THREAD_STATUS_LABEL
-          }
-          description={environmentGoneCopy?.description ?? null}
-          statusAction={
-            archivedSection?.onUnarchive ? (
-              <PendingBannerActionButton
-                pending={Boolean(archivedSection.unarchivePending)}
-                label="Unarchive"
-                pendingLabel="Unarchiving..."
-                onClick={archivedSection.onUnarchive}
-              />
-            ) : environmentGoneSection?.onRestore ? (
-              <PendingBannerActionButton
-                pending={Boolean(environmentGoneSection.restorePending)}
-                label="Restore workspace"
-                pendingLabel="Restoring..."
-                onClick={environmentGoneSection.onRestore}
-              />
-            ) : null
-          }
-          expandedSegment={expandedSegment}
-          onToggleSegment={onToggleSegment}
-        />
+        input={input}
+        iconName={environmentGoneSection ? "CircleX" : "Archive"}
+        statusLabel={environmentGoneCopy?.label ?? ARCHIVED_THREAD_STATUS_LABEL}
+        description={environmentGoneCopy?.description ?? null}
+        statusAction={
+          archivedSection?.onUnarchive ? (
+            <PendingBannerActionButton
+              pending={Boolean(archivedSection.unarchivePending)}
+              label="Unarchive"
+              pendingLabel="Unarchiving..."
+              onClick={archivedSection.onUnarchive}
+            />
+          ) : environmentGoneSection?.onRestore ? (
+            <PendingBannerActionButton
+              pending={Boolean(environmentGoneSection.restorePending)}
+              label="Restore environment"
+              pendingLabel="Restoring..."
+              onClick={environmentGoneSection.onRestore}
+            />
+          ) : null
+        }
+        expandedSegment={expandedSegment}
+        onToggleSegment={onToggleSegment}
+      />
     );
   }
   return (

@@ -168,7 +168,7 @@ failures are preserved.
 
 ### Native skill and command roots
 
-Declare fixed host-home or workspace-relative roots with
+Declare fixed host-home or folder-relative roots with
 `experimental_nativeSkillRoots` and `experimental_nativeCommandRoots`. When
 only the host can find them (a moved config directory, installed vendor
 plugins), set `experimental_resolvesNativeRoots` and implement

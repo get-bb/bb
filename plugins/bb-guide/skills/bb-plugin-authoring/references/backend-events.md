@@ -92,7 +92,7 @@ transition enters the running `active` state. `thread.archived` fires after a
 thread is archived, including cascade archives (archiving a parent archives
 its children too, each with its own event). `thread.unarchived` fires after a
 thread comes back; nothing is provisioned at that moment — an environment
-provider that tore its workspace down is asked for one again when the thread
+provider that tore its folder down is asked for one again when the thread
 next needs to run, so this is where to start warming one up.
 
 Events that occur while your plugin is unloaded are not replayed. Register
@@ -176,7 +176,7 @@ is `PluginDispatchExecutionSources`); the return value is
 `MessageDispatchHookDecision`. `PluginHooks`, `PluginHookSignatures` and
 `PluginHookHandler` type the registry itself.
 
-The hook pass runs before scheduling, thread, workspace, host, and interaction
+The hook pass runs before scheduling, thread, environment, host, and interaction
 waits. Plugin policy therefore sees each submission before operational state
 can defer it. `experimental_submission` is present only on the initial
 composer submission; a plugin that waits can recognize later attempts through
@@ -213,7 +213,7 @@ await bb.experimental_hooks.recheck("message.dispatch");
 ```
 
 Core owns the re-draining and the clock — `recheckAt` due, the thread's own turn
-ending, the workspace becoming ready, an interaction settling — and you own every
+ending, the environment becoming ready, an interaction settling — and you own every
 other condition your waits depend on. A recheck re-attempts every plugin-queued
 row in queue order, so an unwarranted call is safe; bursts coalesce and
 per-thread pacing keeps a blocked plugin from being re-asked in a loop.
@@ -233,7 +233,7 @@ operation types.
 bb.experimental_environments.register({
   apiVersion: 2,
   id: "personal-workspace",
-  displayName: "Personal workspace",
+  displayName: "Personal folder",
   description: "Create a personal directory without a project.",
   icon: "Folder",
   requires: { projectless: true },

@@ -10,7 +10,7 @@ Ordinary tasks do not authorize a workflow run.
 
 A workflow puts deterministic control flow around normal BB worker threads. The
 script can fan out work, pipeline stages, verify results, and return structured
-data. Worker threads retain normal workspace tools and permissions.
+data. Worker threads retain normal file tools and permissions.
 
 The plugin is disabled on fresh installations; `bb plugin enable workflows`
 turns it on. Workflow run and validation require a BB project thread

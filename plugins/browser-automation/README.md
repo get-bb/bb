@@ -122,7 +122,7 @@ cannot override its ownership. `--script-file` requires `--script-host <host-id>
 explicitly and is read through `bb.sdk.files`, then transferred as script text to the
 browser host. Relative paths use the invoking CLI working directory. Browser
 file reads/writes still occur on the browser's host; scripts are not run in the
-workspace directory.
+thread's folder.
 
 Desktop sessions create a tab in the BB browser's profile, so pages load with
 the user's signed-in cookies, including cookies imported from another browser.

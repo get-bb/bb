@@ -806,7 +806,7 @@ export async function dispatchCommand<
     ) {
       throw new ExpectedCommandDispatchError(
         "path_not_found",
-        `Workspace directory does not exist: ${workspaceContext.workspacePath}`,
+        `Folder does not exist: ${workspaceContext.workspacePath}`,
       );
     }
     throwExpectedWorkspacePathNotFoundOrRethrow(error);

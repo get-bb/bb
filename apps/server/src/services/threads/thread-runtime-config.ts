@@ -147,7 +147,7 @@ async function findReposInsideWorkspaceFolders(
   } catch (error) {
     deps.logger.warn(
       { err: error, environmentId: environment.id },
-      "Could not find git repositories inside the workspace folders",
+      "Could not find git repositories inside the thread's folders",
     );
     return [];
   }
@@ -436,7 +436,7 @@ export async function resolveThreadRuntimeCommandConfig(
   }
   if (workspaceAgentContext.agentInstructions) {
     instructionSections.push(
-      `The following workspace instructions come from ${WORKSPACE_AGENT_INSTRUCTIONS_RELATIVE_PATH}:`,
+      `The following folder instructions come from ${WORKSPACE_AGENT_INSTRUCTIONS_RELATIVE_PATH}:`,
       workspaceAgentContext.agentInstructions,
     );
   }

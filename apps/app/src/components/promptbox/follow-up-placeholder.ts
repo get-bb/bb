@@ -6,7 +6,7 @@ export function getFollowUpPromptPlaceholder(
 ): string {
   switch (displayStatus) {
     case "provisioning":
-      return "Setting up workspace...";
+      return "Setting up environment...";
     case "starting":
       return "Starting thread...";
     case "stopping":

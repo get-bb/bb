@@ -641,7 +641,7 @@ const CHECKOUT_PROVIDER: SystemEnvironmentProvider = {
 const PERSONAL_WORKSPACE_PROVIDER: SystemEnvironmentProvider = {
   machineProviderId: null,
   id: "personal-workspace",
-  displayName: "Personal workspace",
+  displayName: "Personal folder",
   description: "Prepare a workspace for this thread.",
   icon: "Folder",
   logoUrl: null,

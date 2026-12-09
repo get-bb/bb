@@ -93,12 +93,12 @@ export function registerRpcAndCli(
     if (context.threadId) {
       const thread = await bb.sdk.threads.get({ threadId: context.threadId });
       if (!thread.environmentId)
-        throw new Error("The current thread has no machine workspace");
+        throw new Error("The current thread has no machine folder");
       const environment = await bb.sdk.environments.get({
         environmentId: thread.environmentId,
       });
       if (!environment.hostId)
-        throw new Error("The current thread has no machine workspace");
+        throw new Error("The current thread has no machine folder");
       hostId = environment.hostId;
     }
     if (!path.isAbsolute(file) && !context.cwd)

@@ -279,7 +279,7 @@ function assertProjectWorkspaceCompatibility(
       throw new ApiError(
         400,
         "invalid_request",
-        "Personal project threads must use a personal workspace",
+        "Personal project threads must use a personal folder",
       );
     }
     return;
@@ -289,7 +289,7 @@ function assertProjectWorkspaceCompatibility(
     throw new ApiError(
       400,
       "invalid_request",
-      "Personal workspaces are only supported for the personal project",
+      "Personal folders are only supported for the personal project",
     );
   }
 }

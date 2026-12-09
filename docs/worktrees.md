@@ -95,7 +95,7 @@ Drop a file named `.bb-env-setup.sh` at the root of your project. If bb finds
 one after an environment provider creates a path it owns (`ownsPath: true`), bb
 runs the script inside that path before handing the thread to the agent. Core
 owns this policy for every provider. Attaching a project checkout or personal
-workspace (`ownsPath: false`) does not run either hook. Provider-specific
+folder (`ownsPath: false`) does not run either hook. Provider-specific
 preparation, including `.worktreeinclude` copying, finishes before setup starts.
 
 Use it for anything the agent will need in a fresh checkout — install

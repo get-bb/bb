@@ -58,7 +58,7 @@ next turn.
 ## Limitations
 
 - CLI calls require loopback access to the local server. Claude's macOS
-  workspace sandbox permits this; Linux and other provider sandboxes may
+  folder sandbox permits this; Linux and other provider sandboxes may
   still block it.
 - Retrieval is FTS5 keyword search in this first version; embeddings and
   background reflection are deliberately deferred.

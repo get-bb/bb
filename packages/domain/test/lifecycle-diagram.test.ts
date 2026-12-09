@@ -55,8 +55,8 @@ describe("renderLifecycleMermaid", () => {
         '    b["b"]',
         '    c["c"]',
         "    __start --> a",
-        '    a -->|"settle (workspace on disk)<br/>same"| b',
-        '    a -->|"settle (no workspace)"| c',
+        '    a -->|"settle (folder on disk)<br/>same"| b',
+        '    a -->|"settle (no folder)"| c',
         "",
       ].join("\n"),
     );

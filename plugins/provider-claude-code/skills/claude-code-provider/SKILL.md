@@ -63,7 +63,7 @@ with `bb plugin config provider-claude-code set <key> <value>`.
   `bb project commands`, and `bb thread commands`. The provider reads them from
   Claude Code for the project folder without sending a prompt. With **No project**
   selected, it uses an empty catalog folder on the selected machine so global
-  commands appear before a workspace exists. Each thread refreshes them when a
+  commands appear before an environment exists. Each thread refreshes them when a
   turn starts. Commands for settings bb manages (such as
   `/model`, `/config`, `/fast`), terminal-only commands (such as `/doctor`),
   and bb's own skills are left out.

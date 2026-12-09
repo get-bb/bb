@@ -668,7 +668,7 @@ export function buildCwdBranchEntries(
     {
       type: "step",
       key: WORKSPACE_PROVISIONING_STEP_KEYS.workspacePath,
-      text: `Using workspace: ${args.path}`,
+      text: `Using folder: ${args.path}`,
       status: "completed",
       startedAt: now,
     },

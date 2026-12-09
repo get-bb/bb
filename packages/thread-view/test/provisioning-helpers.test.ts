@@ -10,7 +10,7 @@ describe("mergeProvisioningMetadata", () => {
           {
             type: "step",
             key: "workspace-started",
-            text: "Preparing workspace",
+            text: "Preparing environment",
             status: "started",
           },
         ],
@@ -22,7 +22,7 @@ describe("mergeProvisioningMetadata", () => {
           {
             type: "step",
             key: "workspace-started",
-            text: "Preparing workspace",
+            text: "Preparing environment",
             status: "completed",
           },
           {
@@ -39,7 +39,7 @@ describe("mergeProvisioningMetadata", () => {
       {
         type: "step",
         key: "workspace-started",
-        text: "Preparing workspace",
+        text: "Preparing environment",
         status: "completed",
       },
       {

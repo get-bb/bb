@@ -6,7 +6,7 @@ description: "Inspect an environment's GitHub pull request, mark it ready or dra
 # GitHub PR Status
 
 The plugin finds the pull request for an environment's current branch by
-running `gh` in the environment's workspace on its machine, so forks, upstream
+running `gh` in the environment's folder on its machine, so forks, upstream
 remotes and the machine's own `gh` login apply. The sidebar row badge (the
 number in its state's color, shown when Organize → Rows → Metadata are on), the composer banner, the Info panel and plugin-built
 sidebars read their PR status from it. Pending checks re-check about every 30

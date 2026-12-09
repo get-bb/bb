@@ -247,7 +247,7 @@ export function switchGuide(meta: GuideMeta, tool: SwitchTool): Guide {
         ),
         shot: {
           src: "/guides/switch-to-bb/window-existing-worktree.webp",
-          alt: "A new bb thread on acme-web with Worktree picked and the branch menu open on Existing worktree, listing a lisbon workspace on the fix/upload-size-limit branch",
+          alt: "A new bb thread on acme-web with Worktree picked and the branch menu open on Existing worktree, listing a lisbon worktree on the fix/upload-size-limit branch",
           width: 2048,
           height: 1280,
         },

@@ -47,7 +47,7 @@ describe("live host command logging", () => {
       );
       await reportQueuedCommandError(harness, queued, {
         errorCode: "provision_cancelled",
-        errorMessage: "Workspace provisioning was cancelled",
+        errorMessage: "Environment setup was cancelled",
       });
 
       expect(logger.debug).toHaveBeenCalledWith(
@@ -55,7 +55,7 @@ describe("live host command logging", () => {
           commandType: "thread.rename",
           environmentId: "env-live-command-expected-error",
           errorCode: "provision_cancelled",
-          errorMessage: "Workspace provisioning was cancelled",
+          errorMessage: "Environment setup was cancelled",
           errorStatus: 502,
           executionId: expect.stringMatching(/^rpc_/),
           hostId: host.id,

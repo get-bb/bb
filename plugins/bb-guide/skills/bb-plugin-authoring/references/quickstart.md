@@ -16,7 +16,7 @@ package out, it prints the manual `npm install --include=dev` step to run
 before `bb plugin build`.
 
 Hostless threads have no `$BB_THREAD_STORAGE`; install from an explicit machine
-path instead. A plugin installed from `$BB_THREAD_STORAGE` (when available) or from a bb-managed workspace
+path instead. A plugin installed from `$BB_THREAD_STORAGE` (when available) or from a bb-managed folder
 (such as a thread's worktree) keeps working after bb deletes that folder: bb
 first copies it to `<dataDir>/plugins/<id>/preserved-source` and moves the
 install there. `bb plugin install` prints a `note:` line when this applies.

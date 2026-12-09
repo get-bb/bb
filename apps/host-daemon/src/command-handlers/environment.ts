@@ -59,7 +59,7 @@ export async function provisionEnvironment(
       onProgress({
         type: "step",
         key: WORKSPACE_PROVISIONING_STEP_KEYS.workspacePath,
-        text: `Using workspace: ${entry.workspace.path}`,
+        text: `Using folder: ${entry.workspace.path}`,
         status: "completed",
         startedAt: Date.now(),
       });

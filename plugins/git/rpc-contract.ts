@@ -42,7 +42,7 @@ const environmentInputSchema = z
 export const gitRpcContract = defineRpcContract({
   status: {
     experimental_description:
-      "Git status of each environment's workspace, keyed by environment id. Branch comparison uses the environment's merge base.",
+      "Git status of each environment's folder, keyed by environment id. Branch comparison uses the environment's merge base.",
     input: z
       .object({
         keys: z.array(z.string().min(1)).min(1).max(GIT_STATUS_MAX_KEYS),
@@ -53,7 +53,7 @@ export const gitRpcContract = defineRpcContract({
   },
   workspaceStatus: {
     experimental_description:
-      "Git status of one environment's workspace, compared with mergeBaseBranch when given.",
+      "Git status of one environment's folder, compared with mergeBaseBranch when given.",
     input: environmentInputSchema
       .extend({ mergeBaseBranch: gitBranchNameSchema.optional() })
       .strict(),

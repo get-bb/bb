@@ -1,4 +1,4 @@
-# Personal workspace
+# Personal folder
 
 Creates a per-thread directory for projectless work on an enrolled machine. Projectless sub-threads share their parent environment. Core retires the owned directory after the last thread is archived.
 

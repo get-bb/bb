@@ -229,7 +229,7 @@ async function startThreadIfEnvironmentReady(
     failThreadProvisioning(deps, {
       thread: args.thread,
       environmentId: args.environment.id,
-      detail: "Environment is ready without a workspace path",
+      detail: "Environment is ready without a folder path",
     });
     return;
   }

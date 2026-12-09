@@ -373,7 +373,7 @@ export function MockComposer({
   running?: boolean | MockRunPhase[];
   className?: string;
 }) {
-  const env = environment ?? (project ? "Worktree" : "Personal workspace");
+  const env = environment ?? (project ? "Worktree" : "Personal folder");
   const checkout = branch === undefined ? (project ? "main" : null) : branch;
   const phases = typeof running === "boolean" ? null : running;
   return (

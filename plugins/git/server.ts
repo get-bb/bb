@@ -124,7 +124,7 @@ export default function gitPlugin(bb: BbPluginApi): void {
         message:
           error instanceof experimental_PluginRpcRefusal
             ? error.message
-            : "Workspace status unavailable.",
+            : "Git status unavailable.",
       }));
   }
 

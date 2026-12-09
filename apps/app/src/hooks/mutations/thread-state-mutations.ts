@@ -223,7 +223,7 @@ export function useRestoreThreadEnvironment() {
 
   return useMutation({
     meta: {
-      errorMessage: "Failed to restore workspace.",
+      errorMessage: "Failed to restore environment.",
     },
     mutationFn: ({ id }: ThreadMutationRequest): Promise<ThreadResponse> =>
       sdk.threads.restoreEnvironment({ threadId: id }),

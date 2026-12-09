@@ -526,7 +526,7 @@ describe("thread provisioning recovery", () => {
       installFakeEnvironmentProvider({
         id: "personal-workspace",
         pluginId: "bb-plugin-environment-personal-workspace",
-        displayName: "Personal workspace",
+        displayName: "Personal folder",
         requires: {
           projectCheckout: false,
           gitCheckout: false,

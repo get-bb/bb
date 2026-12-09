@@ -192,7 +192,7 @@ export default definePluginApp((app) => {
 ### A button in the thread header
 
 A thread action with `placement: "header"` is a button in the open thread's
-header after the workspace's Open button: `icon` and `label`, `detail` as its
+header after the folder's Open button: `icon` and `label`, `detail` as its
 tooltip, red for `variant: "destructive"`; several share a split button. On
 phones and narrow split panes it folds into the thread menu, at the top. It
 never appears in other menus, the quick-action picker, or

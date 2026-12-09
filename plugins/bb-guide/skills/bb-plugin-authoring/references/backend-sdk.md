@@ -413,10 +413,10 @@ depth or an exact root-relative path with `/` separators. `.git` and symlinks ar
 `move` refuses to replace an existing destination, and `remove` requires
 `recursive: true` for non-empty directories.
 
-Project and environment workspace file searches honor Git ignore rules, retaining
+Project and environment file searches honor Git ignore rules, retaining
 tracked and non-ignored untracked files, including hidden files. Generic
 `files.list` and `files.listPaths` retain filesystem listing behavior so tools
-can inspect ignored files. Non-Git workspaces use filesystem listings.
+can inspect ignored files. Non-Git folders use filesystem listings.
 
 `bb.sdk.files.createPreview({ hostId?, rootPath, ttlMs? })` returns a temporary
 path-shaped `baseUrl`. Append individually encoded relative path segments to

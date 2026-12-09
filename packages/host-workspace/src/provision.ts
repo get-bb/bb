@@ -52,7 +52,7 @@ async function provisionUnmanaged(
   if (!(await pathExists(opts.path))) {
     throw new WorkspaceError(
       "path_not_found",
-      `Unmanaged workspace path does not exist: ${opts.path}`,
+      `Unmanaged folder path does not exist: ${opts.path}`,
     );
   }
   const { isGitRepo, isWorktree, gitCommonDir } = await inspectGitRepository(

@@ -268,9 +268,9 @@ describe("Automation detail recipe", () => {
     const promptFooter = container.querySelector(
       '[data-automation-prompt-footer=""]',
     ) as HTMLElement;
-    expect(promptFooter.textContent).toContain("Personal workspace");
+    expect(promptFooter.textContent).toContain("Personal folder");
     expect(
-      promptFooter.querySelector('[title="Environment: Personal workspace"]'),
+      promptFooter.querySelector('[title="Environment: Personal folder"]'),
     ).not.toBeNull();
     expect(promptFooter.textContent).toContain("Approve for me");
     expect(

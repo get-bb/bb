@@ -375,9 +375,9 @@ export function bindEnvironmentPath(db: DbConnection, provisioning: EnvironmentR
     if (existing === undefined || existing.id === current.id) return current;
     const discarded = { ownerThreadId: null, status: "destroyed", teardownStatus: "removed", claimPath: null, resource: null, path: null } as const;
     if (current.teardownStatus !== null) return tx.update(environments).set(discarded).where(eq(environments.id, current.id)).returning().get()!;
-    if (existing.id !== targetId || current.ownerThreadId === null) throw new Error(`Workspace ${path} already belongs to environment ${existing.id}`);
-    if (existing.teardownStatus !== null || (existing.status !== "ready" && existing.status !== "provisioning")) throw new Error("Workspace is not ready or cleanup is still pending");
-    if (existing.ownerThreadId !== null) throw new Error("Workspace is still being prepared by another thread");
+    if (existing.id !== targetId || current.ownerThreadId === null) throw new Error(`Folder ${path} already belongs to environment ${existing.id}`);
+    if (existing.teardownStatus !== null || (existing.status !== "ready" && existing.status !== "provisioning")) throw new Error("Folder is not ready or cleanup is still pending");
+    if (existing.ownerThreadId !== null) throw new Error("Folder is still being prepared by another thread");
     const holdingPlugin = environmentHolderPluginId(existing.heldBy);
     if (holdingPlugin !== null) throw new Error(`Environment ${existing.id} is held by ${holdingPlugin}`);
     tx.update(environments).set(discarded).where(eq(environments.id, current.id)).run();

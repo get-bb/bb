@@ -115,7 +115,7 @@ describe("personal workspace resource operations", () => {
       path: WORKSPACE_PATH,
       ownsPath: true,
     });
-    expect(f.steps).toEqual(["Preparing personal workspace…"]);
+    expect(f.steps).toEqual(["Preparing personal folder…"]);
     expect([...f.host.directories]).toEqual([WORKSPACE_PATH]);
   });
   it("keeps distinct path keys in distinct directories", async () => {

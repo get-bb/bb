@@ -561,7 +561,7 @@ async function sendClaimedQueuedMessageForThread(
 function describeCoreWait(waitingOn: QueuedMessageWaitingOn | null): string {
   switch (waitingOn?.kind) {
     case "provisioning":
-      return "the thread's workspace is still being prepared";
+      return "the thread's environment is still being prepared";
     case "host-offline":
       return `the "${waitingOn.hostName}" host is not ready`;
     case "interaction":

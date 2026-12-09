@@ -739,7 +739,7 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
       throw new ApiError(
         409,
         "invalid_request",
-        "Thread is no longer idle, so its workspace cannot be restored",
+        "Thread is no longer idle, so its environment cannot be restored",
       );
     }
     const restoringThread = requirePublicThread(deps.db, thread.id);

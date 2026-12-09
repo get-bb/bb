@@ -1084,7 +1084,7 @@ function requireLaunchAdapter(targetId: WorkspaceOpenTargetId): LaunchAdapter {
   if (!definition) {
     throw new WorkspaceOpenTargetError({
       code: "target_unavailable",
-      message: `Workspace open target is unavailable: ${targetId}`,
+      message: `Open-in-app target is unavailable: ${targetId}`,
     });
   }
   return definition;
@@ -1605,7 +1605,7 @@ async function resolveGenericMacApplicationOpenInvocation(
   if (appPath === null) {
     throw new WorkspaceOpenTargetError({
       code: "target_unavailable",
-      message: `Workspace open target is unavailable: ${args.bundleId}`,
+      message: `Open-in-app target is unavailable: ${args.bundleId}`,
     });
   }
 
@@ -1639,7 +1639,7 @@ async function resolveCliOpenInvocation(
 
   throw new WorkspaceOpenTargetError({
     code: "target_unavailable",
-    message: `Workspace open target is unavailable: ${args.definition.label}`,
+    message: `Open-in-app target is unavailable: ${args.definition.label}`,
   });
 }
 
@@ -1892,7 +1892,7 @@ async function resolveLinuxDesktopApplicationOpenInvocation(
   if (application === null) {
     throw new WorkspaceOpenTargetError({
       code: "target_unavailable",
-      message: `Workspace open target is unavailable: ${args.desktopFileId}`,
+      message: `Open-in-app target is unavailable: ${args.desktopFileId}`,
     });
   }
   return {
@@ -1911,7 +1911,7 @@ async function resolvePlatformOpenInvocation(
   if (runtime.platform !== "linux" && runtime.platform !== "win32") {
     throw new WorkspaceOpenTargetError({
       code: "unsupported_platform",
-      message: "Workspace open targets are not supported on this platform",
+      message: "Open-in-app targets are not supported on this platform",
     });
   }
 
@@ -2014,7 +2014,7 @@ async function resolvePlatformOpenInvocation(
 
   throw new WorkspaceOpenTargetError({
     code: "target_unavailable",
-    message: `Workspace open target is unavailable: ${args.targetId}`,
+    message: `Open-in-app target is unavailable: ${args.targetId}`,
   });
 }
 
@@ -2051,7 +2051,7 @@ export async function openPathInTargetWithRuntime(
   if (!(await isMacTargetAvailable(definition, runtime))) {
     throw new WorkspaceOpenTargetError({
       code: "target_unavailable",
-      message: `Workspace open target is unavailable: ${definition.label}`,
+      message: `Open-in-app target is unavailable: ${definition.label}`,
     });
   }
 

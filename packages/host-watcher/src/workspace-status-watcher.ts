@@ -46,7 +46,7 @@ function createWorkspaceStatusCallbackError(
   error: unknown,
 ): WorkspaceStatusWatchError {
   return {
-    message: `Workspace status callback failed: ${toWatchErrorMessage(error)}`,
+    message: `Folder status callback failed: ${toWatchErrorMessage(error)}`,
     rootPath: cwd,
   };
 }
@@ -151,7 +151,7 @@ class WorkspaceStatusWatcher {
     }
     for (const failure of failures) {
       this.args.onWatchError({
-        message: `Workspace root ignore discovery failed: ${failure}`,
+        message: `Folder root ignore discovery failed: ${failure}`,
         rootPath,
       });
     }
@@ -281,7 +281,7 @@ class WorkspaceStatusWatcher {
       WORKSPACE_STATUS_WATCH_MAX_SETUP_RETRY_ATTEMPTS
     ) {
       this.args.onWatchError({
-        message: `Workspace metadata watch setup failed ${this.metadataRetryAttempt} times (the worktree may have been deleted); giving up until the watch is reconfigured`,
+        message: `Folder metadata watch setup failed ${this.metadataRetryAttempt} times (the worktree may have been deleted); giving up until the watch is reconfigured`,
         rootPath: this.args.cwd,
       });
       return;

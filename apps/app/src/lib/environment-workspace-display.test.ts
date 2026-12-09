@@ -31,7 +31,7 @@ const worktreeProvider: SystemEnvironmentProvider = {
 const personalProvider: SystemEnvironmentProvider = {
   machineProviderId: null,
   id: "personal-workspace",
-  displayName: "Personal workspace",
+  displayName: "Personal folder",
   description: "Prepare a workspace for this thread.",
   icon: "Folder",
   logoUrl: null,
@@ -213,8 +213,8 @@ describe("getEnvironmentWorkspaceSummaryDisplay", () => {
     expect(
       getSummaryDisplay({ providerLookup: personalProviderLookup }),
     ).toMatchObject({
-      label: "Personal workspace",
-      compactLabel: "Personal workspace",
+      label: "Personal folder",
+      compactLabel: "Personal folder",
     });
   });
 

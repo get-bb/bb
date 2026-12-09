@@ -35,9 +35,9 @@ const DAEMON_RESTARTED_PENDING_INTERACTION_REASON =
 const DAEMON_DISCONNECTED_PENDING_INTERACTION_REASON =
   "Host daemon disconnected while awaiting user interaction; retry the thread to continue";
 const DAEMON_RESTARTED_ENVIRONMENT_PROVISIONING_REASON =
-  "Host daemon restarted while preparing the workspace. Retry provisioning to continue.";
+  "Host daemon restarted while preparing the environment. Retry provisioning to continue.";
 const DAEMON_DISCONNECTED_ENVIRONMENT_PROVISIONING_REASON =
-  "The connection to the host was lost while preparing the workspace. Retry provisioning to continue.";
+  "The connection to the host was lost while preparing the environment. Retry provisioning to continue.";
 
 type HostSessionOpenedDeps = LoggedPendingInteractionWorkSessionDeps;
 type DaemonSocketClosedDeps = LoggedPendingInteractionWorkSessionDeps &

@@ -138,7 +138,7 @@ export function registerProviderCommands(
         ) => {
           if (opts.project !== undefined && opts.environment !== undefined) {
             throw new Error(
-              "Cannot combine --project with --environment; the environment already selects its workspace.",
+              "Cannot combine --project with --environment; the environment already selects its folder.",
             );
           }
           const serverUrl = getUrl();

@@ -765,7 +765,7 @@ describe("timeline CLI rendering snapshots", () => {
           {
             type: "step",
             key: "workspace",
-            text: "Preparing workspace",
+            text: "Preparing environment",
             status: "started",
           },
         ],

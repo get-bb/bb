@@ -18,7 +18,7 @@ Agent mode flags:
 --clear-service-tier           Clear the tier; cannot combine with --service-tier
 --permission-mode <mode>       accept-edits, auto, or full
 --target-thread <id>           Reuse/re-prompt an existing thread
---environment <id-or-path>     Existing environment ID or unmanaged workspace path
+--environment <id-or-path>     Existing environment ID or unmanaged folder path
 --new-environment <kind>       Create a new environment (worktree)
 --base-branch <branch>         Base branch for new managed worktrees
 ```
