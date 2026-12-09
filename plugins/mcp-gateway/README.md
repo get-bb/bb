@@ -237,7 +237,7 @@ The redirect address is built from the origin the person is using bb from (`orig
 
 ### What a sign-in may make bb fetch
 
-Every address in a sign-in comes from the server or its authorization server, so `guard.ts` checks each before fetching: http or https only, no credentials in the address, never a link-local or unspecified address (the cloud metadata address among them), and a server at a public address cannot send bb to a private or loopback one, nor to plain http. A server on this machine or the local network may use its neighbours. Redirects are not followed, answers are cut off at 1 MB and requests at 15 seconds. The SDK adds two checks of its own: a token endpoint must be https unless it is on this machine, and a token or registration request is not followed to another origin.
+Every address in a sign-in comes from the server or its authorization server, so `guard.ts` checks each before fetching: http or https only, no credentials in the address, never a link-local or unspecified address (the cloud metadata address among them), and a server at a public address cannot send bb to a private or loopback one, nor to plain http. A server on this machine or the local network may use its neighbours. The connection goes to the addresses that the check saw: bb does not look the name up again, so a name that changes its answer after the check (DNS rebinding) cannot move the request. Redirects are not followed, answers are cut off at 1 MB and requests at 15 seconds. The SDK adds two checks of its own: a token endpoint must be https unless it is on this machine, and a token or registration request is not followed to another origin.
 
 ### What is stored and shown
 

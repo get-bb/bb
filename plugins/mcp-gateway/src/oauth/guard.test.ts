@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { createServer } from "node:http";
+import { afterEach, describe, expect, it } from "vitest";
 import { SignInError } from "./errors.js";
 import { addressKind, classifyAddress, createAddressGuard } from "./guard.js";
 
@@ -99,5 +100,72 @@ describe("the addresses a sign-in may reach", () => {
     const response = await guard.fetch("http://127.0.0.1:9000/metadata");
     expect(seen).toEqual(["manual"]);
     await expect(response.arrayBuffer()).rejects.toBeInstanceOf(SignInError);
+  });
+
+  const servers: ReturnType<typeof createServer>[] = [];
+  afterEach(async () => {
+    await Promise.all(
+      servers.splice(0).map(
+        (server) =>
+          new Promise<void>((resolve) => {
+            server.close(() => {
+              resolve();
+            });
+          }),
+      ),
+    );
+  });
+
+  it("without a test fetch, pins the connection to the checked address instead of resolving again", async () => {
+    const received: { method: string; host: string; body: string }[] = [];
+    const server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        received.push({
+          method: req.method ?? "",
+          host: req.headers.host ?? "",
+          body: Buffer.concat(chunks).toString("utf8"),
+        });
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.end("pinned-ok");
+      });
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const addr = server.address();
+    if (addr === null || typeof addr === "string") {
+      throw new Error("expected tcp server address");
+    }
+    const port = addr.port;
+
+    let lookups = 0;
+    const guard = createAddressGuard({
+      serverUrl: "http://127.0.0.1:3000/mcp",
+      resolve: async (hostname) => {
+        if (hostname !== "rebind.example") return [];
+        lookups += 1;
+        return lookups === 1 ? ["127.0.0.1"] : ["169.254.169.254"];
+      },
+    });
+
+    const response = await guard.fetch(`http://rebind.example:${port}/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "grant_type=authorization_code",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("pinned-ok");
+    expect(lookups).toBe(1);
+    expect(received).toEqual([
+      {
+        method: "POST",
+        host: `rebind.example:${port}`,
+        body: "grant_type=authorization_code",
+      },
+    ]);
   });
 });
