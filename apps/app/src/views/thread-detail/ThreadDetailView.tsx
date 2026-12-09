@@ -1309,37 +1309,54 @@ function ThreadDetailViewInternal(
   const onCreateNewThreadInEnvironment =
     reusesEnvironment && projectId ? createThreadInEnvironment : null;
   const threadTitle = getThreadDisplayTitle(thread);
-  const responsiveWorkspaceActions: PluginThreadActionsInlineItem[] =
-    workspaceOpenPath && preferredDirectoryTarget
-      ? [
-          preferredDirectoryTarget,
-          ...directoryOpenTargets.filter(
-            (target) => target.id !== preferredDirectoryTarget.id,
-          ),
-        ].map((target) => ({
-          key: `workspace/${target.id}`,
-          group: THREAD_HEADER_ACTIONS_GROUP,
-          action: {
-            icon: "FolderOpen",
-            label: `Open folder in ${target.label}`,
-            run: async () => {
-              if (target.id === preferredDirectoryTarget.id) {
-                await openPathInPreferredDirectoryTarget({
-                  lineNumber: null,
-                  path: workspaceOpenPath,
-                });
-                return;
-              }
-              await openPathInDirectoryTarget({
-                lineNumber: null,
-                path: workspaceOpenPath,
-                rememberTarget: true,
-                targetId: target.id,
-              });
-            },
+  const responsiveWorkspaceActions: PluginThreadActionsInlineItem[] = [];
+  if (workspaceOpenPath && preferredDirectoryTarget) {
+    const openWorkspaceInTarget = async (targetId: string): Promise<void> => {
+      const target = directoryOpenTargets.find(
+        (candidate) => candidate.id === targetId,
+      );
+      if (target === undefined || target.id === preferredDirectoryTarget.id) {
+        await openPathInPreferredDirectoryTarget({
+          lineNumber: null,
+          path: workspaceOpenPath,
+        });
+        return;
+      }
+      await openPathInDirectoryTarget({
+        lineNumber: null,
+        path: workspaceOpenPath,
+        rememberTarget: true,
+        targetId: target.id,
+      });
+    };
+    responsiveWorkspaceActions.push({
+      key: "workspace/preferred",
+      group: THREAD_HEADER_ACTIONS_GROUP,
+      action: {
+        icon: "FolderOpen",
+        label: `Open folder in ${preferredDirectoryTarget.label}`,
+        run: () => openWorkspaceInTarget(preferredDirectoryTarget.id),
+      },
+    });
+    if (directoryOpenTargets.length > 1)
+      responsiveWorkspaceActions.push({
+        key: "workspace/choose",
+        group: THREAD_HEADER_ACTIONS_GROUP,
+        action: {
+          icon: "FolderOpen",
+          label: "Open folder in…",
+          choices: {
+            items: directoryOpenTargets.map((target) => ({
+              id: target.id,
+              label: target.label,
+              selected: target.id === preferredDirectoryTarget.id,
+            })),
           },
-        }))
-      : [];
+          run: ({ value }) =>
+            openWorkspaceInTarget(value ?? preferredDirectoryTarget.id),
+        },
+      });
+  }
   const workspaceOpenButton =
     workspaceOpenPath && preferredDirectoryTarget ? (
       <ThreadWorkspaceOpenButton
