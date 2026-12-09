@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Host } from "@bb/domain";
 import type { SystemAppUpdateStatus } from "@bb/server-contract";
 import {
@@ -1701,5 +1702,116 @@ export function BbCardVariations() {
         </StoryRow>
       </StoryCard>
     </>
+  );
+}
+
+function StoryInAppServerRow({
+  activity = { phase: "idle" },
+}: {
+  activity?: SystemAppUpdateStatus["activity"];
+}) {
+  return (
+    <BbAppUpdateRows
+      systemVersion={NPM_VERSION}
+      appUpdate={{ ...IN_APP_UPDATE, activity }}
+      desktopInfo={null}
+      isDesktop={false}
+      onApplyAppUpdate={noop}
+      onRelaunchDesktop={null}
+      onRetryDesktop={null}
+      onShowAppUpdateResult={noop}
+      releaseNotes={storyReleaseNotes("0.39.0")}
+    />
+  );
+}
+
+function PhoneVariation({
+  children,
+  label,
+}: {
+  children: ReactNode;
+  label: string;
+}) {
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      {children}
+    </div>
+  );
+}
+
+export function PhoneServerUpdates() {
+  return (
+    <div className="mx-auto w-full max-w-[390px] space-y-8 p-4">
+      <PhoneVariation label="Server can update itself, phone app current (iOS)">
+        <BbUpdatesCard>
+          <StoryInAppServerRow />
+          <MobileAppUpdateRow
+            install={IOS_INSTALL}
+            androidRelease={null}
+            checkingAndroidRelease={false}
+          />
+        </BbUpdatesCard>
+      </PhoneVariation>
+      <PhoneVariation label="Server can update itself, newer Android build">
+        <BbUpdatesCard>
+          <StoryInAppServerRow />
+          <MobileAppUpdateRow
+            install={ANDROID_INSTALL}
+            androidRelease={ANDROID_RELEASE}
+            checkingAndroidRelease={false}
+          />
+        </BbUpdatesCard>
+      </PhoneVariation>
+      <PhoneVariation label="Server can update itself, phone app update required">
+        <BbUpdatesCard>
+          <StoryInAppServerRow />
+          <MobileAppUpdateRow
+            install={{ ...IOS_INSTALL, updateNeeded: true }}
+            androidRelease={null}
+            checkingAndroidRelease={false}
+          />
+        </BbUpdatesCard>
+      </PhoneVariation>
+      <PhoneVariation label="Server updating">
+        <BbUpdatesCard>
+          <StoryInAppServerRow
+            activity={{
+              output: [],
+              phase: "preparing",
+              startedAt: "2026-09-23T00:00:00.000Z",
+              step: "Downloading bb-app 0.39.0",
+              targetVersion: "0.39.0",
+            }}
+          />
+          <MobileAppUpdateRow
+            install={IOS_INSTALL}
+            androidRelease={null}
+            checkingAndroidRelease={false}
+          />
+        </BbUpdatesCard>
+      </PhoneVariation>
+      <PhoneVariation label="Server installed with npm (manual update)">
+        <BbUpdatesCard>
+          <BbAppUpdateRows
+            systemVersion={{
+              ...NPM_VERSION,
+              latestVersion: "0.39.0",
+              updateAvailable: true,
+            }}
+            desktopInfo={null}
+            isDesktop={false}
+            onRelaunchDesktop={null}
+            onRetryDesktop={null}
+            releaseNotes={storyReleaseNotes("0.39.0")}
+          />
+          <MobileAppUpdateRow
+            install={IOS_INSTALL}
+            androidRelease={null}
+            checkingAndroidRelease={false}
+          />
+        </BbUpdatesCard>
+      </PhoneVariation>
+    </div>
   );
 }
