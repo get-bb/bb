@@ -309,7 +309,7 @@ const UPDATE_CARD_CLASS =
 const UPDATE_CARD_ICON_CLASS = "size-3.5 max-md:pointer-coarse:size-4";
 
 const UPDATE_CARD_LINK_CLASS = cn(
-  "shrink-0 cursor-pointer text-foreground underline decoration-muted-foreground/60 underline-offset-3 hover:decoration-current",
+  "shrink-0 cursor-pointer text-muted-foreground underline decoration-border underline-offset-3 hover:text-foreground hover:decoration-current",
   "max-md:pointer-coarse:-my-3 max-md:pointer-coarse:py-3",
 );
 
@@ -363,8 +363,8 @@ function SidebarUpdateCardBody({
 }) {
   return (
     <>
-      <div className="mb-3 flex items-center gap-3 text-muted-foreground max-md:pointer-coarse:mb-4">
-        <span className="min-w-0 flex-1 truncate">
+      <div className="mb-3 flex items-center gap-3 max-md:pointer-coarse:mb-4">
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground">
           {sidebarUpdateButtonLabel(model)}
         </span>
         <Link
@@ -444,7 +444,7 @@ function SidebarMobileAppUpdateSection({
         <span className="text-sm font-medium max-md:pointer-coarse:text-base">
           Update the bb app
         </span>
-        <span className="truncate font-mono text-muted-foreground">
+        <span className="truncate text-muted-foreground tabular-nums">
           {mobileApp.installedLabel}
         </span>
       </div>
@@ -483,7 +483,7 @@ function SidebarBbUpdateSection({
           {bb.version === null ? "bb update" : `bb ${bb.version}`}
         </span>
         {bb.currentVersion === null || bb.version === null ? null : (
-          <span className="truncate font-mono text-muted-foreground">
+          <span className="truncate text-muted-foreground tabular-nums">
             from {bb.currentVersion}
           </span>
         )}
