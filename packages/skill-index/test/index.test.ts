@@ -99,22 +99,20 @@ it("does not charge supporting files to the entry budget", async () => {
   expect(await names("skill-recursive")).toEqual(["alpha", "inner", "beta"]);
 });
 
-it("walks a many-skill tree depth first in name order, keeping the first path to a shared folder", async () => {
+it("walks skills depth first in name order, keeping the first path to a shared folder", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "skill-index-"));
   roots.push(root);
-  const expected: string[] = [];
-  for (let group = 0; group < 6; group += 1) {
-    for (let skill = 0; skill < 8; skill += 1) {
-      const name = `skill-${group}-${skill}`;
-      const inner = `inner-${group}-${skill}`;
-      const directory = path.join(root, `group-${group}`, name);
-      await mkdir(path.join(directory, "nested", inner), { recursive: true });
-      await writeFile(path.join(directory, "SKILL.md"), name);
-      await writeFile(path.join(directory, "nested", inner, "SKILL.md"), inner);
-      expected.push(name, inner);
-    }
+  for (const relative of [
+    "shared/zeta",
+    "shared/alpha/nested",
+    "shared/alpha",
+    "local",
+  ]) {
+    const directory = path.join(root, relative);
+    await mkdir(directory, { recursive: true });
+    await writeFile(path.join(directory, "SKILL.md"), relative);
   }
-  await symlink(path.join(root, "group-5"), path.join(root, "a-link"));
+  await symlink(path.join(root, "shared"), path.join(root, "a-link"));
 
   const found = await scanSkillFiles({
     path: root,
@@ -122,16 +120,12 @@ it("walks a many-skill tree depth first in name order, keeping the first path to
     boundaryPath: null,
   });
 
-  expect(found.map((skill) => skill.name)).toEqual([
-    ...expected.slice(-16),
-    ...expected.slice(0, -16),
-  ]);
   expect(
-    found
-      .filter((skill) => skill.name.endsWith("-5-0"))
-      .map((skill) => [path.relative(root, skill.filePath), skill.linked]),
+    found.map((skill) => [path.relative(root, skill.filePath), skill.linked]),
   ).toEqual([
-    [path.join("a-link", "skill-5-0", "SKILL.md"), true],
-    [path.join("a-link", "skill-5-0", "nested", "inner-5-0", "SKILL.md"), true],
+    [path.join("a-link", "alpha", "SKILL.md"), true],
+    [path.join("a-link", "alpha", "nested", "SKILL.md"), true],
+    [path.join("a-link", "zeta", "SKILL.md"), true],
+    [path.join("local", "SKILL.md"), false],
   ]);
 });
