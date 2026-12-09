@@ -58,6 +58,70 @@ describe("pi catalog child generations", () => {
     expect(second.models[0]?.isDefault).toBe(true);
     expect(readFileSync(spawnCounterPath, "utf8")).toBe("2");
   }, 60_000);
+
+  it("kills the catalog child when initial probe fails", async () => {
+    const workspace = mkdtempSync(join(tmpdir(), "bb-pi-catalog-"));
+    tempDirs.push(workspace);
+    const extensionPath = join(workspace, "bb-extension.mjs");
+    const wrapperPath = join(workspace, "failing-probe.mjs");
+    const pidPath = join(workspace, "pid.txt");
+    writeFileSync(extensionPath, BB_PI_EXTENSION_SOURCE);
+    writeFileSync(
+      wrapperPath,
+      [
+        'import { writeFileSync } from "node:fs";',
+        `writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));`,
+        "const keepAlive = setInterval(() => {}, 60_000);",
+        'process.stdin.setEncoding("utf8");',
+        'let buffer = "";',
+        'process.stdin.on("data", (chunk) => {',
+        "  buffer += chunk;",
+        '  const lines = buffer.split("\\n");',
+        '  buffer = lines.pop() ?? "";',
+        "  for (const line of lines) {",
+        "    if (!line.trim()) continue;",
+        "    const msg = JSON.parse(line);",
+        '    if (msg.type === "get_state") {',
+        '      process.stdout.write(JSON.stringify({ id: msg.id, type: "response", command: "get_state", success: false, error: "probe failed" }) + "\\n");',
+        "    }",
+        "  }",
+        "});",
+        'process.on("SIGTERM", () => { clearInterval(keepAlive); process.exit(0); });',
+      ].join("\n"),
+    );
+
+    const children = experimental_trackChildProcesses();
+    onTestFinished(() => {
+      if (existsSync(pidPath)) {
+        const pid = Number(readFileSync(pidPath, "utf8"));
+        if (Number.isInteger(pid) && pid > 0) {
+          try {
+            process.kill(pid, "SIGKILL");
+          } catch {}
+        }
+      }
+      children.dispose();
+    });
+
+    process.env[PI_BRIDGE_COMMAND_ENV] = process.execPath;
+    process.env[PI_BRIDGE_ARGS_ENV] = JSON.stringify([wrapperPath]);
+
+    await expect(getPiCatalog(workspace, extensionPath, {})).rejects.toThrow(
+      "probe failed",
+    );
+    await closeAllPiCatalogs();
+
+    const pid = Number(readFileSync(pidPath, "utf8"));
+    expect(Number.isInteger(pid) && pid > 0).toBe(true);
+    let alive = true;
+    try {
+      process.kill(pid, 0);
+    } catch {
+      alive = false;
+    }
+    expect(alive).toBe(false);
+    expect(children.running().map((child) => child.pid)).not.toContain(pid);
+  }, 60_000);
 });
 
 const FAKE_MODEL = {
