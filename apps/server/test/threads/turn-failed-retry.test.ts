@@ -1206,6 +1206,63 @@ describe("a queued retry", () => {
     });
   });
 
+  it("leaves no continue waiting beside a newer accepted failure's notice", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, requestId, thread } = seedFailableThread(
+        harness,
+        "host-notice-overtaken",
+      );
+      const failedTurn = async () => {
+        const response = await harness.app.request(
+          `/api/v1/threads/${thread.id}`,
+        );
+        expect(response.status).toBe(200);
+        return threadFailedTurnBody.parse(await response.json()).failedTurn;
+      };
+      seedInputAccepted(harness, {
+        environmentId: environment.id,
+        threadId: thread.id,
+        requestId,
+      });
+      failThread(harness, thread.id);
+      await scheduleRetry(harness, { threadId: thread.id, requestId });
+      expect(await failedTurn()).toMatchObject({ retryQueued: true });
+
+      await sendNewMessage(harness, {
+        threadId: thread.id,
+        text: "Do something else",
+      });
+      const later = lastTurnRequest(harness, thread.id).requestId;
+      seedInputAccepted(harness, {
+        environmentId: environment.id,
+        threadId: thread.id,
+        requestId: later,
+      });
+      failThread(harness, thread.id);
+
+      expect(liveQueue(harness, thread.id)).toEqual([]);
+      expect(await failedTurn()).toEqual({
+        turnRequestId: later,
+        inputAccepted: true,
+        retryQueued: false,
+      });
+
+      await scheduleRetry(harness, { threadId: thread.id, requestId: later });
+      expect(await failedTurn()).toMatchObject({ retryQueued: true });
+      expect(onlyQueuedRow(harness, thread.id).payload).toMatchObject({
+        kind: "retry",
+        retryOfTurnRequestId: later,
+      });
+
+      await sweepPastResume(harness);
+      expect(requestTexts(harness, thread.id)).toEqual([
+        "Do the thing",
+        "Do something else",
+        "Please continue.",
+      ]);
+    });
+  });
+
   it("does not hold back messages once it is Not sent", async () => {
     await withTestHarness(async (harness) => {
       const { requestId, thread } = seedFailableThread(
