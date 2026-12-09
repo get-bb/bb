@@ -39,3 +39,21 @@ describe("skillFrontmatterBlock", () => {
     );
   });
 });
+
+describe("parseSkillMetadata user-invocable", () => {
+  it.each([
+    ["user-invocable: false\n", false],
+    ["user-invocable: true\n", true],
+    ["", true],
+    ['user-invocable: "false"\n', true],
+  ])("reads %j as %s", (line, expected) => {
+    expect(
+      parseSkillMetadata(`---\nname: review\n${line}---\nBody`)
+        .userInvocable,
+    ).toBe(expected);
+  });
+
+  it("treats a file without frontmatter as user-invocable", () => {
+    expect(parseSkillMetadata("Just a body.").userInvocable).toBe(true);
+  });
+});

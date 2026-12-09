@@ -137,7 +137,7 @@ export async function listProviderNativeCommands(
     scans: [provider],
     budget,
   });
-  return callHostRetryableOnlineRpc(deps, {
+  const listed = await callHostRetryableOnlineRpc(deps, {
     hostId: args.hostId,
     timeoutMs: budget.remainingMs(),
     command: {
@@ -147,6 +147,12 @@ export async function listProviderNativeCommands(
       resolution,
     },
   });
+  if (!args.registration.honorsUserInvocable) {
+    return listed;
+  }
+  return {
+    commands: listed.commands.filter((command) => command.userInvocable),
+  };
 }
 
 export async function listNativeRootSkills(

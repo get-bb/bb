@@ -204,6 +204,7 @@ export function minimalProviderRegistration(args: {
     nativeSkillRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
     nativeCommandRoots: EMPTY_PROVIDER_NATIVE_ROOTS,
     resolvesNativeRoots: false,
+    honorsUserInvocable: false,
     deriveProviderOptions: () => ({}),
     reportBridgeFailure: () => undefined,
     iconNames: new Set<string>(),

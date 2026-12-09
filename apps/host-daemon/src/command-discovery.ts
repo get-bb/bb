@@ -78,18 +78,10 @@ async function scanRoot(
 
 export async function discoverProviderCommands(args: {
   roots: readonly CommandScanRoot[];
-  excludeModelOnlySkills?: boolean;
 }): Promise<HostProviderCommand[]> {
   const records: Array<{ command: HostProviderCommand; identity: string }> = [];
   for (const root of args.roots) {
     for (const match of await scanRoot(root)) {
-      if (
-        args.excludeModelOnlySkills &&
-        root.source === "skill" &&
-        !match.metadata.userInvocable
-      ) {
-        continue;
-      }
       records.push({
         identity: `${root.source}\0${root.namePrefix}${match.name}\0${root.source === "skill" ? match.contentSha256 : match.realPath}`,
         command: {
@@ -98,6 +90,7 @@ export async function discoverProviderCommands(args: {
           origin: root.origin,
           description: match.metadata.description,
           argumentHint: match.metadata.argumentHint,
+          userInvocable: match.metadata.userInvocable,
         },
       });
     }

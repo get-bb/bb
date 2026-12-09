@@ -176,7 +176,10 @@ plugins), set `experimental_resolvesNativeRoots` and implement
 host entry. Return absolute paths with a `user` or `project` origin, and run
 `experimental_filterResolvedNativeRoots` before returning so one bad root does
 not reject the complete answer; it limits each side and applies the correct
-skill or command shape. Root semantics and precedence are in
+skill or command shape. If the agent refuses a skill or command whose
+frontmatter sets `user-invocable: false` when the person runs it as a slash
+command, set `experimental_honorsUserInvocable: true` so bb leaves those out
+of the composer's slash command list. Root semantics and precedence are in
 `docs/provider-plugin-api.md` §1.
 
 ### The bridge

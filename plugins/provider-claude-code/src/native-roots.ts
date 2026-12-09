@@ -12,6 +12,7 @@ export const CLAUDE_NATIVE_ROOTS_DECLARATION: Pick<
   | "experimental_nativeSkillRoots"
   | "experimental_nativeCommandRoots"
   | "experimental_resolvesNativeRoots"
+  | "experimental_honorsUserInvocable"
 > = {
   experimental_nativeSkillRoots: {
     project: [
@@ -26,6 +27,7 @@ export const CLAUDE_NATIVE_ROOTS_DECLARATION: Pick<
     project: [".claude/commands"],
   },
   experimental_resolvesNativeRoots: true,
+  experimental_honorsUserInvocable: true,
 };
 
 const CLAUDE_PLUGIN_MANIFEST_MARKER = ".claude-plugin/plugin.json";

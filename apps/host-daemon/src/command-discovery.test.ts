@@ -176,6 +176,7 @@ describe("discoverProviderCommands over declared roots", () => {
       origin: "project",
       description: "The x skill",
       argumentHint: "<target>",
+      userInvocable: true,
     });
     expect(byName(commands, "review")).toEqual({
       name: "review",
@@ -183,6 +184,7 @@ describe("discoverProviderCommands over declared roots", () => {
       origin: "project",
       description: "Review the diff",
       argumentHint: null,
+      userInvocable: true,
     });
     expect(byName(commands, "frontend:component")).toEqual({
       name: "frontend:component",
@@ -190,6 +192,7 @@ describe("discoverProviderCommands over declared roots", () => {
       origin: "project",
       description: "Scaffold a component",
       argumentHint: "<name>",
+      userInvocable: true,
     });
   });
 
@@ -242,6 +245,42 @@ describe("discoverProviderCommands over declared roots", () => {
     ).toEqual(["deploy", "ship"]);
   });
 
+  it("reports whether each skill and command is user-invocable, defaulting to true", async () => {
+    const fixture = await makeWorkspaceFixture();
+    for (const [name, flag] of [
+      ["model-only", "user-invocable: false\n"],
+      ["explicit", "user-invocable: true\n"],
+      ["unset", ""],
+    ] as const) {
+      await writeFileEnsuringDir(
+        path.join(fixture.cwd, ".agent", "skills", name, "SKILL.md"),
+        `---\nname: ${name}\ndescription: ${name}\n${flag}---\nBody`,
+      );
+    }
+    await writeFileEnsuringDir(
+      path.join(fixture.cwd, ".agent", "commands", "hidden.md"),
+      "---\nuser-invocable: false\n---\nBody",
+    );
+
+    const commands = await discover(fixture, fixture.cwd);
+
+    expect(
+      commands.map(({ name, source, userInvocable }) => ({
+        name,
+        source,
+        userInvocable,
+      })),
+    ).toEqual(
+      expect.arrayContaining([
+        { name: "model-only", source: "skill", userInvocable: false },
+        { name: "explicit", source: "skill", userInvocable: true },
+        { name: "unset", source: "skill", userInvocable: true },
+        { name: "hidden", source: "command", userInvocable: false },
+      ]),
+    );
+    expect(commands).toHaveLength(4);
+  });
+
   it("produces a name-only record for malformed frontmatter", async () => {
     const fixture = await makeWorkspaceFixture();
     await writeFileEnsuringDir(
@@ -261,6 +300,7 @@ describe("discoverProviderCommands over declared roots", () => {
       origin: "project",
       description: null,
       argumentHint: null,
+      userInvocable: true,
     });
     expect(byName(commands, "no-frontmatter")).toEqual({
       name: "no-frontmatter",
@@ -268,6 +308,7 @@ describe("discoverProviderCommands over declared roots", () => {
       origin: "project",
       description: null,
       argumentHint: null,
+      userInvocable: true,
     });
   });
 
@@ -291,6 +332,7 @@ describe("discoverProviderCommands over declared roots", () => {
       origin: "project",
       description: null,
       argumentHint: null,
+      userInvocable: true,
     });
     expect(byName(commands, "bare")).toEqual({
       name: "bare",
@@ -298,6 +340,7 @@ describe("discoverProviderCommands over declared roots", () => {
       origin: "project",
       description: null,
       argumentHint: null,
+      userInvocable: true,
     });
   });
 
@@ -515,6 +558,7 @@ describe("discoverProviderCommands over declared roots", () => {
         origin: "project",
         description: "Improve interface quality",
         argumentHint: null,
+        userInvocable: true,
       },
     ]);
   });
@@ -604,6 +648,7 @@ describe("discoverProviderCommands over declared roots", () => {
         origin: "user",
         description: "linked directory",
         argumentHint: null,
+        userInvocable: true,
       });
       expect(byName(commands, "symlinked-file")).toEqual({
         name: "symlinked-file",
@@ -611,6 +656,7 @@ describe("discoverProviderCommands over declared roots", () => {
         origin: "user",
         description: "linked file",
         argumentHint: null,
+        userInvocable: true,
       });
     },
   );

@@ -1662,6 +1662,22 @@ whether the server should detect the method on the host entry; and confirm
 that an uncached resolver call per listing stays cheap for third-party
 resolvers.
 
+## `PluginProviderDeclaration.experimental_honorsUserInvocable`
+
+Declares that the provider's agent refuses, as a slash command, a skill or
+command whose frontmatter sets `user-invocable: false` (Claude Code's
+model-only skills). The daemon reports each listed entry's `userInvocable`
+value, and the server leaves the `false` ones out of that provider's composer
+slash command list, so the person cannot pick one the agent would refuse.
+Defaults to false.
+
+Docs: `providers.md`, [provider-plugin-api.md](provider-plugin-api.md) §1.
+
+**Audit before stabilizing.** Decide whether a boolean for one frontmatter
+key is the right shape, or whether a provider should declare which
+frontmatter keys hide an entry (or report its own invocable list per host).
+Confirm whether any other agent reads `user-invocable`.
+
 ## `experimental_nativeRootsHostContract` (`@get-bb/plugin-sdk/host`)
 
 The one-method host RPC contract (`resolveNativeRoots`). Input is

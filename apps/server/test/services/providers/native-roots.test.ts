@@ -1,3 +1,4 @@
+import type { HostProviderCommand } from "@bb/host-daemon-contract";
 import type { PluginProviderDeclaration } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { COMMAND_TIMEOUT_MS } from "../../../src/constants.js";
@@ -59,14 +60,45 @@ const DECLARED = {
   }),
 };
 
-function registerListingHost(harness: TestAppHarness, hostId: string) {
+const HONORS_USER_INVOCABLE = {
+  pluginId: "provider-honors-user-invocable",
+  declaration: declaration("honors-user-invocable", {
+    experimental_nativeSkillRoots: { project: [".honors/skills"] },
+    experimental_honorsUserInvocable: true,
+  }),
+};
+
+const LISTED_COMMANDS: HostProviderCommand[] = [
+  {
+    name: "model-only",
+    source: "skill",
+    origin: "project",
+    description: null,
+    argumentHint: null,
+    userInvocable: false,
+  },
+  {
+    name: "person-facing",
+    source: "skill",
+    origin: "project",
+    description: null,
+    argumentHint: null,
+    userInvocable: true,
+  },
+];
+
+function registerListingHost(
+  harness: TestAppHarness,
+  hostId: string,
+  commands: HostProviderCommand[] = [],
+) {
   const { host, session } = seedHostSession(harness.deps, { id: hostId });
   return registerHostRpcResponder(harness, {
     hostId: host.id,
     sessionId: session.id,
     handle: (request) => {
       if (request.command.type === "host.list_commands") {
-        return { ok: true, result: { commands: [] } };
+        return { ok: true, result: { commands } };
       }
       if (request.command.type === "host.list_skills") {
         return {
@@ -233,6 +265,31 @@ describe("native-root listings", () => {
       });
       expect(warn.mock.calls[0]?.[1]).toContain("no live bb.host artifact");
     });
+  });
+
+  it("leaves user-invocable: false entries out only for a provider that honors the flag", async () => {
+    await withTestHarness(
+      { extraProviders: [HONORS_USER_INVOCABLE, DECLARED] },
+      async (harness) => {
+        registerListingHost(harness, "host-a", LISTED_COMMANDS);
+        const list = async (providerId: string) =>
+          (
+            await listProviderNativeCommands(harness.deps, {
+              registration: registration(harness, providerId),
+              hostId: "host-a",
+              cwd: "/work/one",
+            })
+          ).commands.map((command) => command.name);
+
+        expect(await list("honors-user-invocable")).toEqual([
+          "person-facing",
+        ]);
+        expect(await list("declared")).toEqual([
+          "model-only",
+          "person-facing",
+        ]);
+      },
+    );
   });
 });
 

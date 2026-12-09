@@ -418,9 +418,6 @@ export async function listHostCommands(
       signal,
     }),
   });
-  const commands = await discoverProviderCommands({
-    roots,
-    excludeModelOnlySkills: command.provider.providerId === "claude-code",
-  });
+  const commands = await discoverProviderCommands({ roots });
   return { commands };
 }

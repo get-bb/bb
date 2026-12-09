@@ -194,6 +194,10 @@ Still experimental on the declaration (see api_to_audit.md):
   skills and commands, each in the order given — and a later root with the
   same path is dropped, so a resolved root that repeats a declared one is
   listed under the declared root's identity.
+- `experimental_honorsUserInvocable` — the agent refuses a skill or command
+  whose frontmatter sets `user-invocable: false` when the person runs it as a
+  slash command (Claude Code's model-only skills). bb leaves such entries out
+  of this provider's composer slash command list. Defaults to false.
 
 Rules:
 

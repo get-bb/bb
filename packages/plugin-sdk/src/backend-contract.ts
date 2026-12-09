@@ -1890,6 +1890,15 @@ export interface PluginProviderDeclaration {
    */
   experimental_resolvesNativeRoots?: boolean;
   /**
+   * This provider's agent refuses to run a skill or command whose frontmatter
+   * sets `user-invocable: false` (Claude Code's model-only skills) when the
+   * person invokes it as a slash command. bb then leaves such entries out of
+   * the composer's slash command list for this provider, so the person
+   * cannot pick one. Defaults to false: every native skill and command is
+   * listed.
+   */
+  experimental_honorsUserInvocable?: boolean;
+  /**
    * Internal to bb's own provider plugins; not part of the plugin API, and it
    * may change or disappear in any release. When true, the first-run setup
    * guide runs this provider's sign-in in its guided panel, which reads the

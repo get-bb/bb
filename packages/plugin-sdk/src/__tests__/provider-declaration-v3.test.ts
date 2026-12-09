@@ -213,6 +213,7 @@ describe("provider declaration target-state fields", () => {
     });
     expect(normalized.experimental_nativeCommandRoots).toBeUndefined();
     expect(normalized.experimental_resolvesNativeRoots).toBe(false);
+    expect(normalized.experimental_honorsUserInvocable).toBe(false);
   });
 
   it("normalizes root entries with options and validates command roots by the same rules", () => {
@@ -226,6 +227,7 @@ describe("provider declaration target-state fields", () => {
         },
         experimental_nativeCommandRoots: { project: [".claude/commands"] },
         experimental_resolvesNativeRoots: true,
+        experimental_honorsUserInvocable: true,
       }),
     );
     expect(normalized.experimental_nativeSkillRoots).toEqual({
@@ -258,6 +260,7 @@ describe("provider declaration target-state fields", () => {
       user: [],
     });
     expect(normalized.experimental_resolvesNativeRoots).toBe(true);
+    expect(normalized.experimental_honorsUserInvocable).toBe(true);
 
     expect(() =>
       validatePluginProviderDeclaration(
@@ -291,6 +294,11 @@ describe("provider declaration target-state fields", () => {
         declaration({ experimental_resolvesNativeRoots: "yes" as never }),
       ),
     ).toThrow(/experimental_resolvesNativeRoots must be a boolean/u);
+    expect(() =>
+      validatePluginProviderDeclaration(
+        declaration({ experimental_honorsUserInvocable: "yes" as never }),
+      ),
+    ).toThrow(/experimental_honorsUserInvocable must be a boolean/u);
   });
 
   it("refuses the removed host-absolute side", () => {

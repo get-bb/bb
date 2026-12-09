@@ -779,6 +779,12 @@ const hostProviderCommandSchema = z.object({
   origin: hostCommandOriginSchema,
   description: z.string().nullable(),
   argumentHint: z.string().nullable(),
+  /**
+   * False when the entry's frontmatter sets `user-invocable: false` (a skill
+   * meant for the model only); true otherwise. The server decides whether a
+   * provider's slash command list hides such entries.
+   */
+  userInvocable: z.boolean(),
 });
 export type HostProviderCommand = z.infer<typeof hostProviderCommandSchema>;
 

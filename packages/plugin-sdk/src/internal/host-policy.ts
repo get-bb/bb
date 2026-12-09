@@ -1323,6 +1323,7 @@ export type NormalizedPluginProviderDeclaration = Omit<
   | "experimental_nativeSkillRoots"
   | "experimental_nativeCommandRoots"
   | "experimental_resolvesNativeRoots"
+  | "experimental_honorsUserInvocable"
   | "internal_DO_NOT_USE_guidedSignIn"
   | "experimental_placement"
 > & {
@@ -1330,6 +1331,7 @@ export type NormalizedPluginProviderDeclaration = Omit<
   readonly experimental_nativeSkillRoots?: ProviderNativeRoots;
   readonly experimental_nativeCommandRoots?: ProviderNativeRoots;
   readonly experimental_resolvesNativeRoots: boolean;
+  readonly experimental_honorsUserInvocable: boolean;
   readonly internal_DO_NOT_USE_guidedSignIn: boolean;
   readonly completedTurnDisplay: PluginProviderCompletedTurnDisplay;
   readonly experimental_activeTurnDisplay: PluginProviderActiveTurnDisplay;
@@ -1385,6 +1387,7 @@ const READ_EXPERIMENTAL_PROVIDER_DECLARATION_FIELDS: ReadonlySet<string> =
     "experimental_nativeSkillRoots",
     "experimental_nativeCommandRoots",
     "experimental_resolvesNativeRoots",
+    "experimental_honorsUserInvocable",
   ]);
 
 const RENAMED_PROVIDER_FIELDS_SDK_VERSION = "0.4.16";
@@ -1684,6 +1687,15 @@ export function validatePluginProviderDeclaration(
       `provider "${id}" experimental_resolvesNativeRoots must be a boolean`,
     );
   }
+  const honorsUserInvocable = declaration.experimental_honorsUserInvocable;
+  if (
+    honorsUserInvocable !== undefined &&
+    typeof honorsUserInvocable !== "boolean"
+  ) {
+    throw new Error(
+      `provider "${id}" experimental_honorsUserInvocable must be a boolean`,
+    );
+  }
   const guidedSignIn = declaration.internal_DO_NOT_USE_guidedSignIn;
   if (guidedSignIn !== undefined && typeof guidedSignIn !== "boolean") {
     throw new Error(
@@ -1737,6 +1749,7 @@ export function validatePluginProviderDeclaration(
       ? {}
       : { experimental_nativeCommandRoots: nativeCommandRoots }),
     experimental_resolvesNativeRoots: resolvesNativeRoots ?? false,
+    experimental_honorsUserInvocable: honorsUserInvocable ?? false,
     internal_DO_NOT_USE_guidedSignIn: guidedSignIn ?? false,
     ...(deriveProviderOptions === undefined
       ? {}
