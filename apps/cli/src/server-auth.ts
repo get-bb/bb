@@ -1,5 +1,6 @@
 import { isLoopbackHostname } from "@bb/config/loopback";
 import { readLocalAccessTokenSync } from "@bb/config/local-access-token";
+import { BbHttpError } from "@bb/sdk";
 import { createDpopProof, createNodeDpopSigner } from "@bb/sdk/node";
 import { z } from "zod";
 import { resolveCliDataDir } from "./cli-error-log.js";
@@ -55,13 +56,23 @@ async function renewDeviceToken(
     },
   });
   if (response.status === 401) {
-    const body = errorCodeSchema.safeParse(await response.json());
+    const rawBody: unknown = await response.json().catch(() => null);
+    const body = errorCodeSchema.safeParse(rawBody);
     if (body.success && body.data.code === "unauthenticated") {
       forgetServerCredential(serverUrl);
-      throw new Error(
-        `This CLI's sign-in to ${serverUrl} was revoked or expired. Run \`bb access login --code <code>\` again.`,
-      );
+      throw new BbHttpError({
+        status: 401,
+        code: body.data.code,
+        body: rawBody,
+        message: `This CLI's sign-in to ${serverUrl} was revoked or expired. Run \`bb access login --code <code>\` again.`,
+      });
     }
+    throw new BbHttpError({
+      status: 401,
+      code: body.success ? body.data.code : null,
+      body: rawBody,
+      message: `Could not renew this CLI's sign-in to ${serverUrl} (HTTP ${response.status}).`,
+    });
   }
   if (!response.ok) {
     throw new Error(
