@@ -443,6 +443,8 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "ExperimentalCodeFenceRendererRegistration",
           "ExperimentalCodeFenceRendererProps",
           "ExperimentalCodeFenceStatus",
+          "experimental_WideBlock",
+          "ExperimentalWideBlockProps",
         ],
         experimental: true,
       },

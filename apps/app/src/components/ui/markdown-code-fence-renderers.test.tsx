@@ -31,6 +31,7 @@ import {
   type CodeFenceRendererRegistry,
 } from "./markdown-code-fence-renderers";
 import { MarkdownPreview } from "./markdown-preview";
+import { WideBlock } from "./wide-block";
 import { resetCodeFenceBoxMemoryForTest } from "./code-fence-box-memory";
 import { stubResizeObserverDeliveries } from "@/test/resize-observer-deliveries";
 import {
@@ -192,6 +193,32 @@ describe("code fence renderers in assistant messages", () => {
     expect(
       view.container.querySelectorAll('button[aria-label="Wrap lines"]'),
     ).toHaveLength(1);
+  });
+
+  it("lets a fence component break out of the text column like a table", () => {
+    function WideFence() {
+      return (
+        <WideBlock fit="fill">
+          <div data-testid="wide-fence" />
+        </WideBlock>
+      );
+    }
+    const registry = buildCodeFenceRendererRegistry(
+      [slot(WideFence)],
+      {},
+      SETTLED_BOOT,
+      {},
+    );
+    render(assistantMessage(registry, "```ui\n{ wide }\n```"), {
+      wrapper: TestQueryClientProvider,
+    });
+
+    expect(
+      screen
+        .getByTestId("wide-fence")
+        .closest("[data-wide-block]")
+        ?.getAttribute("data-wide-block"),
+    ).toBe("fill");
   });
 
   it("keeps BB's code block in user messages", () => {

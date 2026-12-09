@@ -3999,6 +3999,21 @@ export interface ExperimentalPromptMentionIconProps {
   className?: string;
 }
 
+/**
+ * Props of `experimental_WideBlock`: lets a block in assistant message
+ * Markdown grow past the text column, the way bb's wide tables do.
+ */
+export interface ExperimentalWideBlockProps {
+  /**
+   * `"fill"` takes the full width available, for frames and charts with no
+   * natural width. `"content"` sizes to the child and centers it, like a wide
+   * table.
+   */
+  fit: "content" | "fill";
+  className?: string;
+  children: ReactNode;
+}
+
 /** Props of `experimental_PluginIcon`: a plugin's branding icon. */
 export interface ExperimentalPluginIconProps {
   pluginId: string;
@@ -7719,6 +7734,14 @@ export interface PluginSdkApp {
     element: Element,
   ): ExperimentalPromptMentionClipboardPill | null;
   experimental_PluginIcon: ComponentType<ExperimentalPluginIconProps>;
+  /**
+   * Wraps a block rendered by a message directive or code fence renderer so
+   * it can grow past the text column, up to 1100px and the room the timeline
+   * leaves. Where bb keeps blocks in the column (user messages, reasoning,
+   * outside message Markdown) it renders the child at column width with
+   * horizontal scroll. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_WideBlock: ComponentType<ExperimentalWideBlockProps>;
   experimental_ThreadTitleText: ComponentType<ExperimentalThreadTitleTextProps>;
   /** @internal Superseded by `useComposer()`; kept for plugins built against older SDKs. */
   useComposerView(): ComposerView;

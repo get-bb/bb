@@ -88,6 +88,7 @@ import {
   type ExperimentalPromptMentionClipboardPill,
   type ExperimentalPromptMentionPresentation,
   type ExperimentalComposerMentionTarget,
+  type ExperimentalWideBlockProps,
   type ExperimentalPluginIconProps,
   type ExperimentalThreadTitleTextProps,
   type PluginNewThreadPanelActionRegistration,
@@ -1606,6 +1607,18 @@ function readTestPromptMentionClipboard(
   return pill;
 }
 
+function TestWideBlock({
+  fit,
+  className,
+  children,
+}: ExperimentalWideBlockProps) {
+  return (
+    <div data-wide-block={fit} className={className}>
+      {children}
+    </div>
+  );
+}
+
 function TestPluginIcon({ className }: ExperimentalPluginIconProps) {
   return <span className={className} aria-hidden />;
 }
@@ -2157,6 +2170,7 @@ const testPluginSdkApp = {
     testPromptMentionClipboardAttributes,
   experimental_readPromptMentionClipboard: readTestPromptMentionClipboard,
   experimental_PluginIcon: TestPluginIcon,
+  experimental_WideBlock: TestWideBlock,
   experimental_ThreadTitleText: TestThreadTitleText,
   experimental_useThreadTitleDisplayText(title: string): string {
     return title;

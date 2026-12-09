@@ -14,7 +14,7 @@ export function TimelineReasoningDetail({
         content={text}
         imagePolicy="alt-text"
         incrementalBlocks={streaming}
-        tableLayout="contained"
+        wideBlockLayout="contained"
       />
     </div>
   );

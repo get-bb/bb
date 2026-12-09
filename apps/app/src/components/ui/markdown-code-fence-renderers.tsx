@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { WideBlockContext } from "./wide-block.js";
 import { createPortal } from "react-dom";
 import type { Code, Root } from "mdast";
 import type {} from "mdast-util-to-hast";
@@ -360,7 +361,7 @@ export function CodeFenceRendererHost({
       {mounts.length === 0 ? null : (
         <div ref={parkingRef} hidden data-code-fence-parking="" />
       )}
-      {mounts}
+      <WideBlockContext.Provider value>{mounts}</WideBlockContext.Provider>
     </CodeFenceHostContext.Provider>
   );
 }
