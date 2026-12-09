@@ -5770,16 +5770,14 @@ export function listOwnerStoppedBackgroundTaskRowsForHost(
   db: DbQueryConnection,
   args: ListOwnerStoppedBackgroundTaskRowsForHostArgs,
 ): OwnerStoppedBackgroundTaskRow[] {
-  const completedType =
-    "item/backgroundTask/completed" satisfies ThreadEventType;
   const rows = db
     .select({
-      data: events.data,
-      itemId: events.itemId,
-      sequence: events.sequence,
-      threadId: events.threadId,
+      data: sql<string>`${events.data}`,
+      itemId: sql<string | null>`${events.itemId}`,
+      sequence: sql<number>`${events.sequence}`,
+      threadId: sql<string>`${events.threadId}`,
     })
-    .from(events)
+    .from(sql`${events} INDEXED BY events_owner_stopped_background_task_idx`)
     .innerJoin(threads, eq(events.threadId, threads.id))
     .innerJoin(environments, eq(threads.environmentId, environments.id))
     .where(
@@ -5789,10 +5787,10 @@ export function listOwnerStoppedBackgroundTaskRowsForHost(
         isNull(threads.archivedAt),
         isNull(threads.deletedAt),
         sql`${events.itemKind} = 'backgroundTask'`,
-        eq(events.type, completedType),
+        sql`${events.type} = 'item/backgroundTask/completed'`,
         isNotNull(events.itemId),
         gte(events.createdAt, args.settledSinceMs),
-        sql`json_extract(${events.data}, '$.item.ownerStopped') = 1`,
+        sql`(CASE WHEN json_valid(${events.data}) THEN json_extract(${events.data}, '$.item.ownerStopped') END) = 1`,
       ),
     )
     .orderBy(events.threadId, events.sequence)

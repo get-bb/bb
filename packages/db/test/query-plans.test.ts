@@ -39,6 +39,7 @@ import {
   listLatestOpenBackgroundTaskStateRowsForThread,
   listOpenBackgroundTaskItemRowsForHost,
   listOpenBackgroundTaskItemRowsForThread,
+  listOwnerStoppedBackgroundTaskRowsForHost,
   listStoredBufferedTextDeltaRowsByItems,
   listStoredClientTurnRequestIdsInRange,
   listStoredConversationOutlineEventRows,
@@ -988,6 +989,92 @@ describe("slow query index plans", () => {
       );
       expectNoThreadOnlyEventSeek(details);
     }
+
+    db.$client.close();
+  });
+
+  it("seeks owner-stopped background task completions by thread and timestamp", () => {
+    const { db, host, project } = setup();
+    const environment = createEnvironment(db, noopNotifier, {
+      providerOwnsPath: false,
+      projectId: project.id,
+      hostId: host.id,
+      path: "/tmp/query-plan-owner-stopped-background-tasks",
+      status: "ready",
+    });
+    const thread = createThread(db, noopNotifier, {
+      status: "idle",
+      projectId: project.id,
+      environmentId: environment.id,
+      providerId: "codex",
+    });
+    insertEvents(db, noopNotifier, [
+      {
+        threadId: thread.id,
+        sequence: 1,
+        type: "item/backgroundTask/completed",
+        scope: threadScope(),
+        itemId: "bg-normal",
+        itemKind: "backgroundTask",
+        parentToolCallId: null,
+        createdAt: 1_000,
+        data: JSON.stringify({
+          item: { id: "bg-normal", type: "backgroundTask" },
+        }),
+      },
+      {
+        threadId: thread.id,
+        sequence: 2,
+        type: "item/backgroundTask/completed",
+        scope: threadScope(),
+        itemId: "bg-old-owner-stopped",
+        itemKind: "backgroundTask",
+        parentToolCallId: null,
+        createdAt: 2_000,
+        data: JSON.stringify({
+          item: {
+            id: "bg-old-owner-stopped",
+            ownerStopped: true,
+            type: "backgroundTask",
+          },
+        }),
+      },
+      {
+        threadId: thread.id,
+        sequence: 3,
+        type: "item/backgroundTask/completed",
+        scope: threadScope(),
+        itemId: "bg-recent-owner-stopped",
+        itemKind: "backgroundTask",
+        parentToolCallId: null,
+        createdAt: 5_000,
+        data: JSON.stringify({
+          item: {
+            id: "bg-recent-owner-stopped",
+            ownerStopped: true,
+            type: "backgroundTask",
+          },
+        }),
+      },
+    ]);
+
+    const captured = captureStatements(db, () => {
+      expect(
+        listOwnerStoppedBackgroundTaskRowsForHost(db, {
+          hostId: host.id,
+          settledSinceMs: 3_000,
+        }).map((row) => row.itemId),
+      ).toEqual(["bg-recent-owner-stopped"]);
+    });
+    const eventQueries = captured.filter((query) =>
+      /from "?events"?/iu.test(query.sql),
+    );
+    expect(eventQueries).toHaveLength(1);
+    const details = queryPlanDetails({ db, ...eventQueries[0]! });
+    expect(details).toMatch(
+      /SEARCH \w+ USING INDEX events_owner_stopped_background_task_idx \(thread_id=\? AND created_at>\?\)/u,
+    );
+    expectNoThreadOnlyEventSeek(details);
 
     db.$client.close();
   });

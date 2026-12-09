@@ -54,6 +54,7 @@ import {
   listActiveBackgroundTaskCountsByThreadIds,
   listLatestBackgroundTaskStateRowsByItemIds,
   listOpenBackgroundTaskItemRowsForHost,
+  listOwnerStoppedBackgroundTaskRowsForHost,
   listLatestOpenBackgroundTaskStateRowsForThread,
 } from "../../src/data/events.js";
 import type { ListStoredEventRowsArgs } from "../../src/data/events.js";
@@ -4591,6 +4592,120 @@ describe("events", () => {
     archiveThread(db, noopNotifier, thread.id);
     expect(
       listOpenBackgroundTaskItemRowsForHost(db, { hostId: host.id }),
+    ).toEqual([]);
+  });
+
+  it("lists only recent owner-stopped background task completions for live host threads", () => {
+    const db = createMigratedConnection();
+    const host = upsertHost(db, noopNotifier, {
+      name: "owner-stopped-task-host",
+    });
+    const { project } = createProject(db, noopNotifier, {
+      name: "owner-stopped-task-project",
+      source: { type: "local_path", hostId: host.id, path: "/tmp/test" },
+    });
+    const environment = createEnvironment(db, noopNotifier, {
+      hostId: host.id,
+      path: "/tmp/owner-stopped-bg-tasks",
+      projectId: project.id,
+      providerOwnsPath: false,
+      status: "ready",
+    });
+    const thread = createThread(db, noopNotifier, {
+      environmentId: environment.id,
+      projectId: project.id,
+      providerId: "codex",
+      status: "idle",
+    });
+
+    insertEvents(db, noopNotifier, [
+      {
+        threadId: thread.id,
+        environmentId: environment.id,
+        sequence: 1,
+        scope: threadScope(),
+        type: "item/backgroundTask/completed",
+        itemId: "task:normal",
+        itemKind: "backgroundTask",
+        parentToolCallId: null,
+        createdAt: 5_000,
+        data: JSON.stringify({
+          item: { id: "task:normal", type: "backgroundTask" },
+        }),
+      },
+      {
+        threadId: thread.id,
+        environmentId: environment.id,
+        sequence: 2,
+        scope: threadScope(),
+        type: "item/backgroundTask/completed",
+        itemId: "task:old",
+        itemKind: "backgroundTask",
+        parentToolCallId: null,
+        createdAt: 2_000,
+        data: JSON.stringify({
+          item: {
+            id: "task:old",
+            ownerStopped: true,
+            type: "backgroundTask",
+          },
+        }),
+      },
+      {
+        threadId: thread.id,
+        environmentId: environment.id,
+        sequence: 3,
+        scope: threadScope(),
+        type: "item/backgroundTask/completed",
+        itemId: "task:recent",
+        itemKind: "backgroundTask",
+        parentToolCallId: null,
+        createdAt: 5_000,
+        data: JSON.stringify({
+          item: {
+            id: "task:recent",
+            ownerStopped: true,
+            type: "backgroundTask",
+          },
+        }),
+      },
+      {
+        threadId: thread.id,
+        environmentId: environment.id,
+        sequence: 4,
+        scope: threadScope(),
+        type: "item/backgroundTask/completed",
+        itemId: "task:invalid-json",
+        itemKind: "backgroundTask",
+        parentToolCallId: null,
+        createdAt: 5_000,
+        data: "{not-json",
+      },
+    ]);
+
+    expect(
+      listOwnerStoppedBackgroundTaskRowsForHost(db, {
+        hostId: host.id,
+        settledSinceMs: 3_000,
+      }).map((row) => ({ itemId: row.itemId, sequence: row.sequence })),
+    ).toEqual([{ itemId: "task:recent", sequence: 3 }]);
+
+    const otherHost = upsertHost(db, noopNotifier, {
+      name: "other-owner-stopped-host",
+    });
+    expect(
+      listOwnerStoppedBackgroundTaskRowsForHost(db, {
+        hostId: otherHost.id,
+        settledSinceMs: 0,
+      }),
+    ).toEqual([]);
+
+    archiveThread(db, noopNotifier, thread.id);
+    expect(
+      listOwnerStoppedBackgroundTaskRowsForHost(db, {
+        hostId: host.id,
+        settledSinceMs: 0,
+      }),
     ).toEqual([]);
   });
 
