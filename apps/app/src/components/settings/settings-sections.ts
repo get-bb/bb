@@ -55,8 +55,7 @@ const SETTINGS_PAGE_DESCRIPTIONS: Record<SettingsSectionId, string | null> = {
   experiments: null,
   community: null,
   plugins: PLUGINS_INSTALLED_DESCRIPTION,
-  marketplaces:
-    "bb reads plugin catalogs from these marketplaces. Adding one validates and caches its catalog; it never installs, updates, or runs plugin code.",
+  marketplaces: null,
 };
 
 export function getSettingsPageDescription(
