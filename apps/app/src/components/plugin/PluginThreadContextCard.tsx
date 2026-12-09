@@ -342,6 +342,9 @@ function ThreadContextCardContent({
 const CARD_CLASS =
   "overflow-y-auto overflow-x-hidden rounded-md border border-border bg-popover p-2 text-popover-foreground";
 
+const EMPTY_CARD_FADE_CLASS =
+  "[&:not(:has([data-thread-context-card-body]_:not([data-bb-plugin-root])))]:animate-in [&:not(:has([data-thread-context-card-body]_:not([data-bb-plugin-root])))]:fade-in-0 [&:not(:has([data-thread-context-card-body]_:not([data-bb-plugin-root])))]:fill-mode-backwards [&:not(:has([data-thread-context-card-body]_:not([data-bb-plugin-root])))]:delay-1000 [&:not(:has([data-thread-context-card-body]_:not([data-bb-plugin-root])))]:duration-200";
+
 export function ThreadContextCard() {
   const state = usePaneState();
   const [pinned] = useAtom(threadContextCardPinnedAtom);
@@ -371,6 +374,7 @@ export function ThreadContextCard() {
           className={cn(
             "pointer-events-auto max-h-[min(36rem,calc(100%-1.5rem))] w-72 shrink-0",
             CARD_CLASS,
+            EMPTY_CARD_FADE_CLASS,
           )}
         >
           <ThreadContextCardContent state={state} />
