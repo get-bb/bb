@@ -1,5 +1,5 @@
 import {
-  listEnvironmentsLinkedToThread,
+  listLinkedEnvironmentStatusesByThreadIds,
   listThreadIdsLinkedToEnvironment,
 } from "@bb/db";
 import type { EnvironmentChangeKind } from "@bb/domain";
@@ -43,12 +43,16 @@ export function notifyThreadsOfWorkEnvironmentChanges(
     ) {
       return;
     }
-    for (const threadId of listThreadIdsLinkedToEnvironment(
-      deps.db,
-      message.id,
-    )) {
-      const linked = listEnvironmentsLinkedToThread(deps.db, threadId)
-        .map((environment) => `${environment.id}:${environment.status}`)
+    const threadIds = listThreadIdsLinkedToEnvironment(deps.db, message.id);
+    if (threadIds.length === 0) return;
+    const linkedByThreadId = listLinkedEnvironmentStatusesByThreadIds(deps.db, {
+      threadIds,
+    });
+    for (const threadId of threadIds) {
+      const linked = (linkedByThreadId.get(threadId) ?? [])
+        .map(
+          (environment) => `${environment.environmentId}:${environment.status}`,
+        )
         .sort()
         .join(",");
       if (toldByThreadId.get(threadId) === linked) continue;

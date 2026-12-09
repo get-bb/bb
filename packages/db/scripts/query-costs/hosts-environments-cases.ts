@@ -58,6 +58,7 @@ import {
   environmentHasLiveThreadLink,
   linkThreadEnvironment,
   listEnvironmentsLinkedToThread,
+  listLinkedEnvironmentStatusesByThreadIds,
   listThreadEnvironmentLinks,
   listThreadIdsLinkedToEnvironment,
   listWorkEnvironmentIdsByThreadIds,
@@ -570,6 +571,18 @@ const ENVIRONMENT_CASES: readonly Case[] = [
     name: `${THREAD_ENVIRONMENT_LINKS}#listEnvironmentsLinkedToThread`,
     prepare: linkFixtureThread,
     run: (db, fixture) => listEnvironmentsLinkedToThread(db, fixture.threadId),
+  },
+  {
+    name: `${THREAD_ENVIRONMENT_LINKS}#listLinkedEnvironmentStatusesByThreadIds`,
+    prepare: linkFixtureThread,
+    run: (db, fixture) =>
+      listLinkedEnvironmentStatusesByThreadIds(db, {
+        threadIds: [
+          fixture.threadId,
+          ...fixture.neighborThreadIds,
+          ...Array.from({ length: 99 }, (_, index) => `thr_page_${index}`),
+        ].slice(0, 100),
+      }),
   },
   {
     name: `${ENVIRONMENTS}#environmentHasLiveThreads`,
