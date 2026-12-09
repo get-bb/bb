@@ -85,6 +85,148 @@ it.each([{ machineIds: null }, { machineIds: ["host"] }])(
   },
 );
 
+it.each([{ machineIds: null }, { machineIds: ["primary-host"] }])(
+  "resolves installed-only provider metadata and ordering from the catalog when providers.list omits non-primary hosts for $machineIds",
+  async ({ machineIds }) => {
+    const antigravityInfo = {
+      id: "acp-antigravity",
+      pluginId: "provider-acp",
+      displayName: "Antigravity",
+      available: true,
+      maintenance: { health: true, usage: true, installation: false },
+      logoUrl: "/api/v1/system/providers/acp-antigravity/logo?h=ef068db2",
+      icon: { glyph: "provider-acp/registry-antigravity-acp" },
+      capabilities: {
+        supportsThreadArchive: false,
+        supportsThreadRename: false,
+        supportsServiceTier: true,
+        supportsNativeUserQuestion: false,
+        permissionModes: ["accept-edits" as const, "full" as const],
+        supportsFork: true,
+        supportsSessionRewind: false,
+        modelCatalogScope: "host" as const,
+      },
+      composerActions: [],
+      completedTurnDisplay: "collapse" as const,
+      strings: {
+        signInHint: "Run `agy acp --login` on the machine to sign in.",
+        expiredHint:
+          "Your Antigravity session expired. Run `agy acp --login`, then reload.",
+        installUrl: "https://antigravity.google/docs/cli",
+      },
+      reasoningLevels: [],
+      serviceTiers: [],
+    };
+    const host = createFakePluginHost({
+      pluginId: "provider-usage",
+      sdk: {
+        system: { config: async () => ({ primaryHostId: "primary-host" }) },
+        hosts: {
+          list: async () => [
+            makeHostResponse({
+              id: "primary-host",
+              name: "Laptop",
+              status: "connected",
+            }),
+            makeHostResponse({
+              id: "remote-host",
+              name: "Workstation",
+              status: "connected",
+            }),
+          ],
+        },
+        providers: {
+          list: async (input) =>
+            input?.hostId === "remote-host"
+              ? [
+                  { id: "codex", displayName: "Codex", logoUrl: "/codex.svg" },
+                  antigravityInfo,
+                ]
+              : [{ id: "codex", displayName: "Codex", logoUrl: "/codex.svg" }],
+          catalog: async () => [
+            {
+              id: "codex",
+              displayName: "Codex",
+              pluginId: "provider-codex",
+              pluginName: "Codex",
+              pluginEnabled: true,
+              enabled: true,
+              available: true,
+              logoUrl: "/codex.svg",
+              info: null,
+            },
+            {
+              id: "acp-antigravity",
+              displayName: "Antigravity",
+              pluginId: "provider-acp",
+              pluginName: "ACP providers",
+              pluginEnabled: true,
+              enabled: true,
+              available: true,
+              logoUrl: antigravityInfo.logoUrl,
+              info: antigravityInfo,
+            },
+          ],
+        },
+        plugins: {
+          experimental_discoverRpc: async () => [
+            {
+              pluginId: "provider-acp",
+              displayName: "ACP providers",
+              method: usageListMethod,
+            },
+          ],
+          callRpc: async () => ({
+            resources: [
+              {
+                id: JSON.stringify(["remote-host", "acp-antigravity"]),
+                providerId: "acp-antigravity",
+                label: "Antigravity",
+                scope: {
+                  kind: "host",
+                  hostId: "remote-host",
+                  hostName: "Workstation",
+                },
+              },
+            ],
+          }),
+        },
+      },
+    });
+    plugin(host.bb);
+    try {
+      const snapshot = await host.harness.behavior.callRpc("getUsage", {
+        force: false,
+        machineIds,
+        providerIds: [],
+        maxAgeMs: 0,
+      });
+      expect(snapshot).toMatchObject({
+        machines: [
+          { id: "primary-host" },
+          {
+            id: "remote-host",
+            providers: [
+              {
+                providerId: "acp-antigravity",
+                displayName: "Antigravity",
+                logoUrl:
+                  "/api/v1/system/providers/acp-antigravity/logo?h=ef068db2",
+                icon: { glyph: "provider-acp/registry-antigravity-acp" },
+                signInHint: "Run `agy acp --login` on the machine to sign in.",
+                expiredHint:
+                  "Your Antigravity session expired. Run `agy acp --login`, then reload.",
+              },
+            ],
+          },
+        ],
+      });
+    } finally {
+      await host.harness.lifecycle.dispose();
+    }
+  },
+);
+
 it("lists cheaply, fetches only the selected source/provider, preserves failed measurements, and evicts removed resources", async () => {
   let enabled = true;
   let failure = false;

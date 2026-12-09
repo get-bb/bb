@@ -3,6 +3,27 @@ import type { ProviderUsageResult } from "@bb/provider-bridge-protocol";
 import { z } from "zod";
 import type { AcpMaintenanceContext } from "./provider-maintenance.js";
 
+const resetTimeSchema = z.iso
+  .datetime({ offset: true })
+  .nullish()
+  .transform((time) => (time && Date.parse(time) > 0 ? time : null));
+
+const usageBucketSchema = z
+  .object({
+    name: z.string().min(1),
+    window: z.string().min(1).optional(),
+    disabled: z.boolean().optional(),
+    remaining_fraction: z.number().min(0).max(1).optional(),
+    remaining_amount: z.number().int().nonnegative().optional(),
+    reset_time: resetTimeSchema,
+  })
+  .refine(
+    (bucket) =>
+      bucket.disabled === true ||
+      bucket.remaining_fraction !== undefined ||
+      bucket.remaining_amount !== undefined,
+  );
+
 const usageResponseSchema = z.object({
   status: z.literal("SUCCESS"),
   command: z.object({
@@ -12,24 +33,11 @@ const usageResponseSchema = z.object({
         .array(
           z.object({
             name: z.string().min(1),
-            buckets: z
-              .array(
-                z.object({
-                  name: z.string().min(1),
-                  window: z.string().min(1),
-                  remaining_fraction: z.number().min(0).max(1),
-                  reset_time: z.iso
-                    .datetime({ offset: true })
-                    .nullish()
-                    .transform((time) =>
-                      time && Date.parse(time) > 0 ? time : null,
-                    ),
-                }),
-              )
-              .min(1),
+            buckets: z.array(usageBucketSchema),
           }),
         )
-        .min(1),
+        .min(1)
+        .refine((groups) => groups.some((group) => group.buckets.length > 0)),
     }),
   }),
 });
@@ -84,19 +92,25 @@ export async function readAntigravityUsage(
       accountEmail: null,
       planLabel: null,
       windows: parsed.data.command.data.groups.flatMap((group) =>
-        group.buckets.map((bucket) => ({
-          label: `${group.name}: ${bucket.name.replace(/\s+remaining$/iu, "")}`,
-          model: group.name.replace(/\s+models$/iu, ""),
-          kind:
-            bucket.window === "5h"
-              ? ("five-hour" as const)
-              : bucket.window === "weekly"
-                ? ("weekly" as const)
-                : ("custom" as const),
-          usedPercent:
-            Math.round((1 - bucket.remaining_fraction) * 10_000) / 100,
-          resetsAt: bucket.reset_time,
-        })),
+        group.buckets.flatMap((bucket) =>
+          bucket.disabled === true || bucket.remaining_fraction === undefined
+            ? []
+            : [
+                {
+                  label: `${group.name}: ${bucket.name.replace(/\s+remaining$/iu, "")}`,
+                  model: group.name.replace(/\s+models$/iu, ""),
+                  kind:
+                    bucket.window === "5h"
+                      ? ("five-hour" as const)
+                      : bucket.window === "weekly"
+                        ? ("weekly" as const)
+                        : ("custom" as const),
+                  usedPercent:
+                    Math.round((1 - bucket.remaining_fraction) * 10_000) / 100,
+                  resetsAt: bucket.reset_time,
+                },
+              ],
+        ),
       ),
     },
   };

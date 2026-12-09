@@ -93,12 +93,13 @@ function normalizedUsage(
 type Provider = Awaited<
   ReturnType<BbPluginApi["sdk"]["providers"]["list"]>
 >[number];
+type ProviderMetadata = Pick<
+  Provider,
+  "id" | "displayName" | "logoUrl" | "icon" | "strings"
+>;
 
 function normalizedProvider(
-  provider: Pick<
-    Provider,
-    "id" | "displayName" | "logoUrl" | "icon" | "strings"
-  >,
+  provider: ProviderMetadata,
   usage: Resource["usage"] | undefined,
 ): UsageProvider {
   return {
@@ -125,7 +126,7 @@ function resourceProvider(
   resource: UsageResourceList["resources"][number],
   measurement: UsageMeasurement | undefined,
   pluginId: string,
-  providers: Provider[],
+  providers: ProviderMetadata[],
 ): UsageProvider {
   const metadata = providers.find(
     (provider) => provider.id === resource.providerId,
@@ -207,16 +208,38 @@ export default function providerUsagePlugin(bb: BbPluginApi): void {
   };
   const readUsage = async (request: UsageRequest): Promise<UsageSnapshot> => {
     const hostId = request.machineIds?.find((id) => !id.startsWith("source:"));
-    const [hosts, sources, providers, config] = await Promise.all([
-      bb.sdk.hosts
-        .list()
-        .then((hosts) => hosts.filter((host) => host.type !== "ephemeral")),
-      bb.sdk.plugins.experimental_discoverRpc({ method: usageListMethod }),
-      bb.sdk.providers
-        .list(hostId === undefined ? {} : { hostId })
-        .catch(() => []),
-      bb.sdk.system.config().catch(() => null),
-    ]);
+    const [hosts, sources, listedProviders, catalog, config] =
+      await Promise.all([
+        bb.sdk.hosts
+          .list()
+          .then((hosts) => hosts.filter((host) => host.type !== "ephemeral")),
+        bb.sdk.plugins.experimental_discoverRpc({ method: usageListMethod }),
+        bb.sdk.providers
+          .list(hostId === undefined ? {} : { hostId })
+          .catch(() => []),
+        (async () => bb.sdk.providers.catalog())().catch(() => []),
+        bb.sdk.system.config().catch(() => null),
+      ]);
+    const listedById = new Map<string, ProviderMetadata>(
+      listedProviders.map((provider) => [provider.id, provider]),
+    );
+    const providersById = new Map<string, ProviderMetadata>();
+    for (const entry of catalog) {
+      providersById.set(
+        entry.id,
+        listedById.get(entry.id) ??
+          entry.info ?? {
+            id: entry.id,
+            displayName: entry.displayName,
+            logoUrl: entry.logoUrl,
+          },
+      );
+    }
+    for (const provider of listedProviders) {
+      if (!providersById.has(provider.id))
+        providersById.set(provider.id, provider);
+    }
+    const providers = [...providersById.values()];
     hosts.sort(
       (a, b) =>
         Number(b.id === config?.primaryHostId) -
