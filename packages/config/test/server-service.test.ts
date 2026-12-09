@@ -36,7 +36,10 @@ async function createRoot(): Promise<{ dataDir: string; homeDir: string }> {
   const root = await mkdtemp(join(tmpdir(), "bb-server-service-"));
   tempDirs.push(root);
   const homeDir = join(root, "home");
-  const dataDir = join(root, 'data & 100% "quoted"');
+  const dataDir = join(
+    root,
+    process.platform === "win32" ? "data & 100%" : 'data & 100% "quoted"',
+  );
   await mkdir(homeDir, { recursive: true });
   await mkdir(dataDir, { recursive: true });
   return { dataDir, homeDir };

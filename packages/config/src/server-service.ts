@@ -9,7 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
-import { delimiter, dirname, join, resolve, win32 } from "node:path";
+import { dirname, join, posix, resolve, win32 } from "node:path";
 import { z } from "zod";
 
 export const SERVER_SERVICE_PROGRAM_ENV_NAME = "BB_APP_SERVICE_PROGRAM";
@@ -153,8 +153,14 @@ function systemdUnit(
   return {
     file:
       scope === "system"
-        ? join(canonicalDataDir, "systemd", `${name}.service`)
-        : join(host.homeDir, ".config", "systemd", "user", `${name}.service`),
+        ? posix.join(canonicalDataDir, "systemd", `${name}.service`)
+        : posix.join(
+            host.homeDir,
+            ".config",
+            "systemd",
+            "user",
+            `${name}.service`,
+          ),
     kind: "systemd",
     name,
     scope,
@@ -169,7 +175,12 @@ export function resolveServerServiceUnit(
   if (host.platform === "darwin") {
     const label = `${LAUNCHD_LABEL_PREFIX}${slug}`;
     return {
-      file: join(host.homeDir, "Library", "LaunchAgents", `${label}.plist`),
+      file: posix.join(
+        host.homeDir,
+        "Library",
+        "LaunchAgents",
+        `${label}.plist`,
+      ),
       kind: "launchd",
       label,
     };
@@ -251,11 +262,11 @@ export function serverServicePath(args: {
   platform: NodeJS.Platform;
   runtimePath: string;
 }): string {
-  const separator = args.platform === "win32" ? ";" : delimiter;
+  const separator = args.platform === "win32" ? ";" : ":";
   const runtimeDir =
     args.platform === "win32"
       ? win32.dirname(args.runtimePath)
-      : dirname(args.runtimePath);
+      : posix.dirname(args.runtimePath);
   const entries = [
     runtimeDir,
     ...(args.inheritedPath ?? "").split(separator),

@@ -638,22 +638,27 @@ export function registerServerCommands(
           serverPort: parseServicePort(opts.serverPort),
         });
         if (result === null) return;
-        if (outputJson(opts, result)) return;
-        if (result.started) {
-          console.log(
-            `bb now runs as a background service at ${result.serverUrl}. It starts when you log in${process.platform === "linux" ? " (or when this machine boots)" : ""} and restarts if it stops.`,
-          );
-        } else {
-          console.log(
-            `Installed the background service, but bb did not answer within 2 minutes. See ${result.logFile}.`,
-          );
-          process.exitCode = 1;
-        }
+        const lines = result.started
+          ? [
+              `bb now runs as a background service at ${result.serverUrl}. It starts when you log in${process.platform === "linux" ? " (or when this machine boots)" : ""} and restarts if it stops.`,
+            ]
+          : [];
         if (result.lingerEnabled === false) {
-          console.log(
+          lines.push(
             "bb could not turn on lingering for your user, so the service starts at your first login after a reboot instead of at boot. Run: sudo loginctl enable-linger $USER",
           );
         }
+        reportCommandResult(opts, result, {
+          text: lines,
+          failure: result.started
+            ? null
+            : {
+                code: "server_service_not_answering",
+                hint: `See ${result.logFile}.`,
+                message:
+                  "Installed the background service, but bb did not answer within 2 minutes.",
+              },
+        });
       }),
     );
 
