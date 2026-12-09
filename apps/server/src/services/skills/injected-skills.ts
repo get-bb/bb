@@ -151,16 +151,15 @@ const MAX_FILE_HASH_ATTEMPTS = 3;
 const HASH_REUSE_SETTLE_NS = 2_000_000_000n;
 
 export class SkillTreeRegistry {
-  readonly #manifestsByHash = new Map<string, SkillTreeManifest>();
-  readonly #hashByRoot = new Map<string, string>();
+  readonly #manifestsByRoot = new Map<string, SkillTreeManifest>();
+  readonly #rootsByHash = new Map<string, Set<string>>();
 
   async readTree(rootPath: string): Promise<SkillTreeManifest> {
-    const previousHash = this.#hashByRoot.get(rootPath);
     const previousFiles = new Map(
-      (previousHash === undefined
-        ? []
-        : (this.#manifestsByHash.get(previousHash)?.files ?? [])
-      ).map((file) => [file.sourcePath, file]),
+      (this.#manifestsByRoot.get(rootPath)?.files ?? []).map((file) => [
+        file.sourcePath,
+        file,
+      ]),
     );
     const found: FoundSkillTreeFile[] = [];
     await this.#collectFiles({
@@ -182,32 +181,45 @@ export class SkillTreeRegistry {
   }
 
   manifest(treeHash: string): SkillTreeManifest | undefined {
-    return this.#manifestsByHash.get(treeHash);
+    const roots = this.#rootsByHash.get(treeHash);
+    if (roots === undefined) return undefined;
+    const rootPath = roots.values().next().value;
+    return rootPath === undefined
+      ? undefined
+      : this.#manifestsByRoot.get(rootPath);
   }
 
   resolve(treeHash: string): string | undefined {
-    return this.#manifestsByHash.get(treeHash)?.rootPath;
+    return this.manifest(treeHash)?.rootPath;
   }
 
   #register(manifest: SkillTreeManifest): void {
-    const previousHash = this.#hashByRoot.get(manifest.rootPath);
+    const previousManifest = this.#manifestsByRoot.get(manifest.rootPath);
     if (
-      previousHash !== undefined &&
-      previousHash !== manifest.treeHash &&
-      this.#manifestsByHash.get(previousHash)?.rootPath === manifest.rootPath
+      previousManifest !== undefined &&
+      previousManifest.treeHash !== manifest.treeHash
     ) {
-      this.#manifestsByHash.delete(previousHash);
+      this.#removeRootFromHash(previousManifest.treeHash, manifest.rootPath);
     }
-    this.#hashByRoot.delete(manifest.rootPath);
-    this.#hashByRoot.set(manifest.rootPath, manifest.treeHash);
-    this.#manifestsByHash.delete(manifest.treeHash);
-    this.#manifestsByHash.set(manifest.treeHash, manifest);
-    for (const [oldestRoot, oldestHash] of this.#hashByRoot) {
-      if (this.#hashByRoot.size <= MAX_REGISTERED_SKILL_TREES) break;
-      this.#hashByRoot.delete(oldestRoot);
-      if (this.#manifestsByHash.get(oldestHash)?.rootPath === oldestRoot) {
-        this.#manifestsByHash.delete(oldestHash);
-      }
+    this.#manifestsByRoot.delete(manifest.rootPath);
+    this.#manifestsByRoot.set(manifest.rootPath, manifest);
+    const roots = this.#rootsByHash.get(manifest.treeHash) ?? new Set<string>();
+    roots.delete(manifest.rootPath);
+    roots.add(manifest.rootPath);
+    this.#rootsByHash.set(manifest.treeHash, roots);
+    for (const [oldestRoot, oldestManifest] of this.#manifestsByRoot) {
+      if (this.#manifestsByRoot.size <= MAX_REGISTERED_SKILL_TREES) break;
+      this.#manifestsByRoot.delete(oldestRoot);
+      this.#removeRootFromHash(oldestManifest.treeHash, oldestRoot);
+    }
+  }
+
+  #removeRootFromHash(treeHash: string, rootPath: string): void {
+    const roots = this.#rootsByHash.get(treeHash);
+    if (roots === undefined) return;
+    roots.delete(rootPath);
+    if (roots.size === 0) {
+      this.#rootsByHash.delete(treeHash);
     }
   }
 

@@ -593,3 +593,88 @@ describe("injected skill source discovery", () => {
     ]);
   });
 });
+
+describe("SkillTreeRegistry", () => {
+  it("keeps a shared treeHash resolvable when one of the roots is modified", async () => {
+    const temp = await makeTempDir();
+    const rootA = await writeSkill({
+      rootPath: path.join(temp, "first"),
+      name: "shared-skill",
+      description: "Identical skill.",
+    });
+    const rootB = await writeSkill({
+      rootPath: path.join(temp, "second"),
+      name: "shared-skill",
+      description: "Identical skill.",
+    });
+
+    const registry = new SkillTreeRegistry();
+    const manifestA = await registry.readTree(rootA);
+    const manifestB = await registry.readTree(rootB);
+    expect(manifestB.treeHash).toBe(manifestA.treeHash);
+
+    await writeSkill({
+      rootPath: path.join(temp, "second"),
+      name: "shared-skill",
+      description: "Modified second copy.",
+    });
+    const updatedB = await registry.readTree(rootB);
+    expect(updatedB.treeHash).not.toBe(manifestA.treeHash);
+
+    expect(registry.resolve(manifestA.treeHash)).toBe(rootA);
+    expect(registry.manifest(manifestA.treeHash)?.rootPath).toBe(rootA);
+    expect(registry.resolve(updatedB.treeHash)).toBe(rootB);
+    expect(registry.manifest(updatedB.treeHash)?.rootPath).toBe(rootB);
+
+    await writeSkill({
+      rootPath: path.join(temp, "first"),
+      name: "shared-skill",
+      description: "Modified first copy.",
+    });
+    const updatedA = await registry.readTree(rootA);
+    expect(updatedA.treeHash).not.toBe(manifestA.treeHash);
+    expect(registry.resolve(manifestA.treeHash)).toBeUndefined();
+    expect(registry.manifest(manifestA.treeHash)).toBeUndefined();
+  });
+
+  it("keeps a shared treeHash resolvable until its last root is evicted by LRU", async () => {
+    const temp = await makeTempDir();
+    const rootA = await writeSkill({
+      rootPath: path.join(temp, "first"),
+      name: "shared-skill",
+      description: "Identical skill.",
+    });
+    const rootB = await writeSkill({
+      rootPath: path.join(temp, "second"),
+      name: "shared-skill",
+      description: "Identical skill.",
+    });
+
+    const registry = new SkillTreeRegistry();
+    const manifestA = await registry.readTree(rootA);
+    const manifestB = await registry.readTree(rootB);
+    expect(manifestB.treeHash).toBe(manifestA.treeHash);
+
+    const fillerRoots = await mapFilesConcurrently(
+      Array.from({ length: 4_096 }, (_, index) => index),
+      (index) =>
+        writeSkill({
+          rootPath: path.join(temp, `filler-${index}`),
+          name: "filler-skill",
+          description: `Filler skill ${index}.`,
+        }),
+    );
+
+    for (const fillerRoot of fillerRoots.slice(0, 4_095)) {
+      await registry.readTree(fillerRoot);
+    }
+
+    expect(registry.resolve(manifestA.treeHash)).toBe(rootB);
+    expect(registry.manifest(manifestA.treeHash)?.rootPath).toBe(rootB);
+
+    await registry.readTree(fillerRoots[4_095]!);
+
+    expect(registry.resolve(manifestA.treeHash)).toBeUndefined();
+    expect(registry.manifest(manifestA.treeHash)).toBeUndefined();
+  });
+});
