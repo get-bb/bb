@@ -1,5 +1,7 @@
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
+  experimental_useRpcKeyedQuery as useRpcKeyedQuery,
+  useRpc,
   type ExperimentalThreadContextSegmentInput,
   type ExperimentalThreadContextSegmentProps,
 } from "@get-bb/plugin-sdk/app";
@@ -22,12 +24,9 @@ import {
 import { WorkspaceChangesList } from "../workspace-changes-list.js";
 import { useChangedFileActions } from "../changed-files.js";
 import { useMergeBase, type MergeBaseState } from "../merge-base.js";
+import { useGitStatus, useShowGitChanges } from "../queries.js";
 import {
-  useGitStatus,
-  useGitWorkspaces,
-  useShowGitChanges,
-} from "../queries.js";
-import {
+  computeOtherRepoChanges,
   pickWorktree,
   sumWorktreeChanges,
   ThreadWorktrees,
@@ -38,39 +37,122 @@ import {
   WorktreeLabel,
   WorktreeState,
   worktreeTitle,
+  type RepoChanges,
   type Worktree,
   type WorktreeTallies,
 } from "../worktrees.js";
 import {
+  type GitStatusRow,
   type WorkspaceFileStatus,
   type WorkspaceStatus,
 } from "../../contract.js";
+import { gitRpcContract } from "../../rpc-contract.js";
 
 const TOGGLE_ID = "thread-prompt-banner-git-toggle";
 const BODY_ID = "thread-prompt-banner-git-body";
 
 type SegmentPart = "summary" | "action" | "details";
 
-interface WorktreeChanges {
-  environmentId: string;
-  section: WorkspaceChangedFilesSection<WorkspaceFileStatus>;
+const EMPTY_OTHER_REPOS: ReadonlyMap<string, readonly RepoChanges[]> =
+  new Map();
+
+function useWorktreeOtherRepos(
+  environmentIds: readonly string[],
+  statusByEnv: Readonly<Record<string, GitStatusRow>> | undefined,
+): ReadonlyMap<string, readonly RepoChanges[]> {
+  const rpc = useRpc<typeof gitRpcContract>();
+  const [otherRepos, setOtherRepos] = useState<
+    ReadonlyMap<string, readonly RepoChanges[]>
+  >(() => EMPTY_OTHER_REPOS);
+
+  const readableIds = useMemo(
+    () =>
+      statusByEnv === undefined
+        ? []
+        : environmentIds.filter((id) => {
+            const outcome = statusByEnv[id]?.outcome;
+            return outcome === "available" || outcome === "not_applicable";
+          }),
+    [environmentIds, statusByEnv],
+  );
+
+  useEffect(() => {
+    if (readableIds.length === 0) return;
+    let cancelled = false;
+    void Promise.all(
+      readableIds.map(
+        async (
+          environmentId,
+        ): Promise<{
+          environmentId: string;
+          repos: readonly RepoChanges[] | null;
+        }> => {
+          try {
+            const { repos } = await rpc.call("repos", { environmentId });
+            if (!repos.some((repo) => repo.source !== "main")) {
+              return { environmentId, repos: null };
+            }
+            const files = await rpc.call("files", {
+              environmentId,
+              target: { type: "uncommitted" },
+              ignoreWhitespace: false,
+            });
+            if (files.outcome !== "available") {
+              return { environmentId, repos: null };
+            }
+            return { environmentId, repos: computeOtherRepoChanges(files) };
+          } catch {
+            return { environmentId, repos: null };
+          }
+        },
+      ),
+    ).then((entries) => {
+      if (cancelled) return;
+      const next = new Map<string, readonly RepoChanges[]>();
+      for (const entry of entries) {
+        if (entry.repos !== null) next.set(entry.environmentId, entry.repos);
+      }
+      setOtherRepos(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [readableIds, rpc]);
+
+  return readableIds.length === 0 ? EMPTY_OTHER_REPOS : otherRepos;
 }
 
-function useWorktreeChanges(
-  threadId: string,
-  enabled: boolean,
-): readonly WorktreeChanges[] {
+function useWorktreeHasChanges(threadId: string, enabled: boolean): boolean {
   const environmentIds = useThreadWorktreeIds(threadId, enabled);
-  const workspaces = useGitWorkspaces(environmentIds);
-  return useMemo(
+  const statusQuery = useRpcKeyedQuery({
+    contract: gitRpcContract,
+    method: "status",
+    keys: [...environmentIds],
+    enabled: enabled && environmentIds.length > 0,
+  });
+  const otherRepos = useWorktreeOtherRepos(
+    enabled ? environmentIds : [],
+    statusQuery.data,
+  );
+  const worktrees = useMemo<readonly Worktree[]>(
     () =>
-      environmentIds.flatMap((environmentId) => {
-        const section = selectWorkspaceChangedFilesSection(
-          workspaces.get(environmentId),
-        );
-        return section === null ? [] : [{ environmentId, section }];
-      }),
-    [environmentIds, workspaces],
+      enabled
+        ? environmentIds.map((id) => ({
+            id,
+            machine: null,
+            name: id,
+            path: null,
+            host: null,
+            unavailable: null,
+            otherRepos: otherRepos.get(id) ?? null,
+          }))
+        : [],
+    [enabled, environmentIds, otherRepos],
+  );
+  const tallies = useWorktreeTallies(worktrees);
+  return useMemo(
+    () => summarizeWorktreeChanges(worktrees, tallies).changed.length > 0,
+    [tallies, worktrees],
   );
 }
 
@@ -81,11 +163,11 @@ export function useChangedFilesSegmentVisible({
   const show = useShowGitChanges();
   const environmentId = show ? (environment?.id ?? null) : null;
   const { workspace } = useGitStatus(environmentId);
-  const worktreeChanges = useWorktreeChanges(
+  const worktreeHasChanges = useWorktreeHasChanges(
     threadId,
     show && environment === null,
   );
-  if (environment === null) return worktreeChanges.length > 0;
+  if (environment === null) return worktreeHasChanges;
   return (
     environmentId !== null &&
     selectWorkspaceChangedFilesSection(workspace) !== null

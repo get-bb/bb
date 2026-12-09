@@ -67,16 +67,24 @@ const STATUS: Readonly<Record<string, GitStatusRow>> = {
   "env-paused": { outcome: "failed", message: "Host is suspended" },
   "env-multi": { outcome: "available", workspace: dirty(2, 10, 1) },
   "env-multi-2": { outcome: "available", workspace: dirty(1, 2, 0) },
+  "env-clean-other": { outcome: "available", workspace: makeWorkspaceStatus() },
+  "env-folder-other": {
+    outcome: "not_applicable",
+    reason: "non_git_environment",
+    message: "Not a git repository",
+  },
+};
+
+const SHARED_REPO: GitDiffRepo = {
+  label: "../shared",
+  rootPath: "/work/shared",
+  source: "folder",
+  error: null,
 };
 
 const MULTI_REPOS: readonly GitDiffRepo[] = [
   { label: "", rootPath: "/work/env-multi/app", source: "main", error: null },
-  {
-    label: "../shared",
-    rootPath: "/work/shared",
-    source: "folder",
-    error: null,
-  },
+  SHARED_REPO,
 ];
 
 function changed(path: string, additions: number, deletions: number) {
@@ -105,6 +113,15 @@ const MULTI_UNCOMMITTED: Readonly<Record<string, readonly DiffFileEntry[]>> = {
     ...SHARED_UNCOMMITTED,
   ],
   "env-multi-2": [changed("src/file-0.ts", 2, 0), ...SHARED_UNCOMMITTED],
+  "env-clean-other": [...SHARED_UNCOMMITTED],
+  "env-folder-other": [...SHARED_UNCOMMITTED],
+};
+
+const REPOS_BY_ENV: Readonly<Record<string, readonly GitDiffRepo[]>> = {
+  "env-multi": MULTI_REPOS,
+  "env-multi-2": MULTI_REPOS,
+  "env-clean-other": MULTI_REPOS,
+  "env-folder-other": [SHARED_REPO],
 };
 
 function thread(
@@ -149,14 +166,13 @@ function options(workEnvironmentIds: readonly string[]) {
         ]),
       ),
     repos: ({ environmentId }) => ({
-      repos:
-        environmentId in MULTI_UNCOMMITTED
-          ? MULTI_REPOS.map(({ label, rootPath, source }) => ({
-              label,
-              rootPath,
-              source,
-            }))
-          : [],
+      repos: (REPOS_BY_ENV[environmentId] ?? []).map(
+        ({ label, rootPath, source }) => ({
+          label,
+          rootPath,
+          source,
+        }),
+      ),
     }),
     files: ({ environmentId }) => ({
       outcome: "available",
@@ -165,7 +181,7 @@ function options(workEnvironmentIds: readonly string[]) {
       shortstat: "",
       mergeBaseRef: null,
       initialPatches: [],
-      repos: environmentId in MULTI_UNCOMMITTED ? [...MULTI_REPOS] : [],
+      repos: [...(REPOS_BY_ENV[environmentId] ?? [])],
     }),
     viewed: () => ({ files: [] }),
     branches: () => ({
@@ -440,6 +456,38 @@ describe("worktrees whose environments hold several git repositories", () => {
         name: "Changed files: 1 worktree, 4 files, +22 -3",
       }),
     ).toBeTruthy();
+  });
+
+  it("shows the segment when a worktree has a clean main repo and dirty otherRepos", async () => {
+    const rendered = renderSegment(["env-clean-other"]);
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Changed files: 1 worktree, 2 files, +12 -2",
+      }),
+    ).toBeTruthy();
+    await waitFor(() => expect(segmentVisible()).toBe("true"));
+    expect(
+      [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
+        (row) => row.textContent,
+      ),
+    ).toEqual(["app/bb/env-clean-other2 files +12 -2"]);
+  });
+
+  it("shows the segment when a not_applicable folder worktree has dirty otherRepos", async () => {
+    const rendered = renderSegment(["env-folder-other"]);
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Changed files: 1 worktree, 2 files, +12 -2",
+      }),
+    ).toBeTruthy();
+    await waitFor(() => expect(segmentVisible()).toBe("true"));
+    expect(
+      [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
+        (row) => row.textContent,
+      ),
+    ).toEqual(["app/bb/env-folder-other2 files +12 -2"]);
   });
 });
 

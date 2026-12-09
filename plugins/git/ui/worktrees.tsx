@@ -17,7 +17,11 @@ import { Button } from "@bb/shared-ui/button";
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
-import { GIT_DIFF_TAB_ID, locateGitDiffRepoPath } from "../contract.js";
+import {
+  GIT_DIFF_TAB_ID,
+  locateGitDiffRepoPath,
+  type GitFilesResult,
+} from "../contract.js";
 import { gitRpcContract } from "../rpc-contract.js";
 import { useGitRepos, useGitWorkspaces } from "./queries.js";
 import {
@@ -137,6 +141,27 @@ export function addTallies(left: ChangeTally, right: ChangeTally): ChangeTally {
 
 const UNCOMMITTED = { type: "uncommitted" } as const;
 
+export function computeOtherRepoChanges(
+  files: Extract<GitFilesResult, { outcome: "available" }>,
+): readonly RepoChanges[] {
+  const byRoot = new Map<string, ChangeTally>();
+  for (const entry of files.files) {
+    const located = locateGitDiffRepoPath(files.repos, entry.path);
+    if (located === null || located.repo.source === "main") continue;
+    const tally = byRoot.get(located.repo.rootPath) ?? {
+      ...NO_CHANGES,
+      lineStatsComplete: !files.truncated,
+    };
+    byRoot.set(located.repo.rootPath, {
+      ...tally,
+      filesCount: tally.filesCount + 1,
+      insertions: tally.insertions + entry.additions,
+      deletions: tally.deletions + entry.deletions,
+    });
+  }
+  return [...byRoot].map(([rootPath, tally]) => ({ rootPath, tally }));
+}
+
 function useOtherRepoChanges(
   environmentId: string | null,
 ): readonly RepoChanges[] | null {
@@ -154,22 +179,7 @@ function useOtherRepoChanges(
   }).data;
   return useMemo(() => {
     if (!hasOtherRepos || files?.outcome !== "available") return null;
-    const byRoot = new Map<string, ChangeTally>();
-    for (const entry of files.files) {
-      const located = locateGitDiffRepoPath(files.repos, entry.path);
-      if (located === null || located.repo.source === "main") continue;
-      const tally = byRoot.get(located.repo.rootPath) ?? {
-        ...NO_CHANGES,
-        lineStatsComplete: !files.truncated,
-      };
-      byRoot.set(located.repo.rootPath, {
-        ...tally,
-        filesCount: tally.filesCount + 1,
-        insertions: tally.insertions + entry.additions,
-        deletions: tally.deletions + entry.deletions,
-      });
-    }
-    return [...byRoot].map(([rootPath, tally]) => ({ rootPath, tally }));
+    return computeOtherRepoChanges(files);
   }, [files, hasOtherRepos]);
 }
 
