@@ -121,30 +121,39 @@ export function ActivityMotion({
     className: motionClassName,
     "data-motion": dataMotion,
   } = useActivityMotion(motion, active);
-  return (
-    <Element
-      ref={attach}
-      className={cn(
-        isIcon && "inline-flex shrink-0 items-center justify-center",
-        motionClassName,
-        className,
-      )}
-      data-motion={dataMotion}
-      {...(isIcon
-        ? {}
-        : { "aria-hidden": ariaHidden, "aria-label": ariaLabel })}
-      {...rest}
-    >
-      {isIcon ? (
+  if (isIcon) {
+    return (
+      <Element
+        ref={attach}
+        data-icon-root=""
+        className={cn(
+          "inline-flex size-6 shrink-0 items-center justify-center",
+          motionClassName,
+          iconClassName,
+          className,
+        )}
+        data-motion={dataMotion}
+        {...rest}
+      >
         <Icon
           name={icon}
-          className={iconClassName}
+          className="size-full"
           aria-hidden={ariaHidden}
           aria-label={ariaLabel}
         />
-      ) : (
-        children
-      )}
+      </Element>
+    );
+  }
+  return (
+    <Element
+      ref={attach}
+      className={cn(motionClassName, className)}
+      data-motion={dataMotion}
+      aria-hidden={ariaHidden}
+      aria-label={ariaLabel}
+      {...rest}
+    >
+      {children}
     </Element>
   );
 }

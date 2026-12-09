@@ -42,6 +42,25 @@ function motionElement(container: HTMLElement): HTMLElement {
 }
 
 describe("ActivityMotion", () => {
+  it("is the icon root its parent sizes, with the glyph filling it", () => {
+    const { container } = render(
+      <span className="[&>[data-icon-root]]:size-4">
+        <ActivityMotion
+          motion="spin"
+          active={false}
+          icon="Download"
+          iconClassName="size-3"
+        />
+      </span>,
+    );
+    const root = container.firstElementChild?.firstElementChild;
+    expect(root?.hasAttribute("data-icon-root")).toBe(true);
+    expect(root?.classList.contains("size-3")).toBe(true);
+    const glyph = root?.querySelector('[data-icon="Download"]');
+    expect(glyph?.classList.contains("size-full")).toBe(true);
+    expect(glyph?.classList.contains("size-3")).toBe(false);
+  });
+
   it("marks the element off screen while it is outside the viewport", () => {
     const { container } = render(
       <ActivityMotion motion="spin" icon="Spinner" />,
