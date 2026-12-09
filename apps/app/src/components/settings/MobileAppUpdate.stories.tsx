@@ -1,10 +1,7 @@
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { MobileAppUpdateBanner } from "@/components/promptbox/banner/MobileAppUpdateBanner";
-import {
-  BbUpdatesCard,
-  MobileAppUpdateRow,
-} from "@/components/settings/UpdatesSettingsSection";
+import { MobileAppUpdatesSection } from "@/components/settings/UpdatesSettingsSection";
 import { SidebarUpdateButton } from "@/components/sidebar/SidebarUpdatesBadge";
 import { buildSidebarUpdateModel } from "@/components/sidebar/sidebar-update-model";
 import type { MobileAppInstall } from "@/lib/native-shell/mobile-app-update";
@@ -39,31 +36,25 @@ const ANDROID_RELEASE = {
 export const UpdatesRows = () => (
   <TooltipProvider>
     <div className="max-w-2xl space-y-6 p-6">
-      <BbUpdatesCard>
-        <MobileAppUpdateRow
-          install={OUTDATED_IOS}
-          androidRelease={null}
-          checkingAndroidRelease={false}
-        />
-      </BbUpdatesCard>
-      <BbUpdatesCard>
-        <MobileAppUpdateRow
-          install={ANDROID}
-          androidRelease={ANDROID_RELEASE}
-          checkingAndroidRelease={false}
-        />
-      </BbUpdatesCard>
-      <BbUpdatesCard>
-        <MobileAppUpdateRow
-          install={{
-            ...ANDROID,
-            label: "0.41.0 (build 412)",
-            androidVersionCode: 412,
-          }}
-          androidRelease={ANDROID_RELEASE}
-          checkingAndroidRelease={false}
-        />
-      </BbUpdatesCard>
+      <MobileAppUpdatesSection
+        install={OUTDATED_IOS}
+        androidRelease={null}
+        checkingAndroidRelease={false}
+      />
+      <MobileAppUpdatesSection
+        install={ANDROID}
+        androidRelease={ANDROID_RELEASE}
+        checkingAndroidRelease={false}
+      />
+      <MobileAppUpdatesSection
+        install={{
+          ...ANDROID,
+          label: "0.41.0 (build 412)",
+          androidVersionCode: 412,
+        }}
+        androidRelease={ANDROID_RELEASE}
+        checkingAndroidRelease={false}
+      />
     </div>
   </TooltipProvider>
 );

@@ -17,10 +17,8 @@ import type {
 } from "@bb/server-contract";
 import { MobilePlatformIcon } from "@bb/shared-ui/mobile-platform-icon";
 import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
-import {
-  RECOMMENDED_MOBILE_APP,
-  type MobileAppInstall,
-} from "@/lib/native-shell/mobile-app-update";
+import type { MobileAppInstall } from "@/lib/native-shell/mobile-app-update";
+import { MobileAppUpdateExplanation } from "@/components/promptbox/banner/MobileAppUpdateBanner";
 import {
   RETRY_ACTION_ICON,
   UPDATE_ACTION_ICON,
@@ -1600,7 +1598,29 @@ export function UpdatePreferencesSection({
   );
 }
 
-export function MobileAppUpdateRow({
+export function MobileAppUpdatesSection({
+  install,
+  androidRelease,
+  checkingAndroidRelease,
+}: {
+  install: MobileAppInstall;
+  androidRelease: SystemMobileAppReleasesResponse["android"];
+  checkingAndroidRelease: boolean;
+}) {
+  return (
+    <div data-updates-domain="mobile-app">
+      <SettingsSection title="Mobile app" bodyClassName="overflow-hidden p-0">
+        <MobileAppUpdateRow
+          install={install}
+          androidRelease={androidRelease}
+          checkingAndroidRelease={checkingAndroidRelease}
+        />
+      </SettingsSection>
+    </div>
+  );
+}
+
+function MobileAppUpdateRow({
   install,
   androidRelease,
   checkingAndroidRelease,
@@ -1614,7 +1634,7 @@ export function MobileAppUpdateRow({
     androidRelease !== null &&
     install.androidVersionCode !== null &&
     install.androidVersionCode < androidRelease.versionCode
-      ? `${androidRelease.version} (build ${String(androidRelease.versionCode)})`
+      ? `build ${String(androidRelease.versionCode)}`
       : null;
   const openDownload = () => openUrlInExternalBrowser(install.downloadUrl);
   return (
@@ -1643,7 +1663,7 @@ export function MobileAppUpdateRow({
             />
           ) : install.platform === "ios" ? null : checkingAndroidRelease ? (
             <RowStateControl live state="in-progress" />
-          ) : androidRelease === null ? (
+          ) : androidRelease === null || install.androidVersionCode === null ? (
             <RowStateControl state="latest-unknown" />
           ) : (
             <RowStateControl state="up-to-date" />
@@ -1653,14 +1673,13 @@ export function MobileAppUpdateRow({
     >
       <span className="flex min-w-0 flex-1 flex-col">
         <RowName
-          name="Mobile"
+          name="bb app"
           current={install.label}
           latest={newerAndroidBuild}
         />
         {install.updateNeeded ? (
           <span className="mt-0.5 text-xs leading-snug text-muted-foreground">
-            {RECOMMENDED_MOBILE_APP.updateReason}{" "}
-            {RECOMMENDED_MOBILE_APP.updateBenefit}
+            <MobileAppUpdateExplanation />
           </span>
         ) : null}
       </span>
@@ -2401,6 +2420,13 @@ export function UpdatesSettingsSection() {
 
   return (
     <div className="space-y-6">
+      {inventory.mobileApp === null ? null : (
+        <MobileAppUpdatesSection
+          install={inventory.mobileApp}
+          androidRelease={mobileAppReleases.data?.android ?? null}
+          checkingAndroidRelease={mobileAppReleases.isLoading}
+        />
+      )}
       <BbUpdatesCard>
         {serverRunsSeparately && desktopRowNeedsAttention(desktopInfo) ? (
           <>
@@ -2410,13 +2436,6 @@ export function UpdatesSettingsSection() {
         ) : null}
         {serverAppRow}
         {releaseNotesPanel("server")}
-        {inventory.mobileApp === null ? null : (
-          <MobileAppUpdateRow
-            install={inventory.mobileApp}
-            androidRelease={mobileAppReleases.data?.android ?? null}
-            checkingAndroidRelease={mobileAppReleases.isLoading}
-          />
-        )}
       </BbUpdatesCard>
 
       <ProviderCliUpdatesSection

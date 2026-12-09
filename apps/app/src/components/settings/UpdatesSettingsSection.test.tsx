@@ -45,7 +45,7 @@ import {
 } from "@/hooks/useUpdateInventory";
 import { recordTelemetryEvent } from "@/components/onboarding/onboarding-telemetry";
 import {
-  MobileAppUpdateRow,
+  MobileAppUpdatesSection,
   UpdateActionButton,
   UpdatesSettingsSection,
 } from "./UpdatesSettingsSection";
@@ -2262,7 +2262,7 @@ The published lede.
   );
 });
 
-describe("MobileAppUpdateRow", () => {
+describe("MobileAppUpdatesSection", () => {
   const android = {
     platform: "android" as const,
     label: "0.39.0 (build 400)",
@@ -2278,10 +2278,10 @@ describe("MobileAppUpdateRow", () => {
     updatedAt: "2026-12-07T00:00:00.000Z",
   };
 
-  function renderRow(props: Parameters<typeof MobileAppUpdateRow>[0]) {
+  function renderRow(props: Parameters<typeof MobileAppUpdatesSection>[0]) {
     return render(
       <TooltipProvider>
-        <MobileAppUpdateRow {...props} />
+        <MobileAppUpdatesSection {...props} />
       </TooltipProvider>,
     );
   }
@@ -2292,7 +2292,7 @@ describe("MobileAppUpdateRow", () => {
       androidRelease: release,
       checkingAndroidRelease: false,
     });
-    expect(document.body.textContent).toContain("0.41.0 (build 412)");
+    expect(document.body.textContent).toContain("0.39.0 (build 400)→build 412");
     expect(document.body.textContent).not.toContain("can't sign in");
     fireEvent.click(
       screen.getByRole("button", {
@@ -2345,6 +2345,17 @@ describe("MobileAppUpdateRow", () => {
     expect(document.querySelector("[data-update-state]")).toBeNull();
   });
 
+  it("makes no up-to-date claim for an Android app that does not report its build", () => {
+    renderRow({
+      install: { ...android, androidVersionCode: null, label: "0.39.0" },
+      androidRelease: release,
+      checkingAndroidRelease: false,
+    });
+    expect(
+      document.querySelector('[data-update-state="latest-unknown"]'),
+    ).toBeTruthy();
+  });
+
   it("calls the app up to date once it has the latest build", () => {
     renderRow({
       install: { ...android, androidVersionCode: 412 },
@@ -2365,5 +2376,9 @@ describe("MobileAppUpdateRow", () => {
     expect(
       screen.getByRole("button", { name: /Open the bb app download/ }),
     ).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: /Learn more/ }));
+    expect(openUrlInExternalBrowserMock).toHaveBeenCalledWith(
+      "https://github.com/get-bb/bb/blob/main/docs/multiple-devices.md#sign-in",
+    );
   });
 });
