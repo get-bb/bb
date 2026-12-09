@@ -95,22 +95,20 @@ const SETTINGS_PAGE_DESCRIPTIONS: Record<SettingsSectionId, string | null> = {
   keyboard: null,
   browser:
     "Bring signed-in sessions from a browser on this machine into the bb browser, so previews and agent tabs open already logged in.",
-  files: "Choose which apps and viewers open folders and files.",
-  providers:
-    "Choose which agents you use in bb. Drag to reorder them in provider pickers.",
+  files: null,
+  providers: null,
   "ai-services":
     "Choose services for thread titles, commit messages, and voice input. Automatic prefers bb cloud, then other available services. A service you choose stays selected.",
   "environment-variables":
     "Global variables are available to bb-managed processes on every connected machine. Project variables override them for work in that project.",
-  projects:
-    "Repositories bb can work in. Drag to change the order projects appear in the sidebar.",
-  archived: "Find and restore archived threads from across your projects.",
+  projects: null,
+  archived: null,
   machines: null,
   devices: "Sign in other browsers, phones and computers to this bb.",
-  mobile: "Use bb from your phone.",
+  mobile: null,
   updates: null,
-  experiments: "Early features that are off by default. Opt in to try them.",
-  community: "Get help, share feedback, and follow bb's development.",
+  experiments: null,
+  community: null,
   plugins: PLUGINS_INSTALLED_DESCRIPTION,
   marketplaces:
     "bb reads plugin catalogs from these marketplaces. Adding one validates and caches its catalog; it never installs, updates, or runs plugin code.",

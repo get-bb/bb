@@ -40,7 +40,7 @@ export function SettingsSection({
             actionPlacement === "inline"
               ? "flex flex-row justify-between gap-4"
               : "flex flex-col gap-3 @min-[36rem]/settings:flex-row @min-[36rem]/settings:justify-between @min-[36rem]/settings:gap-4",
-            description
+            description && title !== undefined
               ? actionPlacement === "inline"
                 ? "items-start"
                 : "@min-[36rem]/settings:items-start"
