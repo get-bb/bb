@@ -1692,7 +1692,7 @@ export function MobileAppUpdateRow({
         }
       >
         <RowName
-          name="Mobile app"
+          name="Mobile"
           current={install.label}
           latest={newerAndroidBuild}
         />
