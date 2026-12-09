@@ -1,4 +1,5 @@
 import { PluginNameTag } from "@/components/plugin/management/PluginNameTag";
+import { PluginDetailLoading } from "@/components/plugin/PluginDetailLoading";
 import { splitPluginDisplayName } from "@bb/domain/plugin-display-name";
 import { PluginCardAuthorAvatar } from "@/components/plugin/management/PluginCard";
 import { CURATED_PLUGIN_MARKETPLACE_NAME } from "@bb/server-contract";
@@ -512,14 +513,7 @@ export function PluginDetail({
     enabled: plugin !== null && pluginHasUpdateSurfaces(plugin),
   });
   if (isLoading) {
-    return (
-      <ResourceListState
-        state="loading"
-        message="Loading plugins"
-        layout="detail"
-        maxWidthClassName="max-w-5xl"
-      />
-    );
+    return <PluginDetailLoading />;
   }
 
   if (plugin === null) {

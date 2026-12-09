@@ -75,7 +75,7 @@ function panel(args: {
 
 describe("ThreadSecondaryPanel saved plugin tab while frontends load", () => {
   it.each([false, true])(
-    "holds on the loading state instead of falling back to another fixed tab (drawer=%s)",
+    "holds the panel empty instead of falling back to another fixed tab (drawer=%s)",
     (renderAsDrawer) => {
       const view = render(
         panel({
@@ -86,8 +86,8 @@ describe("ThreadSecondaryPanel saved plugin tab while frontends load", () => {
       );
       expect(screen.queryByText("Info content")).toBeNull();
       expect(
-        screen.getByTestId("secondary-panel-content-skeleton"),
-      ).not.toBeNull();
+        screen.queryByTestId("secondary-panel-content-skeleton"),
+      ).toBeNull();
 
       view.rerender(
         panel({

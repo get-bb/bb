@@ -1,4 +1,5 @@
 import { AppPanelTabsPublisher } from "@/lib/app-panel-tabs";
+import { PluginDetailLoading } from "@/components/plugin/PluginDetailLoading";
 import { useOpenNewThread } from "@/hooks/useOpenNewThread";
 import { AppNavigationSurfaceProvider } from "@/lib/app-navigation-host";
 import {
@@ -340,14 +341,7 @@ function PluginDetailToolView({ detailKey }: { detailKey: string }) {
       />
     );
   } else if (isLoading) {
-    detailContent = (
-      <ResourceListState
-        state="loading"
-        message="Loading plugin"
-        layout="detail"
-        maxWidthClassName="max-w-5xl"
-      />
-    );
+    detailContent = <PluginDetailLoading />;
   } else if (selectedPlugin !== null && configurationOpen) {
     detailContent = (
       <PluginSettingsPage
@@ -393,14 +387,7 @@ function PluginDetailToolView({ detailKey }: { detailKey: string }) {
       />
     );
   } else if (catalogQuery.isFetching && catalogQuery.data === undefined) {
-    detailContent = (
-      <ResourceListState
-        state="loading"
-        message="Loading plugin"
-        layout="detail"
-        maxWidthClassName="max-w-5xl"
-      />
-    );
+    detailContent = <PluginDetailLoading />;
   } else if (selectedCatalogEntry?.installed) {
     detailContent = (
       <ResourceListState
@@ -479,7 +466,7 @@ export function PluginDetailPaneView({ pluginId }: { pluginId: string }) {
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div className="min-h-0 flex-1 overflow-hidden">
-        <Suspense fallback={<ResourceBodyFallback />}>
+        <Suspense fallback={<PluginDetailLoading />}>
           <PluginDetailToolView detailKey={pluginId} />
         </Suspense>
       </div>
