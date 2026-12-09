@@ -56,12 +56,6 @@
  * the call's `rawInput` without keeping per-call state; the two arguments
  * are the same event when the call closes.
  *
- * `wrappedMcpToolCall` is for an agent that runs some MCP tools through a
- * tool of its own instead of announcing the MCP call: it returns the server
- * and tool such an announcement runs. When the server is bb's `bb-bridge`,
- * the call keeps its own presentation and bb does not give that tool's name
- * to another call.
- *
  * `systemPromptParams` receives bb's instructions and the capabilities the
  * agent advertised in `initialize`, and returns the extra `session/new`
  * params that deliver the instructions as the agent's system prompt, or

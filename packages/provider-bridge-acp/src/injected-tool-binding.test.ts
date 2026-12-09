@@ -1,13 +1,10 @@
 import { expect, it } from "vitest";
 import { ACP_UPDATE_METHOD } from "./bridge-protocol.js";
 import { createAcpDeltaTranslator } from "./delta-translation.js";
-import { ANTIGRAVITY_ACP_DIALECT } from "./dialect.js";
 
 function harness() {
-  const threadId = "binding-repro";
-  const translator = createAcpDeltaTranslator({
-    dialect: ANTIGRAVITY_ACP_DIALECT,
-  });
+  const threadId = "binding";
+  const translator = createAcpDeltaTranslator();
   translator.configureInjectedTools([{ name: "lookup_note" }]);
   const update = (fields: Record<string, unknown>) =>
     translator.translateAcpEvent(
@@ -19,41 +16,37 @@ function harness() {
       { threadId },
     );
   return {
-    invokeNoteLookup: () =>
-      translator.noteInjectedToolCall(threadId, "lookup_note"),
+    bridgeRuns: (args: Record<string, unknown> = { key: "chapter" }) =>
+      translator.noteInjectedToolCall(threadId, "lookup_note", args),
     announce: (fields: Record<string, unknown>) =>
-      update({ sessionUpdate: "tool_call", ...fields }),
-    progress: (toolCallId: string) =>
-      update({
-        sessionUpdate: "tool_call_update",
-        toolCallId,
-        status: "in_progress",
-      }),
+      update({ sessionUpdate: "tool_call", ...fields }).find(
+        (delta) => delta.kind === "item.open",
+      )?.item,
     finish: (toolCallId: string) =>
       update({
         sessionUpdate: "tool_call_update",
         toolCallId,
         status: "completed",
-      }),
+      }).find((delta) => delta.kind === "item.close")?.item,
   };
 }
 
-function noteCall(serverName = "bb-bridge") {
+function agyExecuteWrapper(toolCallId: string, args = { key: "chapter" }) {
   return {
-    toolCallId: "note-call",
+    toolCallId,
     kind: "execute",
     status: "in_progress",
-    title: "Call lookup_note via MCP",
+    title: "MCP Tool lookup_note",
     rawInput: {
-      ServerName: serverName,
+      Arguments: args,
+      ServerName: "bb-bridge",
       ToolName: "lookup_note",
-      Arguments: { key: "chapter" },
     },
   };
 }
 
-const listCall = {
-  toolCallId: "list-call",
+const sortCall = {
+  toolCallId: "sort-call",
   kind: "other",
   name: "sort_list",
   title: "Sort list",
@@ -61,67 +54,94 @@ const listCall = {
   rawInput: { order: "ascending" },
 };
 
-const listItem = {
+const sortItem = { type: "tool", tool: "sort_list" };
+
+const lookupItem = {
   type: "tool",
-  tool: "sort_list",
-  args: { order: "ascending" },
+  server: "bb",
+  tool: "lookup_note",
+  args: { key: "chapter" },
 };
 
-it("does not queue the name of an execute-kind call already announced by the agent", () => {
-  const { announce, invokeNoteLookup } = harness();
-  announce(noteCall());
-  invokeNoteLookup();
+it("shows agy's wrapper as the bb tool it ran and leaves the next call alone", () => {
+  const { announce, bridgeRuns, finish } = harness();
+  announce(agyExecuteWrapper("wrapper"));
+  bridgeRuns();
 
-  const next = announce(listCall).find((delta) => delta.kind === "item.open");
-
-  expect(next?.item).toEqual(listItem);
+  expect(finish("wrapper")).toMatchObject(lookupItem);
+  expect(announce(sortCall)).toMatchObject(sortItem);
 });
 
-it("does not bind the execute-kind call's notification to an already open generic call", () => {
-  const { announce, invokeNoteLookup, finish } = harness();
-  announce(listCall);
-  announce(noteCall());
-  invokeNoteLookup();
+it("pairs a bridge call that runs before agy announces its wrapper", () => {
+  const { announce, bridgeRuns, finish } = harness();
+  bridgeRuns();
 
-  const completed = finish("list-call").find(
-    (delta) => delta.kind === "item.close",
-  );
-
-  expect(completed?.item).toEqual(listItem);
+  expect(announce(agyExecuteWrapper("wrapper"))).toMatchObject(lookupItem);
+  expect(announce(sortCall)).toMatchObject(sortItem);
+  expect(finish("wrapper")).toMatchObject(lookupItem);
 });
 
-it("still binds a late generic announcement when the execute-kind call is from another server", () => {
-  const { announce, invokeNoteLookup } = harness();
-  announce(noteCall("another-server"));
-  invokeNoteLookup();
+it("does not give a bridge call to an open call that does not carry it", () => {
+  const { announce, bridgeRuns, finish } = harness();
+  announce(sortCall);
+  bridgeRuns();
+  announce(agyExecuteWrapper("wrapper"));
 
-  const next = announce({ toolCallId: "late-call", status: "pending" }).find(
-    (delta) => delta.kind === "item.open",
-  );
-
-  expect(next?.item).toMatchObject({ server: "bb", tool: "lookup_note" });
+  expect(finish("sort-call")).toMatchObject(sortItem);
+  expect(finish("wrapper")).toMatchObject(lookupItem);
 });
 
-it("matches each open execute announcement to at most one bridge notification", () => {
-  const { announce, invokeNoteLookup, progress } = harness();
-  announce(noteCall());
-  invokeNoteLookup();
-  progress("note-call");
-  invokeNoteLookup();
+it("pairs parallel calls to the same tool by their arguments", () => {
+  const { announce, bridgeRuns, finish } = harness();
+  announce(agyExecuteWrapper("first", { key: "one" }));
+  announce(agyExecuteWrapper("second", { key: "two" }));
+  bridgeRuns({ key: "two" });
+  bridgeRuns({ key: "one" });
 
-  const late = announce({ toolCallId: "late-call", status: "pending" }).find(
-    (delta) => delta.kind === "item.open",
-  );
-
-  expect(late?.item).toMatchObject({ server: "bb", tool: "lookup_note" });
+  expect(finish("first")).toMatchObject({ args: { key: "one" } });
+  expect(finish("second")).toMatchObject({ args: { key: "two" } });
 });
 
-it("does not queue the name when the execute-kind call is announced after its notification", () => {
-  const { announce, invokeNoteLookup } = harness();
-  invokeNoteLookup();
-  announce(noteCall());
+it("pairs grok's use_tool call, which names the tool in its input", () => {
+  const { announce, bridgeRuns, finish } = harness();
+  announce({
+    toolCallId: "use-tool",
+    title: "use_tool",
+    rawInput: {
+      tool_name: "bb-bridge__lookup_note",
+      tool_input: { key: "chapter" },
+    },
+  });
+  bridgeRuns();
 
-  const next = announce(listCall).find((delta) => delta.kind === "item.open");
+  expect(finish("use-tool")).toMatchObject(lookupItem);
+});
 
-  expect(next?.item).toEqual(listItem);
+it("does not carry a bridge call over from a call already named by its title", () => {
+  const { announce, bridgeRuns } = harness();
+  expect(
+    announce({
+      toolCallId: "named",
+      kind: "other",
+      title: "lookup_note (bb-bridge MCP Server)",
+      rawInput: { key: "chapter" },
+    }),
+  ).toMatchObject({ server: "bb", tool: "lookup_note" });
+  bridgeRuns();
+
+  expect(announce(sortCall)).toMatchObject(sortItem);
+});
+
+it("keeps the agent's presentation for a call with nothing linking it to the bridge", () => {
+  const { announce, bridgeRuns } = harness();
+  bridgeRuns();
+
+  expect(
+    announce({
+      toolCallId: "anonymous",
+      kind: "other",
+      title: "MCP: tool",
+      rawInput: {},
+    }),
+  ).not.toMatchObject({ server: "bb" });
 });
