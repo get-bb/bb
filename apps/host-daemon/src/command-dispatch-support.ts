@@ -103,7 +103,7 @@ export interface CommandDispatchOptions {
   streamProviderInstallation?: (args: {
     providerId: string;
     plan: ProviderInstallationCommand;
-    env?: NodeJS.ProcessEnv;
+    env: NodeJS.ProcessEnv;
   }) => ReadableStream<Uint8Array>;
   refreshShellEnv: (args: { allowStale: boolean }) => Promise<void>;
   resolveInteractiveRequest?: (

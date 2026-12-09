@@ -34,7 +34,7 @@ export interface ProviderInstallationProcessSpawner {
   spawn(args: {
     command: string;
     args: string[];
-    env?: NodeJS.ProcessEnv;
+    env: NodeJS.ProcessEnv;
   }): ProviderInstallationProcess;
 }
 
@@ -56,7 +56,7 @@ function createPtyProviderInstallationProcessSpawner(): ProviderInstallationProc
       const stdout = new PassThrough();
       const stderr = new PassThrough();
       const cwd = process.cwd();
-      const env = args.env ?? process.env;
+      const env = args.env;
       const command = resolvePortableCommand(args.command, { cwd, env });
       if (command === undefined) {
         throw new Error(`Command not found: ${args.command}`);
@@ -98,7 +98,7 @@ function createPtyProviderInstallationProcessSpawner(): ProviderInstallationProc
 export function streamProviderInstallation(args: {
   providerId: string;
   plan: ProviderInstallationCommand;
-  env?: NodeJS.ProcessEnv;
+  env: NodeJS.ProcessEnv;
   processSpawner?: ProviderInstallationProcessSpawner;
 }): ReadableStream<Uint8Array> {
   if (activeProviderId !== null) {
@@ -136,7 +136,7 @@ export function streamProviderInstallation(args: {
         ).spawn({
           command: args.plan.command,
           args: [...args.plan.args],
-          ...(args.env === undefined ? {} : { env: args.env }),
+          env: args.env,
         });
       } catch (error) {
         write({
