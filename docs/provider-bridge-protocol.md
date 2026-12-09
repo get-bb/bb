@@ -172,6 +172,11 @@ deltas and owns every timeline invariant:
   (`claimIfIdle`), and accepted-input lifecycle settlement ever open a
   turn; item/stream deltas never do. Accepted input queues until a turn
   opens and drains into it.
+- **External user input.** Send `input.provider` with `text` and
+  `externalInput: { providerTurnId, providerItemId }` when another client
+  submits a user message to a provider turn. The assembler records a user
+  message on that turn and deduplicates delivery by turn and item ID.
+  Omit `externalInput` for provider-generated system input on the open turn.
 - **Held turns.** A bridge that keeps a logical turn open after the
   provider's main run ended (Claude Code holds it while background agents
   or workflows run) sends `turn.mainRun { state: "idle" }`, and

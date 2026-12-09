@@ -56,6 +56,7 @@ import {
 } from "@get-bb/plugin-sdk/provider-bridge";
 import { z } from "zod";
 import { resumeWithProviderMigration } from "./provider-migration.js";
+import { codexBbUserMessageId } from "../user-message-identity.js";
 import {
   CODEX_GOAL_EXTENSION_KIND,
   CODEX_MACOS_PERMISSION_EXTENSION_KIND,
@@ -2330,6 +2331,10 @@ async function handleTurnStart(
           method: "turn/start",
           params: {
             threadId: codexThreadId,
+            clientUserMessageId: codexBbUserMessageId({
+              providerThreadId: codexThreadId,
+              clientRequestId: params.clientRequestId,
+            }),
             input: await resolveCodexSkillInput(session, input),
             approvalPolicy: permissionSettings.approvalPolicy,
             approvalsReviewer: permissionSettings.approvalsReviewer,
@@ -2431,6 +2436,10 @@ async function handleTurnSteer(
       params: {
         threadId: session.codexThreadId,
         expectedTurnId: params.expectedTurnId,
+        clientUserMessageId: codexBbUserMessageId({
+          providerThreadId: session.codexThreadId,
+          clientRequestId: params.clientRequestId,
+        }),
         input: await resolveCodexSkillInput(session, params.input),
       },
       resultSchema: ignoredChildResultSchema,

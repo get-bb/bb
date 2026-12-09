@@ -9,6 +9,8 @@ import {
   type ProviderVisibilityMetadata,
 } from "@get-bb/plugin-sdk/provider-bridge";
 import type { ServerNotification } from "./generated/codex-app-server/schema/ServerNotification.js";
+import { codexUserMessageItemSchema } from "./schemas.js";
+import { codexExternalUserMessageText } from "./user-message-identity.js";
 
 type CodexServerNotificationMethod = ServerNotification["method"];
 
@@ -262,11 +264,13 @@ function describeParsedCodexRawEvent(
         };
       }
       if (
-        (event.method === "item/started" ||
-          event.method === "item/completed") &&
-        isCodexUserMessageItemEvent(event)
+        event.method === "item/started" ||
+        event.method === "item/completed"
       ) {
-        return { kind: event.method, coverage: "noise" };
+        const coverage = describeCodexUserMessageCoverage(event);
+        if (coverage !== null) {
+          return { kind: event.method, coverage };
+        }
       }
       if (event.method === "item/commandExecution/terminalInteraction") {
         if (isRecord(event.params)) {
@@ -290,14 +294,23 @@ function describeParsedCodexRawEvent(
   }
 }
 
-function isCodexUserMessageItemEvent(
+function describeCodexUserMessageCoverage(
   event: CodexNotificationRawEvent,
-): boolean {
-  if (!isRecord(event.params)) {
-    return false;
-  }
-  const item = getRecordProperty(event.params, "item");
-  return item ? getStringProperty(item, "type") === "userMessage" : false;
+): "normalized" | "noise" | null {
+  const params = event.params;
+  if (!isRecord(params)) return null;
+  const item = getRecordProperty(params, "item");
+  if (!item || getStringProperty(item, "type") !== "userMessage") return null;
+  if (event.method === "item/started") return "noise";
+  const parsed = codexUserMessageItemSchema.safeParse(item);
+  const threadId = getStringProperty(params, "threadId");
+  if (!parsed.success || threadId === undefined) return "noise";
+  return codexExternalUserMessageText({
+    providerThreadId: threadId,
+    item: parsed.data,
+  }) === null
+    ? "noise"
+    : "normalized";
 }
 
 export const codexVisibilityMetadata: ProviderVisibilityMetadata<CodexRawEvent> =

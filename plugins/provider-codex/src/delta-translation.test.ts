@@ -22,6 +22,8 @@ import {
 } from "./translator.js";
 import { codexRateLimitReadResponseSchema } from "./schemas.js";
 import { threadScope, turnScope } from "./event-scope.test-support.js";
+import { codexBbUserMessageId } from "./user-message-identity.js";
+import { codexVisibilityMetadata } from "./visibility.js";
 
 const THREAD_ID = "t-codex-translation";
 const ENTROPY = "cx-test";
@@ -126,6 +128,152 @@ function createHarness(): CodexEquivalenceHarness {
     },
   };
 }
+
+describe("external Codex user messages", () => {
+  function completedInput(args: {
+    clientId: string | null;
+    id?: string;
+    turnId?: string;
+    text?: string;
+  }) {
+    return codexEvent("item/completed", {
+      threadId: "t1",
+      turnId: args.turnId ?? "turn-1",
+      completedAtMs: 0,
+      item: {
+        type: "userMessage",
+        id: args.id ?? "user-1",
+        clientId: args.clientId,
+        content: [
+          { type: "text", text: args.text ?? "From iPhone", text_elements: [] },
+        ],
+      },
+    });
+  }
+
+  it("keeps an external steer in a BB-started native turn and deduplicates replay", () => {
+    const harness = createHarness();
+    harness.translator.prepareTurnStart({
+      providerThreadId: "t1",
+      clientRequestId: "creq_23456789ab",
+    });
+    const opened = harness.translate(
+      codexEvent("turn/started", {
+        threadId: "t1",
+        turn: codexTurn({ id: "turn-1", status: "inProgress", error: null }),
+      }),
+    );
+    expect(opened.map((event) => event.type)).toEqual([
+      "turn/started",
+      "turn/input/accepted",
+    ]);
+    expect(
+      harness.translate(
+        completedInput({
+          clientId: codexBbUserMessageId({
+            providerThreadId: "t1",
+            clientRequestId: "creq_23456789ab",
+          }),
+          id: "bb-user",
+        }),
+      ),
+    ).toEqual([]);
+
+    const remote = completedInput({ clientId: "iphone-message-1" });
+    expect(harness.translate(remote)).toEqual([
+      expect.objectContaining({
+        type: "item/completed",
+        scope: turnScope(harness.turnId("turn-1")),
+        item: {
+          type: "userMessage",
+          id: expect.stringMatching(ITEM_ID_PATTERN),
+          content: [{ type: "text", text: "From iPhone" }],
+          origin: "external",
+        },
+      }),
+    ]);
+    expect(harness.translate(remote)).toEqual([]);
+    expect(harness.assembler.getOpenTurnId(THREAD_ID)).toBeUndefined();
+  });
+
+  it("uses the completed item's explicit turn without an open lifecycle", () => {
+    const harness = createHarness();
+    const remote = completedInput({ clientId: "iphone-message-1" });
+    const first = harness.translate(remote);
+    expect(first).toHaveLength(1);
+    expect(first[0]?.scope).toEqual(turnScope(harness.turnId("turn-1")));
+    const second = harness.translate(
+      completedInput({ clientId: "iphone-message-2", turnId: "turn-2" }),
+    );
+    expect(second).toHaveLength(1);
+    expect(second[0]?.scope).toEqual(turnScope(harness.turnId("turn-2")));
+    expect(second).not.toEqual(first);
+  });
+
+  it.each([null, "", "bb:t1:creq_23456789ab"])(
+    "ignores completed local/legacy echo %s",
+    (clientId) => {
+      expect(createHarness().translate(completedInput({ clientId }))).toEqual(
+        [],
+      );
+    },
+  );
+
+  it("ignores starts and empty input, but preserves an external client's text exactly", () => {
+    const harness = createHarness();
+    const completed = completedInput({
+      clientId: "iphone-message-1",
+      text: "  Hello\n",
+    });
+    expect(
+      harness.translate({
+        ...completed,
+        method: "item/started",
+        params: { ...completed.params, startedAtMs: 0 },
+      }),
+    ).toEqual([]);
+    expect(
+      harness.translate(
+        completedInput({ clientId: "iphone-empty", text: " \n" }),
+      ),
+    ).toEqual([]);
+    const withAudio = {
+      ...completed,
+      params: {
+        ...completed.params,
+        item: {
+          ...completed.params.item,
+          content: [
+            { type: "text", text: "  Hello\n", text_elements: [] },
+            { type: "audio", url: "data:audio/wav;base64,AAAA" },
+            { type: "localAudio", path: "/tmp/note.wav" },
+          ],
+        },
+      },
+    };
+    expect(harness.translate(withAudio)).toMatchObject([
+      { item: { content: [{ text: "  Hello\n" }] } },
+    ]);
+  });
+
+  it("classifies external completions as normalized and BB echoes as noise", () => {
+    expect(
+      codexVisibilityMetadata.describeRawEvent(
+        completedInput({ clientId: "iphone-message-1" }),
+      ),
+    ).toMatchObject({ coverage: "normalized" });
+    expect(
+      codexVisibilityMetadata.describeRawEvent(
+        completedInput({ clientId: null }),
+      ),
+    ).toMatchObject({ coverage: "noise" });
+    expect(
+      codexVisibilityMetadata.describeRawEvent(
+        completedInput({ clientId: "bb:t1:creq_23456789ab" }),
+      ),
+    ).toMatchObject({ coverage: "noise" });
+  });
+});
 
 describe("codex turn lifecycle translation", () => {
   it("accepts legacy Codex bridge envelopes without jsonrpc", () => {

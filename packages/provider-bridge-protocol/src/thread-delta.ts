@@ -230,6 +230,12 @@ export const threadDeltaSchema = z.discriminatedUnion("kind", [
     kind: z.literal("input.provider"),
     text: z.string().min(1),
     parentRef: deltaKeyPartSchema.optional(),
+    externalInput: z
+      .object({
+        providerTurnId: providerTurnIdSchema,
+        providerItemId: deltaKeyPartSchema,
+      })
+      .optional(),
   }),
 
   z.object({

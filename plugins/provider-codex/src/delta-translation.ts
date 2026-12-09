@@ -58,6 +58,7 @@ import {
   type CodexGoalState,
 } from "./extension-kinds.js";
 import { codexVisibilityMetadata } from "./visibility.js";
+import { codexExternalUserMessageText } from "./user-message-identity.js";
 
 function assertNever(value: never): never {
   throw new Error(`Unexpected value: ${String(value)}`);
@@ -1419,6 +1420,28 @@ export function translateCodexEventToDeltas(
       const parsedItem = codexHandledThreadItemSchema.safeParse(
         handledEvent.params.item,
       );
+      if (parsedItem.success && parsedItem.data.type === "userMessage") {
+        const item = parsedItem.data;
+        if (handledEvent.method !== "item/completed") {
+          return [];
+        }
+        const text = codexExternalUserMessageText({
+          providerThreadId: handledEvent.params.threadId,
+          item,
+        });
+        return text === null
+          ? []
+          : [
+              {
+                kind: "input.provider",
+                text,
+                externalInput: {
+                  providerTurnId: handledEvent.params.turnId,
+                  providerItemId: item.id,
+                },
+              },
+            ];
+      }
       const translation: CodexItemTranslationResult = parsedItem.success
         ? translateCodexItemShape(parsedItem.data, state)
         : { kind: "unhandled" };

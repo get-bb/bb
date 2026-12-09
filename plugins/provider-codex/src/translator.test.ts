@@ -731,6 +731,41 @@ describe("codex subagent activity correlation", () => {
     expect(harness.translate(completion)).toEqual([]);
   });
 
+  it("keeps external child input under its delegation and out of the parent turn", () => {
+    const harness = createHarness();
+    harness.translate(
+      subAgentActivity({ id: "subagent-call-1", kind: "started" }),
+    );
+    harness.translate(childTurnStarted("child-turn-1", "agent-thread-1"));
+    const events = harness.translate(
+      codexEvent("item/completed", {
+        threadId: "agent-thread-1",
+        turnId: "child-turn-1",
+        completedAtMs: 0,
+        item: {
+          type: "userMessage",
+          id: "child-user",
+          clientId: "iphone-child",
+          content: [{ type: "text", text: "Child input", text_elements: [] }],
+        },
+      }),
+    );
+    expect(events).toMatchObject([
+      {
+        type: "item/completed",
+        scope: turnScope(harness.turnId("child-turn-1")),
+        item: {
+          type: "userMessage",
+          origin: "external",
+          parentToolCallId: harness.itemId("subagent-call-1"),
+        },
+      },
+    ]);
+    expect(events[0]?.scope).not.toEqual(
+      turnScope(harness.turnId("parent-turn")),
+    );
+  });
+
   it("materializes subagent activity as a nested delegation lifecycle", () => {
     const harness = createHarness();
 

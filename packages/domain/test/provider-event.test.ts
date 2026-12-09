@@ -13,6 +13,26 @@ expectTypeOf<
 const CLIENT_REQUEST_ID = "creq_23456789ab";
 
 describe("provider event schema", () => {
+  it("reads historical user items and retains external provenance for new ones", () => {
+    const event = {
+      type: "item/completed",
+      threadId: "thr_123",
+      providerThreadId: "provider-thread-123",
+      scope: turnScope("turn_123"),
+      item: {
+        type: "userMessage",
+        id: "item_1",
+        content: [{ type: "text", text: "Hello" }],
+      },
+    };
+    expect(threadEventSchema.parse(event)).toEqual(event);
+    expect(
+      threadEventSchema.parse({
+        ...event,
+        item: { ...event.item, origin: "external" },
+      }),
+    ).toMatchObject({ item: { origin: "external" } });
+  });
   it("validates a system event's scope once", () => {
     let scopeReads = 0;
     const parsed = threadEventSchema.parse({

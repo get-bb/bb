@@ -75,6 +75,8 @@ const codexUserInputSchema = z.discriminatedUnion("type", [
       path: z.string(),
     })
     .passthrough(),
+  z.object({ type: z.literal("audio"), url: z.string() }).passthrough(),
+  z.object({ type: z.literal("localAudio"), path: z.string() }).passthrough(),
   z
     .object({
       type: z.literal("skill"),
@@ -375,6 +377,15 @@ export const codexAsyncQuestionItemSchema = z.object({
   questions: z.array(codexAsyncQuestionSchema).min(1),
 });
 
+export const codexUserMessageItemSchema = z
+  .object({
+    type: z.literal("userMessage"),
+    id: z.string(),
+    clientId: z.string().nullish(),
+    content: z.array(codexUserInputSchema),
+  })
+  .passthrough();
+
 export const codexHandledThreadItemSchema = z.discriminatedUnion("type", [
   z
     .object({
@@ -383,13 +394,7 @@ export const codexHandledThreadItemSchema = z.discriminatedUnion("type", [
       text: z.string(),
     })
     .passthrough(),
-  z
-    .object({
-      type: z.literal("userMessage"),
-      id: z.string(),
-      content: z.array(codexUserInputSchema),
-    })
-    .passthrough(),
+  codexUserMessageItemSchema,
   z
     .object({
       type: z.literal("commandExecution"),

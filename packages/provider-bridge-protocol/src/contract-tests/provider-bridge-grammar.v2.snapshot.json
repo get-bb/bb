@@ -38,7 +38,8 @@
     "input.provider": {
       "kind": "required",
       "text": "required",
-      "parentRef": "optional"
+      "parentRef": "optional",
+      "externalInput": "optional"
     },
     "item.close": {
       "kind": "required",

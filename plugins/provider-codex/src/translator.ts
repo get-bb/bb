@@ -157,11 +157,15 @@ function getCodexDelegationToolCall(
 }
 
 function getDeltaProviderTurnId(delta: ThreadDelta): string | undefined {
+  if (delta.kind === "input.provider") {
+    return delta.externalInput?.providerTurnId;
+  }
   return "providerTurnId" in delta ? delta.providerTurnId : undefined;
 }
 
 function getDeltaParentRef(delta: ThreadDelta): string | undefined {
   switch (delta.kind) {
+    case "input.provider":
     case "turn.open":
       return delta.parentRef;
     case "item.open":
@@ -186,6 +190,7 @@ function withDeltaParentRef(
   }
 
   switch (delta.kind) {
+    case "input.provider":
     case "turn.open":
       return { ...delta, parentRef };
     case "item.open":

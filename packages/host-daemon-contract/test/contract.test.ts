@@ -1139,7 +1139,7 @@ describe("host-daemon command schemas", () => {
     expect(parses({ ...server, timeoutMs: 5 })).toBe(false);
   });
 
-  it("accepts only daemons that preserve optional user questions", () => {
+  it("accepts only daemons that preserve external user input provenance", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(245)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(246)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(247)).toBe(false);
@@ -1191,7 +1191,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(293)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(294)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(295)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(296)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(296)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(297)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });

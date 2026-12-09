@@ -133,6 +133,45 @@ describe("timeline CLI rendering snapshots", () => {
     `);
   });
 
+  it("shows external provider input as the user inside the existing turn", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const request = event.clientTurnRequested({
+      target: { kind: "new-turn" },
+      text: "Start from BB",
+    });
+    const timeline = renderIdleTimeline([
+      request,
+      event.turnStarted({ turnId: "turn-1" }),
+      event.inputAccepted({
+        turnId: "turn-1",
+        clientRequestId: request.data.requestId,
+      }),
+      event.providerUserMessage({
+        text: "Continue from iPhone",
+        turnId: "turn-1",
+        origin: "external",
+      }),
+      event.assistantCompleted({ text: "Done", turnId: "turn-1" }),
+      event.turnCompleted({ turnId: "turn-1" }),
+    ]);
+    expect(
+      timeline.messages.filter((message) => message.kind === "user"),
+    ).toMatchObject([
+      {
+        initiator: "user",
+        text: "Start from BB",
+        scope: { kind: "turn", turnId: "turn-1" },
+      },
+      {
+        initiator: "user",
+        text: "Continue from iPhone",
+        scope: { kind: "turn", turnId: "turn-1" },
+        turnRequest: { kind: "steer", status: "accepted" },
+      },
+    ]);
+    expect(timeline.text).toContain("Continue from iPhone");
+  });
+
   it("shows provider-injected input as a system-initiated steer of its turn", () => {
     const event = createTimelineEventFactory({ threadId: "thread-1" });
     const events: TimelineFixtureEvent[] = [

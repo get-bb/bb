@@ -1308,19 +1308,34 @@ export function createDeltaAssembler(
       }
 
       case "input.provider": {
-        if (state.currentTurnId === undefined) {
+        const externalInput = delta.externalInput;
+        const turnId = externalInput
+          ? resolveVouchedTurnId(state, externalInput.providerTurnId)
+          : state.currentTurnId;
+        if (turnId === undefined) {
           return;
+        }
+        if (externalInput !== undefined) {
+          const key = JSON.stringify([
+            externalInput.providerTurnId,
+            externalInput.providerItemId,
+          ]);
+          if (state.settledItemKeys.has(key)) {
+            return;
+          }
+          rememberSettledKey(state, key);
         }
         const parentToolCallId = mapParentRef(state, delta.parentRef);
         events.push({
           type: "item/completed",
           threadId: UNSTAMPED_THREAD_ID,
           providerThreadId: "",
-          scope: turnScope(state.currentTurnId),
+          scope: turnScope(turnId),
           item: {
             type: "userMessage",
             id: mintItemId(),
             content: [{ type: "text", text: delta.text }],
+            ...(externalInput === undefined ? {} : { origin: "external" }),
             ...(parentToolCallId === undefined ? {} : { parentToolCallId }),
           },
         });

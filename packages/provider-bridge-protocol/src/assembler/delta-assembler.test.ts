@@ -115,6 +115,114 @@ describe("delta assembler", () => {
     expect(assembler.getLastTurnId(THREAD_ID)).toBeDefined();
   });
 
+  it("scopes and deduplicates external inputs without accepting queued BB input", () => {
+    const assembler = createAssembler();
+    assemble(assembler, { kind: "input.accepted", clientRequestId: CREQ });
+    const input: ThreadDelta = {
+      kind: "input.provider",
+      text: "From phone",
+      externalInput: {
+        providerTurnId: "remote-turn",
+        providerItemId: "remote-item",
+      },
+    };
+    const first = assemble(assembler, input);
+    expect(first).toMatchObject([
+      {
+        type: "item/completed",
+        scope: turnScope(assembler.getBbTurnId(THREAD_ID, "remote-turn") ?? ""),
+        item: {
+          type: "userMessage",
+          origin: "external",
+          content: [{ type: "text", text: "From phone" }],
+        },
+      },
+    ]);
+    expect(assemble(assembler, input)).toEqual([]);
+    expect(assembler.getOpenTurnId(THREAD_ID)).toBeUndefined();
+    const next = assemble(assembler, { kind: "turn.open" });
+    expect(next.map((event) => event.type)).toEqual([
+      "turn/started",
+      "turn/input/accepted",
+    ]);
+    expect(next[1]).toMatchObject({ clientRequestId: CREQ });
+  });
+
+  it("separates the same external item ID across turns and BB threads", () => {
+    const assembler = createAssembler();
+    const input = {
+      kind: "input.provider",
+      text: "From phone",
+      externalInput: { providerTurnId: "turn-1", providerItemId: "same-item" },
+    } satisfies ThreadDelta;
+    const first = assemble(assembler, input);
+    const nextTurn = assemble(assembler, {
+      ...input,
+      externalInput: { ...input.externalInput, providerTurnId: "turn-2" },
+    });
+    const nextThread = assembler.assemble({
+      threadId: "thr_other",
+      deltas: [input],
+    });
+    expect(first).toHaveLength(1);
+    expect(nextTurn).toHaveLength(1);
+    expect(nextThread).toHaveLength(1);
+    expect(nextTurn[0]?.scope).not.toEqual(first[0]?.scope);
+    expect(nextThread[0]?.scope).not.toEqual(first[0]?.scope);
+    expect(nextTurn).not.toEqual(first);
+  });
+
+  it("keeps an external input separate from an ordinary item with matching key parts", () => {
+    const assembler = createAssembler();
+    const events = assemble(
+      assembler,
+      { kind: "turn.open", providerTurnId: "remote-turn" },
+      {
+        kind: "input.provider",
+        text: "From phone",
+        externalInput: {
+          providerTurnId: "remote-turn",
+          providerItemId: "remote-item",
+        },
+      },
+      {
+        kind: "item.close",
+        key: {
+          providerItemId: "input.provider",
+          channel: "remote-turn",
+          parentRef: "remote-item",
+        },
+        providerTurnId: "remote-turn",
+        item: { type: "agentMessage", text: "Reply" },
+        status: "completed",
+      },
+    );
+    expect(
+      events.flatMap((event) =>
+        event.type === "item/completed" ? [event.item.type] : [],
+      ),
+    ).toEqual(["userMessage", "agentMessage"]);
+  });
+
+  it("preserves implicit provider input and ignores it without an open turn", () => {
+    const assembler = createAssembler();
+    const input = {
+      kind: "input.provider",
+      text: "Process finished",
+    } satisfies ThreadDelta;
+    expect(assemble(assembler, input)).toEqual([]);
+    assemble(assembler, { kind: "turn.open" });
+    const event = assemble(assembler, input)[0];
+    expect(event).toMatchObject({
+      type: "item/completed",
+      scope: turnScope(assembler.getOpenTurnId(THREAD_ID) ?? ""),
+      item: { type: "userMessage" },
+    });
+    if (event?.type === "item/completed") {
+      expect(event.item).not.toHaveProperty("origin");
+    }
+  });
+
   it("queues accepted input and drains it right after turn/started", () => {
     const assembler = createAssembler();
     expect(

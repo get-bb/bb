@@ -101,6 +101,12 @@ it("resolves selected skills for both turn start and steering through the app-se
     ]);
     for (const method of ["turn/start", "turn/steer"]) {
       expect(
+        requests.find((request) => request.method === method)?.params
+          .clientUserMessageId,
+      ).toBe(
+        `bb:${providerThreadId}:${method === "turn/start" ? "creq_2345678923" : "creq_2345678924"}`,
+      );
+      expect(
         requests.find((request) => request.method === method)?.params.input,
       ).toEqual(
         expect.arrayContaining([

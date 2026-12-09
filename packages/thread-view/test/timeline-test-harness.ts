@@ -120,6 +120,7 @@ interface AssistantCompletedArgs extends ProviderTurnEventOptions {
 
 interface ProviderUserMessageArgs extends ProviderTurnEventOptions {
   itemId?: string;
+  origin?: "external";
   text: string;
 }
 
@@ -698,6 +699,7 @@ export function createTimelineEventFactory(
           item: {
             type: "userMessage",
             id: args.itemId ?? `provider-input-${base.seq}`,
+            ...(args.origin === undefined ? {} : { origin: args.origin }),
             content: [{ type: "text", text: args.text }],
             ...(args.parentToolCallId
               ? { parentToolCallId: args.parentToolCallId }
