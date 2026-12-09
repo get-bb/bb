@@ -38,10 +38,10 @@ index 2702b1475bebb89bb6e5ec7d7382dac516cbdef9..1509a93274083da4e50eb28fcc305e2b
          });
          this.running.add(execution);
 diff --git a/dist/runtime/prelude-source.js b/dist/runtime/prelude-source.js
-index c8083d90b93ffc63746c926a0f2ba701f6a15e34..257c064ae6d965c21d94bcdb6d950098335b5790 100644
+index fdc4aefaef6acd73b272b7500c2f8cc50567594a..39b5b2b2e4c756694200c9d967f2e2ac03abb0cc 100644
 --- a/dist/runtime/prelude-source.js
 +++ b/dist/runtime/prelude-source.js
-@@ -25,7 +25,7 @@
+@@ -28,7 +28,7 @@
   * or I/O in the VM, nothing can ever resume it.
   * `globalsJson` lists `{ name, spread }`; `a.b` names are grouped into a frozen `a` object.
   * `bridge(kind, a, b, c)` with kind "call" or "global" (id, name, argsJson),
@@ -50,7 +50,7 @@ index c8083d90b93ffc63746c926a0f2ba701f6a15e34..257c064ae6d965c21d94bcdb6d950098
   *
   * Before anything else the prelude freezes the built-ins and makes the built-in globals read-only.
   * The prelude shares them with the script, so a script that patched one (for example
-@@ -372,6 +372,37 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
+@@ -425,6 +425,37 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
  		output("text", rendered);
  	}
  
@@ -88,7 +88,7 @@ index c8083d90b93ffc63746c926a0f2ba701f6a15e34..257c064ae6d965c21d94bcdb6d950098
  	function imageUrl(value) {
  		if (typeof value === "string") return value;
  		if (typeof value !== "object" || value === null || Array.isArray(value)) {
-@@ -453,6 +484,8 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
+@@ -506,6 +537,8 @@ export const PRELUDE_SOURCE = `(function (bridge, toolsJson, globalsJson, storeJ
  	Object.defineProperty(globalThis, "text", { value: text, enumerable: true });
  	Object.defineProperty(globalThis, "image", { value: image, enumerable: true });
  	Object.defineProperty(globalThis, "exit", { value: exit, enumerable: true });
