@@ -199,10 +199,12 @@ function UpdatesRow({
   leading,
   children,
   actions,
+  note = null,
 }: {
   leading: ReactNode;
   children: ReactNode;
   actions: ReactNode;
+  note?: ReactNode;
 }) {
   return (
     <div className="@container/update-row flex min-w-0 flex-wrap items-start gap-3 px-4 py-3.5 text-sm">
@@ -212,7 +214,18 @@ function UpdatesRow({
         </span>
         {children}
       </span>
-      {actions}
+      {note === null ? (
+        actions
+      ) : (
+        <>
+          <span className="order-2 flex basis-full pl-9 *:ml-0 @min-[24rem]/update-row:order-none @min-[24rem]/update-row:ml-auto @min-[24rem]/update-row:basis-auto @min-[24rem]/update-row:pl-0">
+            {actions}
+          </span>
+          <span className="order-1 -mt-2 basis-full pl-9 text-xs leading-snug text-muted-foreground @min-[24rem]/update-row:order-none">
+            {note}
+          </span>
+        </>
+      )}
     </div>
   );
 }
@@ -1639,6 +1652,7 @@ function MobileAppUpdateRow({
   const openDownload = () => openUrlInExternalBrowser(install.downloadUrl);
   return (
     <UpdatesRow
+      note={install.updateNeeded ? <MobileAppUpdateExplanation /> : null}
       leading={
         <span data-bb-update-role="mobile-app" aria-hidden>
           <MobilePlatformIcon platform={install.platform} />
@@ -1671,18 +1685,11 @@ function MobileAppUpdateRow({
         </RowActions>
       }
     >
-      <span className="flex min-w-0 flex-1 flex-col">
-        <RowName
-          name="bb app"
-          current={install.label}
-          latest={newerAndroidBuild}
-        />
-        {install.updateNeeded ? (
-          <span className="mt-0.5 text-xs leading-snug text-muted-foreground">
-            <MobileAppUpdateExplanation />
-          </span>
-        ) : null}
-      </span>
+      <RowName
+        name="bb app"
+        current={install.label}
+        latest={newerAndroidBuild}
+      />
     </UpdatesRow>
   );
 }
