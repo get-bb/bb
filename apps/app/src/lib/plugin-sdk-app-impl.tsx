@@ -40,6 +40,7 @@ import { VoiceRecordingBar } from "@/components/promptbox/VoiceRecordingBar";
 import { FailedVoiceRecordings } from "@/components/promptbox/FailedVoiceRecordings";
 import { AppCommandShortcutHint } from "@/components/commands/AppCommandShortcutHint";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
+import { WideBlock } from "@/components/ui/wide-block";
 import { ComposerMentionIcon } from "@/components/promptbox/mentions/PromptMentionIcon";
 import {
   describePromptMention,
@@ -220,6 +221,7 @@ export const pluginSdkAppImplementation = {
     promptMentionClipboardAttributes,
   experimental_readPromptMentionClipboard: readPromptMentionClipboard,
   experimental_PluginIcon: PluginIcon,
+  experimental_WideBlock: WideBlock,
   experimental_ThreadTitleText: ThreadTitleText,
   useComposerView,
   useRealtime,
