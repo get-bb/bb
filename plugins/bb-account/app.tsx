@@ -20,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@bb/shared-ui/dialog";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -214,7 +215,11 @@ function SignOutDialog({
                 onClick={onConfirm}
               >
                 {pending ? (
-                  <Icon name="Spinner" className="size-4 animate-spin" />
+                  <ActivityMotion
+                    motion="spin"
+                    icon="Spinner"
+                    iconClassName="size-4"
+                  />
                 ) : null}
                 {pending ? "Signing out…" : "Sign out"}
               </Button>
@@ -332,7 +337,7 @@ function ProfilePendingContent({
   return (
     <div className="space-y-4">
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Icon name="Spinner" className="size-4 animate-spin" />
+        <ActivityMotion motion="spin" icon="Spinner" iconClassName="size-4" />
         This bb is paired with getbb.app, but hasn't loaded your account yet. It
         keeps retrying.
       </p>
@@ -417,7 +422,11 @@ function PairCodeForm({
         />
         <Button type="submit" variant="outline" disabled={pending || !complete}>
           {pending ? (
-            <Icon name="Spinner" className="size-4 animate-spin" />
+            <ActivityMotion
+              motion="spin"
+              icon="Spinner"
+              iconClassName="size-4"
+            />
           ) : null}
           Pair
         </Button>
@@ -453,7 +462,7 @@ function SignInDialogBody({
   if (login === null || starting) {
     return (
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Icon name="Spinner" className="size-4 animate-spin" />
+        <ActivityMotion motion="spin" icon="Spinner" iconClassName="size-4" />
         Getting a sign-in code…
       </p>
     );
@@ -488,7 +497,11 @@ function SignInDialogBody({
             </UrlLink>
           </Button>
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Icon name="Spinner" className="size-3.5 animate-spin" />
+            <ActivityMotion
+              motion="spin"
+              icon="Spinner"
+              iconClassName="size-3.5"
+            />
             Waiting for you to approve it. You can approve from any device.
           </p>
         </>

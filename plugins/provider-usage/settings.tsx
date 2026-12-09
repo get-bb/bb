@@ -4,6 +4,7 @@ import {
   experimental_ProviderIcon as ProviderIcon,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import {
   DropdownMenu,
@@ -462,9 +463,11 @@ export function UsageSettingsContent({
                 loading ? "Reloading usage data" : "Reload usage data"
               }
             >
-              <Icon
-                name="RotateCcw"
-                className={cn("size-3.5", loading && "animate-spin")}
+              <ActivityMotion
+                motion="spin"
+                active={loading}
+                icon="RotateCcw"
+                iconClassName="size-3.5"
               />
             </Button>
           </div>

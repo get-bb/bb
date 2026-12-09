@@ -31,6 +31,7 @@ import {
 } from "@bb/shared-ui/coarse-pointer-sizing";
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
 import { CopyButton } from "@/components/ui/copy-button.js";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { OpenInEditorButton } from "@bb/shared-ui/open-in-editor-button";
 import { useAppCommandShortcut } from "@/components/commands/AppCommandProvider";
@@ -1286,12 +1287,12 @@ function FilePreviewIcon({ loading }: { loading: boolean }) {
         COARSE_POINTER_COMPACT_ICON_SIZE_SHRINK_CLASS,
       )}
     >
-      <Icon
-        name={spinning ? "Spinner" : "File"}
-        className={cn(
-          "size-full",
-          spinning && "animate-spin motion-reduce:animate-none",
-        )}
+      <ActivityMotion
+        motion="spin"
+        active={spinning}
+        icon={spinning ? "Spinner" : "File"}
+        className="size-full"
+        iconClassName="size-full"
         aria-hidden
       />
       {spinning ? (

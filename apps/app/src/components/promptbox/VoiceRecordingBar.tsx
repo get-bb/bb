@@ -1,4 +1,5 @@
 import { Button } from "@bb/shared-ui/button";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
@@ -68,14 +69,17 @@ export function VoiceRecordingBar({
         <Icon name="X" className="size-4" />
       </Button>
       <div className="relative flex min-w-0 flex-1 items-center">
-        <div
-          className={cn("h-7 w-full", isTranscribing && "animate-shine-icon")}
+        <ActivityMotion
+          motion="shine"
+          active={isTranscribing}
+          as="div"
+          className="block h-7 w-full"
         >
           <WaveformVisualizer
             levels={levels ?? streamLevels}
             active={!isTranscribing}
           />
-        </div>
+        </ActivityMotion>
         <span className="sr-only" aria-live="polite">
           {isTranscribing ? "Transcribing" : "Recording"}
         </span>
@@ -105,7 +109,11 @@ export function VoiceRecordingBar({
               )}
             >
               {isConfirming ? (
-                <Icon name="Spinner" className="size-4 animate-spin" />
+                <ActivityMotion
+                  motion="spin"
+                  icon="Spinner"
+                  iconClassName="size-4"
+                />
               ) : (
                 <Icon
                   name="Square"
@@ -133,7 +141,11 @@ export function VoiceRecordingBar({
               )}
             >
               {isSending ? (
-                <Icon name="Spinner" className="size-4 animate-spin" />
+                <ActivityMotion
+                  motion="spin"
+                  icon="Spinner"
+                  iconClassName="size-4"
+                />
               ) : (
                 <Icon name={submitIcon} className="size-4" />
               )}

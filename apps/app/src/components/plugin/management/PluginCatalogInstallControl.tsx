@@ -1,4 +1,5 @@
 import { Button } from "@bb/shared-ui/button";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import {
   Tooltip,
@@ -59,13 +60,15 @@ function PluginInstallJobControl({
             }}
           >
             <span className="grid place-items-center" aria-hidden>
-              <Icon
-                name="Spinner"
+              <ActivityMotion
+                motion="spin"
+                icon="Spinner"
                 className={cn(
-                  "col-start-1 row-start-1 size-3.5 animate-spin",
+                  "col-start-1 row-start-1",
                   !cancelling &&
                     "group-hover/install:opacity-0 group-focus-visible/install:opacity-0",
                 )}
+                iconClassName="size-3.5"
               />
               {cancelling ? null : (
                 <Icon

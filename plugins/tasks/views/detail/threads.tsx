@@ -27,6 +27,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
@@ -89,7 +90,9 @@ function ThreadCard({
           meta.textClassName,
         )}
       >
-        <span
+        <ActivityMotion
+          motion="pulse"
+          active={meta.pulse}
           aria-hidden
           className={cn("size-1.5 rounded-full", meta.dotClassName)}
         />

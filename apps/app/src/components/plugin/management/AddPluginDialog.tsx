@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@bb/shared-ui/dialog";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import { pluginAdminErrorMessage } from "@/lib/plugin-admin-error";
@@ -383,7 +384,7 @@ function AddPluginDialogContent({
           }}
         >
           {install.isPending ? (
-            <Icon name="Spinner" className="animate-spin" />
+            <ActivityMotion motion="spin" icon="Spinner" />
           ) : null}
           {`Install ${initial?.displayName ?? "plugin"}`}
         </Button>

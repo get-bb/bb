@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@bb/plugin-build": "workspace:*",
+    "@bb/shared-ui": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

@@ -8,6 +8,7 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@bb/shared-ui/hover-card";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@bb/shared-ui/popover";
 import { useResponsiveOverlayBehavior } from "@bb/shared-ui/responsive-overlay";
@@ -219,9 +220,10 @@ export function SidebarUpdateButton({
   const [open, setOpen] = useState(false);
   const label = sidebarUpdateButtonLabel(model);
   const icon = (
-    <Icon
-      name={model.updating ? "Loading" : "Download"}
-      className={cn(model.updating && "animate-spin")}
+    <ActivityMotion
+      motion="spin"
+      active={model.updating}
+      icon={model.updating ? "Loading" : "Download"}
     />
   );
   const cardBody = (
@@ -489,12 +491,12 @@ function SidebarBbUpdateSection({
         )}
       </div>
       <div className="mt-2 flex items-center gap-1.5 text-muted-foreground max-md:pointer-coarse:gap-2">
-        <Icon
-          name={bb.restarting ? "Loading" : "Clock"}
-          className={cn(
-            "size-3 shrink-0 max-md:pointer-coarse:size-3.5",
-            bb.restarting && "animate-spin",
-          )}
+        <ActivityMotion
+          motion="spin"
+          active={bb.restarting}
+          icon={bb.restarting ? "Loading" : "Clock"}
+          className="shrink-0 max-md:pointer-coarse:size-3.5"
+          iconClassName="size-3"
         />
         <span className="min-w-0 flex-1 truncate">
           {bb.restarting
@@ -561,7 +563,11 @@ function SidebarUpdateRowItem({
       <span className="ml-auto flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">
         {row.state === "updating" ? (
           <>
-            <Icon name="Loading" className="size-3 animate-spin" />
+            <ActivityMotion
+              motion="spin"
+              icon="Loading"
+              iconClassName="size-3"
+            />
             Updating
           </>
         ) : row.state === "failed" ? (

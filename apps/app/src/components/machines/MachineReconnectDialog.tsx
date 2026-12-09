@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@bb/shared-ui/dialog";
-import { Icon } from "@bb/shared-ui/icon";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { MachineLaunchCommand } from "@/components/dialogs/AddMachineDialog";
 import { MachineStatusDot } from "@/components/machines/MachineStatusDot";
 import { useReconnectHost } from "@/hooks/mutations/host-mutations";
@@ -104,9 +104,11 @@ export function MachineReconnectDialog({
               </>
             ) : (
               <>
-                <Icon
-                  name="Spinner"
-                  className="size-4 shrink-0 animate-spin text-muted-foreground"
+                <ActivityMotion
+                  motion="spin"
+                  icon="Spinner"
+                  className="shrink-0 text-muted-foreground"
+                  iconClassName="size-4"
                 />
                 <span role="status" className="text-sm text-muted-foreground">
                   {prepared === null

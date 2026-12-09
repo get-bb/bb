@@ -1,3 +1,4 @@
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
@@ -21,20 +22,21 @@ export function PullRequestNextStepLabel({
       )}
     >
       {nextStep.icon ? (
-        <Icon
-          name={nextStep.icon}
-          className={cn(
-            "size-3 shrink-0",
-            nextStep.running && "animate-shine-icon",
-          )}
+        <ActivityMotion
+          motion="shine"
+          active={nextStep.running}
+          icon={nextStep.icon}
+          iconClassName="size-3 shrink-0"
           aria-hidden
         />
       ) : null}
-      <span
-        className={cn("min-w-0 truncate", nextStep.running && "animate-shine")}
+      <ActivityMotion
+        motion="shine"
+        active={nextStep.running}
+        className="min-w-0 truncate"
       >
         {nextStep.label}
-      </span>
+      </ActivityMotion>
     </span>
   );
 }

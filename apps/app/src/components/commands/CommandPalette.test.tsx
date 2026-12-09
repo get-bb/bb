@@ -1910,15 +1910,17 @@ describe("CommandPalette", () => {
         expect(separator?.getAttribute("aria-hidden")).toBe("true");
         expect(separator?.nextElementSibling).toBe(status);
         expectClasses(status, "size-3.5", "shrink-0", "cursor-default");
-        expectClasses(
-          status.querySelector(`[data-icon="${icon}"]`),
-          "size-3.5",
-        );
+        const glyphRoot = status.querySelector("[data-icon-root]");
+        expect(
+          glyphRoot?.closest(`[data-icon="${icon}"]`) ??
+            glyphRoot?.querySelector(`[data-icon="${icon}"]`),
+        ).toBeTruthy();
+        expectClasses(glyphRoot, "size-3.5");
         expect(status.hasAttribute("tabindex")).toBe(false);
         expect(status.closest('button, [role="button"]')).toBeNull();
         expect(
           status
-            .querySelector(".animate-shine-icon")
+            .querySelector('[data-motion="shine"]')
             ?.closest('[aria-hidden="true"]') ?? null,
         ).toBeNull();
         const projectIcon = metadata?.querySelector('[data-icon="Folder"]');

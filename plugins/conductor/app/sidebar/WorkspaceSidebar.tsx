@@ -15,6 +15,7 @@ import {
   type PluginSidebarThread,
   type PluginThreadListProps,
 } from "@get-bb/plugin-sdk/app";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import {
   Tooltip,
@@ -458,9 +459,11 @@ export function WorkspaceSidebar({
     return (
       <div className="flex flex-col gap-1 px-2 py-2" aria-busy="true">
         {[0, 1, 2, 3].map((index) => (
-          <div
+          <ActivityMotion
             key={index}
-            className="h-7 animate-pulse rounded-md bg-foreground/5"
+            motion="pulse"
+            as="div"
+            className="block h-7 rounded-md bg-foreground/5"
           />
         ))}
       </div>

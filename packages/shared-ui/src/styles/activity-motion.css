@@ -1,0 +1,112 @@
+/*
+ * Continuous activity motion, applied only through ActivityMotion
+ * (packages/shared-ui/src/components/ui/activity-motion.tsx).
+ *
+ * A visible bb window with agents running used to spend ~15% of a core
+ * redrawing three 16px sidebar spinners: `animate-spin` rotated an inline
+ * <svg>, which Chromium does not composite, so every vsync (120 Hz on
+ * ProMotion) restyled, repainted and re-rastered on the main thread.
+ *
+ * Rules every motion here follows:
+ * - Animate only transform or opacity, on an HTML element, so the compositor
+ *   runs it without main-thread style or paint.
+ * - Step the timing so the compositor draws a handful of frames per cycle
+ *   rather than one per vsync. Spin is the exception: the Spinner and Loading
+ *   glyphs are eight identical spokes 45 degrees apart, so any stepped rotation
+ *   either lands on the resting pose every frame or jitters between a few
+ *   poses. It turns linearly on the compositor instead.
+ * - Pause while the element is off screen (`data-motion-offscreen`, set by a
+ *   shared IntersectionObserver) or the document is hidden.
+ * - Drop the motion under `prefers-reduced-motion`.
+ *
+ * The shine sweep is an animated image used as a mask: `shine-sweep.png` is a
+ * 128x2 APNG whose alpha band travels left to right once a second
+ * (`apps/app/scripts/generate-shine-sweep.mjs` writes it). Chromium advances
+ * animated images on the compositor, so it needs no keyframes; off screen it
+ * drops the mask so nothing redraws. `will-change: transform` keeps each frame's
+ * re-raster to the small element instead of the tile it sits in.
+ */
+@layer components {
+  .bb-motion-spin {
+    animation: bb-motion-spin 1s linear infinite;
+  }
+
+  .bb-motion-pulse {
+    animation: bb-motion-pulse 2s steps(6, jump-none) infinite;
+  }
+
+  .bb-motion-sweep {
+    animation: bb-motion-sweep 1.5s steps(30, jump-none) infinite;
+  }
+
+  .bb-motion-shine {
+    -webkit-mask-image: url("./shine-sweep.png");
+    mask-image: url("./shine-sweep.png");
+    -webkit-mask-size: 100% 100%;
+    mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    will-change: transform;
+    display: inline-block;
+    -webkit-text-fill-color: var(--foreground);
+  }
+
+  :is(
+    .bb-motion-spin,
+    .bb-motion-pulse,
+    .bb-motion-sweep
+  )[data-motion-offscreen],
+  :root[data-bb-document-hidden]
+    :is(.bb-motion-spin, .bb-motion-pulse, .bb-motion-sweep) {
+    animation-play-state: paused;
+  }
+
+  .bb-motion-shine[data-motion-offscreen],
+  :root[data-bb-document-hidden] .bb-motion-shine,
+  [inert] .bb-motion-shine,
+  [aria-hidden="true"] .bb-motion-shine {
+    -webkit-mask-image: none;
+    mask-image: none;
+    will-change: auto;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bb-motion-spin,
+    .bb-motion-pulse,
+    .bb-motion-sweep {
+      animation: none;
+    }
+
+    .bb-motion-sweep {
+      width: 50%;
+    }
+
+    .bb-motion-shine {
+      -webkit-mask-image: none;
+      mask-image: none;
+      will-change: auto;
+      -webkit-text-fill-color: currentColor;
+    }
+  }
+}
+
+@keyframes bb-motion-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bb-motion-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes bb-motion-sweep {
+  from {
+    transform: translateX(-105%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}

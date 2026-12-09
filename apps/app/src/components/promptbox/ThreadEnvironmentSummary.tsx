@@ -7,13 +7,12 @@ import {
   OptionDisplay,
 } from "@bb/shared-ui/option-display";
 import { copyToClipboardWithToast } from "@/lib/clipboard";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { CHROME_SUBTLE_ICON_BUTTON_FOREGROUND_CLASS } from "@bb/shared-ui/chrome-style-tokens";
-import type {
-  WorkspaceCheckoutDisplay,
-} from "@bb/shared-ui/lib/workspace-checkout-display";
+import type { WorkspaceCheckoutDisplay } from "@bb/shared-ui/lib/workspace-checkout-display";
 import {
   MachineLabel,
   type MachineLabelHost,
@@ -124,12 +123,12 @@ export const ThreadEnvironmentSummary = memo(function ThreadEnvironmentSummary({
               <TooltipContent>{environmentProviderName}</TooltipContent>
             </Tooltip>
           ) : environmentIcon ? (
-            <Icon
-              name={environmentIcon}
-              className={cn(
-                "size-4 shrink-0",
-                environmentIcon === "Loading" && "animate-spin",
-              )}
+            <ActivityMotion
+              motion="spin"
+              active={environmentIcon === "Loading"}
+              icon={environmentIcon}
+              className="shrink-0"
+              iconClassName="size-4"
             />
           ) : null}
           <OptionDisplay

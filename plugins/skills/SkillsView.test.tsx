@@ -730,20 +730,39 @@ describe("RegistrySkillsBrowsePage", () => {
 });
 
 function stubIntersectionObserver() {
-  const callbacks: IntersectionObserverCallback[] = [];
+  const observers = new Set<{
+    callback: IntersectionObserverCallback;
+    targets: Set<Element>;
+  }>();
   class StubIntersectionObserver {
+    private readonly entry = {
+      callback: (() => {}) as IntersectionObserverCallback,
+      targets: new Set<Element>(),
+    };
     constructor(callback: IntersectionObserverCallback) {
-      callbacks.push(callback);
+      this.entry.callback = callback;
+      observers.add(this.entry);
     }
-    observe() {}
-    unobserve() {}
-    disconnect() {}
+    observe(target: Element) {
+      this.entry.targets.add(target);
+    }
+    unobserve(target: Element) {
+      this.entry.targets.delete(target);
+    }
+    disconnect() {
+      this.entry.targets.clear();
+      observers.delete(this.entry);
+    }
   }
   vi.stubGlobal("IntersectionObserver", StubIntersectionObserver);
   return () => {
-    for (const callback of [...callbacks]) {
-      callback(
-        [{ isIntersecting: true }] as IntersectionObserverEntry[],
+    for (const observer of [...observers]) {
+      if (observer.targets.size === 0) continue;
+      observer.callback(
+        [...observer.targets].map(
+          (target) =>
+            ({ target, isIntersecting: true }) as IntersectionObserverEntry,
+        ),
         {} as IntersectionObserver,
       );
     }

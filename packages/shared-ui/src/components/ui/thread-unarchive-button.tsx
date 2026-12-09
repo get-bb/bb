@@ -1,4 +1,5 @@
 import { Button } from "./button";
+import { ActivityMotion } from "./activity-motion";
 import { Icon } from "./icon";
 
 export function ThreadUnarchiveButton({
@@ -30,7 +31,7 @@ export function ThreadUnarchiveButton({
           "Unarchive"
         )
       ) : isPending ? (
-        <Icon name="Spinner" className="size-3 animate-spin" />
+        <ActivityMotion motion="spin" icon="Spinner" iconClassName="size-3" />
       ) : (
         <Icon name="ArchiveRestore" className="size-3" />
       )}

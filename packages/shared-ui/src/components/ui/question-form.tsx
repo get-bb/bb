@@ -20,6 +20,7 @@ import {
   type RefObject,
 } from "react";
 import { Button } from "./button";
+import { ActivityMotion } from "./activity-motion";
 import { Icon } from "./icon";
 import { OverflowFade } from "./overflow-fade";
 import { VoiceInputTextarea } from "./voice-input-textarea";
@@ -700,7 +701,11 @@ export function QuestionForm({
             onClick={handleAdvance}
           >
             {inputDisabled || settledAction === "submit" ? (
-              <Icon name="Spinner" className="size-3 animate-spin" />
+              <ActivityMotion
+                motion="spin"
+                icon="Spinner"
+                iconClassName="size-3"
+              />
             ) : null}
             {isLast
               ? density === "compact"

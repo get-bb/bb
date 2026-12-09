@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@bb/shared-ui/dialog";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -311,7 +312,12 @@ function ProjectMachineSetupDialogContent({
         ) : null}
         {pending && option === "clone" ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Icon name="Spinner" className="size-4 shrink-0 animate-spin" />
+            <ActivityMotion
+              motion="spin"
+              icon="Spinner"
+              className="shrink-0"
+              iconClassName="size-4"
+            />
             Cloning onto {target.hostName}… This can take a while.
           </p>
         ) : null}

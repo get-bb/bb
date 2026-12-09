@@ -9,6 +9,17 @@
       "types": "./src/components/ui/expandable-text.tsx",
       "default": "./src/components/ui/expandable-text.tsx"
     },
+    "./activity-motion": {
+      "source": "./src/components/ui/activity-motion.tsx",
+      "types": "./src/components/ui/activity-motion.tsx",
+      "default": "./src/components/ui/activity-motion.tsx"
+    },
+    "./activity-motion.css": "./src/styles/activity-motion.css",
+    "./activity-row": {
+      "source": "./src/components/ui/activity-row.tsx",
+      "types": "./src/components/ui/activity-row.tsx",
+      "default": "./src/components/ui/activity-row.tsx"
+    },
     "./activity-row-styles": {
       "source": "./src/components/ui/activity-row-styles.ts",
       "types": "./src/components/ui/activity-row-styles.ts",

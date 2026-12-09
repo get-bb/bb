@@ -16,6 +16,7 @@ import {
   type ExperimentalComposerCommandTrigger,
   type ExperimentalComposerThreadRelation,
 } from "@get-bb/plugin-sdk/app";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { Pill } from "@/components/ui/pill";
 import { TruncateStart } from "@/components/ui/truncate-start";
@@ -329,7 +330,12 @@ function MenuSectionHeader({
           aria-label={refreshing ? "Updating results" : undefined}
           className={cn("flex", !refreshing && "invisible")}
         >
-          <Icon name="Spinner" className="size-3 animate-spin" aria-hidden />
+          <ActivityMotion
+            motion="spin"
+            icon="Spinner"
+            iconClassName="size-3"
+            aria-hidden
+          />
         </span>
       </span>
       {onDismiss ? <CloseSuggestionsButton onDismiss={onDismiss} /> : null}
@@ -692,7 +698,11 @@ export function MentionMenu({
             onDismiss={onDismiss}
             className="text-muted-foreground"
           >
-            <Icon name="Spinner" className="size-3.5 animate-spin" />
+            <ActivityMotion
+              motion="spin"
+              icon="Spinner"
+              iconClassName="size-3.5"
+            />
             <span>
               {state.trigger === "command"
                 ? "Searching commands…"

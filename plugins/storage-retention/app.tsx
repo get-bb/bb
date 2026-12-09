@@ -29,6 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import {
@@ -857,7 +858,7 @@ function StoragePage({
           }
         >
           {busyActions.has(cleanup.feedback.id ?? "") && (
-            <Icon name="Spinner" className="animate-spin" />
+            <ActivityMotion motion="spin" icon="Spinner" />
           )}
           {cleanup.action}
         </Button>
@@ -934,9 +935,10 @@ function StoragePage({
                   )
                 }
               >
-                <Icon
-                  name="RotateCcw"
-                  className={scanning ? "animate-spin" : ""}
+                <ActivityMotion
+                  motion="spin"
+                  active={scanning}
+                  icon="RotateCcw"
                 />
                 {scanning
                   ? "Scanning…"
@@ -1680,7 +1682,7 @@ function StoragePage({
                     onClick={() => setCleanup(suggestion.cleanup)}
                   >
                     {cleanupBusy("largeFileCleanup") && (
-                      <Icon name="Spinner" className="animate-spin" />
+                      <ActivityMotion motion="spin" icon="Spinner" />
                     )}
                     {suggestion.action}
                   </Button>
@@ -1705,9 +1707,10 @@ function StoragePage({
                       )
                     }
                   >
-                    <Icon
-                      name="RotateCcw"
-                      className={scanningAll ? "animate-spin" : ""}
+                    <ActivityMotion
+                      motion="spin"
+                      active={scanningAll}
+                      icon="RotateCcw"
                     />
                     {scanningAll ? "Scanning…" : "Scan all"}
                   </Button>
@@ -2402,7 +2405,7 @@ function CleanupRow({
           aria-busy={busy}
           onClick={onAction}
         >
-          {busy && <Icon name="Spinner" className="animate-spin" />}
+          {busy && <ActivityMotion motion="spin" icon="Spinner" />}
           {action}
         </Button>
       </div>
@@ -2538,9 +2541,11 @@ function MachineRow({
           disabled={scanning || machine?.status !== "connected"}
           onClick={onScan}
         >
-          <Icon
-            name="RotateCcw"
-            className={cn("size-4", scanning && "animate-spin")}
+          <ActivityMotion
+            motion="spin"
+            active={scanning}
+            icon="RotateCcw"
+            iconClassName="size-4"
           />
         </Button>
         <Icon
@@ -2880,9 +2885,11 @@ function RowActionButton({
             aria-busy={busy}
             onClick={onClick}
           >
-            <Icon
-              name={busy ? "Spinner" : "Trash2"}
-              className={cn("size-4", busy && "animate-spin")}
+            <ActivityMotion
+              motion="spin"
+              active={busy}
+              icon={busy ? "Spinner" : "Trash2"}
+              iconClassName="size-4"
             />
           </Button>
         </TooltipTrigger>

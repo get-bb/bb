@@ -1459,9 +1459,9 @@ The published lede.
       name: "Update all 2 CLI tools",
     });
     expect(updateAll.textContent).toBe("Update all");
-    expect(updateAll.firstElementChild?.getAttribute("data-icon")).toBe(
-      "Download",
-    );
+    expect(
+      updateAll.querySelector("[data-icon]")?.getAttribute("data-icon"),
+    ).toBe("Download");
 
     fireEvent.click(updateAll);
     expect(startInstallMock).toHaveBeenCalledTimes(2);

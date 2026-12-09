@@ -17,6 +17,7 @@ import {
   type TimelineTitleSegmentAccent,
   type TimelineTitleTone,
 } from "@bb/thread-view";
+import { useActivityMotion } from "@bb/shared-ui/activity-motion";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { Icon } from "@bb/shared-ui/icon";
 import { DiffStatsTally } from "@bb/shared-ui/diff-stats-tally";
@@ -122,16 +123,25 @@ function segmentContent(segment: TimelineTitleSegment): ReactNode {
   );
 }
 
-function renderSegment(
-  segment: TimelineTitleSegment,
-  index: number,
-  tone: TimelineTitleTone,
+function TimelineTitleSegmentView({
+  segment,
+  tone,
+  interactive,
+  wrap,
+}: {
+  segment: TimelineTitleSegment;
+  tone: TimelineTitleTone;
   interactive: {
     onClick: (() => void) | null;
     linkHref: string | null;
-  },
-  wrap: boolean,
-): ReactNode {
+  };
+  wrap: boolean;
+}) {
+  const {
+    attach,
+    className: shineClassName,
+    "data-motion": dataMotion,
+  } = useActivityMotion("shine", segment.shimmer);
   const widthClass = wrap
     ? "whitespace-pre-wrap"
     : segment.truncate
@@ -143,17 +153,14 @@ function renderSegment(
       : segment.em
         ? emToneClass(tone)
         : plainToneClass(tone);
-  const baseClass = cn(
-    widthClass,
-    toneClass,
-    segment.shimmer ? "animate-shine" : null,
-  );
+  const baseClass = cn(widthClass, toneClass, shineClassName);
 
   if (interactive.linkHref !== null) {
     const href = interactive.linkHref;
     return (
       <RouteAnchor
-        key={index}
+        ref={attach}
+        data-motion={dataMotion}
         href={href}
         className={cn(
           baseClass,
@@ -177,7 +184,8 @@ function renderSegment(
     const onClick = interactive.onClick;
     return (
       <span
-        key={index}
+        ref={attach}
+        data-motion={dataMotion}
         role="link"
         tabIndex={0}
         className={cn(
@@ -202,7 +210,7 @@ function renderSegment(
   }
 
   return (
-    <span key={index} className={baseClass}>
+    <span ref={attach} data-motion={dataMotion} className={baseClass}>
       {segmentContent(segment)}
     </span>
   );
@@ -355,13 +363,12 @@ export function TimelineTitleView({
         return (
           <Fragment key={`segment-${index}`}>
             {index > 0 ? " " : null}
-            {renderSegment(
-              segment,
-              index,
-              title.tone,
-              { onClick, linkHref },
-              wrap,
-            )}
+            <TimelineTitleSegmentView
+              segment={segment}
+              tone={title.tone}
+              interactive={{ onClick, linkHref }}
+              wrap={wrap}
+            />
           </Fragment>
         );
       })}
