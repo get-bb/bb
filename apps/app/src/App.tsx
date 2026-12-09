@@ -8,6 +8,7 @@ import { LazyRootComposeView } from "./views/LazyRootComposeView";
 import { useRouteState } from "./hooks/useRouteState";
 import { lazy, Suspense, useEffect } from "react";
 import { parseMessageLink } from "@bb/client-core";
+import { WORKSPACE_CONNECTION_PAGE_PATHS } from "@bb/server-contract";
 import {
   matchPath,
   Navigate,
@@ -539,6 +540,51 @@ function LegacyMarketplaceRedirect() {
   );
 }
 
+const workspaceConnectionPages = () =>
+  import("./views/WorkspaceConnectionPages");
+const WORKSPACE_CONNECTION_PAGES = [
+  {
+    path: WORKSPACE_CONNECTION_PAGE_PATHS.consent,
+    Page: lazy(() =>
+      workspaceConnectionPages().then((module) => ({
+        default: module.ConnectionConsentPage,
+      })),
+    ),
+  },
+  {
+    path: WORKSPACE_CONNECTION_PAGE_PATHS.device,
+    Page: lazy(() =>
+      workspaceConnectionPages().then((module) => ({
+        default: module.ConnectionDevicePage,
+      })),
+    ),
+  },
+  {
+    path: WORKSPACE_CONNECTION_PAGE_PATHS.resume,
+    Page: lazy(() =>
+      workspaceConnectionPages().then((module) => ({
+        default: module.ConnectionResumePage,
+      })),
+    ),
+  },
+  {
+    path: WORKSPACE_CONNECTION_PAGE_PATHS.signIn,
+    Page: lazy(() =>
+      workspaceConnectionPages().then((module) => ({
+        default: module.ConnectionSignInPage,
+      })),
+    ),
+  },
+  {
+    path: WORKSPACE_CONNECTION_PAGE_PATHS.signInResult,
+    Page: lazy(() =>
+      workspaceConnectionPages().then((module) => ({
+        default: module.ConnectionSignInResultPage,
+      })),
+    ),
+  },
+];
+
 export function App() {
   useWebSocket();
   useDesktopThemeSync();
@@ -563,6 +609,17 @@ export function App() {
                 path={AUTH_CALLBACK_ROUTE_PATH}
                 element={<AuthCallbackView />}
               />
+              {WORKSPACE_CONNECTION_PAGES.map(({ path, Page }) => (
+                <Route
+                  key={path}
+                  path={path}
+                  element={
+                    <Suspense fallback={null}>
+                      <Page />
+                    </Suspense>
+                  }
+                />
+              ))}
               <Route
                 path="*"
                 element={

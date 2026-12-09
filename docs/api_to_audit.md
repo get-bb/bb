@@ -6388,15 +6388,20 @@ display name separate from the path prefix the git plugin uses.
 Manages this bb's connections to other bb workspaces and the bbs connected to
 it: `list`, `get({ id })` (id or name), `startSignIn({ url, name, scopes,
 method })` with `signInState({ flowId })`, `reconnect`, `remove`, `resume`,
-`locateThread({ threadId })`, `listIncoming`, `revokeIncoming({ id })` and
-`approveDeviceSignIn({ userCode, approve })`. Every call is refused with 403
+`locateThread({ threadId })`, `listIncoming`, `revokeIncoming({ id })`,
+`consentRequest({ oauthQuery })` with `decideConsent({ oauthQuery, approve
+})`, and `deviceSignIn({ userCode })` with `approveDeviceSignIn({ userCode,
+approve })`. Every call is refused with 403
 `workspace_connections_disabled` while the `workspaceConnections` experiment
 is off. `startSignIn` refuses verified agents and plugins
-(`connection_needs_person`); `resume` and `approveDeviceSignIn` need a browser
-or desktop session signed in to this bb (`signed_in_session_required`), so a
-plugin can read and end connections but never create, approve or restore one.
-Core callers: every `bb connection` command and `--workspace` on `bb thread
-list|show|tell|interactions` go through this area.
+(`connection_needs_person`); `resume`, the two consent calls and the two
+device calls need a browser or desktop session signed in to this bb
+(`signed_in_session_required`), so a plugin can read and end connections but
+never create, approve or restore one. Core callers: every `bb connection`
+command and `--workspace` on `bb thread list|show|tell|interactions` go
+through this area, and the app's approval screens (`/oauth/consent`,
+`/oauth/device`, `/oauth/resume`, `/oauth/sign-in`, `/oauth/result`) use the
+consent, device, `resume` and `signInState` calls.
 
 Before stabilization, audit whether plugins should see connections at all or
 only the CLI and app, whether `remove` should also be refused to plugins,

@@ -1,5 +1,7 @@
 import {
   approveDeviceSignInResponseSchema,
+  decideIncomingConsentResponseSchema,
+  incomingConnectionRequestSchema,
   incomingWorkspaceConnectionListResponseSchema,
   locateThreadResponseSchema,
   removeWorkspaceConnectionResponseSchema,
@@ -9,6 +11,8 @@ import {
   workspaceConnectionSchema,
   workspaceSignInStateSchema,
   type ApproveDeviceSignInResponse,
+  type DecideIncomingConsentResponse,
+  type IncomingConnectionRequest,
   type IncomingWorkspaceConnectionListResponse,
   type LocateThreadResponse,
   type RemoveWorkspaceConnectionResponse,
@@ -23,6 +27,8 @@ import type { CreateSdkAreaArgs } from "./common.js";
 
 export type {
   ApproveDeviceSignInResponse,
+  DecideIncomingConsentResponse,
+  IncomingConnectionRequest,
   IncomingWorkspaceConnection,
   IncomingWorkspaceConnectionListResponse,
   LocateThreadResponse,
@@ -50,6 +56,14 @@ export interface ExperimentalConnectionsArea {
   revokeIncoming(args: {
     id: string;
   }): Promise<RevokeIncomingConnectionResponse>;
+  consentRequest(args: {
+    oauthQuery: string;
+  }): Promise<IncomingConnectionRequest>;
+  decideConsent(args: {
+    oauthQuery: string;
+    approve: boolean;
+  }): Promise<DecideIncomingConsentResponse>;
+  deviceSignIn(args: { userCode: string }): Promise<IncomingConnectionRequest>;
   approveDeviceSignIn(args: {
     userCode: string;
     approve: boolean;
@@ -127,6 +141,31 @@ export function createConnectionsArea(
       return revokeIncomingConnectionResponseSchema.parse(
         await transport.readJson(
           connections().incoming[":id"].$delete({ param: { id: input.id } }),
+        ),
+      );
+    },
+    async consentRequest(input) {
+      return incomingConnectionRequestSchema.parse(
+        await transport.readJson(
+          connections().incoming.consents.$get({
+            query: { oauthQuery: input.oauthQuery },
+          }),
+        ),
+      );
+    },
+    async decideConsent(input) {
+      return decideIncomingConsentResponseSchema.parse(
+        await transport.readJson(
+          connections().incoming.consents.$post({ json: input }),
+        ),
+      );
+    },
+    async deviceSignIn(input) {
+      return incomingConnectionRequestSchema.parse(
+        await transport.readJson(
+          connections().incoming["device-approvals"].$get({
+            query: { userCode: input.userCode },
+          }),
         ),
       );
     },

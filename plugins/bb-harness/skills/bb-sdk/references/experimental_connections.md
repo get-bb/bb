@@ -1,6 +1,6 @@
 # bb SDK: experimental_connections
 
-11 methods of `experimental_connections`: experimental_connections.
+14 methods of `experimental_connections`: experimental_connections.
 Call one from a script with `await tools.bb({ method, args })`. Never pass `signal`.
 Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edit.
 
@@ -16,6 +16,43 @@ Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edi
 ```
 
 Returns: `{ approved: boolean; clientName: string; scopes: string[]; }`
+
+## experimental_connections.consentRequest
+
+`args`:
+
+```ts
+{
+  oauthQuery: string;
+}
+```
+
+Returns: `{ clientName: string; scopes: string[]; redirectHost: string | null; }`
+
+## experimental_connections.decideConsent
+
+`args`:
+
+```ts
+{
+  approve: boolean;
+  oauthQuery: string;
+}
+```
+
+Returns: `{ redirectUrl: string; }`
+
+## experimental_connections.deviceSignIn
+
+`args`:
+
+```ts
+{
+  userCode: string;
+}
+```
+
+Returns: `{ clientName: string; scopes: string[]; redirectHost: string | null; }`
 
 ## experimental_connections.get
 

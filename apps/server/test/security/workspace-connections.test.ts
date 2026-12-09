@@ -305,21 +305,96 @@ describe("workspace connections", () => {
 
   it("refuses a cross-site consent decision and keeps the issuer on the server's own origin", async () => {
     const target = await start();
-    const decision = await fetch(`${target.baseUrl}/oauth/consent`, {
-      method: "POST",
-      headers: {
-        cookie: await signedInAppCookie(target),
-        origin: "https://evil.example",
-        "content-type": "application/x-www-form-urlencoded",
+    const decision = await fetch(
+      `${target.baseUrl}/api/v1/connections/incoming/consents`,
+      {
+        method: "POST",
+        headers: {
+          cookie: await signedInAppCookie(target),
+          origin: "https://evil.example",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          oauthQuery: "client_id=anything",
+          approve: true,
+        }),
       },
-      body: "oauth_query=client_id%3Danything&decision=approve",
-    });
+    );
     expect(decision.status).toBe(403);
     const metadata = await fetch(
       `${target.baseUrl}/.well-known/oauth-authorization-server`,
       { headers: { origin: "https://evil.example" } },
     );
     expect(await metadata.json()).toMatchObject({ issuer: target.baseUrl });
+  });
+
+  it("finishes a browser sign-in through the consent API and sends the browser to the app's result page", async () => {
+    const target = await start();
+    const caller = await start();
+    const started = await api(caller, "POST", "/api/v1/connections/sign-ins", {
+      url: target.baseUrl,
+      name: "home",
+      scopes: ["threads:read"],
+      method: "browser",
+    });
+    expect(started.status).toBe(200);
+    const { flowId, authorizationUrl } = started.json as {
+      flowId: string;
+      authorizationUrl: string;
+    };
+    const cookie = await signedInAppCookie(target);
+    const authorized = await fetch(authorizationUrl, {
+      redirect: "manual",
+      headers: { cookie },
+    });
+    const { url: consentLocation } = (await authorized.json()) as {
+      url: string;
+    };
+    const consentUrl = new URL(consentLocation, target.baseUrl);
+    expect(consentUrl.pathname).toBe("/oauth/consent");
+    const oauthQuery = consentUrl.search.slice(1);
+
+    const view = await api(
+      target,
+      "GET",
+      `/api/v1/connections/incoming/consents?${new URLSearchParams({ oauthQuery })}`,
+      undefined,
+      { cookie },
+    );
+    expect(view).toMatchObject({
+      status: 200,
+      json: {
+        clientName: expect.stringContaining("bb on"),
+        scopes: ["threads:read"],
+        redirectHost: new URL(caller.baseUrl).host,
+      },
+    });
+
+    const decided = await api(
+      target,
+      "POST",
+      "/api/v1/connections/incoming/consents",
+      { oauthQuery, approve: true },
+      { cookie },
+    );
+    expect(decided.status).toBe(200);
+    const callback = new URL(
+      (decided.json as { redirectUrl: string }).redirectUrl,
+    );
+    expect(callback.origin).toBe(caller.baseUrl);
+    expect(callback.searchParams.get("state")).toBe(flowId);
+
+    const landed = await fetch(callback, { redirect: "manual" });
+    expect(landed.status).toBe(302);
+    expect(landed.headers.get("location")).toBe(
+      `/oauth/result?flow=${encodeURIComponent(flowId)}`,
+    );
+    expect(
+      await api(caller, "GET", `/api/v1/connections/sign-ins/${flowId}`),
+    ).toMatchObject({
+      status: 200,
+      json: { status: "connected", connection: { name: "home" } },
+    });
   });
 
   it("keeps tokens in 0600 files instead of the database", async () => {
@@ -584,7 +659,7 @@ describe("workspace connections", () => {
     expect(connection.json).toMatchObject({ status: "connected" });
   });
 
-  it("strips bidi controls from a client name on the consent page", async () => {
+  it("strips bidi controls from a client name shown for approval", async () => {
     const target = await start();
     const registered = await fetch(`${target.baseUrl}/oauth2/register`, {
       method: "POST",
@@ -607,13 +682,16 @@ describe("workspace connections", () => {
     const { user_code: userCode } = (await device.json()) as {
       user_code: string;
     };
-    const page = await fetch(
-      `${target.baseUrl}/oauth/device?user_code=${encodeURIComponent(userCode)}`,
-      { headers: { cookie: await signedInAppCookie(target) } },
+    const view = await api(
+      target,
+      "GET",
+      `/api/v1/connections/incoming/device-approvals?${new URLSearchParams({ userCode })}`,
+      undefined,
+      { cookie: await signedInAppCookie(target) },
     );
-    const html = await page.text();
-    expect(html).toContain("bb on evil laptop");
-    expect(html).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/u);
+    const { clientName } = view.json as { clientName: string };
+    expect(clientName).toBe("bb on evil laptop");
+    expect(clientName).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/u);
   });
 
   it("accepts approvals and resumes only from a signed-in browser or desktop session", async () => {
@@ -646,37 +724,60 @@ describe("workspace connections", () => {
       },
     );
     expect(anonymous.status).toBe(403);
-    for (const path of ["/oauth/device", "/oauth/resume"]) {
-      const form = await fetch(`${target.baseUrl}${path}`, {
-        method: "POST",
-        headers: {
-          authorization: target.localAuthorization,
-          origin: target.baseUrl,
-          "content-type": "application/x-www-form-urlencoded",
-        },
-        body: new URLSearchParams({ user_code: userCode, decision: "approve" }),
+    for (const [method, path, body] of [
+      [
+        "GET",
+        `/api/v1/connections/incoming/device-approvals?${new URLSearchParams({ userCode })}`,
+        undefined,
+      ],
+      [
+        "GET",
+        "/api/v1/connections/incoming/consents?oauthQuery=client_id%3Danything",
+        undefined,
+      ],
+      [
+        "POST",
+        "/api/v1/connections/incoming/consents",
+        { oauthQuery: "client_id=anything", approve: true },
+      ],
+      ["POST", "/api/v1/connections/resume", undefined],
+    ] as const) {
+      expect(await api(target, method, path, body), path).toMatchObject({
+        status: 403,
+        json: { code: "signed_in_session_required" },
       });
-      expect(form.status, path).toBe(401);
-      expect(await form.text()).toContain("Open this page in a signed-in bb");
     }
     expect(target.workspaceConnections.oauth.listGrants()).toEqual([]);
 
-    const cookie = await signedInAppCookie(target);
-    const page = await fetch(
-      `${target.baseUrl}/oauth/device?user_code=${encodeURIComponent(userCode)}`,
-      { headers: { cookie } },
+    const cookie = { cookie: await signedInAppCookie(target) };
+    const view = await api(
+      target,
+      "GET",
+      `/api/v1/connections/incoming/device-approvals?${new URLSearchParams({ userCode })}`,
+      undefined,
+      cookie,
     );
-    expect(await page.text()).toContain("Allow");
-    const approved = await fetch(`${target.baseUrl}/oauth/device`, {
-      method: "POST",
-      headers: {
-        cookie,
-        origin: target.baseUrl,
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({ user_code: userCode, decision: "approve" }),
+    expect(view).toMatchObject({
+      status: 200,
+      json: { scopes: ["threads:read"], redirectHost: null },
     });
-    expect(await approved.text()).toContain("Allowed");
+    const approved = await api(
+      target,
+      "POST",
+      "/api/v1/connections/incoming/device-approvals",
+      { userCode, approve: true },
+      cookie,
+    );
+    expect(approved.json).toMatchObject({ approved: true });
+    expect(
+      await api(
+        target,
+        "GET",
+        `/api/v1/connections/incoming/device-approvals?${new URLSearchParams({ userCode })}`,
+        undefined,
+        cookie,
+      ),
+    ).toMatchObject({ status: 404, json: { code: "device_code_not_found" } });
   });
 
   it("sends a tell as the bb user who approved the connection", async () => {
@@ -766,14 +867,10 @@ describe("workspace connections", () => {
         path,
       ).toBe(403);
     }
-    const page = await fetch(`${target.baseUrl}/oauth/device`, {
-      headers: { cookie: await signedInAppCookie(target) },
-    });
-    expect(page.status).toBe(403);
-    expect(await page.text()).toContain("workspaceConnections");
     for (const path of [
       "/api/v1/connections",
       "/api/v1/connections/incoming",
+      "/api/v1/connections/incoming/device-approvals?userCode=ABCD-EFGH",
       "/api/v1/connections/socket",
     ]) {
       expect(await api(target, "GET", path), path).toMatchObject({

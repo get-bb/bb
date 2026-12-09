@@ -1,4 +1,5 @@
 import {
+  WORKSPACE_CONNECTION_PAGE_PATHS,
   WORKSPACE_CONNECTION_SCOPES,
   WORKSPACE_CONNECTIONS_DISABLED_MESSAGE,
   workspaceConnectionScopeSchema,
@@ -233,7 +234,10 @@ export function registerConnectionCommands(
     .action(
       action(async (opts: JsonOptions) => {
         await requireWorkspaceConnections(getUrl());
-        const url = new URL("/oauth/resume", getUrl()).toString();
+        const url = new URL(
+          WORKSPACE_CONNECTION_PAGE_PATHS.resume,
+          getUrl(),
+        ).toString();
         if (outputJson(opts, { url })) return;
         console.log(
           `Open this link in a browser or the bb desktop app signed in to this bb, and resume only on the copy you keep using:\n  ${url}`,
@@ -318,7 +322,7 @@ export function registerConnectionCommands(
     .action(
       action(async (userCode: string, opts: JsonOptions) => {
         await requireWorkspaceConnections(getUrl());
-        const url = new URL("/oauth/device", getUrl());
+        const url = new URL(WORKSPACE_CONNECTION_PAGE_PATHS.device, getUrl());
         url.searchParams.set("user_code", userCode);
         if (outputJson(opts, { url: url.toString() })) return;
         console.log(

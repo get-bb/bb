@@ -32,6 +32,7 @@ import {
   type DbConnection,
   type StoredConnectionGrant,
 } from "@bb/db";
+import { WORKSPACE_CONNECTION_PAGE_PATHS } from "@bb/server-contract";
 import { z } from "zod";
 import { peerInterfaceResource } from "./peer.js";
 import {
@@ -51,10 +52,6 @@ const APPROVER_BRIDGE_SESSION_SECONDS = 15 * 60;
 const APPROVER_SESSION_REUSE_MARGIN_MS = 5 * 60_000;
 const ACCESS_TOKEN_PREFIX = "bbwa_";
 const REFRESH_TOKEN_PREFIX = "bbwr_";
-export const OAUTH_LOGIN_PATH = "/oauth/sign-in";
-export const OAUTH_CONSENT_PATH = "/oauth/consent";
-export const OAUTH_DEVICE_PATH = "/oauth/device";
-export const OAUTH_RESUME_PATH = "/oauth/resume";
 export const CONNECTION_CLIENT_IP_HEADER = "x-bb-connection-client-ip";
 const ORPHAN_CLIENT_AGE_MS = 60 * 60_000;
 
@@ -259,8 +256,8 @@ function createConnectionAuth(
     plugins: [
       bearer(),
       oauthProvider({
-        loginPage: OAUTH_LOGIN_PATH,
-        consentPage: OAUTH_CONSENT_PATH,
+        loginPage: WORKSPACE_CONNECTION_PAGE_PATHS.signIn,
+        consentPage: WORKSPACE_CONNECTION_PAGE_PATHS.consent,
         scopes: [...CONNECTION_SCOPES, OFFLINE_ACCESS],
         resources: [
           { identifier: peerResource, name: "bb workspace peer interface" },
@@ -286,7 +283,7 @@ function createConnectionAuth(
         },
       }),
       oauthDeviceAuthorization({
-        verificationUri: OAUTH_DEVICE_PATH,
+        verificationUri: WORKSPACE_CONNECTION_PAGE_PATHS.device,
         expiresIn: "10m",
         interval: "5s",
       }),

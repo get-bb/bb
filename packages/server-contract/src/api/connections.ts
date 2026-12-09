@@ -159,6 +159,49 @@ export type ApproveDeviceSignInResponse = z.infer<
   typeof approveDeviceSignInResponseSchema
 >;
 
+export const incomingConnectionRequestSchema = z
+  .object({
+    clientName: z.string(),
+    scopes: z.array(z.string()),
+    redirectHost: z.string().nullable(),
+  })
+  .strict();
+export type IncomingConnectionRequest = z.infer<
+  typeof incomingConnectionRequestSchema
+>;
+
+export const incomingConsentQuerySchema = z
+  .object({ oauthQuery: z.string().min(1) })
+  .strict();
+export type IncomingConsentQuery = z.infer<typeof incomingConsentQuerySchema>;
+
+export const decideIncomingConsentRequestSchema = z
+  .object({ oauthQuery: z.string().min(1), approve: z.boolean() })
+  .strict();
+export type DecideIncomingConsentRequest = z.infer<
+  typeof decideIncomingConsentRequestSchema
+>;
+
+export const decideIncomingConsentResponseSchema = z
+  .object({ redirectUrl: z.string() })
+  .strict();
+export type DecideIncomingConsentResponse = z.infer<
+  typeof decideIncomingConsentResponseSchema
+>;
+
+export const deviceSignInQuerySchema = z
+  .object({ userCode: z.string().min(1) })
+  .strict();
+export type DeviceSignInQuery = z.infer<typeof deviceSignInQuerySchema>;
+
+export const WORKSPACE_CONNECTION_PAGE_PATHS = {
+  signIn: "/oauth/sign-in",
+  consent: "/oauth/consent",
+  device: "/oauth/device",
+  resume: "/oauth/resume",
+  signInResult: "/oauth/result",
+} as const;
+
 export function workspaceConnectionProxyPath(connectionId: string): string {
   return `/api/v1/connections/${encodeURIComponent(connectionId)}/proxy`;
 }

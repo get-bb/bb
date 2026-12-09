@@ -1,6 +1,7 @@
 import {
   publicApiRoutes,
   typedRoutes,
+  WORKSPACE_CONNECTION_PAGE_PATHS,
   WORKSPACE_CONNECTIONS_DISABLED_CODE,
   WORKSPACE_CONNECTIONS_DISABLED_MESSAGE,
   type PublicApiSchema,
@@ -21,13 +22,7 @@ import {
   getTrustedRemoteAddress,
 } from "../request-context.js";
 import type { WorkspaceConnectionsService } from "../services/connections/index.js";
-import {
-  OAUTH_CONSENT_PATH,
-  OAUTH_DEVICE_PATH,
-  OAUTH_LOGIN_PATH,
-  OAUTH_RESUME_PATH,
-  type ConsentView,
-} from "../services/connections/oauth-server.js";
+import type { ConsentView } from "../services/connections/oauth-server.js";
 import type { HttpRequestParams } from "../services/connections/peer.js";
 import {
   INSECURE_WORKSPACE_URL_MESSAGE,
@@ -43,10 +38,6 @@ type UpgradeWebSocket = ReturnType<
 const PROXY_REQUEST_HEADERS = ["accept", "content-type", "x-bb-cli-request"];
 const PROXY_RESPONSE_HEADERS = ["content-type", "content-disposition"];
 const MAX_PROXY_BODY_BYTES = 8 * 1024 * 1024;
-const SCOPE_DESCRIPTIONS: Record<string, string> = {
-  "threads:read": "See your threads, their timelines and status",
-  "threads:tell": "Send messages to your threads",
-};
 
 function assertOwner(context: RequestAccessReader): void {
   const access = getRequestAccess(context);
@@ -105,7 +96,11 @@ const CLIENT_IP_SOURCE_HEADERS = [
   CONNECTION_CLIENT_IP_HEADER,
 ];
 
-function clientIpFor(context: Context): string {
+type ClientIpReader = Parameters<typeof getTrustedRemoteAddress>[0] & {
+  req: { header(name: string): string | undefined };
+};
+
+function clientIpFor(context: ClientIpReader): string {
   const gate = context.req.header(GATE_CLIENT_IP_HEADER)?.trim();
   if (gate) return gate;
   const peer = getTrustedRemoteAddress(context) ?? "";
@@ -123,11 +118,12 @@ function clientIpFor(context: Context): string {
 type IssuerReader = Parameters<typeof requestUrlForDpop>[0] &
   Parameters<typeof getTrustedRemoteAddress>[0];
 
-function issuerHeaders(context: IssuerReader): Headers {
+function approvalHeaders(context: IssuerReader & ClientIpReader): Headers {
   const issuer = new URL(issuerFor(context));
   return new Headers({
     host: issuer.host,
     "x-forwarded-proto": issuer.protocol.slice(0, -1),
+    [CONNECTION_CLIENT_IP_HEADER]: clientIpFor(context),
   });
 }
 
@@ -136,74 +132,12 @@ function issuerFor(context: IssuerReader): string {
     .origin;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
-function page(context: Context, title: string, body: string, status = 200) {
-  context.header("cache-control", "no-store");
-  context.header("x-frame-options", "DENY");
-  context.header(
-    "content-security-policy",
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' http: https:; frame-ancestors 'none'",
-  );
-  return context.html(
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(title)}</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem}button{font:inherit;padding:.4rem 1rem;margin-right:.5rem}code{font-size:1.1em}</style></head><body>${body}</body></html>`,
-    status as 200,
-  );
-}
-
-function signInFirstPage(context: Context): Response {
-  return page(
-    context,
-    "Sign in first",
-    `<h1>Open this page in a signed-in bb</h1><p>Connections are approved only from a browser or the bb desktop app signed in to this bb. Open this link there, or sign this browser in to <a href="/">this bb</a> and come back.</p>`,
-    401,
-  );
-}
-
-function consentPage(
-  context: Context,
-  consent: ConsentView,
-  action: string,
-  hidden: Record<string, string>,
-): Response {
-  const scopes = consent.scopes
-    .map(
-      (scope) =>
-        `<li><code>${escapeHtml(scope)}</code>: ${escapeHtml(SCOPE_DESCRIPTIONS[scope] ?? scope)}</li>`,
-    )
-    .join("");
-  const redirect =
-    consent.redirectHost === null
-      ? ""
-      : `<p>After you decide, this browser returns to <code>${escapeHtml(consent.redirectHost)}</code>.</p>`;
-  const fields = Object.entries(hidden)
-    .map(
-      ([name, value]) =>
-        `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`,
-    )
-    .join("");
-  return page(
-    context,
-    "Connect a workspace",
-    `<h1>Connect a workspace</h1><p><strong>${escapeHtml(stripBidiControls(consent.clientName))}</strong> wants to connect to this bb as you. It will be able to:</p><ul>${scopes}</ul>${redirect}<form method="post" action="${escapeHtml(action)}">${fields}<button name="decision" value="approve" type="submit">Allow</button><button name="decision" value="deny" type="submit">Deny</button></form>`,
-  );
-}
-
-function sameOriginForm(context: Context): boolean {
-  const origin = context.req.header("origin");
-  if (origin === undefined || origin === issuerFor(context)) return true;
-  const access = getRequestAccess(context);
-  const viaConnect =
-    (access.kind === "owner" || access.kind === "anonymous") &&
-    access.via === "connect";
-  return viaConnect && origin === `http://${context.req.header("host") ?? ""}`;
+function requestView(consent: ConsentView) {
+  return {
+    clientName: stripBidiControls(consent.clientName),
+    scopes: consent.scopes,
+    redirectHost: consent.redirectHost,
+  };
 }
 
 function insecureIssuerResponse(context: Context): Response | null {
@@ -216,14 +150,6 @@ function insecureIssuerResponse(context: Context): Response | null {
     },
     400,
   );
-}
-
-async function readForm(context: Context): Promise<URLSearchParams> {
-  const contentType = context.req.header("content-type") ?? "";
-  if (!contentType.startsWith("application/x-www-form-urlencoded")) {
-    return new URLSearchParams();
-  }
-  return new URLSearchParams(await context.req.text());
 }
 
 async function canonicalRequest(context: Context): Promise<Request> {
@@ -255,20 +181,11 @@ export function registerConnectionOAuthRoutes(
     "/.well-known/oauth-authorization-server",
     "/oauth2/*",
     "/device/*",
-    "/oauth/*",
   ];
   for (const path of OAUTH_PATHS) {
     app.use(path, async (context, next) => {
       if (connections.enabled()) return next();
       context.header("cache-control", "no-store");
-      if (context.req.path.startsWith("/oauth/")) {
-        return page(
-          context,
-          "Workspace connections are off",
-          `<h1>Workspace connections are off</h1><p>${escapeHtml(WORKSPACE_CONNECTIONS_DISABLED_MESSAGE)}</p>`,
-          403,
-        );
-      }
       return context.json(
         {
           error: WORKSPACE_CONNECTIONS_DISABLED_CODE,
@@ -289,10 +206,6 @@ export function registerConnectionOAuthRoutes(
   );
   app.use(
     "/device/*",
-    async (context, next) => insecureIssuerResponse(context) ?? next(),
-  );
-  app.use(
-    "/oauth/*",
     async (context, next) => insecureIssuerResponse(context) ?? next(),
   );
 
@@ -321,161 +234,6 @@ export function registerConnectionOAuthRoutes(
   };
   app.all("/oauth2/*", forward);
   app.all("/device/*", forward);
-
-  app.get(OAUTH_LOGIN_PATH, (context) => signInFirstPage(context));
-
-  app.get(OAUTH_CONSENT_PATH, async (context) => {
-    if (!isSignedInAppSession(context)) {
-      return signInFirstPage(context);
-    }
-    const oauthQuery = new URL(context.req.url).search.slice(1);
-    const consent = await oauth.consentView(oauthQuery);
-    if (!consent.ok) {
-      return page(
-        context,
-        "Cannot connect",
-        `<h1>This connection request is invalid</h1><p>${escapeHtml(consent.error.error_description)}</p>`,
-        400,
-      );
-    }
-    return consentPage(context, consent.value, OAUTH_CONSENT_PATH, {
-      oauth_query: oauthQuery,
-    });
-  });
-
-  app.post(OAUTH_CONSENT_PATH, async (context) => {
-    if (!isSignedInAppSession(context)) {
-      return signInFirstPage(context);
-    }
-    if (!sameOriginForm(context)) {
-      return page(
-        context,
-        "Refused",
-        "<h1>Cross-site request refused</h1>",
-        403,
-      );
-    }
-    const form = await readForm(context);
-    const decided = await oauth.decideConsent(
-      (await canonicalRequest(context)).headers,
-      getRequestUser(context),
-      form.get("oauth_query") ?? "",
-      form.get("decision") === "approve",
-    );
-    if (!decided.ok) {
-      return page(
-        context,
-        "Expired",
-        `<h1>Start again</h1><p>${escapeHtml(decided.error.error_description)}</p>`,
-        400,
-      );
-    }
-    return context.redirect(decided.value.url, 302);
-  });
-
-  app.get(OAUTH_RESUME_PATH, (context) => {
-    if (!isSignedInAppSession(context)) return signInFirstPage(context);
-    const held = connections.outgoing
-      .list()
-      .filter((connection) => connection.status === "held");
-    const items = held
-      .map(
-        (connection) =>
-          `<li><strong>${escapeHtml(connection.name)}</strong> (<code>${escapeHtml(connection.url)}</code>)</li>`,
-      )
-      .join("");
-    return page(
-      context,
-      "Resume connections",
-      held.length === 0
-        ? "<h1>Nothing is held</h1><p>This bb's workspace connections are already dialing.</p>"
-        : `<h1>Resume workspace connections</h1><p>This bb's data directory was copied or restored, so these connections are held:</p><ul>${items}</ul><p>Resume them only on the copy you keep using. The other copy must stay stopped or be removed.</p><form method="post" action="${OAUTH_RESUME_PATH}"><button type="submit">Resume</button></form>`,
-    );
-  });
-
-  app.post(OAUTH_RESUME_PATH, async (context) => {
-    if (!isSignedInAppSession(context)) return signInFirstPage(context);
-    if (!sameOriginForm(context)) {
-      return page(
-        context,
-        "Refused",
-        "<h1>Cross-site request refused</h1>",
-        403,
-      );
-    }
-    const resumed = await connections.outgoing.resume();
-    return page(
-      context,
-      "Resumed",
-      `<h1>Resumed</h1><p>${resumed.length} connection${resumed.length === 1 ? "" : "s"} will dial again. You can close this tab.</p>`,
-    );
-  });
-
-  app.get(OAUTH_DEVICE_PATH, async (context) => {
-    if (!isSignedInAppSession(context)) {
-      return signInFirstPage(context);
-    }
-    const userCode = context.req.query("user_code");
-    if (userCode === undefined || userCode.trim().length === 0) {
-      return page(
-        context,
-        "Connect a workspace",
-        `<h1>Connect a workspace</h1><form method="get" action="${OAUTH_DEVICE_PATH}"><p>Enter the code the other workspace shows:</p><input name="user_code" autocomplete="off" autofocus> <button type="submit">Continue</button></form>`,
-      );
-    }
-    const consent = await oauth.deviceConsentView(
-      (await canonicalRequest(context)).headers,
-      getRequestUser(context),
-      userCode,
-    );
-    if (!consent.ok) {
-      return page(
-        context,
-        "Unknown code",
-        `<h1>Unknown code</h1><p>${escapeHtml(consent.error.error_description)}</p><p><a href="${OAUTH_DEVICE_PATH}">Try another code</a></p>`,
-        400,
-      );
-    }
-    return consentPage(context, consent.value, OAUTH_DEVICE_PATH, {
-      user_code: userCode,
-    });
-  });
-
-  app.post(OAUTH_DEVICE_PATH, async (context) => {
-    if (!isSignedInAppSession(context)) {
-      return signInFirstPage(context);
-    }
-    if (!sameOriginForm(context)) {
-      return page(
-        context,
-        "Refused",
-        "<h1>Cross-site request refused</h1>",
-        403,
-      );
-    }
-    const form = await readForm(context);
-    const decided = await oauth.decideDevice(
-      (await canonicalRequest(context)).headers,
-      getRequestUser(context),
-      form.get("user_code") ?? "",
-      form.get("decision") === "approve",
-    );
-    if (!decided.ok) {
-      return page(
-        context,
-        "Expired",
-        `<h1>Start again</h1><p>${escapeHtml(decided.error.error_description)}</p>`,
-        400,
-      );
-    }
-    return page(
-      context,
-      decided.value.approved ? "Connected" : "Denied",
-      decided.value.approved
-        ? `<h1>Allowed</h1><p>${escapeHtml(stripBidiControls(decided.value.clientName))} is connecting. You can close this tab.</p>`
-        : `<h1>Denied</h1><p>${escapeHtml(stripBidiControls(decided.value.clientName))} was not connected.</p>`,
-    );
-  });
 }
 
 export function registerConnectionRoutes(
@@ -540,23 +298,19 @@ export function registerConnectionRoutes(
   );
 
   app.get("/connections/oauth/callback", async (context) => {
-    const state = await connections.outgoing.completeBrowserSignIn({
-      state: context.req.query("state"),
+    const flowId = context.req.query("state");
+    await connections.outgoing.completeBrowserSignIn({
+      state: flowId,
       code: context.req.query("code"),
       error: context.req.query("error"),
     });
-    return state.status === "connected"
-      ? page(
-          context,
-          "Connected",
-          `<h1>Connected</h1><p>This bb is now connected to <code>${escapeHtml(state.connection.url)}</code> as <strong>${escapeHtml(state.connection.name)}</strong>. You can close this tab.</p>`,
-        )
-      : page(
-          context,
-          "Not connected",
-          `<h1>Not connected</h1><p>${escapeHtml(state.status === "failed" ? state.message : "Still waiting.")}</p>`,
-          400,
-        );
+    const search =
+      flowId === undefined ? "" : `?${new URLSearchParams({ flow: flowId })}`;
+    context.header("cache-control", "no-store");
+    return context.redirect(
+      `${WORKSPACE_CONNECTION_PAGE_PATHS.signInResult}${search}`,
+      302,
+    );
   });
 
   get(routes.list, (context) => {
@@ -625,9 +379,60 @@ export function registerConnectionRoutes(
     return context.json({ revoked: true as const });
   });
 
+  get(routes.consentRequest, async (context, query) => {
+    assertSignedInAppSession(context);
+    context.header("cache-control", "no-store");
+    const consent = await connections.oauth.consentView(query.oauthQuery);
+    if (!consent.ok) {
+      throw new ApiError(
+        400,
+        "invalid_connection_request",
+        consent.error.error_description,
+      );
+    }
+    return context.json(requestView(consent.value));
+  });
+
+  post(routes.decideConsent, async (context, payload) => {
+    assertSignedInAppSession(context);
+    context.header("cache-control", "no-store");
+    const decided = await connections.oauth.decideConsent(
+      approvalHeaders(context),
+      getRequestUser(context),
+      payload.oauthQuery,
+      payload.approve,
+    );
+    if (!decided.ok) {
+      throw new ApiError(
+        409,
+        "connection_request_expired",
+        decided.error.error_description,
+      );
+    }
+    return context.json({ redirectUrl: decided.value.url });
+  });
+
+  get(routes.deviceSignIn, async (context, query) => {
+    assertSignedInAppSession(context);
+    context.header("cache-control", "no-store");
+    const consent = await connections.oauth.deviceConsentView(
+      approvalHeaders(context),
+      getRequestUser(context),
+      query.userCode,
+    );
+    if (!consent.ok) {
+      throw new ApiError(
+        404,
+        "device_code_not_found",
+        consent.error.error_description,
+      );
+    }
+    return context.json(requestView(consent.value));
+  });
+
   post(routes.approveDeviceSignIn, async (context, payload) => {
     assertSignedInAppSession(context);
-    const headers = issuerHeaders(context);
+    const headers = approvalHeaders(context);
     const approverUserId = getRequestUser(context);
     const consent = await connections.oauth.deviceConsentView(
       headers,
@@ -656,7 +461,7 @@ export function registerConnectionRoutes(
     }
     return context.json({
       approved: decided.value.approved,
-      clientName: decided.value.clientName,
+      clientName: stripBidiControls(decided.value.clientName),
       scopes: consent.value.scopes,
     });
   });

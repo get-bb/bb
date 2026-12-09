@@ -477,8 +477,9 @@ for this. Update it to bb <release> or later."
 - Approving and resuming need a browser or desktop app session signed in to
   this bb (the desktop app, or a browser signed in with `bb access pair`);
   the local token, the CLI, plugins and agents
-  get 403 `signed_in_session_required` or the "Open this page in a signed-in
-  bb" page. Verified agents and plugins also cannot start a connection
+  get 403 `signed_in_session_required`. The approval screens
+  (`/oauth/consent`, `/oauth/device`, `/oauth/resume`) are part of the bb
+  app; a browser that isn't signed in sees the app's sign-in screen first. Verified agents and plugins also cannot start a connection
   (403 `connection_needs_person`).
 
 A connected workspace can call only the routes its scopes cover:

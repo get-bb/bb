@@ -129,7 +129,7 @@ describe("workspace connection OAuth on Better Auth", () => {
     ).toBeNull();
   });
 
-  it("runs authorization code + PKCE through bb's consent page and refuses code replay", async () => {
+  it("runs authorization code + PKCE through bb's consent API and refuses code replay", async () => {
     const target = await start();
     const clientId = await register(target, [
       "authorization_code",
@@ -158,24 +158,32 @@ describe("workspace connection OAuth on Better Auth", () => {
     const consentUrl = new URL(startedBody.url, target.baseUrl);
     expect(consentUrl.pathname).toBe("/oauth/consent");
 
-    const consentPage = await fetch(consentUrl, { headers: { cookie } });
-    expect(await consentPage.text()).toContain("bb on test");
-
-    const decided = await fetch(`${target.baseUrl}/oauth/consent`, {
-      method: "POST",
-      redirect: "manual",
-      headers: {
-        cookie,
-        origin: target.baseUrl,
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        oauth_query: consentUrl.search.slice(1),
-        decision: "approve",
-      }),
+    const consentQuery = consentUrl.search.slice(1);
+    const consentView = await fetch(
+      `${target.baseUrl}/api/v1/connections/incoming/consents?${new URLSearchParams({ oauthQuery: consentQuery })}`,
+      { headers: { cookie } },
+    );
+    expect(await consentView.json()).toMatchObject({
+      clientName: "bb on test",
+      scopes: ["threads:read"],
+      redirectHost: "localhost:9",
     });
-    expect(decided.status).toBe(302);
-    const callback = new URL(decided.headers.get("location")!);
+
+    const decided = await fetch(
+      `${target.baseUrl}/api/v1/connections/incoming/consents`,
+      {
+        method: "POST",
+        headers: {
+          cookie,
+          origin: target.baseUrl,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ oauthQuery: consentQuery, approve: true }),
+      },
+    );
+    expect(decided.status).toBe(200);
+    const { redirectUrl } = (await decided.json()) as { redirectUrl: string };
+    const callback = new URL(redirectUrl);
     expect(callback.searchParams.get("state")).toBe("st");
     expect(callback.searchParams.get("iss")).toBe(target.baseUrl);
     const exchange = {

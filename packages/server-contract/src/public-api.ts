@@ -476,10 +476,18 @@ import {
 } from "./api/ui-preferences.js";
 import {
   approveDeviceSignInRequestSchema,
+  decideIncomingConsentRequestSchema,
+  deviceSignInQuerySchema,
+  incomingConsentQuerySchema,
   locateThreadQuerySchema,
   startWorkspaceSignInRequestSchema,
   type ApproveDeviceSignInRequest,
   type ApproveDeviceSignInResponse,
+  type DecideIncomingConsentRequest,
+  type DecideIncomingConsentResponse,
+  type DeviceSignInQuery,
+  type IncomingConnectionRequest,
+  type IncomingConsentQuery,
   type IncomingWorkspaceConnectionListResponse,
   type LocateThreadQuery,
   type LocateThreadResponse,
@@ -552,6 +560,30 @@ export const publicApiRoutes = {
       method: "delete",
       request: noRequest<PathId>(),
       response: jsonResponse<RevokeIncomingConnectionResponse>(),
+    }),
+    consentRequest: defineRoute({
+      path: "/connections/incoming/consents",
+      method: "get",
+      request: queryRequest<EmptyInput, IncomingConsentQuery>(
+        incomingConsentQuerySchema,
+      ),
+      response: jsonResponse<IncomingConnectionRequest>(),
+    }),
+    decideConsent: defineRoute({
+      path: "/connections/incoming/consents",
+      method: "post",
+      request: jsonRequest<EmptyInput, DecideIncomingConsentRequest>(
+        decideIncomingConsentRequestSchema,
+      ),
+      response: jsonResponse<DecideIncomingConsentResponse>(),
+    }),
+    deviceSignIn: defineRoute({
+      path: "/connections/incoming/device-approvals",
+      method: "get",
+      request: queryRequest<EmptyInput, DeviceSignInQuery>(
+        deviceSignInQuerySchema,
+      ),
+      response: jsonResponse<IncomingConnectionRequest>(),
     }),
     approveDeviceSignIn: defineRoute({
       path: "/connections/incoming/device-approvals",
