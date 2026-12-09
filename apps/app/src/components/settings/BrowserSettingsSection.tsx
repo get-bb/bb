@@ -263,6 +263,7 @@ export function BrowserSettingsSectionContent({
     <>
       <SettingsSection
         title="Browsers on this machine"
+        description="Bring signed-in sessions from a browser on this machine into the bb browser, so previews and agent tabs open already logged in."
         action={
           supported ? (
             <Button

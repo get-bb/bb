@@ -63,8 +63,8 @@ describe("searchSettings", () => {
 
   it("puts pages ahead of single settings that match equally well", () => {
     expect(searchTitles("a").slice(0, 4)).toEqual([
-      "Appearance",
       "AI services",
+      "Appearance",
       "Archived threads",
       "General › App links",
     ]);

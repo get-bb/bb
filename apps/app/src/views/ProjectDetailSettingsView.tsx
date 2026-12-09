@@ -1,8 +1,8 @@
-import { ScopedMachineEnvironmentSettings } from "@/components/settings/MachineEnvironmentSettings";
 import {
-  getSettingsPageDescription,
-  getSettingsSectionLabel,
-} from "@/components/settings/settings-sections";
+  ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION,
+  ScopedMachineEnvironmentSettings,
+} from "@/components/settings/MachineEnvironmentSettings";
+import { getSettingsSectionLabel } from "@/components/settings/settings-sections";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import "@bb/shared-ui/icon-extended";
@@ -690,9 +690,7 @@ export function ProjectDetailSettingsView() {
         <ScopedMachineEnvironmentSettings
           projectId={project.id}
           title={getSettingsSectionLabel("environment-variables")}
-          description={
-            getSettingsPageDescription("environment-variables") ?? undefined
-          }
+          description={ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION}
         />
 
         <SettingsSection

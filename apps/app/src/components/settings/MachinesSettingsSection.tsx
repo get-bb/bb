@@ -50,6 +50,7 @@ import { useHostDaemon } from "@/hooks/useHostDaemon";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { getMutationErrorMessage } from "@/lib/mutation-errors";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+import { SettingsInfoNote } from "./SettingsInfoNote";
 
 const PERMISSION_MODE_PRESENTATION: Record<
   PermissionMode,
@@ -400,35 +401,26 @@ export function MachinesSettingsSection({
             )}
           </AttentionBanner>
         ) : null}
-        <div
-          role="note"
-          aria-label="About the bb server"
-          className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3"
+        <SettingsInfoNote
+          ariaLabel="About the bb server"
+          title="How machines connect"
         >
-          <Icon
-            name="Info"
-            className="mt-0.5 size-4 shrink-0 text-subtle-foreground"
-            aria-hidden
-          />
-          <div className="min-w-0 space-y-1 text-xs leading-relaxed text-subtle-foreground">
-            <p className="font-medium text-foreground">How machines connect</p>
+          <p>
+            All your machines connect to one central bb server, where your
+            threads and settings are stored. Choose a machine that can stay
+            awake and online to run the server.
+          </p>
+          {serverMoveEnabled ? (
             <p>
-              All your machines connect to one central bb server, where your
-              threads and settings are stored. Choose a machine that can stay
-              awake and online to run the server.
+              To change which machine runs the server, open the ⋯ menu on
+              another machine below and choose{" "}
+              <span className="font-medium text-foreground">
+                Move server here
+              </span>
+              .
             </p>
-            {serverMoveEnabled ? (
-              <p>
-                To change which machine runs the server, open the ⋯ menu on
-                another machine below and choose{" "}
-                <span className="font-medium text-foreground">
-                  Move server here
-                </span>
-                .
-              </p>
-            ) : null}
-          </div>
-        </div>
+          ) : null}
+        </SettingsInfoNote>
         <div
           className={cn(
             "rounded-lg border border-border bg-card px-4 py-3.5",

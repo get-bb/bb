@@ -52,10 +52,7 @@ import {
   type SettingsSearchCondition,
   type SettingsSearchItem,
 } from "./settings-search";
-import {
-  getSettingsTargetPath,
-  SETTINGS_NAV_GROUPS,
-} from "./settings-sections";
+import { getSettingsTargetPath } from "./settings-sections";
 import { usePluginSettingSearch } from "./usePluginSettingSearch";
 import { useSettingsSearchConditions } from "./useSettingsSearchConditions";
 import { isImeComposing, isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
@@ -400,35 +397,24 @@ export function SettingsSidebarContent({
         />
       ) : (
         <>
-          {SETTINGS_NAV_GROUPS.map((group, groupIndex) => {
-            const groupSections = sections.filter(
-              (section) => section.group === group.id,
-            );
-            if (groupSections.length === 0) return null;
-            return (
-              <div key={group.id} className={cn(groupIndex > 0 && "mt-4")}>
-                {group.label === null ? null : (
-                  <SectionSidebarLabel>{group.label}</SectionSidebarLabel>
-                )}
-                <div className="mt-1 space-y-0.5">
-                  {groupSections.map((section) => (
-                    <SectionSidebarRow
-                      key={section.id}
-                      active={activeSection === section.id}
-                      label={section.label}
-                      to={getSettingsTargetPath({ section: section.id })}
-                    >
-                      <SectionSidebarIcon name={section.icon} />
-                    </SectionSidebarRow>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
+          <div className="mt-1 space-y-0.5">
+            {sections
+              .filter((section) => section.id !== "archived")
+              .map((section) => (
+                <SectionSidebarRow
+                  key={section.id}
+                  active={activeSection === section.id}
+                  label={section.label}
+                  to={getSettingsTargetPath({ section: section.id })}
+                >
+                  <SectionSidebarIcon name={section.icon} />
+                </SectionSidebarRow>
+              ))}
+          </div>
           {hasPlugins ? (
             <>
               <div className="mt-4">
-                <SectionSidebarLabel>Plugin settings</SectionSidebarLabel>
+                <SectionSidebarLabel>Plugins</SectionSidebarLabel>
               </div>
               <div className="mt-1 space-y-0.5">
                 {pluginEntries.map((entry) => {
@@ -467,6 +453,27 @@ export function SettingsSidebarContent({
                 >
                   <SectionSidebarIcon name="Smartphone" />
                 </SectionSidebarActionRow>
+              </div>
+            </>
+          ) : null}
+          {sections.some((section) => section.id === "archived") ? (
+            <>
+              <div className="mt-4">
+                <SectionSidebarLabel>Archived</SectionSidebarLabel>
+              </div>
+              <div className="mt-1 space-y-0.5">
+                {sections
+                  .filter((section) => section.id === "archived")
+                  .map((section) => (
+                    <SectionSidebarRow
+                      key={section.id}
+                      active={activeSection === section.id}
+                      label={section.label}
+                      to={getSettingsTargetPath({ section: section.id })}
+                    >
+                      <SectionSidebarIcon name={section.icon} />
+                    </SectionSidebarRow>
+                  ))}
               </div>
             </>
           ) : null}

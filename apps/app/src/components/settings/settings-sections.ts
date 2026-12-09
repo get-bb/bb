@@ -3,83 +3,30 @@ import type { ExperimentalSettingsSection } from "@get-bb/plugin-sdk";
 import { PLUGINS_INSTALLED_DESCRIPTION } from "@/components/plugin/plugins-collection-copy";
 import { SETTINGS_ROUTE_PATH } from "@/lib/route-paths";
 
-export const SETTINGS_NAV_GROUPS = [
-  { id: "bb", label: null },
-  { id: "interface", label: "Interface" },
-  { id: "agents", label: "Agents" },
-  { id: "projects", label: "Projects" },
-  { id: "machines", label: "Machines & devices" },
-  { id: "plugins", label: "Plugins" },
-] as const;
-
-type SettingsNavGroupId = (typeof SETTINGS_NAV_GROUPS)[number]["id"];
-
 export const SETTINGS_NAV_SECTIONS = [
-  { group: "bb", icon: "Settings", id: "general", label: "General" },
-  { group: "bb", icon: "PackageReceive", id: "updates", label: "Updates" },
-  { group: "bb", icon: "Beaker", id: "experiments", label: "Experiments" },
+  { icon: "Settings", id: "general", label: "General" },
+  { icon: "Bot", id: "providers", label: "Providers" },
+  { icon: "AiBrain01", id: "ai-services", label: "AI services" },
+  { icon: "Palette", id: "appearance", label: "Appearance" },
+  { icon: "SlidersHorizontal", id: "keyboard", label: "Keyboard" },
+  { icon: "Browser", id: "browser", label: "Browser" },
+  { icon: "File", id: "files", label: "Files" },
+  { icon: "FolderGit", id: "projects", label: "Projects" },
+  { icon: "Laptop", id: "machines", label: "Machines" },
+  { icon: "Smartphone", id: "mobile", label: "Mobile" },
+  { icon: "SquareUnlock02", id: "devices", label: "Devices" },
   {
-    group: "bb",
-    icon: "MessageSquare",
-    id: "community",
-    label: "Help & community",
-  },
-  {
-    group: "interface",
-    icon: "Palette",
-    id: "appearance",
-    label: "Appearance",
-  },
-  {
-    group: "interface",
-    icon: "SlidersHorizontal",
-    id: "keyboard",
-    label: "Keyboard",
-  },
-  { group: "interface", icon: "Browser", id: "browser", label: "Browser" },
-  { group: "interface", icon: "File", id: "files", label: "Files" },
-  { group: "agents", icon: "Bot", id: "providers", label: "Providers" },
-  {
-    group: "agents",
-    icon: "AiBrain01",
-    id: "ai-services",
-    label: "AI services",
-  },
-  { group: "projects", icon: "FolderGit", id: "projects", label: "Projects" },
-  {
-    group: "projects",
     icon: "Lock",
     id: "environment-variables",
     label: "Environment variables",
   },
-  {
-    group: "projects",
-    icon: "Archive",
-    id: "archived",
-    label: "Archived threads",
-  },
-  { group: "machines", icon: "Laptop", id: "machines", label: "Machines" },
-  {
-    group: "machines",
-    icon: "SquareUnlock02",
-    id: "devices",
-    label: "Devices",
-  },
-  { group: "machines", icon: "Smartphone", id: "mobile", label: "Mobile" },
-  {
-    group: "plugins",
-    icon: "Plug02",
-    id: "plugins",
-    label: "Installed plugins",
-  },
-  {
-    group: "plugins",
-    icon: "Puzzle",
-    id: "marketplaces",
-    label: "Marketplaces",
-  },
+  { icon: "PackageReceive", id: "updates", label: "Updates" },
+  { icon: "Plug02", id: "plugins", label: "Installed plugins" },
+  { icon: "Puzzle", id: "marketplaces", label: "Plugin marketplaces" },
+  { icon: "Beaker", id: "experiments", label: "Experiments" },
+  { icon: "MessageSquare", id: "community", label: "Help & community" },
+  { icon: "Archive", id: "archived", label: "Archived threads" },
 ] as const satisfies readonly {
-  group: SettingsNavGroupId;
   icon: IconName;
   id: ExperimentalSettingsSection;
   label: string;
@@ -93,14 +40,12 @@ const SETTINGS_PAGE_DESCRIPTIONS: Record<SettingsSectionId, string | null> = {
   general: null,
   appearance: null,
   keyboard: null,
-  browser:
-    "Bring signed-in sessions from a browser on this machine into the bb browser, so previews and agent tabs open already logged in.",
+  browser: null,
   files: null,
   providers: null,
   "ai-services":
     "Choose services for thread titles, commit messages, and voice input. Automatic prefers bb cloud, then other available services. A service you choose stays selected.",
-  "environment-variables":
-    "Global variables are available to bb-managed processes on every connected machine. Project variables override them for work in that project.",
+  "environment-variables": null,
   projects: null,
   archived: null,
   machines: null,
