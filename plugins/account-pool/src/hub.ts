@@ -1629,36 +1629,58 @@ export class AccountPoolHub {
     accounts: readonly Account[],
     family: ModelFamily,
   ): RetryAvailability {
+    return this.evaluateAccountAvailability(accounts, family).availability;
+  }
+
+  private evaluateAccountAvailability(
+    accounts: readonly Account[],
+    family: ModelFamily,
+  ): { availability: RetryAvailability; quotaExhausted: boolean } {
     const enabled = accounts.filter((account) => account.enabled);
-    if (enabled.length === 0)
-      return { kind: "unavailable", reason: "no-enabled-account" };
+    if (enabled.length === 0) {
+      return {
+        availability: { kind: "unavailable", reason: "no-enabled-account" },
+        quotaExhausted: false,
+      };
+    }
     const now = this.options.now();
     const resets: number[] = [];
     let unknown = false;
+    let usable = 0;
+    let quotaExhausted = true;
     for (const account of enabled) {
       const quota = this.options.quotas.get(account.id);
       if (quota.error !== null) continue;
+      usable += 1;
       if (isUsageRestricted(quota, now)) {
         unknown = true;
         continue;
       }
       const exhausted =
         isQuotaExhausted(quota, family, now) && !hasExtraUsage(quota);
+      if (!exhausted) quotaExhausted = false;
       const resetAt = exhausted ? blockingResetAt(quota, family, now) : now;
       if (resetAt === null) {
         unknown = true;
         continue;
       }
       const availableAt = Math.max(resetAt, quota.heldUntil ?? 0);
-      if (availableAt <= now) return { kind: "ready" };
+      if (availableAt <= now) {
+        return { availability: { kind: "ready" }, quotaExhausted: false };
+      }
       resets.push(availableAt);
     }
-    return resets.length > 0
-      ? { kind: "blocked", retryAt: Math.min(...resets) }
-      : {
-          kind: "unavailable",
-          reason: unknown ? "reset-unknown" : "authentication",
-        };
+    const availability: RetryAvailability =
+      resets.length > 0
+        ? { kind: "blocked", retryAt: Math.min(...resets) }
+        : {
+            kind: "unavailable",
+            reason: unknown ? "reset-unknown" : "authentication",
+          };
+    return {
+      availability,
+      quotaExhausted: usable > 0 && quotaExhausted,
+    };
   }
 
   private noEligibleResponse(
@@ -1673,20 +1695,24 @@ export class AccountPoolHub {
       );
     }
     const now = this.options.now();
-    const availability = this.accountAvailability(accounts, family);
+    const { availability, quotaExhausted } = this.evaluateAccountAvailability(
+      accounts,
+      family,
+    );
     const next =
       availability.kind === "blocked" ? availability.retryAt : undefined;
     const retryAfter = Math.max(
       1,
       Math.ceil(((next ?? now + 1_000) - now) / 1_000),
     );
-    return adapter.errorResponse(
-      429,
+    const message =
       next === undefined
         ? "No Account Pooler account is currently eligible."
-        : `No Account Pooler account is currently eligible. Next account is expected to be available at ${new Date(next).toISOString()} (in ${retryAfter} seconds).`,
-      { "retry-after": String(retryAfter) },
-    );
+        : `No Account Pooler account is currently eligible. Next account is expected to be available at ${new Date(next).toISOString()} (in ${retryAfter} seconds).`;
+    const headers = { "retry-after": String(retryAfter) };
+    return quotaExhausted
+      ? adapter.quotaExhaustedResponse(message, next ?? null, headers)
+      : adapter.errorResponse(429, message, headers);
   }
 
   private holdUpstreamRejection(

@@ -174,5 +174,8 @@ export function createClaudeAdapter(options: {
         { status, headers },
       );
     },
+    quotaExhaustedResponse(message, _resetAt, headers) {
+      return this.errorResponse(429, message, headers);
+    },
   };
 }

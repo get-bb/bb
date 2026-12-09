@@ -5189,6 +5189,187 @@ describe("Account Pool plugin", () => {
       },
     );
 
+    it("returns Codex usage_limit_reached with earliest resets_at only when all usable accounts are quota-exhausted", async () => {
+      const now = 1_800_000_000_000;
+      const fixture = await affinityFixture(
+        "codex",
+        async (_input, init) => {
+          const key = new Headers(init?.headers).get("authorization");
+          const first = key === "Bearer sk-first";
+          return Response.json(
+            { error: { message: "Account usage exhausted." } },
+            {
+              status: 429,
+              headers: {
+                "x-codex-primary-used-percent": "100",
+                "x-codex-primary-window-minutes": "300",
+                "x-codex-primary-reset-after-seconds": first ? "180" : "360",
+              },
+            },
+          );
+        },
+        () => now,
+      );
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/responses",
+        {
+          headers: authHeaders(fixture.key),
+          body: JSON.stringify({ model: "gpt-5", input: [] }),
+        },
+      );
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBe("180");
+      const body = (await response.json()) as {
+        error: Record<string, unknown>;
+      };
+      expect(body.error.type).toBe("usage_limit_reached");
+      expect(body.error.resets_at).toBe(now / 1_000 + 180);
+      expect("code" in body.error).toBe(false);
+    });
+
+    it("omits resets_at on Codex usage_limit_reached when no reset time is known", async () => {
+      const now = 1_800_000_000_000;
+      const fixture = await createFixture({
+        upstreamUrl: "https://upstream.example",
+        provider: "codex",
+        source: "oauth",
+        options: {
+          now: () => now,
+          codexUsageUrl: EMPTY_USAGE_URL,
+          codexLogin: async () => ({
+            accessToken: "sk-only",
+            refreshToken: "refresh",
+            idToken: null,
+            accountId: "codex-unknown-reset",
+            email: null,
+            expiresAt: now + 24 * 60 * 60 * 1_000,
+          }),
+          fetch: async (input) => {
+            if (String(input) === EMPTY_USAGE_URL) return Response.json({});
+            return Response.json(
+              { error: { message: "Account usage exhausted." } },
+              {
+                status: 429,
+                headers: {
+                  "x-codex-primary-used-percent": "100",
+                  "x-codex-primary-window-minutes": "300",
+                },
+              },
+            );
+          },
+        },
+      });
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/responses",
+        {
+          headers: authHeaders(fixture.key),
+          body: JSON.stringify({ model: "gpt-5", input: [] }),
+        },
+      );
+      expect(response.status).toBe(429);
+      const body = (await response.json()) as {
+        error: Record<string, unknown>;
+      };
+      expect(body.error.type).toBe("usage_limit_reached");
+      expect("resets_at" in body.error).toBe(false);
+      expect("code" in body.error).toBe(false);
+    });
+
+    it("keeps generic Codex rate_limit_error when an account is only transiently held", async () => {
+      const now = 1_800_000_000_000;
+      const fixture = await affinityFixture(
+        "codex",
+        async (_input, init) => {
+          const key = new Headers(init?.headers).get("authorization");
+          if (key === "Bearer sk-first") {
+            return Response.json(
+              { error: { message: "Account usage exhausted." } },
+              {
+                status: 429,
+                headers: {
+                  "x-codex-primary-used-percent": "100",
+                  "x-codex-primary-window-minutes": "300",
+                  "x-codex-primary-reset-after-seconds": "3600",
+                },
+              },
+            );
+          }
+          return Response.json(
+            { error: { message: "Slow down." } },
+            {
+              status: 429,
+              headers: {
+                "retry-after": "30",
+              },
+            },
+          );
+        },
+        () => now,
+      );
+      const first = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/responses",
+        {
+          headers: authHeaders(fixture.key),
+          body: JSON.stringify({ model: "gpt-5", input: [] }),
+        },
+      );
+      expect(first.status).toBe(429);
+      await first.text();
+
+      const second = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/responses",
+        {
+          headers: authHeaders(fixture.key),
+          body: JSON.stringify({ model: "gpt-5", input: [] }),
+        },
+      );
+      expect(second.status).toBe(429);
+      expect(second.headers.get("retry-after")).toBe("30");
+      const body = (await second.json()) as {
+        error: Record<string, unknown>;
+      };
+      expect(body.error.type).toBe("rate_limit_error");
+      expect(body.error.code).toBe("rate_limit_exceeded");
+    });
+
+    it("keeps Claude rate_limit_error when all Claude accounts are quota-exhausted", async () => {
+      const now = 1_800_000_000_000;
+      const fixture = await affinityFixture(
+        "claude",
+        async () =>
+          Response.json(
+            { error: { message: "Account usage exhausted." } },
+            {
+              status: 429,
+              headers: {
+                "anthropic-ratelimit-unified-5h-status": "rejected",
+                "anthropic-ratelimit-unified-5h-reset": String(
+                  now / 1_000 + 180,
+                ),
+              },
+            },
+          ),
+        () => now,
+      );
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/messages",
+        {
+          headers: authHeaders(fixture.key),
+          body: claudeBody("exhausted-claude"),
+        },
+      );
+      expect(response.status).toBe(429);
+      expect(await response.json()).toMatchObject({
+        type: "error",
+        error: { type: "rate_limit_error" },
+      });
+    });
+
     it.each(["claude", "codex"] as const)(
       "handles %s quota exhaustion and reset with session affinity",
       async (provider) => {
