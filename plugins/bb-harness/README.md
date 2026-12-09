@@ -79,7 +79,8 @@ restart keeps it. The Account Pooler's rows take one account, since the pool
 picks among its own. From the CLI: `signIns.start` and `signIns.setKey` add an
 account (or, with `account`, sign in to that one again), `signIns.signOut`
 with `account` signs out of one, and `signIns.rename` and
-`signIns.setDefault` take `{ provider, account }`.
+`signIns.setDefault` take `{ provider, account }`. A thread's account is
+`bb thread options <thread> --set account:<provider>=<account id>`.
 
 ### Through the Account Pooler
 
