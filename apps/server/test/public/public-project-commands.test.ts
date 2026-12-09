@@ -141,6 +141,7 @@ function skill(
     origin,
     description: overrides.description ?? null,
     argumentHint: overrides.argumentHint ?? null,
+    userInvocable: overrides.userInvocable ?? true,
   };
 }
 
@@ -155,6 +156,7 @@ function legacyCommand(
     origin,
     description: overrides.description ?? null,
     argumentHint: overrides.argumentHint ?? null,
+    userInvocable: overrides.userInvocable ?? true,
   };
 }
 

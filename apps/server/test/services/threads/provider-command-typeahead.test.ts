@@ -12,6 +12,7 @@ function skill(
     origin: overrides.origin ?? "user",
     description: overrides.description ?? null,
     argumentHint: overrides.argumentHint ?? null,
+    userInvocable: overrides.userInvocable ?? true,
   };
 }
 
@@ -57,6 +58,7 @@ describe("buildCommandListResponse", () => {
           origin: "project",
           description: "Project clear command",
           argumentHint: null,
+          userInvocable: true,
         },
         {
           name: "compact",
@@ -64,6 +66,7 @@ describe("buildCommandListResponse", () => {
           origin: "project",
           description: "Project compact command",
           argumentHint: "<target>",
+          userInvocable: true,
         },
       ],
       liveCommands: [],

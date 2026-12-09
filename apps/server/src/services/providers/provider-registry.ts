@@ -52,7 +52,6 @@ export interface ProviderRegistration {
   nativeSkillRoots: ProviderNativeRoots;
   nativeCommandRoots: ProviderNativeRoots;
   resolvesNativeRoots: boolean;
-  /** Leave `user-invocable: false` skills and commands out of the slash command list. */
   honorsUserInvocable: boolean;
   deriveProviderOptions: (
     context: Omit<PluginProviderOptionsContext, "settings">,

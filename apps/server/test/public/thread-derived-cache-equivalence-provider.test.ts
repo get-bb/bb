@@ -65,6 +65,9 @@ const DECLARATION_CHANGES: {
   experimental_resolvesNativeRoots: () => ({
     experimental_resolvesNativeRoots: true,
   }),
+  experimental_honorsUserInvocable: () => ({
+    experimental_honorsUserInvocable: true,
+  }),
   internal_DO_NOT_USE_guidedSignIn: () => ({
     internal_DO_NOT_USE_guidedSignIn: true,
   }),

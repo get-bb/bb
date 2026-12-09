@@ -23,12 +23,17 @@ const remoteCommand: HostProviderCommand = {
   origin: "project",
   description: "Remote command",
   argumentHint: null,
+  userInvocable: true,
 };
 const primaryCommand: HostProviderCommand = {
   ...remoteCommand,
   name: "primary-only",
   description: "Primary command",
 };
+
+function listedCommand({ userInvocable: _, ...command }: HostProviderCommand) {
+  return { ...command, submitOnSelect: false };
+}
 
 describe("public project workspace routing", () => {
   it("keeps app branch options cache-first and sends the blocking refresh calls together", async () => {
@@ -298,7 +303,7 @@ describe("public project workspace routing", () => {
         `/api/v1/projects/${project.id}/commands?provider=codex`,
       );
       await expect(readJson(primaryCommands)).resolves.toMatchObject({
-        commands: expect.arrayContaining([{ ...primaryCommand, submitOnSelect: false }]),
+        commands: expect.arrayContaining([listedCommand(primaryCommand)]),
       });
 
       const remotePaths = await harness.app.request(
@@ -325,7 +330,7 @@ describe("public project workspace routing", () => {
         `/api/v1/projects/${project.id}/commands?provider=codex&hostId=${remoteHost.id}`,
       );
       await expect(readJson(commands)).resolves.toMatchObject({
-        commands: expect.arrayContaining([{ ...remoteCommand, submitOnSelect: false }]),
+        commands: expect.arrayContaining([listedCommand(remoteCommand)]),
       });
       expect(
         remoteRpc.requests.find(
