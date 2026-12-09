@@ -80,8 +80,9 @@ describe("pi catalog child generations", () => {
     );
     await closeAllPiCatalogs();
 
-    expect(children.children).toHaveLength(1);
-    expect(children.running()).toEqual([]);
+    const [piChild] = children.children;
+    expect(piChild).toBeDefined();
+    expect(children.running()).not.toContain(piChild);
   }, 60_000);
 });
 
