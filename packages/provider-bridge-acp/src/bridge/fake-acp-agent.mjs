@@ -1123,7 +1123,6 @@ async function handlePrompt(message) {
   } else if (
     text.includes("then-background-command") ||
     text.includes("after-turn-finish-background-command") ||
-    text.includes("after-stop-late-background-updates") ||
     text.includes("during-turn-finish-background-command")
   ) {
     const command = {
@@ -1140,20 +1139,6 @@ async function handlePrompt(message) {
     if (text.includes("after-turn-finish-background-command")) {
       notifyUpdate(messageChunk(`echo:${text}`));
       setTimeout(() => notifyUpdate(finishUpdate), UNPROMPTED_DELAY_MS);
-    } else if (text.includes("after-stop-late-background-updates")) {
-      notifyUpdate(messageChunk(`echo:${text}`));
-      setTimeout(() => {
-        notifyUpdate({
-          sessionUpdate: "tool_call_content_chunk",
-          toolCallId: command.toolCallId,
-          content: { type: "content", content: { type: "text", text: "late" } },
-        });
-        notifyUpdate(finishUpdate);
-        notifyUpdate({
-          sessionUpdate: "available_commands_update",
-          availableCommands: [{ name: "late-check", description: "Check" }],
-        });
-      }, UNPROMPTED_DELAY_MS);
     } else if (text.includes("during-turn-finish-background-command")) {
       notifyUpdate({
         sessionUpdate: "tool_call_update",

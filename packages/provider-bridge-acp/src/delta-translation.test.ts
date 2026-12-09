@@ -3882,14 +3882,20 @@ describe("Antigravity background tool calls", () => {
     const translator = antigravityTranslator();
     const endTurnDeltas = openBgCommand(translator, "bg-1", "sleep 90");
     expect(endTurnDeltas.some((d) => d.kind === "item.close")).toBe(false);
-    expect(endTurnDeltas.find((d) => d.kind === "item.open")).toMatchObject({
+    const openedTask = endTurnDeltas.find((d) => d.kind === "item.open");
+    expect(openedTask).toMatchObject({
       key: { providerItemId: "bg-1:background", parentRef: "bg-1" },
       item: {
         type: "backgroundTask",
         taskStatus: "running",
-        stoppable: true,
       },
     });
+    expect(
+      openedTask?.kind === "item.open" &&
+        openedTask.item.type === "backgroundTask"
+        ? openedTask.item.stoppable
+        : "unexpected",
+    ).toBeUndefined();
 
     const progress = {
       sessionUpdate: "tool_call_update",
@@ -3942,7 +3948,7 @@ describe("Antigravity background tool calls", () => {
     expect(translator.holdsBackgroundToolCall(THREAD_ID, terminal)).toBe(false);
   });
 
-  it("handles non-zero exit, failed, cancelled, re-announce, stop dismissal, long output truncation, and dialect gating", () => {
+  it("handles non-zero exit, failed, cancelled, re-announce, long output truncation, teardown, and dialect gating", () => {
     const translator = antigravityTranslator();
     openBgCommand(translator, "bg-nz", "exit 2");
     expect(
@@ -4063,49 +4069,6 @@ describe("Antigravity background tool calls", () => {
         },
       },
     ]);
-
-    openBgCommand(translator, "bg-stop", "sleep 45");
-    expect(
-      translator.closeBackgroundToolCallById(
-        THREAD_ID,
-        "bg-stop",
-        "Stopped tracking in bb",
-      ),
-    ).toMatchObject([
-      {
-        kind: "item.close",
-        key: { providerItemId: "bg-stop" },
-        status: "interrupted",
-      },
-      {
-        kind: "item.close",
-        key: { providerItemId: "bg-stop:background", parentRef: "bg-stop" },
-        status: "interrupted",
-        item: { taskStatus: "stopped", summary: "Stopped tracking in bb" },
-      },
-    ]);
-    expect(
-      translator.closeBackgroundToolCallById(THREAD_ID, "bg-stop"),
-    ).toEqual([]);
-    const lateStopUpdate = {
-      sessionUpdate: "tool_call_update",
-      toolCallId: "bg-stop",
-      status: "completed",
-      rawOutput: { stdout: "late", exitCode: 0 },
-    };
-    const lateStopChunk = {
-      sessionUpdate: "tool_call_content_chunk",
-      toolCallId: "bg-stop",
-      content: { type: "content", content: { type: "text", text: "late" } },
-    };
-    expect(translator.holdsBackgroundToolCall(THREAD_ID, lateStopUpdate)).toBe(
-      true,
-    );
-    expect(translator.holdsBackgroundToolCall(THREAD_ID, lateStopChunk)).toBe(
-      true,
-    );
-    expect(sendToolUpdate(translator, lateStopUpdate)).toEqual([]);
-    expect(sendToolUpdate(translator, lateStopChunk)).toEqual([]);
 
     openBgCommand(translator, "bg-close", "sleep 30");
     expect(translator.closeBackgroundToolCalls(THREAD_ID)).toMatchObject([

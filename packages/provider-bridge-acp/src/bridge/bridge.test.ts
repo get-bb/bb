@@ -6577,7 +6577,7 @@ describe("acp bridge: work the agent starts on its own", () => {
     ).toBeUndefined();
   }
 
-  function expectLatestBackgroundInterrupted(summary?: string): void {
+  function expectLatestBackgroundInterrupted(): void {
     expect(eventsOfItemType("commandExecution").at(-1)).toMatchObject({
       type: "item/completed",
       item: { status: "interrupted" },
@@ -6587,7 +6587,6 @@ describe("acp bridge: work the agent starts on its own", () => {
       item: {
         status: "interrupted",
         taskStatus: "stopped",
-        ...(summary === undefined ? {} : { summary }),
       },
     });
   }
@@ -6601,7 +6600,8 @@ describe("acp bridge: work the agent starts on its own", () => {
     expect(eventsOfItemType("commandExecution")).toMatchObject([
       { type: "item/started" },
     ]);
-    expect(eventsOfItemType("backgroundTask")).toMatchObject([
+    const startedBackground = eventsOfItemType("backgroundTask");
+    expect(startedBackground).toMatchObject([
       {
         type: "item/started",
         item: {
@@ -6610,10 +6610,13 @@ describe("acp bridge: work the agent starts on its own", () => {
           description: "sleep 90",
           status: "pending",
           taskStatus: "running",
-          stoppable: true,
         },
       },
     ]);
+    expect(
+      (startedBackground[0]?.item as { stoppable?: unknown } | undefined)
+        ?.stoppable,
+    ).toBeUndefined();
     await waitFor(
       () =>
         eventsOfItemType("backgroundTask").length === 2 ? true : undefined,
@@ -6633,7 +6636,7 @@ describe("acp bridge: work the agent starts on its own", () => {
     expectLatestBackgroundInterrupted();
   });
 
-  it("closes a held Antigravity background command on release, exit, and thread/backgroundTask/stop", async () => {
+  it("closes a held Antigravity background command on release and exit", async () => {
     const first = await startThread({ dialectId: "antigravity" });
     await runPromptedTurn(
       first.providerThreadId,
@@ -6667,73 +6670,6 @@ describe("acp bridge: work the agent starts on its own", () => {
       "background command closed on exit",
     );
     expectLatestBackgroundInterrupted();
-
-    const beforeStopCount = eventsOfItemType("backgroundTask").length;
-    const third = await startThread({ dialectId: "antigravity" });
-    await runPromptedTurn(
-      third.providerThreadId,
-      "then-background-command-running",
-    );
-    const stopResponse = await waitForResponse(
-      sendRequest("thread/backgroundTask/stop", {
-        threadId: third.bbThreadId,
-        providerThreadId: third.providerThreadId,
-        familyId: "background-command",
-      }),
-    );
-    expect(stopResponse.error).toBeUndefined();
-    expect(stopResponse.result).toEqual({ ok: true });
-    expect(eventsOfItemType("backgroundTask")).toHaveLength(
-      beforeStopCount + 2,
-    );
-    expectLatestBackgroundInterrupted(
-      "Stopped tracking in bb (ACP cannot cancel individual background commands)",
-    );
-    expect(
-      (
-        eventsOfItemType("backgroundTask").at(-1)?.item as
-          | { stoppable?: unknown }
-          | undefined
-      )?.stoppable,
-    ).toBeUndefined();
-
-    const repeatStop = await waitForResponse(
-      sendRequest("thread/backgroundTask/stop", {
-        threadId: third.bbThreadId,
-        providerThreadId: third.providerThreadId,
-        familyId: "background-command",
-      }),
-    );
-    expect(repeatStop.error?.message).toMatch(/not tracking/u);
-
-    const turnsBeforeLate = threadEventsOfType("turn/started").length;
-    const commandCountBeforeLate = eventsOfItemType("commandExecution").length;
-    const commandStatesBefore = threadEventsOfType(
-      "thread/extensionState/updated",
-    ).length;
-    await runPromptedTurn(
-      third.providerThreadId,
-      "after-stop-late-background-updates",
-    );
-    await waitFor(
-      () =>
-        threadEventsOfType("thread/extensionState/updated").length >
-        commandStatesBefore
-          ? true
-          : undefined,
-      "late updates after backgroundTask stop",
-    );
-    expect(eventsOfItemType("backgroundTask")).toHaveLength(
-      beforeStopCount + 2,
-    );
-    expect(eventsOfItemType("commandExecution")).toHaveLength(
-      commandCountBeforeLate,
-    );
-    expect(threadEventsOfType("turn/started")).toHaveLength(
-      turnsBeforeLate + 1,
-    );
-    expect(turnStatuses().at(-1)).toBe("completed");
-    expect(threadEventsOfType("provider/unhandled")).toEqual([]);
   });
 
   it("closes a held Antigravity background command after a follow-up prompt without opening an empty agent turn", async () => {

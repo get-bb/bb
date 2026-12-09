@@ -10,7 +10,6 @@ import {
   providerMaintenanceParamsSchema,
   modelListParamsSchema as canonicalModelListParamsSchema,
   skillsConfigureParamsSchema,
-  threadBackgroundTaskStopParamsSchema as canonicalThreadBackgroundTaskStopParamsSchema,
   threadDiscardParamsSchema as canonicalThreadDiscardParamsSchema,
   threadForkParamsSchema as canonicalThreadForkParamsSchema,
   threadResumeParamsSchema as canonicalThreadResumeParamsSchema,
@@ -90,10 +89,6 @@ export const acpBridgeCommandSchema = z.discriminatedUnion("method", [
   z.object({
     method: z.literal("thread/discard"),
     params: canonicalThreadDiscardParamsSchema,
-  }),
-  z.object({
-    method: z.literal("thread/backgroundTask/stop"),
-    params: canonicalThreadBackgroundTaskStopParamsSchema,
   }),
   z.object({
     method: z.literal("skills/configure"),

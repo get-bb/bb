@@ -113,7 +113,6 @@ export const SYSTEM_INSTRUCTIONS_OPEN_TAG = "<system_instructions>";
 const ASSISTANT_STREAM_KEY = "assistant";
 const THOUGHT_STREAM_KEY = "thought";
 const MAX_BACKGROUND_TASK_SUMMARY_CHARS = 160;
-const MAX_DISMISSED_BACKGROUND_CALLS = 256;
 const ACP_PLAN_STEP_STATUS_BY_ENTRY_STATUS = {
   pending: "pending",
   in_progress: "active",
@@ -209,7 +208,6 @@ export function createAcpDeltaTranslator(
   const pathOptions = { cwd: options.cwd };
   const mergedToolCalls = new Map<string, AcpOpenToolCall>();
   const backgroundToolCalls = new Map<string, AcpOpenToolCall>();
-  const dismissedBackgroundToolCalls = new Set<string>();
   const fileExistence = new Map<string, Map<string, boolean | undefined>>();
   const filesAddedThisTurn = new Set<string>();
 
@@ -670,17 +668,6 @@ export function createAcpDeltaTranslator(
     return deltas;
   }
 
-  function rememberDismissedBackgroundCall(key: string): void {
-    dismissedBackgroundToolCalls.delete(key);
-    dismissedBackgroundToolCalls.add(key);
-    if (dismissedBackgroundToolCalls.size > MAX_DISMISSED_BACKGROUND_CALLS) {
-      const oldest = dismissedBackgroundToolCalls.values().next().value;
-      if (oldest !== undefined) {
-        dismissedBackgroundToolCalls.delete(oldest);
-      }
-    }
-  }
-
   function backgroundTaskShape(
     event: AcpToolCallUpdateEvent,
     status: ThreadEventItemStatus,
@@ -695,7 +682,6 @@ export function createAcpDeltaTranslator(
       status,
       taskStatus,
       skipTranscript: false,
-      ...(taskStatus === "running" ? { stoppable: true as const } : {}),
       ...(summary === undefined ? {} : { summary }),
     };
   }
@@ -758,7 +744,6 @@ export function createAcpDeltaTranslator(
     key: string,
     entry: AcpOpenToolCall,
     status: ThreadEventItemStatus,
-    summaryOverride?: string,
   ): ThreadDelta[] {
     backgroundToolCalls.delete(key);
     const fields = commandCloseFields(entry.event, status);
@@ -773,9 +758,7 @@ export function createAcpDeltaTranslator(
           ? "completed"
           : "stopped";
     const bgItemStatus: ThreadEventItemStatus = nonZeroExit ? "failed" : status;
-    const summary =
-      summaryOverride ??
-      backgroundTaskSummary(fields.resultText, fields.exitCode);
+    const summary = backgroundTaskSummary(fields.resultText, fields.exitCode);
     return [
       toolCallClose({
         context,
@@ -802,11 +785,7 @@ export function createAcpDeltaTranslator(
   }
 
   function holdsBackgroundToolCall(threadId: string, update: unknown): boolean {
-    if (
-      (backgroundToolCalls.size === 0 &&
-        dismissedBackgroundToolCalls.size === 0) ||
-      !isJsonObject(update)
-    ) {
+    if (backgroundToolCalls.size === 0 || !isJsonObject(update)) {
       return false;
     }
     const sessionUpdate = update["sessionUpdate"];
@@ -820,39 +799,16 @@ export function createAcpDeltaTranslator(
       return false;
     }
     const key = callKey({ threadId }, toolCallId);
-    return (
-      !mergedToolCalls.has(key) &&
-      (backgroundToolCalls.has(key) || dismissedBackgroundToolCalls.has(key))
-    );
+    return !mergedToolCalls.has(key) && backgroundToolCalls.has(key);
   }
 
   function closeBackgroundToolCalls(threadId: string): ThreadDelta[] {
     const prefix = `${threadId} `;
-    for (const key of dismissedBackgroundToolCalls) {
-      if (key.startsWith(prefix)) {
-        dismissedBackgroundToolCalls.delete(key);
-      }
-    }
     return [...backgroundToolCalls.entries()]
       .filter(([key]) => key.startsWith(prefix))
       .flatMap(([key, entry]) =>
         closeBackgroundToolCall({ threadId }, key, entry, "interrupted"),
       );
-  }
-
-  function closeBackgroundToolCallById(
-    threadId: string,
-    toolCallId: string,
-    summary?: string,
-  ): ThreadDelta[] {
-    const context = { threadId };
-    const key = callKey(context, toolCallId);
-    const entry = backgroundToolCalls.get(key);
-    if (entry === undefined) {
-      return [];
-    }
-    rememberDismissedBackgroundCall(key);
-    return closeBackgroundToolCall(context, key, entry, "interrupted", summary);
   }
 
   function flushOpenTurnWork(
@@ -1015,9 +971,6 @@ export function createAcpDeltaTranslator(
             mapAcpToolCallStatus(merged.status),
           );
         }
-        if (dismissedBackgroundToolCalls.has(announcedKey)) {
-          return [];
-        }
         const flush = [closeThoughtStream(), closeAssistantStream()];
         const bound = bindAnnouncedCall(context, event);
         if (bound !== undefined) {
@@ -1076,9 +1029,6 @@ export function createAcpDeltaTranslator(
             { ...background, event: updated },
             mapAcpToolCallStatus(updated.status),
           );
-        }
-        if (open === undefined && dismissedBackgroundToolCalls.has(key)) {
-          return [];
         }
         const merged = withClientFileWrites(
           mergeAcpToolCallEvents(open?.event, event),
@@ -1181,11 +1131,7 @@ export function createAcpDeltaTranslator(
       case "tool_call_content_chunk": {
         if (isJsonObject(update) && typeof update["toolCallId"] === "string") {
           const key = callKey(context, update["toolCallId"]);
-          if (
-            !mergedToolCalls.has(key) &&
-            (backgroundToolCalls.has(key) ||
-              dismissedBackgroundToolCalls.has(key))
-          ) {
+          if (!mergedToolCalls.has(key) && backgroundToolCalls.has(key)) {
             return [];
           }
         }
@@ -1629,7 +1575,6 @@ export function createAcpDeltaTranslator(
 
   return {
     closeBackgroundToolCalls,
-    closeBackgroundToolCallById,
     holdsBackgroundToolCall,
     configureInjectedTools,
     getInjectedToolBinding,

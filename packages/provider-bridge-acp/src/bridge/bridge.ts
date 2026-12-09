@@ -4766,37 +4766,6 @@ async function handleRequest(
       sendResult(request.id, { ok: true });
       return;
 
-    case "thread/backgroundTask/stop": {
-      const session = liveSessionForThread(request.params.threadId);
-      if (
-        session === undefined ||
-        session.providerThreadId !== request.params.providerThreadId
-      ) {
-        sendError(
-          request.id,
-          BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
-          `Thread ${request.params.threadId} has no active ACP session`,
-        );
-        return;
-      }
-      const deltas = session.translator.closeBackgroundToolCallById(
-        session.bbThreadId,
-        request.params.familyId,
-        "Stopped tracking in bb (ACP cannot cancel individual background commands)",
-      );
-      if (deltas.length === 0) {
-        sendError(
-          request.id,
-          BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
-          `ACP is not tracking background command ${request.params.familyId}`,
-        );
-        return;
-      }
-      sendThreadDeltas(session.bbThreadId, deltas);
-      sendResult(request.id, { ok: true });
-      return;
-    }
-
     case "skills/configure":
       configuredSkillRoots = request.params.roots.map((root) => ({
         id: root.id,
