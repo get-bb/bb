@@ -57,7 +57,11 @@ const MARKDOWN_HTML_SCHEMA = {
       "dataRawThreadInlineCode",
       ["dataMessageSeq", /^(0|[1-9]\d*)$/u] satisfies [string, RegExp],
     ],
-    "bb-project-mention": ["dataProjectId"],
+    "bb-project-mention": [
+      "dataProjectId",
+      "dataRawProjectId",
+      "dataRawProjectInlineCode",
+    ],
     "bb-prompt-mention": ["dataMentionIndex"],
     "bb-message-directive": ["dataDirectiveIndex"],
   },

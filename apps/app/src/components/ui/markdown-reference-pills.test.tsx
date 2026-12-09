@@ -21,7 +21,7 @@ const directives: MarkdownMessageDirectives = {
   openWorkspaceFile: null,
 };
 
-function renderReference(markdown: string, enableMentions = true) {
+function renderReference(markdown: string) {
   const { wrapper } = createQueryClientTestHarness();
   return render(
     <MemoryRouter>
@@ -51,7 +51,7 @@ function renderReference(markdown: string, enableMentions = true) {
           <MarkdownPreview
             allowHtml
             content={markdown}
-            threadMentions={enableMentions ? threadOptions : undefined}
+            threadMentions={threadOptions}
             messageDirectives={directives}
           />
         </ThreadTitleMentionResourcesProvider>
@@ -142,11 +142,22 @@ describe("Markdown resource references", () => {
     ).toEqual([`${threadPath}#msg=10`, getProjectComposeRoutePath(projectId)]);
   });
 
-  it("keeps the mention visible when a surface does not enable mention rendering", () => {
-    const mention = `@thread:${threadId}`;
-    const container = renderReference(`Follow ${mention}.`, false);
-    expect(container.textContent).toContain(mention);
-    expect(container.querySelector("a")).toBeNull();
+  it("links unknown projects only when the mention is explicit", () => {
+    const container = renderReference(
+      "Try @proj_2222222225, `@proj_2222222226` or @project:proj_2222222227.",
+    );
+    expect(
+      Array.from(container.querySelectorAll("a"), (link) => [
+        link.textContent,
+        link.getAttribute("href"),
+      ]),
+    ).toEqual([
+      ["proj_2222222227", getProjectComposeRoutePath("proj_2222222227")],
+    ]);
+    expect(container.textContent).toContain("Try @proj_2222222225,");
+    expect(container.querySelector("code")?.textContent).toBe(
+      "@proj_2222222226",
+    );
   });
 
   it("leaves mixed code and authored link labels alone", () => {

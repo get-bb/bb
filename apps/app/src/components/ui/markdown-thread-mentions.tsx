@@ -21,7 +21,8 @@ import {
   isMentionEndBoundary,
   isRawThreadIdBoundary,
   isRawThreadIdEndBoundary,
-  useProjectMentionLabel,
+  unresolvedProjectMentionResource,
+  useProjectMentionResource,
   useRawThreadMentionResource,
   useSidebarThreadMentionResource,
   useThreadMentionResource,
@@ -42,7 +43,8 @@ const MENTION_SOURCE = [
   `${THREAD_MENTION_PREFIX}:(?<thread>[A-Za-z0-9_-]+)(?:#msg=(?<message>${MESSAGE_SEQUENCE_SOURCE}))?`,
   `@(?<shortThread>${RAW_THREAD_ID_PATTERN_SOURCE})(?:#msg=(?<shortMessage>${MESSAGE_SEQUENCE_SOURCE}))?`,
   `(?<rawThread>${RAW_THREAD_ID_PATTERN_SOURCE})`,
-  `(?:${PROJECT_MENTION_PREFIX}:|@)(?<project>${PROJECT_ID_SOURCE})`,
+  `${PROJECT_MENTION_PREFIX}:(?<project>${PROJECT_ID_SOURCE})`,
+  `@(?<shortProject>${PROJECT_ID_SOURCE})`,
 ].join("|");
 const PROSE_MENTION_PATTERN = new RegExp(MENTION_SOURCE, "gu");
 const INLINE_MENTION_PATTERN = new RegExp(`^(?:${MENTION_SOURCE})$`, "u");
@@ -54,6 +56,10 @@ const THREAD_MENTION_THREAD_ID_PROPERTY = "dataThreadId";
 const RAW_THREAD_ID_PROPERTY = "dataRawThreadId";
 const RAW_THREAD_INLINE_CODE_PROPERTY = "dataRawThreadInlineCode";
 const MESSAGE_SEQ_PROPERTY = "dataMessageSeq";
+const PROJECT_MENTION_HAST_NAME = "bb-project-mention";
+const PROJECT_MENTION_PROJECT_ID_PROPERTY = "dataProjectId";
+const RAW_PROJECT_ID_PROPERTY = "dataRawProjectId";
+const RAW_PROJECT_INLINE_CODE_PROPERTY = "dataRawProjectInlineCode";
 
 interface ThreadMentionNodeArgs {
   source: string;
@@ -128,13 +134,31 @@ function collectPhrasingTextContexts(
   return contexts;
 }
 
-function projectMentionNode(projectId: string, source: string): Text {
+interface ProjectMentionNodeArgs {
+  source: string;
+  projectId: string;
+  rawProjectId: boolean;
+  rawProjectInlineCode: boolean;
+}
+
+function projectMentionNode({
+  source,
+  projectId,
+  rawProjectId,
+  rawProjectInlineCode,
+}: ProjectMentionNodeArgs): Text {
   return {
     type: "text",
     value: source,
     data: {
-      hName: "bb-project-mention",
-      hProperties: { dataProjectId: projectId },
+      hName: PROJECT_MENTION_HAST_NAME,
+      hProperties: {
+        [PROJECT_MENTION_PROJECT_ID_PROPERTY]: projectId,
+        ...(rawProjectId ? { [RAW_PROJECT_ID_PROPERTY]: projectId } : {}),
+        ...(rawProjectInlineCode
+          ? { [RAW_PROJECT_INLINE_CODE_PROPERTY]: "true" }
+          : {}),
+      },
     },
   };
 }
@@ -145,8 +169,15 @@ function mentionNodeFromMatch(
   boundaryStart: number,
   inlineCode: boolean,
 ): Text | null {
-  const { thread, shortThread, rawThread, message, shortMessage, project } =
-    match.groups ?? {};
+  const {
+    thread,
+    shortThread,
+    rawThread,
+    message,
+    shortMessage,
+    project,
+    shortProject,
+  } = match.groups ?? {};
   const source = match[0];
   const threadId = thread ?? shortThread ?? rawThread;
   const lookupRawId = shortThread !== undefined || rawThread !== undefined;
@@ -163,8 +194,14 @@ function mentionNodeFromMatch(
   ) {
     return null;
   }
-  if (project !== undefined) {
-    return projectMentionNode(project, source);
+  const projectId = project ?? shortProject;
+  if (projectId !== undefined) {
+    return projectMentionNode({
+      source,
+      projectId,
+      rawProjectId: shortProject !== undefined,
+      rawProjectInlineCode: inlineCode && shortProject !== undefined,
+    });
   }
   if (threadId === undefined || (inlineCode && !isRawThreadId(threadId))) {
     return null;
@@ -443,7 +480,12 @@ export function remarkThreadMentions() {
         index,
         1,
         prefix === PROJECT_MENTION_PREFIX
-          ? projectMentionNode(directive.name, source)
+          ? projectMentionNode({
+              source,
+              projectId: directive.name,
+              rawProjectId: false,
+              rawProjectInlineCode: false,
+            })
           : threadMentionNode({
               source:
                 messageSuffix === null
@@ -471,6 +513,8 @@ interface ThreadMentionElementProps {
 interface ProjectMentionElementProps {
   children?: ReactNode;
   "data-project-id"?: string;
+  "data-raw-project-id"?: string;
+  "data-raw-project-inline-code"?: string;
 }
 
 declare module "react" {
@@ -488,6 +532,22 @@ export const ThreadMentionsContext = createContext<
   readonly PromptTextMention[]
 >(EMPTY_THREAD_MENTIONS);
 
+function UnresolvedMentionText({
+  inlineCode,
+  source,
+}: {
+  inlineCode: boolean;
+  source: ReactNode;
+}) {
+  return inlineCode ? (
+    <code className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-xs">
+      {source}
+    </code>
+  ) : (
+    source
+  );
+}
+
 function RawThreadMentionPillWithQuery({
   inlineCode,
   messageSeq,
@@ -501,13 +561,7 @@ function RawThreadMentionPillWithQuery({
 }) {
   const resource = useRawThreadMentionResource(threadId);
   if (resource === null) {
-    return inlineCode ? (
-      <code className="rounded bg-muted/70 px-1.5 py-0.5 font-mono text-xs">
-        {source}
-      </code>
-    ) : (
-      source
-    );
+    return <UnresolvedMentionText inlineCode={inlineCode} source={source} />;
   }
   if (messageSeq !== null) {
     return (
@@ -609,13 +663,21 @@ export function ThreadMentionElement(props: ThreadMentionElementProps) {
 
 export function ProjectMentionElement(props: ProjectMentionElementProps) {
   const projectId = props["data-project-id"] ?? "";
-  const label = useProjectMentionLabel(projectId);
+  const resource = useProjectMentionResource(projectId);
   if (!PROJECT_ID_PATTERN.test(projectId)) {
     return props.children;
   }
+  if (resource === null && props["data-raw-project-id"] !== undefined) {
+    return (
+      <UnresolvedMentionText
+        inlineCode={props["data-raw-project-inline-code"] !== undefined}
+        source={props.children}
+      />
+    );
+  }
   return (
     <PromptMentionPill
-      resource={{ kind: "project", projectId, label }}
+      resource={resource ?? unresolvedProjectMentionResource(projectId)}
       serializedText={`@project:${projectId}`}
     />
   );
