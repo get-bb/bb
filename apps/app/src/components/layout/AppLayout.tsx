@@ -1,7 +1,15 @@
 import { useChildThreads } from "@/hooks/queries/thread-queries";
 import { useCorePageTitle } from "./core-page-title";
 import { type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { atom, useAtom, useAtomValue, useStore } from "jotai";
 import { atomWithStorage } from "jotai/utils";
@@ -132,6 +140,10 @@ import { BackToAppCommandHandler } from "./BackToAppCommandHandler";
 import { HistoryCommandHandlers } from "./HistoryCommandHandlers";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
+
+const SettingsPageTitlePublisher = lazy(
+  () => import("@/components/settings/SettingsPageTitlePublisher"),
+);
 
 const SIDEBAR_WIDTH_KEY = "bb.sidebar.width";
 const SIDEBAR_OPEN_KEY = "bb.sidebar.open";
@@ -818,6 +830,11 @@ function AppLayoutContent({ children }: AppLayoutProps) {
 
   return (
     <TooltipProvider delayDuration={300} disableHoverableContent>
+      {isGlobalSettingsView ? (
+        <Suspense fallback={null}>
+          <SettingsPageTitlePublisher />
+        </Suspense>
+      ) : null}
       <ProjectActionsProvider>
         <ThreadTitleMentionResourcesProvider {...titleMentionResources}>
           <ThreadActionsProvider>

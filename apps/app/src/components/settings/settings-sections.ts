@@ -1,6 +1,5 @@
 import type { IconName } from "@bb/shared-ui/icon";
 import type { ExperimentalSettingsSection } from "@get-bb/plugin-sdk";
-import { PLUGINS_INSTALLED_DESCRIPTION } from "@/components/plugin/plugins-collection-copy";
 import { SETTINGS_ROUTE_PATH } from "@/lib/route-paths";
 
 export const SETTINGS_NAV_SECTIONS = [
@@ -35,34 +34,6 @@ export const SETTINGS_NAV_SECTIONS = [
 export type SettingsNavSection = (typeof SETTINGS_NAV_SECTIONS)[number];
 
 export type SettingsSectionId = SettingsNavSection["id"];
-
-const SETTINGS_PAGE_DESCRIPTIONS: Record<SettingsSectionId, string | null> = {
-  general: null,
-  appearance: null,
-  keyboard: null,
-  browser: null,
-  files: null,
-  providers: null,
-  "ai-services":
-    "Choose services for thread titles, commit messages, and voice input. Automatic prefers bb cloud, then other available services. A service you choose stays selected.",
-  "environment-variables": null,
-  projects: null,
-  archived: null,
-  machines: null,
-  devices: "Sign in other browsers, phones and computers to this bb.",
-  mobile: null,
-  updates: null,
-  experiments: null,
-  community: null,
-  plugins: PLUGINS_INSTALLED_DESCRIPTION,
-  marketplaces: null,
-};
-
-export function getSettingsPageDescription(
-  id: SettingsSectionId,
-): string | null {
-  return SETTINGS_PAGE_DESCRIPTIONS[id];
-}
 
 export function isSettingsSectionId(value: string): value is SettingsSectionId {
   return SETTINGS_NAV_SECTIONS.some((section) => section.id === value);

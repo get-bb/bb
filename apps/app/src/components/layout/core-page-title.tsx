@@ -1,3 +1,4 @@
+import { atom, useAtomValue } from "jotai";
 import { matchPath } from "react-router-dom";
 import type {
   ExperimentalPageTitle,
@@ -5,12 +6,16 @@ import type {
 } from "@get-bb/plugin-sdk/app";
 import { usePluginList } from "@/hooks/queries/plugin-settings-queries";
 import { usePluginCatalogSearch } from "@/hooks/queries/plugin-catalog-queries";
-import { PLUGIN_DETAIL_ROUTE_PATH } from "@/lib/route-paths";
+import {
+  PLUGIN_DETAIL_ROUTE_PATH,
+  SETTINGS_ROUTE_PATH,
+} from "@/lib/route-paths";
 import { resolveToolsBreadcrumbs } from "@/components/tools/tools-navigation";
 import { pluginDetailKeyFromRoute } from "@/components/plugin/plugin-detail-key";
 import { resolvePluginDetailKey } from "@/components/plugin/management/installed-plugin-catalog";
 import { pluginBrowseShelves } from "@/components/plugin/management/plugin-browse-discovery";
-import { useSettingsPageTitle } from "@/components/settings/settings-page-title";
+
+export const settingsPageTitleAtom = atom<ExperimentalPageTitle | null>(null);
 
 function routeParameter(pattern: string, key: string, pathname: string) {
   const value = matchPath(pattern, pathname)?.params[key];
@@ -26,7 +31,11 @@ export function useCorePageTitle({
   subPath,
 }: PluginNavPanelProps): ExperimentalPageTitle | null {
   const { pathname, search } = new URL(subPath, "http://bb.local");
-  const settingsTitle = useSettingsPageTitle(pathname, search);
+  const publishedSettingsTitle = useAtomValue(settingsPageTitleAtom);
+  const settingsTitle =
+    matchPath(`${SETTINGS_ROUTE_PATH}/*`, pathname) === null
+      ? null
+      : publishedSettingsTitle;
   const pluginId = routeParameter(
     PLUGIN_DETAIL_ROUTE_PATH,
     "pluginId",
