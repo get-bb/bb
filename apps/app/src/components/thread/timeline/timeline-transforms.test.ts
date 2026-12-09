@@ -11,7 +11,10 @@ import {
   conversationRow,
   toolRow,
 } from "@/test/fixtures/thread-timeline-rows";
-import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
+import {
+  resetAllCrashedPluginSlotsForTest,
+  resetCrashedPluginSlots,
+} from "@/components/plugin/PluginSlotMount";
 import { applyTimelineTransforms } from "./timeline-transforms";
 
 const CONTEXT = {
@@ -23,9 +26,8 @@ const CONTEXT = {
 function slot(
   registration: PluginTimelineTransformRegistration,
   pluginId = "fold-plugin",
-  generation = 1,
 ): PluginTimelineTransformSlot {
-  return { ...registration, pluginId, generation };
+  return { ...registration, pluginId, generation: 1 };
 }
 
 afterEach(() => {
@@ -234,8 +236,8 @@ describe("applyTimelineTransforms", () => {
       expect(transform).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledTimes(1);
 
-      const reloaded = slot({ id: "broken", transform }, "broken-plugin", 2);
-      applyTimelineTransforms(rows(), [reloaded, foldWork], CONTEXT);
+      resetCrashedPluginSlots("broken-plugin");
+      applyTimelineTransforms(rows(), slots, CONTEXT);
       expect(transform).toHaveBeenCalledTimes(2);
     },
   );
