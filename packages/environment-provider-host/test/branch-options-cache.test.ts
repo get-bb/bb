@@ -56,12 +56,17 @@ describe("branch option listing across ref changes", () => {
 
   it("drops a branch deleted from packed-refs after the refs were last listed", async () => {
     const repo = await newRepo();
-    await runGit(["branch", "packed-only"], { cwd: repo });
-    await runGit(["pack-refs", "--all"], { cwd: repo });
+    const gitDir = path.join(repo, ".git");
+    const main = await fs.readFile(
+      path.join(gitDir, "refs/heads/main"),
+      "utf8",
+    );
+    const packedRefs = path.join(gitDir, "packed-refs");
+    await fs.writeFile(packedRefs, `${main.trim()} refs/heads/packed-only\n`);
     await ageRefStore(repo);
     expect((await listNames(repo)).local).toEqual(["main", "packed-only"]);
 
-    await runGit(["branch", "-D", "packed-only"], { cwd: repo });
+    await fs.writeFile(packedRefs, "");
 
     expect((await listNames(repo)).local).toEqual(["main"]);
   });
