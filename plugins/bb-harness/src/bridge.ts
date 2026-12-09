@@ -7,6 +7,7 @@ import type {
   ConversationView,
   Extension,
   Harness,
+  HarnessInspection,
   ModelRef,
   Report,
   SettledSubmissionRecord,
@@ -553,12 +554,28 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     return true;
   }
 
+  function foregroundTasks(tasks: HarnessInspection["tasks"]) {
+    const ofJobs = scriptJobTaskIds(tasks);
+    return tasks.filter((task) => !ofJobs.has(task.record.id));
+  }
+
+  async function requestThreadStop(
+    conversationId: ConversationId,
+  ): Promise<void> {
+    args.stops?.request(conversationId);
+    if (!args.stopLeftover) return;
+    const harness = await server.current();
+    const inspection = await harness.inspect(PI_CONTEXT);
+    for (const task of foregroundTasks(inspection.tasks)) {
+      if (task.record.conversationId === conversationId) {
+        args.stopLeftover(task.record.memos);
+      }
+    }
+  }
+
   async function abortUnfollowedWork(harness: Harness): Promise<void> {
     const inspection = await harness.inspect(PI_CONTEXT);
-    const ofJobs = scriptJobTaskIds(inspection.tasks);
-    const tasks = inspection.tasks.filter(
-      (task) => !ofJobs.has(task.record.id),
-    );
+    const tasks = foregroundTasks(inspection.tasks);
     const working = new Set<ConversationId>([
       ...inspection.submissions
         .filter((submission) => submission.status !== "queued")
@@ -915,7 +932,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       if (conversation === undefined) {
         return {};
       }
-      args.stops?.request(conversation.id);
+      await requestThreadStop(conversation.id);
       await conversation.abort(PI_CONTEXT);
       await workOf(params.threadId);
       return {};
@@ -961,7 +978,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     async threadDeleted(threadId) {
       const conversation = await server.conversationOf(threadId);
       if (conversation !== undefined) {
-        args.stops?.request(conversation.id);
+        await requestThreadStop(conversation.id);
         await args.jobs?.stopAll(conversation.id).catch((error: unknown) => {
           args.log(
             `the background scripts of thread ${threadId} were not stopped`,
