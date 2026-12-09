@@ -3,18 +3,12 @@ import { MobilePlatformIcon } from "@bb/shared-ui/mobile-platform-icon";
 import { MobileServerAccess } from "./MachineAccessSettings";
 import { mobileAppDownloads } from "@bb/domain";
 import { buttonVariants } from "@bb/shared-ui/button";
-import { useQuery } from "@tanstack/react-query";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
-import { sdk } from "@/lib/sdk";
+import { useMobileAppReleases } from "@/hooks/queries/system-queries";
 import { getNativeShell } from "@/lib/native-shell";
 
 export function MobileAppSection() {
-  const releases = useQuery({
-    queryKey: ["system", "mobile-app-releases"],
-    queryFn: () => sdk.system.mobileAppReleases(),
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
+  const releases = useMobileAppReleases();
   const android = releases.data?.android;
   const handshake = getNativeShell()?.handshake;
   const installedAndroid = handshake?.platform === "android" ? handshake : null;

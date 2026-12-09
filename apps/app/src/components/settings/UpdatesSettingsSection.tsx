@@ -12,8 +12,15 @@ import type { ProviderInfo } from "@bb/domain";
 import type {
   SystemAppUpdateResult,
   SystemAppUpdateStatus,
+  SystemMobileAppReleasesResponse,
   SystemVersionResponse,
 } from "@bb/server-contract";
+import { MobilePlatformIcon } from "@bb/shared-ui/mobile-platform-icon";
+import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
+import {
+  RECOMMENDED_MOBILE_APP,
+  type MobileAppInstall,
+} from "@/lib/native-shell/mobile-app-update";
 import {
   RETRY_ACTION_ICON,
   UPDATE_ACTION_ICON,
@@ -108,6 +115,7 @@ import {
 } from "@/lib/host-update-status";
 import { ProviderIcon } from "@/components/plugin/ProviderIcon";
 import {
+  useMobileAppReleases,
   useSystemConfig,
   useSystemProviders,
 } from "@/hooks/queries/system-queries";
@@ -1592,6 +1600,74 @@ export function UpdatePreferencesSection({
   );
 }
 
+export function MobileAppUpdateRow({
+  install,
+  androidRelease,
+  checkingAndroidRelease,
+}: {
+  install: MobileAppInstall;
+  androidRelease: SystemMobileAppReleasesResponse["android"];
+  checkingAndroidRelease: boolean;
+}) {
+  const newerAndroidBuild =
+    install.platform === "android" &&
+    androidRelease !== null &&
+    install.androidVersionCode !== null &&
+    install.androidVersionCode < androidRelease.versionCode
+      ? `${androidRelease.version} (build ${String(androidRelease.versionCode)})`
+      : null;
+  const openDownload = () => openUrlInExternalBrowser(install.downloadUrl);
+  return (
+    <UpdatesRow
+      leading={
+        <span data-bb-update-role="mobile-app" aria-hidden>
+          <MobilePlatformIcon platform={install.platform} />
+        </span>
+      }
+      actions={
+        <RowActions>
+          {install.updateNeeded ? (
+            <RowStateControl
+              state="update-available"
+              buttonLabel="Get the latest app"
+              actionLabel="Open the bb app download"
+              onClick={openDownload}
+            />
+          ) : newerAndroidBuild !== null ? (
+            <RowStateControl
+              state="update-available"
+              actionIcon="Download"
+              actionLabel="Download the latest Android app"
+              actionTooltip="Download"
+              onClick={openDownload}
+            />
+          ) : install.platform === "ios" ? null : checkingAndroidRelease ? (
+            <RowStateControl live state="in-progress" />
+          ) : androidRelease === null ? (
+            <RowStateControl state="latest-unknown" />
+          ) : (
+            <RowStateControl state="up-to-date" />
+          )}
+        </RowActions>
+      }
+    >
+      <span className="flex min-w-0 flex-1 flex-col">
+        <RowName
+          name="Mobile"
+          current={install.label}
+          latest={newerAndroidBuild}
+        />
+        {install.updateNeeded ? (
+          <span className="mt-0.5 text-xs leading-snug text-muted-foreground">
+            {RECOMMENDED_MOBILE_APP.updateReason}{" "}
+            {RECOMMENDED_MOBILE_APP.updateBenefit}
+          </span>
+        ) : null}
+      </span>
+    </UpdatesRow>
+  );
+}
+
 export function BbUpdatesCard({ children }: { children: ReactNode }) {
   return (
     <section aria-label="bb" data-updates-domain="bb">
@@ -2110,6 +2186,9 @@ export function UpdatesSettingsSection() {
   const appUpdate = appUpdateStatus.data;
   const [openReleaseNotes, setOpenReleaseNotes] =
     useState<ReleaseNotesRow | null>(null);
+  const mobileAppReleases = useMobileAppReleases({
+    enabled: inventory.mobileApp?.platform === "android",
+  });
   const pluginUpdateCheck = usePluginUpdateCheck(null, {
     enabled: inventory.plugins !== null,
   });
@@ -2331,6 +2410,13 @@ export function UpdatesSettingsSection() {
         ) : null}
         {serverAppRow}
         {releaseNotesPanel("server")}
+        {inventory.mobileApp === null ? null : (
+          <MobileAppUpdateRow
+            install={inventory.mobileApp}
+            androidRelease={mobileAppReleases.data?.android ?? null}
+            checkingAndroidRelease={mobileAppReleases.isLoading}
+          />
+        )}
       </BbUpdatesCard>
 
       <ProviderCliUpdatesSection
