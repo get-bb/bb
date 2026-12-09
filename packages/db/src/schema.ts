@@ -145,6 +145,331 @@ export const accessCredentials = sqliteTable(
   ],
 );
 
+export const authSessions = sqliteTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: integer("expiresAt", { mode: "timestamp_ms" }).notNull(),
+    token: text("token").notNull(),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updatedAt", { mode: "timestamp_ms" }).notNull(),
+    ipAddress: text("ipAddress"),
+    userAgent: text("userAgent"),
+    userId: text("userId")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    uniqueIndex("session_token_unique").on(table.token),
+    index("session_userId_idx").on(table.userId),
+  ],
+);
+
+export const authAccounts = sqliteTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("accountId").notNull(),
+    providerId: text("providerId").notNull(),
+    userId: text("userId")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    accessToken: text("accessToken"),
+    refreshToken: text("refreshToken"),
+    idToken: text("idToken"),
+    accessTokenExpiresAt: integer("accessTokenExpiresAt", {
+      mode: "timestamp_ms",
+    }),
+    refreshTokenExpiresAt: integer("refreshTokenExpiresAt", {
+      mode: "timestamp_ms",
+    }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updatedAt", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("account_userId_idx").on(table.userId)],
+);
+
+export const authVerifications = sqliteTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: integer("expiresAt", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updatedAt", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
+
+export const authOAuthClients = sqliteTable(
+  "oauthClient",
+  {
+    id: text("id").primaryKey(),
+    clientId: text("clientId").notNull(),
+    clientSecret: text("clientSecret"),
+    clientDiscoveryId: text("clientDiscoveryId"),
+    disabled: integer("disabled", { mode: "boolean" }),
+    skipConsent: integer("skipConsent", { mode: "boolean" }),
+    enableEndSession: integer("enableEndSession", { mode: "boolean" }),
+    subjectType: text("subjectType"),
+    scopes: text("scopes"),
+    clientCredentialsScopes: text("clientCredentialsScopes"),
+    userId: text("userId").references(() => authUsers.id, {
+      onDelete: "cascade",
+    }),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }),
+    updatedAt: integer("updatedAt", { mode: "timestamp_ms" }),
+    name: text("name"),
+    uri: text("uri"),
+    icon: text("icon"),
+    contacts: text("contacts"),
+    tos: text("tos"),
+    policy: text("policy"),
+    softwareId: text("softwareId"),
+    softwareVersion: text("softwareVersion"),
+    softwareStatement: text("softwareStatement"),
+    redirectUris: text("redirectUris").notNull(),
+    postLogoutRedirectUris: text("postLogoutRedirectUris"),
+    backchannelLogoutUri: text("backchannelLogoutUri"),
+    backchannelLogoutSessionRequired: integer(
+      "backchannelLogoutSessionRequired",
+      { mode: "boolean" },
+    ),
+    tokenEndpointAuthMethod: text("tokenEndpointAuthMethod"),
+    applicationType: text("applicationType"),
+    jwks: text("jwks"),
+    jwksUri: text("jwksUri"),
+    grantTypes: text("grantTypes"),
+    responseTypes: text("responseTypes"),
+    requirePKCE: integer("requirePKCE", { mode: "boolean" }),
+    dpopBoundAccessTokens: integer("dpopBoundAccessTokens", {
+      mode: "boolean",
+    }),
+    referenceId: text("referenceId"),
+    metadata: text("metadata"),
+  },
+  (table) => [
+    uniqueIndex("oauthClient_clientId_unique").on(table.clientId),
+    index("oauthClient_userId_idx").on(table.userId),
+  ],
+);
+
+export const authOAuthResources = sqliteTable(
+  "oauthResource",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    name: text("name").notNull(),
+    accessTokenTtl: integer("accessTokenTtl"),
+    refreshTokenTtl: integer("refreshTokenTtl"),
+    signingAlgorithm: text("signingAlgorithm"),
+    signingKeyId: text("signingKeyId"),
+    allowedScopes: text("allowedScopes"),
+    customClaims: text("customClaims"),
+    dpopBoundAccessTokensRequired: integer("dpopBoundAccessTokensRequired", {
+      mode: "boolean",
+    }),
+    disabled: integer("disabled", { mode: "boolean" }),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }),
+    updatedAt: integer("updatedAt", { mode: "timestamp_ms" }),
+    policyVersion: integer("policyVersion"),
+    metadata: text("metadata"),
+  },
+  (table) => [
+    uniqueIndex("oauthResource_identifier_unique").on(table.identifier),
+  ],
+);
+
+export const authOAuthClientResources = sqliteTable(
+  "oauthClientResource",
+  {
+    id: text("id").primaryKey(),
+    clientId: text("clientId")
+      .notNull()
+      .references(() => authOAuthClients.clientId, { onDelete: "cascade" }),
+    resourceId: text("resourceId")
+      .notNull()
+      .references(() => authOAuthResources.identifier, { onDelete: "cascade" }),
+    metadata: text("metadata"),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    index("oauthClientResource_clientId_idx").on(table.clientId),
+    index("oauthClientResource_resourceId_idx").on(table.resourceId),
+  ],
+);
+
+export const authOAuthRefreshTokens = sqliteTable(
+  "oauthRefreshToken",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull(),
+    clientId: text("clientId")
+      .notNull()
+      .references(() => authOAuthClients.clientId, { onDelete: "cascade" }),
+    sessionId: text("sessionId").references(() => authSessions.id, {
+      onDelete: "set null",
+    }),
+    userId: text("userId")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    referenceId: text("referenceId"),
+    authorizationCodeId: text("authorizationCodeId"),
+    resources: text("resources"),
+    requestedUserInfoClaims: text("requestedUserInfoClaims"),
+    expiresAt: integer("expiresAt", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
+    revoked: integer("revoked", { mode: "timestamp_ms" }),
+    rotatedAt: integer("rotatedAt", { mode: "timestamp_ms" }),
+    rotationReplayResponse: text("rotationReplayResponse"),
+    rotationReplayExpiresAt: integer("rotationReplayExpiresAt", {
+      mode: "timestamp_ms",
+    }),
+    authTime: integer("authTime", { mode: "timestamp_ms" }),
+    confirmation: text("confirmation"),
+    scopes: text("scopes").notNull(),
+  },
+  (table) => [
+    uniqueIndex("oauthRefreshToken_token_unique").on(table.token),
+    index("oauthRefreshToken_clientId_idx").on(table.clientId),
+    index("oauthRefreshToken_sessionId_idx").on(table.sessionId),
+    index("oauthRefreshToken_userId_idx").on(table.userId),
+    index("oauthRefreshToken_authorizationCodeId_idx").on(
+      table.authorizationCodeId,
+    ),
+  ],
+);
+
+export const authOAuthAccessTokens = sqliteTable(
+  "oauthAccessToken",
+  {
+    id: text("id").primaryKey(),
+    token: text("token").notNull(),
+    clientId: text("clientId")
+      .notNull()
+      .references(() => authOAuthClients.clientId, { onDelete: "cascade" }),
+    sessionId: text("sessionId").references(() => authSessions.id, {
+      onDelete: "set null",
+    }),
+    userId: text("userId").references(() => authUsers.id, {
+      onDelete: "cascade",
+    }),
+    referenceId: text("referenceId"),
+    authorizationCodeId: text("authorizationCodeId"),
+    resources: text("resources"),
+    requestedUserInfoClaims: text("requestedUserInfoClaims"),
+    refreshId: text("refreshId").references(() => authOAuthRefreshTokens.id, {
+      onDelete: "cascade",
+    }),
+    expiresAt: integer("expiresAt", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
+    revoked: integer("revoked", { mode: "timestamp_ms" }),
+    confirmation: text("confirmation"),
+    scopes: text("scopes").notNull(),
+  },
+  (table) => [
+    uniqueIndex("oauthAccessToken_token_unique").on(table.token),
+    index("oauthAccessToken_clientId_idx").on(table.clientId),
+    index("oauthAccessToken_sessionId_idx").on(table.sessionId),
+    index("oauthAccessToken_userId_idx").on(table.userId),
+    index("oauthAccessToken_authorizationCodeId_idx").on(
+      table.authorizationCodeId,
+    ),
+    index("oauthAccessToken_refreshId_idx").on(table.refreshId),
+  ],
+);
+
+export const authOAuthConsents = sqliteTable(
+  "oauthConsent",
+  {
+    id: text("id").primaryKey(),
+    clientId: text("clientId")
+      .notNull()
+      .references(() => authOAuthClients.clientId, { onDelete: "cascade" }),
+    userId: text("userId").references(() => authUsers.id, {
+      onDelete: "cascade",
+    }),
+    referenceId: text("referenceId"),
+    resources: text("resources"),
+    requestedUserInfoClaims: text("requestedUserInfoClaims"),
+    scopes: text("scopes").notNull(),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updatedAt", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    index("oauthConsent_clientId_idx").on(table.clientId),
+    index("oauthConsent_userId_idx").on(table.userId),
+  ],
+);
+
+export const authOAuthClientAssertions = sqliteTable(
+  "oauthClientAssertion",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: integer("expiresAt", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [],
+);
+
+export const authDeviceCodes = sqliteTable(
+  "deviceCode",
+  {
+    id: text("id").primaryKey(),
+    deviceCode: text("deviceCode").notNull(),
+    userCode: text("userCode").notNull(),
+    userId: text("userId"),
+    expiresAt: integer("expiresAt", { mode: "timestamp_ms" }).notNull(),
+    status: text("status").notNull(),
+    lastPolledAt: integer("lastPolledAt", { mode: "timestamp_ms" }),
+    pollingInterval: integer("pollingInterval"),
+    clientId: text("clientId"),
+    scope: text("scope"),
+    resources: text("resources"),
+    oauthClientId: text("oauthClientId"),
+  },
+  (table) => [],
+);
+
+export const connectionGrants = sqliteTable(
+  "connection_grants",
+  {
+    clientId: text("client_id")
+      .primaryKey()
+      .references(() => authOAuthClients.clientId, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    remoteServerId: text("remote_server_id"),
+    lastUsedAt: integer("last_used_at").notNull(),
+  },
+  (table) => [index("connection_grants_user_id_idx").on(table.userId)],
+);
+
+export const workspaceConnections = sqliteTable(
+  "workspace_connections",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    url: text("url").notNull(),
+    clientId: text("client_id").notNull(),
+    scopes: text("scopes", { mode: "json" }).$type<string[]>().notNull(),
+    routes: text("routes", { mode: "json" }).$type<string[]>().notNull(),
+    remoteServerId: text("remote_server_id").notNull(),
+    revokedAt: integer("revoked_at"),
+    revokedReason: text("revoked_reason"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("workspace_connections_name_unique").on(table.name),
+    uniqueIndex("workspace_connections_remote_server_id_unique").on(
+      table.remoteServerId,
+    ),
+  ],
+);
+
 export const hosts = sqliteTable(
   "hosts",
   {

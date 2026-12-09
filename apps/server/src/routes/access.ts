@@ -89,6 +89,7 @@ function sessionResponse(
         requireSignIn,
       };
     case "oauth":
+    case "connection":
       return {
         authenticated: false,
         via: null,

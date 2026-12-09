@@ -23,6 +23,7 @@ Listing:
     --unsectioned                          Show only threads outside sections
     --include-hidden                       Include hidden threads
     --limit <n> / --offset <n>             Page through the threads (default 200)
+    --workspace <name>                     List threads on a connected workspace (see `bb guide machines`)
 
   Like `bb thread count`, the list leaves out archived threads unless you
   pass --archived, --include-archived, or --thread IDs. The table prints ID,
@@ -93,6 +94,8 @@ Inspecting:
 
   bb thread show [id]                      Show thread details and pull request status
     --self                                 Target current thread
+    --workspace <name>                     Read the thread on a connected workspace; without it an ID
+                                           that is not local is looked up on connected workspaces
 
   Shows pull request status for the attached environment branch when available.
   A thread that runs in no environment, such as one whose agent runs on the bb

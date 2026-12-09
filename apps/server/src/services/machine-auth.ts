@@ -136,7 +136,7 @@ function parseCredentialMetadata(
   return parsed.success ? parsed.data : null;
 }
 
-async function readOrCreateAuthSecret(dataDir: string): Promise<string> {
+export async function readOrCreateAuthSecret(dataDir: string): Promise<string> {
   return readOrCreateSecretFile({
     bytes: 32,
     dataDir,

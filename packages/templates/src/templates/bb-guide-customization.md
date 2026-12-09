@@ -250,6 +250,10 @@ continued.
 once with `bb mcp-gateway add <url>` and call its tools from any thread. While
 it is off the plugin registers nothing and stored connections are kept. The
 `mcp-gateway` skill has the commands. It defaults on for early adopters.
+`workspaceConnections` lets this bb connect to your other bb workspaces with
+`bb connection add` and reach their threads with `--workspace`; turn it on on
+both. While it is off, connections are kept but not served or dialed; see
+Connect to other workspaces in `bb guide machines`.
 `bb settings general earlyAdopter on` (Settings → Experiments → Become an early
 adopter) turns on the experiments marked Early adopter, currently
 `compactExpiredCache`, `pluginUpdates`, `serverRoutes`, `inlineVisEmbedAssets`,

@@ -24,6 +24,7 @@ export type {
 export * from "./schema.js";
 export {
   createAccessCredentialId,
+  createWorkspaceConnectionId,
   createQueuedThreadMessageId,
   createEventId,
   createHostId,

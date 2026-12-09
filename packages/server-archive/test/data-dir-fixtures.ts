@@ -10,6 +10,7 @@ export const SERVER_OWNED_FIXTURE_PATHS: readonly string[] = [
   "AGENTS.md",
   "telemetry-id",
   "attachments/thr_1/image.png",
+  "connections/wsc_1.json",
   "skills/review/SKILL.md",
   "theme/custom.css",
   "plugins/npm/bb-plugin-linear@1.0.0/package.json",

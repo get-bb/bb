@@ -257,6 +257,12 @@ safe to run twice. If the daemon's response is lost, bb cancels the call and
 sends it once more, the retry core uses for its own read-only daemon commands.
 Leave it off for anything that changes state.
 
+A connected bb workspace (`bb connection`) can call a client RPC method only
+when its contract declares `experimental_connectionScope` and the owner granted
+that scope. Use `"threads:read"` for methods that read thread or environment
+state, such as the Git plugin's `workspaceStatus` and `diff`; leave it off for
+anything a connected workspace should not reach.
+
 Create the client and register signal handlers in the factory, but call host
 methods only after registration completes — from an RPC/event handler,
 background service, or timer. Candidate-time calls are rejected because that

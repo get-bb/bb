@@ -11,6 +11,7 @@ export const experimentKeys = [
   "bbHarness",
   "mcpGateway",
   "sidebarPagination",
+  "workspaceConnections",
 ] as const;
 export const experimentKeySchema = z.enum(experimentKeys);
 export type ExperimentKey = z.infer<typeof experimentKeySchema>;
@@ -35,6 +36,7 @@ export const defaultExperiments: Experiments = {
   bbHarness: false,
   mcpGateway: false,
   sidebarPagination: false,
+  workspaceConnections: false,
 };
 
 export const earlyAdopterExperiments: Experiments = {
@@ -48,4 +50,5 @@ export const earlyAdopterExperiments: Experiments = {
   bbHarness: true,
   mcpGateway: true,
   sidebarPagination: true,
+  workspaceConnections: false,
 };

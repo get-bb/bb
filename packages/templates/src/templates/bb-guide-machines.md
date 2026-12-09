@@ -416,6 +416,88 @@ enrolled machine reach the server through the daemon's loopback proxy, which
 signs them in with the machine's credential; machine credentials cannot mint
 codes or sign devices out.
 
+## Connect to other workspaces
+
+A connection signs this bb in to another bb (a workspace) as you and keeps
+one WebSocket open to it. Requests travel over that socket, so the other
+workspace never has to reach this one; authority runs only from the bb that
+connected to the one it connected to.
+
+Connections are behind the `workspaceConnections` experiment, off by default
+(`bb settings experiment workspaceConnections true`, or Settings →
+Experiments). Turn it on on both bbs. While it is off, the bb serves none of
+the connection OAuth endpoints, pages, `/api/v1/connections` routes or the
+connection socket (they answer 403 `workspace_connections_disabled` naming
+the experiment), dials none of its connections, and closes the ones open to
+it; `bb connection` commands, `--workspace` and `experimental_connections`
+fail with the same message. Connections and grants are kept, and turning the
+experiment back on serves and dials them again.
+
+A connection signs in as the bb user who approved it there: messages it sends
+record that user as their sender. Tokens are bound to the workspace's peer
+interface (`urn:bb:workspace:<server ID>:peer`), so they open only the
+connection socket and never work as an API credential. The two bbs exchange a
+peer interface version when the socket opens; a request the other workspace's
+bb is too old for fails with "<workspace> runs bb <version>, which is too old
+for this. Update it to bb <release> or later."
+
+- `bb connection add <url> [--name <name>] [--scope <scope>]... [--device]
+  [--no-open] [--json]` discovers the workspace's OAuth metadata
+  (`/.well-known/oauth-authorization-server`), registers this bb as a client,
+  and signs in. Without `--device` it opens a browser on the other
+  workspace's approval page (authorization code with PKCE); the browser must
+  be signed in there. `--device` prints a code instead: approve it at
+  `<url>/oauth/device` in a browser or the bb desktop app signed in to that
+  workspace (`bb connection approve <code>` on it prints that link). Scopes are `threads:read` and
+  `threads:tell` (default both). The name defaults to the workspace's host
+  and port. The URL must be https (bb Connect, Tailscale Serve or your own
+  HTTPS address) unless it is this machine's loopback. A bb is identified by
+  its server ID, so adding a workspace you are already connected to under
+  another URL is refused; after connecting, this bb also learns the other
+  workspace's other routes and fails over between them.
+- `bb connection list|show <name-or-id> [--json]` shows each connection's
+  status (`connected`, `connecting`, `offline` with the last error,
+  `revoked` with the reason, or `held`). A dropped socket redials with
+  backoff up to 30 s, including after either bb restarts;
+  `bb connection reconnect` dials now.
+- Connection tokens live in 0600 files under `<data dir>/connections/`, not
+  in the database. When the data directory was copied or restored, every
+  connection is `held` and nothing dials; resume them at `<url>/oauth/resume`
+  in a signed-in browser or the desktop app on the copy you keep using
+  (`bb connection resume` prints the link). A server move carries the token
+  files, so the moved bb holds its connections the same way until you resume
+  them there.
+- `bb connection remove <name-or-id>` closes the socket and revokes this
+  bb's sign-in on the other workspace.
+- On the workspace being connected to: `bb connection incoming [--json]`
+  lists the bbs signed in to it, `bb connection revoke <id>` ends one (it
+  shows as `revoked` on the caller at once, or when it next dials), and
+  `bb connection approve <code>` prints the approval link for a device
+  sign-in. Each approval sends a "New workspace connection" notification.
+- Approving and resuming need a browser or desktop app session signed in to
+  this bb (the desktop app, or a browser signed in with `bb access pair`);
+  the local token, the CLI, plugins and agents
+  get 403 `signed_in_session_required` or the "Open this page in a signed-in
+  bb" page. Verified agents and plugins also cannot start a connection
+  (403 `connection_needs_person`).
+
+A connected workspace can call only the routes its scopes cover:
+`threads:read` lists threads and projects and reads a thread, its timeline,
+events, output, queued messages and environment; `threads:tell` sends
+messages. Plugin RPC methods are reachable only when their contract declares
+`experimental_connectionScope` (the Git plugin's `workspaceStatus` and
+`diff`, and GitHub PR Status's `pullRequests`). Everything else answers 403
+`connection_route_forbidden` or `insufficient_scope`. Scopes a bb no longer
+knows are dropped when a stored grant is read, never rejected. Use them with
+`bb thread list|show|tell --workspace <name>` and
+`bb thread interactions list|show --workspace <name>`; `show`, `tell` and
+`interactions` also find a thread ID that is not local on a connected
+workspace. SDK: `experimental_connections`.
+
+Routes work today over this machine's loopback address, Tailscale Serve
+(`bb tailscale`), and HTTPS addresses you serve yourself, such as on a LAN; a
+getbb.app link does not yet pass connection sign-in through.
+
 ## Move the server
 
 Moving the server is experimental and off by default. Turn on the `serverMove`

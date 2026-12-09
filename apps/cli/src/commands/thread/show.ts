@@ -37,6 +37,11 @@ import {
 } from "@bb/server-contract";
 import { action } from "../../action.js";
 import { createCliBbSdk } from "../../client.js";
+import {
+  describeWorkspace,
+  WORKSPACE_OPTION_HELP,
+  withThreadWorkspace,
+} from "./workspace.js";
 import { getErrorMessage, requireThreadIdOrSelf } from "../helpers.js";
 import {
   type ThreadEnvironmentInfo,
@@ -47,6 +52,7 @@ import { fetchThreadPendingTodos, printPendingTodos } from "./pending-todos.js";
 
 interface ThreadShowCommandOptions {
   self?: boolean;
+  workspace?: string;
   workStatus?: boolean;
   gitDiff?: boolean;
   diffTarget?: string;
@@ -268,6 +274,7 @@ export function registerShowCommand(
     .aliases(["get", "view", "status"])
     .description("Show thread details and pull request status")
     .option("--self", "Target the current thread (from BB_THREAD_ID)")
+    .option("--workspace <name>", WORKSPACE_OPTION_HELP)
     .option("--json", "Print machine-readable JSON output")
     .addOption(new Option("--work-status").hideHelp())
     .addOption(new Option("--git-diff").hideHelp())
@@ -277,240 +284,255 @@ export function registerShowCommand(
     .action(
       action(async (id: string | undefined, opts: ThreadShowCommandOptions) => {
         const threadId = requireThreadIdOrSelf(id, opts);
-        const sdk = createCliBbSdk(getUrl());
-        const [thread, executionOptions] = await Promise.all([
-          sdk.threads.get({ threadId }),
-          sdk.threads.defaultExecutionOptions({ threadId }),
-        ]);
+        await withThreadWorkspace({
+          serverUrl: getUrl(),
+          threadId,
+          workspace: opts.workspace,
+          run: async (target) => {
+            const sdk = createCliBbSdk(target.url);
+            const [thread, executionOptions] = await Promise.all([
+              sdk.threads.get({ threadId }),
+              sdk.threads.defaultExecutionOptions({ threadId }),
+            ]);
 
-        const statusPayload: ThreadStatusPayload = {
-          thread,
-          executionOptions,
-        };
-        let environment: Environment | null | undefined;
-        const getEnvironment = async () => {
-          if (!thread.environmentId) {
-            return null;
-          }
-          if (environment !== undefined) {
-            return environment;
-          }
-          environment = await sdk.environments.get({
-            environmentId: thread.environmentId,
-          });
-          return environment;
-        };
-        const deprecatedFlags = usedDeprecatedGitFlags(opts);
-        if (deprecatedFlags.length > 0) {
-          console.error(
-            deprecatedGitFlagsNotice({
-              opts,
-              usedFlags: deprecatedFlags,
-              environmentId: thread.environmentId,
-              environmentMergeBaseBranch: resolveEnvironmentMergeBaseBranch(
-                await getEnvironment(),
-              ),
-            }),
-          );
-        }
-        const requireMergeBaseBranch = async (override?: string) => {
-          const environment = await getEnvironment();
-          const mergeBaseBranch =
-            override ?? resolveEnvironmentMergeBaseBranch(environment);
-          if (!mergeBaseBranch) {
-            throw new Error(
-              "Thread environment does not have a merge base branch",
-            );
-          }
-          return mergeBaseBranch;
-        };
-
-        let fetchedWorkStatus: FetchedWorkStatus | undefined;
-        if (opts.workStatus && thread.environmentId) {
-          const mergeBaseBranch = await requireMergeBaseBranch();
-          fetchedWorkStatus = await fetchWorkStatus({
-            environmentId: thread.environmentId,
-            mergeBaseBranch,
-            sdk,
-          });
-        }
-
-        let fetchedGitDiff: FetchedGitDiff | undefined;
-        if (opts.gitDiff && thread.environmentId) {
-          const diffTarget = (opts.diffTarget ?? "all").trim();
-          const query: CliEnvironmentDiffQuery = (() => {
-            switch (diffTarget) {
-              case "uncommitted":
-                return { target: "uncommitted" };
-              case "branch_committed":
-                return {
-                  target: "branch_committed",
-                  mergeBaseBranch: opts.diffMergeBase,
-                };
-              case "all":
-                return {
-                  target: "all",
-                  mergeBaseBranch: opts.diffMergeBase,
-                };
-              case "commit":
-                if (!opts.diffSha) {
-                  throw new Error(
-                    "--diff-sha is required when --diff-target commit is used",
-                  );
-                }
-                return {
-                  target: "commit",
-                  sha: opts.diffSha,
-                };
-              default:
-                throw new Error(
-                  "Unsupported --diff-target. Use uncommitted, branch_committed, all, or commit.",
-                );
-            }
-          })();
-          const target: WorkspaceDiffTarget =
-            query.target === "branch_committed" || query.target === "all"
-              ? {
-                  type: query.target,
-                  mergeBaseBranch: await requireMergeBaseBranch(
-                    query.mergeBaseBranch,
+            const statusPayload: ThreadStatusPayload = {
+              thread,
+              executionOptions,
+            };
+            let environment: Environment | null | undefined;
+            const getEnvironment = async () => {
+              if (!thread.environmentId) {
+                return null;
+              }
+              if (environment !== undefined) {
+                return environment;
+              }
+              environment = await sdk.environments.get({
+                environmentId: thread.environmentId,
+              });
+              return environment;
+            };
+            const deprecatedFlags = usedDeprecatedGitFlags(opts);
+            if (deprecatedFlags.length > 0) {
+              console.error(
+                deprecatedGitFlagsNotice({
+                  opts,
+                  usedFlags: deprecatedFlags,
+                  environmentId: thread.environmentId,
+                  environmentMergeBaseBranch: resolveEnvironmentMergeBaseBranch(
+                    await getEnvironment(),
                   ),
-                }
-              : query.target === "commit"
-                ? { type: "commit", sha: query.sha }
-                : { type: "uncommitted" };
-          fetchedGitDiff = await fetchGitDiff({
-            environmentId: thread.environmentId,
-            target,
-            sdk,
-          });
-        }
-
-        const pullRequestRead = thread.environmentId
-          ? fetchPullRequest({ environmentId: thread.environmentId, sdk })
-          : Promise.resolve(null);
-        const workEnvironmentsRead = Promise.all(
-          thread.workEnvironmentIds.map(
-            async (id): Promise<ThreadShowWorkEnvironment> => ({
-              id,
-              pullRequest: await fetchPullRequest({ environmentId: id, sdk }),
-            }),
-          ),
-        );
-        const pendingTodosRead = fetchThreadPendingTodos({ sdk, threadId });
-
-        if (opts.json) {
-          const [
-            environment,
-            fetchedPullRequest,
-            workEnvironments,
-            pendingTodos,
-          ] = await Promise.all([
-            getEnvironment(),
-            pullRequestRead,
-            workEnvironmentsRead,
-            pendingTodosRead,
-          ]);
-          const jsonPayload: ThreadShowJsonPayload = {
-            ...statusPayload,
-            environment: threadShowEnvironmentJson(
-              environment,
-              fetchedPullRequest,
-            ),
-            workEnvironments,
-            pendingTodos,
-          };
-          if (fetchedWorkStatus !== undefined) {
-            jsonPayload.workStatus = fetchedWorkStatus.available
-              ? fetchedWorkStatus.status
-              : null;
-          }
-          if (fetchedGitDiff !== undefined) {
-            jsonPayload.gitDiff = fetchedGitDiff.available
-              ? fetchedGitDiff.diff
-              : null;
-          }
-          outputJson(opts, jsonPayload);
-          return;
-        }
-
-        const [
-          environmentInfo,
-          fetchedPullRequest,
-          workEnvironments,
-          pendingTodos,
-        ] = await Promise.all([
-          getEnvironment().then(
-            (environment) =>
-              environment === null
-                ? null
-                : fetchEnvironmentInfo({ environment, sdk }),
-            () => null,
-          ),
-          pullRequestRead,
-          workEnvironmentsRead,
-          pendingTodosRead,
-        ]);
-
-        printThreadStatus(
-          statusPayload,
-          environmentInfo,
-          fetchedPullRequest,
-          workEnvironments,
-        );
-
-        printPendingTodos(pendingTodos);
-
-        if (fetchedWorkStatus !== undefined) {
-          if (fetchedWorkStatus.available) {
-            const ws = fetchedWorkStatus.status;
-            console.log("");
-            console.log("Work status:");
-            console.log(`  State:    ${ws.workingTree.state}`);
-            if (ws.branch.currentBranch) {
-              console.log(`  Branch:   ${ws.branch.currentBranch}`);
-            }
-            console.log(`  Changed files: ${ws.workingTree.fileCount}`);
-            if (ws.workingTree.lineStatsComplete) {
-              console.log(`  Insertions:    +${ws.workingTree.insertions}`);
-              console.log(`  Deletions:     -${ws.workingTree.deletions}`);
-            } else {
-              console.log("  Line stats: unavailable for untracked files");
-            }
-            if (ws.mergeBase) {
-              console.log(`  Merge base:   ${ws.mergeBase.mergeBaseBranch}`);
-              console.log(
-                `  Ahead: ${ws.mergeBase.aheadCount}  Behind: ${ws.mergeBase.behindCount}${ws.mergeBase.squashMergeCheckComplete ? "" : " (squash-merge check incomplete)"}`,
+                }),
               );
             }
-          } else {
-            console.log("");
-            console.log(`Work status: ${fetchedWorkStatus.message}`);
-          }
-        }
+            const requireMergeBaseBranch = async (override?: string) => {
+              const environment = await getEnvironment();
+              const mergeBaseBranch =
+                override ?? resolveEnvironmentMergeBaseBranch(environment);
+              if (!mergeBaseBranch) {
+                throw new Error(
+                  "Thread environment does not have a merge base branch",
+                );
+              }
+              return mergeBaseBranch;
+            };
 
-        if (fetchedGitDiff) {
-          console.log("");
-          if (fetchedGitDiff.available) {
-            const gitDiff = fetchedGitDiff.diff;
-            console.log("Git diff:");
-            if (gitDiff.files.trim().length > 0) {
-              console.log(`  Files:\n${gitDiff.files.trimEnd()}`);
+            let fetchedWorkStatus: FetchedWorkStatus | undefined;
+            if (opts.workStatus && thread.environmentId) {
+              const mergeBaseBranch = await requireMergeBaseBranch();
+              fetchedWorkStatus = await fetchWorkStatus({
+                environmentId: thread.environmentId,
+                mergeBaseBranch,
+                sdk,
+              });
             }
-            if (gitDiff.shortstat.trim().length > 0) {
-              console.log(`  Summary: ${gitDiff.shortstat.trim()}`);
+
+            let fetchedGitDiff: FetchedGitDiff | undefined;
+            if (opts.gitDiff && thread.environmentId) {
+              const diffTarget = (opts.diffTarget ?? "all").trim();
+              const query: CliEnvironmentDiffQuery = (() => {
+                switch (diffTarget) {
+                  case "uncommitted":
+                    return { target: "uncommitted" };
+                  case "branch_committed":
+                    return {
+                      target: "branch_committed",
+                      mergeBaseBranch: opts.diffMergeBase,
+                    };
+                  case "all":
+                    return {
+                      target: "all",
+                      mergeBaseBranch: opts.diffMergeBase,
+                    };
+                  case "commit":
+                    if (!opts.diffSha) {
+                      throw new Error(
+                        "--diff-sha is required when --diff-target commit is used",
+                      );
+                    }
+                    return {
+                      target: "commit",
+                      sha: opts.diffSha,
+                    };
+                  default:
+                    throw new Error(
+                      "Unsupported --diff-target. Use uncommitted, branch_committed, all, or commit.",
+                    );
+                }
+              })();
+              const target: WorkspaceDiffTarget =
+                query.target === "branch_committed" || query.target === "all"
+                  ? {
+                      type: query.target,
+                      mergeBaseBranch: await requireMergeBaseBranch(
+                        query.mergeBaseBranch,
+                      ),
+                    }
+                  : query.target === "commit"
+                    ? { type: "commit", sha: query.sha }
+                    : { type: "uncommitted" };
+              fetchedGitDiff = await fetchGitDiff({
+                environmentId: thread.environmentId,
+                target,
+                sdk,
+              });
             }
-            if (gitDiff.diff) {
+
+            const pullRequestRead = thread.environmentId
+              ? fetchPullRequest({ environmentId: thread.environmentId, sdk })
+              : Promise.resolve(null);
+            const workEnvironmentsRead = Promise.all(
+              thread.workEnvironmentIds.map(
+                async (id): Promise<ThreadShowWorkEnvironment> => ({
+                  id,
+                  pullRequest: await fetchPullRequest({
+                    environmentId: id,
+                    sdk,
+                  }),
+                }),
+              ),
+            );
+            const pendingTodosRead = fetchThreadPendingTodos({ sdk, threadId });
+
+            if (opts.json) {
+              const [
+                environment,
+                fetchedPullRequest,
+                workEnvironments,
+                pendingTodos,
+              ] = await Promise.all([
+                getEnvironment(),
+                pullRequestRead,
+                workEnvironmentsRead,
+                pendingTodosRead,
+              ]);
+              const jsonPayload: ThreadShowJsonPayload = {
+                ...statusPayload,
+                environment: threadShowEnvironmentJson(
+                  environment,
+                  fetchedPullRequest,
+                ),
+                workEnvironments,
+                pendingTodos,
+              };
+              if (fetchedWorkStatus !== undefined) {
+                jsonPayload.workStatus = fetchedWorkStatus.available
+                  ? fetchedWorkStatus.status
+                  : null;
+              }
+              if (fetchedGitDiff !== undefined) {
+                jsonPayload.gitDiff = fetchedGitDiff.available
+                  ? fetchedGitDiff.diff
+                  : null;
+              }
+              outputJson(opts, jsonPayload);
+              return;
+            }
+
+            const [
+              environmentInfo,
+              fetchedPullRequest,
+              workEnvironments,
+              pendingTodos,
+            ] = await Promise.all([
+              getEnvironment().then(
+                (environment) =>
+                  environment === null
+                    ? null
+                    : fetchEnvironmentInfo({ environment, sdk }),
+                () => null,
+              ),
+              pullRequestRead,
+              workEnvironmentsRead,
+              pendingTodosRead,
+            ]);
+
+            if (target.connection !== null) {
+              console.log(describeWorkspace(target.connection));
+            }
+            printThreadStatus(
+              statusPayload,
+              environmentInfo,
+              fetchedPullRequest,
+              workEnvironments,
+            );
+
+            printPendingTodos(pendingTodos);
+
+            if (fetchedWorkStatus !== undefined) {
+              if (fetchedWorkStatus.available) {
+                const ws = fetchedWorkStatus.status;
+                console.log("");
+                console.log("Work status:");
+                console.log(`  State:    ${ws.workingTree.state}`);
+                if (ws.branch.currentBranch) {
+                  console.log(`  Branch:   ${ws.branch.currentBranch}`);
+                }
+                console.log(`  Changed files: ${ws.workingTree.fileCount}`);
+                if (ws.workingTree.lineStatsComplete) {
+                  console.log(`  Insertions:    +${ws.workingTree.insertions}`);
+                  console.log(`  Deletions:     -${ws.workingTree.deletions}`);
+                } else {
+                  console.log("  Line stats: unavailable for untracked files");
+                }
+                if (ws.mergeBase) {
+                  console.log(
+                    `  Merge base:   ${ws.mergeBase.mergeBaseBranch}`,
+                  );
+                  console.log(
+                    `  Ahead: ${ws.mergeBase.aheadCount}  Behind: ${ws.mergeBase.behindCount}${ws.mergeBase.squashMergeCheckComplete ? "" : " (squash-merge check incomplete)"}`,
+                  );
+                }
+              } else {
+                console.log("");
+                console.log(`Work status: ${fetchedWorkStatus.message}`);
+              }
+            }
+
+            if (fetchedGitDiff) {
               console.log("");
-              console.log(gitDiff.diff);
+              if (fetchedGitDiff.available) {
+                const gitDiff = fetchedGitDiff.diff;
+                console.log("Git diff:");
+                if (gitDiff.files.trim().length > 0) {
+                  console.log(`  Files:\n${gitDiff.files.trimEnd()}`);
+                }
+                if (gitDiff.shortstat.trim().length > 0) {
+                  console.log(`  Summary: ${gitDiff.shortstat.trim()}`);
+                }
+                if (gitDiff.diff) {
+                  console.log("");
+                  console.log(gitDiff.diff);
+                }
+                if (gitDiff.truncated) {
+                  console.log("  (diff truncated)");
+                }
+              } else {
+                console.log(`Git diff: ${fetchedGitDiff.message}`);
+              }
             }
-            if (gitDiff.truncated) {
-              console.log("  (diff truncated)");
-            }
-          } else {
-            console.log(`Git diff: ${fetchedGitDiff.message}`);
-          }
-        }
+          },
+        });
       }),
     );
 

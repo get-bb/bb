@@ -6,6 +6,7 @@ export * from "./api/thread-tabs.js";
 export * from "./common.js";
 export * from "./errors.js";
 export * from "./public-api.js";
+export * from "./connection-scopes.js";
 export * from "./thread-timeline.js";
 export * from "./thread-timeline-delta.js";
 

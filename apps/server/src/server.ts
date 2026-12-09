@@ -6,7 +6,9 @@ import { isSignInRequired } from "./services/access/require-sign-in.js";
 import {
   refreshServerAccessOrigins,
   restoreServerAccessOrigins,
+  serverAccessOverview,
 } from "./services/machines/server-access.js";
+import { sendConnectionApprovedNotice } from "./services/connections/notice.js";
 import { createPluginUpdateJobs } from "./services/plugins/plugin-update-jobs.js";
 import { registerPluginUpdateJobRoutes } from "./routes/plugin-update-jobs.js";
 import {
@@ -41,6 +43,8 @@ import {
   APP_SHELL_PLUGIN_LIST_ELEMENT_ID,
   type AppShellAccessState,
   terminalWebSocketQuerySchema,
+  WORKSPACE_CONNECTIONS_DISABLED_CODE,
+  WORKSPACE_CONNECTIONS_DISABLED_MESSAGE,
 } from "@bb/server-contract";
 import { compress } from "hono/compress";
 import { cors } from "hono/cors";
@@ -108,6 +112,7 @@ import {
 } from "./request-context.js";
 import {
   accessProblemMessage,
+  CONNECTION_ACCESS_ENV,
   getRequestAccess,
   isAuthenticatedAccess,
   requiresAuthenticatedAccess,
@@ -115,9 +120,22 @@ import {
   type RequestAccess,
   TUNNEL_MARKER_HEADER_NAME,
   UNAUTHENTICATED_MESSAGE,
+  type ConnectionDispatchEnv,
 } from "./request-access.js";
 import { registerAccessRoutes } from "./routes/access.js";
+import {
+  CONNECTION_DISPATCH_REQUEST_HEADERS,
+  CONNECTION_DISPATCH_RESPONSE_HEADERS,
+  registerConnectionOAuthRoutes,
+  registerConnectionRoutes,
+} from "./routes/connections.js";
+import {
+  createWorkspaceConnectionsService,
+  type WorkspaceConnectionsService,
+} from "./services/connections/index.js";
+import { connectionRouteRequirement } from "./services/connections/scopes.js";
 import { trackCredentialSocket } from "./ws/credential-sockets.js";
+import { readOrCreateAuthSecret } from "./services/machine-auth.js";
 import { runEventLoopWork } from "./services/system/event-loop-work.js";
 import { runWithTelemetryRequest } from "./services/system/telemetry.js";
 import {
@@ -201,6 +219,7 @@ interface ServerApp {
   pluginService: PluginService;
   pluginCatalogService: PluginCatalogService;
   serverMove: ServerMoveCoordinator;
+  workspaceConnections: WorkspaceConnectionsService;
 }
 
 interface CloseWebSocketServerArgs {
@@ -495,6 +514,20 @@ export function createApp(
   const { injectWebSocket, upgradeWebSocket, wss } = createNodeWebSocket({
     app,
   });
+  const workspaceConnections = createWorkspaceConnectionsService({
+    appVersion: deps.config.appVersion,
+    authSecret: () => readOrCreateAuthSecret(deps.config.dataDir),
+    dataDir: deps.config.dataDir,
+    db: deps.db,
+    logger: deps.logger,
+    serverPort: deps.config.serverPort,
+    routes: async () =>
+      (await serverAccessOverview(deps)).status.providers.flatMap((provider) =>
+        provider.availability.status === "available" ? provider.urls : [],
+      ),
+    notifyApproved: (notice) =>
+      sendConnectionApprovedNotice(pluginService, notice),
+  });
   wss.options.perMessageDeflate = WEB_SOCKET_COMPRESSION;
   const slowApiRequestLogThresholdMs =
     options?.slowApiRequestLogThresholdMs ?? SLOW_API_REQUEST_LOG_THRESHOLD_MS;
@@ -559,6 +592,38 @@ export function createApp(
     );
   });
   app.use("*", async (context, next) => {
+    const access = getRequestAccess(context);
+    if (access.kind !== "connection") return next();
+    if (!workspaceConnections.enabled()) {
+      throw new ApiError(
+        403,
+        WORKSPACE_CONNECTIONS_DISABLED_CODE,
+        WORKSPACE_CONNECTIONS_DISABLED_MESSAGE,
+      );
+    }
+    const method = context.req.method;
+    const path = context.req.path;
+    const requirement = connectionRouteRequirement(method, path);
+    if (requirement.kind === "denied") {
+      throw new ApiError(
+        403,
+        "connection_route_forbidden",
+        `A connected workspace cannot call ${method} ${path}`,
+      );
+    }
+    if (
+      requirement.kind === "scope" &&
+      !access.grant.scopes.includes(requirement.scope)
+    ) {
+      throw new ApiError(
+        403,
+        "insufficient_scope",
+        `This connection was not granted the "${requirement.scope}" scope`,
+      );
+    }
+    return next();
+  });
+  app.use("*", async (context, next) => {
     const path = context.req.path;
     if (!path.startsWith("/api/v1/") && !path.startsWith("/internal/")) {
       return next();
@@ -596,7 +661,9 @@ export function createApp(
       return next();
     }
     const access = getRequestAccess(context);
-    if (isAuthenticatedAccess(access)) return next();
+    if (isAuthenticatedAccess(access) || access.kind === "connection") {
+      return next();
+    }
     if (access.kind === "anonymous" && access.problem !== null) {
       throw new ApiError(
         401,
@@ -1015,7 +1082,10 @@ export function createApp(
   registerEnvironmentRoutes(publicApi, deps, pluginService);
   registerThreadRoutes(publicApi, deps);
   registerQueueRoutes(publicApi, deps);
-  registerSystemRoutes(publicApi, deps, pluginService);
+  registerSystemRoutes(publicApi, deps, pluginService, async () => {
+    await pluginService.experimentsChanged();
+    workspaceConnections.experimentsChanged();
+  });
   registerUiPreferenceRoutes(publicApi, deps);
   const pluginInstallJobs = createPluginInstallJobs({
     notifyChanged: () => deps.hub.notifySystem(["plugin-install-jobs-changed"]),
@@ -1042,6 +1112,7 @@ export function createApp(
   registerServerMoveRoutes(publicApi, deps, serverMove);
   registerServerSweepRoutes(publicApi, deps);
   registerAccessRoutes(publicApi, deps);
+  registerConnectionRoutes(publicApi, workspaceConnections, upgradeWebSocket);
   app.route("/api/v1", publicApi);
   app.use("/api/v1/*", () => {
     throw new ApiError(404, "not_found", "Not found");
@@ -1170,6 +1241,37 @@ export function createApp(
     }),
   );
 
+  registerConnectionOAuthRoutes(app, workspaceConnections);
+  workspaceConnections.incoming.setDispatcher(async (grant, request) => {
+    const headers = new Headers();
+    for (const name of CONNECTION_DISPATCH_REQUEST_HEADERS) {
+      const value = request.headers[name];
+      if (value !== undefined) headers.set(name, value);
+    }
+    const env: ConnectionDispatchEnv = { [CONNECTION_ACCESS_ENV]: grant };
+    const response = await app.fetch(
+      new Request(`http://localhost${request.path}${request.query}`, {
+        method: request.method,
+        headers,
+        body:
+          request.bodyBase64 === null
+            ? null
+            : Buffer.from(request.bodyBase64, "base64"),
+      }),
+      env,
+    );
+    const responseHeaders: Record<string, string> = {};
+    for (const name of CONNECTION_DISPATCH_RESPONSE_HEADERS) {
+      const value = response.headers.get(name);
+      if (value !== null) responseHeaders[name] = value;
+    }
+    return {
+      status: response.status,
+      headers: responseHeaders,
+      bodyBase64: Buffer.from(await response.arrayBuffer()).toString("base64"),
+    };
+  });
+
   if (options?.staticDir) {
     registerStaticAppRoutes(app, options.staticDir, (context) => {
       const authenticated = isAuthenticatedAccess(getRequestAccess(context));
@@ -1205,5 +1307,6 @@ export function createApp(
     pluginService,
     pluginCatalogService,
     serverMove,
+    workspaceConnections,
   };
 }

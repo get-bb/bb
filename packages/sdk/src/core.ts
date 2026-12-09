@@ -12,6 +12,10 @@ import {
   createAccessArea,
   type ExperimentalAccessArea,
 } from "./areas/access.js";
+import {
+  createConnectionsArea,
+  type ExperimentalConnectionsArea,
+} from "./areas/connections.js";
 import type { GuideArea } from "./areas/guide.js";
 import { createHostsArea, type HostsArea } from "./areas/hosts.js";
 import {
@@ -52,6 +56,7 @@ export interface CreateBbSdkWithGuideArgs extends CreateBbSdkArgs {
 
 export interface BbSdkAreas extends BbRealtime {
   experimental_access: ExperimentalAccessArea;
+  experimental_connections: ExperimentalConnectionsArea;
   experimental_desktopBrowsers: ExperimentalDesktopBrowsersArea;
   experimental_promptHistory: ExperimentalPromptHistoryArea;
   experimental_server: ExperimentalServerArea;
@@ -85,6 +90,7 @@ export function createBbSdk(
   });
   const areas: BbSdkAreas = {
     experimental_access: createAccessArea(sdkContext),
+    experimental_connections: createConnectionsArea(sdkContext),
     experimental_desktopBrowsers: createDesktopBrowsersArea(sdkContext),
     experimental_promptHistory: createPromptHistoryArea(sdkContext),
     experimental_server: createServerArea(sdkContext),

@@ -206,6 +206,14 @@ export interface PluginRpcMethodContract<
    * Declare it only for reads that are safe to run twice.
    */
   readonly experimental_retryable?: boolean;
+  /**
+   * Lets a connected bb workspace call this method over its connection when
+   * the owner granted it this scope. Without it, core answers a connection
+   * caller with 403 before the handler runs. Declare "threads:read" only for
+   * methods that read thread or environment state, and "threads:tell" only
+   * for methods that act like sending a thread a message.
+   */
+  readonly experimental_connectionScope?: "threads:read" | "threads:tell";
   readonly input: InputSchema;
   readonly output: OutputSchema;
 }

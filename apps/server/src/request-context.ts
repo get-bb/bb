@@ -74,6 +74,7 @@ export function resolveRequestAccessRoute(
   const access = getRequestAccess(context);
   switch (access.kind) {
     case "machine":
+    case "connection":
       return null;
     case "oauth":
       return "connect";
@@ -165,6 +166,7 @@ export function getRequestSource(context: {
 
 function resolveRequestUser(context: Context, db: DbConnection): string | null {
   const access = getRequestAccess(context);
+  if (access.kind === "connection") return access.grant.userId;
   if (!isAuthenticatedAccess(access)) return null;
   const source = getRequestSource(context);
   if (source.kind === "agent") {

@@ -1203,6 +1203,11 @@ const EXPERIMENT_DEFINITIONS: Record<
     description:
       "Connect an MCP server to bb once and its tools are there for agents. Manage connections with bb mcp-gateway; header values such as API keys are stored encrypted on this server and are never shown again.",
   },
+  workspaceConnections: {
+    label: "Workspace connections",
+    description:
+      "Sign this bb in to your other bb workspaces with bb connection add, then list, show and message their threads with --workspace. Approvals happen in a browser or the desktop app signed in to the other bb. While this is off, connections are kept but not served or dialed.",
+  },
   sidebarPagination: {
     label: "Sidebar pagination",
     description:

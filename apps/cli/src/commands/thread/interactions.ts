@@ -34,6 +34,11 @@ import {
 } from "@bb/domain";
 import { action } from "../../action.js";
 import { createCliBbSdk } from "../../client.js";
+import {
+  describeWorkspace,
+  WORKSPACE_OPTION_HELP,
+  withThreadWorkspace,
+} from "./workspace.js";
 import { printBorderlessTable } from "../../table.js";
 import {
   collectOption,
@@ -44,6 +49,10 @@ import {
 interface ThreadInteractionTargetOptions {
   self?: boolean;
   json?: boolean;
+}
+
+interface ThreadInteractionReadOptions extends ThreadInteractionTargetOptions {
+  workspace?: string;
 }
 
 interface ThreadInteractionGrantOptions extends ThreadInteractionTargetOptions {
@@ -729,22 +738,29 @@ export function registerInteractionCommands(
     .command("list [id]")
     .description("List interactions for a thread")
     .option("--self", "Target the current thread (from BB_THREAD_ID)")
+    .option("--workspace <name>", WORKSPACE_OPTION_HELP)
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(
-        async (
-          id: string | undefined,
-          opts: ThreadInteractionTargetOptions,
-        ) => {
+        async (id: string | undefined, opts: ThreadInteractionReadOptions) => {
           const threadId = requireThreadIdOrSelf(id, opts);
-          const sdk = createCliBbSdk(getUrl());
-
-          const items = await sdk.threads.interactions.list({
+          const { items, connection } = await withThreadWorkspace({
+            serverUrl: getUrl(),
             threadId,
+            workspace: opts.workspace,
+            run: async (target) => ({
+              items: await createCliBbSdk(target.url).threads.interactions.list(
+                { threadId },
+              ),
+              connection: target.connection,
+            }),
           });
 
           if (outputJson(opts, items)) {
             return;
+          }
+          if (connection !== null) {
+            console.log(describeWorkspace(connection));
           }
           if (items.length === 0) {
             console.log("No interactions found");
@@ -772,23 +788,35 @@ export function registerInteractionCommands(
     .command("show <interactionId> [id]")
     .description("Show an interaction")
     .option("--self", "Target the current thread (from BB_THREAD_ID)")
+    .option("--workspace <name>", WORKSPACE_OPTION_HELP)
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(
         async (
           interactionId: string,
           id: string | undefined,
-          opts: ThreadInteractionTargetOptions,
+          opts: ThreadInteractionReadOptions,
         ) => {
           const threadId = requireThreadIdOrSelf(id, opts);
-          const interaction = await fetchInteraction({
-            getUrl,
-            interactionId,
+          const { interaction, connection } = await withThreadWorkspace({
+            serverUrl: getUrl(),
             threadId,
+            workspace: opts.workspace,
+            run: async (target) => ({
+              interaction: await fetchInteraction({
+                getUrl: () => target.url,
+                interactionId,
+                threadId,
+              }),
+              connection: target.connection,
+            }),
           });
 
           if (outputJson(opts, interaction)) {
             return;
+          }
+          if (connection !== null) {
+            console.log(describeWorkspace(connection));
           }
           printInteraction(interaction);
         },

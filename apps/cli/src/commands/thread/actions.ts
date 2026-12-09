@@ -11,6 +11,7 @@ import {
 import { threadEnvironmentUnavailableApiErrorSchema } from "@bb/server-contract";
 import { action, CliExitError } from "../../action.js";
 import { createCliBbSdk } from "../../client.js";
+import { WORKSPACE_OPTION_HELP, withThreadWorkspace } from "./workspace.js";
 import { outputJson, reportOperation } from "../../command-result.js";
 import { requireTextInput, TEXT_FILE_HELP_SUFFIX } from "../../text-input.js";
 import {
@@ -90,6 +91,7 @@ interface ThreadDeleteCommandOptions {
 
 interface ThreadTellCommandOptions {
   json?: boolean;
+  workspace?: string;
   messageFile?: string;
   model?: string;
   permissionMode?: string;
@@ -551,6 +553,7 @@ export function registerActionsCommands(
       "--message-file <path>",
       `Read the message from a file instead of [message]; ${TEXT_FILE_HELP_SUFFIX}`,
     )
+    .option("--workspace <name>", WORKSPACE_OPTION_HELP)
     .option("--json", "Print machine-readable JSON output")
     .option("--model <model>", "Model ID for this message")
     .option("--service-tier <tier>", SERVICE_TIER_HELP)
@@ -594,23 +597,32 @@ export function registerActionsCommands(
             inline: inlineMessage,
             inlineLabel: "<message>",
           });
-          const response = await postThreadMessage({
-            getUrl,
+          const response = await withThreadWorkspace({
+            serverUrl: getUrl(),
             threadId: id,
-            message,
-            mode: resolveThreadMessageMode(opts.mode),
-            model: opts.model,
-            permissionMode: parsePermissionMode(opts.permissionMode),
-            reasoningLevel: parseReasoningLevel(opts.reasoningLevel),
-            serviceTier: parseServiceTier(opts.serviceTier),
-            senderThreadId: resolveSenderThreadId(id),
-            plan: opts.plan,
-            files: opts.file,
-            images: opts.image,
-            ...(opts.sendAt === undefined
-              ? {}
-              : { sendAt: parseSendAt(opts.sendAt) }),
-            compactFirst: opts.compactFirst === true,
+            workspace: opts.workspace,
+            run: (target) =>
+              postThreadMessage({
+                getUrl: () => target.url,
+                threadId: id,
+                message,
+                mode: resolveThreadMessageMode(opts.mode),
+                model: opts.model,
+                permissionMode: parsePermissionMode(opts.permissionMode),
+                reasoningLevel: parseReasoningLevel(opts.reasoningLevel),
+                serviceTier: parseServiceTier(opts.serviceTier),
+                senderThreadId:
+                  target.connection === null
+                    ? resolveSenderThreadId(id)
+                    : undefined,
+                plan: opts.plan,
+                files: opts.file,
+                images: opts.image,
+                ...(opts.sendAt === undefined
+                  ? {}
+                  : { sendAt: parseSendAt(opts.sendAt) }),
+                compactFirst: opts.compactFirst === true,
+              }),
           });
           if (outputJson(opts, { threadId: id, ...response })) return;
           console.log(

@@ -53,3 +53,4 @@ export * from "./thread-tabs.js";
 export * from "./threads.js";
 export * from "./ui-preferences.js";
 export * from "./users.js";
+export * from "./workspace-connections.js";

@@ -3,6 +3,11 @@ import { Command } from "commander";
 import { PERSONAL_PROJECT_ID, type Thread } from "@bb/domain";
 import { action } from "../../action.js";
 import { createCliBbSdk } from "../../client.js";
+import {
+  describeWorkspace,
+  resolveWorkspaceTarget,
+  WORKSPACE_OPTION_HELP,
+} from "./workspace.js";
 import { resolveExplicitIdFlag } from "../../context-env.js";
 import {
   columnWidths,
@@ -35,6 +40,7 @@ interface ThreadListCommandOptions {
   includeHidden?: boolean;
   limit?: string;
   offset?: string;
+  workspace?: string;
 }
 
 export function registerListCommand(
@@ -110,14 +116,16 @@ export function registerListCommand(
       `At most this many threads (default ${LIST_COMMAND_DEFAULT_LIMIT})`,
     )
     .option("--offset <n>", "Skip this many threads")
+    .option("--workspace <name>", WORKSPACE_OPTION_HELP)
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(async (opts: ThreadListCommandOptions) => {
+        const target = await resolveWorkspaceTarget(getUrl(), opts.workspace);
         const limit =
           parseNonNegativeIntegerOption(opts.limit, "--limit") ??
           LIST_COMMAND_DEFAULT_LIMIT;
         const offset = parseNonNegativeIntegerOption(opts.offset, "--offset");
-        const sdk = createCliBbSdk(getUrl());
+        const sdk = createCliBbSdk(target.url);
         const projectId = resolveExplicitIdFlag({
           flagName: "--project flag",
           value: opts.project,
@@ -144,7 +152,7 @@ export function registerListCommand(
                   value: machineTarget,
                 })
               : await resolveMachineHostId({
-                  serverUrl: getUrl(),
+                  serverUrl: target.url,
                   target: machineTarget,
                 });
         if (opts.archived && opts.includeArchived) {
@@ -179,6 +187,9 @@ export function registerListCommand(
         if (threads.length === 0) {
           console.log("No threads found");
           return;
+        }
+        if (target.connection !== null) {
+          console.log(describeWorkspace(target.connection));
         }
         const projects = await sdk.projects.list({ includePersonal: false });
         const projectNames = new Map(

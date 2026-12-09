@@ -2803,6 +2803,30 @@ contract or should be inferred from a read/write method kind, whether one
 retry is enough for plugin calls with long timeouts, and whether the
 cancelled first attempt should count against worker lifetime.
 
+## `PluginRpcMethodContract.experimental_connectionScope`
+
+A client RPC contract method can declare `experimental_connectionScope:
+"threads:read" | "threads:tell"`. A request from a connected bb workspace
+(request access kind `connection`) reaches `POST /api/v1/plugins/:id/rpc/:method`
+only when the registered method declares a scope the connection was granted;
+otherwise core answers 403 `connection_route_forbidden` or
+`insufficient_scope` before the handler runs. This is the same decision core
+makes for its own routes, which declare theirs in `connectionRouteScopes`
+(packages/server-contract/src/connection-scopes.ts); the server-wide
+connection gate defers plugin RPC to the route because only the registered
+contract knows the method's scope.
+
+Callers: the Git plugin's `workspaceStatus` and `diff`, and the GitHub PR
+Status plugin's `pullRequests` — the reads `bb thread show` makes for a thread
+on a connected workspace.
+
+Docs: `backend-foundation.md`, Plugin Guide RPC surface.
+
+**Audit before stabilizing.** Decide whether connection scopes stay a fixed
+core vocabulary or plugins may define their own, whether a scope should also
+bind the method's input (an environment id here is not checked against the
+threads the connection may read), and whether HTTP routes need the same field.
+
 ## Fixed-tab targets (`experimental_target`, `experimental_useAppPanel`, and `experimental_useFixedTabTarget`)
 
 **Kept experimental.** Fixed tabs now register through `experimental_tab`; the
@@ -6358,6 +6382,26 @@ Before stabilizing, decide whether the list should refresh on file-system
 events rather than a 10-second cache, whether repos found inside the main
 repo (nested clones) should ever be listed, and whether `label` should be a
 display name separate from the path prefix the git plugin uses.
+
+## Workspace connections (`bb.sdk.experimental_connections`)
+
+Manages this bb's connections to other bb workspaces and the bbs connected to
+it: `list`, `get({ id })` (id or name), `startSignIn({ url, name, scopes,
+method })` with `signInState({ flowId })`, `reconnect`, `remove`, `resume`,
+`locateThread({ threadId })`, `listIncoming`, `revokeIncoming({ id })` and
+`approveDeviceSignIn({ userCode, approve })`. Every call is refused with 403
+`workspace_connections_disabled` while the `workspaceConnections` experiment
+is off. `startSignIn` refuses verified agents and plugins
+(`connection_needs_person`); `resume` and `approveDeviceSignIn` need a browser
+or desktop session signed in to this bb (`signed_in_session_required`), so a
+plugin can read and end connections but never create, approve or restore one.
+Core callers: every `bb connection` command and `--workspace` on `bb thread
+list|show|tell|interactions` go through this area.
+
+Before stabilization, audit whether plugins should see connections at all or
+only the CLI and app, whether `remove` should also be refused to plugins,
+whether `locateThread` belongs on `threads`, and how the area names survive
+the planned members and roles work.
 
 ## Global prompt history (`bb.sdk.experimental_promptHistory`)
 

@@ -159,6 +159,7 @@ export function registerSystemRoutes(
   app: Hono,
   deps: ServerAppDeps,
   pluginService: PluginService,
+  experimentsChanged: () => Promise<void>,
 ): void {
   const { get, post, put, del } = typedRoutes<PublicApiSchema>(app, {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),
@@ -366,7 +367,7 @@ export function registerSystemRoutes(
       deps.telemetry.capture({ name: "telemetry_disabled" });
     }
     deps.telemetry.setEnabled(updatedSettings.telemetryEnabled);
-    await pluginService.experimentsChanged();
+    await experimentsChanged();
     deps.hub.notifySystem(["config-changed"]);
     return context.json(compatibleGeneralSettings());
   });
@@ -398,7 +399,7 @@ export function registerSystemRoutes(
     turnSignInOffIfServerRoutesFlips(context, deps, () =>
       setExperiments(deps.db, payload),
     );
-    await pluginService.experimentsChanged();
+    await experimentsChanged();
     deps.hub.notifySystem(["config-changed"]);
     return context.json(getExperiments(deps.db));
   });

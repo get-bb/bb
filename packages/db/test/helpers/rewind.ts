@@ -295,6 +295,7 @@ function restoreThreadsBeforeUsers(db: DbConnection): void {
 const USERS_MIGRATION_WHEN = 1796793724467;
 
 export function dropUsersSchema(db: DbConnection): void {
+  dropWorkspaceConnectionTables(db);
   db.$client
     .prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?")
     .run(USERS_MIGRATION_WHEN);
@@ -306,6 +307,26 @@ export function dropUsersSchema(db: DbConnection): void {
 export function dropAccessCredentialsTable(db: DbConnection): void {
   dropUsersSchema(db);
   db.$client.exec("DROP TABLE IF EXISTS access_credentials");
+}
+
+export function dropWorkspaceConnectionTables(db: DbConnection): void {
+  for (const table of [
+    "connection_grants",
+    "oauthAccessToken",
+    "oauthRefreshToken",
+    "oauthConsent",
+    "oauthClientResource",
+    "oauthClientAssertion",
+    "oauthResource",
+    "oauthClient",
+    "deviceCode",
+    "session",
+    "account",
+    "verification",
+    "workspace_connections",
+  ]) {
+    db.$client.exec(`DROP TABLE IF EXISTS "${table}"`);
+  }
 }
 
 export function rewindMachineTeardownRecoveryColumns(db: DbConnection): void {

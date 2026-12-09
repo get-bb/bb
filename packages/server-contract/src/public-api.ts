@@ -474,6 +474,23 @@ import {
   type UiPreferencesResponse,
   type UpdateUiPreferenceRequest,
 } from "./api/ui-preferences.js";
+import {
+  approveDeviceSignInRequestSchema,
+  locateThreadQuerySchema,
+  startWorkspaceSignInRequestSchema,
+  type ApproveDeviceSignInRequest,
+  type ApproveDeviceSignInResponse,
+  type IncomingWorkspaceConnectionListResponse,
+  type LocateThreadQuery,
+  type LocateThreadResponse,
+  type RemoveWorkspaceConnectionResponse,
+  type RevokeIncomingConnectionResponse,
+  type StartWorkspaceSignInRequest,
+  type StartWorkspaceSignInResponse,
+  type WorkspaceConnection,
+  type WorkspaceConnectionListResponse,
+  type WorkspaceSignInState,
+} from "./api/connections.js";
 import type { ApiError } from "./errors.js";
 import type { ThreadBackgroundTasksResponse } from "./api/thread-background-tasks.js";
 
@@ -492,7 +509,83 @@ type PathThreadEnvironmentId = {
   param: { id: string; environmentId: string };
 };
 
+type PathFlowId = { param: { flowId: string } };
+
 export const publicApiRoutes = {
+  connections: {
+    list: defineRoute({
+      path: "/connections",
+      method: "get",
+      request: noRequest(),
+      response: jsonResponse<WorkspaceConnectionListResponse>(),
+    }),
+    startSignIn: defineRoute({
+      path: "/connections/sign-ins",
+      method: "post",
+      request: jsonRequest<EmptyInput, StartWorkspaceSignInRequest>(
+        startWorkspaceSignInRequestSchema,
+      ),
+      response: jsonResponse<StartWorkspaceSignInResponse>(),
+    }),
+    signInState: defineRoute({
+      path: "/connections/sign-ins/:flowId",
+      method: "get",
+      request: noRequest<PathFlowId>(),
+      response: jsonResponse<WorkspaceSignInState>(),
+    }),
+    locateThread: defineRoute({
+      path: "/connections/locate-thread",
+      method: "get",
+      request: queryRequest<EmptyInput, LocateThreadQuery>(
+        locateThreadQuerySchema,
+      ),
+      response: jsonResponse<LocateThreadResponse>(),
+    }),
+    listIncoming: defineRoute({
+      path: "/connections/incoming",
+      method: "get",
+      request: noRequest(),
+      response: jsonResponse<IncomingWorkspaceConnectionListResponse>(),
+    }),
+    revokeIncoming: defineRoute({
+      path: "/connections/incoming/:id",
+      method: "delete",
+      request: noRequest<PathId>(),
+      response: jsonResponse<RevokeIncomingConnectionResponse>(),
+    }),
+    approveDeviceSignIn: defineRoute({
+      path: "/connections/incoming/device-approvals",
+      method: "post",
+      request: jsonRequest<EmptyInput, ApproveDeviceSignInRequest>(
+        approveDeviceSignInRequestSchema,
+      ),
+      response: jsonResponse<ApproveDeviceSignInResponse>(),
+    }),
+    get: defineRoute({
+      path: "/connections/:id",
+      method: "get",
+      request: noRequest<PathId>(),
+      response: jsonResponse<WorkspaceConnection>(),
+    }),
+    remove: defineRoute({
+      path: "/connections/:id",
+      method: "delete",
+      request: noRequest<PathId>(),
+      response: jsonResponse<RemoveWorkspaceConnectionResponse>(),
+    }),
+    reconnect: defineRoute({
+      path: "/connections/:id/reconnect",
+      method: "post",
+      request: noRequest<PathId>(),
+      response: jsonResponse<WorkspaceConnection>(),
+    }),
+    resume: defineRoute({
+      path: "/connections/resume",
+      method: "post",
+      request: noRequest(),
+      response: jsonResponse<WorkspaceConnectionListResponse>(),
+    }),
+  },
   access: {
     session: defineRoute({
       path: "/access/session",

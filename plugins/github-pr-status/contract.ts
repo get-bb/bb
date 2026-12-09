@@ -211,6 +211,7 @@ const actionOutputSchema = z.object({ message: z.string() }).strict();
 
 export const githubPrStatusRpcContract = defineRpcContract({
   pullRequests: {
+    experimental_connectionScope: "threads:read",
     experimental_description:
       "The GitHub pull request for each environment's current branch, keyed by environment id.",
     input: z

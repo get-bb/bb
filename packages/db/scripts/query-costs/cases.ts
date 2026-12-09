@@ -13,6 +13,7 @@ import { QUEUED_THREAD_MESSAGES_COST_CASES } from "./queued-thread-messages-case
 import { THREAD_FILES_COST_GROUP } from "./thread-files-cases.js";
 import { SETTINGS_MAINTENANCE_COST_GROUP } from "./settings-maintenance-cases.js";
 import { THREADS_COST_GROUP } from "./threads-cases.js";
+import { WORKSPACE_CONNECTIONS_COST_GROUP } from "./workspace-connections-cases.js";
 
 const ALL_GROUPS: readonly RegisteredCostGroup[] = [
   registerCostGroup({
@@ -35,6 +36,7 @@ const ALL_GROUPS: readonly RegisteredCostGroup[] = [
   CREDENTIALS_ATTACHMENTS_COST_GROUP,
   THREAD_FILES_COST_GROUP,
   ACCESS_CREDENTIALS_COST_GROUP,
+  WORKSPACE_CONNECTIONS_COST_GROUP,
 ];
 
 function selectedGroupNames(): ReadonlySet<string> | null {

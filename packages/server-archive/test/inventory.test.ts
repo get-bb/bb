@@ -32,6 +32,7 @@ describe("listServerOwnedEntries", () => {
       "auth-secret",
       "bb.db",
       "config.json",
+      "connections",
       "env.json",
       "machine-environment-key",
       "plugins/automations/marketplace.json",

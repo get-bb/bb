@@ -24,6 +24,9 @@ Messaging:
     --compact-first                        Compact the idle thread's context, then send when compaction finishes
     --file <path>                          CLI-local absolute path, file: URL, or uploaded file path
     --image <path>                         CLI-local absolute path, file: URL, or uploaded image path
+    --workspace <name>                     Send to a thread on a connected workspace; without it an ID
+                                           that is not local is looked up on connected workspaces.
+                                           The message carries no sender thread there
 
   Tell steers by default, delivering the message immediately into the active
   turn. Use --mode queue for non-urgent follow-ups that can wait until the agent
@@ -105,6 +108,8 @@ Interactions:
                                            Answer a plugin form: a plugin's own request, or a request the agent raised through a provider (kind `<pluginId>/<name>`)
     --self                                 Target current thread (every subcommand)
     --json                                 Machine-readable output (every subcommand)
+    --workspace <name>                     list and show only: read a thread on a connected workspace
+                                           (see `bb guide machines`)
 
   `answer` may skip questions that `show` marks Optional.
   `show` prints a plugin form's `Data` so you can shape the `--value` JSON.

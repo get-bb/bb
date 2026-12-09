@@ -8,7 +8,7 @@ Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edi
 
 Takes no arguments.
 
-Returns: `{ moveId: string; state: "preparing" | "switching" | "recovery_required" | "completed" | "failed" | "cancelled"; mode: "connect" | "direct"; targetHostId: string; targetHostName: string; serverUrl: string; destinationStatusUrl: string | null; startedAt: number; finishedAt: number | null; error: { s…`
+Returns: `{ moveId: string; state: "failed" | "preparing" | "switching" | "recovery_required" | "completed" | "cancelled"; mode: "connect" | "direct"; targetHostId: string; targetHostName: string; serverUrl: string; destinationStatusUrl: string | null; startedAt: number; finishedAt: number | null; error: { s…`
 
 ## experimental_server.checkMove
 
@@ -45,7 +45,7 @@ Returns: `ServerExportResult`
 }
 ```
 
-Returns: `{ move: { moveId: string; state: "preparing" | "switching" | "recovery_required" | "completed" | "failed" | "cancelled"; mode: "connect" | "direct"; targetHostId: string; targetHostName: string; serverUrl: string; destinationStatusUrl: string | null; startedAt: number; finishedAt: number | null; er…`
+Returns: `{ move: { moveId: string; state: "failed" | "preparing" | "switching" | "recovery_required" | "completed" | "cancelled"; mode: "connect" | "direct"; targetHostId: string; targetHostName: string; serverUrl: string; destinationStatusUrl: string | null; startedAt: number; finishedAt: number | null; er…`
 
 ## experimental_server.retrySweepFailures
 
@@ -66,7 +66,7 @@ Returns: `{ retried: number; }`
 }
 ```
 
-Returns: `{ moveId: string; state: "preparing" | "switching" | "recovery_required" | "completed" | "failed" | "cancelled"; mode: "connect" | "direct"; targetHostId: string; targetHostName: string; serverUrl: string; destinationStatusUrl: string | null; startedAt: number; finishedAt: number | null; error: { s…`
+Returns: `{ moveId: string; state: "failed" | "preparing" | "switching" | "recovery_required" | "completed" | "cancelled"; mode: "connect" | "direct"; targetHostId: string; targetHostName: string; serverUrl: string; destinationStatusUrl: string | null; startedAt: number; finishedAt: number | null; error: { s…`
 
 ## experimental_server.sweepFailures
 

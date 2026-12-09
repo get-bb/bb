@@ -88,6 +88,7 @@ export interface TestAppHarness {
 
 export interface RunningTestServer extends TestAppHarness {
   baseUrl: string;
+  workspaceConnections: ReturnType<typeof createApp>["workspaceConnections"];
   localAuthorization: string;
   close(): Promise<void>;
 }
@@ -480,8 +481,14 @@ export async function startTestServer(
 ): Promise<RunningTestServer> {
   const harness = await createTestAppHarness(overrides);
   let addressInfo: AddressInfo | null = null;
-  const { app, closeWebSockets, injectWebSocket, pluginService, serverMove } =
-    createApp(harness.deps);
+  const {
+    app,
+    closeWebSockets,
+    injectWebSocket,
+    pluginService,
+    serverMove,
+    workspaceConnections,
+  } = createApp(harness.deps);
   const server = serve(
     {
       hostname: TEST_SERVER_HOST,
@@ -505,6 +512,7 @@ export async function startTestServer(
     app,
     pluginService,
     serverMove,
+    workspaceConnections,
     baseUrl: `http://${TEST_SERVER_HOST}:${resolvedAddress.port}`,
     localAuthorization: await localAuthorization(harness.config.dataDir),
     async close(): Promise<void> {
@@ -517,6 +525,7 @@ export async function startTestServer(
           resolve();
         });
       });
+      workspaceConnections.stop();
       await closeWebSockets();
       await closeServer;
       await pluginService.stop();

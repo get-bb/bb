@@ -1333,6 +1333,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "RPC error codes may grow: switch on error.code with a fallback. Newer server codes become unknown_error with the original serverCode; transport_error and invalid_response cover client failures. CLI output preserves unknown codes",
           "Before a handler runs, the route fails with plugin_not_found (404), plugin_not_running (503), invalid_caller (403), forbidden_origin (403) or unsupported_media_type (415)",
           'An HTTP route with auth "local" and experimental_oauthScope also admits OAuth clients a gate let in with that scope; a client without it gets 403 before the handler runs',
+          'A contract method with experimental_connectionScope ("threads:read" or "threads:tell") can be called by a connected bb workspace granted that scope; core answers any other connection call with 403 before the handler runs',
         ],
         apiSymbols: [
           "PluginRpc",
@@ -1853,6 +1854,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Filter and rank picker options with bb's own fuzzy search, experimental_searchPickerOptions({ options, query, getLabel, getAliases }) from @get-bb/plugin-sdk/app",
           "Read a removed machine's name with sdk.hosts.get({ hostId, includeRemoved: true }), which returns it disconnected instead of failing with 404",
           "Narrow a rejected bb.sdk call with error instanceof experimental_BbHttpError from @get-bb/plugin-sdk, then read status, code (the server's error code or null) and body; it matches errors thrown by the host's copy of the SDK",
+          "Read this bb's connections to other bb workspaces and the bbs connected to it with sdk.experimental_connections while the workspaceConnections experiment is on; creating, approving and resuming a connection stays with a person in a signed-in browser or the desktop app",
         ],
         apiSymbols: [
           "BbPluginApi",
@@ -1873,6 +1875,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "PluginBbSdk.hosts.get",
           "PluginBbSdk.hosts.experimental_discoverRepos",
           "PluginBbSdk.experimental_promptHistory.list",
+          "PluginBbSdk.experimental_connections",
           "PluginBbSdk.environments.experimental_cleanup",
           "PluginBbSdk.plugins.experimental_getSafeMode",
           "PluginBbSdk.plugins.experimental_setSafeMode",

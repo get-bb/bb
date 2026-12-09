@@ -1268,6 +1268,13 @@
       "when": 1796793725040,
       "tag": "0180_users_required",
       "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "6",
+      "when": 1796796248324,
+      "tag": "0181_workspace_connections",
+      "breakpoints": true
     }
   ]
 }

@@ -249,6 +249,26 @@ function localRouteAuthProblem(
       };
 }
 
+function connectionRpcProblem(
+  context: Context,
+  connectionScope: "threads:read" | "threads:tell" | null,
+): { code: string; error: string } | null {
+  const access = getRequestAccess(context);
+  if (access.kind !== "connection") return null;
+  if (connectionScope === null) {
+    return {
+      code: "connection_route_forbidden",
+      error: "A connected workspace cannot call this plugin method",
+    };
+  }
+  return access.grant.scopes.includes(connectionScope)
+    ? null
+    : {
+        code: "insufficient_scope",
+        error: `This connection was not granted the "${connectionScope}" scope`,
+      };
+}
+
 function isStringArray(value: unknown): value is string[] {
   return (
     Array.isArray(value) && value.every((entry) => typeof entry === "string")
@@ -1059,7 +1079,10 @@ export function registerPluginRoutes(
     const id = context.req.param("id");
     const method = context.req.param("method");
     context.header("Cache-Control", "no-store");
-    const problem = localAuthProblem(context, deps);
+    const problem =
+      getRequestAccess(context).kind === "connection"
+        ? null
+        : localAuthProblem(context, deps);
     if (problem) {
       return context.json(
         { ok: false, error: { code: problem.code, message: problem.error } },
@@ -1134,6 +1157,22 @@ export function registerPluginRoutes(
           },
         },
         404,
+      );
+    }
+    const connectionProblem = connectionRpcProblem(
+      context,
+      lookup.value.connectionScope,
+    );
+    if (connectionProblem !== null) {
+      return context.json(
+        {
+          ok: false,
+          error: {
+            code: connectionProblem.code,
+            message: connectionProblem.error,
+          },
+        },
+        403,
       );
     }
     const outcome = await plugins.invokeRpcHandler(

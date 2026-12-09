@@ -209,6 +209,7 @@ export interface PluginWebSocketRouteRecord {
 export interface PluginRpcHandler {
   whileWatched?: boolean;
   declarations: ContractTagDeclarations<unknown, unknown>;
+  connectionScope: "threads:read" | "threads:tell" | null;
   publication: ReturnType<typeof publishRpcMethod>;
   inputSchema: StandardSchemaV1;
   outputSchema: StandardSchemaV1;

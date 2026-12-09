@@ -16,6 +16,7 @@ import {
 import { LOCAL_ACCESS_TOKEN_PREFIX } from "@bb/config/local-access-token";
 import { PLUGIN_RPC_CALLER_HEADER } from "./services/plugins/plugin-rpc-caller.js";
 import type { MachineAuthService } from "./services/machine-auth.js";
+import type { ConnectionAccessGrant } from "./services/connections/incoming.js";
 
 export const TUNNEL_MARKER_HEADER_NAME = "x-bb-tunnel-marker";
 const GATE_HEADER_PREFIX = "x-bb-gate-";
@@ -34,6 +35,7 @@ export type RequestAccess =
   | { kind: "machine"; via: "host-key"; hostId: string }
   | { kind: "machine"; via: "connect"; connectMachineId: string | null }
   | { kind: "oauth" }
+  | { kind: "connection"; grant: ConnectionAccessGrant }
   | {
       kind: "anonymous";
       via: "connect" | "direct";
@@ -289,11 +291,32 @@ function openWhenSignInIsOptional(
     : access;
 }
 
+export const CONNECTION_ACCESS_ENV: unique symbol = Symbol(
+  "bb.workspace-connection-access",
+);
+
+export interface ConnectionDispatchEnv {
+  [CONNECTION_ACCESS_ENV]: ConnectionAccessGrant;
+}
+
+function connectionDispatchGrant(env: unknown): ConnectionAccessGrant | null {
+  if (typeof env !== "object" || env === null) return null;
+  if (!(CONNECTION_ACCESS_ENV in env)) return null;
+  return (env as ConnectionDispatchEnv)[CONNECTION_ACCESS_ENV];
+}
+
 export async function resolveRequestAccess(
   context: Context,
   deps: RequestAccessDeps,
   remoteAddress: string | undefined,
 ): Promise<RequestAccess> {
+  const grant = connectionDispatchGrant(context.env);
+  if (grant !== null) {
+    sanitizeGateHeaders(context, false);
+    const access: RequestAccess = { kind: "connection", grant };
+    context.set(REQUEST_ACCESS_CONTEXT_KEY, access);
+    return access;
+  }
   const marker = context.req.header(TUNNEL_MARKER_HEADER_NAME);
   const viaTunnel =
     marker !== undefined && deps.access.isTunnelMarker(marker.trim());
@@ -351,6 +374,8 @@ const AUTHENTICATED_PATH_PATTERN = /^\/(?:api|ws)(?:\/|$)/iu;
 const PLUGIN_WIRE_PATH_PATTERN = /^\/api\/v1\/plugins\/[^/]+\/http(?:\/|$)/u;
 const PUBLIC_API_REQUESTS = new Set([
   "GET /api/v1/access/session",
+  "GET /api/v1/connections/socket",
+  "GET /api/v1/connections/oauth/callback",
   "POST /api/v1/access/pairings/redeem",
   "POST /api/v1/access/token",
 ]);

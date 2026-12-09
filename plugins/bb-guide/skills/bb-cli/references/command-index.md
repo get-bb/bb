@@ -17,6 +17,19 @@ This index lists every command path that the core CLI registers, including alias
 - `bb access list`
 - `bb access revoke`
 
+## connection
+
+- `bb connection`
+- `bb connection add`
+- `bb connection list`
+- `bb connection show`
+- `bb connection reconnect`
+- `bb connection resume`
+- `bb connection remove`
+- `bb connection incoming`
+- `bb connection revoke`
+- `bb connection approve`
+
 ## settings
 
 - `bb settings`

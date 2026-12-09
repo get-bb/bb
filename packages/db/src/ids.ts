@@ -73,3 +73,7 @@ export function createTerminalSessionId(): string {
 export function createAccessCredentialId(): string {
   return createId("acc");
 }
+
+export function createWorkspaceConnectionId(): string {
+  return createId("wcn");
+}

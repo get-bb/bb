@@ -1786,6 +1786,10 @@ const rpcDescriptionSchema = z
   .max(4096)
   .optional()
   .transform((value) => value ?? null);
+const rpcConnectionScopeSchema = z
+  .enum(["threads:read", "threads:tell"])
+  .optional()
+  .transform((value) => value ?? null);
 const rpcPublicationOptionsSchema = z
   .object({
     experimental_discoverable: z.boolean().default(false),
@@ -1817,6 +1821,9 @@ function readRpcMethodContract(
   const description = rpcDescriptionSchema.parse(
     Reflect.get(value, "experimental_description"),
   );
+  const connectionScope = rpcConnectionScopeSchema.parse(
+    Reflect.get(value, "experimental_connectionScope"),
+  );
   const declarations: ContractTagDeclarations<unknown, unknown> = {};
   for (const name of ["tags", "keyTags", "invalidates"] as const) {
     const declaration = Reflect.get(value, name);
@@ -1831,6 +1838,9 @@ function readRpcMethodContract(
     output,
     ...declarations,
     ...(description === null ? {} : { experimental_description: description }),
+    ...(connectionScope === null
+      ? {}
+      : { experimental_connectionScope: connectionScope }),
   };
 }
 
@@ -3229,6 +3239,7 @@ export function normalizeWebSocketRouteRegistration(
 
 type RpcRegistrationRecord = {
   declarations: ContractTagDeclarations<unknown, unknown>;
+  connectionScope: "threads:read" | "threads:tell" | null;
   publication: ReturnType<typeof publishRpcMethod>;
   inputSchema: StandardSchemaV1;
   outputSchema: StandardSchemaV1;
@@ -3288,6 +3299,7 @@ export function normalizeRpcRegistration(
       {
         publication: publishRpcMethod(name, methodContract, publicationOptions),
         declarations: methodContract,
+        connectionScope: methodContract.experimental_connectionScope ?? null,
         inputSchema: methodContract.input,
         outputSchema: methodContract.output,
         handler,

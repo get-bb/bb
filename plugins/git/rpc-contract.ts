@@ -52,6 +52,7 @@ export const gitRpcContract = defineRpcContract({
     keyTags: (key) => [gitStatusTag(key)],
   },
   workspaceStatus: {
+    experimental_connectionScope: "threads:read",
     experimental_description:
       "Git status of one environment's folder, compared with mergeBaseBranch when given.",
     input: environmentInputSchema
@@ -61,6 +62,7 @@ export const gitRpcContract = defineRpcContract({
     tags: ({ environmentId }) => [gitStatusTag(environmentId)],
   },
   diff: {
+    experimental_connectionScope: "threads:read",
     experimental_description:
       "The unified diff, file list and shortstat for one environment and target.",
     input: environmentInputSchema

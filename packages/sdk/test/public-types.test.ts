@@ -214,6 +214,7 @@ interface NodeSurface {
 
 type ExpectedBbSdkKey =
   | "experimental_access"
+  | "experimental_connections"
   | "experimental_desktopBrowsers"
   | "experimental_promptHistory"
   | "experimental_server"

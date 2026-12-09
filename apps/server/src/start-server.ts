@@ -405,6 +405,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     pluginCatalogService,
     pluginService,
     serverMove,
+    workspaceConnections,
   } = createApp(
     {
       access,
@@ -608,6 +609,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       });
     }
     pluginCatalogService.startPeriodicRefresh();
+    workspaceConnections.start();
     sweepInterval = setInterval(() => {
       access.sweepExpired();
       if (!isServerMoveFrozen(db)) {
@@ -629,6 +631,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     }
     shutdownPromise = (async () => {
       hub.stopClientChangeNotifications();
+      workspaceConnections.stop();
       serverMove.dispose();
       appUpdate.dispose();
       providerModelCatalogPrewarm?.stop();

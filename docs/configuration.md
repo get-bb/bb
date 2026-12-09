@@ -1299,6 +1299,19 @@ either way.
   badge counts plugin updates. While it is off, the six-hourly background check,
   `bb plugin outdated`, `bb plugin update`, and Settings → Installed plugins
   work as before.
+- `workspaceConnections` turns on connections to your other bb workspaces
+  (`bb connection`, `--workspace` on `bb thread list`, `show`, `tell` and
+  `interactions`, and `sdk.experimental_connections`). Turn it on on both
+  bbs. While it is off, the bb serves none of the connection OAuth endpoints
+  (`/.well-known/oauth-authorization-server`, `/oauth2/*`, `/device/*`), the
+  `/oauth/*` approval pages, `/api/v1/connections` routes or the connection
+  socket: each answers 403 `workspace_connections_disabled` with a message
+  naming the experiment. It dials none of its connections and closes those
+  open to it, and the CLI and SDK fail with the same message. Connections,
+  grants and token files are kept, and turning it back on serves and dials
+  them again without signing in. Migrations create the tables either way. It
+  stays off for early adopters. See Connect to other workspaces in
+  `bb guide machines`.
 - `serverRoutes` (on for early adopters) advertises every available server
   access route (see [Multi-machine](#multi-machine)) to machines in daemon
   session open and to apps in `/system/config` `routes`, and makes the
