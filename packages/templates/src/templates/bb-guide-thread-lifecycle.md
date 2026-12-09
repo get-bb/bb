@@ -68,6 +68,13 @@ Background tasks:
   provider never accepted stays queued as Not sent (`waitingOn.kind`
   `superseded`) until you send or delete it.
   SDK: `threads.retry({ threadId, turnRequestId?, sendAt?, reason? })`.
+  `bb thread show` (and `threads.get`, as `failedTurn`) reports the turn a
+  retry would re-submit: its request id, whether the agent received it
+  (`inputAccepted`), and whether a retry is already queued (`retryQueued`).
+  It is null when the thread is not in error, failed while setting up its
+  environment, or failed before dispatching a turn; retry refuses exactly
+  then. The app's failed-turn notice above the composer (Resend or
+  Continue) reads the same field.
 
   With the `resumeThreadsAfterRestart` general setting, a
   turn cut off because a machine's daemon came back as a new process (bb quit,

@@ -2091,8 +2091,8 @@ export interface ExperimentalThreadInfoProps {
 /**
  * A thread as {@link PluginSdkApp.experimental_useThread} reports it: the
  * fields `useSdk().threads.get` returns, without `activeBackgroundAgentCount`,
- * `canRestoreEnvironment`, `canEditMessages`, `canSpawnChild` and
- * `queuedMessageCount`, which only that request computes. Read those from
+ * `canRestoreEnvironment`, `canEditMessages`, `canSpawnChild`, `failedTurn`
+ * and `queuedMessageCount`, which only that request computes. Read those from
  * `threads.get` when you need them. `runtime.failure` is `"provisioning"`
  * while the thread is in `error` because setting up its environment failed,
  * and null otherwise; the thread's next status change clears it.

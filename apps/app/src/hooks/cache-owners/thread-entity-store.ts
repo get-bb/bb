@@ -65,6 +65,7 @@ const DETAIL_FACET: Record<DetailFacetKey, true> = {
   canRestoreEnvironment: true,
   canEditMessages: true,
   canSpawnChild: true,
+  failedTurn: true,
   queuedMessageCount: true,
   workEnvironmentIds: true,
 };

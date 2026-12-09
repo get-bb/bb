@@ -726,6 +726,7 @@ function liftThreadListPlaceholder(
     canRestoreEnvironment: false,
     canEditMessages: false,
     canSpawnChild: false,
+    failedTurn: null,
     queuedMessageCount: 0,
   };
 }

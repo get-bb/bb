@@ -11,7 +11,11 @@ import type { ExperimentalMessageActionSurface } from "@get-bb/plugin-sdk";
 import { MessageActionSurfaceProvider } from "@/lib/message-action-surface";
 import { nanoid } from "nanoid";
 import type { Environment } from "@bb/domain";
-import type { ThreadResponse, TimelineRow } from "@bb/server-contract";
+import type {
+  ThreadFailedTurn,
+  ThreadResponse,
+  TimelineRow,
+} from "@bb/server-contract";
 import { appendQuoteAndAttachmentsToDraft } from "@get-bb/plugin-sdk/internal/composer-handle";
 import {
   arePromptDraftStatesEqual,
@@ -22,6 +26,9 @@ import {
   type PromptMentionLinkResolver,
 } from "@bb/client-core";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { Button } from "@bb/shared-ui/button";
+import { Icon } from "@bb/shared-ui/icon";
+import { PromptStackCard } from "@/components/promptbox/banner/PromptStackCard";
 import { OverflowFade } from "@bb/shared-ui/overflow-fade";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import {
@@ -78,6 +85,7 @@ import {
 } from "@/hooks/queries/child-thread-pending-interactions";
 import {
   useEditThreadMessage,
+  useRetryThreadTurn,
   useSendThreadMessage,
 } from "@/hooks/mutations/thread-runtime-mutations";
 import {
@@ -511,6 +519,54 @@ function useComposerFocusRequestKey(
   return focusRequest === undefined ? nonce : `${nonce}:${focusRequest}`;
 }
 
+function FailedTurnNotice({
+  failedTurn,
+  threadId,
+}: {
+  failedTurn: ThreadFailedTurn;
+  threadId: string;
+}) {
+  const retry = useRetryThreadTurn();
+
+  return (
+    <PromptStackCard ariaLabel="Failed turn" className="mb-2 overflow-hidden">
+      <div
+        role="status"
+        className="flex min-h-8 items-center gap-1.5 py-1 pr-1 pl-3 text-xs"
+      >
+        <Icon
+          name="AlertTriangle"
+          className="size-3.5 shrink-0 text-warning-text"
+          aria-hidden="true"
+        />
+        <span className="shrink-0 font-medium text-foreground">
+          {failedTurn.inputAccepted ? "Turn failed" : "Not delivered"}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-muted-foreground">
+          {failedTurn.inputAccepted
+            ? "The agent stopped before finishing this turn."
+            : "The agent never received this message."}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-6 px-2"
+          disabled={retry.isPending}
+          onClick={() =>
+            retry.mutate({
+              threadId,
+              turnRequestId: failedTurn.turnRequestId,
+            })
+          }
+        >
+          {failedTurn.inputAccepted ? "Continue" : "Resend"}
+        </Button>
+      </div>
+    </PromptStackCard>
+  );
+}
+
 export function ThreadScreen({
   composer,
   environment,
@@ -563,6 +619,10 @@ export function ThreadScreen({
     () => new Set(collectConversationRows(timelineRows).map((row) => row.id)),
     [timelineRows],
   );
+  const failedTurn =
+    thread.failedTurn !== null && !thread.failedTurn.retryQueued
+      ? thread.failedTurn
+      : null;
   const isThreadTimelinePending = timelineLoading && timelineRows.length === 0;
 
   const { handleEditSentMessage, inlineMessageEditor, sentMessageEdit } =
@@ -679,6 +739,20 @@ export function ThreadScreen({
     />
   ) : null;
 
+  const composerFooter =
+    promptArea !== null ? (
+      <>
+        {failedTurn !== null ? (
+          <FailedTurnNotice
+            key={failedTurn.turnRequestId}
+            failedTurn={failedTurn}
+            threadId={thread.id}
+          />
+        ) : null}
+        {promptArea}
+      </>
+    ) : null;
+
   switch (presentation.kind) {
     case "page":
       return (
@@ -699,7 +773,7 @@ export function ThreadScreen({
               scrollAreaClassName="scroll-pt-4"
               contentClassName="gap-2 pt-4"
               footerClassName="chat-prompt-box"
-              footer={promptArea}
+              footer={composerFooter}
               scrollOverlay={
                 <>
                   <ThreadContextCard />
@@ -722,7 +796,7 @@ export function ThreadScreen({
         <WithoutThreadContextCard>
           <ThreadScreenPanelShell
             presentation={presentation}
-            promptArea={promptArea}
+            promptArea={composerFooter}
             surface={surface}
             threadId={thread.id}
           />

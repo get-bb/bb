@@ -2099,6 +2099,26 @@ describe("createRealtimeCacheEffects", () => {
     effects.dispose();
   });
 
+  it("refreshes a failed thread's detail on queue changes so a queued retry hides Retry", () => {
+    vi.useFakeTimers();
+    const { effects, queryClient } = createRealtimeEffectsTestContext();
+    const threadKey = threadQueryKey("thr_failed");
+    queryClient.setQueryData(threadKey, { id: "thr_failed", status: "error" });
+
+    effects.handleChanged({
+      type: "changed",
+      entity: "thread",
+      id: "thr_failed",
+      metadata: { projectId: "project-1" },
+      changes: ["queue-changed"],
+    });
+    vi.advanceTimersByTime(50);
+
+    expect(queryClient.getQueryState(threadKey)?.isInvalidated).toBe(true);
+
+    effects.dispose();
+  });
+
   it("uses thread project metadata to refresh only affected project thread lists for read-state changes", async () => {
     vi.useFakeTimers();
     const { effects, queryClient } = createRealtimeEffectsTestContext();

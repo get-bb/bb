@@ -633,6 +633,8 @@ Returns: `{ id: string; projectId: string; environmentId: string | null; provide
 
 ## threads.retry
 
+Re-submit a failed turn. The retry is an ordinary dispatch attempt, so a `sendAt` in the future queues it on the clock and a `message.dispatch` hook can still hold it; the response says which of the two happened. Refused unless the thread's `failedTurn` is set and its `retryQueued` is false.
+
 `args`:
 
 ```ts
