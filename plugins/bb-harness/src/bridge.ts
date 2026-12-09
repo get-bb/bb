@@ -119,13 +119,23 @@ export interface TurnAgentInput {
 }
 
 export interface AgentChoices {
-  settingsFor(options: TurnStartParams["options"]): {
+  settingsFor(
+    options: TurnStartParams["options"],
+    current?: ModelRef,
+  ): {
     model: ModelRef;
     thinkingLevel?: ModelThinkingLevel;
     instructions?: string;
   };
   contextWindowOf(model: ModelRef): number | null;
+  sessionOptionsFor?(model: ModelRef): readonly object[];
 }
+
+const SESSION_OPTIONS_STATE = "bb/session-options";
+type ThreadDeltaPayload = Extract<
+  ThreadDelta,
+  { kind: "extension.state" }
+>["payload"];
 
 export function providerThreadIdFor(conversationId: ConversationId): string {
   return `pi-conversation:${conversationId}`;
@@ -227,7 +237,27 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       model: modelRefFor(options.model),
     }));
   const windowOf = args.agent?.contextWindowOf ?? contextWindowFor;
+  const publishedOptions = new Map<string, string>();
   let disposed = false;
+
+  function publishOptions(threadId: string, model: ModelRef): void {
+    const optionsFor = args.agent?.sessionOptionsFor;
+    if (optionsFor === undefined) {
+      return;
+    }
+    const said = JSON.stringify({ options: optionsFor(model) });
+    if (publishedOptions.get(threadId) === said) {
+      return;
+    }
+    publishedOptions.set(threadId, said);
+    host.emit(threadId, [
+      {
+        kind: "extension.state",
+        extensionKind: SESSION_OPTIONS_STATE,
+        payload: JSON.parse(said) as ThreadDeltaPayload,
+      },
+    ]);
+  }
 
   function workOf(threadId: string): Promise<void> | undefined {
     return runs.get(threadId)?.done ?? compactions.get(threadId);
@@ -850,7 +880,8 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
           `The conversation of thread ${params.threadId} is not in this server's storage`,
         );
       }
-      const settings = settingsFor(params.options);
+      const before = await conversation.agent(PI_CONTEXT);
+      const settings = settingsFor(params.options, before.model);
       const { model } = settings;
       args.stops?.clear(conversation.id);
       args.nested?.clear(conversation.id);
@@ -893,6 +924,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         }),
         startEntryId: record.entry,
       });
+      publishOptions(params.threadId, model);
     },
 
     async recoverThreads(params) {
@@ -988,6 +1020,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         await args.idle?.forget(conversation.id).catch(() => undefined);
       }
       shownCompactions.delete(threadId);
+      publishedOptions.delete(threadId);
       const forgotten = await server.forget(threadId);
       if (forgotten === undefined) {
         return;

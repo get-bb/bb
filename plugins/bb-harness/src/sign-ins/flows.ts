@@ -6,6 +6,7 @@ import type {
   Credential,
 } from "@earendil-works/pi-ai";
 import type { Provider } from "@earendil-works/pi-ai/models";
+import { accountEmail, accountLabel, providerOfAccount } from "./accounts.js";
 import { nameOf, signInMethods } from "./providers.js";
 import type { SignInStore } from "./store.js";
 
@@ -120,7 +121,12 @@ export function forTheWeb(instructions: string): string {
 }
 
 export interface SignInFlows {
-  start(providerId: string, kind: SignInKind): Promise<SignInStep>;
+  start(
+    providerId: string,
+    kind: SignInKind,
+    account?: string,
+    add?: boolean,
+  ): Promise<SignInStep>;
   step(
     id: string,
     rev: number | undefined,
@@ -128,7 +134,12 @@ export interface SignInFlows {
   ): Promise<SignInStep>;
   answer(id: string, promptId: string, value: string): Promise<SignInStep>;
   cancel(id: string): SignInStep;
-  setKey(providerId: string, key: string): Promise<void>;
+  setKey(
+    providerId: string,
+    key: string,
+    account?: string,
+    add?: boolean,
+  ): Promise<void>;
   dispose(): void;
 }
 
@@ -137,6 +148,7 @@ export interface SignInFlowsArgs {
   store: SignInStore;
   agentName: string;
   now?: () => number;
+  single?: (providerId: string) => boolean;
 }
 
 export function createSignInFlows(args: SignInFlowsArgs): SignInFlows {
@@ -155,6 +167,62 @@ export function createSignInFlows(args: SignInFlowsArgs): SignInFlows {
       );
     }
     return found;
+  }
+
+  function accountTo(
+    providerId: string,
+    account: string | undefined,
+    add: boolean | undefined,
+  ): string {
+    if (account !== undefined) {
+      if (
+        providerOfAccount(account) !== providerId ||
+        !args.store.accounts(providerId).some((kept) => kept.id === account)
+      ) {
+        throw new SignInError(
+          "not_found",
+          "That account is no longer signed in. Add it again.",
+        );
+      }
+      return account;
+    }
+    if (add === true && args.single?.(providerId) !== true) {
+      return args.store.newAccountId(providerId);
+    }
+    return args.store.defaultAccount(providerId) ?? providerId;
+  }
+
+  function labelFor(providerId: string, credential: Credential): string {
+    const email = accountEmail(credential);
+    if (email !== undefined) {
+      return email;
+    }
+    const taken = new Set(
+      args.store
+        .accounts(providerId)
+        .map((kept, index) => accountLabel(kept.label, index)),
+    );
+    let index = 0;
+    while (taken.has(accountLabel(undefined, index))) {
+      index += 1;
+    }
+    return accountLabel(undefined, index);
+  }
+
+  async function keep(
+    providerId: string,
+    accountId: string,
+    credential: Credential,
+  ): Promise<void> {
+    const accounts = args.store.accounts(providerId);
+    const known = accounts.some((kept) => kept.id === accountId);
+    await args.store.put(
+      accountId,
+      credential,
+      known || accounts.length === 0
+        ? accountEmail(credential)
+        : labelFor(providerId, credential),
+    );
   }
 
   function moved(one: Running): void {
@@ -319,8 +387,9 @@ export function createSignInFlows(args: SignInFlowsArgs): SignInFlows {
   }
 
   return {
-    async start(providerId, kind) {
+    async start(providerId, kind, account, add) {
       const from = providerOf(providerId);
+      const accountId = accountTo(from.id, account, add);
       const method =
         kind === "subscription" ? from.auth.oauth : from.auth.apiKey;
       const login = method?.login?.bind(method) as
@@ -395,7 +464,7 @@ export function createSignInFlows(args: SignInFlowsArgs): SignInFlows {
           if (one.ended) {
             return;
           }
-          await args.store.put(from.id, credential);
+          await keep(from.id, accountId, credential);
           end(one, "done");
         })
         .catch((error: unknown) => {
@@ -443,8 +512,9 @@ export function createSignInFlows(args: SignInFlowsArgs): SignInFlows {
       return shown(one);
     },
 
-    async setKey(providerId, key) {
+    async setKey(providerId, key, account, add) {
       const from = providerOf(providerId);
+      const accountId = accountTo(from.id, account, add);
       if (!signInMethods(from).some((entry) => entry.kind === "key")) {
         throw new SignInError(
           "invalid",
@@ -459,7 +529,7 @@ export function createSignInFlows(args: SignInFlowsArgs): SignInFlows {
       if (before !== undefined) {
         end(before, "cancelled");
       }
-      await args.store.put(from.id, { type: "api_key", key: trimmed });
+      await keep(from.id, accountId, { type: "api_key", key: trimmed });
     },
 
     dispose() {

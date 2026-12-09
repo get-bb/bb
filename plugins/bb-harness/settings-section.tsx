@@ -7,6 +7,14 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@bb/shared-ui/button";
 import { ActivityMotion } from "@bb/shared-ui/activity-motion";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@bb/shared-ui/dropdown-menu";
 import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import {
@@ -17,6 +25,8 @@ import {
 import { EXPERIMENT_KEY } from "./src/declaration.js";
 import {
   signInsRpcContract,
+  type SignIn,
+  type SignInAccount,
   type SignInProvider,
   type SignInStepView,
 } from "./src/sign-ins/contract.js";
@@ -27,18 +37,19 @@ const RETRY_MS = 2_000;
 type Rpc = ReturnType<typeof useRpc<typeof signInsRpcContract>>;
 type Kind = "subscription" | "key";
 type Timer = ReturnType<typeof setTimeout> | undefined;
-type Open =
-  | { provider: string; what: "subscription" }
-  | { provider: string; what: "key" }
-  | { provider: string; what: "sign-out" }
-  | null;
+type What = "subscription" | "key" | "sign-out" | "rename" | "add";
+type Open = {
+  provider: string;
+  account?: string;
+  adding?: boolean;
+  what: What;
+} | null;
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function describeSignIn(provider: SignInProvider): string {
-  const signIn = provider.signIn;
+function describeSignIn(signIn: SignIn | null): string {
   if (signIn === null) {
     return "Not signed in";
   }
@@ -127,6 +138,8 @@ function PromptForm({
 function SubscriptionSignIn(props: {
   rpc: Rpc;
   provider: SignInProvider;
+  account?: string | undefined;
+  add?: boolean | undefined;
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -143,12 +156,16 @@ function SubscriptionSignIn(props: {
 function SignInAttempt({
   rpc,
   provider,
+  account,
+  add,
   onDone,
   onClose,
   onRetry,
 }: {
   rpc: Rpc;
   provider: SignInProvider;
+  account?: string | undefined;
+  add?: boolean | undefined;
   onDone: () => void;
   onClose: () => void;
   onRetry: () => void;
@@ -166,7 +183,12 @@ function SignInAttempt({
     const mine = {};
     shown.current = mine;
     rpc
-      .call("signIns.start", { provider: provider.id, kind: "subscription" })
+      .call("signIns.start", {
+        provider: provider.id,
+        kind: "subscription",
+        ...(account === undefined ? {} : { account }),
+        ...(add === true ? { add } : {}),
+      })
       .then(
         (started) => {
           if (shown.current !== mine) {
@@ -188,7 +210,7 @@ function SignInAttempt({
         void rpc.call("signIns.cancel", { id: left.id }).catch(() => {});
       }
     };
-  }, [provider.id, rpc]);
+  }, [account, add, provider.id, rpc]);
 
   const waitingId = step?.status === "waiting" ? step.id : null;
   const rev = step?.rev;
@@ -342,11 +364,15 @@ function SignInAttempt({
 function KeyForm({
   rpc,
   provider,
+  account,
+  add,
   onDone,
   onClose,
 }: {
   rpc: Rpc;
   provider: SignInProvider;
+  account?: string | undefined;
+  add?: boolean | undefined;
   onDone: () => void;
   onClose: () => void;
 }) {
@@ -362,7 +388,12 @@ function KeyForm({
         setBusy(true);
         setError(null);
         rpc
-          .call("signIns.setKey", { provider: provider.id, key: key.trim() })
+          .call("signIns.setKey", {
+            provider: provider.id,
+            key: key.trim(),
+            ...(account === undefined ? {} : { account }),
+            ...(add === true ? { add } : {}),
+          })
           .then(
             () => {
               setKey("");
@@ -406,7 +437,382 @@ function KeyForm({
   );
 }
 
-function ProviderRow({
+function RenameForm({
+  rpc,
+  provider,
+  account,
+  onDone,
+  onClose,
+}: {
+  rpc: Rpc;
+  provider: SignInProvider;
+  account: SignInAccount;
+  onDone: () => void;
+  onClose: () => void;
+}) {
+  const [label, setLabel] = useState(account.label);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <form
+      className="space-y-2 pt-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        rpc
+          .call("signIns.rename", {
+            provider: provider.id,
+            account: account.id,
+            label: label.trim(),
+          })
+          .then(onDone, (failure: unknown) => setError(errorText(failure)))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <div className="flex max-w-md items-center gap-2">
+        <Input
+          value={label}
+          onChange={(event) => setLabel(event.target.value)}
+          maxLength={80}
+          autoComplete="off"
+          aria-label={`Name of ${account.label}`}
+          placeholder="Work, Personal…"
+        />
+        <Button type="submit" variant="outline" disabled={busy}>
+          Save
+        </Button>
+        <Button type="button" variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+      {error === null ? null : (
+        <p role="alert" className="text-xs text-destructive-text">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function MethodButtons({
+  provider,
+  adding,
+  onPick,
+}: {
+  provider: SignInProvider;
+  adding: boolean;
+  onPick: (kind: Kind) => void;
+}) {
+  const offers = (kind: Kind): boolean =>
+    provider.methods.some((method) => method.kind === kind);
+  return (
+    <div className="flex gap-2">
+      {offers("subscription") ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={
+            adding
+              ? `Sign in to another ${provider.name} account`
+              : `Sign in to ${provider.name}`
+          }
+          onClick={() => onPick("subscription")}
+        >
+          Sign in
+        </Button>
+      ) : null}
+      {offers("key") ? (
+        <Button
+          type="button"
+          variant={offers("subscription") ? "ghost" : "outline"}
+          size="sm"
+          aria-label={
+            adding
+              ? `Add an API key for ${provider.name}`
+              : `Use an API key for ${provider.name}`
+          }
+          onClick={() => onPick("key")}
+        >
+          Use an API key
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function SignInPanel({
+  rpc,
+  provider,
+  what,
+  account,
+  add,
+  onDone,
+  onClose,
+}: {
+  rpc: Rpc;
+  provider: SignInProvider;
+  what: What | null;
+  account?: string | undefined;
+  add?: boolean | undefined;
+  onDone: () => void;
+  onClose: () => void;
+}) {
+  if (what === "subscription") {
+    return (
+      <SubscriptionSignIn
+        rpc={rpc}
+        provider={provider}
+        account={account}
+        add={add}
+        onDone={onDone}
+        onClose={onClose}
+      />
+    );
+  }
+  if (what === "key") {
+    return (
+      <KeyForm
+        rpc={rpc}
+        provider={provider}
+        account={account}
+        add={add}
+        onDone={onDone}
+        onClose={onClose}
+      />
+    );
+  }
+  return null;
+}
+
+function openFor(
+  open: Open,
+  provider: string,
+  account: string | undefined,
+  adding: boolean,
+): What | null {
+  return open !== null &&
+    open.provider === provider &&
+    open.account === account &&
+    (open.adding === true) === adding
+    ? open.what
+    : null;
+}
+
+function AccountMenu({
+  account,
+  busy,
+  onMakeDefault,
+  onRename,
+  onSignInAgain,
+  onSignOut,
+}: {
+  account: SignInAccount;
+  busy: boolean;
+  onMakeDefault: () => void;
+  onRename: () => void;
+  onSignInAgain: () => void;
+  onSignOut: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          disabled={busy}
+          className="size-8 shrink-0 text-muted-foreground data-[state=open]:bg-state-active data-[state=open]:text-foreground"
+          aria-label={`Actions for ${account.label}`}
+        >
+          <Icon name="MoreHorizontal" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" mobileTitle={account.label}>
+        {account.isDefault ? null : (
+          <DropdownMenuItem onSelect={onMakeDefault}>
+            Make default
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onSelect={onRename}>Rename</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onSignInAgain}>
+          Sign in again
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={onSignOut}>
+          Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function AccountRow({
+  rpc,
+  provider,
+  account,
+  open,
+  setOpen,
+  onChanged,
+}: {
+  rpc: Rpc;
+  provider: SignInProvider;
+  account: SignInAccount;
+  open: Open;
+  setOpen: (open: Open) => void;
+  onChanged: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const several = provider.accounts.length > 1;
+  const mine = openFor(open, provider.id, account.id, false);
+  const close = useCallback(() => setOpen(null), [setOpen]);
+  const done = useCallback(() => {
+    setOpen(null);
+    onChanged();
+  }, [onChanged, setOpen]);
+  const call = (work: () => Promise<unknown>): void => {
+    setBusy(true);
+    setError(null);
+    work()
+      .then(done, (failure: unknown) => setError(errorText(failure)))
+      .finally(() => setBusy(false));
+  };
+  const show = (what: What): void =>
+    setOpen({ provider: provider.id, account: account.id, what });
+  const signInAgain = (): void => {
+    const offered = provider.methods.some(
+      (method) => method.kind === account.kind,
+    );
+    show(offered ? account.kind : (provider.methods[0]?.kind ?? account.kind));
+  };
+  const named = several ? account.label : provider.name;
+  const next = provider.accounts.find(
+    (other) =>
+      other.id !== account.id && (other.isDefault || !account.isDefault),
+  );
+  const ranOut = account.ranOut === true;
+  const again = ranOut ? (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-label={`Sign in to ${named} again`}
+      onClick={signInAgain}
+    >
+      Sign in again
+    </Button>
+  ) : null;
+  const signOut = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={() => show("sign-out")}
+    >
+      Sign out
+    </Button>
+  );
+  const control =
+    mine === "sign-out" ? (
+      <div className="flex gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() =>
+            call(() =>
+              rpc.call("signIns.signOut", {
+                provider: provider.id,
+                ...(several ? { account: account.id } : {}),
+              }),
+            )
+          }
+        >
+          Sign out of {named}
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={close}>
+          Keep
+        </Button>
+      </div>
+    ) : mine !== null ? undefined : several ? (
+      <div className="flex items-center gap-2">
+        {again}
+        <AccountMenu
+          account={account}
+          busy={busy}
+          onMakeDefault={() =>
+            call(() =>
+              rpc.call("signIns.setDefault", {
+                provider: provider.id,
+                account: account.id,
+              }),
+            )
+          }
+          onRename={() => show("rename")}
+          onSignInAgain={signInAgain}
+          onSignOut={() => show("sign-out")}
+        />
+      </div>
+    ) : again === null ? (
+      signOut
+    ) : (
+      <div className="flex gap-2">
+        {again}
+        {signOut}
+      </div>
+    );
+  const description =
+    mine === "sign-out"
+      ? next === undefined
+        ? "Threads that use its models will say so and wait until someone signs in again."
+        : `Threads that use this account switch to ${next.label}.`
+      : ranOut
+        ? undefined
+        : describeSignIn(account);
+  const shownError =
+    error ??
+    (ranOut && mine !== "sign-out"
+      ? `The sign-in has run out. Sign in again to use ${several ? "this account" : "its models"}.`
+      : null);
+  return (
+    <SettingsListItem
+      title={named}
+      meta={
+        several
+          ? [provider.name, account.isDefault ? "Default" : null]
+          : undefined
+      }
+      description={description}
+      control={control}
+      error={shownError}
+    >
+      {mine === "rename" ? (
+        <RenameForm
+          rpc={rpc}
+          provider={provider}
+          account={account}
+          onDone={done}
+          onClose={close}
+        />
+      ) : mine === "subscription" || mine === "key" ? (
+        <SignInPanel
+          rpc={rpc}
+          provider={provider}
+          what={mine}
+          account={account.id}
+          onDone={done}
+          onClose={close}
+        />
+      ) : undefined}
+    </SettingsListItem>
+  );
+}
+
+function AddingRow({
   rpc,
   provider,
   open,
@@ -419,106 +825,153 @@ function ProviderRow({
   setOpen: (open: Open) => void;
   onChanged: () => void;
 }) {
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const mine =
-    open !== null && open.provider === provider.id ? open.what : null;
+  const mine = openFor(open, provider.id, undefined, true);
   const close = useCallback(() => setOpen(null), [setOpen]);
   const done = useCallback(() => {
     setOpen(null);
     onChanged();
   }, [onChanged, setOpen]);
-  const offers = (kind: Kind): boolean =>
-    provider.methods.some((method) => method.kind === kind);
-  const signOut = (): void => {
-    setBusy(true);
-    setError(null);
-    rpc
-      .call("signIns.signOut", { provider: provider.id })
-      .then(done, (failure: unknown) => setError(errorText(failure)))
-      .finally(() => setBusy(false));
-  };
-
-  const control =
-    provider.signIn !== null ? (
-      mine === "sign-out" ? (
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={signOut}
-          >
-            Sign out of {provider.name}
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={close}>
-            Keep
-          </Button>
-        </div>
-      ) : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => setOpen({ provider: provider.id, what: "sign-out" })}
-        >
-          Sign out
-        </Button>
-      )
-    ) : mine === null ? (
-      <div className="flex gap-2">
-        {offers("subscription") ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-label={`Sign in to ${provider.name}`}
-            onClick={() =>
-              setOpen({ provider: provider.id, what: "subscription" })
-            }
-          >
-            Sign in
-          </Button>
-        ) : null}
-        {offers("key") ? (
-          <Button
-            type="button"
-            variant={offers("subscription") ? "ghost" : "outline"}
-            size="sm"
-            aria-label={`Use an API key for ${provider.name}`}
-            onClick={() => setOpen({ provider: provider.id, what: "key" })}
-          >
-            Use an API key
-          </Button>
-        ) : null}
-      </div>
-    ) : undefined;
-  const panel =
-    mine === "subscription" ? (
-      <SubscriptionSignIn
-        rpc={rpc}
-        provider={provider}
-        onDone={done}
-        onClose={close}
-      />
-    ) : mine === "key" ? (
-      <KeyForm rpc={rpc} provider={provider} onDone={done} onClose={close} />
-    ) : undefined;
-
+  if (mine === null) {
+    return null;
+  }
+  const pick = (kind: Kind): void =>
+    setOpen({ provider: provider.id, adding: true, what: kind });
   return (
     <SettingsListItem
-      title={provider.name}
-      description={
-        mine === "sign-out"
-          ? "Threads that use its models will say so and wait until someone signs in again."
-          : describeSignIn(provider)
+      title={`New ${provider.name} account`}
+      control={
+        mine === "add" ? (
+          <div className="flex gap-2">
+            <MethodButtons provider={provider} adding onPick={pick} />
+            <Button type="button" variant="ghost" size="sm" onClick={close}>
+              Cancel
+            </Button>
+          </div>
+        ) : undefined
       }
-      control={control}
-      error={error}
     >
-      {panel}
+      {mine === "add" ? undefined : (
+        <SignInPanel
+          rpc={rpc}
+          provider={provider}
+          what={mine}
+          add
+          onDone={done}
+          onClose={close}
+        />
+      )}
     </SettingsListItem>
+  );
+}
+
+function AddAccount({
+  providers,
+  setOpen,
+}: {
+  providers: readonly SignInProvider[];
+  setOpen: (open: Open) => void;
+}) {
+  const open = (provider: SignInProvider): void => {
+    const kinds = provider.methods.map((method) => method.kind);
+    setOpen({
+      provider: provider.id,
+      adding: true,
+      what: kinds.length === 1 && kinds[0] !== undefined ? kinds[0] : "add",
+    });
+  };
+  return (
+    <div role="listitem" className="py-2.5 text-sm first:pt-0 last:pb-0">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ml-3 text-muted-foreground"
+          >
+            <Icon name="Plus" className="size-3.5" />
+            Add another account
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" mobileTitle="Add an account to">
+          <DropdownMenuLabel>Add an account to</DropdownMenuLabel>
+          {providers.map((provider) => (
+            <DropdownMenuItem key={provider.id} onSelect={() => open(provider)}>
+              {provider.name}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+function ProviderRows({
+  rpc,
+  provider,
+  open,
+  setOpen,
+  onChanged,
+}: {
+  rpc: Rpc;
+  provider: SignInProvider;
+  open: Open;
+  setOpen: (open: Open) => void;
+  onChanged: () => void;
+}) {
+  const mine = openFor(open, provider.id, undefined, false);
+  const close = useCallback(() => setOpen(null), [setOpen]);
+  const done = useCallback(() => {
+    setOpen(null);
+    onChanged();
+  }, [onChanged, setOpen]);
+  const pick = (kind: Kind): void =>
+    setOpen({ provider: provider.id, what: kind });
+
+  if (provider.accounts.length === 0) {
+    return (
+      <SettingsListItem
+        title={provider.name}
+        description="Not signed in"
+        control={
+          mine === null ? (
+            <MethodButtons provider={provider} adding={false} onPick={pick} />
+          ) : undefined
+        }
+      >
+        {mine === null ? undefined : (
+          <SignInPanel
+            rpc={rpc}
+            provider={provider}
+            what={mine}
+            onDone={done}
+            onClose={close}
+          />
+        )}
+      </SettingsListItem>
+    );
+  }
+  return (
+    <>
+      {provider.accounts.map((account) => (
+        <AccountRow
+          key={account.id}
+          rpc={rpc}
+          provider={provider}
+          account={account}
+          open={open}
+          setOpen={setOpen}
+          onChanged={onChanged}
+        />
+      ))}
+      <AddingRow
+        rpc={rpc}
+        provider={provider}
+        open={open}
+        setOpen={setOpen}
+        onChanged={onChanged}
+      />
+    </>
   );
 }
 
@@ -558,12 +1011,15 @@ function SignIns() {
     );
   }
   const providers = list.data.providers;
-  const signedIn = providers.filter((provider) => provider.signIn !== null);
-  const offered = providers.filter((provider) => provider.signIn === null);
+  const signedIn = providers.filter((provider) => provider.accounts.length > 0);
+  const offered = providers.filter(
+    (provider) => provider.accounts.length === 0,
+  );
   const shown = all ? offered : offered.filter((provider) => provider.featured);
   const hidden = offered.length - shown.length;
+  const addable = signedIn.filter((provider) => provider.multipleAccounts);
   const row = (provider: SignInProvider) => (
-    <ProviderRow
+    <ProviderRows
       key={provider.id}
       rpc={rpc}
       provider={provider}
@@ -580,7 +1036,12 @@ function SignIns() {
           use. Sign in to one below.
         </SettingsListMessage>
       ) : (
-        <SettingsList title="Signed in">{signedIn.map(row)}</SettingsList>
+        <SettingsList title="Signed in">
+          {signedIn.map(row)}
+          {addable.length === 0 || open?.adding === true ? null : (
+            <AddAccount providers={addable} setOpen={setOpen} />
+          )}
+        </SettingsList>
       )}
       <div className="space-y-2">
         <SettingsList title="Model providers">{shown.map(row)}</SettingsList>

@@ -291,6 +291,9 @@ function createBridge(
         detail: {
           model: params.options.model,
           dynamicTools: params.dynamicTools.map((tool) => tool.name),
+          ...(params.options.sessionOptions === undefined
+            ? {}
+            : { sessionOptions: params.options.sessionOptions }),
         },
       });
       return Promise.resolve({ providerThreadId });
@@ -353,12 +356,18 @@ function createBridge(
       if (offered === undefined) {
         return undefined;
       }
+      const sessionOptions = (
+        globalThis as { __echoServerModelOptions?: readonly unknown[] }
+      ).__echoServerModelOptions;
       return () => {
         if (offered === "broken") {
           return Promise.reject(new Error("the model list is broken today"));
         }
         return Promise.resolve({
           models: offered.map((id) => ({
+            ...(sessionOptions === undefined
+              ? {}
+              : { sessionOptions: sessionOptions as never }),
             id,
             displayName: `Echo ${id}`,
             description: `The echo agent as ${id}`,

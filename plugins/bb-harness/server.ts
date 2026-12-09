@@ -344,8 +344,10 @@ export default function plugin(bb: BbPluginApi): void {
         stops,
         stopLeftover: machineTools.stopLeftover,
         agent: {
-          settingsFor: (options) => agentModels.settingsFor(options),
+          settingsFor: (options, current) =>
+            agentModels.settingsFor(options, current),
           contextWindowOf: agentModels.contextWindowOf,
+          sessionOptionsFor: (model) => agentModels.accountOptionsFor(model),
         },
         nested,
         idle,

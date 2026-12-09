@@ -172,4 +172,97 @@ describe("the models bb harness offers", () => {
     await store.put("openai-codex", { type: "api_key", key: "sk-test" });
     expect(await models.credentialFor("openai-codex")).toBeUndefined();
   });
+  it("offers a provider's models once for all its accounts, with a choice of account when it has more than one", async () => {
+    await store.put("anthropic", { type: "api_key", key: "sk-first" });
+    const models = agentModels();
+    expect(models.list()[0]?.sessionOptions).toBeUndefined();
+    expect(
+      models.accountOptionsFor({
+        provider: "anthropic",
+        modelId: "claude-sonnet-5",
+      }),
+    ).toEqual([]);
+
+    const work = store.newAccountId("anthropic");
+    await store.put(work, { type: "api_key", key: "sk-work" }, "Work");
+    const listed = models.list();
+    expect(listed.length).toBe(anthropicProvider().getModels().length);
+    expect(listed.every((model) => model.id.startsWith("anthropic/"))).toBe(
+      true,
+    );
+    const option = {
+      id: "account:anthropic",
+      label: "Anthropic account",
+      type: "select",
+      value: "anthropic",
+      values: [
+        {
+          id: "anthropic",
+          label: "Account 1",
+          description: "The account new threads use",
+        },
+        { id: work, label: "Work" },
+      ],
+    };
+    expect(listed[0]?.sessionOptions).toEqual([option]);
+
+    expect(
+      models.settingsFor({ model: "anthropic/claude-sonnet-5" }).model,
+    ).toEqual({
+      provider: "anthropic",
+      modelId: "claude-sonnet-5",
+    });
+    const chosen = models.settingsFor({
+      model: "anthropic/claude-sonnet-5",
+      sessionOptions: { "account:anthropic": work },
+    }).model;
+    expect(chosen).toEqual({ provider: work, modelId: "claude-sonnet-5" });
+    expect(models.contextWindowOf(chosen)).toBe(1_000_000);
+    expect(models.models.getModel(work, "claude-sonnet-5")?.provider).toBe(
+      work,
+    );
+    expect((await models.models.getAuth(work))?.auth.apiKey).toBe("sk-work");
+    expect(models.accountOptionsFor(chosen)).toEqual([
+      { ...option, value: work },
+    ]);
+
+    expect(
+      models.settingsFor({ model: "anthropic/claude-haiku-4-5" }, chosen).model,
+    ).toEqual({ provider: work, modelId: "claude-haiku-4-5" });
+    expect(
+      models.settingsFor(
+        {
+          model: "anthropic/claude-haiku-4-5",
+          sessionOptions: { "account:anthropic": "anthropic#gone" },
+        },
+        chosen,
+      ).model.provider,
+    ).toBe(work);
+
+    await store.setDefault(work);
+    expect(
+      models.settingsFor({ model: "anthropic/claude-sonnet-5" }).model.provider,
+    ).toBe(work);
+    expect(
+      models.settingsFor(
+        { model: "anthropic/claude-sonnet-5" },
+        { provider: "anthropic", modelId: "claude-sonnet-5" },
+      ).model.provider,
+    ).toBe("anthropic");
+    expect(await models.credentialFor("anthropic")).toEqual({
+      type: "api_key",
+      key: "sk-work",
+    });
+
+    await store.delete(work);
+    expect(
+      models.settingsFor({ model: "anthropic/claude-sonnet-5" }, chosen).model
+        .provider,
+    ).toBe("anthropic");
+    expect(models.list()[0]?.sessionOptions).toBeUndefined();
+    await store.delete("anthropic");
+    expect(
+      models.settingsFor({ model: "anthropic/claude-sonnet-5" }).model.provider,
+    ).toBe("anthropic");
+  });
 });
