@@ -16,14 +16,18 @@ export function MobileAppUpdateExplanation() {
         href={RECOMMENDED_MOBILE_APP.learnMoreUrl}
         target="_blank"
         rel="noreferrer"
-        className="inline-flex items-center gap-0.5 rounded-sm whitespace-nowrap underline underline-offset-2 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+        className="rounded-sm whitespace-nowrap underline underline-offset-2 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
         onClick={(event) => {
           event.preventDefault();
           openUrlInExternalBrowser(RECOMMENDED_MOBILE_APP.learnMoreUrl);
         }}
       >
         Learn more
-        <Icon name="ExternalLink" className="size-3 shrink-0" aria-hidden />
+        <Icon
+          name="ExternalLink"
+          className="ml-0.5 inline-block size-3 align-[-0.0625em]"
+          aria-hidden
+        />
       </a>
     </>
   );
