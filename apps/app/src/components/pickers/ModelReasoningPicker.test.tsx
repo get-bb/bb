@@ -214,6 +214,7 @@ function renderPicker({
   mixed,
   agentSections,
   onAgentOptionChange = vi.fn(),
+  providerSwitchBlockedReason = null,
 }: {
   onSelectedProviderChange?: ((value: string) => void) | null;
   onModelChange?: (value: string) => void;
@@ -242,6 +243,7 @@ function renderPicker({
   mixed?: boolean;
   agentSections?: readonly SessionOptionMenuSection[];
   onAgentOptionChange?: (optionId: string, value: SessionOptionChoice) => void;
+  providerSwitchBlockedReason?: string | null;
 } = {}) {
   const { queryClient, wrapper } = createQueryClientTestHarness();
   queryClient.setQueryData(
@@ -287,6 +289,7 @@ function renderPicker({
         muted={muted}
         handoff={handoff}
         mixed={mixed}
+        providerSwitchBlockedReason={providerSwitchBlockedReason}
         agentSections={agentSections}
         onAgentOptionChange={onAgentOptionChange}
       />
@@ -996,43 +999,67 @@ describe("ModelReasoningPicker", () => {
     },
   );
 
-  it("discards provider browsing on Escape without starting a handoff", async () => {
+  it("switches the thread's provider in place from a provider tab instead of starting a handoff", async () => {
     const onStart = vi.fn();
     const onSelect = vi.fn();
     const onExit = vi.fn();
-    const { onSelectedProviderChange, onModelChange, onReasoningChange } =
-      renderPicker({
-        handoff: {
-          sourceProviderId: "codex",
-          active: false,
-          onStart,
-          onExit,
-          onSelect,
-        },
-      });
-    const trigger = screen.getByRole("button", {
-      name: "Provider, model and reasoning",
+    const { onSelectedProviderChange, onModelChange } = renderPicker({
+      handoff: {
+        sourceProviderId: "codex",
+        active: false,
+        onStart,
+        onExit,
+        onSelect,
+      },
     });
-    fireEvent.click(trigger);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Provider, model and reasoning" }),
+    );
     fireEvent.click(screen.getByTitle("Claude Code"));
     expect(await screen.findByText("Opus 4.7")).not.toBeNull();
-    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onSelectedProviderChange).toHaveBeenCalledWith("claude-code");
+    expect(screen.queryByRole("button", { name: "Exit handoff" })).toBeNull();
 
-    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByText("Opus 4.7"));
+
+    expect(onModelChange).toHaveBeenCalledWith("claude-opus-4-7");
     expect(onStart).not.toHaveBeenCalled();
     expect(onSelect).not.toHaveBeenCalled();
     expect(onExit).not.toHaveBeenCalled();
-    expect(onSelectedProviderChange).not.toHaveBeenCalled();
-    expect(onModelChange).not.toHaveBeenCalled();
-    expect(onReasoningChange).not.toHaveBeenCalled();
-
-    fireEvent.click(trigger);
-    expect(screen.queryByRole("button", { name: "Exit handoff" })).toBeNull();
-    expect(screen.queryByText("Opus 4.7")).toBeNull();
-    expect(screen.getByRole("button", { name: "5.5" })).not.toBeNull();
   });
 
-  it("commits a handoff model directly from a provider preview", async () => {
+  it("blocks other provider tabs while a turn runs but still allows a handoff", async () => {
+    const onSelect = vi.fn();
+    const { onSelectedProviderChange } = renderPicker({
+      providerSwitchBlockedReason: "Switch after this turn",
+      handoff: {
+        sourceProviderId: "codex",
+        active: false,
+        onStart: vi.fn(),
+        onExit: vi.fn(),
+        onSelect,
+      },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Provider, model and reasoning" }),
+    );
+    const blockedTab = screen.getByTitle("Claude Code: Switch after this turn");
+    expect(blockedTab).toHaveProperty("disabled", true);
+    fireEvent.click(blockedTab);
+    expect(onSelectedProviderChange).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Hand off to new thread" }),
+    );
+    fireEvent.click(screen.getByTitle("Claude Code"));
+    fireEvent.click(await screen.findByText("Opus 4.7"));
+    expect(onSelect).toHaveBeenCalledWith(
+      expect.objectContaining({ providerId: "claude-code" }),
+    );
+    expect(onSelectedProviderChange).not.toHaveBeenCalled();
+  });
+
+  it("commits a handoff model from another provider once handoff mode is entered", async () => {
     const onStart = vi.fn();
     const onSelect = vi.fn();
     const { onSelectedProviderChange, onModelChange } = renderPicker({
@@ -1047,6 +1074,9 @@ describe("ModelReasoningPicker", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Provider, model and reasoning" }),
     );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Hand off to new thread" }),
+    );
     fireEvent.click(screen.getByTitle("Claude Code"));
     fireEvent.click(await screen.findByText("Opus 4.7"));
 
@@ -1055,7 +1085,7 @@ describe("ModelReasoningPicker", () => {
       model: "claude-opus-4-7",
       reasoningLevel: "medium",
     });
-    expect(onStart).not.toHaveBeenCalled();
+    expect(onStart).toHaveBeenCalledOnce();
     expect(onSelectedProviderChange).not.toHaveBeenCalled();
     expect(onModelChange).not.toHaveBeenCalled();
   });

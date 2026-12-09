@@ -14,6 +14,7 @@ import { assertThreadHostAcceptsWork } from "./thread-host-admission.js";
 import { runWithTurnTrace } from "../system/turn-trace.js";
 import { clearThreadContextOnRequest } from "./thread-context-clear.js";
 import { assertProviderAcceptsPromptActions } from "../providers/provider-plan-command.js";
+import { switchThreadProvider } from "./thread-provider-switch.js";
 
 interface AcceptThreadSendRequestArgs {
   payload: SendMessageRequest;
@@ -25,6 +26,47 @@ export async function acceptThreadSendRequest(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: AcceptThreadSendRequestArgs,
 ): Promise<SendMessageResponse> {
+  const { providerId, ...withoutProvider } = args.payload;
+  if (providerId !== undefined && providerId !== args.thread.providerId) {
+    if (args.payload.compactFirst || args.payload.sendAt !== undefined) {
+      throw new ApiError(
+        400,
+        "invalid_request",
+        "providerId cannot be combined with compactFirst or sendAt",
+      );
+    }
+    assertThreadHostAcceptsWork(deps.db, args.thread);
+    const switched = await switchThreadProvider(deps, {
+      thread: args.thread,
+      request: {
+        providerId,
+        model: args.payload.model,
+        reasoningLevel: args.payload.reasoningLevel,
+      },
+    });
+    args = {
+      ...args,
+      thread: switched.thread,
+      payload:
+        switched.permissionMode !== null &&
+        withoutProvider.permissionMode === undefined
+          ? {
+              ...withoutProvider,
+              permissionMode: switched.permissionMode,
+              ...(withoutProvider.executionInputSources !== undefined
+                ? {
+                    executionInputSources: {
+                      ...withoutProvider.executionInputSources,
+                      permissionMode: "explicit",
+                    },
+                  }
+                : {}),
+            }
+          : withoutProvider,
+    };
+  } else {
+    args = { ...args, payload: withoutProvider };
+  }
   assertThreadHostAcceptsWork(deps.db, args.thread);
   assertProviderAcceptsPromptActions(deps.providerRegistry, {
     input: args.payload.input,

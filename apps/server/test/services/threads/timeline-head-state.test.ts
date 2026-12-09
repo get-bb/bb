@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   encodeClientTurnRequestIdNumber,
   THREAD_PROVIDER_COMMANDS_STATE_KIND,
+  THREAD_PROVIDER_SWITCH_OPERATION,
   THREAD_SESSION_OPTIONS_STATE_KIND,
   THREAD_SESSION_OPTION_SELECTIONS_STATE_KIND,
   threadScope,
@@ -510,6 +511,50 @@ describe("readThreadHeadState", () => {
         extensionStateKinds: [],
       }).extensionStates,
     ).toEqual({});
+    db.$client.close();
+  });
+
+  it("drops the previous provider's state after a provider switch", () => {
+    const { db, thread } = setup();
+    seedHeadState(db, thread);
+    insertEvents(db, noopNotifier, [
+      {
+        threadId: thread.id,
+        sequence: getLatestThreadSequence(db, { threadId: thread.id }) + 1,
+        type: "system/operation",
+        scope: threadScope(),
+        itemId: null,
+        itemKind: null,
+        parentToolCallId: null,
+        data: JSON.stringify({
+          operation: THREAD_PROVIDER_SWITCH_OPERATION,
+          operationId: "switch-1",
+          status: "completed",
+          message: "Codex continues this thread with the conversation so far.",
+          metadata: {
+            fromProviderId: "claude-code",
+            fromProviderName: "Claude Code",
+            toProviderId: "codex",
+            toProviderName: "Codex",
+            model: "gpt-5",
+          },
+        }),
+      },
+    ]);
+
+    const switched = readThreadHeadState(db, thread, headStateOptions);
+    expect(switched.providerCommands).toBeNull();
+    expect(switched.sessionOptions).toBeNull();
+    expect(switched.extensionStates).toEqual({});
+
+    insertExtensionState(db, thread, THREAD_PROVIDER_COMMANDS_STATE_KIND, {
+      commands: [{ name: "compact", description: "Compact" }],
+    });
+    expect(
+      readThreadHeadState(db, thread, headStateOptions).providerCommands?.map(
+        (command) => command.name,
+      ),
+    ).toEqual(["compact"]);
     db.$client.close();
   });
 

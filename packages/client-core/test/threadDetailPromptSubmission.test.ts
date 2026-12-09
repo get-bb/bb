@@ -40,6 +40,7 @@ describe("threadDetailPromptSubmission", () => {
     expect(
       buildFollowUpShortcutRequest({
         execution: {
+          providerId: "codex",
           model: "gpt-5.6-luna",
           permissionMode: "full",
           reasoningLevel: "low",
@@ -61,6 +62,7 @@ describe("threadDetailPromptSubmission", () => {
         id: "thread-1",
         input: textInput,
         mode: "steer-if-active",
+        providerId: "codex",
         model: "gpt-5.6-luna",
         permissionMode: "full",
         reasoningLevel: "low",
@@ -107,6 +109,7 @@ describe("threadDetailPromptSubmission", () => {
       buildAutoFollowUpRequest({
         compactFirst: false,
         execution: {
+          providerId: "codex",
           model: "gpt-5",
           permissionMode: "full",
           reasoningLevel: "medium",
@@ -121,6 +124,7 @@ describe("threadDetailPromptSubmission", () => {
       id: "thread-1",
       input: textInput,
       mode: "queue-if-active",
+      providerId: "codex",
       model: "gpt-5",
       permissionMode: "full",
       reasoningLevel: "medium",
@@ -165,6 +169,7 @@ describe("threadDetailPromptSubmission", () => {
       buildAutoFollowUpRequest({
         compactFirst: false,
         execution: {
+          providerId: "codex",
           model: "gpt-5",
           permissionMode: "accept-edits",
           reasoningLevel: "high",
@@ -183,6 +188,7 @@ describe("threadDetailPromptSubmission", () => {
       id: "thread-1",
       input: textInput,
       mode: "queue-if-active",
+      providerId: "codex",
       model: "gpt-5",
       permissionMode: "accept-edits",
       reasoningLevel: "high",

@@ -8,6 +8,7 @@ import {
   FORK_HISTORY_COPY_MARK,
   getEnvironment,
   getThread,
+  getLatestCompletedThreadProviderSwitchSequence,
   listThreadIdsCopyingForkHistory,
   markThreadDeleted,
 } from "@bb/db";
@@ -170,6 +171,19 @@ function resolveForkPoint(
     return null;
   }
   if (args.sourceThread.providerId !== args.providerId) {
+    return null;
+  }
+  // A point before the source's last provider switch belongs to a session on
+  // another provider, which this provider cannot fork.
+  const lastSwitchSequence = getLatestCompletedThreadProviderSwitchSequence(
+    deps.db,
+    { threadId: args.sourceThread.id },
+  );
+  if (
+    lastSwitchSequence !== null &&
+    args.sourceSeqEnd !== undefined &&
+    args.sourceSeqEnd < lastSwitchSequence
+  ) {
     return null;
   }
   const sourceEnvironmentId = args.sourceThread.environmentId;

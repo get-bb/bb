@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ComponentType,
   type FocusEvent as ReactFocusEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -164,6 +165,12 @@ type ContextWindowUsage = ComponentProps<
   typeof ThreadContextWindowIndicator
 >["usage"];
 
+export interface StagedProviderSwitch {
+  providerLabel: string;
+  providerIcon?: ComponentType<{ className?: string }>;
+  onCancel: () => void;
+}
+
 export interface FollowUpPromptBoxProps {
   id?: string;
   attachments: AttachmentsConfig;
@@ -176,6 +183,7 @@ export interface FollowUpPromptBoxProps {
   contextWindowUsage: ContextWindowUsage | null;
   compactBeforeSend?: CompactBeforeSendOffer | null;
   execution: ExecutionControlsProps;
+  stagedProviderSwitch?: StagedProviderSwitch | null;
   permission: ExecutionPermissionConfig;
   sessionOptionsControl?: ReactNode;
   executionReadOnly?: boolean;
@@ -252,6 +260,7 @@ function FollowUpPromptBoxWithComposer({
   contextWindowUsage,
   compactBeforeSend = null,
   execution,
+  stagedProviderSwitch = null,
   permission,
   sessionOptionsControl = null,
   executionReadOnly,
@@ -829,6 +838,11 @@ function FollowUpPromptBoxWithComposer({
                 <Icon name="X" className="size-3" aria-hidden />
               </Button>
             </div>
+          ) : stagedProviderSwitch !== null ? (
+            <StagedProviderSwitchNotice
+              stagedSwitch={stagedProviderSwitch}
+              disabled={executionControlsDisabled}
+            />
           ) : null
         }
         executionControls={executionControls}
@@ -875,6 +889,46 @@ function FollowUpPromptBoxWithComposer({
         />
       }
     />
+  );
+}
+
+function StagedProviderSwitchNotice({
+  stagedSwitch,
+  disabled,
+}: {
+  stagedSwitch: StagedProviderSwitch;
+  disabled: boolean;
+}) {
+  const ProviderIcon = stagedSwitch.providerIcon;
+  return (
+    <div
+      data-staged-provider-switch=""
+      className="flex min-h-7 items-center gap-1.5 text-xs text-subtle-foreground"
+    >
+      {ProviderIcon ? (
+        <ProviderIcon className="size-3.5 shrink-0" />
+      ) : (
+        <Icon name="Bot" className="size-3.5 shrink-0" aria-hidden />
+      )}
+      <span className="min-w-0 truncate">
+        Your next message continues this thread with{" "}
+        {stagedSwitch.providerLabel}
+      </span>
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        className={cn(
+          "ml-auto size-6 shrink-0 text-subtle-foreground",
+          COARSE_POINTER_INLINE_ICON_ACTION_CLASS,
+        )}
+        onClick={stagedSwitch.onCancel}
+        disabled={disabled}
+        aria-label="Keep the current provider"
+      >
+        <Icon name="X" className="size-3" aria-hidden />
+      </Button>
+    </div>
   );
 }
 

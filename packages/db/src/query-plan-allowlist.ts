@@ -36,6 +36,14 @@ export const QUERY_PLAN_ALLOWLIST: readonly QueryPlanAllowlistEntry[] = [
     "the partial thread/identity index holds one row per provider session",
   ),
   boundedCorrelatedEvents(
+    `${EVENTS}#readStoredProviderThreadClaim`,
+    "Outer rows are the identities of one provider session; each finds the first later provider switch among the thread's rare system/operation events",
+  ),
+  boundedCorrelatedEvents(
+    `${EVENTS}#wouldRemoveSharedProviderSessionClaim`,
+    "Outer rows are one thread's identities in a sequence range or one session's identities; each finds the first later provider switch among rare system/operation events",
+  ),
+  boundedCorrelatedEvents(
     `${EVENTS}#queryBatch`,
     "ORDER BY sequence DESC LIMIT 1 reads one index entry per requested thread",
   ),

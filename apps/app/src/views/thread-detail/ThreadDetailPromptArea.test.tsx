@@ -802,6 +802,7 @@ describe("ThreadDetailPromptArea", () => {
 
     expect(onSubmit).toHaveBeenCalledWith({
       execution: {
+        providerId: "codex",
         model: "gpt-5",
         permissionMode: "auto",
         reasoningLevel: "medium",
@@ -1370,6 +1371,7 @@ describe("ThreadDetailPromptArea", () => {
     ];
 
     renderPromptArea();
+    fireEvent.click(screen.getByRole("button", { name: "Start handoff" }));
     fireEvent.click(screen.getByRole("button", { name: "Switch provider" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Edit queued message 1" }),
@@ -1944,12 +1946,15 @@ describe("ThreadDetailPromptArea", () => {
     );
   });
 
-  it("starts a handoff when a plugin sets another provider, and drops the fields a thread has no picker for", async () => {
+  it("switches the thread in place when a plugin sets another provider, and drops the fields a thread has no picker for", async () => {
     mocks.promptDraft.text = "Keep going";
-    mocks.createThreadMutateAsync.mockResolvedValue({
-      id: "thr_new",
-      projectId: "proj_1",
-    });
+    mocks.defaultExecutionOptions = {
+      model: "gpt-5",
+      permissionMode: "auto",
+      reasoningLevel: "medium",
+      serviceTier: "default",
+      source: "client/turn/requested",
+    };
     renderPromptArea();
     fireEvent.click(
       screen.getByRole("button", { name: "Capture plugin host" }),
@@ -1974,27 +1979,23 @@ describe("ThreadDetailPromptArea", () => {
       permissionMode: "auto",
     });
     expect(host!.getSelection?.()).toEqual(result);
-    expect(screen.getByTestId("submit-label").textContent).toBe("New thread");
+    expect(screen.getByTestId("submit-label").textContent).toBe("");
     expect(screen.getByTestId("command-suggestions").textContent).toBe(
-      "claude-code:new-thread",
+      "claude-code:thread",
     );
-    expect(screen.getByTestId("selected-model").textContent).toBe(
-      "claude-opus-5",
-    );
-    expect(mocks.promptDraft.text).not.toBe("Keep going");
-    expect(mocks.promptDraft.text.endsWith("Keep going")).toBe(true);
+    expect(mocks.promptDraft.text).toBe("Keep going");
     expect(mocks.setServiceTier).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Submit composer" }));
     await waitFor(() =>
-      expect(mocks.createThreadMutateAsync).toHaveBeenCalledWith(
+      expect(mocks.sendMessageMutateAsync).toHaveBeenCalledWith(
         expect.objectContaining({
           providerId: "claude-code",
           model: "claude-opus-5",
         }),
       ),
     );
-    expect(mocks.sendMessageMutateAsync).not.toHaveBeenCalled();
+    expect(mocks.createThreadMutateAsync).not.toHaveBeenCalled();
   });
 
   it("sets a same-provider model in place without starting a handoff", async () => {
@@ -2159,7 +2160,65 @@ describe("ThreadDetailPromptArea", () => {
     );
   });
 
-  it.each(["Switch provider", "Complete handoff flow"])(
+  it("Switch provider stays in the thread and sends the new provider with the next message", async () => {
+    mocks.promptDraft.text = "Keep going";
+    mocks.defaultExecutionOptions = {
+      model: "gpt-5",
+      permissionMode: "auto",
+      reasoningLevel: "medium",
+      serviceTier: "default",
+      source: "client/turn/requested",
+    };
+    renderPromptArea();
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch provider" }));
+
+    expect(screen.getByTestId("submit-label").textContent).toBe("");
+    expect(mocks.promptDraft.text).toBe("Keep going");
+    fireEvent.click(screen.getByRole("button", { name: "Submit composer" }));
+    await waitFor(() =>
+      expect(mocks.sendMessageMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ providerId: "claude-code" }),
+      ),
+    );
+    expect(mocks.createThreadMutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("names the staged provider until the switch is cancelled", () => {
+    mocks.defaultExecutionOptions = {
+      model: "gpt-5",
+      permissionMode: "auto",
+      reasoningLevel: "medium",
+      serviceTier: "default",
+      source: "client/turn/requested",
+    };
+    renderPromptArea();
+    expect(screen.queryByTestId("staged-provider-switch")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch provider" }));
+    expect(screen.getByTestId("staged-provider-switch").textContent).toBe(
+      "Claude Code",
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Keep the current provider" }),
+    );
+    expect(screen.queryByTestId("staged-provider-switch")).toBeNull();
+  });
+
+  it("blocks switching providers while a turn runs", () => {
+    renderPromptArea({
+      thread: makeThread({
+        status: "active",
+        runtime: { displayStatus: "active", failure: null },
+      }),
+    });
+    expect(screen.getByTestId("provider-switch-blocked").textContent).toBe(
+      "Switch providers once the current turn finishes",
+    );
+  });
+
+  it.each(["Complete handoff flow"])(
     "%s prepares a handoff and restores the draft on return",
     (entryAction) => {
       mocks.promptDraft.text = "Keep going";
@@ -2215,6 +2274,7 @@ describe("ThreadDetailPromptArea", () => {
     expect(screen.getByTestId("active-permission-mode").textContent).toBe(
       "plan",
     );
+    fireEvent.click(screen.getByRole("button", { name: "Start handoff" }));
     fireEvent.click(screen.getByRole("button", { name: "Switch provider" }));
     expect(screen.getByTestId("active-permission-mode").textContent).toBe("");
     expect(screen.getByTestId("selected-permission").textContent).toBe("full");
@@ -2245,6 +2305,7 @@ describe("ThreadDetailPromptArea", () => {
         projectId: "proj_1",
       });
       const { rerender } = renderPromptArea({ thread });
+      fireEvent.click(screen.getByRole("button", { name: "Start handoff" }));
       fireEvent.click(
         screen.getByRole("button", { name: "Switch provider back" }),
       );
@@ -2307,6 +2368,7 @@ describe("ThreadDetailPromptArea", () => {
         titleFallback: null,
       }),
     });
+    fireEvent.click(screen.getByRole("button", { name: "Start handoff" }));
     fireEvent.click(screen.getByRole("button", { name: "Switch provider" }));
     fireEvent.click(screen.getByRole("button", { name: "Submit composer" }));
 

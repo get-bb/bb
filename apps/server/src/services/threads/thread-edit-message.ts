@@ -12,6 +12,7 @@ import {
   hasClaimedQueuedThreadMessages,
   hasRootStoredTurnStarted,
   listStoredTurnCompletedRowsByTurnIds,
+  getLatestCompletedThreadProviderSwitchSequence,
   listStoredTurnInputAcceptedRowsByClientRequestIds,
   classifyStoredProviderThreadClaim,
   wouldRemoveSharedProviderSessionClaim,
@@ -211,6 +212,17 @@ function resolveEditableTurnCandidate(
   }
   if (request.inputGroups !== undefined) {
     conflict("Grouped messages cannot be edited yet");
+  }
+  // Rewinding needs the session that ran the turn; a provider switch after
+  // it ended that session for good.
+  const lastSwitchSequence = getLatestCompletedThreadProviderSwitchSequence(
+    db,
+    { threadId: thread.id },
+  );
+  if (lastSwitchSequence !== null && lastSwitchSequence > requestRow.sequence) {
+    conflict(
+      "Messages sent before the thread switched provider cannot be edited",
+    );
   }
 
   const acceptedRows = listStoredTurnInputAcceptedRowsByClientRequestIds(db, {

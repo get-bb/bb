@@ -1,5 +1,6 @@
 import {
-  getLatestCompletedThreadContextClearSequence,
+  getLatestCompletedThreadProviderSwitchSequence,
+  getLatestCompletedThreadSessionBoundary,
   getLatestModelFallbackRowSinceTurnRequest,
   listContextWindowUsageRows,
   listLatestThreadStateEventRowsByThreadIds,
@@ -75,6 +76,9 @@ function listLatestStateRows(
   threadId: string,
   kinds: readonly string[],
 ): StoredEventRow[] {
+  // State reported before a provider switch belongs to the previous provider.
+  const switchSequence =
+    getLatestCompletedThreadProviderSwitchSequence(db, { threadId }) ?? -1;
   return [
     ...new Set([
       ...kinds,
@@ -89,6 +93,7 @@ function listLatestStateRows(
         kind,
       }),
     )
+    .filter((row) => row.sequence > switchSequence)
     .sort((left, right) => left.sequence - right.sequence);
 }
 
@@ -132,10 +137,10 @@ export function readThreadContextWindowUsage(
   },
 ): ThreadContextWindowUsage | null {
   const sequenceStart =
-    getLatestCompletedThreadContextClearSequence(db, {
+    getLatestCompletedThreadSessionBoundary(db, {
       atOrBeforeSequence: args.atOrBeforeSequence,
       threadId: args.threadId,
-    }) ?? 0;
+    })?.sequence ?? 0;
   const usage = extractThreadContextWindowUsage(
     decodeRows(
       db,

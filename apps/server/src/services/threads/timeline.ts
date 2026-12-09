@@ -1952,6 +1952,23 @@ interface BuildThreadConversationRowsOptions extends BuildThreadConversationOutl
   includeNestedRows: boolean;
 }
 
+/**
+ * The thread's user and assistant messages up to `maxSeq`, since its latest
+ * context clear: what a provider taking the thread over is told happened.
+ */
+export function listThreadConversationRowsForHandover(
+  db: DbConnection,
+  thread: Thread,
+  options: { completedTurnDisplay: CompletedTurnDisplay; maxSeq: number },
+): TimelineConversationRow[] {
+  return buildThreadConversationRows(db, thread, {
+    completedTurnDisplay: options.completedTurnDisplay,
+    includeClearedContextHistory: false,
+    includeNestedRows: true,
+    maxSeq: options.maxSeq,
+  }).filter((row) => row.messageSeq <= options.maxSeq);
+}
+
 function collectConversationRows(
   rows: readonly TimelineRow[],
   conversationRows: TimelineConversationRow[],

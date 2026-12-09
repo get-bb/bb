@@ -1,11 +1,15 @@
 import {
+  getLatestCompletedThreadSessionBoundary,
   getFirstUnclaimedQueuedRetry,
   getThreadFailureKind,
   hasQueuedRetryOfTurnRequest,
   updateQueuedThreadMessage,
   type QueuedThreadMessageRow,
 } from "@bb/db";
-import { permissionModeSchema } from "@bb/domain";
+import {
+  permissionModeSchema,
+  THREAD_PROVIDER_SWITCH_OPERATION,
+} from "@bb/domain";
 import type {
   ClientTurnRequestId,
   PermissionMode,
@@ -148,6 +152,21 @@ function requireFailedTurn(
       409,
       "no_failed_turn",
       `Turn ${args.turnRequestId} is not the failed turn on thread ${thread.id}; its most recent turn is ${failed.request.requestId}.`,
+    );
+  }
+  // A retry replays the failed attempt's model in its provider session; after
+  // a provider switch neither exists any more. Send the message again instead.
+  const boundary = getLatestCompletedThreadSessionBoundary(deps.db, {
+    threadId: thread.id,
+  });
+  if (
+    boundary?.operation === THREAD_PROVIDER_SWITCH_OPERATION &&
+    boundary.sequence > failed.requestSequence
+  ) {
+    throw new ApiError(
+      409,
+      "no_failed_turn",
+      `Thread ${thread.id} switched provider after its failed turn, so that turn cannot be retried. Send the message again.`,
     );
   }
   return failed;
