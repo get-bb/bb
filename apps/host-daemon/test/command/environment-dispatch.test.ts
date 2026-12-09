@@ -198,7 +198,7 @@ describe("environment command dispatch", () => {
       expect.arrayContaining([
         expect.objectContaining({
           key: "workspace-path",
-          text: `Using workspace: ${sourcePath}`,
+          text: `Using folder: ${sourcePath}`,
         }),
         expect.objectContaining({
           key: "workspace-branch",
@@ -371,7 +371,7 @@ describe("environment command dispatch", () => {
     expect(streamedEntries(emittedEvents)).toEqual([
       expect.objectContaining({
         key: "workspace-path",
-        text: `Using workspace: ${sourcePath}`,
+        text: `Using folder: ${sourcePath}`,
       }),
       expect.objectContaining({
         key: "workspace-branch",

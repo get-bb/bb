@@ -69,7 +69,7 @@ Host components:
   Clear it when `onChange` reports that pick.
 
   Omit `routing` for server-machine discovery. Route by host for a selected
-  machine, by environment when the catalog depends on an existing workspace,
+  machine, by environment when the catalog depends on an existing environment,
   or by project for the machine new threads in that project default to (the
   server machine when it has a checkout of the project, otherwise one that
   does).
@@ -209,7 +209,7 @@ Host components:
   Without a document, links use the surrounding message context. To preview
   an installed skill, pass the skill directory and the selected file's absolute
   path. Only images within that directory resolve to host files; local links
-  do not gain a file opener. Workspace and thread-storage documents use a
+  do not gain a file opener. Folder and thread-storage documents use a
   non-null thread id and keep their file links.
 
   ```tsx
@@ -241,7 +241,7 @@ Host components:
   target, available client apps, and copy actions. Valid targets expose an
   encoded, scheme-safe href; traversal paths, ill-formed Unicode, and other
   malformed runtime targets are inert in both the app and SDK test harness.
-  A workspace target's optional `experimental_ref` (`"HEAD"` or a 4–40
+  A `workspace` target's optional `experimental_ref` (`"HEAD"` or a 4–40
   character commit SHA; anything else makes the target invalid) previews the
   file read-only at that Git revision, labelled with the ref; external opens
   ignore it and open the working copy.
@@ -257,7 +257,7 @@ Host components:
   target resolves on its host and this client has an external file target
   for it; it is false while loading and re-renders the component when it
   changes. Every identity is explicit—never invent
-  an environment id or turn a project id into a workspace target. The testing
+  an environment id or turn a project id into a `workspace` target. The testing
   harness records both calls in `navigateCalls` and gates them with the
   `openFilePreview` / `openFileExternally` behavior options; its
   `canOpenFileExternally` option answers the hook.
@@ -341,8 +341,8 @@ Host components:
   Projectless threads: the project picker always offers "Don't work in a
   project". That choice submits BB's personal-project id in `projectId` (not
   `null`) and uses an eligible projectless environment provider. The provider
-  supplies its own inputs and workspace; the composer does not synthesize a
-  personal-workspace request.
+  supplies its own inputs and folder; the composer does not synthesize a
+  `personal-workspace` request.
   Forward both fields unchanged to `threads.spawn`. If you need metadata for
   the selected project, call `bb.sdk.projects.list({ includePersonal: true })`
   because the ordinary list omits the personal project.

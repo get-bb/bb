@@ -325,7 +325,7 @@ export class RuntimeManager {
       if (!path.isAbsolute(folderPath)) {
         throw new WorkspaceError(
           "invalid_path",
-          `Additional workspace folder must be an absolute path: ${folderPath}`,
+          `Extra folder must be an absolute path: ${folderPath}`,
         );
       }
     }
@@ -1095,7 +1095,7 @@ export class RuntimeManager {
     const workspace = await this.provisionHostWorkspace(args.provision);
     if (workspace.path !== args.workspacePath) {
       throw new Error(
-        `Workspace refresh for ${args.environmentId} returned ${workspace.path}, not ${args.workspacePath}`,
+        `Folder refresh for ${args.environmentId} returned ${workspace.path}, not ${args.workspacePath}`,
       );
     }
     if (entry) {
@@ -1300,7 +1300,7 @@ export class RuntimeManager {
 
     if (!provision) {
       throw new Error(
-        `Missing workspace path for environment ${args.environmentId}`,
+        `Missing folder path for environment ${args.environmentId}`,
       );
     }
 

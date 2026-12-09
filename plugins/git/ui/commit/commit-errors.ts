@@ -30,13 +30,13 @@ function lifecycleBody(body: unknown): string | null {
       switch (error.details.environmentStatus) {
         case "creating":
         case "provisioning":
-          return "Workspace is still starting.";
+          return "Environment is still starting.";
         case "ready":
-          return "Workspace is unavailable.";
+          return "Environment is unavailable.";
         case "error":
-          return "Workspace setup failed.";
+          return "Environment setup failed.";
         case "destroyed":
-          return "Workspace no longer exists.";
+          return "Environment no longer exists.";
       }
       return null;
     case "host_unavailable":

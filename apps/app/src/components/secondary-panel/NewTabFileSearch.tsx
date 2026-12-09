@@ -163,7 +163,7 @@ const FILE_SEARCH_SECTION_LABELS = {
 } satisfies Record<FileSearchSectionKind, string>;
 
 const FILE_SEARCH_SOURCE_LABELS = {
-  workspace: "Workspace",
+  workspace: "Folder",
   "thread-storage": "Thread storage",
 } satisfies Record<FileSearchSource, string>;
 

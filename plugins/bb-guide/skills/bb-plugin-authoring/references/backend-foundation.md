@@ -227,7 +227,7 @@ A host entry that deletes a directory it owns should first call
 directory is at or under any listed directory and SIGKILLs what survives the
 grace. Each call lists process working directories once, so pass a whole batch
 in one call rather than looping. Removing a
-workspace out from under a running process otherwise leaves it alive.
+folder out from under a running process otherwise leaves it alive.
 
 The server factory calls only its own host entry:
 

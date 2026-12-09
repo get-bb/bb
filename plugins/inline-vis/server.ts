@@ -185,7 +185,7 @@ export default async function plugin(bb: BbPluginApi) {
     });
     if (environment.path === null || environment.hostId === null) {
       throw new Error(
-        "This environment has no workspace path — inline-vis needs a live environment.",
+        "This environment has no folder path — inline-vis needs a live environment.",
       );
     }
     return { rootPath: environment.path, hostId: environment.hostId };
@@ -227,14 +227,14 @@ export default async function plugin(bb: BbPluginApi) {
           typeof environment?.path === "string" ? environment.path : null;
         if (!environment || !workspacePath) {
           throw new Error(
-            "This thread has no workspace path — inline-vis needs a live environment.",
+            "This thread has no folder path — inline-vis needs a live environment.",
           );
         }
         const workspaceHostId =
           typeof environment?.hostId === "string" ? environment.hostId : null;
         if (!workspaceHostId) {
           throw new Error(
-            "This thread's environment has no hostId — cannot read workspace files.",
+            "This thread's environment has no hostId — cannot read its files.",
           );
         }
         rootPath = workspacePath;

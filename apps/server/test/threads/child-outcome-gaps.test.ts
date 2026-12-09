@@ -295,7 +295,7 @@ describe("child outcomes without provider completion", () => {
       failThreadProvisioning(harness.deps, {
         thread: child,
         environmentId: environment.id,
-        detail: "Workspace setup failed",
+        detail: "Environment setup failed",
       });
       await vi.advanceTimersByTimeAsync(2_000);
 
@@ -306,7 +306,7 @@ describe("child outcomes without provider completion", () => {
       );
       expect(
         JSON.stringify(parentSystemRequests(harness, parent.id)[0]?.input),
-      ).toContain("failed during workspace setup before a turn began");
+      ).toContain("failed during environment setup before a turn began");
     });
   });
 

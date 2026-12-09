@@ -2422,7 +2422,7 @@ function Shell({ idx, n, reduced, ghost, pre, frozen, nextFeed }: ShellProps) {
   const statusOf = (k: number): Status => FINAL_STATUS[SCENES[k].id] ?? "done";
 
   const subOf = (sc: Scene) =>
-    sc.project ? `${sc.project} · main` : "Personal workspace";
+    sc.project ? `${sc.project} · main` : "Personal folder";
   const groups: {
     name: string;
     rows: {
@@ -2468,7 +2468,7 @@ function Shell({ idx, n, reduced, ghost, pre, frozen, nextFeed }: ShellProps) {
           : []),
         {
           title: "Sentry errors",
-          sub: "Personal workspace",
+          sub: "Personal folder",
           age: "9m",
           status: "running",
         },

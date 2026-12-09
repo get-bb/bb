@@ -496,9 +496,7 @@ describe("watchWorkspaceStatus", () => {
       expect(callbackCount).toBe(1);
       expect(watchErrors).toHaveLength(1);
       expect(watchErrors[0]).toContain(repoPath);
-      expect(watchErrors[0]).toContain(
-        "Workspace status callback failed: boom",
-      );
+      expect(watchErrors[0]).toContain("Folder status callback failed: boom");
 
       emitWorkspaceRootEvents([
         {
@@ -928,7 +926,7 @@ describe("watchWorkspaceStatus", () => {
       );
 
       const ignoreDiscoveryErrors = watchErrors.filter((error) =>
-        error.includes("Workspace root ignore discovery failed:"),
+        error.includes("Folder root ignore discovery failed:"),
       );
       expect(ignoreDiscoveryErrors).toHaveLength(1);
       expect(ignoreDiscoveryErrors[0]).toContain(normalizeWatchPath(repoPath));

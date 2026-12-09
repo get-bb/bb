@@ -2295,7 +2295,7 @@ describe("bridge", () => {
         },
         expected: {
           behavior: "deny",
-          messageIncludes: "bb's workspace sandbox allows work inside",
+          messageIncludes: "bb's folder sandbox allows work inside",
         },
       },
       {
@@ -2311,7 +2311,7 @@ describe("bridge", () => {
         },
         expected: {
           behavior: "deny",
-          messageIncludes: "bb's workspace sandbox allows work inside",
+          messageIncludes: "bb's folder sandbox allows work inside",
         },
       },
       {
@@ -2326,7 +2326,7 @@ describe("bridge", () => {
         },
         expected: {
           behavior: "deny",
-          messageIncludes: "bb's workspace sandbox allows work inside",
+          messageIncludes: "bb's folder sandbox allows work inside",
         },
       },
     ] satisfies CanUseToolPolicyCase[];

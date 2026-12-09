@@ -99,7 +99,7 @@ async function assertSwitchable(
     case "detached":
       throw new WorkspaceError(
         "checkout_detached",
-        "Cannot checkout branch while the workspace is on a detached HEAD",
+        "Cannot checkout branch while the checkout is on a detached HEAD",
       );
     case "unborn":
       throw new WorkspaceError(
@@ -134,7 +134,7 @@ async function assertSwitchable(
   if (await hasUncommittedChanges(repo.path)) {
     throw new WorkspaceError(
       "checkout_dirty",
-      "Cannot checkout branch while the workspace has uncommitted changes",
+      "Cannot checkout branch while the checkout has uncommitted changes",
     );
   }
   return "ready";
@@ -223,7 +223,7 @@ async function switchBranch(
     if (locked === null) {
       throw new WorkspaceError(
         "not_git_repo",
-        `Cannot checkout branch on non-git workspace: ${cwd}`,
+        `Cannot checkout branch on non-git folder: ${cwd}`,
       );
     }
     waitingCompleted = true;
@@ -297,7 +297,7 @@ export async function attachCheckout(
   if (!(await pathExists(args.path))) {
     throw new WorkspaceError(
       "path_not_found",
-      `Workspace path does not exist: ${args.path}`,
+      `Folder path does not exist: ${args.path}`,
     );
   }
   const repo = await readWorkTree(args.path);
@@ -306,7 +306,7 @@ export async function attachCheckout(
     if (repo === null) {
       throw new WorkspaceError(
         "not_git_repo",
-        `Cannot checkout branch on non-git workspace: ${args.path}`,
+        `Cannot checkout branch on non-git folder: ${args.path}`,
       );
     }
     mergeBaseBranch = await switchBranch({

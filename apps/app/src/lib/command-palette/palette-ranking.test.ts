@@ -81,7 +81,7 @@ describe("rankPaletteActions", () => {
 
   it("breaks score ties on recency", () => {
     const tied = [
-      action("app:a", "Toggle diff", "Workspace"),
+      action("app:a", "Toggle diff", "Files and terminal"),
       action("app:b", "Toggle diff", "Window and layout"),
     ];
     const ranked = rankPaletteActions({

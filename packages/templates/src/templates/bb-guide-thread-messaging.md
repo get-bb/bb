@@ -174,11 +174,11 @@ Queued messages:
   `threads.queuedMessages.update`.
 
   `queue send` dispatches a row now, bypassing every plugin wait and its own
-  schedule — the invariants (a running turn, an unfinished workspace, an
+  schedule — the invariants (a running turn, an unfinished environment, an
   unanswered interaction) still apply, and a message that hits one simply queues
   again. `--mode steer` uses those same send-now bypasses and re-attempts the row
   as a steer; it does not bypass the invariants, so a provisioning row remains
-  queued until the workspace is ready.
+  queued until the environment is ready.
   `queue delete` discards it instead. Both are always permitted.
 
   --compact-first runs the same /compact turn as `bb thread compact` and queues

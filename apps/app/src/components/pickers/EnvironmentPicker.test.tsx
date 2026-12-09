@@ -205,7 +205,7 @@ describe("EnvironmentPickerUI", () => {
           {
             ...optionalInputsProvider,
             id: "personal-workspace",
-            displayName: "Personal workspace",
+            displayName: "Personal folder",
             description: "Prepare a workspace for this thread.",
             icon: "Folder",
             requires: {
@@ -228,7 +228,7 @@ describe("EnvironmentPickerUI", () => {
     expect(
       screen.getByRole("option", { name: /Project checkout/u }),
     ).toBeTruthy();
-    expect(screen.queryByText("Personal workspace")).toBeNull();
+    expect(screen.queryByText("Personal folder")).toBeNull();
   });
 
   it("hides an unavailable provider that is not selected and keeps unknown ones", () => {

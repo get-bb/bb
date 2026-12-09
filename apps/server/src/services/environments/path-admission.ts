@@ -14,7 +14,7 @@ import { ApiError } from "../../errors.js";
 import { ENVIRONMENT_HOOK_TIMEOUT_MS } from "./environment-hook-timeout.js";
 
 export const CHECKOUT_BUSY_MESSAGE =
-  "Cannot checkout branch while another thread is using this workspace";
+  "Cannot checkout branch while another thread is using this checkout";
 
 export const PATH_CLAIM_SETTLE_TIMEOUT_MS = ENVIRONMENT_HOOK_TIMEOUT_MS;
 
@@ -125,7 +125,7 @@ export function assertEnvironmentPathAvailable(
     "workspace_busy",
     blocking.claim.teardownStatus === null
       ? CHECKOUT_BUSY_MESSAGE
-      : "Workspace cleanup is pending. Try again shortly.",
+      : "Folder cleanup is pending. Try again shortly.",
   );
 }
 

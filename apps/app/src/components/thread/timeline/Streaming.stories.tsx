@@ -84,7 +84,7 @@ const PROVISIONING_LINES: readonly string[] = [
   "HEAD is now at 37eeec85 Refactor timeline row titles",
   "Preparing worktree (new branch 'bb/investigate-thread-timeline-load')",
   "Created worktree (305ms)",
-  "Using workspace: /Users/michael/.bb-dev/worktrees/env_etyr7f84cg/bb",
+  "Using folder: /Users/michael/.bb-dev/worktrees/env_etyr7f84cg/bb",
   "Running .bb-env-setup.sh",
   "[bb-env-setup] Running: pnpm install",
   "Scope: all 35 workspace projects",

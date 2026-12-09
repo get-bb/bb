@@ -264,7 +264,7 @@ describe("QueuedMessagesList", () => {
       container.querySelector(
         '[data-queued-message-id="q_system"] [data-queued-message-wait]',
       )?.textContent,
-    ).toContain("Waiting for workspace");
+    ).toContain("Waiting for environment");
     expect(
       getByText("thr_sender").closest(".prompt-mention-pill"),
     ).not.toBeNull();
@@ -1911,7 +1911,7 @@ describe("queued row affordances", () => {
     expect(
       getByText("Thread stopped before the message could dispatch"),
     ).toBeDefined();
-    expect(queryByText("Waiting for workspace")).toBeNull();
+    expect(queryByText("Waiting for environment")).toBeNull();
     expect(
       container.querySelector("[data-queued-message-failed]"),
     ).not.toBeNull();

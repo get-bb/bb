@@ -47,18 +47,18 @@ Global prompt history:
 Discovery:
 
   bb project branches <id> --host <id>   List branches for a machine source
-  bb project paths <id>                   Search workspace paths
-  bb project files <id>                   List workspace files
+  bb project paths <id>                   Search folder paths
+  bb project files <id>                   List folder files
   bb project content <id> <path>          Read file content (binary is base64;
                                           --json reports contentEncoding)
   bb project commands <id> --provider <id>
                                           List commands and skills
     --machine <id-or-name>                Target project source machine
     --host <id-or-name>                   Alias for --machine
-    --environment <id>                    Target environment workspace
+    --environment <id>                    Target environment folder
 
   The machine/host and environment selectors are mutually exclusive. An
-  environment selects its owning machine and workspace; otherwise an explicit
+  environment selects its owning machine and folder; otherwise an explicit
   machine selects that machine's project source. Omitting both intentionally
   falls back to the server machine's project source.
 
@@ -68,7 +68,7 @@ Discovery:
 
   Path and file searches honor Git ignore rules, including local and global
   exclusions; tracked and non-ignored untracked files, including hidden files,
-  remain searchable. Non-Git workspaces use filesystem listings. Use
+  remain searchable. Non-Git folders use filesystem listings. Use
   `bb file list|paths` for listings that include ignored files.
 
 Attachments:

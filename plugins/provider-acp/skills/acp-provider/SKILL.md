@@ -63,7 +63,7 @@ other ACP agent is asked once per machine.
 bb lists only the agents OpenCode itself loads, and OpenCode does not read
 agent files from other folders such as `.agents/agents/`. To use such a folder,
 set `OPENCODE_CONFIG_DIR` as a machine variable or in a custom agent's `env`; a
-relative value is resolved in each workspace, so `.agents` lists every
+relative value is resolved in each thread's folder, so `.agents` lists every
 project's own `.agents/agents/*.md`:
 
 ```sh
@@ -95,7 +95,7 @@ writes the same rules (`edit`, `shell`, `webfetch` and `external_directory`, eac
 on `*`) to the session itself with `opencode api PATCH /api/session/<id>` before
 the first prompt, ahead of the session's other rules such as allowed additional
 directories. In `accept-edits` OpenCode edits files without asking and asks
-before shell commands, web fetches and paths outside the workspace; BB shows
+before shell commands, web fetches and paths outside the folder; BB shows
 those requests as approvals. In `full` all four are allowed. Changing a thread's
 permission mode restarts the OpenCode session with the new policy; the
 conversation is restored. In `accept-edits`, if the launch command does not
@@ -126,7 +126,7 @@ Every other bb tool is still available: the agent finds it with
 `bb_search_tools`, which returns names, descriptions and input schemas, and
 runs it with `bb_call_tool` (`{ name, arguments }`). The thread's
 instructions name the tools reached this way, and the timeline shows each
-call as the tool it ran. Other agents list every bb tool. Workspace `.mcp.json`
+call as the tool it ran. Other agents list every bb tool. Folder `.mcp.json`
 servers and plugin MCP servers still share agy's budget.
 
 Approving a request "for session" is remembered by BB for that thread's ACP
@@ -136,14 +136,14 @@ without asking. BB sends an agent's allow-always option only when the agent
 offers no allow-once option, so agents do not write the grant to
 their global config, and a new thread asks again.
 
-Every ACP thread also gets the MCP servers in the workspace's `.mcp.json`, the
+Every ACP thread also gets the MCP servers in the folder's `.mcp.json`, the
 file Claude Code reads. bb reads it from the thread's directory when the session
 starts, resumes, or forks and passes its servers to the agent in `session/new`,
 `session/load`, `session/resume`, or `session/fork` next to `bb-bridge`.
 `${VAR}` and `${VAR:-default}` in a server's command, args, env, URL, and headers
 expand from the agent's environment; a server that references an unset
 variable without a default is skipped. A relative command is resolved against
-the workspace and `PATH`. Stdio servers are always passed; `http` and `sse`
+the thread's folder and `PATH`. Stdio servers are always passed; `http` and `sse`
 servers only when the agent advertises that MCP transport. A server named
 `bb-bridge` is skipped. Each skipped server, and a file bb cannot read or
 parse, shows as a provider warning in the thread. Edits apply when the next ACP
@@ -277,6 +277,6 @@ restart is needed.
   search as above. A custom agent whose command is `agy` gets it by default.
 - `nativeSkillRoots` adds native skills to the composer: a `user` list resolved
   from the target host's home directory and a `project` list resolved from the
-  workspace, each a relative path without dot segments.
+  thread's folder, each a relative path without dot segments.
 - `supportsManualCompaction` (default `false`) shows `/compact` only for agents
   that accept an explicit compaction request.

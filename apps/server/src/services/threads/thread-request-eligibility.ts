@@ -71,7 +71,7 @@ function assertPersonalWorkspaceProjectCompatibility(projectId: string): void {
     throw new ApiError(
       400,
       "invalid_request",
-      "Personal workspaces are only supported for the personal project",
+      "Personal folders are only supported for the personal project",
     );
   }
 }
@@ -150,7 +150,7 @@ export function resolveReuseThreadRequestEnvironment(
       "workspace_busy",
       reusedEnvironment.path === null
         ? "Environment is still being prepared"
-        : "Cannot checkout branch while another thread is using this workspace",
+        : "Cannot checkout branch while another thread is using this checkout",
     );
   }
   return {

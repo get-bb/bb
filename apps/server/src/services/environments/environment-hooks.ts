@@ -221,7 +221,7 @@ export async function cancelPendingEnvironmentHook(
   });
   if (result.status === "unknown")
     throw new Error(
-      "Environment hook outcome is unknown after interruption. Automatic cleanup is blocked; inspect the workspace before recovering it.",
+      "Environment hook outcome is unknown after interruption. Automatic cleanup is blocked; inspect its folder before recovering it.",
     );
   finishEnvironmentHookOperation(deps.db, id, {
     finishedAt: Date.now(),

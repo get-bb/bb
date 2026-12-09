@@ -914,10 +914,10 @@ export interface ThreadsArea {
    * can still hold it; the response says which of the two happened.
    */
   /**
-   * Ask the environment provider to restore the destroyed workspace of a
+   * Ask the environment provider to restore the destroyed environment of a
    * thread and attach it; the provider decides what restoring means, such as
    * checking the recorded branch out again. Sends fail until this runs. Starts
-   * no turn: the thread settles back to `idle` once the workspace is ready.
+   * no turn: the thread settles back to `idle` once the environment is ready.
    * Refused unless the thread's `canRestoreEnvironment` is true.
    */
   restoreEnvironment(

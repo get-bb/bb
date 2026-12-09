@@ -86,7 +86,7 @@ export interface WatchManagerOptions {
 function toErrorMessage(error: Error): string {
   return error.message.trim().length > 0
     ? error.message
-    : "Unknown workspace watch error";
+    : "Unknown folder watch error";
 }
 
 function workspaceWatchKindsIncludeLocalState(
@@ -302,7 +302,7 @@ export class WatchManager {
           message:
             error instanceof Error
               ? toErrorMessage(error)
-              : "Unknown workspace watch error",
+              : "Unknown folder watch error",
           rootPath: target.workspaceContext.workspacePath,
         },
       });
@@ -506,7 +506,7 @@ export class WatchManager {
         message:
           error instanceof Error
             ? toErrorMessage(error)
-            : "Unknown workspace watch error",
+            : "Unknown folder watch error",
         rootPath: entry.target.workspaceContext.workspacePath,
       },
     });

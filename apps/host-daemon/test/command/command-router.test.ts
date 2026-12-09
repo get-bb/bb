@@ -228,7 +228,7 @@ describe("CommandRouter", () => {
       provisionWorkspace: async () => {
         throw new WorkspaceError(
           "provision_cancelled",
-          "Workspace provisioning was cancelled",
+          "Environment setup was cancelled",
         );
       },
     });
@@ -243,7 +243,7 @@ describe("CommandRouter", () => {
     expect(response).toMatchObject({
       ok: false,
       errorCode: "provision_cancelled",
-      errorMessage: "Workspace provisioning was cancelled",
+      errorMessage: "Environment setup was cancelled",
     });
     expect(logger.warn).not.toHaveBeenCalled();
   });

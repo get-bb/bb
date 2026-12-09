@@ -608,7 +608,7 @@ async function runCreate(
         if (refusal !== null) throw new Error(refusal);
         if (!claimEnvironmentPath(deps.db, provisioning, producedPath, true))
           throw new Error(
-            "Workspace path is already claimed by another provisioning.",
+            "Folder path is already claimed by another provisioning.",
           );
         const declared = target.row;
         if (
@@ -848,7 +848,7 @@ async function runCreate(
             existing.environmentProviderPluginId !== record.pluginId)
         )
           throw new Error(
-            `Workspace ${producedPath} is owned by the "${existing.environmentProviderId}" environment provider (plugin "${existing.environmentProviderPluginId ?? "unknown"}").`,
+            `Folder ${producedPath} is owned by the "${existing.environmentProviderId}" environment provider (plugin "${existing.environmentProviderPluginId ?? "unknown"}").`,
           );
         if (existing !== null && existing.id !== provisioning.id)
           target.row = existing;
@@ -1283,7 +1283,7 @@ function writeEnvironmentTeardownFailure(
       retireAt === null
         ? needsRecoveryMessage(
             message,
-            `Inspect the workspace, then run bb environment cleanup ${environmentId} --recover.`,
+            `Inspect its folder, then run bb environment cleanup ${environmentId} --recover.`,
           )
         : message,
     retireAt,
@@ -1522,7 +1522,7 @@ function environmentNeedsRecoveryError(environmentId: string): ApiError {
   return new ApiError(
     409,
     "environment_needs_recovery",
-    `Needs recovery. Inspect the workspace, then run bb environment cleanup ${environmentId} --recover.`,
+    `Needs recovery. Inspect its folder, then run bb environment cleanup ${environmentId} --recover.`,
   );
 }
 
@@ -1602,7 +1602,7 @@ export async function recoverEnvironmentCleanup(
             throw new ApiError(
               409,
               "invalid_request",
-              `Recovery refused: ${!inspection.supported ? "process inspection is unavailable on this host (supported on Linux and macOS)" : inspection.active ? `setup or a hook is still running${where}` : inspection.pids.length > 0 ? `workspace processes remain${where} (${inspection.pids.join(", ")})` : `cannot inspect same-user processes${where} (${inspection.unreadablePids.join(", ")})`}`,
+              `Recovery refused: ${!inspection.supported ? "process inspection is unavailable on this host (supported on Linux and macOS)" : inspection.active ? `setup or a hook is still running${where}` : inspection.pids.length > 0 ? `processes remain in the folder${where} (${inspection.pids.join(", ")})` : `cannot inspect same-user processes${where} (${inspection.unreadablePids.join(", ")})`}`,
             );
         }
         const current = getEnvironment(deps.db, environmentId);
@@ -2116,7 +2116,7 @@ function settleEnvironmentProvisionOutcome(
     failureEntry: {
       type: "step",
       key: "workspace-failed",
-      text: "Workspace setup failed",
+      text: "Environment setup failed",
       status: "failed",
       startedAt: args.execution.createdAt,
       metadata: { durationMs: Date.now() - args.execution.createdAt },
@@ -2262,7 +2262,7 @@ function interruptUnrecoverableEnvironmentProvisioning(
           failureEntry: {
             type: "step",
             key: "workspace-failed",
-            text: "Workspace setup interrupted",
+            text: "Environment setup interrupted",
             status: "failed",
             startedAt: now,
             metadata: { durationMs: 0 },
@@ -2483,7 +2483,7 @@ async function runEnvironmentSetup(
   },
 ): Promise<"ready" | "stopped" | { failed: Error }> {
   const environment = args.environment;
-  const unknownOutcomeReason = `An earlier setup has an unknown outcome. Archive its threads, inspect the workspace, then run bb environment cleanup ${environment.id} --recover.`;
+  const unknownOutcomeReason = `An earlier setup has an unknown outcome. Archive its threads, inspect its folder, then run bb environment cleanup ${environment.id} --recover.`;
   const hooks = [
     ...environment.setupFolderPaths.flatMap((path, index) => {
       const id = folderHookOperationId(environment, "setup", index);
@@ -2935,7 +2935,7 @@ export async function advanceEnvironmentProvisioning(
     if (!outcome.applied) return;
     writeEnvironment(deps, environment.id, {
       attempt: environment.attempt + 1,
-      statusMessage: "Retrying workspace setup",
+      statusMessage: "Retrying environment setup",
     });
     environment = getEnvironment(deps.db, environment.id)!;
   }

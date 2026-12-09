@@ -25,7 +25,7 @@ const LIVE_THREAD_STATUSES = new Set([
   "stopping",
 ]);
 const LIVE_THREAD_MESSAGE =
-  "Cannot checkout branch while another thread is using this workspace";
+  "Cannot checkout branch while another thread is using this checkout";
 const DETACHED_MESSAGE = "Checkout blocked while HEAD is detached";
 const UNBORN_MESSAGE = "Checkout blocked before the first commit";
 const CONFLICTS_MESSAGE = "Checkout blocked by unresolved conflicts";
@@ -269,7 +269,7 @@ export default async function checkoutPlugin(bb: BbPluginApi): Promise<void> {
         return {
           status: "failed",
           message:
-            "The removed workspace had no branch checked out, so there is no branch to restore it on.",
+            "The removed checkout had no branch checked out, so there is no branch to restore it on.",
         };
       }
       return attachWorkspace(context, {

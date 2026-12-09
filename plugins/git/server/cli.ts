@@ -19,7 +19,7 @@ const JSON_OPTION = {
 const ENVIRONMENT_POSITIONAL = [
   {
     name: "environment-id",
-    description: "Environment whose workspace to read",
+    description: "Environment whose folder to read",
     required: true,
   },
 ] as const;
@@ -265,7 +265,7 @@ export function createGitCli(gitReads: GitReads, gitViewed: GitViewed) {
       "Runs git on the environment's machine. Mark files Viewed the way the Diff tab does.",
     commands: {
       status: cliCommand({
-        summary: "Show an environment's workspace status",
+        summary: "Show an environment's git status",
         positionals: ENVIRONMENT_POSITIONAL,
         options: {
           "merge-base-branch": {

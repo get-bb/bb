@@ -55,7 +55,7 @@ function getPathSectionLabel(item: PathMentionSuggestion): string {
   if (item.mention.source === "thread-storage") {
     return "Thread storage";
   }
-  return "Workspace";
+  return "Folder";
 }
 
 function directoryFromPath(path: string): string {

@@ -5,7 +5,7 @@ description: "Read an environment's git status, changed files, diffs and branche
 
 # Git
 
-The plugin runs git in the environment's workspace on its machine. The Diff
+The plugin runs git in the environment's folder on its machine. The Diff
 tab, the composer's changed-files segment and the Info tab read from it.
 
 ```sh
@@ -53,7 +53,7 @@ turn it off with `bb plugin config bb--git set showGitChanges false`.
 turn it on with `bb plugin config bb--git set showCommitButton true`.
 
 Other plugins read the same data through RPC. `status` is a keyed read: pass
-environment ids and get one row per id, refreshed after the workspace's files
+environment ids and get one row per id, refreshed after the folder's files
 or refs change.
 
 ```ts

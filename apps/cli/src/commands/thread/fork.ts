@@ -124,7 +124,7 @@ export function registerForkCommand(
     )
     .option(
       "--environment <id-or-path>",
-      "Existing environment ID or unmanaged workspace path",
+      "Existing environment ID or unmanaged folder path",
     )
     .option(
       "--new-environment <kind>",

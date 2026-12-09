@@ -1321,7 +1321,7 @@ function ThreadDetailViewInternal(
           group: THREAD_HEADER_ACTIONS_GROUP,
           action: {
             icon: "FolderOpen",
-            label: `Open workspace in ${target.label}`,
+            label: `Open folder in ${target.label}`,
             run: async () => {
               if (target.id === preferredDirectoryTarget.id) {
                 await openPathInPreferredDirectoryTarget({

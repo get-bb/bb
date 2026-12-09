@@ -21,7 +21,7 @@ export function resolveWorkspacePath(args: {
 }): string {
   if (!isSinglePathSegment(args.pathKey)) {
     throw new PersonalWorkspacePathError(
-      `Personal workspace key must be a single path segment: ${args.pathKey}`,
+      `Personal folder key must be a single path segment: ${args.pathKey}`,
     );
   }
   return path.join(args.dataDir, WORKSPACES_DIR_NAME, args.pathKey);
@@ -40,7 +40,7 @@ export function assertRemovableWorkspacePath(args: {
     (parent === ownRoot || path.basename(parent) === CORE_WORKSPACES_DIR_NAME);
   if (!removable) {
     throw new PersonalWorkspacePathError(
-      `Refusing to remove a path outside the personal workspace roots: ${args.path}`,
+      `Refusing to remove a path outside the personal folder roots: ${args.path}`,
     );
   }
   return target;

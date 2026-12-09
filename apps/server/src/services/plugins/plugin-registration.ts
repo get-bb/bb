@@ -530,7 +530,7 @@ export function createPluginRegistration(context: PluginRegistrationContext) {
     if (
       findProviderEnvironmentContainingPath(deps.db, plugin.rootDir) !== null
     ) {
-      return `Installed from a bb-managed workspace. When bb removes that workspace, it copies this plugin to ${copy} and runs it from there.`;
+      return `Installed from a bb-managed folder. When bb removes that folder, it copies this plugin to ${copy} and runs it from there.`;
     }
     if (
       isBbManagedWorkspacePath({ dataDir: deps.dataDir, path: plugin.rootDir })

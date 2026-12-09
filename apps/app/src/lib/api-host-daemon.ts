@@ -53,7 +53,7 @@ export async function fetchWorkspaceOpenTargets(
     return [];
   }
   if (!res.ok) {
-    throw new Error(`Workspace open target discovery failed: HTTP ${status}`);
+    throw new Error(`Open-in-app target discovery failed: HTTP ${status}`);
   }
   const body = await res.json();
   return workspaceOpenTargetsResponseSchema.parse(body).targets;

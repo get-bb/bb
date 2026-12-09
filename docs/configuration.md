@@ -666,47 +666,47 @@ Control-arrow editing. `pane.focus.previous` / `pane.focus.next` and
 unassigned and act on the focused pane's open thread; Mark read and Pin toggle
 like the matching thread menu item.
 
-| Area      | Command                                      | Default                     | Availability             |
-| --------- | -------------------------------------------- | --------------------------- | ------------------------ |
-| Palette   | Quick palette                                | `Mod+Shift+P`               | All clients              |
-| Window    | Back to app (from Settings, Plugins, Skills) | `Escape`                    | All clients              |
-| Threads   | New thread                                   | `Mod+N` / `Mod+Shift+O`     | Desktop / web            |
-| Threads   | Search threads                               | `Mod+K`                     | All clients              |
-| Threads   | Rename focused thread                        | Unassigned                  | Thread view              |
-| Threads   | Archive focused thread                       | Unassigned                  | Thread view              |
-| Threads   | Mark focused thread read or unread           | Unassigned                  | Thread view              |
-| Threads   | Pin or unpin focused thread                  | Unassigned                  | Thread view              |
-| Threads   | Previous / next thread                       | Surface defaults above      | Desktop / web            |
-| Threads   | Open visible thread 1–9                      | Platform defaults above     | Web / desktop            |
-| Layout    | Previous / next chat pane                    | Unassigned                  | While split              |
-| Layout    | Focus chat pane 1–8                          | Platform defaults above     | Split (web / desktop)    |
-| Layout    | Maximize / restore chat pane                 | `Mod+Shift+E`               | While split              |
-| Layout    | Close focused chat pane                      | `Mod+Shift+X`               | While split              |
-| Layout    | Toggle sidebar                               | `Mod+\`                     | All clients              |
-| Window    | New window                                   | `Mod+Shift+N`               | Desktop                  |
-| Window    | Find in window                               | `Mod+F`                     | Desktop                  |
-| Window    | Settings                                     | `Mod+,`                     | All clients              |
-| Window    | Search settings                              | `/`                         | Settings page            |
-| Window    | Open data directory                          | Unassigned                  | Desktop                  |
-| Window    | Open local logs                              | Unassigned                  | Desktop                  |
-| Window    | Show all notifications                       | Unassigned                  | All clients              |
-| Plugins   | Turn plugin safe mode on / off               | Unassigned                  | All clients              |
-| Panel     | New tab / close tab / toggle                 | `Mod+T` / `Mod+W` / `Mod+J` | All clients              |
-| Panel     | Reopen closed tab                            | `Mod+Shift+T`               | Desktop                  |
-| Workspace | Quick open file / toggle diff                | `Mod+P` / `Mod+D`           | All clients              |
-| Workspace | Open terminal                                | `Mod+Shift+Enter`           | All clients              |
-| Terminal  | Find in scrollback                           | `Cmd+F` / `Ctrl+Shift+F`    | Terminal focus           |
-| Workspace | Open in preferred app                        | `Mod+O`                     | All clients              |
-| Composer  | Focus composer                               | `Mod+Shift+C`               | All clients              |
-| Composer  | Toggle model picker                          | `Mod+Shift+M`               | All clients              |
-| Composer  | Cycle model forward / backward               | `Alt+M` / `Alt+Shift+M`     | All clients              |
-| Composer  | Cycle provider forward / backward            | `Alt+P` / `Alt+Shift+P`     | All clients              |
-| Composer  | Cycle reasoning effort forward / backward    | `Alt+T` / `Alt+Shift+T`     | All clients              |
-| Browser   | Focus location / reload / find in page       | `Mod+L` / `Mod+R` / `Mod+F` | Desktop embedded browser |
-| Questions | Choose visible answer 1–9                    | `1` … `9`                   | While a question is open |
-| Questions | Next question or submit answers              | `Mod+Enter`                 | While a question is open |
-| Questions | Previous / next question                     | `ArrowLeft` / `ArrowRight`  | Focus in a question card |
-| Questions | Cancel question                              | `Mod+.`                     | While a question is open |
+| Area               | Command                                      | Default                     | Availability             |
+| ------------------ | -------------------------------------------- | --------------------------- | ------------------------ |
+| Palette            | Quick palette                                | `Mod+Shift+P`               | All clients              |
+| Window             | Back to app (from Settings, Plugins, Skills) | `Escape`                    | All clients              |
+| Threads            | New thread                                   | `Mod+N` / `Mod+Shift+O`     | Desktop / web            |
+| Threads            | Search threads                               | `Mod+K`                     | All clients              |
+| Threads            | Rename focused thread                        | Unassigned                  | Thread view              |
+| Threads            | Archive focused thread                       | Unassigned                  | Thread view              |
+| Threads            | Mark focused thread read or unread           | Unassigned                  | Thread view              |
+| Threads            | Pin or unpin focused thread                  | Unassigned                  | Thread view              |
+| Threads            | Previous / next thread                       | Surface defaults above      | Desktop / web            |
+| Threads            | Open visible thread 1–9                      | Platform defaults above     | Web / desktop            |
+| Layout             | Previous / next chat pane                    | Unassigned                  | While split              |
+| Layout             | Focus chat pane 1–8                          | Platform defaults above     | Split (web / desktop)    |
+| Layout             | Maximize / restore chat pane                 | `Mod+Shift+E`               | While split              |
+| Layout             | Close focused chat pane                      | `Mod+Shift+X`               | While split              |
+| Layout             | Toggle sidebar                               | `Mod+\`                     | All clients              |
+| Window             | New window                                   | `Mod+Shift+N`               | Desktop                  |
+| Window             | Find in window                               | `Mod+F`                     | Desktop                  |
+| Window             | Settings                                     | `Mod+,`                     | All clients              |
+| Window             | Search settings                              | `/`                         | Settings page            |
+| Window             | Open data directory                          | Unassigned                  | Desktop                  |
+| Window             | Open local logs                              | Unassigned                  | Desktop                  |
+| Window             | Show all notifications                       | Unassigned                  | All clients              |
+| Plugins            | Turn plugin safe mode on / off               | Unassigned                  | All clients              |
+| Panel              | New tab / close tab / toggle                 | `Mod+T` / `Mod+W` / `Mod+J` | All clients              |
+| Panel              | Reopen closed tab                            | `Mod+Shift+T`               | Desktop                  |
+| Files and terminal | Quick open file / toggle diff                | `Mod+P` / `Mod+D`           | All clients              |
+| Files and terminal | Open terminal                                | `Mod+Shift+Enter`           | All clients              |
+| Terminal           | Find in scrollback                           | `Cmd+F` / `Ctrl+Shift+F`    | Terminal focus           |
+| Files and terminal | Open in preferred app                        | `Mod+O`                     | All clients              |
+| Composer           | Focus composer                               | `Mod+Shift+C`               | All clients              |
+| Composer           | Toggle model picker                          | `Mod+Shift+M`               | All clients              |
+| Composer           | Cycle model forward / backward               | `Alt+M` / `Alt+Shift+M`     | All clients              |
+| Composer           | Cycle provider forward / backward            | `Alt+P` / `Alt+Shift+P`     | All clients              |
+| Composer           | Cycle reasoning effort forward / backward    | `Alt+T` / `Alt+Shift+T`     | All clients              |
+| Browser            | Focus location / reload / find in page       | `Mod+L` / `Mod+R` / `Mod+F` | Desktop embedded browser |
+| Questions          | Choose visible answer 1–9                    | `1` … `9`                   | While a question is open |
+| Questions          | Next question or submit answers              | `Mod+Enter`                 | While a question is open |
+| Questions          | Previous / next question                     | `ArrowLeft` / `ArrowRight`  | Focus in a question card |
+| Questions          | Cancel question                              | `Mod+.`                     | While a question is open |
 
 Question shortcuts act on the open question card in the focused pane. They
 skip text fields outside the card, so the composer keeps its own keys;
@@ -827,7 +827,7 @@ key in `config.json` is no longer read. Known agents, OpenCode launch settings,
 OpenCode Go usage, and Antigravity usage are covered by the `acp-provider` skill.
 
 Every ACP agent, shipped or custom, also receives the MCP servers declared in
-the workspace's `.mcp.json` at session start, next to bb's own `bb-bridge`
+the thread folder's `.mcp.json` at session start, next to bb's own `bb-bridge`
 server; see the `acp-provider` skill for expansion and transport rules.
 
 Agents from the official ACP registry can be added in the same settings
@@ -866,11 +866,11 @@ OpenCode models (and default agents) to the OpenCode config instead.
 
 ## Agent Instructions
 
-bb appends user-level and workspace-level instructions to every
+bb appends user-level and folder-level instructions to every
 provider-backed thread's system prompt when a provider session starts:
 
 - `<dataDir>/AGENTS.md` for defaults across projects.
-- `<workspace>/.bb/AGENTS.md` for repo-specific guidance.
+- `<folder>/.bb/AGENTS.md` for repo-specific guidance.
 
 When both exist, the data-dir file comes first. An empty or whitespace-only
 file is treated as absent. bb injects these itself, so they apply to every
@@ -881,13 +881,13 @@ remain separate. See `bb guide agent-configuration`.
 
 User-level skills live under `<dataDir>/skills/<name>/SKILL.md` (usually
 `~/.bb/skills`). Project skills live under
-`<workspace>/.bb/skills/<name>/SKILL.md`. Enabled plugins contribute
+`<folder>/.bb/skills/<name>/SKILL.md`. Enabled plugins contribute
 `skills/<name>/SKILL.md` (relocatable with the manifest's `bb.skills` field).
 Project skills override user skills, which override plugin skills, by name.
 
 All skill discovery uses the shared skills index. User roots, skill directories,
 and `SKILL.md` entries may be symlinks. Project skills and Markdown commands may
-follow links only within their workspace (or the repository boundary for an
+follow links only within their folder (or the repository boundary for an
 ancestor root). Traversal resolves real paths and stops cycles. Each recursive
 skill root reads at most 1,000 folders and each command root at most 1,000
 entries; files inside skill folders do not count. Supporting files in an
@@ -908,7 +908,7 @@ catalog is sent as plain text only.
 
 Top-level `sharedSkillRoots` in `~/.bb/config.json` adds one provider-neutral
 skill collection: `{"user": [...], "project": [...]}` relative paths, resolved
-from the home directory and the workspace. bb indexes them read-only and
+from the home directory and the thread's folder. bb indexes them read-only and
 injects selected skills into every provider; bb user and project skills win on
 a name collision. Apply edits with `npx bb-app config refresh`.
 
@@ -920,7 +920,7 @@ declare:
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Codex        | `~/.agents/skills`, `$CODEX_HOME/skills`                                                                                                      | `.agents/skills` from the repository root to the current directory, plus `.codex/skills`                                                                                                         |
 | Claude Code  | `$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills`, plus enabled plugin skills                                                                 | `.claude/skills` from the repository root to the current directory, plus enabled plugin skills                                                                                                   |
-| Pi           | `~/.pi/agent/skills`, `~/.agents/skills`                                                                                                      | `.pi/skills` in the workspace; `.agents/skills` from the repository root to the current directory                                                                                                |
+| Pi           | `~/.pi/agent/skills`, `~/.agents/skills`                                                                                                      | `.pi/skills` in the thread's folder; `.agents/skills` from the repository root to the current directory                                                                                          |
 | OpenCode     | `~/.config/opencode/skills`, `~/.claude/skills`, `~/.agents/skills`                                                                           | `.opencode/skills`, `.claude/skills`, and `.agents/skills` from the repository root to the current directory                                                                                     |
 | omp          | The active `~/.omp/.../agent` roots and supported Pi, Agents, Claude, Codex, and OpenCode roots                                               | `.omp/skills` and the supported compatibility roots from the repository root to the current directory                                                                                            |
 | Grok Build   | `$GROK_HOME/skills` or `~/.grok/skills`, plus `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills`                                      | The same four roots from the repository root to the current directory                                                                                                                            |
@@ -1567,13 +1567,13 @@ The builtin Git plugin's settings page has two switches:
   `false` hides the untracked, uncommitted, and committed file summary,
   expanded file list, and merge-base picker above every thread composer.
 - `showCommitButton` (default `false`), Show Commit button. `true` shows the
-  Commit action in the thread header and overflow menu when the workspace has
+  Commit action in the thread header and overflow menu when the folder has
   uncommitted changes.
 
 The builtin GitHub PR Status plugin's `showPullRequest` (default `true`) is
 Show pull request above the composer on its plugin page. `false` hides the pull
 request status, Mark ready and merge actions above every thread composer; the
-Info tab's Pull request row stays. Thread relationships and workspace warnings
+Info tab's Pull request row stays. Thread relationships and environment warnings
 stay visible either way.
 
 ```bash

@@ -16,10 +16,10 @@ interface SuppliedWorkspacePathCheckArgs extends ForeignProjectPathCheckArgs {
 }
 
 const FOREIGN_PROJECT_REFUSAL =
-  "Workspace path is a bb-managed workspace owned by another project";
+  "Folder path is a bb-managed folder owned by another project";
 
 const UNRECORDED_MANAGED_REFUSAL =
-  "Workspace path is inside bb-managed storage but is not a workspace of this project";
+  "Folder path is inside bb-managed storage but is not a folder of this project";
 
 export function foreignProjectOwnedPathRefusal(
   db: DbConnection,

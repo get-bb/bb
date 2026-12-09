@@ -312,7 +312,7 @@ describe("Git plugin server", () => {
       "env-plain": expect.objectContaining({ outcome: "not_applicable" }),
       "env-starting": {
         outcome: "failed",
-        message: "Workspace is still starting.",
+        message: "Environment is still starting.",
       },
       "env-missing": {
         outcome: "failed",

@@ -1399,7 +1399,7 @@ async function collectInjectedSkillTrees(
           source.sourceType === "project" ||
           source.sourceType === "shared-project";
         if (project && args.workspacePath === null)
-          throw new Error("Project skill staging requires a workspace");
+          throw new Error("Project skill staging requires a folder");
         return await collectSkillTree({
           boundaryPath: project ? args.workspacePath : null,
           source,

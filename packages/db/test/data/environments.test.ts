@@ -527,7 +527,7 @@ describe("environment path claims", () => {
     expect(() =>
       bindEnvironmentPath(fixture.db, preparing, "/tmp/undeclared", null),
     ).toThrow(
-      `Workspace /tmp/undeclared already belongs to environment ${existing.id}`,
+      `Folder /tmp/undeclared already belongs to environment ${existing.id}`,
     );
   });
 

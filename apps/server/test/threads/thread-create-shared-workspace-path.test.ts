@@ -90,7 +90,7 @@ describe("thread creation on a path another project already uses", () => {
           return {
             action: "refuse",
             message:
-              "Cannot checkout branch while another thread is using this workspace",
+              "Cannot checkout branch while another thread is using this checkout",
           };
         },
         decide: () => ({ action: "wait", reason: "…" }),
@@ -191,7 +191,7 @@ describe("thread creation on a path another project already uses", () => {
           providerId: "codex",
           startedOnBehalfOf: null,
         }),
-      ).rejects.toThrow("bb-managed workspace owned by another project");
+      ).rejects.toThrow("bb-managed folder owned by another project");
 
       expect(
         listEnvironments(harness.deps.db, { projectId: project.id }),

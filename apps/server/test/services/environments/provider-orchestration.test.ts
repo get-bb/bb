@@ -231,7 +231,7 @@ function saveProviderStartup(
         {
           type: "step",
           key: "workspace-started",
-          text: "Preparing workspace",
+          text: "Preparing environment",
           status: "started",
         },
       ],
@@ -573,7 +573,7 @@ describe("core environment orchestration", () => {
         );
         const installed = await harness.pluginService.installPath(pluginDir);
         expect(installed.sourceNotice).toBe(
-          `Installed from a bb-managed workspace. When bb removes that workspace, it copies this plugin to ${preserved} and runs it from there.`,
+          `Installed from a bb-managed folder. When bb removes that folder, it copies this plugin to ${preserved} and runs it from there.`,
         );
 
         await sweepProviderEnvironment(harness.deps, environmentId);
@@ -729,7 +729,7 @@ describe("core environment orchestration", () => {
             admission === "restored dispatch" ? target.id : current.id,
         });
         const busy =
-          "Cannot checkout branch while another thread is using this workspace";
+          "Cannot checkout branch while another thread is using this checkout";
         if (admission === "new reuse") {
           await expect(
             createThreadFromRequest(harness.deps, {
@@ -976,7 +976,7 @@ describe("core environment orchestration", () => {
       ).toEqual({
         action: "refuse",
         message:
-          "Cannot checkout branch while another thread is using this workspace",
+          "Cannot checkout branch while another thread is using this checkout",
       });
     }));
 
@@ -2444,10 +2444,7 @@ describe("existing-path provider selection", () => {
   it.each([
     ["error", "Environment unavailable"],
     ["cleanup", "Environment unavailable"],
-    [
-      "foreign",
-      "Workspace path is a bb-managed workspace owned by another project",
-    ],
+    ["foreign", "Folder path is a bb-managed folder owned by another project"],
   ] as const)("refuses an existing path in %s state", async (state, refusal) =>
     withTestHarness(async (harness) => {
       const fixture = setup(harness, {
@@ -2864,7 +2861,7 @@ it.each([
         await expect(
           cancelProviderEnvironmentCreation(harness.deps, fixture.thread.id),
         ).rejects.toThrow(
-          "Environment hook outcome is unknown after interruption. Automatic cleanup is blocked; inspect the workspace before recovering it.",
+          "Environment hook outcome is unknown after interruption. Automatic cleanup is blocked; inspect its folder before recovering it.",
         );
       }
       for (let attempt = 1; attempt <= 5; attempt++) {
@@ -2948,7 +2945,7 @@ it.each([false, true])(
       await expect(
         cancelProviderEnvironmentCreation(harness.deps, fixture.thread.id),
       ).rejects.toThrow(
-        "Environment hook outcome is unknown after interruption. Automatic cleanup is blocked; inspect the workspace before recovering it.",
+        "Environment hook outcome is unknown after interruption. Automatic cleanup is blocked; inspect its folder before recovering it.",
       );
       harness.db
         .update(threads)

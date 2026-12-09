@@ -362,7 +362,7 @@ export function registerActionsCommands(
   parent
     .command("restore-environment [id]")
     .description(
-      "Restore the workspace of a thread whose environment was destroyed, when its environment provider supports restoring",
+      "Restore a thread's destroyed environment, when its environment provider supports restoring",
     )
     .option("--self", "Target the current thread (from BB_THREAD_ID)")
     .option("--json", "Print machine-readable JSON output")
@@ -379,13 +379,13 @@ export function registerActionsCommands(
             thread = await sdk.threads.restoreEnvironment({ threadId });
           } catch (err: unknown) {
             throw prependErrorContext(
-              `Failed to restore the workspace for thread ${threadId}`,
+              `Failed to restore the environment for thread ${threadId}`,
               err,
             );
           }
           if (outputJson(opts, thread)) return;
           console.log(
-            `Thread ${threadId} is restoring its workspace (status: ${thread.status})`,
+            `Thread ${threadId} is restoring its environment (status: ${thread.status})`,
           );
         },
       ),
@@ -537,7 +537,7 @@ export function registerActionsCommands(
             return;
           }
           console.log(
-            `Thread ${threadId} message replaced; workspace changes were kept`,
+            `Thread ${threadId} message replaced; file changes were kept`,
           );
         },
       ),
@@ -788,8 +788,8 @@ async function withRestoreEnvironmentHint(
   return new CliExitError(error.message, 1, {
     code: parsed.data.code,
     hint: thread.canRestoreEnvironment
-      ? `Its workspace was removed. Restore it with \`bb thread restore-environment ${threadId}\`, then send again.`
-      : "Its workspace was removed and its environment provider cannot restore it. Start a new thread to continue.",
+      ? `Its environment was removed. Restore it with \`bb thread restore-environment ${threadId}\`, then send again.`
+      : "Its environment was removed and its provider cannot restore it. Start a new thread to continue.",
   });
 }
 
@@ -841,7 +841,7 @@ export function describeQueueWait(row: {
     case "turn-starting":
       return "waiting for the current turn to start";
     case "provisioning":
-      return "waiting for the workspace";
+      return "waiting for the environment";
     case "host-offline":
       return `waiting for ${waitingOn.hostName} to reconnect`;
     case "interaction":

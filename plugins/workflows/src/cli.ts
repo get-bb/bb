@@ -289,7 +289,7 @@ const SOURCE_OPTIONS = {
     placeholder: "path",
     aliases: ["script-file", "path"],
     description:
-      "Workflow file inside the origin workspace; relative paths resolve from the CLI working directory",
+      "Workflow file inside the origin folder; relative paths resolve from the CLI working directory",
   },
   name: {
     type: "string",

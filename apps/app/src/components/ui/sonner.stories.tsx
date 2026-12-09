@@ -297,7 +297,7 @@ const TOAST_EXAMPLES: readonly ToastExample[] = [
     current: {
       tone: "warning",
       title: "Failed to update merge base",
-      description: "Workspace is unavailable.",
+      description: "Environment is unavailable.",
     },
   },
 ];
