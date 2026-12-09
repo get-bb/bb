@@ -223,10 +223,26 @@
     "route loading skeleton's page variant, which stops plugin and settings",
     "pages from drawing the thread composer skeleton. The raw limit did not",
     "change. The pending boot reductions (#9243, #9245, #9246) should lower",
-    "it again."
+    "it again.",
+    "",
+    "On 2026-12-09 the compact-viewport half of components/ui/sidebar.tsx",
+    "moved to sidebar-mobile.tsx, which sidebar.tsx imports only once the",
+    "viewport is compact: the drawer panel with its focus trap and",
+    "drag-to-dismiss, and the swipe and trackpad-wheel gestures that open it.",
+    "Desktop never loads it. On a phone the import starts on the first",
+    "render while the closed drawer is still hidden behind the page inset,",
+    "and a drawer opened before it arrives waits for it. The boot payload",
+    "dropped from 1,708,318 to 1,691,161 bytes raw (429,543 to 425,297",
+    "brotli), so the boot brotli limit returns to 429,151. use-horizontal-",
+    "dismiss-drag now loads with the compact secondary-panel shelf, its",
+    "other user, so ThreadPage and NewThreadPage grew about 6.0 KB raw /",
+    "1.3-1.9 KB brotli; boot plus each page is about 11.2 KB raw smaller.",
+    "PluginFrontend grew 0.9 KB raw / 0.3 KB brotli for gesture-dom, which",
+    "scroll-position-keeper also uses. Split boundaries keep both modules",
+    "off boot."
   ],
   "maxBootBytes": 1722436,
-  "maxBootBrotliBytes": 430175,
+  "maxBootBrotliBytes": 429151,
   "forbiddenBootPackages": [
     "@dnd-kit/accessibility",
     "@dnd-kit/core",
@@ -380,7 +396,14 @@
       "boot",
       "ThreadPage",
       "NewThreadPage"
-    ]
+    ],
+    "src/components/ui/sidebar-mobile.tsx": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/components/ui/use-horizontal-dismiss-drag.ts": ["boot"]
   },
   "onDemandPackages": {
     "ansi-to-html": "src/components/thread/timeline/TerminalOutputBlock.tsx",

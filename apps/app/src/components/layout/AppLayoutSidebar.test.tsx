@@ -18,10 +18,11 @@ import { useBbNavigate } from "@/lib/plugin-sdk-hooks";
 import type { PluginNavPanelSlot } from "@/lib/plugin-slots";
 import { usePluginId } from "@/components/plugin/plugin-context";
 import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import {
+  preloadSidebarMobile,
   SidebarProvider,
   SidebarTrigger,
   useCloseMobileSidebar,
@@ -160,6 +161,10 @@ function SidebarModeHarness() {
     </TooltipProvider>
   );
 }
+
+beforeAll(async () => {
+  await preloadSidebarMobile();
+});
 
 afterEach(() => {
   cleanup();

@@ -9,9 +9,10 @@ import {
 } from "@testing-library/react";
 import { memo, startTransition, useState } from "react";
 import { flushSync } from "react-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import {
+  preloadSidebarMobile,
   Sidebar,
   SidebarCollapsibleBody,
   SidebarContent,
@@ -53,6 +54,10 @@ function uninstallNativeShell() {
   Reflect.deleteProperty(window, "bb");
   resetNativeShellForTests();
 }
+
+beforeAll(async () => {
+  await preloadSidebarMobile();
+});
 
 afterEach(() => {
   uninstallNativeShell();
