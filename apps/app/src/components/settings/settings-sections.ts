@@ -7,7 +7,6 @@ export const SETTINGS_NAV_GROUPS = [
   { id: "app", label: null },
   { id: "agents", label: "Agents" },
   { id: "projects", label: "Projects & machines" },
-  { id: "bb", label: "bb" },
   { id: "plugins", label: "Plugins" },
 ] as const;
 
@@ -24,6 +23,14 @@ export const SETTINGS_NAV_SECTIONS = [
   },
   { group: "app", icon: "Browser", id: "browser", label: "Browser" },
   { group: "app", icon: "File", id: "files", label: "Files" },
+  { group: "app", icon: "PackageReceive", id: "updates", label: "Updates" },
+  { group: "app", icon: "Beaker", id: "experiments", label: "Experiments" },
+  {
+    group: "app",
+    icon: "MessageSquare",
+    id: "community",
+    label: "Help & community",
+  },
   { group: "agents", icon: "Bot", id: "providers", label: "Providers" },
   {
     group: "agents",
@@ -52,14 +59,6 @@ export const SETTINGS_NAV_SECTIONS = [
     label: "Devices",
   },
   { group: "projects", icon: "Smartphone", id: "mobile", label: "Mobile" },
-  { group: "bb", icon: "PackageReceive", id: "updates", label: "Updates" },
-  { group: "bb", icon: "Beaker", id: "experiments", label: "Experiments" },
-  {
-    group: "bb",
-    icon: "MessageSquare",
-    id: "community",
-    label: "Help & community",
-  },
   {
     group: "plugins",
     icon: "Plug02",

@@ -252,6 +252,7 @@ function GeneralSettingsStory({
         pending={false}
         statusBadge={null}
       />
+      <VoiceInputStory />
       <PrivacySettingsSection
         onStreamerModeChange={state.setStreamerMode}
         telemetryEnabled={state.telemetryEnabled}
@@ -382,7 +383,6 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
       return (
         <>
           <AiServicesSettingsSection />
-          <VoiceInputStory />
         </>
       );
     case "appearance":

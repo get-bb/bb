@@ -480,7 +480,7 @@ recordings up to 25 MB, and each service may set a lower limit; Codex takes up
 to 20 MB. These limits apply to the app, SDK, and CLI. The app's microphone
 choice is per browser and has no `bb` command. Right-click the composer
 microphone, press Shift+F10, or click the Microphone control in Settings →
-AI services → Voice input to open preferences in a desktop popover or mobile drawer.
+Voice Input to open preferences in a desktop popover or mobile drawer.
 Opening starts a local waveform preview; closing releases it. Recording
 controls contain cancel, stop, and send; preferences are available while idle.
 

@@ -99,6 +99,10 @@ export const SETTINGS_SEARCH_INDEX: Record<
       },
       { title: "bb CLI skills", keywords: ["agents", "install"] },
       {
+        title: "Microphone",
+        keywords: ["voice input", "audio", "dictation", "speech"],
+      },
+      {
         title: "Streamer mode",
         keywords: ["privacy", "screen share", "hide models"],
       },
@@ -136,10 +140,6 @@ export const SETTINGS_SEARCH_INDEX: Record<
       {
         title: "Voice input",
         keywords: ["transcription", "dictation", "microphone", "speech"],
-      },
-      {
-        title: "Microphone",
-        keywords: ["voice input", "audio", "dictation", "speech"],
       },
     ],
   },
@@ -327,6 +327,10 @@ export const SETTINGS_SEARCH_INDEX: Record<
       {
         title: "Setup guide",
         keywords: ["onboarding", "getting started", "welcome"],
+      },
+      {
+        title: "Report a bug",
+        keywords: ["issue", "feedback", "github", "problem"],
       },
       { title: "Discord", keywords: ["chat", "support"] },
       {

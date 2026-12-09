@@ -1,4 +1,8 @@
 import { ScopedMachineEnvironmentSettings } from "@/components/settings/MachineEnvironmentSettings";
+import {
+  getSettingsPageDescription,
+  getSettingsSectionLabel,
+} from "@/components/settings/settings-sections";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import "@bb/shared-ui/icon-extended";
@@ -709,7 +713,13 @@ export function ProjectDetailSettingsView() {
           </SettingsRowList>
         </SettingsSection>
 
-        <ScopedMachineEnvironmentSettings projectId={project.id} />
+        <ScopedMachineEnvironmentSettings
+          projectId={project.id}
+          title={getSettingsSectionLabel("environment-variables")}
+          description={
+            getSettingsPageDescription("environment-variables") ?? undefined
+          }
+        />
 
         <SettingsSection
           title="Danger zone"

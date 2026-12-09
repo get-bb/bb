@@ -1365,7 +1365,6 @@ export function SettingsView() {
     content = (
       <>
         <AiServicesSettingsSection />
-        <VoiceInputSettingsSection />
       </>
     );
   } else if (activeSection === "appearance") {
@@ -1543,6 +1542,7 @@ export function SettingsView() {
         />
         <CliCommandSettingsSection />
         <CliSkillsSettingsSection />
+        <VoiceInputSettingsSection />
         <PrivacySettingsSection
           telemetryEnabled={generalSettings.telemetryEnabled}
           onTelemetryEnabledChange={(enabled) =>

@@ -72,11 +72,15 @@ export function MachineEnvironmentSettings() {
 }
 
 export function ScopedMachineEnvironmentSettings({
+  description,
   projectId,
   scopeControl,
+  title,
 }: {
+  description?: string;
   projectId: string | null;
   scopeControl?: ReactNode;
+  title?: string;
 }) {
   const queryClient = useQueryClient();
   const settings = useSystemConfig().data?.generalSettings;
@@ -104,6 +108,8 @@ export function ScopedMachineEnvironmentSettings({
       key={projectId ?? GLOBAL_SCOPE}
       projectScope={projectId !== null}
       scopeControl={scopeControl}
+      title={title}
+      description={description}
       inheritedVariables={query.data?.inheritedVariables ?? []}
       environment={query.data ?? null}
       loadFailed={query.isError}
@@ -127,6 +133,8 @@ export function ScopedMachineEnvironmentSettings({
 }
 
 export function MachineEnvironmentSettingsContent({
+  description,
+  title,
   environment,
   projectScope = false,
   scopeControl,
@@ -139,6 +147,8 @@ export function MachineEnvironmentSettingsContent({
   onSaveFailed,
   onSetGitCredentials,
 }: {
+  description?: string;
+  title?: string;
   environment: MachineEnvironmentList | null;
   projectScope?: boolean;
   scopeControl?: ReactNode;
@@ -267,7 +277,11 @@ export function MachineEnvironmentSettingsContent({
     rows.some((row) => row.name === "GH_TOKEN") ||
     inheritedNames.has("GH_TOKEN");
   return (
-    <SettingsSection bodyClassName="space-y-8">
+    <SettingsSection
+      title={title}
+      description={description}
+      bodyClassName="space-y-8"
+    >
       <div className="space-y-5">
         {scopeControl}
         {environment === null && !loadFailed && (
