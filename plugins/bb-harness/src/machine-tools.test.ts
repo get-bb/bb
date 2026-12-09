@@ -432,13 +432,12 @@ describe.skipIf(process.platform === "win32")(
     it("a pkill -f whose pattern is in the command leaves the rest of the command to run", async () => {
       const ran = await onMachine().run({
         command: `sleep ${NAP} &
-          child=$!
           until pgrep -P "$$" -f 'sleep ${NAP}' > /dev/null; do
-            kill -0 "$child" || exit 1
             sleep 0.02
           done
           pkill -f 'sleep ${NAP}'
           echo "stopped $?"`,
+        timeout_seconds: 10,
       });
       expect(ran.structuredOutput).toEqual({
         exitCode: 0,
