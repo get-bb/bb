@@ -3,7 +3,6 @@ import { serverAccess } from "../services/machines/server-access.js";
 import {
   getLatestSessionForHost,
   getNonDestroyedHost,
-  getOwnerUserId,
   getPublicProjectByLocalPathSource,
   updateHost,
 } from "@bb/db";
@@ -12,6 +11,7 @@ import {
   typedRoutes,
   type PublicApiSchema,
 } from "@bb/server-contract";
+import type { ExperimentalPluginRpcUser } from "@get-bb/plugin-sdk";
 import type { Hono } from "hono";
 import {
   HOST_DAEMON_PROTOCOL_VERSION,
@@ -29,6 +29,7 @@ import { resolveBridgeLaunchForProviderId } from "../services/system/provider-br
 import type { PluginService } from "../services/plugins/plugin-service.js";
 import { COMMAND_TIMEOUT_MS } from "../constants.js";
 import { ApiError } from "../errors.js";
+import { getRequestUser } from "../request-context.js";
 import { errorMessage } from "../services/lib/error-log-fields.js";
 import {
   operationComplete,
@@ -118,6 +119,7 @@ function assertNotServerMachine(deps: AppDeps, hostId: string): void {
 async function revokeConnectMachineCredential(
   deps: AppDeps,
   plugins: PluginService,
+  user: ExperimentalPluginRpcUser,
   machineId: string,
 ): Promise<string | null> {
   try {
@@ -135,7 +137,7 @@ async function revokeConnectMachineCredential(
       handler.value,
       { machineId },
       { kind: "client" },
-      { id: getOwnerUserId(deps.db) },
+      user,
       null,
     );
     if (!result.ok) throw new Error(result.error.message);
@@ -367,6 +369,7 @@ export function registerHostRoutes(
         : await revokeConnectMachineCredential(
             deps,
             plugins,
+            { id: getRequestUser(context) },
             host.connectMachineId,
           );
     return context.json({
