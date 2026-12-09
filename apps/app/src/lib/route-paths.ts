@@ -76,6 +76,7 @@ export {
   getAutomationDetailRoutePath,
   getAutomationEditRoutePath,
   getPluginPanelRoutePath,
+  getPluginPanelRoutePathFromUrlSubPath,
   getThreadLocationPath,
 } from "@bb/client-core";
 export type { ThreadRoutePathArgs } from "@bb/client-core";

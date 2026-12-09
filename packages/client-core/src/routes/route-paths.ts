@@ -178,18 +178,47 @@ interface PluginPanelRoutePathArgs {
 export function getPluginPanelRoutePath({
   pluginId,
   path,
-  subPath,
+  subPath = "",
 }: PluginPanelRoutePathArgs): string {
+  return pluginPanelRoute(
+    pluginId,
+    path,
+    subPath
+      .split("/")
+      .filter((segment) => segment.length > 0)
+      .map((segment) => encodeURIComponent(segment)),
+  );
+}
+
+interface PluginPanelUrlRoutePathArgs {
+  pluginId: string;
+  path: string;
+  urlSubPath: string;
+}
+
+export function getPluginPanelRoutePathFromUrlSubPath({
+  pluginId,
+  path,
+  urlSubPath,
+}: PluginPanelUrlRoutePathArgs): string {
+  return urlSubPath === ""
+    ? pluginPanelRoute(pluginId, path, [])
+    : pluginPanelRoute(pluginId, path, urlSubPath.split("/"));
+}
+
+function pluginPanelRoute(
+  pluginId: string,
+  path: string,
+  encodedSegments: readonly string[],
+): string {
   const root = `/plugins/${encodeURIComponent(pluginId)}/${encodeURIComponent(path)}`;
-  if (subPath === undefined || subPath === "") {
-    return root;
-  }
-  const encoded = subPath
-    .split("/")
-    .filter((segment) => segment.length > 0)
-    .map((segment) => encodeURIComponent(segment))
-    .join("/");
-  return encoded.length > 0 ? `${root}/${encoded}` : root;
+  const kept = encodedSegments.filter((segment) => !isDotSegment(segment));
+  return kept.length > 0 ? `${root}/${kept.join("/")}` : root;
+}
+
+function isDotSegment(encodedSegment: string): boolean {
+  const segment = encodedSegment.toLowerCase().replaceAll("%2e", ".");
+  return segment === "." || segment === "..";
 }
 
 const MESSAGE_LINK_PARAM = "msg";
