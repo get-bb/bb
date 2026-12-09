@@ -423,7 +423,7 @@ function ScenarioStage({ scenario }: { scenario: Scenario }) {
             routeSidebar={resolveRouteSidebar(pathname, null)}
             isSettingsActive={pathname === "/settings/updates"}
             isResizing={false}
-            onResizeMouseDown={() => {}}
+            onResizePointerDown={() => {}}
             settingsRoutePath="/settings/updates"
             backToAppRoutePath={null}
           />
@@ -557,7 +557,7 @@ export function MachineNotices() {
             routeSidebar={null}
             isSettingsActive={false}
             isResizing={false}
-            onResizeMouseDown={() => {}}
+            onResizePointerDown={() => {}}
             settingsRoutePath="/settings/machines"
             backToAppRoutePath={null}
           />

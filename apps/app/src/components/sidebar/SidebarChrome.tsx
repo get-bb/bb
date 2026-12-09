@@ -1,6 +1,6 @@
 import {
   useState,
-  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -104,22 +104,22 @@ export function SidebarTopReserveRow({
 
 export function SidebarResizeHandle({
   isResizing,
-  onMouseDown,
+  onPointerDown,
   testId,
 }: {
   isResizing: boolean;
-  onMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void;
+  onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
   testId: string;
 }) {
   return (
     <div
       data-testid={testId}
       className={cn(
-        "absolute -right-1.5 top-0 z-30 hidden h-full w-3 cursor-col-resize md:block",
-        "before:absolute before:inset-y-0 before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-transparent before:transition-colors hover:before:bg-sidebar-border",
+        "absolute -right-1.5 top-0 z-30 hidden h-full w-3 touch-none select-none cursor-col-resize md:block pointer-coarse:-right-4 pointer-coarse:w-8",
+        "before:absolute before:inset-y-0 before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-transparent before:transition-colors hover:before:bg-sidebar-border pointer-coarse:before:bg-sidebar-border",
         isResizing && "before:bg-sidebar-border",
       )}
-      onMouseDown={onMouseDown}
+      onPointerDown={onPointerDown}
     />
   );
 }
