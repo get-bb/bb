@@ -40,6 +40,7 @@ import {
   pluralize,
 } from "@/components/settings/ProjectsSettingsSection";
 import { PageShell } from "@/components/ui/page-shell.js";
+import { PageHeaderActions } from "@/components/layout/page-header-actions";
 import {
   SettingsBadge,
   SettingsDetailRow,
@@ -317,16 +318,7 @@ function MachineItem({
 function LoadingShell({ children }: { children: ReactNode }) {
   return (
     <PageShell contentClassName="pt-4 md:pt-5">
-      <div className="mx-auto w-full max-w-3xl space-y-3">
-        <Link
-          to={getSettingsTargetPath({ section: "projects" })}
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <Icon name="ChevronLeft" className="size-3.5" />
-          Projects
-        </Link>
-        {children}
-      </div>
+      <div className="mx-auto w-full max-w-3xl">{children}</div>
     </PageShell>
   );
 }
@@ -511,55 +503,37 @@ export function ProjectDetailSettingsView() {
   return (
     <PageShell contentClassName="pt-4 md:pt-5">
       <div className="mx-auto w-full max-w-3xl space-y-6 pb-10">
-        <div className="space-y-3">
-          <Link
-            to={getSettingsTargetPath({ section: "projects" })}
-            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <Icon name="ChevronLeft" className="size-3.5" />
-            Projects
-          </Link>
-          <div className="flex min-w-0 items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
-                <Icon
-                  name="FolderGit"
-                  className="size-4 shrink-0 text-muted-foreground"
-                />
-                <h1 className="min-w-0 truncate text-lg font-semibold text-foreground">
-                  {project.name}
-                </h1>
-                {configuredCount === 0 ? (
-                  <SettingsBadge>needs setup</SettingsBadge>
-                ) : null}
-              </div>
-              <p className="mt-1 min-w-0 truncate text-xs text-subtle-foreground/75">
-                {remoteLabel ?? "No git remote"}
-                {" · "}
-                {hosts.length > 1
-                  ? `${configuredCount} of ${pluralize(hosts.length, "machine")}`
-                  : pluralize(configuredCount, "machine")}
-                {" · "}
-                {pluralize(project.threads.length, "thread")}
-              </p>
-            </div>
-            <ResourceOverflowMenu
-              label={`${project.name} actions`}
-              items={[
-                {
-                  label: "Rename",
-                  icon: "Edit",
-                  onSelect: () => {
-                    updateProject.reset();
-                    setRenameTarget({
-                      id: project.id,
-                      currentName: project.name,
-                    });
-                  },
+        <PageHeaderActions>
+          <ResourceOverflowMenu
+            label={`${project.name} actions`}
+            items={[
+              {
+                label: "Rename",
+                icon: "Edit",
+                onSelect: () => {
+                  updateProject.reset();
+                  setRenameTarget({
+                    id: project.id,
+                    currentName: project.name,
+                  });
                 },
-              ]}
-            />
-          </div>
+              },
+            ]}
+          />
+        </PageHeaderActions>
+        <div className="flex min-w-0 items-center gap-2">
+          {configuredCount === 0 ? (
+            <SettingsBadge>needs setup</SettingsBadge>
+          ) : null}
+          <p className="min-w-0 truncate text-sm leading-5 text-muted-foreground">
+            {remoteLabel ?? "No git remote"}
+            {" · "}
+            {hosts.length > 1
+              ? `${configuredCount} of ${pluralize(hosts.length, "machine")}`
+              : pluralize(configuredCount, "machine")}
+            {" · "}
+            {pluralize(project.threads.length, "thread")}
+          </p>
         </div>
 
         <SettingsSection title="Folders" description={FOLDERS_DESCRIPTION}>

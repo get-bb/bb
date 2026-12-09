@@ -10,6 +10,7 @@ import { resolveToolsBreadcrumbs } from "@/components/tools/tools-navigation";
 import { pluginDetailKeyFromRoute } from "@/components/plugin/plugin-detail-key";
 import { resolvePluginDetailKey } from "@/components/plugin/management/installed-plugin-catalog";
 import { pluginBrowseShelves } from "@/components/plugin/management/plugin-browse-discovery";
+import { useSettingsPageTitle } from "@/components/settings/settings-page-title";
 
 function routeParameter(pattern: string, key: string, pathname: string) {
   const value = matchPath(pattern, pathname)?.params[key];
@@ -25,6 +26,7 @@ export function useCorePageTitle({
   subPath,
 }: PluginNavPanelProps): ExperimentalPageTitle | null {
   const { pathname, search } = new URL(subPath, "http://bb.local");
+  const settingsTitle = useSettingsPageTitle(pathname, search);
   const pluginId = routeParameter(
     PLUGIN_DETAIL_ROUTE_PATH,
     "pluginId",
@@ -43,6 +45,7 @@ export function useCorePageTitle({
         { allowSourceFallback: false },
       )
     : null;
+  if (settingsTitle !== null) return settingsTitle;
   const label =
     detail?.plugin?.name ?? detail?.plugin?.id ?? detail?.entry?.displayName;
   const breadcrumbs = resolveToolsBreadcrumbs(pathname, search, label);

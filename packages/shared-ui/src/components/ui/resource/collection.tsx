@@ -6,7 +6,6 @@ import { cn } from "../../../lib/utils";
 import { ResourceSectionTitle } from "./detail-shell";
 import { ResourceActionButton } from "./row";
 import { ResourceTabDescription } from "./toolbar";
-import { SettingsPageHeader } from "../settings-section";
 
 export interface ResourceCollectionMode<Mode extends string> {
   id: Mode;
@@ -25,7 +24,6 @@ type ResourceCollectionModeProps<Mode extends string> =
 
 export function ResourceCollectionPage<Mode extends string>({
   id,
-  title,
   description,
   modes,
   activeMode,
@@ -35,7 +33,6 @@ export function ResourceCollectionPage<Mode extends string>({
   bandClassName,
 }: {
   id: string;
-  title?: ReactNode;
   description: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
@@ -51,11 +48,7 @@ export function ResourceCollectionPage<Mode extends string>({
       {}
       <div className="md:pr-3">
         <div className={bandClassName}>
-          {title === undefined ? (
-            <ResourceTabDescription>{description}</ResourceTabDescription>
-          ) : (
-            <SettingsPageHeader title={title} description={description} />
-          )}
+          <ResourceTabDescription>{description}</ResourceTabDescription>
         </div>
       </div>
       {hasModes || actions !== undefined ? (

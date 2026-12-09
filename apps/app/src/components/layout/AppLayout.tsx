@@ -35,6 +35,10 @@ import { resolvePluginsWorkspaceHeaderMeta } from "@/components/tools/tools-navi
 import { AppBreadcrumbs } from "./AppBreadcrumbs";
 import { PageTitleHeader } from "./PageTitleHeader";
 import {
+  PageHeaderActionsProvider,
+  PageHeaderActionsTarget,
+} from "./page-header-actions";
+import {
   PageTitleProvider,
   usePageTitleValue,
   focusedPageTitleAtom,
@@ -436,7 +440,9 @@ function AppHeader({
         />
       ) : null}
     </>
-  ) : null;
+  ) : (
+    <PageHeaderActionsTarget />
+  );
 
   return <AppPageHeader center={center} actions={actions} />;
 }
@@ -452,7 +458,9 @@ export function AppLayout({ children }: AppLayoutProps) {
   });
   return (
     <PageTitleProvider value={pageTitle}>
-      <AppLayoutContent>{children}</AppLayoutContent>
+      <PageHeaderActionsProvider>
+        <AppLayoutContent>{children}</AppLayoutContent>
+      </PageHeaderActionsProvider>
     </PageTitleProvider>
   );
 }

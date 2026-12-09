@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { SettingsPageHeader } from "@bb/shared-ui/settings-section";
+import { PageHeaderActions } from "@/components/layout/page-header-actions";
 import {
   getSettingsPageDescription,
-  getSettingsSectionLabel,
   type SettingsSectionId,
 } from "./settings-sections";
 
@@ -13,13 +12,15 @@ interface SettingsPageProps {
 }
 
 export function SettingsPage({ action, children, section }: SettingsPageProps) {
+  const description = getSettingsPageDescription(section);
   return (
     <div className="space-y-6">
-      <SettingsPageHeader
-        title={getSettingsSectionLabel(section)}
-        description={getSettingsPageDescription(section) ?? undefined}
-        action={action}
-      />
+      {action === undefined ? null : (
+        <PageHeaderActions>{action}</PageHeaderActions>
+      )}
+      {description === null ? null : (
+        <p className="text-sm leading-5 text-muted-foreground">{description}</p>
+      )}
       <div className="space-y-8">{children}</div>
     </div>
   );

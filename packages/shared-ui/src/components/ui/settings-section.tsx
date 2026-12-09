@@ -79,34 +79,6 @@ export function SettingsSection({
   );
 }
 
-interface SettingsPageHeaderProps {
-  action?: ReactNode;
-  description?: ReactNode;
-  title: ReactNode;
-}
-
-export function SettingsPageHeader({
-  action,
-  description,
-  title,
-}: SettingsPageHeaderProps) {
-  return (
-    <div className="@container/settings-page">
-      <header className="flex flex-col gap-3 @min-[36rem]/settings-page:flex-row @min-[36rem]/settings-page:items-start @min-[36rem]/settings-page:justify-between @min-[36rem]/settings-page:gap-4">
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold text-foreground">{title}</h1>
-          {description ? (
-            <p className="mt-0.5 text-xs leading-snug text-subtle-foreground">
-              {description}
-            </p>
-          ) : null}
-        </div>
-        {action ? <div className="shrink-0">{action}</div> : null}
-      </header>
-    </div>
-  );
-}
-
 interface SettingsRowListProps {
   children: ReactNode;
 }

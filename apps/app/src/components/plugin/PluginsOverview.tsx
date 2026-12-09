@@ -45,7 +45,6 @@ import {
   sortPluginEntries,
 } from "./management/plugin-browse-discovery";
 import { PLUGINS_INSTALLED_DESCRIPTION } from "@/components/plugin/plugins-collection-copy";
-import { getSettingsSectionLabel } from "@/components/settings/settings-sections";
 import { usePluginList } from "@/hooks/queries/plugin-settings-queries";
 import { pluginDetailLocation } from "@/components/plugin/plugin-detail-key";
 import { getPluginDetailRoutePath } from "@/lib/route-paths";
@@ -315,11 +314,6 @@ export function PluginsOverview({
       ) : (
         <ResourceCollectionPage
           id="plugins-collection"
-          title={
-            mode === "installed"
-              ? getSettingsSectionLabel("plugins")
-              : undefined
-          }
           description={PLUGINS_INSTALLED_DESCRIPTION}
           bandClassName={TOOLS_PAGE_BAND_CLASSES}
         >
