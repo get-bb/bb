@@ -197,14 +197,17 @@ export async function ensureThreadProvisionEnvironmentReady(
           environmentId: thread.environmentId,
           provisioningId: context.state.provisioningId,
           status: "active",
-          entries: [
-            {
-              type: "step",
-              key: "workspace-started",
-              text: "Preparing environment",
-              status: "started",
-            },
-          ],
+          entries:
+            intent.type === "provider"
+              ? []
+              : [
+                  {
+                    type: "step",
+                    key: "workspace-started",
+                    text: "Preparing environment",
+                    status: "started",
+                  },
+                ],
         },
       );
       saveThreadProvisionContext({
