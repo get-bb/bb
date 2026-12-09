@@ -39,11 +39,16 @@ function sweepChunks(png: Buffer): { type: string; data: Buffer }[] {
 }
 
 describe("activity-motion.css", () => {
-  it("animates only compositor properties in stepped frames", () => {
-    for (const motion of ["spin", "pulse", "sweep"]) {
+  it("animates only compositor properties, stepping all but the spin", () => {
+    for (const motion of ["pulse", "sweep"]) {
       expect(ruleBody(`  .bb-motion-${motion}`)).toMatch(
         new RegExp(`animation: bb-motion-${motion} [\\d.]+s steps\\(`),
       );
+    }
+    expect(ruleBody("  .bb-motion-spin")).toMatch(
+      /animation: bb-motion-spin [\d.]+s linear infinite;/,
+    );
+    for (const motion of ["spin", "pulse", "sweep"]) {
       const frames = keyframes(`bb-motion-${motion}`);
       const properties = [...frames.matchAll(/^\s*([a-z-]+):/gm)].map(
         (match) => match[1],

@@ -11,7 +11,10 @@
  * - Animate only transform or opacity, on an HTML element, so the compositor
  *   runs it without main-thread style or paint.
  * - Step the timing so the compositor draws a handful of frames per cycle
- *   rather than one per vsync.
+ *   rather than one per vsync. Spin is the exception: the Spinner and Loading
+ *   glyphs are eight identical spokes 45 degrees apart, so any stepped rotation
+ *   either lands on the resting pose every frame or jitters between a few
+ *   poses. It turns linearly on the compositor instead.
  * - Pause while the element is off screen (`data-motion-offscreen`, set by a
  *   shared IntersectionObserver) or the document is hidden.
  * - Drop the motion under `prefers-reduced-motion`.
@@ -25,7 +28,7 @@
  */
 @layer components {
   .bb-motion-spin {
-    animation: bb-motion-spin 1s steps(8, end) infinite;
+    animation: bb-motion-spin 1s linear infinite;
   }
 
   .bb-motion-pulse {

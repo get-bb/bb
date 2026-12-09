@@ -590,7 +590,7 @@ const rawActivityAnimationClasses = new Set([
   "animate-spin",
 ]);
 const rawActivityAnimationMessage = (token) =>
-  `Animate activity with ActivityMotion or useActivityMotion from @bb/shared-ui/activity-motion (@/components/ui/activity-motion in plugins) instead of "${token}". It runs the motion on the compositor in stepped frames and pauses it off screen and in hidden windows; a raw animation class redraws the page every frame for as long as it is mounted.`;
+  `Animate activity with ActivityMotion or useActivityMotion from @bb/shared-ui/activity-motion (@/components/ui/activity-motion in plugins) instead of "${token}". It runs the motion on the compositor and pauses it off screen and in hidden windows; a raw animation class redraws the page every frame for as long as it is mounted.`;
 
 function rawActivityAnimationToken(text) {
   for (const token of text.split(/\s+/)) {
