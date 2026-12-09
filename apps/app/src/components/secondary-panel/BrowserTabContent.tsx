@@ -28,6 +28,7 @@ import {
   COARSE_POINTER_COMPACT_ICON_SIZE_SHRINK_CLASS,
   COARSE_POINTER_TEXT_SM_CLASS,
 } from "@bb/shared-ui/coarse-pointer-sizing";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { getBbDesktopInfo, getDesktopBrowserApi } from "@/lib/bb-desktop";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
@@ -355,7 +356,10 @@ function BrowserChrome({
         />
         {isLoading ? (
           <span className="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden">
-            <span className="block h-full w-1/3 animate-pulse bg-ring/70 motion-reduce:animate-none" />
+            <ActivityMotion
+              motion="pulse"
+              className="block h-full w-1/3 bg-ring/70"
+            />
           </span>
         ) : null}
       </div>

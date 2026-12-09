@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@bb/shared-ui/activity-motion.css";
 @import "tw-animate-css";
 @source "..";
 /* The UI kit's component source lives in @bb/shared-ui (a workspace package
@@ -1031,96 +1032,6 @@ body.sidebar-resizing [data-sidebar="panel"] {
     @apply min-w-10;
     flex: 1 1 0%;
     max-width: max-content;
-  }
-
-  /*
-   * The working sweep is an animated image used as a mask: `shine-sweep.png`
-   * is a 128x2 APNG whose alpha band travels left to right once a second,
-   * stretched over the label or glyph (`apps/app/scripts/generate-shine-sweep.mjs`
-   * writes it). Chromium advances animated images on the compositor, with no
-   * style, paint, or commit on the main thread, so an agent working costs the
-   * main thread nothing; an engine that animates images on the main thread
-   * repaints this one small layer at the file's 30 fps.
-   * A `background-position` / `mask-position` keyframe sweep looks the same but
-   * cannot leave the main thread: at 60 fps it cost a full rendering pass per
-   * frame, growing with the weight of the page around the label. The mask only
-   * carries alpha, so one file serves every theme, label, and icon;
-   * `-webkit-text-fill-color` keeps labels at full `--foreground` strength at
-   * the peak whatever text color utility they carry. `will-change: transform`
-   * gives the element its own layer while the class is present, so each frame
-   * re-rasters the small label instead of the scroller tile it sits in. The
-   * file stays under Vite's 4 KB inline limit, so production CSS embeds it.
-   */
-  .animate-shine,
-  .animate-shine-icon {
-    -webkit-mask-image: url("./shine-sweep.png");
-    mask-image: url("./shine-sweep.png");
-    -webkit-mask-size: 100% 100%;
-    mask-size: 100% 100%;
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
-    will-change: transform;
-  }
-
-  .animate-shine {
-    display: inline-block;
-    -webkit-text-fill-color: var(--foreground);
-  }
-
-  /*
-   * Hidden hosts keep shimmering rows mounted: the closed sidebar drawer's
-   * inert panel, a collapsed `aria-hidden` banner body, a retained overlay.
-   * Drop the mask and release the layer there so nothing off-screen draws.
-   * The rightmost compound is a class, so toggling `inert` or
-   * `aria-hidden` on the host invalidates only these elements.
-   */
-  [inert] .animate-shine,
-  [inert] .animate-shine-icon,
-  [aria-hidden="true"] .animate-shine,
-  [aria-hidden="true"] .animate-shine-icon {
-    -webkit-mask-image: none;
-    mask-image: none;
-    will-change: auto;
-  }
-
-  /*
-   * Indeterminate progress sweep, for work whose duration the client cannot
-   * predict: a plugin install (one blocking server request that can run ~17s on
-   * a machine's first install, because it also downloads the build toolchain),
-   * and route navigation that React has deprioritized behind a transition.
-   */
-  .animate-indeterminate-progress {
-    animation: indeterminate-progress 1.5s ease-in-out infinite;
-  }
-
-  /* Reduced motion: drop the sweep and render the active cue as plain
-     full-strength text/glyph. */
-  @media (prefers-reduced-motion: reduce) {
-    /* A static half-width fill still reads as "busy" without the sweep. */
-    .animate-indeterminate-progress {
-      animation: none;
-      width: 50%;
-    }
-
-    .animate-shine,
-    .animate-shine-icon {
-      -webkit-mask-image: none;
-      mask-image: none;
-      will-change: auto;
-    }
-
-    .animate-shine {
-      -webkit-text-fill-color: currentColor;
-    }
-  }
-}
-
-@keyframes indeterminate-progress {
-  0% {
-    margin-inline-start: -35%;
-  }
-  100% {
-    margin-inline-start: 100%;
   }
 }
 

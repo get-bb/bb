@@ -1918,7 +1918,7 @@ describe("CommandPalette", () => {
         expect(status.closest('button, [role="button"]')).toBeNull();
         expect(
           status
-            .querySelector(".animate-shine-icon")
+            .querySelector('[data-motion="shine"]')
             ?.closest('[aria-hidden="true"]') ?? null,
         ).toBeNull();
         const projectIcon = metadata?.querySelector('[data-icon="Folder"]');

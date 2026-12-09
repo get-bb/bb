@@ -26,6 +26,7 @@ import { EMPTY_META, useBoard, type BoardCardMeta } from "./board-data.js";
 import { STATUS_LABELS } from "../list/lib.js";
 import { Button } from "@/components/ui/button";
 import { DelayedLoading } from "@/components/ui/delayed-loading";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -62,9 +63,10 @@ function WorkingAgentsChip({ threads }: { threads: TaskThread[] }) {
   if (threads.length === 0) return null;
   return (
     <span className="flex min-w-0 items-center gap-1 font-medium text-success">
-      <span
+      <ActivityMotion
+        motion="pulse"
         aria-hidden
-        className="size-1.5 shrink-0 animate-pulse rounded-full bg-success"
+        className="size-1.5 shrink-0 rounded-full bg-success"
       />
       <span className="truncate">
         {threads.length === 1

@@ -7,7 +7,7 @@ import {
   useMemo,
   useRef,
   useTransition,
-  type ComponentPropsWithoutRef,
+  type ComponentProps,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
@@ -31,7 +31,7 @@ interface RouteNavigationProviderProps {
   children: ReactNode;
 }
 
-interface RouteAnchorProps extends Omit<ComponentPropsWithoutRef<"a">, "href"> {
+interface RouteAnchorProps extends Omit<ComponentProps<"a">, "href"> {
   href: string | undefined;
 }
 

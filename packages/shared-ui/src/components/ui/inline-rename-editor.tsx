@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
+import { useActivityMotion } from "./activity-motion";
 import { Icon } from "./icon";
 import { COARSE_POINTER_ICON_SIZE_CLASS } from "./coarse-pointer-sizing";
 import { cn } from "../../lib/utils";
@@ -13,6 +14,22 @@ export function InlineRenameEditor({
 }: InlineRenameEditorProps) {
   const isPending = Boolean(session.pending);
   const inputRef = useRef<HTMLInputElement>(null);
+  const {
+    attach: attachShine,
+    className: shineClassName,
+    "data-motion": shineMotion,
+  } = useActivityMotion("shine", isPending);
+  const setInputRef = useCallback(
+    (element: HTMLInputElement | null) => {
+      inputRef.current = element;
+      const release = attachShine(element);
+      return () => {
+        release?.();
+        inputRef.current = null;
+      };
+    },
+    [attachShine],
+  );
   const groupRef = useRef<HTMLSpanElement>(null);
   const anchorRef = useRef<HTMLElement | null>(null);
   const restoreFocusRef = useRef(false);
@@ -107,7 +124,8 @@ export function InlineRenameEditor({
       }}
     >
       <input
-        ref={inputRef}
+        ref={setInputRef}
+        data-motion={shineMotion}
         aria-label={session.label}
         aria-invalid={Boolean(session.error)}
         aria-describedby={session.error ? errorId : undefined}
@@ -116,7 +134,8 @@ export function InlineRenameEditor({
         className={cn(
           "min-w-0 flex-1 appearance-none border-0 bg-transparent px-0 py-0 [font:inherit] outline-none",
           fitContent && "field-sizing-content",
-          isPending && "animate-shine motion-reduce:opacity-60",
+          shineClassName,
+          isPending && "motion-reduce:opacity-60",
         )}
         spellCheck={false}
         value={session.draft}

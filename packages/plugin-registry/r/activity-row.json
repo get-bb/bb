@@ -1,0 +1,20 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "activity-row",
+  "type": "registry:ui",
+  "title": "activity-row",
+  "description": "BB ui \"activity-row\" — vendored from the BB app's own source (version-matched to this BB release).",
+  "registryDependencies": [
+    "@bb/activity-motion",
+    "@bb/activity-row-styles",
+    "@bb/icon"
+  ],
+  "files": [
+    {
+      "path": "registry/components/ui/activity-row.tsx",
+      "content": "import type { ReactNode } from \"react\";\nimport { ActivityMotion } from \"./activity-motion\";\nimport {\n  activityIconClass,\n  activityTextClass,\n  type ActivityRowState,\n} from \"./activity-row-styles\";\nimport type { IconName } from \"./icon\";\n\nexport function ActivityRowIcon({\n  state,\n  name,\n  className,\n}: {\n  state: ActivityRowState;\n  name: IconName;\n  className?: string;\n}) {\n  return (\n    <ActivityMotion\n      motion=\"shine\"\n      active={state === \"active\"}\n      icon={name}\n      iconClassName={activityIconClass(state, className)}\n      aria-hidden\n    />\n  );\n}\n\nexport function ActivityRowText({\n  state,\n  className,\n  title,\n  children,\n}: {\n  state: ActivityRowState;\n  className?: string;\n  title?: string;\n  children: ReactNode;\n}) {\n  return (\n    <ActivityMotion\n      motion=\"shine\"\n      active={state === \"active\"}\n      className={activityTextClass(state, className)}\n      title={title}\n    >\n      {children}\n    </ActivityMotion>\n  );\n}\n",
+      "type": "registry:ui",
+      "target": "components/ui/activity-row.tsx"
+    }
+  ]
+}

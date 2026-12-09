@@ -15,6 +15,7 @@ import {
   AutomationLifecycleControl,
   automationIconName,
 } from "./detail-view.js";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { DelayedLoading } from "@/components/ui/delayed-loading";
 import {
@@ -132,10 +133,11 @@ function AutomationRowLeading({
   }
   if (automation.lastRunStatus === "running") {
     return (
-      <Icon
-        name="Loading"
-        className={cn(
-          "animate-spin text-muted-foreground/50",
+      <ActivityMotion
+        motion="spin"
+        icon="Loading"
+        iconClassName={cn(
+          "text-muted-foreground/50",
           COARSE_POINTER_ICON_SIZE_SHRINK_CLASS,
         )}
         aria-label="Running"

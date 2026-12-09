@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@bb/shared-ui/button";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
-import { cn } from "@bb/shared-ui/lib/utils";
 import { Popover, PopoverTrigger } from "@bb/shared-ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
 import {
@@ -132,9 +132,11 @@ export function VoiceInputSettingsSectionContent({
                 isLoading ? "Loading microphones" : "Load microphones"
               }
             >
-              <Icon
-                name="RotateCcw"
-                className={cn("size-3.5", isLoading && "animate-spin")}
+              <ActivityMotion
+                motion="spin"
+                active={isLoading}
+                icon="RotateCcw"
+                iconClassName="size-3.5"
               />
             </Button>
           </TooltipTrigger>

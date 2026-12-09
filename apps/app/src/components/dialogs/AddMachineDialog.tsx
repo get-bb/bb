@@ -25,6 +25,7 @@ import {
   formatCountdown,
   useCountdown,
 } from "@bb/shared-ui/hooks/use-countdown";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { InlineTextButton, PendingStatus } from "@bb/shared-ui/sign-in-panel";
 import { MachineStatusDot } from "@/components/machines/MachineStatusDot";
@@ -577,9 +578,11 @@ export function ManualMachineSetupView({
         <div className="flex items-center gap-2.5 rounded-md bg-muted/40 px-3 py-2.5">
           {connectedHost === null ? (
             <>
-              <Icon
-                name="Spinner"
-                className="size-4 shrink-0 animate-spin text-muted-foreground"
+              <ActivityMotion
+                motion="spin"
+                icon="Spinner"
+                className="shrink-0 text-muted-foreground"
+                iconClassName="size-4"
               />
               <span role="status" className="text-sm text-muted-foreground">
                 {command === null

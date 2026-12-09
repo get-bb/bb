@@ -8,10 +8,10 @@ import {
   PROMPT_STACK_CARD_ROW_HEIGHT,
   PromptStackCard,
 } from "@/components/promptbox/banner/PromptStackCard";
+import { ActivityRowIcon, ActivityRowText } from "@bb/shared-ui/activity-row";
 import {
   activityIconClass,
   activityRowClass,
-  activityTextClass,
   type ActivityRowState,
 } from "@bb/shared-ui/activity-row-styles";
 import { Icon } from "@bb/shared-ui/icon";
@@ -129,15 +129,13 @@ function TodoBody({
             )}
           >
             <TodoStatusIcon status={item.status} />
-            <span
-              className={activityTextClass(
-                activityState,
-                "min-w-0 flex-1 truncate",
-              )}
+            <ActivityRowText
+              state={activityState}
+              className="min-w-0 flex-1 truncate"
               title={item.text}
             >
               {item.text}
-            </span>
+            </ActivityRowText>
           </li>
         );
       })}
@@ -177,19 +175,17 @@ export function ThreadTodoCard({
             PROMPT_STACK_DISCLOSURE_TRIGGER_CLASS,
           )}
         >
-          <Icon
+          <ActivityRowIcon
+            state="active"
             name="ListTodo"
-            className={activityIconClass("active", "size-3.5 shrink-0")}
-            aria-hidden="true"
+            className="size-3.5 shrink-0"
           />
-          <span
-            className={activityTextClass(
-              "active",
-              "min-w-0 flex-1 truncate text-left",
-            )}
+          <ActivityRowText
+            state="active"
+            className="min-w-0 flex-1 truncate text-left"
           >
             {summary.visible}
-          </span>
+          </ActivityRowText>
           <PromptStackHoverChevron isExpanded={isExpanded} />
         </button>
       </div>

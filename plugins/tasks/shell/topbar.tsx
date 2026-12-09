@@ -8,6 +8,7 @@ import { groupTasksByStatus } from "../views/list/lib.js";
 import { selectTasks, useTasksQuery } from "./data.js";
 import type { ResolvedTasksRoute, TaskViewMode, TasksRoute } from "./routes.js";
 import { Button } from "@/components/ui/button";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
@@ -171,9 +172,11 @@ function RefreshTasksButton() {
             disabled={isRefreshing}
             onClick={handleRefresh}
           >
-            <Icon
-              name="RotateCcw"
-              className={cn("size-3.5", isRefreshing && "animate-spin")}
+            <ActivityMotion
+              motion="spin"
+              active={isRefreshing}
+              icon="RotateCcw"
+              iconClassName="size-3.5"
             />
           </Button>
         </TooltipTrigger>

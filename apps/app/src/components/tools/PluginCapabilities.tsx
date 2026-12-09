@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Button } from "@bb/shared-ui/button";
 import type { PluginCapability } from "@bb/server-contract";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import {
   ResourceActionButton,
@@ -50,19 +51,22 @@ function pluginActivityIcon(state: "running" | "ok" | "error" | null): {
   name: IconName;
   className: string;
   label: string;
+  shine: boolean;
 } {
   if (state === null) {
     return {
       name: "Clock",
       className: "text-muted-foreground",
       label: "Scheduled",
+      shine: false,
     };
   }
   if (state === "running") {
     return {
       name: "Clock",
-      className: "animate-shine-icon text-muted-foreground",
+      className: "text-muted-foreground",
       label: "Running",
+      shine: true,
     };
   }
   if (state === "ok") {
@@ -70,35 +74,42 @@ function pluginActivityIcon(state: "running" | "ok" | "error" | null): {
       name: "CircleCheck",
       className: "text-success",
       label: "Succeeded",
+      shine: false,
     };
   }
   if (state === "error") {
-    return { name: "CircleX", className: "text-destructive", label: "Failed" };
+    return {
+      name: "CircleX",
+      className: "text-destructive",
+      label: "Failed",
+      shine: false,
+    };
   }
   return {
     name: "Clock",
     className: "text-muted-foreground",
     label: "Scheduled",
+    shine: false,
   };
 }
 
 function pluginServiceStatus(state: "running" | "backoff" | "stopped"): {
   label: string;
-  labelClassName?: string;
+  shine?: boolean;
   statusClassName?: string;
   tone: ResourceStatusTone;
 } {
   if (state === "running") {
     return {
       label: "Running",
-      labelClassName: "animate-shine",
+      shine: true,
       tone: "success",
     };
   }
   if (state === "backoff") {
     return {
       label: "Restarting",
-      labelClassName: "animate-shine",
+      shine: true,
       tone: "muted",
     };
   }
@@ -120,6 +131,7 @@ function PluginActivityState({
       icon={icon.name}
       label={icon.label}
       className={icon.className}
+      shine={icon.shine}
     />
   );
 }
@@ -796,9 +808,12 @@ export function PluginServices({ plugin }: { plugin: PluginListItem }) {
                   )}
                 >
                   <ResourceStatus tone={status.tone}>
-                    <span className={status.labelClassName}>
+                    <ActivityMotion
+                      motion="shine"
+                      active={status.shine === true}
+                    >
                       {status.label}
-                    </span>
+                    </ActivityMotion>
                   </ResourceStatus>
                 </td>
                 <th

@@ -2,6 +2,8 @@ import { getAppSettings, setAppSettings } from "@bb/db";
 import type { BrowserContext, Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { sendTextMessage, stopThread } from "../../integration/helpers/api.js";
+import { waitForThreadStatus } from "../../integration/helpers/assertions.js";
 import { signInBrowserContext } from "./render-session.js";
 import { useRenderFixture } from "./test-fixture.js";
 
@@ -19,6 +21,120 @@ const PLUGIN_BUNDLE_URL = /\/plugin-app-assets\/[^/]+\/app\.js$/u;
 const FULL_PLUGIN_LIST_PATH = "/api/v1/plugins";
 const PRIORITY_PLUGIN_ID = "thread-list";
 const ROOT_PANEL_STORAGE_KEY = "bb.thread.fixedPanelTabsState-root-compose-1";
+const RUNNING_THREAD_COUNT = 3;
+const RUNNING_TURN_MS = 120_000;
+const RUNNING_STATUS_TIMEOUT_MS = 30_000;
+const MOTION_SETTLE_MS = 2_000;
+const SIDEBAR_ROW = "a[data-sidebar-thread-id]";
+
+interface RunningMotion {
+  name: string;
+  target: string;
+  html: boolean;
+  properties: string[];
+  stepped: boolean;
+  sidebarThreadId: string | null;
+}
+
+async function runningMotions(page: Page): Promise<RunningMotion[]> {
+  return page.evaluate((sidebarRow) => {
+    const timingKeys = new Set([
+      "offset",
+      "computedOffset",
+      "easing",
+      "composite",
+    ]);
+    const sidebarThreadIdOf = (element: Element | null): string | null => {
+      let node: Element | null = element;
+      while (node !== null) {
+        const rows = node.querySelectorAll(sidebarRow);
+        if (rows.length === 1) {
+          return rows[0]!.getAttribute("data-sidebar-thread-id");
+        }
+        if (rows.length > 1) return null;
+        const root = node.getRootNode();
+        node =
+          node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+      }
+      return null;
+    };
+    return document.getAnimations().flatMap((animation) => {
+      const effect = animation.effect;
+      if (
+        animation.playState !== "running" ||
+        !(effect instanceof KeyframeEffect) ||
+        effect.getTiming().iterations !== Infinity
+      ) {
+        return [];
+      }
+      const target = effect.target;
+      const keyframes = effect.getKeyframes();
+      return [
+        {
+          name:
+            animation instanceof CSSAnimation
+              ? animation.animationName
+              : animation.id,
+          target: target === null ? "none" : target.tagName.toLowerCase(),
+          html: target instanceof HTMLElement,
+          properties: [
+            ...new Set(
+              keyframes.flatMap((frame) =>
+                Object.keys(frame).filter((key) => !timingKeys.has(key)),
+              ),
+            ),
+          ],
+          stepped: keyframes
+            .slice(0, Math.max(1, keyframes.length - 1))
+            .every((frame) => frame.easing?.startsWith("steps(") === true),
+          sidebarThreadId: sidebarThreadIdOf(target),
+        },
+      ];
+    });
+  }, SIDEBAR_ROW);
+}
+
+function redrawingMotions(motions: RunningMotion[]): string[] {
+  return motions.flatMap((motion) => {
+    const problems = [
+      motion.html
+        ? null
+        : `runs on <${motion.target}>, which Chromium cannot composite`,
+      motion.properties.every((property) =>
+        ["transform", "opacity"].includes(property),
+      )
+        ? null
+        : `animates ${motion.properties.join(", ")}`,
+      motion.stepped ? null : "is not stepped",
+    ].filter((problem) => problem !== null);
+    return problems.map((problem) => `${motion.name} ${problem}`);
+  });
+}
+
+async function scrollSidebarRowOutOfView(page: Page, threadId: string) {
+  await page.evaluate(
+    ({ sidebarRow, id }) => {
+      const findRow = (root: Document | ShadowRoot): Element | null => {
+        const row = root.querySelector(
+          `${sidebarRow}[data-sidebar-thread-id="${id}"]`,
+        );
+        if (row !== null) return row;
+        for (const host of root.querySelectorAll("*")) {
+          const found = host.shadowRoot ? findRow(host.shadowRoot) : null;
+          if (found !== null) return found;
+        }
+        return null;
+      };
+      let node = findRow(document)?.parentElement ?? null;
+      while (node && node.scrollHeight <= node.clientHeight + 1) {
+        node = node.parentElement;
+      }
+      if (!node) throw new Error("sidebar row has no scroll container");
+      node.scrollTop = node.scrollHeight;
+    },
+    { sidebarRow: SIDEBAR_ROW, id: threadId },
+  );
+}
 
 const pluginListSchema = z.object({
   plugins: z.array(
@@ -273,5 +389,79 @@ describe("render invariants", () => {
         .getByText(priorityBundle.description, { exact: true })
         .waitFor({ timeout: PLUGIN_READY_TIMEOUT_MS });
     });
+  });
+
+  it("a visible page with running threads animates only on the compositor and pauses what scrolls off screen", async () => {
+    const { serverUrl, harness, sidebarThreadIds } = context.fixture;
+    const running = sidebarThreadIds.slice(0, RUNNING_THREAD_COUNT);
+    await Promise.all(
+      running.map((threadId) =>
+        sendTextMessage(harness.api, threadId, {
+          text: `delay:${RUNNING_TURN_MS}`,
+        }),
+      ),
+    );
+    try {
+      await Promise.all(
+        running.map((threadId) =>
+          waitForThreadStatus(
+            harness.api,
+            threadId,
+            "active",
+            RUNNING_STATUS_TIMEOUT_MS,
+          ),
+        ),
+      );
+      const browserContext = await context.browser.newContext({
+        viewport: { width: 1440, height: 900 },
+      });
+      try {
+        await signInBrowserContext(
+          browserContext,
+          serverUrl,
+          harness.server.localAuthorization,
+        );
+        const page = await browserContext.newPage();
+        await page.goto(`${serverUrl}/threads/${running[0]}`);
+        for (const threadId of running) {
+          await page
+            .locator(`${SIDEBAR_ROW}[data-sidebar-thread-id="${threadId}"]`)
+            .waitFor({ timeout: PLUGIN_READY_TIMEOUT_MS });
+        }
+        await page.waitForTimeout(MOTION_SETTLE_MS);
+        expect(await page.evaluate(() => document.visibilityState)).toBe(
+          "visible",
+        );
+
+        const visible = await runningMotions(page);
+        expect(
+          [
+            ...new Set(
+              visible.flatMap((motion) =>
+                motion.sidebarThreadId === null ? [] : [motion.sidebarThreadId],
+              ),
+            ),
+          ].sort(),
+        ).toEqual([...running].sort());
+        expect(redrawingMotions(visible)).toEqual([]);
+
+        await scrollSidebarRowOutOfView(page, running[0]!);
+        await expect
+          .poll(
+            async () =>
+              (await runningMotions(page)).filter(
+                (motion) => motion.sidebarThreadId !== null,
+              ).length,
+            { timeout: PLUGIN_READY_TIMEOUT_MS },
+          )
+          .toBe(0);
+      } finally {
+        await browserContext.close();
+      }
+    } finally {
+      await Promise.all(
+        running.map((threadId) => stopThread(harness.api, threadId)),
+      );
+    }
   });
 });

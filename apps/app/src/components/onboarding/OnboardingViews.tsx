@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { ExperimentalProviderIconProps } from "@get-bb/plugin-sdk/app";
 import { Button } from "@bb/shared-ui/button";
 import { Checkbox } from "@bb/shared-ui/checkbox";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { CONTROL_HOVER_TRANSITION } from "@bb/shared-ui/motion";
 import { ResourceBrowseGrid } from "@bb/shared-ui/resource-list";
@@ -193,7 +194,7 @@ export function OnboardingLayout({
                 onClick={onPrimary}
               >
                 {primaryBusy ? (
-                  <Icon name="Spinner" aria-hidden className="animate-spin" />
+                  <ActivityMotion motion="spin" icon="Spinner" aria-hidden />
                 ) : null}
                 {primaryLabel}
                 {primaryBusy ? null : <Icon name="ArrowRight" aria-hidden />}
@@ -320,7 +321,12 @@ function AgentActionButton({
   return (
     <Button size="sm" variant="outline" disabled={busy} onClick={onClick}>
       {busy ? (
-        <Icon name="Spinner" aria-hidden className="size-4 animate-spin" />
+        <ActivityMotion
+          motion="spin"
+          icon="Spinner"
+          iconClassName="size-4"
+          aria-hidden
+        />
       ) : (
         <ProviderIcon
           providerKind="agent"
@@ -350,7 +356,12 @@ function RetryButton({
   return (
     <Button size="sm" variant="outline" disabled={retrying} onClick={onClick}>
       {retrying ? (
-        <Icon name="Spinner" aria-hidden className="size-4 animate-spin" />
+        <ActivityMotion
+          motion="spin"
+          icon="Spinner"
+          iconClassName="size-4"
+          aria-hidden
+        />
       ) : null}
       Retry
     </Button>
@@ -386,10 +397,12 @@ function AgentRow({
           {hasSubtitle ? (
             <span className="flex min-w-0 items-center gap-1.5">
               {inProgress ? (
-                <Icon
-                  name="Spinner"
+                <ActivityMotion
+                  motion="spin"
+                  icon="Spinner"
+                  className="shrink-0 text-subtle-foreground"
+                  iconClassName="size-3.5"
                   aria-hidden
-                  className="size-3.5 shrink-0 animate-spin text-subtle-foreground"
                 />
               ) : null}
               {hasSubline ? (
@@ -608,7 +621,12 @@ export function ProjectsStep({
     return (
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Icon name="Spinner" aria-hidden className="size-3.5 animate-spin" />
+          <ActivityMotion
+            motion="spin"
+            icon="Spinner"
+            iconClassName="size-3.5"
+            aria-hidden
+          />
           Looking for git repos you've touched recently…
         </div>
         <ul className={ONBOARDING_LIST_CLASS}>

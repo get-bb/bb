@@ -26,6 +26,7 @@ import {
 } from "./app-logic.js";
 import type { githubRpcContract } from "./server.js";
 import { toast } from "sonner";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DelayedLoading } from "@/components/ui/delayed-loading";
@@ -1293,7 +1294,7 @@ function ReviewDecisionBadge({ decision }: { decision: string }) {
 function checkDotClass(status: PullCheck["status"]): string {
   if (status === "success") return "bg-green-500";
   if (status === "failure") return "bg-red-500";
-  if (status === "pending") return "animate-pulse bg-yellow-500";
+  if (status === "pending") return "bg-yellow-500";
   return "bg-muted-foreground/50";
 }
 
@@ -1310,13 +1311,15 @@ function ChecksSection({ checks }: { checks: PullCheck[] }) {
         className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent/50"
         onClick={() => setOpen((prev) => !prev)}
       >
-        <span
+        <ActivityMotion
+          motion="pulse"
+          active={failing === 0 && passing !== checks.length}
           className={`size-2 shrink-0 rounded-full ${
             failing > 0
               ? "bg-red-500"
               : passing === checks.length
                 ? "bg-green-500"
-                : "animate-pulse bg-yellow-500"
+                : "bg-yellow-500"
           }`}
         />
         <span className="font-medium text-foreground">Checks</span>
@@ -1335,7 +1338,9 @@ function ChecksSection({ checks }: { checks: PullCheck[] }) {
               key={`${check.name}-${index}`}
               className="flex items-center gap-2 px-3 py-1.5 text-xs"
             >
-              <span
+              <ActivityMotion
+                motion="pulse"
+                active={check.status === "pending"}
                 className={`size-2 shrink-0 rounded-full ${checkDotClass(check.status)}`}
               />
               <span className="min-w-0 flex-1 truncate text-foreground">
@@ -2123,7 +2128,9 @@ function PanelHeader() {
         onClick={refresh}
         aria-label={syncing ? "Syncing GitHub data" : "Refresh GitHub data"}
       >
-        <RefreshIcon className={syncing ? "animate-spin" : undefined} />
+        <ActivityMotion motion="spin" active={syncing} className="inline-flex">
+          <RefreshIcon />
+        </ActivityMotion>
         <span className="hidden @min-[32rem]/page-header:inline">
           {syncing ? "Syncing…" : "Refresh"}
         </span>

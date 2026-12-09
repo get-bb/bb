@@ -6,6 +6,7 @@ import {
   activityTextClass,
   type ActivityRowState,
 } from "./activity-row-styles";
+import { ActivityMotion } from "./activity-motion";
 import { Icon, type IconName } from "./icon";
 import { cn } from "../../lib/utils";
 
@@ -85,7 +86,7 @@ const AGENT_STATE_ICON: Record<
   failed: { name: "X", className: "text-destructive/80" },
   skipped: { name: "X", className: "text-muted-foreground/45" },
   cancelled: { name: "Pause", className: "text-muted-foreground/45" },
-  running: { name: "Spinner", className: "animate-spin text-foreground" },
+  running: { name: "Spinner", className: "text-foreground" },
   queued: { name: "Circle", className: "text-muted-foreground/45" },
   interrupted: { name: "Circle", className: "text-muted-foreground/45" },
 };
@@ -99,10 +100,16 @@ function WorkflowAgentStateIcon({
 }) {
   const entry = AGENT_STATE_ICON[state];
   return (
-    <Icon
-      name={entry.name}
-      className={cn("size-3.5 shrink-0", entry.className, overrideClassName)}
-      aria-hidden="true"
+    <ActivityMotion
+      motion="spin"
+      active={state === "running"}
+      icon={entry.name}
+      iconClassName={cn(
+        "size-3.5 shrink-0",
+        entry.className,
+        overrideClassName,
+      )}
+      aria-hidden
     />
   );
 }
@@ -788,7 +795,7 @@ function phaseStripSegmentState(
 
 const PHASE_STRIP_SEGMENT_CLASS: Record<PhaseStripSegmentState, string> = {
   done: "bg-success/60",
-  active: "animate-pulse bg-foreground",
+  active: "bg-foreground",
   failed: "bg-destructive/70",
   upcoming: "bg-muted-foreground/20",
 };
@@ -816,21 +823,24 @@ export function WorkflowPhaseStrip({
       role="presentation"
       aria-hidden="true"
     >
-      {groups.map((group) => (
-        <span
-          key={group.phase.index}
-          className={cn(
-            "h-[3px] min-w-1 flex-1 rounded-full",
-            PHASE_STRIP_SEGMENT_CLASS[
-              phaseStripSegmentState(
-                group,
-                groupKey(group) === runningKey,
-                settled,
-              )
-            ],
-          )}
-        />
-      ))}
+      {groups.map((group) => {
+        const segmentState = phaseStripSegmentState(
+          group,
+          groupKey(group) === runningKey,
+          settled,
+        );
+        return (
+          <ActivityMotion
+            key={group.phase.index}
+            motion="pulse"
+            active={segmentState === "active"}
+            className={cn(
+              "h-[3px] min-w-1 flex-1 rounded-full",
+              PHASE_STRIP_SEGMENT_CLASS[segmentState],
+            )}
+          />
+        );
+      })}
     </div>
   );
 }

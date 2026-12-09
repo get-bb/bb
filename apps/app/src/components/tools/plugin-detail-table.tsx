@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
-import { Icon, type IconName } from "@bb/shared-ui/icon";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
+import { type IconName } from "@bb/shared-ui/icon";
 import {
   Tooltip,
   TooltipContent,
@@ -33,10 +34,12 @@ export function PluginDetailGlyph({
   icon,
   label,
   className,
+  shine = false,
 }: {
   icon: IconName;
   label: string;
   className?: string;
+  shine?: boolean;
 }) {
   return (
     <TooltipProvider delayDuration={200}>
@@ -48,7 +51,13 @@ export function PluginDetailGlyph({
             tabIndex={0}
             className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
-            <Icon name={icon} className={cn("size-4", className)} aria-hidden />
+            <ActivityMotion
+              motion="shine"
+              active={shine}
+              icon={icon}
+              iconClassName={cn("size-4", className)}
+              aria-hidden
+            />
           </span>
         </TooltipTrigger>
         <TooltipContent>{label}</TooltipContent>

@@ -307,7 +307,8 @@
         "plugins/**/*.{ts,tsx}"
       ],
       "rules": {
-        "bb/no-raw-resize-observer": "error"
+        "bb/no-raw-resize-observer": "error",
+        "bb/no-raw-activity-animation": "error"
       }
     },
     {
@@ -343,6 +344,17 @@
       ],
       "rules": {
         "bb/no-raw-resize-observer": "off"
+      }
+    },
+    {
+      "files": [
+        "packages/shared-ui/src/components/ui/activity-motion.tsx",
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.stories.tsx"
+      ],
+      "rules": {
+        "bb/no-raw-activity-animation": "off"
       }
     }
   ]

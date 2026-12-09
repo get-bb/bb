@@ -12,6 +12,7 @@ import { WorkspaceOpenTargetIcon } from "@/components/workspace-open-target/Work
 import { useAppCommandShortcut } from "@/components/commands/AppCommandProvider";
 import { AppCommandShortcutHint } from "@/components/commands/AppCommandShortcutHint";
 import { CHROME_SUBTLE_ICON_BUTTON_FOREGROUND_CLASS } from "@bb/shared-ui/chrome-style-tokens";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { cn } from "@bb/shared-ui/lib/utils";
 
 interface ThreadWorkspaceOpenButtonProps {
@@ -69,10 +70,13 @@ export function ThreadWorkspaceOpenButton({
       void openTarget(preferredTarget, onOpenPreferredTarget);
     },
     content: (
-      <WorkspaceOpenTargetIcon
-        target={preferredTarget}
-        className={cn("size-4", isPending && "animate-shine-icon")}
-      />
+      <ActivityMotion
+        motion="shine"
+        active={isPending}
+        className="inline-flex shrink-0"
+      >
+        <WorkspaceOpenTargetIcon target={preferredTarget} className="size-4" />
+      </ActivityMotion>
     ),
   };
   const secondaryActions: SplitButtonMenuAction[] = targets.map((target) => ({

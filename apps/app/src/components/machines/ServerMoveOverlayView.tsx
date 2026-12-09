@@ -5,7 +5,8 @@ import type {
   ServerMoveStepStatus,
 } from "@bb/server-contract";
 import { Button } from "@bb/shared-ui/button";
-import { Icon, type IconName } from "@bb/shared-ui/icon";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
+import { type IconName } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   serverMoveStepLabel,
@@ -28,7 +29,7 @@ const STEP_STATUS_PRESENTATION: Record<
   },
   running: {
     icon: "Spinner",
-    iconClassName: "animate-spin text-foreground",
+    iconClassName: "text-foreground",
     label: "In progress",
   },
   done: {
@@ -355,13 +356,13 @@ export function ServerMoveStepList({
             data-status={step.status}
             className="flex items-start gap-2.5"
           >
-            <Icon
-              name={presentation.icon}
+            <ActivityMotion
+              motion="spin"
+              active={step.status === "running"}
+              icon={presentation.icon}
+              className="mt-0.5"
+              iconClassName={cn("size-4 shrink-0", presentation.iconClassName)}
               aria-hidden
-              className={cn(
-                "mt-0.5 size-4 shrink-0",
-                presentation.iconClassName,
-              )}
             />
             <div className="min-w-0 flex-1">
               <p

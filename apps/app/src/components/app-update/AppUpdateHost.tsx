@@ -17,7 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@bb/shared-ui/dialog";
-import { Icon } from "@bb/shared-ui/icon";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { appToast } from "@/components/ui/app-toast";
 import { CopyButton } from "@/components/ui/copy-button";
 import { useAcknowledgeAppUpdate } from "@/hooks/mutations/app-update-mutations";
@@ -165,10 +165,12 @@ export function AppUpdateRestartingOverlay({
       className="fixed inset-0 z-60 flex items-center justify-center overflow-y-auto bg-surface-scrim p-4 outline-none"
     >
       <div className="grid w-full max-w-md grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-border bg-background p-6 shadow-lg">
-        <Icon
+        <ActivityMotion
+          motion="spin"
+          icon="Loading"
+          className="mt-0.5 text-muted-foreground"
+          iconClassName="size-4"
           aria-hidden
-          name="Loading"
-          className="mt-0.5 size-4 animate-spin text-muted-foreground"
         />
         <div className="space-y-3">
           <div className="space-y-1.5">

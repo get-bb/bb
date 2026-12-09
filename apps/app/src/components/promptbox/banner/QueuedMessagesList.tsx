@@ -78,6 +78,7 @@ import type {
   ThreadStatus,
 } from "@bb/domain";
 import { Button } from "@bb/shared-ui/button";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import {
   PROMPT_STACK_CARD_HEADER_BUTTON_CLASS,
@@ -803,9 +804,11 @@ function QueuedMessageProcessingLine({ label }: { label: string }) {
       data-queued-message-processing=""
       className="flex min-w-0 items-center gap-1 text-2xs text-muted-foreground"
     >
-      <Icon
-        name="Spinner"
-        className="size-3 shrink-0 animate-spin"
+      <ActivityMotion
+        motion="spin"
+        icon="Spinner"
+        className="shrink-0"
+        iconClassName="size-3"
         aria-hidden
       />
       <span className="min-w-0 truncate">{label}</span>

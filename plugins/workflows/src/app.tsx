@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { ActivityRowIcon, ActivityRowText } from "@/components/ui/activity-row";
 import {
   activityIconClass,
   activityMetaClass,
@@ -452,10 +453,10 @@ function WorkflowComposerSummary({ run }: { run: WorkflowRunView }) {
   const agentCount = shared.progress.agents.length;
   return (
     <>
-      <Icon
+      <ActivityRowIcon
+        state="active"
         name="Workflow"
-        className={activityIconClass("active", "size-3.5 shrink-0")}
-        aria-hidden
+        className="size-3.5 shrink-0"
       />
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
         <span
@@ -721,21 +722,19 @@ function WorkflowPreviewLoaded({
           "flex min-h-8 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-none px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-background/80",
         )}
       >
-        <Icon
+        <ActivityRowIcon
+          state={activityState}
           name="Workflow"
-          className={activityIconClass(activityState, "size-3.5 shrink-0")}
-          aria-hidden
+          className="size-3.5 shrink-0"
         />
         <span className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-          <span
-            className={activityTextClass(
-              activityState,
-              "min-w-0 truncate no-underline",
-            )}
+          <ActivityRowText
+            state={activityState}
+            className="min-w-0 truncate no-underline"
             title={run.name}
           >
             {run.name}
-          </span>
+          </ActivityRowText>
           {shared.progress.agents.length > 0 ? (
             <span
               className={activityMetaClass(
@@ -761,14 +760,13 @@ function WorkflowPreviewLoaded({
           )}
         </span>
         {pillState === null ? null : <WorkflowStatusPill state={pillState} />}
-        <Icon
+        <ActivityRowIcon
+          state={activityState}
           name="ChevronDown"
           className={cn(
-            activityIconClass(activityState),
             "size-3.5 shrink-0 transition-transform duration-200",
             expanded && "rotate-180",
           )}
-          aria-hidden
         />
       </button>
       <WorkflowPhaseStrip

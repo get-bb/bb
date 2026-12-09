@@ -8,8 +8,7 @@ import {
 } from "@/components/promptbox/banner/PromptStackCard";
 import { LiveDurationText } from "@/components/thread/timeline/LiveDurationText";
 import { WorkflowWorkRowBody } from "@/components/thread/timeline/WorkflowWorkRowBody";
-import { activityIconClass } from "@bb/shared-ui/activity-row-styles";
-import { Icon } from "@bb/shared-ui/icon";
+import { ActivityRowIcon } from "@bb/shared-ui/activity-row";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   PROMPT_STACK_DISCLOSURE_TRIGGER_CLASS,
@@ -45,10 +44,10 @@ export function ThreadWorkflowSummary({
   const progress = agentProgressLabel(workflow);
   return (
     <>
-      <Icon
+      <ActivityRowIcon
+        state="active"
         name="Workflow"
-        className={activityIconClass("active", "size-3.5 shrink-0")}
-        aria-hidden="true"
+        className="size-3.5 shrink-0"
       />
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
         <span
