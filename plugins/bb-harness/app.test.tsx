@@ -30,7 +30,40 @@ function provider(
       subscription: kind === "subscription",
     })),
     signIn: null,
+    accounts: [],
+    multipleAccounts: true,
   };
+}
+
+function account(
+  id: string,
+  label: string,
+  isDefault: boolean,
+  models = 3,
+): SignInProvider["accounts"][number] {
+  return {
+    id,
+    label,
+    isDefault,
+    kind: "subscription",
+    subscription: true,
+    at: 1,
+    models,
+  };
+}
+
+function settle(found: SignInProvider): SignInProvider {
+  const first = found.accounts.find((one) => one.isDefault);
+  found.signIn =
+    first === undefined
+      ? null
+      : {
+          kind: first.kind,
+          subscription: first.subscription,
+          at: first.at,
+          models: first.models,
+        };
+  return found;
 }
 
 function step(overrides: Partial<SignInStepView>): SignInStepView {
@@ -68,13 +101,25 @@ function render(server: Server, experiments: string[] = ["bbHarness"]) {
   };
   const signIn = (id: string, kind: "subscription" | "key"): SignInProvider => {
     const found = server.providers.find((one) => one.id === id)!;
-    found.signIn = {
+    const index = found.accounts.length;
+    found.accounts.push({
+      ...account(
+        index === 0 ? id : `${id}#${index + 1}`,
+        `Account ${index + 1}`,
+        index === 0,
+      ),
       kind,
       subscription: kind === "subscription",
-      at: 1,
-      models: 3,
+    });
+    return settle(found);
+  };
+  const accountOf = (input: unknown) => {
+    const { provider: id, account: accountId } = input as {
+      provider: string;
+      account: string;
     };
-    return found;
+    const found = server.providers.find((one) => one.id === id)!;
+    return { found, kept: found.accounts.find((one) => one.id === accountId)! };
   };
   const next = (): SignInStepView => {
     const current = server.steps.shift()!;
@@ -117,11 +162,33 @@ function render(server: Server, experiments: string[] = ["bbHarness"]) {
           return signIn(id, "key");
         },
         "signIns.signOut": (input: unknown) => {
-          const found = server.providers.find(
-            (one) => one.id === (input as { provider: string }).provider,
-          )!;
-          found.signIn = null;
-          return found;
+          const { provider: id, account: accountId } = input as {
+            provider: string;
+            account?: string;
+          };
+          const found = server.providers.find((one) => one.id === id)!;
+          found.accounts = found.accounts.filter(
+            (one) => accountId !== undefined && one.id !== accountId,
+          );
+          if (
+            found.accounts.length > 0 &&
+            !found.accounts.some((one) => one.isDefault)
+          ) {
+            found.accounts[0]!.isDefault = true;
+          }
+          return settle(found);
+        },
+        "signIns.rename": (input: unknown) => {
+          const { found, kept } = accountOf(input);
+          kept.label = (input as { label: string }).label;
+          return settle(found);
+        },
+        "signIns.setDefault": (input: unknown) => {
+          const { found, kept } = accountOf(input);
+          for (const one of found.accounts) {
+            one.isDefault = one === kept;
+          }
+          return settle(found);
         },
       },
       experiments,
@@ -279,12 +346,10 @@ describe("bb harness's settings page", () => {
 
   it("signs out only after a second press that says what it does", async () => {
     const server = fresh();
-    server.providers[0]!.signIn = {
-      kind: "subscription",
-      subscription: true,
-      at: 1,
-      models: 12,
-    };
+    server.providers[0]!.accounts = [
+      account("anthropic", "Account 1", true, 12),
+    ];
+    settle(server.providers[0]!);
     const slot = render(server);
     await slot.findByText("Signed in with a subscription, 12 models");
     fireEvent.click(slot.getByRole("button", { name: "Sign out" }));
@@ -303,5 +368,83 @@ describe("bb harness's settings page", () => {
         .filter((call) => call.method === "signIns.signOut")
         .map((call) => call.input),
     ).toEqual([{ provider: "anthropic" }]);
+  });
+  it("adds a second account, names it, makes it the one new threads use, and signs out of one account only", async () => {
+    const server = fresh();
+    server.providers[0]!.accounts = [account("anthropic", "Account 1", true)];
+    settle(server.providers[0]!);
+    server.steps = [step({ rev: 1, status: "done" })];
+    const slot = render(server);
+
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add an account to Anthropic" }),
+    );
+    fireEvent.click(
+      slot.getByRole("button", {
+        name: "Sign in to another Anthropic account",
+      }),
+    );
+    await slot.findByText(
+      "2 accounts. New threads use Account 1; a thread can switch in the model picker.",
+    );
+    slot.getByText("Default");
+
+    fireEvent.click(slot.getByRole("button", { name: "Rename Account 2" }));
+    const field = slot.getByLabelText("Name of Account 2");
+    fireEvent.change(field, { target: { value: " Work " } });
+    fireEvent.click(slot.getByRole("button", { name: "Save" }));
+    await slot.findByRole("button", { name: "Rename Work" });
+
+    fireEvent.click(
+      slot.getByRole("button", { name: "Use Work for new threads" }),
+    );
+    await slot.findByText(
+      "2 accounts. New threads use Work; a thread can switch in the model picker.",
+    );
+
+    fireEvent.click(
+      slot.getByRole("button", { name: "Sign out of Account 1" }),
+    );
+    slot.getByText("Threads that use this account switch to Work.");
+    fireEvent.click(
+      slot.getByRole("button", { name: "Sign out of Account 1" }),
+    );
+    await waitFor(() =>
+      expect(
+        slot.queryByRole("button", { name: "Rename Account 1" }),
+      ).toBeNull(),
+    );
+    slot.getByRole("button", { name: "Rename Work" });
+    const asked = new Set([
+      "signIns.start",
+      "signIns.rename",
+      "signIns.setDefault",
+      "signIns.signOut",
+    ]);
+    expect(
+      slot.rpcCalls
+        .filter((call) => asked.has(call.method))
+        .map((call) => [call.method, call.input]),
+    ).toEqual([
+      ["signIns.start", { provider: "anthropic", kind: "subscription" }],
+      [
+        "signIns.rename",
+        { provider: "anthropic", account: "anthropic#2", label: "Work" },
+      ],
+      ["signIns.setDefault", { provider: "anthropic", account: "anthropic#2" }],
+      ["signIns.signOut", { provider: "anthropic", account: "anthropic" }],
+    ]);
+  });
+
+  it("offers no second account of a provider that takes one only", async () => {
+    const server = fresh();
+    server.providers[0]!.accounts = [account("anthropic", "Account 1", true)];
+    server.providers[0]!.multipleAccounts = false;
+    settle(server.providers[0]!);
+    const slot = render(server);
+    await slot.findByRole("button", { name: "Rename Account 1" });
+    expect(
+      slot.queryByRole("button", { name: "Add an account to Anthropic" }),
+    ).toBeNull();
   });
 });

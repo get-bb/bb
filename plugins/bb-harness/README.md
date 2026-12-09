@@ -56,6 +56,31 @@ with a subscription or an API key. There is one set of sign-ins for the whole
 server, sealed in the plugin's data directory; every bb harness thread uses
 them. The models you are signed in to are the ones the model picker offers.
 
+### More than one account
+
+A provider can be signed in to with several accounts, say a work and a
+personal Claude subscription, or a subscription and an API key. "Add account"
+on a signed-in provider signs in to another; each account can be renamed,
+signed out of on its own, and made the default, the account new threads use.
+An account is named after the email address its sign-in carries (ChatGPT's
+does), else "Account 2", "Account 3", ….
+
+A thread picks its account in the model picker: a provider with more than one
+account adds an "<provider> account" choice there, for the new-thread picker
+on each of the provider's models (`sessionOptions` of the server bridge's
+model list) and for a running thread as its `bb/session-options` state. A
+thread keeps the account it started on (the default at the time) until it is
+switched, also when the default changes later; it moves to the default when
+its account is signed out of. The first account's credential is kept under
+the provider's id, as before there could be several, and every other one under
+`<provider>#<suffix>`, which to pi is a provider of its own
+(`src/sign-ins/accounts.ts`): the thread's model names the account, so a
+restart keeps it. The Account Pooler's rows take one account, since the pool
+picks among its own. From the CLI: `signIns.start` and `signIns.setKey` add an
+account (or, with `account`, sign in to that one again), `signIns.signOut`
+with `account` signs out of one, and `signIns.rename` and
+`signIns.setDefault` take `{ provider, account }`.
+
 ### Through the Account Pooler
 
 While the Account Pooler plugin is on, the first rows are "Claude through

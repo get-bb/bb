@@ -12,6 +12,13 @@ export const signInSchema = z.object({
 });
 export type SignIn = z.infer<typeof signInSchema>;
 
+export const signInAccountSchema = signInSchema.extend({
+  id: z.string(),
+  label: z.string(),
+  isDefault: z.boolean(),
+});
+export type SignInAccount = z.infer<typeof signInAccountSchema>;
+
 export const signInProviderSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -24,6 +31,8 @@ export const signInProviderSchema = z.object({
     }),
   ),
   signIn: signInSchema.nullable(),
+  accounts: z.array(signInAccountSchema),
+  multipleAccounts: z.boolean(),
 });
 export type SignInProvider = z.infer<typeof signInProviderSchema>;
 
@@ -89,7 +98,11 @@ export const signInsRpcContract = defineRpcContract({
     output: signInsListSchema,
   },
   "signIns.start": {
-    input: z.object({ provider: z.string().min(1), kind: kindSchema }),
+    input: z.object({
+      provider: z.string().min(1),
+      kind: kindSchema,
+      account: z.string().min(1).optional(),
+    }),
     output: signInStepSchema,
   },
   "signIns.step": {
@@ -116,11 +129,30 @@ export const signInsRpcContract = defineRpcContract({
     input: z.object({
       provider: z.string().min(1),
       key: z.string().min(1).max(8_192),
+      account: z.string().min(1).optional(),
     }),
     output: signInProviderSchema,
   },
   "signIns.signOut": {
-    input: z.object({ provider: z.string().min(1) }),
+    input: z.object({
+      provider: z.string().min(1),
+      account: z.string().min(1).optional(),
+    }),
+    output: signInProviderSchema,
+  },
+  "signIns.rename": {
+    input: z.object({
+      provider: z.string().min(1),
+      account: z.string().min(1),
+      label: z.string().max(80),
+    }),
+    output: signInProviderSchema,
+  },
+  "signIns.setDefault": {
+    input: z.object({
+      provider: z.string().min(1),
+      account: z.string().min(1),
+    }),
     output: signInProviderSchema,
   },
 });

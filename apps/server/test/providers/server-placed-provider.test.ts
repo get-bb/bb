@@ -150,6 +150,64 @@ describe("a provider placed in the bb server", () => {
     }
   });
 
+  it("D2b: a server-placed provider's models carry the session options it offers, and the choices made at creation reach its bridge", async () => {
+    const globals = globalThis as {
+      __echoServerModels?: readonly string[];
+      __echoServerModelOptions?: readonly unknown[];
+    };
+    const account = {
+      id: "account:echo",
+      label: "Echo account",
+      type: "select",
+      value: "home",
+      values: [
+        {
+          id: "home",
+          label: "Home",
+          description: "The account new threads use",
+        },
+        { id: "work", label: "Work" },
+      ],
+    };
+    const options = () =>
+      api<{ models: { model: string; sessionOptions?: unknown[] }[] }>(
+        harness,
+        "GET",
+        `/system/execution-options?providerId=${PROVIDER_ID}`,
+      );
+    try {
+      globals.__echoServerModels = ["first-default"];
+      globals.__echoServerModelOptions = [account];
+      expect((await options()).models).toMatchObject([
+        { model: "first-default", sessionOptions: [account] },
+      ]);
+
+      const thread = await createServerPlacedThread(
+        harness,
+        PROVIDER_ID,
+        "on the work account",
+        { sessionOptions: { "account:echo": "work" } },
+      );
+      await waitForTimeline(harness, thread.id, "echo: on the work account");
+      expect(
+        bridgeLog().find(
+          (entry) =>
+            entry.threadId === thread.id && entry.call === "threadStart",
+        )?.detail,
+      ).toMatchObject({ sessionOptions: { "account:echo": "work" } });
+
+      globals.__echoServerModelOptions = [
+        { id: "account:echo", type: "select" },
+      ];
+      expect((await options()).models).toEqual([
+        expect.not.objectContaining({ sessionOptions: expect.anything() }),
+      ]);
+    } finally {
+      delete globals.__echoServerModels;
+      delete globals.__echoServerModelOptions;
+    }
+  });
+
   it("A1+A2: a thread with no environment streams a reply and takes a second turn", async () => {
     const thread = await createThread(harness, "hello server");
     expect(thread).toMatchObject({

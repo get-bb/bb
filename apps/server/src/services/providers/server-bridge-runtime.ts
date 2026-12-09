@@ -13,6 +13,7 @@ import {
   getThreadEventScopeTurnId,
   normalizeProviderThreadNameEvent,
   threadEventSchema,
+  threadSessionOptionSchema,
   type AvailableModel,
   type ClientTurnRequestId,
   type DynamicTool,
@@ -118,6 +119,7 @@ interface PendingInteractionWaiter {
 }
 
 const threadDeltasSchema = z.array(threadDeltaSchema);
+const sessionOptionsSchema = z.array(threadSessionOptionSchema).max(64);
 
 function toBridgeOptions(
   options: RuntimeThreadExecutionOptions,
@@ -545,7 +547,22 @@ export function createServerBridgeRuntime(
         return null;
       }
       const listed = await bridge.listModels();
-      const models = projectDeclaredModels(listed.models);
+      const models = projectDeclaredModels(listed.models).map(
+        (model, index) => {
+          const offered = listed.models[index]?.sessionOptions;
+          if (offered === undefined) {
+            return model;
+          }
+          const parsed = sessionOptionsSchema.safeParse(offered);
+          if (!parsed.success) {
+            args.reportProblem(
+              `dropped the malformed session options of model "${model.id}": ${parsed.error.message}`,
+            );
+            return model;
+          }
+          return { ...model, sessionOptions: parsed.data };
+        },
+      );
       if (models.length > 0 && !models.some((model) => model.isDefault)) {
         models[0] = { ...models[0]!, isDefault: true };
       }

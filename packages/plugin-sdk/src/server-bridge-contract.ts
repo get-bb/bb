@@ -5,6 +5,7 @@ import type {
   PendingInteractionPayload,
   PendingInteractionResolution,
   PromptInput,
+  ThreadSessionOption,
   ToolCallResponse,
 } from "@bb/domain";
 import type {
@@ -191,6 +192,12 @@ export interface PluginServerBridgeModel {
   defaultReasoningEffort: string;
   /** At most one entry is the default; with none, the first is. */
   isDefault: boolean;
+  /** The `bb/session-options` this model takes, with `value` as its default,
+   * as a host bridge's `model/list` entry carries them: the new-thread
+   * picker shows them and sends the choices as `options.sessionOptions` on
+   * the thread's first commands. A thread that is running shows the options
+   * its bridge last published as `bb/session-options` state. */
+  sessionOptions?: readonly ThreadSessionOption[];
 }
 
 export interface PluginServerBridgeModelList {

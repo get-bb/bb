@@ -9,6 +9,7 @@ import {
 import { join } from "node:path";
 import type { Credential, CredentialStore } from "@earendil-works/pi-ai";
 import { KEY_BYTES, open, seal } from "./seal.js";
+import { accountIdFor, providerOfAccount } from "./accounts.js";
 
 export const SIGN_INS_FILE_NAME = "sign-ins.json";
 export const SIGN_INS_KEY_FILE_NAME = "sign-ins.key";
@@ -21,17 +22,35 @@ export interface SignInRecord {
 
 interface KeptSignIn extends SignInRecord {
   sealed: string;
+  added?: number;
+  label?: string;
 }
 
 interface Book {
   version: 1;
   device: string | null;
   items: Record<string, KeptSignIn>;
+  defaults?: Record<string, string>;
+}
+
+export interface AccountRecord extends SignInRecord {
+  id: string;
+  provider: string;
+  label: string | undefined;
 }
 
 export interface SignInStore extends CredentialStore {
   records(): Record<string, SignInRecord>;
-  put(providerId: string, credential: Credential): Promise<void>;
+  put(
+    providerId: string,
+    credential: Credential,
+    label?: string,
+  ): Promise<void>;
+  accounts(providerId: string): AccountRecord[];
+  defaultAccount(providerId: string): string | undefined;
+  setDefault(accountId: string): Promise<void>;
+  rename(accountId: string, label: string): Promise<void>;
+  newAccountId(providerId: string): string;
   deviceId(): string;
   onChange(listener: () => void): void;
 }
@@ -95,6 +114,9 @@ export function createSignInStore(args: SignInStoreArgs): SignInStore {
         version: 1,
         device: typeof parsed.device === "string" ? parsed.device : null,
         items: { ...parsed.items },
+        ...(parsed.defaults === undefined
+          ? {}
+          : { defaults: { ...parsed.defaults } }),
       };
     } catch (error) {
       if (!isMissing(error)) {
@@ -146,14 +168,52 @@ export function createSignInStore(args: SignInStoreArgs): SignInStore {
     }
   }
 
-  function writeNow(providerId: string, credential: Credential): void {
+  function writeNow(
+    providerId: string,
+    credential: Credential,
+    label?: string,
+  ): void {
+    const before = load().items[providerId];
+    const named = before?.label ?? label;
+    const at = now();
     load().items[providerId] = {
       sealed: seal(loadKey(), providerId, credential),
       type: credential.type,
-      at: now(),
+      at,
       ...(credential.type === "oauth" ? { expires: credential.expires } : {}),
+      added: before?.added ?? before?.at ?? at,
+      ...(named === undefined ? {} : { label: named }),
     };
     persist();
+  }
+
+  function accountsNow(providerId: string): AccountRecord[] {
+    return Object.entries(load().items)
+      .filter(([id]) => providerOfAccount(id) === providerId)
+      .map(([id, kept]) => ({
+        id,
+        provider: providerId,
+        label: kept.label,
+        type: kept.type,
+        at: kept.at,
+        ...(kept.expires === undefined ? {} : { expires: kept.expires }),
+        order: kept.added ?? kept.at,
+      }))
+      .sort(
+        (a, b) =>
+          a.order - b.order ||
+          (a.id === providerId ? -1 : b.id === providerId ? 1 : 0) ||
+          a.id.localeCompare(b.id),
+      )
+      .map(({ order: _order, ...account }) => account);
+  }
+
+  function defaultNow(providerId: string): string | undefined {
+    const accounts = accountsNow(providerId);
+    const chosen = load().defaults?.[providerId];
+    return (
+      accounts.find((account) => account.id === chosen)?.id ?? accounts[0]?.id
+    );
   }
 
   return {
@@ -187,14 +247,71 @@ export function createSignInStore(args: SignInStoreArgs): SignInStore {
           return;
         }
         delete load().items[providerId];
+        const defaults = load().defaults;
+        const owner = providerOfAccount(providerId);
+        if (defaults?.[owner] === providerId) {
+          delete defaults[owner];
+        }
         persist();
         changed();
       });
     },
 
-    put(providerId, credential) {
+    accounts(providerId) {
+      return accountsNow(providerId);
+    },
+
+    defaultAccount(providerId) {
+      return defaultNow(providerId);
+    },
+
+    setDefault(accountId) {
+      return queue(accountId, async () => {
+        if (load().items[accountId] === undefined) {
+          throw new Error(`There is no account "${accountId}"`);
+        }
+        const state = load();
+        state.defaults = {
+          ...state.defaults,
+          [providerOfAccount(accountId)]: accountId,
+        };
+        persist();
+        changed();
+      });
+    },
+
+    rename(accountId, label) {
+      return queue(accountId, async () => {
+        const kept = load().items[accountId];
+        if (kept === undefined) {
+          throw new Error(`There is no account "${accountId}"`);
+        }
+        const named = label.trim();
+        if (named === "") {
+          delete kept.label;
+        } else {
+          kept.label = named;
+        }
+        persist();
+        changed();
+      });
+    },
+
+    newAccountId(providerId) {
+      if (accountsNow(providerId).length === 0) {
+        return providerId;
+      }
+      for (;;) {
+        const id = accountIdFor(providerId, randomBytes(4).toString("hex"));
+        if (load().items[id] === undefined) {
+          return id;
+        }
+      }
+    },
+
+    put(providerId, credential, label) {
       return queue(providerId, async () => {
-        writeNow(providerId, credential);
+        writeNow(providerId, credential, label);
         changed();
       });
     },
