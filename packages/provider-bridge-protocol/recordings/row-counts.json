@@ -120,7 +120,7 @@
     "grammarDrops": 0
   },
   "claude-code/subagent": {
-    "events": 25,
+    "events": 26,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0

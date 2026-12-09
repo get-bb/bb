@@ -1317,4 +1317,260 @@ describe("claude-code background task translation", () => {
       }),
     );
   });
+
+  it("propagates the child assistant model onto the matching background task and preserves it across progress and completion", () => {
+    const harness = createClaudeDeltaHarness();
+    const context = { threadId: "bb-thread-model-1" };
+
+    harness.translate(
+      {
+        type: "assistant",
+        message: {
+          role: "assistant",
+          model: "claude-fable-5-1",
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_agent_1",
+              name: "Agent",
+              input: {
+                description: "Inspect part 1",
+                prompt: "Inspect part 1",
+                run_in_background: true,
+              },
+            },
+            {
+              type: "tool_use",
+              id: "toolu_agent_2",
+              name: "Agent",
+              input: {
+                description: "Inspect part 2",
+                prompt: "Inspect part 2",
+                run_in_background: true,
+              },
+            },
+          ],
+        },
+        session_id: "sess-1",
+      },
+      context,
+    );
+
+    harness.translate(
+      {
+        type: "system",
+        subtype: "task_started",
+        task_id: "task_1",
+        tool_use_id: "toolu_agent_1",
+        description: "Inspect part 1",
+        subagent_type: "Explore",
+        is_backgrounded: true,
+        task_type: "local_agent",
+        uuid: "u-start-1",
+        session_id: "sess-1",
+      },
+      context,
+    );
+    harness.translate(
+      {
+        type: "system",
+        subtype: "task_started",
+        task_id: "task_2",
+        tool_use_id: "toolu_agent_2",
+        description: "Inspect part 2",
+        subagent_type: "Explore",
+        is_backgrounded: true,
+        task_type: "local_agent",
+        uuid: "u-start-2",
+        session_id: "sess-1",
+      },
+      context,
+    );
+
+    const child1Events = collectTaskEvents(
+      harness.translate(
+        {
+          type: "assistant",
+          message: {
+            role: "assistant",
+            model: "claude-opus-5",
+            content: [{ type: "text", text: "Reading files" }],
+          },
+          session_id: "sess-1",
+        },
+        { ...context, parentToolCallId: "toolu_agent_1" },
+      ),
+    );
+    expect(child1Events.map((event) => event.type)).toEqual([
+      "item/backgroundTask/progress",
+    ]);
+    expect(backgroundTaskItem(child1Events[0]!)).toMatchObject({
+      familyId: "task_1",
+      model: "claude-opus-5",
+    });
+
+    const child2SyntheticEvents = collectTaskEvents(
+      harness.translate(
+        {
+          type: "assistant",
+          message: {
+            role: "assistant",
+            model: "<synthetic>",
+            content: [{ type: "text", text: "Synthetic" }],
+          },
+          session_id: "sess-1",
+        },
+        { ...context, parentToolCallId: "toolu_agent_2" },
+      ),
+    );
+    expect(child2SyntheticEvents).toEqual([]);
+
+    vi.advanceTimersByTime(1000);
+    const child2ProgressEvents = collectTaskEvents(
+      harness.translate(
+        {
+          type: "system",
+          subtype: "task_progress",
+          task_id: "task_2",
+          tool_use_id: "toolu_agent_2",
+          description: "Still running",
+          usage: { total_tokens: 100, tool_uses: 1, duration_ms: 50 },
+          uuid: "u-prog-2",
+          session_id: "sess-1",
+        },
+        context,
+      ),
+    );
+    expect(child2ProgressEvents).toHaveLength(1);
+    expect(
+      (backgroundTaskItem(child2ProgressEvents[0]!) as { model?: string })
+        .model,
+    ).toBeUndefined();
+
+    vi.advanceTimersByTime(1000);
+    const child1ProgressEvents = collectTaskEvents(
+      harness.translate(
+        {
+          type: "system",
+          subtype: "task_progress",
+          task_id: "task_1",
+          tool_use_id: "toolu_agent_1",
+          description: "Still inspecting",
+          usage: { total_tokens: 200, tool_uses: 2, duration_ms: 100 },
+          uuid: "u-prog-1",
+          session_id: "sess-1",
+        },
+        context,
+      ),
+    );
+    expect(backgroundTaskItem(child1ProgressEvents[0]!)).toMatchObject({
+      familyId: "task_1",
+      model: "claude-opus-5",
+    });
+
+    const child1CompletedEvents = collectTaskEvents(
+      harness.translate(
+        {
+          type: "system",
+          subtype: "task_notification",
+          task_id: "task_1",
+          tool_use_id: "toolu_agent_1",
+          status: "completed",
+          output_file: "",
+          summary: "Done",
+          uuid: "u-done-1",
+          session_id: "sess-1",
+        },
+        context,
+      ),
+    );
+    expect(child1CompletedEvents.map((event) => event.type)).toEqual([
+      "item/backgroundTask/completed",
+    ]);
+    expect(backgroundTaskItem(child1CompletedEvents[0]!)).toMatchObject({
+      familyId: "task_1",
+      model: "claude-opus-5",
+    });
+
+    const postCompletionEvents = collectTaskEvents(
+      harness.translate(
+        {
+          type: "assistant",
+          message: {
+            role: "assistant",
+            model: "claude-sonnet-5-5",
+            content: [{ type: "text", text: "Late message" }],
+          },
+          session_id: "sess-1",
+        },
+        { ...context, parentToolCallId: "toolu_agent_1" },
+      ),
+    );
+    expect(postCompletionEvents).toEqual([]);
+  });
+
+  it("applies a child assistant model observed before task_started", () => {
+    const harness = createClaudeDeltaHarness();
+    const context = { threadId: "bb-thread-model-early" };
+
+    harness.translate(
+      {
+        type: "assistant",
+        message: {
+          role: "assistant",
+          model: "claude-fable-5-1",
+          content: [
+            {
+              type: "tool_use",
+              id: "toolu_agent_early",
+              name: "Agent",
+              input: {
+                description: "Early child",
+                prompt: "Early child",
+                run_in_background: true,
+              },
+            },
+          ],
+        },
+        session_id: "sess-1",
+      },
+      context,
+    );
+
+    harness.translate(
+      {
+        type: "assistant",
+        message: {
+          role: "assistant",
+          model: "claude-sonnet-5-5",
+          content: [{ type: "text", text: "Early child output" }],
+        },
+        session_id: "sess-1",
+      },
+      { ...context, parentToolCallId: "toolu_agent_early" },
+    );
+
+    const started = collectTaskEvents(
+      harness.translate(
+        {
+          type: "system",
+          subtype: "task_started",
+          task_id: "task_early",
+          tool_use_id: "toolu_agent_early",
+          description: "Early child",
+          subagent_type: "Explore",
+          is_backgrounded: true,
+          task_type: "local_agent",
+          uuid: "u-start-early",
+          session_id: "sess-1",
+        },
+        context,
+      ),
+    );
+    expect(started.map((event) => event.type)).toEqual(["item/started"]);
+    expect(backgroundTaskItem(started[0]!)).toMatchObject({
+      familyId: "task_early",
+      model: "claude-sonnet-5-5",
+    });
+  });
 });

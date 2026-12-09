@@ -63,6 +63,7 @@ export const deltaBackgroundTaskShapeSchema = z.object({
   familyId: z.string().min(1),
   taskType: z.string(),
   description: z.string(),
+  model: z.string().min(1).optional(),
   status: threadEventItemStatusSchema,
   taskStatus: backgroundTaskStatusSchema,
   skipTranscript: z.boolean(),

@@ -481,8 +481,15 @@ function applyItem(
   ) {
     record.startedAt = at.createdAt;
   }
-  record.item = item;
-  record.firstItem ??= item;
+  const nextItem =
+    current?.type === "backgroundTask" &&
+    item.type === "backgroundTask" &&
+    item.model === undefined &&
+    current.model !== undefined
+      ? { ...item, model: current.model }
+      : item;
+  record.item = nextItem;
+  record.firstItem ??= nextItem;
   if (item.type === "fileChange") {
     matchFileRows(record, item, at);
   }

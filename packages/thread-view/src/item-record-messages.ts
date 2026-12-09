@@ -564,7 +564,12 @@ function itemRecordMessages(
           taskType: item.taskType,
           workflowName: item.workflowName ?? null,
           description: item.description,
-          model: null,
+          model:
+            item.model ??
+            (record.firstItem?.type === "backgroundTask"
+              ? record.firstItem.model
+              : undefined) ??
+            null,
           status: itemStatusToExecStatus(item.status),
           taskStatus: item.taskStatus,
           stoppable: item.stoppable === true,

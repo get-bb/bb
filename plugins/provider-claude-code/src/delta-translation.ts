@@ -62,6 +62,7 @@ import {
   type ClaudeInjectedTool,
 } from "./tool-classification.js";
 import {
+  applyObservedClaudeTaskModel,
   hasCompletionBlockingClaudeTasks,
   buildInterruptedClaudeTaskDeltas,
   translateClaudeTaskMessage,
@@ -190,6 +191,21 @@ function hasClaudeZeroUsage(usage: unknown): boolean {
     usageRecord !== undefined &&
     CLAUDE_SYNTHETIC_ZERO_USAGE_KEYS.every((key) => usageRecord[key] === 0)
   );
+}
+
+function extractAssistantModel(
+  message: ClaudeAssistantMessage,
+): string | undefined {
+  const nestedMessage = toOptionalRecord(message.message);
+  const model = nestedMessage?.model;
+  if (typeof model !== "string") {
+    return undefined;
+  }
+  const trimmed = model.trim();
+  if (trimmed.length === 0 || trimmed === CLAUDE_SYNTHETIC_MODEL) {
+    return undefined;
+  }
+  return trimmed;
 }
 
 function isClaudeNoResponseRequestedSyntheticMessage(
@@ -427,6 +443,7 @@ interface ClaudeThreadDialectState {
   deferredImageReads: Set<string>;
   heldSkillOpen: HeldSkillOpen | undefined;
   tasksById: ClaudeTaskMap;
+  observedModelsByToolUseId: Map<string, string>;
   taskPlan: ClaudeTaskPlanState;
   unconsumedPromptIds: Set<string>;
   promptConsumedSinceResult: boolean;
@@ -451,6 +468,7 @@ function createThreadState(): ClaudeThreadDialectState {
     deferredImageReads: new Set(),
     heldSkillOpen: undefined,
     tasksById: new Map(),
+    observedModelsByToolUseId: new Map(),
     taskPlan: new Map(),
     unconsumedPromptIds: new Set(),
     promptConsumedSinceResult: false,
@@ -837,6 +855,7 @@ export function createClaudeDeltaTranslator(
     const taskDeltas = translateClaudeTaskMessage({
       event,
       tasks: state.tasksById,
+      observedModelsByToolUseId: state.observedModelsByToolUseId,
       turnStartSuppressed: isTurnStartSuppressed(state),
       hasForwardedToolUse: (toolUseId) => state.startedTools.has(toolUseId),
     });
@@ -949,6 +968,18 @@ export function createClaudeDeltaTranslator(
           estimated: true,
           attach: "open",
         });
+      }
+    } else {
+      const assistantModel = extractAssistantModel(message);
+      if (assistantModel !== undefined) {
+        deltas.push(
+          ...applyObservedClaudeTaskModel({
+            tasks: state.tasksById,
+            toolUseId: parentToolCallId,
+            model: assistantModel,
+            observedModelsByToolUseId: state.observedModelsByToolUseId,
+          }),
+        );
       }
     }
 
