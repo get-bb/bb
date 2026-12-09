@@ -367,10 +367,13 @@ export const sendMessageResponseSchema = z.discriminatedUnion("delivery", [
 export type SendMessageResponse = z.infer<typeof sendMessageResponseSchema>;
 
 // `sendAt` is deliberately dropped: an edit rewrites a message that has
-// already been dispatched, so there is nothing left to schedule.
+// already been dispatched, so there is nothing left to schedule. An edit
+// replays the message on the thread's current provider, so it takes no
+// `providerId`.
 export const editMessageRequestSchema = sendMessageRequestFieldsSchema
   .omit({
     mode: true,
+    providerId: true,
     sendAt: true,
     pluginSubmission: true,
     compactFirst: true,

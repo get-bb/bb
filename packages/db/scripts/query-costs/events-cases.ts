@@ -37,6 +37,9 @@ import {
   getLastStoredTurnRequestEvent,
   getLatestStoredInputAcceptedProviderThreadId,
   getLatestCompletedThreadContextClearSequence,
+  getLatestCompletedThreadProviderSwitchSequence,
+  getLatestCompletedThreadSessionBoundary,
+  listCompletedThreadProviderSwitches,
   getLatestModelFallbackRowSinceTurnRequest,
   getLatestStoredConversationOutlineSequence,
   getLatestStoredRateLimitsEvent,
@@ -1413,6 +1416,26 @@ export const EVENTS_COST_CASES: readonly QueryCostCase[] = [
         atOrBeforeSequence: fixture.latestSequence,
         threadId: fixture.threadId,
       }),
+  },
+  {
+    name: `${EVENTS}#getLatestCompletedThreadSessionBoundary`,
+    run: (db, fixture) =>
+      getLatestCompletedThreadSessionBoundary(db, {
+        atOrBeforeSequence: fixture.latestSequence,
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${EVENTS}#getLatestCompletedThreadProviderSwitchSequence`,
+    run: (db, fixture) =>
+      getLatestCompletedThreadProviderSwitchSequence(db, {
+        threadId: fixture.threadId,
+      }),
+  },
+  {
+    name: `${EVENTS}#listCompletedThreadProviderSwitches`,
+    run: (db, fixture) =>
+      listCompletedThreadProviderSwitches(db, { threadId: fixture.threadId }),
   },
   {
     name: `${EVENTS}#wouldRemoveSharedProviderSessionClaim`,
