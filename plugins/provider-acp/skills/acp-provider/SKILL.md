@@ -160,11 +160,15 @@ keeps running:
 - Grok Build, through `x.ai/interject`.
 - fx 0.0.18+ (`agentCapabilities._meta.fx.steering`), text only.
 
-For every other agent, such as Antigravity, bb cancels the running prompt and
-sends the message as the next prompt in the same turn. The cancel waits until
-no tool call is running, so a command the agent is running finishes first; if
-the prompt ends before then, the message is sent without a cancel. An agent
-waiting on a permission prompt or question is cancelled at once. A steer that
+For every other agent, such as Antigravity, a message that must not interrupt
+(a bb notice such as a child thread finishing, or a `bb thread tell` from
+another agent thread) waits until the running prompt ends and is sent as the
+next prompt in the same turn, with no cancel. A steer from a person (the
+composer, or `bb thread tell --mode steer`) cancels the running prompt and is
+sent as the next prompt. That cancel waits until no tool call is running, so
+a command the agent is running finishes first; if the prompt ends before
+then, the message is sent without a cancel. An agent waiting on a permission
+prompt or question is cancelled at once. A steer that
 changes the model, reasoning level, permission mode, or another setting always
 takes this cancel-and-resend path, because the running prompt cannot switch
 settings. The registry's Grok Build (`grok-build`), which

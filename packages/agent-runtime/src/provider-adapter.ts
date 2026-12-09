@@ -114,6 +114,7 @@ export type AdapterCommand =
       input: PromptInput[];
       clientRequestId: ClientTurnRequestId;
       options: ProviderExecutionContext;
+      interrupt: boolean;
     }
   | {
       type: "thread/stop";

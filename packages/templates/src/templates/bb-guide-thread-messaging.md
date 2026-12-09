@@ -16,7 +16,7 @@ Messaging:
                                            Read the message from a file; `-` reads stdin. Use this for
                                            multi-line or Markdown messages: inside double quotes the
                                            shell runs `backticks` and $(...) before bb sees them
-    --mode <mode>                          Message mode: steer (default), queue, or auto
+    --mode <mode>                          Message mode: steer, steer-if-supported, queue, or auto
     --model <model>                        Model override for this turn
     --reasoning-level <level>              Reasoning level override
     --plan                                 Send the message as the provider's /plan action
@@ -26,9 +26,14 @@ Messaging:
     --image <path>                         CLI-local absolute path, file: URL, or uploaded image path
 
   Tell steers by default, delivering the message immediately into the active
-  turn. Use --mode queue for non-urgent follow-ups that can wait until the agent
-  is free; --mode auto steers a live turn and starts a new one on an idle
-  thread. Input sent while a turn is starting stays in the queue with
+  turn. Run from inside another agent thread, tell defaults to
+  steer-if-supported instead: the message joins the active turn without
+  interrupting the agent's running work. Agents that cannot take a message
+  mid-prompt (some ACP agents) get it once their current prompt ends; pass
+  --mode steer when the agent must stop and read it now. bb's own notices,
+  such as a child thread finishing, are delivered the same way. Use --mode
+  queue for non-urgent follow-ups that can wait until the agent is free;
+  --mode auto steers a live turn and starts a new one on an idle thread. Input sent while a turn is starting stays in the queue with
   `waitingOn: turn-starting`; `turn/started` wakes it and steers it into that
   turn. A target that is awaiting user interaction (an open question or
   approval) cannot take a prompt; tell then adds the message to the thread's

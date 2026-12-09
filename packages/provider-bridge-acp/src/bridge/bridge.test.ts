@@ -4692,6 +4692,7 @@ describe("acp bridge", () => {
       envVars: Record<string, string>,
       dialectId?: string,
       runningPrompt = RUNNING_PROMPT,
+      steerParams: Record<string, unknown> = {},
     ): Promise<LoggedAcpRequest[]> {
       const requestLog = join(workspaceDir, "steer-requests.jsonl");
       const { providerThreadId } = await startThread({
@@ -4712,6 +4713,7 @@ describe("acp bridge", () => {
         expectedTurnId: "turn-1",
         clientRequestId: "creq_bcdefghjkm",
         input: [{ type: "text", text: "steer-text", mentions: [] }],
+        ...steerParams,
       });
       expect((await waitForResponse(steer)).error).toBeUndefined();
       expect(await waitForTurnCompleted()).toMatchObject({
@@ -4773,6 +4775,100 @@ describe("acp bridge", () => {
         "steer-text",
       ]);
       expect(agentMessageTexts().join("")).toBe("echo:steer-text");
+    });
+
+    it("sends a steer that must not interrupt as the next prompt, without a cancel, when the agent cannot take steering", async () => {
+      const requests = await steerARunningCommand(
+        {},
+        undefined,
+        RUNNING_PROMPT,
+        {
+          interrupt: false,
+        },
+      );
+
+      expect(methods(requests)).not.toContain("session/cancel");
+      expect(commandStatuses()).toEqual(["completed"]);
+      expect(promptTexts(requests)).toEqual([RUNNING_PROMPT, "steer-text"]);
+      expect(agentMessageTexts().join("")).toBe(
+        "command-finishedecho:steer-text",
+      );
+    });
+
+    it("never cancels for a steer that must not interrupt when the agent refuses steering", async () => {
+      const requests = await steerARunningCommand(
+        { FAKE_ACP_STEERING: "refuse" },
+        undefined,
+        RUNNING_PROMPT,
+        { interrupt: false },
+      );
+
+      expect(methods(requests)).toContain("_session/steering");
+      expect(methods(requests)).not.toContain("session/cancel");
+      expect(commandStatuses()).toEqual(["completed"]);
+      expect(promptTexts(requests)).toEqual([RUNNING_PROMPT, "steer-text"]);
+    });
+
+    it("sends a steer that must not interrupt into the running prompt when the agent takes steering", async () => {
+      const requests = await steerARunningCommand(
+        { FAKE_ACP_STEERING: "inject" },
+        undefined,
+        RUNNING_PROMPT,
+        { interrupt: false },
+      );
+
+      expect(methods(requests)).not.toContain("session/cancel");
+      expect(promptTexts(requests)).toEqual([RUNNING_PROMPT]);
+      expect(agentMessageTexts().join("")).toBe(
+        "steered:steer-textcommand-finished",
+      );
+    });
+
+    it("lets a later interrupting steer cancel at the tool boundary and delivers both", async () => {
+      const requestLog = join(workspaceDir, "mixed-steer-requests.jsonl");
+      const { providerThreadId } = await startThread({
+        envVars: { FAKE_ACP_REQUEST_LOG: requestLog },
+      });
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [
+            { type: "text", text: "run-command:400:then-hang", mentions: [] },
+          ],
+        }),
+      );
+      await waitFor(
+        () =>
+          threadEventsOfType("item/started").length > 0 ? true : undefined,
+        "the command to start",
+      );
+      await waitForResponse(
+        sendTurnRequest("turn/steer", providerThreadId, {
+          expectedTurnId: "turn-1",
+          clientRequestId: "creq_bcdefghjkm",
+          interrupt: false,
+          input: [{ type: "text", text: "notice", mentions: [] }],
+        }),
+      );
+      await waitForResponse(
+        sendTurnRequest("turn/steer", providerThreadId, {
+          expectedTurnId: "turn-1",
+          clientRequestId: "creq_cdefghjkmn",
+          input: [{ type: "text", text: "user-steer", mentions: [] }],
+        }),
+      );
+
+      expect(await waitForTurnCompleted()).toMatchObject({
+        status: "completed",
+      });
+      const requests = loggedAcpRequests(requestLog);
+      expect(methods(requests)).toContain("session/cancel");
+      expect(commandStatuses()).toEqual(["completed"]);
+      expect(promptTexts(requests)).toEqual([
+        "run-command:400:then-hang",
+        "notice",
+        "user-steer",
+      ]);
+      expect(agentMessageTexts().join("")).toContain("echo:user-steer");
     });
 
     it("lets the command finish when the agent fails the steering request", async () => {

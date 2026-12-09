@@ -350,8 +350,11 @@ function respectsManualStopPause(
 function sendModeForDeliveryMode(
   group: readonly { deliveryMode: QueuedMessageDeliveryMode }[],
 ): SendMessageRequest["mode"] {
-  return group.some((row) => row.deliveryMode === "queue")
-    ? "queue-if-active"
+  if (group.some((row) => row.deliveryMode === "queue")) {
+    return "queue-if-active";
+  }
+  return group.every((row) => row.deliveryMode === "steer-if-supported")
+    ? "steer-if-supported"
     : "auto";
 }
 

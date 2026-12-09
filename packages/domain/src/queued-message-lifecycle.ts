@@ -11,7 +11,11 @@ export const queuedMessageStateValues = [
 export const queuedMessageStateSchema = z.enum(queuedMessageStateValues);
 export type QueuedMessageState = z.infer<typeof queuedMessageStateSchema>;
 
-export const queuedMessageDeliveryModeValues = ["steer", "queue"] as const;
+export const queuedMessageDeliveryModeValues = [
+  "steer",
+  "steer-if-supported",
+  "queue",
+] as const;
 export const queuedMessageDeliveryModeSchema = z.enum(
   queuedMessageDeliveryModeValues,
 );

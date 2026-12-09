@@ -68,6 +68,7 @@ describe("createAgentRuntime input accepted events", () => {
 
     await expect(
       runtime.steerTurn({
+        interrupt: true,
         additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         threadId: "t1",
@@ -129,6 +130,7 @@ describe("createAgentRuntime input accepted events", () => {
 
     await expect(
       runtime.steerTurn({
+        interrupt: true,
         additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_222222222w",
@@ -186,6 +188,7 @@ describe("createAgentRuntime input accepted events", () => {
     vi.useFakeTimers();
     try {
       const steer = runtime.steerTurn({
+        interrupt: true,
         additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_2345678tsb",
@@ -278,6 +281,7 @@ describe("createAgentRuntime input accepted events", () => {
 
       await expect(
         runtime.steerTurn({
+          interrupt: true,
           additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_222222222y",
@@ -295,6 +299,7 @@ describe("createAgentRuntime input accepted events", () => {
 
       await expect(
         runtime.steerTurn({
+          interrupt: true,
           additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           clientRequestId: "creq_222222222z",
@@ -345,6 +350,7 @@ describe("createAgentRuntime input accepted events", () => {
     });
 
     const result = await runtime.steerTurn({
+      interrupt: true,
       additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_22222222np",

@@ -97,6 +97,7 @@ export {
 export const sendMessageModeSchema = z.enum([
   "queue-if-active",
   "steer-if-active",
+  "steer-if-supported",
   "auto",
   "start",
   "steer",

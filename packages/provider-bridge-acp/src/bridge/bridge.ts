@@ -218,6 +218,7 @@ interface AcpPendingTurnInput {
   requestId: AcpBridgeRequestId | null;
   options: BridgeExecutionOptions;
   source: "turn" | "steer";
+  interrupt: boolean;
 }
 
 interface AcpNativeConfigState {
@@ -3418,7 +3419,9 @@ function deliverSteer(
     !steering.takes(prompt)
   ) {
     session.queuedInputs.push(pending);
-    requestSteerCancel(session);
+    if (pending.interrupt) {
+      requestSteerCancel(session);
+    }
     return;
   }
   const delivery = pushSteer(session, steering, pending, prompt).finally(() => {
@@ -3473,7 +3476,7 @@ async function pushSteer(
     return;
   }
   session.queuedInputs.push(pending);
-  if (outcome === "refused") {
+  if (outcome === "refused" && pending.interrupt) {
     requestSteerCancel(session);
   }
 }
@@ -3694,7 +3697,7 @@ function runTurn(
             inputAccepted = true;
             acceptTurnInput(session, pending);
           }
-          if (session.queuedInputs.length > 0) {
+          if (session.queuedInputs.some((queued) => queued.interrupt)) {
             requestSteerCancel(session);
           }
           try {
@@ -4708,6 +4711,7 @@ async function handleRequest(
         requestId: request.id,
         options: params.options,
         source: "turn",
+        interrupt: true,
       };
       if (isStandaloneBuiltinCompactCommand(params.input)) {
         startCompaction(session, pending);
@@ -4735,6 +4739,7 @@ async function handleRequest(
             requestId: null,
             options: params.options,
             source: "steer",
+            interrupt: params.interrupt ?? true,
           },
           true,
         );
@@ -4754,6 +4759,7 @@ async function handleRequest(
         requestId: null,
         options: params.options,
         source: "steer",
+        interrupt: params.interrupt ?? true,
       });
       sendResult(request.id, { threadId: params.threadId });
       return;

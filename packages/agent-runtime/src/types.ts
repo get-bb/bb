@@ -234,6 +234,7 @@ export interface SteerTurnArgs {
   input: PromptInput[];
   clientRequestId: ClientTurnRequestId;
   options: AgentRuntimeExecutionOptions;
+  interrupt: boolean;
   contributedEnv?: readonly AgentRuntimeContributedEnvEntry[];
   instructions?: string;
 }

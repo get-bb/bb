@@ -290,6 +290,7 @@ async function steer(
   const clientRequestId = nextClientRequestId();
   note(ctx, `turn/steer ${JSON.stringify(settings)}: ${text}`);
   const result = await ctx.runtime.steerTurn({
+    interrupt: true,
     additionalDirectories: [],
     additionalWorkspaceWriteRoots: [],
     threadId,
@@ -304,6 +305,7 @@ async function steer(
     if (result.activeTurnId !== null) {
       note(ctx, `re-steering into ${result.activeTurnId}`);
       const second = await ctx.runtime.steerTurn({
+        interrupt: true,
         additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         threadId,

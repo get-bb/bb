@@ -439,6 +439,7 @@ describe("createAgentRuntime interactive requests", () => {
     });
     await expect(
       runtime.steerTurn({
+        interrupt: true,
         additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         threadId: "t1",
