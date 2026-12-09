@@ -160,7 +160,7 @@ index f02f19adfeabb3da3362031164849a1d4e1e80c1..0ee874e4a1fe4fa551ea3e5de6dc18d3
          provider: string;
          model: string;
 diff --git a/dist/providers/compat-schema.js b/dist/providers/compat-schema.js
-index 83a0c47cd4e3a5335d8e1f968397e225f9d2b3d7..90803ced0cf9e3478bcccf386a5b51068d6a8686 100644
+index 83a0c47cd4e3a5335d8e1f968397e225f9d2b3d7..2f0b5b499a9556f6904ed272cbb0940850df15f3 100644
 --- a/dist/providers/compat-schema.js
 +++ b/dist/providers/compat-schema.js
 @@ -270,6 +270,10 @@ const OpenAIResponsesCompatProperties = {
@@ -185,3 +185,14 @@ index 83a0c47cd4e3a5335d8e1f968397e225f9d2b3d7..90803ced0cf9e3478bcccf386a5b5106
      allowedFallbackModels: opt(arr(AnthropicAllowedFallbackModelSchema, {
          maxItems: 3,
          description: "Models Anthropic accepts for server-side refusal fallback, with local pricing metadata for returned fallback responses. When absent or empty, callers must omit fallbacks; Anthropic rejects the field for models with no permitted fallback targets.",
+@@ -384,6 +392,10 @@ export const SystemOneCompatSchema = openObject(SystemOneCompatProperties, {
+     additionalProperties: true,
+ });
+ const ProviderCompatPropertyOverrides = {
++    pooledSubscription: opt(bool({
++        description: "Whether the endpoint holds a subscription login (Claude or ChatGPT) and signs each request with it, as an account pool does, so the key only authenticates to the endpoint. Used by the anthropic-messages and openai-codex-responses APIs.",
++        default: false,
++    })),
+     supportsDeveloperRole: optionalCompatBoolean({
+         description: "Whether the provider supports the developer role instead of system. Defaults are API-specific.",
+     }),
