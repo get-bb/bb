@@ -143,6 +143,11 @@
       "types": "./src/verified-process-stop.ts",
       "default": "./src/verified-process-stop.ts"
     },
+    "./server-service": {
+      "source": "./src/server-service.ts",
+      "types": "./src/server-service.ts",
+      "default": "./src/server-service.ts"
+    },
     "./machine-service": {
       "source": "./src/machine-service.ts",
       "types": "./src/machine-service.ts",

@@ -3,6 +3,7 @@ import type {
   SystemCliCommandStatus,
   SystemCliSkillsStatusResponse,
   SystemMobileAppReleasesResponse,
+  SystemServerServiceStatus,
 } from "@bb/server-contract";
 import { sdk } from "@/lib/sdk";
 import { useSystemRealtimeSubscription } from "@/hooks/useRealtimeSubscription";
@@ -11,6 +12,7 @@ import {
   systemCliCommandQueryKey,
   systemCliSkillsQueryKey,
   systemMobileAppReleasesQueryKey,
+  systemServerServiceQueryKey,
   systemThemeQueryKey,
 } from "./query-keys";
 import type { QueryOptions } from "./query-helpers";
@@ -56,6 +58,22 @@ export function useCliCommandStatus(options?: QueryOptions) {
     queryKey: systemCliCommandQueryKey(),
     queryFn: ({ signal }) => sdk.system.experimental_cliCommand({ signal }),
     enabled: options?.enabled ?? true,
+    staleTime: 30_000,
+  });
+}
+
+const SERVER_SERVICE_PENDING_REFETCH_MS = 5_000;
+
+export function useServerServiceStatus(options?: QueryOptions) {
+  return useQuery<SystemServerServiceStatus>({
+    queryKey: systemServerServiceQueryKey(),
+    queryFn: ({ signal }) => sdk.system.experimental_serverService({ signal }),
+    enabled: options?.enabled ?? true,
+    refetchInterval: (query) =>
+      query.state.data?.serviceFile != null &&
+      query.state.data.state !== "running"
+        ? SERVER_SERVICE_PENDING_REFETCH_MS
+        : false,
     staleTime: 30_000,
   });
 }

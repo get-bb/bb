@@ -42,6 +42,7 @@ import { createProjectSkillIndexCache } from "./services/skills/skill-listing.js
 import { createProviderLiveCommandsCache } from "./services/providers/provider-live-commands.js";
 import { createAiServiceRegistry } from "./services/ai/ai-service-registry.js";
 import { createAppUpdateService } from "./services/system/app-update.js";
+import { createServerServiceService } from "./services/system/server-service.js";
 import {
   createCliCommandService,
   createWindowsUserPath,
@@ -394,6 +395,20 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     platform: process.platform,
     windowsUserPath: createWindowsUserPath(process.env),
   });
+  const serverService = createServerServiceService({
+    dataDir: runtimeConfig.dataDir,
+    env: process.env,
+    launcherPid: process.ppid,
+    serverBindHost: serverConfig.BB_SERVER_BIND_HOST,
+    serverPort: serverConfig.BB_SERVER_PORT,
+    stopLauncher: (pid) => {
+      logger.info(
+        { pid },
+        "Stopping the bb launcher so the background service takes over",
+      );
+      process.kill(pid, "SIGTERM");
+    },
+  });
   const access = createAccessService({
     db,
     localToken: await readOrCreateLocalAccessToken(runtimeConfig.dataDir),
@@ -419,6 +434,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       lifecycleDedupers,
       logger,
       machineAuth,
+      serverService,
       threadTokens,
       pendingInteractions,
       providerRegistry,

@@ -48,6 +48,10 @@ import {
 import { createScheduledAppUpdateService } from "../../src/services/system/app-update-schedule.js";
 import { createAppUpdateSendHold } from "../../src/services/system/app-update-send-hold.js";
 import {
+  createServerServiceService,
+  type ServerServiceService,
+} from "../../src/services/system/server-service.js";
+import {
   createCliCommandService,
   type CliCommandService,
 } from "../../src/services/system/cli-command.js";
@@ -111,6 +115,7 @@ export async function installTestBuiltinPlugin(
 export type TestAppHarnessConfigOverrides = Partial<ServerRuntimeConfig> & {
   appUpdateService?: AppUpdateService;
   cliCommandService?: CliCommandService;
+  serverServiceService?: ServerServiceService;
   terminalAttachTimeoutMs?: number;
   terminalCloseTimeoutMs?: number;
   terminalOpenTimeoutMs?: number;
@@ -187,6 +192,7 @@ export async function createTestAppHarness(
   const {
     appUpdateService,
     cliCommandService,
+    serverServiceService,
     terminalAttachTimeoutMs = TEST_TERMINAL_RPC_TIMEOUT_MS,
     terminalCloseTimeoutMs,
     terminalOpenTimeoutMs = TEST_TERMINAL_RPC_TIMEOUT_MS,
@@ -400,6 +406,26 @@ export async function createTestAppHarness(
     lifecycleDedupers,
     logger,
     machineAuth: testMachineAuth,
+    serverService:
+      serverServiceService ??
+      createServerServiceService({
+        dataDir,
+        detectHost: () =>
+          Promise.resolve({
+            homeDir: dataDir,
+            isRoot: false,
+            platform: "darwin",
+            systemdBooted: false,
+            uid: 501,
+            userName: "test",
+          }),
+        env: {},
+        launcherPid: -1,
+        run: () => Promise.reject(new Error("no service manager in tests")),
+        serverBindHost: "127.0.0.1",
+        serverPort: 0,
+        stopLauncher: () => undefined,
+      }),
     threadTokens,
     pendingInteractions,
     providerRegistry,

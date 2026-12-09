@@ -388,6 +388,8 @@ type ExpectedSystemKey =
   | "experimental_installCliCommand"
   | "experimental_recordTelemetryEvent"
   | "experimental_removeCliCommand"
+  | "experimental_serverService"
+  | "experimental_installServerService"
   | "experimental_scheduleAppUpdate"
   | "reloadConfig"
   | "setAiServiceSelection"

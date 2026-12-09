@@ -83,6 +83,11 @@ import {
   runMachineInstaller,
 } from "./moved-machine-service.js";
 import {
+  findBuiltinServerService,
+  shouldRestartStaleServerService,
+  startBuiltinServerService,
+} from "./server-service-runtime.js";
+import {
   resolveBbAppProcessRuntime,
   type BbAppProcess,
   type BbAppProcessExit,
@@ -479,6 +484,7 @@ let builtinServerUrl: string = DEFAULT_BB_SERVER_URL;
 let desktopBridgePath: string | null = null;
 let desktopUserDataPath: string | null = null;
 let builtinDataDir: string | null = null;
+let desktopServiceAppRoot: string | null = null;
 let deviceCredentialStore: DeviceCredentialStore | null = null;
 let deviceSessionKeeper: DeviceSessionKeeper | null = null;
 let serverMoveNoticeStore: ServerMoveNoticeStore | null = null;
@@ -1240,6 +1246,15 @@ async function ensureBuiltinRuntimeAttached(): Promise<boolean> {
 
   if (existingProbe.kind === "incompatible") {
     return false;
+  }
+
+  const serviceProbe = await waitForBuiltinServerService({
+    serverUrl: builtinServerUrl,
+    start: true,
+  });
+  if (serviceProbe !== null) {
+    attachToServer(serviceProbe.serverUrl);
+    return true;
   }
 
   const runtime = await startOwnedRuntime({
@@ -2890,15 +2905,128 @@ function reportOwnedRuntimeExit({ bbProcess, runtime }: OwnedRuntime): void {
       );
       return;
     }
-    void loadStartupError({
-      details: `The Electron-owned bb-app process stopped with ${formatExitResult(
-        exit,
-      )}.`,
-      logs: bbProcess.logs.text(),
-      actions: [],
-      title: "bb stopped",
-    });
+    void (async () => {
+      const serviceProbe = await waitForBuiltinServerService({
+        serverUrl: runtime.serverUrl,
+        start: false,
+      });
+      if (serviceProbe !== null && currentRuntime === null && !quitting) {
+        desktopLogger.info(
+          `[desktop] the bb background service took over ${serviceProbe.serverUrl}`,
+        );
+        attachToServer(serviceProbe.serverUrl);
+        return;
+      }
+      await loadStartupError({
+        details: `The Electron-owned bb-app process stopped with ${formatExitResult(
+          exit,
+        )}.`,
+        logs: bbProcess.logs.text(),
+        actions: [],
+        title: "bb stopped",
+      });
+    })();
   });
+}
+
+function attachToServer(serverUrl: string): void {
+  setCurrentRuntime({
+    bbProcess: null,
+    ownership: "attached",
+    serverUrl,
+    userDataPath: null,
+  });
+  startSystemConfigSync(serverUrl);
+  refreshApplicationMenu();
+}
+
+async function waitForBuiltinServerService(args: {
+  serverUrl: string;
+  start: boolean;
+}): Promise<CompatibleServerProbeResult | null> {
+  const unit = await findBuiltinServerService(builtinDataDir);
+  if (unit === null) {
+    return null;
+  }
+  if (args.start) {
+    const failure = await startBuiltinServerService({ restart: false, unit });
+    if (failure !== null) {
+      desktopLogger.warn(
+        `[desktop] could not start the bb background service ${unit.file}: ${failure}`,
+      );
+    }
+  }
+  const probe = await waitForCompatibleServer({
+    fetchImpl: localServerFetch,
+    intervalMs: STARTUP_POLL_INTERVAL_MS,
+    serverUrl: args.serverUrl,
+    timeoutMs: STARTUP_TIMEOUT_MS,
+  });
+  if (probe.kind !== "compatible") {
+    desktopLogger.warn(
+      `[desktop] the bb background service ${unit.file} did not answer at ${args.serverUrl}: ${probe.reason}`,
+    );
+    return null;
+  }
+  return probe;
+}
+
+async function restartStaleServerService(
+  probe: CompatibleServerProbeResult,
+): Promise<CompatibleServerProbeResult> {
+  const appRoot = desktopServiceAppRoot;
+  if (appRoot === null || builtinDataDir === null) {
+    return probe;
+  }
+  const unit = await findBuiltinServerService(builtinDataDir);
+  if (unit === null) {
+    return probe;
+  }
+  const details = await readForeignRuntimeDetails({
+    dataDir: builtinDataDir,
+    serverUrl: probe.serverUrl,
+  });
+  const desktopVersion = getDesktopVersion(process.env.BB_DESKTOP_VERSION);
+  if (
+    details === null ||
+    !shouldRestartStaleServerService({
+      appRoot,
+      desktopVersion,
+      runtimeEntryPath: details.entryPath,
+      runtimeVersion: details.version,
+    })
+  ) {
+    return probe;
+  }
+  desktopLogger.info(
+    `[desktop] restarting the bb background service: it runs bb ${details.version} from this app, which is now ${desktopVersion}`,
+  );
+  await loadLoadingView();
+  const failure = await startBuiltinServerService({ restart: true, unit });
+  if (failure !== null) {
+    desktopLogger.warn(
+      `[desktop] could not restart the bb background service ${unit.file}: ${failure}`,
+    );
+    return probe;
+  }
+  const deadline = Date.now() + STARTUP_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const current = await readForeignRuntimeDetails({
+      dataDir: builtinDataDir,
+      serverUrl: probe.serverUrl,
+    });
+    if (current !== null && current.pid !== details.pid) {
+      const restarted = await waitForBuiltinServerService({
+        serverUrl: probe.serverUrl,
+        start: false,
+      });
+      return restarted ?? probe;
+    }
+    await new Promise<void>((resolvePromise) => {
+      setTimeout(resolvePromise, STARTUP_POLL_INTERVAL_MS);
+    });
+  }
+  return probe;
 }
 
 async function waitForWindowsInstallerToFinish(): Promise<boolean> {
@@ -3043,6 +3171,9 @@ async function decideOnExistingServer(
   if (!shouldAskBeforeAttaching()) {
     return "attach";
   }
+  if ((await findBuiltinServerService(builtinDataDir)) !== null) {
+    return "attach";
+  }
 
   const preloadPath = existingServerDialogPreloadPath;
   if (preloadPath === null) {
@@ -3143,20 +3274,14 @@ async function initializeRuntime(args: InitializeRuntimeArgs): Promise<void> {
       return;
     }
 
-    setCurrentRuntime({
-      bbProcess: null,
-      ownership: "attached",
-      serverUrl: existingProbe.serverUrl,
-      userDataPath: null,
-    });
+    const attachedProbe = await restartStaleServerService(existingProbe);
+    attachToServer(attachedProbe.serverUrl);
     await loadBbApp(
       resolveDesktopWindowUrl({
         env: process.env,
-        serverUrl: existingProbe.serverUrl,
+        serverUrl: attachedProbe.serverUrl,
       }),
     );
-    startSystemConfigSync(existingProbe.serverUrl);
-    refreshApplicationMenu();
     return;
   }
 
@@ -3167,6 +3292,21 @@ async function initializeRuntime(args: InitializeRuntimeArgs): Promise<void> {
       actions: [],
       title: "Port conflict",
     });
+    return;
+  }
+
+  const serviceProbe = await waitForBuiltinServerService({
+    serverUrl: args.serverUrl,
+    start: true,
+  });
+  if (serviceProbe !== null) {
+    attachToServer(serviceProbe.serverUrl);
+    await loadBbApp(
+      resolveDesktopWindowUrl({
+        env: process.env,
+        serverUrl: serviceProbe.serverUrl,
+      }),
+    );
     return;
   }
 
@@ -3303,6 +3443,7 @@ async function runDesktopApp(): Promise<void> {
     paths,
   });
   const bridgePath = resolveDesktopBridgePath({ paths });
+  desktopServiceAppRoot = paths.isPackaged ? paths.resourcesPath : null;
   const resolvedLogViewerPreloadPath = join(
     paths.appPath,
     "dist",

@@ -18,8 +18,12 @@ One machine runs the bb server. It stores threads, the database, and settings,
 and every other machine and app connects to it. Settings → Machines badges it
 `server` once there are several persistent machines, and `bb machine list` shows
 `server` in its Role column. Keep the server machine on: while it is asleep or
-off, nothing can reach bb and running threads may stop. The server machine
-cannot be removed.
+off, nothing can reach bb, and threads that run on it pause. A turn on another
+machine keeps running while the server is briefly unreachable and its output
+reaches bb when the server is back, but a question it asks while the server is
+down fails. To keep the server running after you quit the app and bring it
+back after a crash or reboot, run it as a background service (Keep the server
+running below). The server machine cannot be removed.
 
 The server listens on loopback by default. Remote execution machines need
 a server access provider: paired bb Connect, or a configured direct URL reachable
@@ -417,6 +421,68 @@ code still works. Agents on another
 enrolled machine reach the server through the daemon's loopback proxy, which
 signs them in with the machine's credential; machine credentials cannot mint
 codes or sign devices out.
+
+## Keep the server running
+
+  bb server install-service               Run this bb server as a background service
+    --server-port <port>                  Port to listen on (default: the running bb's
+                                          port, else bb's configured port)
+    --server-bind-host <host>             127.0.0.1 (default) or 0.0.0.0
+    --yes                                 Skip the confirmation
+    --json                                Print the result as JSON
+  bb server service-status                Show the service, its state, and the server address
+    --json                                Print the status as JSON
+  bb server uninstall-service             Stop and remove the service; bb stops with it
+    --yes                                 Skip the confirmation
+    --json                                Print the result as JSON
+
+The service runs `bb-app --service` from the installed bb that ran the command
+(the desktop app or bb-app from npm; not a source checkout or an AppImage) under
+the platform's service manager, which restarts bb whenever it stops:
+
+- macOS: a launchd agent, `~/Library/LaunchAgents/app.getbb.server.<id>.plist`,
+  that starts when you log in. On a Mac that should run bb unattended, turn on
+  automatic login.
+- Linux: a systemd user unit, `~/.config/systemd/user/bb-server-<id>.service`.
+  bb turns on lingering for your user (`loginctl enable-linger`) so it starts
+  at boot; when that is refused, it starts at your first login and the command
+  says so. Run as root, it installs a system unit kept in
+  `<data dir>/systemd/`. Linux without systemd, such as a container, is not
+  supported: use the Docker image below.
+- Windows: a Task Scheduler task, `bb server <id>`, that starts at logon. Its
+  script and definition are `<data dir>/server-service.ps1` and
+  `<data dir>/server-service.xml`.
+
+Installing stops a running bb on that data directory (agents working on this
+computer stop) and the service takes over the same data directory and port.
+While another bb runs on the data directory, the service waits for it to stop.
+The desktop app attaches to the service instead of starting its own server,
+quitting the app leaves it running, and after an app update the app restarts a
+service that still runs its older copy. Settings → General → Background service
+installs it too (`sdk.system.experimental_installServerService()`; its status
+is `sdk.system.experimental_serverService()`). Removing it needs the CLI,
+because removing the service stops the server that serves the page. The unit
+records the PATH of the shell that installed it; agents still find CLIs such as
+`claude` and `codex` through your login shell's PATH. The service writes its
+output to `<data dir>/logs/server-service.log`. The commands act on
+`BB_DATA_DIR` or `~/.bb` unless `--data-dir <dir>` is passed.
+
+On a Linux server, Docker runs bb the same way. The `ghcr.io/get-bb/bb` image
+runs bb as a non-root user with its data in the `/data` volume (`/data/bb` is
+the data directory, `/data/home` the home directory that keeps agent sign-ins);
+the `-agents` tags add Claude Code and Codex. Publish the port on loopback and
+reach bb remotely through bb connect or Tailscale:
+
+  docker run -d --name bb --restart unless-stopped \
+    -p 127.0.0.1:38886:38886 -v bb-data:/data ghcr.io/get-bb/bb:latest-agents
+  docker exec -it bb bb account login     Sign this server in for bb connect
+  docker exec -it bb claude               Sign Claude Code in (then /login)
+  docker exec -it bb codex login --device-auth
+                                          Sign Codex in
+
+Tags follow npm: `latest`, `nightly`, and each version (`0.52.0`), each with an
+`-agents` variant. The image turns in-app updates off; pull a newer tag to
+update. See docs/multiple-devices.md for Compose.
 
 ## Move the server
 

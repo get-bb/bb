@@ -160,6 +160,15 @@ const COMMANDS_THAT_NEED_NO_SERVER = new Map([
     "server install-machine-service",
     "installs a local service for a moved server's data directory",
   ],
+  [
+    "server install-service",
+    "installs a local service that runs this computer's bb server",
+  ],
+  ["server service-status", "reads a local service and runtime record"],
+  [
+    "server uninstall-service",
+    "removes the local service that runs this computer's bb server",
+  ],
   ["server unlock", "edits a local data directory"],
   ["settings mobile-app", "prints fixed app store links"],
   [
