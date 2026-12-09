@@ -17,6 +17,7 @@ export interface MobileAppInstall {
 
 export function mobileAppInstall(
   handshake: NativeShellHandshake | null,
+  deviceSignInAvailable: boolean,
 ): MobileAppInstall | null {
   if (handshake === null) return null;
   return {
@@ -28,6 +29,7 @@ export function mobileAppInstall(
     androidVersionCode: handshake.androidVersionCode ?? null,
     downloadUrl: mobileAppDownloads[handshake.platform],
     updateNeeded:
+      deviceSignInAvailable &&
       handshake.bridgeVersion < RECOMMENDED_MOBILE_APP.bridgeVersion,
   };
 }

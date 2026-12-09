@@ -274,7 +274,10 @@ export function useUpdateInventory(
       systemVersion,
     });
   const desktopUpdateReady = desktopInfo?.updateDownloaded === true;
-  const mobileApp = mobileAppInstall(getNativeShell()?.handshake ?? null);
+  const mobileApp = mobileAppInstall(
+    getNativeShell()?.handshake ?? null,
+    systemConfigQuery.data?.experiments.serverRoutes === true,
+  );
   const actionableCount =
     machines.reduce(
       (count, machine) =>

@@ -79,7 +79,7 @@ export function PairingScreen(props: PairingScreenProps) {
 }
 
 function CodePairingScreen({ reason }: PairingScreenProps) {
-  const mobileApp = mobileAppInstall(getNativeShell()?.handshake ?? null);
+  const mobileApp = mobileAppInstall(getNativeShell()?.handshake ?? null, true);
   const [code, setCode] = useState(() =>
     window.location.pathname === PAIR_ROUTE_PATH
       ? (pairingCodeFromHash(window.location.hash) ?? "")
