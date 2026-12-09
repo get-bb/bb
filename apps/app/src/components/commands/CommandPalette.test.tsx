@@ -451,6 +451,7 @@ afterEach(() => {
   cleanup();
   removePluginSlotRegistrations("linear");
   removePluginSlotRegistrations("automations");
+  removePluginSlotRegistrations("tasks");
   resetPluginLogoStoreForTest();
   resetPluginThreadRowStatusesForTest();
   testState.calls.length = 0;
@@ -2316,6 +2317,99 @@ describe("CommandPalette", () => {
       expect(screen.getByRole("dialog")).toBeTruthy();
     },
   );
+
+  it.each([
+    { mode: "commands", scope: "pluginPage" },
+    { mode: "threads", scope: "pluginPage" },
+    { mode: "commands", scope: "global" },
+    { mode: "threads", scope: "global" },
+  ] as const)(
+    "types bare c into $mode search instead of firing a $scope bare plugin shortcut when focus is on the dialog",
+    async ({ mode, scope }) => {
+      const run = vi.fn();
+      setPluginSlotRegistrations(
+        "tasks",
+        collectPluginAppRegistrations({
+          __bbPluginApp: true,
+          setup(app) {
+            app.commands.register({
+              id: "new-task",
+              title: "New task",
+              ...(scope === "pluginPage"
+                ? {
+                    defaultShortcut: { key: "c" },
+                    experimental_keyScope: "pluginPage" as const,
+                  }
+                : {}),
+              run,
+            });
+          },
+        }),
+      );
+      if (scope === "global") {
+        testState.overrides = [
+          {
+            command: "plugin:tasks/new-task",
+            shortcut: {
+              key: "c",
+              mod: false,
+              meta: false,
+              control: false,
+              alt: false,
+              shift: false,
+            },
+          },
+        ];
+      }
+      renderPalette();
+
+      if (mode === "commands") await openPalette();
+      else await openThreadSearch();
+      await waitFor(() => expect(searchField()).toBeTruthy());
+
+      const dialog = screen.getByRole("dialog");
+      dialog.focus();
+      expect(document.activeElement).toBe(dialog);
+
+      fireEvent.keyDown(dialog, { key: "c", code: "KeyC" });
+
+      expect(run).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog")).toBeTruthy();
+      expect(document.activeElement).toBe(searchField());
+      expect(searchField()).toHaveProperty("value", "c");
+    },
+  );
+
+  it("ignores a pluginPage-scoped modified shortcut when that plugin page is not focused", async () => {
+    const run = vi.fn();
+    setPluginSlotRegistrations(
+      "tasks",
+      collectPluginAppRegistrations({
+        __bbPluginApp: true,
+        setup(app) {
+          app.commands.register({
+            id: "new-task",
+            title: "New task",
+            defaultShortcut: { key: "y", alt: true },
+            experimental_keyScope: "pluginPage",
+            run,
+          });
+        },
+      }),
+    );
+    renderPalette();
+    await openThreadSearch();
+    await waitFor(() => expect(searchField()).toBeTruthy());
+
+    fireEvent.keyDown(searchField(), {
+      key: "y",
+      code: "KeyY",
+      altKey: true,
+    });
+
+    expect(run).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
 
   it("dispatches defaults and overrides, respects availability, and unregisters disabled commands", async () => {
     let available = true;

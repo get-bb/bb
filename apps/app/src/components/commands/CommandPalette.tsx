@@ -1,3 +1,4 @@
+import { isImeComposing } from "@bb/shared-ui/lib/ime-keyboard";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { defineSplit } from "@/lib/define-split";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -48,6 +49,43 @@ const ThreadSearchPaletteMode = defineSplit({
 });
 
 const THREAD_SEARCH_ACTION_ID = paletteActionIdForCommand("thread.search");
+
+type PaletteKeyDownAction =
+  | { kind: "ignore" }
+  | { kind: "type-in-search"; character: string }
+  | { kind: "match-shortcut" };
+
+function isInteractiveNonEditableTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    target.closest('button, [role="button"], a[href]') !== null
+  );
+}
+
+function classifyPaletteKeyDown(event: {
+  altKey: boolean;
+  ctrlKey: boolean;
+  defaultPrevented: boolean;
+  isComposing: boolean;
+  key: string;
+  metaKey: boolean;
+  target: EventTarget | null;
+}): PaletteKeyDownAction {
+  if (event.defaultPrevented || event.isComposing) {
+    return { kind: "ignore" };
+  }
+  if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (
+      event.key.length !== 1 ||
+      isEditableKeyboardTarget(event.target) ||
+      (event.key === " " && isInteractiveNonEditableTarget(event.target))
+    ) {
+      return { kind: "ignore" };
+    }
+    return { kind: "type-in-search", character: event.key };
+  }
+  return { kind: "match-shortcut" };
+}
 
 function invocationTarget(invocation: {
   target: EventTarget | null;
@@ -273,19 +311,35 @@ export function CommandPalette({ threadId, projectId }: CommandPaletteProps) {
           ) {
             return;
           }
-          if (
-            event.key.length === 1 &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.altKey &&
-            isEditableKeyboardTarget(event.target)
-          ) {
+          const keyAction = classifyPaletteKeyDown({
+            altKey: event.altKey,
+            ctrlKey: event.ctrlKey,
+            defaultPrevented: event.defaultPrevented,
+            isComposing: isImeComposing(event),
+            key: event.key,
+            metaKey: event.metaKey,
+            target: event.target,
+          });
+          if (keyAction.kind === "ignore") return;
+          if (keyAction.kind === "type-in-search") {
+            event.preventDefault();
+            event.stopPropagation();
+            const searchInput =
+              event.currentTarget.querySelector<HTMLInputElement>(
+                "[data-palette-input-band] input",
+              );
+            searchInput?.focus();
+            setQuery((current) => current + keyAction.character);
             return;
           }
-          const command = runner.getShortcutCommand(event.nativeEvent, [
-            "palette.open",
-            ...shortcutActions.keys(),
-          ]);
+          const command = runner.getShortcutCommand(
+            event.nativeEvent,
+            ["palette.open", ...shortcutActions.keys()],
+            {
+              target: openTargetRef.current,
+              overrides: { modalOpen: false, editableFocus: true },
+            },
+          );
           if (command === null) return;
           event.preventDefault();
           event.stopPropagation();

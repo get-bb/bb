@@ -49,12 +49,18 @@ interface AppCommandHandlerRegistration {
   sequence: number;
 }
 
+interface ShortcutContextMatch {
+  target: EventTarget | null;
+  overrides?: Partial<AppCommandContext>;
+}
+
 interface AppCommandProviderValue {
   dispatch: (command: KeyboardCommandId, target: EventTarget | null) => boolean;
   getShortcut: (command: KeyboardCommandId) => AppShortcut | null;
   getShortcutCommand: (
     event: KeyboardEvent,
     commands: readonly KeyboardCommandId[],
+    contextMatch?: ShortcutContextMatch,
   ) => KeyboardCommandId | null;
   handleKeyboardEvent: (event: KeyboardEvent) => boolean;
   isCommandAvailable: (
@@ -399,28 +405,42 @@ export function AppCommandProvider({ children }: { children: ReactNode }) {
     (
       event: KeyboardEvent,
       commands: readonly KeyboardCommandId[],
+      contextMatch?: ShortcutContextMatch,
     ): KeyboardCommandId | null => {
       if (event.defaultPrevented || isImeComposing(event) || event.repeat) {
         return null;
       }
       const isMac = isMacKeyboardPlatform(browserPlatform());
+      let context: AppCommandContext | null = null;
       for (let index = keybindings.length - 1; index >= 0; index -= 1) {
         const candidate = keybindings[index];
         if (
-          candidate &&
-          commands.includes(candidate.command) &&
-          isAppKeybindingAvailableForClient(candidate, {
+          !candidate ||
+          !commands.includes(candidate.command) ||
+          !isAppKeybindingAvailableForClient(candidate, {
             isDesktop,
             platform: browserPlatform(),
-          }) &&
-          matchesAppShortcut(event, candidate.shortcut, isMac)
+          }) ||
+          !matchesAppShortcut(event, candidate.shortcut, isMac)
         ) {
-          return candidate.command;
+          continue;
         }
+        if (contextMatch !== undefined) {
+          context ??= {
+            ...currentContext(contextMatch.target),
+            ...contextMatch.overrides,
+          };
+          if (
+            !matchesAppCommandContext(candidate, context, focusedPluginPageId())
+          ) {
+            continue;
+          }
+        }
+        return candidate.command;
       }
       return null;
     },
-    [isDesktop, keybindings],
+    [currentContext, focusedPluginPageId, isDesktop, keybindings],
   );
 
   const handleKeyboardEvent = useCallback(
@@ -605,8 +625,8 @@ export function useAppCommandRunner(): AppCommandRunner {
   return useMemo(
     () => ({
       dispatch: (command, target) => value?.dispatch(command, target) ?? false,
-      getShortcutCommand: (event, commands) =>
-        value?.getShortcutCommand(event, commands) ?? null,
+      getShortcutCommand: (event, commands, contextMatch) =>
+        value?.getShortcutCommand(event, commands, contextMatch) ?? null,
       isCommandAvailable: (command, target) =>
         value?.isCommandAvailable(command, target) ?? false,
     }),
