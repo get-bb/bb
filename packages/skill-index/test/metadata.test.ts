@@ -48,8 +48,7 @@ describe("parseSkillMetadata user-invocable", () => {
     ['user-invocable: "false"\n', true],
   ])("reads %j as %s", (line, expected) => {
     expect(
-      parseSkillMetadata(`---\nname: review\n${line}---\nBody`)
-        .userInvocable,
+      parseSkillMetadata(`---\nname: review\n${line}---\nBody`).userInvocable,
     ).toBe(expected);
   });
 

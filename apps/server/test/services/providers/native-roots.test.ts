@@ -281,13 +281,8 @@ describe("native-root listings", () => {
             })
           ).commands.map((command) => command.name);
 
-        expect(await list("honors-user-invocable")).toEqual([
-          "person-facing",
-        ]);
-        expect(await list("declared")).toEqual([
-          "model-only",
-          "person-facing",
-        ]);
+        expect(await list("honors-user-invocable")).toEqual(["person-facing"]);
+        expect(await list("declared")).toEqual(["model-only", "person-facing"]);
       },
     );
   });
