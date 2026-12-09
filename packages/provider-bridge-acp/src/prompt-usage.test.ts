@@ -151,6 +151,45 @@ describe("breakdownFromPromptUsage", () => {
       }),
     ).toMatchObject({ inputTokens: 10, cacheReadInputTokens: 100 });
   });
+
+  it("reads Antigravity 1.5.16 usage, which counts thoughts inside output (live probe)", () => {
+    expect(
+      breakdownFromPromptUsage({
+        inputTokens: 10019,
+        outputTokens: 24,
+        cachedReadTokens: 0,
+        cachedWriteTokens: 0,
+        thoughtTokens: 22,
+        totalTokens: 10043,
+      }),
+    ).toEqual({
+      totalTokens: 10043,
+      inputTokens: 10019,
+      cachedInputTokens: 0,
+      cacheReadInputTokens: 0,
+      cacheWriteInputTokens: 0,
+      outputTokens: 24,
+      reasoningOutputTokens: 22,
+    });
+    expect(
+      breakdownFromPromptUsage({
+        inputTokens: 2147,
+        outputTokens: 7,
+        cachedReadTokens: 10025,
+        cachedWriteTokens: 0,
+        thoughtTokens: 5,
+        totalTokens: 12179,
+      }),
+    ).toEqual({
+      totalTokens: 12179,
+      inputTokens: 2147,
+      cachedInputTokens: 10025,
+      cacheReadInputTokens: 10025,
+      cacheWriteInputTokens: 0,
+      outputTokens: 7,
+      reasoningOutputTokens: 5,
+    });
+  });
 });
 
 describe("nextPromptTokenUsage", () => {
