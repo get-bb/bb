@@ -36,7 +36,9 @@ them reach the agent's commands. Codex's default passes all of them, and an
 `exclude` such as `["*TOKEN*"]` removes the matching ones. bb always sets its
 non-secret context variables there, so the `bb` CLI works under any policy:
 `BB_THREAD_ID`, `BB_PROJECT_ID`, `BB_ENVIRONMENT_ID`, `BB_THREAD_STORAGE`,
-`BB_CLI`, `BB_SERVER_URL` and `BB_HOST_DAEMON_PORT`.
+`BB_CLI`, `BB_SERVER_URL` and `BB_HOST_DAEMON_PORT`. `BB_THREAD_TOKEN` is not
+forced, so an exclude that matches it leaves the agent's `bb` calls working but
+recorded as plain CLI calls instead of calls from the thread.
 
 Codex questions from `request_user_input` pause the turn until answered.
 Questions from `request_user_input_async` do not pause it: the plugin opens a

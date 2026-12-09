@@ -33,6 +33,7 @@ import { initDb } from "./db.js";
 import { createApp } from "./server.js";
 import { PendingInteractionLifecycle } from "./services/interactions/pending-interactions.js";
 import { createMachineAuthService } from "./services/machine-auth.js";
+import { createThreadTokens } from "./services/threads/thread-tokens.js";
 import { resolveBuiltinSkillsRootPath } from "./services/skills/builtin-skills-copy.js";
 import { SkillTreeRegistry } from "./services/skills/injected-skills.js";
 import { PluginHostArtifactRegistry } from "./services/plugins/plugin-host-artifact-registry.js";
@@ -277,6 +278,10 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     logger,
   });
   await machineAuth.ensureReady();
+  const threadTokens = await createThreadTokens({
+    dataDir: serverConfig.BB_DATA_DIR,
+    db,
+  });
   const skillTreeRegistry = new SkillTreeRegistry();
   const pluginHostArtifacts = new PluginHostArtifactRegistry();
   const projectSkillIndexes = createProjectSkillIndexCache();
@@ -291,6 +296,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     lifecycleDedupers,
     logger,
     machineAuth,
+    threadTokens,
     providerRegistry,
     pluginHostArtifacts,
     aiServices,
@@ -324,6 +330,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     lifecycleDedupers,
     logger,
     machineAuth,
+    threadTokens,
     pendingInteractions,
     pluginHostArtifacts,
     providerRegistry,
@@ -411,6 +418,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       lifecycleDedupers,
       logger,
       machineAuth,
+      threadTokens,
       pendingInteractions,
       providerRegistry,
       pluginHostArtifacts,
@@ -445,6 +453,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
       lifecycleDedupers,
       logger,
       machineAuth,
+      threadTokens,
       pendingInteractions,
       providerRegistry,
       pluginHostArtifacts,
@@ -475,6 +484,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     lifecycleDedupers,
     logger,
     machineAuth,
+    threadTokens,
     pendingInteractions,
     providerRegistry,
     pluginHostArtifacts,
@@ -492,6 +502,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
     lifecycleDedupers,
     logger,
     machineAuth,
+    threadTokens,
     pendingInteractions,
     providerRegistry,
     pluginHostArtifacts,

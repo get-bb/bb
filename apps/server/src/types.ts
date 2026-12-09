@@ -4,6 +4,7 @@ import type { FeatureFlags, ProviderNativeSkillRoots } from "@bb/domain";
 import type { Logger } from "@bb/logger";
 import type { PendingInteractionLifecycle } from "./services/interactions/pending-interactions.js";
 import type { MachineAuthService } from "./services/machine-auth.js";
+import type { ThreadTokens } from "./services/threads/thread-tokens.js";
 import type { ScheduledAppUpdateService } from "./services/system/app-update-schedule.js";
 import type { CliCommandService } from "./services/system/cli-command.js";
 import type { AppVersionService } from "./services/system/app-version.js";
@@ -49,6 +50,7 @@ export interface AppDeps {
   lifecycleDedupers: LifecycleDedupers;
   logger: ServerLogger;
   machineAuth: MachineAuthService;
+  threadTokens: ThreadTokens;
   pendingInteractions: PendingInteractionLifecycle;
   providerRegistry: ProviderRegistryService;
   pluginHostArtifacts: PluginHostArtifactRegistry;
@@ -79,6 +81,7 @@ export type WorkSessionDeps = Pick<
   | "logger"
   | "lifecycleDedupers"
   | "machineAuth"
+  | "threadTokens"
   | "providerRegistry"
   | "pluginHostArtifacts"
   | "aiServices"

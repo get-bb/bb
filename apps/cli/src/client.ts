@@ -5,7 +5,9 @@ import {
 } from "@bb/sdk/node";
 import {
   CALLER_THREAD_HEADER_NAME,
+  CALLER_THREAD_TOKEN_HEADER_NAME,
   CLI_REQUEST_HEADER_NAME,
+  THREAD_TOKEN_ENV_NAME,
 } from "@bb/config/app-surface";
 import { loadCliServerHeaders } from "@bb/config/cli";
 import type { Dispatcher } from "undici";
@@ -88,6 +90,10 @@ function cliSdkFetch(timeoutMs: number | undefined): typeof cliFetch {
     const callerThreadId = resolveContextThreadId();
     if (callerThreadId !== undefined) {
       headers.set(CALLER_THREAD_HEADER_NAME, callerThreadId);
+      const threadToken = process.env[THREAD_TOKEN_ENV_NAME];
+      if (threadToken) {
+        headers.set(CALLER_THREAD_TOKEN_HEADER_NAME, threadToken);
+      }
     }
     if (timeoutMs === undefined) return cliFetch(input, { ...init, headers });
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
