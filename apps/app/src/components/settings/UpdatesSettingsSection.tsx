@@ -1657,7 +1657,9 @@ function MobileAppUpdateRow({
       note={
         install.updateNeeded
           ? `${RECOMMENDED_MOBILE_APP.updateReason} ${RECOMMENDED_MOBILE_APP.updateBenefit}`
-          : null
+          : install.platform === "ios"
+            ? "TestFlight installs new versions of the bb app."
+            : null
       }
       leading={
         <span data-bb-update-role="mobile-app" aria-hidden>
@@ -1681,7 +1683,16 @@ function MobileAppUpdateRow({
               actionTooltip="Download"
               onClick={openDownload}
             />
-          ) : install.platform === "ios" ? null : checkingAndroidRelease ? (
+          ) : install.platform === "ios" ? (
+            <UpdateActionButton
+              label="Open the bb app in TestFlight"
+              icon="ExternalLink"
+              iconPosition="end"
+              visibleLabel="Open TestFlight"
+              className="-ml-2.5 @min-[24rem]/update-row:ml-0"
+              onClick={openDownload}
+            />
+          ) : checkingAndroidRelease ? (
             <RowStateControl live state="in-progress" />
           ) : androidRelease === null || install.androidVersionCode === null ? (
             <RowStateControl state="latest-unknown" />

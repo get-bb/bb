@@ -2331,18 +2331,26 @@ describe("MobileAppUpdatesSection", () => {
     ).toBeNull();
   });
 
-  it("makes no up-to-date claim for an iOS app, which has no release feed", () => {
+  it("points an iOS app at TestFlight instead of claiming it is up to date", () => {
     renderRow({
       install: {
         ...android,
         platform: "ios",
         androidVersionCode: null,
         label: "0.39.0",
+        downloadUrl: "https://example.test/testflight",
       },
       androidRelease: null,
       checkingAndroidRelease: false,
     });
     expect(document.querySelector("[data-update-state]")).toBeNull();
+    expect(document.body.textContent).toContain("TestFlight installs");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open the bb app in TestFlight" }),
+    );
+    expect(openUrlInExternalBrowserMock).toHaveBeenCalledWith(
+      "https://example.test/testflight",
+    );
   });
 
   it("makes no up-to-date claim for an Android app that does not report its build", () => {
