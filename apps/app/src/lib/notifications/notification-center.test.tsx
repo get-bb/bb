@@ -11,6 +11,7 @@ import { AppToasterView } from "@/components/AppToasterView";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { NotificationCenter } from "@/components/notifications/NotificationCenter";
 import { appToast } from "@/components/ui/app-toast";
+import { settleLazyModules } from "@/test/lazy-modules";
 import {
   getNotificationCenterState,
   getNotifications,
@@ -55,6 +56,7 @@ it("keeps notification details open when dismissing the toast restores composer 
     showMore.focus();
   });
   fireEvent.click(showMore);
+  await settleLazyModules();
   expect(getNotificationCenterState().open).toBe(true);
   expect(getNotificationCenterState().focusedId).toBe(
     getNotifications()[0]?.id,
@@ -88,6 +90,7 @@ it.each([false, true])(
     act(() => {
       openNotificationCenter();
     });
+    await settleLazyModules();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
     });

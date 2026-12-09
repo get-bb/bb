@@ -1,7 +1,7 @@
 import type { HostDiscoveredReposResponse } from "@bb/server-contract";
 import { isCancelledError } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { operationFailureReason } from "./onboarding-model";
+import { operationFailureReason } from "./operation-failure-reason";
 import {
   recordTelemetryEvent,
   type OnboardingEntry,

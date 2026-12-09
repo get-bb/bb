@@ -106,7 +106,6 @@ import {
   failedAgentProviderIds,
   resolveAgentRows,
   hasReadyAgent,
-  operationFailureReason,
   projectsPrimaryAction,
   resolveAgentSetupState,
   setupGuidePlanHealth,
@@ -120,6 +119,7 @@ import {
   type TerminalConnectFlow,
   type StepOutcome,
 } from "./onboarding-model";
+import { operationFailureReason } from "./operation-failure-reason";
 import {
   recordTelemetryEvent,
   type OnboardingEntry,

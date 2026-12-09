@@ -51,8 +51,8 @@ import {
   type ProviderCliIssue,
   type ProviderCliStatusEntry,
 } from "@/components/provider-cli/provider-cli-install";
+import { openProviderCliInstallLog } from "@/components/provider-cli/provider-cli-install-log";
 import {
-  openProviderCliInstallLog,
   PROVIDER_CLI_FAILURE_SUMMARIES,
   providerCliJobKey,
   type ProviderCliInstallFailure,

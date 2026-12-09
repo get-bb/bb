@@ -4,12 +4,11 @@ import type {
   SystemProviderState,
   TerminalSession,
 } from "@bb/server-contract";
+import { resolveSignInCommand, type AgentSignInView } from "./onboarding-model";
 import {
   operationFailureReason,
-  resolveSignInCommand,
-  type AgentSignInView,
   type OperationFailureReason,
-} from "./onboarding-model";
+} from "./operation-failure-reason";
 import {
   recordTelemetryEvent,
   type OnboardingEntry,
@@ -25,7 +24,10 @@ interface SignInSession {
 type SignInOutcome = "ready" | "exited" | "failed" | "cancelled";
 
 type SignInFailureReason =
-  OperationFailureReason | "no_host" | "command_failed" | "unsupported";
+  | OperationFailureReason
+  | "no_host"
+  | "command_failed"
+  | "unsupported";
 
 interface SignInExit {
   exitCode: number | null;

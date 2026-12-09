@@ -12,7 +12,7 @@ import { pluginInstallJobsQueryKey } from "@/hooks/queries/query-keys";
 import {
   operationFailureReason,
   type OperationFailureReason,
-} from "./onboarding-model";
+} from "./operation-failure-reason";
 import {
   recordTelemetryEvent,
   type OnboardingEntry,

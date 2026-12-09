@@ -30,7 +30,7 @@ import {
   usePluginSidebarFooterDisclosure,
 } from "@/components/plugin/PluginSidebarFooterItems";
 import { SidebarPluginAttentionGlyph } from "./SidebarPluginAttentionGlyph";
-import { SidebarUpdatesBadge } from "./SidebarUpdatesBadge";
+import { LazySidebarUpdatesBadge } from "./LazySidebarUpdatesBadge";
 import { SidebarResizeHandle, SidebarTopReserveRow } from "./SidebarChrome";
 import { SIDEBAR_FOOTER_ACTION_CLASS } from "@bb/shared-ui/sidebar-row-classes";
 import { useOpenNewThread } from "@/hooks/useOpenNewThread";
@@ -339,7 +339,7 @@ export function AppSidebar({
           className={SIDEBAR_FOOTER_ACTION_CLASS}
           onNavigate={closeOnMobile}
         />
-        <SidebarUpdatesBadge onNavigate={closeOnMobile} />
+        <LazySidebarUpdatesBadge onNavigate={closeOnMobile} />
       </SidebarMenu>
     </SidebarFooter>
   );

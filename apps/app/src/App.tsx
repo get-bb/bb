@@ -2,7 +2,6 @@ import { appQueryClient } from "./lib/app-query-client";
 import { preloadCoreContributionParts } from "./lib/core-contribution-parts";
 import { environmentProvidersQueryOptions } from "./hooks/queries/environment-provider-queries";
 import { machineProvidersQueryOptions } from "./hooks/queries/machine-provider-queries";
-import { PluginUpdateJobsHost } from "./components/plugin/PluginUpdateJobsHost";
 import { LazyThreadDetailView } from "./views/thread-detail/LazyThreadDetailView";
 import { LazyRootComposeView } from "./views/LazyRootComposeView";
 import { useRouteState } from "./hooks/useRouteState";
@@ -84,11 +83,11 @@ import {
 import { AppCommandProvider } from "./components/commands/AppCommandProvider";
 import { WindowFindHost } from "./components/layout/WindowFindHost";
 import { DesktopZoomIndicator } from "./components/layout/DesktopZoomIndicator";
-import { ProviderCliInstallLogDialogHost } from "./components/provider-cli/provider-cli-install";
+import { ProviderCliInstallLogDialogHost } from "./components/provider-cli/ProviderCliInstallLogDialogHost";
 import { ServerMoveOverlay } from "./components/machines/ServerMoveOverlay";
 import { OnboardingGate } from "./components/onboarding/OnboardingGate";
 import { AppUpdateHost } from "./components/app-update/AppUpdateHost";
-import { PluginInstallJobsHost } from "./components/plugin/PluginInstallJobsHost";
+import { PluginJobsHost } from "./components/plugin/PluginJobsHost";
 import { RouteLoadingSkeleton } from "./components/ui/route-loading-skeleton";
 import { ThreadTimelineLoadingSkeleton } from "./components/thread/timeline/ThreadTimelineLoadingSkeleton";
 import { trackCriticalLoad } from "./lib/split-prefetch";
@@ -583,8 +582,7 @@ export function App() {
             <ProviderCliInstallLogDialogHost />
             <ServerMoveOverlay />
             <AppUpdateHost />
-            <PluginInstallJobsHost />
-            <PluginUpdateJobsHost />
+            <PluginJobsHost />
           </AppFileExternalNavigationHost>
         </AppNavigationUrlHost>
       </AppCommandProvider>
