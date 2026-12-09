@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -444,10 +445,25 @@ function MentionResults({
   );
 }
 
-const COMMAND_ROW_HEIGHT = 28;
-const COMMAND_ROW_STRIDE = COMMAND_ROW_HEIGHT + 1;
+const COMMAND_ROW_HEIGHT_ESTIMATE = 28;
+const COMMAND_ROW_GAP = 1;
 const COMMAND_WINDOW_OVERSCAN = 4;
 const COMMAND_WINDOW_THRESHOLD = 24;
+
+interface CommandWindow {
+  start: number;
+  end: number;
+  stride: number;
+}
+
+function measureCommandRowStride(list: HTMLElement): number {
+  const row = list.firstElementChild;
+  const height =
+    row instanceof HTMLElement && row.offsetHeight > 0
+      ? row.offsetHeight
+      : COMMAND_ROW_HEIGHT_ESTIMATE;
+  return height + COMMAND_ROW_GAP;
+}
 
 function WindowedCommandRows({
   groups,
@@ -463,47 +479,57 @@ function WindowedCommandRows({
   renderRow: (index: number) => ReactNode;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
-  const [range, setRange] = useState({ start: 0, end: 12 });
+  const [layout, setLayout] = useState<CommandWindow>({
+    start: 0,
+    end: 12,
+    stride: COMMAND_ROW_HEIGHT_ESTIMATE + COMMAND_ROW_GAP,
+  });
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const stride = measureCommandRowStride(list);
+    setLayout((current) =>
+      current.stride === stride ? current : { ...current, stride },
+    );
+  }, [count, groups]);
 
   useEffect(() => {
     const viewport = scrollRef.current;
     const list = listRef.current;
     if (!viewport || !list) return;
 
-    const readRange = () => {
+    const readWindow = (): CommandWindow => {
+      const stride = measureCommandRowStride(list);
       const top =
         viewport.getBoundingClientRect().top - list.getBoundingClientRect().top;
       const bottom = top + viewport.clientHeight;
       const start = Math.min(
         count,
-        Math.max(
-          0,
-          Math.floor(top / COMMAND_ROW_STRIDE) - COMMAND_WINDOW_OVERSCAN,
-        ),
+        Math.max(0, Math.floor(top / stride) - COMMAND_WINDOW_OVERSCAN),
       );
       const end = Math.max(
         start,
-        Math.min(
-          count,
-          Math.ceil(bottom / COMMAND_ROW_STRIDE) + COMMAND_WINDOW_OVERSCAN,
-        ),
+        Math.min(count, Math.ceil(bottom / stride) + COMMAND_WINDOW_OVERSCAN),
       );
-      return { start, end };
+      return { start, end, stride };
     };
-    const applyRange = (next: { start: number; end: number }) => {
-      setRange((current) =>
-        current.start === next.start && current.end === next.end
+    const applyWindow = (next: CommandWindow) => {
+      setLayout((current) =>
+        current.start === next.start &&
+        current.end === next.end &&
+        current.stride === next.stride
           ? current
           : next,
       );
     };
-    const onScroll = () => applyRange(readRange());
+    const onScroll = () => applyWindow(readWindow());
 
     onScroll();
     viewport.addEventListener("scroll", onScroll, { passive: true });
     const unobserve = observeSharedResize(viewport, {
-      read: readRange,
-      write: applyRange,
+      read: readWindow,
+      write: applyWindow,
     });
     return () => {
       viewport.removeEventListener("scroll", onScroll);
@@ -511,8 +537,9 @@ function WindowedCommandRows({
     };
   }, [count, groups, scrollRef]);
 
-  const start = Math.min(count, range.start);
-  const end = Math.min(count, range.end);
+  const { stride } = layout;
+  const start = Math.min(count, layout.start);
+  const end = Math.min(count, layout.end);
   const indexes = Array.from({ length: end - start }, (_, i) => start + i);
   if (selected >= 0 && selected < count) {
     if (selected < start) indexes.unshift(selected);
@@ -523,16 +550,13 @@ function WindowedCommandRows({
     <div
       ref={listRef}
       className="relative [overflow-anchor:none]"
-      style={{ height: count * COMMAND_ROW_STRIDE - 1 }}
+      style={{ height: count * stride - COMMAND_ROW_GAP }}
     >
       {indexes.map((index) => (
         <div
           key={index}
           className="absolute inset-x-1 flex"
-          style={{
-            top: index * COMMAND_ROW_STRIDE,
-            height: COMMAND_ROW_HEIGHT,
-          }}
+          style={{ top: index * stride }}
         >
           {renderRow(index)}
         </div>

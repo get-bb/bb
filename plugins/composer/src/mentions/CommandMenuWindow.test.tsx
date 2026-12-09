@@ -76,6 +76,21 @@ describe("large command menus", () => {
     expect(onApply).toHaveBeenCalledWith(suggestions[276]);
   });
 
+  it("places rows at their measured height when the theme enlarges them", () => {
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(192);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(32);
+    render(skillMenu(skills(277), 0));
+
+    const row = screen
+      .getByText("local-skill-3")
+      .closest("button")?.parentElement;
+    const list = row?.parentElement;
+    if (!row || !list) throw new Error("Missing command row or list");
+    expect(row.style.top).toBe(`${2 * 33}px`);
+    expect(row.style.height).toBe("");
+    expect(list.style.height).toBe(`${277 * 33 - 1}px`);
+  });
+
   it("replaces offscreen rows when the menu scrolls without changing selection", () => {
     vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(192);
     render(skillMenu(skills(277), 0));
