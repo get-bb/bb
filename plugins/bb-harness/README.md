@@ -39,9 +39,10 @@ SDK, `environment` on `threads.spawn`.
 
 `web_search({ query })` runs in the server and needs no machine. It tries, in
 order, and uses the first that answers (each within 60 seconds): a ChatGPT
-subscription sign-in (the Codex endpoint's own search, with `gpt-6-luna`), a
-Claude subscription sign-in (Anthropic's search tool, with `claude-haiku-5-5`),
-an OpenRouter sign-in (OpenRouter's `web` plugin, with
+subscription sign-in (the Codex endpoint's own search, with `gpt-6-luna`), the
+Account Pooler's ChatGPT accounts, a Claude subscription sign-in (Anthropic's
+search tool, with `claude-haiku-5-5`), the Account Pooler's Claude accounts, an
+OpenRouter sign-in (OpenRouter's `web` plugin, with
 `anthropic/claude-haiku-5.5`), then Exa's free search, which needs no account
 and sends the query to Exa. When all fail it says what each said. A
 subscription's token is renewed first if it has run out, the way a model
@@ -54,6 +55,25 @@ Settings → Plugins → bb harness → Model sign-ins. Sign in to a model provi
 with a subscription or an API key. There is one set of sign-ins for the whole
 server, sealed in the plugin's data directory; every bb harness thread uses
 them. The models you are signed in to are the ones the model picker offers.
+
+### Through the Account Pooler
+
+While the Account Pooler plugin is on, the first rows are "Claude through
+Account Pooler" and "ChatGPT through Account Pooler" (a row already signed in
+stays listed when the pool is turned off). Signing in to one asks the pool
+for a route of this plugin's own (the discoverable `account-pool.v1.route` RPC)
+and keeps no Claude or ChatGPT login here: the pool's hub picks the account for
+each request, fails over and renews logins, as it does for Claude Code and
+Codex threads. The models are Claude's and ChatGPT's, sent in the request shape
+a subscription takes (`pooledSubscription` in the pi-ai patch), without a
+ChatGPT account id, which the hub adds for the account it picks. Each request
+carries the thread's session (`metadata.user_id` for Claude, the `session-id`
+header for ChatGPT), so the pool keeps a thread on one account and its prompt
+cache. ChatGPT requests use SSE, since the hub takes no WebSocket. The route is
+asked for again every ten minutes. From the CLI:
+`bb plugin rpc call bb--harness signIns.start --input-file <file>` with
+`{"provider":"account-pool-claude","kind":"subscription"}` or
+`{"provider":"account-pool-codex","kind":"subscription"}`.
 
 ## Tool modes
 
