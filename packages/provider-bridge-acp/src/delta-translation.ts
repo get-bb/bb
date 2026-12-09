@@ -339,6 +339,13 @@ export function createAcpDeltaTranslator(
       injectedToolBindings.set(chosen[0], tool);
       return;
     }
+    const announced = threadCallEntries({ threadId }).some(
+      ([key, open]) =>
+        !injectedToolBindings.has(key) && open.event.title?.includes(tool.name),
+    );
+    if (announced) {
+      return;
+    }
     const queue = pendingInjectedCalls.get(threadId) ?? [];
     queue.push(tool);
     pendingInjectedCalls.set(threadId, queue);

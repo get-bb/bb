@@ -3692,6 +3692,41 @@ describe("acp delta translation (bb-injected tools)", () => {
     ]);
     expect(settled[1]).toMatchObject({ tool: "ask_user_question" });
   });
+
+  it("does not hold a call the agent already announced as another kind", () => {
+    const { translate, translator } = injectedHarness();
+    translate(
+      updateEvent({
+        sessionUpdate: "tool_call",
+        toolCallId: "lazy-1",
+        title: "MCP Tool bb_workflow_run",
+        kind: "execute",
+        status: "pending",
+        rawInput: { ServerName: "bb-bridge", ToolName: "bb_workflow_run" },
+      }),
+    );
+    translator.noteInjectedToolCall(THREAD_ID, "bb_workflow_run");
+    translate(
+      updateEvent({
+        sessionUpdate: "tool_call_update",
+        toolCallId: "lazy-1",
+        status: "completed",
+      }),
+    );
+
+    const [next] = completedItems(
+      translate(
+        updateEvent({
+          sessionUpdate: "tool_call",
+          toolCallId: "steps-1",
+          title: "update_steps",
+          kind: "other",
+          status: "completed",
+        }),
+      ),
+    );
+    expect(next).not.toMatchObject({ server: "bb" });
+  });
 });
 
 describe("acp dialect tool call event normalization", () => {
