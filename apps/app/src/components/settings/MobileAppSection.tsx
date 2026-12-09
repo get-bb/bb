@@ -12,14 +12,8 @@ export function MobileAppSection() {
   const android = releases.data?.android;
   const handshake = getNativeShell()?.handshake;
   return (
-    <section aria-label="Mobile app downloads" className="space-y-5">
-      <div>
-        <h2 className="text-base font-semibold">Mobile apps</h2>
-        <p className="mt-1 text-sm text-subtle-foreground">
-          Use bb from your phone
-        </p>
-      </div>
-      <div className="space-y-5">
+    <>
+      <div className="space-y-8" aria-label="Mobile app downloads" role="group">
         <SettingsSection
           title={
             <span className="flex items-center gap-2">
@@ -27,7 +21,7 @@ export function MobileAppSection() {
               iOS
             </span>
           }
-          description="Available through TestFlight"
+          description="Available through TestFlight."
           bodyClassName="space-y-4"
         >
           <p className="text-sm text-subtle-foreground">
@@ -46,7 +40,7 @@ export function MobileAppSection() {
             href={mobileAppDownloads.ios}
             target="_blank"
             rel="noopener noreferrer"
-            className={buttonVariants()}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             Join iOS TestFlight
           </a>
@@ -58,7 +52,7 @@ export function MobileAppSection() {
               Android
             </span>
           }
-          description="Direct download for Android phones"
+          description="Direct download for Android phones."
           bodyClassName="space-y-4"
         >
           <p className="text-sm text-subtle-foreground">
@@ -99,7 +93,7 @@ export function MobileAppSection() {
             href={mobileAppDownloads.android}
             target="_blank"
             rel="noopener noreferrer"
-            className={buttonVariants()}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             Download Android APK
           </a>
@@ -112,6 +106,6 @@ export function MobileAppSection() {
           )}
         />
       )}
-    </section>
+    </>
   );
 }

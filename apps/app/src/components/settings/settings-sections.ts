@@ -23,7 +23,7 @@ export const SETTINGS_NAV_SECTIONS = [
   { icon: "Plug02", id: "plugins", label: "Installed plugins" },
   { icon: "Puzzle", id: "marketplaces", label: "Plugin marketplaces" },
   { icon: "Beaker", id: "experiments", label: "Experiments" },
-  { icon: "MessageSquare", id: "community", label: "Community" },
+  { icon: "MessageSquare", id: "community", label: "Help & community" },
   { icon: "Archive", id: "archived", label: "Archived threads" },
 ] as const satisfies readonly {
   icon: IconName;
@@ -37,6 +37,12 @@ export type SettingsSectionId = SettingsNavSection["id"];
 
 export function isSettingsSectionId(value: string): value is SettingsSectionId {
   return SETTINGS_NAV_SECTIONS.some((section) => section.id === value);
+}
+
+export function getSettingsSectionLabel(id: SettingsSectionId): string {
+  const section = SETTINGS_NAV_SECTIONS.find((entry) => entry.id === id);
+  if (section === undefined) throw new Error(`Unknown settings section ${id}`);
+  return section.label;
 }
 
 export type SettingsTarget =

@@ -25,6 +25,7 @@ import {
   invalidateSystemConfig,
 } from "@/hooks/cache-owners/system-cache-effects";
 import { machineEnvironmentQueryKey } from "@/hooks/queries/query-keys";
+import { SettingsInfoNote } from "./SettingsInfoNote";
 
 const GLOBAL_SCOPE = "global";
 
@@ -38,45 +39,60 @@ type EnvironmentEntry =
   | { kind: "inherited"; variable: MachineEnvironmentVariable }
   | { kind: "row"; row: DraftRow; index: number; overridesGlobal: boolean };
 
+export const ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION =
+  "Global variables are available to bb-managed processes on every connected machine. Project variables override them for work in that project.";
+
 export function MachineEnvironmentSettings() {
   const [scope, setScope] = useState(GLOBAL_SCOPE);
   const projects = useSidebarNavigation().data?.projects ?? [];
   const selected = projects.find((project) => project.id === scope) ?? null;
   return (
-    <ScopedMachineEnvironmentSettings
-      key={selected?.id ?? GLOBAL_SCOPE}
-      projectId={selected?.id ?? null}
-      scopeControl={
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
-          <span className="text-sm text-subtle-foreground">
-            Showing variables for
-          </span>
-          <OptionPicker
-            modal={false}
-            label="Scope"
-            className="text-sm"
-            value={selected?.id ?? GLOBAL_SCOPE}
-            onChange={setScope}
-            options={[
-              { value: GLOBAL_SCOPE, label: "All projects" },
-              ...projects.map((project) => ({
-                value: project.id,
-                label: project.name,
-              })),
-            ]}
-          />
-        </div>
-      }
-    />
+    <div className="space-y-4">
+      <SettingsInfoNote
+        ariaLabel="About environment variables"
+        title="How variables apply"
+      >
+        <p>{ENVIRONMENT_VARIABLES_SCOPE_DESCRIPTION}</p>
+      </SettingsInfoNote>
+      <ScopedMachineEnvironmentSettings
+        key={selected?.id ?? GLOBAL_SCOPE}
+        projectId={selected?.id ?? null}
+        scopeControl={
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
+            <span className="text-sm text-subtle-foreground">
+              Showing variables for
+            </span>
+            <OptionPicker
+              modal={false}
+              label="Scope"
+              className="text-sm"
+              value={selected?.id ?? GLOBAL_SCOPE}
+              onChange={setScope}
+              options={[
+                { value: GLOBAL_SCOPE, label: "All projects" },
+                ...projects.map((project) => ({
+                  value: project.id,
+                  label: project.name,
+                })),
+              ]}
+            />
+          </div>
+        }
+      />
+    </div>
   );
 }
 
 export function ScopedMachineEnvironmentSettings({
+  description,
   projectId,
   scopeControl,
+  title,
 }: {
+  description?: string;
   projectId: string | null;
   scopeControl?: ReactNode;
+  title?: string;
 }) {
   const queryClient = useQueryClient();
   const settings = useSystemConfig().data?.generalSettings;
@@ -104,6 +120,8 @@ export function ScopedMachineEnvironmentSettings({
       key={projectId ?? GLOBAL_SCOPE}
       projectScope={projectId !== null}
       scopeControl={scopeControl}
+      title={title}
+      description={description}
       inheritedVariables={query.data?.inheritedVariables ?? []}
       environment={query.data ?? null}
       loadFailed={query.isError}
@@ -127,6 +145,8 @@ export function ScopedMachineEnvironmentSettings({
 }
 
 export function MachineEnvironmentSettingsContent({
+  description,
+  title,
   environment,
   projectScope = false,
   scopeControl,
@@ -139,6 +159,8 @@ export function MachineEnvironmentSettingsContent({
   onSaveFailed,
   onSetGitCredentials,
 }: {
+  description?: string;
+  title?: string;
   environment: MachineEnvironmentList | null;
   projectScope?: boolean;
   scopeControl?: ReactNode;
@@ -268,8 +290,8 @@ export function MachineEnvironmentSettingsContent({
     inheritedNames.has("GH_TOKEN");
   return (
     <SettingsSection
-      title="Environment variables"
-      description="Global variables are available to BB-managed processes on every connected machine. Project variables override them for work in that project."
+      title={title}
+      description={description}
       bodyClassName="space-y-8"
     >
       <div className="space-y-5">
