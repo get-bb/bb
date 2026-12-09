@@ -114,6 +114,7 @@ import {
   parseStoredMarketplaceManifest,
   type MarketplaceManifest,
 } from "../plugin-catalog/marketplace-manifest.js";
+import { storedMarketplaceScreenshots } from "../plugin-catalog/marketplace-screenshots.js";
 import {
   getLastThreadErrorMessage,
   getLatestTurnFinalOutput,
@@ -1384,6 +1385,10 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       );
       if (manifest === null) continue;
       const marketplaceRows = rowsByMarketplace.get(marketplaceName) ?? [];
+      const screenshotsByEntry =
+        marketplace.sourceKind === "https"
+          ? null
+          : storedMarketplaceScreenshots(deps.dataDir, marketplace.name);
       const entriesById = new Map<
         string,
         MarketplaceManifest["plugins"][number]
@@ -1397,12 +1402,14 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       for (const row of marketplaceRows) {
         const entry = entriesById.get(row.catalogEntryId ?? "");
         if (entry === undefined) continue;
+        const storedScreenshots = screenshotsByEntry?.get(entry.id);
         try {
           metadataByPluginId.set(row.id, {
             ...catalogEntryMetadata({
               manifest,
               entry,
               base: marketplaceRowIconBase(marketplace),
+              ...(storedScreenshots === undefined ? {} : { storedScreenshots }),
             }),
             collections: marketplaceEntryCollections(manifest, entry.id),
           });
