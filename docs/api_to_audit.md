@@ -4013,6 +4013,46 @@ Docs: `frontend-renderer-slots.md`, `backend-cli-agents.md` (form rows),
    (the first plugin by id wins). Decide whether rows should carry their
    owning plugin from the server before stabilizing.
 
+## `app.slots.experimental_timelineTransform` (`@get-bb/plugin-sdk/app`)
+
+Registers `{ id, transform }`: a pure, synchronous function from the rows a
+thread's timeline list is about to draw (frozen `PluginTimelineTransformRow`
+descriptors) to the rows it should draw instead. A transform hides a row by
+leaving it out and folds a run by returning `{ kind: "group", id, label,
+rows }`, which bb draws as one collapsed row with bb's header and opens to
+bb's own rows. It runs on a thread's top-level list and inside finished
+turns. Transforms are additive like the other stacking slots: every one runs,
+in plugin-id order, each on the previous one's output. A transform that
+throws or breaks the contract (a foreign row, a row twice, an empty group, a
+message in a group) is marked crashed in the shared crashed-slot registry,
+keyed by plugin generation, so bb draws the list without it until the plugin
+reloads.
+
+Core callers: the timeline runs every list through
+`applyTimelineTransforms` (`apps/app/src/components/thread/timeline/
+timeline-transforms.ts`); bb registers no transform yet. bb's own bundling
+of consecutive work into "Ran 3 commands" summaries happens before
+transforms run. Example: `examples/plugins/fold-work`.
+
+**Audit before stabilizing.**
+
+1. **Core bundling as a transform.** Move bb's step and bundle summaries
+   (`buildTimelineViewRows`) into a core-registered transform that emits
+   groups, so a plugin can replace bb's folding instead of only refolding
+   its output.
+2. **Messages in groups.** Groups may not contain messages, because the
+   latest-message actions, the streaming message and search walk only
+   turns. Decide whether to teach those walkers about groups instead.
+3. **Cost on the send path.** The transform reruns on every streamed token
+   (the list array changes). On the largest real threads (563–1063 rows) a
+   fold-everything transform cost p50 0.03–0.08 ms and p95 ≤ 0.18 ms per
+   token, below bb's own row build. Decide whether to run it per settled
+   list plus the live tail only.
+4. **Descriptor fields.** Decide which row facts are public (today id,
+   turnId, kind, workKind, toolName, status, text, startedAt) and whether a
+   transform may also relabel or reorder rows.
+5. **Mobile.** Mobile loads no plugin JS, so it draws the untransformed list.
+
 ## `experimental_NewThreadComposer` (`@get-bb/plugin-sdk/app`)
 
 **Kept experimental (2026-08-22).** Items 1 (a newly required create-thread

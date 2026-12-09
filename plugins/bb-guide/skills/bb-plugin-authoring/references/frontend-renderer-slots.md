@@ -374,6 +374,59 @@
   host-rendered. With no renderer registered,
   the declarative base renders, so a row never goes blank; a crash in the
   component is contained to that row.
+- `experimental_timelineTransform` → hide or fold a thread's timeline rows
+  before bb draws them, instead of hiding page elements from a content
+  script. Registration: `{ id, transform(rows, context) }`. `rows` are
+  frozen descriptors (`id`, `turnId`, `kind` — `user-message`,
+  `assistant-message`, `work`, `reasoning`, `system`, `summary`, `turn` or
+  `group` — `workKind`, `toolName`, `status`, `text`, `startedAt`);
+  `context` is `{ thread: { id, providerId }, scope: "top-level" | "nested",
+  running }`, where `nested` is the inside of a finished turn. Return
+  `undefined` to leave the list alone, or an array of entries: an input row
+  (the same object), or `{ kind: "group", id, label, rows }` to fold a run
+  under one collapsed row that bb draws and opens to its own rows. Leave a
+  row out to hide it. Each input row may appear once, and groups need at
+  least one row and no messages. bb has already folded consecutive work into
+  `summary` rows ("Ran 3 commands") when transforms run. Every registered
+  transform runs, in plugin-id order, each on the previous one's output,
+  whenever the list changes, including on every streamed token: keep it
+  linear and deterministic, and give a group the same `id` each run so its
+  open state survives. A transform that throws or breaks these rules is
+  treated as a crashed slot: bb draws the list without it, warns once in the
+  console, and skips it until the plugin reloads. Mobile draws the
+  untransformed list.
+
+  ```tsx
+  app.slots.experimental_timelineTransform({
+    id: "fold-work",
+    transform(rows) {
+      const out: PluginTimelineTransformEntry[] = [];
+      let run: PluginTimelineTransformRow[] = [];
+      const flush = () => {
+        if (run.length > 1) {
+          out.push({
+            kind: "group",
+            id: run[0].id,
+            label: `Called ${run.length} tools`,
+            rows: run,
+          });
+        } else out.push(...run);
+        run = [];
+      };
+      for (const row of rows) {
+        if (row.kind === "user-message" || row.kind === "assistant-message") {
+          flush();
+          out.push(row);
+        } else run.push(row);
+      }
+      flush();
+      return out;
+    },
+  });
+  ```
+
+  See `examples/plugins/fold-work` for the full plugin.
+
 - `experimental_providerIcon` → the React component bb draws as one agent, machine,
   or environment provider's icon. Registration:
   `{ providerKind, providerId, icon }`, with required `providerKind` (`"agent"`, `"machine"`, or `"environment"`); `providerId` is the provider's id (`"codex"`,

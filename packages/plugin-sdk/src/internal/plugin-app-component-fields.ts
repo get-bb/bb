@@ -95,6 +95,7 @@ export const PLUGIN_APP_COMPONENT_FIELDS: {
   providerIcons: ["icon"],
   icons: ["component"],
   timelineRenderers: ["component"],
+  timelineTransforms: [],
   environmentProviderInputs: ["component"],
   machineProviderInputs: ["component"],
   contentScripts: [],

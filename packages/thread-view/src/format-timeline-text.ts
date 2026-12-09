@@ -428,6 +428,14 @@ function formatRow(
     case "bundle-summary":
     case "step-summary":
       return formatWorkSummary(row, context);
+    case "group":
+      return [
+        rowHeader(row.label, context),
+        indentBlock(
+          formatRows(row.children, nestedContext(context, null)),
+          "  ",
+        ),
+      ].join("\n");
     case "turn": {
       const label = formatTurnTitle(row, context);
       if (!row.children || row.children.length === 0) {

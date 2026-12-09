@@ -71,6 +71,34 @@ function pluginSlotInstanceKey(
   return instanceId === undefined ? base : `${base}/${instanceId}`;
 }
 
+export function isPluginSlotCrashed(
+  pluginId: string,
+  slotKind: string,
+  slotId: string,
+  resetKey?: string,
+): boolean {
+  return isSlotInstanceCrashed(
+    pluginSlotInstanceKey(pluginId, slotKind, slotId),
+    resetKey,
+  );
+}
+
+export function markPluginSlotCrashed(
+  pluginId: string,
+  slotKind: string,
+  slotId: string,
+  resetKey: string | undefined,
+  error: Error,
+): void {
+  const instanceKey = pluginSlotInstanceKey(pluginId, slotKind, slotId);
+  crashedSlotInstances.set(instanceKey, resetKey);
+  console.warn(
+    resetKey === undefined
+      ? `[plugin:${pluginId}] slot "${instanceKey}" crashed and is disabled for this session: ${error.message}`
+      : `[plugin:${pluginId}] slot "${instanceKey}" crashed and is disabled until its input changes: ${error.message}`,
+  );
+}
+
 export function resetCrashedPluginSlots(pluginId: string): void {
   const prefix = `${pluginId}/`;
   for (const key of [...crashedSlotInstances.keys()]) {

@@ -70,6 +70,7 @@ export {
 export type {
   BuildTimelineViewRowsOptions,
   ThreadTimelineViewRow,
+  TimelineGroupRow,
   TimelineQuestionViewWorkRow,
   TimelineViewDelegationWorkRow,
   TimelineViewTurnRow,

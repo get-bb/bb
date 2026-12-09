@@ -37,6 +37,7 @@ import type {
   ExperimentalPluginBrowserToolbarActionRegistration,
   PluginThreadListRegistration,
   PluginTimelineRendererRegistration,
+  PluginTimelineTransformRegistration,
 } from "@get-bb/plugin-sdk";
 import {
   type CollectedAppSlot,
@@ -117,6 +118,7 @@ export interface PluginRegistrationSet {
   providerIcons?: readonly CollectedPluginProviderIconRegistration[];
   icons?: readonly ExperimentalIconRegistration[];
   timelineRenderers?: readonly PluginTimelineRendererRegistration[];
+  timelineTransforms?: readonly PluginTimelineTransformRegistration[];
   environmentProviderInputs?: readonly PluginEnvironmentProviderInputsRegistration[];
   machineProviderInputs?: readonly PluginMachineProviderInputsRegistration[];
 }
@@ -215,6 +217,8 @@ interface PluginProviderIconSlot
   extends CollectedPluginProviderIconRegistration, PluginSlotBase {}
 export interface PluginTimelineRendererSlot
   extends PluginTimelineRendererRegistration, PluginSlotBase {}
+export interface PluginTimelineTransformSlot
+  extends PluginTimelineTransformRegistration, PluginSlotBase {}
 export interface PluginEnvironmentProviderInputsSlot
   extends PluginEnvironmentProviderInputsRegistration, PluginSlotBase {}
 export interface PluginMachineProviderInputsSlot
@@ -258,6 +262,7 @@ export interface PluginSlotSnapshot {
   providerIcons: readonly PluginProviderIconSlot[];
   icons: readonly PluginIconSlot[];
   timelineRenderers: readonly PluginTimelineRendererSlot[];
+  timelineTransforms: readonly PluginTimelineTransformSlot[];
   environmentProviderInputs: readonly PluginEnvironmentProviderInputsSlot[];
   machineProviderInputs: readonly PluginMachineProviderInputsSlot[];
 }
@@ -300,6 +305,7 @@ export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
   providerIcons: [],
   icons: [],
   timelineRenderers: [],
+  timelineTransforms: [],
   environmentProviderInputs: [],
   machineProviderInputs: [],
 };
@@ -350,6 +356,7 @@ const SLOT_KINDS: readonly SlotKind[] = [
   "providerIcons",
   "icons",
   "timelineRenderers",
+  "timelineTransforms",
   "environmentProviderInputs",
   "machineProviderInputs",
 ];
@@ -488,6 +495,7 @@ function flattenRegistrations(
     providerIcons: stamp(set.providerIcons),
     icons: stamp(set.icons),
     timelineRenderers: stamp(set.timelineRenderers),
+    timelineTransforms: stamp(set.timelineTransforms),
     environmentProviderInputs: stamp(set.environmentProviderInputs),
     machineProviderInputs: stamp(set.machineProviderInputs),
   };

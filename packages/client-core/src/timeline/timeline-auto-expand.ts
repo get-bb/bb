@@ -81,6 +81,7 @@ export function isRowExpandable(row: ThreadTimelineViewRow): boolean {
       );
     case "bundle-summary":
     case "step-summary":
+    case "group":
       return row.children.length > 0;
     case "turn":
       return true;
@@ -117,6 +118,7 @@ function shouldAutoExpandLiveFrontierRow(row: ThreadTimelineViewRow): boolean {
     case "conversation":
     case "step-summary":
     case "turn":
+    case "group":
       return false;
     default:
       return assertNever(row);
