@@ -6,9 +6,10 @@ description: "Retrieve relevant durable BB memories or save verified knowledge u
 # BB memory
 
 This plugin is provider-independent. When diagnosing duplicate or conflicting
-memories, check whether provider-native memory is also enabled; recommend
-turning it off with the `memoryEnabled` setting of each provider plugin:
-Settings → Plugins → Claude Code provider and Codex provider, or
+memories, check whether provider-native memory is enabled via host config
+(`~/.claude/settings.json` or `~/.codex/config.toml`) or via the
+`memoryEnabled` override of each provider plugin (when unset, host config
+governs): Settings → Plugins → Claude Code provider and Codex provider, or
 `bb plugin config provider-claude-code set memoryEnabled false` and
 `bb plugin config provider-codex set memoryEnabled false`.
 

@@ -1894,7 +1894,6 @@ describe("bridge", () => {
 
     expect(options.effort).toBe("xhigh");
     expect(options.settings).toEqual({
-      autoMemoryEnabled: true,
       enableWorkflows: true,
       ultracode: true,
       fastMode: false,
@@ -1922,7 +1921,6 @@ describe("bridge", () => {
 
     expect(options.effort).toBe("high");
     expect(options.settings).toEqual({
-      autoMemoryEnabled: true,
       enableWorkflows: true,
       ultracode: false,
       fastMode: false,
@@ -1950,7 +1948,7 @@ describe("bridge", () => {
     expect(options.settings).toMatchObject({ fastMode: true });
   });
 
-  it("passes the memory setting when workflows are not enabled", () => {
+  it("passes an explicit memory setting when workflows are not enabled", () => {
     const options = buildSessionOptions(
       {
         chromeEnabled: false,
@@ -1959,6 +1957,7 @@ describe("bridge", () => {
         sandboxEnabled: true,
         serviceTier: "default",
         workflowsEnabled: false,
+        memoryEnabled: true,
         baseInstructions: "You are a coder.",
         cwd: "/tmp/worktree",
         instructionMode: "append",
@@ -1975,6 +1974,26 @@ describe("bridge", () => {
       ultracode: false,
       fastMode: false,
     });
+  });
+
+  it("omits autoMemoryEnabled when memoryEnabled is unset", () => {
+    const options = buildSessionOptions(
+      {
+        chromeEnabled: false,
+        disable1MContext: false,
+        artifactsEnabled: false,
+        sandboxEnabled: true,
+        serviceTier: "default",
+        workflowsEnabled: false,
+        cwd: "/tmp/worktree",
+        instructionMode: "append",
+        permissionMode: "default",
+        permissionScope: "workspace",
+      },
+      {},
+    );
+
+    expect(options.settings).not.toHaveProperty("autoMemoryEnabled");
   });
 
   it("disables Claude auto-memory reads and writes", () => {
@@ -5630,6 +5649,91 @@ describe("bridge", () => {
       await bridge.flushWork();
       query.finish();
       await bridge.waitForResponse(4);
+    } finally {
+      queries.forEach((query) => query.finish());
+      bridge.restore();
+    }
+  });
+
+  it("omits autoMemoryEnabled on start and live updates when memoryEnabled is unset", async () => {
+    const bridge = createBridgeJsonRpcTestHarness(handleLine);
+    const queries: ControlledClaudeQuery[] = [];
+    queryMock.mockImplementation(() => {
+      const query = createControlledClaudeQuery();
+      queries.push(query);
+      return query;
+    });
+    const threadId = "thread-unset-memory";
+
+    try {
+      bridge.sendRequest(1, "thread/start", {
+        threadId,
+        cwd: "/tmp/worktree",
+        instructionMode: "append",
+        options: {
+          permissionMode: "accept-edits",
+          permissionScope: "workspace",
+          approvalReviewer: "user",
+          permissionEscalation: "ask",
+          model: "claude-haiku-4-5",
+          reasoningLevel: "low",
+          providerOptions: {
+            workflowsEnabled: false,
+            providerSubagentsEnabled: true,
+          },
+        },
+      });
+      await bridge.waitForResponse(1);
+
+      const query = queries[0];
+      const call = getLatestQueryCall();
+      if (!query) {
+        throw new Error("Expected live Claude query");
+      }
+      expect(call.options.settings).not.toHaveProperty("autoMemoryEnabled");
+
+      bridge.sendRequest(2, "turn/start", {
+        threadId,
+        providerThreadId: threadId,
+        input: [{ type: "text", text: "Raise effort without setting memory" }],
+        clientRequestId: "creq_abcdefghjk",
+        options: {
+          permissionMode: "accept-edits",
+          permissionScope: "workspace",
+          approvalReviewer: "user",
+          permissionEscalation: "ask",
+          model: "claude-haiku-4-5",
+          reasoningLevel: "high",
+          serviceTier: "default",
+          providerOptions: {
+            workflowsEnabled: false,
+            providerSubagentsEnabled: true,
+          },
+        },
+      });
+      await readNextPrompt(call);
+      await bridge.waitForResponse(2);
+
+      expect(query.applyFlagSettings).toHaveBeenCalledTimes(1);
+      const appliedSettings = query.applyFlagSettings.mock.calls[0]?.[0] as
+        | Record<string, unknown>
+        | undefined;
+      expect(appliedSettings).toBeDefined();
+      expect(appliedSettings).not.toHaveProperty("autoMemoryEnabled");
+      expect(appliedSettings).toMatchObject({
+        effortLevel: "high",
+        enableWorkflows: false,
+      });
+
+      bridge.sendRequest(3, "thread/stop", {
+        threadId,
+        providerThreadId: threadId,
+        intent: "interrupt",
+        activeTurnId: null,
+      });
+      await bridge.flushWork();
+      query.finish();
+      await bridge.waitForResponse(3);
     } finally {
       queries.forEach((query) => query.finish());
       bridge.restore();

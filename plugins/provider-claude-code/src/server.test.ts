@@ -44,4 +44,24 @@ describe("the Claude Code provider settings", () => {
       providerOptions(declaration, { sandboxEnabled: false }).sandboxEnabled,
     ).toBe(false);
   });
+
+  it("leaves memoryEnabled unset unless explicitly configured", () => {
+    const { declaration, host } = loadClaudeCodePlugin();
+
+    expect(
+      host.harness.registrations.settingsDescriptors.memoryEnabled,
+    ).toMatchObject({ type: "boolean" });
+    expect(
+      host.harness.registrations.settingsDescriptors.memoryEnabled,
+    ).not.toHaveProperty("default");
+    expect(providerOptions(declaration, {})).not.toHaveProperty(
+      "memoryEnabled",
+    );
+    expect(
+      providerOptions(declaration, { memoryEnabled: false }).memoryEnabled,
+    ).toBe(false);
+    expect(
+      providerOptions(declaration, { memoryEnabled: true }).memoryEnabled,
+    ).toBe(true);
+  });
 });

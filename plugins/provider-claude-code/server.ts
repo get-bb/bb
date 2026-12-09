@@ -9,8 +9,7 @@ export default function plugin(bb: BbPluginApi) {
       type: "boolean",
       label: "Claude Code memory",
       description:
-        "Allow Claude Code to read and write its native auto-memory for bb threads.",
-      default: true,
+        "Override Claude Code's native auto-memory for bb threads. When unset, ~/.claude/settings.json governs.",
     },
     subagentsDisabled: {
       type: "boolean",
@@ -124,7 +123,9 @@ export default function plugin(bb: BbPluginApi) {
     models: { scope: "host" },
     deriveProviderOptions(context) {
       return {
-        memoryEnabled: context.settings.memoryEnabled !== false,
+        ...(typeof context.settings.memoryEnabled === "boolean"
+          ? { memoryEnabled: context.settings.memoryEnabled }
+          : {}),
         providerSubagentsEnabled: context.settings.subagentsDisabled !== true,
         workflowsEnabled: context.settings.workflowsDisabled !== true,
         chromeEnabled: context.settings.chromeEnabled === true,

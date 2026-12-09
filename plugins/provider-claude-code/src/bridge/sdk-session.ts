@@ -62,7 +62,7 @@ export type ClaudeSdkReasoningEffort =
   | "max";
 
 export type ClaudeMutableFlagSettings = {
-  autoMemoryEnabled: boolean;
+  autoMemoryEnabled?: boolean;
   enableWorkflows: boolean;
   effortLevel?: ClaudeSdkReasoningEffort;
   ultracode: boolean;

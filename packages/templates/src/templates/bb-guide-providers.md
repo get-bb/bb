@@ -91,8 +91,9 @@ provider and Settings → Plugins → Claude Code provider pages, or with
 `bb plugin config provider-claude-code set memoryEnabled false`. Codex memory
 controls both recall (`memories.use_memories`) and future generation
 (`memories.generate_memories`). Claude Code memory controls native auto-memory
-reads and writes (`autoMemoryEnabled`). Both preferences default on and apply
-when a provider thread is started, resumed, or forked; they do not interrupt
+reads and writes (`autoMemoryEnabled`). When unset, `~/.claude/settings.json`
+and `~/.codex/config.toml` govern; explicit `true` or `false` overrides apply
+when a provider thread is started, resumed, or forked and do not interrupt
 an active turn. These settings are separate from bb's optional Memory plugin,
 an official plugin bundled with the app.
 

@@ -81,7 +81,9 @@ export function toSdkEffort(
 
 function buildFlagSettings(params: BuildSessionOptionsArgs): Settings {
   return {
-    autoMemoryEnabled: params.memoryEnabled ?? true,
+    ...(params.memoryEnabled !== undefined
+      ? { autoMemoryEnabled: params.memoryEnabled }
+      : {}),
     enableWorkflows: params.workflowsEnabled,
     ultracode: params.reasoningLevel === "ultracode",
     fastMode: params.serviceTier === "fast",
@@ -107,7 +109,7 @@ export function buildChromeExtraArgs(
 }
 
 export function buildMutableFlagSettings(args: {
-  memoryEnabled: boolean;
+  memoryEnabled?: boolean;
   reasoningLevel: ReasoningLevel | undefined;
   workflowsEnabled: boolean;
   serviceTier: ServiceTier;
@@ -117,7 +119,9 @@ export function buildMutableFlagSettings(args: {
       ? undefined
       : toSdkEffort(args.reasoningLevel);
   return {
-    autoMemoryEnabled: args.memoryEnabled,
+    ...(args.memoryEnabled !== undefined
+      ? { autoMemoryEnabled: args.memoryEnabled }
+      : {}),
     enableWorkflows: args.workflowsEnabled,
     ...(effortLevel !== undefined ? { effortLevel } : {}),
     ultracode: args.reasoningLevel === "ultracode",

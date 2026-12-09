@@ -651,6 +651,20 @@ describe("buildCodexConfig", () => {
     expect(JSON.stringify(config)).not.toContain("tools.web_search");
   });
 
+  it("omits Codex memory overrides when memoryEnabled is unset", () => {
+    const config = configFor(FULL_OPTIONS);
+
+    expect(config).not.toHaveProperty("memories.generate_memories");
+    expect(config).not.toHaveProperty("memories.use_memories");
+  });
+
+  it("enables Codex memory recall and generation when explicitly enabled", () => {
+    expect(configFor({ ...FULL_OPTIONS, memoryEnabled: true })).toMatchObject({
+      "memories.generate_memories": true,
+      "memories.use_memories": true,
+    });
+  });
+
   it("disables Codex memory recall and generation", () => {
     expect(configFor({ ...FULL_OPTIONS, memoryEnabled: false })).toMatchObject({
       "memories.generate_memories": false,

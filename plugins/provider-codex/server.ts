@@ -15,8 +15,7 @@ export default function plugin(bb: BbPluginApi) {
       type: "boolean",
       label: "Codex memory",
       description:
-        "Allow Codex to recall existing memories and generate new memories from bb threads.",
-      default: true,
+        "Override Codex memory recall and generation for bb threads. When unset, ~/.codex/config.toml governs.",
     },
     subagentsDisabled: {
       type: "boolean",
@@ -84,7 +83,9 @@ export default function plugin(bb: BbPluginApi) {
     internal_DO_NOT_USE_guidedSignIn: true,
     deriveProviderOptions(context) {
       return {
-        memoryEnabled: context.settings.memoryEnabled !== false,
+        ...(typeof context.settings.memoryEnabled === "boolean"
+          ? { memoryEnabled: context.settings.memoryEnabled }
+          : {}),
         providerSubagentsEnabled: context.settings.subagentsDisabled !== true,
       };
     },

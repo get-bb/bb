@@ -664,8 +664,10 @@ export function buildCodexConfig(
       config["features.multi_agent_v2.max_concurrent_threads_per_session"] = 1;
     }
   }
-  config["memories.use_memories"] = args.options?.memoryEnabled ?? true;
-  config["memories.generate_memories"] = args.options?.memoryEnabled ?? true;
+  if (args.options?.memoryEnabled !== undefined) {
+    config["memories.use_memories"] = args.options.memoryEnabled;
+    config["memories.generate_memories"] = args.options.memoryEnabled;
+  }
   if (args.options?.permissionScope === "workspace") {
     const writableRoots = combineWorkspaceWriteRoots(
       args.gitWritableRoots,
