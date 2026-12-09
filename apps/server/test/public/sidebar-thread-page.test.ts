@@ -2,6 +2,7 @@ import {
   createPendingInteraction,
   createThread,
   createThreadSection,
+  getOwnerUserId,
   threads,
 } from "@bb/db";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
@@ -21,13 +22,14 @@ it("loads one page of visible roots plus all pinned trees without cutting apart 
     function seed(
       input: Omit<
         Parameters<typeof createThread>[2],
-        "projectId" | "providerId"
+        "projectId" | "providerId" | "createdByUserId"
       > = {},
     ) {
       const thread = createThread(db, deps.hub, {
         projectId: PERSONAL_PROJECT_ID,
         providerId: "codex",
         status: "idle",
+        createdByUserId: getOwnerUserId(db),
         ...input,
       });
       db.update(threads)

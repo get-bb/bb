@@ -10,6 +10,7 @@ import {
 } from "../helpers/seed.js";
 import { withTestHarness } from "../helpers/test-app.js";
 
+import { getOwnerUserId } from "@bb/db";
 describe("plan capability admission", () => {
   it.each(["create", "send"] as const)(
     "rejects unsupported structured plan requests through %s",
@@ -37,6 +38,7 @@ describe("plan capability admission", () => {
         const result =
           action === "create"
             ? createThreadFromRequest(harness.deps, {
+                createdByUserId: getOwnerUserId(harness.db),
                 ...execution,
                 origin: "cli",
                 startedOnBehalfOf: null,
@@ -46,6 +48,7 @@ describe("plan capability admission", () => {
                 environment: { type: "reuse", environmentId: environment.id },
               })
             : acceptThreadSendRequest(harness.deps, {
+                senderUserId: null,
                 thread: seedThread(harness.deps, {
                   projectId: project.id,
                   environmentId: environment.id,

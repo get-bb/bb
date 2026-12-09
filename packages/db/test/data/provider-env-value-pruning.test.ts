@@ -8,6 +8,7 @@ import { upsertHost } from "../../src/data/hosts.js";
 import { createProject } from "../../src/data/projects.js";
 import { advanceThreadPruning } from "../../src/data/thread-pruning.js";
 import { createThread } from "../../src/data/threads.js";
+import { getOwnerUserId } from "../../src/data/users.js";
 import { migrate } from "../../src/migrate.js";
 import { noopNotifier } from "../../src/notifier.js";
 
@@ -66,6 +67,7 @@ it("removes the values the old code recorded, from the rows and the database fil
       source: { type: "local_path", hostId: host.id, path: "/work/app" },
     });
     const threadId = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       status: "idle",
       projectId: project.id,
       providerId: "claude-code",

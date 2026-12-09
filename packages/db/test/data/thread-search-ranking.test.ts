@@ -11,6 +11,7 @@ import {
 } from "../../src/data/threads.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 interface FixtureThread {
   title: string | null;
   titleFallback: string | null;
@@ -189,6 +190,7 @@ function seedWorkspace(): ReturnType<typeof createConnection> {
   );
   for (const fixture of workspace) {
     const created = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
       title: fixture.title,

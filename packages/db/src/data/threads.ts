@@ -326,6 +326,7 @@ function upsertThreadTitleSearchSegments(
 
 export interface CreateThreadInput {
   projectId: string;
+  createdByUserId: string;
   environmentId?: string | null;
   providerId: string;
   title?: string | null;
@@ -407,6 +408,7 @@ export function createThread(
           lifecycleOwnerThreadId: input.lifecycleOwnerThreadId ?? null,
           originKind,
           originPluginId: input.originPluginId ?? null,
+          createdByUserId: input.createdByUserId,
           visibility,
           parentNotifications: input.parentNotifications ?? "auto",
           lastReadAt: now,

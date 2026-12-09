@@ -13,6 +13,7 @@ import {
 import { threadScope } from "@bb/domain";
 import { expect, it } from "vitest";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 it.each(["daemon", "stored", "import", "copy"] as const)(
   "bounds pruning writes for %s event batches and rolls them back with events",
   (mode) => {
@@ -23,10 +24,12 @@ it.each(["daemon", "stored", "import", "copy"] as const)(
       source: { type: "local_path", hostId: host.id, path: "/tmp/ingestion" },
     });
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "benchmark",
     });
     const source = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "benchmark",
     });

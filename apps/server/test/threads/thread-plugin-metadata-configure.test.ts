@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createThread } from "@bb/db";
+import { createThread, getOwnerUserId } from "@bb/db";
 import { encodeClientTurnRequestIdNumber, type JsonObject } from "@bb/domain";
 import {
   buildExecutionOptions,
@@ -151,6 +151,7 @@ describe("thread plugin metadata in agent configuration", () => {
       });
       const seed = launchSeed("BB-42");
       const thread = createThread(server.db, server.hub, {
+        createdByUserId: getOwnerUserId(server.db),
         projectId: project.id,
         environmentId: environment.id,
         providerId: "codex",
@@ -313,6 +314,7 @@ describe("thread plugin metadata in agent configuration", () => {
 
       await expect(
         createThreadFromRequest(harness.deps, {
+          createdByUserId: getOwnerUserId(harness.db),
           environment: {
             type: "host",
             hostId: host.id,

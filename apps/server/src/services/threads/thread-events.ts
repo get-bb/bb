@@ -90,6 +90,7 @@ interface ClientTurnRequestedEventArgs {
   originPluginId: string | null;
   requestMethod: "thread/start" | "turn/start";
   senderThreadId: string | null;
+  senderUserId: string | null;
   source: "spawn" | "tell";
   systemMessageKind?: SystemMessageKind;
   systemMessageSubject?: SystemMessageSubject | null;
@@ -211,6 +212,7 @@ function buildClientTurnRequestedEventData(
         }
       : {}),
     senderThreadId: args.senderThreadId,
+    senderUserId: args.senderUserId,
     ...(args.originPluginId !== null
       ? { originPluginId: args.originPluginId }
       : {}),

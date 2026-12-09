@@ -16,6 +16,7 @@ import { noopNotifier } from "../../src/notifier.js";
 import { environments, threads } from "../../src/schema.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 function setup() {
   const db = createMigratedConnection();
   const host = upsertHost(db, noopNotifier, { name: "test-host" });
@@ -49,6 +50,7 @@ describe("machine provisioning state", () => {
   it("distinguishes starting launches from live threads retained until archive", () => {
     const { db, host, project } = setup();
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
       status: "starting",
@@ -94,6 +96,7 @@ describe("pending machine ownership", () => {
       const { db, host, project } = setup();
       try {
         const thread = createThread(db, noopNotifier, {
+          createdByUserId: getOwnerUserId(db),
           projectId: project.id,
           providerId: "codex",
           status: kind === "pending" ? "pending" : "starting",
@@ -149,6 +152,7 @@ describe("pending machine ownership", () => {
     const { db, host, project } = setup();
     try {
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         status: "starting",
@@ -218,6 +222,7 @@ describe("pending machine ownership", () => {
         environmentProvider: null,
       });
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         status: "pending",

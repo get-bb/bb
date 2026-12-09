@@ -15,6 +15,9 @@ import {
 } from "../../src/data/threads.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
+import { dropUsersSchema } from "../helpers/rewind.js";
+import { migrate } from "../../src/migrate.js";
 function setup() {
   const db = createMigratedConnection();
   const host = upsertHost(db, hub, { name: "host" });
@@ -24,6 +27,7 @@ function setup() {
   });
   const spawn = (lifecycleOwnerThreadId?: string) =>
     createThread(db, hub, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "test",
       lifecycleOwnerThreadId,
@@ -78,6 +82,7 @@ describe("lifecycle ownership", () => {
     }).project;
     expect(other.id).not.toBe(project.id);
     const dependent = createThread(db, hub, {
+      createdByUserId: getOwnerUserId(db),
       projectId: other.id,
       providerId: "test",
       lifecycleOwnerThreadId: live.id,
@@ -111,6 +116,7 @@ it("leaves existing helpers unowned and preserves their state during migration",
   const { db, spawn, project } = setup();
   const owner = spawn();
   const side = createThread(db, hub, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "test",
     sourceThreadId: owner.id,
@@ -119,6 +125,7 @@ it("leaves existing helpers unowned and preserves their state during migration",
     visibility: "hidden",
   });
   const unknown = createThread(db, hub, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "test",
     sourceThreadId: owner.id,
@@ -127,6 +134,7 @@ it("leaves existing helpers unowned and preserves their state during migration",
     title: "side-chat",
   });
   const worker = createThread(db, hub, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "test",
     originPluginId: "workflows",
@@ -148,6 +156,7 @@ it("leaves existing helpers unowned and preserves their state during migration",
     new URL("../../drizzle/0121_fluffy_major_mapleleaf.sql", import.meta.url),
     "utf8",
   );
+  dropUsersSchema(db);
   const before = db.$client.prepare("SELECT * FROM threads ORDER BY id").all();
   db.$client.exec(`
     DROP INDEX threads_lifecycle_owner_idx;
@@ -157,6 +166,7 @@ it("leaves existing helpers unowned and preserves their state during migration",
   expect(db.$client.prepare("SELECT * FROM threads ORDER BY id").all()).toEqual(
     before,
   );
+  migrate(db);
   for (const child of [side, worker, unknown])
     expect(getThread(db, child.id)).toMatchObject({
       lifecycleOwnerThreadId: null,

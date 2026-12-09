@@ -15,6 +15,7 @@ import { createMigratedConnection } from "../../src/testing.js";
 import type { ThreadStatus } from "@bb/domain";
 import type { TerminalSessionStatus } from "@bb/domain";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 function setup(status: ThreadStatus) {
   const db = createMigratedConnection();
   const host = upsertHost(db, noopNotifier, { name: "test-host" });
@@ -31,6 +32,7 @@ function setup(status: ThreadStatus) {
     environmentProvider: null,
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "codex",
     environmentId: environment.id,

@@ -1,6 +1,7 @@
 import {
   getProjectExecutionDefaults,
   upsertProjectExecutionDefaults,
+  getOwnerUserId,
 } from "@bb/db";
 import { describe, expect, it } from "vitest";
 import { createThreadFromRequest } from "../../../src/services/threads/thread-create.js";
@@ -41,6 +42,7 @@ describe("project execution defaults persistence", () => {
       });
 
       await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         origin: "app",
         startedOnBehalfOf: null,
         projectId: project.id,
@@ -86,6 +88,7 @@ describe("project execution defaults persistence", () => {
       });
 
       await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         origin: "app",
         startedOnBehalfOf: null,
         projectId: project.id,
@@ -154,6 +157,7 @@ describe("project execution defaults persistence", () => {
       });
 
       await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         origin: "app",
         originKind: "fork",
         startedOnBehalfOf: null,

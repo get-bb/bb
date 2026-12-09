@@ -21,6 +21,7 @@ import {
   unlinkThreadEnvironment,
   upsertHost,
   type DbConnection,
+  getOwnerUserId,
 } from "../src/index.js";
 
 let db: DbConnection;
@@ -43,6 +44,7 @@ afterEach(() => {
 
 function thread(environmentId: string | null = null) {
   return createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId,
     providerId: "bb-harness",
     environmentId,

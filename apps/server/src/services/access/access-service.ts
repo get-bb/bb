@@ -109,16 +109,18 @@ export interface AccessService {
   readonly tunnelMarker: string;
   isTunnelMarker(value: string): boolean;
   isLocalToken(value: string): boolean;
-  createPairing(): AccessPairing;
+  createPairing(args: { userId: string }): AccessPairing;
   redeemPairing(args: RedeemPairingArgs): RedeemPairingResult;
   credentialForToken(token: string): AccessCredential | null;
   checkDeviceToken(token: string, proof: DpopRequest): DeviceTokenCheck;
   renewDeviceToken(token: string, proof: DpopRequest): RenewDeviceTokenResult;
   createLocalBrowserSession(args: {
+    userId: string;
     label: string;
     origin: string;
   }): IssuedSessionCookie;
   createBrowserSession(args: {
+    userId: string;
     label: string;
     origin: string;
     secureOnly: boolean;
@@ -215,7 +217,7 @@ export function createAccessService(
   const now = args.now ?? Date.now;
   const startedAtSeconds = Math.floor(now() / 1000);
   const tunnelMarker = randomBytes(32).toString("base64url");
-  const pendingCodes = new Map<string, number>();
+  const pendingCodes = new Map<string, { expiresAt: number; userId: string }>();
   const failures: number[] = [];
   const credentialsByHash = new Map<string, AccessCredential>();
   const sockets = new Map<string, Set<SocketCloser>>();
@@ -254,8 +256,8 @@ export function createAccessService(
   };
 
   const prunePendingCodes = (at: number): void => {
-    for (const [code, expiresAt] of pendingCodes) {
-      if (expiresAt <= at) pendingCodes.delete(code);
+    for (const [code, pending] of pendingCodes) {
+      if (pending.expiresAt <= at) pendingCodes.delete(code);
     }
   };
 
@@ -387,11 +389,13 @@ export function createAccessService(
   };
 
   const insertBrowserSession = (session: {
+    userId: string;
     label: string;
     origin: string;
     secureOnly: boolean;
   }): IssuedSessionCookie =>
     insertSessionCookie({
+      userId: session.userId,
       kind: "browser",
       label: session.label,
       dpopJkt: null,
@@ -412,7 +416,7 @@ export function createAccessService(
       return timingSafeEqualStrings(value, args.localToken);
     },
 
-    createPairing() {
+    createPairing({ userId }) {
       const at = now();
       prunePendingCodes(at);
       while (pendingCodes.size >= MAX_PENDING_PAIRING_CODES) {
@@ -425,7 +429,7 @@ export function createAccessService(
         code = `${randomPairingCodeGroup()}-${randomPairingCodeGroup()}`;
       } while (pendingCodes.has(code));
       const expiresAt = at + PAIRING_CODE_TTL_MS;
-      pendingCodes.set(code, expiresAt);
+      pendingCodes.set(code, { expiresAt, userId });
       return { code, expiresAt };
     },
 
@@ -433,7 +437,8 @@ export function createAccessService(
       const at = now();
       prunePendingCodes(at);
       const code = normalizePairingCode(redeem.code);
-      if (!pendingCodes.has(code)) {
+      const pending = pendingCodes.get(code);
+      if (pending === undefined) {
         if (recentFailures(at) >= MAX_PAIRING_FAILURES) {
           return {
             outcome: "rate-limited",
@@ -454,6 +459,7 @@ export function createAccessService(
       pendingCodes.delete(code);
       if (jkt === null) {
         const issued = insertBrowserSession({
+          userId: pending.userId,
           label: redeem.label,
           secureOnly: redeem.secureOnly,
           origin: redeem.origin,
@@ -466,6 +472,7 @@ export function createAccessService(
       }
       const credential: AccessCredential = {
         id: createAccessCredentialId(),
+        userId: pending.userId,
         kind: "device",
         label: redeem.label,
         dpopJkt: jkt,
@@ -558,6 +565,7 @@ export function createAccessService(
       forgetCredentials(replaced);
       closeSockets(replaced);
       return insertSessionCookie({
+        userId: session.userId,
         kind: "local-browser",
         label: session.label,
         dpopJkt: null,
@@ -570,6 +578,7 @@ export function createAccessService(
 
     createDeviceBrowserSession(session) {
       return insertSessionCookie({
+        userId: session.device.userId,
         kind: "device-browser",
         label: session.device.label,
         dpopJkt: null,

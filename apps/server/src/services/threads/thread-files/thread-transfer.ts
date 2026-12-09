@@ -430,9 +430,14 @@ function asImportError(error: unknown): unknown {
     : error;
 }
 
+interface ThreadFileImporter {
+  userId: string;
+}
+
 async function recreateThreadFromFile(
   deps: ThreadFileDeps,
   file: OpenThreadFile,
+  importer: ThreadFileImporter,
 ): Promise<void> {
   const { threadId, projectId } = file.header;
   requireImportProject(deps, file.header);
@@ -448,7 +453,12 @@ async function recreateThreadFromFile(
   deps.db.transaction(
     (tx) => {
       const now = Date.now();
-      if (!insertHiddenThreadRow(tx, threadRow, now)) {
+      if (
+        !insertHiddenThreadRow(tx, threadRow, {
+          hiddenAt: now,
+          importedByUserId: importer.userId,
+        })
+      ) {
         throw new ThreadFileError(
           `Thread file has a thread row this version of bb can't insert`,
         );
@@ -494,6 +504,7 @@ async function recreateThreadFromFile(
 async function importDeletedThread(
   deps: ThreadFileDeps,
   file: OpenThreadFile,
+  importer: ThreadFileImporter,
 ): Promise<ThreadFileImportResult> {
   const { threadId } = file.header;
   const thread = getThread(deps.db, threadId);
@@ -512,7 +523,7 @@ async function importDeletedThread(
     );
   }
   try {
-    await recreateThreadFromFile(deps, file);
+    await recreateThreadFromFile(deps, file, importer);
   } catch (error) {
     throw asImportError(error);
   }
@@ -527,12 +538,13 @@ async function importDeletedThread(
 export async function importThreadFile(
   deps: ThreadFileDeps,
   path: string,
+  importer: ThreadFileImporter,
 ): Promise<ThreadFileImportResult> {
   const file = await openForImport(path);
   try {
     const release = holdThreadPurge(file.header.threadId, "exclusive");
     try {
-      return await importDeletedThread(deps, file);
+      return await importDeletedThread(deps, file, importer);
     } finally {
       release();
     }

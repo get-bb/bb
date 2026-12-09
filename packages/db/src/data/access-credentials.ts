@@ -5,6 +5,7 @@ import { accessCredentials } from "../schema.js";
 
 export interface StoredAccessCredential {
   id: string;
+  userId: string;
   kind: AccessCredentialKind;
   label: string;
   dpopJkt: string | null;
@@ -22,6 +23,7 @@ export interface InsertAccessCredentialArgs extends StoredAccessCredential {
 
 const storedAccessCredentialColumns = {
   id: accessCredentials.id,
+  userId: accessCredentials.userId,
   kind: accessCredentials.kind,
   label: accessCredentials.label,
   dpopJkt: accessCredentials.dpopJkt,

@@ -17,6 +17,7 @@ import {
   noopNotifier,
   upsertHost,
   type DbConnection,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 
@@ -65,6 +66,7 @@ export function withTestThread(run: (testThread: TestThread) => void): void {
       source: { type: "local_path", hostId: host.id, path: "/tmp/memo" },
     });
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
       status: "active",

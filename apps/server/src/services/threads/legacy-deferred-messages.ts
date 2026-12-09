@@ -136,6 +136,7 @@ async function deliverLegacyDeferredRow(
   if (parsed.data.kind === "send") {
     await acceptThreadSendRequest(deps, {
       payload: toSendPayload(parsed.data.request),
+      senderUserId: null,
       thread,
     });
     return "delivered";

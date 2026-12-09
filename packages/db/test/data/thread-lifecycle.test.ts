@@ -14,6 +14,7 @@ import { createProject } from "../../src/data/projects.js";
 import { upsertHost } from "../../src/data/hosts.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 function setup() {
   const db = createMigratedConnection();
   const host = upsertHost(db, noopNotifier, { name: "test-host" });
@@ -34,6 +35,7 @@ describe("writeThreadLifecycleStateInTransaction", () => {
   it("persists status, requests, a held completion and an owed stop, and clears them", () => {
     const { db, host, project } = setup();
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
       status: "idle",
@@ -87,6 +89,7 @@ describe("writeThreadLifecycleStateInTransaction", () => {
   it("reports a conflict and writes nothing when the status moved under it", () => {
     const { db, project } = setup();
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
       status: "starting",
@@ -124,11 +127,13 @@ describe("writeThreadLifecycleStateInTransaction", () => {
       for (const testCase of cases) {
         const parentThreadId = testCase.parent
           ? createThread(db, noopNotifier, {
+              createdByUserId: getOwnerUserId(db),
               projectId: project.id,
               providerId: "codex",
             }).id
           : null;
         const thread = createThread(db, noopNotifier, {
+          createdByUserId: getOwnerUserId(db),
           parentThreadId,
           projectId: project.id,
           providerId: "codex",

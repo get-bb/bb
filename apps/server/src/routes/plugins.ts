@@ -45,7 +45,7 @@ import {
   isAuthenticatedAccess,
   UNAUTHENTICATED_MESSAGE,
 } from "../request-access.js";
-import { getGateOAuthScopes } from "../request-context.js";
+import { getGateOAuthScopes, getRequestUser } from "../request-context.js";
 import {
   hashedAssetCacheControl,
   pluginImageResponse,
@@ -1142,6 +1142,7 @@ export function registerPluginRoutes(
       lookup.value,
       input,
       callerResolution.caller,
+      { id: getRequestUser(context) },
       context.req.raw.signal,
     );
     if (!outcome.ok) {

@@ -1,4 +1,8 @@
-import { ensurePersonalProject, listEnvironments } from "@bb/db";
+import {
+  ensurePersonalProject,
+  listEnvironments,
+  getOwnerUserId,
+} from "@bb/db";
 import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import type { PluginEnvironmentProviderV1ValidateContext } from "@get-bb/plugin-sdk/internal/host-policy";
 import { describe, expect, it } from "vitest";
@@ -42,6 +46,7 @@ describe("thread creation on a path another project already uses", () => {
       });
 
       const thread = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         environment: {
           type: "host",
           hostId: host.id,
@@ -122,6 +127,7 @@ describe("thread creation on a path another project already uses", () => {
 
       await expect(
         createThreadFromRequest(harness.deps, {
+          createdByUserId: getOwnerUserId(harness.db),
           environment: {
             type: "host",
             hostId: host.id,
@@ -180,6 +186,7 @@ describe("thread creation on a path another project already uses", () => {
 
       await expect(
         createThreadFromRequest(harness.deps, {
+          createdByUserId: getOwnerUserId(harness.db),
           environment: {
             type: "host",
             hostId: host.id,
@@ -225,6 +232,7 @@ describe("thread creation on a path another project already uses", () => {
 
       await expect(
         createThreadFromRequest(harness.deps, {
+          createdByUserId: getOwnerUserId(harness.db),
           environment: {
             type: "host",
             hostId: host.id,
@@ -272,6 +280,7 @@ describe("thread creation on a path another project already uses", () => {
       });
 
       const thread = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         environment: {
           type: "host",
           hostId: host.id,
@@ -345,6 +354,7 @@ describe("attaching to a path that already has an environment", () => {
       });
 
       const thread = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         environment: {
           type: "provider",
           environmentProviderId: DEFAULT_ENVIRONMENT_PROVIDER_ID.gitWorktree,

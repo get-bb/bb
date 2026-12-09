@@ -36,6 +36,7 @@ import {
   dropQueuedMessageEditHeldUntilColumn,
 } from "./helpers/rewind.js";
 
+import { getOwnerUserId } from "../src/data/users.js";
 const SIDEBAR_INSTALLATION_DEFAULTS_MIGRATION_TIMESTAMP = 1790009314673;
 
 it("leaves a fresh migrated database without an installation override", () => {
@@ -75,6 +76,7 @@ describe.each(["project", "thread", "preference"] as const)(
             );
           } else if (kind === "thread") {
             createThread(db, noopNotifier, {
+              createdByUserId: getOwnerUserId(db),
               projectId: PERSONAL_PROJECT_ID,
               providerId: "test-provider",
             });

@@ -35,6 +35,7 @@ import {
   type ExperimentalPluginProviderEnvHealthContext,
   type PluginRpcError,
   type ExperimentalPluginRpcCaller,
+  type ExperimentalPluginRpcUser,
 } from "@get-bb/plugin-sdk";
 import {
   enforcePluginCliOutputLimit,
@@ -477,6 +478,7 @@ export interface PluginService {
     handler: PluginRpcHandler,
     input: unknown,
     caller: ExperimentalPluginRpcCaller,
+    user: ExperimentalPluginRpcUser,
     signal: AbortSignal | null,
   ): Promise<
     { ok: true; result: JsonValue } | { ok: false; error: PluginRpcError }
@@ -2426,7 +2428,15 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       );
     },
 
-    async invokeRpcHandler(owner, method, handler, input, caller, signal) {
+    async invokeRpcHandler(
+      owner,
+      method,
+      handler,
+      input,
+      caller,
+      user,
+      signal,
+    ) {
       const outcome = await invokeWrapped(
         owner,
         `rpc ${method}`,
@@ -2441,6 +2451,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           try {
             result = await handler.handler(parsedInput, {
               experimental_caller: caller,
+              experimental_user: user,
               experimental_signal: invocationSignal,
             });
           } catch (error) {

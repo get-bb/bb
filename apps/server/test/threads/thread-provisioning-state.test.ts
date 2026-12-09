@@ -5,6 +5,7 @@ import {
   createThread,
   noopNotifier,
   upsertHost,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import { getThreadProvisionContext } from "../../src/services/threads/thread-startup-store.js";
@@ -29,6 +30,7 @@ function setup() {
     status: "ready",
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     environmentId: environment.id,
     providerId: "codex",
@@ -46,6 +48,7 @@ describe("thread provisioning state", () => {
     const { context } = requestThreadProvision(
       { db, hub },
       {
+        senderUserId: null,
         originPluginId: null,
         author: { initiator: "user", senderThreadId: null },
         thread,

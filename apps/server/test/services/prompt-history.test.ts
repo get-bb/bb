@@ -11,6 +11,7 @@ import {
   promptHistoryEntries,
   upsertHost,
   type DbConnection,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { PromptHistoryScope, PromptInput } from "@bb/domain";
@@ -101,14 +102,17 @@ describe("prompt history service", () => {
   it("returns project create history scoped to one project", () => {
     const { db, firstProject, secondProject } = setup();
     const firstThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
     const secondThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
     const otherProjectThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: secondProject.id,
       providerId: "codex",
     });
@@ -184,10 +188,12 @@ describe("prompt history service", () => {
   it("includes archived thread starter prompts in project history", () => {
     const { db, firstProject } = setup();
     const liveThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
     const archivedThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
@@ -237,10 +243,12 @@ describe("prompt history service", () => {
   it("includes hidden root prompts in ordinary project history", () => {
     const { db, firstProject } = setup();
     const visibleThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
     const hiddenRootThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
       visibility: "hidden",
@@ -290,10 +298,12 @@ describe("prompt history service", () => {
   it("excludes deleted thread starter prompts from project history", () => {
     const { db, firstProject } = setup();
     const liveThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
     const deletedThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
@@ -338,14 +348,17 @@ describe("prompt history service", () => {
   it("does not record project history for child thread starts", () => {
     const { db, firstProject } = setup();
     const parentThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
     const directThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
     const childThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
       parentThreadId: parentThread.id,
@@ -396,6 +409,7 @@ describe("prompt history service", () => {
   it("returns thread follow-up history with queued messages merged in", () => {
     const { db, firstProject } = setup();
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
@@ -428,6 +442,7 @@ describe("prompt history service", () => {
       input: textInput("Add regression coverage"),
     });
     createQueuedThreadMessage(db, noopNotifier, {
+      senderUserId: null,
       threadId: thread.id,
       content: textInput("Add regression coverage"),
       model: "gpt-5",
@@ -465,10 +480,12 @@ describe("prompt history service", () => {
   it("silently skips malformed stored prompt history rows", () => {
     const { db, firstProject } = setup();
     const validThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
     const malformedThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
@@ -513,6 +530,7 @@ describe("prompt history service", () => {
   it("does not persist empty-input turns as prompt history rows", () => {
     const { db, firstProject } = setup();
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
@@ -545,6 +563,7 @@ describe("prompt history service", () => {
   it("excludes agent-only context from recalled prompt history", () => {
     const { db, firstProject } = setup();
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: firstProject.id,
       providerId: "codex",
     });
@@ -591,10 +610,12 @@ describe("prompt history service", () => {
         source: { type: "local_path", hostId: host.id, path: "/tmp/project-a" },
       }).project;
       const firstThread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
       const secondThread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
@@ -656,6 +677,7 @@ describe("prompt history service", () => {
         providerOwnsPath: false,
       });
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         environmentId: environment.id,

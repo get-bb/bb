@@ -16,6 +16,7 @@ import { markThreadPruningWork } from "../../src/data/thread-pruning-work.js";
 import { events, threadPruningCursors } from "../../src/schema.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 interface Fixture {
   db: DbConnection;
   threadId: string;
@@ -46,6 +47,7 @@ function setup(): Fixture {
     source: { type: "local_path", hostId: host.id, path: "/tmp/resume" },
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     status: "idle",
     projectId: project.id,
     providerId: "codex",

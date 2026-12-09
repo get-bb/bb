@@ -1,3 +1,4 @@
+import { getOwnerUserId } from "@bb/db";
 import { z } from "zod";
 import type { AppDeps } from "../../types.js";
 import type { PluginService } from "../plugins/plugin-service.js";
@@ -56,6 +57,7 @@ export async function resolveServerMoveMode(
     handler.value,
     null,
     { kind: "client" },
+    { id: getOwnerUserId(deps.db) },
     null,
   );
   if (!result.ok) {

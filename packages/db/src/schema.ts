@@ -109,10 +109,18 @@ export const authApiKeys = sqliteTable(
   ],
 );
 
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(),
+  displayName: text("display_name").notNull(),
+});
+
 export const accessCredentials = sqliteTable(
   "access_credentials",
   {
     id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
     kind: text("kind").$type<AccessCredentialKind>().notNull(),
     label: text("label").notNull(),
     tokenHash: text("token_hash"),
@@ -753,6 +761,9 @@ export const threads = sqliteTable(
       enum: threadOriginKindValues,
     }),
     originPluginId: text("origin_plugin_id"),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => users.id),
     visibility: text("visibility", { enum: threadVisibilityValues })
       .notNull()
       .default("visible"),
@@ -1226,6 +1237,7 @@ export const queuedThreadMessages = sqliteTable(
       .references(() => threads.id, { onDelete: "cascade" }),
     content: text("content").notNull(),
     senderThreadId: text("sender_thread_id"),
+    senderUserId: text("sender_user_id").references(() => users.id),
     origin: text("origin", { enum: threadCreateOriginValues }),
     originPluginId: text("origin_plugin_id"),
     requestedByInitiator: text("requested_by_initiator", {

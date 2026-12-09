@@ -5,6 +5,7 @@ import {
   insertEvents,
   noopNotifier,
   upsertHost,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { DbConnection } from "@bb/db";
@@ -462,6 +463,7 @@ export function createSyntheticThread(minimumEvents: number): SyntheticThread {
     source: { type: "local_path", hostId: host.id, path: "/workspace/project" },
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "codex",
     status: "idle",

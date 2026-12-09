@@ -8,6 +8,7 @@ import {
   getEnvironment,
   getThread,
   type EnvironmentRow,
+  getOwnerUserId,
 } from "@bb/db";
 import type { JsonValue } from "@bb/domain";
 import type {
@@ -381,6 +382,7 @@ describe("environments created before threads", () => {
       const { project } = seed(harness);
       const userHeld = await readyHeldEnvironment(harness, project.id, "user");
       const thread = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         startedOnBehalfOf: null,
         environment: { type: "reuse", environmentId: userHeld.id },
         input: textInput("join"),
@@ -409,6 +411,7 @@ describe("environments created before threads", () => {
       const { id } = (await response.json()) as { id: string };
       await expect.poll(() => hooks.runs.length).toBe(1);
       const thread = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         startedOnBehalfOf: null,
         environment: { type: "reuse", environmentId: id },
         input: textInput("join while it sets up"),
@@ -450,6 +453,7 @@ describe("plugin holds", () => {
     args: { hostId: string; projectId: string },
   ) =>
     createThreadFromRequest(harness.deps, {
+      createdByUserId: getOwnerUserId(harness.db),
       startedOnBehalfOf: null,
       environment: {
         type: "provider",
@@ -474,6 +478,7 @@ describe("plugin holds", () => {
         `plugin:${POOL_PLUGIN}`,
       );
       const refusal = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         startedOnBehalfOf: null,
         environment: { type: "reuse", environmentId: pooled.id },
         input: textInput("join"),
@@ -1154,6 +1159,7 @@ describe("plugin holds", () => {
         `plugin:${POOL_PLUGIN}`,
       );
       const refusal = await createThreadFromRequest(harness.deps, {
+        createdByUserId: getOwnerUserId(harness.db),
         startedOnBehalfOf: null,
         environment: { type: "reuse", environmentId: pooled.id },
         input: textInput("join the handover"),

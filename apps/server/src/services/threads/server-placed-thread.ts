@@ -55,6 +55,7 @@ interface SendServerPlacedThreadMessageArgs {
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
   retryOf?: TurnRequestRetryMarker;
+  senderUserId: string | null;
   steer: ServerPlacedSteer | null;
   systemNotice: QueuedMessageSystemNotice | null;
   thread: Thread;
@@ -263,6 +264,7 @@ export function sendServerPlacedThreadMessage(
     input: args.input,
     inputGroups: args.inputGroups,
     originPluginId: args.originPluginId,
+    senderUserId: args.senderUserId,
     queueInTransaction: ({ tx }) => {
       const lifecycleDeps = { db: tx, hub: deps.hub, logger: deps.logger };
       if (thread.status === "pending") {

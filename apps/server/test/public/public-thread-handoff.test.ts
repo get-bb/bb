@@ -2,7 +2,7 @@ import {
   buildThreadHandoffCreateRequest,
   type ThreadHandoffCreateSeed,
 } from "@bb/client-core";
-import { createThread, createThreadSection } from "@bb/db";
+import { createThread, createThreadSection, getOwnerUserId } from "@bb/db";
 import type { Thread, ThreadVisibility } from "@bb/domain";
 import {
   threadCascadeListResponseSchema,
@@ -81,6 +81,7 @@ describe("thread handoff placement", () => {
       await withTestHarness(async (harness) => {
         const { environment, project, sectionId } = seedProject(harness);
         const coordinator = createThread(harness.db, harness.deps.hub, {
+          createdByUserId: getOwnerUserId(harness.db),
           projectId: project.id,
           providerId: "codex",
           environmentId: environment.id,
@@ -88,6 +89,7 @@ describe("thread handoff placement", () => {
           visibility,
         });
         const source = createThread(harness.db, harness.deps.hub, {
+          createdByUserId: getOwnerUserId(harness.db),
           projectId: project.id,
           providerId: "codex",
           environmentId: environment.id,
@@ -114,11 +116,13 @@ describe("thread handoff placement", () => {
     await withTestHarness(async (harness) => {
       const { environment, project } = seedProject(harness);
       const coordinator = createThread(harness.db, harness.deps.hub, {
+        createdByUserId: getOwnerUserId(harness.db),
         projectId: project.id,
         providerId: "codex",
         environmentId: environment.id,
       });
       const source = createThread(harness.db, harness.deps.hub, {
+        createdByUserId: getOwnerUserId(harness.db),
         projectId: project.id,
         providerId: "codex",
         environmentId: environment.id,
@@ -154,6 +158,7 @@ describe("thread handoff placement", () => {
     await withTestHarness(async (harness) => {
       const { environment, project, sectionId } = seedProject(harness);
       const source = createThread(harness.db, harness.deps.hub, {
+        createdByUserId: getOwnerUserId(harness.db),
         projectId: project.id,
         providerId: "codex",
         environmentId: environment.id,

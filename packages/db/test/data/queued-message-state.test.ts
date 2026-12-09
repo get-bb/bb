@@ -15,17 +15,20 @@ import {
 import { createThread } from "../../src/data/threads.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 const RETRY_DELAYS_MS = [10, 20] as const;
 
 function setup() {
   const db = createMigratedConnection();
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: PERSONAL_PROJECT_ID,
     providerId: "codex",
     status: "idle",
   });
   const queue = (waitingOn: QueuedMessageWaitingOn | null, sendAt: number | null) =>
     createQueuedThreadMessage(db, noopNotifier, {
+      senderUserId: null,
       threadId: thread.id,
       content: [{ type: "text", text: "hello", mentions: [] }],
       model: "gpt-5",

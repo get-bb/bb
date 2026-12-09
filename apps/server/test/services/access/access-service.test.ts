@@ -1,22 +1,31 @@
 import { describe, expect, it, vi } from "vitest";
 import { createAccessService } from "../../../src/services/access/access-service.js";
+import { getOwnerUserId, users } from "@bb/db";
 import { createTestDb } from "../../helpers/test-app.js";
 
 const DAY_MS = 86_400_000;
 
 function service(now: () => number) {
-  return createAccessService({
-    db: createTestDb(),
-    localToken: "bbl_test",
-    signingKey: "test-signing-key",
-    now,
-  });
+  const db = createTestDb();
+  db.insert(users)
+    .values({ id: "usr_teammate", displayName: "Teammate" })
+    .run();
+  return {
+    access: createAccessService({
+      db,
+      localToken: "bbl_test",
+      signingKey: "test-signing-key",
+      now,
+    }),
+    ownerId: getOwnerUserId(db),
+  };
 }
 
 describe("access service housekeeping", () => {
   it("replaces the desktop's local window session when it is minted again, closing the old one's sockets", () => {
-    const access = service(() => 1_000_000);
+    const { access, ownerId } = service(() => 1_000_000);
     const first = access.createLocalBrowserSession({
+      userId: ownerId,
       label: "bb desktop",
       origin: "http://127.0.0.1:38886",
     });
@@ -24,6 +33,7 @@ describe("access service housekeeping", () => {
     access.trackSocket(first.credential.id, closeFirst);
 
     const second = access.createLocalBrowserSession({
+      userId: ownerId,
       label: "bb desktop",
       origin: "http://127.0.0.1:38886",
     });
@@ -40,8 +50,9 @@ describe("access service housekeeping", () => {
 
   it("sweeps sign-ins left unused past their lifetime and closes their sockets, keeping live ones", () => {
     let now = 1_000_000;
-    const access = service(() => now);
+    const { access, ownerId } = service(() => now);
     const idle = access.createBrowserSession({
+      userId: ownerId,
       label: "Safari on iPhone",
       origin: "http://192.168.1.20:38886",
       secureOnly: false,
@@ -51,6 +62,7 @@ describe("access service housekeeping", () => {
 
     now += 20 * DAY_MS;
     const active = access.createBrowserSession({
+      userId: ownerId,
       label: "Chrome on Mac",
       origin: "http://192.168.1.20:38886",
       secureOnly: false,
@@ -63,5 +75,28 @@ describe("access service housekeeping", () => {
     );
     expect(closeIdle).toHaveBeenCalledOnce();
     expect(access.credentialForToken(idle.token)).toBeNull();
+  });
+
+  it("gives a redeemed sign-in to the user who created the pairing code, and a device's browser session to the device's user", () => {
+    const { access } = service(() => 1_000_000);
+    const { code } = access.createPairing({ userId: "usr_teammate" });
+    const redeemed = access.redeemPairing({
+      kind: "browser",
+      code,
+      label: "Laptop",
+      origin: "http://192.168.1.20:38886",
+      secureOnly: false,
+    });
+    if (redeemed.outcome !== "redeemed-browser") {
+      throw new Error(`Expected a browser sign-in, got ${redeemed.outcome}`);
+    }
+    expect(redeemed.credential.userId).toBe("usr_teammate");
+
+    const browser = access.createDeviceBrowserSession({
+      device: redeemed.credential,
+      origin: "http://192.168.1.20:38886",
+      secureOnly: false,
+    });
+    expect(browser.credential.userId).toBe("usr_teammate");
   });
 });
