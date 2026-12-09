@@ -199,7 +199,10 @@ const unavailableSchema = z
 
 export const gitStatusResultSchema = z.discriminatedUnion("outcome", [
   z
-    .object({ outcome: z.literal("available"), workspace: workspaceStatusSchema })
+    .object({
+      outcome: z.literal("available"),
+      workspace: workspaceStatusSchema,
+    })
     .strict(),
   notApplicableSchema,
   unavailableSchema,
@@ -214,9 +217,33 @@ export const gitStatusRowSchema = z.discriminatedUnion("outcome", [
 ]);
 export type GitStatusRow = z.infer<typeof gitStatusRowSchema>;
 
+const gitChangeTallySchema = z
+  .object({
+    filesCount: z.number().int().nonnegative(),
+    insertions: z.number().int().nonnegative(),
+    deletions: z.number().int().nonnegative(),
+    lineStatsComplete: z.boolean(),
+  })
+  .strict();
+
+const gitRepoChangesSchema = z
+  .object({ rootPath: z.string().min(1), tally: gitChangeTallySchema })
+  .strict();
+export type GitRepoChanges = z.infer<typeof gitRepoChangesSchema>;
+
+export const gitOtherRepoChangesRowSchema = z
+  .object({ repos: z.array(gitRepoChangesSchema).nullable() })
+  .strict();
+export type GitOtherRepoChangesRow = z.infer<
+  typeof gitOtherRepoChangesRowSchema
+>;
+
 export const gitDiffResultSchema = z.discriminatedUnion("outcome", [
   z
-    .object({ outcome: z.literal("available"), diff: threadGitDiffResponseSchema })
+    .object({
+      outcome: z.literal("available"),
+      diff: threadGitDiffResponseSchema,
+    })
     .strict(),
   notApplicableSchema,
   unavailableSchema,
@@ -380,7 +407,11 @@ export const gitFileSideQuerySchema = z.discriminatedUnion("target", [
     })
     .strict(),
   z
-    .object({ target: z.literal("commit"), sha: gitObjectIdSchema, ...fileSideShape })
+    .object({
+      target: z.literal("commit"),
+      sha: gitObjectIdSchema,
+      ...fileSideShape,
+    })
     .strict(),
 ]);
 export type GitFileSideQuery = z.infer<typeof gitFileSideQuerySchema>;

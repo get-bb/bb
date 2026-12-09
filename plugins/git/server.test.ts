@@ -283,6 +283,19 @@ describe("Git plugin server", () => {
     expect(subscriptions.size).toBe(0);
   });
 
+  it("reports no other repo changes for an environment with only its main repo, without reading its files", async () => {
+    const { fake } = turnEndHarness();
+
+    await expect(
+      fake.harness.callRpc("otherRepoChanges", { keys: ["env-1"] }),
+    ).resolves.toEqual({ "env-1": { repos: null } });
+    expect(
+      fake.harness.experimental_hostRpcCalls.filter(
+        (call) => call.method === "files",
+      ),
+    ).toEqual([]);
+  });
+
   it("reads fresh status when an environment is watched again after its last viewer left", async () => {
     const { fake, state, readBranch } = turnEndHarness();
     const stop = fake.harness.experimental_watchRpc("status", { key: "env-1" });
@@ -1162,6 +1175,56 @@ describe("Git plugin server across several repos", () => {
       ],
     });
     expect(hostCalls("files")).toHaveLength(filesCalls);
+  });
+
+  it("counts the uncommitted changes of each repo but the main one, and refreshes them only when they change", async () => {
+    const { fake, state, workspaceChanged } = multiRepoSetup();
+    const hostCalls = (method: string) =>
+      fake.harness.experimental_hostRpcCalls.filter(
+        (call) => call.method === method,
+      );
+    const invalidated = () => fake.harness.experimental_rpcInvalidations.flat();
+    fake.harness.experimental_watchRpc("otherRepoChanges", { key: "env-1" });
+
+    await expect(
+      fake.harness.callRpc("otherRepoChanges", { keys: ["env-1"] }),
+    ).resolves.toEqual({
+      "env-1": {
+        repos: [
+          {
+            rootPath: "/work/api",
+            tally: {
+              filesCount: 1,
+              insertions: 1,
+              deletions: 0,
+              lineStatsComplete: true,
+            },
+          },
+        ],
+      },
+    });
+    expect(hostCalls("files").map((call) => call.input)).toEqual([
+      expect.objectContaining({
+        path: "/mono",
+        target: { type: "uncommitted" },
+      }),
+      expect.objectContaining({
+        path: "/work/api",
+        target: { type: "uncommitted" },
+      }),
+    ]);
+
+    workspaceChanged();
+    await vi.waitFor(() => expect(hostCalls("snapshot")).not.toEqual([]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(invalidated()).not.toContain(gitFilesTag("env-1"));
+
+    state.apiFile = "routes.ts";
+    workspaceChanged();
+    await vi.waitFor(
+      () => expect(invalidated()).toContain(gitFilesTag("env-1")),
+      { timeout: 3_000 },
+    );
   });
 
   it("lists every repo's changes under its label and compares extra repos with their own default branch", async () => {

@@ -17,11 +17,13 @@ import {
 } from "@bb/test-helpers/domain-fixtures";
 import {
   GIT_SHOW_CHANGES_SETTING,
+  gitFilesTag,
   type DiffFileEntry,
   type GitDiffRepo,
   type GitStatusRow,
 } from "../../contract.js";
 import { gitRpcContract } from "../../rpc-contract.js";
+import { countOtherRepoChanges } from "../../server/other-repo-changes.js";
 import {
   makeWorkspaceStatus,
   makeWorkspaceWorkingTree,
@@ -68,6 +70,7 @@ const STATUS: Readonly<Record<string, GitStatusRow>> = {
   "env-multi": { outcome: "available", workspace: dirty(2, 10, 1) },
   "env-multi-2": { outcome: "available", workspace: dirty(1, 2, 0) },
   "env-clean-other": { outcome: "available", workspace: makeWorkspaceStatus() },
+  "env-later-other": { outcome: "available", workspace: makeWorkspaceStatus() },
   "env-folder-other": {
     outcome: "not_applicable",
     reason: "non_git_environment",
@@ -121,8 +124,12 @@ const REPOS_BY_ENV: Readonly<Record<string, readonly GitDiffRepo[]>> = {
   "env-multi": MULTI_REPOS,
   "env-multi-2": MULTI_REPOS,
   "env-clean-other": MULTI_REPOS,
+  "env-later-other": MULTI_REPOS,
   "env-folder-other": [SHARED_REPO],
 };
+
+const laterEdits = new Map<string, readonly DiffFileEntry[]>();
+afterEach(() => laterEdits.clear());
 
 function thread(
   workEnvironmentIds: readonly string[],
@@ -156,6 +163,21 @@ function environments(): Record<string, ExperimentalEnvironmentState> {
   );
 }
 
+function uncommittedFiles(environmentId: string) {
+  return {
+    outcome: "available" as const,
+    files: [
+      ...(MULTI_UNCOMMITTED[environmentId] ?? []),
+      ...(laterEdits.get(environmentId) ?? []),
+    ],
+    truncated: false,
+    shortstat: "",
+    mergeBaseRef: null,
+    initialPatches: [],
+    repos: [...(REPOS_BY_ENV[environmentId] ?? [])],
+  };
+}
+
 function options(workEnvironmentIds: readonly string[]) {
   const rpc: Partial<PluginRpcTestHandlers<typeof gitRpcContract>> = {
     status: ({ keys }) =>
@@ -174,15 +196,20 @@ function options(workEnvironmentIds: readonly string[]) {
         }),
       ),
     }),
-    files: ({ environmentId }) => ({
-      outcome: "available",
-      files: [...(MULTI_UNCOMMITTED[environmentId] ?? [])],
-      truncated: false,
-      shortstat: "",
-      mergeBaseRef: null,
-      initialPatches: [],
-      repos: [...(REPOS_BY_ENV[environmentId] ?? [])],
-    }),
+    files: ({ environmentId }) => uncommittedFiles(environmentId),
+    otherRepoChanges: ({ keys }) =>
+      Object.fromEntries(
+        keys.map((key) => [
+          key,
+          {
+            repos: (REPOS_BY_ENV[key] ?? []).some(
+              (repo) => repo.source !== "main",
+            )
+              ? countOtherRepoChanges(uncommittedFiles(key))
+              : null,
+          },
+        ]),
+      ),
     viewed: () => ({ files: [] }),
     branches: () => ({
       branches: [],
@@ -472,6 +499,22 @@ describe("worktrees whose environments hold several git repositories", () => {
         (row) => row.textContent,
       ),
     ).toEqual(["app/bb/env-clean-other2 files +12 -2"]);
+  });
+
+  it("shows the segment once a worktree's other repo changes while its main repo stays clean", async () => {
+    const rendered = renderSegment(["env-later-other"]);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(segmentVisible()).toBe("false");
+
+    laterEdits.set("env-later-other", SHARED_UNCOMMITTED);
+    await rendered.experimental_invalidateRpc([gitFilesTag("env-later-other")]);
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Changed files: 1 worktree, 2 files, +12 -2",
+      }),
+    ).toBeTruthy();
+    expect(segmentVisible()).toBe("true");
   });
 
   it("shows the segment when a not_applicable folder worktree has dirty otherRepos", async () => {

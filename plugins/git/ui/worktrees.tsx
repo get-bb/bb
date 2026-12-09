@@ -8,7 +8,6 @@ import {
 import {
   experimental_useAppPanel as useAppPanel,
   experimental_useEnvironment as useEnvironment,
-  experimental_useRpcQuery as useRpcQuery,
   experimental_useThread as useThread,
   useSdk,
   type ExperimentalEnvironmentState,
@@ -19,11 +18,10 @@ import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   GIT_DIFF_TAB_ID,
-  locateGitDiffRepoPath,
-  type GitFilesResult,
+  type GitRepoChanges,
+  type WorkspaceStatus,
 } from "../contract.js";
-import { gitRpcContract } from "../rpc-contract.js";
-import { useGitRepos, useGitWorkspaces } from "./queries.js";
+import { useGitOtherRepoChanges, useGitWorkspaces } from "./queries.js";
 import {
   formatChangeSummary,
   selectWorkspaceChangedFilesSection,
@@ -39,12 +37,7 @@ export interface Worktree {
   path: string | null;
   host: { id: string; name: string } | null;
   unavailable: string | null;
-  otherRepos: readonly RepoChanges[] | null;
-}
-
-export interface RepoChanges {
-  rootPath: string;
-  tally: ChangeTally;
+  otherRepos: readonly GitRepoChanges[] | null;
 }
 
 export type WorktreeTallies = ReadonlyMap<string, ChangeTally>;
@@ -139,50 +132,6 @@ export function addTallies(left: ChangeTally, right: ChangeTally): ChangeTally {
   };
 }
 
-const UNCOMMITTED = { type: "uncommitted" } as const;
-
-export function computeOtherRepoChanges(
-  files: Extract<GitFilesResult, { outcome: "available" }>,
-): readonly RepoChanges[] {
-  const byRoot = new Map<string, ChangeTally>();
-  for (const entry of files.files) {
-    const located = locateGitDiffRepoPath(files.repos, entry.path);
-    if (located === null || located.repo.source === "main") continue;
-    const tally = byRoot.get(located.repo.rootPath) ?? {
-      ...NO_CHANGES,
-      lineStatsComplete: !files.truncated,
-    };
-    byRoot.set(located.repo.rootPath, {
-      ...tally,
-      filesCount: tally.filesCount + 1,
-      insertions: tally.insertions + entry.additions,
-      deletions: tally.deletions + entry.deletions,
-    });
-  }
-  return [...byRoot].map(([rootPath, tally]) => ({ rootPath, tally }));
-}
-
-function useOtherRepoChanges(
-  environmentId: string | null,
-): readonly RepoChanges[] | null {
-  const repos = useGitRepos(environmentId);
-  const hasOtherRepos = repos?.some((repo) => repo.source !== "main") === true;
-  const files = useRpcQuery({
-    contract: gitRpcContract,
-    method: "files",
-    input: {
-      environmentId: environmentId ?? "",
-      target: UNCOMMITTED,
-      ignoreWhitespace: false,
-    },
-    enabled: environmentId !== null && hasOtherRepos,
-  }).data;
-  return useMemo(() => {
-    if (!hasOtherRepos || files?.outcome !== "available") return null;
-    return computeOtherRepoChanges(files);
-  }, [files, hasOtherRepos]);
-}
-
 export function sortWorktrees(
   worktrees: readonly Worktree[],
 ): readonly Worktree[] {
@@ -210,9 +159,10 @@ function CollectWorktrees({
   const id = ids[index] ?? "";
   const state = useEnvironment(id);
   const read = useMemo(() => toWorktree(id, state), [id, state]);
-  const otherRepos = useOtherRepoChanges(
-    read !== null && read.unavailable === null ? id : null,
-  );
+  const otherRepos =
+    useGitOtherRepoChanges(
+      read !== null && read.unavailable === null ? [id] : NO_IDS,
+    )?.[id]?.repos ?? null;
   const worktree = useMemo(
     () =>
       read === null || otherRepos === null ? read : { ...read, otherRepos },
@@ -265,7 +215,7 @@ export function ThreadWorktrees({
 }
 
 export function sumRepoChanges(
-  repos: readonly RepoChanges[] | null,
+  repos: readonly GitRepoChanges[] | null,
 ): ChangeTally {
   return (repos ?? []).reduce(
     (total, repo) => addTallies(total, repo.tally),
@@ -298,6 +248,21 @@ ${repo.rootPath}`;
   return total;
 }
 
+export function worktreeChangeTally(
+  workspace: WorkspaceStatus | undefined,
+  otherRepos: readonly GitRepoChanges[] | null,
+): ChangeTally | null {
+  if (workspace === undefined && otherRepos === null) return null;
+  const section =
+    workspace === undefined
+      ? null
+      : selectWorkspaceChangedFilesSection(workspace);
+  return addTallies(
+    section === null ? NO_CHANGES : toChangeTally(section.stats),
+    sumRepoChanges(otherRepos),
+  );
+}
+
 export function useWorktreeTallies(
   worktrees: readonly Worktree[],
 ): WorktreeTallies {
@@ -313,19 +278,11 @@ export function useWorktreeTallies(
     const tallies = new Map<string, ChangeTally>();
     for (const worktree of worktrees) {
       if (worktree.unavailable !== null) continue;
-      const workspace = workspaces.get(worktree.id);
-      if (workspace === undefined && worktree.otherRepos === null) continue;
-      const section =
-        workspace === undefined
-          ? null
-          : selectWorkspaceChangedFilesSection(workspace);
-      tallies.set(
-        worktree.id,
-        addTallies(
-          section === null ? NO_CHANGES : toChangeTally(section.stats),
-          sumRepoChanges(worktree.otherRepos),
-        ),
+      const tally = worktreeChangeTally(
+        workspaces.get(worktree.id),
+        worktree.otherRepos,
       );
+      if (tally !== null) tallies.set(worktree.id, tally);
     }
     return tallies;
   }, [workspaces, worktrees]);
