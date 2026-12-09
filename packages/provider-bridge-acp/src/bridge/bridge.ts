@@ -307,6 +307,7 @@ const unrestoredThreads = new Map<
     construction: AcpSessionParams;
     providerThreadId: string;
     instructionsPending: boolean;
+    promptUsageTotal: ThreadEventTokenUsageBreakdown | null;
   }
 >();
 const pendingRuntimeRequests = new Map<
@@ -3848,6 +3849,7 @@ async function rebuildAgentSession(
       construction,
       providerThreadId: previousProviderThreadId,
       instructionsPending,
+      promptUsageTotal: session.promptUsageTotal,
     });
     if (continuingTurn) {
       const message = error instanceof Error ? error.message : String(error);
@@ -3863,6 +3865,7 @@ async function rebuildAgentSession(
   for (const grant of session.sessionGrants) {
     replacement.sessionGrants.add(grant);
   }
+  replacement.promptUsageTotal = session.promptUsageTotal;
   sendNotification(BRIDGE_NOTIFICATION_METHODS.sessionReplaced, {
     threadId: session.bbThreadId,
     providerThreadId: replacement.providerThreadId,
@@ -3886,6 +3889,7 @@ async function restoreUnrestoredThread(
     continuesTurn: false,
     instructionsPending: unrestored.instructionsPending,
   });
+  replacement.promptUsageTotal = unrestored.promptUsageTotal;
   sendNotification(BRIDGE_NOTIFICATION_METHODS.sessionReplaced, {
     threadId: bbThreadId,
     providerThreadId: replacement.providerThreadId,

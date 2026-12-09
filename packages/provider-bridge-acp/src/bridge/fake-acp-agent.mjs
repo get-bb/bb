@@ -1327,12 +1327,18 @@ async function handleMessage(message) {
         process.exit(Number(exitOnSessionNew));
       }
       if (sessionNewError !== undefined) {
-        send({
-          jsonrpc: "2.0",
-          id: message.id,
-          error: { code: -32603, message: sessionNewError },
-        });
-        return;
+        const onceFile = process.env.FAKE_ACP_SESSION_NEW_ERROR_ONCE_FILE;
+        if (onceFile === undefined || !existsSync(onceFile)) {
+          if (onceFile !== undefined) {
+            writeFileSync(onceFile, "");
+          }
+          send({
+            jsonrpc: "2.0",
+            id: message.id,
+            error: { code: -32603, message: sessionNewError },
+          });
+          return;
+        }
       }
       if (sessionNewDelayMs > 0) {
         await sleep(sessionNewDelayMs);

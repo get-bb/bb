@@ -5420,6 +5420,104 @@ describe("acp bridge", () => {
     });
   });
 
+  it("preserves the running prompt-result token total across a session rebuild", async () => {
+    const { bbThreadId, providerThreadId } = await startThread({
+      envVars: { FAKE_ACP_PROMPT_USAGE: "1" },
+    });
+
+    await completeTurnWith(
+      providerThreadId,
+      "one",
+      executionOptions({ envVars: { FAKE_ACP_PROMPT_USAGE: "1" } }),
+    );
+    await completeTurnWith(
+      providerThreadId,
+      "two",
+      executionOptions({ envVars: { FAKE_ACP_PROMPT_USAGE: "1" } }),
+    );
+    await completeTurnWith(
+      providerThreadId,
+      "three",
+      executionOptions({
+        envVars: { FAKE_ACP_PROMPT_USAGE: "1", REBUILD_MARKER: "1" },
+      }),
+    );
+
+    expect(notifications("session/replaced")).toHaveLength(1);
+    const deltas = usageDeltasFor(bbThreadId);
+    expect(deltas).toHaveLength(3);
+    expect(deltas[2]).toMatchObject({
+      last: {
+        totalTokens: 22_873,
+        inputTokens: 4,
+        cacheWriteInputTokens: 22_865,
+        outputTokens: 4,
+      },
+      total: {
+        totalTokens: 68_619,
+        inputTokens: 12,
+        cacheWriteInputTokens: 68_595,
+        outputTokens: 12,
+      },
+    });
+  });
+
+  it("preserves the running prompt-result token total when a rebuild fails and the thread is later restored", async () => {
+    const failOnceFile = join(workspaceDir, "rebuild-fail-once.marker");
+    const { bbThreadId, providerThreadId } = await startThread({
+      envVars: { FAKE_ACP_PROMPT_USAGE: "1" },
+    });
+
+    await completeTurnWith(
+      providerThreadId,
+      "one",
+      executionOptions({ envVars: { FAKE_ACP_PROMPT_USAGE: "1" } }),
+    );
+
+    const failedTurn = await waitForResponse(
+      sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text: "two", mentions: [] }],
+        options: executionOptions({
+          envVars: {
+            FAKE_ACP_PROMPT_USAGE: "1",
+            FAKE_ACP_SESSION_NEW_ERROR: "simulated rebuild failure",
+            FAKE_ACP_SESSION_NEW_ERROR_ONCE_FILE: failOnceFile,
+          },
+        }),
+      }),
+    );
+    expect(failedTurn.error).toBeDefined();
+
+    await completeTurnWith(
+      providerThreadId,
+      "three",
+      executionOptions({
+        envVars: {
+          FAKE_ACP_PROMPT_USAGE: "1",
+          FAKE_ACP_SESSION_NEW_ERROR: "simulated rebuild failure",
+          FAKE_ACP_SESSION_NEW_ERROR_ONCE_FILE: failOnceFile,
+        },
+      }),
+    );
+
+    const deltas = usageDeltasFor(bbThreadId);
+    expect(deltas).toHaveLength(2);
+    expect(deltas[1]).toMatchObject({
+      last: {
+        totalTokens: 22_873,
+        inputTokens: 4,
+        cacheWriteInputTokens: 22_865,
+        outputTokens: 4,
+      },
+      total: {
+        totalTokens: 45_746,
+        inputTokens: 8,
+        cacheWriteInputTokens: 45_730,
+        outputTokens: 8,
+      },
+    });
+  });
+
   it("emits no token usage when the prompt result has none", async () => {
     const { bbThreadId, providerThreadId } = await startThread();
     sendTurnRequest("turn/start", providerThreadId, {
