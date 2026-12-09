@@ -168,7 +168,40 @@ describe("bb access logout with renewal 401", () => {
         error instanceof BbHttpError &&
         error.status === 401 &&
         error.code === null &&
-        error.message.includes("Could not renew this CLI's sign-in"),
+        error.message ===
+          `HTTP 401: Could not renew this CLI's sign-in to ${SERVER_URL}.`,
+    );
+    expect(readServerCredential(SERVER_URL)).not.toBeNull();
+  });
+
+  it("explains a server-rejected renewal with the server's message and keeps the credential", async () => {
+    seedExpiringCredential();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              code: "credential_requires_https",
+              message:
+                "This sign-in was made over HTTPS and is not accepted over plain HTTP.",
+            }),
+            {
+              status: 401,
+              headers: { "content-type": "application/json" },
+            },
+          ),
+      ),
+    );
+
+    await expect(
+      createCliBbSdk(SERVER_URL).experimental_access.session(),
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof BbHttpError &&
+        error.code === "credential_requires_https" &&
+        error.message ===
+          `HTTP 401: Could not renew this CLI's sign-in to ${SERVER_URL}: This sign-in was made over HTTPS and is not accepted over plain HTTP.`,
     );
     expect(readServerCredential(SERVER_URL)).not.toBeNull();
   });

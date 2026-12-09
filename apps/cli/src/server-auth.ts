@@ -21,6 +21,8 @@ const renewResponseSchema = z.object({
 
 const errorCodeSchema = z.object({ code: z.string() });
 
+const errorMessageSchema = z.object({ message: z.string() });
+
 export type ServerAuthorization =
   | { kind: "none" }
   | { kind: "local"; authorization: string }
@@ -67,11 +69,14 @@ async function renewDeviceToken(
         message: `This CLI's sign-in to ${serverUrl} was revoked or expired. Run \`bb access login --code <code>\` again.`,
       });
     }
+    const reason = errorMessageSchema.safeParse(rawBody);
     throw new BbHttpError({
       status: 401,
       code: body.success ? body.data.code : null,
       body: rawBody,
-      message: `Could not renew this CLI's sign-in to ${serverUrl} (HTTP ${response.status}).`,
+      message: reason.success
+        ? `Could not renew this CLI's sign-in to ${serverUrl}: ${reason.data.message}`
+        : `Could not renew this CLI's sign-in to ${serverUrl}.`,
     });
   }
   if (!response.ok) {
