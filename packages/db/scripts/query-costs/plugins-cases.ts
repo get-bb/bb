@@ -691,7 +691,7 @@ const CASES: readonly QueryCostCase<PluginsSeed>[] = [
     name: `${MARKETPLACES}#replacePluginMarketplaceScreenshots`,
     growsWith: {
       history:
-        "Deletes and reinserts every screenshot of the marketplace, and the seed grows its entries",
+        "Compares every stored screenshot of the marketplace with the ones given, and the seed grows its entries",
     },
     prepare: (db, _fixture, seed) => {
       marketplaceScreenshots = listPluginMarketplaceScreenshots(

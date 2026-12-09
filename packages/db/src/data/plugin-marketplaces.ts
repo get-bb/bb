@@ -275,18 +275,71 @@ export function getPluginMarketplaceScreenshot(
 }
 
 
+function screenshotKey(entryId: string, position: number): string {
+  return `${entryId}\u0000${position}`;
+}
+
 export function replacePluginMarketplaceScreenshots(
   db: DbQueryConnection,
   marketplaceName: string,
   screenshots: readonly UpsertPluginMarketplaceScreenshotInput[],
 ): void {
-  db.delete(pluginMarketplaceScreenshots)
-    .where(eq(pluginMarketplaceScreenshots.marketplaceName, marketplaceName))
-    .run();
+  const stored = new Map(
+    db
+      .select({
+        entryId: pluginMarketplaceScreenshots.entryId,
+        position: pluginMarketplaceScreenshots.position,
+        sourceUrl: pluginMarketplaceScreenshots.sourceUrl,
+        contentType: pluginMarketplaceScreenshots.contentType,
+        contentHash: pluginMarketplaceScreenshots.contentHash,
+      })
+      .from(pluginMarketplaceScreenshots)
+      .where(eq(pluginMarketplaceScreenshots.marketplaceName, marketplaceName))
+      .all()
+      .map((row) => [screenshotKey(row.entryId, row.position), row] as const),
+  );
   const now = Date.now();
+  const kept = new Set<string>();
   for (const screenshot of screenshots) {
+    const key = screenshotKey(screenshot.entryId, screenshot.position);
+    kept.add(key);
+    const existing = stored.get(key);
+    if (
+      existing !== undefined &&
+      existing.contentHash === screenshot.contentHash &&
+      existing.sourceUrl === screenshot.sourceUrl &&
+      existing.contentType === screenshot.contentType
+    ) {
+      continue;
+    }
     db.insert(pluginMarketplaceScreenshots)
       .values({ ...screenshot, updatedAt: now })
+      .onConflictDoUpdate({
+        target: [
+          pluginMarketplaceScreenshots.marketplaceName,
+          pluginMarketplaceScreenshots.entryId,
+          pluginMarketplaceScreenshots.position,
+        ],
+        set: {
+          sourceUrl: screenshot.sourceUrl,
+          contentType: screenshot.contentType,
+          contentHash: screenshot.contentHash,
+          bytes: screenshot.bytes,
+          updatedAt: now,
+        },
+      })
+      .run();
+  }
+  for (const [key, row] of stored) {
+    if (kept.has(key)) continue;
+    db.delete(pluginMarketplaceScreenshots)
+      .where(
+        and(
+          eq(pluginMarketplaceScreenshots.marketplaceName, marketplaceName),
+          eq(pluginMarketplaceScreenshots.entryId, row.entryId),
+          eq(pluginMarketplaceScreenshots.position, row.position),
+        ),
+      )
       .run();
   }
 }
