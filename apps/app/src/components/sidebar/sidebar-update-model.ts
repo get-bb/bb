@@ -9,6 +9,10 @@ import {
   providerCliJobKey,
   type ProviderCliInstallFailure,
 } from "@/components/provider-cli/provider-cli-install-store";
+import {
+  mobileAppUpdateFingerprint,
+  type MobileAppInstall,
+} from "@/lib/native-shell/mobile-app-update";
 import type {
   UpdateInventoryMachine,
   UpdateInventoryPlugins,
@@ -47,8 +51,14 @@ export interface SidebarBbUpdate {
   canRestart: boolean;
 }
 
+export interface SidebarMobileAppUpdate {
+  installedLabel: string;
+  downloadUrl: string;
+}
+
 export interface SidebarUpdateModel {
   bb: SidebarBbUpdate | null;
+  mobileApp: SidebarMobileAppUpdate | null;
   rows: SidebarUpdateRow[];
   fingerprints: string[];
   visible: boolean;
@@ -148,6 +158,7 @@ function pluginRows(
 export function buildSidebarUpdateModel(input: {
   bb: SidebarBbUpdate | null;
   bbFingerprint: string | null;
+  mobileApp: MobileAppInstall | null;
   skippedFingerprints: readonly string[];
   machines: readonly UpdateInventoryMachine[];
   plugins: UpdateInventoryPlugins | null;
@@ -164,8 +175,16 @@ export function buildSidebarUpdateModel(input: {
   const startable = rows.filter((row) =>
     row.kind === "provider" ? row.start !== null : row.startable,
   );
+  const mobileApp =
+    input.mobileApp?.updateNeeded === true
+      ? {
+          installedLabel: input.mobileApp.label,
+          downloadUrl: input.mobileApp.downloadUrl,
+        }
+      : null;
   const fingerprints = [
     ...(input.bbFingerprint === null ? [] : [input.bbFingerprint]),
+    ...(mobileApp === null ? [] : [mobileAppUpdateFingerprint()]),
     ...rows.map((row) => row.fingerprint),
   ];
   const skipped = new Set(input.skippedFingerprints);
@@ -174,6 +193,7 @@ export function buildSidebarUpdateModel(input: {
     rows.some((row) => row.state === "updating");
   return {
     bb: input.bb,
+    mobileApp,
     rows,
     fingerprints,
     visible:

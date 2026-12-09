@@ -12,8 +12,15 @@ import type { ProviderInfo } from "@bb/domain";
 import type {
   SystemAppUpdateResult,
   SystemAppUpdateStatus,
+  SystemMobileAppReleasesResponse,
   SystemVersionResponse,
 } from "@bb/server-contract";
+import { MobilePlatformIcon } from "@bb/shared-ui/mobile-platform-icon";
+import { openUrlInExternalBrowser } from "@/lib/url-open-routing";
+import {
+  RECOMMENDED_MOBILE_APP,
+  type MobileAppInstall,
+} from "@/lib/native-shell/mobile-app-update";
 import {
   RETRY_ACTION_ICON,
   UPDATE_ACTION_ICON,
@@ -108,6 +115,7 @@ import {
 } from "@/lib/host-update-status";
 import { ProviderIcon } from "@/components/plugin/ProviderIcon";
 import {
+  useMobileAppReleases,
   useSystemConfig,
   useSystemProviders,
 } from "@/hooks/queries/system-queries";
@@ -193,10 +201,12 @@ function UpdatesRow({
   leading,
   children,
   actions,
+  note = null,
 }: {
   leading: ReactNode;
   children: ReactNode;
   actions: ReactNode;
+  note?: ReactNode;
 }) {
   return (
     <div className="@container/update-row flex min-w-0 flex-wrap items-start gap-3 px-4 py-3.5 text-sm">
@@ -206,7 +216,18 @@ function UpdatesRow({
         </span>
         {children}
       </span>
-      {actions}
+      {note === null ? (
+        actions
+      ) : (
+        <>
+          <span className="order-2 flex basis-full pl-9 *:ml-0 @min-[24rem]/update-row:order-none @min-[24rem]/update-row:ml-auto @min-[24rem]/update-row:basis-auto @min-[24rem]/update-row:pl-0">
+            {actions}
+          </span>
+          <span className="order-1 -mt-2 basis-full pl-9 text-xs leading-snug text-muted-foreground @min-[24rem]/update-row:order-none">
+            {note}
+          </span>
+        </>
+      )}
     </div>
   );
 }
@@ -1592,6 +1613,104 @@ export function UpdatePreferencesSection({
   );
 }
 
+export function MobileAppUpdatesSection({
+  install,
+  androidRelease,
+  checkingAndroidRelease,
+}: {
+  install: MobileAppInstall;
+  androidRelease: SystemMobileAppReleasesResponse["android"];
+  checkingAndroidRelease: boolean;
+}) {
+  return (
+    <div data-updates-domain="mobile-app">
+      <SettingsSection title="Mobile app" bodyClassName="overflow-hidden p-0">
+        <MobileAppUpdateRow
+          install={install}
+          androidRelease={androidRelease}
+          checkingAndroidRelease={checkingAndroidRelease}
+        />
+      </SettingsSection>
+    </div>
+  );
+}
+
+function MobileAppUpdateRow({
+  install,
+  androidRelease,
+  checkingAndroidRelease,
+}: {
+  install: MobileAppInstall;
+  androidRelease: SystemMobileAppReleasesResponse["android"];
+  checkingAndroidRelease: boolean;
+}) {
+  const newerAndroidBuild =
+    install.platform === "android" &&
+    androidRelease !== null &&
+    install.androidVersionCode !== null &&
+    install.androidVersionCode < androidRelease.versionCode
+      ? `build ${String(androidRelease.versionCode)}`
+      : null;
+  const openDownload = () => openUrlInExternalBrowser(install.downloadUrl);
+  return (
+    <UpdatesRow
+      note={
+        install.updateNeeded
+          ? `${RECOMMENDED_MOBILE_APP.updateReason} ${RECOMMENDED_MOBILE_APP.updateBenefit}`
+          : install.platform === "ios"
+            ? "TestFlight installs new versions of the bb app."
+            : null
+      }
+      leading={
+        <span data-bb-update-role="mobile-app" aria-hidden>
+          <MobilePlatformIcon platform={install.platform} />
+        </span>
+      }
+      actions={
+        <RowActions>
+          {install.updateNeeded ? (
+            <RowStateControl
+              state="update-available"
+              buttonLabel="Get the latest app"
+              actionLabel="Open the bb app download"
+              onClick={openDownload}
+            />
+          ) : newerAndroidBuild !== null ? (
+            <RowStateControl
+              state="update-available"
+              actionIcon="Download"
+              actionLabel="Download the latest Android app"
+              actionTooltip="Download"
+              onClick={openDownload}
+            />
+          ) : install.platform === "ios" ? (
+            <UpdateActionButton
+              label="Open the bb app in TestFlight"
+              icon="ExternalLink"
+              iconPosition="end"
+              visibleLabel="Open TestFlight"
+              className="-ml-2.5 @min-[24rem]/update-row:ml-0"
+              onClick={openDownload}
+            />
+          ) : checkingAndroidRelease ? (
+            <RowStateControl live state="in-progress" />
+          ) : androidRelease === null || install.androidVersionCode === null ? (
+            <RowStateControl state="latest-unknown" />
+          ) : (
+            <RowStateControl state="up-to-date" />
+          )}
+        </RowActions>
+      }
+    >
+      <RowName
+        name="bb app"
+        current={install.label}
+        latest={newerAndroidBuild}
+      />
+    </UpdatesRow>
+  );
+}
+
 export function BbUpdatesCard({ children }: { children: ReactNode }) {
   return (
     <section aria-label="bb" data-updates-domain="bb">
@@ -2110,6 +2229,9 @@ export function UpdatesSettingsSection() {
   const appUpdate = appUpdateStatus.data;
   const [openReleaseNotes, setOpenReleaseNotes] =
     useState<ReleaseNotesRow | null>(null);
+  const mobileAppReleases = useMobileAppReleases({
+    enabled: inventory.mobileApp?.platform === "android",
+  });
   const pluginUpdateCheck = usePluginUpdateCheck(null, {
     enabled: inventory.plugins !== null,
   });
@@ -2332,6 +2454,13 @@ export function UpdatesSettingsSection() {
         {serverAppRow}
         {releaseNotesPanel("server")}
       </BbUpdatesCard>
+      {inventory.mobileApp === null ? null : (
+        <MobileAppUpdatesSection
+          install={inventory.mobileApp}
+          androidRelease={mobileAppReleases.data?.android ?? null}
+          checkingAndroidRelease={mobileAppReleases.isLoading}
+        />
+      )}
 
       <ProviderCliUpdatesSection
         machines={inventory.machines}

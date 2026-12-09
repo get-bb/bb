@@ -3,21 +3,14 @@ import { MobilePlatformIcon } from "@bb/shared-ui/mobile-platform-icon";
 import { MobileServerAccess } from "./MachineAccessSettings";
 import { mobileAppDownloads } from "@bb/domain";
 import { buttonVariants } from "@bb/shared-ui/button";
-import { useQuery } from "@tanstack/react-query";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
-import { sdk } from "@/lib/sdk";
+import { useMobileAppReleases } from "@/hooks/queries/system-queries";
 import { getNativeShell } from "@/lib/native-shell";
 
 export function MobileAppSection() {
-  const releases = useQuery({
-    queryKey: ["system", "mobile-app-releases"],
-    queryFn: () => sdk.system.mobileAppReleases(),
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
+  const releases = useMobileAppReleases();
   const android = releases.data?.android;
   const handshake = getNativeShell()?.handshake;
-  const installedAndroid = handshake?.platform === "android" ? handshake : null;
   return (
     <section aria-label="Mobile app downloads" className="space-y-5">
       <div>
@@ -76,30 +69,6 @@ export function MobileAppSection() {
             Google Play access is under review. For now, return here for
             updates.
           </p>
-          {installedAndroid && (
-            <div className="space-y-1 text-sm">
-              <p>
-                Installed: {installedAndroid.appVersion}
-                {installedAndroid.androidVersionCode !== undefined &&
-                  ` (build ${installedAndroid.androidVersionCode})`}
-              </p>
-              <p role="status">
-                {installedAndroid.androidVersionCode === undefined
-                  ? "This app does not report its build number. Download the latest APK to check for updates."
-                  : releases.isPending
-                    ? "Checking for updates…"
-                    : !android
-                      ? "Unable to check for updates. You can still download the latest APK."
-                      : installedAndroid.androidVersionCode <
-                          android.versionCode
-                        ? "Update available"
-                        : installedAndroid.androidVersionCode ===
-                            android.versionCode
-                          ? "You’re up to date"
-                          : "You’re running a newer build than the latest published release"}
-              </p>
-            </div>
-          )}
           {android ? (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="text-subtle-foreground">Version</dt>

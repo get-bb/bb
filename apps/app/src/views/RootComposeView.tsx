@@ -38,6 +38,10 @@ import {
   ProviderCliBanner,
   providerCliBlockedReason,
 } from "@/components/promptbox/banner/ProviderCliBanner";
+import { MobileAppUpdateBanner } from "@/components/promptbox/banner/MobileAppUpdateBanner";
+import { getNativeShell } from "@/lib/native-shell";
+import { mobileAppInstall } from "@/lib/native-shell/mobile-app-update";
+import { useSystemConfig } from "@/hooks/queries/system-queries";
 import {
   buildProviderCliIssue,
   hasProviderCliAction,
@@ -1363,9 +1367,20 @@ function RootComposeSurface({
     },
     [parsedEnvironment, setEnvironmentSelectionValue],
   );
+  const [nativeShellHandshake] = useState(
+    () => getNativeShell()?.handshake ?? null,
+  );
+  const deviceSignInAvailable =
+    useSystemConfig().data?.experiments.serverRoutes === true;
+  const mobileApp = useMemo(
+    () => mobileAppInstall(nativeShellHandshake, deviceSignInAvailable),
+    [nativeShellHandshake, deviceSignInAvailable],
+  );
   const promptBanner = useMemo(() => {
     if (blockingProviderCliStatus === null) {
-      return null;
+      return mobileApp?.updateNeeded === true ? (
+        <MobileAppUpdateBanner install={mobileApp} />
+      ) : null;
     }
     return (
       <ProviderCliBanner
@@ -1389,6 +1404,7 @@ function RootComposeSurface({
     );
   }, [
     blockingProviderCliStatus,
+    mobileApp,
     rootProjectHostId,
     handleRunProviderCliAction,
     queuedJobKeys,

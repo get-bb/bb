@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useAtom, useAtomValue } from "jotai";
 import { Link } from "react-router-dom";
 import type { ProviderInfo } from "@bb/domain";
-import { Button } from "@bb/shared-ui/button";
+import { Button, buttonVariants } from "@bb/shared-ui/button";
 import {
   HoverCard,
   HoverCardContent,
@@ -28,10 +28,12 @@ import { useDesktopUpdateInfo } from "@/hooks/useDesktopUpdateInfo";
 import { useMachineAttention } from "@/hooks/useMachineAttention";
 import { useStartPluginUpdates } from "@/hooks/useStartPluginUpdates";
 import { useUpdateInventory } from "@/hooks/useUpdateInventory";
+import { RECOMMENDED_MOBILE_APP } from "@/lib/native-shell/mobile-app-update";
 import { getProviderIconInfo } from "@/lib/provider-icon";
 import {
   buildSidebarUpdateModel,
   type SidebarBbUpdate,
+  type SidebarMobileAppUpdate,
   type SidebarUpdateModel,
   type SidebarUpdateRow,
 } from "./sidebar-update-model";
@@ -103,6 +105,7 @@ export function SidebarUpdatesBadge({ onNavigate }: SidebarUpdatesBadgeProps) {
       bb === null || !bbNeedsAttention
         ? null
         : `bb:${appUpdate?.available?.version ?? bb.version ?? "unknown"}`,
+    mobileApp: inventory.mobileApp,
     skippedFingerprints,
     machines: inventory.machines,
     plugins: inventory.plugins,
@@ -186,7 +189,10 @@ export function SidebarUpdatesBadge({ onNavigate }: SidebarUpdatesBadgeProps) {
 
 export function sidebarUpdateButtonLabel(model: SidebarUpdateModel): string {
   if (model.updating) return "Updating";
-  const count = model.rows.length + (model.bb === null ? 0 : 1);
+  const count =
+    model.rows.length +
+    (model.bb === null ? 0 : 1) +
+    (model.mobileApp === null ? 0 : 1);
   return count === 1 ? "1 update available" : `${count} updates available`;
 }
 
@@ -385,8 +391,15 @@ function SidebarUpdateCardBody({
           onRestart={onRestartBb}
         />
       )}
-      {model.bb !== null && model.rows.length > 0 ? (
-        <div className="-mx-3 my-3 border-t border-border max-md:pointer-coarse:-mx-4" />
+      {model.bb !== null && model.mobileApp !== null ? (
+        <SidebarUpdateCardDivider />
+      ) : null}
+      {model.mobileApp === null ? null : (
+        <SidebarMobileAppUpdateSection mobileApp={model.mobileApp} />
+      )}
+      {(model.bb !== null || model.mobileApp !== null) &&
+      model.rows.length > 0 ? (
+        <SidebarUpdateCardDivider />
       ) : null}
       {model.rows.length === 0 ? null : (
         <>
@@ -410,6 +423,46 @@ function SidebarUpdateCardBody({
         </>
       )}
     </>
+  );
+}
+
+function SidebarUpdateCardDivider() {
+  return (
+    <div className="-mx-3 my-3 border-t border-border max-md:pointer-coarse:-mx-4" />
+  );
+}
+
+function SidebarMobileAppUpdateSection({
+  mobileApp,
+}: {
+  mobileApp: SidebarMobileAppUpdate;
+}) {
+  return (
+    <section aria-label="bb app update">
+      <div className="flex items-center gap-1.5 max-md:pointer-coarse:gap-2">
+        <BbLogo className={UPDATE_CARD_ICON_CLASS} />
+        <span className="text-sm font-medium max-md:pointer-coarse:text-base">
+          Update the bb app
+        </span>
+        <span className="truncate font-mono text-muted-foreground">
+          {mobileApp.installedLabel}
+        </span>
+      </div>
+      <p className="mt-2 text-muted-foreground">
+        {RECOMMENDED_MOBILE_APP.updateReason}
+      </p>
+      <a
+        href={mobileApp.downloadUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={cn(
+          buttonVariants({ variant: "outline", size: "sm" }),
+          UPDATE_CARD_BUTTON_CLASS,
+        )}
+      >
+        Get the latest app
+      </a>
+    </section>
   );
 }
 

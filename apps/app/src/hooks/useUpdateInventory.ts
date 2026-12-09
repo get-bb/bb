@@ -33,6 +33,11 @@ import {
   useSystemVersion,
 } from "@/hooks/queries/system-queries";
 import { hostCanRetryUpdate } from "@/lib/host-update-status";
+import { getNativeShell } from "@/lib/native-shell";
+import {
+  mobileAppInstall,
+  type MobileAppInstall,
+} from "@/lib/native-shell/mobile-app-update";
 import { useTimeReached } from "@/hooks/useTimeReached";
 import { sdk } from "@/lib/sdk";
 
@@ -67,6 +72,7 @@ export interface UpdateInventory {
   desktopInfo: BbDesktopInfo | null;
   appUpdateAvailable: boolean;
   desktopUpdateReady: boolean;
+  mobileApp: MobileAppInstall | null;
   machines: UpdateInventoryMachine[];
   plugins: UpdateInventoryPlugins | null;
   pluginAttentionCount: number;
@@ -268,6 +274,10 @@ export function useUpdateInventory(
       systemVersion,
     });
   const desktopUpdateReady = desktopInfo?.updateDownloaded === true;
+  const mobileApp = mobileAppInstall(
+    getNativeShell()?.handshake ?? null,
+    systemConfigQuery.data?.experiments.serverRoutes === true,
+  );
   const actionableCount =
     machines.reduce(
       (count, machine) =>
@@ -278,6 +288,7 @@ export function useUpdateInventory(
     ) +
     (appUpdateAvailable ? 1 : 0) +
     (desktopUpdateReady ? 1 : 0) +
+    (mobileApp?.updateNeeded === true ? 1 : 0) +
     (plugins?.items.filter((item) => item.kind === "update").length ?? 0) +
     pluginAttentionCount;
 
@@ -303,6 +314,7 @@ export function useUpdateInventory(
     desktopInfo,
     appUpdateAvailable,
     desktopUpdateReady,
+    mobileApp,
     machines,
     plugins,
     pluginAttentionCount,

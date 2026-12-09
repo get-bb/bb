@@ -19,6 +19,7 @@ import type {
   SystemCliCommandStatus,
   SystemCliSkillsStatusResponse,
   SystemExecutionOptionsResponse,
+  SystemMobileAppReleasesResponse,
   SystemProviderCatalogEntry,
   SystemProvidersQuery,
   SystemProviderState,
@@ -55,6 +56,7 @@ import {
   systemAiServicesQueryKey,
   systemConfigQueryKey,
   systemExecutionOptionsQueryKey,
+  systemMobileAppReleasesQueryKey,
   systemProvidersQueryKey,
   systemProviderCatalogQueryKey,
   systemProviderStatesQueryKey,
@@ -669,6 +671,16 @@ export function useSystemVersion(options?: QueryOptions) {
     queryFn: ({ signal }) => sdk.system.version({ signal }),
     enabled: options?.enabled ?? true,
     ...SERVER_SESSION_QUERY_POLICY,
+  });
+}
+
+export function useMobileAppReleases(options?: QueryOptions) {
+  return useQuery<SystemMobileAppReleasesResponse>({
+    queryKey: systemMobileAppReleasesQueryKey(),
+    queryFn: () => sdk.system.mobileAppReleases(),
+    enabled: options?.enabled ?? true,
+    staleTime: 5 * 60_000,
+    retry: false,
   });
 }
 

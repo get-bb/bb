@@ -69,6 +69,7 @@ const SYSTEM_CLI_SKILLS_QUERY_KEY = "systemCliSkills";
 const SYSTEM_CLI_COMMAND_QUERY_KEY = "systemCliCommand";
 const SYSTEM_VERSION_QUERY_KEY = "systemVersion";
 const SYSTEM_APP_UPDATE_QUERY_KEY = "systemAppUpdate";
+const SYSTEM_MOBILE_APP_RELEASES_QUERY_KEY = "systemMobileAppReleases";
 const SERVER_MOVE_STATUS_QUERY_KEY = "serverMoveStatus";
 const HOST_PROVIDER_CLI_STATUS_QUERY_KEY = "hostProviderCliStatus";
 const HOST_PROVIDER_CLI_INSTALL_JOBS_QUERY_KEY = "hostProviderCliInstallJobs";
@@ -437,6 +438,9 @@ type SystemCliSkillsQueryKey = readonly [typeof SYSTEM_CLI_SKILLS_QUERY_KEY];
 type SystemCliCommandQueryKey = readonly [typeof SYSTEM_CLI_COMMAND_QUERY_KEY];
 type SystemVersionQueryKey = readonly [typeof SYSTEM_VERSION_QUERY_KEY];
 type SystemAppUpdateQueryKey = readonly [typeof SYSTEM_APP_UPDATE_QUERY_KEY];
+type SystemMobileAppReleasesQueryKey = readonly [
+  typeof SYSTEM_MOBILE_APP_RELEASES_QUERY_KEY,
+];
 type ServerMoveStatusQueryKey = readonly [typeof SERVER_MOVE_STATUS_QUERY_KEY];
 type HostProviderCliStatusQueryKey = readonly [
   typeof HOST_PROVIDER_CLI_STATUS_QUERY_KEY,
@@ -1080,6 +1084,10 @@ export function systemVersionQueryKey(): SystemVersionQueryKey {
 
 export function systemAppUpdateQueryKey(): SystemAppUpdateQueryKey {
   return [SYSTEM_APP_UPDATE_QUERY_KEY];
+}
+
+export function systemMobileAppReleasesQueryKey(): SystemMobileAppReleasesQueryKey {
+  return [SYSTEM_MOBILE_APP_RELEASES_QUERY_KEY];
 }
 
 export function serverMoveStatusQueryKey(): ServerMoveStatusQueryKey {
