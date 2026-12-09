@@ -95,7 +95,6 @@
   "packages/test-helpers/test/collect-optional-field-paths.test.ts",
   "packages/text-utils/src/terminal-output.ts",
   "plugins/account-pool/tsconfig.json",
-  "plugins/automations/panel.tsx",
   "plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-collapsible-stack-card.md",
   "plugins/bb-guide/skills/bb-plugin-authoring/references/frontend-thread-context-card.md",
   "plugins/browser-automation/host.test.ts",
