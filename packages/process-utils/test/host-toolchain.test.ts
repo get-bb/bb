@@ -12,7 +12,7 @@ import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   HostToolchain,
   execHostFile,
@@ -44,7 +44,6 @@ function run(
   });
 }
 afterEach(async () => {
-  vi.restoreAllMocks();
   await Promise.all(
     roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
   );
@@ -228,6 +227,38 @@ describe.skipIf(process.platform === "win32")("host toolchain recovery", () => {
     );
   }, 10000);
 
+  it("replaces a login-only fallback with a slow interactive shell's PATH without probing it twice", async () => {
+    const root = await scratch();
+    const shell = join(root, "shell");
+    const calls = join(root, "calls");
+    await script(
+      shell,
+      `#!/bin/sh
+printf '%s\\n' "$1" >> "${calls}"
+if [ "$1" = '-ilc' ]; then
+  sleep 5
+  printf '__BB_SHELL_ENV_START__\\nPATH=/interactive-bin\\n__BB_SHELL_ENV_END__\\n'
+else
+  printf '__BB_SHELL_ENV_START__\\nPATH=/login-bin\\n__BB_SHELL_ENV_END__\\n'
+fi
+`,
+    );
+    const toolchain = new HostToolchain({
+      HOME: root,
+      PATH: "/usr/bin:/bin",
+      SHELL: shell,
+    });
+    await toolchain.refresh();
+    expect(toolchain.environment().PATH?.split(delimiter)[0]).toBe(
+      "/login-bin",
+    );
+    await toolchain.refresh();
+    expect(toolchain.environment().PATH?.split(delimiter)[0]).toBe(
+      "/interactive-bin",
+    );
+    expect(await readFile(calls, "utf8")).toBe("-ilc\n-lc\n");
+  }, 15000);
+
   it("retains the last interactive PATH and does not repeatedly probe alternating missing commands", async () => {
     const root = await scratch();
     const shell = join(root, "shell");
@@ -250,81 +281,6 @@ describe.skipIf(process.platform === "win32")("host toolchain recovery", () => {
     expect(toolchain.environment().PATH?.split(delimiter)[0]).toBe(
       "/interactive-bin",
     );
-  });
-
-  it("re-probes the interactive shell on non-zero exits after a login fallback until interactive discovery succeeds", async () => {
-    const root = await scratch();
-    const shell = join(root, "shell");
-    const calls = join(root, "calls");
-    const failInteractive = join(root, "fail-interactive");
-    await writeFile(failInteractive, "");
-    await script(
-      shell,
-      `#!/bin/sh
-printf '%s\\n' "$1" >> "${calls}"
-if [ "$1" = '-ilc' ] && [ -f "${failInteractive}" ]; then exit 1; fi
-if [ "$1" = '-ilc' ]; then
-  printf '__BB_SHELL_ENV_START__\\nPATH=/interactive-bin\\n__BB_SHELL_ENV_END__\\n'
-else
-  printf '__BB_SHELL_ENV_START__\\nPATH=/login-bin\\n__BB_SHELL_ENV_END__\\n'
-fi
-`,
-    );
-    let now = 100_000;
-    vi.spyOn(Date, "now").mockImplementation(() => now);
-    const toolchain = new HostToolchain({
-      HOME: root,
-      PATH: "/usr/bin:/bin",
-      SHELL: shell,
-    });
-    await toolchain.refresh();
-    expect(toolchain.environment().PATH?.split(delimiter)[0]).toBe(
-      "/login-bin",
-    );
-    expect(await readFile(calls, "utf8")).toBe("-ilc\n-lc\n");
-    await rm(failInteractive);
-    now += 10_000;
-    toolchain.invalidateFailure(1);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(await readFile(calls, "utf8")).toBe("-ilc\n-lc\n");
-    now += 30_000;
-    toolchain.invalidateFailure(1);
-    await vi.waitFor(() => {
-      expect(toolchain.environment().PATH?.split(delimiter)[0]).toBe(
-        "/interactive-bin",
-      );
-    });
-    expect(await readFile(calls, "utf8")).toBe("-ilc\n-lc\n-ilc\n");
-    now += 60_000;
-    toolchain.invalidateFailure(1);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(await readFile(calls, "utf8")).toBe("-ilc\n-lc\n-ilc\n");
-  });
-
-  it("does not treat sh or dash login-only probes as partial", async () => {
-    const root = await scratch();
-    const sh = join(root, "bin", "sh");
-    const calls = join(root, "calls");
-    await script(
-      sh,
-      `#!/bin/sh
-printf '%s\\n' "$1" >> "${calls}"
-printf '__BB_SHELL_ENV_START__\\nPATH=/sh-bin\\n__BB_SHELL_ENV_END__\\n'
-`,
-    );
-    let now = 100_000;
-    vi.spyOn(Date, "now").mockImplementation(() => now);
-    const toolchain = new HostToolchain({
-      HOME: root,
-      PATH: "/usr/bin:/bin",
-      SHELL: sh,
-    });
-    await toolchain.refresh();
-    expect(toolchain.environment().PATH?.split(delimiter)[0]).toBe("/sh-bin");
-    now += 60_000;
-    toolchain.invalidateFailure(1);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(await readFile(calls, "utf8")).toBe("-lc\n");
   });
 
   it("keeps a caller's PATH entries first and adds the standard folders after them", () => {

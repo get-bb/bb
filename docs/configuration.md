@@ -71,8 +71,12 @@ mise/asdf shim directories are available to services as well as terminal launche
 Shell network settings are read alongside PATH; unrelated shell variables are
 not copied into child environments. Discovery runs in the background, bounded to
 three seconds per probe; launches use the latest completed snapshot and never
-wait for a probe. The server, daemon, and packaged desktop app start discovery
-at launch; the `bb` CLI does not.
+wait for a probe. An interactive shell (`-ilc`) slower than three seconds, such
+as under heavy load at boot, keeps running for up to 30 seconds after the
+discovery stops waiting for it. Until it finishes, the first discovery uses the
+login-only (`-lc`) PATH, and later refreshes keep the last PATH. Its PATH
+replaces either one as soon as it arrives. The server, daemon, and packaged
+desktop app start discovery at launch; the `bb` CLI does not.
 
 Missing-command errors and exit 127 start a background refresh, and later
 launches use its result; commands are never replayed automatically because an
