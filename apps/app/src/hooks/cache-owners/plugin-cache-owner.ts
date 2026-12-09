@@ -7,6 +7,11 @@ import {
 } from "@bb/server-contract";
 import { trackPluginUpdate } from "@/lib/plugin-update-tracking";
 import type { QueryClient } from "@tanstack/react-query";
+import {
+  streamPluginMentionSearch,
+  type PluginMentionSearchArgs,
+  type PluginMentionSearchGroup,
+} from "../queries/plugin-contribution-requests";
 import type { PluginSettingsView } from "../queries/plugin-settings-queries";
 import { pluginShellSummaryQueryOptions } from "../queries/plugin-shell-summary-queries";
 import {
@@ -16,6 +21,8 @@ import {
   pluginUpdateJobsQueryKey,
   pluginListQueryKey,
   pluginMarketplacesQueryKey,
+  pluginMentionSearchQueryKey,
+  pluginMentionSearchScopeQueryKeyPrefix,
   pluginSafeModeQueryKey,
   pluginSettingsViewQueryKey,
   pluginShellSummaryQueryKey,
@@ -224,4 +231,65 @@ export function applyPluginUpdateJob(args: {
         : [...jobs, args.job];
     },
   );
+}
+
+export interface PluginMentionSearchEntry {
+  group: PluginMentionSearchGroup;
+  current: boolean;
+}
+
+export async function streamPluginMentionSearchIntoCache(args: {
+  queryClient: QueryClient;
+  search: PluginMentionSearchArgs;
+  signal: AbortSignal;
+}): Promise<PluginMentionSearchEntry[]> {
+  const queryKey = pluginMentionSearchQueryKey(args.search);
+  let entries = latestPluginMentionSearchEntries(
+    args.queryClient,
+    args.search,
+  ).map((entry) => ({ group: entry.group, current: false }));
+  for await (const group of streamPluginMentionSearch(
+    args.search,
+    args.signal,
+  )) {
+    entries = withReportedMentionGroup(entries, group);
+    args.queryClient.setQueryData<PluginMentionSearchEntry[]>(
+      queryKey,
+      entries,
+    );
+  }
+  return entries.filter((entry) => entry.current);
+}
+
+function latestPluginMentionSearchEntries(
+  queryClient: QueryClient,
+  search: PluginMentionSearchArgs,
+): PluginMentionSearchEntry[] {
+  let latest: PluginMentionSearchEntry[] = [];
+  let latestUpdatedAt = -1;
+  for (const [key, data] of queryClient.getQueriesData<
+    PluginMentionSearchEntry[]
+  >({ queryKey: pluginMentionSearchScopeQueryKeyPrefix(search) })) {
+    const updatedAt = queryClient.getQueryState(key)?.dataUpdatedAt ?? -1;
+    if (data !== undefined && updatedAt > latestUpdatedAt) {
+      latest = data;
+      latestUpdatedAt = updatedAt;
+    }
+  }
+  return latest;
+}
+
+function withReportedMentionGroup(
+  entries: readonly PluginMentionSearchEntry[],
+  group: PluginMentionSearchGroup,
+): PluginMentionSearchEntry[] {
+  const reported = { group, current: true };
+  const index = entries.findIndex(
+    (entry) =>
+      entry.group.pluginId === group.pluginId &&
+      entry.group.providerId === group.providerId,
+  );
+  return index === -1
+    ? [...entries, reported]
+    : entries.map((entry, i) => (i === index ? reported : entry));
 }

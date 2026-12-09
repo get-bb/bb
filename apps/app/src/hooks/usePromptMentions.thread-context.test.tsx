@@ -8,7 +8,7 @@ import { usePromptMentions } from "./usePromptMentions";
 const mocks = vi.hoisted(() => ({
   usePathSuggestions: vi.fn(),
   usePluginContributions: vi.fn(),
-  usePluginMentionSearches: vi.fn(),
+  usePluginMentionSearch: vi.fn(),
   useSidebarNavigation: vi.fn(),
   useThreadMentionCandidates: vi.fn(),
 }));
@@ -20,7 +20,7 @@ vi.mock("./usePathSuggestions", () => ({
 
 vi.mock("./queries/plugin-contribution-queries", () => ({
   usePluginContributions: mocks.usePluginContributions,
-  usePluginMentionSearches: mocks.usePluginMentionSearches,
+  usePluginMentionSearch: mocks.usePluginMentionSearch,
 }));
 
 vi.mock("./queries/sidebar-navigation-query", () => ({
@@ -41,10 +41,9 @@ beforeEach(() => {
   mocks.usePluginContributions.mockReturnValue({
     data: { mentionProviders: [] },
   });
-  mocks.usePluginMentionSearches.mockReturnValue({
-    data: [],
+  mocks.usePluginMentionSearch.mockReturnValue({
+    data: undefined,
     isLoading: false,
-    isFetching: false,
     isError: false,
   });
   mocks.useSidebarNavigation.mockReturnValue({ data: undefined });

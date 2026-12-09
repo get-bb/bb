@@ -7,10 +7,12 @@ import {
 } from "./namedMentionSuggestions";
 import { buildPathMentionSuggestions } from "./pathMentionSuggestions";
 import { buildPluginMentionSuggestions } from "./pluginMentionSuggestions";
+import type { PluginMentionSearchEntry } from "./cache-owners/plugin-cache-owner";
 import {
   usePluginContributions,
-  usePluginMentionSearches,
+  usePluginMentionSearch,
 } from "./queries/plugin-contribution-queries";
+import type { PluginMentionSearchGroup } from "./queries/plugin-contribution-requests";
 import { useSidebarNavigation } from "./queries/sidebar-navigation-query";
 import { useThreadMentionCandidates } from "./queries/thread-queries";
 import { buildThreadMentionSuggestions } from "./threadMentionSuggestions";
@@ -103,6 +105,21 @@ function buildPluginMentionTriggers(
   );
 }
 
+function orderMentionGroups(
+  entries: readonly PluginMentionSearchEntry[],
+  providers: readonly { pluginId: string; id: string }[],
+): PluginMentionSearchGroup[] {
+  const rank = (group: PluginMentionSearchGroup) => {
+    const index = providers.findIndex(
+      (provider) =>
+        provider.pluginId === group.pluginId &&
+        provider.id === group.providerId,
+    );
+    return index === -1 ? providers.length : index;
+  };
+  return entries.map((entry) => entry.group).sort((a, b) => rank(a) - rank(b));
+}
+
 export function usePromptMentionTriggers(): readonly PluginMentionTrigger[] {
   const mentionProviders = usePluginContributions().data?.mentionProviders;
   return useMemo(
@@ -139,27 +156,22 @@ export function usePromptMentions(
     enabled: includeBuiltInSources && hasQuery,
   });
   const pluginContributions = usePluginContributions();
-  const matchingMentionProviders = useMemo(
-    () =>
-      (pluginContributions.data?.mentionProviders ?? []).filter((provider) =>
-        provider.triggers.includes(trigger),
-      ),
-    [pluginContributions.data?.mentionProviders, trigger],
-  );
-  const hasMentionProviders = matchingMentionProviders.length > 0;
+  const hasMentionProviders =
+    pluginContributions.data?.mentionProviders.some((provider) =>
+      provider.triggers.includes(trigger),
+    ) ?? false;
   const debouncedQuery = useDebouncedValue(
     trimmedQuery,
     PATH_SUGGESTION_DEBOUNCE_MS,
   );
   const pluginSearchMatchesInput = debouncedQuery === trimmedQuery;
-  const pluginSearch = usePluginMentionSearches(
+  const pluginSearch = usePluginMentionSearch(
     {
       trigger,
       query: debouncedQuery,
       projectId: projectId ?? null,
       threadId: options.currentThreadId ?? null,
     },
-    matchingMentionProviders,
     {
       enabled:
         hasMentionProviders &&
@@ -229,12 +241,20 @@ export function usePromptMentions(
       limit: PROMPT_MENTION_SOURCE_LIMIT,
     });
   }, [sectionCandidates, includeBuiltInSources, trimmedQuery]);
+  const mentionProviders = pluginContributions.data?.mentionProviders;
   const pluginSuggestions = useMemo(
     () =>
       hasMentionProviders && pluginSearchMatchesInput
-        ? buildPluginMentionSuggestions(pluginSearch.data ?? [])
+        ? buildPluginMentionSuggestions(
+            orderMentionGroups(pluginSearch.data ?? [], mentionProviders ?? []),
+          )
         : [],
-    [hasMentionProviders, pluginSearch.data, pluginSearchMatchesInput],
+    [
+      hasMentionProviders,
+      mentionProviders,
+      pluginSearch.data,
+      pluginSearchMatchesInput,
+    ],
   );
   const results = useMemo(
     () =>

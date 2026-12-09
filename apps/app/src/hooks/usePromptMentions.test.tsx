@@ -22,6 +22,58 @@ function responseJson(body: unknown): Response {
   });
 }
 
+interface MentionGroupLine {
+  pluginId: string;
+  providerId: string;
+  label: string;
+  items: Array<{
+    itemId: string;
+    title: string;
+    subtitle: string | null;
+    icon: string | null;
+  }>;
+}
+
+function mentionGroup(
+  pluginId: string,
+  providerId: string,
+  titles: string[],
+): MentionGroupLine {
+  return {
+    pluginId,
+    providerId,
+    label: providerId,
+    items: titles.map((title) => ({
+      itemId: `${providerId}:${title}`,
+      title,
+      subtitle: null,
+      icon: null,
+    })),
+  };
+}
+
+function streamedSearch() {
+  const encoder = new TextEncoder();
+  let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+  const response = new Response(
+    new ReadableStream<Uint8Array>({
+      start(next) {
+        controller = next;
+      },
+    }),
+    { headers: { "content-type": "application/x-ndjson" } },
+  );
+  return {
+    response,
+    send(group: MentionGroupLine) {
+      controller?.enqueue(encoder.encode(`${JSON.stringify(group)}\n`));
+    },
+    end() {
+      controller?.close();
+    },
+  };
+}
+
 function urlForFetchInput(input: RequestInfo | URL): string {
   if (typeof input === "string") return input;
   if (input instanceof URL) return input.toString();
@@ -43,25 +95,12 @@ describe("usePromptMentions", () => {
     vi.mocked(sdk.system.config).mockResolvedValue(makeSystemConfig());
     let releaseSecondSearch: (() => void) | null = null;
     let searchCount = 0;
-    const searchResponse = (title: string) =>
-      responseJson({
-        ok: true,
-        groups: [
-          {
-            pluginId: "github",
-            providerId: "issues",
-            label: "GitHub issues",
-            items: [
-              {
-                itemId: `issue:${title}`,
-                title,
-                subtitle: "owner/repo",
-                icon: null,
-              },
-            ],
-          },
-        ],
-      });
+    const searchResponse = (title: string) => {
+      const search = streamedSearch();
+      search.send(mentionGroup("github", "issues", [title]));
+      search.end();
+      return search.response;
+    };
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = urlForFetchInput(input);
       if (url === "/api/v1/plugins/contributions") {
@@ -133,36 +172,12 @@ describe("usePromptMentions", () => {
       expect(result.current.isRefreshing).toBe(false);
     });
   });
-
-  it("queries each matching provider independently and renders fast groups while slow providers refresh", async () => {
+  it("streams provider groups into one search and keeps a slow provider's last results until it reports", async () => {
     vi.mocked(sdk.system.config).mockResolvedValue(makeSystemConfig());
-    let releaseSlow: (() => void) | null = null;
-    const requestedUrls: string[] = [];
-    const groupResponse = (
-      pluginId: string,
-      providerId: string,
-      label: string,
-      title: string,
-    ) =>
-      responseJson({
-        ok: true,
-        groups: [
-          {
-            pluginId,
-            providerId,
-            label,
-            items: [
-              {
-                itemId: `${providerId}:${title}`,
-                title,
-                subtitle: null,
-                icon: null,
-              },
-            ],
-          },
-        ],
-      });
-
+    const searches: Array<{
+      query: string | null;
+      stream: ReturnType<typeof streamedSearch>;
+    }> = [];
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = urlForFetchInput(input);
       if (url === "/api/v1/plugins/contributions") {
@@ -170,42 +185,19 @@ describe("usePromptMentions", () => {
           responseJson({
             threadActions: [],
             mentionProviders: [
-              {
-                pluginId: "slow-plugin",
-                id: "slow",
-                label: "Slow",
-                triggers: ["#"],
-              },
-              {
-                pluginId: "fast-plugin",
-                id: "fast",
-                label: "Fast",
-                triggers: ["#"],
-              },
+              { pluginId: "a", id: "slow", label: "Slow", triggers: ["#"] },
+              { pluginId: "b", id: "fast", label: "Fast", triggers: ["#"] },
             ],
           }),
         );
       }
       if (url.startsWith("/api/v1/plugins/mentions/search?")) {
-        requestedUrls.push(url);
-        const params = new URL(url, "http://localhost").searchParams;
-        const pluginId = params.get("pluginId");
-        const providerId = params.get("providerId");
-        const q = params.get("q");
-        if (pluginId === "fast-plugin" && providerId === "fast") {
-          return Promise.resolve(
-            groupResponse("fast-plugin", "fast", "Fast", `Fast:${q}`),
-          );
-        }
-        if (pluginId === "slow-plugin" && providerId === "slow") {
-          return new Promise<Response>((resolve) => {
-            releaseSlow = () =>
-              resolve(
-                groupResponse("slow-plugin", "slow", "Slow", `Slow:${q}`),
-              );
-          });
-        }
-        return Promise.resolve(responseJson({ ok: true, groups: [] }));
+        const stream = streamedSearch();
+        searches.push({
+          query: new URL(url, "http://localhost").searchParams.get("q"),
+          stream,
+        });
+        return Promise.resolve(stream.response);
       }
       throw new Error(`unexpected fetch ${url}`);
     });
@@ -229,38 +221,41 @@ describe("usePromptMentions", () => {
     await waitFor(() => {
       expect(result.current.triggers).toContain("#");
     });
+    const titles = () =>
+      result.current.results.suggestions.map((item) => item.replacement);
 
     rerender({ mention: { text: "bug", trigger: "#" } });
-    await waitFor(() => {
-      expect(result.current.results.suggestions).toHaveLength(1);
-    });
-    expect(requestedUrls).toHaveLength(2);
-    expect(requestedUrls[0]).toContain("pluginId=slow-plugin");
-    expect(requestedUrls[0]).toContain("providerId=slow");
-    expect(requestedUrls[1]).toContain("pluginId=fast-plugin");
-    expect(requestedUrls[1]).toContain("providerId=fast");
-    expect(result.current.results.suggestions[0]).toMatchObject({
-      kind: "plugin",
-      pluginId: "fast-plugin",
-      providerId: "fast",
-      title: "Fast:bug",
-    });
-    expect(result.current.isLoading).toBe(false);
+    await waitFor(() => expect(searches).toHaveLength(1));
+    act(() =>
+      searches[0]!.stream.send(mentionGroup("b", "fast", ["fast bug"])),
+    );
+    await waitFor(() => expect(titles()).toEqual(["fast bug"]));
     expect(result.current.isRefreshing).toBe(true);
 
     act(() => {
-      releaseSlow?.();
+      searches[0]!.stream.send(mentionGroup("a", "slow", ["slow bug"]));
+      searches[0]!.stream.end();
     });
-    await waitFor(() => {
-      expect(result.current.isRefreshing).toBe(false);
-    });
-    expect(
-      result.current.results.suggestions.map((item) => item.replacement),
-    ).toEqual(["Slow:bug", "Fast:bug"]);
+    await waitFor(() => expect(result.current.isRefreshing).toBe(false));
+    expect(titles()).toEqual(["slow bug", "fast bug"]);
 
-    rerender({ mention: { text: "bug", trigger: "@" } });
-    expect(
-      result.current.results.suggestions.some((item) => item.kind === "plugin"),
-    ).toBe(false);
+    rerender({ mention: { text: "bugs", trigger: "#" } });
+    await waitFor(() => expect(searches).toHaveLength(2));
+    expect(searches[1]!.query).toBe("bugs");
+    act(() =>
+      searches[1]!.stream.send(mentionGroup("b", "fast", ["fast bugs"])),
+    );
+    await waitFor(() =>
+      expect([...titles()].sort()).toEqual(["fast bugs", "slow bug"]),
+    );
+    expect(result.current.isRefreshing).toBe(true);
+
+    act(() => {
+      searches[1]!.stream.send(mentionGroup("a", "slow", []));
+      searches[1]!.stream.end();
+    });
+    await waitFor(() => expect(result.current.isRefreshing).toBe(false));
+    expect(titles()).toEqual(["fast bugs"]);
+    expect(searches).toHaveLength(2);
   });
 });

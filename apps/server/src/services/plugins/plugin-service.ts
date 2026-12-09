@@ -524,10 +524,8 @@ export interface PluginService {
     query: string;
     projectId: string | null;
     threadId: string | null;
-    pluginId: string | null;
-    providerId: string | null;
     signal: AbortSignal;
-  }): Promise<PluginMentionSearchGroup[]>;
+  }): AsyncIterable<PluginMentionSearchGroup>;
   resolveMention(args: {
     pluginId: string;
     itemId: string;
@@ -542,6 +540,11 @@ export interface PluginService {
 }
 
 const DEFAULT_MENTION_SEARCH_TIMEOUT_MS = 2_000;
+
+interface PendingMentionSearch {
+  index: number;
+  group: PluginMentionSearchGroup;
+}
 const DEFAULT_MENTION_RESOLVE_TIMEOUT_MS = 10_000;
 const DEFAULT_PROVIDER_ENV_RESOLVE_TIMEOUT_MS = 5_000;
 const DEFAULT_STABILIZATION_WINDOW_MS = 30_000;
@@ -2871,19 +2874,17 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       return contributions;
     },
 
-    async searchMentions(args) {
-      const entries = [...loaded.entries()]
-        .filter(([id]) => args.pluginId === null || id === args.pluginId)
-        .sort(([a], [b]) => a.localeCompare(b));
-      if (entries.length === 0) return [];
-      const tasks: Array<Promise<PluginMentionSearchGroup | null>> = [];
+    async *searchMentions(args) {
+      const entries = [...loaded.entries()].sort(([a], [b]) =>
+        a.localeCompare(b),
+      );
+      const pending = new Map<number, Promise<PendingMentionSearch>>();
       for (const [id, plugin] of entries) {
         for (const record of [...plugin.handle.mentionProviders]) {
-          if (args.providerId !== null && record.id !== args.providerId) {
-            continue;
-          }
           if (!record.triggers.includes(args.trigger)) continue;
-          tasks.push(
+          const index = pending.size;
+          pending.set(
+            index,
             (async () => {
               const outcome = await invokeWrapped(
                 plugin,
@@ -2907,20 +2908,24 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
                 },
                 args.signal,
               );
-              if (!outcome.ok || outcome.value.length === 0) return null;
               return {
-                pluginId: id,
-                providerId: record.id,
-                label: record.label,
-                items: outcome.value,
+                index,
+                group: {
+                  pluginId: id,
+                  providerId: record.id,
+                  label: record.label,
+                  items: outcome.ok ? outcome.value : [],
+                },
               };
             })(),
           );
         }
       }
-      return (await Promise.all(tasks)).filter(
-        (group): group is PluginMentionSearchGroup => group !== null,
-      );
+      while (pending.size > 0) {
+        const settled = await Promise.race(pending.values());
+        pending.delete(settled.index);
+        yield settled.group;
+      }
     },
 
     async resolveMention({ pluginId, itemId }) {
