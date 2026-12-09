@@ -4,33 +4,40 @@ import { PLUGINS_INSTALLED_DESCRIPTION } from "@/components/plugin/plugins-colle
 import { SETTINGS_ROUTE_PATH } from "@/lib/route-paths";
 
 export const SETTINGS_NAV_GROUPS = [
-  { id: "app", label: null },
+  { id: "bb", label: null },
+  { id: "interface", label: "Interface" },
   { id: "agents", label: "Agents" },
-  { id: "projects", label: "Projects & machines" },
+  { id: "projects", label: "Projects" },
+  { id: "machines", label: "Machines & devices" },
   { id: "plugins", label: "Plugins" },
 ] as const;
 
 type SettingsNavGroupId = (typeof SETTINGS_NAV_GROUPS)[number]["id"];
 
 export const SETTINGS_NAV_SECTIONS = [
-  { group: "app", icon: "Settings", id: "general", label: "General" },
-  { group: "app", icon: "Palette", id: "appearance", label: "Appearance" },
+  { group: "bb", icon: "Settings", id: "general", label: "General" },
+  { group: "bb", icon: "PackageReceive", id: "updates", label: "Updates" },
+  { group: "bb", icon: "Beaker", id: "experiments", label: "Experiments" },
   {
-    group: "app",
-    icon: "SlidersHorizontal",
-    id: "keyboard",
-    label: "Keyboard",
-  },
-  { group: "app", icon: "Browser", id: "browser", label: "Browser" },
-  { group: "app", icon: "File", id: "files", label: "Files" },
-  { group: "app", icon: "PackageReceive", id: "updates", label: "Updates" },
-  { group: "app", icon: "Beaker", id: "experiments", label: "Experiments" },
-  {
-    group: "app",
+    group: "bb",
     icon: "MessageSquare",
     id: "community",
     label: "Help & community",
   },
+  {
+    group: "interface",
+    icon: "Palette",
+    id: "appearance",
+    label: "Appearance",
+  },
+  {
+    group: "interface",
+    icon: "SlidersHorizontal",
+    id: "keyboard",
+    label: "Keyboard",
+  },
+  { group: "interface", icon: "Browser", id: "browser", label: "Browser" },
+  { group: "interface", icon: "File", id: "files", label: "Files" },
   { group: "agents", icon: "Bot", id: "providers", label: "Providers" },
   {
     group: "agents",
@@ -38,27 +45,27 @@ export const SETTINGS_NAV_SECTIONS = [
     id: "ai-services",
     label: "AI services",
   },
+  { group: "projects", icon: "FolderGit", id: "projects", label: "Projects" },
   {
-    group: "agents",
+    group: "projects",
     icon: "Lock",
     id: "environment-variables",
     label: "Environment variables",
   },
-  { group: "projects", icon: "FolderGit", id: "projects", label: "Projects" },
   {
     group: "projects",
     icon: "Archive",
     id: "archived",
     label: "Archived threads",
   },
-  { group: "projects", icon: "Laptop", id: "machines", label: "Machines" },
+  { group: "machines", icon: "Laptop", id: "machines", label: "Machines" },
   {
-    group: "projects",
+    group: "machines",
     icon: "SquareUnlock02",
     id: "devices",
     label: "Devices",
   },
-  { group: "projects", icon: "Smartphone", id: "mobile", label: "Mobile" },
+  { group: "machines", icon: "Smartphone", id: "mobile", label: "Mobile" },
   {
     group: "plugins",
     icon: "Plug02",
