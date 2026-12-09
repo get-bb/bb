@@ -16,8 +16,7 @@ export default async function personalWorkspacePlugin(
     description: "Create a personal directory without a project.",
     icon: "Folder",
     requires: { projectless: true },
-    async create({ host: machine, pathKey, report, signal }) {
-      report.step("Preparing personal folder…");
+    async create({ host: machine, pathKey, signal }) {
       try {
         const created = await host.call(
           "createWorkspace",

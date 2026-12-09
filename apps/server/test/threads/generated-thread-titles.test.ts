@@ -210,8 +210,8 @@ describe("generated thread titles", () => {
 
       await vi.waitFor(() => {
         expect(completeTitle).toHaveBeenCalledTimes(1);
-        expect(provisioningEntries(harness, thread.id)[0]?.key).toBe(
-          "workspace-started",
+        expect(provisioningEntries(harness, thread.id)[0]?.text).toBe(
+          "Preparing Worktree…",
         );
       });
       expect(getThread(harness.db, thread.id)?.environmentId).toBeNull();

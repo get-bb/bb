@@ -1046,7 +1046,7 @@ describe("environment providers are asked inside provisioning", () => {
       expect(contexts[0]?.thread.id).toBe(created.id);
       expect(contexts[0]?.inputs).toEqual({ image: "img", cpus: 2 });
       const entries = blockEntries(harness, created.id);
-      expect(entries[0]).toEqual(["step", "Preparing environment"]);
+      expect(entries[0]).toEqual(["step", "Preparing Fake container…"]);
       expect(
         provisioningEvents(harness, created.id).every(
           (event) => event.status === "active",
