@@ -39,6 +39,7 @@ import {
   acpUpdateNotificationParamsSchema,
   acpWarningNotificationParamsSchema,
 } from "./bridge-protocol.js";
+import { ACP_BRIDGE_MCP_SERVER_NAME } from "./bridge/tool-proxy-mcp.js";
 import {
   GENERIC_ACP_DIALECT,
   type AcpDelegationReport,
@@ -188,6 +189,7 @@ interface AcpOpenToolCall {
   event: AcpToolCallUpdateEvent;
   clientFileWrites?: Extract<AcpToolCallContent, { type: "diff" }>[];
   openedType: DeltaItemShape["type"];
+  injectedNotificationSeen?: true;
   permissionTitle?: string;
   delegation?: AcpDelegationReport;
 }
@@ -326,8 +328,24 @@ export function createAcpDeltaTranslator(
   }
 
   function noteInjectedToolCall(threadId: string, toolName: string): void {
+    const calls = threadCallEntries({ threadId });
+    const announcedExecuteCall = calls.find(([, open]) => {
+      const { kind, rawInput } = open.event;
+      return (
+        !open.injectedNotificationSeen &&
+        kind === "execute" &&
+        isJsonObject(rawInput) &&
+        rawInput["ServerName"] === ACP_BRIDGE_MCP_SERVER_NAME &&
+        rawInput["ToolName"] === toolName
+      );
+    })?.[1];
+    if (announcedExecuteCall !== undefined) {
+      announcedExecuteCall.injectedNotificationSeen = true;
+      return;
+    }
+
     const tool = injectedToolsByName.get(toolName) ?? { name: toolName };
-    const candidates = threadCallEntries({ threadId }).filter(
+    const candidates = calls.filter(
       ([key, open]) =>
         !injectedToolBindings.has(key) && isInjectedToolCandidate(open.event),
     );
@@ -882,19 +900,7 @@ export function createAcpDeltaTranslator(
         }
         const openedType =
           refreshed.length > 0 ? mergedType : (open?.openedType ?? mergedType);
-        mergedToolCalls.set(key, {
-          event: merged,
-          openedType,
-          ...(open?.permissionTitle === undefined
-            ? {}
-            : { permissionTitle: open.permissionTitle }),
-          ...(open?.delegation === undefined
-            ? {}
-            : { delegation: open.delegation }),
-          ...(open?.clientFileWrites === undefined
-            ? {}
-            : { clientFileWrites: open.clientFileWrites }),
-        });
+        mergedToolCalls.set(key, { ...open, event: merged, openedType });
         if (
           event.status === "in_progress" &&
           mergedType === "command" &&
