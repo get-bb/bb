@@ -20,6 +20,11 @@ import {
   nameOf,
   signInMethods,
 } from "./providers.js";
+import {
+  ACCOUNT_POOL_PROVIDERS,
+  accountPoolProviders,
+  type AccountPool,
+} from "./account-pool.js";
 import { STAND_IN_ENV, standInProviders } from "./stand-in.js";
 import { createSignInStore, type SignInStore } from "./store.js";
 
@@ -28,6 +33,7 @@ export interface SignIns {
   readonly flows: SignInFlows;
   providers(): readonly Provider[];
   describe(provider: Provider): SignInProvider;
+  listed(): Promise<SignInProvider[]>;
   dispose(): void;
 }
 
@@ -36,6 +42,7 @@ export interface SignInsArgs {
   agentName: string;
   log: (message: string, detail?: unknown) => void;
   standInUrl?: string | undefined;
+  accountPool?: AccountPool | undefined;
 }
 
 export function createSignIns(args: SignInsArgs): SignIns {
@@ -48,6 +55,9 @@ export function createSignIns(args: SignInsArgs): SignIns {
     ...(standInUrl === undefined || standInUrl === ""
       ? []
       : standInProviders(standInUrl)),
+    ...(args.accountPool === undefined
+      ? []
+      : accountPoolProviders(args.accountPool.ask)),
     ...modelProviders(),
   ];
   const providers = (): readonly Provider[] => offered;
@@ -87,11 +97,26 @@ export function createSignIns(args: SignInsArgs): SignIns {
     };
   }
 
+  async function listed(): Promise<SignInProvider[]> {
+    const poolOn =
+      (await args.accountPool?.present().catch(() => false)) === true;
+    const pooled = new Set<string>(ACCOUNT_POOL_PROVIDERS);
+    return offered
+      .filter(
+        (provider) =>
+          poolOn ||
+          !pooled.has(provider.id) ||
+          store.records()[provider.id] !== undefined,
+      )
+      .map(describe);
+  }
+
   return {
     store,
     flows,
     providers,
     describe,
+    listed,
     dispose() {
       flows.dispose();
     },
@@ -128,7 +153,7 @@ export function registerSignInsRpc(bb: BbPluginApi, signIns: SignIns): void {
   bb.rpc.register(signInsRpcContract, {
     "signIns.list": async () => ({
       holder: "server" as const,
-      providers: signIns.providers().map(signIns.describe),
+      providers: await signIns.listed(),
     }),
     "signIns.start": ({ provider, kind }) =>
       refusing(() => flows.start(provider, kind)),

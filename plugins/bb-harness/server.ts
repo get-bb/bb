@@ -21,6 +21,7 @@ import {
 } from "./src/idle-compaction.js";
 import { createEchoModels } from "./src/echo-model.js";
 import { createAgentModels } from "./src/models.js";
+import { accountPoolFrom } from "./src/sign-ins/account-pool.js";
 import { createSignIns, registerSignInsRpc } from "./src/sign-ins/service.js";
 import { systemPromptFor } from "./src/system-prompt.js";
 import { createBbTool } from "./src/bb-tool.js";
@@ -74,6 +75,7 @@ export default function plugin(bb: BbPluginApi): void {
     directory: bb.storage.experimental_directory(),
     agentName: "bb",
     log,
+    accountPool: accountPoolFrom(bb),
   });
   registerSignInsRpc(bb, signIns);
   const agentModels = createAgentModels({
