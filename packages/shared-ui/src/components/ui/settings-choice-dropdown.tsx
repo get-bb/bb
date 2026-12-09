@@ -40,7 +40,11 @@ export function ChoiceDropdownSetting({
   return (
     <SettingsWithControl label={label} description={description}>
       <div className="flex w-full min-w-0 items-center gap-2 @min-[36rem]/settings:w-auto">
-        {children}
+        {children === undefined || children === null ? null : (
+          <div className="order-last flex shrink-0 items-center gap-2 @min-[36rem]/settings:order-none">
+            {children}
+          </div>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button

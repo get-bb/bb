@@ -45,7 +45,8 @@ import {
 } from "@/hooks/useUpdateInventory";
 import { recordTelemetryEvent } from "@/components/onboarding/onboarding-telemetry";
 import {
-  MobileAppUpdatesSection,
+  BbUpdatesCard,
+  MobileAppUpdateRow,
   UpdateActionButton,
   UpdatesSettingsSection,
 } from "./UpdatesSettingsSection";
@@ -2262,7 +2263,7 @@ The published lede.
   );
 });
 
-describe("MobileAppUpdatesSection", () => {
+describe("MobileAppUpdateRow", () => {
   const android = {
     platform: "android" as const,
     label: "0.39.0 (build 400)",
@@ -2278,10 +2279,12 @@ describe("MobileAppUpdatesSection", () => {
     updatedAt: "2026-12-07T00:00:00.000Z",
   };
 
-  function renderRow(props: Parameters<typeof MobileAppUpdatesSection>[0]) {
+  function renderRow(props: Parameters<typeof MobileAppUpdateRow>[0]) {
     return render(
       <TooltipProvider>
-        <MobileAppUpdatesSection {...props} />
+        <BbUpdatesCard>
+          <MobileAppUpdateRow {...props} />
+        </BbUpdatesCard>
       </TooltipProvider>,
     );
   }

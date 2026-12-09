@@ -1622,29 +1622,7 @@ export function UpdatePreferencesSection({
   );
 }
 
-export function MobileAppUpdatesSection({
-  install,
-  androidRelease,
-  checkingAndroidRelease,
-}: {
-  install: MobileAppInstall;
-  androidRelease: SystemMobileAppReleasesResponse["android"];
-  checkingAndroidRelease: boolean;
-}) {
-  return (
-    <div data-updates-domain="mobile-app">
-      <SettingsSection title="Mobile app" bodyClassName="overflow-hidden p-0">
-        <MobileAppUpdateRow
-          install={install}
-          androidRelease={androidRelease}
-          checkingAndroidRelease={checkingAndroidRelease}
-        />
-      </SettingsSection>
-    </div>
-  );
-}
-
-function MobileAppUpdateRow({
+export function MobileAppUpdateRow({
   install,
   androidRelease,
   checkingAndroidRelease,
@@ -1662,61 +1640,64 @@ function MobileAppUpdateRow({
       : null;
   const openDownload = () => openUrlInExternalBrowser(install.downloadUrl);
   return (
-    <UpdatesRow
-      note={
-        install.updateNeeded
-          ? `${RECOMMENDED_MOBILE_APP.updateReason} ${RECOMMENDED_MOBILE_APP.updateBenefit}`
-          : install.platform === "ios"
-            ? "TestFlight installs new versions of the bb app."
-            : null
-      }
-      leading={
-        <span data-bb-update-role="mobile-app" aria-hidden>
-          <MobilePlatformIcon platform={install.platform} />
-        </span>
-      }
-      actions={
-        <RowActions>
-          {install.updateNeeded ? (
-            <RowStateControl
-              state="update-available"
-              buttonLabel="Get the latest app"
-              actionLabel="Open the bb app download"
-              onClick={openDownload}
-            />
-          ) : newerAndroidBuild !== null ? (
-            <RowStateControl
-              state="update-available"
-              actionIcon="Download"
-              actionLabel="Download the latest Android app"
-              actionTooltip="Download"
-              onClick={openDownload}
-            />
-          ) : install.platform === "ios" ? (
-            <UpdateActionButton
-              label="Open the bb app in TestFlight"
-              icon="ExternalLink"
-              iconPosition="end"
-              visibleLabel="Open TestFlight"
-              className="-ml-2.5 @min-[24rem]/update-row:ml-0"
-              onClick={openDownload}
-            />
-          ) : checkingAndroidRelease ? (
-            <RowStateControl live state="in-progress" />
-          ) : androidRelease === null || install.androidVersionCode === null ? (
-            <RowStateControl state="latest-unknown" />
-          ) : (
-            <RowStateControl state="up-to-date" />
-          )}
-        </RowActions>
-      }
-    >
-      <RowName
-        name="bb app"
-        current={install.label}
-        latest={newerAndroidBuild}
-      />
-    </UpdatesRow>
+    <div data-updates-domain="mobile-app">
+      <UpdatesRow
+        note={
+          install.updateNeeded
+            ? `${RECOMMENDED_MOBILE_APP.updateReason} ${RECOMMENDED_MOBILE_APP.updateBenefit}`
+            : install.platform === "ios"
+              ? "TestFlight installs new versions of the bb app."
+              : null
+        }
+        leading={
+          <span data-bb-update-role="mobile-app" aria-hidden>
+            <MobilePlatformIcon platform={install.platform} />
+          </span>
+        }
+        actions={
+          <RowActions>
+            {install.updateNeeded ? (
+              <RowStateControl
+                state="update-available"
+                buttonLabel="Get the latest app"
+                actionLabel="Open the bb app download"
+                onClick={openDownload}
+              />
+            ) : newerAndroidBuild !== null ? (
+              <RowStateControl
+                state="update-available"
+                actionIcon="Download"
+                actionLabel="Download the latest Android app"
+                actionTooltip="Download"
+                onClick={openDownload}
+              />
+            ) : install.platform === "ios" ? (
+              <UpdateActionButton
+                label="Open the bb app in TestFlight"
+                icon="ExternalLink"
+                iconPosition="end"
+                visibleLabel="Open TestFlight"
+                className="-ml-2.5 @min-[24rem]/update-row:ml-0"
+                onClick={openDownload}
+              />
+            ) : checkingAndroidRelease ? (
+              <RowStateControl live state="in-progress" />
+            ) : androidRelease === null ||
+              install.androidVersionCode === null ? (
+              <RowStateControl state="latest-unknown" />
+            ) : (
+              <RowStateControl state="up-to-date" />
+            )}
+          </RowActions>
+        }
+      >
+        <RowName
+          name="Mobile app"
+          current={install.label}
+          latest={newerAndroidBuild}
+        />
+      </UpdatesRow>
+    </div>
   );
 }
 
@@ -2462,14 +2443,14 @@ export function UpdatesSettingsSection() {
         ) : null}
         {serverAppRow}
         {releaseNotesPanel("server")}
+        {inventory.mobileApp === null ? null : (
+          <MobileAppUpdateRow
+            install={inventory.mobileApp}
+            androidRelease={mobileAppReleases.data?.android ?? null}
+            checkingAndroidRelease={mobileAppReleases.isLoading}
+          />
+        )}
       </BbUpdatesCard>
-      {inventory.mobileApp === null ? null : (
-        <MobileAppUpdatesSection
-          install={inventory.mobileApp}
-          androidRelease={mobileAppReleases.data?.android ?? null}
-          checkingAndroidRelease={mobileAppReleases.isLoading}
-        />
-      )}
 
       <ProviderCliUpdatesSection
         machines={inventory.machines}
