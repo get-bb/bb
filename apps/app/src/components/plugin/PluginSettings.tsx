@@ -456,6 +456,7 @@ function AutosavingPluginSetting({
 export function PluginSettingsForm({ pluginId }: { pluginId: string }) {
   const viewQuery = usePluginSettingsView(pluginId, { enabled: true });
   const view = viewQuery.data ?? null;
+  if (viewQuery.isPending) return <PluginSettingsFieldsSkeleton />;
   if (view === null || Object.keys(view.schema).length === 0) return null;
 
   return (
@@ -486,6 +487,16 @@ function PluginSettingsFieldSkeleton() {
   );
 }
 
+function PluginSettingsFieldsSkeleton() {
+  return (
+    <div className="space-y-4" role="status" aria-busy="true">
+      <span className="sr-only">Loading plugin settings…</span>
+      <PluginSettingsFieldSkeleton />
+      <PluginSettingsFieldSkeleton />
+    </div>
+  );
+}
+
 function PluginSettingsPageSkeleton() {
   return (
     <div
@@ -496,6 +507,9 @@ function PluginSettingsPageSkeleton() {
     >
       <span className="sr-only">Loading plugin settings…</span>
       <div aria-hidden>
+        <div className="mb-3 flex h-7 items-center">
+          <Skeleton className="h-3 w-24" />
+        </div>
         <header className="flex items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
             <Skeleton className="size-9 shrink-0" />

@@ -184,15 +184,6 @@ export function ArchivedThreadsSettingsSection() {
 
   return (
     <section className="space-y-5">
-      <div>
-        <h2 className="text-lg font-semibold text-foreground">
-          Archived threads
-        </h2>
-        <p className="mt-1 text-xs text-subtle-foreground">
-          Find and restore archived threads from across your projects.
-        </p>
-      </div>
-
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-56 flex-1">
           <Icon

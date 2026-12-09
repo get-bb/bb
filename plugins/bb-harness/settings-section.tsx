@@ -6,6 +6,7 @@ import {
   useRpc,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@bb/shared-ui/button";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import {
@@ -56,7 +57,7 @@ function describeSignIn(provider: SignInProvider): string {
 function Working({ children }: { children: string }) {
   return (
     <p className="flex items-center gap-2 text-xs text-muted-foreground">
-      <Icon name="Spinner" className="size-3.5 animate-spin" />
+      <ActivityMotion motion="spin" icon="Spinner" iconClassName="size-3.5" />
       {children}
     </p>
   );

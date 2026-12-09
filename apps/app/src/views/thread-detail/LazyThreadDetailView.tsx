@@ -8,7 +8,7 @@ import type { ThreadDetailView } from "./ThreadDetailView";
 function ThreadDetailViewLoading() {
   const { isBoundedPane } = usePaneContext();
   return (
-    <RouteLoadingSkeleton isBoundedPane={isBoundedPane}>
+    <RouteLoadingSkeleton isBoundedPane={isBoundedPane} variant="thread">
       <ThreadTimelineLoadingSkeleton />
     </RouteLoadingSkeleton>
   );

@@ -1,6 +1,7 @@
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import { Button } from "./button";
+import { ActivityMotion } from "./activity-motion";
 import { Icon, type IconName } from "./icon";
 
 const INLINE_TEXT_LINK_CLASS =
@@ -194,10 +195,12 @@ export function InlinePanel({
 export function PendingStatus({ children }: { children: ReactNode }) {
   return (
     <p role="status" className="flex items-center gap-2">
-      <Icon
-        name="Spinner"
+      <ActivityMotion
+        motion="spin"
+        icon="Spinner"
+        className="shrink-0 text-subtle-foreground"
+        iconClassName="size-3.5"
         aria-hidden
-        className="size-3.5 shrink-0 animate-spin text-subtle-foreground"
       />
       {children}
     </p>
@@ -253,7 +256,12 @@ export function CodeEntryForm({
         disabled={pending || !canSubmit}
       >
         {pending ? (
-          <Icon name="Spinner" aria-hidden className="size-4 animate-spin" />
+          <ActivityMotion
+            motion="spin"
+            icon="Spinner"
+            iconClassName="size-4"
+            aria-hidden
+          />
         ) : null}
         {submitLabel}
       </Button>

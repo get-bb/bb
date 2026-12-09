@@ -26,6 +26,22 @@ export const useGitStatus = createGitStatusHook(useGitStatusQuery);
 
 export const useGitWorkspaces = createGitWorkspacesHook(useGitStatusQuery);
 
+export function useGitStatusRows(environmentIds: readonly string[]) {
+  return useGitStatusQuery({
+    keys: [...environmentIds],
+    enabled: environmentIds.length > 0,
+  }).data;
+}
+
+export function useGitOtherRepoChanges(environmentIds: readonly string[]) {
+  return useRpcKeyedQuery({
+    contract: gitRpcContract,
+    method: "otherRepoChanges",
+    keys: environmentIds,
+    enabled: environmentIds.length > 0,
+  }).data;
+}
+
 export function useShowGitChanges(): boolean {
   return useSettings().values?.[GIT_SHOW_CHANGES_SETTING] === true;
 }

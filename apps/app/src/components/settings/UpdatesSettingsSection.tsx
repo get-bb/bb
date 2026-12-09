@@ -28,6 +28,7 @@ import {
   type UpdateState,
 } from "@bb/domain/update-state";
 import { Button, type ButtonProps } from "@bb/shared-ui/button";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import { persistentHostIconName } from "@/lib/host-display";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -187,10 +188,12 @@ export function UpdateActionButton({
       onClick={onClick}
     >
       {iconPosition === "end" ? visibleLabel : null}
-      <Icon
+      <ActivityMotion
+        motion="spin"
+        active={loading}
+        icon={loading ? "Spinner" : icon}
+        iconClassName="size-3.5"
         aria-hidden
-        name={loading ? "Spinner" : icon}
-        className={cn("size-3.5", loading && "animate-spin")}
       />
       {iconPosition === "start" ? visibleLabel : null}
     </Button>
@@ -409,7 +412,12 @@ function RowStateControl({
           onClick={onClick}
         >
           {loading ? (
-            <Icon aria-hidden name="Loading" className="size-3 animate-spin" />
+            <ActivityMotion
+              motion="spin"
+              icon="Loading"
+              iconClassName="size-3"
+              aria-hidden
+            />
           ) : (
             buttonLeading
           )}
@@ -444,12 +452,13 @@ function RowStateControl({
       data-update-state={state}
       className="flex size-7 shrink-0 items-center justify-center"
     >
-      <Icon
+      <ActivityMotion
+        motion="spin"
+        active={spin}
         aria-hidden
-        name={icon}
-        className={cn(
+        icon={icon}
+        iconClassName={cn(
           "size-4",
-          spin && "animate-spin",
           presentation.tone === "muted" &&
             (state === "up-to-date" ? "text-input" : "text-subtle-foreground"),
           presentation.tone === "error" && "text-destructive",
@@ -621,7 +630,6 @@ export function BbAppUpdateRows({
         name,
         <RowStateControl
           state="restart-required"
-          buttonLeading={<BbLogo className="size-3" />}
           buttonLabel="Relaunch"
           actionLabel="Relaunch bb to finish updating"
           onClick={() => onRelaunchDesktop?.()}
@@ -1194,9 +1202,10 @@ function ProviderAvatar({
             className={cn("size-3.5", manual && "opacity-60")}
           />
           {item.activity === "running" ? (
-            <span
+            <ActivityMotion
+              motion="spin"
               aria-hidden
-              className="absolute -inset-0.5 animate-spin rounded-full border-2 border-transparent border-t-foreground motion-reduce:animate-none"
+              className="absolute -inset-0.5 rounded-full border-2 border-transparent border-t-foreground"
             />
           ) : null}
           {item.failure !== null ? (
@@ -1622,29 +1631,7 @@ export function UpdatePreferencesSection({
   );
 }
 
-export function MobileAppUpdatesSection({
-  install,
-  androidRelease,
-  checkingAndroidRelease,
-}: {
-  install: MobileAppInstall;
-  androidRelease: SystemMobileAppReleasesResponse["android"];
-  checkingAndroidRelease: boolean;
-}) {
-  return (
-    <div data-updates-domain="mobile-app">
-      <SettingsSection title="Mobile app" bodyClassName="overflow-hidden p-0">
-        <MobileAppUpdateRow
-          install={install}
-          androidRelease={androidRelease}
-          checkingAndroidRelease={checkingAndroidRelease}
-        />
-      </SettingsSection>
-    </div>
-  );
-}
-
-function MobileAppUpdateRow({
+export function MobileAppUpdateRow({
   install,
   androidRelease,
   checkingAndroidRelease,
@@ -1662,70 +1649,73 @@ function MobileAppUpdateRow({
       : null;
   const openDownload = () => openUrlInExternalBrowser(install.downloadUrl);
   return (
-    <UpdatesRow
-      note={
-        install.updateNeeded
-          ? `${RECOMMENDED_MOBILE_APP.updateReason} ${RECOMMENDED_MOBILE_APP.updateBenefit}`
-          : install.platform === "ios"
-            ? "TestFlight installs new versions of the bb app."
-            : null
-      }
-      leading={
-        <span data-bb-update-role="mobile-app" aria-hidden>
-          <MobilePlatformIcon platform={install.platform} />
-        </span>
-      }
-      actions={
-        <RowActions>
-          {install.updateNeeded ? (
-            <RowStateControl
-              state="update-available"
-              buttonLabel="Get the latest app"
-              actionLabel="Open the bb app download"
-              onClick={openDownload}
-            />
-          ) : newerAndroidBuild !== null ? (
-            <RowStateControl
-              state="update-available"
-              actionIcon="Download"
-              actionLabel="Download the latest Android app"
-              actionTooltip="Download"
-              onClick={openDownload}
-            />
-          ) : install.platform === "ios" ? (
-            <UpdateActionButton
-              label="Open the bb app in TestFlight"
-              icon="ExternalLink"
-              iconPosition="end"
-              visibleLabel="Open TestFlight"
-              className="-ml-2.5 @min-[24rem]/update-row:ml-0"
-              onClick={openDownload}
-            />
-          ) : checkingAndroidRelease ? (
-            <RowStateControl live state="in-progress" />
-          ) : androidRelease === null || install.androidVersionCode === null ? (
-            <RowStateControl state="latest-unknown" />
-          ) : (
-            <RowStateControl state="up-to-date" />
-          )}
-        </RowActions>
-      }
-    >
-      <RowName
-        name="bb app"
-        current={install.label}
-        latest={newerAndroidBuild}
-      />
-    </UpdatesRow>
+    <div data-updates-domain="mobile-app">
+      <UpdatesRow
+        note={
+          install.updateNeeded
+            ? `${RECOMMENDED_MOBILE_APP.updateReason} ${RECOMMENDED_MOBILE_APP.updateBenefit}`
+            : install.platform === "ios"
+              ? "TestFlight installs new versions of the bb app."
+              : null
+        }
+        leading={
+          <span data-bb-update-role="mobile-app" aria-hidden>
+            <MobilePlatformIcon platform={install.platform} />
+          </span>
+        }
+        actions={
+          <RowActions>
+            {install.updateNeeded ? (
+              <RowStateControl
+                state="update-available"
+                buttonLabel="Get the latest app"
+                actionLabel="Open the bb app download"
+                onClick={openDownload}
+              />
+            ) : newerAndroidBuild !== null ? (
+              <RowStateControl
+                state="update-available"
+                actionIcon="Download"
+                actionLabel="Download the latest Android app"
+                actionTooltip="Download"
+                onClick={openDownload}
+              />
+            ) : install.platform === "ios" ? (
+              <UpdateActionButton
+                label="Open the bb app in TestFlight"
+                icon="ExternalLink"
+                iconPosition="end"
+                visibleLabel="Open TestFlight"
+                className="-ml-2.5 @min-[24rem]/update-row:ml-0"
+                onClick={openDownload}
+              />
+            ) : checkingAndroidRelease ? (
+              <RowStateControl live state="in-progress" />
+            ) : androidRelease === null ||
+              install.androidVersionCode === null ? (
+              <RowStateControl state="latest-unknown" />
+            ) : (
+              <RowStateControl state="up-to-date" />
+            )}
+          </RowActions>
+        }
+      >
+        <RowName
+          name="Mobile"
+          current={install.label}
+          latest={newerAndroidBuild}
+        />
+      </UpdatesRow>
+    </div>
   );
 }
 
 export function BbUpdatesCard({ children }: { children: ReactNode }) {
   return (
     <section aria-label="bb" data-updates-domain="bb">
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <SettingsSection title="bb" bodyClassName="overflow-hidden p-0">
         <div className="divide-y divide-border">{children}</div>
-      </div>
+      </SettingsSection>
     </section>
   );
 }
@@ -1788,7 +1778,12 @@ function BulkUpdateProgress({ remainingJobs }: { remainingJobs: number }) {
       data-updates-progress
       className="flex h-7 items-center gap-1.5 text-xs text-subtle-foreground"
     >
-      <Icon aria-hidden name="Loading" className="size-3.5 animate-spin" />
+      <ActivityMotion
+        motion="spin"
+        icon="Loading"
+        iconClassName="size-3.5"
+        aria-hidden
+      />
       {batch.total > 1 && batch.remaining === remainingJobs
         ? `Updating ${batch.total - remainingJobs + 1} of ${batch.total}`
         : "Updating"}
@@ -1903,13 +1898,13 @@ export function ProviderCliUpdatesSection({
             className="flex min-h-12 items-center gap-3 px-4 py-2 text-sm text-muted-foreground"
           >
             <span className="flex h-5 w-6 shrink-0 items-center justify-center">
-              <Icon
+              <ActivityMotion
+                motion="spin"
+                active={summary.checking}
+                icon={summary.checking ? "Loading" : "CircleCheck"}
+                className="text-input"
+                iconClassName="size-4"
                 aria-hidden
-                name={summary.checking ? "Loading" : "CircleCheck"}
-                className={cn(
-                  "size-4 text-input",
-                  summary.checking && "animate-spin",
-                )}
               />
             </span>
             {summary.message}
@@ -2134,10 +2129,13 @@ export function PluginUpdatesSection({
             className="flex min-h-12 items-center gap-3 px-4 py-2 text-sm text-muted-foreground"
           >
             <span className="flex h-5 w-6 shrink-0 items-center justify-center">
-              <Icon
+              <ActivityMotion
+                motion="spin"
+                active={checking}
+                icon={checking ? "Loading" : "CircleCheck"}
+                className="text-input"
+                iconClassName="size-4"
                 aria-hidden
-                name={checking ? "Loading" : "CircleCheck"}
-                className={cn("size-4 text-input", checking && "animate-spin")}
               />
             </span>
             {checking
@@ -2462,14 +2460,14 @@ export function UpdatesSettingsSection() {
         ) : null}
         {serverAppRow}
         {releaseNotesPanel("server")}
+        {inventory.mobileApp === null ? null : (
+          <MobileAppUpdateRow
+            install={inventory.mobileApp}
+            androidRelease={mobileAppReleases.data?.android ?? null}
+            checkingAndroidRelease={mobileAppReleases.isLoading}
+          />
+        )}
       </BbUpdatesCard>
-      {inventory.mobileApp === null ? null : (
-        <MobileAppUpdatesSection
-          install={inventory.mobileApp}
-          androidRelease={mobileAppReleases.data?.android ?? null}
-          checkingAndroidRelease={mobileAppReleases.isLoading}
-        />
-      )}
 
       <ProviderCliUpdatesSection
         machines={inventory.machines}

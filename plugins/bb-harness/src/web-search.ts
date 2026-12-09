@@ -3,6 +3,10 @@ import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
 import { experimental_webSearchPresentation as webSearchPresentation } from "@get-bb/plugin-sdk/provider-bridge";
 import type { AgentTool } from "./tools.js";
+import {
+  ACCOUNT_POOL_PROVIDER,
+  accountPoolBaseUrl,
+} from "./sign-ins/account-pool.js";
 import { toolEndStatus, type ToolPresenter } from "./translate.js";
 
 export const WEB_SEARCH_TOOL_NAME = "web_search";
@@ -54,6 +58,31 @@ interface Route {
   readonly name: string;
   readonly run: (query: string, signal: AbortSignal) => Promise<Found>;
 }
+
+interface Endpoint {
+  readonly name: string;
+  readonly url: string;
+  readonly account?: string | undefined;
+}
+
+interface Subscription {
+  readonly providerId: string;
+  readonly endpoint: (credential: OAuthCredential) => Endpoint | undefined;
+  readonly route: (
+    send: Send,
+    credential: OAuthCredential,
+    endpoint: Endpoint,
+  ) => Route;
+}
+
+const throughPool =
+  (name: string, path: string) =>
+  (credential: OAuthCredential): Endpoint | undefined => {
+    const baseUrl = accountPoolBaseUrl(credential);
+    return baseUrl === undefined
+      ? undefined
+      : { name: `${name} through Account Pooler`, url: `${baseUrl}${path}` };
+  };
 
 const INSTRUCTIONS = `You are a search step for another assistant. Using the web search results you are given, answer the question with the specific facts found: names, numbers, dates, short quotes. Say when the sources disagree or are old. Do not give advice, do not ask questions, and do not add what the results do not say. If the results do not answer the question, say that plainly.`;
 
@@ -125,12 +154,16 @@ interface CodexEvent {
   };
 }
 
-function codexRoute(send: Send, credential: OAuthCredential): Route {
+function codexRoute(
+  send: Send,
+  credential: OAuthCredential,
+  endpoint: Endpoint,
+): Route {
   return {
-    name: "ChatGPT",
+    name: endpoint.name,
     run: async (query, signal) => {
-      const account = codexAccount(credential);
-      const response = await send(CODEX_URL, {
+      const account = endpoint.account;
+      const response = await send(endpoint.url, {
         method: "POST",
         headers: {
           authorization: `Bearer ${credential.access}`,
@@ -218,11 +251,15 @@ interface ClaudeReply {
   error?: { message?: string };
 }
 
-function claudeRoute(send: Send, credential: OAuthCredential): Route {
+function claudeRoute(
+  send: Send,
+  credential: OAuthCredential,
+  endpoint: Endpoint,
+): Route {
   return {
-    name: "Claude",
+    name: endpoint.name,
     run: async (query, signal) => {
-      const response = await send(ANTHROPIC_URL, {
+      const response = await send(endpoint.url, {
         method: "POST",
         headers: {
           authorization: `Bearer ${credential.access}`,
@@ -440,6 +477,33 @@ export const WEB_SEARCH_PRESENTER: ToolPresenter = {
   }),
 };
 
+const SUBSCRIPTIONS: readonly Subscription[] = [
+  {
+    providerId: "openai-codex",
+    endpoint: (credential) => ({
+      name: "ChatGPT",
+      url: CODEX_URL,
+      account: codexAccount(credential),
+    }),
+    route: codexRoute,
+  },
+  {
+    providerId: ACCOUNT_POOL_PROVIDER.codex,
+    endpoint: throughPool("ChatGPT", "/responses"),
+    route: codexRoute,
+  },
+  {
+    providerId: "anthropic",
+    endpoint: () => ({ name: "Claude", url: ANTHROPIC_URL }),
+    route: claudeRoute,
+  },
+  {
+    providerId: ACCOUNT_POOL_PROVIDER.claude,
+    endpoint: throughPool("Claude", "/v1/messages"),
+    route: claudeRoute,
+  },
+];
+
 const parameters = obj({
   query: str({ description: "The question to answer from the web" }),
 });
@@ -460,13 +524,13 @@ export function createWebSearchTool(args: WebSearchArgs): AgentTool {
       const credential = await signedIn(providerId);
       return credential?.type === "oauth" ? credential : undefined;
     };
-    const codex = await subscription("openai-codex");
-    if (codex !== undefined) {
-      found.push(codexRoute(send, codex));
-    }
-    const claude = await subscription("anthropic");
-    if (claude !== undefined) {
-      found.push(claudeRoute(send, claude));
+    for (const entry of SUBSCRIPTIONS) {
+      const credential = await subscription(entry.providerId);
+      const endpoint =
+        credential === undefined ? undefined : entry.endpoint(credential);
+      if (credential !== undefined && endpoint !== undefined) {
+        found.push(entry.route(send, credential, endpoint));
+      }
     }
     const openrouter = keyOf(await signedIn("openrouter"));
     if (openrouter !== undefined) {

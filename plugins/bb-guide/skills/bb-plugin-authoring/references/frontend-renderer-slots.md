@@ -213,6 +213,13 @@
   though the model emitted it: run generated markup or scripts in a sandboxed
   frame, never in the bb page. Reference implementation:
   `plugins/inline-vis` (a ` ```inline-vis ` block holding an HTML page).
+- Wide blocks: in either slot, wrap a block in `experimental_WideBlock`
+  (`{ fit, className?, children }`) to let it grow past the text column the
+  way bb's tables do, up to 1100px and the room the timeline leaves.
+  `fit: "fill"` takes the full width (frames, charts); `fit: "content"` sizes
+  to the child. Where bb keeps blocks in the column (user messages,
+  reasoning) the child stays at column width with horizontal scroll.
+  `plugins/inline-vis` wraps its HTML frames in it.
   Experimental: see `docs/api_to_audit.md`.
 - `experimental_messageMetadata` → React metadata beside realized user and assistant
   messages in the main timeline and embedded `ThreadChat`. Registration:

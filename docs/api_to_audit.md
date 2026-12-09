@@ -4403,6 +4403,36 @@ Docs: `frontend-renderer-slots.md`, `testing.md`.
 5. **Source visibility.** Decide whether BB should offer its own "view
    source" control for claimed fences instead of leaving it to each plugin.
 
+## `experimental_WideBlock` (`@get-bb/plugin-sdk/app`)
+
+Wraps a block so it can grow past the text column of the Markdown it sits
+in, the way bb's wide tables do. It grows up to 1100px and the room its
+nearest horizontally clipped ancestor leaves, centred on the column, or from
+the column's start edge where the surface sets
+`--md-wide-block-start-offset` (nested agent groups). `fit: "fill"` takes the
+full width, for iframes and charts with no natural width;
+`fit: "content"` sizes to the child with the column as its minimum, as a
+table does. Where the surrounding `MarkdownPreview` keeps blocks in the
+column (`wideBlockLayout="contained"`: user messages, reasoning) or outside
+Markdown entirely, the child renders at column width with horizontal scroll.
+The test harness renders a plain `<div data-wide-block>`.
+
+**Core callers.** The runtime member is core's `WideBlock`
+(`apps/app/src/components/ui/wide-block.tsx`), which draws every
+Markdown table (`fit: "content"`). The built-in `inline-vis` plugin wraps its
+HTML frames in it (`fit: "fill"`).
+
+Docs: `frontend-renderer-slots.md`.
+
+**Audit before stabilizing.**
+
+1. **Width cap.** The 1100px cap and the 2rem gutter are core constants.
+   Decide whether a caller should be able to ask for less, or for a fixed
+   width.
+2. **Scope.** It only grows inside a `MarkdownPreview` whose
+   `wideBlockLayout` is `"breakout"`. Decide whether plugin `Markdown`
+   previews and panels need the same behaviour.
+
 ## `experimental_useSidebarThreads` / `experimental_useSidebarThreadActions` (`@get-bb/plugin-sdk/app`)
 
 **Kept experimental (2026-08-22).** The hold was for a consumer, so item 4

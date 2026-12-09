@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@bb/shared-ui/activity-motion.css";
 @source "../..";
 
 @custom-variant dark (&:is(.dark *));

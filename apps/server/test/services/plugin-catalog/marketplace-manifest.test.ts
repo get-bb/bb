@@ -6,6 +6,7 @@ import {
   catalogRangeForInstalledSource,
   entryOverview,
   entryScreenshotUrls,
+  resolveEntryScreenshots,
   entryRepositoryUrl,
   entrySourceDisplay,
   marketplaceEntryCategory,
@@ -247,29 +248,86 @@ describe("marketplace manifest schema", () => {
       ]);
     });
 
-    it("skips a relative screenshot for a git or path marketplace", () => {
-      const warnings: string[] = [];
+    it("serves a git or path marketplace's relative screenshot from the stored copy", () => {
       const parsed = parseMarketplaceManifest(
         manifestV2([
           entry({
-            screenshots: ["./screenshots/widgets/widgets.png"],
+            screenshots: [
+              "./screenshots/widgets/widgets.png",
+              "./screenshots/widgets/settings.png",
+              "https://example.com/widgets/remote.png",
+            ],
           }),
         ]),
         "manifest",
       );
       const parsedEntry = parsed.plugins[0];
       if (parsedEntry === undefined) throw new Error("entry missing");
+      const base = {
+        kind: "dir",
+        root: "/tmp/marketplace",
+        marketplaceName: "acme",
+      } as const;
+
+      expect(resolveEntryScreenshots(parsedEntry, base)).toEqual([
+        {
+          kind: "local",
+          position: 0,
+          path: join(
+            "/tmp/marketplace",
+            "screenshots",
+            "widgets",
+            "widgets.png",
+          ),
+          relativePath: "screenshots/widgets/widgets.png",
+        },
+        {
+          kind: "local",
+          position: 1,
+          path: join(
+            "/tmp/marketplace",
+            "screenshots",
+            "widgets",
+            "settings.png",
+          ),
+          relativePath: "screenshots/widgets/settings.png",
+        },
+        {
+          kind: "remote",
+          position: 2,
+          url: "https://example.com/widgets/remote.png",
+        },
+      ]);
+
+      expect(entryScreenshotUrls(parsedEntry, base)).toEqual([
+        "https://example.com/widgets/remote.png",
+      ]);
 
       expect(
         entryScreenshotUrls(
           parsedEntry,
-          { kind: "dir", root: "/tmp/marketplace" },
-          (message) => warnings.push(message),
+          base,
+          new Map([[1, { contentHash: "abc123" }]]),
         ),
-      ).toEqual([]);
-      expect(warnings).toEqual([
-        expect.stringContaining("relative screenshots require an https"),
+      ).toEqual([
+        "/api/v1/plugin-catalog/screenshots/acme/widgets/1?h=abc123",
+        "https://example.com/widgets/remote.png",
       ]);
+    });
+    it("rejects a relative screenshot that leaves the marketplace", () => {
+      const parsed = parseMarketplaceManifest(
+        manifestV2([entry({ screenshots: ["./screenshots/widgets/a.png"] })]),
+        "manifest",
+      );
+      const parsedEntry = parsed.plugins[0];
+      if (parsedEntry === undefined) throw new Error("entry missing");
+
+      expect(() =>
+        resolveEntryScreenshots(
+          { ...parsedEntry, screenshots: ["./screenshots/x/..%2F..%2Fetc"] },
+          { kind: "dir", root: "/tmp/marketplace", marketplaceName: "acme" },
+        ),
+      ).toThrow();
     });
   });
 
@@ -339,7 +397,7 @@ describe("marketplace manifest schema", () => {
       expect(
         resolveEntryIcon(
           firstEntry([entry({ icon: { url: "./icons/widgets.svg" } })]),
-          { kind: "dir", root: "/checkout" },
+          { kind: "dir", root: "/checkout", marketplaceName: "acme" },
         ),
       ).toEqual({
         kind: "local",
@@ -351,7 +409,7 @@ describe("marketplace manifest schema", () => {
           firstEntry([
             entry({ icon: { url: "https://cdn.example/widgets.svg" } }),
           ]),
-          { kind: "dir", root: "/checkout" },
+          { kind: "dir", root: "/checkout", marketplaceName: "acme" },
         ),
       ).toEqual({ kind: "remote", url: "https://cdn.example/widgets.svg" });
     });

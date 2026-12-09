@@ -38,6 +38,7 @@ import {
   type DocumentState,
 } from "./document-session.js";
 import type { Proposal } from "./proposals.js";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import {
   Tooltip,
@@ -116,10 +117,7 @@ import {
 import { cn } from "@/lib/utils";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { isNonImeKey } from "@/lib/ime-keyboard";
-import {
-  handleEditorLinkClick,
-  isAllowedEditorLink,
-} from "./editor-links.js";
+import { handleEditorLinkClick, isAllowedEditorLink } from "./editor-links.js";
 
 interface Vault {
   id: string;
@@ -1142,7 +1140,11 @@ function InlineDocument({
               role="status"
               className="inline-flex size-5 shrink-0 items-center justify-center"
             >
-              <Icon name="Loading" className="size-3 animate-spin" />
+              <ActivityMotion
+                motion="spin"
+                icon="Loading"
+                iconClassName="size-3"
+              />
               <span className="sr-only">Updating document…</span>
             </span>
           )}

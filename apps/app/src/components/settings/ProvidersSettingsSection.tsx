@@ -315,10 +315,7 @@ export function ProvidersSettingsSection({
 
   return (
     <>
-      <SettingsSection
-        title="Providers"
-        description="Choose which agents you use in BB. Drag to reorder them in provider pickers."
-      >
+      <SettingsSection>
         {providersQuery.isPending ? (
           <p className="text-sm text-muted-foreground">Loading providers…</p>
         ) : providers.length === 0 && disabledProviders.length === 0 ? (

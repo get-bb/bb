@@ -1,3 +1,4 @@
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { ExpandableTimelineRow } from "./ExpandableTimelineRow.js";
 import { TimelineReasoningDetail } from "./TimelineReasoningDetail.js";
@@ -57,7 +58,7 @@ export function TimelineWorkingIndicator({
 
   return (
     <TimelineStatusIndicator
-      label={<span className="animate-shine">{resolvedLabel}</span>}
+      label={<ActivityMotion motion="shine">{resolvedLabel}</ActivityMotion>}
       className={cn("mt-4 flex", INDICATOR_HEADER_CLASS_NAME)}
     />
   );

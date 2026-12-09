@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   definePluginApp,
   experimental_FilePreview as FilePreview,
+  experimental_WideBlock as WideBlock,
   experimental_useExperiment as useExperiment,
   Markdown,
   useBbNavigate,
@@ -510,24 +511,26 @@ function HtmlFrame({
   });
 
   return (
-    <div
-      data-inline-vis-frame=""
-      className="group/inline-vis relative my-2"
-      style={{ height }}
-    >
-      <ThemedFrame
-        title={title}
-        content={content}
-        baseHref={baseHref}
-        onContentHeight={(reported) => {
-          rememberFrameHeight(heightKey, reported);
-          setContentHeight(reported);
-        }}
-      />
-      <div className="absolute right-2 top-2 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/inline-vis:opacity-100 pointer-coarse:opacity-100">
-        {action}
+    <WideBlock fit="fill" className="my-2">
+      <div
+        data-inline-vis-frame=""
+        className="group/inline-vis relative"
+        style={{ height }}
+      >
+        <ThemedFrame
+          title={title}
+          content={content}
+          baseHref={baseHref}
+          onContentHeight={(reported) => {
+            rememberFrameHeight(heightKey, reported);
+            setContentHeight(reported);
+          }}
+        />
+        <div className="absolute right-2 top-2 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover/inline-vis:opacity-100 pointer-coarse:opacity-100">
+          {action}
+        </div>
       </div>
-    </div>
+    </WideBlock>
   );
 }
 

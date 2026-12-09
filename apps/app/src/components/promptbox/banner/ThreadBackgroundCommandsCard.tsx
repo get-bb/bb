@@ -13,11 +13,10 @@ import { LiveDurationText } from "@/components/thread/timeline/LiveDurationText"
 import { Icon } from "@bb/shared-ui/icon";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
+import { ActivityRowIcon, ActivityRowText } from "@bb/shared-ui/activity-row";
 import {
-  activityIconClass,
   activityMetaClass,
   activityRowClass,
-  activityTextClass,
 } from "@bb/shared-ui/activity-row-styles";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
@@ -206,12 +205,13 @@ function BackgroundActivitySummary({ row }: { row: TimelineWorkflowWorkRow }) {
       >
         {display.runningPrefix}
       </span>
-      <span
-        className={cn("min-w-0 truncate", activityTextClass("active"))}
+      <ActivityRowText
+        state="active"
+        className="min-w-0 truncate"
         title={row.description}
       >
         {row.description}
-      </span>
+      </ActivityRowText>
       {model ? (
         <span
           className={cn(
@@ -368,10 +368,10 @@ function BackgroundCommandsCard({
               PROMPT_STACK_DISCLOSURE_TRIGGER_CLASS,
             )}
           >
-            <Icon
+            <ActivityRowIcon
+              state="active"
               name={newestDisplay.icon}
-              className={activityIconClass("active", "size-3.5 shrink-0")}
-              aria-hidden="true"
+              className="size-3.5 shrink-0"
             />
             <span className="flex min-w-0 flex-1 items-center gap-1 text-left">
               <span
@@ -415,10 +415,10 @@ function BackgroundCommandsCard({
             className="flex min-h-8 w-full min-w-0 cursor-default items-center gap-1.5 rounded-none px-3 py-1.5 text-xs text-foreground"
             aria-label={backgroundActivityAriaLabel(newest)}
           >
-            <Icon
+            <ActivityRowIcon
+              state="active"
               name={newestDisplay.icon}
-              className={activityIconClass("active", "size-3.5 shrink-0")}
-              aria-hidden="true"
+              className="size-3.5 shrink-0"
             />
             <BackgroundActivitySummary row={newest} />
             <BackgroundActivityTrailing row={newest} onStop={onStop} />

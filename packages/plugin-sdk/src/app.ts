@@ -288,6 +288,9 @@ export const experimental_readPromptMentionClipboard = runtimeFunction(
 export const experimental_PluginIcon = runtimeComponent(
   "experimental_PluginIcon",
 );
+export const experimental_WideBlock = runtimeComponent(
+  "experimental_WideBlock",
+);
 export const experimental_ThreadTitleText = runtimeComponent(
   "experimental_ThreadTitleText",
 );

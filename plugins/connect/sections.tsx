@@ -48,6 +48,7 @@ import {
   formatCountdown,
   useCountdown,
 } from "@bb/shared-ui/hooks/use-countdown";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -296,14 +297,16 @@ function isCompleteCode(formatted: string): boolean {
 
 function StatusDot({ tone }: { tone: "ok" | "warn" | "muted" }) {
   return (
-    <span
-      aria-hidden="true"
+    <ActivityMotion
+      motion="pulse"
+      active={tone === "warn"}
+      aria-hidden
       className={cn(
         "size-2 shrink-0 rounded-full",
         tone === "ok" &&
           "bg-success shadow-[0_0_0_3px_color-mix(in_oklab,var(--success)_18%,transparent)]",
         tone === "warn" &&
-          "animate-pulse bg-warning shadow-[0_0_0_3px_color-mix(in_oklab,var(--warning)_22%,transparent)]",
+          "bg-warning shadow-[0_0_0_3px_color-mix(in_oklab,var(--warning)_22%,transparent)]",
         tone === "muted" && "bg-muted-foreground/50",
       )}
     />
@@ -559,7 +562,11 @@ function PairForm({
           />
           <Button type="submit" disabled={pending || !complete}>
             {pending ? (
-              <Icon name="Spinner" className="size-4 animate-spin" />
+              <ActivityMotion
+                motion="spin"
+                icon="Spinner"
+                iconClassName="size-4"
+              />
             ) : null}
             Pair
           </Button>
@@ -694,7 +701,11 @@ function MobilePairingCard({
                   onClick={onRenew}
                 >
                   {minting ? (
-                    <Icon name="Spinner" className="size-4 animate-spin" />
+                    <ActivityMotion
+                      motion="spin"
+                      icon="Spinner"
+                      iconClassName="size-4"
+                    />
                   ) : null}
                   Generate a new code
                 </Button>
@@ -760,7 +771,11 @@ function AddMobileDeviceSection({ dashboardUrl }: { dashboardUrl: string }) {
             onClick={mint}
           >
             {minting ? (
-              <Icon name="Spinner" className="size-3.5 animate-spin" />
+              <ActivityMotion
+                motion="spin"
+                icon="Spinner"
+                iconClassName="size-3.5"
+              />
             ) : (
               <Icon
                 name={errorCode === "network" ? "RotateCcw" : "Plus"}
@@ -993,7 +1008,11 @@ function SharedPortsSection({
                     onClick={() => void unexposeAll(group.hostId)}
                   >
                     {revokingHost === group.hostId ? (
-                      <Icon name="Spinner" className="size-4 animate-spin" />
+                      <ActivityMotion
+                        motion="spin"
+                        icon="Spinner"
+                        iconClassName="size-4"
+                      />
                     ) : null}
                     Revoke all ({group.shares.length})
                   </Button>
@@ -1049,9 +1068,10 @@ function SharedPortsSection({
                         onClick={() => unexpose(share.hostId, share.port)}
                       >
                         {revokingShare === `${share.hostId}:${share.port}` ? (
-                          <Icon
-                            name="Spinner"
-                            className="size-4 animate-spin"
+                          <ActivityMotion
+                            motion="spin"
+                            icon="Spinner"
+                            iconClassName="size-4"
                           />
                         ) : null}
                         Revoke
@@ -1093,7 +1113,11 @@ function SharedPortsSection({
             }
           >
             {exposing ? (
-              <Icon name="Spinner" className="size-4 animate-spin" />
+              <ActivityMotion
+                motion="spin"
+                icon="Spinner"
+                iconClassName="size-4"
+              />
             ) : null}
             Expose
           </Button>
@@ -1153,7 +1177,11 @@ function TurnOffDialog({
                 onClick={onConfirm}
               >
                 {pending ? (
-                  <Icon name="Spinner" className="size-4 animate-spin" />
+                  <ActivityMotion
+                    motion="spin"
+                    icon="Spinner"
+                    iconClassName="size-4"
+                  />
                 ) : null}
                 {pending ? "Turning off…" : "Turn off"}
               </Button>
@@ -1310,7 +1338,11 @@ function AccountSignInCard({ onSignedIn }: { onSignedIn: () => void }) {
           onClick={() => start()}
         >
           {starting ? (
-            <Icon name="Spinner" className="size-4 animate-spin" />
+            <ActivityMotion
+              motion="spin"
+              icon="Spinner"
+              iconClassName="size-4"
+            />
           ) : null}
           Sign in to your bb account
         </Button>
@@ -1375,7 +1407,7 @@ function AccountSignInCard({ onSignedIn }: { onSignedIn: () => void }) {
         </Button>
       </div>
       <p className="flex items-center gap-2 text-xs text-subtle-foreground">
-        <Icon name="Spinner" className="size-3.5 animate-spin" />
+        <ActivityMotion motion="spin" icon="Spinner" iconClassName="size-3.5" />
         Waiting for you to approve it. You can approve from any device.
       </p>
     </div>
@@ -1614,7 +1646,11 @@ function OffContent({
         <span className="flex-1" />
         <Button type="button" size="sm" disabled={pending} onClick={turnOn}>
           {pending ? (
-            <Icon name="Spinner" className="size-4 animate-spin" />
+            <ActivityMotion
+              motion="spin"
+              icon="Spinner"
+              iconClassName="size-4"
+            />
           ) : null}
           Turn on
         </Button>
@@ -2136,10 +2172,12 @@ function setupGuideLoginPanel(
         SETUP_OPTION_ICON_GUTTER_CLASS,
       )}
     >
-      <Icon
-        name="Spinner"
+      <ActivityMotion
+        motion="spin"
+        icon="Spinner"
+        className="shrink-0 text-subtle-foreground"
+        iconClassName="size-3.5"
         aria-hidden
-        className="size-3.5 shrink-0 animate-spin text-subtle-foreground"
       />
       <span>
         Finish signing in on{" "}
@@ -2363,7 +2401,11 @@ export function ConnectSetupGuideSection({
             onClick={setUp}
           >
             {starting || turningOn ? (
-              <Icon name="Spinner" className="size-4 animate-spin" />
+              <ActivityMotion
+                motion="spin"
+                icon="Spinner"
+                iconClassName="size-4"
+              />
             ) : null}
             Set up
           </Button>
@@ -2397,4 +2439,3 @@ export function ConnectSetupGuideSection({
     </SetupOptionRow>
   );
 }
-

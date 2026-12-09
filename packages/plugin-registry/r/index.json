@@ -10,6 +10,14 @@
       "type": "registry:ui"
     },
     {
+      "name": "activity-motion",
+      "type": "registry:ui"
+    },
+    {
+      "name": "activity-row",
+      "type": "registry:ui"
+    },
+    {
       "name": "activity-row-styles",
       "type": "registry:ui"
     },

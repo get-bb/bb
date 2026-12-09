@@ -26,6 +26,7 @@ import {
 } from "./app-logic.js";
 import type { githubRpcContract } from "./server.js";
 import { toast } from "sonner";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DelayedLoading } from "@/components/ui/delayed-loading";
@@ -1293,7 +1294,7 @@ function ReviewDecisionBadge({ decision }: { decision: string }) {
 function checkDotClass(status: PullCheck["status"]): string {
   if (status === "success") return "bg-green-500";
   if (status === "failure") return "bg-red-500";
-  if (status === "pending") return "animate-pulse bg-yellow-500";
+  if (status === "pending") return "bg-yellow-500";
   return "bg-muted-foreground/50";
 }
 
@@ -1310,13 +1311,15 @@ function ChecksSection({ checks }: { checks: PullCheck[] }) {
         className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent/50"
         onClick={() => setOpen((prev) => !prev)}
       >
-        <span
+        <ActivityMotion
+          motion="pulse"
+          active={failing === 0 && passing !== checks.length}
           className={`size-2 shrink-0 rounded-full ${
             failing > 0
               ? "bg-red-500"
               : passing === checks.length
                 ? "bg-green-500"
-                : "animate-pulse bg-yellow-500"
+                : "bg-yellow-500"
           }`}
         />
         <span className="font-medium text-foreground">Checks</span>
@@ -1335,7 +1338,9 @@ function ChecksSection({ checks }: { checks: PullCheck[] }) {
               key={`${check.name}-${index}`}
               className="flex items-center gap-2 px-3 py-1.5 text-xs"
             >
-              <span
+              <ActivityMotion
+                motion="pulse"
+                active={check.status === "pending"}
                 className={`size-2 shrink-0 rounded-full ${checkDotClass(check.status)}`}
               />
               <span className="min-w-0 flex-1 truncate text-foreground">
@@ -1826,15 +1831,16 @@ function scopeLabel(scope: string): string {
 }
 
 function PullScopeSelect({
+  status,
   scope,
   projectRepos,
   onScopeChange,
 }: {
+  status: Status | null;
   scope: string;
   projectRepos: string[];
   onScopeChange: (scope: string) => void;
 }) {
-  const { status } = useStatus();
   const repos = useMemo(() => {
     const tracked = status?.repos.map((entry) => entry.repo) ?? [];
     return [
@@ -1865,28 +1871,58 @@ function PullScopeSelect({
   );
 }
 
-function PullPickerList({
+function PullPicker({
   scope,
   projectRepos,
+  onScopeChange,
   onPick,
 }: {
   scope: string;
   projectRepos: string[];
+  onScopeChange: (scope: string) => void;
   onPick: (repo: string, number: number) => void;
 }) {
   const { items, error } = useItems("pr");
-  if (error !== null) return <EmptyState message={error} />;
-  if (items === null) {
-    return (
-      <DelayedLoading>
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-5 w-full" />
-          <Skeleton className="h-5 w-5/6" />
-          <Skeleton className="h-5 w-2/3" />
-        </div>
-      </DelayedLoading>
-    );
-  }
+  const { status } = useStatus();
+  if (items === null && error === null) return <DetailSkeleton />;
+  return (
+    <div className="flex flex-col">
+      <div className="sticky -top-4 z-10 -mt-4 flex flex-col gap-3 bg-sidebar pt-4 pb-3">
+        <p className="text-xs text-muted-foreground">
+          No pull request is linked to this thread yet — pick one:
+        </p>
+        <PullScopeSelect
+          status={status}
+          scope={scope}
+          projectRepos={projectRepos}
+          onScopeChange={onScopeChange}
+        />
+      </div>
+      {error !== null ? (
+        <EmptyState message={error} />
+      ) : items !== null ? (
+        <PullPickerList
+          items={items}
+          scope={scope}
+          projectRepos={projectRepos}
+          onPick={onPick}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function PullPickerList({
+  items,
+  scope,
+  projectRepos,
+  onPick,
+}: {
+  items: Item[];
+  scope: string;
+  projectRepos: string[];
+  onPick: (repo: string, number: number) => void;
+}) {
   const open = items.filter(
     (item) =>
       item.state === "OPEN" && scopeIncludes(scope, projectRepos, item.repo),
@@ -1965,25 +2001,14 @@ function PullPanelTab({ threadId }: ExperimentalThreadActionTabProps) {
     const repos = projectRepos ?? [];
     const scope = chosenScope ?? defaultPullScope(repos);
     return (
-      <div className="flex flex-col">
-        <div className="sticky -top-4 z-10 -mt-4 flex flex-col gap-3 bg-sidebar pt-4 pb-3">
-          <p className="text-xs text-muted-foreground">
-            No pull request is linked to this thread yet — pick one:
-          </p>
-          <PullScopeSelect
-            scope={scope}
-            projectRepos={repos}
-            onScopeChange={setChosenScope}
-          />
-        </div>
-        <PullPickerList
-          scope={scope}
-          projectRepos={repos}
-          onPick={(repo, number) =>
-            setSelected({ repo, number, environmentId: null })
-          }
-        />
-      </div>
+      <PullPicker
+        scope={scope}
+        projectRepos={repos}
+        onScopeChange={setChosenScope}
+        onPick={(repo, number) =>
+          setSelected({ repo, number, environmentId: null })
+        }
+      />
     );
   }
   return (
@@ -2123,7 +2148,9 @@ function PanelHeader() {
         onClick={refresh}
         aria-label={syncing ? "Syncing GitHub data" : "Refresh GitHub data"}
       >
-        <RefreshIcon className={syncing ? "animate-spin" : undefined} />
+        <ActivityMotion motion="spin" active={syncing} className="inline-flex">
+          <RefreshIcon />
+        </ActivityMotion>
         <span className="hidden @min-[32rem]/page-header:inline">
           {syncing ? "Syncing…" : "Refresh"}
         </span>

@@ -127,5 +127,5 @@ it("warms selected implementations after startup and idle, skips replacements, a
   );
   expect(screen.getByText("Built-in diff ready")).toBeDefined();
   expect(screen.getByText("Built-in source ready")).toBeDefined();
-  expect(view.container.querySelector(".animate-pulse")).toBeNull();
+  expect(view.container.querySelector('[data-motion="pulse"]')).toBeNull();
 });

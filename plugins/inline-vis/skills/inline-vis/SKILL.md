@@ -99,9 +99,11 @@ action. A long document shows a preview with a "Show more" control.
 
 ## Laying out an HTML page
 
-This applies to both forms. The frame has no border and is as wide as the
-reply column (about 710px on desktop, about 360px on phones). Its left edge
-lines up with your reply text.
+This applies to both forms. The frame has no border. Like a wide table, it
+grows past the reply column when the window has room: up to 1100px, centred
+on the column. Where there is no room it is as wide as the reply column
+(about 710px on desktop, about 360px on phones). Design for any width from
+360px to 1100px.
 
 - Leave `html`, `body`, and the outermost element with no background colour.
   The page sits on the thread's background. This overrides general style

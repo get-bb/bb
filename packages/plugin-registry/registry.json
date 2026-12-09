@@ -3,6 +3,8 @@
   "uiItems": [
     "accordion",
     "action-menu-items",
+    "activity-motion",
+    "activity-row",
     "activity-row-styles",
     "alert",
     "alert-dialog",

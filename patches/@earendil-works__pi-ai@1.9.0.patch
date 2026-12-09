@@ -1,0 +1,198 @@
+diff --git a/dist/api/anthropic-messages.js b/dist/api/anthropic-messages.js
+index e54a4db070ccad890d530adf8fcda5e8acc31cd9..3fadf4c7beacb437cfef8de4dcfd92d7147f5b7f 100644
+--- a/dist/api/anthropic-messages.js
++++ b/dist/api/anthropic-messages.js
+@@ -611,8 +611,29 @@ export const stream = (model, context, options) => {
+                 }
+                 else if (event.type === "content_block_start") {
+                     if (event.content_block.type === "fallback") {
++                        // bb patch (from Do Code): a fallback after output has started. The API keeps the
++                        // partial, marks the boundary with this block and continues the answer on
++                        // the fallback model in the same stream. Thinking and tool calls from
++                        // before the boundary belong to the model that declined: they are not part
++                        // of the continued answer and must not be sent back, so they are dropped.
++                        // Text from before it is kept and is final.
+                         if (output.content.length > 0) {
+-                            throw new Error("Anthropic performed an unsupported mid-output model fallback");
++                            for (let at = output.content.length - 1; at >= 0; at--) {
++                                if (output.content[at].type === "text")
++                                    continue;
++                                output.content.splice(at, 1);
++                            }
++                            // Blocks before the boundary are closed; their content indexes are stale.
++                            openBlocks.clear();
++                            const to = event.content_block.to?.model;
++                            if (typeof to === "string" && to !== "") {
++                                if (to !== model.id)
++                                    output.responseModel = to;
++                                const fallbackCost = to === model.id
++                                    ? undefined
++                                    : model.compat?.allowedFallbackModels?.find((fallback) => fallback.provider === model.provider && fallback.model === to)?.cost;
++                                usageModel = fallbackCost ? { ...model, id: to, cost: fallbackCost } : model;
++                            }
+                         }
+                         continue;
+                     }
+@@ -891,7 +912,7 @@ function createClient(model, apiKey, optionsHeaders, fetch, dynamicHeaders, sess
+         return { client, isOAuthToken: false };
+     }
+     // OAuth: Bearer auth, Claude Code identity headers instead of the client identity.
+-    if (apiKey && isOAuthToken(apiKey)) {
++    if (apiKey && (isOAuthToken(apiKey) || model.compat?.pooledSubscription === true)) {
+         const client = new PiAnthropic({
+             apiKey: null,
+             authToken: apiKey,
+diff --git a/dist/api/openai-codex-responses.js b/dist/api/openai-codex-responses.js
+index 0f4e1a03accdd250f79d1221e54e90b4dd18e995..edbcb3b7ece55d4a6f1a933cfe5bc42726e028c5 100644
+--- a/dist/api/openai-codex-responses.js
++++ b/dist/api/openai-codex-responses.js
+@@ -175,7 +175,8 @@ export const stream = (model, context, options) => {
+             if (!apiKey) {
+                 throw new Error(`No API key for provider: ${model.provider}`);
+             }
+-            const accountId = extractAccountId(apiKey);
++            const pooled = model.compat?.pooledSubscription === true;
++            const accountId = pooled ? undefined : extractAccountId(apiKey);
+             const grammarToolInputProperties = createGrammarToolInputProperties(getDeclaredTools(normalizedContext.messages), model.compat?.supportsOpenAIGrammarTools ?? false);
+             const cacheSessionId = options?.cacheRetention === "none" ? undefined : options?.sessionId;
+             const codexSessionId = clampOpenAIPromptCacheKey(cacheSessionId);
+@@ -205,7 +206,7 @@ export const stream = (model, context, options) => {
+                 while (true) {
+                     websocketStarted = false;
+                     try {
+-                        await processWebSocketStream(resolveCodexWebSocketUrl(model.baseUrl), body, websocketHeaders, output, stream, model, () => {
++                        await processWebSocketStream(resolveCodexWebSocketUrl(model.baseUrl, pooled), body, websocketHeaders, output, stream, model, () => {
+                             websocketStarted = true;
+                             if (!startEmitted) {
+                                 startEmitted = true;
+@@ -275,7 +276,7 @@ export const stream = (model, context, options) => {
+                     const headerTimeoutSignal = httpTimeoutMs !== undefined && httpTimeoutMs > 0 ? AbortSignal.timeout(httpTimeoutMs) : undefined;
+                     const combinedSignal = combineAbortSignals([options?.signal, headerTimeoutSignal]);
+                     try {
+-                        response = await (options?.fetch ?? globalThis.fetch)(resolveCodexUrl(model.baseUrl), {
++                        response = await (options?.fetch ?? globalThis.fetch)(resolveCodexUrl(model.baseUrl, pooled), {
+                             method: "POST",
+                             headers: sseHeaders,
+                             body: sseBody,
+@@ -470,17 +471,19 @@ function resolveCodexServiceTier(responseServiceTier, requestServiceTier) {
+     }
+     return responseServiceTier ?? requestServiceTier;
+ }
+-function resolveCodexUrl(baseUrl) {
++function resolveCodexUrl(baseUrl, pooled = false) {
+     const raw = baseUrl && baseUrl.trim().length > 0 ? baseUrl : DEFAULT_CODEX_BASE_URL;
+     const normalized = raw.replace(/\/+$/, "");
++    if (pooled)
++        return `${normalized}/responses`;
+     if (normalized.endsWith("/codex/responses"))
+         return normalized;
+     if (normalized.endsWith("/codex"))
+         return `${normalized}/responses`;
+     return `${normalized}/codex/responses`;
+ }
+-function resolveCodexWebSocketUrl(baseUrl) {
+-    const url = new URL(resolveCodexUrl(baseUrl));
++function resolveCodexWebSocketUrl(baseUrl, pooled = false) {
++    const url = new URL(resolveCodexUrl(baseUrl, pooled));
+     if (url.protocol === "https:")
+         url.protocol = "wss:";
+     if (url.protocol === "http:")
+@@ -1295,7 +1298,8 @@ function buildBaseCodexHeaders(defaultHeaders, initHeaders, additionalHeaders, a
+         }
+     }
+     headers.set("Authorization", `Bearer ${token}`);
+-    headers.set("chatgpt-account-id", accountId);
++    if (accountId !== undefined)
++        headers.set("chatgpt-account-id", accountId);
+     return headers;
+ }
+ function buildSSEHeaders(defaultHeaders, initHeaders, additionalHeaders, accountId, token, sessionId) {
+diff --git a/dist/providers/compat-schema.d.ts b/dist/providers/compat-schema.d.ts
+index f02f19adfeabb3da3362031164849a1d4e1e80c1..0ee874e4a1fe4fa551ea3e5de6dc18d31d4dcfe8 100644
+--- a/dist/providers/compat-schema.d.ts
++++ b/dist/providers/compat-schema.d.ts
+@@ -148,6 +148,7 @@ export declare const OpenAIResponsesCompatSchema: import("@earendil-works/pi-sch
+     supportsExplicitPromptCacheMode?: boolean | undefined;
+     supportsMidConvoEffort?: boolean | undefined;
+     supportsMaxOutputTokens?: boolean | undefined;
++    pooledSubscription?: boolean | undefined;
+ }>;
+ export declare const AnthropicMessagesCompatSchema: import("@earendil-works/pi-schema").Schema<{
+     supportsEagerToolInputStreaming?: boolean | undefined;
+@@ -163,6 +164,7 @@ export declare const AnthropicMessagesCompatSchema: import("@earendil-works/pi-s
+     supportsMidConvoSystemMessages?: boolean | undefined;
+     supportsMidConvoToolChanges?: boolean | undefined;
+     supportsMessageThreads?: boolean | undefined;
++    pooledSubscription?: boolean | undefined;
+     allowedFallbackModels?: {
+         provider: string;
+         model: string;
+@@ -286,6 +288,7 @@ export declare const CompatSchemasByApi: {
+         supportsExplicitPromptCacheMode?: boolean | undefined;
+         supportsMidConvoEffort?: boolean | undefined;
+         supportsMaxOutputTokens?: boolean | undefined;
++    pooledSubscription?: boolean | undefined;
+     }>;
+     readonly "azure-openai-responses": import("@earendil-works/pi-schema").Schema<{
+         supportsDeveloperRole?: boolean | undefined;
+@@ -300,6 +303,7 @@ export declare const CompatSchemasByApi: {
+         supportsExplicitPromptCacheMode?: boolean | undefined;
+         supportsMidConvoEffort?: boolean | undefined;
+         supportsMaxOutputTokens?: boolean | undefined;
++    pooledSubscription?: boolean | undefined;
+     }>;
+     readonly "openai-codex-responses": import("@earendil-works/pi-schema").Schema<{
+         supportsDeveloperRole?: boolean | undefined;
+@@ -314,6 +318,7 @@ export declare const CompatSchemasByApi: {
+         supportsExplicitPromptCacheMode?: boolean | undefined;
+         supportsMidConvoEffort?: boolean | undefined;
+         supportsMaxOutputTokens?: boolean | undefined;
++    pooledSubscription?: boolean | undefined;
+     }>;
+     readonly "anthropic-messages": import("@earendil-works/pi-schema").Schema<{
+         supportsEagerToolInputStreaming?: boolean | undefined;
+@@ -448,6 +453,7 @@ export declare const ProviderCompatSchema: import("@earendil-works/pi-schema").S
+     supportsStrictTools?: boolean | undefined;
+     supportsMidConvoToolChanges?: boolean | undefined;
+     supportsMessageThreads?: boolean | undefined;
++    pooledSubscription?: boolean | undefined;
+     allowedFallbackModels?: {
+         provider: string;
+         model: string;
+diff --git a/dist/providers/compat-schema.js b/dist/providers/compat-schema.js
+index 83a0c47cd4e3a5335d8e1f968397e225f9d2b3d7..2f0b5b499a9556f6904ed272cbb0940850df15f3 100644
+--- a/dist/providers/compat-schema.js
++++ b/dist/providers/compat-schema.js
+@@ -270,6 +270,10 @@ const OpenAIResponsesCompatProperties = {
+         description: "Whether the provider accepts max_output_tokens. Some Codex-protocol gateways reject it.",
+         default: true,
+     })),
++    pooledSubscription: opt(bool({
++        description: "For openai-codex-responses: whether the endpoint holds a ChatGPT subscription login and signs each request with it, as an account pool does, so the key only authenticates to the endpoint. When true, the ChatGPT account id is not read from the key (the endpoint sets it) and requests go to <baseUrl>/responses.",
++        default: false,
++    })),
+ };
+ export const OpenAIResponsesCompatSchema = openObject(OpenAIResponsesCompatProperties, {
+     description: "Compatibility settings for OpenAI Responses APIs.",
+@@ -325,6 +329,10 @@ const AnthropicMessagesCompatProperties = {
+     supportsMessageThreads: optionalCompatBoolean({
+         description: "Whether the endpoint supports Anthropic message threads, which let a request with a session id send only the new messages and continue from the previous reply. Default: true for a baseUrl on api.anthropic.com, false otherwise. Set true for gateways that forward the thread request field.",
+     }),
++    pooledSubscription: opt(bool({
++        description: "Whether the endpoint holds a Claude subscription login and signs each request with it, as an account pool does, so the key only authenticates to the endpoint. When true, requests take the shape a Claude subscription (OAuth) token needs whatever the key looks like: Bearer auth, the Claude Code identity and betas, and Claude Code tool names.",
++        default: false,
++    })),
+     allowedFallbackModels: opt(arr(AnthropicAllowedFallbackModelSchema, {
+         maxItems: 3,
+         description: "Models Anthropic accepts for server-side refusal fallback, with local pricing metadata for returned fallback responses. When absent or empty, callers must omit fallbacks; Anthropic rejects the field for models with no permitted fallback targets.",
+@@ -384,6 +392,10 @@ export const SystemOneCompatSchema = openObject(SystemOneCompatProperties, {
+     additionalProperties: true,
+ });
+ const ProviderCompatPropertyOverrides = {
++    pooledSubscription: opt(bool({
++        description: "Whether the endpoint holds a subscription login (Claude or ChatGPT) and signs each request with it, as an account pool does, so the key only authenticates to the endpoint. Used by the anthropic-messages and openai-codex-responses APIs.",
++        default: false,
++    })),
+     supportsDeveloperRole: optionalCompatBoolean({
+         description: "Whether the provider supports the developer role instead of system. Defaults are API-specific.",
+     }),

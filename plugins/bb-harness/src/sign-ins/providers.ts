@@ -15,6 +15,10 @@ import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { fireworksProvider } from "@earendil-works/pi-ai/providers/fireworks";
 import { githubCopilotProvider } from "@earendil-works/pi-ai/providers/github-copilot";
 import { googleProvider } from "@earendil-works/pi-ai/providers/google";
+import {
+  type GoogleAiUltraClient,
+  googleAiUltraProvider,
+} from "@earendil-works/pi-ai/providers/google-ai-ultra";
 import { groqProvider } from "@earendil-works/pi-ai/providers/groq";
 import { huggingfaceProvider } from "@earendil-works/pi-ai/providers/huggingface";
 import { kimiCodingProvider } from "@earendil-works/pi-ai/providers/kimi-coding";
@@ -44,15 +48,25 @@ import { xiaomiTokenPlanSgpProvider } from "@earendil-works/pi-ai/providers/xiao
 import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
 import { zaiCodingCnProvider } from "@earendil-works/pi-ai/providers/zai-coding-cn";
 
+import { ACCOUNT_POOL_PROVIDERS } from "./account-pool.js";
+
 registerBunOAuthFlows();
 
+const PI_GOOGLE_AI_ULTRA_CLIENT: GoogleAiUltraClient = {
+  clientId:
+    "1023131902207-qip7ip8p3hl0hi4cptjkv2dkigkt03om.apps.googleusercontent.com",
+  clientSecret: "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",
+};
+
 const FEATURED = [
+  ...ACCOUNT_POOL_PROVIDERS,
   "anthropic",
   "openai",
   "openai-codex",
   "github-copilot",
   "openrouter",
   "google",
+  "google-ai-ultra",
   "xai",
 ] as const;
 
@@ -64,6 +78,7 @@ export function modelProviders(): Provider[] {
     githubCopilotProvider(),
     openrouterProvider(),
     googleProvider(),
+    googleAiUltraProvider(PI_GOOGLE_AI_ULTRA_CLIENT),
     xaiProvider(),
   ];
   const rest = [

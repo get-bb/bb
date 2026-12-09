@@ -312,7 +312,7 @@ catalog resolution. Before installing from bb-community or a third-party
 marketplace, bb shows the marketplace, the entry's author, and the true source,
 including the exact release tag and commit a range lands on. `--yes` skips the prompt, not the
 resolution, and the install is refused if the listing or resolved commit
-changes after confirmation. Settings → Plugin marketplaces manages the same
+changes after confirmation. Settings → Marketplaces manages the same
 list. To publish a marketplace, see the bb-plugin-authoring skill.
 
 Updates and pinning

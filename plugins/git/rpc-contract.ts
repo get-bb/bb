@@ -13,6 +13,7 @@ import {
   gitFileSideResultSchema,
   gitFilesResultSchema,
   gitFilesTag,
+  gitOtherRepoChangesRowSchema,
   gitPatchResultSchema,
   gitRefsTag,
   gitStatusResultSchema,
@@ -50,6 +51,17 @@ export const gitRpcContract = defineRpcContract({
       .strict(),
     output: z.record(z.string(), gitStatusRowSchema),
     keyTags: (key) => [gitStatusTag(key)],
+  },
+  otherRepoChanges: {
+    experimental_description:
+      "Uncommitted change counts of each environment's repositories other than its main one, keyed by environment id. repos is null when the environment has none.",
+    input: z
+      .object({
+        keys: z.array(z.string().min(1)).min(1).max(GIT_STATUS_MAX_KEYS),
+      })
+      .strict(),
+    output: z.record(z.string(), gitOtherRepoChangesRowSchema),
+    keyTags: (key) => [gitFilesTag(key)],
   },
   workspaceStatus: {
     experimental_connectionScope: "threads:read",

@@ -485,7 +485,13 @@ export function AppRoutes() {
                 fallback={
                   <RouteLoadingSkeleton
                     isBoundedPane={false}
-                    variant={isRootComposeView ? "root-compose" : "default"}
+                    variant={
+                      isRootComposeView
+                        ? "root-compose"
+                        : isThreadView
+                          ? "thread"
+                          : "page"
+                    }
                   >
                     {isThreadView ? <ThreadTimelineLoadingSkeleton /> : null}
                   </RouteLoadingSkeleton>

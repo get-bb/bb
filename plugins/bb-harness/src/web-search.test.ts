@@ -33,6 +33,7 @@ const CODEX = "https://chatgpt.com/";
 const ANTHROPIC = "https://api.anthropic.com/";
 const OPENROUTER = "https://openrouter.ai/";
 const EXA = "https://mcp.exa.ai/";
+const POOL = "http://127.0.0.1:38886/api/v1/plugins/account-pool/http";
 
 function world(options: Partial<WebSearchArgs> = {}) {
   const sent: Sent[] = [];
@@ -386,6 +387,66 @@ describe("the web_search tool", () => {
     expect(found.usage).toMatchObject({ input: 3000, output: 20 });
   });
 
+  it("searches through the Account Pooler with its token, and lets the pool pick the ChatGPT account", async () => {
+    const here = world();
+    here.signedIn.set(
+      "account-pool-codex",
+      oauth("pool-token", { baseUrl: `${POOL}/v1` }),
+    );
+    here.answers.set(POOL, {
+      status: 200,
+      body: codexStream(
+        { type: "response.output_text.delta", delta: "Pooled answer." },
+        {
+          type: "response.completed",
+          response: { usage: { input_tokens: 10, output_tokens: 2 } },
+        },
+      ),
+    });
+    const found = await here.search("anything");
+    expect(found.isError).toBe(false);
+    expect(found.details).toMatchObject({
+      via: "ChatGPT through Account Pooler",
+    });
+    const sent = here.sent[0]!;
+    expect(sent.url).toBe(`${POOL}/v1/responses`);
+    expect(sent.headers.authorization).toBe("Bearer pool-token");
+    expect(sent.headers["chatgpt-account-id"]).toBeUndefined();
+    expect(sent.body).toMatchObject({ model: "gpt-6-luna", stream: true });
+  });
+
+  it("searches through the Account Pooler's Claude accounts as Claude Code does", async () => {
+    const here = world();
+    here.signedIn.set(
+      "account-pool-claude",
+      oauth("pool-token", { baseUrl: POOL }),
+    );
+    here.answers.set(POOL, {
+      status: 200,
+      body: { content: [{ type: "text", text: "Pooled answer." }] },
+    });
+    const found = await here.search("anything");
+    expect(found.isError).toBe(false);
+    expect(found.details).toMatchObject({
+      via: "Claude through Account Pooler",
+    });
+    const sent = here.sent[0]!;
+    expect(sent.url).toBe(`${POOL}/v1/messages`);
+    expect(sent.headers.authorization).toBe("Bearer pool-token");
+    expect(sent.headers["anthropic-beta"]).toContain("oauth-2025-04-20");
+    expect(sent.body).toMatchObject({ model: "claude-haiku-5-5" });
+  });
+
+  it("skips an Account Pooler sign-in that holds no route", async () => {
+    const here = world();
+    here.signedIn.set("account-pool-codex", oauth("pool-token"));
+    here.answers.set(EXA, exaAnswer("Title: T\nURL: https://t.example\nText"));
+    expect((await here.search("anything")).isError).toBe(false);
+    expect(here.sent.map((sent) => new URL(sent.url).host)).toEqual([
+      "mcp.exa.ai",
+    ]);
+  });
+
   it("does not search with an API key sign-in to OpenAI or Anthropic, only a subscription", async () => {
     const here = world();
     here.signedIn.set("anthropic", { type: "api_key", key: "sk-ant" });
@@ -418,7 +479,13 @@ describe("the web_search tool", () => {
     const found = await here.search("anything");
     expect(found.isError).toBe(false);
     expect(found.details).toMatchObject({ via: "Exa" });
-    expect(here.asked).toEqual(["openai-codex", "anthropic", "openrouter"]);
+    expect(here.asked).toEqual([
+      "openai-codex",
+      "account-pool-codex",
+      "anthropic",
+      "account-pool-claude",
+      "openrouter",
+    ]);
     expect(here.sent.map((sent) => new URL(sent.url).host)).toEqual([
       "chatgpt.com",
       "api.anthropic.com",

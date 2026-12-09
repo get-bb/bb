@@ -5,6 +5,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { ActivityRowIcon, ActivityRowText } from "@/components/ui/activity-row";
 import {
   activityIconClass,
   activityMetaClass,
@@ -315,18 +316,19 @@ function BrowserPreviewCard({
           onClick={() => setExpanded((value) => !value)}
           className={HEADER_BUTTON_CLASS}
         >
-          <Icon
+          <ActivityRowIcon
+            state={activity}
             name="Globe"
-            className={activityIconClass(activity, "size-3.5 shrink-0")}
-            aria-hidden
+            className="size-3.5 shrink-0"
           />
           <span className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-            <span
-              className={activityTextClass(activity, "min-w-0 truncate")}
+            <ActivityRowText
+              state={activity}
+              className="min-w-0 truncate"
               title={title}
             >
               {title}
-            </span>
+            </ActivityRowText>
             {location ? (
               <span
                 className={activityMetaClass(

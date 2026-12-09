@@ -330,6 +330,53 @@ describe("third-party marketplaces", () => {
       }
     });
 
+    it("re-reads screenshots for an unchanged ref when they were not read from its commit", async () => {
+      await mkdir(join(repo, "screenshots", "notes"), { recursive: true });
+      await writeFile(
+        join(repo, "screenshots", "notes", "board.png"),
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      );
+      await writeFile(
+        join(repo, "marketplace.json"),
+        JSON.stringify(
+          manifest(
+            "acme-plugins",
+            [entry({ screenshots: ["./screenshots/notes/board.png"] })],
+            { schemaVersion: 2 },
+          ),
+        ),
+      );
+      await run("git", ["-c", "core.excludesFile=/dev/null", "add", "."], {
+        cwd: repo,
+      });
+      await run("git", ["commit", "-qm", "screenshots"], { cwd: repo });
+      const catalog = service({ fetch: marketplaceFetch({}) });
+      const added = await catalog.addMarketplace({
+        source: `git:${repo}@main`,
+        subdirectory: null,
+      });
+      const stored = await catalog.screenshot("acme-plugins", "notes", 0);
+      expect(stored).toMatchObject({ contentType: "image/png" });
+
+      await rm(join(dataDir, "marketplaces", "screenshots"), {
+        recursive: true,
+      });
+      const [refreshed] = await catalog.refreshMarketplaces({
+        name: "acme-plugins",
+      });
+
+      expect(refreshed).toMatchObject({
+        ok: true,
+        marketplace: { resolvedCommit: added.resolvedCommit },
+      });
+      expect(
+        await catalog.screenshot("acme-plugins", "notes", 0),
+      ).toMatchObject({ hash: stored?.hash });
+    });
+
     it("adds, refreshes, and removes a git marketplace read from a real checkout", async () => {
       const catalog = service({ fetch: marketplaceFetch({}) });
 
@@ -855,6 +902,108 @@ describe("third-party marketplaces", () => {
       entryCount: 1,
     });
     expect(getPluginMarketplaceIcon(db, "acme-plugins", "notes")).toBeDefined();
+  });
+
+  it("stores a path marketplace's screenshots and serves them from the catalog", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "bb-marketplace-shots-"));
+    cleanup.push(directory);
+    await mkdir(join(directory, "screenshots", "notes"), { recursive: true });
+
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    await writeFile(join(directory, "screenshots", "notes", "board.png"), png);
+    await writeFile(
+      join(directory, "screenshots", "notes", "broken.png"),
+      "not a png",
+    );
+    await writeFile(
+      join(directory, "marketplace.json"),
+      JSON.stringify(
+        manifest(
+          "acme-plugins",
+          [
+            entry({
+              category: "utilities",
+              screenshots: [
+                "./screenshots/notes/board.png",
+                "./screenshots/notes/broken.png",
+                "./screenshots/notes/missing.png",
+              ],
+            }),
+          ],
+          { schemaVersion: 2 },
+        ),
+      ),
+    );
+    const warnings: string[] = [];
+    const catalog = service({
+      fetch: marketplaceFetch({}),
+      warn: (message) => warnings.push(message),
+    });
+    await catalog.addMarketplace({
+      source: `path:${directory}`,
+      subdirectory: null,
+    });
+
+    const stored = await catalog.screenshot("acme-plugins", "notes", 0);
+    expect(stored).toMatchObject({ contentType: "image/png" });
+    expect(Buffer.from(stored?.bytes ?? []).equals(png)).toBe(true);
+    expect(
+      await catalog.screenshot("acme-plugins", "notes", 1),
+    ).toBeUndefined();
+    expect(
+      await catalog.screenshot("acme-plugins", "notes", 2),
+    ).toBeUndefined();
+    expect(warnings).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining(
+          "broken.png was skipped: screenshot is not a PNG file",
+        ),
+        expect.stringContaining("missing.png was skipped"),
+      ]),
+    );
+
+    const result = (await catalog.search("")).find(
+      (candidate) => candidate.entryId === "notes",
+    );
+    expect(result?.screenshots).toEqual([
+      `/api/v1/plugin-catalog/screenshots/acme-plugins/notes/0?h=${stored?.hash}`,
+    ]);
+
+    const screenshotsDir = join(
+      dataDir,
+      "marketplaces",
+      "screenshots",
+      "acme-plugins",
+    );
+    const firstWrite = await stat(screenshotsDir);
+    await catalog.refreshMarketplaces({ name: "acme-plugins" });
+    expect((await stat(screenshotsDir)).ino).toBe(firstWrite.ino);
+
+    await writeFile(
+      join(directory, "screenshots", "notes", "board.png"),
+      Buffer.concat([png, Buffer.from([0])]),
+    );
+    await catalog.refreshMarketplaces({ name: "acme-plugins" });
+    const changed = await catalog.screenshot("acme-plugins", "notes", 0);
+    expect(changed?.hash).not.toBe(stored?.hash);
+    expect(
+      (await catalog.search("")).find(
+        (candidate) => candidate.entryId === "notes",
+      )?.screenshots,
+    ).toEqual([
+      `/api/v1/plugin-catalog/screenshots/acme-plugins/notes/0?h=${changed?.hash}`,
+    ]);
+
+    await catalog.removeMarketplace("acme-plugins");
+    expect(
+      await catalog.screenshot("acme-plugins", "notes", 0),
+    ).toBeUndefined();
+    expect(await readdir(join(dataDir, "marketplaces", "screenshots"))).toEqual(
+      [],
+    );
   });
 
   it("rejects a bundled source from a fetched marketplace", async () => {

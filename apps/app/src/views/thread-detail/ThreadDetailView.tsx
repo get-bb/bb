@@ -1272,7 +1272,7 @@ function ThreadDetailViewInternal(
 
   if (threadQueryState.status === "loading") {
     return (
-      <RouteLoadingSkeleton isBoundedPane={isBoundedPane}>
+      <RouteLoadingSkeleton isBoundedPane={isBoundedPane} variant="thread">
         <ThreadTimelineLoadingSkeleton />
       </RouteLoadingSkeleton>
     );

@@ -309,9 +309,9 @@ and follow-up composers.
   npm. Managed source installs run bb's bundled npm.
 - `@bb/settings-section`: bb's settings cards and rows (frontend-core-slots.md).
 - `@bb/settings-choice-dropdown`: a settings row whose dropdown describes each option (frontend-core-slots.md).
-- `EmptyState` ships as `npx shadcn add @bb/empty-state`. There is no
-  `PageBody` or `Spinner`; write your own (each is a few lines; see
-  `plugins/github/components/` for reference implementations).
+- `EmptyState`: `npx shadcn add @bb/empty-state`. Spinners and shimmer: `@bb/activity-motion`
+  (`<ActivityMotion motion="spin" icon="Spinner" />`; a raw `animate-spin` redraws every frame).
+  There is no `PageBody`; write your own (see `plugins/github/components/`).
 
 One deviation from stock shadcn: `Dialog` renders as a bottom drawer on
 compact viewports (the host's responsive behavior) — same API.

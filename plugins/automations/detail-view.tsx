@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { HOVER_REVEAL_NO_HOVER_VISIBLE_CLASS } from "@/components/ui/hover-reveal";
 import { DelayedLoading } from "@/components/ui/delayed-loading";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon, type IconName } from "@/components/ui/icon";
 import {
   ResourceActionButton,
@@ -372,7 +373,7 @@ const AUTOMATION_RUN_STATUS_VISUALS: Record<
   running: {
     label: "Running",
     icon: "Loading",
-    className: "animate-spin text-muted-foreground",
+    className: "text-muted-foreground",
   },
   failed: {
     label: "Failed",
@@ -422,21 +423,21 @@ export function RunRow({
         running && "bg-surface-recessed/40",
       )}
     >
-      <span
+      <ActivityMotion
+        motion="shine"
+        active={running}
         role="img"
         aria-label={visual.label}
         className="inline-flex shrink-0"
       >
-        <Icon
-          name={visual.icon}
-          className={cn(
-            "size-3.5",
-            visual.className,
-            running && "animate-shine-icon",
-          )}
+        <ActivityMotion
+          motion="spin"
+          active={running}
+          icon={visual.icon}
+          iconClassName={cn("size-3.5", visual.className)}
           aria-hidden
         />
-      </span>
+      </ActivityMotion>
       <span
         className={cn(
           "min-w-0 shrink-0 text-sm",
@@ -445,17 +446,17 @@ export function RunRow({
       >
         {formatScheduleRunTime(run.startedAt)}
       </span>
-      <span
+      <ActivityMotion
+        motion="shine"
+        active={running}
         className={cn(
           "min-w-0 flex-1 truncate text-xs",
-          running
-            ? "animate-shine text-muted-foreground"
-            : "text-subtle-foreground",
+          running ? "text-muted-foreground" : "text-subtle-foreground",
         )}
       >
         {running ? `${visual.label}\u2026` : (duration ?? "")}
         {run.skipReason ? `${duration ? " · " : ""}${run.skipReason}` : ""}
-      </span>
+      </ActivityMotion>
       {openable ? (
         <Icon
           name="ChevronRight"

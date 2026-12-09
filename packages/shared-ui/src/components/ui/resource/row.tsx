@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../dropdown-menu";
+import { ActivityMotion } from "../activity-motion";
 import { Icon, type IconName } from "../icon";
 import { Skeleton } from "../skeleton";
 import {
@@ -173,9 +174,11 @@ export function ResourceActionButton({
               onClick();
             }}
           >
-            <Icon
-              name={loading ? "Loading" : icon}
-              className={cn("size-4", loading && "animate-spin")}
+            <ActivityMotion
+              motion="spin"
+              active={loading}
+              icon={loading ? "Loading" : icon}
+              iconClassName="size-4"
             />
           </Button>
         </TooltipTrigger>

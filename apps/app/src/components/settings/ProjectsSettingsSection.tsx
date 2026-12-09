@@ -1,3 +1,4 @@
+import { SettingsPage } from "@/components/settings/SettingsPage";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { arrayMove } from "@dnd-kit/sortable";
@@ -39,9 +40,6 @@ import {
   useSortableSettingsRow,
 } from "./sortable-settings-rows";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
-
-const PROJECTS_SECTION_DESCRIPTION =
-  "Repositories bb can work in. Drag to change the order projects appear in the sidebar.";
 
 export function formatGitRemote(url: string): string {
   const sshMatch = /^[^@]+@([^:]+):(.+?)(?:\.git)?$/.exec(url);
@@ -278,24 +276,23 @@ export function ProjectsSettingsSection() {
   };
 
   return (
-    <>
-      <SettingsSection
-        title="Projects"
-        description={PROJECTS_SECTION_DESCRIPTION}
-        action={
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={
-              !quickCreateProject.isAvailable || quickCreateProject.isCreating
-            }
-            onClick={quickCreateProject.openCreateDialog}
-          >
-            <Icon name="Plus" className="size-3.5" />
-            Add a project
-          </Button>
-        }
-      >
+    <SettingsPage
+      section="projects"
+      action={
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={
+            !quickCreateProject.isAvailable || quickCreateProject.isCreating
+          }
+          onClick={quickCreateProject.openCreateDialog}
+        >
+          <Icon name="Plus" className="size-3.5" />
+          Add a project
+        </Button>
+      }
+    >
+      <SettingsSection>
         {sidebarNavigationQuery.isError ? (
           <p className="text-sm text-destructive" role="alert">
             Couldn't load projects.
@@ -373,6 +370,6 @@ export function ProjectsSettingsSection() {
           })
         }
       />
-    </>
+    </SettingsPage>
   );
 }

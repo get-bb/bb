@@ -13,6 +13,7 @@ import {
   gitViewedTag,
   parseGitPatchKey,
   type GitFilesResult,
+  type GitOtherRepoChangesRow,
   type GitPatchKey,
   type GitPatchResult,
   type GitStatusRow,
@@ -30,6 +31,10 @@ import {
   type GitFilesQuery,
 } from "./server/reads.js";
 import { createReadGenerations } from "./server/generations.js";
+import {
+  countOtherRepoChanges,
+  OTHER_REPO_CHANGES_QUERY,
+} from "./server/other-repo-changes.js";
 import { createGitViewed } from "./server/viewed.js";
 
 const DEFAULT_BRANCH_LIMIT = 50;
@@ -54,7 +59,13 @@ function servedOnly(served: ReadonlySet<string> | undefined, value: string) {
   return served !== undefined && served.size === 1 && served.has(value);
 }
 
-type WatchedMethod = "status" | "files" | "patches" | "branches" | "viewed";
+type WatchedMethod =
+  | "status"
+  | "otherRepoChanges"
+  | "files"
+  | "patches"
+  | "branches"
+  | "viewed";
 
 export default function gitPlugin(bb: BbPluginApi): void {
   bb.settings.define({
@@ -126,6 +137,28 @@ export default function gitPlugin(bb: BbPluginApi): void {
             ? error.message
             : "Git status unavailable.",
       }));
+  }
+
+  async function otherRepoChangesRow(
+    environmentId: string,
+  ): Promise<GitOtherRepoChangesRow> {
+    try {
+      const { repos } = await reads.repos(environmentId);
+      if (!repos.some((repo) => repo.source !== "main")) return { repos: null };
+      const files = await reads.files(
+        environmentId,
+        OTHER_REPO_CHANGES_QUERY.target,
+        OTHER_REPO_CHANGES_QUERY.ignoreWhitespace,
+        "shared",
+      );
+      rememberFiles(environmentId, OTHER_REPO_CHANGES_QUERY, files);
+      return {
+        repos:
+          files.outcome === "available" ? countOtherRepoChanges(files) : null,
+      };
+    } catch {
+      return { repos: null };
+    }
   }
 
   function publish(environmentId: string, tags: readonly string[]): void {
@@ -437,6 +470,19 @@ export default function gitPlugin(bb: BbPluginApi): void {
         );
         return Object.fromEntries(results);
       },
+      async otherRepoChanges({ keys }) {
+        return Object.fromEntries(
+          await Promise.all(
+            keys.map(
+              async (environmentId) =>
+                [
+                  environmentId,
+                  await otherRepoChangesRow(environmentId),
+                ] as const,
+            ),
+          ),
+        );
+      },
       workspaceStatus: ({ environmentId, mergeBaseBranch }, context) =>
         reads.status(
           environmentId,
@@ -614,6 +660,21 @@ export default function gitPlugin(bb: BbPluginApi): void {
       }
     });
   }
+
+  bb.rpc.experimental_whileWatched("otherRepoChanges", (read, signal) => {
+    if (!("key" in read)) return;
+    const environmentId = read.key;
+    watchEnvironment(environmentId, "otherRepoChanges", signal);
+    void reads.repos(environmentId).then(
+      ({ repos }) => {
+        if (signal.aborted || !repos.some((repo) => repo.source !== "main")) {
+          return;
+        }
+        watchFilesQuery(environmentId, OTHER_REPO_CHANGES_QUERY, signal);
+      },
+      () => undefined,
+    );
+  });
 
   bb.cli.register(createGitCli(reads, viewed));
   bb.onDispose(() => {

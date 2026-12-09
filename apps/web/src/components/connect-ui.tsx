@@ -8,6 +8,7 @@ import type { HandleValidationError, LabelAvailability } from "@bb/connect-db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { cn } from "@/lib/utils";
 import { checkAvailabilityFn } from "@/server/fns";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
@@ -86,11 +87,13 @@ export function WebCard({
 
 export function Spinner() {
   return (
-    <HugeiconsIcon
-      icon={Loading03Icon}
-      className="size-3.5 shrink-0 animate-spin text-subtle-foreground"
+    <ActivityMotion
+      motion="spin"
+      className="inline-flex shrink-0 text-subtle-foreground"
       aria-hidden
-    />
+    >
+      <HugeiconsIcon icon={Loading03Icon} className="size-3.5" />
+    </ActivityMotion>
   );
 }
 

@@ -13,6 +13,7 @@ import {
 import { Button } from "@bb/shared-ui/button";
 import { ConversationTimeline } from "@/components/ui/conversation.js";
 import { HeightTransition } from "@/components/ui/height-transition.js";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { isRouteLoadingSkeletonMounted } from "@/components/ui/route-loading-skeleton";
 import { toUserAttachmentImageSrc } from "@/lib/user-attachment-images";
@@ -344,9 +345,9 @@ function DelayedCatchUpIndicator() {
   return (
     <TimelineStatusIndicator
       label={
-        <span role="status" className="animate-shine">
+        <ActivityMotion motion="shine" role="status">
           {CATCH_UP_INDICATOR_LABEL}
-        </span>
+        </ActivityMotion>
       }
       className="mt-4 flex min-h-7 items-center"
     />

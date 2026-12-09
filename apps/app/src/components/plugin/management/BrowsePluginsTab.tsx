@@ -23,6 +23,8 @@ import { getPluginsRoutePath } from "@/lib/route-paths";
 import { usePluginCatalogSearch } from "@/hooks/queries/plugin-catalog-queries";
 import type { AddPluginInitial } from "./AddPluginDialog";
 import { PluginCatalogCard, PluginCatalogGrid } from "./PluginCatalogCard";
+import { PluginCardGrid, PluginCardSkeleton } from "./PluginCard";
+import { Skeleton } from "@bb/shared-ui/skeleton";
 import { PluginCollectionToolbar } from "@bb/shared-ui/plugin-browse-controls";
 import { PluginCreateButton } from "../PluginCreateButton";
 import { PLUGINS_BROWSE_DESCRIPTION } from "../plugins-collection-copy";
@@ -275,7 +277,9 @@ export function BrowsePluginsTab({
             (shelfKey !== null &&
               trimmedQuery !== "" &&
               searchQuery.isPending) ? (
-              <ResourceListState state="loading" message="Loading plugins" />
+              <PluginCatalogLoading
+                shelves={shelvesMode && trimmedQuery === ""}
+              />
             ) : activeQuery.isError && entries.length === 0 ? (
               <ResourceListState
                 state="error"
@@ -330,6 +334,40 @@ export function BrowsePluginsTab({
         )}
       </div>
     </ResourceCollectionViewport>
+  );
+}
+
+const LOADING_SHELF_COUNT = 2;
+
+function PluginCatalogLoading({ shelves }: { shelves: boolean }) {
+  const cards = Array.from({ length: SHELF_ENTRY_LIMIT }, (_, index) => (
+    <PluginCardSkeleton key={index} />
+  ));
+  return (
+    <div role="status" aria-busy="true">
+      <span className="sr-only">Loading plugins</span>
+      {shelves ? (
+        <div className="space-y-8">
+          {Array.from({ length: LOADING_SHELF_COUNT }, (_, index) => (
+            <ResourceSourceShelf
+              key={index}
+              label={<Skeleton className="h-3.5 w-28" />}
+            >
+              <div data-plugin-shelf>
+                <div
+                  data-plugin-shelf-grid
+                  className="grid gap-2 @max-[40rem]/resource-shelf:[&>*:nth-child(n+3)]:hidden"
+                >
+                  {cards}
+                </div>
+              </div>
+            </ResourceSourceShelf>
+          ))}
+        </div>
+      ) : (
+        <PluginCardGrid>{cards}</PluginCardGrid>
+      )}
+    </div>
   );
 }
 
