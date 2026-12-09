@@ -2420,13 +2420,6 @@ export function UpdatesSettingsSection() {
 
   return (
     <div className="space-y-6">
-      {inventory.mobileApp === null ? null : (
-        <MobileAppUpdatesSection
-          install={inventory.mobileApp}
-          androidRelease={mobileAppReleases.data?.android ?? null}
-          checkingAndroidRelease={mobileAppReleases.isLoading}
-        />
-      )}
       <BbUpdatesCard>
         {serverRunsSeparately && desktopRowNeedsAttention(desktopInfo) ? (
           <>
@@ -2437,6 +2430,13 @@ export function UpdatesSettingsSection() {
         {serverAppRow}
         {releaseNotesPanel("server")}
       </BbUpdatesCard>
+      {inventory.mobileApp === null ? null : (
+        <MobileAppUpdatesSection
+          install={inventory.mobileApp}
+          androidRelease={mobileAppReleases.data?.android ?? null}
+          checkingAndroidRelease={mobileAppReleases.isLoading}
+        />
+      )}
 
       <ProviderCliUpdatesSection
         machines={inventory.machines}
