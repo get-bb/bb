@@ -376,12 +376,12 @@
   component is contained to that row.
 - `experimental_timelineTransform` → hide or fold a thread's timeline rows
   before bb draws them, instead of hiding page elements from a content
-  script. Registration: `{ id, transform(rows, context) }`. `rows` are
+  script. Registration: `{ id, transform(context) }`. `context` is
+  `{ rows, thread: { id, providerId }, scope: "top-level" | "nested",
+  running }`, where `nested` is the inside of a finished turn. `rows` are
   frozen descriptors (`id`, `turnId`, `kind` — `user-message`,
   `assistant-message`, `work`, `reasoning`, `system`, `summary`, `turn` or
-  `group` — `workKind`, `toolName`, `status`, `text`, `startedAt`);
-  `context` is `{ thread: { id, providerId }, scope: "top-level" | "nested",
-  running }`, where `nested` is the inside of a finished turn. Return
+  `group` — `workKind`, `toolName`, `status`, `text`, `startedAt`). Return
   `undefined` to leave the list alone, or an array of entries: an input row
   (the same object), or `{ kind: "group", id, label, rows }` to fold a run
   under one collapsed row that bb draws and opens to its own rows. Leave a
@@ -399,7 +399,7 @@
   ```tsx
   app.slots.experimental_timelineTransform({
     id: "fold-work",
-    transform(rows) {
+    transform({ rows }) {
       const out: PluginTimelineTransformEntry[] = [];
       let run: PluginTimelineTransformRow[] = [];
       const flush = () => {

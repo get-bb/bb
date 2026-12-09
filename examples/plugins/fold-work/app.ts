@@ -11,7 +11,7 @@ function isMessage(row: PluginTimelineTransformRow): boolean {
 export default definePluginApp((app) => {
   app.slots.experimental_timelineTransform({
     id: "fold-work",
-    transform(rows) {
+    transform({ rows }) {
       const out: PluginTimelineTransformEntry[] = [];
       let run: PluginTimelineTransformRow[] = [];
       const flush = () => {

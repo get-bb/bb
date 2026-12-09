@@ -4016,8 +4016,9 @@ Docs: `frontend-renderer-slots.md`, `backend-cli-agents.md` (form rows),
 ## `app.slots.experimental_timelineTransform` (`@get-bb/plugin-sdk/app`)
 
 Registers `{ id, transform }`: a pure, synchronous function from the rows a
-thread's timeline list is about to draw (frozen `PluginTimelineTransformRow`
-descriptors) to the rows it should draw instead. A transform hides a row by
+thread's timeline list is about to draw (`context.rows`, frozen
+`PluginTimelineTransformRow` descriptors, beside `thread`, `scope` and
+`running`) to the rows it should draw instead. A transform hides a row by
 leaving it out and folds a run by returning `{ kind: "group", id, label,
 rows }`, which bb draws as one collapsed row with bb's header and opens to
 bb's own rows. It runs on a thread's top-level list and inside finished
