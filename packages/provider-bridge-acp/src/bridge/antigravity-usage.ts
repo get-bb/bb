@@ -86,7 +86,7 @@ export async function readAntigravityUsage(
       windows: parsed.data.command.data.groups.flatMap((group) =>
         group.buckets.map((bucket) => ({
           label: `${group.name}: ${bucket.name.replace(/\s+remaining$/iu, "")}`,
-          model: group.name,
+          model: group.name.replace(/\s+models$/iu, ""),
           kind:
             bucket.window === "5h"
               ? ("five-hour" as const)
