@@ -35,7 +35,7 @@ afterEach(() => {
 
 const foldWork = slot({
   id: "fold-work",
-  transform(rows) {
+  transform({ rows }) {
     const out: PluginTimelineTransformEntry[] = [];
     let run: PluginTimelineTransformRow[] = [];
     const flush = () => {
@@ -131,7 +131,7 @@ describe("applyTimelineTransforms", () => {
     const seen: PluginTimelineTransformRow[][] = [];
     const spy = slot({
       id: "spy",
-      transform(descriptors) {
+      transform({ rows: descriptors }) {
         seen.push([...descriptors]);
         return undefined;
       },
@@ -154,7 +154,7 @@ describe("applyTimelineTransforms", () => {
     const input = rows();
     const hideWork = slot({
       id: "hide-work",
-      transform: (descriptors) =>
+      transform: ({ rows: descriptors }) =>
         descriptors.filter((row) => row.kind !== "work"),
     });
     expect(applyTimelineTransforms(input, [hideWork], CONTEXT)).toEqual([
@@ -169,7 +169,7 @@ describe("applyTimelineTransforms", () => {
     const observe = slot(
       {
         id: "observe",
-        transform(descriptors) {
+        transform({ rows: descriptors }) {
           kinds.push(descriptors.map((row) => row.kind));
           return undefined;
         },
@@ -190,24 +190,24 @@ describe("applyTimelineTransforms", () => {
     ],
     [
       "returns a row it was not given",
-      (descriptors) => [...descriptors, { ...descriptors[0]! }],
+      ({ rows: descriptors }) => [...descriptors, { ...descriptors[0]! }],
       "returned a row it was not given",
     ],
     [
       "returns a row twice",
-      (descriptors) => [...descriptors, descriptors[0]!],
+      ({ rows: descriptors }) => [...descriptors, descriptors[0]!],
       "twice",
     ],
     [
       "folds a message",
-      (descriptors) => [
+      ({ rows: descriptors }) => [
         { kind: "group", id: "all", label: "All", rows: descriptors },
       ],
       "put a message in group",
     ],
     [
       "returns an empty group",
-      (descriptors) => [
+      ({ rows: descriptors }) => [
         ...descriptors,
         { kind: "group", id: "empty", label: "Empty", rows: [] },
       ],

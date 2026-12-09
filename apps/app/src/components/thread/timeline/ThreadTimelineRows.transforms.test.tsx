@@ -53,7 +53,7 @@ afterEach(() => {
 
 const foldTools: PluginTimelineTransformRegistration = {
   id: "fold-tools",
-  transform(rows) {
+  transform({ rows }) {
     const out: PluginTimelineTransformEntry[] = [];
     let run: PluginTimelineTransformRow[] = [];
     const flush = () => {
@@ -121,7 +121,7 @@ describe("timeline transforms in the rendered timeline", () => {
         timelineTransforms: [
           {
             id: "fold-everything",
-            transform: (rows) => [
+            transform: ({ rows }) => [
               { kind: "group", id: "all", label: "Everything", rows },
             ],
           },
@@ -151,8 +151,8 @@ describe("timeline transforms in the rendered timeline", () => {
         timelineTransforms: [
           {
             id: "observe",
-            transform(_rows, context) {
-              contexts.push(context);
+            transform({ thread, scope, running }) {
+              contexts.push({ thread, scope, running });
               return undefined;
             },
           },

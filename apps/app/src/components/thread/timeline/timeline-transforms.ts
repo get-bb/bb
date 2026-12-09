@@ -189,6 +189,11 @@ function resolveEntries(
   return result;
 }
 
+type TimelineTransformListContext = Omit<
+  PluginTimelineTransformContext,
+  "rows"
+>;
+
 function crashKey(slot: PluginTimelineTransformSlot): string {
   return String(slot.generation);
 }
@@ -196,7 +201,7 @@ function crashKey(slot: PluginTimelineTransformSlot): string {
 function runTransform(
   slot: PluginTimelineTransformSlot,
   rows: readonly ThreadTimelineViewRow[],
-  context: PluginTimelineTransformContext,
+  context: TimelineTransformListContext,
 ): readonly ThreadTimelineViewRow[] {
   const descriptors: PluginTimelineTransformRow[] = new Array(rows.length);
   const rowByDescriptor = new Map<
@@ -209,7 +214,7 @@ function runTransform(
     descriptors[index] = descriptor;
     rowByDescriptor.set(descriptor, row);
   }
-  const entries = slot.transform(descriptors, context);
+  const entries = slot.transform({ ...context, rows: descriptors });
   if (entries === undefined) return rows;
   if (!Array.isArray(entries)) {
     throw new TransformContractError(
@@ -234,7 +239,7 @@ const resultByInput = new WeakMap<
 export function applyTimelineTransforms(
   rows: readonly ThreadTimelineViewRow[],
   slots: readonly PluginTimelineTransformSlot[],
-  context: PluginTimelineTransformContext,
+  context: TimelineTransformListContext,
 ): readonly ThreadTimelineViewRow[] {
   if (slots.length === 0) return rows;
   const contextKey = [

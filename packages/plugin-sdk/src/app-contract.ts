@@ -4805,7 +4805,10 @@ export type PluginTimelineTransformEntry =
   | PluginTimelineTransformRow
   | PluginTimelineTransformGroup;
 
+/** What bb passes to an `experimental_timelineTransform`'s `transform`. */
 export interface PluginTimelineTransformContext {
+  /** The rows bb is about to draw, in order. */
+  rows: readonly PluginTimelineTransformRow[];
   /** The thread the rows belong to, as a timeline renderer receives it. */
   thread: { id: string; providerId: string | null };
   /**
@@ -4820,7 +4823,7 @@ export interface PluginTimelineTransformContext {
 /**
  * Hide or fold the rows of a thread's timeline before bb draws them.
  * `transform` is a pure, synchronous function from the rows bb is about to
- * draw to the rows it should draw instead: return `undefined` to leave the
+ * draw (`context.rows`) to the rows it should draw instead: return `undefined` to leave the
  * list alone, leave a row out to hide it, or wrap rows in a
  * {@link PluginTimelineTransformGroup} to fold them. Each input row may
  * appear once.
@@ -4839,7 +4842,6 @@ export interface PluginTimelineTransformRegistration {
   /** Unique among this plugin's transforms. */
   id: string;
   transform(
-    rows: readonly PluginTimelineTransformRow[],
     context: PluginTimelineTransformContext,
   ): readonly PluginTimelineTransformEntry[] | undefined;
 }
