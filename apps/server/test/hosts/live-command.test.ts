@@ -67,6 +67,57 @@ describe("live host command logging", () => {
       expect(logger.warn).not.toHaveBeenCalled();
     });
   });
+
+  it("logs an error handler that throws and still runs the settled callback", async () => {
+    await withTestHarness(async (harness) => {
+      const logger = {
+        debug: vi.fn(),
+        error: vi.fn(),
+        info: vi.fn(),
+        warn: vi.fn(),
+      };
+      harness.deps.logger = logger;
+      const { host } = seedHostSession(harness.deps, {
+        id: "host-live-command-throwing-handler",
+      });
+      const onSettled = vi.fn();
+
+      startLiveHostCommand(harness.deps, {
+        command: {
+          type: "thread.rename",
+          environmentId: "env-live-command-throwing-handler",
+          threadId: "thr-live-command-throwing-handler",
+          title: "Throwing Handler",
+        },
+        hostId: host.id,
+        timeoutMs: LIVE_DAEMON_COMMAND_TIMEOUT_MS,
+        onError: () => {
+          throw new Error("handler write failed");
+        },
+        onSettled,
+      });
+
+      const queued = await waitForQueuedCommand(
+        harness,
+        ({ command }) => command.type === "thread.rename",
+      );
+      await reportQueuedCommandError(harness, queued, {
+        errorCode: "rename_failed",
+        errorMessage: "Rename failed",
+      });
+
+      await vi.waitFor(() => {
+        expect(onSettled).toHaveBeenCalledTimes(1);
+      });
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          commandType: "thread.rename",
+          err: expect.objectContaining({ message: "handler write failed" }),
+        }),
+        "Live command error handler failed",
+      );
+    });
+  });
 });
 
 it("preserves provisioning when the host transport disappears", async () => {

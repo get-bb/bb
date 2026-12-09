@@ -349,7 +349,18 @@ export function startLiveHostCommand<
         );
         return;
       }
-      args.onError?.(handlerArgs);
+      try {
+        args.onError?.(handlerArgs);
+      } catch (handlerError) {
+        deps.logger.error(
+          {
+            err: handlerError,
+            commandType: args.command.type,
+            originalError: normalized,
+          },
+          "Live command error handler failed",
+        );
+      }
     } finally {
       try {
         await args.onSettled?.();
