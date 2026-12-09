@@ -1608,8 +1608,8 @@ describe("acp delta translation (moved from the legacy adapter suite)", () => {
     expect(
       harness.translate(
         updateEvent({
-          sessionUpdate: "user_message_chunk",
-          content: { type: "text", text: "replayed" },
+          sessionUpdate: "compaction_summary_chunk",
+          content: { type: "text", text: "ignored" },
         }),
       ),
     ).toEqual([]);
@@ -1617,6 +1617,120 @@ describe("acp delta translation (moved from the legacy adapter suite)", () => {
       harness.translate(updateEvent({ sessionUpdate: "totally_new_update" })),
     ).toMatchObject([
       { type: "provider/unhandled", rawType: "acp/update:totally_new_update" },
+    ]);
+  });
+
+  it("coalesces user_message_chunk updates into a single provider userMessage before agent output or turn end", () => {
+    const harness = startedHarness();
+
+    expect(
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "user_message_chunk",
+          content: { type: "text", text: "From " },
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "user_message_chunk",
+          content: { type: "text", text: "" },
+        }),
+      ),
+    ).toEqual([]);
+    expect(
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "user_message_chunk",
+          content: { type: "text", text: "web chat" },
+        }),
+      ),
+    ).toEqual([]);
+
+    expect(
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "Hello!" },
+        }),
+      ),
+    ).toMatchObject([
+      {
+        type: "item/completed",
+        item: {
+          type: "userMessage",
+          content: [{ type: "text", text: "From web chat" }],
+        },
+      },
+      {
+        type: "item/started",
+        item: { type: "agentMessage", text: "" },
+      },
+      {
+        type: "item/agentMessage/delta",
+        delta: "Hello!",
+      },
+    ]);
+
+    expect(
+      harness.translate(
+        updateEvent({
+          sessionUpdate: "user_message_chunk",
+          content: { type: "text", text: "Follow-up" },
+        }),
+      ),
+    ).toMatchObject([
+      {
+        type: "item/completed",
+        item: { type: "agentMessage", text: "Hello!" },
+      },
+    ]);
+
+    expect(harness.translate(turnCompletedEvent("end_turn"))).toMatchObject([
+      {
+        type: "item/completed",
+        item: {
+          type: "userMessage",
+          content: [{ type: "text", text: "Follow-up" }],
+        },
+      },
+      {
+        type: "turn/completed",
+        status: "completed",
+      },
+    ]);
+  });
+
+  it("splits user_message_chunk updates with different messageIds into separate userMessages", () => {
+    const harness = startedHarness();
+    const userChunk = (messageId: string, text: string) =>
+      updateEvent({
+        sessionUpdate: "user_message_chunk",
+        messageId,
+        content: { type: "text", text },
+      });
+
+    expect(harness.translate(userChunk("message-1", "First "))).toEqual([]);
+    expect(harness.translate(userChunk("message-1", "question"))).toEqual([]);
+    expect(harness.translate(userChunk("message-2", "Second"))).toMatchObject([
+      {
+        type: "item/completed",
+        item: {
+          type: "userMessage",
+          content: [{ type: "text", text: "First question" }],
+        },
+      },
+    ]);
+    expect(harness.translate(turnCompletedEvent("end_turn"))).toMatchObject([
+      {
+        type: "item/completed",
+        item: {
+          type: "userMessage",
+          content: [{ type: "text", text: "Second" }],
+        },
+      },
+      { type: "turn/completed", status: "completed" },
     ]);
   });
 });
