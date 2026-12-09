@@ -1,5 +1,10 @@
+import { randomBytes } from "node:crypto";
+import { ProtocolErrorCode } from "@modelcontextprotocol/client";
 import type { ElicitRequest, ElicitResult } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { NeedsSignInError } from "../oauth/errors.js";
+import { createSecretBox } from "../secrets.js";
+import { createGateway } from "./gateway.js";
 import type { View } from "./gateway.js";
 import {
   ANONYMOUS,
@@ -242,6 +247,104 @@ describe("one connection as it is", () => {
         view: { kind: "connection", slug: "nope" },
       }),
     ).rejects.toThrow();
+  });
+
+  it("surfaces upstream connection and sign-in errors instead of masking them as 404", async () => {
+    let enabled = true;
+    const target = {
+      id: "mcpc_down",
+      slug: "down",
+      name: "Down Server",
+      url: "http://down.test/mcp",
+      headers: {},
+      era: "auto" as const,
+    };
+    const authTarget = {
+      id: "mcpc_auth",
+      slug: "auth",
+      name: "Auth Server",
+      url: "http://auth.test/mcp",
+      headers: {},
+      era: "auto" as const,
+      authorize: (): typeof fetch => () =>
+        Promise.reject(new NeedsSignInError(authTarget)),
+    };
+    const gateway = createGateway({
+      connections: () => (enabled ? [target, authTarget] : []),
+      box: createSecretBox(randomBytes(32)),
+      version: "0.0.0-test",
+      log: () => undefined,
+      fetch: () =>
+        Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:9")),
+    });
+
+    const postModern = (slug: string): Promise<Response> =>
+      gateway.handle(
+        new Request(`http://gateway.test/mcp?connection=${slug}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            "mcp-protocol-version": "2026-07-28",
+            "mcp-method": "tools/list",
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/list",
+            params: {
+              _meta: {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": {
+                  name: "raw",
+                  version: "1.0.0",
+                },
+                "io.modelcontextprotocol/clientCapabilities": {},
+              },
+            },
+          }),
+        }),
+        { kind: "connection", slug },
+        ANONYMOUS,
+      );
+
+    try {
+      const unreachable = await postModern("down");
+      expect(unreachable.status).toBe(502);
+      expect(await unreachable.json()).toEqual({
+        jsonrpc: "2.0",
+        error: {
+          code: ProtocolErrorCode.InternalError,
+          message: expect.stringContaining("connect ECONNREFUSED 127.0.0.1:9"),
+        },
+        id: null,
+      });
+
+      const needsSignIn = await postModern("auth");
+      expect(needsSignIn.status).toBe(502);
+      expect(await needsSignIn.json()).toEqual({
+        jsonrpc: "2.0",
+        error: {
+          code: ProtocolErrorCode.InternalError,
+          message: expect.stringContaining("needs you to sign in"),
+        },
+        id: null,
+      });
+
+      enabled = false;
+      const missing = await postModern("down");
+      expect(missing.status).toBe(404);
+      expect(await missing.json()).toEqual({
+        jsonrpc: "2.0",
+        error: {
+          code: -32001,
+          message: "Connection not found",
+        },
+        id: null,
+      });
+    } finally {
+      await gateway.close();
+    }
   });
 });
 
