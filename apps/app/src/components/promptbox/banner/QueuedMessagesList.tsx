@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import ReactMarkdown from "react-markdown";
-import type { Components } from "react-markdown";
+import type { Components, Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   useSenderThreadMetadataById,
@@ -199,7 +199,10 @@ function queuedMarkdownPreviewClass(compact: boolean): string {
   );
 }
 
-const QUEUED_MARKDOWN_REMARK_PLUGINS = [remarkGfm, remarkPromptMentions];
+const QUEUED_MARKDOWN_REMARK_PLUGINS: Options["remarkPlugins"] = [
+  [remarkGfm, { singleTilde: false }],
+  remarkPromptMentions,
+];
 
 function compactInline(children: ReactNode): ReactElement {
   return <span>{children} </span>;
