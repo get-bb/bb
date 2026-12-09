@@ -25,10 +25,12 @@
     "build": "node ../../scripts/build-node-entry.mjs src/cli.ts dist/cli.js --clean-dist"
   },
   "dependencies": {
+    "@bb/config": "workspace:*",
     "@bb/domain": "workspace:*",
     "@bb/process-utils": "workspace:*",
     "@get-bb/plugin-sdk": "workspace:*",
     "es-module-lexer": "^3.0.5",
+    "fs-native-extensions": "1.5.0",
     "npm": "11.21.2",
     "saxes": "^6.0.0"
   },
