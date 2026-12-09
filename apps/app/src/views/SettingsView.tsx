@@ -1362,11 +1362,7 @@ export function SettingsView() {
       />
     );
   } else if (activeSection === "ai-services") {
-    content = (
-      <>
-        <AiServicesSettingsSection />
-      </>
-    );
+    content = <AiServicesSettingsSection />;
   } else if (activeSection === "appearance") {
     content = (
       <AppearanceSettingsSection
