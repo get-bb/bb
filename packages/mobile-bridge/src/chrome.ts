@@ -1,10 +1,5 @@
 import { z } from "zod";
-
-const chromeIdSchema = z
-  .string()
-  .min(1)
-  .max(128)
-  .regex(/^[A-Za-z0-9_.:/%-]+$/u, "chrome ids use letters, digits and _.:/%-");
+import { chromeIdSchema } from "./chrome-events.js";
 
 const sfSymbolSchema = z
   .string()
@@ -122,20 +117,3 @@ export const actionSheetSchema = z
   .strict();
 
 export type ActionSheet = z.infer<typeof actionSheetSchema>;
-
-export const chromeActivateEventSchema = z
-  .object({
-    type: z.literal("chrome-activate"),
-    revision: z.number().int().nonnegative(),
-    itemId: chromeIdSchema,
-    entryId: chromeIdSchema.optional(),
-  })
-  .strict();
-
-export const actionSheetResultEventSchema = z
-  .object({
-    type: z.literal("action-sheet-result"),
-    id: chromeIdSchema,
-    entryId: chromeIdSchema.nullable(),
-  })
-  .strict();

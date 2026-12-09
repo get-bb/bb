@@ -42,6 +42,7 @@ const MEASURED_ROUTE_CLOSURES: Record<string, readonly string[]> = {
     "/src/views/SplitWorkspaceRoute.tsx",
     "/src/views/RootComposeView.tsx",
   ],
+  NativeChromeRuntime: ["/src/lib/native-chrome/native-chrome-runtime.ts"],
 };
 
 export interface BundleStatsChunkInput {

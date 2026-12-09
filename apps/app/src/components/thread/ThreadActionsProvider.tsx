@@ -9,9 +9,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { formatChildThreadCount } from "@/lib/child-thread-copy";
-import { shellPresentActionSheet } from "@/lib/native-shell";
-import { useNativeGlassChrome } from "@/lib/native-chrome";
+import {
+  presentNativeDeleteSheet,
+  useNativeGlassChrome,
+} from "@/lib/native-chrome";
 import { useLocation } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom, useStore } from "jotai";
@@ -200,27 +201,6 @@ function createDialogSettlements(): DialogSettlements {
         finishSettlement(settlement);
       }
     },
-  };
-}
-
-const DELETE_ACTION_SHEET_ENTRY = "delete";
-
-function describeDeleteActionSheet(target: DeleteDialogRequest) {
-  const single = target.threads.length === 1;
-  const label = single ? "thread" : `${String(target.threads.length)} threads`;
-  const children = target.childThreadCount
-    ? `${single ? "Its" : "Their"} ${formatChildThreadCount(target.childThreadCount)} will be deleted too. `
-    : "";
-  return {
-    title: `Delete ${label}?`,
-    message: `${children}This action cannot be undone.`,
-    entries: [
-      {
-        id: DELETE_ACTION_SHEET_ENTRY,
-        label: `Delete ${label}`,
-        destructive: true,
-      },
-    ],
   };
 }
 
@@ -442,15 +422,18 @@ export function ThreadActionsProvider({
           ? { childThreadCount: plan.childThreadCount }
           : {}),
       };
-      const sheet = presentsNativeSheet
-        ? shellPresentActionSheet(describeDeleteActionSheet(target))
+      const confirmed = presentsNativeSheet
+        ? await presentNativeDeleteSheet({
+            threadCount: threads.length,
+            childThreadCount: plan.childThreadCount,
+          })
         : null;
-      if (sheet === null) {
+      if (confirmed === null) {
         openDeleteDialog(target);
         await settled;
         return;
       }
-      if ((await sheet) === DELETE_ACTION_SHEET_ENTRY) {
+      if (confirmed) {
         await deleteSettlements.perform(() => performDeleteThreads(target));
       }
       deleteSettlements.closed();

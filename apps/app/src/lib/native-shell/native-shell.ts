@@ -4,17 +4,15 @@ import {
   NATIVE_BRIDGE_GLOBAL,
   parseBridgeServers,
   parseNativeShellHandshake,
-  parseShellToPageEvent,
+  parseShellToPageCoreEvent,
   safeAreaInsetsSchema,
-  type ActionSheet,
   type BridgeServer,
-  type ChromeSnapshot,
   type NativeScreen,
   type NativeCapability,
   type NativeShellHandshake,
   type PageCapability,
   type SafeAreaInsets,
-  type ShellToPageEvent,
+  type ShellToPageCoreEvent,
 } from "@bb/mobile-bridge";
 
 interface NativeBridgeGlobal {
@@ -36,7 +34,8 @@ export interface NativeShell {
   request(kind: string, payload: unknown): Promise<unknown>;
   copyTextAndImage?(text: string, imageUrl: string): Promise<unknown>;
   copyRichText?(text: string, html: string): Promise<unknown>;
-  subscribe(listener: (event: ShellToPageEvent) => void): () => void;
+  subscribe(listener: (event: ShellToPageCoreEvent) => void): () => void;
+  subscribeRaw(listener: (event: unknown) => void): () => void;
 }
 
 function readBridgeGlobal(): NativeBridgeGlobal | null {
@@ -103,9 +102,10 @@ function buildNativeShell(): NativeShell | null {
         : undefined,
     subscribe: (listener) =>
       bridge.subscribe((event) => {
-        const parsed = parseShellToPageEvent(event);
+        const parsed = parseShellToPageCoreEvent(event);
         if (parsed !== null) listener(parsed);
       }),
+    subscribeRaw: (listener) => bridge.subscribe(listener),
   };
 }
 
@@ -166,29 +166,4 @@ export function shellSetBadge(count: number): void {
 export function shellSupportsGlassChrome(): boolean {
   const shell = getNativeShell();
   return shell !== null && shell.has("glass-chrome");
-}
-
-export function shellPublishChrome(snapshot: ChromeSnapshot): boolean {
-  const shell = getNativeShell();
-  if (shell === null || !shell.has("glass-chrome")) return false;
-  shell.post({ type: "chrome", snapshot });
-  return true;
-}
-
-let nextActionSheetId = 0;
-
-export function shellPresentActionSheet(
-  sheet: Omit<ActionSheet, "id">,
-): Promise<string | null> | null {
-  const shell = getNativeShell();
-  if (shell === null || !shell.has("glass-chrome")) return null;
-  const id = `sheet-${String(nextActionSheetId++)}`;
-  return new Promise((resolve) => {
-    const unsubscribe = shell.subscribe((event) => {
-      if (event.type !== "action-sheet-result" || event.id !== id) return;
-      unsubscribe();
-      resolve(event.entryId);
-    });
-    shell.post({ type: "action-sheet", sheet: { ...sheet, id } });
-  });
 }

@@ -4,115 +4,91 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import { useLocation } from "react-router-dom";
-import { classifyShellDocument } from "@bb/client-core";
-import {
-  getNativeShell,
-  shellPublishChrome,
-  shellSupportsGlassChrome,
-} from "@/lib/native-shell";
+import { shellSupportsGlassChrome } from "@/lib/native-shell";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
-import {
-  createNativeChromeStore,
-  type NativeChromeSlotHandle,
-  type NativeChromeSlotSpec,
-  type NativeChromeStore,
-  type NativeMenuTextMeasure,
-  type NativeMenuTextRole,
+import type {
+  NativeChromeSlotHandle,
+  NativeChromeSlotSpec,
 } from "./native-chrome-store";
+import type { NativeDeleteSheetRequest } from "./native-chrome-runtime";
 
-let store: NativeChromeStore | null = null;
+type NativeChromeRuntime = typeof import("./native-chrome-runtime");
 
-const CALIBRATED_BODY_SIZE = "17px";
-const MENU_FONTS: Record<NativeMenuTextRole, string> = {
-  row: "17px -apple-system, system-ui, sans-serif",
-  subtitle: "15px -apple-system, system-ui, sans-serif",
-};
+let runtime: NativeChromeRuntime | null = null;
+let runtimeFailed = false;
+let pendingRuntime: Promise<NativeChromeRuntime | null> | null = null;
+const runtimeListeners = new Set<() => void>();
 
-let systemFontProbe: HTMLElement | null = null;
-
-function systemFontProbeElement(): HTMLElement {
-  if (systemFontProbe === null || !systemFontProbe.isConnected) {
-    systemFontProbe = document.createElement("span");
-    systemFontProbe.textContent = "M";
-    systemFontProbe.setAttribute("aria-hidden", "true");
-    Object.assign(systemFontProbe.style, {
-      font: "-apple-system-body",
-      position: "fixed",
-      top: "0",
-      left: "0",
-      visibility: "hidden",
-      pointerEvents: "none",
-    });
-    document.documentElement.append(systemFontProbe);
-  }
-  return systemFontProbe;
-}
-
-function systemBodyFontSize(): string {
-  return window.getComputedStyle(systemFontProbeElement()).fontSize;
-}
-
-function watchSystemMenuText(onChange: () => void): () => void {
-  return observeSharedResize(systemFontProbeElement(), {
-    read: () => undefined,
-    write: onChange,
-  });
-}
-
-let calibratedMeasure: NativeMenuTextMeasure | null | undefined;
-
-function createMenuTextMeasure(): NativeMenuTextMeasure | null {
-  const context = document.createElement("canvas").getContext("2d");
-  if (context === null) return null;
-  return (text, role) => {
-    context.font = MENU_FONTS[role];
-    return context.measureText(text).width;
+function subscribeRuntime(listener: () => void): () => void {
+  runtimeListeners.add(listener);
+  return () => {
+    runtimeListeners.delete(listener);
   };
 }
 
-function systemMenuTextMeasure(): NativeMenuTextMeasure | null {
-  if (systemBodyFontSize() !== CALIBRATED_BODY_SIZE) return null;
-  if (calibratedMeasure === undefined) {
-    calibratedMeasure = createMenuTextMeasure();
-  }
-  return calibratedMeasure;
+function getRuntime(): NativeChromeRuntime | null {
+  return runtime;
 }
 
-function getStore(): NativeChromeStore | null {
-  if (store !== null) return store;
-  const shell = getNativeShell();
-  if (shell === null || !shellSupportsGlassChrome()) return null;
-  store = createNativeChromeStore({
-    publish: (snapshot) => {
-      shellPublishChrome(snapshot);
-    },
-    subscribe: (listener) => shell.subscribe(listener),
-    menuTextMeasure: systemMenuTextMeasure,
-    watchMenuText: watchSystemMenuText,
-  });
-  return store;
+function getNoRuntime(): null {
+  return null;
 }
 
-function subscribeNever(): () => void {
-  return () => undefined;
+function isRuntimeFailed(): boolean {
+  return runtimeFailed;
+}
+
+function notifyRuntime(): void {
+  for (const listener of runtimeListeners) listener();
+}
+
+function loadNativeChromeRuntime(): Promise<NativeChromeRuntime | null> {
+  if (!shellSupportsGlassChrome()) return Promise.resolve(null);
+  if (runtime !== null) return Promise.resolve(runtime);
+  pendingRuntime ??= import("./native-chrome-runtime")
+    .then((loaded) => {
+      runtime = loaded;
+      runtimeFailed = false;
+      notifyRuntime();
+      return loaded;
+    })
+    .catch(() => {
+      pendingRuntime = null;
+      runtimeFailed = true;
+      notifyRuntime();
+      return null;
+    });
+  return pendingRuntime;
+}
+
+export function preloadNativeChrome(): void {
+  void loadNativeChromeRuntime();
+}
+
+export async function presentNativeDeleteSheet(
+  request: NativeDeleteSheetRequest,
+): Promise<boolean | null> {
+  return (await runtime?.presentDeleteActionSheet(request)) ?? null;
 }
 
 export function useNativeGlassChrome(): boolean {
+  const loaded = useSyncExternalStore(
+    subscribeRuntime,
+    getRuntime,
+    getNoRuntime,
+  );
+  const failed = useSyncExternalStore(
+    subscribeRuntime,
+    isRuntimeFailed,
+    isRuntimeFailed,
+  );
   const isCompactViewport = useIsCompactViewport();
-  const supported = useSyncExternalStore(
-    subscribeNever,
-    shellSupportsGlassChrome,
-    () => false,
-  );
   const { pathname, search } = useLocation();
-  const origin = window.location.origin;
-  return (
-    supported &&
-    isCompactViewport &&
-    classifyShellDocument(`${origin}${pathname}${search}`, origin) === "thread"
-  );
+  if (!isCompactViewport || !shellSupportsGlassChrome()) return false;
+  return loaded === null
+    ? !failed
+    : loaded.isNativeChromeDocument(pathname, search);
 }
 
 export interface NativeChromeSlot<T extends HTMLElement> {
@@ -124,8 +100,12 @@ export function useNativeChromeSlot<T extends HTMLElement>(
   id: string,
   spec: NativeChromeSlotSpec | null,
 ): NativeChromeSlot<T> {
-  const glass = useNativeGlassChrome();
-  const active = glass && spec !== null;
+  const active = useNativeGlassChrome() && spec !== null;
+  const loaded = useSyncExternalStore(
+    subscribeRuntime,
+    getRuntime,
+    getNoRuntime,
+  );
   const handleRef = useRef<NativeChromeSlotHandle | null>(null);
   const elementRef = useRef<T | null>(null);
   const specRef = useRef(spec);
@@ -138,16 +118,19 @@ export function useNativeChromeSlot<T extends HTMLElement>(
   useLayoutEffect(() => {
     const initial = specRef.current;
     if (!active || initial === null) return;
-    const chrome = getStore();
-    if (chrome === null) return;
-    const handle = chrome.register(id, initial);
+    if (loaded === null) {
+      void loadNativeChromeRuntime();
+      return;
+    }
+    const handle = loaded.registerNativeChromeSlot(id, initial);
+    if (handle === null) return;
     handle.setElement(elementRef.current);
     handleRef.current = handle;
     return () => {
       handle.dispose();
       handleRef.current = null;
     };
-  }, [active, id]);
+  }, [active, loaded, id]);
 
   const attach = useCallback((element: T | null) => {
     elementRef.current = element;
@@ -160,8 +143,16 @@ export function useNativeChromeSlot<T extends HTMLElement>(
 export function observeNativeChromeLayerHost(
   element: HTMLElement | null,
 ): (() => void) | undefined {
-  if (element === null) return undefined;
-  return getStore()?.observeLayerHost(element);
+  if (element === null || !shellSupportsGlassChrome()) return undefined;
+  let stop: (() => void) | undefined;
+  let disposed = false;
+  void loadNativeChromeRuntime().then((loaded) => {
+    if (!disposed) stop = loaded?.observeNativeChromeLayerHost(element);
+  });
+  return () => {
+    disposed = true;
+    stop?.();
+  };
 }
 
 export const NATIVE_CHROME_PLACEHOLDER_PROPS = {

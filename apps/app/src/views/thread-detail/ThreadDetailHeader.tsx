@@ -60,10 +60,10 @@ import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import {
   NATIVE_CHROME_PLACEHOLDER_CLASS,
   NATIVE_CHROME_PLACEHOLDER_PROPS,
-  resolveSfSymbol,
   useNativeChromeSlot,
   useNativeGlassChrome,
 } from "@/lib/native-chrome";
+import { resolveSfSymbol } from "@/lib/native-chrome/sf-symbols";
 import { dimInactiveSplitsAtom } from "@/lib/split-layout/atoms";
 import {
   CONTEXT_INACTIVE_TEXT_CLASS,

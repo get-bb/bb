@@ -43,17 +43,13 @@ const mocks = vi.hoisted(() => ({
   pathname: "/",
   viewedThreadId: undefined as string | undefined,
   nativeGlass: false,
-  presentActionSheet: vi.fn<() => Promise<string | null> | null>(),
+  presentDeleteSheet: vi.fn<() => Promise<boolean | null>>(),
 }));
 
 vi.mock("@/lib/native-chrome", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/native-chrome")>()),
   useNativeGlassChrome: () => mocks.nativeGlass,
-}));
-
-vi.mock("@/lib/native-shell", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/native-shell")>()),
-  shellPresentActionSheet: mocks.presentActionSheet,
+  presentNativeDeleteSheet: mocks.presentDeleteSheet,
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -240,8 +236,8 @@ beforeEach(() => {
   mocks.pathname = "/";
   mocks.viewedThreadId = undefined;
   mocks.nativeGlass = false;
-  mocks.presentActionSheet.mockReset();
-  mocks.presentActionSheet.mockReturnValue(Promise.resolve(null));
+  mocks.presentDeleteSheet.mockReset();
+  mocks.presentDeleteSheet.mockResolvedValue(false);
   queryClient = new QueryClient({
     defaultOptions: {
       mutations: { retry: false },
@@ -929,17 +925,57 @@ describe("ThreadActionsProvider selections", () => {
     renderProvider(<SelectionButtons threads={[other]} />);
     fireEvent.click(screen.getByRole("button", { name: "Delete selection" }));
     expect(await screen.findByRole("alertdialog")).not.toBeNull();
-    expect(mocks.presentActionSheet).not.toHaveBeenCalled();
+    expect(mocks.presentDeleteSheet).not.toHaveBeenCalled();
     cleanup();
 
     mocks.pathname = "/projects/proj_1/threads/thr_other";
     renderProvider(<SelectionButtons threads={[other]} />);
     fireEvent.click(screen.getByRole("button", { name: "Delete selection" }));
     await vi.waitFor(() =>
-      expect(mocks.presentActionSheet).toHaveBeenCalledOnce(),
+      expect(mocks.presentDeleteSheet).toHaveBeenCalledWith({
+        threadCount: 1,
+        childThreadCount: 0,
+      }),
     );
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(mocks.deleteThread).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the delete dialog while the native sheet has not loaded", async () => {
+    mocks.nativeGlass = true;
+    mocks.pathname = "/projects/proj_1/threads/thr_other";
+    mocks.presentDeleteSheet.mockResolvedValue(null);
+    renderProvider(<SelectionButtons threads={[other]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete selection" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(mocks.presentDeleteSheet).toHaveBeenCalledOnce();
+    expect(mocks.deleteThread).not.toHaveBeenCalled();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Confirm delete" }),
+    );
+    await vi.waitFor(() =>
+      expect(mocks.deleteThread).toHaveBeenCalledWith({
+        id: "thr_other",
+        childThreadsConfirmed: true,
+      }),
+    );
+  });
+
+  it("deletes after the native sheet confirms", async () => {
+    mocks.nativeGlass = true;
+    mocks.pathname = "/projects/proj_1/threads/thr_other";
+    mocks.presentDeleteSheet.mockResolvedValue(true);
+    renderProvider(<SelectionButtons threads={[other]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Delete selection" }));
+
+    await vi.waitFor(() =>
+      expect(mocks.deleteThread).toHaveBeenCalledWith({
+        id: "thr_other",
+        childThreadsConfirmed: true,
+      }),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("counts a single thread's whole delete cascade, grandchildren and lifecycle dependents included", async () => {

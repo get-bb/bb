@@ -23,10 +23,14 @@ export {
   type ParsedPageMessage,
 } from "./messages.js";
 export {
-  parseShellToPageEvent,
+  parseShellToPageCoreEvent,
   type BridgeResponse,
-  type ShellToPageEvent,
+  type ShellToPageCoreEvent,
 } from "./events.js";
+export {
+  parseShellToPageEvent,
+  type ShellToPageEvent,
+} from "./chrome-events.js";
 export {
   buildBridgeEventScript,
   buildBridgeInjectionScript,

@@ -1,10 +1,10 @@
 import type { PluginBoundThreadAction } from "@get-bb/plugin-sdk";
-import {
-  resolveMenuSfSymbol,
-  type NativeChromeMenu,
-  type NativeChromeMenuEntry,
-  type NativeChromeMenuLeaf,
+import type {
+  NativeChromeMenu,
+  NativeChromeMenuEntry,
+  NativeChromeMenuLeaf,
 } from "@/lib/native-chrome";
+import { resolveMenuSfSymbol } from "@/lib/native-chrome/sf-symbols";
 
 export interface ThreadActionMenuEntry {
   key: string;

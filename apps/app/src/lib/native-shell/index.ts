@@ -4,8 +4,6 @@ export {
   isInsideNativeShell,
   resetNativeShellForTests,
   shellOpenExternal,
-  shellPresentActionSheet,
-  shellPublishChrome,
   shellSupportsGlassChrome,
   shellOpenNative,
   shellSetBadge,

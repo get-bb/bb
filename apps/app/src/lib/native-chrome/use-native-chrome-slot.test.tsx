@@ -4,14 +4,21 @@ import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { settleLazyModules } from "@/test/lazy-modules";
 
 vi.mock("@/lib/native-shell", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/native-shell")>()),
   shellSupportsGlassChrome: () => true,
 }));
 
-const { useNativeGlassChrome } = await import("./use-native-chrome-slot");
+const { preloadNativeChrome, useNativeGlassChrome } =
+  await import("./use-native-chrome-slot");
+
+beforeAll(async () => {
+  preloadNativeChrome();
+  await settleLazyModules();
+});
 
 function glassAt(path: string): boolean {
   const wrapper = ({ children }: { children: ReactNode }) => (

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   parseNativeShellHandshake,
   parsePageToShellMessage,
+  parseShellToPageCoreEvent,
   parseShellToPageEvent,
   type ChromeSnapshot,
 } from "../src/index.js";
@@ -154,6 +155,49 @@ describe("glass chrome events", () => {
         entryId: null,
       }),
     ).not.toBeNull();
+  });
+});
+
+describe("core shell event parser", () => {
+  const chromeEvents = [
+    { type: "chrome-activate", revision: 3, itemId: "sidebar-toggle" },
+    { type: "action-sheet-result", id: "sheet-0", entryId: "delete" },
+  ];
+  const coreEvents = [
+    { type: "resume" },
+    { type: "voice-level", level: 0.5 },
+    { type: "navigate", path: "/threads/thr_1" },
+    {
+      type: "response",
+      id: "r1",
+      response: { ok: true, result: { recording: true } },
+    },
+  ];
+
+  it("leaves glass chrome events to the full parser", () => {
+    for (const event of chromeEvents) {
+      expect(parseShellToPageCoreEvent(event)).toBeNull();
+      expect(parseShellToPageEvent(event)).toEqual(event);
+    }
+  });
+
+  it("reads the same core events as the full parser", () => {
+    for (const event of coreEvents) {
+      expect(parseShellToPageCoreEvent(event)).toEqual(event);
+      expect(parseShellToPageEvent(event)).toEqual(event);
+    }
+  });
+
+  it("drops unknown and malformed events without throwing", () => {
+    for (const event of [
+      null,
+      "resume",
+      { type: "future-event" },
+      { type: "chrome-activate", revision: -1, itemId: "x" },
+    ]) {
+      expect(parseShellToPageCoreEvent(event)).toBeNull();
+      expect(parseShellToPageEvent(event)).toBeNull();
+    }
   });
 });
 

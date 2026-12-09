@@ -23,6 +23,7 @@ import {
   watchSessionOnSocketLoss,
 } from "./lib/access-state";
 import { sdk } from "./lib/sdk";
+import { preloadNativeChrome } from "./lib/native-chrome";
 import { startInitialThreadReads } from "./lib/initial-thread-reads";
 import { wsManager } from "./lib/ws";
 import { pairingCodeFromHash } from "./components/access/pairing-code";
@@ -53,6 +54,7 @@ if (window.location.pathname === PAIR_ROUTE_PATH) {
     window.history.replaceState(window.history.state, "", "/");
   }
 }
+preloadNativeChrome();
 startInitialThreadReads(appQueryClient, {
   pathname: window.location.pathname,
   signedIn: getAccessState().signedIn,

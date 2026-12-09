@@ -12,12 +12,15 @@ controls, and other routes stay web-only in phase 1.
 The shell adds `glass-chrome` to the handshake `capabilities` only when
 `expo-glass-effect` reports both `isLiquidGlassAvailable()` and
 `isGlassEffectAPIAvailable()`. `MOBILE_BRIDGE_VERSION` is 7. A page uses native
-chrome when the capability is present and the viewport is compact
-(`useNativeGlassChrome()`). Without it, nothing changes on the page.
+chrome when the capability is present, the viewport is compact and the
+native chrome chunk has not failed to load (`useNativeGlassChrome()`, see
+Loading). Without it, nothing changes on the page.
 
 ## Bridge messages
 
-Schemas live in `packages/mobile-bridge/src/chrome.ts`.
+Page-to-shell schemas live in `packages/mobile-bridge/src/chrome.ts`; the
+`chrome-activate` and `action-sheet-result` events and `chromeIdSchema` live
+in `chrome-events.ts`.
 
 | Direction    | Message                                                 | Purpose                                                                                         |
 | ------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -114,6 +117,41 @@ Schemas live in `packages/mobile-bridge/src/chrome.ts`.
   there is no 10 s request timeout while the user decides. A new sheet that
   replaces an open one answers the old one with `null`, and a late dismissal
   only clears the sheet whose id is visible.
+
+## Loading
+
+Everything the native chrome does lives in a lazy chunk outside the boot
+payload: the slot store (`native-chrome-store.ts`), and in
+`native-chrome-runtime.ts` the menu text measurement, slot registration,
+the layer-host observer, chrome publishing, the delete action sheet, the
+document classifier the gate uses, and the parser for `chrome-activate` and
+`action-sheet-result` events. The bridge's boot event parser
+(`parseShellToPageCoreEvent`) reads only core events and drops the rest;
+the runtime reads chrome events from `subscribeRaw` with the full
+`parseShellToPageEvent`.
+
+Boot keeps a stub: `useNativeGlassChrome`, `useNativeChromeSlot`, the layer
+observer and `presentNativeDeleteSheet`. `main.tsx` calls
+`preloadNativeChrome()` before the first render, which starts the import
+only when the handshake advertises `glass-chrome`, so browsers, desktop and
+older shells never fetch it. While the import is pending, the gate passes
+and each slot with a spec renders its hidden placeholder, as it does once
+the chunk has loaded, so a warm reload never paints a web control. Slot
+registration, the layer observer and the native delete sheet wait for the
+loaded runtime; until then `presentNativeDeleteSheet` returns null and the
+web delete dialog opens. Once the chunk loads, the slots register and the
+glass appears; if the loaded classifier says the page is not a thread
+document, the web controls come back. If the import fails, the page shows
+the web controls and the web delete dialog. The failure is not cached, so
+the next load request retries, and stale-chunk recovery may still find a
+newer deploy and reload the page.
+
+The runtime must not import from a route's journey chunk, or the import
+waits for that whole chunk and the web controls show first. The classifier
+module (`packages/client-core/src/routes/shell-routes.ts`) sits in the
+thread page's journey closure, so `vite.config.ts` pins it to its own small
+`shell-routes` chunk. The bundle budget measures the runtime's closure as
+the `NativeChromeRuntime` route, so pulling a page chunk back in fails it.
 
 ## Layout sync
 
@@ -236,6 +274,8 @@ confirm dialog, and a sheet posted from anywhere else is answered with
   renders the web buttons, web menu and web confirm dialog.
 - Browser and desktop: no native shell, same web components.
 - A menu over the limits stays on the web behind a glass button.
+- If the native chrome chunk fails to load, the gate turns off and the
+  page shows the web controls and the web delete dialog.
 - A shell bundle without the overlay renders nothing; the platform-default
   `NativeChromeOverlay.tsx` reports the feature unsupported.
 
