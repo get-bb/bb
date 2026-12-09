@@ -8,7 +8,11 @@ import {
 import type * as MonacoNs from "monaco-editor";
 import { Icon } from "@/components/ui/icon";
 import type { rpcContract } from "./server.js";
-import { CLAIMED_EXTENSIONS, languageForPath } from "./lib/languages.js";
+import {
+  CLAIMED_EXTENSIONS,
+  CLAIMED_FILENAMES,
+  languageForPath,
+} from "./lib/languages.js";
 import {
   loadMonaco,
   overflowWidgetsNode,
@@ -633,6 +637,7 @@ export default definePluginApp((app) => {
     id: "monaco",
     title: "File Editor",
     extensions: CLAIMED_EXTENSIONS,
+    experimental_filenames: CLAIMED_FILENAMES,
     component: MonacoFileOpener,
   });
 

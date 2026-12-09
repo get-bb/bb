@@ -2475,6 +2475,7 @@ describe("plugin file opener tabs", () => {
             id: "editor",
             title: "Notes editor",
             extensions: ["md"],
+            filenames: [],
             component: (props) => (
               <>
                 <MarkdownEditorProbe {...props} />
@@ -2544,6 +2545,7 @@ describe("plugin file opener tabs", () => {
               id: "editor",
               title: "Notes editor",
               extensions: ["md"],
+              filenames: [],
               component: (props) => {
                 seen(props);
                 return <div>editor</div>;
@@ -2642,6 +2644,7 @@ describe("plugin file opener tabs", () => {
             id: "editor",
             title: "Notes editor",
             extensions: ["md"],
+            filenames: [],
             component: DelegatingEditor,
           },
         ],
@@ -2738,6 +2741,7 @@ describe("plugin file opener tabs", () => {
             id: "editor",
             title: "Notes editor",
             extensions: ["md"],
+            filenames: [],
             component: MarkdownEditorProbe,
           },
         ],

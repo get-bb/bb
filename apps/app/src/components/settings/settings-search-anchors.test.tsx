@@ -59,6 +59,7 @@ function registerReplacementPlugin() {
             id: "editor",
             title: `${pluginId} editor`,
             extensions: ["md"],
+            filenames: [],
             component: () => null,
           },
         ],

@@ -232,6 +232,7 @@ export type ExclusivePickKey =
 
 export type ExclusivePickMapKey =
   | "fileOpener.byExtension"
+  | "fileOpener.byFilename"
   | "codeFence.byLanguage"
   | "messageDirective.byName";
 

@@ -29,7 +29,9 @@ export function useSettingsSearchConditions(): ReadonlySet<SettingsSearchConditi
         typeof window === "undefined" ? undefined : window.location.hostname,
       ) !== null,
   );
-  const hasFileOpeners = hasKeyedChoices(pluginChoices.fileOpeners);
+  const hasFileOpeners =
+    hasKeyedChoices(pluginChoices.fileOpeners) ||
+    hasKeyedChoices(pluginChoices.fileOpenerFilenames);
   const hasMarkdownRendererChoices =
     hasKeyedChoices(pluginChoices.codeFences) ||
     hasKeyedChoices(pluginChoices.directives);

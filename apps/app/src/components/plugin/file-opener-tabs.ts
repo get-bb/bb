@@ -9,7 +9,7 @@ import type { ExclusiveBootState } from "@/lib/plugin-replacement-preference";
 import {
   resolveFileOpenerReplacement,
   type FileOpenerOverride,
-  type FileOpenerPreferenceMap,
+  type FileOpenerPicks,
 } from "@/lib/plugin-slot-resolvers";
 import type { PluginFileOpenerSlot } from "@/lib/plugin-slots";
 import type { OpenSecondaryPanelTabRequest } from "@/components/secondary-panel/useThreadFileTabs";
@@ -140,7 +140,7 @@ export function createFileOpenerOriginalTab(
 
 interface CreateFileOpenerTabForRequestArgs {
   fileOpeners: readonly PluginFileOpenerSlot[];
-  preference: FileOpenerPreferenceMap;
+  picks: FileOpenerPicks;
   boot: ExclusiveBootState;
   projectHostId?: string | null;
   projectId: string | null;
@@ -153,7 +153,7 @@ interface CreateFileOpenerTabForRequestArgs {
 export function createFileOpenerTabForRequest({
   boot,
   fileOpeners,
-  preference,
+  picks,
   projectHostId,
   projectId,
   request,
@@ -184,7 +184,7 @@ export function createFileOpenerTabForRequest({
       : file;
   const resolved = resolveFileOpenerReplacement({
     registrations: fileOpeners,
-    picks: preference,
+    picks,
     boot,
     path: routedFile.path,
     ...(viewer !== undefined ? { override: viewer } : {}),
@@ -201,7 +201,7 @@ function ownerRequestForOpenRequest({
   threadId,
 }: Omit<
   CreateFileOpenerTabForRequestArgs,
-  "boot" | "fileOpeners" | "preference"
+  "boot" | "fileOpeners" | "picks"
 >): ThreadTabFileOpenerOwner | null {
   switch (request.kind) {
     case "workspace-file-preview": {

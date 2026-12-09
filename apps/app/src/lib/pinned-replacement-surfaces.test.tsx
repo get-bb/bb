@@ -168,13 +168,18 @@ const SURFACES: PinnedSurface[] = [
     settingLabel: "Plugin for .md files",
     setPick: (store, pick) => store.set(fileOpenerPreferenceAtom, { md: pick }),
     registrations: ({ id, title }) => ({
-      fileOpeners: [{ id, title, extensions: ["md"], component }],
+      fileOpeners: [
+        { id, title, extensions: ["md"], filenames: [], component },
+      ],
     }),
     optionTitle: (provider) => provider.title,
     useResolvedPluginId: () => {
       const resolved = resolveFileOpenerReplacement({
         registrations: usePluginSlotKind("fileOpeners"),
-        picks: useAtomValue(fileOpenerPreferenceAtom),
+        picks: {
+          byExtension: useAtomValue(fileOpenerPreferenceAtom),
+          byFilename: {},
+        },
         path: "README.md",
         boot: useExclusiveBootState(),
       });
