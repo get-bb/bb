@@ -274,13 +274,23 @@ describe("marketplace manifest schema", () => {
         {
           kind: "local",
           position: 0,
-          path: "/tmp/marketplace/screenshots/widgets/widgets.png",
+          path: join(
+            "/tmp/marketplace",
+            "screenshots",
+            "widgets",
+            "widgets.png",
+          ),
           relativePath: "screenshots/widgets/widgets.png",
         },
         {
           kind: "local",
           position: 1,
-          path: "/tmp/marketplace/screenshots/widgets/settings.png",
+          path: join(
+            "/tmp/marketplace",
+            "screenshots",
+            "widgets",
+            "settings.png",
+          ),
           relativePath: "screenshots/widgets/settings.png",
         },
         {

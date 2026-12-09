@@ -8,6 +8,7 @@ import {
 } from "../../src/data/plugin-artifacts.js";
 import {
   replacePluginMarketplaceIcons,
+  replacePluginMarketplaceScreenshots,
   upsertPluginMarketplace,
 } from "../../src/data/plugin-marketplaces.js";
 import {
@@ -108,6 +109,8 @@ export interface PluginsSeed {
   settingsPluginId: string;
   marketplaceName: string;
   iconEntryId: string;
+  screenshotMarketplaceName: string;
+  screenshotEntryId: string;
   catalogPluginId: string;
   npmPluginId: string;
   gitPluginId: string;
@@ -595,13 +598,16 @@ function seedSettings(db: DbConnection, pluginIds: string[]): void {
   }
 }
 
+const SCREENSHOTS_PER_ENTRY = 3;
+
 function seedMarketplaces(
   db: DbConnection,
   specs: PluginSpec[],
   iconsPerMarketplace: number,
   seededAt: number,
-): string {
+): { iconEntryId: string; screenshotEntryId: string } {
   let firstEntryId: string | null = null;
+  let screenshotEntryId: string | null = null;
   for (const [marketplaceIndex, name] of MARKETPLACES.entries()) {
     const entries = Array.from({ length: iconsPerMarketplace }, (_, index) => {
       const spec = specs[index];
@@ -651,10 +657,31 @@ function seedMarketplaces(
         bytes: Buffer.alloc(4_096, entryId),
       })),
     );
+    if (marketplaceIndex !== 0) {
+      replacePluginMarketplaceScreenshots(
+        db,
+        name,
+        entries.flatMap((entryId) =>
+          Array.from({ length: SCREENSHOTS_PER_ENTRY }, (_, position) => ({
+            marketplaceName: name,
+            entryId,
+            position,
+            sourceUrl: `file:screenshots/${entryId}/${position}.png`,
+            contentType: "image/png",
+            contentHash: hex(`screenshot:${entryId}:${position}`, 64),
+            bytes: Buffer.alloc(16_384, `${entryId}:${position}`),
+          })),
+        ),
+      );
+      screenshotEntryId ??= entries.at(-1) ?? null;
+    }
     firstEntryId ??= entries.at(-1) ?? null;
   }
   if (firstEntryId === null) throw new Error("Expected marketplace icons");
-  return firstEntryId;
+  if (screenshotEntryId === null) {
+    throw new Error("Expected marketplace screenshots");
+  }
+  return { iconEntryId: firstEntryId, screenshotEntryId };
 }
 
 function requireArtifact(
@@ -736,7 +763,7 @@ export function seedPluginsWorld(
       seededAt,
     );
     seedSettings(db, pluginIds);
-    const iconEntryId = seedMarketplaces(
+    const { iconEntryId, screenshotEntryId } = seedMarketplaces(
       db,
       specs,
       scaled(400, scale),
@@ -793,6 +820,8 @@ export function seedPluginsWorld(
       settingsPluginId: pluginIds[5] ?? "bb-ai",
       marketplaceName: MARKETPLACES[0],
       iconEntryId,
+      screenshotMarketplaceName: MARKETPLACES[1],
+      screenshotEntryId,
       catalogPluginId: npmPluginId,
       npmPluginId,
       gitPluginId: gitSpec.id,

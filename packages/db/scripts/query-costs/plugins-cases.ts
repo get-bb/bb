@@ -17,14 +17,18 @@ import {
   deletePluginMarketplace,
   getPluginMarketplace,
   getPluginMarketplaceIcon,
+  getPluginMarketplaceScreenshot,
   listPluginMarketplaceIconMetadata,
   listPluginMarketplaceIcons,
+  listPluginMarketplaceScreenshots,
   listPluginMarketplaces,
   recordPluginMarketplaceRefreshFailure,
   replacePluginMarketplaceIcons,
+  replacePluginMarketplaceScreenshots,
   setPluginMarketplaceEnabled,
   upsertPluginMarketplace,
   type PluginMarketplaceIconRow,
+  type PluginMarketplaceScreenshotRow,
   type PluginMarketplaceRow,
 } from "../../src/data/plugin-marketplaces.js";
 import {
@@ -115,6 +119,7 @@ let snapshotState: {
 } | null = null;
 let marketplaceRow: PluginMarketplaceRow | null = null;
 let marketplaceIcons: PluginMarketplaceIconRow[] = [];
+let marketplaceScreenshots: PluginMarketplaceScreenshotRow[] = [];
 
 function requireSnapshotState(): NonNullable<typeof snapshotState> {
   if (snapshotState === null) throw new Error("Expected snapshot state");
@@ -660,6 +665,59 @@ const CASES: readonly QueryCostCase<PluginsSeed>[] = [
           tx,
           seed.marketplaceName,
           marketplaceIcons.map(({ updatedAt: _updatedAt, ...icon }) => icon),
+        ),
+      ),
+  },
+  {
+    name: `${MARKETPLACES}#listPluginMarketplaceScreenshots`,
+    growsWith: {
+      history:
+        "Returns every screenshot of the marketplace, without bytes, and the seed grows its entries",
+    },
+    run: (db, _fixture, seed) =>
+      listPluginMarketplaceScreenshots(db, seed.screenshotMarketplaceName),
+  },
+  {
+    name: `${MARKETPLACES}#getPluginMarketplaceScreenshot`,
+    run: (db, _fixture, seed) =>
+      getPluginMarketplaceScreenshot(
+        db,
+        seed.screenshotMarketplaceName,
+        seed.screenshotEntryId,
+        0,
+      ),
+  },
+  {
+    name: `${MARKETPLACES}#replacePluginMarketplaceScreenshots`,
+    growsWith: {
+      history:
+        "Deletes and reinserts every screenshot of the marketplace, and the seed grows its entries",
+    },
+    prepare: (db, _fixture, seed) => {
+      marketplaceScreenshots = listPluginMarketplaceScreenshots(
+        db,
+        seed.screenshotMarketplaceName,
+      )
+        .map((row) =>
+          getPluginMarketplaceScreenshot(
+            db,
+            row.marketplaceName,
+            row.entryId,
+            row.position,
+          ),
+        )
+        .filter(
+          (row): row is PluginMarketplaceScreenshotRow => row !== undefined,
+        );
+    },
+    run: (db, _fixture, seed) =>
+      db.transaction((tx) =>
+        replacePluginMarketplaceScreenshots(
+          tx,
+          seed.screenshotMarketplaceName,
+          marketplaceScreenshots.map(
+            ({ updatedAt: _updatedAt, ...screenshot }) => screenshot,
+          ),
         ),
       ),
   },
