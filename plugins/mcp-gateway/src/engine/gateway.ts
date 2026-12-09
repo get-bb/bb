@@ -961,7 +961,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         }
         if (
           view.kind === "connection" &&
-          (await resolveView(view, principal).catch(() => null)) === null
+          (await resolveView(view, principal)) === null
         ) {
           return jsonRpcError(404, -32001, "Connection not found");
         }
