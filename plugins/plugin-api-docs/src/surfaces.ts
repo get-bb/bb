@@ -680,6 +680,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         bullets: [
           "Open files such as `.csv` or `.excalidraw` in your own view",
           "Use lowercase alphanumeric extension names with single `_` or `-` separators between segments",
+          "Claim files by whole name or `*` pattern, such as `Dockerfile` or `.env.*`",
           "Jump to the linked lines when someone opens a file reference",
           "Hand individual files back to bb's built-in preview",
         ],
@@ -687,6 +688,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "PluginFileOpenerRegistration",
           "PluginFileOpenerProps",
           "PluginFileOpenerSource",
+          "experimental_matchFileName",
         ],
         firstParty: ["Docs", "File Editor", "PDF preview"],
       },
@@ -1820,7 +1822,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Count on the same rule that bb's own bundled views follow",
         ],
         reference: [
-          "Exclusive slots. The composer, thread list, sidebar navigation, diff renderer, source code renderer and thread header title and thread outline each show one plugin. File openers (per extension), code fence renderers (per language) and message directives (per name) show one plugin per key. Which one wins is a user setting, stored as a synced UI preference whose value is <pluginId>/<registrationId>, __automatic__ or __builtin__: composer.provider, sidebar.threadListProvider, sidebar.navigationProvider, diff.provider, sourceCode.provider, threadHeader.titleProvider, threadRail.outlineProvider, and the maps fileOpener.byExtension, codeFence.byLanguage and messageDirective.byName, where a missing key means Automatic",
+          "Exclusive slots. The composer, thread list, sidebar navigation, diff renderer, source code renderer and thread header title and thread outline each show one plugin. File openers (per extension or file name), code fence renderers (per language) and message directives (per name) show one plugin per key. Which one wins is a user setting, stored as a synced UI preference whose value is <pluginId>/<registrationId>, __automatic__ or __builtin__: composer.provider, sidebar.threadListProvider, sidebar.navigationProvider, diff.provider, sourceCode.provider, threadHeader.titleProvider, threadRail.outlineProvider, and the maps fileOpener.byExtension, fileOpener.byFilename, codeFence.byLanguage and messageDirective.byName, where a missing key means Automatic",
           "The user's pick wins while that plugin is installed and enabled. Otherwise Automatic picks the first plugin the user installed (by plugin id), then bb's own (bundled or from bb's official marketplace), then bb's built-in view. bb's own plugins go through the same rule. While plugins are still loading, a surface whose picked plugin has not arrived yet waits for it instead of drawing another one",
           "A message directive claimed by more than one plugin has no automatic winner. It shows a plugin picker in the message, with the directive text, until the user picks",
           "Users change picks in Settings → Appearance (its Markdown section for code blocks and directives), Settings → Files → File openers, or with bb settings ui set <key> <value>. Your plugin may write a pick through sdk.system.uiPreferences.set, for example on install or when the user turns your view on. The user can change it back at any time. Do not overwrite a pick the user made",

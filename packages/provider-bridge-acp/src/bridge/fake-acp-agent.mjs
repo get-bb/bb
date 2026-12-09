@@ -65,8 +65,10 @@
  *                            → answer session/new only after this delay
  * - FAKE_ACP_LATE_MODEL      → add this model this long after session/new
  *   FAKE_ACP_LATE_MODEL_DELAY_MS=<ms>
- *                              and announce it with config_option_update, the
- *                              way OpenCode publishes plugin-loaded providers
+ *                              in place of the second model; announce the
+ *                              unchanged list at once and the new list later
+ *                              with config_option_update, the way OpenCode
+ *                              publishes plugin-loaded providers
  * - FAKE_ACP_UPDATES_WITH_SESSION_RESPONSE=1
  *                            → write a usage_update and a message chunk for
  *                              the new session (plus one for a stale session
@@ -1328,8 +1330,12 @@ async function handleMessage(message) {
       });
       if (lateModel !== undefined) {
         const lateSessionId = activeSessionId;
+        notifyUpdate({
+          sessionUpdate: "config_option_update",
+          ...configState(),
+        });
         setTimeout(() => {
-          fakeModels.push({ value: lateModel, name: lateModel });
+          fakeModels.splice(1, 1, { value: lateModel, name: lateModel });
           notifyUpdate(
             { sessionUpdate: "config_option_update", ...configState() },
             lateSessionId,

@@ -4,7 +4,17 @@ import {
   upsertProjectExecutionDefaults,
 } from "@bb/db";
 import type { ResolvedThreadExecutionOptions, Thread } from "@bb/domain";
-import type { AppDeps } from "../../types.js";
+import type { NewThreadExecution } from "@bb/server-contract";
+import { ApiError } from "../../errors.js";
+import type { AppDeps, LoggedWorkSessionDeps } from "../../types.js";
+import { requireEnvironment } from "../lib/entity-lookup.js";
+import { projectCheckoutPathOnHost } from "../projects/project-workspace.js";
+import {
+  loadServerPlacedProviderModels,
+  resolveSystemProviderModels,
+} from "../system/execution-options.js";
+import { resolveSystemLookupHostId } from "../system/host-lookup.js";
+import { isServerPlacedProvider } from "./server-placed-thread.js";
 import type {
   ThreadCreateServiceRequest,
   ThreadCreateServiceRequestInput,
@@ -178,5 +188,208 @@ export function rememberProjectExecutionDefaultsForCreate(
     reasoningLevel: args.execution.reasoningLevel,
     permissionMode: args.execution.permissionMode,
     serviceTier: args.execution.serviceTier,
+  });
+}
+
+interface ResolveServerPlacedDefaultModelArgs {
+  defaultModel: string | null;
+  providerId: string;
+  requestedModel: string | null;
+}
+
+/**
+ * The model a thread on a provider that runs in the bb server starts with when
+ * the request names none: the inherited default, else the provider's own
+ * default, else its first listed model.
+ */
+export async function resolveServerPlacedDefaultModel(
+  deps: Pick<AppDeps, "providerRegistry">,
+  args: ResolveServerPlacedDefaultModelArgs,
+): Promise<string | null> {
+  const chosenModel = args.defaultModel ?? args.requestedModel;
+  if (chosenModel !== null) {
+    return chosenModel;
+  }
+  const offered =
+    (await loadServerPlacedProviderModels(deps, args.providerId))?.models ?? [];
+  return (
+    (offered.find((model) => model.isDefault) ?? offered[0])?.model ?? null
+  );
+}
+
+export function serverPlacedModelRequiredError(providerId: string): ApiError {
+  return new ApiError(
+    400,
+    "model_required",
+    `Pick a model: provider "${providerId}" offers none by default`,
+  );
+}
+
+interface CatalogDefaultModel {
+  model: string;
+  providerId: string;
+}
+
+interface LoadCatalogDefaultModelArgs {
+  cwd?: string;
+  hostId: string;
+  providerId: string;
+  providerFallbackCandidates: readonly string[];
+}
+
+interface ResolveCatalogDefaultModelArgs {
+  cwd?: string;
+  defaultModel: string | null;
+  hostId: string | null;
+  providerId: string;
+  providerFallbackCandidates: readonly string[];
+  requestedModel: string | null;
+}
+
+async function loadCatalogDefaultForProvider(
+  deps: LoggedWorkSessionDeps,
+  args: { cwd?: string; hostId: string; providerId: string },
+): Promise<CatalogDefaultModel | ApiError> {
+  const catalog = await resolveSystemProviderModels(deps, {
+    ...(args.cwd !== undefined ? { cwd: args.cwd } : {}),
+    hostId: args.hostId,
+    providerId: args.providerId,
+  });
+  if (catalog.modelLoadError !== null) {
+    return new ApiError(
+      503,
+      "model_catalog_unavailable",
+      `Unable to load ${args.providerId} models to resolve the default. Try again once the host is connected and the provider is ready.`,
+      {
+        details: catalog.modelLoadError,
+        retryable: true,
+      },
+    );
+  }
+  const defaultModel =
+    catalog.models.find((model) => model.isDefault) ?? catalog.models[0];
+  if (defaultModel === undefined) {
+    return new ApiError(
+      503,
+      "model_catalog_unavailable",
+      `The ${args.providerId} model catalog is empty, so no default model can be resolved.`,
+      true,
+    );
+  }
+  return { model: defaultModel.model, providerId: args.providerId };
+}
+
+/**
+ * Lists the host's catalog for the chosen provider and takes its default
+ * model. When the provider was the product default rather than one the
+ * request, parent, or project named, an unloadable or empty catalog moves on
+ * to the next available provider.
+ */
+async function loadCatalogDefaultModel(
+  deps: LoggedWorkSessionDeps,
+  args: LoadCatalogDefaultModelArgs,
+): Promise<CatalogDefaultModel> {
+  const candidates = [args.providerId, ...args.providerFallbackCandidates];
+  let lastError: ApiError | null = null;
+  for (const providerId of candidates) {
+    const result = await loadCatalogDefaultForProvider(deps, {
+      ...(args.cwd !== undefined ? { cwd: args.cwd } : {}),
+      hostId: args.hostId,
+      providerId,
+    });
+    if (!(result instanceof ApiError)) {
+      return result;
+    }
+    lastError = result;
+  }
+  throw lastError;
+}
+
+export async function resolveCatalogDefaultModel(
+  deps: LoggedWorkSessionDeps,
+  args: ResolveCatalogDefaultModelArgs,
+): Promise<CatalogDefaultModel | null> {
+  if (args.defaultModel !== null || args.requestedModel !== null) {
+    return null;
+  }
+
+  if (args.hostId === null) {
+    throw new ApiError(
+      400,
+      "model_required",
+      "Pick a model: this environment provider has no machine yet to list a default from, and the project has no remembered one.",
+    );
+  }
+
+  return loadCatalogDefaultModel(deps, {
+    ...(args.cwd !== undefined ? { cwd: args.cwd } : {}),
+    hostId: args.hostId,
+    providerId: args.providerId,
+    providerFallbackCandidates: args.providerFallbackCandidates,
+  });
+}
+
+interface ResolveNewThreadExecutionArgs {
+  environmentId?: string;
+  hostId?: string;
+  model?: string;
+  parentThread: Thread | null;
+  projectId: string;
+  providerId?: string;
+}
+
+/**
+ * The provider and model a new thread in the project would start with, chosen
+ * by the ladder thread creation uses: the requested values, then the parent
+ * thread's, then the project's remembered defaults, then the user's default
+ * provider and its catalog default model on the host the thread would run on.
+ */
+export async function resolveNewThreadExecution(
+  deps: LoggedWorkSessionDeps,
+  args: ResolveNewThreadExecutionArgs,
+): Promise<NewThreadExecution> {
+  await deps.providerRegistry.whenRegistrationsSettled();
+  const {
+    defaultModel,
+    providerId,
+    providerFallbackCandidates,
+    requestedModel,
+  } = resolveProjectExecutionDefaultsForCreate(deps, {
+    model: args.model,
+    parentThread: args.parentThread,
+    projectId: args.projectId,
+    providerId: args.providerId,
+  });
+  if (isServerPlacedProvider(deps, providerId)) {
+    const model =
+      requestedModel ??
+      (await resolveServerPlacedDefaultModel(deps, {
+        defaultModel,
+        providerId,
+        requestedModel,
+      }));
+    if (model === null) {
+      throw serverPlacedModelRequiredError(providerId);
+    }
+    return { model, providerId };
+  }
+  const chosenModel = requestedModel ?? defaultModel;
+  if (chosenModel !== null) {
+    return { model: chosenModel, providerId };
+  }
+  const hostId = resolveSystemLookupHostId(deps, {
+    environmentId: args.environmentId,
+    hostId: args.hostId,
+    projectId: args.projectId,
+  });
+  const cwd =
+    args.environmentId !== undefined
+      ? (requireEnvironment(deps.db, args.environmentId).path ?? undefined)
+      : projectCheckoutPathOnHost(deps, args.projectId, hostId);
+  return loadCatalogDefaultModel(deps, {
+    ...(cwd !== undefined ? { cwd } : {}),
+    hostId,
+    providerId,
+    providerFallbackCandidates,
   });
 }

@@ -324,6 +324,44 @@ describe("AppCommandProvider", () => {
     vi.useRealTimers();
   });
 
+  it("clears hints whose modifier release the OS swallowed once later input shows it released", () => {
+    vi.useFakeTimers();
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+    renderProvider(<ModifierState />);
+
+    fireEvent.keyDown(window, { key: "Meta", metaKey: true });
+    act(() => {
+      vi.advanceTimersByTime(700);
+    });
+    fireEvent.pointerMove(window, { metaKey: true });
+    fireEvent.wheel(window, { metaKey: true });
+    expect(screen.getByText("held")).toBeDefined();
+    fireEvent.pointerMove(window);
+    expect(screen.getByText("released")).toBeDefined();
+
+    fireEvent.keyDown(window, { key: "Meta", metaKey: true });
+    act(() => {
+      vi.advanceTimersByTime(700);
+    });
+    fireEvent.pointerDown(window);
+    expect(screen.getByText("released")).toBeDefined();
+
+    fireEvent.keyDown(window, { key: "Meta", metaKey: true });
+    act(() => {
+      vi.advanceTimersByTime(700);
+    });
+    fireEvent.keyDown(window, { key: "a" });
+    expect(screen.getByText("released")).toBeDefined();
+
+    fireEvent.keyDown(window, { key: "Meta", metaKey: true });
+    fireEvent.wheel(window);
+    act(() => {
+      vi.advanceTimersByTime(700);
+    });
+    expect(screen.getByText("released")).toBeDefined();
+    vi.useRealTimers();
+  });
+
   it("cancels pending hints but preserves revealed hints through shortcut dispatch", () => {
     vi.useFakeTimers();
     vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");

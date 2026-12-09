@@ -4,10 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UsageProvider } from "./usage-schema.js";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import {
+  installTestPluginRuntime,
   loadPluginApp,
   mountPluginContentScripts,
   renderSlot,
 } from "@get-bb/plugin-sdk/testing/app";
+
+installTestPluginRuntime();
 
 afterEach(() => {
   cleanup();
@@ -650,6 +653,72 @@ it.each([
       slot.queryByRole("button", { name: "Retry usage refresh" }),
     ).toBeNull();
   }
+  await mounted.lifecycle.dispose();
+});
+
+it("shortens model-scoped window labels in the sidebar card", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        ok: true,
+        result: {
+          machines: [
+            {
+              id: "host-m4",
+              displayName: "M4",
+              status: "connected",
+              error: null,
+              providers: [
+                {
+                  id: "acp-antigravity",
+                  providerId: "acp-antigravity",
+                  accountLabel: null,
+                  displayName: "Antigravity",
+                  logoUrl: null,
+                  icon: null,
+                  strings: { iconTint: null },
+                  signInHint: "Sign in to Antigravity.",
+                  expiredHint: "Sign in to Antigravity again.",
+                  usage: {
+                    status: "ok",
+                    accountEmail: null,
+                    planLabel: null,
+                    windows: [
+                      "Five-hour limit · Gemini Models",
+                      "Daily limit · Gemini Models",
+                      "Weekly · Gemini Models",
+                    ].map((label) => ({
+                      label,
+                      usedPercent: 10,
+                      resetsAt: null,
+                      cost: null,
+                    })),
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ),
+  );
+  const app = await loadPluginApp(() => import("./app"));
+  const mounted = await mountPluginContentScripts(app, {
+    pluginId: "bb--provider-usage",
+  });
+  const item = app.experimentalSidebarFooterItems[0];
+  if (item?.kind !== "disclosure") throw new Error("missing disclosure");
+  const slot = renderSlot(
+    item,
+    { dismiss: vi.fn() },
+    { pluginId: "bb--provider-usage" },
+  );
+  await waitFor(() =>
+    expect(slot.getByText("5h · Gemini Models")).toBeTruthy(),
+  );
+  expect(slot.getByText("1d · Gemini Models")).toBeTruthy();
+  expect(slot.getByText("7d · Gemini Models")).toBeTruthy();
   await mounted.lifecycle.dispose();
 });
 

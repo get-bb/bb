@@ -59,6 +59,7 @@ import {
 } from "../landing/landing-visuals";
 import {
   DISCORD_URL,
+  DOWNLOAD_PHONES_PATH,
   GITHUB_URL,
   OG_DESCRIPTION,
   SITE_DESCRIPTION,
@@ -290,10 +291,14 @@ function BelowFold() {
         visual={<StartAnywhere />}
       >
         <p>
-          Start bb from your desk, CI, the bb mobile app, even other AI apps
-          like ChatGPT or Claude. Threads run on machines you own, from your
-          laptop to a remote server or VM.
+          Start bb from your desk, CI, the bb app on iPhone and Android, even
+          other AI apps like ChatGPT or Claude. Threads run on machines you own,
+          from your laptop to a remote server or VM. The phone app notifies you
+          when an agent needs you.
         </p>
+        <a className="band-link" href={DOWNLOAD_PHONES_PATH}>
+          Get the phone app &rarr;
+        </a>
       </Band>
 
       <Testimonials />

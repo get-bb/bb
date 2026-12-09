@@ -31,7 +31,6 @@ import type { ProviderRegistryService } from "../../src/services/providers/provi
 import { clearStoredEventDecodeCache } from "../../src/services/threads/stored-event-decode-cache.js";
 import { clearTimelineSelectionMemo } from "../../src/services/threads/timeline-selection-memo.js";
 import { clearTimelineProjectionFolds } from "../../src/services/threads/timeline-projection-fold.js";
-import { shortenTimelineResponseOutputs } from "../../src/services/threads/timeline-output-shortening.js";
 import { timelineWindowTag } from "../../src/services/threads/timeline-window-tag.js";
 
 export const SNAPSHOT_MODE_ENV = "BB_PROVIDER_CORPUS_SNAPSHOT";
@@ -191,11 +190,10 @@ export function buildRouteTimelinePage(
       ),
     },
   );
-  const window = shortenTimelineResponseOutputs(response, {
-    maxInlineOutputChars: MAX_INLINE_OUTPUT_CHARS,
-    preview: !includeNestedRows,
-  });
-  return { profile, response: { ...window, tag: timelineWindowTag(window) } };
+  return {
+    profile,
+    response: { ...response, tag: timelineWindowTag(response) },
+  };
 }
 
 export function clearCrossBuildTimelineCaches(db: DbConnection): void {

@@ -2,6 +2,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import type { Environment, Host } from "@bb/domain";
 import type {
   SystemConfigResponse,
+  SystemExecutionOptionsResponse,
   SystemProviderCatalogEntry,
 } from "@bb/server-contract";
 import {
@@ -222,6 +223,25 @@ export function invalidateSystemExecutionOptions({
       return primaryHostId === null || primaryHostId === hostId;
     },
   });
+}
+
+export function retryAuthRequiredExecutionOptions({
+  providerId,
+  queryClient,
+}: QueryClientArg & { providerId: string }): void {
+  const entries = queryClient.getQueriesData<SystemExecutionOptionsResponse>({
+    queryKey: allSystemExecutionOptionsQueryKeyPrefix(),
+    type: "active",
+  });
+  for (const [queryKey, data] of entries) {
+    const error = data?.modelLoadError;
+    if (error?.code === "auth_required" && error.providerId === providerId) {
+      void queryClient.refetchQueries(
+        { queryKey, exact: true },
+        { cancelRefetch: false },
+      );
+    }
+  }
 }
 
 export function invalidateGeneralSettingsDependencies({

@@ -82,6 +82,7 @@ import { trackLandingEvent } from "./analytics";
 import { CommandButton } from "./command-button";
 import { useDesktopPlatform } from "./desktop-platform";
 import { DesktopInstallChoice } from "./install-choice";
+import { MobileAppLinks } from "./mobile-app-link";
 import {
   ClaudeIcon,
   CopilotIcon,
@@ -119,6 +120,7 @@ export function InstallOptions({ placement }: { placement: CtaPlacement }) {
           />
         </span>
       </div>
+      <MobileAppLinks placement={placement} />
     </div>
   );
 }

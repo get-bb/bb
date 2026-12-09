@@ -693,6 +693,7 @@ const providerEventOptions = [
                   "machine-git",
                   "machine-environment",
                   "project-environment",
+                  "thread-token",
                 ]),
               })
               .strict(),

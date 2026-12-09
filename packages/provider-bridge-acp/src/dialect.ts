@@ -71,7 +71,7 @@ export interface AcpDialect {
   modelSupportFromSessionModels?(
     models: unknown,
   ): ReadonlyMap<string, AcpNativeModelSupport>;
-  readonly modelCatalogSettle?: AcpModelCatalogSettle;
+  readonly modelCatalogUpdateTimeoutMs?: number;
   readonly elicitationDescriptionIsHeading?: boolean;
   readonly nativeQuestion?: AcpNativeQuestion;
   systemPromptParams?(
@@ -79,11 +79,6 @@ export interface AcpDialect {
     capabilities: AcpAgentCapabilities,
   ): Record<string, unknown> | undefined;
   readonly deferBridgeTools?: boolean;
-}
-
-export interface AcpModelCatalogSettle {
-  readonly quietMs: number;
-  readonly maxMs: number;
 }
 
 export interface AcpNativeQuestion {
@@ -686,7 +681,7 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   id: "opencode",
   normalizeCommandEvent: normalizeOpenCodeCommandEvent,
   presentModel: presentProviderPrefixedModel,
-  modelCatalogSettle: { quietMs: 2_000, maxMs: 10_000 },
+  modelCatalogUpdateTimeoutMs: 10_000,
 };
 
 export const FX_ACP_DIALECT: AcpDialect = {

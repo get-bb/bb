@@ -37,7 +37,9 @@ does not prove reachability.
     --key <idempotency-key>               Reuse this creation on retries
     --inputs <JSON>                       Non-secret provider inputs
     --no-wait                             Return the creating host ID immediately
-    --json                                Print the created machine as JSON
+    --json                                Print the created machine as JSON; with
+                                          --no-wait, a manual machine also carries
+                                          its enrollment command
   bb machine enroll --bootstrap-file <path>
     --bootstrap-env <NAME>                Alternative private bundle source
   bb machine show <id-or-name>            Show machine details
@@ -533,6 +535,14 @@ Treat it as a credential. It cannot be renewed and does not survive a server
 restart: after it expires, remove the machine and create it again (the app
 offers Generate new command). Server access is resolved through the selected
 default access provider. `--no-wait` returns the creating host ID.
+
+Scripts should use `bb machine create --provider manual --no-wait --json`
+instead of reading the printed text. It waits only until the command is ready,
+then prints the machine record with
+`enrollment: {command, windowsCommand, expiresAt}`, where `expiresAt` is epoch
+milliseconds. It fails if creation ends first, for example when no server
+access route works. Run `enrollment.command` on the target and keep `id` to
+remove the machine later. Other providers return `enrollment: null`.
 
 On Windows, the command installs under
 `%USERPROFILE%\.bb-machines\<server-host>`, starts the daemon at sign-in, and

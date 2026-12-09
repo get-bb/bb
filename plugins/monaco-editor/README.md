@@ -76,13 +76,15 @@ script asserts each of those is present for that reason.
 ## Which files it opens
 
 The plugin claims the extensions listed in `lib/languages.ts` — common code,
-config, and text formats. Binaries like `png` and `pdf` are left to BB's own
+config, and text formats — plus files known by their whole name: `Dockerfile`, `Dockerfile.*`, `.env`
+and `.env.*`. Binaries like `png` and `pdf` are left to BB's own
 preview, which renders them properly. So are Markdown (`md`, `markdown`) and
 HTML (`html`, `htm`) files: they open in BB's rendered preview with its
 Preview/Raw toggle. Monaco still highlights them when opened from its file tree.
 
 To change any file type back, use **Settings → Files → File openers**,
-which offers Automatic, BB's built-in preview, or Monaco per extension.
+which offers Automatic, BB's built-in preview, or Monaco per extension and
+per file name.
 Right-clicking a file link also offers a one-off "Open with…".
 
 ## Roadmap

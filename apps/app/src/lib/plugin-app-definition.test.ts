@@ -15,7 +15,10 @@ import {
   definePluginApp,
   isPluginAppDefinition,
 } from "./plugin-app-definition";
-import { resolveFileOpenerReplacement } from "./plugin-slot-resolvers";
+import {
+  resolveFileOpenerReplacement,
+  type FileOpenerPicks,
+} from "./plugin-slot-resolvers";
 
 const SETTLED_BOOT = {
   bbPluginIds: new Set<string>(),
@@ -26,12 +29,13 @@ function openerFor(
   args: Omit<
     Parameters<typeof resolveFileOpenerReplacement>[0],
     "boot" | "picks"
-  > & { picks?: Readonly<Record<string, string>> },
+  > & { picks?: Partial<FileOpenerPicks> },
 ) {
+  const { picks, ...rest } = args;
   return resolveFileOpenerReplacement({
-    picks: {},
+    picks: { byExtension: {}, byFilename: {}, ...picks },
     boot: SETTLED_BOOT,
-    ...args,
+    ...rest,
   });
 }
 
@@ -476,6 +480,7 @@ describe("collectPluginAppRegistrations", () => {
           id: "viewer",
           title: "Viewer",
           extensions: [extension],
+          filenames: [],
           component: Component,
         },
       ]);
@@ -543,6 +548,53 @@ describe("collectPluginAppRegistrations", () => {
       /extensions must be lowercase alphanumerics/,
     );
   });
+
+  it("lowercases claimed file names and routes them by name", () => {
+    const definition = definePluginApp((app) => {
+      app.slots.fileOpener({
+        id: "editor",
+        title: "Editor",
+        extensions: [],
+        experimental_filenames: ["Dockerfile", ".env", ".ENV.*"],
+        component: Component,
+      });
+    });
+    const collected = collectPluginAppRegistrations(definition);
+    const registrations = collected.fileOpeners.map((registration) => ({
+      ...registration,
+      pluginId: "editor",
+      generation: 1,
+    }));
+
+    expect(collected.fileOpeners[0]?.filenames).toEqual([
+      "dockerfile",
+      ".env",
+      ".env.*",
+    ]);
+    expect(openerFor({ registrations, path: "images/DOCKERFILE" })).toEqual({
+      kind: "plugin",
+      registration: registrations[0],
+    });
+  });
+
+  it.each(["", ".", "..", "*", "**", "config/.env", "config\\.env"])(
+    "rejects a malformed file opener file name %j",
+    (filename) => {
+      const definition = definePluginApp((app) => {
+        app.slots.fileOpener({
+          id: "viewer",
+          title: "Viewer",
+          extensions: [],
+          experimental_filenames: [filename],
+          component: Component,
+        });
+      });
+
+      expect(() => collectPluginAppRegistrations(definition)).toThrow(
+        /experimental_filenames must be file names/,
+      );
+    },
+  );
 
   it("produces the same complete registration set in the app and test runtimes", async () => {
     const run = () => {};
@@ -816,6 +868,7 @@ describe("collectPluginAppRegistrations", () => {
         id: "editor",
         title: "Notes editor",
         extensions: ["md", "mdx"],
+        filenames: [],
         component: Component,
       },
     ]);

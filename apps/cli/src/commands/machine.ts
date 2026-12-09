@@ -7,12 +7,16 @@ import { Command } from "commander";
 import {
   jsonValueSchema,
   MACHINE_KINDS,
+  MANUAL_MACHINE_PROVIDER_ID,
   type Host,
   type JsonValue,
   type MachineKind,
 } from "@bb/domain";
 import { action, CliExitError } from "../action.js";
-import type { HostProviderCliInstallResult } from "@bb/sdk";
+import type {
+  HostEnrollmentCommandResult,
+  HostProviderCliInstallResult,
+} from "@bb/sdk";
 import { createCliBbSdk } from "../client.js";
 import {
   outputJson,
@@ -136,6 +140,37 @@ async function waitForMachineLifecycle(args: {
     host = await args.getHost();
   }
   return host;
+}
+
+async function waitForEnrollmentCommand(args: {
+  host: Host;
+  getEnrollmentCommand: (
+    hostId: string,
+  ) => Promise<HostEnrollmentCommandResult>;
+  getHost: (hostId: string) => Promise<Host>;
+}): Promise<{ host: Host; enrollment: HostEnrollmentCommandResult }> {
+  let host = args.host;
+  const deadline = Date.now() + MACHINE_LIFECYCLE_TIMEOUT_MS;
+  while (host.lifecycle.phase === "creating") {
+    const enrollment = await args.getEnrollmentCommand(host.id);
+    if (enrollment !== null) return { host, enrollment };
+    if (Date.now() >= deadline) {
+      throw new Error(
+        `Timed out after ${MACHINE_LIFECYCLE_TIMEOUT_MS / 1000} seconds waiting for the enrollment command of machine ${host.id}`,
+      );
+    }
+    await new Promise<void>((resolve) =>
+      setTimeout(resolve, MACHINE_LIFECYCLE_POLL_MS),
+    );
+    host = await args.getHost(host.id);
+  }
+  if (host.lifecycle.phase !== "active") {
+    throw new Error(
+      host.lifecycle.message ??
+        `Machine entered the ${host.lifecycle.phase} phase`,
+    );
+  }
+  return { host, enrollment: null };
 }
 
 export function providerCliInstallFailure(
@@ -315,7 +350,10 @@ export function registerMachineCommands(
       "Reuse a stable key when retrying creation",
     )
     .option("--inputs <JSON>", "Provider inputs as JSON")
-    .option("--json", "Print machine-readable JSON output")
+    .option(
+      "--json",
+      "Print machine-readable JSON output; with --no-wait, include a manual machine's enrollment command",
+    )
     .action(
       action(async (opts: MachineCreateCommandOptions) => {
         const machineProviderId = parseProviderCliKey(opts.provider);
@@ -343,7 +381,27 @@ export function registerMachineCommands(
             signal: controller.signal,
           });
           if (!opts.wait) {
-            if (!outputJson(opts, host)) console.log(host.id);
+            if (!opts.json) {
+              console.log(host.id);
+              return;
+            }
+            const created =
+              host.machineProviderId === MANUAL_MACHINE_PROVIDER_ID
+                ? await waitForEnrollmentCommand({
+                    host,
+                    getEnrollmentCommand: (hostId) =>
+                      sdk.hosts.experimental_getEnrollmentCommand({
+                        hostId,
+                        signal: controller.signal,
+                      }),
+                    getHost: (hostId) =>
+                      sdk.hosts.get({ hostId, signal: controller.signal }),
+                  })
+                : { host, enrollment: null };
+            printJsonResult({
+              ...created.host,
+              enrollment: created.enrollment,
+            });
             return;
           }
           let enrollmentCommandShown = false;

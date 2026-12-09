@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   access,
   mkdtemp,
@@ -1470,6 +1471,83 @@ describe("automation service", () => {
     }
   });
 
+  const storedNameUuid =
+    "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+  it.each([
+    {
+      label: "a name grown by earlier updates",
+      storedName: `launch.${Array.from({ length: 5 }, () => randomUUID()).join(".")}.sh`,
+      storedLength: 194,
+      updatedName: new RegExp(`^launch\\.${storedNameUuid}\\.sh$`, "u"),
+    },
+    {
+      label: "an extensionless name grown by earlier updates",
+      storedName: `run.${randomUUID()}.${randomUUID()}`,
+      storedLength: 77,
+      updatedName: new RegExp(`^run\\.${storedNameUuid}$`, "u"),
+    },
+    {
+      label: "a name at the length limit",
+      storedName: `${"a".repeat(197)}.sh`,
+      storedLength: 200,
+      updatedName: new RegExp(`^a{160}\\.${storedNameUuid}\\.sh$`, "u"),
+    },
+  ])("keeps $label bounded across inline script updates", async (args) => {
+    expect(args.storedName).toHaveLength(args.storedLength);
+    const db = createTestDb();
+    const pluginDataDir = await mkdtemp(join(tmpdir(), "bb-auto-service-"));
+    const automation = createAutomation(db, {
+      id: "auto_script_grown_name",
+      projectId: "proj_test",
+      name: "Grown script name",
+      enabled: true,
+      trigger: oneShotTrigger(),
+      runMode: "script",
+      execution: {
+        mode: "script",
+        scriptFile: args.storedName,
+        timeoutMs: 120_000,
+        workingDirectory: { type: "automation-storage" },
+      },
+      origin: "human",
+      createdByThreadId: null,
+      nextRunAt: Date.now() + 60_000,
+    });
+    const scriptDir = automationScriptDir(pluginDataDir, automation.id);
+    await mkdir(scriptDir, { recursive: true });
+    await writeFile(join(scriptDir, args.storedName), "echo old\n");
+    const service = createAutomationService({
+      bb: createAutomationServiceBb(),
+      db,
+      pluginDataDir,
+      scriptRuns: createScriptRunScope(),
+    });
+
+    try {
+      for (const content of ["echo one\n", "echo two\n", "echo three\n"]) {
+        const updated = await service.update({
+          projectId: "proj_test",
+          automationId: automation.id,
+          script: { script: content },
+        });
+        const execution = updated.execution;
+        if (execution.mode !== "script") {
+          throw new Error("Expected a script automation");
+        }
+        expect(execution.scriptFile).toMatch(args.updatedName);
+        await expect(readdir(scriptDir)).resolves.toEqual([
+          execution.scriptFile,
+        ]);
+        await expect(
+          readFile(join(scriptDir, execution.scriptFile ?? ""), "utf8"),
+        ).resolves.toBe(content);
+      }
+    } finally {
+      await rm(pluginDataDir, { recursive: true, force: true });
+    }
+  });
+
   it("removes only a superseded stored script file after a filename change", async () => {
     const db = createTestDb();
     const pluginDataDir = await mkdtemp(join(tmpdir(), "bb-auto-service-"));
@@ -2914,6 +2992,198 @@ describe("legacy import", () => {
       } finally {
         await rm(pluginDataDir, { recursive: true, force: true });
       }
+    }
+  });
+});
+
+describe("automation CLI agent provider and model defaults", () => {
+  type NewThreadExecutionArgs = {
+    projectId: string;
+    parentThreadId?: string;
+    providerId?: string;
+    model?: string;
+    environmentId?: string;
+    hostId?: string;
+  };
+
+  async function setup(
+    resolve: (
+      args: NewThreadExecutionArgs,
+    ) => Promise<{ providerId: string; model: string }>,
+  ) {
+    const db = createTestDb();
+    const pluginDataDir = await mkdtemp(join(tmpdir(), "bb-5927-data-"));
+    const serviceBb = createAutomationServiceBb();
+    const lookups: NewThreadExecutionArgs[] = [];
+    const sdk = {
+      ...serviceBb.sdk,
+      projects: {
+        ...serviceBb.sdk.projects,
+        newThreadExecution: async (args: NewThreadExecutionArgs) => {
+          lookups.push(args);
+          return resolve(args);
+        },
+      },
+      providers: {
+        list: async () =>
+          ["claude-code", "codex"].map((id) => ({
+            id,
+            available: true,
+            capabilities: { permissionModes: ["accept-edits", "auto", "full"] },
+          })) as never,
+      },
+    };
+    const service = createAutomationService({
+      bb: { ...serviceBb, sdk: sdk as never },
+      db,
+      pluginDataDir,
+      scriptRuns: createScriptRunScope(),
+    });
+    let cli: PluginCliRegistration | undefined;
+    registerAutomationCli({
+      bb: {
+        sdk: sdk as never,
+        cli: {
+          register: (registration) => {
+            cli = registration;
+          },
+        },
+      },
+      service,
+    });
+    if (!cli) throw new Error("automation CLI was not registered");
+    const registered = cli;
+    return {
+      lookups,
+      async create(flags: string[], ctx: { threadId?: string } = {}) {
+        const result = await registered.run(
+          [
+            "create",
+            "--project",
+            "proj_test",
+            "--name",
+            "Defaults",
+            "--in",
+            "1d",
+            "--prompt",
+            "Summarize the day",
+            "--disabled",
+            "--json",
+            ...flags,
+          ],
+          ctx,
+        );
+        return result;
+      },
+      async cleanup() {
+        await rm(pluginDataDir, { recursive: true, force: true });
+      },
+    };
+  }
+
+  it("resolves omitted provider and model on the server with the calling thread as the parent", async () => {
+    const t = await setup(async () => ({
+      providerId: "claude-code",
+      model: "claude-opus-4",
+    }));
+    try {
+      const result = await t.create([], { threadId: "thr_caller" });
+      expect(result.exitCode, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout ?? "").execution).toMatchObject({
+        providerId: "claude-code",
+        model: "claude-opus-4",
+      });
+      expect(t.lookups).toEqual([
+        { projectId: "proj_test", parentThreadId: "thr_caller" },
+      ]);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("passes one explicit flag to the lookup and skips it when both are given", async () => {
+    const t = await setup(async (args) => ({
+      providerId: args.providerId ?? "claude-code",
+      model: args.model ?? "gpt-5.3-codex",
+    }));
+    try {
+      const providerOnly = await t.create(["--provider", "codex"], {
+        threadId: "thr_caller",
+      });
+      expect(providerOnly.exitCode, providerOnly.stderr).toBe(0);
+      expect(JSON.parse(providerOnly.stdout ?? "").execution).toMatchObject({
+        providerId: "codex",
+        model: "gpt-5.3-codex",
+      });
+
+      const modelOnly = await t.create(["--model", "claude-haiku-4-5"], {
+        threadId: "thr_caller",
+      });
+      expect(modelOnly.exitCode, modelOnly.stderr).toBe(0);
+      expect(JSON.parse(modelOnly.stdout ?? "").execution).toMatchObject({
+        providerId: "claude-code",
+        model: "claude-haiku-4-5",
+      });
+
+      const both = await t.create(
+        ["--provider", "codex", "--model", "gpt-5.2"],
+        { threadId: "thr_caller" },
+      );
+      expect(both.exitCode, both.stderr).toBe(0);
+      expect(JSON.parse(both.stdout ?? "").execution).toMatchObject({
+        providerId: "codex",
+        model: "gpt-5.2",
+      });
+
+      expect(t.lookups).toEqual([
+        {
+          projectId: "proj_test",
+          parentThreadId: "thr_caller",
+          providerId: "codex",
+        },
+        {
+          projectId: "proj_test",
+          parentThreadId: "thr_caller",
+          model: "claude-haiku-4-5",
+        },
+      ]);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("outside a thread, asks for the defaults where the automation will run", async () => {
+    const t = await setup(async () => ({
+      providerId: "codex",
+      model: "gpt-5.2",
+    }));
+    try {
+      const projectDefault = await t.create([]);
+      expect(projectDefault.exitCode, projectDefault.stderr).toBe(0);
+      const reused = await t.create(["--environment", "env_existing"]);
+      expect(reused.exitCode, reused.stderr).toBe(0);
+
+      expect(t.lookups).toEqual([
+        { projectId: "proj_test" },
+        { projectId: "proj_test", environmentId: "env_existing" },
+      ]);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("fails with the server's reason when no default can be resolved", async () => {
+    const t = await setup(async () => {
+      throw new Error(
+        "Unable to load codex models to resolve the default. Sign in required",
+      );
+    });
+    try {
+      await expect(
+        t.create(["--provider", "codex"], { threadId: "thr_caller" }),
+      ).rejects.toThrow("Sign in required");
+    } finally {
+      await t.cleanup();
     }
   });
 });

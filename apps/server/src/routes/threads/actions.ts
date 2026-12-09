@@ -96,10 +96,7 @@ import {
   scheduleThreadProvisioningAdvance,
 } from "../../services/threads/thread-provisioning.js";
 import { archiveThreadAndChildren } from "../../services/threads/thread-archive.js";
-import {
-  resolveRequestSource,
-  type ResolvePluginRpcCaller,
-} from "../../request-context.js";
+import { getRequestSource } from "../../request-context.js";
 import {
   requireThreadCommandEnvironment,
   requireThreadHostCommandEnvironment,
@@ -223,11 +220,7 @@ function assertPinnedThreadOrderResult(
 /** Transport re-sends arrive within seconds; this only has to outlast them. */
 const SEND_REPLAY_WINDOW_MS = 60_000;
 
-export function registerThreadActionRoutes(
-  app: Hono,
-  deps: AppDeps,
-  plugins: { resolveRpcCaller: ResolvePluginRpcCaller },
-): void {
+export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
   const { post, patch, del } = typedRoutes<PublicApiSchema>(app, {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),
   });
@@ -674,7 +667,7 @@ export function registerThreadActionRoutes(
         threadId: thread.id,
         alreadyArchivedAt: thread.archivedAt,
         archivedThreadIds,
-        source: resolveRequestSource(context, plugins.resolveRpcCaller),
+        source: getRequestSource(context),
       },
       thread.archivedAt === null
         ? "Thread archived"
@@ -703,7 +696,7 @@ export function registerThreadActionRoutes(
       {
         threadId: thread.id,
         archivedAt: thread.archivedAt,
-        source: resolveRequestSource(context, plugins.resolveRpcCaller),
+        source: getRequestSource(context),
       },
       "Thread unarchived",
     );

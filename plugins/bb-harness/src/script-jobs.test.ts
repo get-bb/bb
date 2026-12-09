@@ -31,6 +31,7 @@ import {
   createScriptJobs,
   elapsedText,
   IGNORED_YIELD_NOTE,
+  NOTICE_GRACE_MS,
   NOTICE_PREFIX,
   SCRIPT_JOB_TOOL_NAME,
   type ScriptJobRecord,
@@ -65,6 +66,7 @@ interface Server {
 
 interface ServerOptions {
   maxWorkers?: number;
+  graceMs?: number;
   wakeEveryMs?: number;
   busy?: boolean;
   deliver?: "bridge" | "record";
@@ -115,7 +117,7 @@ function startServer(
     stopRequested: (conversationId) => stops.requested(conversationId),
     log,
     timing: {
-      graceMs: 40,
+      graceMs: options.graceMs ?? 40,
       wakeEveryMs: options.wakeEveryMs ?? 60_000,
       viewEveryMs: 30,
     },
@@ -871,7 +873,7 @@ describe(
     });
 
     it("sends nothing when the agent read the result first, and pages the output by offset", async () => {
-      const server = boot();
+      const server = boot({ graceMs: NOTICE_GRACE_MS });
       const jobId = await background(
         server,
         `text("line one"); await tools.mark({ label: "a", seconds: 2.5 }); text("line two"); return "the result";`,

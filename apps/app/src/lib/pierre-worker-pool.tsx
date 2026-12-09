@@ -1,4 +1,5 @@
-import { registerCustomTheme } from "@pierre/diffs";
+import { registerCustomLanguage, registerCustomTheme } from "@pierre/diffs";
+import { bundledLanguages, type BundledLanguage } from "shiki/langs";
 import {
   getOrCreateWorkerPoolSingleton,
   terminateWorkerPoolSingleton,
@@ -16,10 +17,37 @@ const WORKER_POOL_OPTIONS = {
   poolSize: getDiffWorkerPoolSize(),
 };
 
+const COMPONENT_LANGUAGES = ["vue", "svelte", "astro"] as const;
+let componentLanguagesRegistered = false;
+
+function isBundledLanguage(name: string): name is BundledLanguage {
+  return Object.hasOwn(bundledLanguages, name);
+}
+
+function registerComponentLanguages(): void {
+  if (componentLanguagesRegistered) return;
+  componentLanguagesRegistered = true;
+  for (const lang of COMPONENT_LANGUAGES) {
+    registerCustomLanguage(lang, async () => {
+      const grammars = (await bundledLanguages[lang]()).default;
+      const lazyNames =
+        grammars.find((grammar) => grammar.name === lang)?.embeddedLangsLazy ??
+        [];
+      const lazyGrammars = await Promise.all(
+        lazyNames
+          .filter(isBundledLanguage)
+          .map(async (name) => (await bundledLanguages[name]()).default),
+      );
+      return { default: [...lazyGrammars.flat(), ...grammars] };
+    });
+  }
+}
+
 export function acquirePierreWorkerPool(
   theme: CodeThemePair,
 ): WorkerPoolManager {
   registerResolvedCodeThemeFiles(registerCustomTheme);
+  registerComponentLanguages();
   return getOrCreateWorkerPoolSingleton({
     poolOptions: WORKER_POOL_OPTIONS,
     highlighterOptions: { theme },

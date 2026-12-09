@@ -1190,7 +1190,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(292)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(293)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(294)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(295)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(295)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(296)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });

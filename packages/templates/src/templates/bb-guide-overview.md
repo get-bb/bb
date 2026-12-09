@@ -23,6 +23,7 @@ Context variables set automatically inside a thread environment:
 - BB_PROJECT_ID — current project
 - BB_THREAD_ID — current thread
 - BB_ENVIRONMENT_ID — current environment
+- BB_THREAD_TOKEN — proves the `bb` CLI's requests come from this thread's agent; valid until the thread is archived or deleted. Keep it out of anything you share.
 - BB_CLI — absolute path to the daemon-managed `bb` executable (prefer this if bare `bb` is wrong; official entrypoints also re-exec to it)
 
 Outside a thread the CLI targets http://127.0.0.1:38886; set BB_SERVER_URL (and

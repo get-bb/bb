@@ -791,7 +791,7 @@ selection), `reasoningCli` (launch-time reasoning flags), `nativeReasoning`
 `{"path": ..., "recursive": true, "ancestors": true}`), `permissionCli`
 (permission-mode launch flags, see below), `supportsManualCompaction` (bb hides
 `/compact` otherwise), `providerUsage`, and `dialect` (`grok`, `opencode`,
-`omp`, or `fx`).
+`omp`, `fx`, or `antigravity`).
 
 `permissionCli` sets the launch flags for each permission mode: `full` for the
 `full` mode and `workspaceWrite` for the `accept-edits` mode. bb puts the flags
@@ -824,7 +824,7 @@ all `args`.
 Changes apply immediately, with no restart. A custom agent's command is local
 code execution and only works with a co-located daemon. The `customAcpAgents`
 key in `config.json` is no longer read. Known agents, OpenCode launch settings,
-and OpenCode Go usage are covered by the `acp-provider` skill.
+OpenCode Go usage, and Antigravity usage are covered by the `acp-provider` skill.
 
 Every ACP agent, shipped or custom, also receives the MCP servers declared in
 the workspace's `.mcp.json` at session start, next to bb's own `bb-bridge`
@@ -1065,6 +1065,7 @@ list|get|set|reset` or `sdk.system.uiPreferences` (see
 | `threadHeader.titleProvider`          | Plugin key, `__builtin__` (bb's thread title), or `__automatic__` (default)                                                                                                                                   |
 | `threadRail.outlineProvider`          | Plugin key, `__builtin__` (bb's thread outline), or `__automatic__` (default)                                                                                                                                 |
 | `fileOpener.byExtension`              | JSON map of extension to plugin key or `__builtin__` (bb's preview), such as `{"md":"simple-notes/docs"}`; a missing extension is Automatic                                                                   |
+| `fileOpener.byFilename`               | JSON map of lowercase file name or `*` pattern to plugin key or `__builtin__`, such as `{".env.*":"monaco-editor/monaco"}`; claimed names route before extensions, and a missing name is Automatic            |
 | `codeFence.byLanguage`                | JSON map of code fence language to plugin key or `__builtin__` (bb's code block); a missing language is Automatic                                                                                             |
 | `messageDirective.byName`             | JSON map of directive name to plugin key or `__builtin__` (show as text); a name several plugins claim shows a plugin picker in the message until it is listed                                                |
 | `sidebar.pluginPanelOrder`            | Navigation destination order                                                                                                                                                                                  |

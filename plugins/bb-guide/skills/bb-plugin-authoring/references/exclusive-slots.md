@@ -17,6 +17,7 @@ synced UI preference whose value is `<pluginId>/<registrationId>`,
 | `experimental_threadHeaderTitle`  | `threadHeader.titleProvider`                  |
 | `experimental_threadRailOutline`  | `threadRail.outlineProvider`                  |
 | `fileOpener`                      | `fileOpener.byExtension` (`{ ext: pick }`)    |
+| `fileOpener` (file names)         | `fileOpener.byFilename` (`{ name: pick }`)    |
 | `experimental_codeFenceRenderer`  | `codeFence.byLanguage` (`{ language: pick }`) |
 | `messageDirective`                | `messageDirective.byName` (`{ name: pick }`)  |
 

@@ -38,6 +38,14 @@ export type BridgeSharePayload = z.infer<typeof sharePayloadSchema>;
 const bridgeRequestSchema = z.discriminatedUnion("kind", [
   z
     .object({
+      kind: z.literal("voice-recording"),
+      payload: z
+        .object({ action: z.enum(["start", "stop", "discard"]) })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
       kind: z.literal("open-application"),
       payload: z.object({ url: z.string().max(8192) }).strict(),
     })

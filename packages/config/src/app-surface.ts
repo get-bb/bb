@@ -41,3 +41,5 @@ export function formatAppSurfaceValues(): string {
 
 export const CLI_REQUEST_HEADER_NAME = "x-bb-cli";
 export const CALLER_THREAD_HEADER_NAME = "x-bb-caller-thread";
+export const CALLER_THREAD_TOKEN_HEADER_NAME = "x-bb-caller-thread-token";
+export const THREAD_TOKEN_ENV_NAME = "BB_THREAD_TOKEN";

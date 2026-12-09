@@ -66,6 +66,7 @@ const idleVoice: PromptVoiceConfig = {
   microphoneWarning: null,
   isSupported: true,
   stream: null,
+  levels: null,
   failedRecordings: [],
   start: noop,
   stop: noop,

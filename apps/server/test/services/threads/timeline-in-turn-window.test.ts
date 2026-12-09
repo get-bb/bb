@@ -2123,7 +2123,7 @@ describe("timeline inline output reads", () => {
       includeDiagnosticOperations: false,
       compactionOfferEnabled: false,
       summarizeShellCommands: true,
-      includeNestedRows: false,
+      includeNestedRows: true,
       maxInlineOutputChars: 32_000,
       maxSeq: 0,
       page: { kind: "latest", segmentLimit: 20 },

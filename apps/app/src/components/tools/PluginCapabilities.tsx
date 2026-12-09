@@ -446,16 +446,28 @@ function pluginAppSurfaceItems(
           getSettingsTargetPath({ section: "files" }),
         ),
         detail:
-          slot.extensions.length === 0 ? (
+          slot.extensions.length + slot.filenames.length === 0 ? (
             <span>
               Opens files the plugin shows in a plugin-provided viewer.
             </span>
           ) : (
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
               <span>Opens these files in a plugin-provided viewer:</span>
-              <span className="font-mono">
-                {slot.extensions.map((extension) => `.${extension}`).join(", ")}
-              </span>
+              {slot.extensions.length > 0 ? (
+                <span className="font-mono">
+                  {slot.extensions
+                    .map((extension) => `.${extension}`)
+                    .join(", ")}
+                </span>
+              ) : null}
+              {slot.filenames.length > 0 ? (
+                <>
+                  <span>
+                    {slot.extensions.length > 0 ? "and files named" : "named"}
+                  </span>
+                  <span className="font-mono">{slot.filenames.join(", ")}</span>
+                </>
+              ) : null}
             </span>
           ),
       })),

@@ -55,8 +55,16 @@ Skills (.bb/skills/):
   skill and command links must stay within the workspace or repository boundary.
   Supporting files inside injected skill trees must be ordinary files/directories.
   A skill may hold at most 10,000 files, nested at most 24 directories deep.
-  bb leaves a larger skill out of the catalog and logs a warning naming it;
-  other skills and threads are unaffected.
+  In a user or plugin skill, a file or folder name must not contain a
+  backslash, and a top-level name must not be a drive name such as `c:`.
+  bb leaves a skill that breaks these rules out of the catalog and logs a
+  warning naming it; other skills and threads are unaffected.
+  `bb skill install` refuses such a skill.
+  When a thread starts or a message is sent, the machine copies each skill.
+  A skill it cannot copy, for example because the server no longer offers it,
+  is left out of that thread with a warning in the host daemon log; the thread
+  still starts. The machine re-checks its cached skill files and fetches them
+  again when they no longer match.
   Listings collapse skills that share a name and identical SKILL.md content
   across roots; different content or a different name stays distinct. Existing IDs still address the original
   registration. Linked registrations are read-only. Codex receives a selected

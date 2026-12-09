@@ -18,6 +18,7 @@ export {
   type LegacyThreadHeaderActionRegistration,
   type LegacyNavPanelRegistration,
   type CollectedSidebarNavigationRegistration,
+  type CollectedFileOpenerRegistration,
   type CollectedThreadContextCardSectionRegistration,
   type CollectedThreadContextItemBanner,
   type CollectedThreadContextItemCard,

@@ -141,6 +141,32 @@ describe("buildBridgeInjectionScript", () => {
     await expect(promise).rejects.toThrow("share sheet unavailable");
   });
 
+  it.each(["start", "stop"])(
+    "waits for the native recording %s response",
+    async (action) => {
+      vi.useFakeTimers();
+      try {
+        const { native, posted, run } = installBridge();
+        const promise = native.request("voice-recording", { action });
+        const parsed = parsePageToShellMessage(posted[0]);
+        if (!parsed.ok || parsed.message.type !== "request")
+          throw new Error("unexpected message");
+        await vi.advanceTimersByTimeAsync(90_000);
+        const result = action === "stop" ? "YQ==" : null;
+        run(
+          buildBridgeEventScript({
+            type: "response",
+            id: parsed.message.id,
+            response: { ok: true, result },
+          }),
+        );
+        await expect(promise).resolves.toBe(result);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("updates the safe area and notifies subscribers on rotation", () => {
     const { native, run } = installBridge();
     const seen: unknown[] = [];

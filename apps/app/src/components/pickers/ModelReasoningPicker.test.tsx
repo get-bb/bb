@@ -17,14 +17,16 @@ import type {
   ReasoningLevel,
   ServiceTier,
 } from "@bb/domain";
+import { createDeferredPromise } from "@bb/test-helpers";
 import { makeProviderInfo } from "@bb/test-helpers/domain-fixtures";
 import type {
   SystemExecutionOptionsModelLoadError,
   SystemExecutionOptionsResponse,
   SystemProvidersQuery,
 } from "@bb/server-contract";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { systemExecutionOptionsQueryKey } from "@/hooks/queries/query-keys";
+import { useSystemExecutionOptions } from "@/hooks/queries/system-queries";
 import { sdk } from "@/lib/sdk";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { registerActiveComposerCandidate } from "@/lib/active-composer";
@@ -613,6 +615,104 @@ describe("ModelReasoningPicker", () => {
       { key: "ArrowRight" },
     );
     expect(onReasoningChange).not.toHaveBeenCalled();
+  });
+
+  it("loads models immediately when reopening after an account becomes ready", async () => {
+    const hostId = "model-picker-host";
+    const provider = makeProviderInfo({ id: "codex" });
+    const signedOut: SystemExecutionOptionsResponse = {
+      ...executionOptions({ models: [], providers: [provider] }),
+      modelLoadError: {
+        providerId: provider.id,
+        code: "auth_required",
+        detail: null,
+      },
+    };
+    const ready = executionOptions({
+      models: [
+        availableModel({ value: "recovered-model", label: "Recovered model" }),
+      ],
+      providers: [provider],
+    });
+    const pending = createDeferredPromise<SystemExecutionOptionsResponse>();
+    const executionOptionsRequest = vi.mocked(sdk.system.executionOptions);
+    onTestFinished(() => {
+      executionOptionsRequest.mockReset();
+    });
+    executionOptionsRequest
+      .mockResolvedValueOnce(signedOut)
+      .mockImplementationOnce(() => pending.promise)
+      .mockImplementationOnce(async (input) =>
+        input?.preferCached === false ? ready : signedOut,
+      );
+
+    function ComposerPicker() {
+      const query = useSystemExecutionOptions({
+        hostId,
+        providerId: provider.id,
+      });
+      return (
+        <ModelReasoningPicker
+          providerOptions={providerOptions}
+          providerRouting={{ hostId }}
+          selectedProviderId={provider.id}
+          hasMultipleProviders={false}
+          modelValue=""
+          modelOptions={(query.data?.models ?? []).map((model) => ({
+            value: model.model,
+            label: model.displayName,
+          }))}
+          moreModelOptions={[]}
+          modelIsLoading={query.isLoading}
+          modelLoadError={query.data?.modelLoadError}
+          onModelChange={vi.fn()}
+          reasoningValue="medium"
+          reasoningOptions={[]}
+          reasoningIsLoading={false}
+          onReasoningChange={vi.fn()}
+          serviceTierValue={undefined}
+          serviceTierOptions={[]}
+          onServiceTierChange={vi.fn()}
+        />
+      );
+    }
+
+    const { wrapper } = createQueryClientTestHarness();
+    render(<ComposerPicker />, { wrapper });
+    const trigger = screen.getByRole("button", {
+      name: "Provider, model and reasoning",
+    });
+    fireEvent.click(trigger);
+    expect(await screen.findByText("Not signed in")).toBeTruthy();
+    expect(executionOptionsRequest).toHaveBeenCalledTimes(1);
+    fireEvent.click(trigger);
+    expect(screen.queryByText("Not signed in")).toBeNull();
+
+    fireEvent.click(trigger);
+    expect(executionOptionsRequest).toHaveBeenCalledTimes(2);
+    fireEvent.click(trigger);
+    fireEvent.click(trigger);
+    expect(executionOptionsRequest).toHaveBeenCalledTimes(2);
+    await act(async () => pending.resolve(signedOut));
+    expect(screen.getByText("Not signed in")).toBeTruthy();
+
+    fireEvent.click(trigger);
+    fireEvent.click(trigger);
+    expect(await screen.findByText("Recovered model")).toBeTruthy();
+    expect(screen.queryByText("Not signed in")).toBeNull();
+    expect(executionOptionsRequest).toHaveBeenCalledTimes(3);
+    expect(executionOptionsRequest).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        hostId,
+        providerId: provider.id,
+        preferCached: false,
+      }),
+    );
+
+    fireEvent.click(trigger);
+    fireEvent.click(trigger);
+    expect(screen.getByText("Recovered model")).toBeTruthy();
+    expect(executionOptionsRequest).toHaveBeenCalledTimes(3);
   });
 
   it("keeps a failed provider tab visible with its provider-plugin error", () => {

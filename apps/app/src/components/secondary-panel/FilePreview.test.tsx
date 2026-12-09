@@ -74,6 +74,10 @@ const pierreMock = vi.hoisted(() => {
     lastFile: null as MockPierreFileProps["file"] | null,
     mountCount: 0,
     renderCount: 0,
+    scrolledIntoView: [] as Array<{
+      lineNumber: number;
+      options: boolean | ScrollIntoViewOptions | undefined;
+    }>,
     statsCallback: null as StatsCallback | null,
     unsubscribe: vi.fn(),
   };
@@ -135,7 +139,8 @@ vi.mock("@pierre/diffs/react", async () => {
               y: 700 + index * 18,
               toJSON: () => ({}),
             });
-            line.scrollIntoView = () => {
+            line.scrollIntoView = (options) => {
+              pierreMock.state.scrolledIntoView.push({ lineNumber, options });
               code.scrollLeft = 0;
             };
             if (
@@ -205,6 +210,7 @@ describe("FilePreview", () => {
     pierreMock.state.lastFile = null;
     pierreMock.state.mountCount = 0;
     pierreMock.state.renderCount = 0;
+    pierreMock.state.scrolledIntoView = [];
     pierreMock.state.statsCallback = null;
     pierreMock.state.unsubscribe.mockClear();
     pierreMock.workerPool.subscribeToStatChanges.mockClear();
@@ -298,6 +304,11 @@ describe("FilePreview", () => {
   });
 
   it("scrolls vertically to a target line without changing the horizontal offset", async () => {
+    vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(
+      function (this: Element) {
+        return this.hasAttribute("data-bb-source-code-viewport") ? 2000 : 0;
+      },
+    );
     const scrollViewport = document.createElement("div");
     scrollViewport.style.overflowY = "auto";
     scrollViewport.scrollTop = 100;
@@ -349,6 +360,35 @@ describe("FilePreview", () => {
         ?.querySelector('[data-line="2"]')
         ?.hasAttribute("data-bb-source-code-target-line"),
     ).toBe(true);
+  });
+
+  it("scrolls a target line into view through the caller's scroll box when the source viewport does not scroll", async () => {
+    render(
+      <FilePreview
+        headerMode="none"
+        path="src/wrapped.ts"
+        state={{
+          kind: "ready",
+          file: {
+            name: "wrapped.ts",
+            contents: ["first", "second", "third"].join("\n"),
+          },
+          lineRange: { startLineNumber: 3, endLineNumber: 3 },
+          textPreviewKind: null,
+        }}
+      />,
+    );
+
+    await screen.findByTestId("pierre-file");
+    await waitFor(() => {
+      expect(pierreMock.state.scrolledIntoView).toEqual([
+        { lineNumber: 3, options: { block: "nearest" } },
+      ]);
+    });
+    const codeViewport = document.querySelector<HTMLElement>(
+      "[data-bb-source-code-viewport]",
+    );
+    expect(codeViewport?.scrollTop).toBe(0);
   });
 
   it("reapplies the target line marker after a tail-only edit remounts a capped preview", async () => {

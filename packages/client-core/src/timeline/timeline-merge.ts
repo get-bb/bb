@@ -177,10 +177,16 @@ function areTimelineRowReferencesEqual({
   return left.every((row, index) => row === right[index]);
 }
 
+const selfJoinedTimelineRows = new WeakSet<TimelineRow>();
+
 function joinOlderTimelineRowChildren(
   older: TimelineRow,
   loaded: TimelineRow,
 ): TimelineRow {
+  if (older === loaded && selfJoinedTimelineRows.has(loaded)) {
+    return loaded;
+  }
+  let joined = loaded;
   if (
     older.kind === "turn" &&
     loaded.kind === "turn" &&
@@ -192,16 +198,17 @@ function joinOlderTimelineRowChildren(
       loadedRows: loaded.children,
     });
     if (
-      areTimelineRowReferencesEqual({ left: children, right: loaded.children })
+      !areTimelineRowReferencesEqual({
+        left: children,
+        right: loaded.children,
+      })
     ) {
-      return loaded;
+      joined = {
+        ...loaded,
+        children,
+      };
     }
-    return {
-      ...loaded,
-      children,
-    };
-  }
-  if (
+  } else if (
     older.kind === "work" &&
     older.workKind === "delegation" &&
     loaded.kind === "work" &&
@@ -214,19 +221,21 @@ function joinOlderTimelineRowChildren(
       loadedRows: loaded.childRows,
     });
     if (
-      areTimelineRowReferencesEqual({
+      !areTimelineRowReferencesEqual({
         left: childRows,
         right: loaded.childRows,
       })
     ) {
-      return loaded;
+      joined = {
+        ...loaded,
+        childRows,
+      };
     }
-    return {
-      ...loaded,
-      childRows,
-    };
   }
-  return loaded;
+  if (older === loaded) {
+    selfJoinedTimelineRows.add(joined);
+  }
+  return joined;
 }
 
 export function prependOlderTimelineRows({
@@ -353,10 +362,7 @@ function applyOlderRowUpdates(
     const update = updatesById.get(row.id);
     return update === undefined
       ? row
-      : prependOlderTimelineRows({
-          olderRows: [row],
-          loadedRows: [update],
-        })[0]!;
+      : joinOlderTimelineRowChildren(row, update);
   });
 }
 
@@ -445,10 +451,7 @@ export function mergeLoadedTimelineWithLatest({
     const loaded = currentRowsById.get(row.id);
     return loaded === undefined
       ? row
-      : prependOlderTimelineRows({
-          olderRows: [loaded],
-          loadedRows: [row],
-        })[0]!;
+      : joinOlderTimelineRowChildren(loaded, row);
   });
   const latestMerge = mergeLatestIntoLoadedRows({
     current,

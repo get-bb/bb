@@ -147,4 +147,23 @@ describe("experimental_SourceCode", () => {
     await screen.findByTestId("bb-source-code");
     expect(bbSourceCode.lastProps?.onSelectionAddToChat).toBe(addToChat);
   });
+
+  it("enables scrollToHighlightedLines only when highlightedLines is provided", async () => {
+    const { unmount } = render(
+      <PluginSourceCode content={CONTENT} path="src/app.ts" />,
+    );
+    await screen.findByTestId("bb-source-code");
+    expect(bbSourceCode.lastProps?.scrollToHighlightedLines).toBe(false);
+    unmount();
+
+    render(
+      <PluginSourceCode
+        content={CONTENT}
+        path="src/app.ts"
+        highlightedLines={{ start: 2, end: 2 }}
+      />,
+    );
+    await screen.findByTestId("bb-source-code");
+    expect(bbSourceCode.lastProps?.scrollToHighlightedLines).toBe(true);
+  });
 });

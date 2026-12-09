@@ -85,7 +85,6 @@ import {
   grokContextWindowSizeFromSessionModels,
   resolveAcpDialect,
   type AcpDialect,
-  type AcpModelCatalogSettle,
   type AcpNativeQuestion,
 } from "../dialect.js";
 import type { AcpMaintenanceDialect } from "./provider-maintenance.js";
@@ -1214,19 +1213,12 @@ function settleDeclaredSessionOptions(key: string): ThreadSessionOption[] {
   return [];
 }
 
-interface DiscoveryConfigUpdates {
-  record(method: string, params: unknown): void;
-  latest(sessionId: string): readonly AcpConfigOption[] | undefined;
-  settle(sessionId: string, settle: AcpModelCatalogSettle): Promise<void>;
-}
-
-function watchDiscoveryConfigUpdates(): DiscoveryConfigUpdates {
-  const latestBySession = new Map<
-    string,
-    { configOptions: readonly AcpConfigOption[]; receivedAt: number }
-  >();
+function watchDiscoveryConfigUpdates() {
+  const latestBySession = new Map<string, readonly AcpConfigOption[]>();
+  let checkForUpdate: (() => void) | undefined;
+  let closed = false;
   return {
-    record(method, params) {
+    record(method: string, params: unknown) {
       if (method !== "session/update") {
         return;
       }
@@ -1241,30 +1233,44 @@ function watchDiscoveryConfigUpdates(): DiscoveryConfigUpdates {
         notification.data.update,
       );
       if (state.success && state.data.configOptions) {
-        latestBySession.set(notification.data.sessionId, {
-          configOptions: state.data.configOptions,
-          receivedAt: Date.now(),
-        });
-      }
-    },
-    latest(sessionId) {
-      return latestBySession.get(sessionId)?.configOptions;
-    },
-    async settle(sessionId, { quietMs, maxMs }) {
-      const startedAt = Date.now();
-      const deadline = startedAt + maxMs;
-      for (;;) {
-        const lastUpdateAt = Math.max(
-          startedAt,
-          latestBySession.get(sessionId)?.receivedAt ?? startedAt,
+        latestBySession.set(
+          notification.data.sessionId,
+          state.data.configOptions,
         );
-        const wakeAt = Math.min(deadline, lastUpdateAt + quietMs);
-        const remainingMs = wakeAt - Date.now();
-        if (remainingMs <= 0) {
-          return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, remainingMs));
+        checkForUpdate?.();
       }
+    },
+    latest(sessionId: string) {
+      return latestBySession.get(sessionId);
+    },
+    close() {
+      closed = true;
+      checkForUpdate?.();
+    },
+    async waitForModelUpdate(
+      sessionId: string,
+      initialModelIds: ReadonlySet<string>,
+      timeoutMs: number,
+    ) {
+      await new Promise<void>((resolve) => {
+        const timeout = setTimeout(resolve, timeoutMs);
+        checkForUpdate = () => {
+          const options = findAcpModelConfigOption(
+            latestBySession.get(sessionId),
+          )?.options;
+          if (
+            closed ||
+            (options !== undefined &&
+              (options.length !== initialModelIds.size ||
+                options.some(({ value }) => !initialModelIds.has(value))))
+          ) {
+            clearTimeout(timeout);
+            resolve();
+          }
+        };
+        checkForUpdate();
+      });
+      checkForUpdate = undefined;
     },
   };
 }
@@ -1305,7 +1311,7 @@ async function loadSessionDiscoveredModels(
     onRequest: (_method, _params, responder) => {
       responder.error(-32601, "ACP model discovery does not support requests");
     },
-    onExit: () => {},
+    onExit: () => configUpdates.close(),
   });
 
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -1349,10 +1355,16 @@ async function loadSessionDiscoveredModels(
       timeout = undefined;
     }
 
-    if (dialect.modelCatalogSettle !== undefined) {
-      await configUpdates.settle(
+    if (dialect.modelCatalogUpdateTimeoutMs !== undefined) {
+      const modelOption = findAcpModelConfigOption(newSession.configOptions);
+      const initialModelIds = new Set(
+        modelOption?.options?.map(({ value }) => value) ??
+          newSession.models?.availableModels?.map(({ modelId }) => modelId),
+      );
+      await configUpdates.waitForModelUpdate(
         newSession.sessionId,
-        dialect.modelCatalogSettle,
+        initialModelIds,
+        dialect.modelCatalogUpdateTimeoutMs,
       );
     }
     const configOptions =

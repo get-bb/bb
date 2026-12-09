@@ -62,7 +62,6 @@ import {
   type PluginComposerScope,
   type PluginComposerTextEffect,
   type PluginComposerThreadRowStatus,
-  type PluginFileOpenerRegistration,
   type PluginHomepageSectionRegistration,
   type PluginCommandRegistration,
   type ExperimentalComposerCommandRegistration,
@@ -204,6 +203,7 @@ import { experimental_MESSAGE_ACTION_GROUPS } from "../message-action-groups.js"
 import { experimental_resolveThreadStatus } from "../internal/thread-status.js";
 import { experimental_threadDisplayTitle } from "../thread-display-title.js";
 import { experimental_machineIconName } from "../machine-icon-name.js";
+import { experimental_matchFileName } from "../file-name-match.js";
 import {
   parseMcpElicitation,
   validateMcpFormContent,
@@ -2393,6 +2393,7 @@ const testPluginSdkApp = {
   experimental_validateMcpFormContent: validateMcpFormContent,
   experimental_threadDisplayTitle,
   experimental_machineIconName,
+  experimental_matchFileName,
   experimental_ThreadRowMetadata: TestThreadRowMetadata,
   useEnvironmentProviders(): PluginEnvironmentProvidersState {
     return useSlotEnv("useEnvironmentProviders").environmentProviders;
@@ -2510,7 +2511,7 @@ export interface CapturedPluginApp {
   threadContextCardSections: import("../internal/plugin-app-registration-collector.js").CollectedThreadContextCardSectionRegistration[];
   threadActions: PluginThreadActionRegistration<unknown>[];
   browserToolbarActions: ExperimentalPluginBrowserToolbarActionRegistration[];
-  fileOpeners: PluginFileOpenerRegistration[];
+  fileOpeners: import("../internal/plugin-app-registration-collector.js").CollectedFileOpenerRegistration[];
   sourceCodeRenderers: PluginSourceCodeRendererRegistration[];
   diffRenderers: PluginDiffRendererRegistration[];
   composers: ExperimentalComposerRegistration[];

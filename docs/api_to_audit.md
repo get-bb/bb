@@ -295,6 +295,11 @@ customizations, as before the move; @-mentions of the draft's own
 attachments are the composer's, since it holds the draft, so bb's mention
 search returns none.
 
+Voice hands the recording bar an `ExperimentalVoiceLevels` reader, not the
+microphone `MediaStream`: the iOS app records natively and the page never has
+a stream, so bb's waveform and silence warning read the same levels whichever
+side records.
+
 `apps/app/src/components/promptbox/composer-contract.test.tsx` is the
 contract table: bb's composer and a minimal textarea composer
 (`apps/app/src/test/fixtures/minimal-composer.tsx`, public SDK only) each run
@@ -6094,6 +6099,34 @@ Docs: `frontend-thread-list.md`.
 
 1. **Archived rows.** No plugin passes `archived` yet; confirm the archived
    glyph belongs on this component rather than in the archived list.
+
+## File openers by name (`PluginFileOpenerRegistration.experimental_filenames`, `experimental_matchFileName`) (`@get-bb/plugin-sdk`, `@get-bb/plugin-sdk/app`)
+
+`experimental_filenames` lets a `fileOpener` claim files by whole name
+(`Dockerfile`, `.env`) or by a pattern where `*` stands for any run of
+characters (`.env.*`, `Dockerfile.*`). Names match without regard to case;
+the collector lowercases them and rejects `/`, `\`, `.`, `..` and entries
+with nothing but `*`, so no opener can claim every file. A file whose name
+some opener claims is routed by name only: bb takes the most specific
+matching entry across every opener (an exact name, else the pattern with the
+most characters besides `*`), and that entry's claimants compete under the
+user's `fileOpener.byFilename` pick for it. Otherwise routing falls back to
+`extensions` and `fileOpener.byExtension` as before.
+
+`experimental_matchFileName(path, names)` is that choice as a pure function:
+the best entry of `names` for the file at `path`, or null. It lives in
+`packages/plugin-sdk/src/file-name-match.ts` and is exported from the root
+entry and `./app`.
+
+**Core callers.** It is the only implementation. Core's
+`getFileOpenerClaim` (`apps/app/src/lib/plugin-slot-resolvers.ts`) calls it
+for automatic routing and for both "Open with" menus (timeline file links and
+`ExperimentalFileLinkMenu`). The File Editor plugin calls it to pick a
+language for the names it claims, so its highlighting agrees with routing.
+
+**Audit before stabilizing.** Whether patterns need more than `*` (VS Code
+also has `?` and `{a,b}`), and whether a name claim should hide extension
+claimants from "Open with" rather than list them after it.
 
 ## `experimental_threadDisplayTitle` / `ExperimentalThreadDisplayTitleInput` (`@get-bb/plugin-sdk`, `@get-bb/plugin-sdk/app`)
 

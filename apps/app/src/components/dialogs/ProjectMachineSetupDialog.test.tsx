@@ -112,7 +112,9 @@ describe("ProjectMachineSetupDialog", () => {
     renderDialog(gitTarget);
     await screen.findByText(DEFAULT_CLONE_PATH);
 
-    fireEvent.click(screen.getByRole("button", { name: "change" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Change clone destination" }),
+    );
     fireEvent.change(screen.getByLabelText("Clone destination"), {
       target: { value: "/Users/me/elsewhere/bb" },
     });

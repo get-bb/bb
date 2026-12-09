@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   definePluginApp,
+  experimental_lazy,
   experimental_ProviderIcon as ProviderIcon,
   experimental_useSidebarThreads,
   experimental_usePluginId,
@@ -54,7 +55,11 @@ import {
   usageFeedbackMessages,
 } from "./usage-feedback.js";
 
-import { UsageSettings } from "./settings.js";
+const UsageSettings = experimental_lazy(() =>
+  import("./settings.js").then((module) => ({
+    default: module.UsageSettings,
+  })),
+);
 
 export interface UsageStoreSnapshot {
   data: UsageSnapshot | null;
@@ -190,9 +195,9 @@ function formatResetCountdown(resetsAt: string | null): string | null {
 }
 function shortWindowLabel(label: string): string {
   return label
-    .replace(/^Five-hour limit$|^5 hours$/u, "5h")
+    .replace(/^Five-hour limit(?= · |$)|^5 hours$/u, "5h")
     .replace(/^Weekly limit$|^Weekly/u, "7d")
-    .replace(/^Daily limit$/u, "1d");
+    .replace(/^Daily limit(?= · |$)/u, "1d");
 }
 
 function usageToneTextClass(usedPercent: number): string {

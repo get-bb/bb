@@ -1170,6 +1170,7 @@ describe("useThreadFileTabs file opener diversion", () => {
             id: "editor",
             title: "Notes editor",
             extensions: ["md"],
+            filenames: [],
             component: NotesEditor,
           },
         ],

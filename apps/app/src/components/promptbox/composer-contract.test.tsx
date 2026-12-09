@@ -75,7 +75,7 @@ vi.mock("@/components/promptbox/usePromptVoice", () => ({
       delivery: "insert",
       microphoneWarning: null,
       isSupported: false,
-      stream: null,
+      levels: null,
       failedRecordings: [],
       start: () => {},
       stop: () => {},

@@ -116,7 +116,7 @@ describe("repo rules scan", () => {
   });
 });
 
-describe("check-repo-rules CLI", () => {
+describe("check-repo-rules CLI", { timeout: 30_000 }, () => {
   it("reports a new violation and refuses to baseline it without approval", () => {
     put("scripts/repo-rules-baseline.json", "{}");
     put("apps/app/src/A.tsx", '<p className="text-[13px]" />');

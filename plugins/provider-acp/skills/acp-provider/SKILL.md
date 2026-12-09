@@ -27,9 +27,9 @@ be reached the saved copy is shown with the reason.
 To hide a detected ACP agent, use `bb provider disable acp-opencode`, or Disable
 on Settings → Providers. Restore it with `bb provider enable acp-opencode`.
 This leaves other ACP agents and the host CLI intact. `bb provider list --all`
-includes disabled agents. The first time an opencode, omp or Hermes Agent
-thread runs on a machine, bb asks that agent whether it supports forking and
-hides Fork if it does not.
+includes disabled agents. The first time an opencode, omp, Hermes Agent or
+Antigravity thread runs on a machine, bb asks that agent whether it supports
+forking and hides Fork if it does not.
 
 ACP agents report their own models and may reject unlisted model IDs.
 For `acp-opencode` the list mirrors the OpenCode catalog, so add a model to
@@ -39,6 +39,10 @@ the OpenCode config rather than bb's `customModels`:
 bb provider models acp-opencode --environment "$BB_ENVIRONMENT_ID"
 bb thread spawn --provider acp-opencode --model <provider/model>
 ```
+
+OpenCode can send a different model list after it starts a session. Each
+catalog refresh waits up to 10 seconds for a change to the model IDs. If
+OpenCode sends no model change, bb uses the list it already has.
 
 OpenCode agents are session modes, not models selectable through BB's model
 field. OpenCode reports its primary agents as the `mode` session option. BB
@@ -220,6 +224,25 @@ environment. A custom OpenCode wrapper must declare
 `dialect: "opencode"` and `providerUsage: true` to expose its usage.
 Missing credentials, rejected keys, and collection errors remain unavailable
 states rather than zero usage. Never print API keys when diagnosing setup.
+
+## Antigravity usage
+
+Install Google's Antigravity CLI (`agy`) 1.5.22 or later on the thread's host
+and sign in with `agy acp --login`. The detected `acp-antigravity` provider
+exposes model-group quotas and reset times in Provider usage,
+`bb settings usage --machine <id> --json`, and
+`bb.sdk.system.usageLimits({ hostId, providerId: "acp-antigravity" })`.
+The collector runs `agy usage --json`, which starts no conversation, and
+converts remaining fractions to percentage consumed. It does not infer a plan
+or account identity from the quota groups. A signed-out `agy` reports
+`unauthenticated`. An `agy` older than 1.5.22 reports an error that asks for an
+update. Other failures return a fixed error message that points to `agy usage`,
+without raw CLI diagnostics, and are never zero usage.
+Custom launch environment values take precedence over the host
+environment. A custom Antigravity entry, including one replacing the detected
+agent, needs `providerUsage: true`, and `dialect: "antigravity"` when its
+command is not named `agy`. Its command must accept `usage --json` as well as
+`acp`.
 
 ## Custom ACP agents
 

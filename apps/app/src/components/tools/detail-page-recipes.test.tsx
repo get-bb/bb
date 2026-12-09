@@ -157,6 +157,7 @@ describe("Plugin detail recipe", () => {
             id: "markdown",
             title: "Markdown viewer",
             extensions: ["md"],
+            filenames: [],
             component: () => null,
           },
         ],

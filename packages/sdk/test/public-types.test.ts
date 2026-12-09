@@ -345,6 +345,7 @@ type ExpectedProjectsKey =
   | "files"
   | "get"
   | "list"
+  | "newThreadExecution"
   | "paths"
   | "promptHistory"
   | "reorder"

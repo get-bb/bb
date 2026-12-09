@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 
+import { MOBILE_BRIDGE_VERSION } from "@bb/mobile-bridge";
+import { createDeferredPromise } from "@bb/test-helpers";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { appToast } from "@/components/ui/app-toast";
 import { useAudioInputDevicePreferenceValue } from "@/lib/audio-input-device-preference";
 import { saveFile } from "@/lib/save-file";
+import { resetNativeShellForTests } from "@/lib/native-shell/native-shell";
 import { useVoiceInput } from "./useVoiceInput";
 
 vi.mock("@/components/ui/app-toast", () => ({ appToast: { error: vi.fn() } }));
@@ -70,6 +73,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  resetNativeShellForTests();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -729,11 +733,14 @@ it("keeps the same recorder and captured audio when a microphone disconnects, an
     }),
   );
   await act(() => result.current.start());
+  const levels = result.current.levels;
+  expect(levels).not.toBeNull();
   await act(async () => {
     firstTrack.readyState = "ended";
     firstTrack.dispatchEvent(new Event("ended"));
   });
-  expect(result.current.stream).toBe(second);
+  expect(capture).toHaveBeenCalledTimes(2);
+  expect(result.current.levels).toBe(levels);
   expect(result.current.state).toBe("recording");
   expect(recorders).toHaveLength(1);
   expect(firstTrack.stop).toHaveBeenCalledOnce();
@@ -756,5 +763,121 @@ it("keeps the same recorder and captured audio when a microphone disconnects, an
   await act(async () => finish({ getTracks: () => [{ stop: lateStop }] }));
   expect(lateStop).toHaveBeenCalledOnce();
   expect(transcribe).toHaveBeenCalledOnce();
-  expect(result.current.stream).toBeNull();
+  expect(result.current.levels).toBeNull();
+});
+
+function renderNativeVoiceInput() {
+  const listeners = new Set<(event: unknown) => void>();
+  const request = vi.fn(async (_kind: string, { action }: { action: string }) =>
+    action === "stop" ? btoa("native audio") : null,
+  );
+  vi.stubGlobal("bb", {
+    native: {
+      bridgeVersion: MOBILE_BRIDGE_VERSION,
+      appVersion: "1.0.0",
+      platform: "ios",
+      profileMode: "direct",
+      secureContext: true,
+      safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
+      capabilities: ["voice-recording"],
+      post: vi.fn(),
+      request,
+      subscribe: (listener: (event: unknown) => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+  });
+  resetNativeShellForTests();
+  const transcribe = vi.fn().mockResolvedValue("spoken words");
+  const onTranscript = vi.fn();
+  const hook = renderHook(() =>
+    useVoiceInput({
+      recordingKey: "thread/native",
+      onTranscribe: transcribe,
+      onTranscript,
+    }),
+  );
+  const emit = (event: unknown) => {
+    for (const listener of listeners) listener(event);
+  };
+  return { ...hook, request, transcribe, onTranscript, listeners, emit };
+}
+
+it("records through the iOS shell so the page never opens the microphone", async () => {
+  const { result, request, transcribe, onTranscript } =
+    renderNativeVoiceInput();
+  await act(() => result.current.start());
+  expect(result.current.state).toBe("recording");
+  vi.advanceTimersByTime(1500);
+  await act(async () => result.current.stop("insert"));
+  await act(async () => {
+    await vi.runAllTimersAsync();
+  });
+
+  expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+  expect(request.mock.calls).toEqual([
+    ["voice-recording", { action: "start" }],
+    ["voice-recording", { action: "stop" }],
+  ]);
+  const file: File = transcribe.mock.calls[0]?.[0].file;
+  expect(file.name).toBe("recording.m4a");
+  expect(file.type).toBe("audio/mp4");
+  expect(await file.text()).toBe("native audio");
+  expect(onTranscript).toHaveBeenCalledWith("spoken words", "insert");
+});
+
+it("discards a late microphone grant after leaving the composer", async () => {
+  const { result, request, unmount, transcribe } = renderNativeVoiceInput();
+  const permission = createDeferredPromise<null>();
+  request.mockReturnValueOnce(permission.promise);
+  const started = result.current.start();
+  unmount();
+  permission.resolve(null);
+  await started;
+  expect(request).toHaveBeenLastCalledWith("voice-recording", {
+    action: "discard",
+  });
+  expect(transcribe).not.toHaveBeenCalled();
+});
+
+it("shows the native recorder error when saving fails", async () => {
+  const { result, request, transcribe } = renderNativeVoiceInput();
+  await act(() => result.current.start());
+  request.mockRejectedValueOnce(new Error("Could not read the recording"));
+  await act(async () => result.current.stop("insert"));
+  expect(appToast.error).toHaveBeenCalledWith("Voice input failed", {
+    description: "Could not read the recording",
+  });
+  expect(transcribe).not.toHaveBeenCalled();
+});
+
+it("shows the iOS shell's microphone level until the recording stops", async () => {
+  const { result, emit, listeners } = renderNativeVoiceInput();
+  await act(() => result.current.start());
+  expect(result.current.levels?.read()).toBeNull();
+  emit({ type: "voice-level", level: 0.3 });
+  expect(result.current.levels?.read()).toBe(0.3);
+  emit({ type: "voice-level", level: 7 });
+  expect(result.current.levels?.read()).toBe(0.3);
+
+  vi.advanceTimersByTime(1500);
+  await act(async () => result.current.stop("insert"));
+  expect(result.current.levels).toBeNull();
+  expect(listeners.size).toBe(0);
+});
+
+it("warns when the iOS shell reports silence", async () => {
+  const { result, emit } = renderNativeVoiceInput();
+  await act(() => result.current.start());
+  emit({ type: "voice-level", level: 0 });
+  act(() => {
+    vi.advanceTimersByTime(5100);
+  });
+  expect(result.current.microphoneWarning).toContain("No audio detected");
+  emit({ type: "voice-level", level: 0.1 });
+  act(() => {
+    vi.advanceTimersByTime(100);
+  });
+  expect(result.current.microphoneWarning).toBeNull();
 });

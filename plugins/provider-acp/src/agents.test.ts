@@ -214,6 +214,38 @@ describe("custom agents that report usage", () => {
     return agent;
   };
 
+  it("exposes quota collection for the detected Antigravity CLI and custom wrappers", () => {
+    const known = KNOWN_ACP_AGENTS.find(
+      (agent) => agent.id === "acp-antigravity",
+    )!;
+    expect(acpProviderDeclaration(known)).toMatchObject({
+      maintenance: { usage: true, installation: false },
+      experimental_visibility: "installed",
+      experimental_bridgeOptions: {
+        acpDialect: "antigravity",
+        acpLaunchSpec: { command: "agy", args: ["acp"] },
+      },
+    });
+    const custom = customAcpAgentDefinition(
+      parse({
+        id: "antigravity",
+        displayName: "Antigravity",
+        command: "/custom/agy",
+        args: ["acp"],
+        dialect: "antigravity",
+        providerUsage: true,
+      }),
+      known,
+    );
+    expect(acpProviderDeclaration(custom)).toMatchObject({
+      maintenance: { usage: true },
+      experimental_bridgeOptions: {
+        acpDialect: "antigravity",
+        acpLaunchSpec: { command: "/custom/agy" },
+      },
+    });
+  });
+
   it("reads an opencode agent's models and modes per workspace and any other agent's once per machine", () => {
     const scopeOf = (agent: AcpAgentDefinition) =>
       acpProviderDeclaration(agent).models?.scope;
@@ -250,6 +282,7 @@ describe("acpProviderDeclaration", () => {
 
     expect(byId.get("acp-grok")?.capabilities.fork).toBe("none");
     expect(byId.get("acp-opencode")?.capabilities.fork).toBe("tip");
+    expect(byId.get("acp-antigravity")?.capabilities.fork).toBe("tip");
     expect(byId.get("acp-grok")?.experimental_bridgeOptions).toMatchObject({
       acpDialect: "grok",
       acpLaunchSpec: {

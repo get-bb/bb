@@ -263,7 +263,7 @@ vi.mock("@/lib/plugin-slots", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/file-opener-preference", () => ({
-  useFileOpenerPreferenceValue: () => ({ kind: "automatic" }),
+  useFileOpenerPicks: () => ({ byExtension: {}, byFilename: {} }),
 }));
 
 vi.mock("@/lib/bb-desktop", () => ({
