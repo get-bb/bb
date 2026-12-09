@@ -14,17 +14,18 @@ export default definePluginApp((app) => {
     transform({ rows }) {
       const out: PluginTimelineTransformEntry[] = [];
       let run: PluginTimelineTransformRow[] = [];
+      let after = "start";
       const flush = () => {
-        const first = run[0];
-        if (first !== undefined && run.length > 1) {
+        if (run.length > 0) {
           out.push({
             kind: "group",
-            id: first.id,
-            label: `Worked through ${run.length} steps`,
+            id: `after:${after}`,
+            label:
+              run.length === 1
+                ? "Worked through 1 step"
+                : `Worked through ${run.length} steps`,
             rows: run,
           });
-        } else {
-          out.push(...run);
         }
         run = [];
       };
@@ -32,6 +33,7 @@ export default definePluginApp((app) => {
         if (isMessage(row)) {
           flush();
           out.push(row);
+          after = row.id;
         } else {
           run.push(row);
         }

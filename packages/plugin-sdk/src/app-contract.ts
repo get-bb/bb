@@ -4793,7 +4793,12 @@ export interface PluginTimelineTransformRow {
  */
 export interface PluginTimelineTransformGroup {
   readonly kind: "group";
-  /** Stable across runs for the same fold, so its open state survives updates. */
+  /**
+   * Stable across runs for the same fold, so its open state survives updates.
+   * Don't derive it from the first row's id: bb re-bundles work rows while a
+   * turn streams, which gives the run's first row a new id. The id of the
+   * message the run follows is a stable key.
+   */
   readonly id: string;
   readonly label: string;
   readonly rows: readonly PluginTimelineTransformRow[];

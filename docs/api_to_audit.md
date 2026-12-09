@@ -4026,8 +4026,8 @@ turns. Transforms are additive like the other stacking slots: every one runs,
 in plugin-id order, each on the previous one's output. A transform that
 throws or breaks the contract (a foreign row, a row twice, an empty group, a
 message in a group) is marked crashed in the shared crashed-slot registry,
-keyed by plugin generation, so bb draws the list without it until the plugin
-reloads.
+like a component slot that throws, so bb draws the list without it until
+core clears that plugin's crashed slots on reload.
 
 Core callers: the timeline runs every list through
 `applyTimelineTransforms` (`apps/app/src/components/thread/timeline/

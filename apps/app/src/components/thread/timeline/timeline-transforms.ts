@@ -194,10 +194,6 @@ type TimelineTransformListContext = Omit<
   "rows"
 >;
 
-function crashKey(slot: PluginTimelineTransformSlot): string {
-  return String(slot.generation);
-}
-
 function runTransform(
   slot: PluginTimelineTransformSlot,
   rows: readonly ThreadTimelineViewRow[],
@@ -258,9 +254,7 @@ export function applyTimelineTransforms(
   }
   let result = rows;
   for (const slot of slots) {
-    if (
-      isPluginSlotCrashed(slot.pluginId, SLOT_KIND, slot.id, crashKey(slot))
-    ) {
+    if (isPluginSlotCrashed(slot.pluginId, SLOT_KIND, slot.id)) {
       continue;
     }
     try {
@@ -270,7 +264,6 @@ export function applyTimelineTransforms(
         slot.pluginId,
         SLOT_KIND,
         slot.id,
-        crashKey(slot),
         error instanceof TransformContractError
           ? new Error(`timeline transform ${error.message}`)
           : error instanceof Error

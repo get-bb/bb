@@ -391,7 +391,10 @@
   transform runs, in plugin-id order, each on the previous one's output,
   whenever the list changes, including on every streamed token: keep it
   linear and deterministic, and give a group the same `id` each run so its
-  open state survives. A transform that throws or breaks these rules is
+  open state survives. Don't take it from the group's first row: bb
+  re-bundles work while a turn streams, so one "Ran a command" row becomes a
+  "Ran 2 commands" row with a new `id`. The message the run follows is a
+  stable key. A transform that throws or breaks these rules is
   treated as a crashed slot: bb draws the list without it, warns once in the
   console, and skips it until the plugin reloads. Mobile draws the
   untransformed list.
@@ -402,21 +405,23 @@
     transform({ rows }) {
       const out: PluginTimelineTransformEntry[] = [];
       let run: PluginTimelineTransformRow[] = [];
+      let after = "start";
       const flush = () => {
-        if (run.length > 1) {
+        if (run.length > 0) {
           out.push({
             kind: "group",
-            id: run[0].id,
-            label: `Called ${run.length} tools`,
+            id: `after:${after}`,
+            label: `Worked through ${run.length} steps`,
             rows: run,
           });
-        } else out.push(...run);
+        }
         run = [];
       };
       for (const row of rows) {
         if (row.kind === "user-message" || row.kind === "assistant-message") {
           flush();
           out.push(row);
+          after = row.id;
         } else run.push(row);
       }
       flush();

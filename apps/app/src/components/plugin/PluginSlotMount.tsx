@@ -75,11 +75,10 @@ export function isPluginSlotCrashed(
   pluginId: string,
   slotKind: string,
   slotId: string,
-  resetKey?: string,
 ): boolean {
   return isSlotInstanceCrashed(
     pluginSlotInstanceKey(pluginId, slotKind, slotId),
-    resetKey,
+    undefined,
   );
 }
 
@@ -87,15 +86,12 @@ export function markPluginSlotCrashed(
   pluginId: string,
   slotKind: string,
   slotId: string,
-  resetKey: string | undefined,
   error: Error,
 ): void {
   const instanceKey = pluginSlotInstanceKey(pluginId, slotKind, slotId);
-  crashedSlotInstances.set(instanceKey, resetKey);
+  crashedSlotInstances.set(instanceKey, undefined);
   console.warn(
-    resetKey === undefined
-      ? `[plugin:${pluginId}] slot "${instanceKey}" crashed and is disabled for this session: ${error.message}`
-      : `[plugin:${pluginId}] slot "${instanceKey}" crashed and is disabled until its input changes: ${error.message}`,
+    `[plugin:${pluginId}] slot "${instanceKey}" crashed and is disabled for this session: ${error.message}`,
   );
 }
 
