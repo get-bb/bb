@@ -160,6 +160,7 @@ async function createRaceHarness(
   );
   let runtime: AgentRuntime | null = null;
   const manager = new RuntimeManager({
+    onProviderSessionIdle: () => {},
     provisionWorkspace: async () =>
       createFakeWorkspace(workspacePath).workspace,
     createRuntime: (options) => {
@@ -413,6 +414,7 @@ describe("deleted workspace commands", () => {
   it("archives a deleted workspace without a cached environment", async () => {
     const harness = await createReapedHarness();
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       createRuntime: (options) =>
         createAgentRuntime({
           ...options,

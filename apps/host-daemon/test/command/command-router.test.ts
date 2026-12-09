@@ -224,6 +224,7 @@ describe("CommandRouter", () => {
       warn: vi.fn(),
     };
     const runtimeManager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       createRuntime: () => harness.runtime,
       provisionWorkspace: async () => {
         throw new WorkspaceError(
@@ -334,6 +335,7 @@ describe("CommandRouter", () => {
     const provisionStarted = createDeferredPromise<void>();
     const releaseProvision = createDeferredPromise<void>();
     const runtimeManager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       createRuntime: () => harness.runtime,
       provisionWorkspace: async () => {
         provisionStarted.resolve();
@@ -546,6 +548,7 @@ describe("CommandRouter", () => {
     const newRuntime = newHarness.runtime;
     const runtimes = [oldRuntime, newRuntime];
     const runtimeManager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       createRuntime: () => {
         const runtime = runtimes.shift();
         if (!runtime) {

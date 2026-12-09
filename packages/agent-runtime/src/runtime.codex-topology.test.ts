@@ -104,6 +104,7 @@ describe("codex process topology", () => {
       });
     const runtime = withBridgeLaunch(
       createAgentRuntime({
+        onProviderSessionIdle: () => {},
         workspacePath: workspaceDir,
         env: {
           BB_CODEX_BRIDGE_APP_SERVER_COMMAND: process.execPath,

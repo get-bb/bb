@@ -867,6 +867,7 @@ export function createTestRuntime(
   });
 
   const runtime = createAgentRuntime({
+    onProviderSessionIdle: () => {},
     env: createRuntimeProcessEnv({ providerId, tmpDir }),
     skillRoots: opts?.skillRoots,
     workspacePath: tmpDir,

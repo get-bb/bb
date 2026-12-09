@@ -251,6 +251,7 @@ describe("createAgentRuntime multi-thread routing", () => {
   it("handles multiple providers in a single runtime", async () => {
     const events: ThreadEvent[] = [];
     const runtime = createAgentRuntime({
+      onProviderSessionIdle: () => {},
       workspacePath: tmpDir,
       onEvent: (e) => events.push(e),
       onToolCall: async () => ({

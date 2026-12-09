@@ -59,6 +59,7 @@ describe("environment command dispatch", () => {
       resolveProvisionStarted = resolve;
     });
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       createRuntime: () => runtime,
       provisionWorkspace: async (options) => {
         provisionSignal = options.signal;
@@ -113,6 +114,7 @@ describe("environment command dispatch", () => {
       resolveProvisionStarted = resolve;
     });
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       createRuntime: () => runtime,
       provisionWorkspace: async (options) => {
         provisionSignal = options.signal;
@@ -214,6 +216,7 @@ describe("environment command dispatch", () => {
     const emittedEvents: EventSinkInput[] = [];
     const eventCountsAtFlush: number[] = [];
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: async (options) => {
         options.onProgress?.({
           type: "step",
@@ -284,6 +287,7 @@ describe("environment command dispatch", () => {
     const emittedEvents: EventSinkInput[] = [];
     let flushCount = 0;
     const manager = new RuntimeManager({
+      onProviderSessionIdle: () => {},
       provisionWorkspace: async (options) => {
         options.onProgress?.({
           type: "step",

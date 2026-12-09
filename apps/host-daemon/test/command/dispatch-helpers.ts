@@ -332,7 +332,7 @@ export function createFakeRuntime() {
       return providerSessionsByThreadId.get(threadId) ?? null;
     },
     async reapIdleProviderSessions() {
-      return { reapedSessions: [] };
+      return { nextReapAtMs: null, reapedSessions: [] };
     },
     hasThread(threadId) {
       return providerSessionsByThreadId.has(threadId);
@@ -398,6 +398,7 @@ export function createHarness(
   const { runtime, state: runtimeState, threadControls } = createFakeRuntime();
   const provisions: ProvisionWorkspaceArgs[] = [];
   const manager = new RuntimeManager({
+    onProviderSessionIdle: () => {},
     provisionWorkspace: async (options) => {
       provisions.push(options);
       if ("path" in options && options.path !== workspace.path) {

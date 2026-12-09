@@ -79,6 +79,7 @@ it("adds and signs in to a protected MCP server, then withdraws it twice from a 
   });
   const stderr: string[] = [];
   const runtime = createAgentRuntime({
+    onProviderSessionIdle: () => {},
     workspacePath: cwd,
     shellEnv: { BB_SERVER_URL: server.baseUrl },
     env: {

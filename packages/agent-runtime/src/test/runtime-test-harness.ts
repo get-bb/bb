@@ -229,8 +229,8 @@ export function withBridgeLaunch(
 }
 
 export interface CreateScriptedEchoRuntimeArgs {
-  runtime: Omit<AgentRuntimeOptions, "onToolCall"> &
-    Partial<Pick<AgentRuntimeOptions, "onToolCall">>;
+  runtime: Omit<AgentRuntimeOptions, "onProviderSessionIdle" | "onToolCall"> &
+    Partial<Pick<AgentRuntimeOptions, "onProviderSessionIdle" | "onToolCall">>;
   launch?: CreateScriptedEchoLaunchOptions;
 }
 
@@ -238,6 +238,7 @@ export function createScriptedEchoRuntime(
   args: CreateScriptedEchoRuntimeArgs,
 ): LaunchBoundAgentRuntime {
   const runtime = createAgentRuntime({
+    onProviderSessionIdle: () => {},
     onToolCall: async () => ({ contentItems: [], success: true }),
     ...(args.launch?.modulePath === undefined
       ? { bridgeBundleDir: prebuiltTestBridgeDir }

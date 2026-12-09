@@ -53,6 +53,7 @@ describe("acp process topology", () => {
     writeFileSync(lifelinePreloadPath, lifeline.holdSource("agent"));
     const runtime = withBridgeLaunch(
       createAgentRuntime({
+        onProviderSessionIdle: () => {},
         workspacePath: workspaceDir,
         env: {},
         onEvent: () => {},

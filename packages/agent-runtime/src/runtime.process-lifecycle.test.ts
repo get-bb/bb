@@ -936,6 +936,7 @@ describe("createAgentRuntime process lifecycle", () => {
       digest: "d".repeat(64),
     });
     const runtime = createAgentRuntime({
+      onProviderSessionIdle: () => {},
       workspacePath: tmpDir,
       env: record.env,
       onEvent: () => {},
@@ -991,6 +992,7 @@ describe("createAgentRuntime process lifecycle", () => {
 
   it("starts threads of two skill catalogs at once without retiring either bridge", async () => {
     const runtime = createAgentRuntime({
+      onProviderSessionIdle: () => {},
       workspacePath: tmpDir,
       onEvent: () => {},
       onToolCall: async () => ({ contentItems: [], success: true }),
@@ -1183,6 +1185,72 @@ describe("createAgentRuntime process lifecycle", () => {
     }
   });
 
+  it("reports a session going idle and its next release deadline", async () => {
+    const events: ThreadEvent[] = [];
+    const onProviderSessionIdle = vi.fn();
+    const runtime = createScriptedEchoRuntime({
+      runtime: {
+        workspacePath: tmpDir,
+        onEvent: (event) => events.push(event),
+        onProviderSessionIdle,
+      },
+      launch: { pluginId: "provider-codex", scripted: CODEX_SCRIPT },
+    });
+    const idleForMs = 30 * 60 * 1000;
+    try {
+      await runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t1",
+        projectId: "p1",
+        providerId: "codex",
+        options: fullRuntimeOptions,
+      });
+      expect(onProviderSessionIdle).toHaveBeenCalledTimes(1);
+      const turnStartedMs = Date.now();
+      await runtime.runTurn({
+        additionalDirectories: [],
+        additionalWorkspaceWriteRoots: [],
+        clientRequestId: "creq_2222222259",
+        threadId: "t1",
+        input: [promptTextInput({ text: "go idle" })],
+        options: fullRuntimeOptions,
+      });
+      await vi.waitFor(() =>
+        expect(
+          events.some(
+            (event) =>
+              event.type === "turn/completed" && event.threadId === "t1",
+          ),
+        ).toBe(true),
+      );
+      expect(onProviderSessionIdle).toHaveBeenCalledTimes(2);
+      const idleSeenMs = Date.now();
+
+      const beforeDeadline = await runtime.reapIdleProviderSessions({
+        idleForMs,
+        nowMs: idleSeenMs,
+      });
+      expect(beforeDeadline.reapedSessions).toEqual([]);
+      expect(beforeDeadline.nextReapAtMs).toBeGreaterThanOrEqual(
+        turnStartedMs + idleForMs,
+      );
+      expect(beforeDeadline.nextReapAtMs).toBeLessThanOrEqual(
+        idleSeenMs + idleForMs,
+      );
+
+      const atDeadline = await runtime.reapIdleProviderSessions({
+        idleForMs,
+        nowMs: beforeDeadline.nextReapAtMs ?? 0,
+      });
+      expect(atDeadline.reapedSessions).toEqual([
+        expect.objectContaining({ idleForMs, threadId: "t1" }),
+      ]);
+      expect(atDeadline.nextReapAtMs).toBeNull();
+    } finally {
+      await runtime.shutdown();
+    }
+  });
+
   it("does not reap a codex thread process while a turn is active", async () => {
     const events: ThreadEvent[] = [];
     const { processLog, runtime } = createCodexRuntime({ events });
@@ -1279,7 +1347,7 @@ describe("createAgentRuntime process lifecycle", () => {
           idleForMs: 0,
           nowMs: Date.now(),
         }),
-      ).resolves.toEqual({ reapedSessions: [] });
+      ).resolves.toEqual({ nextReapAtMs: null, reapedSessions: [] });
       expect(runtime.hasThread("t1")).toBe(true);
     } finally {
       await runtime.shutdown();
@@ -1476,6 +1544,7 @@ describe("createAgentRuntime process lifecycle", () => {
 
   it("fails fast when the bridge artifact does not exist", async () => {
     const runtime = createAgentRuntime({
+      onProviderSessionIdle: () => {},
       workspacePath: tmpDir,
       onEvent: () => {},
       onToolCall: async () => ({ contentItems: [], success: true }),

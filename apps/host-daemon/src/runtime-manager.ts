@@ -189,6 +189,7 @@ export interface RuntimeManagerOptions {
   onToolCall?: AgentRuntimeOptions["onToolCall"];
   onStderr?: AgentRuntimeOptions["onStderr"];
   onProcessExit?: AgentRuntimeOptions["onProcessExit"];
+  onProviderSessionIdle: AgentRuntimeOptions["onProviderSessionIdle"];
 }
 
 export interface RuntimeManagerReapIdleProviderSessionsArgs {
@@ -201,6 +202,7 @@ interface RuntimeManagerReapedIdleProviderSession extends ReapedIdleProviderSess
 }
 
 export interface RuntimeManagerReapIdleProviderSessionsResult {
+  nextReapAtMs: number | null;
   reapedSessions: RuntimeManagerReapedIdleProviderSession[];
 }
 
@@ -304,7 +306,7 @@ export class RuntimeManager {
   readonly providerInstallationGate: ProviderInstallationGate;
   private stopWatchingDataDirSkillsRoot: StopWatching = STOP_WATCHING;
 
-  constructor(private readonly options: RuntimeManagerOptions = {}) {
+  constructor(private readonly options: RuntimeManagerOptions) {
     this.createRuntime = options.createRuntime ?? createAgentRuntime;
     this.hostWatcher = options.hostWatcher;
     this.provisionWorkspace = options.provisionWorkspace ?? provisionWorkspace;
@@ -590,6 +592,7 @@ export class RuntimeManager {
     args: RuntimeManagerReapIdleProviderSessionsArgs,
   ): Promise<RuntimeManagerReapIdleProviderSessionsResult> {
     const reapedSessions: RuntimeManagerReapedIdleProviderSession[] = [];
+    let nextReapAtMs: number | null = null;
     for (const entry of this.entries.values()) {
       const result = await entry.runtime.reapIdleProviderSessions({
         ...args,
@@ -607,8 +610,14 @@ export class RuntimeManager {
           environmentId: entry.environmentId,
         });
       }
+      if (
+        result.nextReapAtMs !== null &&
+        (nextReapAtMs === null || result.nextReapAtMs < nextReapAtMs)
+      ) {
+        nextReapAtMs = result.nextReapAtMs;
+      }
     }
-    return { reapedSessions };
+    return { nextReapAtMs, reapedSessions };
   }
 
   getShellEnv(): NonNullable<AgentRuntimeOptions["shellEnv"]> {
@@ -1279,6 +1288,7 @@ export class RuntimeManager {
         })),
       onInteractiveRequest: this.options.onInteractiveRequest,
       onStderr: this.options.onStderr,
+      onProviderSessionIdle: this.options.onProviderSessionIdle,
       onProcessExit: (info) => {
         if (
           runtime &&
@@ -1335,6 +1345,7 @@ export class RuntimeManager {
         })),
       onInteractiveRequest: this.options.onInteractiveRequest,
       onStderr: this.options.onStderr,
+      onProviderSessionIdle: this.options.onProviderSessionIdle,
       onProviderRecovery: (hint) => {
         this.options.logger?.debug(
           {
