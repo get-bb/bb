@@ -372,7 +372,7 @@ function resolveMarkdownRemarkPlugins({
     return cached;
   }
   const plugins: MarkdownRemarkPlugins = [
-    remarkGfm,
+    [remarkGfm, { singleTilde: false }],
     [remarkMath, { singleDollarTextMath: false }],
     remarkInlineDollarMath,
   ];

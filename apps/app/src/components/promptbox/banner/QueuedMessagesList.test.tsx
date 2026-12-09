@@ -173,6 +173,15 @@ afterEach(() => {
 });
 
 describe("QueuedMessagesList", () => {
+  it("keeps approximation tildes literal in the Markdown preview", () => {
+    const text = "The pilot (~$5) and the full run (~$25).";
+    const { container, getByText } = renderQueuedMessages([
+      makeQueuedMessage("tilde-row", text),
+    ]);
+    expect(getByText(text)).toBeTruthy();
+    expect(container.querySelector("del")).toBeNull();
+  });
+
   it.each([
     { kind: "host-offline", hostName: "M4" },
     { kind: "provisioning" },
