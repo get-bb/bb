@@ -1,6 +1,7 @@
 // oxlint-disable-next-line no-restricted-imports
 import { renameSync } from "node:fs";
 import { createFileStreamResponse } from "../files/file-stream-response.js";
+import { createRawFileHeaders } from "../hosts/raw-file-headers.js";
 import { createLocalFileSource } from "../files/local-file-source.js";
 import {
   claimUnreadyProjectAttachmentDeletion,
@@ -449,13 +450,20 @@ export async function createAttachmentContentResponse({
   request: Request;
 }): Promise<Response> {
   const attachment = await statAttachment(dataDir, projectId, path);
+  const headers = createRawFileHeaders(attachment);
+  if (!headers.has("cache-control")) {
+    headers.set("cache-control", "private, immutable, max-age=31536000");
+  }
+  if (!headers.has("content-type")) {
+    headers.set(
+      "content-type",
+      attachment.mimeType ?? "application/octet-stream",
+    );
+  }
   return createFileStreamResponse({
     source: attachment.source,
     request,
-    headers: new Headers({
-      "cache-control": "private, immutable, max-age=31536000",
-      "content-type": attachment.mimeType ?? "application/octet-stream",
-    }),
+    headers,
   });
 }
 
