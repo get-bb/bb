@@ -13,6 +13,7 @@ import type {
 } from "@modelcontextprotocol/client";
 import { createAddressGuard, systemResolve } from "../oauth/guard.js";
 import type { Resolve } from "../oauth/guard.js";
+import type { Extensions } from "./extensions.js";
 
 export type ProtocolEra = "modern" | "legacy";
 
@@ -47,6 +48,7 @@ export type CatalogKind = "tools" | "resources" | "prompts";
 export interface UpstreamOptions {
   clientInfo: Implementation;
   declares: InputCapabilities;
+  extensions: Extensions;
   watchCatalog: boolean;
 
   requestTimeoutMs: number;
@@ -137,12 +139,13 @@ export class Upstream {
 
   async #connect(): Promise<Client> {
     const { target } = this;
-    const { declares } = this.#options;
+    const { declares, extensions } = this.#options;
     const client = new Client(this.#options.clientInfo, {
       capabilities: {
         ...(declares.elicitation ? { elicitation: { form: {}, url: {} } } : {}),
         ...(declares.sampling ? { sampling: {} } : {}),
         ...(declares.roots ? { roots: {} } : {}),
+        ...(Object.keys(extensions).length === 0 ? {} : { extensions }),
       },
       versionNegotiation: {
         mode:

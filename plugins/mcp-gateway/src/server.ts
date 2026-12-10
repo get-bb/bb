@@ -234,7 +234,7 @@ export function setUpGateway(
   });
   bb.onDispose(() => gateway.close());
   const changed = (): void => {
-    gateway.toolsChanged();
+    gateway.catalogChanged();
     bb.realtime.publish(ACCESS_CHANNEL, { at: Date.now() });
   };
   const service = createConnectionService(store, gateway, {

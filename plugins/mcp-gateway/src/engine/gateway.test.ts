@@ -223,7 +223,7 @@ describe("one connection as it is", () => {
     expect(read.contents[0]).toMatchObject({ text: "hello from fake" });
     expect(
       (await client.listPrompts()).prompts.map((entry) => entry.name),
-    ).toEqual(["greet"]);
+    ).toEqual(["greet", "quote"]);
     const prompt = await client.getPrompt({
       name: "greet",
       arguments: { who: "Ada" },
@@ -553,7 +553,7 @@ describe("calls from inside bb", () => {
     const legacy = await rig.gateway.probe(
       target("fake", rig.servers.fake?.url ?? ""),
     );
-    expect(legacy).toMatchObject({ ok: true, era: "legacy", toolCount: 5 });
+    expect(legacy).toMatchObject({ ok: true, era: "legacy", toolCount: 6 });
     const modern = await rig.gateway.probe(
       target("other", rig.servers.other?.url ?? ""),
     );
@@ -601,7 +601,7 @@ describe("calls from inside bb", () => {
       ok: true,
       era: "modern",
       server: { name: "fake.test", version: "unknown" },
-      toolCount: 5,
+      toolCount: 6,
     });
   });
 });

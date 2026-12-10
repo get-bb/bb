@@ -90,7 +90,7 @@ describe("the gateway plugin", () => {
     const added = await cli("add", url, "--name", "Docs", "--bearer", "s3cret");
     expect(added.exitCode).toBe(0);
     expect(added.stdout).toContain('Added "Docs" as docs.');
-    expect(added.stdout).toContain("protocol 2025-11-25, 5 tools");
+    expect(added.stdout).toContain("protocol 2025-11-25, 6 tools");
 
     const listed = await cli("list", "--json");
     expect(listed.stdout).not.toContain("s3cret");

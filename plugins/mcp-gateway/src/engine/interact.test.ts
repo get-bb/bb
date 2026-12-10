@@ -23,6 +23,7 @@ function makeCaller(signal: AbortSignal, retry?: Caller["retry"]): Caller {
     elicitation: true,
     sampling: false,
     roots: false,
+    extensions: {},
     signal,
     ...(retry === undefined ? {} : { retry }),
   };
@@ -40,6 +41,7 @@ function makeHarness() {
   const upstream = new Upstream(target, {
     clientInfo: { name: "test", version: "1.0.0" },
     declares: NO_INPUT,
+    extensions: {},
     watchCatalog: false,
     requestTimeoutMs: 5_000,
     onCatalogChanged: () => undefined,
