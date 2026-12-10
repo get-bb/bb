@@ -5,7 +5,11 @@ import type {
   ThreadRuntimeDisplayStatus,
 } from "@bb/domain";
 import type { TimelineRow } from "@bb/server-contract";
-import { endsInRollUpStep } from "@bb/thread-view";
+import {
+  endsInRollUpStep,
+  extractThinkingStatusLine,
+  trailingRollUpReasoningRow,
+} from "@bb/thread-view";
 import {
   isRunningThreadRuntimeDisplayStatus,
   type PromptMentionLinkResolver,
@@ -178,6 +182,21 @@ export function ThreadTimelineSurface({
     showActiveThinking && activeThinkingText.length > 0
       ? activeThinking?.text
       : undefined;
+  const liveThinkingLabel = showActiveThinking
+    ? extractThinkingStatusLine(activeThinkingDetails)
+    : null;
+  const [lastThinkingLabel, setLastThinkingLabel] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
+  if (
+    activeThinking !== null &&
+    liveThinkingLabel !== null &&
+    (lastThinkingLabel?.id !== activeThinking.id ||
+      lastThinkingLabel.label !== liveThinkingLabel)
+  ) {
+    setLastThinkingLabel({ id: activeThinking.id, label: liveThinkingLabel });
+  }
   const ongoingIndicatorKey =
     showActiveThinking && activeThinking
       ? activeThinking.id
@@ -196,9 +215,25 @@ export function ThreadTimelineSurface({
     activeTurnDisplay === "rollup" &&
     isRunningThreadRuntimeDisplayStatus(threadRuntimeDisplayStatus) &&
     endsInRollUpStep(timelineRowsWithPendingStop);
+  const trailingReasoning =
+    workingLineInRollUp &&
+    ongoingIndicatorLabel === undefined &&
+    !showActiveThinking
+      ? trailingRollUpReasoningRow(timelineRowsWithPendingStop)
+      : null;
+  const trailingReasoningLabel =
+    trailingReasoning === null
+      ? null
+      : (extractThinkingStatusLine(trailingReasoning.detail) ??
+        (lastThinkingLabel !== null &&
+        (trailingReasoning.reasoningId ?? trailingReasoning.id) ===
+          lastThinkingLabel.id
+          ? lastThinkingLabel.label
+          : null));
   const ongoingIndicatorText = workingIndicatorLabel({
-    label: ongoingIndicatorLabel,
+    label: ongoingIndicatorLabel ?? trailingReasoningLabel ?? undefined,
     isThinking: showActiveThinking,
+    details: activeThinkingDetails,
   });
   const isOngoingIndicatorVisible =
     showOngoingIndicator &&

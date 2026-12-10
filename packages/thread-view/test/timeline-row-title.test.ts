@@ -899,3 +899,53 @@ describe("buildTimelineRowTitle question rows", () => {
     expect(answered.plain).toBe("Answered 2 questions");
   });
 });
+
+describe("buildTimelineRowTitle reasoning rows", () => {
+  it("uses the latest thinking heading while pending and falls back to Thinking… when empty", () => {
+    const pendingWithHeading = buildTimelineRowTitle(
+      {
+        ...baseRow("reasoning-1"),
+        kind: "system",
+        systemKind: "operation",
+        operationKind: "reasoning",
+        title: "Thinking",
+        detail: "**Step one**\n\nDetails.\n\n**Step two**\n\nMore details.",
+        status: "pending",
+        completedAt: null,
+      },
+      DEFAULT_OPTIONS,
+    );
+    expect(pendingWithHeading.plain).toBe("Step two");
+
+    const pendingEmpty = buildTimelineRowTitle(
+      {
+        ...baseRow("reasoning-2"),
+        kind: "system",
+        systemKind: "operation",
+        operationKind: "reasoning",
+        title: "Thinking",
+        detail: null,
+        status: "pending",
+        completedAt: null,
+      },
+      DEFAULT_OPTIONS,
+    );
+    expect(pendingEmpty.plain).toBe("Thinking…");
+
+    const completed = buildTimelineRowTitle(
+      {
+        ...baseRow("reasoning-3"),
+        kind: "system",
+        systemKind: "operation",
+        operationKind: "reasoning",
+        title: "Thought",
+        detail: "**Step two**",
+        status: "completed",
+        startedAt: 1_000,
+        completedAt: 4_000,
+      },
+      DEFAULT_OPTIONS,
+    );
+    expect(completed.plain).toBe("Thought (3s)");
+  });
+});

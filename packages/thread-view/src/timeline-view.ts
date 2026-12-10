@@ -793,6 +793,25 @@ export function endsInRollUpStep(rows: readonly TimelineRow[]): boolean {
   return false;
 }
 
+export function trailingRollUpReasoningRow(rows: readonly TimelineRow[]):
+  | (Extract<TimelineSystemRow, { systemKind: "operation" }> & {
+      reasoningId?: string;
+    })
+  | null {
+  const end = rows.length - countTrailingPendingUserRows(rows);
+  const last = rows[end - 1];
+  if (
+    last === undefined ||
+    last.kind !== "system" ||
+    last.systemKind !== "operation" ||
+    last.operationKind !== "reasoning" ||
+    last.status !== "completed"
+  ) {
+    return null;
+  }
+  return endsInRollUpStep(rows) ? last : null;
+}
+
 function rowConcept(row: TimelineViewWorkRow): TimelineWorkSummaryCategory {
   switch (row.workKind) {
     case "command":

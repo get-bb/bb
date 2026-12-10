@@ -17,6 +17,7 @@ import {
   buildTimelineViewRows,
   createTimelineViewRowsCache,
   endsInRollUpStep,
+  trailingRollUpReasoningRow,
   type ThreadTimelineViewRow,
   type TimelineBundleSummaryRow,
   type TimelineStepSummaryRow,
@@ -989,6 +990,40 @@ describe("rolling up the open step of a running turn", () => {
         assistantRow({ id: "done", sourceSeqStart: 9 }),
       ]),
     ).toBe(false);
+  });
+
+  it("finds a trailing completed reasoning row inside a rolled-up step", () => {
+    const steer = userRow({ id: "steer", request: "pending" });
+    const thought: TimelineSystemRow = {
+      ...baseRow("thought-1", { sourceSeqStart: 8 }),
+      kind: "system",
+      systemKind: "operation",
+      operationKind: "reasoning",
+      reasoningId: "thread-1:op:reasoning:thought-1",
+      title: "Thought",
+      detail: "**Checking config**",
+      status: "completed",
+      completedAt: 8_000,
+    };
+    const pendingThought: TimelineSystemRow = {
+      ...thought,
+      id: "thought-pending",
+      status: "pending",
+      completedAt: null,
+    };
+    expect(trailingRollUpReasoningRow([...ROWS.slice(0, 4), thought])).toBe(
+      thought,
+    );
+    expect(
+      trailingRollUpReasoningRow([...ROWS.slice(0, 4), thought, steer]),
+    ).toBe(thought);
+    expect(
+      trailingRollUpReasoningRow([...ROWS.slice(0, 2), thought, ROWS[3]!]),
+    ).toBeNull();
+    expect(trailingRollUpReasoningRow([ROWS[0]!, thought])).toBeNull();
+    expect(
+      trailingRollUpReasoningRow([...ROWS.slice(0, 4), pendingThought]),
+    ).toBeNull();
   });
 
   it("does nothing without the option, and nothing to a closed scope", () => {
