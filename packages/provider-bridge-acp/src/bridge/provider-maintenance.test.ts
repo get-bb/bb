@@ -86,6 +86,47 @@ if (command === "--version") {
 `;
 }
 
+const GROK_WITHOUT_WHOAMI = `
+const [command] = process.argv.slice(2);
+if (command === "--version") {
+  console.log("grok 1.0.100 (a43f92cc35ed) [stable]");
+} else if (command === "whoami") {
+  console.error("error: unexpected argument '--format' found");
+  process.exit(2);
+} else if (command === "usage") {
+  console.error("Error: \`grok usage\` can't show your plan's usage here yet.");
+  process.exit(1);
+} else {
+  process.exit(2);
+}
+`;
+
+async function withGrokHome<T>(
+  authFile: unknown,
+  run: (grokHome: string) => Promise<T>,
+): Promise<T> {
+  const grokHome = await mkdtemp(path.join(tmpdir(), "bb-grok-home-"));
+  try {
+    if (authFile !== undefined) {
+      await writeFile(
+        path.join(grokHome, "auth.json"),
+        typeof authFile === "string" ? authFile : JSON.stringify(authFile),
+      );
+    }
+    return await run(grokHome);
+  } finally {
+    await rm(grokHome, { recursive: true, force: true });
+  }
+}
+
+function stableGrokEnv(
+  grokHome: string,
+  extra: NodeJS.ProcessEnv = {},
+): NodeJS.ProcessEnv {
+  const { XAI_API_KEY: _apiKey, ...env } = process.env;
+  return { ...env, GROK_HOME: grokHome, ...extra };
+}
+
 const SIGNED_IN = {
   status: "authenticated",
   isAuthenticated: true,
@@ -169,6 +210,106 @@ describe("ACP provider maintenance", () => {
         health: { status: "unauthenticated", accountEmail: null },
       });
     });
+  });
+
+  it("reads a stable Grok Build's sign-in from its credential store", async () => {
+    const signedIn = {
+      "https://auth.x.ai::user-1": {
+        key: "secret",
+        auth_mode: "oauth",
+        email: "grok@example.com",
+      },
+    };
+    await withFakeCli(GROK_WITHOUT_WHOAMI, async (command) => {
+      const health = (env: NodeJS.ProcessEnv) =>
+        getAcpProviderHealth({
+          command,
+          maintenance: GROK_ACP_MAINTENANCE,
+          env,
+        });
+      await withGrokHome(signedIn, async (grokHome) => {
+        expect(await health(stableGrokEnv(grokHome))).toMatchObject({
+          health: {
+            status: "ready",
+            accountEmail: "grok@example.com",
+            installedVersion: "1.0.100",
+            statusMessage: null,
+          },
+        });
+      });
+      for (const authFile of [undefined, {}]) {
+        await withGrokHome(authFile, async (grokHome) => {
+          expect(await health(stableGrokEnv(grokHome))).toMatchObject({
+            health: { status: "unauthenticated", accountEmail: null },
+          });
+          expect(
+            await health(stableGrokEnv(grokHome, { XAI_API_KEY: "xai-test" })),
+          ).toMatchObject({ health: { status: "ready", accountEmail: null } });
+        });
+      }
+      await withGrokHome("not json", async (grokHome) => {
+        expect(await health(stableGrokEnv(grokHome))).toMatchObject({
+          health: {
+            status: "unknown",
+            statusMessage: `${path.join(grokHome, "auth.json")} is not valid JSON.`,
+          },
+        });
+      });
+    });
+  });
+
+  it("reports a stable Grok Build's usage answer and signed-out state", async () => {
+    await withFakeCli(GROK_WITHOUT_WHOAMI, async (command) => {
+      const usage = (grokHome: string) =>
+        getAcpProviderUsage({
+          command,
+          maintenance: GROK_ACP_MAINTENANCE,
+          dialectId: "grok",
+          env: stableGrokEnv(grokHome),
+        });
+      await withGrokHome(undefined, async (grokHome) => {
+        expect(await usage(grokHome)).toEqual({
+          supported: true,
+          usage: { status: "unauthenticated" },
+        });
+      });
+      await withGrokHome(
+        { "https://auth.x.ai::user-1": { email: "grok@example.com" } },
+        async (grokHome) => {
+          expect(await usage(grokHome)).toEqual({
+            supported: true,
+            usage: {
+              status: "error",
+              message:
+                "Error: `grok usage` can't show your plan's usage here yet.",
+              planLabel: null,
+              accountEmail: "grok@example.com",
+            },
+          });
+        },
+      );
+    });
+  });
+
+  it("still reports a whoami failure that is not a usage error", async () => {
+    await withFakeCli(
+      `console.error("whoami crashed"); process.exit(1);`,
+      async (command) => {
+        expect(
+          await getAcpProviderHealth({
+            command,
+            maintenance: GROK_ACP_MAINTENANCE,
+            env: process.env,
+          }),
+        ).toMatchObject({
+          health: {
+            status: "unknown",
+            statusMessage:
+              "grok whoami printed an unexpected answer: whoami crashed",
+          },
+        });
+      },
+    );
   });
 
   it("offers grok update when Grok Build's own check finds a newer build", async () => {
