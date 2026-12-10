@@ -466,11 +466,21 @@ function isRunningBrowserTerminalSession(
   return row.status === "running" && row.daemonSessionId !== null;
 }
 
-function terminalRestartTarget(row: TerminalSessionRow): TerminalCreateTarget {
+function terminalRestartTarget(
+  row: TerminalSessionRow,
+  threadRunsInEnvironment: boolean,
+): TerminalCreateTarget {
   if (row.threadId !== null) {
-    return row.environmentId === null
-      ? { kind: "thread", threadId: row.threadId, hostId: row.hostId }
-      : { kind: "thread", threadId: row.threadId };
+    if (row.environmentId === null) {
+      return { kind: "thread", threadId: row.threadId, hostId: row.hostId };
+    }
+    return threadRunsInEnvironment
+      ? { kind: "thread", threadId: row.threadId }
+      : {
+          kind: "thread",
+          threadId: row.threadId,
+          environmentId: row.environmentId,
+        };
   }
   if (row.environmentId !== null) {
     return { kind: "environment", environmentId: row.environmentId };
@@ -1032,12 +1042,16 @@ export class TerminalSessionLifecycle {
       );
     }
 
+    const threadRunsInEnvironment =
+      current.threadId !== null &&
+      requirePublicThread(this.options.db, current.threadId).environmentId !==
+        null;
     const replacement = await this.createTerminal({
       payload: {
         cols: current.cols,
         rows: current.rows,
         start: { mode: "shell" },
-        target: terminalRestartTarget(current),
+        target: terminalRestartTarget(current, threadRunsInEnvironment),
         title: current.title,
       },
     });

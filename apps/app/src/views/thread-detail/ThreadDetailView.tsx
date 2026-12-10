@@ -384,7 +384,7 @@ function ThreadDetailViewInternal(
     [],
   );
   const shouldLoadThreadStorageFiles = shouldLoadThreadStorageFileList({
-    hasThread: thread !== undefined,
+    hasThread: thread !== undefined && thread.environmentId !== null,
     isSecondaryPanelOpen,
     secondaryTabs: fixedPanelTabsState.secondary.tabs,
   });

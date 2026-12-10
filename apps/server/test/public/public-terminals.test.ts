@@ -1028,6 +1028,71 @@ describe("public terminal routes", () => {
     });
   });
 
+  it("restarts a terminal of a thread that runs in no environment in the worktree it was opened in, among several", async () => {
+    const fixture = await createTerminalRouteFixture();
+    harnesses.push(fixture.harness);
+    const { harness } = fixture;
+    const serverThread = seedThread(harness.deps, {
+      environmentId: null,
+      projectId: fixture.environment.projectId,
+      status: "idle",
+    });
+    const [first, second] = [
+      "/tmp/terminal-restart-a",
+      "/tmp/terminal-restart-b",
+    ].map((path) => {
+      const environment = seedEnvironment(harness.deps, {
+        hostId: fixture.host.id,
+        path,
+        projectId: fixture.environment.projectId,
+        status: "ready",
+      });
+      linkThreadEnvironment(harness.db, {
+        threadId: serverThread.id,
+        environmentId: environment.id,
+        origin: "made",
+      });
+      return environment;
+    });
+    if (first === undefined || second === undefined) {
+      throw new Error("expected two worktrees");
+    }
+    const stored = createTerminalSession(harness.db, {
+      cols: 100,
+      daemonSessionId: fixture.session.id,
+      environmentId: second.id,
+      hostId: fixture.host.id,
+      initialCwd: "/tmp/terminal-restart-b",
+      rows: 30,
+      status: "exited",
+      threadId: serverThread.id,
+      title: "Terminal 1",
+    });
+
+    const restartPromise = harness.app.request(
+      `/api/v1/terminals/${stored.id}/restart`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    const openMessage = await waitForDaemonMessage(fixture.socket);
+    if (openMessage.type !== "terminal.open") {
+      throw new Error(`Expected terminal.open, received ${openMessage.type}`);
+    }
+    expect(openMessage).toMatchObject({
+      threadId: serverThread.id,
+      target: { kind: "workspace", environmentId: second.id },
+    });
+    acknowledgeTerminalOpen(fixture, openMessage);
+    const restarted = await restartPromise;
+    expect(restarted.status).toBe(201);
+    expect(
+      terminalSessionSchema.parse(await readJson(restarted)),
+    ).toMatchObject({ threadId: serverThread.id, environmentId: second.id });
+  });
+
   it("opens a terminal for a thread that runs in no environment on the machine it names, and restarts it there", async () => {
     const fixture = await createTerminalRouteFixture();
     harnesses.push(fixture.harness);
