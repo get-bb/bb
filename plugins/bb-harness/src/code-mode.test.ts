@@ -10,6 +10,7 @@ import {
   createScriptLedger,
   CUT_ADVICE,
   explainResult,
+  savedOutputAdvice,
   SCRIPT_DESCRIPTION_MAX_CHARS,
   SCRIPT_OUTPUT_TOKENS,
   SCRIPT_PRESENTER,
@@ -609,6 +610,22 @@ describe("the rules of code mode", () => {
       ],
     };
     expect(explainResult(saved)).toBe(saved);
+    const kept = explainResult({
+      output: [
+        {
+          type: "text" as const,
+          text: cut(
+            "tail\n\n[Full output: o_42/output.txt (read with offset/limit)]",
+          ),
+        },
+      ],
+    });
+    expect(kept.output).toEqual([
+      {
+        type: "text",
+        text: cut(`tail\n\n${savedOutputAdvice("o_42")}`),
+      },
+    ]);
   });
 
   it("tells a script that failed on a name that is not defined that scripts start from nothing, and says nothing of it to a script that did not fail so", () => {

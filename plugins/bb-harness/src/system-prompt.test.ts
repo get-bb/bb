@@ -81,6 +81,7 @@ describe("bb harness's system prompt", () => {
         "Each script starts from nothing: no variable or function of an earlier script exists.",
         "keep a JSON value with `store(key, value)` and read it back with `load(key)`",
         "What a script prints is cut at about 16,000 tokens, keeping its start and its end.",
+        "Read the saved rest with `script_output`",
         'ask for more on the first line: `// @options: {"max_output_tokens": 30000}`',
         'with `"timeout_ms": 7200000` in the options of the first line',
         "also when the command fails, and `output` then ends with a line that says how it ended.",
