@@ -312,6 +312,8 @@ function AutosavingPluginSetting({
 }: AutosavingPluginSettingProps) {
   const queryClient = useQueryClient();
   const messageId = useId();
+  const savesOnChange =
+    descriptor.type !== "string" && descriptor.type !== "number";
   const initialDraft = initialSettingDraft(descriptor, storedValue);
   const [draftState, setDraftState] = useState({
     value: initialDraft,
@@ -356,7 +358,11 @@ function AutosavingPluginSetting({
     syncedInputs.isPending !== syncInputs.isPending
   ) {
     setSyncedInputs(syncInputs);
-    if (!draftState.hasNewerDraft && !save.isPending && !save.isError) {
+    if (
+      !draftState.hasNewerDraft &&
+      !save.isPending &&
+      (!save.isError || savesOnChange)
+    ) {
       const value =
         save.isSuccess && syncedInputs.initialDraft === initialDraft
           ? initialSettingDraft(descriptor, save.data.values[settingKey])
@@ -368,11 +374,10 @@ function AutosavingPluginSetting({
   function changeDraft(value: string | boolean): void {
     setDraftState({
       value,
-      hasNewerDraft:
-        descriptor.type === "string" || descriptor.type === "number",
+      hasNewerDraft: !savesOnChange,
     });
     if (!save.isPending) save.reset();
-    if (descriptor.type !== "string" && descriptor.type !== "number") {
+    if (savesOnChange) {
       save.mutate(value);
     }
   }

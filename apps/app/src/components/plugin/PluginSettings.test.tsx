@@ -524,6 +524,87 @@ describe("PluginSettingsForm", () => {
     });
   });
 
+  it.each(["select", "boolean"] as const)(
+    "restores the saved %s after an immediate autosave fails and allows retry",
+    async (type) => {
+      const firstSave = createDeferredPromise<Response>();
+      const view = {
+        ok: true,
+        schema: {
+          choice:
+            type === "select"
+              ? { type, label: "Choice", options: ["compact", "expanded"] }
+              : { type, label: "Choice" },
+        },
+        values: { choice: type === "select" ? "compact" : true },
+      };
+      const nextValue = type === "select" ? "expanded" : false;
+      const requests: RecordedRequest[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (init?.method !== "PUT") return jsonOk(view);
+          requests.push({ url, init });
+          if (requests.length === 1) return firstSave.promise;
+          return jsonOk({ ...view, values: { choice: nextValue } });
+        }),
+      );
+
+      const { queryClient, wrapper } = createQueryClientTestHarness();
+      render(<PluginSettingsForm pluginId="demo" />, { wrapper });
+
+      const control = await screen.findByRole(
+        type === "select" ? "button" : "switch",
+        { name: "Choice" },
+      );
+      const displayedValue = () =>
+        type === "select"
+          ? control.textContent
+          : control.getAttribute("aria-checked") === "true";
+      const chooseNextValue = async () => {
+        if (type === "select") {
+          fireEvent.keyDown(control, { key: "ArrowDown" });
+          fireEvent.click(
+            await screen.findByRole("menuitem", { name: "expanded" }),
+          );
+        } else {
+          fireEvent.click(control);
+        }
+      };
+
+      expect(displayedValue()).toBe(view.values.choice);
+      await chooseNextValue();
+      await vi.waitFor(() => expect(requests).toHaveLength(1));
+      expect(displayedValue()).toBe(nextValue);
+      firstSave.reject(new TypeError("Failed to fetch"));
+
+      expect((await screen.findByRole("alert")).textContent).toContain(
+        "Could not reach the server",
+      );
+      const settingsKey = pluginSettingsViewQueryKey("demo");
+      expect(queryClient.getQueryData(settingsKey)).toMatchObject({
+        values: view.values,
+      });
+      expect(displayedValue()).toBe(view.values.choice);
+
+      await chooseNextValue();
+      await vi.waitFor(() => {
+        expect(queryClient.getQueryData(settingsKey)).toMatchObject({
+          values: { choice: nextValue },
+        });
+        expect(screen.queryByRole("alert")).toBeNull();
+      });
+      expect(displayedValue()).toBe(nextValue);
+      expect(requests).toHaveLength(2);
+      for (const request of requests) {
+        expect(request.url).toBe("/api/v1/plugins/demo/settings");
+        expect(JSON.parse(String(request.init?.body))).toEqual({
+          values: { choice: nextValue },
+        });
+      }
+    },
+  );
+
   it("serializes immediate autosaves so the latest repeated toggle wins", async () => {
     const first = createDeferredPromise<Response>();
     const second = createDeferredPromise<Response>();
