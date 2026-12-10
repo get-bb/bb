@@ -1028,6 +1028,120 @@ describe("public terminal routes", () => {
     });
   });
 
+  it("opens a terminal for a thread that runs in no environment on the machine it names, and restarts it there", async () => {
+    const fixture = await createTerminalRouteFixture();
+    harnesses.push(fixture.harness);
+    const { harness } = fixture;
+    const serverThread = seedThread(harness.deps, {
+      environmentId: null,
+      projectId: fixture.environment.projectId,
+      status: "idle",
+    });
+    const post = (target: Record<string, string>) =>
+      harness.app.request("/api/v1/terminals", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cols: 100, rows: 30, target }),
+      });
+
+    const responsePromise = post({
+      kind: "thread",
+      threadId: serverThread.id,
+      hostId: fixture.host.id,
+    });
+    const openMessage = await waitForDaemonMessage(fixture.socket);
+    if (openMessage.type !== "terminal.open") {
+      throw new Error(`Expected terminal.open, received ${openMessage.type}`);
+    }
+    expect(openMessage).toMatchObject({
+      threadId: serverThread.id,
+      target: { kind: "host_path", cwd: null },
+    });
+    acknowledgeTerminalOpen(fixture, openMessage, "/home/bb");
+    const response = await responsePromise;
+    expect(response.status).toBe(201);
+    const session = terminalSessionSchema.parse(await readJson(response));
+    expect(session).toMatchObject({
+      threadId: serverThread.id,
+      environmentId: null,
+      hostId: fixture.host.id,
+      initialCwd: "/home/bb",
+      status: "running",
+    });
+
+    const listResponse = await harness.app.request(
+      `/api/v1/terminals?threadId=${serverThread.id}`,
+    );
+    expect(
+      terminalListResponseSchema
+        .parse(await readJson(listResponse))
+        .sessions.map((listed) => listed.id),
+    ).toEqual([session.id]);
+
+    const restartPromise = harness.app.request(
+      `/api/v1/terminals/${session.id}/restart`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    );
+    const reopenMessage = await waitForDaemonMessage(fixture.socket, 1);
+    if (reopenMessage.type !== "terminal.open") {
+      throw new Error(`Expected terminal.open, received ${reopenMessage.type}`);
+    }
+    expect(reopenMessage).toMatchObject({
+      threadId: serverThread.id,
+      target: { kind: "host_path", cwd: null },
+    });
+    acknowledgeTerminalOpen(fixture, reopenMessage, "/home/bb");
+    const closeMessage = await waitForDaemonMessage(fixture.socket, 2);
+    expect(closeMessage).toMatchObject({
+      type: "terminal.close",
+      terminalId: session.id,
+    });
+    harness.deps.terminalSessions.handleDaemonTerminalMessage({
+      hostId: fixture.host.id,
+      sessionId: fixture.session.id,
+      message: {
+        type: "terminal.exited",
+        terminalId: session.id,
+        exitCode: 0,
+        closeReason: "user",
+      },
+    });
+    const restarted = await restartPromise;
+    expect(restarted.status).toBe(201);
+    expect(
+      terminalSessionSchema.parse(await readJson(restarted)),
+    ).toMatchObject({
+      threadId: serverThread.id,
+      environmentId: null,
+      hostId: fixture.host.id,
+    });
+
+    const both = await post({
+      kind: "thread",
+      threadId: serverThread.id,
+      hostId: fixture.host.id,
+      environmentId: fixture.environment.id,
+    });
+    expect(both.status).toBe(400);
+    expect(apiErrorSchema.parse(await readJson(both))).toMatchObject({
+      code: "invalid_request",
+    });
+
+    const runsInEnvironment = await post({
+      kind: "thread",
+      threadId: fixture.thread.id,
+      hostId: fixture.host.id,
+    });
+    expect(runsInEnvironment.status).toBe(400);
+    expect(
+      apiErrorSchema.parse(await readJson(runsInEnvironment)),
+    ).toMatchObject({ code: "invalid_request" });
+  });
+
   it("opens a terminal after the daemon acknowledges the PTY", async () => {
     const fixture = await createTerminalRouteFixture();
     harnesses.push(fixture.harness);

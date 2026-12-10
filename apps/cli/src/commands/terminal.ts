@@ -581,6 +581,26 @@ async function resolveTerminalCreateScope(
       environmentId: opts.environment,
     };
   }
+  const machine = resolveTerminalMachineSelector(opts);
+  if (
+    opts.thread !== undefined &&
+    opts.environment === undefined &&
+    machine !== undefined
+  ) {
+    if (opts.cwd !== undefined) {
+      throw new CliUsageError({
+        code: "invalid_value",
+        hint: null,
+        message:
+          "--thread with --machine opens the terminal in the machine's home directory; it cannot also take --cwd.",
+      });
+    }
+    return {
+      kind: "thread",
+      threadId: opts.thread,
+      hostId: await resolveMachineHostId({ serverUrl, target: machine }),
+    };
+  }
   const scope = await resolveTerminalListScope(opts, serverUrl);
   if (scope.kind !== "host_path") return scope;
   return { ...scope, cwd: scope.cwd ?? null };
