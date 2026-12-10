@@ -128,10 +128,13 @@ interface FilePreviewProps {
   isRefreshing?: boolean;
   markdownLinkRouting?: MarkdownLinkRouting;
   statusLabel?: string | null;
+  headerAccessory?: ReactNode;
+  notFoundMessage?: string;
 }
 
 interface FilePreviewBodyProps {
   iframePreview: ReactNode;
+  notFoundMessage: string;
   state: FilePreviewState;
   path: string;
   lineOverflowMode: CodeOverflowMode;
@@ -149,6 +152,7 @@ interface HtmlFilePreviewBodyProps {
 }
 
 interface FilePreviewHeaderProps {
+  accessory: ReactNode;
   download: FilePreviewDownload | null;
   previewIcon: ReactNode;
   path: string;
@@ -463,6 +467,8 @@ export function FilePreview({
   isRefreshing = false,
   markdownLinkRouting,
   statusLabel = null,
+  headerAccessory = null,
+  notFoundMessage = "File not found.",
 }: FilePreviewProps) {
   const iframeTarget = state.kind === "html" ? state.iframe : null;
   const iframeKey = JSON.stringify([
@@ -577,6 +583,7 @@ export function FilePreview({
     >
       {headerMode === "file" ? (
         <FilePreviewHeader
+          accessory={headerAccessory}
           download={download}
           previewIcon={
             <FilePreviewIcon
@@ -610,6 +617,7 @@ export function FilePreview({
       ) : (
         <FilePreviewBody
           iframePreview={iframePreview}
+          notFoundMessage={notFoundMessage}
           state={state}
           path={path}
           lineOverflowMode={lineOverflowMode}
@@ -624,6 +632,7 @@ export function FilePreview({
 
 function FilePreviewBody({
   iframePreview,
+  notFoundMessage,
   state,
   path,
   lineOverflowMode,
@@ -638,7 +647,7 @@ function FilePreviewBody({
     return <FilePreviewMessage message="Empty file." />;
   }
   if (state.kind === "not-found") {
-    return <FilePreviewMessage message="File not found." role="alert" />;
+    return <FilePreviewMessage message={notFoundMessage} role="alert" />;
   }
   if (state.kind === "error") {
     return (
@@ -697,6 +706,7 @@ function FilePreviewBody({
 }
 
 function FilePreviewHeader({
+  accessory,
   download,
   previewIcon,
   path,
@@ -850,8 +860,9 @@ function FilePreviewHeader({
           ) : null}
         </TooltipProvider>
       </div>
-      {showHeaderControls || isNarrow ? (
+      {showHeaderControls || isNarrow || accessory !== null ? (
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {accessory}
           <FilePreviewLineWrapButton
             showLineOverflowToggle={showLineOverflowToggle && !isNarrow}
             lineOverflowMode={lineOverflowMode}

@@ -197,6 +197,7 @@ function PluginThreadChatBody({
   const navigation = useAppNavigationHost();
   const onOpenLocalFileLink = useThreadFileLinkOpener({
     environment,
+    isHostless: thread?.environmentId === null,
     openFilePreview: navigation.openFilePreview,
     threadId: thread?.id,
   }).openLink;

@@ -176,7 +176,10 @@ import {
   resolveThreadWorkspaceOpenPath,
 } from "./threadWorkspaceOpenPath";
 import { useThreadFileLinkOpener } from "@/hooks/useLocalFileLinkOpener";
-import { resolveThreadLocalFilePath } from "@/lib/thread-local-file-links";
+import {
+  resolveThreadLocalFilePath,
+  toFileOpenLocation,
+} from "@/lib/thread-local-file-links";
 import {
   MarkdownLocalFileContextMenuContext,
   MarkdownLocalFileOpenTargetsContext,
@@ -1021,6 +1024,7 @@ function ThreadDetailViewInternal(
     threadStorageRootPath,
   } = useThreadFileLinkOpener({
     environment,
+    isHostless: thread?.environmentId === null,
     openFilePreview: openLiveFilePreview,
     threadId,
   });
@@ -1588,6 +1592,13 @@ function ThreadDetailViewInternal(
               hostId={tab.hostId}
               isPanelOpen={isSecondaryPanelOpen}
               lineRange={tab.lineRange}
+              onSwitchHost={(hostId) => {
+                openLiveFilePreview({
+                  target: { kind: "host", hostId, path: tab.path },
+                  location: toFileOpenLocation(tab.lineRange),
+                });
+                closeTab(tab.id);
+              }}
             />
           );
         }
