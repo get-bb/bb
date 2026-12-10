@@ -1,7 +1,4 @@
-import {
-  getNativeShell,
-  isInsideNativeShell,
-} from "@/lib/native-shell/native-shell";
+import { isInsideNativeShell } from "@/lib/native-shell/native-shell";
 
 const BROWSER_NAVIGATION_EDGE_PX = 24;
 
@@ -62,9 +59,4 @@ export function listenToGesture<K extends keyof GlobalEventHandlersEventMap>(
       target.removeEventListener(type, handle, options);
     }
   };
-}
-
-export function playGestureCommitHaptic(): void {
-  const shell = getNativeShell();
-  if (shell?.has("haptic")) shell.post({ type: "haptic", kind: "selection" });
 }
