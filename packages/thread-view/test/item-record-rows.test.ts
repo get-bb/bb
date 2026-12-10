@@ -149,6 +149,26 @@ describe("item rows", () => {
       ),
     ).toEqual(["Done.\n"]);
   });
+
+  it("exposes single-line active thinking text without waiting for a trailing newline", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const rendered = renderTimelineFixture({
+      events: [
+        event.turnStarted({ turnId: "turn-1" }),
+        event.reasoningStarted({ itemId: "reasoning-1", turnId: "turn-1" }),
+        event.reasoningDelta({
+          itemId: "reasoning-1",
+          delta: "**Checking pinned automation target**",
+          turnId: "turn-1",
+        }),
+      ],
+      projectionOptions: { threadStatus: "active", turnMessageDetail: "full" },
+    });
+
+    expect(rendered.projection.state.activeThinking?.text).toBe(
+      "**Checking pinned automation target**",
+    );
+  });
 });
 
 describe("item rows across pushes", () => {

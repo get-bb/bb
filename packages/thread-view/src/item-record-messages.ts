@@ -229,7 +229,7 @@ export function selectItemRecordActiveThinking(
   if (latest === null || latest.textKey === null) return null;
   return {
     id: messageId(latest.threadId, "op", `reasoning:${latest.textKey}`),
-    text: visibleStreamingText(latest.text).trim(),
+    text: latest.text.trim(),
     startedAt: latest.start.createdAt,
     updatedAt: latest.end.createdAt,
   };
