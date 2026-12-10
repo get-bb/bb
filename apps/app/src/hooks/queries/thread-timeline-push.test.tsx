@@ -19,7 +19,7 @@ import {
   COMPACT_THREAD_TIMELINE_SEGMENT_LIMIT,
 } from "../cache-owners/thread-timeline-push-owner";
 import { threadTimelineQueryKey } from "./query-keys";
-import { useThreadTimeline } from "./thread-panel-queries";
+import { useThreadTimeline } from "./thread-detail-queries";
 
 vi.mock("@/lib/sdk", () => ({
   sdk: {

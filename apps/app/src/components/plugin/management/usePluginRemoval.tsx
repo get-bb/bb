@@ -15,10 +15,8 @@ import {
   invalidatePluginCatalogSearch,
   invalidatePluginList,
 } from "@/hooks/cache-owners/plugin-cache-owner";
-import {
-  removePlugin,
-  type PluginListItem,
-} from "@/hooks/queries/plugin-settings-queries";
+import { type PluginListItem } from "@/hooks/queries/plugin-settings-queries";
+import { removePlugin } from "@/hooks/queries/plugin-management-queries";
 
 export function usePluginRemoval() {
   const queryClient = useQueryClient();

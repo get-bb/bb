@@ -1,8 +1,6 @@
 import { useMemo, useState } from "react";
-import {
-  useCliCommandStatus,
-  useSystemConfig,
-} from "@/hooks/queries/system-queries";
+import { useSystemConfig } from "@/hooks/queries/system-queries";
+import { useCliCommandStatus } from "@/hooks/queries/system-settings-queries";
 import { useLocalHostDaemonAccess } from "@/hooks/useHostDaemon";
 import { useIsDesktopLocalServerActive } from "@/hooks/useServerChoices";
 import { isDesktopBrowserAvailable } from "@/lib/bb-desktop";

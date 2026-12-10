@@ -12,7 +12,7 @@ import { wsManager } from "@/lib/ws";
 import { makeThreadTimelineResponse } from "@/test/fixtures/thread-responses";
 import { createQueryClientTestHarness } from "@/test/queryClientTestHarness";
 import { threadTimelineQueryKey } from "./query-keys";
-import { useThreadTimeline } from "./thread-panel-queries";
+import { useThreadTimeline } from "./thread-detail-queries";
 
 const fakeSockets = vi.hoisted(() => {
   class FakeReconnectingWebSocket {
@@ -107,9 +107,8 @@ function onlySocket() {
 
 function timelineSubscribeTags(): Array<Record<string, string | null>> {
   return onlySocket()
-    .sentMessages.map(
-      (message): ClientMessage =>
-        clientMessageSchema.parse(JSON.parse(message)),
+    .sentMessages.map((message): ClientMessage =>
+      clientMessageSchema.parse(JSON.parse(message)),
     )
     .flatMap((message) =>
       message.type === "subscribe" && message.timelineTags !== undefined

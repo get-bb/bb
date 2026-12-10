@@ -10,7 +10,7 @@ import type {
 import { Button } from "@bb/shared-ui/button";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
 import { appToast } from "@/components/ui/app-toast";
-import { useSystemAiServices } from "@/hooks/queries/system-queries";
+import { useSystemAiServices } from "@/hooks/queries/system-settings-queries";
 import { writeCachedAiServices } from "@/hooks/cache-owners/system-config-cache-owner";
 import { sdk } from "@/lib/sdk";
 import {

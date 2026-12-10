@@ -29,9 +29,9 @@ import {
 } from "@bb/shared-ui/settings-section";
 import {
   useDeleteProject,
-  useReorderProject,
   useUpdateProject,
 } from "@/hooks/mutations/project-mutations";
+import { useReorderProject } from "@/hooks/mutations/project-settings-mutations";
 import { selectHosts, useHosts } from "@/hooks/queries/host-queries";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import { useQuickCreateProject } from "@/hooks/useQuickCreateProject";

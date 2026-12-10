@@ -6,7 +6,7 @@ import type {
 } from "@bb/server-contract";
 import { BbHttpError, BbRequestTimeoutError } from "@bb/sdk/browser";
 import { describe, expect, it } from "vitest";
-import type { HostProviderCheck } from "@/hooks/queries/system-queries";
+import type { HostProviderCheck } from "@/hooks/queries/host-provider-state-queries";
 import {
   agentRowSetup,
   agentListFailure,

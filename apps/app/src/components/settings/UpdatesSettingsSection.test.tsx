@@ -140,7 +140,7 @@ const pluginUpdateJobs = vi.hoisted(() => ({
   current: [] as import("@bb/server-contract").PluginUpdateJob[],
 }));
 
-vi.mock("@/hooks/queries/plugin-catalog-queries", () => ({
+vi.mock("@/hooks/queries/plugin-management-queries", () => ({
   usePluginUpdateCheck: () => ({ isFetching: false }),
 }));
 

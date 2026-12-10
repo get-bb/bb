@@ -98,7 +98,7 @@ import {
   type UpdateInventoryPlugin,
   type UpdateInventoryPlugins,
 } from "@/hooks/useUpdateInventory";
-import { usePluginUpdateCheck } from "@/hooks/queries/plugin-catalog-queries";
+import { usePluginUpdateCheck } from "@/hooks/queries/plugin-management-queries";
 import { Link } from "react-router-dom";
 import { getPluginDetailRoutePath } from "@/lib/route-paths";
 import {
@@ -116,10 +116,10 @@ import {
 } from "@/lib/host-update-status";
 import { ProviderIcon } from "@/components/plugin/ProviderIcon";
 import {
-  useMobileAppReleases,
   useSystemConfig,
   useSystemProviders,
 } from "@/hooks/queries/system-queries";
+import { useMobileAppReleases } from "@/hooks/queries/system-settings-queries";
 import { sdk } from "@/lib/sdk";
 import {
   isReleaseVersion,

@@ -16,11 +16,13 @@ import { Pill } from "@bb/shared-ui/pill";
 import { ThreadUnarchiveButton } from "@bb/shared-ui/thread-unarchive-button";
 import { useUnarchiveThread } from "@/hooks/mutations/thread-state-mutations";
 import {
-  hasThreadSearchableQuery,
   useArchivedThreads,
-  useThreadSearch,
   type UseArchivedThreadsFilters,
 } from "@/hooks/queries/thread-queries";
+import {
+  hasThreadSearchableQuery,
+  useThreadSearch,
+} from "@/hooks/queries/thread-search-queries";
 import { useSidebarNavigation } from "@/hooks/queries/sidebar-navigation-query";
 import type { ArchivedThreadsKindFilter } from "@/hooks/queries/query-keys";
 import { getThreadLocationPath } from "@/lib/route-paths";

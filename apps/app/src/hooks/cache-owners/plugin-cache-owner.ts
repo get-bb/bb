@@ -12,7 +12,7 @@ import {
   type PluginMentionSearchArgs,
   type PluginMentionSearchGroup,
 } from "../queries/plugin-contribution-requests";
-import type { PluginSettingsView } from "../queries/plugin-settings-queries";
+import type { PluginSettingsView } from "../queries/plugin-management-queries";
 import { pluginShellSummaryQueryOptions } from "../queries/plugin-shell-summary-queries";
 import {
   allPluginCatalogSearchQueryKeyPrefix,

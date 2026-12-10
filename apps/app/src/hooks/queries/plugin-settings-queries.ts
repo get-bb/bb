@@ -3,21 +3,14 @@ import type {
   PluginCachePruneResponse,
   PluginRangeUpgrade,
   PluginSafeModeUpdateResponse,
-  PluginSettingDescriptor,
-  PluginSettingsResponse,
 } from "@bb/server-contract";
-import { pluginSettingsUpdateRequestSchema } from "@bb/server-contract";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { applyFullPluginListToShellSummary } from "../cache-owners/plugin-cache-owner";
 import { beginPluginShellSummaryRead } from "../cache-owners/plugin-shell-summary-order";
 import { createPluginsClient } from "./plugin-client";
 import { fetchInstalledPlugins } from "./plugin-list-requests";
 import { PLUGIN_LIST_STALE_TIME_MS } from "./plugin-shell-summary-queries";
-import {
-  pluginListQueryKey,
-  pluginSafeModeQueryKey,
-  pluginSettingsViewQueryKey,
-} from "./query-keys";
+import { pluginListQueryKey, pluginSafeModeQueryKey } from "./query-keys";
 
 type FetchLike = typeof fetch;
 
@@ -161,40 +154,6 @@ export function toPluginListItem(plugin: InstalledPlugin): PluginListItem {
   };
 }
 
-export type PluginSettingFieldDescriptor = PluginSettingDescriptor;
-
-export interface PluginSettingsView {
-  schema: Record<string, PluginSettingFieldDescriptor>;
-  values: PluginSettingsResponse["values"];
-}
-
-async function fetchPluginSettingsView(
-  fetchImpl: FetchLike,
-  pluginId: string,
-): Promise<PluginSettingsView | null> {
-  try {
-    const result = await createPluginsClient(fetchImpl).getSettings({
-      pluginId,
-    });
-    return { schema: result.schema, values: result.values };
-  } catch {
-    return null;
-  }
-}
-
-export async function updatePluginSettings(
-  fetchImpl: FetchLike,
-  pluginId: string,
-  values: Record<string, unknown>,
-): Promise<PluginSettingsView> {
-  const request = pluginSettingsUpdateRequestSchema.parse({ values });
-  const result = await createPluginsClient(fetchImpl).updateSettings({
-    pluginId,
-    values: request.values,
-  });
-  return { schema: result.schema, values: result.values };
-}
-
 export async function setPluginEnabled(
   fetchImpl: FetchLike,
   pluginId: string,
@@ -203,20 +162,6 @@ export async function setPluginEnabled(
   const plugins = createPluginsClient(fetchImpl);
   if (enabled) await plugins.enable({ pluginId });
   else await plugins.disable({ pluginId });
-}
-
-export async function reloadPlugin(
-  fetchImpl: FetchLike,
-  pluginId: string,
-): Promise<void> {
-  await createPluginsClient(fetchImpl).reload({ pluginId });
-}
-
-export async function removePlugin(
-  fetchImpl: FetchLike,
-  pluginId: string,
-): Promise<void> {
-  await createPluginsClient(fetchImpl).remove({ pluginId });
 }
 
 export async function setPluginSafeMode(
@@ -279,22 +224,4 @@ export function useCachedPluginList(): PluginListItem[] | undefined {
     enabled: false,
     select: toPluginListItems,
   }).data;
-}
-
-export function pluginSettingsViewQueryOptions(pluginId: string) {
-  return queryOptions({
-    queryKey: pluginSettingsViewQueryKey(pluginId),
-    queryFn: () => fetchPluginSettingsView(fetch, pluginId),
-    staleTime: 30_000,
-  });
-}
-
-export function usePluginSettingsView(
-  pluginId: string,
-  options: { enabled: boolean },
-) {
-  return useQuery({
-    ...pluginSettingsViewQueryOptions(pluginId),
-    enabled: options.enabled,
-  });
 }

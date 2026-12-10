@@ -36,7 +36,7 @@ import { usePaletteRecentArchivedThreads } from "@/hooks/queries/palette-thread-
 import {
   hasThreadSearchableQuery,
   useThreadSearch,
-} from "@/hooks/queries/thread-queries";
+} from "@/hooks/queries/thread-search-queries";
 import { useRouteNavigate } from "@/components/ui/app-route-anchor";
 import {
   NO_THREADS_MESSAGE,

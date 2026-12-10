@@ -1,6 +1,6 @@
 import type { ProviderCliStatus } from "@bb/host-daemon-contract";
 import { terminalOutputToPlainText } from "@bb/text-utils";
-import type { HostProviderCheck } from "@/hooks/queries/system-queries";
+import type { HostProviderCheck } from "@/hooks/queries/host-provider-state-queries";
 import { operationFailureReason } from "./operation-failure-reason";
 import { viewerIsOnThisComputer } from "@/lib/local-host-daemon-access";
 import type {

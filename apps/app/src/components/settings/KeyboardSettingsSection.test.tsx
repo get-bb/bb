@@ -170,6 +170,9 @@ vi.mock("@/hooks/mutations/settings-mutations", () => ({
     isPending: false,
     mutate: testState.generalMutate,
   }),
+}));
+
+vi.mock("@/hooks/mutations/settings-page-mutations", () => ({
   useUpdateKeyboardSettings: () => ({
     isPending: testState.keyboardPending,
     mutate: testState.mutate,

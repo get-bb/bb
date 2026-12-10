@@ -6,7 +6,8 @@ import { makePluginShellSummary } from "@/test/fixtures/plugins";
 import { markPluginShellSummaryStale } from "@/hooks/cache-owners/plugin-cache-owner";
 import { pluginShellSummaryQueryKey } from "./query-keys";
 import { fetchInstalledPlugins } from "./plugin-list-requests";
-import { removePlugin, toPluginListItem } from "./plugin-settings-queries";
+import { toPluginListItem } from "./plugin-settings-queries";
+import { removePlugin } from "./plugin-management-queries";
 
 const listPlugins = async (f: typeof fetch) => ({
   plugins: (await fetchInstalledPlugins(f)).map(toPluginListItem),
