@@ -5713,6 +5713,19 @@ describe("acp bridge", () => {
       { used: 0, size: 500_000 },
       { used: 17_504, size: 500_000 },
     ]);
+
+    const turn = {
+      totalTokens: 17_531,
+      inputTokens: 224,
+      cachedInputTokens: 17_280,
+      cacheReadInputTokens: 17_280,
+      cacheWriteInputTokens: 0,
+      outputTokens: 27,
+      reasoningOutputTokens: 26,
+    };
+    expect(usageDeltasFor(bbThreadId)).toEqual([
+      { kind: "usage", last: turn, total: turn, modelContextWindow: 500_000 },
+    ]);
   });
 
   it("turns ACP prompt-result usage into per-turn token usage with a running total", async () => {

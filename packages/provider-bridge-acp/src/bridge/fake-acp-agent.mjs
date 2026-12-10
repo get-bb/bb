@@ -105,7 +105,9 @@
  *                            → marker that limits the lost session to the
  *                              first launch
  * - FAKE_ACP_GROK_CONTEXT=1  → advertise Grok model _meta.totalContextTokens
- *                              and prompt-result _meta.usage
+ *                              and prompt-result _meta.usage, counted the
+ *                              way Grok Build counts it (input includes
+ *                              cache reads, reasoning inside output)
  * - FAKE_ACP_PROMPT_USAGE=1  → return ACP PromptResponse.usage, counted the
  *                              way Copilot counts it (input includes cache)
  * - FAKE_ACP_COMPACT_STOP_REASON
@@ -1272,7 +1274,20 @@ async function handlePrompt(message) {
       result: {
         stopReason,
         ...(grokContext
-          ? { _meta: { usage: { inputTokens: 17_504, totalTokens: 17_531 } } }
+          ? {
+              _meta: {
+                usage: {
+                  inputTokens: 17_504,
+                  cachedReadTokens: 17_280,
+                  cacheCreationTokens: 0,
+                  outputTokens: 27,
+                  reasoningTokens: 26,
+                  totalTokens: 17_531,
+                  modelCalls: 1,
+                  numTurns: 1,
+                },
+              },
+            }
           : {}),
         ...(promptUsage
           ? {

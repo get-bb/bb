@@ -15,6 +15,7 @@ import {
   type AcpMaintenanceDialect,
 } from "./bridge/provider-maintenance.js";
 import type { AcpElicitationResponse } from "./elicitation.js";
+import type { AcpPromptUsage } from "./prompt-usage.js";
 import type { AcpAgentCapabilities } from "./client/capabilities.js";
 import { AcpAgentResponseError } from "./bridge/agent-connection.js";
 import type { AcpSessionSteering } from "./steering.js";
@@ -83,6 +84,7 @@ export interface AcpDialect {
   ): Record<string, unknown> | undefined;
   readonly deferBridgeTools?: boolean;
   steering?(capabilities: AcpAgentCapabilities): AcpSessionSteering | undefined;
+  promptUsageFromResult?(result: unknown): AcpPromptUsage | undefined;
 }
 
 export interface AcpNativeQuestion {
@@ -262,6 +264,45 @@ export function grokContextWindowSizeFromSessionModels(
     }
   }
   return undefined;
+}
+
+const grokTokenCountSchema = z.number().int().nonnegative();
+
+const grokPromptUsageResultSchema = z
+  .object({
+    _meta: z
+      .object({
+        usage: z
+          .object({
+            inputTokens: grokTokenCountSchema,
+            outputTokens: grokTokenCountSchema,
+            totalTokens: grokTokenCountSchema,
+            cachedReadTokens: grokTokenCountSchema.nullish(),
+            cacheCreationTokens: grokTokenCountSchema.nullish(),
+            reasoningTokens: grokTokenCountSchema.nullish(),
+          })
+          .passthrough(),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
+export function grokPromptUsageFromResult(
+  result: unknown,
+): AcpPromptUsage | undefined {
+  const parsed = grokPromptUsageResultSchema.safeParse(result);
+  if (!parsed.success) {
+    return undefined;
+  }
+  const usage = parsed.data._meta.usage;
+  return {
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    totalTokens: usage.totalTokens,
+    cachedReadTokens: usage.cachedReadTokens,
+    cachedWriteTokens: usage.cacheCreationTokens,
+    thoughtTokens: usage.reasoningTokens,
+  };
 }
 
 export function grokContextUsageFromPromptResult(
@@ -525,6 +566,7 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   modelSupportFromSessionModels: grokModelSupportFromSessionModels,
   nativeQuestion: GROK_NATIVE_QUESTION,
   steering: () => GROK_STEERING,
+  promptUsageFromResult: grokPromptUsageFromResult,
 };
 
 const ompBashRawInputSchema = z

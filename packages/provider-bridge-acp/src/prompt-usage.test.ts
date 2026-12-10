@@ -1,4 +1,6 @@
+import type { ThreadEventTokenUsageBreakdown } from "@bb/domain";
 import { describe, expect, it } from "vitest";
+import { grokPromptUsageFromResult } from "./dialect.js";
 import {
   breakdownFromPromptUsage,
   nextPromptTokenUsage,
@@ -210,5 +212,123 @@ describe("nextPromptTokenUsage", () => {
       total: { inputTokens: 130, outputTokens: 15, totalTokens: 145 },
     });
     expect(first.total.inputTokens).toBe(100);
+  });
+});
+
+describe("grokPromptUsageFromResult", () => {
+  const grokResult = (usage: {
+    inputTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+    cachedReadTokens: number;
+    reasoningTokens: number;
+  }) => ({
+    stopReason: "end_turn",
+    _meta: {
+      usage: {
+        ...usage,
+        cacheCreationTokens: 0,
+        modelCalls: 1,
+        numTurns: 1,
+      },
+    },
+  });
+  const results = [
+    grokResult({
+      inputTokens: 25_293,
+      outputTokens: 31,
+      totalTokens: 25_324,
+      cachedReadTokens: 1_664,
+      reasoningTokens: 30,
+    }),
+    grokResult({
+      inputTokens: 25_483,
+      outputTokens: 31,
+      totalTokens: 25_514,
+      cachedReadTokens: 25_216,
+      reasoningTokens: 30,
+    }),
+    grokResult({
+      inputTokens: 25_542,
+      outputTokens: 29,
+      totalTokens: 25_571,
+      cachedReadTokens: 25_472,
+      reasoningTokens: 28,
+    }),
+  ];
+
+  it("reads _meta.usage, which the top-level reader does not see", () => {
+    expect(promptUsageFromResult(results[0])).toBeUndefined();
+    expect(grokPromptUsageFromResult(results[0])).toEqual({
+      inputTokens: 25_293,
+      outputTokens: 31,
+      totalTokens: 25_324,
+      cachedReadTokens: 1_664,
+      cachedWriteTokens: 0,
+      thoughtTokens: 30,
+    });
+  });
+
+  it("ignores results without a complete _meta.usage", () => {
+    expect(grokPromptUsageFromResult({ stopReason: "end_turn" })).toBe(
+      undefined,
+    );
+    expect(
+      grokPromptUsageFromResult({
+        stopReason: "end_turn",
+        _meta: { usage: { inputTokens: 17_504, totalTokens: 17_531 } },
+      }),
+    ).toBeUndefined();
+    expect(grokPromptUsageFromResult(null)).toBeUndefined();
+  });
+
+  it("maps three recorded Grok Build 1.0.106 turns to the session total grok usage reports (live probe)", () => {
+    let total: ThreadEventTokenUsageBreakdown | null = null;
+    const lasts: ThreadEventTokenUsageBreakdown[] = [];
+    for (const result of results) {
+      const usage = grokPromptUsageFromResult(result);
+      expect(usage).toBeDefined();
+      const next = nextPromptTokenUsage(total, usage!);
+      total = next.total;
+      lasts.push(next.last);
+    }
+    expect(lasts).toEqual([
+      {
+        totalTokens: 25_324,
+        inputTokens: 23_629,
+        cachedInputTokens: 1_664,
+        cacheReadInputTokens: 1_664,
+        cacheWriteInputTokens: 0,
+        outputTokens: 31,
+        reasoningOutputTokens: 30,
+      },
+      {
+        totalTokens: 25_514,
+        inputTokens: 267,
+        cachedInputTokens: 25_216,
+        cacheReadInputTokens: 25_216,
+        cacheWriteInputTokens: 0,
+        outputTokens: 31,
+        reasoningOutputTokens: 30,
+      },
+      {
+        totalTokens: 25_571,
+        inputTokens: 70,
+        cachedInputTokens: 25_472,
+        cacheReadInputTokens: 25_472,
+        cacheWriteInputTokens: 0,
+        outputTokens: 29,
+        reasoningOutputTokens: 28,
+      },
+    ]);
+    expect(total).toEqual({
+      totalTokens: 76_409,
+      inputTokens: 23_966,
+      cachedInputTokens: 52_352,
+      cacheReadInputTokens: 52_352,
+      cacheWriteInputTokens: 0,
+      outputTokens: 91,
+      reasoningOutputTokens: 88,
+    });
   });
 });

@@ -461,7 +461,9 @@ function emitPromptTokenUsage(
   session: AcpThreadSession,
   result: unknown,
 ): void {
-  const usage = promptUsageFromResult(result);
+  const usage =
+    promptUsageFromResult(result) ??
+    session.dialect.promptUsageFromResult?.(result);
   if (usage === undefined) {
     return;
   }
@@ -472,7 +474,10 @@ function emitPromptTokenUsage(
       kind: "usage",
       last,
       total,
-      modelContextWindow: session.model.snapshot().usage?.size ?? null,
+      modelContextWindow:
+        session.model.snapshot().usage?.size ??
+        session.grokContextWindowSize ??
+        null,
     },
   ]);
 }
