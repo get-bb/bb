@@ -75,6 +75,15 @@ function groupStatus(
   return "completed";
 }
 
+function groupTurnId(
+  children: readonly ThreadTimelineViewRow[],
+): string | null {
+  for (const child of children) {
+    if (child.turnId !== null) return child.turnId;
+  }
+  return null;
+}
+
 function sameRows(
   previous: readonly ThreadTimelineViewRow[],
   next: readonly ThreadTimelineViewRow[],
@@ -173,7 +182,7 @@ function resolveEntries(
             status,
             children,
             threadId: first.threadId,
-            turnId: first.turnId,
+            turnId: groupTurnId(children),
             startedAt: first.startedAt,
             createdAt: first.createdAt,
             sourceSeqStart: Math.min(

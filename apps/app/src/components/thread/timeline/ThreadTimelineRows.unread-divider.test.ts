@@ -4,6 +4,11 @@ import { renderHook } from "@testing-library/react";
 import { buildTimelineViewRows } from "@bb/thread-view";
 import { describe, expect, it } from "vitest";
 import type { TimelineRow } from "@bb/server-contract";
+import type {
+  PluginTimelineTransformEntry,
+  PluginTimelineTransformRow,
+} from "@get-bb/plugin-sdk";
+import type { PluginTimelineTransformSlot } from "@/lib/plugin-slots";
 import {
   commandRow,
   conversationRow,
@@ -15,6 +20,7 @@ import {
   buildTimelineRowsListItems,
   useLoadedUnreadDividerPlacement,
 } from "./ThreadTimelineRows";
+import { applyTimelineTransforms } from "./timeline-transforms";
 
 const DIVIDER = "__divider__";
 
@@ -22,13 +28,48 @@ function readUntil(cutoffAt: number): ThreadTimelineUnreadDividerPlacement {
   return { cutoffAt };
 }
 
+const FOLD_WORK: PluginTimelineTransformSlot = {
+  pluginId: "fold-work",
+  generation: 1,
+  id: "fold-work",
+  transform({ rows }) {
+    const out: PluginTimelineTransformEntry[] = [];
+    let run: PluginTimelineTransformRow[] = [];
+    const flush = () => {
+      if (run.length > 0) {
+        out.push({ kind: "group", id: run[0]!.id, label: "Worked", rows: run });
+      }
+      run = [];
+    };
+    for (const row of rows) {
+      if (row.kind === "user-message" || row.kind === "assistant-message") {
+        flush();
+        out.push(row);
+      } else {
+        run.push(row);
+      }
+    }
+    flush();
+    return out;
+  },
+};
+
 function renderTopLevelSequence(
   timelineRows: TimelineRow[],
   unreadDividerPlacement: ThreadTimelineUnreadDividerPlacement | null,
   scopeActive = false,
+  transforms: readonly PluginTimelineTransformSlot[] = [],
 ): string[] {
   return buildTimelineRowsListItems({
-    rows: buildTimelineViewRows(timelineRows),
+    rows: applyTimelineTransforms(
+      buildTimelineViewRows(timelineRows),
+      transforms,
+      {
+        thread: { id: "thr_1", providerId: "codex" },
+        scope: "top-level",
+        running: scopeActive,
+      },
+    ),
     scopeActive,
     unreadDividerPlacement,
   }).map((item) => {
@@ -121,6 +162,27 @@ describe("unread divider placement", () => {
     );
 
     expect(sequence).toEqual(["user", "system", "work", DIVIDER, "assistant"]);
+  });
+
+  it("lands on the final answer when a plugin folds the setup row into the turn's work", () => {
+    const timelineRows = [
+      userMessage(100),
+      systemRow({ id: "provisioned", seq: 150, startedAt: 150 }),
+      command(200),
+      command(250),
+      assistantMessage(300),
+    ];
+
+    expect(renderTopLevelSequence(timelineRows, readUntil(100))).toEqual([
+      "user",
+      "system",
+      "step-summary",
+      DIVIDER,
+      "assistant",
+    ]);
+    expect(
+      renderTopLevelSequence(timelineRows, readUntil(100), false, [FOLD_WORK]),
+    ).toEqual(["user", "group", DIVIDER, "assistant"]);
   });
 
   it("lands on the final answer of a collapsed turn the same way", () => {
