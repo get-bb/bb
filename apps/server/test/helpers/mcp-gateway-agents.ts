@@ -97,6 +97,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
       mode?: FakeServerMode;
       notes?: boolean;
       skills?: boolean;
+      tasks?: boolean;
       toolsOnly?: boolean;
     } = {},
   ) {
@@ -109,6 +110,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
       name: name.toLowerCase(),
       notes: options.notes,
       skills: options.skills,
+      tasks: options.tasks,
       toolsOnly: options.toolsOnly,
     });
     cleanup(async () => {
@@ -124,6 +126,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
       mode?: FakeServerMode;
       notes?: boolean;
       skills?: boolean;
+      tasks?: boolean;
       toolsOnly?: boolean;
     } = {},
   ) {
