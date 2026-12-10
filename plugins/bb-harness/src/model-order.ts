@@ -64,7 +64,7 @@ const TIER_RULES: readonly TierRule[] = [
   },
   {
     pattern: /(?:^|[-\s])(codex|code)(?:$|[-\s])/iu,
-    bucket: "codex",
+    bucket: "code",
     score: 42,
   },
   {
