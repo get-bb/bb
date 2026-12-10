@@ -78,7 +78,9 @@ await sdk.threads.update({ threadId: thread.id, sectionId });
 // isHidden (bb's list filters these out; the array keeps them),
 // environment { id, name, branchName, path, isWorktree, providerId,
 // workspaceDisplayKind }, where workspaceDisplayKind is deprecated
-// compatibility data; host { id, name, experimental_icon } (the machine's
+// compatibility data; experimental_workEnvironmentIds (the environments the
+// thread made or had attached, ready first then newest; a thread whose agent
+// runs on the bb server has a null environment and works in these); host { id, name, experimental_icon } (the machine's
 // kind-and-OS icon name for experimental_Icon), createdAt, updatedAt, lastReadAt,
 // latestAttentionAt, and `indicator` (bb's resolved status kind) +
 // `indicatorLabel` (its a11y string). Draw it with `experimental_ThreadStatusGlyph`
@@ -112,7 +114,8 @@ const one = experimental_useThread(thread.id); // { status: loading | ready | no
 // `experimental_ProviderIcon` alias (`providerKind="environment"`, `provider={entry}`):
 const { providers: environmentProviders } = useEnvironmentProviders();
 
-// Pull requests: read the GitHub PR Status plugin by thread.environment?.id
+// Pull requests: read the GitHub PR Status plugin by thread.environment?.id,
+// or by thread.experimental_workEnvironmentIds when environment is null
 // (references/frontend-pull-requests.md).
 
 navigate.toThread(id, { split: true }); // bb's split placement rules

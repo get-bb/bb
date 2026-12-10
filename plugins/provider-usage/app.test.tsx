@@ -147,6 +147,7 @@ function threadOnMachine(
     lastReadAt: 1,
     latestAttentionAt: 1,
     experimental_statusChangedAt: 0,
+    experimental_workEnvironmentIds: [],
   };
 }
 

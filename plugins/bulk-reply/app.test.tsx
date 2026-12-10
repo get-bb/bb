@@ -71,6 +71,7 @@ function sidebarThread(id: string): PluginSidebarThread {
     lastReadAt: 1,
     latestAttentionAt: 1,
     experimental_statusChangedAt: 0,
+    experimental_workEnvironmentIds: [],
   };
 }
 
