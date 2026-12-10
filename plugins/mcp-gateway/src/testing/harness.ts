@@ -209,7 +209,7 @@ export async function modernRequest(
     extensions?: Record<string, Record<string, unknown>>;
   },
 ): Promise<z.infer<typeof rpcReplySchema> & { status: number }> {
-  const named = input.params.name ?? input.params.taskId;
+  const named = input.params.name ?? input.params.taskId ?? input.params.uri;
   const name: Record<string, string> =
     typeof named === "string" ? { "mcp-name": named } : {};
   const capabilities = {
