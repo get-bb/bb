@@ -43,6 +43,7 @@ import type {
   PluginServerBridgeFactory,
 } from "./server-bridge-contract.js";
 import type {
+  ExperimentalPluginActor,
   ExperimentalPluginRpcHandlersWithContext,
   PluginRpcContract,
   StandardSchemaV1,
@@ -1121,6 +1122,12 @@ export interface PluginCliContext {
   threadId?: string;
   projectId?: string;
   /**
+   * Who ran the command, as core resolved it. `threadId` is what the CLI
+   * sent; an `agent` actor says whether the thread's token proved it. bb sets
+   * it on every command; a test harness may leave it out.
+   */
+  experimental_actor?: ExperimentalPluginActor;
+  /**
    * Aborted when the invoking CLI HTTP request disconnects or this plugin
    * instance is reloaded, disabled or removed.
    */
@@ -1137,7 +1144,17 @@ export type PluginInteractionCancelReason =
   | "timeout";
 
 export type PluginInteractionResult =
-  | { outcome: "submitted"; value: JsonValue }
+  | {
+      outcome: "submitted";
+      value: JsonValue;
+      /**
+       * Who submitted the form: the person in the app, a thread's agent
+       * (`bb thread interactions respond`), or a plugin through `bb.sdk`.
+       * bb sets it on every submission; treat a missing value as unknown,
+       * not as the person.
+       */
+      experimental_answeredBy?: ExperimentalPluginActor;
+    }
   | { outcome: "cancelled"; reason: PluginInteractionCancelReason };
 
 /**
@@ -1165,6 +1182,13 @@ export interface PluginInteractionRequest {
   payload: JsonValue;
   /** Defaults to ten minutes; capped at seven days. */
   timeoutMs?: number;
+  /**
+   * Only the person may answer: bb refuses a submission from a thread's
+   * agent (any thread, with or without its token) or from a plugin with
+   * HTTP 403 `interaction_needs_person`, and the form stays open for the
+   * person. Use it for forms that approve something on the person's behalf.
+   */
+  experimental_personOnly?: boolean;
   /**
    * How the form reads as a timeline row while it waits and once it settles,
    * in the same shape as a native tool's presentation. bb fills what is left

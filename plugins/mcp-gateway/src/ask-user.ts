@@ -5,6 +5,7 @@ import {
 } from "@get-bb/plugin-sdk/provider-bridge";
 import type { PluginUi } from "@get-bb/plugin-sdk";
 import type { AskUser } from "./engine/interact.js";
+import { answeredByAgent } from "./person.js";
 import { ELICITATION_RENDERER_ID } from "./renderer-ids.js";
 
 const ROW_LABEL_MAX_LENGTH = 80;
@@ -43,6 +44,7 @@ export function createAskUser(
         title: clamp(`${connection.name} is asking`),
         payload: elicitation,
         timeoutMs: options.timeoutMs,
+        experimental_personOnly: true,
         presentation: {
           label: {
             pending: clamp(`${connection.name} is asking`),
@@ -53,6 +55,8 @@ export function createAskUser(
       { signal },
     );
     if (result.outcome === "cancelled") return { action: "cancel" };
+    if (answeredByAgent(result, `answer ${connection.name}`) !== null)
+      return { action: "cancel" };
     const response = experimental_mcpElicitationResponseSchema.safeParse(
       result.value,
     );

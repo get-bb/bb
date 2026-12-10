@@ -2,7 +2,10 @@ import {
   defineRpcContract,
   experimental_PluginRpcRefusal,
 } from "@get-bb/plugin-sdk";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type {
+  BbPluginApi,
+  ExperimentalPluginRpcHandlerContext,
+} from "@get-bb/plugin-sdk";
 import type { Context } from "hono";
 import { z } from "zod";
 import { ACCESS_MIGRATIONS, createAccessStore } from "./access.js";
@@ -27,6 +30,7 @@ import { contributeNativeMcpServer } from "./native.js";
 import { setUpSignIn } from "./oauth/plugin.js";
 import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
 import { OAUTH_MIGRATIONS } from "./oauth/store.js";
+import { isPerson, needsPersonMessage } from "./person.js";
 import { loadSecretBox } from "./secrets.js";
 import { createSignInPrompt } from "./sign-in-card.js";
 import type { SignInPrompt } from "./sign-in-card.js";
@@ -157,6 +161,43 @@ async function refusing<T>(run: () => T | Promise<T>): Promise<T> {
     }
     throw error;
   }
+}
+
+function personOnly<Input, Output>(
+  what: string,
+  handler: (input: Input) => Output,
+): (input: Input, context: ExperimentalPluginRpcHandlerContext) => Output {
+  return (input, context) => {
+    if (!isPerson(context.experimental_actor)) {
+      throw new experimental_PluginRpcRefusal({
+        code: "forbidden",
+        message: needsPersonMessage(context.experimental_actor, what),
+      });
+    }
+    return handler(input);
+  };
+}
+
+function personOnlySignIn(handlers: ReturnType<typeof signInRpcHandlers>): {
+  [Method in keyof typeof handlers]: (
+    input: Parameters<(typeof handlers)[Method]>[0],
+    context: ExperimentalPluginRpcHandlerContext,
+  ) => ReturnType<(typeof handlers)[Method]>;
+} {
+  return {
+    "connections.signIn": personOnly(
+      "sign in to a connection",
+      handlers["connections.signIn"],
+    ),
+    "connections.finishSignIn": personOnly(
+      "finish a sign-in",
+      handlers["connections.finishSignIn"],
+    ),
+    "connections.signOut": personOnly(
+      "sign out of a connection",
+      handlers["connections.signOut"],
+    ),
+  };
 }
 
 export interface GatewayPluginOptions {
@@ -301,26 +342,38 @@ export function setUpGateway(
       connections: service.list(),
       projects: await projects(),
     }),
-    "connections.add": (input) => refusing(() => service.add(input)),
-    "connections.update": ({ connection, update }) =>
-      refusing(async () => ({
-        connection: await service.update(connection, update),
-      })),
-    "connections.setHeaderValues": ({ connection, values }) =>
-      refusing(async () => ({
-        connection: await service.setHeaderValues(connection, values),
-      })),
-    "connections.remove": ({ connection }) =>
+    "connections.add": personOnly("add a connection", (input) =>
+      refusing(() => service.add(input)),
+    ),
+    "connections.update": personOnly(
+      "change a connection",
+      ({ connection, update }) =>
+        refusing(async () => ({
+          connection: await service.update(connection, update),
+        })),
+    ),
+    "connections.setHeaderValues": personOnly(
+      "enter a connection's keys",
+      ({ connection, values }) =>
+        refusing(async () => ({
+          connection: await service.setHeaderValues(connection, values),
+        })),
+    ),
+    "connections.remove": personOnly("remove a connection", ({ connection }) =>
       refusing(async () => ({
         removed: (await service.remove(connection)).id,
       })),
+    ),
     "connections.test": ({ connection }) =>
       refusing(() => service.test(connection)),
     "tools.list": ({ connection }) => refusing(() => service.tools(connection)),
-    "tools.setEnabled": ({ connection, tool, enabled }) =>
-      refusing(() => ({
-        connection: service.setTool(connection, tool, enabled),
-      })),
+    "tools.setEnabled": personOnly(
+      "switch a tool",
+      ({ connection, tool, enabled }) =>
+        refusing(() => ({
+          connection: service.setTool(connection, tool, enabled),
+        })),
+    ),
     "access.project": async ({ projectId }) => {
       const project = (await projects()).find(
         (candidate) => candidate.id === projectId,
@@ -336,14 +389,17 @@ export function setUpGateway(
         connections: service.access({ threadId: null, projectId }),
       };
     },
-    "access.setProject": ({ projectId, connection, override }) =>
-      refusing(() => ({
-        connection: service.setAccess(
-          connection,
-          { kind: "project", id: projectId },
-          override,
-        ),
-      })),
+    "access.setProject": personOnly(
+      "switch a connection for a project",
+      ({ projectId, connection, override }) =>
+        refusing(() => ({
+          connection: service.setAccess(
+            connection,
+            { kind: "project", id: projectId },
+            override,
+          ),
+        })),
+    ),
     "access.thread": async ({ threadId }) => {
       const projectId = await projectOfThread(threadId);
       return {
@@ -352,21 +408,25 @@ export function setUpGateway(
         connections: service.access({ threadId, projectId }),
       };
     },
-    "access.setThread": ({ threadId, connection, override }) =>
-      refusing(() => ({
-        connection: service.setAccess(
-          connection,
-          { kind: "thread", id: threadId },
-          override,
-        ),
-      })),
+    "access.setThread": personOnly(
+      "switch a connection for a thread",
+      ({ threadId, connection, override }) =>
+        refusing(() => ({
+          connection: service.setAccess(
+            connection,
+            { kind: "thread", id: threadId },
+            override,
+          ),
+        })),
+    ),
     "imports.machines": machines,
     "imports.scan": (input) => refusing(() => imports.scan(input)),
-    "imports.apply": (input) =>
+    "imports.apply": personOnly("import connections", (input) =>
       refusing(() => imports.apply(input, { createdBy: "user" })),
+    ),
     "imports.needsValues": ({ connection }) =>
       refusing(() => needsValues(connection)),
-    ...signInRpcHandlers(access.signIn),
+    ...personOnlySignIn(signInRpcHandlers(access.signIn)),
   });
 
   const manage = createManage({

@@ -47,7 +47,10 @@ import type {
   LoggedWorkSessionDeps,
   ServerLogger,
 } from "../../types.js";
-import type { PluginInteractionRequest } from "@get-bb/plugin-sdk";
+import type {
+  ExperimentalPluginActor,
+  PluginInteractionRequest,
+} from "@get-bb/plugin-sdk";
 import { productionErrorLogFields } from "../lib/error-log-fields.js";
 import {
   threadEnvironmentUnavailableDetails,
@@ -141,8 +144,29 @@ export type PluginInteractionCancelReason =
   | "timeout";
 
 export type PluginInteractionResult =
-  | { outcome: "submitted"; value: JsonValue }
+  | {
+      outcome: "submitted";
+      value: JsonValue;
+      experimental_answeredBy: ExperimentalPluginActor;
+    }
   | { outcome: "cancelled"; reason: PluginInteractionCancelReason };
+
+const BB_ACTOR: ExperimentalPluginActor = { kind: "bb" };
+
+function describeActor(actor: ExperimentalPluginActor): string {
+  switch (actor.kind) {
+    case "agent":
+      return actor.verified
+        ? `the agent of thread ${actor.threadId}`
+        : `a command in thread ${actor.threadId}'s environment`;
+    case "plugin":
+      return `the plugin ${actor.pluginId}`;
+    case "bb":
+      return "bb itself";
+    case "person":
+      return "the person";
+  }
+}
 
 type DescribePluginSubmission = NonNullable<
   PluginInteractionRequest["describeSubmission"]
@@ -157,6 +181,7 @@ interface RequestPluginInteractionArgs {
   presentation: ThreadEventItemPresentation;
   describeSubmission: DescribePluginSubmission | null;
   timeoutMs: number;
+  personOnly?: boolean;
   signal?: AbortSignal;
   owner: PluginInteractionOwner;
 }
@@ -171,6 +196,7 @@ interface PluginInteractionWaiter {
   timer: ReturnType<typeof setTimeout>;
   removeAbortListener: () => void;
   describeSubmission: DescribePluginSubmission | null;
+  personOnly: boolean;
   submitting: boolean;
 }
 
@@ -610,6 +636,7 @@ export class PendingInteractionLifecycle {
         removeAbortListener: () =>
           args.signal?.removeEventListener("abort", abort),
         describeSubmission: args.describeSubmission,
+        personOnly: args.personOnly === true,
         submitting: false,
       });
     });
@@ -673,6 +700,7 @@ export class PendingInteractionLifecycle {
     interactionId: string;
     threadId: string;
     value: JsonValue;
+    answeredBy?: ExperimentalPluginActor;
   }): Promise<PendingInteraction> {
     const current = this.getThreadInteraction(args);
     if (isPluginExtensionPendingInteraction(current)) {
@@ -689,7 +717,9 @@ export class PendingInteractionLifecycle {
     interactionId: string;
     threadId: string;
     value: JsonValue;
+    answeredBy?: ExperimentalPluginActor;
   }): Promise<PendingInteraction> {
+    const answeredBy = args.answeredBy ?? BB_ACTOR;
     const current = this.getThreadInteraction(args);
     if (!isPluginPendingInteraction(current)) {
       throw new ApiError(400, "invalid_request", "Plugin interaction expected");
@@ -703,6 +733,14 @@ export class PendingInteractionLifecycle {
         reason: "request-aborted",
       });
       throw buildResolveConflictError(interrupted);
+    }
+    if (waiter.personOnly && answeredBy.kind !== "person") {
+      throw new ApiError(
+        403,
+        "interaction_needs_person",
+        `Only the person can answer this form, in the bb app or with the bb CLI outside a thread; it was answered by ${describeActor(answeredBy)}. The form is still open.`,
+        { details: { answeredBy } },
+      );
     }
     if (waiter.submitting) {
       throw new ApiError(
@@ -734,6 +772,7 @@ export class PendingInteractionLifecycle {
     this.settlePluginWaiter(interaction.id, {
       outcome: "submitted",
       value: args.value,
+      experimental_answeredBy: answeredBy,
     });
     this.settlePluginInteractionTerminalSideEffects(interaction);
     return interaction;

@@ -13,6 +13,7 @@ import type {
   SecretSpec,
 } from "./manage.js";
 import { signInCommands } from "./oauth/cli.js";
+import { isPerson, needsPersonMessage } from "./person.js";
 import type { SignInService } from "./oauth/sign-in.js";
 import type {
   AccessEntry,
@@ -255,13 +256,25 @@ export function createCli(dependencies: CliDependencies) {
   const { service, gateway, tokens, manage } = dependencies;
   const inThread = async (
     context: PluginCliContext,
+    what: string | null,
   ): Promise<ManageContext | null> => {
-    const threadId = context.threadId;
-    if (threadId === undefined || threadId === "") return null;
+    const actor = context.experimental_actor;
+    const threadId =
+      actor?.kind === "agent" ? actor.threadId : (context.threadId ?? "");
+    if (threadId === "") {
+      if (what !== null && actor !== undefined && !isPerson(actor)) {
+        throw new PluginCliError(needsPersonMessage(actor, what), {
+          code: "needs_person",
+          hint: "Run it from a thread, where it asks the person with a card, or ask the person to run it.",
+        });
+      }
+      return null;
+    }
     return {
       threadId,
       projectId:
-        context.projectId ?? (await dependencies.projectOfThread(threadId)),
+        (threadId === context.threadId ? context.projectId : undefined) ??
+        (await dependencies.projectOfThread(threadId)),
       signal: new AbortController().signal,
       via: "cli",
     };
@@ -354,7 +367,7 @@ export function createCli(dependencies: CliDependencies) {
         async run(input, context) {
           try {
             const { url } = input.positionals;
-            const thread = await inThread(context);
+            const thread = await inThread(context, "add a connection");
             const asked = input.options["ask-header"] ?? [];
             if (thread !== null) {
               noSecretsFromThread(
@@ -455,7 +468,7 @@ export function createCli(dependencies: CliDependencies) {
         ],
         async run(input, context) {
           try {
-            const thread = await inThread(context);
+            const thread = await inThread(context, "change a connection");
             const asked = input.options["ask-header"] ?? [];
             if (thread !== null) {
               noSecretsFromThread(
@@ -546,7 +559,10 @@ export function createCli(dependencies: CliDependencies) {
         async run(input, context) {
           try {
             const { project, thread, set } = input.options;
-            const caller = await inThread(context);
+            const caller = await inThread(
+              context,
+              set === undefined ? null : "switch a connection",
+            );
             if (caller !== null && set !== undefined) {
               const override = set === "default" ? null : set;
               if (project !== undefined || thread !== undefined) {
@@ -628,7 +644,7 @@ export function createCli(dependencies: CliDependencies) {
                 hint: "For example: bb mcp-gateway tool linear delete_issue off",
               });
             }
-            const thread = await inThread(context);
+            const thread = await inThread(context, "switch a tool");
             if (thread !== null) {
               return fromOutcome(
                 await manage.update(thread, {
@@ -662,7 +678,7 @@ export function createCli(dependencies: CliDependencies) {
         options: { json: JSON_OPTION },
         async run(input, context) {
           try {
-            const thread = await inThread(context);
+            const thread = await inThread(context, "turn a connection on");
             if (thread !== null) {
               return fromOutcome(
                 await manage.update(thread, {
@@ -713,7 +729,7 @@ export function createCli(dependencies: CliDependencies) {
         options: { json: JSON_OPTION },
         async run(input, context) {
           try {
-            const thread = await inThread(context);
+            const thread = await inThread(context, "remove a connection");
             if (thread !== null) {
               return fromOutcome(
                 await manage.remove(thread, {
@@ -866,7 +882,24 @@ export function createCli(dependencies: CliDependencies) {
         },
         async run(input, context) {
           const ttlMs = input.options.ttl;
-          const threadId = input.options.thread ?? context.threadId ?? null;
+          const actor = context.experimental_actor;
+          const ownThread =
+            actor?.kind === "agent" ? actor.threadId : context.threadId;
+          if (
+            actor !== undefined &&
+            !isPerson(actor) &&
+            input.options.thread !== undefined &&
+            input.options.thread !== ownThread
+          ) {
+            throw new PluginCliError(
+              needsPersonMessage(actor, "print a token for another thread"),
+              {
+                code: "needs_person",
+                hint: "Leave out --thread to get a token for the calling thread.",
+              },
+            );
+          }
+          const threadId = input.options.thread ?? ownThread ?? null;
           const projectId =
             input.options.thread === undefined
               ? (context.projectId ?? null)
@@ -901,7 +934,7 @@ export function createCli(dependencies: CliDependencies) {
         dependencies.machines,
         dependencies.needsValues,
         async (context, request) => {
-          const thread = await inThread(context);
+          const thread = await inThread(context, "import connections");
           if (thread === null) return null;
           const home = homeFromThread(
             request.home,
@@ -923,7 +956,18 @@ export function createCli(dependencies: CliDependencies) {
           );
         },
       ),
-      ...signInCommands(dependencies.signIn),
+      ...signInCommands(dependencies.signIn, async (context, request) => {
+        const thread = await inThread(context, "sign in to a connection");
+        return thread === null
+          ? null
+          : fromOutcome(
+              await manage.signIn(thread, {
+                connection: request.connection,
+                reason: null,
+              }),
+              request.json,
+            );
+      }),
     },
   });
 }

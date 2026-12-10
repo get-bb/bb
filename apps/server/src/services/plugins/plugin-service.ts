@@ -34,6 +34,7 @@ import {
   type ExperimentalPluginProviderEnvContext,
   type ExperimentalPluginProviderEnvHealthContext,
   type PluginRpcError,
+  type ExperimentalPluginActor,
   type ExperimentalPluginRpcCaller,
   type ExperimentalPluginRpcUser,
 } from "@get-bb/plugin-sdk";
@@ -472,6 +473,8 @@ export interface PluginService {
    * Runs `handler` on the plugin instance that registered it. The handler's
    * `experimental_signal` aborts when `signal` aborts (null: the caller cannot
    * cancel) or when that instance is reloaded, disabled or removed.
+   * `actor` is who made the request; bb's own calls leave it out and are
+   * `{ kind: "bb" }`.
    */
   invokeRpcHandler(
     owner: LoadedPlugin,
@@ -481,6 +484,7 @@ export interface PluginService {
     caller: ExperimentalPluginRpcCaller,
     user: ExperimentalPluginRpcUser,
     signal: AbortSignal | null,
+    actor?: ExperimentalPluginActor,
   ): Promise<
     { ok: true; result: JsonValue } | { ok: false; error: PluginRpcError }
   >;
@@ -2443,6 +2447,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       caller,
       user,
       signal,
+      actor = { kind: "bb" },
     ) {
       const outcome = await invokeWrapped(
         owner,
@@ -2459,6 +2464,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
             result = await handler.handler(parsedInput, {
               experimental_caller: caller,
               experimental_user: user,
+              experimental_actor: actor,
               experimental_signal: invocationSignal,
             });
           } catch (error) {

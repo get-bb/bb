@@ -834,6 +834,35 @@ plugins' memory make the token a meaningful boundary for third-party plugins.
 bb account relies on it to keep `/api/connect/` requests, credential reads,
 refused-credential reports, and credential adoption to the connect plugin.
 
+## Request actor (`ExperimentalPluginActor`, `experimental_actor`, `experimental_answeredBy`, `experimental_personOnly`)
+
+Who made a request, as core resolves it from the request's credential and
+headers (`actorOfRequestSource` in `apps/server/src/request-context.ts`):
+`{ kind: "person", via: "app" | "cli" | "api" }`, `{ kind: "agent", threadId,
+verified }` (the `bb` CLI with a thread's `BB_THREAD_TOKEN` is verified; a
+CLI request naming a thread without its token is not), `{ kind: "plugin",
+pluginId }` for a plugin's `bb.sdk`, and `{ kind: "bb" }` for core's own rpc
+calls. It reaches rpc handlers (`ExperimentalPluginRpcHandlerContext.experimental_actor`),
+CLI commands (`PluginCliContext.experimental_actor`) and submitted forms
+(`PluginInteractionResult.experimental_answeredBy`).
+`PluginInteractionRequest.experimental_personOnly` makes core refuse
+`POST /threads/:id/interactions/:id/respond` from anyone but a person with 403
+`interaction_needs_person`, leaving the form open. The fake host reports and
+enforces the same (SDK 0.6.256).
+
+Docs: `backend-sdk.md`, `backend-cli-agents.md`.
+
+Core callers: none in core; the MCP gateway makes its approval, key, sign-in
+and question cards person-only and refuses changing rpc methods from
+non-person actors. Tests: `apps/server/test/services/plugins/plugin-actor.test.ts`.
+
+Before stabilizing, audit whether "person" should be split by credential
+(device sign-in, local token, open access) now that it cannot distinguish an
+agent holding the owner's credential, whether a plugin acting for a thread
+(bb harness) should be able to name that thread, whether HTTP routes need the
+same actor next to `bb.http.experimental_caller`, and whether
+`experimental_caller` should fold into it.
+
 ## RPC user (`ExperimentalPluginRpcHandlerContext.experimental_user`)
 
 Every `bb.rpc.register` handler receives `experimental_user: { id }`, the bb

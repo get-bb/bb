@@ -139,6 +139,19 @@ itself act for the owner. A personal bb has one user. Tests set it with
 `harness.callRpc(method, input, { experimental_user })`; the default is
 `{ id: "usr_fake_owner" }`.
 
+The context's `experimental_actor` (SDK 0.6.256) says who made the call, an
+`ExperimentalPluginActor`: `{ kind: "person", via: "app" | "cli" | "api" }`,
+`{ kind: "agent", threadId, verified }` for a thread's agent (`verified` when
+the `bb` CLI sent that thread's `BB_THREAD_TOKEN`, false when it only named
+the thread with `BB_THREAD_ID`), `{ kind: "plugin", pluginId }` for a
+plugin's `bb.sdk` (bb harness's `bb` tool included), or `{ kind: "bb" }` for
+bb's own calls. Refuse a change that must come from the person when the actor
+is not `person`; core cannot tell the person from a program that holds the
+owner's credential and leaves out the thread headers on purpose. Tests set it
+with `harness.callRpc(method, input, { experimental_actor })`; the default is
+`{ kind: "person", via: "app" }`. A CLI command gets the same value as
+`ctx.experimental_actor`.
+
 The context's `experimental_signal` aborts when the caller stops waiting
 (its HTTP request disconnects) or when this plugin generation is reloaded,
 disabled or removed. Pass it to long work and stop when it aborts.

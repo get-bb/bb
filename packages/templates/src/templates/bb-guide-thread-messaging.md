@@ -113,6 +113,9 @@ Interactions:
 
   `answer` may skip questions that `show` marks Optional.
   `show` prints a plugin form's `Data` so you can shape the `--value` JSON.
+  A form that approves something for the user (MCP connection cards) takes an
+  answer only from the user: `respond` from an agent's shell fails with
+  `interaction_needs_person` and the form stays open for them.
   A provider's plugin-defined request cannot be cancelled; stop the thread to
   back out of it.
 

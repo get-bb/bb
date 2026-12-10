@@ -27,6 +27,7 @@ import {
 } from "./connections.js";
 import type { EraPreference } from "./connections.js";
 import type { FoundServer, ImportService } from "./import/contract.js";
+import { answeredByAgent } from "./person.js";
 import { credentialWarnings, digestOf, maskAddress } from "./proposal.js";
 import { APPROVAL_RENDERER_ID, SECRET_RENDERER_ID } from "./renderer-ids.js";
 import type { SignInPrompt } from "./sign-in-card.js";
@@ -564,6 +565,7 @@ export function createManage(deps: ManageDependencies): Manage {
         title: clamp(card.title),
         payload,
         timeoutMs: approvalTimeoutMs,
+        experimental_personOnly: true,
         presentation: {
           label: {
             pending: clamp(`Waiting for approval to ${card.summary}`),
@@ -603,6 +605,8 @@ export function createManage(deps: ManageDependencies): Manage {
       }
       return no(closedMessage(result.reason, card.summary));
     }
+    const byAgent = answeredByAgent(result, card.summary);
+    if (byAgent !== null) return no(refused(byAgent));
     const answer = approvalResponseSchema.safeParse(result.value);
     if (!answer.success || answer.data.proposalId !== proposal.id) {
       return no(
@@ -665,6 +669,7 @@ export function createManage(deps: ManageDependencies): Manage {
         title: clamp(payload.title),
         payload,
         timeoutMs: secretTimeoutMs,
+        experimental_personOnly: true,
         presentation: {
           label: {
             pending: clamp(`Waiting for the key for ${input.connectionName}`),
@@ -690,6 +695,8 @@ export function createManage(deps: ManageDependencies): Manage {
           : closedMessage(result.reason, what),
       };
     }
+    const byAgent = answeredByAgent(result, what);
+    if (byAgent !== null) return { ok: false, outcome: refused(byAgent) };
     const answer = secretResponseSchema.safeParse(result.value);
     if (
       !answer.success ||

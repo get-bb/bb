@@ -1,6 +1,7 @@
 import type { PluginUi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import type { SignInNeed } from "./oauth/errors.js";
+import { answeredByAgent } from "./person.js";
 import { SIGN_IN_RENDERER_ID } from "./renderer-ids.js";
 import { addressLabel } from "./settings-text.js";
 
@@ -80,6 +81,7 @@ export function createSignInPrompt(
       title: clamp(`Sign in to ${connection.name}`),
       payload,
       timeoutMs: deps.timeoutMs,
+      experimental_personOnly: true,
       presentation: {
         label: {
           pending: clamp(`Waiting for a sign-in to ${connection.name}`),
@@ -91,6 +93,8 @@ export function createSignInPrompt(
       }),
     });
     if (result.outcome === "cancelled") return "declined";
+    if (answeredByAgent(result, `sign in to ${connection.name}`) !== null)
+      return "declined";
     if (!signInCardAnswerSchema.safeParse(result.value).success)
       return "declined";
     return deps.isSignedIn(connectionId) ? "signed_in" : "declined";

@@ -303,10 +303,41 @@ export interface ExperimentalPluginRpcUser {
   readonly id: string;
 }
 
+/**
+ * Who made a request, as core resolved it from the request's credential and
+ * headers. bb reports it for rpc calls (`experimental_actor`), CLI commands
+ * (`PluginCliContext.experimental_actor`) and answered forms
+ * (`PluginInteractionResult.experimental_answeredBy`).
+ *
+ * - `agent`: a thread's agent. `verified` is true when the `bb` CLI sent
+ *   the thread's own `BB_THREAD_TOKEN`; false when it only named a thread
+ *   (`BB_THREAD_ID` without its token), which is a command run in that
+ *   thread's environment.
+ * - `plugin`: a loaded plugin through its `bb.sdk`, proved by a per-load
+ *   token. An agent that works through a plugin (bb harness's `bb` tool)
+ *   is this plugin.
+ * - `person`: none of the above: the bb app (`via: "app"`), the `bb` CLI
+ *   outside a thread (`"cli"`), or another API caller (`"api"`). Core cannot
+ *   tell a person from a program that holds the person's credential and
+ *   leaves out the thread headers on purpose.
+ * - `bb`: bb's own calls, made by core and not for any request.
+ */
+export type ExperimentalPluginActor =
+  | { readonly kind: "person"; readonly via: "app" | "cli" | "api" }
+  | {
+      readonly kind: "agent";
+      readonly threadId: string;
+      readonly verified: boolean;
+    }
+  | { readonly kind: "plugin"; readonly pluginId: string }
+  | { readonly kind: "bb" };
+
 /** Second argument of every rpc handler. */
 export interface ExperimentalPluginRpcHandlerContext {
   readonly experimental_caller: ExperimentalPluginRpcCaller;
   readonly experimental_user: ExperimentalPluginRpcUser;
+  /** Who made the call: the person, a thread's agent, a plugin, or bb. */
+  readonly experimental_actor: ExperimentalPluginActor;
   /**
    * Aborts when the caller stops waiting (its HTTP request disconnects) or
    * when this plugin instance is reloaded, disabled or removed. A disposing

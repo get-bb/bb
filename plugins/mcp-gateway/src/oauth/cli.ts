@@ -1,4 +1,6 @@
 import { PluginCliError, cliCommand } from "@get-bb/plugin-sdk";
+import type { PluginCliContext, PluginCliResult } from "@get-bb/plugin-sdk";
+import { isPerson, needsPersonMessage } from "../person.js";
 import { z } from "zod";
 import { ConnectionError } from "../connections.js";
 import { SignInError } from "./errors.js";
@@ -34,7 +36,15 @@ function refuse(error: unknown): never {
   throw error;
 }
 
-export function signInCommands(signIn: SignInService) {
+export type SignInFromThread = (
+  context: PluginCliContext,
+  request: { connection: string; json: boolean },
+) => Promise<PluginCliResult | null>;
+
+export function signInCommands(
+  signIn: SignInService,
+  fromThread?: SignInFromThread,
+) {
   return {
     "sign-in": cliCommand({
       summary:
@@ -59,8 +69,29 @@ export function signInCommands(signIn: SignInService) {
         },
         json: JSON_OPTION,
       },
-      async run(input) {
+      async run(input, context) {
         try {
+          const ownApp =
+            input.options["client-id"] !== undefined ||
+            input.options["client-secret"] !== undefined;
+          const actor = context.experimental_actor;
+          if (ownApp && actor !== undefined && !isPerson(actor)) {
+            throw new PluginCliError(
+              needsPersonMessage(actor, "sign in with an OAuth app's client"),
+              {
+                code: "needs_person",
+                hint: "Leave out --client-id and --client-secret: from a thread the sign-in card asks the person.",
+              },
+            );
+          }
+          const routed =
+            fromThread === undefined || ownApp
+              ? null
+              : await fromThread(context, {
+                  connection: input.positionals.connection,
+                  json: input.options.json === true,
+                });
+          if (routed !== null) return routed;
           const started = await signIn.begin({
             connection: input.positionals.connection,
             ...(input.options.origin === undefined
@@ -119,7 +150,17 @@ export function signInCommands(signIn: SignInService) {
         },
       ],
       options: { json: JSON_OPTION },
-      async run(input) {
+      async run(input, context) {
+        const actor = context.experimental_actor;
+        if (actor !== undefined && !isPerson(actor)) {
+          throw new PluginCliError(
+            needsPersonMessage(actor, "finish a sign-in"),
+            {
+              code: "needs_person",
+              hint: "The person finishes a sign-in in the browser, or runs this command outside a thread.",
+            },
+          );
+        }
         const parsed = finishSignInInputSchema.safeParse({
           callbackUrl: input.positionals["callback-url"],
         });

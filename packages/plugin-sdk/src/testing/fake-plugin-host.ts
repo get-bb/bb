@@ -123,6 +123,7 @@ import type {
   PluginThreadSettledEvent,
   PluginUi,
   PluginRpcError,
+  ExperimentalPluginActor,
   ExperimentalPluginRpcCaller,
   ExperimentalPluginRpcUser,
   ExperimentalPluginRpcHandlerContext,
@@ -405,7 +406,16 @@ export interface FakePluginBehaviorDrivers {
     signal: string,
     payload: unknown,
   ): Promise<void>;
-  submitInteraction(id: string, value: JsonValue): void;
+  /**
+   * Submit a pending form as `options.experimental_answeredBy`, the person
+   * in the app by default. Like bb, it throws (and leaves the form open) when
+   * the form is `experimental_personOnly` and the actor is not the person.
+   */
+  submitInteraction(
+    id: string,
+    value: JsonValue,
+    options?: { experimental_answeredBy?: ExperimentalPluginActor },
+  ): void;
   cancelInteraction(id: string): void;
   /**
    * Apply a settings update the way the host's settings save does:
@@ -422,7 +432,8 @@ export interface FakePluginBehaviorDrivers {
    * "client" }` by default; pass `{ kind: "plugin", pluginId }` to act as
    * another plugin calling through `bb.sdk.plugins.callRpc`. The handler
    * sees `options.experimental_user`, `{ id: "usr_fake_owner" }` by default,
-   * as the user the call acts for. The handler's
+   * as the user the call acts for, and `options.experimental_actor`,
+   * `{ kind: "person", via: "app" }` by default, as who made it. The handler's
    * `experimental_signal` aborts when `options.signal` aborts or the fake
    * host is disposed.
    */
@@ -432,6 +443,7 @@ export interface FakePluginBehaviorDrivers {
     options?: {
       experimental_caller?: ExperimentalPluginRpcCaller;
       experimental_user?: ExperimentalPluginRpcUser;
+      experimental_actor?: ExperimentalPluginActor;
       signal?: AbortSignal;
     },
   ): Promise<unknown>;
@@ -1397,6 +1409,7 @@ function createFakePluginHostInternal(
       ...(normalized.describeSubmission === null
         ? {}
         : { describeSubmission: normalized.describeSubmission }),
+      ...(normalized.personOnly ? { experimental_personOnly: true } : {}),
     };
     const id = `fake-interaction-${nextInteractionId++}`;
     return new Promise<PluginInteractionResult>((resolve) => {
@@ -2010,12 +2023,26 @@ function createFakePluginHostInternal(
         await subscription.handler({ hostId, payload: parsed });
       }
     },
-    submitInteraction(id, value) {
+    submitInteraction(id, value, options) {
       const pending = pendingInteractions.get(id);
       if (!pending) throw new Error(`no pending interaction "${id}"`);
+      const answeredBy: ExperimentalPluginActor =
+        options?.experimental_answeredBy ?? { kind: "person", via: "app" };
+      if (
+        pending.request.experimental_personOnly === true &&
+        answeredBy.kind !== "person"
+      ) {
+        throw new Error(
+          `interaction_needs_person: only the person can answer "${id}"`,
+        );
+      }
       clearTimeout(pending.timer);
       pendingInteractions.delete(id);
-      pending.resolve({ outcome: "submitted", value });
+      pending.resolve({
+        outcome: "submitted",
+        value,
+        experimental_answeredBy: answeredBy,
+      });
     },
     cancelInteraction(id) {
       const pending = pendingInteractions.get(id);
@@ -2069,6 +2096,10 @@ function createFakePluginHostInternal(
           },
           experimental_user: options.experimental_user ?? {
             id: "usr_fake_owner",
+          },
+          experimental_actor: options.experimental_actor ?? {
+            kind: "person",
+            via: "app",
           },
           experimental_signal:
             options.signal === undefined

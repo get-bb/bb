@@ -206,6 +206,7 @@ describe("pending interaction lifecycle", () => {
       await expect(pending).resolves.toEqual({
         outcome: "submitted",
         value: { values: { API_KEY: "sentinel-secret-value" } },
+        experimental_answeredBy: { kind: "bb" },
       });
       const [stored] = harness.db
         .select()
@@ -244,6 +245,7 @@ describe("pending interaction lifecycle", () => {
       await expect(pending).resolves.toEqual({
         outcome: "submitted",
         value: { values: { API_KEY: "sentinel-secret-value" } },
+        experimental_answeredBy: { kind: "bb" },
       });
     });
   });
@@ -366,6 +368,7 @@ describe("pending interaction lifecycle", () => {
       await expect(pending).resolves.toEqual({
         outcome: "submitted",
         value: "first",
+        experimental_answeredBy: { kind: "bb" },
       });
       expect(describeSubmission).toHaveBeenCalledExactlyOnceWith("first");
     });

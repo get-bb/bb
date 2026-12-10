@@ -31,12 +31,14 @@ const form = {
   },
 };
 const signal = new AbortController().signal;
+const person = { kind: "person", via: "app" } as const;
 
 describe("bb's card for a server's question", () => {
   it("shows a form under the connection's name and returns what was entered", async () => {
     const { ask, requests } = asking({
       outcome: "submitted",
       value: { action: "accept", content: { region: "eu" } },
+      experimental_answeredBy: person,
     });
     const answer = await ask({
       threadId: "thr_1",
@@ -50,6 +52,7 @@ describe("bb's card for a server's question", () => {
       rendererId: "elicitation",
       title: "Docs is asking",
       timeoutMs: 1_000,
+      experimental_personOnly: true,
       payload: { kind: "form", serverName: "Docs", message: "Which region?" },
     });
   });
@@ -58,6 +61,7 @@ describe("bb's card for a server's question", () => {
     const { ask, requests } = asking({
       outcome: "submitted",
       value: { action: "accept" },
+      experimental_answeredBy: person,
     });
     const answer = await ask({
       threadId: "thr_1",
@@ -81,6 +85,7 @@ describe("bb's card for a server's question", () => {
     const { ask } = asking({
       outcome: "submitted",
       value: { action: "decline" },
+      experimental_answeredBy: person,
     });
     expect(
       await ask({ threadId: "thr_1", connection, params: form, signal }),
@@ -98,7 +103,30 @@ describe("bb's card for a server's question", () => {
     ],
     [
       "a required field is missing",
-      { outcome: "submitted", value: { action: "accept", content: {} } },
+      {
+        outcome: "submitted",
+        value: { action: "accept", content: {} },
+        experimental_answeredBy: person,
+      },
+    ],
+    [
+      "an agent answered it",
+      {
+        outcome: "submitted",
+        value: { action: "accept", content: { region: "eu" } },
+        experimental_answeredBy: {
+          kind: "agent",
+          threadId: "thr_1",
+          verified: true,
+        },
+      },
+    ],
+    [
+      "bb cannot say who answered it",
+      {
+        outcome: "submitted",
+        value: { action: "accept", content: { region: "eu" } },
+      },
     ],
   ] as const)("cancels when %s", async (_name, result) => {
     const { ask } = asking(result);

@@ -156,6 +156,7 @@ describe("plugin CLI commands (bb.cli.register + endpoints + skill + logs)", () 
         cwd: "/tmp/somewhere",
         threadId: "thr_123",
         projectId: "proj_456",
+        experimental_actor: { kind: "person", via: "api" },
       },
       signalAborted: false,
     });

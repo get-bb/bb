@@ -101,7 +101,7 @@ A legacy server may send its question on its own stream instead of the call's. T
 
 ## When an agent changes connections
 
-`src/manage.ts` holds every change an agent can ask for. The agent tools and the CLI run from inside a thread both go through it; the Settings page, the RPC and the CLI run from a terminal do not (they are the person).
+`src/manage.ts` holds every change an agent can ask for. The agent tools and the CLI run from inside a thread both go through it; the Settings page, the RPC and the CLI run from a terminal do not (they are the person, and the next sections say how bb tells).
 
 ### What needs the person
 
@@ -112,7 +112,7 @@ A legacy server may send its question on its own stream instead of the call's. T
 | Switch on for a thread or project (or back to the default), `enable`            | always            |
 | Turn on a tool that is off                                                      | always            |
 | A new address, name, protocol, headers (new keys or clearing them), home        | always            |
-| Sign in                                                                         | bb's sign-in card |
+| Sign in (`bb_mcp_sign_in`, `sign-in` from a thread)                             | bb's sign-in card |
 
 A change with both kinds of parts applies the narrowing parts at once and puts the rest on one card. A request that would change nothing shows no card.
 
@@ -141,24 +141,21 @@ There is one way to enter a key, wherever it is asked for: the masked field `Key
 
 ### The CLI from a thread
 
-`bb mcp-gateway add | update | enable | remove | access --set | tool` run with a thread in their context (an agent's shell has `BB_THREAD_ID`) go through the same cards in that thread and wait for the answer; the card does not depend on the command still waiting, so if the shell gives up the change still happens when the person approves. `--header` and `--bearer` are refused there: `--ask-header <name>` (or `"<name>=<what it is>"`) asks the person for the value. From a terminal without a thread the commands apply directly, as before. `bb mcp-gateway import --apply <key>… | --all` from a thread resolves the machine and project path as from a terminal, then shows one import card for exactly those entries; a listing (no `--apply`) shows no card. From a thread an import is proposed for every project and thread, narrowed on the card; from a terminal it stays every project unless `--home`.
+`bb mcp-gateway add | update | enable | remove | access --set | tool | sign-in` run by a thread's agent go through the same cards in that thread and wait for the answer. The thread is the one bb names in `PluginCliContext.experimental_actor` (an agent's shell has `BB_THREAD_ID` and `BB_THREAD_TOKEN`), so leaving out the thread id the CLI sends does not skip the card; the card does not depend on the command still waiting, so if the shell gives up the change still happens when the person approves. `--header` and `--bearer` are refused there: `--ask-header <name>` (or `"<name>=<what it is>"`) asks the person for the value. From a terminal without a thread (the actor is the person) the commands apply directly, as before. A plugin running the CLI through `bb.sdk` has no thread to ask in, so a change from it is refused. `sign-in --client-id`, `finish-sign-in` and `token --thread <another thread>` are refused for an agent. `bb mcp-gateway import --apply <key>… | --all` from a thread resolves the machine and project path as from a terminal, then shows one import card for exactly those entries; a listing (no `--apply`) shows no card. From a thread an import is proposed for every project and thread, narrowed on the card; from a terminal it stays every project unless `--home`.
 
 ### The management setting
 
 The plan's per-thread setting (off / ask / allow in this project) is not built: every thread is "ask".
 
-### Who answers a card: what bb cannot tell
+### Who answers a card
 
-This is a known limit of phase 1, to be fixed in phase 2 (the user's decision: document it now, fix it later).
+Core reports who made each request (`ExperimentalPluginActor`, SDK 0.6.256): the person (`via` app, CLI outside a thread, or API), a thread's agent (`verified` when the CLI sent the thread's own `BB_THREAD_TOKEN`; unverified when it named a thread with `BB_THREAD_ID` alone), a plugin through `bb.sdk` (bb harness's `bb` tool is the plugin `bb--harness`), or bb itself. The gateway uses it in three places (`src/person.ts`):
 
-The plugin receives only the submitted value (`PluginInteractionResult`); it is not told who submitted it, and plugin RPC reports every caller but another plugin as `client`. So two paths get around a card:
+- **Every card is person-only.** The approval card, the key card, the sign-in card and the question card ask with `experimental_personOnly: true`, so bb itself refuses an answer from any agent (the proposing thread, another thread, with or without its token) or plugin with HTTP 403 `interaction_needs_person` and leaves the card open for the person: `bb thread interactions respond <id> --self` and a parent's `respond` both fail. The gateway also checks `experimental_answeredBy` on what comes back and refuses anything not from the person ("answered by …, not the person. Nothing changed."), so a card answered some other way applies nothing.
+- **RPC is the person's.** Every RPC method that changes something (`connections.add | update | setHeaderValues | remove | signIn | finishSignIn | signOut`, `tools.setEnabled`, `access.setProject | setThread`, `imports.apply`) refuses an agent or plugin caller with `forbidden` ("Only the person can …"). Reads stay open. So `bb plugin rpc call bb--mcp-gateway connections.add …` from a thread no longer skips the card.
+- **The CLI goes by the actor**, as above.
 
-- **Answering the card itself.** `bb thread interactions respond <id> --self --value '<json>'` (`POST /threads/:id/interactions/:id/respond`) checks no caller beyond normal API access, and an agent's shell can reach it with its machine's credentials and `BB_THREAD_ID`. The payload, digest included, is readable the same way (`bb thread interactions show --self`).
-- **Skipping the card.** `bb plugin rpc call bb--mcp-gateway connections.add …` (and the other RPC methods) applies directly, as for the person in Settings. The CLI's routing through cards depends on the thread id the CLI sends, which an agent can leave out.
-
-The cards keep an agent that uses the tools and commands it is given from changing connections without the person; they are not a hard boundary against one that deliberately uses bb's API as the person. For scale: an agent with a shell on a machine can already edit its own agent's MCP configuration there.
-
-Fix options for phase 2, both in core: tell plugins who answered an interaction and who called an RPC method (the person, or a thread's credential), so the gateway can refuse a card answered by the thread that proposed it and RPC changes from a thread; or refuse `respond` and plugin RPC from a thread's own credential.
+What remains: core can only tell the person from a program by the credentials and headers a request carries. An agent with a shell that removes `BB_THREAD_ID` and `BB_THREAD_TOKEN` and calls bb with the owner's credential (the local access token on the server's machine, or a device sign-in) looks like the person. That takes a deliberate evasion rather than the tools and commands an agent is given; for scale, such an agent can already edit its own agent's MCP configuration on that machine.
 
 ## Handing the gateway to agents
 

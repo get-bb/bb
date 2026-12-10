@@ -34,8 +34,37 @@ describe("ui.requestInput", () => {
     await expect(pending).resolves.toEqual({
       outcome: "submitted",
       value: { values: { API_KEY: "sentinel" } },
+      experimental_answeredBy: { kind: "person", via: "app" },
     });
     expect(harness.pendingInteractions).toEqual([]);
+  });
+
+  it("refuses a person-only form answered by an agent and keeps it open", async () => {
+    const { bb, harness } = createFakePluginHost();
+    const pending = bb.ui.requestInput({
+      threadId: "thread-test",
+      rendererId: "approve",
+      title: "Approve",
+      payload: null,
+      experimental_personOnly: true,
+    });
+    const [interaction] = harness.pendingInteractions;
+    expect(interaction?.experimental_personOnly).toBe(true);
+    expect(() =>
+      harness.submitInteraction(interaction!.id, "yes", {
+        experimental_answeredBy: {
+          kind: "agent",
+          threadId: "thread-test",
+          verified: true,
+        },
+      }),
+    ).toThrow("interaction_needs_person");
+    expect(harness.pendingInteractions).toHaveLength(1);
+    harness.submitInteraction(interaction!.id, "yes");
+    await expect(pending).resolves.toMatchObject({
+      outcome: "submitted",
+      experimental_answeredBy: { kind: "person", via: "app" },
+    });
   });
 
   it("settles requests on abort and plugin disposal", async () => {

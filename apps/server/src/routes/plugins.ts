@@ -7,6 +7,7 @@ import type { Context, Hono } from "hono";
 import type { createNodeWebSocket } from "@hono/node-ws";
 import type { WSContext, WSMessageReceive, WSEvents } from "hono/ws";
 import type {
+  ExperimentalPluginActor,
   ExperimentalPluginWebSocket,
   ExperimentalPluginWebSocketHandlers,
   PluginCliExecutionResult,
@@ -45,7 +46,11 @@ import {
   isAuthenticatedAccess,
   UNAUTHENTICATED_MESSAGE,
 } from "../request-access.js";
-import { getGateOAuthScopes, getRequestUser } from "../request-context.js";
+import {
+  getGateOAuthScopes,
+  getRequestActor,
+  getRequestUser,
+} from "../request-context.js";
 import {
   hashedAssetCacheControl,
   pluginImageResponse,
@@ -598,8 +603,9 @@ export function registerPluginRoutes(
       cwd?: string;
       threadId?: string;
       projectId?: string;
+      experimental_actor?: ExperimentalPluginActor;
       signal?: AbortSignal;
-    } = {};
+    } = { experimental_actor: getRequestActor(context) };
     if (typeof body?.cwd === "string") ctx.cwd = body.cwd;
     if (typeof body?.threadId === "string") ctx.threadId = body.threadId;
     if (typeof body?.projectId === "string") ctx.projectId = body.projectId;
@@ -1144,6 +1150,7 @@ export function registerPluginRoutes(
       callerResolution.caller,
       { id: getRequestUser(context) },
       context.req.raw.signal,
+      getRequestActor(context),
     );
     if (!outcome.ok) {
       return context.json(

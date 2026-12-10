@@ -143,6 +143,15 @@ The form's `cancel` prop does what Cancel on bb's own question form does: it
 cancels the request (a provider's request stops the turn instead), in the
 thread's composer and in a parent's Active child threads card alike.
 
+A submitted result also carries `experimental_answeredBy`, the
+`ExperimentalPluginActor` who answered (see backend-sdk.md): the person in the
+app, a thread's agent through `bb thread interactions respond`, or a plugin
+through `bb.sdk`. Set `experimental_personOnly: true` on a form that approves
+something for the person: bb then refuses an answer from any agent or plugin
+with HTTP 403 `interaction_needs_person` and the form stays open. The fake
+host enforces it too; `harness.submitInteraction(id, value,
+{ experimental_answeredBy })` answers as someone else.
+
 Two optional fields control the form's timeline row:
 
 - `presentation: PluginRowPresentation` sets labels, icon, and styling.

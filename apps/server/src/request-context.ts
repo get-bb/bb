@@ -10,6 +10,7 @@ import {
 } from "@bb/config/app-surface";
 import { getOwnerUserId, getThread, type DbConnection } from "@bb/db";
 import type { Context } from "hono";
+import type { ExperimentalPluginActor } from "@get-bb/plugin-sdk";
 import { ApiError } from "./errors.js";
 import {
   getRequestAccess,
@@ -161,6 +162,35 @@ export function getRequestSource(context: {
     throw new Error("request source was read before it was resolved");
   }
   return source;
+}
+
+export function actorOfRequestSource(
+  source: RequestSource,
+): ExperimentalPluginActor {
+  switch (source.kind) {
+    case "plugin":
+      return { kind: "plugin", pluginId: source.pluginId };
+    case "agent":
+      return { kind: "agent", threadId: source.threadId, verified: true };
+    case "cli":
+      return source.unverifiedThreadId === null
+        ? { kind: "person", via: "cli" }
+        : {
+            kind: "agent",
+            threadId: source.unverifiedThreadId,
+            verified: false,
+          };
+    case "app":
+      return { kind: "person", via: "app" };
+    case "api":
+      return { kind: "person", via: "api" };
+  }
+}
+
+export function getRequestActor(context: {
+  get(key: typeof REQUEST_SOURCE_CONTEXT_KEY): RequestSource | undefined;
+}): ExperimentalPluginActor {
+  return actorOfRequestSource(getRequestSource(context));
 }
 
 function resolveRequestUser(context: Context, db: DbConnection): string | null {

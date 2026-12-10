@@ -3633,6 +3633,7 @@ export interface NormalizedPluginInteractionRequest {
   describeSubmission: NonNullable<
     PluginInteractionRequest["describeSubmission"]
   > | null;
+  personOnly: boolean;
 }
 
 export function normalizeInteractionRequest(
@@ -3690,6 +3691,14 @@ export function normalizeInteractionRequest(
   ) {
     throw new Error("ui.requestInput describeSubmission must be a function");
   }
+  if (
+    request.experimental_personOnly !== undefined &&
+    typeof request.experimental_personOnly !== "boolean"
+  ) {
+    throw new Error(
+      "ui.requestInput experimental_personOnly must be a boolean",
+    );
+  }
   return {
     threadId: request.threadId,
     rendererId: request.rendererId,
@@ -3701,6 +3710,7 @@ export function normalizeInteractionRequest(
       request.presentation,
     ),
     describeSubmission: request.describeSubmission ?? null,
+    personOnly: request.experimental_personOnly === true,
   };
 }
 
