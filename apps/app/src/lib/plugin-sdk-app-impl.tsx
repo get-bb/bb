@@ -19,13 +19,10 @@ import type {
   PluginSdkApp,
 } from "@get-bb/plugin-sdk";
 import { useSyncExternalStore } from "react";
-import { PluginBranchPicker } from "@/components/plugin/PluginBranchPicker";
 import {
   usePluginBranches,
   usePluginCheckoutState,
 } from "@/components/plugin/usePluginBranchPickerState";
-import { PluginNewThreadComposer } from "@/components/plugin/PluginNewThreadComposer";
-import { PluginFollowUpComposer } from "@/components/plugin/PluginFollowUpComposer";
 import { useComposerRendererApi } from "@/components/promptbox/ComposerBox";
 import {
   ComposerRoot,
@@ -39,7 +36,6 @@ import { VoiceInputButton } from "@/components/promptbox/VoiceInputButton";
 import { VoiceRecordingBar } from "@/components/promptbox/VoiceRecordingBar";
 import { FailedVoiceRecordings } from "@/components/promptbox/FailedVoiceRecordings";
 import { AppCommandShortcutHint } from "@/components/commands/AppCommandShortcutHint";
-import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { WideBlock } from "@/components/ui/wide-block";
 import { ComposerMentionIcon } from "@/components/promptbox/mentions/PromptMentionIcon";
 import {
@@ -52,10 +48,16 @@ import {
   ThreadTitle as ThreadTitleText,
   useThreadTitleDisplayText,
 } from "@/components/thread/ThreadTitleMentions";
-import { VoiceInputTextarea } from "@/components/promptbox/VoiceInputTextarea";
-import { PluginProviderModelPicker } from "@/components/plugin/PluginProviderModelPicker";
-import { PluginPermissionModePicker } from "@/components/plugin/PluginPermissionModePicker";
 import { LazyPluginThreadChat } from "@/components/plugin/LazyPluginThreadChat";
+import {
+  LazyImageLightbox,
+  LazyPluginBranchPicker,
+  LazyPluginFollowUpComposer,
+  LazyPluginNewThreadComposer,
+  LazyPluginPermissionModePicker,
+  LazyPluginProviderModelPicker,
+  LazyVoiceInputTextarea,
+} from "@/components/plugin/lazy-sdk-components";
 import { PluginThreadTitle } from "@/components/plugin/PluginThreadTitle";
 import { ThreadStatusGlyph } from "@/components/thread/ThreadStatusGlyph";
 import { PluginUrlLink } from "@/components/plugin/PluginUrlLink";
@@ -214,7 +216,7 @@ export const pluginSdkAppImplementation = {
   experimental_matchesShortcutKey: matchesAppShortcutKey,
   experimental_sliceUtf16Head: sliceUtf16Head,
   experimental_searchPickerOptions: searchPickerOptions,
-  experimental_ImageLightbox: ImageLightbox,
+  experimental_ImageLightbox: LazyImageLightbox,
   experimental_PromptMentionIcon: ComposerMentionIcon,
   experimental_describePromptMention: describePromptMention,
   experimental_promptMentionClipboardAttributes:
@@ -236,12 +238,12 @@ export const pluginSdkAppImplementation = {
   Markdown: LazyPluginMarkdown,
   experimental_FileLink: ExperimentalFileLink,
   UrlLink: PluginUrlLink,
-  experimental_NewThreadComposer: PluginNewThreadComposer,
-  experimental_FollowUpComposer: PluginFollowUpComposer,
-  experimental_VoiceInputTextarea: VoiceInputTextarea,
-  experimental_ProviderModelPicker: PluginProviderModelPicker,
-  experimental_PermissionModePicker: PluginPermissionModePicker,
-  experimental_BranchPicker: PluginBranchPicker,
+  experimental_NewThreadComposer: LazyPluginNewThreadComposer,
+  experimental_FollowUpComposer: LazyPluginFollowUpComposer,
+  experimental_VoiceInputTextarea: LazyVoiceInputTextarea,
+  experimental_ProviderModelPicker: LazyPluginProviderModelPicker,
+  experimental_PermissionModePicker: LazyPluginPermissionModePicker,
+  experimental_BranchPicker: LazyPluginBranchPicker,
   experimental_useBranches: usePluginBranches,
   experimental_useCheckoutState: usePluginCheckoutState,
   experimental_SourceCode: LazyPluginSourceCode,

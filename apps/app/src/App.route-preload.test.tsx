@@ -19,7 +19,8 @@ import {
   render,
   screen,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, expect, it, vi } from "vitest";
+import { whenCriticalLoadsSettled } from "./lib/split-prefetch";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 import { AppRoutes } from "./App";
 import { settleLazyModules } from "./test/lazy-modules";
@@ -53,6 +54,7 @@ vi.mock("./views/thread-detail/ThreadDetailView", () => {
   return { ThreadDetailView: () => <p>Thread ready</p> };
 });
 
+afterAll(() => whenCriticalLoadsSettled());
 afterEach(() => {
   cleanup();
   appQueryClient.clear();

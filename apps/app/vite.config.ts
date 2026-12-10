@@ -71,6 +71,10 @@ export const sharedViteConfig = {
                 ],
               },
               {
+                name: "plugin-sdk-thread-members",
+                entries: ["src/components/plugin/plugin-sdk-thread-members.ts"],
+              },
+              {
                 name: "thread-detail",
                 entries: ["src/views/thread-detail/ThreadDetailView.tsx"],
               },
