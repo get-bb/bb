@@ -15,6 +15,7 @@
       "icon": "Plug02"
     },
     "server": "./src/server.ts",
+    "host": "./host.ts",
     "skills": [
       "skills"
     ],

@@ -35,7 +35,7 @@ export function digestOf(value: unknown): string {
   return createHash("sha256").update(canonicalJson(value)).digest("hex");
 }
 
-function looksLikeCredentialValue(value: string): boolean {
+export function looksLikeCredentialValue(value: string): boolean {
   if (CREDENTIAL_PREFIXES.test(value)) return true;
   return (
     RANDOM_LOOKING.test(value) &&
@@ -45,7 +45,7 @@ function looksLikeCredentialValue(value: string): boolean {
   );
 }
 
-function looksLikeCredentialName(name: string): boolean {
+export function looksLikeCredentialName(name: string): boolean {
   const lower = name.toLowerCase();
   return CREDENTIAL_NAME_PARTS.some((part) => lower.includes(part));
 }

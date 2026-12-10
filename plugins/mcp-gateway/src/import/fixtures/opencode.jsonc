@@ -8,7 +8,7 @@
     },
     "l": {
       "type": "local",
-      "command": ["node", "fixture-private"],
+      "command": ["node", "server.js", "--port", "${PORT}"],
       "environment": { "A": "fixture-private" },
     },
     "override": { "enabled": false },

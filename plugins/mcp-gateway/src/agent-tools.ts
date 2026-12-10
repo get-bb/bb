@@ -14,7 +14,11 @@ import { z } from "zod";
 import type { Scope } from "./access.js";
 import { ConnectionError } from "./connections.js";
 import type { CatalogTool, Gateway } from "./engine/gateway.js";
-import { MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools.js";
+import {
+  MANAGE_TOOL_NAMES,
+  registerManageTools,
+  toToolResult,
+} from "./manage-tools.js";
 import type { Manage } from "./manage.js";
 import type { ConnectionService, ToolSummary } from "./service.js";
 import type { ToolSnapshots } from "./projected.js";
@@ -237,7 +241,9 @@ export function registerAgentTools(
         service.access(scopeOf(context)).map((entry) => ({
           connection: entry.connection,
           name: entry.name,
-          url: entry.url,
+          ...(entry.command === null
+            ? { url: entry.url }
+            : { command: entry.command }),
           on: entry.on,
           home: entry.homeProjectId === null ? "all projects" : "this project",
         })),
@@ -323,7 +329,8 @@ export function registerAgentTools(
   bb.agents.registerTool({
     name: "bb_mcp_test_connection",
     description:
-      "Check that bb can reach one MCP connection, and report the server's name, protocol version and tool count, or the error.",
+      "Check that bb can reach one MCP connection, and report the server's name, protocol version and tool count, or the error. " +
+      "For a connection that runs a command nobody has approved yet, this asks the person to approve it in a card first.",
     parameters: z.strictObject({
       connection: z.string().describe("The connection's short name."),
     }),
@@ -333,9 +340,23 @@ export function registerAgentTools(
         completed: "Tested an MCP connection",
       },
     },
-    async execute({ connection }) {
+    async execute({ connection }, context) {
       try {
-        return json(await service.test(connection));
+        const probe = await service.test(connection);
+        if (!probe.ok && probe.reason === "needs_approval") {
+          return toToolResult(
+            await deps.manage.approveLaunch(
+              {
+                threadId: context.threadId,
+                projectId: context.projectId,
+                signal: context.signal,
+                via: "tool",
+              },
+              { connection },
+            ),
+          );
+        }
+        return json(probe);
       } catch (error) {
         if (error instanceof ConnectionError) return failure(error);
         throw error;

@@ -29,6 +29,19 @@ interface ImportDependencies {
     origin: ConnectionOrigin,
     needsValues: string[],
   ): Connection;
+  addCommand(
+    input: {
+      name: string;
+      hostId: string;
+      command: string;
+      args: string[];
+      cwd: string | null;
+      env: string[];
+      homeProjectId: string | null;
+      enabled: boolean;
+    },
+    origin: ConnectionOrigin,
+  ): Promise<Connection>;
 }
 
 const agents: Record<ImportSource, string> = {
@@ -115,7 +128,8 @@ export function createImportService(deps: ImportDependencies): ImportService {
           key,
           path,
           agent: agents[entry.source],
-          needsValues: entry.headerNames,
+          needsValues:
+            entry.transport === "stdio" ? entry.envNames : entry.headerNames,
           importable: entry.reason === null && existing === null,
           reason:
             entry.reason ?? (existing === null ? null : "Already connected."),
@@ -135,6 +149,42 @@ export function createImportService(deps: ImportDependencies): ImportService {
       const result: ImportApplied = { added: [], skipped: [] };
       for (const key of new Set(keys)) {
         const entry = byKey.get(key);
+        if (
+          entry?.importable &&
+          entry.transport === "stdio" &&
+          entry.command !== null
+        ) {
+          try {
+            const connection = await deps.addCommand(
+              {
+                name: entry.name,
+                hostId,
+                command: entry.command,
+                args: entry.args,
+                cwd: entry.cwd,
+                env: entry.envNames,
+                homeProjectId,
+                enabled,
+              },
+              {
+                createdBy,
+                importedFrom: {
+                  hostId,
+                  agent: entry.agent,
+                  path: entry.path,
+                  name: entry.name,
+                },
+              },
+            );
+            result.added.push({ connection, needsValues: entry.envNames });
+          } catch (error) {
+            result.skipped.push({
+              key,
+              reason: error instanceof Error ? error.message : String(error),
+            });
+          }
+          continue;
+        }
         if (
           !entry ||
           !entry.importable ||

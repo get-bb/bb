@@ -102,6 +102,26 @@ export function setUpImport(
       changed();
       return service.get(id);
     },
+    async addCommand(input, origin) {
+      const review = await service.reviewCommand({
+        hostId: input.hostId,
+        command: input.command,
+        args: input.args,
+        cwd: input.cwd,
+        env: input.env,
+      });
+      const { connection } = await service.addCommand(
+        {
+          name: input.name,
+          command: review.spec,
+          homeProjectId: input.homeProjectId,
+          enabled: input.enabled,
+        },
+        null,
+        origin,
+      );
+      return connection;
+    },
   });
   const machines = async (): Promise<ImportMachines> => {
     const [list, config] = await Promise.all([
@@ -119,6 +139,7 @@ export function setUpImport(
   };
   function needsValues(reference: string): string[] {
     const connection = service.get(reference);
+    if (connection.launch !== null) return connection.launch.missingValues;
     const row = db
       .prepare("SELECT names FROM import_header_names WHERE connection_id = ?")
       .get(connection.id);

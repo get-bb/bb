@@ -11,6 +11,7 @@ import type {
   ElicitResult,
   Implementation,
   ServerCapabilities,
+  Transport,
 } from "@modelcontextprotocol/client";
 import { createAddressGuard, systemResolve } from "../oauth/guard.js";
 import type { Resolve } from "../oauth/guard.js";
@@ -28,6 +29,12 @@ export interface UpstreamTarget {
   headers: Record<string, string>;
   era: "auto" | ProtocolEra;
   authorize?: (inner: typeof fetch) => typeof fetch;
+  process?: UpstreamProcess;
+}
+
+export interface UpstreamProcess {
+  key: string;
+  open(): Promise<Transport>;
 }
 
 export interface CallScope {
@@ -257,15 +264,30 @@ export class Upstream {
         resolve();
       };
     });
-    await client.connect(
-      new StreamableHTTPClientTransport(new URL(target.url), {
-        requestInit: { headers: target.headers },
-        fetch: target.authorize?.(this.#taggingFetch()) ?? this.#taggingFetch(),
-      }),
-      { timeout: this.#options.requestTimeoutMs },
-    );
+    if (target.process === undefined) {
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL(target.url), {
+          requestInit: { headers: target.headers },
+          fetch:
+            target.authorize?.(this.#taggingFetch()) ?? this.#taggingFetch(),
+        }),
+        { timeout: this.#options.requestTimeoutMs },
+      );
+    } else {
+      this.#standaloneStreamOpened();
+      const transport = await target.process.open();
+      try {
+        await client.connect(transport, {
+          timeout: this.#options.requestTimeoutMs,
+        });
+      } catch (error) {
+        await transport.close().catch(() => undefined);
+        throw error;
+      }
+    }
     const server = client.getServerVersion() ?? {
-      name: new URL(target.url).host,
+      name:
+        target.process === undefined ? new URL(target.url).host : target.name,
       version: "unknown",
     };
     const protocolVersion = client.getNegotiatedProtocolVersion();

@@ -2,6 +2,7 @@ import { cliCommand, PluginCliError } from "@get-bb/plugin-sdk";
 import type { PluginCliContext, PluginCliResult } from "@get-bb/plugin-sdk";
 import type { ImportApplied, ImportService } from "./contract.js";
 import type { ImportMachines } from "./plugin.js";
+import { commandLine } from "../stdio/spec.js";
 
 function invalid(message: string): never {
   throw new PluginCliError(message, {
@@ -151,10 +152,16 @@ export function importCommand(
               e.key,
               e.name,
               e.agent,
-              e.url ?? e.command,
+              e.url ??
+                (e.command === null
+                  ? null
+                  : commandLine({ command: e.command, args: e.args })),
               e.reason,
               e.importable && e.needsValues.length
                 ? "Re-enter: " + e.needsValues.join(", ")
+                : null,
+              e.importable && e.transport === "stdio"
+                ? "Asks before it runs"
                 : null,
             ]
               .filter(Boolean)

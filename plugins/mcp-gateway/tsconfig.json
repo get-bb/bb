@@ -21,6 +21,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "app.tsx",
+    "host.ts",
     "app.test.tsx",
     "vitest.config.ts"
   ]

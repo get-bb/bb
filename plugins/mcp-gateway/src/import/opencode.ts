@@ -9,7 +9,11 @@ const entry = z.discriminatedUnion("type", [
     url: z.string(),
     headers: headerNames,
   }),
-  z.object({ type: z.literal("local"), command: z.array(z.string()).min(1) }),
+  z.object({
+    type: z.literal("local"),
+    command: z.array(z.string()).min(1),
+    environment: z.record(z.string(), z.unknown()).optional(),
+  }),
 ]);
 const toggle = z.strictObject({ enabled: z.boolean() });
 export function opencode(text: string) {
@@ -27,7 +31,7 @@ export function opencode(text: string) {
     if (toggle.safeParse(value).success) return null;
     const e = entry.parse(value);
     return e.type === "local"
-      ? local(e.command[0])
+      ? local(e.command[0], e.command.slice(1), e.environment)
       : remote(e.url, "http", e.headers);
   });
 }

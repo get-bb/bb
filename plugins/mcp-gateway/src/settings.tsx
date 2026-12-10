@@ -31,6 +31,8 @@ import {
 } from "./access-text.js";
 import type { Audience, AudiencePlan, ProjectName } from "./access-text.js";
 import { Avatar } from "./avatar.js";
+import { AddCommand, CommandRows, launchStatus } from "./command-settings.js";
+import { commandLine } from "./stdio/spec.js";
 import { ImportHeaders } from "./import/headers.js";
 import { ImportTab } from "./import/tab.js";
 import { ProjectAccessView } from "./project-access.js";
@@ -52,7 +54,11 @@ type ToolList = StandardSchemaV1InferOutput<Contract["tools.list"]["output"]>;
 
 type View =
   | { kind: "list" }
-  | { kind: "add"; tab: "remote" | "import"; homeProjectId: string | null }
+  | {
+      kind: "add";
+      tab: "remote" | "command" | "import";
+      homeProjectId: string | null;
+    }
   | { kind: "connection"; id: string }
   | { kind: "projects"; projectId: string | null };
 
@@ -84,22 +90,28 @@ function Status({
   probe,
   imported,
   id,
+  connection,
 }: {
   probe: Probe | undefined;
   imported: boolean;
   id?: string;
+  connection?: Connection;
 }) {
+  const launch =
+    connection?.launch == null ? null : launchStatus(connection, probe);
   const [tone, text] =
-    probe === undefined
-      ? ([
-          "bg-muted-foreground/40",
-          imported ? "Not tested" : "Checking…",
-        ] as const)
-      : probe.ok
-        ? (["bg-success", "Connected"] as const)
-        : probe.reason === "needs_sign_in"
-          ? (["bg-warning", "Needs sign-in"] as const)
-          : (["bg-warning", "Can't reach"] as const);
+    launch !== null
+      ? ([launch.tone, launch.text] as const)
+      : probe === undefined
+        ? ([
+            "bg-muted-foreground/40",
+            imported ? "Not tested" : "Checking…",
+          ] as const)
+        : probe.ok
+          ? (["bg-success", "Connected"] as const)
+          : probe.reason === "needs_sign_in"
+            ? (["bg-warning", "Needs sign-in"] as const)
+            : (["bg-warning", "Can't reach"] as const);
   return (
     <span
       id={id}
@@ -109,6 +121,12 @@ function Status({
       {text}
     </span>
   );
+}
+
+function subtitleOf(connection: Connection): string {
+  return connection.command === null
+    ? addressLabel(connection.url)
+    : commandLine(connection.command);
 }
 
 function probeDetail(probe: Probe | undefined): string {
@@ -548,7 +566,7 @@ function ConnectionPage({
             {connection.name}
           </h3>
           <p className="truncate font-mono text-xs text-muted-foreground">
-            {addressLabel(connection.url)}
+            {subtitleOf(connection)}
           </p>
         </div>
         <Button
@@ -584,11 +602,14 @@ function ConnectionPage({
                 <Status
                   probe={probe}
                   imported={connection.importedFrom !== null}
+                  connection={connection}
                 />
                 <p className="mt-0.5 break-words text-xs text-muted-foreground">
-                  {connection.importedFrom !== null && probe === undefined
-                    ? "Use Test to check this server."
-                    : probeDetail(probe)}
+                  {connection.launch !== null
+                    ? launchStatus(connection, probe).detail
+                    : connection.importedFrom !== null && probe === undefined
+                      ? "Use Test to check this server."
+                      : probeDetail(probe)}
                 </p>
               </div>
               <span />
@@ -599,15 +620,24 @@ function ConnectionPage({
               projects={projects}
               onChanged={onChanged}
             />
-            <SignInRow
-              connection={connection}
-              needsSignIn={
-                probe?.ok === false && probe.reason === "needs_sign_in"
-              }
-              onChanged={onSignInChanged}
-            />
-            {connection.importedFrom === null ? null : (
-              <ImportHeaders connection={connection} onChanged={onChanged} />
+            {connection.command === null ? (
+              <>
+                <SignInRow
+                  connection={connection}
+                  needsSignIn={
+                    probe?.ok === false && probe.reason === "needs_sign_in"
+                  }
+                  onChanged={onSignInChanged}
+                />
+                {connection.importedFrom === null ? null : (
+                  <ImportHeaders
+                    connection={connection}
+                    onChanged={onChanged}
+                  />
+                )}
+              </>
+            ) : (
+              <CommandRows connection={connection} onChanged={onChanged} />
             )}
           </div>
           <Collapsible
@@ -623,23 +653,25 @@ function ConnectionPage({
               Advanced
             </CollapsibleTrigger>
             <CollapsibleContent className="mt-1">
-              <Detail label="Request headers">
-                <span className="min-w-0 break-words font-mono text-xs text-foreground">
-                  {connection.headerNames.length === 0
-                    ? "None"
-                    : connection.headerNames.join(", ")}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={busy !== null}
-                  onClick={() => setReplacing((current) => !current)}
-                >
-                  {replacing ? "Cancel" : "Replace"}
-                </Button>
-              </Detail>
-              {replacing ? (
+              {connection.command !== null ? null : (
+                <Detail label="Request headers">
+                  <span className="min-w-0 break-words font-mono text-xs text-foreground">
+                    {connection.headerNames.length === 0
+                      ? "None"
+                      : connection.headerNames.join(", ")}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy !== null}
+                    onClick={() => setReplacing((current) => !current)}
+                  >
+                    {replacing ? "Cancel" : "Replace"}
+                  </Button>
+                </Detail>
+              )}
+              {replacing && connection.command === null ? (
                 <form
                   className="flex flex-col gap-2 border-b border-border py-3"
                   onSubmit={(event) => {
@@ -738,7 +770,11 @@ function ConnectionPage({
       <ConfirmDeleteDialog open={confirming} onOpenChange={setConfirming}>
         <ConfirmDeleteDialogContent
           title={`Remove ${connection.name}?`}
-          description="Agents lose its tools at once. Its stored headers are deleted."
+          description={
+            connection.command === null
+              ? "Agents lose its tools at once. Its stored headers are deleted."
+              : "Agents lose its tools at once. bb stops it, deletes its approval and its environment values."
+          }
           confirmLabel="Remove"
           pending={busy === "remove"}
           onCancel={() => setConfirming(false)}
@@ -790,7 +826,7 @@ function ConnectionRow({
             {connection.name}
           </span>
           <span className="block truncate font-mono text-xs text-muted-foreground">
-            {addressLabel(connection.url)}
+            {subtitleOf(connection)}
           </span>
         </span>
         <span className="col-start-2 flex flex-wrap items-center gap-x-3 @min-[34rem]/connections:contents">
@@ -798,6 +834,7 @@ function ConnectionRow({
             probe={probe}
             imported={connection.importedFrom !== null}
             id={statusId}
+            connection={connection}
           />
           <span
             id={whereId}
@@ -881,7 +918,9 @@ export function ConnectionsSettings() {
 
   const load = useCallback((): void => {
     void refresh().then((listed) => {
-      for (const connection of listed ?? []) void test(connection);
+      for (const connection of listed ?? []) {
+        if (connection.command === null) void test(connection);
+      }
     });
   }, [refresh, test]);
 
@@ -912,6 +951,9 @@ export function ConnectionsSettings() {
             <TabsTrigger disabled={importBusy} value="remote">
               Remote server
             </TabsTrigger>
+            <TabsTrigger disabled={importBusy} value="command">
+              Local command
+            </TabsTrigger>
             <TabsTrigger value="import">Import</TabsTrigger>
           </TabsList>
           <TabsContent value="remote">
@@ -926,6 +968,24 @@ export function ConnectionsSettings() {
                   [connection.id]: probe,
                 }));
                 setWarning(addWarning);
+                setView({ kind: "connection", id: connection.id });
+              }}
+            />
+          </TabsContent>
+          <TabsContent value="command">
+            <AddCommand
+              projects={projects}
+              homeProjectId={view.homeProjectId}
+              onCancel={leave}
+              onAdded={(connection, probe) => {
+                setConnections((current) => [...(current ?? []), connection]);
+                if (probe !== null) {
+                  setProbes((current) => ({
+                    ...current,
+                    [connection.id]: probe,
+                  }));
+                }
+                setWarning(null);
                 setView({ kind: "connection", id: connection.id });
               }}
             />
