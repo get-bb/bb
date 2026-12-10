@@ -3639,13 +3639,119 @@ describe("bridge", () => {
       ],
       expected: "Run /lint then /review",
     },
+    {
+      name: "a skill Claude lists as a user command",
+      userCommands: ["review"],
+      input: [
+        {
+          type: "text",
+          text: "Please use /review on this",
+          mentions: [skillMention(11, "/", "review")],
+        },
+      ],
+      expected: "/review Please use review on this",
+    },
+    {
+      name: "a bb skill Claude lists under its injected plugin name",
+      userCommands: ["bb-global-skills:review"],
+      input: [
+        {
+          type: "text",
+          text: "Please use /review on this",
+          mentions: [skillMention(11, "/", "review")],
+        },
+      ],
+      expected: "/review Please use review on this",
+    },
+    {
+      name: "a model-only slash skill Claude does not list",
+      userCommands: ["user-ok"],
+      input: [
+        {
+          type: "text",
+          text: "what is 2+2? /model-only answer with the number",
+          mentions: [skillMention(13, "/", "model-only")],
+        },
+      ],
+      expected: "what is 2+2? /model-only answer with the number",
+    },
+    {
+      name: "a model-only dollar skill Claude does not list",
+      userCommands: ["user-ok"],
+      input: [
+        {
+          type: "text",
+          text: "$model-only check this",
+          mentions: [skillMention(0, "$", "model-only")],
+        },
+      ],
+      expected: "Use the /model-only skill: check this",
+    },
+    {
+      name: "several skills led by a model-only skill",
+      userCommands: ["review"],
+      input: [
+        {
+          type: "text",
+          text: "/model-only then $review",
+          mentions: [
+            skillMention(0, "/", "model-only"),
+            skillMention(17, "$", "review"),
+          ],
+        },
+      ],
+      expected: "Use the /model-only skill: then /review",
+    },
+    {
+      name: "a model-only skill followed by punctuation",
+      userCommands: ["review"],
+      input: [
+        {
+          type: "text",
+          text: "$model-only, then answer",
+          mentions: [skillMention(0, "$", "model-only")],
+        },
+      ],
+      expected: "Use the /model-only skill, then answer",
+    },
+    {
+      name: "a model-only skill named like a command of another plugin",
+      userCommands: ["ops:model-only"],
+      input: [
+        {
+          type: "text",
+          text: "what is 2+2? /model-only answer",
+          mentions: [skillMention(13, "/", "model-only")],
+        },
+      ],
+      expected: "what is 2+2? /model-only answer",
+    },
+    {
+      name: "a skill when Claude reports no commands",
+      userCommands: [],
+      input: [
+        {
+          type: "text",
+          text: "Please use /model-only on this",
+          mentions: [skillMention(11, "/", "model-only")],
+        },
+      ],
+      expected: "/model-only Please use model-only on this",
+    },
   ])(
-    "sends $name to Claude as a leading command only when it is the only selection",
-    async ({ input, expected }) => {
+    "sends $name to Claude in a form Claude runs",
+    async ({ input, expected, userCommands = ["lint", "review"] }) => {
       const bridge = createBridgeJsonRpcTestHarness(handleLine);
       const queries: ControlledClaudeQuery[] = [];
       queryMock.mockImplementation(() => {
         const query = createControlledClaudeQuery();
+        query.supportedCommands.mockResolvedValue(
+          userCommands.map((name) => ({
+            name,
+            description: "",
+            argumentHint: "",
+          })),
+        );
         queries.push(query);
         return query;
       });
