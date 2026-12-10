@@ -25,7 +25,7 @@ Or with the CLI:
 - `bb mcp-gateway call <tool> [--args '<json object>'] [--json]` calls one. It exits 1 when the tool reports an error.
 - `bb mcp-gateway resources [<connection>] [--json]` lists resources, templates and prompts; `bb mcp-gateway read <address>` reads a resource and `bb mcp-gateway prompt <name> [--args '<json object of strings>']` gets a prompt.
 
-A resource's address names its connection: `<short name>+<address on the server>`, with `_` in the short name written as `-`, for example `my-docs+file:///README.md` for `file:///README.md` on `my_docs`. Prompts are named like tools, `<short name>__<prompt>`. Use the addresses bb gives you, also those in a tool's result.
+A resource's address names its connection: `<short name>+<address on the server>`, with `_` in the short name written as `-`, for example `my-docs+file:///README.md` for `file:///README.md` on `my_docs`. A `skill://` address instead gets the short name as its first segment: `skill://my-docs/refunds/SKILL.md`. Prompts are named like tools, `<short name>__<prompt>`. Use the addresses bb gives you, also those in a tool's result.
 
 A connection added while you work is usable at once this way; you do not need a new session.
 

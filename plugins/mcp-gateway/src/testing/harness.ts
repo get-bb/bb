@@ -28,6 +28,7 @@ export interface TestRig {
     ) => ElicitResult | Promise<ElicitResult>;
     onToolsChanged?: () => void;
     onPromptsChanged?: () => void;
+    onResourcesChanged?: () => void;
     extensions?: Record<string, Record<string, string>>;
   }): Promise<Client>;
   close(): Promise<void>;
@@ -56,6 +57,8 @@ export function createTestRig(input: {
 
   notes?: string[];
 
+  skills?: string[];
+
   headers?: Record<string, Record<string, string>>;
   requireHeader?: Record<string, { name: string; value: string }>;
 
@@ -69,6 +72,7 @@ export function createTestRig(input: {
       mode,
       name: slug,
       notes: input.notes?.includes(slug) === true,
+      skills: input.skills?.includes(slug) === true,
       ...(required === undefined ? {} : { requireHeader: required }),
     });
     servers[slug] = server;
@@ -119,6 +123,7 @@ export function createTestRig(input: {
       answer,
       onToolsChanged,
       onPromptsChanged,
+      onResourcesChanged,
       extensions,
     }) {
       const client = new Client(
@@ -138,6 +143,9 @@ export function createTestRig(input: {
             ...(onPromptsChanged === undefined
               ? {}
               : { prompts: { onChanged: onPromptsChanged } }),
+            ...(onResourcesChanged === undefined
+              ? {}
+              : { resources: { onChanged: onResourcesChanged } }),
           },
         },
       );
