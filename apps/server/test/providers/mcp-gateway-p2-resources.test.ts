@@ -151,3 +151,23 @@ it("the one endpoint offers a connection's extension to a native agent only when
     ),
   ).toBe(false);
 }, 120000);
+
+it("a bb harness thread lists and reads resources and gets prompts of a connection through bb's tools", async ({
+  onTestFinished,
+}) => {
+  const rig = await startGatewayRig(onTestFinished);
+  await rig.addFakeServer("Notes");
+  const run = await rig.runHarnessScript(
+    [
+      "const list = await tools.bb_mcp_list_resources({});",
+      'const read = await tools.bb_mcp_read_resource({ uri: "notes+fixture://notes/beta" });',
+      'const prompt = await tools.bb_mcp_get_prompt({ name: "notes__greet", arguments: { who: "Ada" } });',
+      "return { list, read, prompt };",
+    ].join("\n"),
+  );
+  expect(run.answer).toContain("notes+fixture://greeting");
+  expect(run.answer).toContain("notes+fixture://notes/{id}");
+  expect(run.answer).toContain("notes__greet");
+  expect(run.answer).toContain("note beta from notes");
+  expect(run.answer).toContain("Say hello to Ada.");
+}, 120000);
