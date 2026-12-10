@@ -181,7 +181,8 @@ a minute.
   that started it. After a restart of the server it is run again from its
   start with the results it already had: finished calls are not made again, a
   command still running on a machine is collected, and the thread is told
-  once.
+  once. A stop that comes before the script runs again also stops that
+  command.
 - **What the person sees.** A background script is a background task of its
   thread (`local_script`, `src/job-view.ts`): it is listed above the
   composer with its description, how long it has run and Stop, and by

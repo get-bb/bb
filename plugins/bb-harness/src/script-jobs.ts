@@ -15,6 +15,7 @@ import {
   type ConversationId,
   type Extension,
   type Harness,
+  type HarnessInspection,
   type TaskId,
   type ToolExecutionApi,
   type ToolExecutionResult,
@@ -377,6 +378,27 @@ export const ScriptJobTask = defineTask<
   },
 });
 
+function tasksOfJob(
+  tasks: HarnessInspection["tasks"],
+  jobTaskId: number,
+): HarnessInspection["tasks"] {
+  const owners = new Map<number, number | undefined>(
+    tasks.map((task) => [task.record.id, task.record.owner]),
+  );
+  return tasks.filter((task) => {
+    for (
+      let id: number | undefined = task.record.id;
+      id !== undefined;
+      id = owners.get(id)
+    ) {
+      if (id === jobTaskId) {
+        return true;
+      }
+    }
+    return false;
+  });
+}
+
 export function scriptJobTaskIds(
   tasks: readonly {
     record: { id: number; kind: string; owner?: number };
@@ -481,6 +503,7 @@ export interface ScriptJobsArgs {
   spool: ScriptSpool;
   harness(conversationId: ConversationId): Promise<Harness>;
   stopRequested(conversationId: ConversationId): boolean;
+  stopLeftover(memos: Readonly<Record<string, unknown>> | undefined): void;
   log(message: string, detail?: unknown): void;
   notices?: ScriptJobNotices;
   views?: ScriptJobViews;
@@ -1316,6 +1339,10 @@ export function createScriptJobs(args: ScriptJobsArgs): ScriptJobs {
     await harness.commit(async (tx) => {
       (await tx.doc(ScriptJobDoc, job.id, job)).stopRequested = true;
     }, PI_CONTEXT);
+    const { tasks } = await harness.inspect(PI_CONTEXT);
+    for (const task of tasksOfJob(tasks, job.taskId)) {
+      args.stopLeftover(task.record.memos);
+    }
     await harness.abortTask(job.taskId as TaskId, PI_CONTEXT);
   }
 
