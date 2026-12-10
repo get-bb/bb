@@ -330,6 +330,7 @@ interface BbAppRuntimeState {
   context: BbAppStartContext;
   env: NodeJS.ProcessEnv;
   serverEnv: NodeJS.ProcessEnv;
+  usesDefaultServerUrl: boolean;
 }
 
 interface StartCommand {
@@ -705,9 +706,8 @@ interface ReadJsonConfigFileArgs<T> {
   path: string;
 }
 
-interface ResolveServerUrlArgs {
+interface ResolveConfiguredServerUrlArgs {
   config: ManagedConfig;
-  defaultServerUrl: string;
   env: NodeJS.ProcessEnv;
   optionServerUrl?: string;
 }
@@ -1051,12 +1051,13 @@ function createEnvFromOptions(
   return env;
 }
 
-function resolveServerUrl(args: ResolveServerUrlArgs): string {
+function resolveConfiguredServerUrl(
+  args: ResolveConfiguredServerUrlArgs,
+): string | undefined {
   return (
     toOptionalString(args.optionServerUrl) ??
     args.config.serverUrl ??
-    toOptionalString(args.env.BB_SERVER_URL) ??
-    args.defaultServerUrl
+    toOptionalString(args.env.BB_SERVER_URL)
   );
 }
 
@@ -1451,17 +1452,18 @@ export async function resolveBbAppRuntimeState(
       }),
       env: localEnv,
       serverEnv: localServerEnv,
+      usesDefaultServerUrl: false,
     };
   }
 
+  const configuredServerUrl = resolveConfiguredServerUrl({
+    config,
+    env: managedEnv,
+    optionServerUrl: args.options.serverUrl,
+  });
   const finalEnv = {
     ...managedEnv,
-    BB_SERVER_URL: resolveServerUrl({
-      config,
-      defaultServerUrl: initialContext.serverUrl,
-      env: managedEnv,
-      optionServerUrl: args.options.serverUrl,
-    }),
+    BB_SERVER_URL: configuredServerUrl ?? initialContext.serverUrl,
   };
   return {
     config,
@@ -1471,6 +1473,9 @@ export async function resolveBbAppRuntimeState(
       homeDir: args.homeDir,
     }),
     env: finalEnv,
+    usesDefaultServerUrl:
+      configuredServerUrl === undefined &&
+      toOptionalString(initialEnv.BB_SERVER_PORT) === undefined,
     serverEnv: stripThreadContextEnv(
       applyRuntimePolicy(
         createServerBaseEnv({
@@ -2839,7 +2844,11 @@ interface ResolveBbCliRuntimeArgs {
 
 export async function resolveBbCliRuntime(
   args: ResolveBbCliRuntimeArgs,
-): Promise<{ context: BbAppStartContext; env: NodeJS.ProcessEnv }> {
+): Promise<{
+  context: BbAppStartContext;
+  env: NodeJS.ProcessEnv;
+  serverUrlWarning?: string;
+}> {
   if (toOptionalString(args.env.BB_CLI) !== undefined) {
     return {
       context: resolveBbAppStartContext(args),
@@ -2851,7 +2860,13 @@ export async function resolveBbCliRuntime(
     options: createDefaultLauncherOptions(),
     serverUrlMode: "managed",
   });
-  return { context: runtime.context, env: runtime.env };
+  const { context, env } = runtime;
+  const serverUrlWarning =
+    runtime.usesDefaultServerUrl &&
+    context.dataDir !== resolveProdDataDir({ homeDir: args.homeDir })
+      ? `Warning: BB_DATA_DIR does not select a server. Using ${context.serverUrl}; set BB_SERVER_URL to target a different server.`
+      : undefined;
+  return { context, env, serverUrlWarning };
 }
 
 export async function runBbCli(
@@ -2863,6 +2878,9 @@ export async function runBbCli(
     homeDir: homedir(),
   });
   assertBbHostArtifacts(runtime.context);
+  if (runtime.serverUrlWarning !== undefined) {
+    process.stderr.write(`${runtime.serverUrlWarning}\n`);
+  }
   process.exitCode = await runBundledCliCommand({
     args: cliArgs,
     context: runtime.context,

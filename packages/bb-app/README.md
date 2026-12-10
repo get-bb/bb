@@ -178,7 +178,9 @@ npx --package bb-app bb --help
 
 The CLI uses the same `BB_SERVER_URL` and bb config resolution as the SDK. When
 unset, it targets the default local packaged server at
-`http://127.0.0.1:38886`.
+`http://127.0.0.1:38886`. `BB_DATA_DIR` selects local data, not the server.
+If you set an alternate data directory and the CLI falls back to the default
+server, it warns on stderr. Set `BB_SERVER_URL` to target a different instance.
 
 ## Scripting with the SDK
 
