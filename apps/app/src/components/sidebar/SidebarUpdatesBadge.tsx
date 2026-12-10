@@ -44,7 +44,7 @@ import {
 } from "./sidebar-update-preferences";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
 
-interface SidebarUpdatesBadgeProps {
+export interface SidebarUpdatesBadgeProps {
   onNavigate?: () => void;
 }
 

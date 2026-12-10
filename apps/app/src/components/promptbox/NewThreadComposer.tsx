@@ -18,7 +18,7 @@ import {
 } from "./server-placed-provider";
 import { Button } from "@bb/shared-ui/button";
 import { recordTelemetryEvent } from "@/components/onboarding/onboarding-telemetry";
-import { operationFailureReason } from "@/components/onboarding/onboarding-model";
+import { operationFailureReason } from "@/components/onboarding/operation-failure-reason";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
 import {
   useCallback,

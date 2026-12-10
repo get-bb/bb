@@ -8,7 +8,6 @@ import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { ApplicationUrlDialog } from "./components/ApplicationUrlDialog";
 import { AppToaster } from "./components/AppToaster";
 import { RouteNavigationProvider } from "./components/ui/app-route-anchor";
-import { registerProviderCliInstallQueryClient } from "./components/provider-cli/provider-cli-install-store";
 import { initializePreferredTheme } from "./hooks/useTheme";
 import { initializeFavicon } from "./lib/favicon-color-preference";
 import { installForeignDomMutationGuard } from "./lib/foreign-dom-mutation-guard";
@@ -42,7 +41,6 @@ installTouchSelectionPassthrough(document);
 Error.stackTraceLimit = 50;
 
 installAppQueryClientBrowserEvents(appQueryClient);
-registerProviderCliInstallQueryClient(appQueryClient);
 evictPluginShellOnAccessLoss(appQueryClient);
 const shellAccess = readAccessStateFromAppShell(document);
 if (window.location.pathname === PAIR_ROUTE_PATH) {

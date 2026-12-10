@@ -28,10 +28,11 @@ import type {
 } from "@/components/provider-cli/provider-cli-install";
 import { useProviderCliInstallRunner } from "@/components/provider-cli/provider-cli-install";
 import { resetAppUpdateCheckStoreForTests } from "@/components/settings/app-update-check-store";
+import { resetProviderCliInstallStoreForTests } from "@/components/provider-cli/provider-cli-install-store";
 import {
-  getProviderCliInstallSnapshot,
-  resetProviderCliInstallStoreForTests,
-} from "@/components/provider-cli/provider-cli-install-store";
+  closeProviderCliInstallLog,
+  getProviderCliInstallLogState,
+} from "@/components/provider-cli/provider-cli-install-log";
 import { appToast } from "@/components/ui/app-toast";
 import { makePluginShellSummary } from "@/test/fixtures/plugins";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
@@ -404,6 +405,7 @@ afterEach(() => {
   window.localStorage.clear();
   resetAppUpdateCheckStoreForTests();
   resetProviderCliInstallStoreForTests();
+  closeProviderCliInstallLog();
   vi.clearAllMocks();
   vi.mocked(sdk.system.config).mockResolvedValue(
     makeSystemConfig({ primaryHostId: "host_primary" }),
@@ -1325,9 +1327,7 @@ The published lede.
     fireEvent.click(
       screen.getByRole("button", { name: "View Claude Code update log" }),
     );
-    expect(getProviderCliInstallSnapshot().logDialogState).toEqual(
-      logDialogState,
-    );
+    expect(getProviderCliInstallLogState()).toEqual(logDialogState);
   });
 
   it("explains an unknown desktop release and retries through the desktop bridge", async () => {

@@ -14,7 +14,6 @@ import {
 import {
   isActivePluginInstallJob,
   useCancelPluginInstallJob,
-  usePluginInstallJobs,
   type ActivePluginInstallJob,
 } from "@/hooks/queries/plugin-install-job-queries";
 
@@ -105,15 +104,17 @@ export function reportPluginInstallJobs({
   }
 }
 
-export function PluginInstallJobsHost() {
+export function PluginInstallJobsHost({
+  jobs,
+}: {
+  jobs: readonly PluginInstallJob[];
+}) {
   const action = usePluginNotificationAction();
   const queryClient = useQueryClient();
-  const { data: jobs } = usePluginInstallJobs();
   const { mutate: cancelJob } = useCancelPluginInstallJob();
   const seenStates = useRef(new Map<string, PluginInstallJobState>());
 
   useEffect(() => {
-    if (jobs === undefined) return;
     reportPluginInstallJobs({
       jobs,
       seenStates: seenStates.current,

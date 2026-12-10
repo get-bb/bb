@@ -5,9 +5,7 @@ import type {
   ProviderCliStatus,
   ProviderCliStatusResponse,
 } from "@bb/host-daemon-contract";
-import { ProviderCliInstallLogDialog } from "@/components/dialogs/ProviderCliInstallLogDialog";
 import {
-  closeProviderCliInstallLog,
   getProviderCliInstallSnapshot,
   startProviderCliInstall,
   subscribeProviderCliInstalls,
@@ -133,18 +131,4 @@ export function useProviderCliInstallRunner() {
     runningJobKey: snapshot.runningJobKey,
     startInstall: startProviderCliInstall,
   };
-}
-
-export function ProviderCliInstallLogDialogHost() {
-  const snapshot = useSyncExternalStore(
-    subscribeProviderCliInstalls,
-    getProviderCliInstallSnapshot,
-  );
-
-  return (
-    <ProviderCliInstallLogDialog
-      state={snapshot.logDialogState}
-      onClose={closeProviderCliInstallLog}
-    />
-  );
 }

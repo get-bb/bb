@@ -1,4 +1,3 @@
-import type { QueryClient } from "@tanstack/react-query";
 import type {
   ProviderCliInstallActionKind,
   ProviderCliInstallEvent,
@@ -9,6 +8,8 @@ import type { ProviderCliActionableIssue } from "@/components/provider-cli/provi
 import { BbRequestTimeoutError } from "@bb/sdk/browser";
 import { terminalOutputToPlainText } from "@bb/text-utils";
 import { appToast } from "@/components/ui/app-toast";
+import { appQueryClient } from "@/lib/app-query-client";
+import { openProviderCliInstallLog } from "./provider-cli-install-log";
 import { invalidateHostProviderCliStatus } from "@/hooks/cache-owners/provider-cli-status-cache-owner";
 import { invalidateSystemExecutionOptions } from "@/hooks/cache-owners/system-cache-effects";
 import { asHttpError, getHttpErrorMessage } from "@/lib/http-error";
@@ -18,7 +19,7 @@ import { classifyProviderCliInstallFailure } from "@/components/provider-cli/pro
 import {
   operationFailureReason,
   type OperationFailureReason,
-} from "@/components/onboarding/onboarding-model";
+} from "@/components/onboarding/operation-failure-reason";
 import {
   recordTelemetryEvent,
   type OnboardingEntry,
@@ -63,7 +64,6 @@ export interface ProviderCliInstallFailure {
 interface ProviderCliInstallSnapshot {
   runningJobKey: string | null;
   queuedJobKeys: ReadonlySet<string>;
-  logDialogState: ProviderCliInstallLogDialogState | null;
   failuresByJobKey: ReadonlyMap<string, ProviderCliInstallFailure>;
 }
 
@@ -90,14 +90,12 @@ const EMPTY_FAILURES_BY_JOB_KEY: ReadonlyMap<
 const INITIAL_SNAPSHOT: ProviderCliInstallSnapshot = {
   runningJobKey: null,
   queuedJobKeys: EMPTY_QUEUED_JOB_KEYS,
-  logDialogState: null,
   failuresByJobKey: EMPTY_FAILURES_BY_JOB_KEY,
 };
 
 let snapshot: ProviderCliInstallSnapshot = INITIAL_SNAPSHOT;
 let queuedJobs: ProviderCliInstallJob[] = [];
 let trackedServerJobIds = new Set<string>();
-let queryClient: QueryClient | null = null;
 const listeners = new Set<() => void>();
 
 function setSnapshot(patch: Partial<ProviderCliInstallSnapshot>): void {
@@ -123,22 +121,6 @@ export function subscribeProviderCliInstalls(listener: () => void): () => void {
 
 export function getProviderCliInstallSnapshot(): ProviderCliInstallSnapshot {
   return snapshot;
-}
-
-export function registerProviderCliInstallQueryClient(
-  client: QueryClient,
-): void {
-  queryClient = client;
-}
-
-export function openProviderCliInstallLog(
-  logDialogState: ProviderCliInstallLogDialogState,
-): void {
-  setSnapshot({ logDialogState });
-}
-
-export function closeProviderCliInstallLog(): void {
-  setSnapshot({ logDialogState: null });
 }
 
 function setQueuedJobKey(jobKey: string, queued: boolean): void {
@@ -337,10 +319,14 @@ function runInstall(job: ProviderCliInstallJob): void {
 
       if (completedEvent?.success) {
         recordOutcome("succeeded");
-        if (queryClient !== null) {
-          void invalidateHostProviderCliStatus({ queryClient, hostId });
-          void invalidateSystemExecutionOptions({ queryClient, hostId });
-        }
+        void invalidateHostProviderCliStatus({
+          queryClient: appQueryClient,
+          hostId,
+        });
+        void invalidateSystemExecutionOptions({
+          queryClient: appQueryClient,
+          hostId,
+        });
         return;
       }
       const { detail, exitCode } = classifyProviderCliInstallFailure({
@@ -464,6 +450,5 @@ export function resetProviderCliInstallStoreForTests(): void {
   snapshot = INITIAL_SNAPSHOT;
   queuedJobs = [];
   trackedServerJobIds = new Set();
-  queryClient = null;
   listeners.clear();
 }

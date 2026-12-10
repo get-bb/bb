@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { settleLazyModules } from "@/test/lazy-modules";
 import { DesktopZoomIndicator } from "./DesktopZoomIndicator";
 
 describe("DesktopZoomIndicator", () => {
@@ -40,5 +41,33 @@ describe("DesktopZoomIndicator", () => {
     const { unsubscribe, view: subscribedView } = setup();
     subscribedView.unmount();
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows each zoom change and hides two seconds after the last one", async () => {
+    vi.useFakeTimers();
+    const { emitZoomChange, zoom } = setup();
+    act(() => emitZoomChange(1.1));
+    await settleLazyModules();
+    expect(screen.getByRole("toolbar", { name: "Zoom" }).textContent).toContain(
+      "110%",
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    act(() => emitZoomChange(1.25));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(screen.getByRole("toolbar", { name: "Zoom" }).textContent).toContain(
+      "125%",
+    );
+    act(() => screen.getByRole("button", { name: "Zoom in" }).click());
+    expect(zoom).toHaveBeenCalledWith("in");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(700);
+    });
+    expect(screen.queryByRole("toolbar", { name: "Zoom" })).toBeNull();
   });
 });
