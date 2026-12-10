@@ -20,6 +20,8 @@ import type {
   ConnectionProbe,
   ConnectionService,
 } from "./service.js";
+import { exposedUri, parseExposedUri } from "./engine/names.js";
+import type { SkillLoader } from "./skill-loader.js";
 import { TOKEN_HEADER } from "./tokens.js";
 import type { SessionTokens } from "./tokens.js";
 
@@ -154,6 +156,13 @@ function homeOf(value: string): string | null {
   return value === "global" ? null : value;
 }
 
+const SKILL_STATE_TEXT = {
+  approved: "approved",
+  changed: "changed since approved: asks again",
+  not_approved: "not approved yet",
+  dynamic: "generated: asks every time",
+} as const;
+
 const TOKEN_TTL_DEFAULT_MS = 60 * 60_000;
 const TOKEN_TTL_MAX_MS = 24 * 60 * 60_000;
 
@@ -168,6 +177,7 @@ export interface CliDependencies {
   tokens: SessionTokens;
   signIn: SignInService;
   manage: Manage;
+  skills: SkillLoader;
 
   endpoint(): string;
   projectOfThread(threadId: string): Promise<string>;
@@ -252,7 +262,14 @@ function describeAccess(entry: AccessEntry): string {
 }
 
 export function createCli(dependencies: CliDependencies) {
-  const { service, gateway, tokens, manage } = dependencies;
+  const { service, gateway, tokens, manage, skills } = dependencies;
+  const refusing = <T>(run: () => T): T => {
+    try {
+      return run();
+    } catch (error) {
+      return refuse(error);
+    }
+  };
   const inThread = async (
     context: PluginCliContext,
   ): Promise<ManageContext | null> => {
@@ -905,6 +922,112 @@ export function createCli(dependencies: CliDependencies) {
           return ok(
             lines.length === 0 ? "No resources or prompts." : lines.join("\n"),
           );
+        },
+      }),
+      skills: cliCommand({
+        summary:
+          "List the skills of the connections; with a connection, also which are approved",
+        positionals: [
+          {
+            ...CONNECTION_POSITIONAL,
+            required: false,
+            description: "Only this connection's",
+          },
+        ],
+        options: { json: JSON_OPTION },
+        async run(input, context) {
+          const only = input.positionals.connection;
+          if (only !== undefined) {
+            const connection = refusing(() => service.get(only));
+            const listed = await skills.ofConnection({
+              id: connection.id,
+              slug: connection.slug,
+              name: connection.name,
+            });
+            if (input.options.json) return ok(JSON.stringify(listed, null, 2));
+            const lines = listed.skills.map(
+              (skill) =>
+                `${exposedUri(connection.slug, skill.uri)}  ${SKILL_STATE_TEXT[skill.state]}${skill.served ? "" : ", no longer served"}`,
+            );
+            if (listed.error !== null) {
+              lines.push(`${connection.slug}: not reachable (${listed.error})`);
+            }
+            return ok(lines.length === 0 ? "No skills." : lines.join("\n"));
+          }
+          const threadId = context.threadId ?? null;
+          const { skills: listed, failed } = await skills.list({
+            tokenId: threadId === null ? "cli" : `thread:${threadId}`,
+            threadId,
+            projectId: context.projectId ?? null,
+            hostId: null,
+          });
+          if (input.options.json) {
+            return ok(JSON.stringify({ skills: listed, failed }, null, 2));
+          }
+          const lines = [
+            ...listed.map((skill) =>
+              `${skill.skill}  ${skill.description.split("\n")[0] ?? ""}`.trimEnd(),
+            ),
+            ...failed.map(
+              (entry) => `${entry.slug}: not reachable (${entry.error})`,
+            ),
+          ];
+          return ok(lines.length === 0 ? "No skills." : lines.join("\n"));
+        },
+      }),
+      "load-skill": cliCommand({
+        summary:
+          "Print a connection's skill; from a thread the person approves it first",
+        positionals: [
+          {
+            name: "skill",
+            description:
+              "The skill's address from `bb mcp-gateway skills`, such as skill://docs/refunds/SKILL.md",
+            required: true,
+          },
+        ],
+        async run(input, context) {
+          const outcome = await skills.load(
+            {
+              threadId: context.threadId ?? null,
+              projectId: context.projectId ?? null,
+              via: "command",
+            },
+            { skill: input.positionals.skill },
+            context.signal ?? new AbortController().signal,
+          );
+          if (outcome.status === "refused") {
+            throw new PluginCliError(outcome.message, {
+              code: "skill_not_loaded",
+              hint: "Run `bb mcp-gateway skills` for the addresses.",
+            });
+          }
+          return ok(outcome.text);
+        },
+      }),
+      "revoke-skill": cliCommand({
+        summary: "Withdraw the approval of a connection's skill",
+        positionals: [
+          CONNECTION_POSITIONAL,
+          {
+            name: "skill",
+            description:
+              "The skill's address as `bb mcp-gateway skills <connection>` shows it",
+            required: true,
+          },
+        ],
+        run(input) {
+          const connection = refusing(() =>
+            service.get(input.positionals.connection),
+          );
+          const parsed = parseExposedUri(input.positionals.skill);
+          const uri =
+            parsed !== null && parsed.slug === connection.slug
+              ? parsed.uri
+              : input.positionals.skill;
+          return skills.revoke(connection.id, uri)
+            ? ok(`Revoked. The skill asks again before it loads.`)
+            : { exitCode: 1, stdout: "That skill had no approval." };
         },
       }),
       read: cliCommand({

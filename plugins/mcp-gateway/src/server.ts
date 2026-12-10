@@ -30,6 +30,13 @@ import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
 import { OAUTH_MIGRATIONS } from "./oauth/store.js";
 import { loadSecretBox } from "./secrets.js";
 import { createSignInPrompt } from "./sign-in-card.js";
+import {
+  SKILL_MIGRATIONS,
+  connectionSkillsSchema,
+  createSkillApprovals,
+  createSkillLoader,
+} from "./skill-loader.js";
+import { registerSkillMentions } from "./skill-tools.js";
 import type { SignInPrompt } from "./sign-in-card.js";
 import {
   accessEntrySchema,
@@ -142,6 +149,14 @@ export const rpcContract = defineRpcContract({
     input: setThreadAccessInputSchema,
     output: z.strictObject({ connection: connectionSchema }),
   },
+  "skills.list": {
+    input: connectionReferenceSchema,
+    output: connectionSkillsSchema,
+  },
+  "skills.revoke": {
+    input: z.strictObject({ connection: z.string(), uri: z.string() }),
+    output: z.strictObject({ revoked: z.boolean() }),
+  },
   ...importRpcMethods,
   ...signInRpcMethods,
 });
@@ -183,6 +198,7 @@ export function setUpGateway(
     ...ACCESS_MIGRATIONS,
     ...TOKEN_MIGRATIONS,
     ...IMPORT_MIGRATIONS,
+    ...SKILL_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
@@ -251,10 +267,21 @@ export function setUpGateway(
     gateway.catalogChanged();
     bb.realtime.publish(ACCESS_CHANNEL, { at: Date.now() });
   };
+  const approvals = createSkillApprovals(db);
+  const skills = createSkillLoader({
+    gateway,
+    approvals,
+    ui: bb.ui,
+    log,
+  });
+  for (const event of ["thread.archived", "thread.deleted"] as const) {
+    bb.events.on(event, ({ thread }) => skills.forgetThread(thread.id));
+  }
   const service = createConnectionService(store, gateway, {
     ...access,
     switches,
     changed,
+    removed: (connectionId) => approvals.forget(connectionId),
   });
   const { imports, machines, needsValues } = setUpImport(
     bb,
@@ -374,6 +401,19 @@ export function setUpGateway(
           override,
         ),
       })),
+    "skills.list": ({ connection }) =>
+      refusing(() => {
+        const found = service.get(connection);
+        return skills.ofConnection({
+          id: found.id,
+          slug: found.slug,
+          name: found.name,
+        });
+      }),
+    "skills.revoke": ({ connection, uri }) =>
+      refusing(() => ({
+        revoked: skills.revoke(service.get(connection).id, uri),
+      })),
     "imports.machines": machines,
     "imports.scan": (input) => refusing(() => imports.scan(input)),
     "imports.apply": (input) =>
@@ -405,7 +445,8 @@ export function setUpGateway(
     signInPrompt: options.signInPrompt?.({ service }) ?? signInPrompt,
   });
 
-  registerAgentTools(bb, { service, gateway, manage, snapshots });
+  registerAgentTools(bb, { service, gateway, manage, snapshots, skills });
+  registerSkillMentions(bb, skills);
 
   bb.cli.register(
     createCli({
@@ -417,6 +458,7 @@ export function setUpGateway(
       tokens,
       signIn: access.signIn,
       manage,
+      skills,
       endpoint: () =>
         `${bb.server.loopbackBaseUrl}/api/v1/plugins/${bb.pluginId}/http${ROUTE_PATH}`,
       projectOfThread,

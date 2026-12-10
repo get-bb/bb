@@ -50,6 +50,9 @@ import {
   forwardedExtensions,
   jsonObjectSchema,
 } from "./extensions.js";
+import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
+import type { Skill, SkillFile } from "@modelcontextprotocol/client/ext/skills";
+import { SKILLS_EXTENSION } from "./skills.js";
 import type {
   ExtensionHandler,
   ExtensionMethod,
@@ -213,6 +216,25 @@ export interface Gateway {
   catalogChanged(): void;
 
   stopThread(threadId: string): number;
+
+  listSkills(
+    principal: Principal | null,
+    signal?: AbortSignal,
+  ): Promise<{ skills: CatalogEntry<Skill>[]; failed: CatalogFailure[] }>;
+
+  getSkill(input: {
+    uri: string;
+    principal: Principal;
+    signal: AbortSignal;
+  }): Promise<CatalogEntry<Skill>>;
+
+  readSkill(input: {
+    connection: string;
+    skill: Skill;
+    ref?: string;
+    principal: Principal;
+    signal: AbortSignal;
+  }): Promise<SkillFile>;
 
   callTool(input: {
     name: string;
@@ -1037,6 +1059,73 @@ export function createGateway(options: GatewayOptions): Gateway {
       templates: items.flatMap((entry) => entry.templates),
       failed,
     };
+  }
+
+  const SKILLS_DECLARED: Extensions = { [SKILLS_EXTENSION]: {} };
+
+  async function skillsOf(
+    upstream: Upstream,
+    principal: Principal,
+  ): Promise<SkillsClient | null> {
+    await upstream.client();
+    if (
+      upstream.info?.capabilities.extensions?.[SKILLS_EXTENSION] === undefined
+    ) {
+      return null;
+    }
+    return new SkillsClient(
+      await relayClient(upstream, principal, SKILLS_DECLARED),
+      { skipInvalid: true },
+    );
+  }
+
+  function skillTarget(
+    principal: Principal,
+    slug: string | null,
+    shown: string,
+  ): Upstream {
+    const target = visibleTarget(scopeOf(principal), slug);
+    if (target === undefined) {
+      throw new ProtocolError(
+        ProtocolErrorCode.InvalidParams,
+        `No connection serves ${shown}`,
+      );
+    }
+    return upstreamFor(target);
+  }
+
+  const SKILL_LISTER: Principal = {
+    tokenId: "bb-skills",
+    threadId: null,
+    projectId: null,
+    hostId: null,
+  };
+
+  async function listSkills(
+    principal: Principal | null,
+    signal?: AbortSignal,
+  ): ReturnType<Gateway["listSkills"]> {
+    const { items, failed } = await collect(
+      principal === null ? null : scopeOf(principal),
+      async (upstream, target) => {
+        const skills = await skillsOf(upstream, principal ?? SKILL_LISTER);
+        if (skills === null) return [];
+        const listing = await skills.list(undefined, {
+          timeout: connectTimeoutMs,
+          ...(signal === undefined ? {} : { signal }),
+        });
+        for (const refused of listing.invalid) {
+          log("upstream-skill-refused", {
+            slug: target.slug,
+            uri: refused.uri,
+            reason: refused.reason,
+          });
+        }
+        const connection = connectionOf(target);
+        return listing.skills.map((item) => ({ connection, item }));
+      },
+    );
+    return { skills: items, failed };
   }
 
   async function listPrompts(
@@ -2575,6 +2664,54 @@ export function createGateway(options: GatewayOptions): Gateway {
             throw new UnanswerableError(found.upstream.target.name);
           }
           return namespacedRead(answer, found.names);
+        },
+        directFailure,
+      );
+    },
+    listSkills,
+    getSkill({ uri, principal, signal }) {
+      return withSignIn(
+        principal,
+        signal,
+        uri,
+        async () => {
+          const parsed = parseExposedUri(uri);
+          const upstream = skillTarget(principal, parsed?.slug ?? null, uri);
+          const skills = await skillsOf(upstream, principal);
+          if (skills === null || parsed === null) {
+            throw new ProtocolError(
+              ProtocolErrorCode.InvalidParams,
+              `${upstream.target.name} serves no skills`,
+            );
+          }
+          const { skill } = await skills.get(parsed.uri, {
+            timeout: callTimeoutMs,
+            signal,
+          });
+          return { connection: connectionOf(upstream.target), item: skill };
+        },
+        directFailure,
+      );
+    },
+    readSkill({ connection, skill, ref, principal, signal }) {
+      return withSignIn(
+        principal,
+        signal,
+        skill.uri,
+        async () => {
+          const upstream = skillTarget(principal, connection, skill.uri);
+          const skills = await skillsOf(upstream, principal);
+          if (skills === null) {
+            throw new ProtocolError(
+              ProtocolErrorCode.InvalidParams,
+              `${upstream.target.name} serves no skills`,
+            );
+          }
+          return skills.read(skill, ref, {
+            timeout: callTimeoutMs,
+            signal,
+            cacheMode: "bypass",
+          });
         },
         directFailure,
       );
