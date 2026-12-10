@@ -20,6 +20,10 @@ export function claimPageGesture(
   return currentToken;
 }
 
+export function currentPageGesture(): PageGestureToken {
+  return currentToken;
+}
+
 export function ownsPageGesture(token: PageGestureToken): boolean {
   return token === currentToken;
 }
