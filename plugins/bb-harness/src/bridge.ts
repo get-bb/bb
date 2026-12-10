@@ -45,6 +45,7 @@ import {
   type JobView,
   type ScriptJobs,
 } from "./script-jobs.js";
+import type { ScriptOutputs } from "./script-outputs.js";
 import {
   COMPACTION_ENTRY_KIND,
   compactionClosed,
@@ -111,6 +112,7 @@ export interface PiBridgeArgs {
   messageFor?(params: TurnStartParams, model: ModelRef): Promise<MessageOf>;
   idle?: Pick<IdleCompaction, "start" | "forget" | "dispose">;
   jobs?: Pick<ScriptJobs, "sweep" | "stopAll" | "list" | "stop" | "show">;
+  outputs?: Pick<ScriptOutputs, "removeConversation">;
 }
 
 export interface TurnAgentInput {
@@ -1026,6 +1028,9 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         return;
       }
       await workOf(threadId);
+      await args.outputs
+        ?.removeConversation(forgotten.conversationId)
+        .catch(() => undefined);
       args.log(
         `thread ${threadId} was deleted: its work was stopped and its conversation ${forgotten.conversationId} is no longer mapped; pi-durable cannot delete a conversation, so its rows stay in ${server.storagePath}`,
       );

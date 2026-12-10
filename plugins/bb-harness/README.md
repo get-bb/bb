@@ -132,7 +132,10 @@ comment, else "Running script".
 What a script prints is kept up to 16,000 tokens (pi-durable's own default is
 10,000) unless its first line asks for another limit:
 `// @options: {"max_output_tokens": 30000}`. Past the limit the result keeps
-the start and the end and says the rest is not kept; nothing saves it.
+the start and the end, saves the full text under the plugin's storage (up to
+16 MiB per output, keeping the 20 most recent per thread), and names its id
+(`o_42`) so `script_output` can read it by byte offset or search it with
+`grep` without running the script again (`src/script-outputs.ts`).
 pi-durable has no setting for its default, so the plugin writes the limit into
 the script's options line before pi-durable reads it, and when it had to add
 that line it leaves it out again in the sandbox, so the line numbers of an

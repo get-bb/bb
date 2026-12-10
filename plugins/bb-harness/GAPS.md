@@ -34,11 +34,6 @@ Agreed as later work, in rough order of value.
   the first, bb harness does not.
 - **PDFs as documents.** pi-ai takes only text and pictures, so a PDF is named, not read; the
   agent can put it on a machine with `save_attachment` and read it there.
-- **The rest of a cut script output.** What a script prints past its limit (16,000 tokens
-  unless it asks) is not kept: pi-durable saves the whole text through a writer the server
-  bridge does not have, so the result says to print less or ask for more
-  (`src/code-mode.ts`). Keeping the last cut output with the conversation and a global to
-  read it by offset would end the second run.
 - **Whole return types from `help`.** `tools.bb({ method: "help", args })` tells a method's
   arguments in full, but what it returns is the catalog's text, cut at 300 characters
   (`RETURN_TEXT_LIMIT` in `scripts/generate-sdk-catalog.mjs`), as in the skill's pages.

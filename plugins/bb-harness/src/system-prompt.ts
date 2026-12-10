@@ -11,6 +11,7 @@ import {
   MAX_EXEC_TIMEOUT_MS,
 } from "./machine-contract.js";
 import { NOTICE_PREFIX, YIELD_AFTER_MS } from "./script-jobs.js";
+import { SCRIPT_OUTPUT_TOOL_NAME } from "./script-outputs.js";
 import { INSTRUCTIONS_ONLY } from "./skill-tool.js";
 
 const minutes = (ms: number): number => Math.round(ms / 60_000);
@@ -36,7 +37,7 @@ const MACHINES = `Machines
 const SCRIPTS = `Scripts
 - A script is one round with the model, and the round is the slow and costly part. Put into one script everything you already know you want: read several files, run several searches, make an edit and run its test. Run calls that do not depend on each other together with \`await Promise.all([...])\`, also across machines. Print what you need from each result, not all of it.
 - Each script starts from nothing: no variable or function of an earlier script exists. Declare what you need again in every script, or keep a JSON value with \`store(key, value)\` and read it back with \`load(key)\`.
-- What a script prints is cut at about ${thousands(SCRIPT_OUTPUT_TOKENS)} tokens, keeping its start and its end. Print less (\`head\`, \`sed -n\`, \`grep\`, \`.slice()\`), or when you need all of it ask for more on the first line: \`${MORE_OUTPUT_LINE}\`.
+- What a script prints is cut at about ${thousands(SCRIPT_OUTPUT_TOKENS)} tokens, keeping its start and its end. Read the saved rest with \`${SCRIPT_OUTPUT_TOOL_NAME}\`, print less (\`head\`, \`sed -n\`, \`grep\`, \`.slice()\`), or when you need all of it ask for more on the first line: \`${MORE_OUTPUT_LINE}\`.
 - \`tools.bash\` resolves with \`{ exitCode, output, timedOut }\` also when the command fails, and \`output\` then ends with a line that says how it ended. It rejects only when the command could not be run at all: the machine is offline or suspended, or the directory does not exist. Other tools reject with an Error that says what went wrong; catch it when you can go on without the result.
 - A command is stopped after ${DEFAULT_EXEC_TIMEOUT_MS / 1000} seconds unless \`timeout_seconds\` says otherwise. In a script that can go to the background it may be as long as the script has left, so run a long build or test suite as one command with a long \`timeout_seconds\`, not behind \`nohup\` with a log file to watch. In a script that waits for its result (\`yield_after_ms: null\`), more than ${MAX_EXEC_TIMEOUT_MS / 1000} is refused.
 - A script is JavaScript, so text in a template literal is changed by it: \`\${...}\` is filled in, a backtick ends it, a backslash escapes. For a shell script, source code or Markdown with any of those, \`write\` the text to a file and run or use the file. \`String.raw\` is safe only for text with no backtick and no \`\${\`.

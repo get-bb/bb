@@ -311,7 +311,7 @@ describe("bb harness's code mode", () => {
       const missing = await outcome(`return await tools.shell({});`);
       expect(missing.nested).toEqual([]);
       expect(String(missing.script?.error)).toContain(
-        "TypeError: tools.shell does not exist. Available: wait, web_search, machines, thread_environments, bash, read, write, edit, save_attachment, jobs_list, jobs_output, jobs_stop, bb, skill.",
+        "TypeError: tools.shell does not exist. Available: wait, web_search, machines, thread_environments, bash, read, write, edit, save_attachment, jobs_list, jobs_output, jobs_stop, script_output, bb, skill.",
       );
 
       const exited = await outcome(

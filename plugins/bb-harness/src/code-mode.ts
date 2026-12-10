@@ -32,6 +32,11 @@ import {
   type ScriptJobs,
   type ScriptLimit,
 } from "./script-jobs.js";
+import {
+  savedOutputIdOf,
+  SCRIPT_OUTPUT_TOOL_NAME,
+  type ScriptOutputs,
+} from "./script-outputs.js";
 
 export const CODE_MODES = ["code-only", "both", "direct"] as const;
 export type CodeMode = (typeof CODE_MODES)[number];
@@ -261,10 +266,31 @@ export function isTimedOut(result: ToolExecutionResult): boolean {
 
 const CUT = "Warning: truncated output (original token count:";
 const NOT_KEPT = "\n\n[Could not save the full output:";
+const SAVED_PREFIX = "\n\n[Full output: ";
+const SAVED_SUFFIX = " (read with offset/limit)]";
 export const CUT_ADVICE = `[The rest is not kept. Run it again printing less (\`head\`, \`sed -n\`, \`grep\`, \`.slice()\`), or raise the limit on the script's first line: \`${MORE_OUTPUT_LINE}\`.]`;
 
+export function savedOutputAdvice(id: string): string {
+  return `[The full output is kept as ${id}. Read pages or search it with \`${SCRIPT_OUTPUT_TOOL_NAME}({ id: "${id}", offset, max_bytes, grep })\` instead of running the script again, or raise the limit on the script's first line: \`${MORE_OUTPUT_LINE}\`.]`;
+}
+
 function withCutAdvice(text: string): string {
-  const at = text.startsWith(CUT) ? text.lastIndexOf(NOT_KEPT) : -1;
+  if (!text.startsWith(CUT)) {
+    return text;
+  }
+  const savedAt = text.lastIndexOf(SAVED_PREFIX);
+  if (savedAt !== -1) {
+    const start = savedAt + SAVED_PREFIX.length;
+    const end = text.indexOf("\n", start);
+    const tail = end === -1 ? text.slice(start) : text.slice(start, end);
+    if (tail.endsWith(SAVED_SUFFIX)) {
+      const id = savedOutputIdOf(tail.slice(0, -SAVED_SUFFIX.length));
+      if (id !== undefined) {
+        return `${text.slice(0, savedAt)}\n\n${savedOutputAdvice(id)}${end === -1 ? "" : text.slice(end)}`;
+      }
+    }
+  }
+  const at = text.lastIndexOf(NOT_KEPT);
   if (at === -1) {
     return text;
   }
@@ -328,6 +354,7 @@ export interface CodeModeArgs {
   hooks: readonly HookRegistration[];
   scripts: ScriptLedger;
   jobs?: ScriptJobs;
+  outputs?: ScriptOutputs;
   maxWorkers?(): number;
 }
 
@@ -543,8 +570,18 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
       context: Context,
     ): Promise<ToolExecutionResult> => {
       const script = scriptInput(input);
+      const toolApi =
+        args.outputs === undefined
+          ? api
+          : (Object.create(api, {
+              env: {
+                value: args.outputs.envFor(api.conversationId, api.taskId),
+                enumerable: true,
+                configurable: true,
+              },
+            }) as ToolExecutionApi);
       const result = await lineAdded.run(script.lineAdded, () =>
-        tool.execute(script.input as never, api, context),
+        tool.execute(script.input as never, toolApi, context),
       );
       args.scripts.ended(api.callId);
       if ("kind" in result && result.kind !== undefined) {
