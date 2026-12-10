@@ -127,6 +127,7 @@ export default function plugin(bb: BbPluginApi): void {
       );
     },
     stopRequested: (conversationId) => stops.requested(conversationId),
+    stopLeftover: (memos) => machineTools.stopLeftover(memos),
     log,
     notices: {
       deliver: async (conversationId, key, text) => {
