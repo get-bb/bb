@@ -91,7 +91,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
   let harnessInstalled = false;
   let primaryHostSeeded = false;
 
-  async function addFakeServer(
+  async function startFakeUpstream(
     name: string,
     options: { mode?: FakeServerMode; notes?: boolean } = {},
   ) {
@@ -108,7 +108,14 @@ export async function startGatewayRig(cleanup: Cleanup) {
       await upstream.close();
     });
     socket.handle(upstream.fetch);
-    const url = socket.origin + "/mcp";
+    return { upstream, url: socket.origin + "/mcp" };
+  }
+
+  async function addFakeServer(
+    name: string,
+    options: { mode?: FakeServerMode; notes?: boolean } = {},
+  ) {
+    const { upstream, url } = await startFakeUpstream(name, options);
     const added = await gateway.rpc("connections.add", { name, url });
     return { upstream, url, added };
   }
@@ -277,5 +284,11 @@ export async function startGatewayRig(cleanup: Cleanup) {
     return { threadId: id, answer: lastAnswer(server, id) };
   }
 
-  return { ...gateway, addFakeServer, startNativeAgent, runHarnessScript };
+  return {
+    ...gateway,
+    startFakeUpstream,
+    addFakeServer,
+    startNativeAgent,
+    runHarnessScript,
+  };
 }
