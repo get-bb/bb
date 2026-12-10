@@ -352,7 +352,12 @@ export function settleTurnSubmitCommandResult(
         startLiveHostCommand(deps, {
           command: {
             ...command,
-            target: { mode: "auto", expectedTurnId: null },
+            target: {
+              mode: "auto",
+              expectedTurnId: null,
+              interrupt:
+                command.target.mode === "start" || command.target.interrupt,
+            },
           },
           hostId: args.execution.hostId,
           timeoutMs: LIVE_DAEMON_COMMAND_TIMEOUT_MS,
@@ -381,7 +386,9 @@ export function ensureThreadCanStartRequest(thread: Thread): void {
 
 export async function prepareReadyThreadTurnCommand(
   deps: LoggedWorkSessionDeps,
-  args: Omit<ThreadStartCommandArgs, "fork"> & { mayJoinRunningTurn: boolean },
+  args: Omit<ThreadStartCommandArgs, "fork"> & {
+    joinRunningTurn: { interrupt: boolean } | null;
+  },
 ): Promise<PreparedReadyThreadTurnCommand> {
   await ensureHostSessionReadyForWork(deps, {
     hostId: args.environment.hostId,
@@ -400,9 +407,14 @@ export async function prepareReadyThreadTurnCommand(
         : {}),
       permissionEscalation: args.permissionEscalation,
       providerThreadId,
-      target: args.mayJoinRunningTurn
-        ? { mode: "auto", expectedTurnId: null }
-        : { mode: "start" },
+      target:
+        args.joinRunningTurn === null
+          ? { mode: "start" }
+          : {
+              mode: "auto",
+              expectedTurnId: null,
+              interrupt: args.joinRunningTurn.interrupt,
+            },
       thread: args.thread,
     });
     return {

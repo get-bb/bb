@@ -2291,6 +2291,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       input,
       clientRequestId,
       options: requestedOptions,
+      interrupt,
       contributedEnv,
       instructions,
     }) {
@@ -2361,6 +2362,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             expectedTurnId,
             input,
             clientRequestId,
+            interrupt,
             options: toProviderExecutionContext({
               additionalDirectories,
               additionalWorkspaceWriteRoots,

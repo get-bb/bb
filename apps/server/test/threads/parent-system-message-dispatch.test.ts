@@ -141,8 +141,12 @@ describe("parent system message dispatch", () => {
             input,
             target:
               status === "active"
-                ? { mode: "auto", expectedTurnId: null }
-                : { mode: "auto", expectedTurnId: "turn-race" },
+                ? { mode: "auto", expectedTurnId: null, interrupt: false }
+                : {
+                    mode: "auto",
+                    expectedTurnId: "turn-race",
+                    interrupt: false,
+                  },
           }),
         ]);
         expect(listQueuedThreadMessages(harness.db, thread.id)).toEqual([]);

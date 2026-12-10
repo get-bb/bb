@@ -301,7 +301,10 @@ export function resolveDispatchAttemptKind(
   mode: SendMessageRequest["mode"],
 ): DispatchAttemptKind {
   if (thread.status !== "active") return "start-turn";
-  return mode === "steer" || mode === "steer-if-active" || mode === "auto"
+  return mode === "steer" ||
+    mode === "steer-if-active" ||
+    mode === "steer-if-supported" ||
+    mode === "auto"
     ? "join-turn"
     : "start-turn";
 }
@@ -340,7 +343,8 @@ export function attemptDispatch(
 function deliveryModeForSendMode(
   mode: SendMessageRequest["mode"],
 ): QueuedMessageDeliveryMode {
-  return mode === "queue-if-active" || mode === "start" ? "queue" : "steer";
+  if (mode === "queue-if-active" || mode === "start") return "queue";
+  return mode === "steer-if-supported" ? "steer-if-supported" : "steer";
 }
 
 async function runOperationDispatch(
@@ -824,7 +828,11 @@ async function runDispatchAttempt(
             ? null
             : {
                 expectedTurnId: steeredTurnId,
-                mode: payload.mode === "auto" ? "auto" : "steer",
+                mode:
+                  payload.mode === "auto" ||
+                  payload.mode === "steer-if-supported"
+                    ? "auto"
+                    : "steer",
               },
         systemNotice,
         thread,

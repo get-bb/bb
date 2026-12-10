@@ -1191,7 +1191,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(293)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(294)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(295)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(296)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(296)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(297)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });
@@ -2522,13 +2523,13 @@ describe("host-daemon command schemas", () => {
           injectedSkillSources: [],
           instructionMode: "append",
         },
-        target: { mode: "auto", expectedTurnId: "turn_123" },
+        target: { mode: "auto", expectedTurnId: "turn_123", interrupt: true },
       }),
     ).toMatchObject({
       type: "turn.submit",
       bridgeLaunch: BRIDGE_LAUNCH,
       requestId: CLIENT_REQUEST_ID,
-      target: { mode: "auto", expectedTurnId: "turn_123" },
+      target: { mode: "auto", expectedTurnId: "turn_123", interrupt: true },
     });
 
     expect(() =>

@@ -454,11 +454,32 @@ describe("bb thread tell command output", () => {
         param: { id: "thread-receiver" },
         json: {
           input: [{ type: "text", text: "hello from sender", mentions: [] }],
-          mode: "steer-if-active",
+          mode: "steer-if-supported",
           senderThreadId: "thread-sender",
         },
       },
       sendOptions,
+    );
+  });
+
+  it("bb thread tell from another thread steers with interruption when --mode steer is explicit", async () => {
+    vi.stubEnv("BB_THREAD_ID", "thread-sender");
+    const post = vi.fn(async () => ({ ok: true, delivery: "sent" }));
+    stubServerApi({ "v1.threads.:id.send.$post": post });
+
+    await runCommand(
+      ["thread", "tell", "thread-receiver", "stop that", "--mode", "steer"],
+      register,
+    );
+
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        json: expect.objectContaining({ mode: "steer-if-active" }),
+      }),
+      sendOptions,
+    );
+    expect(vi.mocked(console.log).mock.calls[0]?.[0]).toBe(
+      "Thread thread-receiver steered",
     );
   });
 

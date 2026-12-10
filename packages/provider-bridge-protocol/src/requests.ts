@@ -143,6 +143,7 @@ export const turnSteerParamsSchema = z
   .object({
     ...turnInputFields,
     expectedTurnId: z.string().min(1),
+    interrupt: z.boolean().optional(),
   })
   .passthrough();
 

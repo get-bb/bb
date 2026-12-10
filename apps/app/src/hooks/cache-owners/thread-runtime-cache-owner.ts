@@ -595,7 +595,10 @@ function optimisticTurnRequestKind({
   if (mode === "steer" || mode === "steer-if-active") {
     return "steer";
   }
-  if (mode === "auto" && threadStatus === "active") {
+  if (
+    (mode === "auto" || mode === "steer-if-supported") &&
+    threadStatus === "active"
+  ) {
     return "steer";
   }
   return "message";

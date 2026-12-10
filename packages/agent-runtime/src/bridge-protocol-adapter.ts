@@ -399,6 +399,7 @@ export function createBridgeProtocolAdapter(
                 ) ?? command.expectedTurnId,
               input: command.input,
               clientRequestId: command.clientRequestId,
+              interrupt: command.interrupt,
               options: toBridgeWireOptions(
                 command.options,
                 options.staticProviderOptions,

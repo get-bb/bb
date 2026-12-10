@@ -1993,7 +1993,7 @@ describe("thread command dispatch", () => {
           injectedSkillSources: [],
           instructionMode: "append",
         },
-        target: { mode: "auto", expectedTurnId: "turn-1" },
+        target: { mode: "auto", expectedTurnId: "turn-1", interrupt: true },
       },
       harness.dispatchOptions(),
     );
@@ -2155,7 +2155,7 @@ describe("thread command dispatch", () => {
           injectedSkillSources: [],
           instructionMode: "append",
         },
-        target: { mode: "auto", expectedTurnId: "turn-1" },
+        target: { mode: "auto", expectedTurnId: "turn-1", interrupt: true },
       },
       harness.dispatchOptions(),
     );
@@ -2225,7 +2225,7 @@ describe("thread command dispatch", () => {
           injectedSkillSources: [],
           instructionMode: "append",
         },
-        target: { mode: "auto", expectedTurnId: "turn-old" },
+        target: { mode: "auto", expectedTurnId: "turn-old", interrupt: true },
       },
       harness.dispatchOptions(),
     );
@@ -2284,7 +2284,7 @@ describe("thread command dispatch", () => {
             injectedSkillSources: [],
             instructionMode: "append",
           },
-          target: { mode: "steer", expectedTurnId: "turn-1" },
+          target: { mode: "steer", expectedTurnId: "turn-1", interrupt: true },
         },
         harness.dispatchOptions(),
       ),
@@ -2362,7 +2362,7 @@ describe("thread command dispatch", () => {
           injectedSkillSources: [],
           instructionMode: "append",
         },
-        target: { mode: "steer", expectedTurnId: "turn-old" },
+        target: { mode: "steer", expectedTurnId: "turn-old", interrupt: true },
       },
       harness.dispatchOptions(),
     );
@@ -2424,7 +2424,7 @@ describe("thread command dispatch", () => {
           injectedSkillSources: [],
           instructionMode: "append",
         },
-        target: { mode: "steer", expectedTurnId: "turn-old" },
+        target: { mode: "steer", expectedTurnId: "turn-old", interrupt: true },
       },
       harness.dispatchOptions(),
     );
@@ -2481,7 +2481,7 @@ describe("thread command dispatch", () => {
           injectedSkillSources: [],
           instructionMode: "append",
         },
-        target: { mode: "steer", expectedTurnId: null },
+        target: { mode: "steer", expectedTurnId: null, interrupt: true },
       },
       harness.dispatchOptions(),
     );

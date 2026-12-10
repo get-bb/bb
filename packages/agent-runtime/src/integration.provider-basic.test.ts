@@ -164,6 +164,7 @@ for (const providerId of providers) {
         });
         const steerText = `STEER_${providerId}_${randomUUID()}`;
         await ctx.runtime.steerTurn({
+          interrupt: true,
           additionalDirectories: [],
           additionalWorkspaceWriteRoots: [],
           threadId,

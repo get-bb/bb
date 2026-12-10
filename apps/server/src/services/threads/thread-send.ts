@@ -547,6 +547,7 @@ async function sendThreadMessageWithoutContextClear(
     ensureThreadIsNotAwaitingUserInteraction(deps, thread.id);
   }
   const mode = resolveSendMode(thread, payload.mode);
+  const interrupt = payload.mode !== "steer-if-supported";
   ensureRuntimeCanAcceptActiveSend(deps, args);
   if (mode === "start") {
     ensureThreadCanStartRequest(thread);
@@ -749,10 +750,12 @@ async function sendThreadMessageWithoutContextClear(
         }
       : await prepareReadyThreadTurnCommand(deps, {
           ...commandArgs,
-          mayJoinRunningTurn:
+          joinRunningTurn:
             payload.mode !== "start" &&
             args.retryOf === undefined &&
-            !hasCommandMention(input),
+            !hasCommandMention(input)
+              ? { interrupt }
+              : null,
         });
     const queuedRequest = appendAndQueueSendThreadMessageInTransaction({
       ...(args.retryOf !== undefined ? { retryOf: args.retryOf } : {}),
@@ -830,6 +833,7 @@ async function sendThreadMessageWithoutContextClear(
     target: {
       mode,
       expectedTurnId: expectedSteerTurnId,
+      interrupt,
     },
     environment: {
       id: readyEnvironment.id,

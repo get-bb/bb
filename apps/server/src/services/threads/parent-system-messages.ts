@@ -194,7 +194,7 @@ async function insertParentSystemMessage(
           kind: args.systemMessageKind,
           subject: args.systemMessageSubject,
         },
-        deliveryMode: "steer",
+        deliveryMode: "steer-if-supported",
       });
     },
     { behavior: "immediate" },

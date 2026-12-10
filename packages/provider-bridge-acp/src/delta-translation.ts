@@ -315,6 +315,12 @@ export function createAcpDeltaTranslator(
     unannouncedBridgeCalls.delete(context?.threadId ?? "");
   }
 
+  function hasOpenToolCalls(
+    context: AcpDeltaTranslationContext | undefined,
+  ): boolean {
+    return threadCallEntries(context).length > 0;
+  }
+
   function configureInjectedTools(tools: readonly AcpInjectedTool[]): void {
     injectedToolsByName = new Map(tools.map((tool) => [tool.name, tool]));
   }
@@ -1464,6 +1470,7 @@ export function createAcpDeltaTranslator(
   return {
     configureInjectedTools,
     getInjectedToolBinding,
+    hasOpenToolCalls,
     noteDelegationReport,
     noteInjectedToolCall,
     notePermissionToolCall,

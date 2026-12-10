@@ -269,7 +269,7 @@ describe("asking the bb tool for help", () => {
     );
     const send = String((await call("help", " threads.send ")).value);
     expect(send).toContain(
-      '\n  mode: "auto" | "queue-if-active" | "start" | "steer" | "steer-if-active";\n',
+      '\n  mode: "auto" | "queue-if-active" | "start" | "steer" | "steer-if-active" | "steer-if-supported";\n',
     );
     expect(send).toContain('`prompt: "..."` is taken as an `input`');
     expect(send).not.toContain("ThreadSendArgs");
