@@ -523,11 +523,25 @@ async function acquireGrant(
   return grant;
 }
 
+function providersReachableBy(
+  deps: Pick<Dependencies, "db">,
+  host: ReturnType<typeof getHost>,
+): ServerAccessProviderEntry[] {
+  const reachable =
+    host === null || host.machineProviderId === null
+      ? null
+      : (getMachineProvider(host.machineProviderId)?.provider
+          .reachableServerRouteKinds ?? null);
+  return orderedServerAccessProviders(deps).filter(
+    (entry) => reachable === null || reachable.includes(entry.routeKind),
+  );
+}
+
 function anchorCandidates(
   deps: Dependencies,
   host: NonNullable<ReturnType<typeof getHost>>,
 ): ServerAccessProviderEntry[] {
-  const entries = orderedServerAccessProviders(deps);
+  const entries = providersReachableBy(deps, host);
   const pinned =
     host.serverAccessProviderId === null
       ? undefined
@@ -552,6 +566,13 @@ async function resolve(
   if (!host || host.destroyedAt !== null)
     throw new Error("Machine identity is unavailable");
   const candidates = anchorCandidates(deps, host);
+  if (candidates.length === 0) {
+    const message =
+      "None of the server routes this machine can reach is available. Set up bb connect or a server URL with `bb server access`.";
+    setHostColumns(deps.db, args.hostId, { statusMessage: message });
+    deps.hub.notifyHost(args.hostId, ["host-connected"]);
+    throw new Error(message);
+  }
   let firstError: unknown = null;
   for (const entry of candidates) {
     try {
@@ -669,7 +690,7 @@ export async function routesForHost(
 ): Promise<HostDaemonServerRoutes> {
   const serverId = getOrCreateServerId(deps.db);
   if (!serverRoutesEnabled(deps)) return { serverId, routes: [] };
-  const entries = orderedServerAccessProviders(deps);
+  const entries = providersReachableBy(deps, getHost(deps.db, options.hostId));
   const perProvider = entries.map(async (entry) => {
     if (entry.record === null) {
       const { availability, urls } = await providerAvailability(deps, entry);

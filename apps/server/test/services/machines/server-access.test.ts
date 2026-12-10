@@ -12,11 +12,17 @@ import {
   upsertHost,
 } from "@bb/db";
 import { defaultAppSettings } from "@bb/domain";
-import type { ServerAccessProviderDeclaration } from "@get-bb/plugin-sdk";
+import type {
+  ServerAccessProviderDeclaration,
+  ServerAccessRouteKind,
+} from "@get-bb/plugin-sdk";
+import { validatePluginMachineProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
 import {
+  routesForHost,
   serverAccess,
   serverAccessStatus,
 } from "../../../src/services/machines/server-access.js";
+import { setPluginMachineProviderBridge } from "../../../src/services/plugins/plugin-machine-provider-registry.js";
 import { setServerAccessBridge } from "../../../src/services/plugins/plugin-server-access-registry.js";
 import { listPublicHostsWithStatus } from "../../../src/services/lib/entity-lookup.js";
 import { createApp } from "../../../src/server.js";
@@ -27,6 +33,7 @@ const signal = new AbortController().signal;
 
 afterEach(() => {
   setServerAccessBridge(undefined);
+  setPluginMachineProviderBridge(undefined);
   vi.unstubAllEnvs();
 });
 
@@ -64,7 +71,150 @@ function provider(): ServerAccessProviderDeclaration {
   };
 }
 
+function installCloudMachineProvider(
+  reachableServerRouteKinds: ServerAccessRouteKind[],
+) {
+  const record = {
+    pluginId: "cloud-plugin",
+    provider: validatePluginMachineProviderDeclaration({
+      id: "cloud",
+      displayName: "Cloud sandbox",
+      description: "Create a cloud sandbox.",
+      icon: "Terminal",
+      reachableServerRouteKinds,
+      reconcileCleanup: async () => ({ status: "removed" }),
+      create: async () => ({ status: "failed", message: "unused" }),
+      remove: async () => ({ status: "removed" }),
+    }),
+  };
+  setPluginMachineProviderBridge({
+    listMachineProviders: () => [record],
+    getMachineProvider: (id) => (id === "cloud" ? record : undefined),
+    invokeProvider: async (_record, _label, run) => ({
+      ok: true,
+      value: await run(),
+    }),
+    decisionTimeoutMs: 10_000,
+  });
+}
+
+function installOverlayAndRelay() {
+  const overlay: ServerAccessProviderDeclaration = {
+    ...provider(),
+    id: "overlay",
+    displayName: "Overlay",
+    routeKind: "private-overlay",
+    availability: () => ({
+      status: "available",
+      serverUrl: "https://mini.tail1234.ts.net",
+    }),
+    acquire: async ({ hostId }) => ({
+      id: hostId,
+      serverUrl: "https://mini.tail1234.ts.net",
+    }),
+  };
+  const relayAcquire = vi.fn(async ({ hostId }: { hostId: string }) => ({
+    id: hostId,
+    serverUrl: "https://relay.example.com",
+  }));
+  setServerAccessBridge({
+    list: () => [
+      { pluginId: "overlay-plugin", provider: overlay },
+      {
+        pluginId: "access-plugin",
+        provider: { ...provider(), routeKind: "relay", acquire: relayAcquire },
+      },
+    ],
+    invoke: async (_id, run) => run(),
+  });
+}
+
 describe("machine server access", () => {
+  it("skips route kinds a machine provider's machines cannot reach, and leaves manually enrolled machines on the tailnet", async () => {
+    await withTestHarness(async ({ deps }) => {
+      setExperiments(deps.db, { serverRoutes: true });
+      installOverlayAndRelay();
+      installCloudMachineProvider(["relay", "custom"]);
+      const manual = upsertHost(deps.db, deps.hub, { name: "laptop" })!;
+      const cloud = upsertHost(deps.db, deps.hub, { name: "sandbox" })!;
+      updateHost(deps.db, deps.hub, cloud.id, {
+        machineProviderId: "cloud",
+        launchKey: "sandbox",
+        phase: "creating",
+      });
+      const resolveFor = async (hostId: string) =>
+        (await serverAccess.resolve(deps, { key: hostId, hostId, signal }))
+          .serverUrl;
+
+      expect(await resolveFor(manual.id)).toBe("https://mini.tail1234.ts.net");
+      expect(await resolveFor(cloud.id)).toBe("https://relay.example.com");
+      expect(getHost(deps.db, cloud.id)?.serverAccessProviderId).toBe("relay");
+
+      vi.stubEnv("BB_EXTERNAL_URL", "https://direct.example.com");
+      setAppSettings(deps.db, {
+        ...defaultAppSettings,
+        serverAccessOrder: ["overlay", "direct", "relay"],
+      });
+      const second = upsertHost(deps.db, deps.hub, { name: "sandbox-2" })!;
+      updateHost(deps.db, deps.hub, second.id, {
+        machineProviderId: "cloud",
+        launchKey: "sandbox-2",
+        phase: "creating",
+      });
+      expect(await resolveFor(second.id)).toBe("https://direct.example.com");
+
+      const routeUrls = async (hostId: string) =>
+        (
+          await routesForHost(deps, {
+            hostId,
+            signal: AbortSignal.timeout(5_000),
+          })
+        ).routes.map((route) => route.url);
+      expect(await routeUrls(cloud.id)).toEqual([
+        "https://direct.example.com",
+        "https://relay.example.com",
+      ]);
+      expect(await routeUrls(manual.id)).toEqual([
+        "https://mini.tail1234.ts.net",
+        "https://direct.example.com",
+        "https://relay.example.com",
+      ]);
+    });
+  });
+
+  it("fails with a clear message when no route a machine provider can reach exists", async () => {
+    await withTestHarness(async ({ deps }) => {
+      setExperiments(deps.db, { serverRoutes: true });
+      setServerAccessBridge({
+        list: () => [
+          {
+            pluginId: "overlay-plugin",
+            provider: {
+              ...provider(),
+              id: "overlay",
+              routeKind: "private-overlay",
+            },
+          },
+        ],
+        invoke: async (_id, run) => run(),
+      });
+      installCloudMachineProvider(["relay"]);
+      const host = upsertHost(deps.db, deps.hub, { name: "sandbox" })!;
+      updateHost(deps.db, deps.hub, host.id, {
+        machineProviderId: "cloud",
+        launchKey: "sandbox",
+        phase: "creating",
+      });
+      await expect(
+        serverAccess.resolve(deps, { key: "k", hostId: host.id, signal }),
+      ).rejects.toThrow("None of the server routes this machine can reach");
+      expect(getHost(deps.db, host.id)?.statusMessage).toMatch(
+        /None of the server routes/u,
+      );
+      expect(getHost(deps.db, host.id)?.serverAccessProviderId).toBeNull();
+    });
+  });
+
   it("cancels a pending availability check without acquiring access when it later resolves", async () => {
     await withTestHarness(async ({ deps }) => {
       const controller = new AbortController();

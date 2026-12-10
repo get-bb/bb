@@ -1,6 +1,7 @@
 import type {
   MachineExecutor,
   PluginMachineValidateDecision,
+  ServerAccessRouteKind,
   StandardSchemaV1,
 } from "@get-bb/plugin-sdk";
 import type {
@@ -51,6 +52,7 @@ export interface SandboxBackendDefinition<Inputs> {
   runtimeName: string;
   icon: string;
   ephemeral: boolean;
+  reachableServerRouteKinds: readonly ServerAccessRouteKind[];
   inputs: StandardSchemaV1<unknown, Inputs>;
 }
 
