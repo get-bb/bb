@@ -23,7 +23,7 @@
   ],
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.160"
+    "bbPluginSdk": ">=0.6.233"
   },
   "bb": {
     "name": "Tasks",

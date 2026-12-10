@@ -9,7 +9,10 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  makeThreadResponse,
+} from "@get-bb/plugin-sdk/testing";
 import plugin from "./server";
 import { installFakeGh } from "./testing/fake-gh";
 
@@ -364,6 +367,57 @@ describe("github plugin RPC behavior", () => {
     await expect(
       host.harness.callRpc("threadRepos", { threadId: "thr-none" }),
     ).resolves.toEqual({ repos: [] });
+  });
+
+  it("finds a thread's pull request in the environments it works in when it has none of its own", async () => {
+    const rowsByEnvironment: Record<string, unknown> = {
+      env_absent: { outcome: "absent" },
+      env_made: {
+        outcome: "available",
+        pullRequest: { url: "https://github.com/acme/widgets/pull/42" },
+      },
+      env_own: { outcome: "absent" },
+    };
+    const requestedKeys: string[][] = [];
+    const host = createFakePluginHost({
+      pluginId: "github",
+      settings: { extraRepos: "acme/widgets" },
+      sdk: {
+        threads: {
+          get: async ({ threadId }: { threadId: string }) =>
+            makeThreadResponse({
+              id: threadId,
+              environmentId: threadId === "thr-harness" ? null : "env_own",
+              workEnvironmentIds: ["env_absent", "env_made"],
+            }),
+        },
+        plugins: {
+          async callRpc<TOutput>(args: {
+            input?: unknown;
+            outputSchema: { parse(value: unknown): TOutput };
+          }): Promise<TOutput> {
+            const { keys } = args.input as { keys: string[] };
+            requestedKeys.push(keys);
+            return args.outputSchema.parse(
+              Object.fromEntries(
+                keys.map((key) => [key, rowsByEnvironment[key]]),
+              ),
+            );
+          },
+        },
+      },
+    });
+    await plugin(host.bb);
+
+    await expect(
+      host.harness.callRpc("pullForThread", { threadId: "thr-harness" }),
+    ).resolves.toEqual({
+      pull: { repo: "acme/widgets", number: 42, environmentId: "env_made" },
+    });
+    await expect(
+      host.harness.callRpc("pullForThread", { threadId: "thr-own" }),
+    ).resolves.toEqual({ pull: null });
+    expect(requestedKeys).toEqual([["env_absent", "env_made"], ["env_own"]]);
   });
 
   it("reports repositories, cached rows, and sync counts as JSON", async () => {

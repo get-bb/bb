@@ -1584,6 +1584,14 @@ export interface PluginSidebarThread {
     workspaceDisplayKind: EnvironmentWorkspaceDisplayKind | null;
   } | null;
   /**
+   * The environments the thread works in apart from `environment`, because
+   * it made them or because they were attached to it: ready ones first, then
+   * the newest first. A thread whose agent runs on the bb server has no
+   * `environment` and works in these. Empty when it has none. The same list
+   * as {@link ExperimentalThread}'s `workEnvironmentIds`.
+   */
+  experimental_workEnvironmentIds: readonly string[];
+  /**
    * The machine this thread's work runs on, with the name resolved for you.
    * Null when the thread has no environment yet, or when its host is not in
    * the known-hosts list. Useful where a thread has no branch to show — a

@@ -4443,6 +4443,22 @@ active reads scoped to a project or a parent/source relationship.
 
 Docs: `frontend-thread-list.md`.
 
+## `PluginSidebarThread.experimental_workEnvironmentIds` (`@get-bb/plugin-sdk/app`)
+
+Since SDK 0.6.255 each sidebar thread carries the environments it works in
+apart from `environment`: the list entry's `workEnvironmentIds` (ready ones
+first, then the newest), the same list `experimental_useThread` reports as
+`workEnvironmentIds`. A thread whose agent runs on the bb server has a null
+`environment` and works only in these, so row metadata keyed by environment
+(GitHub PR Status's badge) reads them for such threads. The list entry keeps
+it current through the `environment-changed` thread notification
+(`apps/server/src/services/threads/thread-work-environment-changes.ts`).
+
+Docs: `frontend-thread-list.md`, `frontend-pull-requests.md`. Before
+stabilization, decide whether the field should drop its prefix together with
+`ExperimentalThread.workEnvironmentIds`, and whether rows need each
+environment's branch and status inline rather than an id to resolve.
+
 **Audit before stabilizing.**
 
 1. **DTO scope.** Confirm every field earns its place and that the copy stays

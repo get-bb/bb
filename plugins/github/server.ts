@@ -1492,29 +1492,33 @@ export default async function plugin(bb: BbPluginApi) {
       let environmentId: string | null = null;
       try {
         const thread = await bb.sdk.threads.get({ threadId });
-        if (thread?.environmentId) {
-          environmentId = thread.environmentId;
+        environmentId = thread.environmentId;
+        const candidates =
+          environmentId === null ? thread.workEnvironmentIds : [environmentId];
+        if (candidates.length > 0) {
           const rows = await bb.sdk.plugins.callRpc({
             pluginId: "bb--github-pr-status",
             method: "pullRequests",
-            input: { keys: [thread.environmentId] },
+            input: { keys: [...candidates] },
             outputSchema: environmentPullRequestUrlsSchema,
           });
-          const result = rows[thread.environmentId];
-          const url =
-            result?.outcome === "available" ? result.pullRequest.url : null;
-          const match =
-            typeof url === "string"
-              ? url.match(/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/)
-              : null;
-          if (match !== null) {
-            return {
-              pull: {
-                repo: match[1],
-                number: Number(match[2]),
-                environmentId,
-              },
-            };
+          for (const candidate of candidates) {
+            const result = rows[candidate];
+            const url =
+              result?.outcome === "available" ? result.pullRequest.url : null;
+            const match =
+              typeof url === "string"
+                ? url.match(/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/)
+                : null;
+            if (match !== null) {
+              return {
+                pull: {
+                  repo: match[1],
+                  number: Number(match[2]),
+                  environmentId: candidate,
+                },
+              };
+            }
           }
         }
       } catch {}

@@ -1436,6 +1436,89 @@ describe("Tasks RPC domain API", () => {
     await harness.dispose();
   });
 
+  it("resolves pull requests of the environments a thread without its own works in", async () => {
+    const pullRequestsByEnvironment: Record<string, PullRequestLookup> = {
+      env_made: { outcome: "available", pullRequest: makePullRequest() },
+      env_made_again: {
+        outcome: "available",
+        pullRequest: makePullRequest(),
+      },
+      env_other: {
+        outcome: "available",
+        pullRequest: makePullRequest({
+          number: 13,
+          url: "https://github.com/acme/bb/pull/13",
+        }),
+      },
+      env_own: { outcome: "absent" },
+    };
+    const { bb, harness } = createFakePluginHost({
+      pluginId: "tasks",
+      sdk: {
+        threads: {
+          get: async ({ threadId }: { threadId: string }) =>
+            threadId === "thr_harness00"
+              ? makeThreadResponse({
+                  id: threadId,
+                  environmentId: null,
+                  workEnvironmentIds: [
+                    "env_made",
+                    "env_made_again",
+                    "env_other",
+                  ],
+                })
+              : makeThreadResponse({
+                  id: threadId,
+                  environmentId: "env_own",
+                  workEnvironmentIds: ["env_other"],
+                }),
+        },
+        plugins: githubPrStatusRpc(
+          (environmentId) => pullRequestsByEnvironment[environmentId]!,
+        ),
+      },
+    });
+    const store = createStore(bb);
+    registerTasksApi(bb, store);
+    const project = store.tasks.createProject({
+      name: "PRs",
+      prefix: "PR",
+      color: "blue",
+    });
+    const task = store.tasks.createTask({
+      projectId: project.id,
+      title: "Ship it",
+    });
+    for (const threadId of ["thr_harness00", "thr_own00000"]) {
+      store.tasks.upsertTaskThread({
+        taskId: task.id,
+        threadId,
+        presetName: "Default",
+        title: threadId,
+        liveStatus: "working",
+      });
+    }
+
+    const result = tasksRpcContract.listTaskPullRequests.output.parse(
+      await harness.callRpc("listTaskPullRequests", { taskId: task.id }),
+    );
+
+    expect(
+      result.pullRequests
+        .map(({ number, threadIds }) => ({ number, threadIds }))
+        .sort((left, right) => left.number - right.number),
+    ).toEqual([
+      { number: 12, threadIds: ["thr_harness00"] },
+      { number: 13, threadIds: ["thr_harness00"] },
+    ]);
+    expect(result.unavailableThreadIds).toEqual([]);
+    expect(pullRequestKeys(harness)).toEqual([
+      ["env_made", "env_made_again", "env_other", "env_own"],
+    ]);
+
+    await harness.dispose();
+  });
+
   it("separates unavailable lookups (auth failure, asleep machine) from genuine absence", async () => {
     const { bb, harness } = createFakePluginHost({
       pluginId: "tasks",

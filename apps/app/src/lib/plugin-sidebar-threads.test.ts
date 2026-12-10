@@ -33,6 +33,20 @@ describe("toPluginSidebarThread", () => {
     expect(mapped.indicator).toBe("none");
   });
 
+  it("exposes the environments a thread without its own works in", () => {
+    const mapped = toPluginSidebarThread(
+      makeThread({
+        environmentId: null,
+        workEnvironmentIds: ["env_made", "env_attached"],
+      }),
+    );
+    expect(mapped.environment).toBeNull();
+    expect(mapped.experimental_workEnvironmentIds).toEqual([
+      "env_made",
+      "env_attached",
+    ]);
+  });
+
   it("resolves the display title through the same rules bb's row uses", () => {
     expect(toPluginSidebarThread(makeThread()).displayTitle).toBe("A thread");
     expect(

@@ -98,6 +98,7 @@ export function toPluginSidebarThread(
             providerId: entry.environmentProviderId,
             workspaceDisplayKind: entry.environmentWorkspaceDisplayKind,
           },
+    experimental_workEnvironmentIds: entry.workEnvironmentIds,
     host:
       entry.environmentHostId === null
         ? null
