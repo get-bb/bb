@@ -564,9 +564,18 @@ describe("SDK public type entrypoints", () => {
       scope: {
         kind: "thread";
         threadId: string;
-        hostId: string;
+        cwd: string;
       };
     }>().not.toMatchTypeOf<RootTerminalCreateArgs>();
+    expectTypeOf<{
+      cols: number;
+      rows: number;
+      scope: {
+        kind: "thread";
+        threadId: string;
+        hostId: string;
+      };
+    }>().toMatchTypeOf<RootTerminalCreateArgs>();
     expectTypeOf<{
       cols: number;
       rows: number;

@@ -77,6 +77,11 @@ import { usePanelFiles } from "@/components/secondary-panel/usePanelFiles";
 import { usePanelTerminals } from "@/components/secondary-panel/usePanelTerminals";
 import { WorktreePicker } from "@/components/secondary-panel/WorktreePicker";
 import {
+  resolveTerminalHost,
+  TerminalHostSelector,
+} from "@/components/secondary-panel/TerminalHostSelector";
+import { useSystemConfig } from "@/hooks/queries/system-queries";
+import {
   resolvePickedWorktree,
   resolveWorktreeFileLink,
   useThreadWorktrees,
@@ -593,9 +598,31 @@ function ThreadDetailViewInternal(
     id: thread?.id ?? "",
     projectId: thread?.projectId ?? projectId,
   });
+  const opensMachineTerminal =
+    thread?.environmentId === null && thread.workEnvironmentIds.length === 0;
+  const machineTerminalHostsQuery = useHosts({
+    enabled: hasThreadDetailBootstrapSettled && opensMachineTerminal,
+  });
+  const machineTerminalHosts = useMemo(
+    () => selectHosts(machineTerminalHostsQuery.data, "persistent"),
+    [machineTerminalHostsQuery.data],
+  );
+  const primaryHostId =
+    useSystemConfig({ enabled: opensMachineTerminal }).data?.primaryHostId ??
+    null;
+  const [preferredTerminalHostId, setPreferredTerminalHostId] = useState<
+    string | null
+  >(null);
+  const machineTerminalHost = opensMachineTerminal
+    ? resolveTerminalHost({
+        hosts: machineTerminalHosts,
+        preferredHostId: preferredTerminalHostId,
+        primaryHostId,
+      })
+    : null;
   const canCreateTerminal =
     thread?.environmentId === null
-      ? pickedWorktree !== null
+      ? pickedWorktree !== null || machineTerminalHost?.status === "connected"
       : !executionUnavailable &&
         thread?.environmentId !== undefined &&
         environment?.status === "ready" &&
@@ -881,18 +908,22 @@ function ThreadDetailViewInternal(
     [threadId],
   );
   const terminalWorktreeId = pickedWorktree?.id ?? null;
+  const terminalMachineHostId =
+    terminalWorktreeId === null ? (machineTerminalHost?.id ?? null) : null;
   const terminalCreateTarget = useMemo<TerminalCreateTarget | null>(
     () =>
       canCreateTerminal && threadId !== undefined
         ? {
             kind: "thread",
             threadId,
-            ...(terminalWorktreeId === null
-              ? {}
-              : { environmentId: terminalWorktreeId }),
+            ...(terminalWorktreeId !== null
+              ? { environmentId: terminalWorktreeId }
+              : terminalMachineHostId !== null
+                ? { hostId: terminalMachineHostId }
+                : {}),
           }
         : null,
-    [canCreateTerminal, terminalWorktreeId, threadId],
+    [canCreateTerminal, terminalMachineHostId, terminalWorktreeId, threadId],
   );
   const terminals = usePanelTerminals({
     panelStateId: threadId,
@@ -1547,7 +1578,14 @@ function ThreadDetailViewInternal(
                 : undefined
             }
             startTerminalTrailing={
-              worktrees.length > 1 && pickedWorktree !== null ? (
+              opensMachineTerminal ? (
+                <TerminalHostSelector
+                  hosts={machineTerminalHosts}
+                  isLoading={machineTerminalHostsQuery.isLoading}
+                  onChange={setPreferredTerminalHostId}
+                  selectedHostId={machineTerminalHost?.id ?? null}
+                />
+              ) : worktrees.length > 1 && pickedWorktree !== null ? (
                 <span
                   data-start-terminal-worktree=""
                   className="min-w-0 truncate text-xs text-muted-foreground"

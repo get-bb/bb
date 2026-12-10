@@ -468,7 +468,9 @@ function isRunningBrowserTerminalSession(
 
 function terminalRestartTarget(row: TerminalSessionRow): TerminalCreateTarget {
   if (row.threadId !== null) {
-    return { kind: "thread", threadId: row.threadId };
+    return row.environmentId === null
+      ? { kind: "thread", threadId: row.threadId, hostId: row.hostId }
+      : { kind: "thread", threadId: row.threadId };
   }
   if (row.environmentId !== null) {
     return { kind: "environment", environmentId: row.environmentId };
@@ -740,6 +742,23 @@ export class TerminalSessionLifecycle {
     target: Extract<TerminalCreateTarget, { kind: "thread" }>,
   ): TerminalLaunchTarget {
     const thread = requirePublicThread(this.options.db, target.threadId);
+    if (target.hostId !== undefined) {
+      if (target.environmentId !== undefined) {
+        throw new ApiError(
+          400,
+          "invalid_request",
+          "A thread terminal opens in an environment or on a machine, not both: name environmentId or hostId",
+        );
+      }
+      if (thread.environmentId !== null) {
+        throw new ApiError(
+          400,
+          "invalid_request",
+          `Thread ${thread.id} runs in environment ${thread.environmentId}: its terminals open there, not on a machine it names`,
+        );
+      }
+      return { kind: "host_path", hostId: target.hostId, cwd: null };
+    }
     const workEnvironmentIds =
       listWorkEnvironmentIdsByThreadIds(this.options.db, {
         threadIds: [thread.id],

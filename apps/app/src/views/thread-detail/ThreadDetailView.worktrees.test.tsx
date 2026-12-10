@@ -513,18 +513,62 @@ describe("the worktree a new terminal and file search use", () => {
     expect(worktreeReads()).toEqual(["env_run"]);
   });
 
-  it("offers no terminal and reads no machine for a thread with no environment of any kind", async () => {
-    mount({ thread: { environmentId: null, workEnvironmentIds: [] } });
+  it("opens a terminal on a machine the person picks for a thread with no environment of any kind", async () => {
+    mount({
+      thread: { environmentId: null, workEnvironmentIds: [] },
+      hosts: [
+        makeHost({ id: "host_off", name: "off", status: "disconnected" }),
+        ...TWO_MACHINES,
+      ],
+    });
+
+    await openNewTab();
+    await waitFor(() =>
+      expect(newTab()).toMatchObject({
+        searchEnvironment: "",
+        searchHost: "",
+        canStartTerminal: true,
+        terminal: { kind: "thread", threadId: THREAD_ID, hostId: "host_one" },
+        picker: null,
+      }),
+    );
+    expect(worktreeReads()).toEqual([]);
+
+    const machinePicker = screen.getByRole("button", { name: "Machine" });
+    expect(machinePicker.textContent).toContain("one");
+    fireEvent.keyDown(machinePicker, { key: "Enter" });
+    const options = await screen.findAllByRole("menuitem");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "offOffline",
+      "one",
+      "two",
+    ]);
+    expect(options[0]?.getAttribute("aria-disabled")).toBe("true");
+    const other = options[2];
+    if (other === undefined) throw new Error("the second machine is missing");
+    fireEvent.click(other);
+
+    await waitFor(() =>
+      expect(newTab().terminal).toEqual({
+        kind: "thread",
+        threadId: THREAD_ID,
+        hostId: "host_two",
+      }),
+    );
+  });
+
+  it("offers no terminal for a thread with no environment while no machine is online", async () => {
+    mount({
+      thread: { environmentId: null, workEnvironmentIds: [] },
+      hosts: [
+        makeHost({ id: "host_one", name: "one", status: "disconnected" }),
+      ],
+    });
 
     await openNewTab();
     expect(newTab()).toMatchObject({
-      searchEnvironment: "",
-      searchHost: "",
       canStartTerminal: false,
       terminal: null,
-      picker: null,
     });
-    expect(worktreeReads()).toEqual([]);
-    expect(new Set(fixtures.hostsEnabled)).toEqual(new Set([false]));
   });
 });
