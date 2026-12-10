@@ -94,6 +94,7 @@ export function createTestRig(input: {
       events.push(detail === undefined ? { event } : { event, detail });
     },
     fetch: route,
+    resolve: async () => ["127.0.0.1"],
     ...input.gateway,
   });
   const clients: Client[] = [];

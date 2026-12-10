@@ -26,6 +26,7 @@ import { z } from "zod";
 import type { Scope } from "../access.js";
 import { NeedsSignInError } from "../oauth/errors.js";
 import type { SignInNeed, SignInSubject } from "../oauth/errors.js";
+import type { Resolve } from "../oauth/guard.js";
 import type { SecretBox } from "../secrets.js";
 import type { Principal } from "../tokens.js";
 import { Interactor, UnanswerableError } from "./interact.js";
@@ -70,6 +71,7 @@ export interface GatewayOptions {
 
   earlyHeadAfterMs?: number;
   fetch?: typeof fetch;
+  resolve?: Resolve;
   now?: () => number;
 }
 
@@ -366,6 +368,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       onClosed: () => staleTools.add(target.id),
       log,
       ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+      ...(options.resolve === undefined ? {} : { resolve: options.resolve }),
     });
     upstreams.set(target.id, { fingerprint: print, upstream });
     return upstream;
@@ -418,6 +421,9 @@ export function createGateway(options: GatewayOptions): Gateway {
           onClosed: () => undefined,
           log,
           ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+          ...(options.resolve === undefined
+            ? {}
+            : { resolve: options.resolve }),
         },
       );
       sessionsOfConnection.set(key, session);
@@ -1033,6 +1039,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         onClosed: () => undefined,
         log,
         ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+        ...(options.resolve === undefined ? {} : { resolve: options.resolve }),
       });
       try {
         const client = await upstream.client();

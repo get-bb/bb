@@ -276,6 +276,7 @@ describe("one connection as it is", () => {
       log: () => undefined,
       fetch: () =>
         Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:9")),
+      resolve: async () => ["127.0.0.1"],
     });
 
     const postModern = (slug: string): Promise<Response> =>
