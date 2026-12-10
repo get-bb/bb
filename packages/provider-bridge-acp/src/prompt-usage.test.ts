@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   breakdownFromPromptUsage,
+  grokPromptUsageFromResult,
   nextPromptTokenUsage,
   promptUsageFromResult,
 } from "./prompt-usage.js";
@@ -23,6 +24,52 @@ describe("promptUsageFromResult", () => {
         usage: { totalTokens: 3, inputTokens: 2, outputTokens: 1 },
       }),
     ).toMatchObject({ totalTokens: 3, inputTokens: 2, outputTokens: 1 });
+  });
+});
+
+describe("grokPromptUsageFromResult", () => {
+  it("maps Grok's cache creation and reasoning counts", () => {
+    expect(
+      grokPromptUsageFromResult({
+        _meta: {
+          usage: {
+            inputTokens: 100,
+            outputTokens: 8,
+            totalTokens: 108,
+            cachedReadTokens: 30,
+            cacheCreationTokens: 10,
+            reasoningTokens: 3,
+          },
+        },
+      }),
+    ).toEqual({
+      inputTokens: 100,
+      outputTokens: 8,
+      totalTokens: 108,
+      cachedReadTokens: 30,
+      cachedWriteTokens: 10,
+      thoughtTokens: 3,
+    });
+  });
+
+  it("ignores incomplete context-only metadata and invalid token counts", () => {
+    expect(
+      grokPromptUsageFromResult({
+        _meta: { usage: { inputTokens: 100, totalTokens: 108 } },
+      }),
+    ).toBeUndefined();
+    expect(
+      grokPromptUsageFromResult({
+        _meta: {
+          usage: {
+            inputTokens: 100,
+            outputTokens: 8,
+            totalTokens: 108,
+            reasoningTokens: -1,
+          },
+        },
+      }),
+    ).toBeUndefined();
   });
 });
 

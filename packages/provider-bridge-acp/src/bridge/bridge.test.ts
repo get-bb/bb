@@ -5715,6 +5715,81 @@ describe("acp bridge", () => {
     ]);
   });
 
+  it("records Grok prompt metadata as token usage for each turn", async () => {
+    const { providerThreadId } = await startThread({
+      dialectId: "grok",
+      envVars: { FAKE_ACP_GROK_CONTEXT: "1" },
+    });
+
+    for (const [index, text] of ["one", "two"].entries()) {
+      const request = sendTurnRequest("turn/start", providerThreadId, {
+        input: [{ type: "text", text, mentions: [] }],
+      });
+      expect((await waitForResponse(request)).error).toBeUndefined();
+      await waitForTurnCompleted(index);
+    }
+
+    const assembled = threadEvents();
+    const events = assembled.filter(
+      (event) => event.type === "thread/tokenUsage/updated",
+    );
+    expect(events).toHaveLength(2);
+    const turnUsage = {
+      totalTokens: 17_531,
+      inputTokens: 1_504,
+      cachedInputTokens: 16_000,
+      cacheReadInputTokens: 16_000,
+      cacheWriteInputTokens: 0,
+      outputTokens: 27,
+      reasoningOutputTokens: 19,
+    };
+    const completed = assembled.filter(
+      (event) => event.type === "turn/completed",
+    );
+    expect(events[0]).toMatchObject({
+      scope: completed[0]?.scope,
+      tokenUsage: {
+        last: turnUsage,
+        total: turnUsage,
+        modelContextWindow: 500_000,
+      },
+    });
+    expect(events[1]).toMatchObject({
+      scope: completed[1]?.scope,
+      tokenUsage: {
+        last: turnUsage,
+        total: {
+          totalTokens: 35_062,
+          inputTokens: 3_008,
+          cachedInputTokens: 32_000,
+          cacheReadInputTokens: 32_000,
+          cacheWriteInputTokens: 0,
+          outputTokens: 54,
+          reasoningOutputTokens: 38,
+        },
+        modelContextWindow: 500_000,
+      },
+    });
+  });
+
+  it("prefers standard prompt usage when Grok also sends usage metadata", async () => {
+    const { bbThreadId, providerThreadId } = await startThread({
+      dialectId: "grok",
+      envVars: { FAKE_ACP_GROK_CONTEXT: "1", FAKE_ACP_PROMPT_USAGE: "1" },
+    });
+    sendTurnRequest("turn/start", providerThreadId, {
+      input: [{ type: "text", text: "hello", mentions: [] }],
+    });
+    await waitForTurnCompleted();
+
+    expect(usageDeltasFor(bbThreadId)).toMatchObject([
+      {
+        last: { totalTokens: 22_873 },
+        total: { totalTokens: 22_873 },
+      },
+    ]);
+  });
+
   it("turns ACP prompt-result usage into per-turn token usage with a running total", async () => {
     const { bbThreadId, providerThreadId } = await startThread({
       envVars: { FAKE_ACP_PROMPT_USAGE: "1" },
@@ -5890,6 +5965,7 @@ describe("acp bridge", () => {
     await waitForTurnCompleted();
 
     expect(contextWindowDeltasFor(bbThreadId)).toEqual([]);
+    expect(threadEventsOfType("thread/tokenUsage/updated")).toEqual([]);
   });
 
   it("holds an agent update written with the session/new response until thread/identity is out, and leaves out what the agent said before any prompt", async () => {

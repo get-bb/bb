@@ -15,6 +15,22 @@ export const acpPromptUsageSchema = z
   .passthrough();
 export type AcpPromptUsage = z.infer<typeof acpPromptUsageSchema>;
 
+const grokPromptUsageResultSchema = z.object({
+  _meta: z.object({
+    usage: acpPromptUsageSchema
+      .pick({
+        totalTokens: true,
+        inputTokens: true,
+        outputTokens: true,
+        cachedReadTokens: true,
+      })
+      .extend({
+        reasoningTokens: tokenCountSchema.nullish(),
+        cacheCreationTokens: tokenCountSchema.nullish(),
+      }),
+  }),
+});
+
 export interface AcpPromptTokenUsage {
   last: ThreadEventTokenUsageBreakdown;
   total: ThreadEventTokenUsageBreakdown;
@@ -28,6 +44,24 @@ export function promptUsageFromResult(
   }
   const parsed = acpPromptUsageSchema.safeParse(result.usage);
   return parsed.success ? parsed.data : undefined;
+}
+
+export function grokPromptUsageFromResult(
+  result: unknown,
+): AcpPromptUsage | undefined {
+  const parsed = grokPromptUsageResultSchema.safeParse(result);
+  if (!parsed.success) {
+    return undefined;
+  }
+  const usage = parsed.data._meta.usage;
+  return {
+    totalTokens: usage.totalTokens,
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    cachedReadTokens: usage.cachedReadTokens,
+    cachedWriteTokens: usage.cacheCreationTokens,
+    thoughtTokens: usage.reasoningTokens,
+  };
 }
 
 function inputIncludesCache(usage: AcpPromptUsage, cached: number): boolean {

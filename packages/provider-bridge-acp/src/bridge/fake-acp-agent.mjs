@@ -1272,7 +1272,18 @@ async function handlePrompt(message) {
       result: {
         stopReason,
         ...(grokContext
-          ? { _meta: { usage: { inputTokens: 17_504, totalTokens: 17_531 } } }
+          ? {
+              _meta: {
+                usage: {
+                  inputTokens: 17_504,
+                  totalTokens: 17_531,
+                  outputTokens: 27,
+                  reasoningTokens: 19,
+                  cachedReadTokens: 16_000,
+                  cacheCreationTokens: 0,
+                },
+              },
+            }
           : {}),
         ...(promptUsage
           ? {
