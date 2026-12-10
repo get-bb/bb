@@ -262,8 +262,10 @@ vi.mock("@/views/thread-detail/ThreadTimelineScrollToBottomButton", () => ({
   ThreadTimelineScrollToBottomButton: () => null,
 }));
 
-vi.mock("@/components/thread/timeline", () => ({
-  ThreadContextWindowIndicator: () => null,
+vi.mock("@/components/thread/timeline", async () => ({
+  ThreadContextWindowIndicator: (
+    await import("@/components/thread/timeline/ThreadContextWindowIndicator")
+  ).ThreadContextWindowIndicator,
 }));
 
 function createFollowUpPromptBoxProps(
@@ -353,6 +355,66 @@ beforeEach(() => {
 });
 
 describe("FollowUpPromptBox", () => {
+  it("distinguishes retained context usage from the next-turn model", () => {
+    const props = createFollowUpPromptBoxProps({ kind: "ready" });
+    const usage = {
+      usedTokens: 68_000,
+      modelContextWindow: 200_000,
+      estimated: false,
+    };
+    const model = {
+      ...props.execution.model,
+      active: { model: "model-a" },
+      selected: "model-a",
+      options: [{ value: "model-a", label: "Catalog Model A" }],
+      moreOptions: [{ value: "model-b", label: "Catalog Model B" }],
+    };
+    const { rerender } = render(
+      <FollowUpPromptBox
+        {...props}
+        execution={{ ...props.execution, model }}
+        contextWindowUsage={usage}
+      />,
+    );
+
+    const nextExecution = {
+      ...props.execution,
+      model: { ...model, selected: "model-b" },
+    };
+    rerender(
+      <FollowUpPromptBox
+        {...props}
+        execution={nextExecution}
+        contextWindowUsage={usage}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /34% used/ }));
+
+    expect(screen.getByText("34% used")).toBeTruthy();
+    expect(screen.getByText(/200k tokens/)).toBeTruthy();
+    expect
+      .soft(screen.queryByText("Last reported context window"))
+      .not.toBeNull();
+    expect.soft(screen.queryByText("Catalog Model B")).not.toBeNull();
+    expect(screen.queryByText("Catalog Model A")).toBeNull();
+
+    rerender(
+      <FollowUpPromptBox
+        {...props}
+        execution={nextExecution}
+        contextWindowUsage={{
+          ...usage,
+          modelContextWindow: 380_000,
+          estimated: true,
+        }}
+      />,
+    );
+    expect(screen.getByText("18% used")).toBeTruthy();
+    expect(screen.getByText(/380k tokens/)).toBeTruthy();
+    expect.soft(screen.queryByText("Last estimated context")).not.toBeNull();
+    expect.soft(screen.queryByText("Catalog Model B")).not.toBeNull();
+  });
+
   it.each([
     { height: 24, expectedMinHeight: 79 },
     { height: 35, expectedMinHeight: 68 },
