@@ -23,7 +23,7 @@
   ],
   "engines": {
     "bb": ">=0.0",
-    "bbPluginSdk": ">=0.6.161"
+    "bbPluginSdk": ">=0.6.233"
   },
   "bb": {
     "name": "GitHub",

@@ -1611,6 +1611,7 @@ describe("bb tasks CLI", () => {
                 : threadId === "thr_absent_pr"
                   ? "env_absent"
                   : null,
+            workEnvironmentIds: [],
           }),
         },
         plugins: githubPrStatusRpc((environmentId) =>
