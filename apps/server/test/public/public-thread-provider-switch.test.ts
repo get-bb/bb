@@ -4,6 +4,7 @@ import {
   listCompletedThreadProviderSwitches,
 } from "@bb/db";
 import {
+  createBuiltinPlanCommandTextInput,
   LEGACY_CODEX_GOAL_EXTENSION_KIND,
   LOCAL_SCRIPT_TASK_TYPE,
   threadScope,
@@ -218,6 +219,38 @@ describe("switching a thread's provider in place", () => {
         "codex",
       );
       expect(commandsOfType(responder.requests, "thread.stop")).toEqual([]);
+    });
+  });
+
+  it("refuses a message the new provider cannot take before switching", async () => {
+    await withTestHarness(async (harness) => {
+      const fixture = seedCodexThread(harness);
+      const responder = respond(harness, fixture);
+
+      const response = await harness.app.request(
+        `/api/v1/threads/${fixture.thread.id}/send`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            mode: "auto",
+            input: [createBuiltinPlanCommandTextInput("Plan the release")],
+            providerId: "pi",
+          }),
+        },
+      );
+
+      expect(response.status).toBe(400);
+      expect(await response.text()).toContain("Pi has no plan mode");
+      expect(getThread(harness.db, fixture.thread.id)?.providerId).toBe(
+        "codex",
+      );
+      expect(
+        listCompletedThreadProviderSwitches(harness.db, {
+          threadId: fixture.thread.id,
+        }),
+      ).toEqual([]);
+      expect(responder.requests).toEqual([]);
     });
   });
 });

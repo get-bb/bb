@@ -27,6 +27,10 @@ export async function acceptThreadSendRequest(
   args: AcceptThreadSendRequestArgs,
 ): Promise<SendMessageResponse> {
   const { providerId, ...withoutProvider } = args.payload;
+  assertProviderAcceptsPromptActions(deps.providerRegistry, {
+    input: args.payload.input,
+    providerId: providerId ?? args.thread.providerId,
+  });
   if (providerId !== undefined && providerId !== args.thread.providerId) {
     if (args.payload.compactFirst || args.payload.sendAt !== undefined) {
       throw new ApiError(
@@ -68,10 +72,6 @@ export async function acceptThreadSendRequest(
     args = { ...args, payload: withoutProvider };
   }
   assertThreadHostAcceptsWork(deps.db, args.thread);
-  assertProviderAcceptsPromptActions(deps.providerRegistry, {
-    input: args.payload.input,
-    providerId: args.thread.providerId,
-  });
   const { compactFirst, ...request } = args.payload;
   if (isStandaloneBuiltinClearCommand(request.input)) {
     if (compactFirst) throwInvalidCompactFirst("cannot clear the context");
