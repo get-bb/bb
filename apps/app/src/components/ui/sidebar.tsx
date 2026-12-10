@@ -20,6 +20,7 @@ import {
 } from "./sidebar-mobile-motion.js";
 import {
   claimPageGesture,
+  currentPageGesture,
   ownsPageGesture,
   type PageGestureToken,
 } from "./page-gesture-owner.js";
@@ -333,8 +334,11 @@ const SidebarProvider = React.forwardRef<
       }
 
       if (getSidebarMobileModule() === null) {
+        const authority = currentPageGesture();
         void preloadSidebarMobile().then(
-          () => openMobileSidebarRef.current(),
+          () => {
+            if (ownsPageGesture(authority)) openMobileSidebarRef.current();
+          },
           () => undefined,
         );
         return;
