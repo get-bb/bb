@@ -350,6 +350,12 @@ export function createSkillLoader(deps: {
         cardRow("From", `${connection.name} (${connection.slug})`),
         cardRow("Address", uri, true),
         cardRow("Files", files),
+        cardRow(
+          "Approval",
+          skill.resources === "dynamic"
+            ? "For this load only: its content is not fixed"
+            : "Until a file of the skill changes. Revoke it on the connection's page in Settings.",
+        ),
       ],
       warnings: [
         `Its instructions come from ${connection.name}, not from bb or you. The agent is told where they come from.`,
@@ -358,9 +364,6 @@ export function createSkillLoader(deps: {
           : [
               `It asks for these tools: ${clamp(tools)}. bb does not grant them.`,
             ]),
-        skill.resources === "dynamic"
-          ? "Its content is not fixed, so this approval is for this one load."
-          : "bb remembers this approval until a file of the skill changes. You can revoke it on the connection's page in Settings.",
       ],
       requestedBy:
         context.via === "tool"

@@ -127,6 +127,13 @@ describe("connection skills for agents", () => {
         ["From", "Docs (docs)"],
         ["Address", WORKFLOW],
         ["Files", "2 files, 151 bytes"],
+        [
+          "Approval",
+          "Until a file of the skill changes. Revoke it on the connection's page in Settings.",
+        ],
+      ]);
+      expect(asked.payload.warnings).toEqual([
+        "Its instructions come from Docs, not from bb or you. The agent is told where they come from.",
       ]);
       expect(asked.payload.reason).toBe("To follow the team's conventions.");
       answer(asked, "approve");
