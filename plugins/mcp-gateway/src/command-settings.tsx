@@ -102,6 +102,13 @@ export function launchStatus(
           : "Stops by itself after a while without use.",
     };
   }
+  if (probe?.ok === true) {
+    return {
+      tone: "bg-success",
+      text: "Ready",
+      detail: `${probe.serverName} ${probe.serverVersion} · ${probe.toolCount === 1 ? "1 tool" : `${probe.toolCount} tools`}. Starts when an agent uses it.`,
+    };
+  }
   if (launch.lastExit !== null && launch.retryAt !== null) {
     return {
       tone: "bg-warning",

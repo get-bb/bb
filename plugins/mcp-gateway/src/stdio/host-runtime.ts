@@ -5,6 +5,7 @@ import { dirname } from "node:path";
 import { experimental_spawnHostProcess as spawnHostProcess } from "@get-bb/plugin-sdk/process";
 import { MAX_MESSAGE_BYTES, hostDigest } from "./contract.js";
 import type { HostLaunch, ProcessExit } from "./contract.js";
+import { isAbsolutePath } from "./spec.js";
 
 export interface SpawnArgs {
   command: string;
@@ -420,8 +421,16 @@ export function createHostRuntime(options: HostRuntimeOptions): HostRuntime {
       try {
         cwdExists = (await stat(directory)).isDirectory();
       } catch {}
+      let path: string | null = null;
+      if (isAbsolutePath(command)) {
+        try {
+          if ((await stat(command)).isFile()) path = command;
+        } catch {}
+      } else {
+        path = options.resolve(command, cwdExists ? directory : options.home);
+      }
       return {
-        path: options.resolve(command, cwdExists ? directory : options.home),
+        path,
         home: options.home,
         cwdExists,
         platform,

@@ -540,9 +540,31 @@ export function createCli(dependencies: CliDependencies) {
           },
           era: ERA_OPTION,
           home: HOME_OPTION,
+          program: {
+            type: "string",
+            description:
+              "For a local command: the new program. Any change to what it runs needs a new approval",
+          },
+          ...COMMAND_OPTIONS,
+          "clear-args": {
+            type: "boolean",
+            description: "For a local command: run it without arguments",
+          },
+          "clear-env": {
+            type: "boolean",
+            description:
+              "For a local command: give it no environment variables",
+          },
+          "home-dir": {
+            type: "boolean",
+            description: "For a local command: run it in the home directory",
+          },
           json: JSON_OPTION,
         },
         constraints: [
+          { kind: "at-most-one", options: ["arg", "clear-args"] },
+          { kind: "at-most-one", options: ["env", "clear-env"] },
+          { kind: "at-most-one", options: ["cwd", "home-dir"] },
           { kind: "at-most-one", options: ["clear-headers", "header"] },
           { kind: "at-most-one", options: ["clear-headers", "bearer"] },
           { kind: "at-most-one", options: ["clear-headers", "ask-header"] },
@@ -550,6 +572,89 @@ export function createCli(dependencies: CliDependencies) {
         async run(input, context) {
           try {
             const thread = await inThread(context);
+            const changesCommand =
+              input.options.program !== undefined ||
+              (input.options.arg ?? []).length > 0 ||
+              (input.options.env ?? []).length > 0 ||
+              input.options.cwd !== undefined ||
+              input.options.machine !== undefined ||
+              input.options["clear-args"] === true ||
+              input.options["clear-env"] === true ||
+              input.options["home-dir"] === true;
+            if (changesCommand) {
+              const current = service.get(input.positionals.connection);
+              if (current.command === null) {
+                throw new PluginCliError(
+                  `${current.name} connects to an address and runs no command`,
+                  {
+                    code: "invalid_input",
+                    hint: "Use --url to change its address.",
+                  },
+                );
+              }
+              const spec = current.command;
+              const machine =
+                input.options.machine === undefined
+                  ? { id: spec.hostId, name: await machineName(spec.hostId) }
+                  : await machineOf(input.options.machine);
+              const next = {
+                command: input.options.program ?? spec.command,
+                args:
+                  input.options["clear-args"] === true
+                    ? []
+                    : (input.options.arg ?? []).length > 0
+                      ? (input.options.arg ?? [])
+                      : spec.args,
+                cwd:
+                  input.options["home-dir"] === true
+                    ? null
+                    : (input.options.cwd ?? spec.cwd),
+                env:
+                  input.options["clear-env"] === true
+                    ? []
+                    : (input.options.env ?? []).length > 0
+                      ? (input.options.env ?? [])
+                      : spec.env,
+              };
+              if (thread !== null) {
+                return fromOutcome(
+                  await manage.update(thread, {
+                    connection: input.positionals.connection,
+                    reason: null,
+                    command: { machine: machine.id, ...next },
+                  }),
+                  input.options.json,
+                );
+              }
+              const review = await service.reviewCommand({
+                hostId: machine.id,
+                ...next,
+              });
+              const connection = await service.update(
+                input.positionals.connection,
+                { command: review.spec },
+              );
+              const launch = connection.launch;
+              return ok(
+                input.options.json
+                  ? JSON.stringify(
+                      { connection, warnings: review.warnings },
+                      null,
+                      2,
+                    )
+                  : [
+                      describeLaunch(
+                        connection,
+                        machine.name,
+                        launch?.digest ?? review.digest,
+                      ),
+                      ...review.warnings,
+                      launch?.approved === true
+                        ? "Approved."
+                        : `It runs nothing until you approve it: \`bb mcp-gateway approve ${connection.slug} --digest ${review.digest}\`.`,
+                    ].join("\n"),
+              );
+            }
             const asked = input.options["ask-header"] ?? [];
             if (thread !== null) {
               noSecretsFromThread(

@@ -491,6 +491,8 @@ function ConnectionPage({
   const toolsKey = `${connection.id}:${revision}:${probe === undefined ? "" : JSON.stringify(probe)}`;
   const tools = loaded?.listing ?? null;
   const [advanced, setAdvanced] = useState(false);
+  const [tab, setTab] = useState("overview");
+  const listsTools = connection.command === null || tab === "tools";
   const [replacing, setReplacing] = useState(false);
   const [headerName, setHeaderName] = useState("Authorization");
   const [headerValue, setHeaderValue] = useState("");
@@ -521,6 +523,7 @@ function ConnectionPage({
     });
 
   useEffect(() => {
+    if (!listsTools) return;
     let active = true;
     rpc
       .call("tools.list", { connection: connection.id })
@@ -543,7 +546,7 @@ function ConnectionPage({
     return () => {
       active = false;
     };
-  }, [rpc, connection.id, connection.slug, toolsKey]);
+  }, [rpc, connection.id, connection.slug, toolsKey, listsTools]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -589,7 +592,7 @@ function ConnectionPage({
         </Button>
       </div>
 
-      <Tabs defaultValue="overview">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="tools">Tools</TabsTrigger>

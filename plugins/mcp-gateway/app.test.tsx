@@ -328,7 +328,10 @@ describe("Settings: connections", () => {
               "[bb] exited with code 1",
             ],
           }),
-          "tools.list": () => ({ tools: [], failed: [] }),
+          "tools.list": (input) => {
+            calls.push({ method: "tools", input });
+            return { tools: [], failed: [] };
+          },
         },
       },
     );
@@ -364,6 +367,16 @@ describe("Settings: connections", () => {
     await slot.findByText(/listening on stdio/u);
     expect(slot.container.textContent).not.toContain("k-s3cret");
     expect(calls.some((call) => call.method === "test")).toBe(false);
+    expect(calls.some((call) => call.method === "tools")).toBe(false);
+    const toolsTab = slot.getByRole("tab", { name: "Tools" });
+    fireEvent.mouseDown(toolsTab);
+    fireEvent.click(toolsTab);
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "tools",
+        input: { connection: "mcpc_files" },
+      }),
+    );
   });
 
   it("adds a server with a sealed header and opens its page", async () => {

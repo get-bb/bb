@@ -166,7 +166,7 @@ export interface Manage {
     threadId: string;
     connectionId: string;
     signal: AbortSignal;
-  }): Promise<boolean>;
+  }): Promise<boolean | "asking">;
 }
 
 interface Snapshot {
@@ -1383,6 +1383,7 @@ export function createManage(deps: ManageDependencies): Manage {
       return approveLaunch(context, connection.id, request.reason ?? null);
     },
     async askLaunch({ threadId, connectionId, signal }) {
+      if (launchAsks.has(`${threadId}:${connectionId}`)) return "asking";
       const outcome = await approveLaunch(
         { threadId, projectId: "", signal, via: "tool" },
         connectionId,

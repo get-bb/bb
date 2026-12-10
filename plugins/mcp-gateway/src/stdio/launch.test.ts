@@ -16,6 +16,8 @@ import {
 import type { ResolvedConnection } from "../connections.js";
 import { createGateway } from "../engine/gateway.js";
 import { exposedUri } from "../engine/names.js";
+import { modernRequest } from "../testing/harness.js";
+import { ProtocolErrorCode } from "@modelcontextprotocol/client";
 import type { AskLaunch, Gateway } from "../engine/gateway.js";
 import { createSecretBox } from "../secrets.js";
 import { createConnectionService } from "../service.js";
@@ -156,6 +158,10 @@ function createRig(
       }),
   };
   return rig;
+}
+
+function running(rig: Rig): number {
+  return rig.runtime.sessions().length;
 }
 
 function spec(args: string[] = [SERVER], env: string[] = []) {
@@ -323,6 +329,62 @@ describe("local-command connections", () => {
     });
     expect(JSON.stringify(prompt.messages)).toContain("greetings from stdio");
     expect(rig.asked).toEqual([uri, uri, "files__greet", "files__greet"]);
+  });
+
+  it("refuses a resource read with a clear request error when the command is not approved, or while the person is asked", async () => {
+    let answer: boolean | "asking" = false;
+    const rig = createRig({ askLaunch: () => async () => answer });
+    await rig.service.addCommand(
+      { name: "Files", slug: "files", command: spec() },
+      null,
+    );
+    const uri = exposedUri("files", "fixture://greeting");
+    const reply = await modernRequest(rig.gateway, {
+      view: { kind: "aggregate" },
+      principal: THREAD,
+      method: "resources/read",
+      params: { uri },
+    });
+    expect(reply.error).toMatchObject({
+      code: ProtocolErrorCode.InvalidRequest,
+      message: expect.stringMatching(/its command was not approved/u),
+    });
+    answer = "asking";
+    await expect(
+      rig.gateway.readResource({
+        uri,
+        principal: THREAD,
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toThrow(/the person is being asked/u);
+    expect(text(await rig.call("files__echo", { text: "x" }))).toMatch(
+      /the person is being asked/u,
+    );
+    expect(rig.runtime.sessions()).toEqual([]);
+  });
+
+  it("runs one process for every caller of an approved command, after the probe's has stopped", async () => {
+    const rig = createRig();
+    const command = spec();
+    const { connection } = await rig.service.addCommand(
+      { name: "Files", slug: "files", command },
+      null,
+    );
+    await rig.service.approveLaunch(
+      connection.id,
+      launchDigest(command),
+      "user:settings",
+    );
+    await until(() => running(rig) === 0);
+    await rig.call("files__echo", { text: "one" });
+    await rig.gateway.callTool({
+      name: "files__echo",
+      arguments: { text: "two" },
+      principal: { ...THREAD, tokenId: "thread:thr_two", threadId: "thr_two" },
+      signal: new AbortController().signal,
+    });
+    await rig.service.tools("files");
+    expect(running(rig)).toBe(1);
   });
 
   it("hands over the approved values only, and hides them from the log", async () => {

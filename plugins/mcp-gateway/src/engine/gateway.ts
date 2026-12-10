@@ -127,7 +127,7 @@ export type AskLaunch = (input: {
   connection: LaunchSubject;
   tool: string;
   signal: AbortSignal;
-}) => Promise<boolean>;
+}) => Promise<boolean | "asking">;
 
 export interface GatewayOptions {
   connections(scope: Scope | null): UpstreamTarget[];
@@ -207,7 +207,7 @@ export interface Gateway {
 
   listTools(
     scope: Scope | null,
-    options?: { includeDisabled?: boolean },
+    options?: { includeDisabled?: boolean; only?: string },
   ): Promise<{
     tools: CatalogTool[];
     failed: CatalogFailure[];
@@ -654,6 +654,10 @@ function protocolFailure(message: string): never {
   throw new ProtocolError(ProtocolErrorCode.InternalError, message);
 }
 
+function launchRefusal(message: string): never {
+  throw new ProtocolError(ProtocolErrorCode.InvalidRequest, message);
+}
+
 function directFailure(message: string): never {
   throw new Error(message);
 }
@@ -868,7 +872,10 @@ export function createGateway(options: GatewayOptions): Gateway {
       .map(Number)
       .join("");
     const declared = hasKeys(extensions) ? canonicalExtensions(extensions) : "";
-    if (era === "modern" && flags === "0000" && declared === "") return shared;
+    if (flags === "0000" && declared === "") {
+      if (era === "modern" || shared.target.process !== undefined)
+        return shared;
+    }
     const { target } = shared;
     let sessionsOfConnection = callerSessions.get(target.id);
     if (sessionsOfConnection === undefined) {
@@ -1000,8 +1007,11 @@ export function createGateway(options: GatewayOptions): Gateway {
   async function collect<T>(
     scope: Scope | null,
     fetchOne: (upstream: Upstream, target: UpstreamTarget) => Promise<T[]>,
+    only?: string,
   ): Promise<{ items: T[]; failed: CatalogFailure[] }> {
-    const targets = options.connections(scope);
+    const targets = options
+      .connections(scope)
+      .filter((target) => only === undefined || target.id === only);
     const settled = await Promise.allSettled(
       targets.map((target) => fetchOne(upstreamFor(target), target)),
     );
@@ -1024,25 +1034,29 @@ export function createGateway(options: GatewayOptions): Gateway {
 
   async function listTools(
     scope: Scope | null,
-    listOptions: { includeDisabled?: boolean } = {},
+    listOptions: { includeDisabled?: boolean; only?: string } = {},
   ): ReturnType<Gateway["listTools"]> {
     const off = disabledTools(
       options.connections(scope).map((target) => target.id),
     );
-    const { items, failed } = await collect(scope, async (upstream, target) => {
-      const tools = await upstreamTools(upstream);
-      const disabled = off.get(target.id);
-      return tools
-        .map((tool): CatalogTool => ({
-          name: exposedName(target.slug, tool.name),
-          connection: connectionOf(target),
-          tool,
-          enabled: disabled?.has(tool.name) !== true,
-        }))
-        .filter(
-          (entry) => listOptions.includeDisabled === true || entry.enabled,
-        );
-    });
+    const { items, failed } = await collect(
+      scope,
+      async (upstream, target) => {
+        const tools = await upstreamTools(upstream);
+        const disabled = off.get(target.id);
+        return tools
+          .map((tool): CatalogTool => ({
+            name: exposedName(target.slug, tool.name),
+            connection: connectionOf(target),
+            tool,
+            enabled: disabled?.has(tool.name) !== true,
+          }))
+          .filter(
+            (entry) => listOptions.includeDisabled === true || entry.enabled,
+          );
+      },
+      listOptions.only,
+    );
     return { tools: items, failed };
   }
 
@@ -1564,6 +1578,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     subject: string,
     attempt: () => Promise<R>,
     failed: (message: string) => R,
+    refused: (message: string) => R = failed,
   ): Promise<R> {
     try {
       return await attempt();
@@ -1575,7 +1590,7 @@ export function createGateway(options: GatewayOptions): Gateway {
           subject,
           error,
           attempt,
-          failed,
+          refused,
         );
       }
       if (!(error instanceof NeedsSignInError)) throw error;
@@ -1630,6 +1645,11 @@ export function createGateway(options: GatewayOptions): Gateway {
       }),
       signal,
     );
+    if (approved === "asking") {
+      return failed(
+        `${error.connection.name} did not start: the person is being asked in this thread whether to run its command. Make this request again once they have answered.`,
+      );
+    }
     if (!approved) {
       return failed(
         `${error.connection.name} did not start: its command was not approved.`,
@@ -2203,6 +2223,7 @@ export function createGateway(options: GatewayOptions): Gateway {
                   : namespacedRead(answer, found.names);
               },
               protocolFailure,
+              launchRefusal,
             ),
           );
         });
@@ -2316,6 +2337,7 @@ export function createGateway(options: GatewayOptions): Gateway {
                   : namespacedPrompt(answer, found.names);
               },
               protocolFailure,
+              launchRefusal,
             ),
           );
         });

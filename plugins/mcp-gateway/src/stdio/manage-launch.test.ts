@@ -491,6 +491,54 @@ describe("the CLI for local commands", () => {
     expect((await rig.cli(["list"])).stdout).toContain("needs approval");
   });
 
+  it("changes what a command runs from a terminal or a thread, and needs a new approval either way", async () => {
+    const rig = load();
+    const added = await rig.cli([
+      "add-command",
+      "node",
+      "--arg",
+      SERVER,
+      "--machine",
+      "bee",
+      "--name",
+      "Files",
+    ]);
+    const digest =
+      /Digest: ([0-9a-f]{64})/u.exec(added.stdout ?? "")?.[1] ?? "";
+    await rig.cli(["approve", "files", "--digest", digest]);
+    expect((await rig.connections())[0]?.launch?.approved).toBe(true);
+    const changed = await rig.cli([
+      "update",
+      "files",
+      "--arg",
+      SERVER,
+      "--arg",
+      "--verbose",
+      "--env",
+      "FILES_TOKEN",
+    ]);
+    expect(changed.exitCode, changed.stderr).toBe(0);
+    expect(changed.stdout).toContain(
+      "Command: " + process.execPath + " " + SERVER + " --verbose",
+    );
+    expect(changed.stdout).toContain("Environment: FILES_TOKEN");
+    expect(changed.stdout).toContain("It runs nothing until you approve it");
+    const [after] = await rig.connections();
+    expect(after?.launch).toMatchObject({ approved: false });
+    expect(after?.launch?.digest).not.toBe(digest);
+    const updating = rig.cli(["update", "files", "--clear-env"], "thr_a1");
+    const card = await rig.approval();
+    expect(card.payload.title).toBe("Change what Files runs?");
+    rig.submit(card.entry.id, {
+      decision: "decline",
+      proposalId: card.payload.proposalId,
+    });
+    expect((await updating).exitCode).not.toBe(0);
+    expect((await rig.connections())[0]?.command).toMatchObject({
+      env: ["FILES_TOKEN"],
+    });
+  });
+
   it("asks with a card from a thread, and refuses values passed on its command line", async () => {
     const rig = load();
     const adding = rig.cli(
