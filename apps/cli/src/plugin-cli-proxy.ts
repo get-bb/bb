@@ -4,7 +4,8 @@ import {
   resolveContextThreadId,
 } from "./context-env.js";
 import { getGlobalDispatcher, type Dispatcher } from "undici";
-import { cliFetch, setCliCallerHeaders } from "./client.js";
+import { setCliCallerHeaders } from "./cli-caller-headers.js";
+import { cliFetch } from "./client.js";
 
 export interface PluginCliContributionEntry {
   pluginId: string;
