@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import {
-  act,
   cleanup,
   fireEvent,
   render,
@@ -17,7 +16,7 @@ import {
   type AppKeybinding,
 } from "@bb/domain";
 import { AppCommandProvider, useAppCommandHandler } from "./AppCommandProvider";
-import { CommandPalette } from "./CommandPalette";
+import { CommandPalette, preloadCommandPaletteDialog } from "./CommandPalette";
 import { settleLazyModules } from "@/test/lazy-modules";
 
 const body = vi.hoisted(() => ({ imports: 0 }));
@@ -102,7 +101,7 @@ function press(key: string) {
 const loadingInput = () =>
   vi.waitFor(() => screen.getByRole("textbox", { name: "Search commands" }));
 
-it("stays usable before its body downloads on first open and keeps typed text", async () => {
+function renderPalette() {
   render(
     <MemoryRouter>
       <AppCommandProvider>
@@ -114,7 +113,12 @@ it("stays usable before its body downloads on first open and keeps typed text", 
   );
   const origin = screen.getByRole("button", { name: "origin" });
   origin.focus();
-  await act(async () => {});
+  return origin;
+}
+
+it("stays usable before its body downloads on first open and keeps typed text", async () => {
+  const origin = renderPalette();
+  await settleLazyModules(preloadCommandPaletteDialog());
   expect(body.imports).toBe(0);
 
   press("p");
