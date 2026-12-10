@@ -8,6 +8,7 @@ const SAFE_NAME = /^[A-Za-z0-9_-]+$/u;
 
 const SCHEME_SLUG = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 const APP_SCHEME = "ui://";
+const SKILL_SCHEME = "skill://";
 const URI_SEPARATOR = "+";
 const ID_SEPARATOR = ".";
 
@@ -40,14 +41,22 @@ function slugOfScheme(scheme: string): string | null {
   return SCHEME_SLUG.test(scheme) ? scheme.replaceAll("-", "_") : null;
 }
 
+function hasScheme(uri: string, scheme: string): boolean {
+  return uri.slice(0, scheme.length).toLowerCase() === scheme;
+}
+
 function isAppUri(uri: string): boolean {
-  return uri.slice(0, APP_SCHEME.length).toLowerCase() === APP_SCHEME;
+  return hasScheme(uri, APP_SCHEME);
 }
 
 export function exposedUri(slug: string, uri: string): string {
   if (isAppUri(uri)) {
     const scheme = uri.slice(0, APP_SCHEME.length);
     return `${scheme}${schemeSlug(slug)}.${uri.slice(APP_SCHEME.length)}`;
+  }
+  if (hasScheme(uri, SKILL_SCHEME)) {
+    const scheme = uri.slice(0, SKILL_SCHEME.length);
+    return `${scheme}${schemeSlug(slug)}/${uri.slice(SKILL_SCHEME.length)}`;
   }
   return `${schemeSlug(slug)}${URI_SEPARATOR}${uri}`;
 }
@@ -65,6 +74,15 @@ export function parseExposedUri(
           slug,
           uri: `${exposed.slice(0, APP_SCHEME.length)}${rest.slice(at + 1)}`,
         };
+  }
+  if (hasScheme(exposed, SKILL_SCHEME)) {
+    const scheme = exposed.slice(0, SKILL_SCHEME.length);
+    const rest = exposed.slice(SKILL_SCHEME.length);
+    const at = rest.indexOf("/");
+    const slug = at <= 0 ? null : slugOfScheme(rest.slice(0, at));
+    return slug === null
+      ? null
+      : { slug, uri: `${scheme}${rest.slice(at + 1)}` };
   }
   const at = exposed.indexOf(URI_SEPARATOR);
   const slug = at <= 0 ? null : slugOfScheme(exposed.slice(0, at));

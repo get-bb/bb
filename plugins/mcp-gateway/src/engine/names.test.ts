@@ -32,6 +32,15 @@ describe("aggregate tool and prompt names", () => {
 });
 
 describe("aggregate resource URIs", () => {
+  it("keeps a skill's relative references inside the skill", () => {
+    const exposed = exposedUri("docs", "skill://acme/refunds/SKILL.md");
+    const resolved = new URL("references/GUIDE.md", exposed).href;
+    expect(parseExposedUri(resolved)).toEqual({
+      slug: "docs",
+      uri: "skill://acme/refunds/references/GUIDE.md",
+    });
+  });
+
   const cases: [string, string, string][] = [
     [
       "pg_staging",
@@ -43,8 +52,12 @@ describe("aggregate resource URIs", () => {
     [
       "docs",
       "skill://acme/billing/refunds/SKILL.md",
-      "docs+skill://acme/billing/refunds/SKILL.md",
+      "skill://docs/acme/billing/refunds/SKILL.md",
     ],
+    ["my_docs", "skill://git/SKILL.md", "skill://my-docs/git/SKILL.md"],
+    ["docs", "Skill://Git/SKILL.md", "Skill://docs/Git/SKILL.md"],
+    ["docs", "skill:///root/SKILL.md", "skill://docs//root/SKILL.md"],
+    ["docs", "skill:opaque", "docs+skill:opaque"],
     ["docs", "file:///{path}", "docs+file:///{path}"],
     ["docs", "{+base}/x", "docs+{+base}/x"],
     ["linear", "ui://issue-card/view", "ui://linear.issue-card/view"],
@@ -64,7 +77,14 @@ describe("aggregate resource URIs", () => {
   it("gives the same URI from two connections two different addresses", () => {
     const seen = new Set<string>();
     for (const slug of ["a", "a_b", "ab", "a_bc", "ui"]) {
-      for (const uri of ["ui://b.c", "b+c://d", "ui+x://y", "x"]) {
+      for (const uri of [
+        "ui://b.c",
+        "b+c://d",
+        "ui+x://y",
+        "x",
+        "skill://b/c",
+        "skill://c",
+      ]) {
         const exposed = exposedUri(slug, uri);
         expect(seen.has(exposed)).toBe(false);
         seen.add(exposed);
@@ -80,6 +100,9 @@ describe("aggregate resource URIs", () => {
     expect(parseExposedUri("a--b+file:///x")).toBeNull();
     expect(parseExposedUri("ui://issue-card/view")).toBeNull();
     expect(parseExposedUri("ui://.x")).toBeNull();
+    expect(parseExposedUri("skill://git-workflow")).toBeNull();
+    expect(parseExposedUri("skill:///x")).toBeNull();
+    expect(parseExposedUri("skill://No_Such/x")).toBeNull();
   });
 });
 

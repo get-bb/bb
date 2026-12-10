@@ -39,7 +39,9 @@ import {
   BUILT_IN_EXTENSIONS,
   NO_EXTENSIONS,
   advertisedExtensions,
+  cacheableResult,
   canonicalExtensions,
+  extensionMethod,
   forwardedExtensions,
   jsonObjectSchema,
 } from "./extensions.js";
@@ -549,6 +551,13 @@ function protocolFailure(message: string): never {
 function directFailure(message: string): never {
   throw new Error(message);
 }
+
+const EXTENSION_LIST_MAX_PAGES = 100;
+
+const pageSchema = z.looseObject({
+  nextCursor: z.string().optional().catch(undefined),
+  ttlMs: z.number().min(0).optional().catch(undefined),
+});
 
 function rejectCursor(cursor: string | undefined): void {
   if (cursor !== undefined) {
@@ -1161,18 +1170,36 @@ export function createGateway(options: GatewayOptions): Gateway {
     };
     const { route } = spec;
     if (route.kind === "every") {
+      rejectCursor(typeof sent.cursor === "string" ? sent.cursor : undefined);
       const targets = options.connections(scope);
+      const ttls: number[] = [];
       const settled = await Promise.allSettled(
         targets.map(async (target) => {
           const upstream = await offering(target);
           if (upstream === null) return [];
-          const listed = z
-            .array(jsonObjectSchema)
-            .safeParse((await send(upstream, sent))[route.list]);
           const names = namesOf(target.slug);
-          return listed.success
-            ? listed.data.map((entry) => route.item(entry, names))
-            : [];
+          const items: JsonObject[] = [];
+          let cursor: string | undefined;
+          for (let page = 0; page < EXTENSION_LIST_MAX_PAGES; page += 1) {
+            const result = pageSchema.parse(
+              await send(
+                upstream,
+                cursor === undefined ? sent : { ...sent, cursor },
+              ),
+            );
+            const listed = z
+              .array(jsonObjectSchema)
+              .safeParse(result[route.list]);
+            if (listed.success) {
+              items.push(
+                ...listed.data.map((entry) => route.item(entry, names)),
+              );
+            }
+            if (result.ttlMs !== undefined) ttls.push(result.ttlMs);
+            cursor = result.nextCursor;
+            if (cursor === undefined) break;
+          }
+          return items;
         }),
       );
       settled.forEach((result, index) => {
@@ -1188,6 +1215,8 @@ export function createGateway(options: GatewayOptions): Gateway {
         [route.list]: settled.flatMap((result) =>
           result.status === "fulfilled" ? result.value : [],
         ),
+        ttlMs: ttls.length === 0 ? 0 : Math.min(...ttls),
+        cacheScope: "private",
       };
     }
     const exposed = sent[route.param];
@@ -1213,7 +1242,10 @@ export function createGateway(options: GatewayOptions): Gateway {
     }
     const value = "uri" in parsed ? parsed.uri : parsed.id;
     const result = await send(upstream, { ...sent, [route.param]: value });
-    return route.result?.(result, namesOf(target.slug)) ?? result;
+    const renamed = route.result?.(result, namesOf(target.slug)) ?? result;
+    return spec.cacheable === true
+      ? cacheableResult(renamed, "private")
+      : renamed;
   }
 
   async function capabilitiesFor(
@@ -1685,7 +1717,7 @@ export function createGateway(options: GatewayOptions): Gateway {
           principal,
           caller.extensions,
         );
-        return relayRequest(
+        const relayed = await relayRequest(
           client,
           upstream.target.name,
           {
@@ -1694,6 +1726,9 @@ export function createGateway(options: GatewayOptions): Gateway {
           },
           { timeout: callTimeoutMs, signal: caller.signal },
         );
+        return extensionMethod(handlers, request.method)?.cacheable === true
+          ? cacheableResult(relayed, "upstream")
+          : relayed;
       };
     }
     return server;

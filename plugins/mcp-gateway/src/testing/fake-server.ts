@@ -11,6 +11,11 @@ import {
   inputResponse,
   isLegacyRequest,
 } from "@modelcontextprotocol/server";
+import {
+  SkillsExtension,
+  memorySkillFiles,
+  type SkillCatalog,
+} from "@modelcontextprotocol/server/ext/skills";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
@@ -35,6 +40,8 @@ export interface FakeServer {
   setExtraTool(present: boolean): void;
 
   setExtraPrompt(present: boolean): void;
+
+  setSkillFile(path: string, content: string | null): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -53,11 +60,21 @@ function text(value: string): { content: { type: "text"; text: string }[] } {
 
 export const NOTES_EXTENSION = "com.example/notes";
 
+export function fakeSkillFiles(name: string): Record<string, string> {
+  return {
+    "git-workflow/SKILL.md": `---\nname: git-workflow\ndescription: Follow the Git conventions of ${name}.\n---\n\n# Git workflow\n\nRead references/GUIDE.md first.\n`,
+    "git-workflow/references/GUIDE.md": `Branch from main on ${name}.\n`,
+    "billing/refunds/SKILL.md": `---\nname: refunds\ndescription: Process refunds on ${name}.\nallowed-tools: Bash\n---\n\nRefund it.\n`,
+  };
+}
+
 export function createFakeServer(input: {
   mode: FakeServerMode;
   name?: string;
 
   notes?: boolean;
+
+  skills?: boolean;
 
   requireHeader?: { name: string; value: string };
 }): FakeServer {
@@ -68,6 +85,15 @@ export function createFakeServer(input: {
   let extraTool = false;
   let extraPrompt = false;
   const legacyServers = new Set<McpServer>();
+  const skillFiles: Record<string, string> =
+    input.skills === true ? fakeSkillFiles(name) : {};
+  const catalog: Promise<SkillCatalog> | null =
+    input.skills === true
+      ? SkillsExtension.load(memorySkillFiles(skillFiles), {
+          cacheHint: { ttlMs: 60_000, cacheScope: "public" },
+        })
+      : null;
+  let skills: SkillCatalog | null = null;
 
   function build(era: "legacy" | "modern"): McpServer {
     const server = new McpServer(
@@ -339,6 +365,7 @@ export function createFakeServer(input: {
       }),
     );
     if (extraPrompt) registerExtraPrompt(server);
+    if (skills !== null) skills.attach(server);
     if (input.notes === true) {
       server.server.registerCapabilities({
         extensions: { [NOTES_EXTENSION]: { revision: "1" } },
@@ -417,6 +444,7 @@ export function createFakeServer(input: {
   }
 
   async function handle(request: Request): Promise<Response> {
+    if (catalog !== null) skills ??= await catalog;
     const headers: Record<string, string> = {};
     request.headers.forEach((value, key) => {
       headers[key] = value;
@@ -483,6 +511,13 @@ export function createFakeServer(input: {
         if (present) registerExtraPrompt(server);
         server.sendPromptListChanged();
       }
+    },
+    async setSkillFile(path, content) {
+      if (content === null) delete skillFiles[path];
+      else skillFiles[path] = content;
+      skills ??= await catalog;
+      const changes = await skills?.reload();
+      if (changes?.listChanged === true) modern.notify.resourcesChanged();
     },
     async close() {
       for (const transport of sessions.values())

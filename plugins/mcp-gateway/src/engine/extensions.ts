@@ -1,6 +1,7 @@
 import type { JSONObject, JSONValue } from "@modelcontextprotocol/client";
 import { z } from "zod";
 import type { ConnectionNames } from "./names.js";
+import { SKILLS_HANDLER } from "./skills.js";
 
 export type JsonObject = JSONObject;
 
@@ -36,6 +37,7 @@ export type ExtensionRoute =
 export interface ExtensionMethod {
   route: ExtensionRoute;
   offered?(settings: JsonObject): boolean;
+  cacheable?: boolean;
 }
 
 export interface ExtensionHandler {
@@ -45,7 +47,35 @@ export interface ExtensionHandler {
   readonly methods: Readonly<Record<string, ExtensionMethod>>;
 }
 
-export const BUILT_IN_EXTENSIONS: readonly ExtensionHandler[] = [];
+export const BUILT_IN_EXTENSIONS: readonly ExtensionHandler[] = [
+  SKILLS_HANDLER,
+];
+
+export function cacheableResult(
+  result: JsonObject,
+  scope: "private" | "upstream",
+): JsonObject {
+  return {
+    ...result,
+    ttlMs:
+      typeof result.ttlMs === "number" && result.ttlMs >= 0 ? result.ttlMs : 0,
+    cacheScope:
+      scope === "upstream" && result.cacheScope === "public"
+        ? "public"
+        : "private",
+  };
+}
+
+export function extensionMethod(
+  handlers: readonly ExtensionHandler[],
+  method: string,
+): ExtensionMethod | undefined {
+  for (const handler of handlers) {
+    const spec = handler.methods[method];
+    if (spec !== undefined) return spec;
+  }
+  return undefined;
+}
 
 export function canonicalExtensions(extensions: Extensions): string {
   const sort = (value: unknown): unknown => {
