@@ -910,9 +910,11 @@ function StagedProviderSwitchNotice({
       ) : (
         <Icon name="Bot" className="size-3.5 shrink-0" aria-hidden />
       )}
-      <span className="min-w-0 truncate">
+      <span className="min-w-0 py-1 leading-4">
         Your next message continues this thread with{" "}
-        {stagedSwitch.providerLabel}
+        <span className="font-medium whitespace-nowrap text-foreground">
+          {stagedSwitch.providerLabel}
+        </span>
       </span>
       <Button
         type="button"
