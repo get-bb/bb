@@ -10,13 +10,14 @@ import {
   screen,
 } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildBridgeInjectionScript } from "@bb/mobile-bridge";
 import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { CompactSecondaryPanelShelf } from "@/components/secondary-panel/CompactSecondaryPanelShelf";
 import { resetNativeShellForTests } from "@/lib/native-shell/native-shell";
 import { isWritingPageMotion } from "./page-gesture-owner";
 import {
+  preloadSidebarMobile,
   Sidebar,
   SidebarInset,
   SidebarProvider,
@@ -185,6 +186,10 @@ function flickPanelClosed() {
   advance(120);
   fireTouch(body, "touchend", 310, 600);
 }
+
+beforeAll(async () => {
+  await preloadSidebarMobile();
+});
 
 afterEach(() => {
   cleanup();
