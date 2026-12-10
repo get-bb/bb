@@ -2,7 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { ChildProcess } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { hostDigest } from "./contract.js";
 import type { HostLaunch } from "./contract.js";
 import { createHostRuntime } from "./host-runtime.js";
@@ -49,13 +51,24 @@ function launch(
   return { command: process.execPath, args, cwd, env };
 }
 
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
+const spawned: ChildProcess[] = [];
+const spawns = channel("child_process");
+function record(message: unknown): void {
+  if (
+    typeof message === "object" &&
+    message !== null &&
+    "process" in message &&
+    message.process instanceof ChildProcess
+  ) {
+    spawned.push(message.process);
   }
+}
+
+beforeAll(() => spawns.subscribe(record));
+afterAll(() => spawns.unsubscribe(record));
+
+function exited(child: ChildProcess): boolean {
+  return child.exitCode !== null || child.signalCode !== null;
 }
 
 async function until(check: () => boolean, ms = 5_000): Promise<void> {
@@ -71,15 +84,20 @@ async function start(
   spec: HostLaunch,
   env: Record<string, string> = {},
   session = "session_1",
-): Promise<number> {
-  const { pid } = await host.start({
+): Promise<ChildProcess> {
+  const before = spawned.length;
+  await host.start({
     session,
     hostId: HOST,
     launch: spec,
     digest: hostDigest(HOST, spec),
     env,
   });
-  return pid;
+  const child = spawned.at(-1);
+  if (spawned.length !== before + 1 || child === undefined) {
+    throw new Error("the runtime did not spawn one process");
+  }
+  return child;
 }
 
 function rpc(id: number, method: string, params: unknown = {}): string {
@@ -122,18 +140,18 @@ const INITIALIZE = {
 describe("stdio host runtime", () => {
   it("starts the exact command, relays frames and stops the process group", async () => {
     const host = runtime();
-    const pid = await start(host, launch([SERVER, "--flag", "two words"]));
+    const child = await start(host, launch([SERVER, "--flag", "two words"]));
     const cursor = { after: 0, stderr: [] as string[] };
     const answer = await request(host, cursor, 1, "initialize", INITIALIZE);
     expect(answer.result).toMatchObject({ serverInfo: { name: "fake-stdio" } });
     expect(cursor.stderr.join("\n")).toContain(
       "fake-stdio started with --flag two words",
     );
-    expect(alive(pid)).toBe(true);
+    expect(exited(child)).toBe(false);
     await expect(host.stop({ session: "session_1" })).resolves.toEqual({
       stopped: true,
     });
-    expect(alive(pid)).toBe(false);
+    await until(() => exited(child));
     expect(host.sessions()).toEqual([]);
   });
 
@@ -214,7 +232,7 @@ describe("stdio host runtime", () => {
 
   it("keeps stderr bounded and reports the exit after the last message", async () => {
     const host = runtime({ maxStderrLines: 3 });
-    const pid = await start(host, launch([SERVER]));
+    const child = await start(host, launch([SERVER]));
     const cursor = { after: 0, stderr: [] as string[] };
     await request(host, cursor, 1, "initialize", INITIALIZE);
     for (let index = 0; index < 6; index += 1) {
@@ -232,7 +250,7 @@ describe("stdio host runtime", () => {
       session: "session_1",
       messages: [rpc(99, "tools/call", { name: "crash", arguments: {} })],
     });
-    await until(() => !alive(pid));
+    await until(() => exited(child));
     let exit = null;
     const stderr: string[] = [];
     while (exit === null) {
@@ -260,8 +278,8 @@ describe("stdio host runtime", () => {
 
   it("stops a process nobody reads any more", async () => {
     const host = runtime({ leaseMs: 300 });
-    const pid = await start(host, launch());
-    await until(() => !alive(pid));
+    const child = await start(host, launch());
+    await until(() => exited(child));
     expect(host.sessions()).toEqual([]);
   });
 
@@ -282,13 +300,13 @@ describe("stdio host runtime", () => {
       home: directory,
       pidFile,
     });
-    const pid = await start(first, launch());
+    const child = await start(first, launch());
     const second = runtime({
       pidFile,
       readIdentity: async () => ({ command: `${process.execPath} ${SERVER}` }),
     });
     await start(second, launch(), {}, "session_2");
-    await until(() => !alive(pid));
+    await until(() => exited(child));
     await first.dispose();
   });
 

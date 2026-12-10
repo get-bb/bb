@@ -363,7 +363,7 @@ describe("local-command connections", () => {
     expect(rig.runtime.sessions()).toEqual([]);
   });
 
-  it("runs one process for every caller of an approved command, after the probe's has stopped", async () => {
+  it("runs one process for callers that cannot be asked anything, after the probe's has stopped", async () => {
     const rig = createRig();
     const command = spec();
     const { connection } = await rig.service.addCommand(
