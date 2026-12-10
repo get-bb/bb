@@ -173,8 +173,6 @@ function resolveForkPoint(
   if (args.sourceThread.providerId !== args.providerId) {
     return null;
   }
-  // A point before the source's last provider switch belongs to a session on
-  // another provider, which this provider cannot fork.
   const lastSwitchSequence = getLatestCompletedThreadProviderSwitchSequence(
     deps.db,
     { threadId: args.sourceThread.id },
@@ -184,7 +182,14 @@ function resolveForkPoint(
     args.sourceSeqEnd !== undefined &&
     args.sourceSeqEnd < lastSwitchSequence
   ) {
-    return null;
+    const providerName =
+      deps.providerRegistry.get(args.sourceThread.providerId)?.info
+        .displayName ?? args.sourceThread.providerId;
+    throw new ApiError(
+      400,
+      "fork_source_session_unavailable",
+      `Cannot fork at sequence ${args.sourceSeqEnd}: it is before this thread switched to ${providerName}, and that earlier session ran on another provider. Fork from a message after the switch.`,
+    );
   }
   const sourceEnvironmentId = args.sourceThread.environmentId;
   if (sourceEnvironmentId === null) {
