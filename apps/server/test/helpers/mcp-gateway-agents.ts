@@ -93,7 +93,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
 
   async function addFakeServer(
     name: string,
-    options: { mode?: FakeServerMode } = {},
+    options: { mode?: FakeServerMode; notes?: boolean } = {},
   ) {
     const socket = await listen();
     cleanup(async () => {
@@ -102,6 +102,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
     const upstream = createFakeServer({
       mode: options.mode ?? "modern",
       name: name.toLowerCase(),
+      notes: options.notes,
     });
     cleanup(async () => {
       await upstream.close();
@@ -225,7 +226,9 @@ export async function startGatewayRig(cleanup: Cleanup) {
       },
       async notifications() {
         return z
-          .array(z.object({ method: z.string(), params: z.unknown() }))
+          .array(
+            z.object({ method: z.string(), params: z.unknown().optional() }),
+          )
           .parse(await call("/notifications"));
       },
       async server() {
