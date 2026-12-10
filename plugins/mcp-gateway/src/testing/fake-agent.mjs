@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+import { writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { createInterface } from "node:readline";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { ResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+
+const capabilities = z
+  .record(z.string(), z.unknown())
+  .parse(JSON.parse(process.env.BB_FAKE_AGENT_CAPABILITIES ?? "{}"));
+const client = new Client(
+  { name: "fake-agent", version: "1" },
+  { capabilities },
+);
+const notifications = [];
+client.fallbackNotificationHandler = async (notification) => {
+  notifications.push(notification);
+};
+const Request = z.object({
+  method: z.string(),
+  params: z.record(z.string(), z.unknown()).optional(),
+});
+async function body(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+}
+async function control(req, res) {
+  const url = new URL(req.url, "http://127.0.0.1");
+  if (url.pathname === "/notifications") {
+    res.end(JSON.stringify(notifications));
+    return;
+  }
+  if (url.pathname === "/server") {
+    res.end(
+      JSON.stringify({
+        session: client.transport.sessionId ?? null,
+        capabilities: client.getServerCapabilities() ?? null,
+        version: client.getServerVersion() ?? null,
+        instructions: client.getInstructions() ?? null,
+      }),
+    );
+    return;
+  }
+  if (url.pathname !== "/request" || req.method !== "POST") {
+    res.writeHead(404).end();
+    return;
+  }
+  const request = Request.parse(await body(req));
+  const reply = await client
+    .request(request, ResultSchema.passthrough())
+    .then((result) => ({ result }))
+    .catch((error) => ({
+      error: { message: error.message, code: error.code ?? null },
+    }));
+  res.end(JSON.stringify(reply));
+}
+const server = createServer((req, res) => {
+  control(req, res).catch((error) => res.writeHead(500).end(String(error)));
+});
+async function connect(config) {
+  const { bb } = z
+    .object({
+      bb: z.object({
+        type: z.literal("http"),
+        url: z.string(),
+        headers: z.record(z.string(), z.string()),
+      }),
+    })
+    .parse(config);
+  const listening = Promise.withResolvers();
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(bb.url), {
+      requestInit: { headers: bb.headers },
+      fetch: async (input, init) => {
+        const response = await fetch(input, init);
+        if (init.method === "GET" && response.ok) listening.resolve();
+        return response;
+      },
+    }),
+  );
+  await listening.promise;
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  writeFileSync("mcp-control", String(server.address().port));
+}
+
+for await (const line of createInterface({ input: process.stdin })) {
+  const parsed = z
+    .object({
+      type: z.literal("control_request"),
+      request_id: z.string(),
+      request: z.object({ subtype: z.string(), mcpServers: z.unknown() }),
+    })
+    .safeParse(JSON.parse(line));
+  if (!parsed.success) continue;
+  const message = parsed.data;
+  process.stdout.write(
+    JSON.stringify({
+      type: "control_response",
+      response: {
+        subtype: "success",
+        request_id: message.request_id,
+        response: { commands: [], mcp_servers_applied: true, mcpServers: [] },
+      },
+    }) + "\n",
+  );
+  if (message.request.subtype === "initialize") {
+    await connect(message.request.mcpServers);
+  }
+}
+server.closeAllConnections();
+server.close();
+await client.close();
