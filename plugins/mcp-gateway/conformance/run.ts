@@ -7,7 +7,65 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { startGatewayServer } from "../../../apps/server/test/helpers/mcp-gateway.js";
+import { getRequestListener } from "@hono/node-server";
+import { createTasksFixture } from "../src/testing/tasks-fixture.js";
 import app from "./upstream/everything-server.js";
+
+const TASK_SCENARIOS = [
+  "tasks-lifecycle",
+  "tasks-capability-negotiation",
+  "tasks-wire-fields",
+  "tasks-request-state-removal",
+  "tasks-mrtr-input",
+  "tasks-request-headers",
+  "tasks-dispatch-and-envelope",
+  "tasks-status-notifications",
+  "tasks-required-task-error",
+  "tasks-mrtr-composition",
+];
+
+async function unscored(url: string, scenario: string, output: string) {
+  const cli = fileURLToPath(
+    import.meta.resolve("@modelcontextprotocol/conformance/dist/index.js"),
+  );
+  const child = spawn(
+    process.execPath,
+    [
+      cli,
+      "server",
+      "--url",
+      url,
+      "--scenario",
+      scenario,
+      "--output-dir",
+      join(output, "tasks", scenario),
+    ],
+    { stdio: ["ignore", "pipe", "inherit"] },
+  );
+  let stdout = "";
+  child.stdout?.on("data", (chunk: Buffer) => {
+    stdout += chunk.toString();
+  });
+  await once(child, "exit");
+  const summary = /Passed: (\d+)\/(\d+), (\d+) failed/u.exec(stdout);
+  return summary === null
+    ? { scenario, passed: 0, total: 0, failed: 0, note: "no summary" }
+    : {
+        scenario,
+        passed: Number(summary[1]),
+        total: Number(summary[2]),
+        failed: Number(summary[3]),
+        note: "",
+      };
+}
+
+async function tasksLeg(url: string, output: string) {
+  const results = [];
+  for (const scenario of TASK_SCENARIOS)
+    results.push(await unscored(url, scenario, output));
+  console.log("\nRun F, Tasks extension (not scored, never fails the job):");
+  console.table(results);
+}
 
 async function suite(leg: "server" | "client", args: string[], output: string) {
   const cli = fileURLToPath(
@@ -51,6 +109,13 @@ async function listening(server: Server) {
 
 async function serverLeg(output: string) {
   await using upstream = await listening(createServer(app));
+  const tasksFixture = createTasksFixture();
+  const tasksListener = getRequestListener((request) =>
+    tasksFixture.fetch(request),
+  );
+  await using tasksSocket = await listening(
+    createServer((req, res) => void tasksListener(req, res)),
+  );
   const { server, cli, rpc } = await startGatewayServer(false);
   try {
     await rpc("connections.add", {
@@ -59,17 +124,31 @@ async function serverLeg(output: string) {
       era: "modern",
       url: upstream.origin + "/mcp",
     });
+    await rpc("connections.add", {
+      name: "Tasks",
+      slug: "tasks",
+      era: "modern",
+      url: tasksSocket.origin + "/mcp",
+    });
     const result = z
       .object({ exitCode: z.literal(0), stdout: z.string() })
       .parse(await cli(["token", "--json"]));
     const { token, header, url } = z
       .object({ token: z.string(), header: z.string(), url: z.url() })
       .parse(JSON.parse(result.stdout));
-    const target = new URL(url);
-    target.searchParams.set("connection", "everything");
+    const targets = new Map(
+      ["everything", "tasks"].map((slug) => {
+        const target = new URL(url);
+        target.searchParams.set("connection", slug);
+        return ["/" + slug + "/mcp", target] as const;
+      }),
+    );
     await using proxy = await listening(
       createServer((req, res) => {
-        if (req.url !== "/mcp") {
+        const target = targets.get(
+          req.url === "/mcp" ? "/everything/mcp" : (req.url ?? ""),
+        );
+        if (target === undefined) {
           res.writeHead(404).end();
           return;
         }
@@ -96,8 +175,10 @@ async function serverLeg(output: string) {
       }),
     );
     await suite("server", ["--url", proxy.origin + "/mcp"], output);
+    await tasksLeg(proxy.origin + "/tasks/mcp", output);
   } finally {
     await server.close();
+    await tasksFixture.close();
   }
 }
 
