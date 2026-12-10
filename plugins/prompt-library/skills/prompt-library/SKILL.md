@@ -70,7 +70,7 @@ Each row has `kind: "starred" | "recent"`; `star` takes `{ prompt: { text, menti
 also include `title`. `unstar` and
 `markUsed` take `{ id }`.
 
-The bundled plugin is disabled by default. Enable it in Settings → Plugins or
+The bundled plugin is disabled by default. Turn it on in Settings → Installed plugins or
 with `bb plugin enable bb--prompt-library`. Its Search prompts shortcut is
 rebindable in Keyboard Settings. Plugins can page through the same core history
 with `bb.sdk.experimental_promptHistory.list({ cursor, limit })`.

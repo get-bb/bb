@@ -318,7 +318,7 @@ describe("workflows plugin", () => {
       expect(harness.sdk.callsTo("threads.spawn")[0]?.[0]).toMatchObject({
         visibility: "hidden",
         prompt: expect.stringContaining(
-          "Use bb_workflow_result to return your final response in the requested structured format. You MUST call this tool exactly once at the end of your response",
+          "Use bb_workflow_result to return your final response in the requested structured format. Call it once, as the last step of your response",
         ),
       });
       await expect(

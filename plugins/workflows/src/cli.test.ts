@@ -125,7 +125,7 @@ describe("workflows CLI argument validation", () => {
       (tool) => tool.name === "bb_workflow_result",
     );
     expect(result?.description).toBe(
-      'Use this tool to return your final response in the requested structured format. You MUST call this tool exactly once at the end of your response with {"value": ...} to provide the structured output.',
+      'Use this tool to return your final response in the requested structured format. Call it once, as the last step of your response, with {"value": ...}.',
     );
 
     const author = await harness.resolveAgentConfiguration(
