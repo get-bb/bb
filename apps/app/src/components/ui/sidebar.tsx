@@ -14,10 +14,15 @@ import { setCompactSidebarDrawerShowing } from "./sidebar-mobile-drawer-visibili
 import { usePanelShelfState } from "./secondary-panel-shelf-visibility.js";
 import {
   applySidebarMobileDragStyles,
-  clearSidebarMobileDragAttributes,
+  clearSidebarMobileDragStyles,
   SIDEBAR_MOBILE_DRAG_SETTLE_MS,
   sidebarMobileWidthStyle,
 } from "./sidebar-mobile-motion.js";
+import {
+  claimPageGesture,
+  ownsPageGesture,
+  type PageGestureToken,
+} from "./page-gesture-owner.js";
 import { MACOS_WINDOW_DRAG_CLASS } from "@/lib/bb-desktop";
 import { loadWithDownloadRetries } from "@/lib/define-split";
 
@@ -278,31 +283,46 @@ const SidebarProvider = React.forwardRef<
       };
     }, [isCompactViewport, openMobile]);
 
+    const mobileToggleTokenRef = React.useRef<PageGestureToken | null>(null);
     const closeMobileSidebar = React.useCallback(() => {
       if (!openMobileRef.current || mobileSettleTimeoutRef.current !== null) {
         return;
       }
 
+      mobileToggleTokenRef.current = claimPageGesture("sidebar");
       React.startTransition(() => {
         setIsMobileSidebarClosing(true);
       });
     }, []);
 
     React.useLayoutEffect(() => {
-      if (!isMobileSidebarClosing || mobileSettleTimeoutRef.current !== null) {
+      const token = mobileToggleTokenRef.current;
+      if (
+        !isMobileSidebarClosing ||
+        mobileSettleTimeoutRef.current !== null ||
+        token === null
+      ) {
         return;
       }
 
-      applySidebarMobileDragStyles({ progress: 0, settling: true });
+      applySidebarMobileDragStyles(token, {
+        progress: 0,
+        settleMs: SIDEBAR_MOBILE_DRAG_SETTLE_MS,
+      });
       mobileSettleTimeoutRef.current = window.setTimeout(() => {
         mobileSettleTimeoutRef.current = null;
+        if (!ownsPageGesture(token)) {
+          setIsMobileSidebarClosing(false);
+          clearSidebarMobileDragStyles(token);
+          return;
+        }
         flushSync(() => {
           setSuppressMobileOpenAnimation(false);
           setSuppressMobileCloseAnimation(true);
           setIsMobileSidebarClosing(false);
           setOpenMobile(false);
         });
-        clearSidebarMobileDragAttributes();
+        clearSidebarMobileDragStyles(token);
       }, SIDEBAR_MOBILE_DRAG_SETTLE_MS);
     }, [isMobileSidebarClosing]);
 
@@ -323,15 +343,23 @@ const SidebarProvider = React.forwardRef<
       React.startTransition(() => {
         realizeMobileSidebar();
       });
-      applySidebarMobileDragStyles({ progress: 1, settling: true });
+      const token = claimPageGesture("sidebar");
+      applySidebarMobileDragStyles(token, {
+        progress: 1,
+        settleMs: SIDEBAR_MOBILE_DRAG_SETTLE_MS,
+      });
       mobileSettleTimeoutRef.current = window.setTimeout(() => {
         mobileSettleTimeoutRef.current = null;
+        if (!ownsPageGesture(token)) {
+          clearSidebarMobileDragStyles(token);
+          return;
+        }
         flushSync(() => {
           setSuppressMobileOpenAnimation(true);
           setSuppressMobileCloseAnimation(false);
           setOpenMobile(true);
         });
-        clearSidebarMobileDragAttributes();
+        clearSidebarMobileDragStyles(token);
       }, SIDEBAR_MOBILE_DRAG_SETTLE_MS);
     }, [realizeMobileSidebar]);
     React.useEffect(() => {
@@ -594,7 +622,7 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
           data-sidebar="gap"
           style={widthStyle}
           className={cn(
-            "relative hidden h-full w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear md:block",
+            "relative hidden h-full w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none md:block",
             "group-data-[collapsible=offcanvas]:w-0",
             "group-data-[collapsible=rail]:w-(--sidebar-rail-width)",
           )}
@@ -602,8 +630,9 @@ const Sidebar = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(
         <div
           data-sidebar="panel"
           className={cn(
-            "fixed inset-y-0 z-10 flex h-(--bb-shell-height) w-(--sidebar-width) select-none flex-col bg-sidebar text-sidebar-foreground [transition:left_200ms_linear,right_200ms_linear,width_200ms_linear,visibility_0s_linear_0s]",
-            "group-data-[collapsible=offcanvas]:invisible group-data-[collapsible=offcanvas]:[transition:left_200ms_linear,right_200ms_linear,width_200ms_linear,visibility_0s_linear_200ms]",
+            "fixed inset-y-0 z-10 flex h-(--bb-shell-height) w-(--sidebar-width) select-none flex-col bg-sidebar text-sidebar-foreground [transition:left_200ms_cubic-bezier(0.23,1,0.32,1),right_200ms_cubic-bezier(0.23,1,0.32,1),width_200ms_cubic-bezier(0.23,1,0.32,1),visibility_0s_linear_0s]",
+            "group-data-[collapsible=offcanvas]:invisible group-data-[collapsible=offcanvas]:[transition:left_200ms_cubic-bezier(0.23,1,0.32,1),right_200ms_cubic-bezier(0.23,1,0.32,1),width_200ms_cubic-bezier(0.23,1,0.32,1),visibility_0s_linear_200ms]",
+            "motion-reduce:[transition:visibility_0s_linear_0s]!",
             "left-(--bb-window-frame-leading-lip) group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]",
             "group-data-[collapsible=rail]:w-(--sidebar-rail-width)",
             "border-border-seam group-data-[side=left]:border-r",
