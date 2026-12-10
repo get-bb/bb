@@ -13,6 +13,7 @@ import type {
   PromptInput,
   ReasoningLevel,
   SessionOptionSelections,
+  ThreadEventTokenUsageBreakdown,
   ThreadSessionOption,
 } from "@bb/domain";
 import { acpLaunchSpecSchema, type AcpLaunchSpec } from "../launch-spec.js";
@@ -87,6 +88,10 @@ import {
   type AcpDialect,
   type AcpNativeQuestion,
 } from "../dialect.js";
+import {
+  nextPromptTokenUsage,
+  promptUsageFromResult,
+} from "../prompt-usage.js";
 import type { AcpMaintenanceDialect } from "./provider-maintenance.js";
 import { describeAcpSignIn } from "../auth-guidance.js";
 import {
@@ -267,6 +272,7 @@ interface AcpThreadSession {
   loadingSessionId: string | undefined;
   pendingLoadUsageUpdate: AcpUsageUpdate | undefined;
   grokContextWindowSize: number | undefined;
+  promptUsageTotal: ThreadEventTokenUsageBreakdown | null;
   stopping: boolean;
   turnSettled: Promise<void> | undefined;
   pendingPermissions: Set<PendingAcpPermission>;
@@ -313,6 +319,7 @@ const unrestoredThreads = new Map<
     construction: AcpSessionParams;
     providerThreadId: string;
     instructionsPending: boolean;
+    promptUsageTotal: ThreadEventTokenUsageBreakdown | null;
   }
 >();
 const pendingRuntimeRequests = new Map<
@@ -446,6 +453,26 @@ function emitGrokContextWindow(session: AcpThreadSession, used: number): void {
       estimated: false,
       attach: "open",
       ...(cost === undefined ? {} : { cost }),
+    },
+  ]);
+}
+
+function emitPromptTokenUsage(
+  session: AcpThreadSession,
+  result: unknown,
+): void {
+  const usage = promptUsageFromResult(result);
+  if (usage === undefined) {
+    return;
+  }
+  const { last, total } = nextPromptTokenUsage(session.promptUsageTotal, usage);
+  session.promptUsageTotal = total;
+  sendThreadDeltas(session.bbThreadId, [
+    {
+      kind: "usage",
+      last,
+      total,
+      modelContextWindow: session.model.snapshot().usage?.size ?? null,
     },
   ]);
 }
@@ -2782,6 +2809,7 @@ async function startAgentSession(
     loadingSessionId: undefined,
     pendingLoadUsageUpdate: undefined,
     grokContextWindowSize: undefined,
+    promptUsageTotal: null,
     stopping: false,
     turnSettled: undefined,
     pendingPermissions: new Set(),
@@ -3703,6 +3731,7 @@ function runTurn(
           try {
             const result = await promptResult;
             stopReason = result.stopReason;
+            emitPromptTokenUsage(session, result);
             const grokUsage = grokContextUsageFromPromptResult(result);
             if (grokUsage !== undefined) {
               emitGrokContextWindow(session, grokUsage.used);
@@ -3962,6 +3991,7 @@ async function rebuildAgentSession(
       construction,
       providerThreadId: previousProviderThreadId,
       instructionsPending,
+      promptUsageTotal: session.promptUsageTotal,
     });
     if (continuingTurn) {
       const message = error instanceof Error ? error.message : String(error);
@@ -3977,6 +4007,7 @@ async function rebuildAgentSession(
   for (const grant of session.sessionGrants) {
     replacement.sessionGrants.add(grant);
   }
+  replacement.promptUsageTotal = session.promptUsageTotal;
   sendNotification(BRIDGE_NOTIFICATION_METHODS.sessionReplaced, {
     threadId: session.bbThreadId,
     providerThreadId: replacement.providerThreadId,
@@ -4000,6 +4031,7 @@ async function restoreUnrestoredThread(
     continuesTurn: false,
     instructionsPending: unrestored.instructionsPending,
   });
+  replacement.promptUsageTotal = unrestored.promptUsageTotal;
   sendNotification(BRIDGE_NOTIFICATION_METHODS.sessionReplaced, {
     threadId: bbThreadId,
     providerThreadId: replacement.providerThreadId,
@@ -4039,6 +4071,7 @@ function startCompaction(
 
   session.turnSettled = promptResult
     .then((result) => {
+      emitPromptTokenUsage(session, result);
       const grokUsage = grokContextUsageFromPromptResult(result);
       if (grokUsage !== undefined) {
         emitGrokContextWindow(session, grokUsage.used);
