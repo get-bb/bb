@@ -47,8 +47,18 @@ export interface ExtensionHandler {
   readonly methods: Readonly<Record<string, ExtensionMethod>>;
 }
 
+export const TASKS_EXTENSION = "io.modelcontextprotocol/tasks";
+
+export const tasksExtension: ExtensionHandler = {
+  id: TASKS_EXTENSION,
+  advertise: () => ({}),
+  forward: () => null,
+  methods: {},
+};
+
 export const BUILT_IN_EXTENSIONS: readonly ExtensionHandler[] = [
   SKILLS_HANDLER,
+  tasksExtension,
 ];
 
 export function cacheableResult(

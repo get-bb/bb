@@ -38,6 +38,7 @@ import type { Principal } from "../tokens.js";
 import {
   BUILT_IN_EXTENSIONS,
   NO_EXTENSIONS,
+  TASKS_EXTENSION,
   advertisedExtensions,
   cacheableResult,
   canonicalExtensions,
@@ -62,8 +63,25 @@ import {
 } from "./names.js";
 import type { ConnectionNames } from "./names.js";
 import { createRequestStateCodec } from "./request-state.js";
+import {
+  TASK_METHODS,
+  TaskQuestions,
+  ThreadTasks,
+  UnanswerableTaskError,
+  createTaskIds,
+  holdTask,
+  isTerminal,
+  missingTasksCapability,
+  parseDetailedTask,
+  taskFields,
+  taskNotFound,
+  taskSchema,
+  toolResultOf,
+} from "./tasks.js";
+import type { SendTask, TaskAsk, TaskMethod } from "./tasks.js";
 import { NO_INPUT, Upstream } from "./upstream.js";
 import type {
+  CallScope,
   CatalogKind,
   InputCapabilities,
   ProtocolEra,
@@ -100,6 +118,8 @@ export interface GatewayOptions {
   sessionIdleMs?: number;
 
   earlyHeadAfterMs?: number;
+
+  taskHoldMs?: number;
   extensions?: readonly ExtensionHandler[];
   fetch?: typeof fetch;
   resolve?: Resolve;
@@ -190,6 +210,8 @@ export interface Gateway {
   probe(target: UpstreamTarget): Promise<ProbeResult>;
 
   forget(connectionId: string): Promise<void>;
+
+  threadEnded(threadId: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -200,6 +222,30 @@ const KEEP_ALIVE_MS = 20_000;
 const MAX_UPSTREAM_SESSIONS = 64;
 const RESERVED_META_PREFIX = "io.modelcontextprotocol/";
 const LEGACY_RESOURCE_NOT_FOUND = -32002;
+const TASK_QUESTIONS_MAX_AGE_MS = 24 * 60 * 60_000;
+const TASKS_PER_THREAD = 256;
+const NO_QUESTIONS: CallScope = {
+  elicit: async () => ({ action: "cancel" }),
+};
+
+type CreatedTask = CallToolResult & { resultType: "task" };
+
+function isCreatedTask(value: object): value is CreatedTask {
+  return "resultType" in value && value.resultType === "task";
+}
+
+function ownerOf(principal: Principal): string {
+  return principal.threadId === null
+    ? "token:" + principal.tokenId
+    : "thread:" + principal.threadId;
+}
+
+function withTasks(info: UpstreamInfo, extensions: Extensions): Extensions {
+  return info.era === "modern" &&
+    info.capabilities.extensions?.[TASKS_EXTENSION] !== undefined
+    ? { ...extensions, [TASKS_EXTENSION]: {} }
+    : extensions;
+}
 const CORE_METHODS = new Set([
   "initialize",
   "ping",
@@ -588,6 +634,15 @@ export function createGateway(options: GatewayOptions): Gateway {
   const connectTimeoutMs = options.connectTimeoutMs ?? 30_000;
   const sessionIdleMs = options.sessionIdleMs ?? 30 * 60_000;
   const earlyHeadAfterMs = options.earlyHeadAfterMs ?? 1_000;
+  const taskHoldMs = options.taskHoldMs ?? 6 * 60 * 60_000;
+  const taskIds = createTaskIds(
+    options.box.deriveKey("bb-mcp-gateway/task-ids"),
+  );
+  const taskQuestions = new TaskQuestions({
+    maxAgeMs: TASK_QUESTIONS_MAX_AGE_MS,
+    now,
+  });
+  const threadTasks = new ThreadTasks({ maxPerThread: TASKS_PER_THREAD });
   const handlers = options.extensions ?? BUILT_IN_EXTENSIONS;
   const clientInfo: Implementation = {
     name: CLIENT_NAME,
@@ -991,21 +1046,133 @@ export function createGateway(options: GatewayOptions): Gateway {
       : { upstream, prompt, names: namesOf(target.slug) };
   }
 
+  function taskSender(
+    upstream: Upstream,
+    caller: Caller,
+    forward: (info: UpstreamInfo) => Extensions,
+  ): SendTask {
+    return async (method, params, signal) => {
+      const session = await sessionFor(
+        upstream,
+        caller.principal,
+        (serverEra) => toolCalls.declaresFor(caller, serverEra),
+        (info) => withTasks(info, forward(info)),
+      );
+      return session.call(NO_QUESTIONS, (client) =>
+        relayRequest(
+          client,
+          upstream.target.name,
+          { method, params },
+          { timeout: connectTimeoutMs, signal },
+        ),
+      );
+    };
+  }
+
+  function askerFor(caller: Caller, target: UpstreamTarget): TaskAsk | null {
+    const { threadId } = caller.principal;
+    const { askUser } = options;
+    if (threadId !== null && askUser !== undefined) {
+      return (params, signal) =>
+        askUser({
+          threadId,
+          connection: connectionOf(target),
+          params,
+          signal,
+        });
+    }
+    const { push } = caller;
+    if (caller.era === "legacy" && caller.elicitation && push !== undefined) {
+      return (params) => push(params);
+    }
+    return null;
+  }
+
+  async function settleTask(
+    upstream: Upstream,
+    captured: JsonObject,
+    caller: Caller,
+    forward: (info: UpstreamInfo) => Extensions,
+    names: ConnectionNames | null,
+  ): Promise<CallToolResult | CreatedTask> {
+    const { target } = upstream;
+    const parsed = taskSchema.safeParse(captured);
+    if (!parsed.success) {
+      return toolError(`${target.name} answered with a task bb cannot read`);
+    }
+    const task = parsed.data;
+    const send = taskSender(upstream, caller, forward);
+    const { principal } = caller;
+    if (
+      caller.era === "modern" &&
+      caller.extensions[TASKS_EXTENSION] !== undefined
+    ) {
+      const exposed = taskIds.expose({
+        owner: ownerOf(principal),
+        connectionId: target.id,
+        taskId: task.taskId,
+      });
+      if (principal.threadId !== null) {
+        threadTasks.add(
+          principal.threadId,
+          `${target.id}|${task.taskId}`,
+          async () => {
+            await send(
+              "tasks/cancel",
+              { taskId: task.taskId },
+              AbortSignal.timeout(connectTimeoutMs),
+            );
+          },
+        );
+      }
+      log("task-relayed", { slug: target.slug });
+      return {
+        resultType: "task",
+        content: [],
+        ...taskFields(task),
+        taskId: names === null ? exposed : names.id(exposed),
+      };
+    }
+    log("task-held", { slug: target.slug });
+    try {
+      return await holdTask({
+        task,
+        connectionName: target.name,
+        send,
+        ask: askerFor(caller, target),
+        signal: caller.signal,
+        holdMs: taskHoldMs,
+        now,
+      });
+    } catch (error) {
+      if (error instanceof UnanswerableTaskError) {
+        if (caller.era === "modern")
+          throw missingTasksCapability(error.message);
+        return toolError(error.message);
+      }
+      if (error instanceof NeedsSignInError) throw new Error(error.message);
+      throw error;
+    }
+  }
+
   async function runTool(
     upstream: Upstream,
     tool: { name: string; definition: Tool | undefined },
     args: Record<string, unknown>,
     caller: Caller,
     forward: (info: UpstreamInfo) => Extensions,
-  ): Promise<Awaited<ReturnType<Interactor<CallToolResult>["run"]>>> {
+    names: ConnectionNames | null,
+  ): Promise<CallToolResult | InputRequiredResult | CreatedTask> {
+    const session = await sessionFor(
+      upstream,
+      caller.principal,
+      (serverEra) => toolCalls.declaresFor(caller, serverEra),
+      (info) => withTasks(info, forward(info)),
+    );
+    let answer: CallToolResult | InputRequiredResult;
     try {
-      return await toolCalls.run(
-        await sessionFor(
-          upstream,
-          caller.principal,
-          (serverEra) => toolCalls.declaresFor(caller, serverEra),
-          forward,
-        ),
+      answer = await toolCalls.run(
+        session,
         {
           params: { name: tool.name, arguments: args },
           run: (client, retry, requestOptions) =>
@@ -1028,6 +1195,123 @@ export function createGateway(options: GatewayOptions): Gateway {
       }
       throw error;
     }
+    if (isInputRequiredResult(answer)) return answer;
+    const captured = session.takeTask(answer);
+    return captured === null
+      ? answer
+      : settleTask(upstream, captured, caller, forward, names);
+  }
+
+  async function taskRequest(
+    resolved: Resolved,
+    method: TaskMethod,
+    params: JsonObject,
+    caller: Caller,
+    inputResponses: unknown,
+  ): Promise<JsonObject> {
+    if (caller.extensions[TASKS_EXTENSION] === undefined) {
+      throw missingTasksCapability("Missing required client capability");
+    }
+    const sent = withoutReservedMeta(params);
+    const exposed = sent.taskId;
+    if (typeof exposed !== "string") {
+      throw new ProtocolError(
+        ProtocolErrorCode.InvalidParams,
+        "taskId must be a string",
+      );
+    }
+    const { principal } = caller;
+    let target: UpstreamTarget | undefined;
+    let held: string | null;
+    if (resolved.kind === "aggregate") {
+      const parsed = parseExposedId(exposed);
+      target = visibleTarget(scopeOf(principal), parsed?.slug ?? null);
+      held = parsed?.id ?? null;
+    } else {
+      target = resolved.upstream.target;
+      held = exposed;
+    }
+    const taskId =
+      target === undefined || held === null
+        ? null
+        : taskIds.open({
+            owner: ownerOf(principal),
+            connectionId: target.id,
+            exposed: held,
+          });
+    if (target === undefined || taskId === null) throw taskNotFound();
+    const upstream =
+      resolved.kind === "connection" ? resolved.upstream : upstreamFor(target);
+    const send = taskSender(upstream, caller, forwardOf(resolved.kind, caller));
+    const key = `${target.id}|${taskId}`;
+    const { threadId } = principal;
+    if (method === "tasks/cancel") {
+      taskQuestions.forget(key);
+      if (threadId !== null) threadTasks.remove(threadId, key);
+      return send(method, { ...sent, taskId }, caller.signal);
+    }
+    if (method === "tasks/update") {
+      return send(
+        method,
+        {
+          ...sent,
+          taskId,
+          inputResponses: jsonObjectSchema.parse(inputResponses ?? {}),
+        },
+        caller.signal,
+      );
+    }
+    const task = parseDetailedTask(
+      await send(method, { ...sent, taskId }, caller.signal),
+      target.name,
+    );
+    if (isTerminal(task) && threadId !== null)
+      threadTasks.remove(threadId, key);
+    const ask = threadId === null ? null : askerFor(caller, target);
+    const slug = target.slug;
+    const shown =
+      ask === null
+        ? task
+        : taskQuestions.intercept({
+            key,
+            task,
+            ask,
+            answer: async (inputKey, answer) => {
+              await send(
+                "tasks/update",
+                {
+                  taskId,
+                  inputResponses: {
+                    [inputKey]: jsonObjectSchema.parse(answer),
+                  },
+                },
+                AbortSignal.timeout(connectTimeoutMs),
+              );
+            },
+            failed: (error) =>
+              log("task-answer-failed", { slug, error: errorText(error) }),
+          });
+    const { requestState: _state, result, ...fields } = shown;
+    const toolResult =
+      result === undefined || resolved.kind === "connection"
+        ? null
+        : toolResultOf(result);
+    const namespaced =
+      result === undefined
+        ? {}
+        : {
+            result:
+              toolResult === null
+                ? result
+                : jsonObjectSchema.parse(
+                    namespacedToolResult(toolResult, namesOf(slug)),
+                  ),
+          };
+    return jsonObjectSchema.parse({
+      ...fields,
+      ...namespaced,
+      taskId: exposed,
+    });
   }
 
   async function readThrough(
@@ -1457,9 +1741,13 @@ export function createGateway(options: GatewayOptions): Gateway {
                 args,
                 caller,
                 forwardOf(resolved.kind, caller),
+                resolved.kind === "aggregate"
+                  ? namesOf(found.upstream.target.slug)
+                  : null,
               );
               return resolved.kind === "connection" ||
-                isInputRequiredResult(answer)
+                isInputRequiredResult(answer) ||
+                isCreatedTask(answer)
                 ? answer
                 : namespacedToolResult(
                     answer,
@@ -1671,6 +1959,23 @@ export function createGateway(options: GatewayOptions): Gateway {
           }
         },
       );
+    }
+
+    if (era === "modern" && capabilities.tools !== undefined) {
+      for (const method of TASK_METHODS) {
+        server.setRequestHandler(
+          method,
+          { params: jsonObjectSchema },
+          (params, context) =>
+            taskRequest(
+              resolved,
+              method,
+              params,
+              callerOf(context),
+              context.mcpReq.inputResponses,
+            ),
+        );
+      }
     }
 
     if (resolved.kind === "aggregate") {
@@ -1907,7 +2212,13 @@ export function createGateway(options: GatewayOptions): Gateway {
               args,
               directCaller(principal, signal),
               () => NO_EXTENSIONS,
+              null,
             );
+            if (isCreatedTask(answer)) {
+              return toolError(
+                `${found.upstream.target.name} answered with a task bb did not wait for`,
+              );
+            }
             return isInputRequiredResult(answer)
               ? toolError(
                   new UnanswerableError(found.upstream.target.name).message,
@@ -2019,7 +2330,14 @@ export function createGateway(options: GatewayOptions): Gateway {
       if (held !== undefined) await held.upstream.close();
       for (const kind of CATALOG_KINDS) announce(kind);
     },
+    async threadEnded(threadId) {
+      const cancels = threadTasks.end(threadId);
+      if (cancels.length > 0)
+        log("thread-tasks-cancelled", { count: cancels.length });
+      await Promise.allSettled(cancels);
+    },
     async close() {
+      taskQuestions.close();
       toolCalls.close();
       resourceReads.close();
       promptGets.close();

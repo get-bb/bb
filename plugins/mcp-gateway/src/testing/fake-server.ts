@@ -18,6 +18,13 @@ import {
 } from "@modelcontextprotocol/server/ext/skills";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import {
+  TASKS_EXTENSION_ID,
+  createFakeTaskStore,
+  declaresTasks,
+  tasksRequired,
+} from "./fake-tasks.js";
+import type { FakeTaskStore } from "./fake-tasks.js";
 
 export type FakeServerMode = "dual" | "modern" | "legacy";
 
@@ -42,6 +49,7 @@ export interface FakeServer {
   setExtraPrompt(present: boolean): void;
 
   setSkillFile(path: string, content: string | null): Promise<void>;
+  tasks: FakeTaskStore;
   close(): Promise<void>;
 }
 
@@ -76,6 +84,7 @@ export function createFakeServer(input: {
 
   skills?: boolean;
   toolsOnly?: boolean;
+  tasks?: boolean;
 
   requireHeader?: { name: string; value: string };
 }): FakeServer {
@@ -95,6 +104,7 @@ export function createFakeServer(input: {
         })
       : null;
   let skills: SkillCatalog | null = null;
+  const taskStore = createFakeTaskStore();
 
   function build(era: "legacy" | "modern"): McpServer {
     const server = new McpServer(
@@ -368,6 +378,7 @@ export function createFakeServer(input: {
     );
     if (extraPrompt) registerExtraPrompt(server);
     if (skills !== null) skills.attach(server);
+    if (input.tasks === true && era === "modern") registerTaskTools(server);
     if (input.notes === true) {
       server.server.registerCapabilities({
         extensions: { [NOTES_EXTENSION]: { revision: "1" } },
@@ -394,6 +405,88 @@ export function createFakeServer(input: {
       );
     }
     return server;
+  }
+
+  function registerTaskTools(server: McpServer): void {
+    server.server.registerCapabilities({
+      extensions: { [TASKS_EXTENSION_ID]: {} },
+    });
+    taskStore.register(server.server);
+    server.registerTool(
+      "long_job",
+      {
+        description: "Runs as a task when the client can poll one.",
+        inputSchema: z.object({ delayMs: z.number().int().min(0) }),
+      },
+      async ({ delayMs }, context) => {
+        const done = text(`long job done after ${delayMs}ms`);
+        if (!declaresTasks(context.mcpReq.envelope)) {
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          return done;
+        }
+        return taskStore.create(async (task) => {
+          await task.sleep(delayMs);
+          return done;
+        });
+      },
+    );
+    server.registerTool(
+      "task_question",
+      {
+        description: "A task that asks for a colour while it runs.",
+        inputSchema: z.object({}),
+      },
+      (_args, context) => {
+        if (!declaresTasks(context.mcpReq.envelope)) throw tasksRequired();
+        return taskStore.create(async (task) => {
+          const answer = await task.elicit("color", {
+            mode: "form",
+            message: "Which colour, while the task runs?",
+            requestedSchema: colorJsonSchema,
+          });
+          return text(
+            answer.action === "accept"
+              ? `colour(task): ${String(answer.content?.color)}`
+              : `no colour (${answer.action})`,
+          );
+        });
+      },
+    );
+    server.registerTool(
+      "task_failure",
+      {
+        description: "A task that fails with a protocol error.",
+        inputSchema: z.object({}),
+      },
+      (_args, context) => {
+        if (!declaresTasks(context.mcpReq.envelope)) throw tasksRequired();
+        return taskStore.create(async () => {
+          throw new ProtocolError(
+            ProtocolErrorCode.InternalError,
+            "the job broke",
+          );
+        });
+      },
+    );
+    server.registerTool(
+      "task_link",
+      {
+        description: "A task whose result links to a note.",
+        inputSchema: z.object({}),
+      },
+      (_args, context) => {
+        if (!declaresTasks(context.mcpReq.envelope)) throw tasksRequired();
+        return taskStore.create(async () => ({
+          content: [
+            {
+              type: "resource_link",
+              uri: "fixture://notes/alpha",
+              name: "alpha",
+            },
+          ],
+        }));
+      },
+    );
   }
 
   function registerExtraPrompt(server: McpServer): void {
@@ -487,6 +580,7 @@ export function createFakeServer(input: {
     fetch: (resource, init) => handle(new Request(resource, init)),
     received,
     cancelled,
+    tasks: taskStore,
     setExtraTool(present) {
       if (extraTool === present) return;
       extraTool = present;
