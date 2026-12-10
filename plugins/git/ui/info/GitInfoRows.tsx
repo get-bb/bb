@@ -6,29 +6,17 @@ import {
 import { BranchPicker } from "@bb/shared-ui/branch-picker";
 import { CopyableInlineLabelView } from "@bb/shared-ui/copy-button";
 import { useSdkClipboardCopy } from "@bb/shared-ui/sdk-clipboard-copy";
-import {
-  getGitStatusDisplay,
-  SquashMergeInfo,
-} from "../git-status-display.js";
+import { getGitStatusDisplay, SquashMergeInfo } from "../git-status-display.js";
 import { Icon } from "@bb/shared-ui/icon";
-import {
-  getMergeBaseBranchCandidateGroups,
-} from "../merge-base-branch-candidates";
-import {
-  formatWorkspaceCheckoutDisplay,
-} from "@bb/shared-ui/lib/workspace-checkout-display";
+import { getMergeBaseBranchCandidateGroups } from "../merge-base-branch-candidates";
+import { formatWorkspaceCheckoutDisplay } from "@bb/shared-ui/lib/workspace-checkout-display";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
-import {
-  useMergeBase,
-  type MergeBaseState,
-} from "../merge-base.js";
+import { useMergeBase, type MergeBaseState } from "../merge-base.js";
 import { useGitStatus } from "../queries.js";
-import type {
-  WorkspaceResolutionFailure,
-} from "bb-environment-provider-host/git-types";
+import type { WorkspaceResolutionFailure } from "bb-environment-provider-host/git-types";
 import type { WorkspaceStatus } from "../../contract.js";
 
-function CopyableValue({
+export function CopyableValue({
   text,
   label,
   title,
@@ -63,7 +51,9 @@ function CopyableValue({
 
 export function BranchInfoRow({ environment }: ExperimentalThreadInfoProps) {
   const { workspace } = useGitStatus(environment?.id ?? null);
-  return workspace === undefined ? null : <BranchRowView workspace={workspace} />;
+  return workspace === undefined ? null : (
+    <BranchRowView workspace={workspace} />
+  );
 }
 
 export function BranchRowView({ workspace }: { workspace: WorkspaceStatus }) {

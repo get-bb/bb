@@ -34,8 +34,9 @@ export interface Worktree {
   id: string;
   machine: string | null;
   name: string;
+  label: string;
   path: string | null;
-  host: { id: string; name: string } | null;
+  host: { id: string; name: string; icon: string } | null;
   unavailable: string | null;
   otherRepos: readonly GitRepoChanges[] | null;
 }
@@ -96,6 +97,7 @@ function toWorktree(
       id,
       machine: null,
       name: id,
+      label: id,
       path: null,
       host: null,
       unavailable: "Removed",
@@ -105,12 +107,15 @@ function toWorktree(
   const { host, workspaceTag } = environment;
   const prefix = host?.named === true ? `${host.name}:` : null;
   const tagged = prefix !== null && workspaceTag.startsWith(prefix);
+  const name = tagged ? workspaceTag.slice(prefix.length) : workspaceTag;
   return {
     id,
     machine: tagged && host !== null ? host.name : null,
-    name: tagged ? workspaceTag.slice(prefix.length) : workspaceTag,
+    name,
+    label: environment.name?.trim() || environment.branchName || name,
     path: environment.path,
-    host: host === null ? null : { id: host.id, name: host.name },
+    host:
+      host === null ? null : { id: host.id, name: host.name, icon: host.icon },
     unavailable: environment.unavailableLabel,
     otherRepos: null,
   };

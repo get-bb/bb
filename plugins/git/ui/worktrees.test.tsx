@@ -74,6 +74,7 @@ function dirty(files: number, insertions: number, deletions: number) {
 interface Fixture {
   machine: string;
   name: string;
+  environmentName?: string;
   unavailable?: string;
   status?: GitStatusRow;
   repos?: readonly GitDiffRepo[];
@@ -102,6 +103,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
   "env-ui": {
     machine: "bee",
     name: "bb/auth-ui",
+    environmentName: "Auth UI",
     status: { outcome: "available", workspace: dirty(3, 48, 6) },
   },
   "env-flaky": {
@@ -161,7 +163,12 @@ function environments(): Record<string, ExperimentalEnvironmentState> {
         {
           status: "ready",
           environment: {
-            ...makeEnvironment({ id, path: `/work/${id}` }),
+            ...makeEnvironment({
+              id,
+              name: fixture.environmentName ?? null,
+              path: `/work/${id}`,
+              branchName: fixture.name.split("/").slice(1).join("/") || null,
+            }),
             label: "Worktree",
             workspaceTag: `${fixture.machine}:${fixture.name}`,
             unavailableLabel: fixture.unavailable ?? null,
@@ -459,13 +466,37 @@ describe("the Worktrees section of the Info tab", () => {
       ),
     ).toEqual(["bee", "chinamax", "xmimeaPausedResume", "macbookOffline"]);
     expect(screen.getByText("on 4 machines")).toBeTruthy();
-    expect(rows()[0]).toBe("bb/auth-ui/work/env-ui3 files +48 -6");
-    expect(rows()[3]).toBe("bb/e2e/work/env-pausedPaused");
+    expect(rows()[0]).toBe("Auth UI3 files +48 -6");
+    expect(rows()[1]).toBe("clean");
+    expect(rows()[3]).toBe("e2ePaused");
     expect(resume).not.toHaveBeenCalled();
     expect(callsAbout(rendered, "env-paused")).toEqual([]);
 
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     expect(resume).toHaveBeenCalledWith({ hostId: "host-xmimea" });
+  });
+
+  it("names the only machine in the heading, and shows a worktree's branch and folder only when it is opened", async () => {
+    renderSlot(
+      { component: WorktreesInfoSection },
+      { threadId: THREAD_ID, projectId: "proj-1", environment: null },
+      options(["env-ui", "env-clean"]),
+    );
+
+    await waitFor(() =>
+      expect(rows()).toEqual(["Auth UI3 files +48 -6", "clean"]),
+    );
+    expect(
+      [...document.querySelectorAll("[data-worktree-machine]")].map(
+        (line) => line.textContent,
+      ),
+    ).toEqual(["bee"]);
+    expect(document.querySelector("[data-worktree-details]")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Auth UI/ }));
+    expect(
+      await screen.findByRole("button", { name: "Copy directory" }),
+    ).toBeTruthy();
   });
 });
 

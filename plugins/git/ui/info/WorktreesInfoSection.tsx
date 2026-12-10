@@ -1,11 +1,14 @@
 import { useState } from "react";
 import {
+  experimental_DetailRow as DetailRow,
   experimental_InfoSection as InfoSection,
   type ExperimentalThreadInfoProps,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
-import { cn } from "@bb/shared-ui/lib/utils";
+import { INFO_LIST_LEADING_CLASS } from "@bb/shared-ui/info-list-row";
+import { cn, formatHomePathForDisplay } from "@bb/shared-ui/lib/utils";
+import { useFittedPathMiddle } from "@bb/shared-ui/truncate-path-middle";
 import {
   ResumeMachineButton,
   ThreadWorktrees,
@@ -13,19 +16,24 @@ import {
   machineStateOf,
   useOpenWorktreeDiff,
   useWorktreeTallies,
+  worktreeTitle,
   type Worktree,
   type WorktreeTallies,
 } from "../worktrees.js";
 import {
   BranchInfoRow,
+  CopyableValue,
   GitStatusInfoRow,
   MergeBaseInfoRow,
 } from "./GitInfoRows.js";
+
+const FALLBACK_MACHINE_ICON = "Laptop";
 
 interface MachineGroup {
   key: string;
   name: string | null;
   hostId: string | null;
+  icon: string;
   worktrees: Worktree[];
 }
 
@@ -39,6 +47,7 @@ export function groupWorktreesByMachine(
       key,
       name: worktree.host?.name ?? null,
       hostId: worktree.host?.id ?? null,
+      icon: worktree.host?.icon ?? FALLBACK_MACHINE_ICON,
       worktrees: [],
     };
     group.worktrees.push(worktree);
@@ -47,27 +56,69 @@ export function groupWorktreesByMachine(
   return [...groups.values()];
 }
 
+function MachineIcon({ icon }: { icon: string }) {
+  return (
+    <Icon
+      name={icon}
+      className="size-3 shrink-0 text-subtle-foreground"
+      aria-hidden="true"
+    />
+  );
+}
+
 function MachineLine({ group }: { group: MachineGroup }) {
   const state = machineStateOf(group.worktrees);
   if (group.name === null) return null;
   return (
     <div
-      className="flex min-w-0 items-center gap-1.5 py-1 text-xs"
+      className="flex h-6 min-w-0 items-center gap-1.5 text-xs max-md:pointer-coarse:h-7"
       data-worktree-machine={group.name}
     >
-      <Icon
-        name="Laptop"
-        className="size-3.5 shrink-0 text-muted-foreground"
-        aria-hidden="true"
-      />
-      <span className="min-w-0 truncate font-medium">{group.name}</span>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">
-        {state}
+      <span className={INFO_LIST_LEADING_CLASS}>
+        <MachineIcon icon={group.icon} />
       </span>
+      <span className="min-w-0 truncate text-muted-foreground">
+        {group.name}
+      </span>
+      {state === null ? null : (
+        <span className="min-w-0 flex-1 truncate text-subtle-foreground">
+          {state}
+        </span>
+      )}
       {state === "Paused" && group.hostId !== null ? (
         <ResumeMachineButton hostId={group.hostId} />
       ) : null}
     </div>
+  );
+}
+
+function measureCopyIconWidth(container: HTMLElement): number {
+  const icon = container.querySelector("button svg");
+  const label = icon?.closest("button");
+  if (!icon || !label) return 0;
+  const gap = Number.parseFloat(getComputedStyle(label).columnGap);
+  return icon.getBoundingClientRect().width + (Number.isNaN(gap) ? 0 : gap);
+}
+
+function DirectoryRow({ path }: { path: string }) {
+  const { containerRef, fitted } = useFittedPathMiddle<HTMLDivElement>(
+    formatHomePathForDisplay(path),
+    measureCopyIconWidth,
+  );
+  return (
+    <DetailRow icon="FolderOpen" label="Directory">
+      <div ref={containerRef} className="min-w-0">
+        <CopyableValue
+          text={path}
+          label="Copy directory"
+          title={path}
+          successMessage="Directory copied"
+          errorMessage="Failed to copy directory"
+        >
+          {fitted}
+        </CopyableValue>
+      </div>
+    </DetailRow>
   );
 }
 
@@ -93,39 +144,31 @@ function WorktreeRow({
         type="button"
         aria-expanded={usable ? open : undefined}
         disabled={!usable}
+        title={worktreeTitle(worktree)}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          "flex w-full min-w-0 items-start gap-1.5 rounded py-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+          "-mx-1 flex h-6 w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-7",
           usable && "hover:bg-state-hover",
         )}
       >
-        <Icon
-          name="ChevronDown"
-          className={cn(
-            "mt-0.5 size-3 shrink-0 text-muted-foreground transition-transform",
-            !open && "-rotate-90",
-            !usable && "opacity-0",
-          )}
-          aria-hidden="true"
-        />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span
+        <span className={INFO_LIST_LEADING_CLASS}>
+          <Icon
+            name={usable ? "ChevronDown" : "FolderGit"}
             className={cn(
-              "truncate",
-              !usable && "text-muted-foreground",
-              removed && "line-through",
+              "size-3 shrink-0 text-subtle-foreground transition-transform",
+              usable && !open && "-rotate-90",
             )}
-          >
-            {worktree.name}
-          </span>
-          {worktree.path === null ? null : (
-            <span
-              className="truncate font-mono text-2xs text-muted-foreground [direction:rtl] [text-align:left]"
-              title={worktree.path}
-            >
-              <bdi>{worktree.path}</bdi>
-            </span>
+            aria-hidden="true"
+          />
+        </span>
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate",
+            !usable && "text-muted-foreground",
+            removed && "line-through",
           )}
+        >
+          {worktree.label}
         </span>
         <WorktreeState
           worktree={worktree}
@@ -134,12 +177,18 @@ function WorktreeRow({
         />
       </button>
       {open && usable ? (
-        <div className="pb-2 pl-[18px]" data-worktree-details={worktree.id}>
+        <div
+          className="flex flex-col gap-1.5 pt-1.5 pb-2.5 pl-[18px]"
+          data-worktree-details={worktree.id}
+        >
           <BranchInfoRow
             threadId={threadId}
             projectId={projectId}
             environment={{ id: worktree.id }}
           />
+          {worktree.path === null ? null : (
+            <DirectoryRow path={worktree.path} />
+          )}
           <MergeBaseInfoRow
             threadId={threadId}
             projectId={projectId}
@@ -150,19 +199,33 @@ function WorktreeRow({
             projectId={projectId}
             environment={{ id: worktree.id }}
           />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="mt-1 h-6 gap-1 px-2 text-xs"
-            onClick={() => onShowDiff(worktree.id)}
-          >
-            <Icon name="FileDiff" className="size-3" aria-hidden="true" />
-            Show diff
-          </Button>
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-6 gap-1 px-2 text-xs"
+              onClick={() => onShowDiff(worktree.id)}
+            >
+              <Icon name="FileDiff" className="size-3" aria-hidden="true" />
+              Show diff
+            </Button>
+          </div>
         </div>
       ) : null}
     </li>
+  );
+}
+
+function SingleMachine({ group }: { group: MachineGroup }) {
+  return (
+    <span
+      className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+      data-worktree-machine={group.name}
+    >
+      <MachineIcon icon={group.icon} />
+      <span className="min-w-0 truncate">{group.name}</span>
+    </span>
   );
 }
 
@@ -179,23 +242,31 @@ function Section({
   const openDiff = useOpenWorktreeDiff(threadId);
   if (worktrees.length === 0) return null;
   const groups = groupWorktreesByMachine(worktrees);
-  const machines = groups.filter((group) => group.name !== null).length;
+  const named = groups.filter((group) => group.name !== null);
+  const onlyMachine =
+    groups.length === 1 &&
+    named.length === 1 &&
+    machineStateOf(named[0]!.worktrees) === null
+      ? named[0]!
+      : null;
   return (
     <InfoSection
       label="Worktrees"
       count={worktrees.length}
       trailing={
-        machines > 1 ? (
+        onlyMachine !== null ? (
+          <SingleMachine group={onlyMachine} />
+        ) : named.length > 1 ? (
           <span className="text-xs text-muted-foreground">
-            on {machines} machines
+            on {named.length} machines
           </span>
         ) : undefined
       }
     >
       {groups.map((group) => (
         <div key={group.key}>
-          <MachineLine group={group} />
-          <ul>
+          {onlyMachine === null ? <MachineLine group={group} /> : null}
+          <ul className="m-0 p-0">
             {group.worktrees.map((worktree) => (
               <WorktreeRow
                 key={worktree.id}
