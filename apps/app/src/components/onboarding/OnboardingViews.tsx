@@ -381,6 +381,8 @@ function AgentRow({
   const statusSubline = hasSubline ? null : agentSubline(state, setup);
   const hasSubtitle = hasSubline || statusSubline !== null;
   const inProgress = state.status === "signingIn" && hasSubtitle;
+  const errorLog = agentErrorLog(agent);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   return (
     <li className="px-3 py-3" data-agent-id={agent.id}>
       <div className="flex items-center gap-3">
@@ -395,7 +397,7 @@ function AgentRow({
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="text-sm font-medium">{agent.name}</span>
           {hasSubtitle ? (
-            <span className="flex min-w-0 items-center gap-1.5">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
               {inProgress ? (
                 <ActivityMotion
                   motion="spin"
@@ -419,6 +421,16 @@ function AgentRow({
                 >
                   {statusSubline}
                 </ExpandableText>
+              )}
+              {errorLog === null ? null : (
+                <span className="-my-0.5 -ml-1 shrink-0 text-xs">
+                  <DisclosureToggle
+                    expanded={detailsOpen}
+                    onToggle={() => setDetailsOpen(!detailsOpen)}
+                  >
+                    {detailsOpen ? "Hide details" : "Show details"}
+                  </DisclosureToggle>
+                </span>
               )}
             </span>
           ) : null}
@@ -479,11 +491,8 @@ function AgentRow({
         </div>
       </div>
       {agent.expanded}
-      {state.status === "installFailed" && agent.installLog !== undefined ? (
-        <AgentInstallErrorDetails log={agent.installLog} />
-      ) : null}
-      {state.status === "checkFailed" && state.detail !== null ? (
-        <AgentInstallErrorDetails log={state.detail} />
+      {errorLog !== null && detailsOpen ? (
+        <AgentErrorLog log={errorLog} />
       ) : null}
     </li>
   );
@@ -853,28 +862,25 @@ export function OnboardingPluginCard({
   );
 }
 
-export function AgentInstallErrorDetails({ log }: { log: string }) {
-  const [open, setOpen] = useState(false);
-  const text = terminalOutputToPlainText(log);
-  if (text.trim().length === 0) return null;
+function agentErrorLog(agent: OnboardingAgent): string | null {
+  const log =
+    agent.state.status === "installFailed"
+      ? (agent.installLog ?? null)
+      : agent.state.status === "checkFailed"
+        ? agent.state.detail
+        : null;
+  if (log === null) return null;
+  const text = terminalOutputToPlainText(log).trim();
+  return text.length > 0 ? text : null;
+}
+
+function AgentErrorLog({ log }: { log: string }) {
   return (
     <div className="mt-3">
-      <InlinePanel
-        hasBody={false}
-        toggles={
-          <DisclosureToggle expanded={open} onToggle={() => setOpen(!open)}>
-            {open ? "Hide details" : "Show details"}
-          </DisclosureToggle>
-        }
-        expanded={
-          open ? (
-            <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere px-3 pb-3 pt-1 font-mono text-xs text-muted-foreground">
-              {text}
-            </pre>
-          ) : null
-        }
-      >
-        {null}
+      <InlinePanel>
+        <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap wrap-anywhere font-mono text-xs text-muted-foreground">
+          {log}
+        </pre>
       </InlinePanel>
     </div>
   );

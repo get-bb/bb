@@ -2,7 +2,6 @@ import { useState, type ReactNode } from "react";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import type { SystemProviderState } from "@bb/server-contract";
 import {
-  AgentInstallErrorDetails,
   AgentSignInInstruction,
   AgentSignInPanel,
   AgentStep,
@@ -25,7 +24,7 @@ import {
 import claudeLogoUrl from "../../../../../plugins/provider-claude-code/icons/claude-code.svg";
 import codexLogoUrl from "../../../../../plugins/provider-codex/icons/codex.svg";
 import piLogoUrl from "../../../../../plugins/provider-pi/icons/pi.svg";
-import grokLogoUrl from "../../../../../plugins/provider-acp/icons/grok.svg";
+import grokLogoUrl from "../../../../../plugins/provider-acp/icons/grok-build.svg";
 
 export default {
   title: "onboarding/First run",
@@ -339,6 +338,12 @@ function AgentFrame({
       provider: { id: agent.id, logoUrl: agent.logoUrl },
       setup: agent.id === "pi" ? "connect" : "signIn",
       state,
+      ...(state.status === "installFailed"
+        ? {
+            installLog:
+              "npm ERR! code ECONNRESET\nnpm ERR! network request to https://registry.npmjs.org failed",
+          }
+        : {}),
       subline:
         signingInHere && signingIn !== null ? (
           <AgentSignInInstruction
@@ -353,12 +358,6 @@ function AgentFrame({
           <SignInPanelStory story={signingIn} />
         ) : agent.id === "pi" && pi === "signingIn" ? (
           <PiSignInPanelStory />
-        ) : state.status === "installFailed" ? (
-          <AgentInstallErrorDetails
-            log={
-              "npm ERR! code ECONNRESET\nnpm ERR! network request to https://registry.npmjs.org failed"
-            }
-          />
         ) : undefined),
     };
   });
@@ -644,6 +643,26 @@ export function AgentOneCheckTimedOut() {
             status: "checkFailed",
             message: agentCheckFailedMessage("timed_out"),
             detail: null,
+            retrying: false,
+          },
+        }}
+      />
+    </div>
+  );
+}
+
+export function AgentCheckFailedWithDetails() {
+  return (
+    <div className="flex h-screen flex-col">
+      <AgentFrame
+        signingIn={null}
+        states={{
+          "claude-code": { status: "ready", detail: null },
+          codex: {
+            status: "checkFailed",
+            message: agentCheckFailedMessage("other"),
+            detail:
+              "grok whoami printed an unexpected answer: error: unexpected argument '--format' found\n\n  tip: a similar argument exists: '--effort'\n\nUsage: grok --reasoning-effort <EFFORT> <PROMPT>...\n\nFor more information, try '--help'.",
             retrying: false,
           },
         }}
