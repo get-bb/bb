@@ -221,6 +221,7 @@ export async function defaultInstallTarball(
   const args = [
     "install",
     "-g",
+    "--ignore-scripts=false",
     BB_APP_ALLOW_SCRIPTS_ARG,
     ...prefixArgs,
     tarballPath,

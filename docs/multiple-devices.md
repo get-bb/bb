@@ -314,7 +314,10 @@ self-updates while the launcher remains running.
 The installed launchd/systemd service enables `--auto-update`. If session open
 reports a newer server protocol, the daemon downloads the server artifact,
 verifies its SHA-256 digest, updates its private install, then exits so the
-service manager restarts it. Failed attempts fall back to normal reconnect behavior with a persisted
+service manager restarts it. The update runs npm with `--ignore-scripts=false`
+and allows only the install scripts of `better-sqlite3`, `node-pty` and
+`@parcel/watcher`, so `ignore-scripts=true` in an npm config does not leave
+the new install without its native add-ons. Failed attempts fall back to normal reconnect behavior with a persisted
 exponential retry backoff from 5 seconds to 5 minutes. Settings → Machines and
 `bb machine retry-update <id-or-name>` can bypass the current backoff. A daemon
 never downgrades itself to an older server protocol. To opt out, remove

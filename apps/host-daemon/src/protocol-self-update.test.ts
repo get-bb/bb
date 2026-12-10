@@ -373,6 +373,7 @@ describe("protocol self-update", () => {
         expect.stringMatching(/npm-cli\.js$/u),
         "install",
         "-g",
+        "--ignore-scripts=false",
         "--allow-scripts=better-sqlite3,node-pty,@parcel/watcher",
         expect.stringMatching(/host-package-download[/\\]bb-app\.tgz$/u),
       ],
@@ -400,11 +401,30 @@ describe("protocol self-update", () => {
         expect.stringMatching(/npm-cli\.js$/u),
         "install",
         "-g",
+        "--ignore-scripts=false",
         "--allow-scripts=better-sqlite3,node-pty,@parcel/watcher",
         "--prefix",
         "/machine-data/npm",
         expect.stringMatching(/host-package-download[/\\]bb-app\.tgz$/u),
       ],
+      expect.any(Object),
+    );
+  });
+
+  it("runs the native add-on install scripts when npm config says to ignore scripts", async () => {
+    vi.stubEnv("npm_config_ignore_scripts", "true");
+    const test = await createFixture({ useDefaultInstaller: true });
+
+    await expect(test.updater.handleProtocolMismatch()).resolves.toBe(
+      "updated",
+    );
+
+    expect(test.runProcess).toHaveBeenCalledWith(
+      process.execPath,
+      expect.arrayContaining([
+        "--ignore-scripts=false",
+        "--allow-scripts=better-sqlite3,node-pty,@parcel/watcher",
+      ]),
       expect.any(Object),
     );
   });
@@ -423,6 +443,7 @@ describe("protocol self-update", () => {
         expect.stringMatching(/npm-cli\.js$/u),
         "install",
         "-g",
+        "--ignore-scripts=false",
         "--allow-scripts=better-sqlite3,node-pty,@parcel/watcher",
         expect.stringMatching(/host-package-download[/\\]bb-app\.tgz$/u),
       ],

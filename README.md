@@ -304,7 +304,9 @@ bb-app
 ```
 
 The environment variable applies to that one command only. Keep
-`ignore-scripts=true` in your `~/.npmrc` if you want it for security.
+`ignore-scripts=true` in your `~/.npmrc` if you want it for security. A
+daemon auto-update passes `--ignore-scripts=false` itself, so it still runs
+the install scripts of these three add-ons.
 
 The same error has other causes. A Node.js major-version change after the
 install causes it. A copy of `node_modules` from a different operating system,
