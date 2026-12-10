@@ -77,7 +77,7 @@ function MachineLine({ group }: { group: MachineGroup }) {
       <span className={INFO_LIST_LEADING_CLASS}>
         <MachineIcon icon={group.icon} />
       </span>
-      <span className="min-w-0 truncate text-muted-foreground">
+      <span className="min-w-0 truncate font-medium text-foreground">
         {group.name}
       </span>
       {state === null ? null : (
@@ -127,12 +127,14 @@ function WorktreeRow({
   projectId,
   worktree,
   tallies,
+  machineState,
   onShowDiff,
 }: {
   threadId: string;
   projectId: string;
   worktree: Worktree;
   tallies: WorktreeTallies;
+  machineState: string | null;
   onShowDiff: (environmentId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -152,14 +154,16 @@ function WorktreeRow({
         )}
       >
         <span className={INFO_LIST_LEADING_CLASS}>
-          <Icon
-            name={usable ? "ChevronDown" : "FolderGit"}
-            className={cn(
-              "size-3 shrink-0 text-subtle-foreground transition-transform",
-              usable && !open && "-rotate-90",
-            )}
-            aria-hidden="true"
-          />
+          {usable ? (
+            <Icon
+              name="ChevronDown"
+              className={cn(
+                "size-3 shrink-0 text-subtle-foreground transition-transform",
+                !open && "-rotate-90",
+              )}
+              aria-hidden="true"
+            />
+          ) : null}
         </span>
         <span
           className={cn(
@@ -170,11 +174,14 @@ function WorktreeRow({
         >
           {worktree.label}
         </span>
-        <WorktreeState
-          worktree={worktree}
-          tally={tallies.get(worktree.id)}
-          showFiles
-        />
+        {machineState !== null &&
+        worktree.unavailable === machineState ? null : (
+          <WorktreeState
+            worktree={worktree}
+            tally={tallies.get(worktree.id)}
+            showFiles
+          />
+        )}
       </button>
       {open && usable ? (
         <div
@@ -264,12 +271,17 @@ function Section({
       }
     >
       {groups.map((group) => (
-        <div key={group.key}>
+        <div key={group.key} className="[&+&]:mt-1.5">
           {onlyMachine === null ? <MachineLine group={group} /> : null}
           <ul className="m-0 p-0">
             {group.worktrees.map((worktree) => (
               <WorktreeRow
                 key={worktree.id}
+                machineState={
+                  onlyMachine === null && group.name !== null
+                    ? machineStateOf(group.worktrees)
+                    : null
+                }
                 threadId={threadId}
                 projectId={projectId}
                 worktree={worktree}

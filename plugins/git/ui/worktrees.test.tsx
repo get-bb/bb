@@ -468,7 +468,7 @@ describe("the Worktrees section of the Info tab", () => {
     expect(screen.getByText("on 4 machines")).toBeTruthy();
     expect(rows()[0]).toBe("Auth UI3 files +48 -6");
     expect(rows()[1]).toBe("clean");
-    expect(rows()[3]).toBe("e2ePaused");
+    expect(rows()[3]).toBe("e2e");
     expect(resume).not.toHaveBeenCalled();
     expect(callsAbout(rendered, "env-paused")).toEqual([]);
 
