@@ -59,7 +59,7 @@ function useThreadConnections(threadId: string): ThreadConnectionsState | null {
   const probe = useCallback(
     (entries: readonly Entry[]): void => {
       for (const entry of entries) {
-        if (!entry.on) continue;
+        if (!entry.on || entry.command !== null) continue;
         rpc
           .call("connections.test", { connection: entry.id })
           .then((result) =>
@@ -152,7 +152,7 @@ function ConnectionRow({
       {entry.name}
     </span>
   );
-  const title = `${entry.name}: ${entry.url}`;
+  const title = `${entry.name}: ${entry.command ?? entry.url}`;
   const toggle = (
     <Switch
       size="sm"

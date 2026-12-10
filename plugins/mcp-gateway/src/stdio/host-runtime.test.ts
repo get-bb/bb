@@ -251,6 +251,13 @@ describe("stdio host runtime", () => {
     expect(stderr[0]).toMatch(/earlier lines of output were dropped/u);
   });
 
+  it("refuses a Windows batch file, which only a shell can run", async () => {
+    const host = runtime({ platform: "win32" });
+    const spec = { ...launch(), command: "C:\\Program Files\\nodejs\\npx.cmd" };
+    await expect(start(host, spec)).rejects.toThrow(/only through a shell/u);
+    expect(host.sessions()).toEqual([]);
+  });
+
   it("stops a process nobody reads any more", async () => {
     const host = runtime({ leaseMs: 300 });
     const pid = await start(host, launch());

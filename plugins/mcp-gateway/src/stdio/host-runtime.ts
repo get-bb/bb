@@ -450,6 +450,11 @@ export function createHostRuntime(options: HostRuntimeOptions): HostRuntime {
       }
       await reap();
       const { command, args, cwd } = input.launch;
+      if (platform === "win32" && /\.(?:cmd|bat)$/iu.test(command)) {
+        throw new Error(
+          `${command} is a batch file, which Windows runs only through a shell, and bb starts programs without one. Give the program it starts instead, for example node.exe and the script's path.`,
+        );
+      }
       try {
         const info = await stat(command);
         if (!info.isFile()) throw new Error("not a file");
