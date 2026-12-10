@@ -39,6 +39,7 @@ const fixtures = vi.hoisted(() => ({
   hosts: [] as import("@bb/domain").Host[],
   environmentReads: [] as (string | null | undefined)[],
   hostsEnabled: [] as boolean[],
+  storageListEnabled: [] as boolean[],
   terminalCreateTarget: undefined as
     | import("@bb/server-contract").TerminalCreateTarget
     | null
@@ -192,6 +193,26 @@ vi.mock("@/hooks/queries/host-queries", async (importOriginal) => ({
   },
 }));
 vi.mock(
+  "@/components/secondary-panel/useThreadStorageViewer",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("@/components/secondary-panel/useThreadStorageViewer")
+    >()),
+    useThreadStorageViewer: ({
+      fileListEnabled,
+    }: {
+      fileListEnabled?: boolean;
+    }) => {
+      fixtures.storageListEnabled.push(fileListEnabled ?? true);
+      return {
+        isThreadStorageFilesLoading: false,
+        threadStorageFilesError: null,
+        threadStorageFiles: undefined,
+      };
+    },
+  }),
+);
+vi.mock(
   "@/components/secondary-panel/usePanelTerminals",
   async (importOriginal) => ({
     ...(await importOriginal<
@@ -334,6 +355,7 @@ beforeEach(() => {
   resetPluginSlotStoreForTest();
   fixtures.environmentReads.length = 0;
   fixtures.hostsEnabled.length = 0;
+  fixtures.storageListEnabled.length = 0;
   fixtures.terminalCreateTarget = undefined;
 });
 
@@ -511,6 +533,7 @@ describe("the worktree a new terminal and file search use", () => {
     fireEvent.click(screen.getByRole("button", { name: "open found file" }));
     await waitFor(() => expect(tabTitles()).toEqual(["env_run:a.ts"]));
     expect(worktreeReads()).toEqual(["env_run"]);
+    expect(fixtures.storageListEnabled).toContain(true);
   });
 
   it("opens a terminal on a machine the person picks for a thread with no environment of any kind", async () => {
@@ -533,6 +556,7 @@ describe("the worktree a new terminal and file search use", () => {
       }),
     );
     expect(worktreeReads()).toEqual([]);
+    expect(fixtures.storageListEnabled).not.toContain(true);
 
     const machinePicker = screen.getByRole("button", { name: "Machine" });
     expect(machinePicker.textContent).toContain("one");
