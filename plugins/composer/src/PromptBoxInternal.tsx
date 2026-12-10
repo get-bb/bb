@@ -3219,9 +3219,10 @@ export function PromptBoxInternal({
         }
       }
 
-      if (isModifierSubmitKeyEvent(event) && onModifierSubmit) {
+      if (isModifierSubmitKeyEvent(event)) {
         event.preventDefault();
-        submitModifierPrompt();
+        if (onModifierSubmit) submitModifierPrompt();
+        else submitPrompt();
         return true;
       }
 
