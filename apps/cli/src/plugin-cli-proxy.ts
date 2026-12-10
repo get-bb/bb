@@ -4,7 +4,7 @@ import {
   resolveContextThreadId,
 } from "./context-env.js";
 import { getGlobalDispatcher, type Dispatcher } from "undici";
-import { cliFetch } from "./client.js";
+import { cliFetch, setCliCallerHeaders } from "./client.js";
 
 export interface PluginCliContributionEntry {
   pluginId: string;
@@ -399,11 +399,13 @@ export async function runPluginCliCommand(
   }
   const threadId = resolveContextThreadId();
   const projectId = resolveContextProjectId();
+  const headers = new Headers({ "content-type": "application/json" });
+  setCliCallerHeaders(headers);
   const response = await cliFetch(
     `${baseUrl}/api/v1/plugins/${encodeURIComponent(pluginId)}/cli`,
     {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers,
       body: JSON.stringify({
         argv: resolvedArgv,
         cwd: process.cwd(),

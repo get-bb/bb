@@ -83,18 +83,22 @@ export async function cliFetch(
   return response;
 }
 
+export function setCliCallerHeaders(headers: Headers): void {
+  headers.set(CLI_REQUEST_HEADER_NAME, "1");
+  const callerThreadId = resolveContextThreadId();
+  if (callerThreadId !== undefined) {
+    headers.set(CALLER_THREAD_HEADER_NAME, callerThreadId);
+    const threadToken = process.env[THREAD_TOKEN_ENV_NAME];
+    if (threadToken) {
+      headers.set(CALLER_THREAD_TOKEN_HEADER_NAME, threadToken);
+    }
+  }
+}
+
 function cliSdkFetch(timeoutMs: number | undefined): typeof cliFetch {
   return (input, init) => {
     const headers = new Headers(init?.headers);
-    headers.set(CLI_REQUEST_HEADER_NAME, "1");
-    const callerThreadId = resolveContextThreadId();
-    if (callerThreadId !== undefined) {
-      headers.set(CALLER_THREAD_HEADER_NAME, callerThreadId);
-      const threadToken = process.env[THREAD_TOKEN_ENV_NAME];
-      if (threadToken) {
-        headers.set(CALLER_THREAD_TOKEN_HEADER_NAME, threadToken);
-      }
-    }
+    setCliCallerHeaders(headers);
     if (timeoutMs === undefined) return cliFetch(input, { ...init, headers });
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     return cliFetch(input, {

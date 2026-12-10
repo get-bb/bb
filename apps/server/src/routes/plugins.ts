@@ -608,6 +608,17 @@ export function registerPluginRoutes(
     } = { experimental_actor: getRequestActor(context) };
     if (typeof body?.cwd === "string") ctx.cwd = body.cwd;
     if (typeof body?.threadId === "string") ctx.threadId = body.threadId;
+    if (
+      ctx.experimental_actor?.kind === "person" &&
+      ctx.threadId !== undefined &&
+      ctx.threadId.length > 0
+    ) {
+      ctx.experimental_actor = {
+        kind: "agent",
+        threadId: ctx.threadId,
+        verified: false,
+      };
+    }
     if (typeof body?.projectId === "string") ctx.projectId = body.projectId;
     ctx.signal = context.req.raw.signal;
     return pluginCliResponse(

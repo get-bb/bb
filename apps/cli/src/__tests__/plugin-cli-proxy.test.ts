@@ -456,6 +456,27 @@ describe("findPluginCliCommand", () => {
 describe("runPluginCliCommand", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("names the calling thread and sends its token, as the SDK calls do", async () => {
+    vi.stubEnv("BB_THREAD_ID", "thr_caller");
+    vi.stubEnv("BB_THREAD_TOKEN", "bbt_caller-token");
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify({ exitCode: 0 }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      runPluginCliCommand("http://localhost", "fixture", ["run"]),
+    ).resolves.toBe(0);
+
+    const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+    expect(headers.get("x-bb-cli")).toBe("1");
+    expect(headers.get("x-bb-caller-thread")).toBe("thr_caller");
+    expect(headers.get("x-bb-caller-thread-token")).toBe("bbt_caller-token");
+    expect(headers.get("content-type")).toBe("application/json");
   });
 
   it("waits for output larger than 64 KiB to flush before returning", async () => {

@@ -253,13 +253,16 @@ describe("plugins are told who made a request", () => {
   });
 
   it("a CLI command gets the actor in its context", async () => {
-    const run = async (who: Who) => {
+    const run = async (who: Who, sentThreadId: string | null = threadId) => {
       const response = await harness.app.request(
         `${BASE}/api/v1/plugins/actor/cli`,
         {
           method: "POST",
           headers: { "content-type": "application/json", ...headersOf(who) },
-          body: JSON.stringify({ argv: [], threadId }),
+          body: JSON.stringify({
+            argv: [],
+            ...(sentThreadId === null ? {} : { threadId: sentThreadId }),
+          }),
         },
       );
       const text = await response.text();
@@ -276,7 +279,12 @@ describe("plugins are told who made a request", () => {
       threadId,
       verified: true,
     });
-    expect(await run("cli")).toEqual({ kind: "person", via: "cli" });
+    expect(await run("cli", null)).toEqual({ kind: "person", via: "cli" });
+    expect(await run("api")).toEqual({
+      kind: "agent",
+      threadId,
+      verified: false,
+    });
   });
 
   it("a submitted form says who answered it", async () => {
