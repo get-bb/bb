@@ -537,7 +537,9 @@ it:
    the steer; a steer that a stop or a failed prompt discards, or that the
    agent confirms only after its turn ended, gets an error answer, so the
    server records `client/turn/rejected` and the message does not stay
-   pending.
+   pending. A failed prompt also discards a steer that the agent has not
+   answered yet, so a steer request the agent never answers does not wait
+   for the server's request timeout or hold up the next turn.
 2. Item and stream deltas never open a turn. A turn-requiring delta that
    arrives with no turn open surfaces its `noTurnFallback` payload as a
    thread-scoped `provider/unhandled`, or is dropped when the bridge

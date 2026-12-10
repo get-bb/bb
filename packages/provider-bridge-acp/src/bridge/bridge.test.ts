@@ -4848,8 +4848,16 @@ describe("acp bridge", () => {
 
       expect((await waitForResponse(steer)).error).toEqual({
         code: -32000,
-        message: "ACP turn ended before the steer was sent",
+        message: "ACP turn failed before the steer was sent",
       });
+      await waitFor(
+        () =>
+          JSON.stringify(output.messages).includes("steered:steer-text")
+            ? true
+            : undefined,
+        "the agent's late steering answer",
+      );
+      await waitForResponse(sendRequest("skills/configure", { roots: [] }));
       expect(
         threadEventsOfType("turn/input/accepted").map(
           (event) => event.clientRequestId,
@@ -4857,7 +4865,7 @@ describe("acp bridge", () => {
       ).toEqual([CLIENT_REQUEST_ID]);
     });
 
-    it("drops a stale in-flight steer from a failed turn even after a new turn starts", async () => {
+    it("answers an in-flight steer when its turn fails and ignores the agent's late answer in the next turn", async () => {
       const requestLog = join(workspaceDir, "steer-after-fail-new-turn.jsonl");
       const { providerThreadId } = await startThread({
         envVars: {
@@ -4905,11 +4913,11 @@ describe("acp bridge", () => {
 
       expect((await waitForResponse(steer)).error).toEqual({
         code: -32000,
-        message: "ACP turn ended before the steer was sent",
+        message: "ACP turn failed before the steer was sent",
       });
       expect(
         output.messages.findIndex((message) => message.id === steer),
-      ).toBeGreaterThan(
+      ).toBeLessThan(
         output.messages.findIndex((message) => message.id === secondTurn),
       );
       expect(await waitForTurnCompleted(1)).toMatchObject({
@@ -4941,7 +4949,7 @@ describe("acp bridge", () => {
         "the command to start",
       );
 
-      sendTurnRequest("turn/steer", providerThreadId, {
+      const steer = sendTurnRequest("turn/steer", providerThreadId, {
         expectedTurnId: "turn-1",
         clientRequestId: "creq_bcdefghjkq",
         input: [{ type: "text", text: "steer-text", mentions: [] }],
@@ -4960,6 +4968,34 @@ describe("acp bridge", () => {
       expect(await waitForTurnCompleted()).toMatchObject({
         status: "failed",
       });
+      expect(
+        (
+          await waitFor(
+            () => findResponse(steer),
+            "the steer answer when the turn fails",
+            3_000,
+          )
+        ).error,
+      ).toEqual({
+        code: -32000,
+        message: "ACP turn failed before the steer was sent",
+      });
+
+      const secondTurn = sendTurnRequest("turn/start", providerThreadId, {
+        clientRequestId: "creq_bcdefghjkr",
+        input: [{ type: "text", text: "run-command:100", mentions: [] }],
+      });
+      expect((await waitForResponse(secondTurn)).error).toBeUndefined();
+      expect(
+        await waitFor(
+          () => {
+            const completed = threadEventsOfType("turn/completed");
+            return completed.length > 1 ? completed.at(-1) : undefined;
+          },
+          "the second turn to complete",
+          5_000,
+        ),
+      ).toMatchObject({ status: "completed" });
     });
   });
 

@@ -255,7 +255,7 @@ interface AcpThreadSession {
   awaitingLateCompactionReport: boolean;
   queuedInputs: AcpPendingTurnInput[];
   steering: AcpSessionSteering | undefined;
-  steersInFlight: Set<Promise<void>>;
+  steersInFlight: Map<Promise<void>, AcpPendingTurnInput>;
   promptOptions: BridgeExecutionOptions | undefined;
   promptRequestPending: boolean;
   cancelRequested: boolean;
@@ -2760,7 +2760,7 @@ async function startAgentSession(
     awaitingLateCompactionReport: false,
     queuedInputs: [],
     steering: undefined,
-    steersInFlight: new Set(),
+    steersInFlight: new Map(),
     promptOptions: undefined,
     promptRequestPending: false,
     cancelRequested: false,
@@ -3413,7 +3413,7 @@ function deliverSteer(
   const delivery = pushSteer(session, steering, pending, prompt).finally(() => {
     session.steersInFlight.delete(delivery);
   });
-  session.steersInFlight.add(delivery);
+  session.steersInFlight.set(delivery, pending);
 }
 
 function canSteerRunningPrompt(
@@ -3474,8 +3474,15 @@ async function pushSteer(
 
 async function settleSteersInFlight(session: AcpThreadSession): Promise<void> {
   while (session.steersInFlight.size > 0) {
-    await Promise.all(session.steersInFlight);
+    await Promise.all(session.steersInFlight.keys());
   }
+}
+
+function dropSteersInFlight(session: AcpThreadSession, reason: string): void {
+  for (const pending of session.steersInFlight.values()) {
+    dropTurnInput(pending, reason);
+  }
+  session.steersInFlight.clear();
 }
 
 function requestSteerCancel(session: AcpThreadSession): void {
@@ -3708,6 +3715,10 @@ function runTurn(
         session.promptRequestPending = false;
         dropTurnInput(pending, "ACP turn failed before the prompt was sent");
         dropQueuedTurnInputs(
+          session,
+          "ACP turn failed before the steer was sent",
+        );
+        dropSteersInFlight(
           session,
           "ACP turn failed before the steer was sent",
         );
