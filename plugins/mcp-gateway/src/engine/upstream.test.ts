@@ -39,6 +39,7 @@ function makeUpstream(input: {
     {
       clientInfo: { name: "bb-test", version: "0.0.0" },
       declares: input.declares ?? NO_INPUT,
+      extensions: {},
       watchCatalog: false,
       requestTimeoutMs: input.requestTimeoutMs ?? 5_000,
       onCatalogChanged: () => undefined,

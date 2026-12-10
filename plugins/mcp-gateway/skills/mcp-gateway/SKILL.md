@@ -17,11 +17,15 @@ With tools, when you have them:
 - `bb_mcp_search_tools` finds tools by words in their names and descriptions and returns each one's full name and input schema. Leave `query` out to list them all.
 - `bb_mcp_call_tool` calls one by its full name with `arguments` matching its input schema.
 - `bb_mcp_test_connection` checks that a server answers.
+- `bb_mcp_list_resources` lists the connections' resources, resource templates and prompts (with `query` and `connection` to narrow it). `bb_mcp_read_resource` reads one by its address, and `bb_mcp_get_prompt` gets a prompt by its full name with its `arguments`. To read from a template, fill in its `{placeholders}` first.
 
 Or with the CLI:
 
 - `bb mcp-gateway tools [<connection>] [--json]` lists the tools. `--json` includes each tool's input schema.
 - `bb mcp-gateway call <tool> [--args '<json object>'] [--json]` calls one. It exits 1 when the tool reports an error.
+- `bb mcp-gateway resources [<connection>] [--json]` lists resources, templates and prompts; `bb mcp-gateway read <address>` reads a resource and `bb mcp-gateway prompt <name> [--args '<json object of strings>']` gets a prompt.
+
+A resource's address names its connection: `<short name>+<address on the server>`, with `_` in the short name written as `-`, for example `my-docs+file:///README.md` for `file:///README.md` on `my_docs`. Prompts are named like tools, `<short name>__<prompt>`. Use the addresses bb gives you, also those in a tool's result.
 
 A connection added while you work is usable at once this way; you do not need a new session.
 
@@ -94,6 +98,6 @@ After the user has signed in, `bb mcp-gateway test <connection>` exits 0 and the
 
 ## Point an MCP client at bb
 
-`bb mcp-gateway token [--thread <id>] [--ttl 1h] [--json]` prints the MCP address on this machine and a token. The client sends the token in the `x-bb-mcp-token` header. The address serves every connection; add `?connection=<short name>` for one connection with its original tool names, resources and prompts. The address answers only on this machine or through bb's own sign-in, and the token expires (1 hour by default, 24 hours at most).
+`bb mcp-gateway token [--thread <id>] [--ttl 1h] [--json]` prints the MCP address on this machine and a token. The client sends the token in the `x-bb-mcp-token` header. The address serves every connection; the resources and prompts of every connection come with namespaced addresses and names, as above. Add `?connection=<short name>` for one connection with its original tool names, resources, prompts and extensions. The address answers only on this machine or through bb's own sign-in, and the token expires (1 hour by default, 24 hours at most).
 
 Use a manually printed token as bb's owner (browser or signed-in client), not through a machine's daemon proxy. Agents get their own token for their thread and machine, including ACP agents that support only stdio MCP; do not copy those tokens between machines. Owner access also accepts a native token for the server's own host, but never one for another host. Archiving or deleting a thread revokes its tokens immediately.

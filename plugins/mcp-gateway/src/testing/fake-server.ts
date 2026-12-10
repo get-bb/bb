@@ -1,7 +1,11 @@
 import {
   McpServer,
+  ProtocolError,
+  ProtocolErrorCode,
+  ResourceTemplate,
   WebStandardStreamableHTTPServerTransport,
   acceptedContent,
+  completable,
   createMcpHandler,
   inputRequired,
   inputResponse,
@@ -29,6 +33,8 @@ export interface FakeServer {
   cancelled: string[];
 
   setExtraTool(present: boolean): void;
+
+  setExtraPrompt(present: boolean): void;
   close(): Promise<void>;
 }
 
@@ -45,9 +51,13 @@ function text(value: string): { content: { type: "text"; text: string }[] } {
   return { content: [{ type: "text", text: value }] };
 }
 
+export const NOTES_EXTENSION = "com.example/notes";
+
 export function createFakeServer(input: {
   mode: FakeServerMode;
   name?: string;
+
+  notes?: boolean;
 
   requireHeader?: { name: string; value: string };
 }): FakeServer {
@@ -56,6 +66,7 @@ export function createFakeServer(input: {
   const received: ReceivedRequest[] = [];
   const cancelled: string[] = [];
   let extraTool = false;
+  let extraPrompt = false;
   const legacyServers = new Set<McpServer>();
 
   function build(era: "legacy" | "modern"): McpServer {
@@ -235,6 +246,50 @@ export function createFakeServer(input: {
         () => text("extra tool ran"),
       );
     }
+    server.registerTool(
+      "link_note",
+      {
+        description: "Answers with a link to a note and the greeting inline.",
+        inputSchema: z.object({}),
+      },
+      () => ({
+        content: [
+          {
+            type: "resource_link",
+            uri: "fixture://notes/alpha",
+            name: "alpha",
+          },
+          {
+            type: "resource",
+            resource: {
+              uri: "fixture://greeting",
+              mimeType: "text/plain",
+              text: `hello from ${name}`,
+            },
+          },
+        ],
+      }),
+    );
+    server.registerResource(
+      "note",
+      new ResourceTemplate("fixture://notes/{id}", {
+        list: undefined,
+        complete: {
+          id: (value) =>
+            ["alpha", "beta", "gamma"].filter((id) => id.startsWith(value)),
+        },
+      }),
+      { description: "A note by id.", mimeType: "text/plain" },
+      (uri, variables) => ({
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: "text/plain",
+            text: `note ${String(variables.id)} from ${name}`,
+          },
+        ],
+      }),
+    );
     server.registerResource(
       "greeting",
       "fixture://greeting",
@@ -249,7 +304,11 @@ export function createFakeServer(input: {
       "greet",
       {
         description: "Greets someone.",
-        argsSchema: z.object({ who: z.string() }),
+        argsSchema: z.object({
+          who: completable(z.string(), (value) =>
+            ["Ada", "Alan", "Grace"].filter((who) => who.startsWith(value)),
+          ),
+        }),
       },
       ({ who }) => ({
         messages: [
@@ -260,7 +319,64 @@ export function createFakeServer(input: {
         ],
       }),
     );
+    server.registerPrompt(
+      "quote",
+      { description: "Quotes the greeting resource." },
+      () => ({
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "resource",
+              resource: {
+                uri: "fixture://greeting",
+                mimeType: "text/plain",
+                text: `hello from ${name}`,
+              },
+            },
+          },
+        ],
+      }),
+    );
+    if (extraPrompt) registerExtraPrompt(server);
+    if (input.notes === true) {
+      server.server.registerCapabilities({
+        extensions: { [NOTES_EXTENSION]: { revision: "1" } },
+      });
+      server.server.setRequestHandler(
+        "notes/list",
+        { params: z.looseObject({}) },
+        () => ({
+          notes: [{ uri: "fixture://notes/alpha", title: `alpha of ${name}` }],
+        }),
+      );
+      server.server.setRequestHandler(
+        "notes/get",
+        { params: z.looseObject({ uri: z.string() }) },
+        ({ uri }) => {
+          if (!uri.startsWith("fixture://notes/")) {
+            throw new ProtocolError(
+              ProtocolErrorCode.InvalidParams,
+              `no note ${uri}`,
+            );
+          }
+          return { note: { uri, text: `${uri} on ${name}` } };
+        },
+      );
+    }
     return server;
+  }
+
+  function registerExtraPrompt(server: McpServer): void {
+    server.registerPrompt(
+      "extra_prompt",
+      { description: "Present only after the prompt list changed." },
+      () => ({
+        messages: [
+          { role: "user", content: { type: "text", text: "extra prompt" } },
+        ],
+      }),
+    );
   }
 
   const modern = createMcpHandler(() => build("modern"), {
@@ -357,6 +473,15 @@ export function createFakeServer(input: {
           );
         }
         server.sendToolListChanged();
+      }
+    },
+    setExtraPrompt(present) {
+      if (extraPrompt === present) return;
+      extraPrompt = present;
+      modern.notify.promptsChanged();
+      for (const server of legacyServers) {
+        if (present) registerExtraPrompt(server);
+        server.sendPromptListChanged();
       }
     },
     async close() {

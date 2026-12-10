@@ -844,6 +844,191 @@ export function createCli(dependencies: CliDependencies) {
           };
         },
       }),
+      resources: cliCommand({
+        summary:
+          "List the resources, resource templates and prompts agents can use",
+        positionals: [
+          {
+            ...CONNECTION_POSITIONAL,
+            required: false,
+            description: "Only this connection's",
+          },
+        ],
+        options: { json: JSON_OPTION },
+        async run(input, context) {
+          const scope = {
+            threadId: context.threadId ?? null,
+            projectId: context.projectId ?? null,
+          };
+          const only = input.positionals.connection;
+          const [listed, prompted] = await Promise.all([
+            gateway.listResources(scope),
+            gateway.listPrompts(scope),
+          ]);
+          const mine = <T extends { connection: { slug: string } }>(
+            entries: T[],
+          ): T[] =>
+            only === undefined
+              ? entries
+              : entries.filter((entry) => entry.connection.slug === only);
+          const failed = [...listed.failed, ...prompted.failed].filter(
+            (entry, index, all) =>
+              (only === undefined || entry.slug === only) &&
+              all.findIndex((other) => other.slug === entry.slug) === index,
+          );
+          const listing = {
+            resources: mine(listed.resources).map((entry) => entry.item),
+            templates: mine(listed.templates).map((entry) => entry.item),
+            prompts: mine(prompted.prompts).map((entry) => entry.item),
+            failed: failed.map((entry) => ({
+              connection: entry.slug,
+              error: entry.error,
+            })),
+          };
+          if (input.options.json) return ok(JSON.stringify(listing, null, 2));
+          const line = (name: string, description: string | undefined) =>
+            `${name}  ${(description ?? "").split("\n")[0] ?? ""}`.trimEnd();
+          const lines = [
+            ...listing.resources.map((item) =>
+              line(item.uri, item.description ?? item.name),
+            ),
+            ...listing.templates.map((item) =>
+              line(item.uriTemplate, item.description ?? item.name),
+            ),
+            ...listing.prompts.map((item) =>
+              line(`prompt ${item.name}`, item.description),
+            ),
+            ...listing.failed.map(
+              (entry) => `${entry.connection}: not reachable (${entry.error})`,
+            ),
+          ];
+          return ok(
+            lines.length === 0 ? "No resources or prompts." : lines.join("\n"),
+          );
+        },
+      }),
+      read: cliCommand({
+        summary:
+          "Read a resource by the address `bb mcp-gateway resources` shows",
+        positionals: [
+          {
+            name: "uri",
+            description:
+              "The resource's address, such as docs+file:///README.md",
+            required: true,
+          },
+        ],
+        options: { json: JSON_OPTION },
+        async run(input, context) {
+          const threadId = context.threadId ?? null;
+          try {
+            const result = await gateway.readResource({
+              uri: input.positionals.uri,
+              principal: {
+                tokenId: threadId === null ? "cli" : `thread:${threadId}`,
+                threadId,
+                projectId: context.projectId ?? null,
+                hostId: null,
+              },
+              signal: context.signal ?? new AbortController().signal,
+            });
+            if (input.options.json) return ok(JSON.stringify(result, null, 2));
+            return ok(
+              result.contents
+                .map((entry) =>
+                  "text" in entry
+                    ? entry.text
+                    : `[${entry.mimeType ?? "binary"} content of ${entry.uri}]`,
+                )
+                .join("\n"),
+            );
+          } catch (error) {
+            throw new PluginCliError(
+              error instanceof Error ? error.message : String(error),
+              {
+                code: "read_failed",
+                hint: "Run `bb mcp-gateway resources` for the addresses you can read.",
+              },
+            );
+          }
+        },
+      }),
+      prompt: cliCommand({
+        summary: "Get a prompt by the name `bb mcp-gateway resources` shows",
+        positionals: [
+          {
+            name: "prompt",
+            description: "Prompt name, such as sentry__triage",
+            required: true,
+          },
+        ],
+        options: {
+          args: {
+            type: "string",
+            description:
+              "The prompt's arguments as a JSON object of strings. Defaults to {}",
+            aliases: ["arguments"],
+          },
+          json: JSON_OPTION,
+        },
+        async run(input, context) {
+          let args: Record<string, string> = {};
+          if (input.options.args !== undefined) {
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(input.options.args);
+            } catch {
+              parsed = undefined;
+            }
+            const object = z.record(z.string(), z.string()).safeParse(parsed);
+            if (!object.success) {
+              throw new PluginCliError(
+                "--args is not a JSON object of strings",
+                {
+                  code: "invalid_input",
+                  hint: `Pass the arguments as JSON, for example --args '{"who":"Ada"}'.`,
+                },
+              );
+            }
+            args = object.data;
+          }
+          const threadId = context.threadId ?? null;
+          try {
+            const result = await gateway.getPrompt({
+              name: input.positionals.prompt,
+              arguments: args,
+              principal: {
+                tokenId: threadId === null ? "cli" : `thread:${threadId}`,
+                threadId,
+                projectId: context.projectId ?? null,
+                hostId: null,
+              },
+              signal: context.signal ?? new AbortController().signal,
+            });
+            if (input.options.json) return ok(JSON.stringify(result, null, 2));
+            return ok(
+              result.messages
+                .map(
+                  (message) =>
+                    `${message.role}: ${
+                      message.content.type === "text"
+                        ? message.content.text
+                        : `[${message.content.type}]`
+                    }`,
+                )
+                .join("\n"),
+            );
+          } catch (error) {
+            throw new PluginCliError(
+              error instanceof Error ? error.message : String(error),
+              {
+                code: "prompt_failed",
+                hint: "Run `bb mcp-gateway resources` for the prompts you can get.",
+              },
+            );
+          }
+        },
+      }),
       token: cliCommand({
         summary:
           "Print the address and a short-lived token for pointing an MCP client at the gateway by hand",

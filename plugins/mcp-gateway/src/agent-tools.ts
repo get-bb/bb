@@ -3,7 +3,12 @@ import type {
   PluginAgentToolContentPart,
   PluginAgentToolResult,
 } from "@get-bb/plugin-sdk";
-import type { CallToolResult } from "@modelcontextprotocol/client";
+import type {
+  CallToolResult,
+  ContentBlock,
+  GetPromptResult,
+  ReadResourceResult,
+} from "@modelcontextprotocol/client";
 import { rankByWords } from "@bb/text-utils";
 import { z } from "zod";
 import type { Scope } from "./access.js";
@@ -12,18 +17,24 @@ import type { Gateway } from "./engine/gateway.js";
 import { MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools.js";
 import type { Manage } from "./manage.js";
 import type { ConnectionService, ToolSummary } from "./service.js";
+import type { Principal } from "./tokens.js";
 
 export const AGENT_TOOL_NAMES = [
   "bb_mcp_list_connections",
   "bb_mcp_search_tools",
   "bb_mcp_call_tool",
   "bb_mcp_test_connection",
+  "bb_mcp_list_resources",
+  "bb_mcp_read_resource",
+  "bb_mcp_get_prompt",
   ...MANAGE_TOOL_NAMES,
 ] as const;
 
 const SEARCH_LIMIT_DEFAULT = 8;
 const SEARCH_LIMIT_MAX = 25;
 const RESULT_TEXT_MAX = 60_000;
+const LIST_LIMIT_DEFAULT = 20;
+const LIST_LIMIT_MAX = 100;
 
 function json(value: unknown): string {
   return JSON.stringify(value, null, 2);
@@ -31,6 +42,18 @@ function json(value: unknown): string {
 
 function scopeOf(context: { threadId: string; projectId: string }): Scope {
   return { threadId: context.threadId, projectId: context.projectId };
+}
+
+function principalOf(context: {
+  threadId: string;
+  projectId: string;
+}): Principal {
+  return {
+    tokenId: `thread:${context.threadId}`,
+    threadId: context.threadId,
+    projectId: context.projectId,
+    hostId: null,
+  };
 }
 
 function failure(error: unknown): PluginAgentToolResult {
@@ -58,9 +81,9 @@ function clip(text: string): string {
     : `${text.slice(0, RESULT_TEXT_MAX)}\n[cut: ${text.length - RESULT_TEXT_MAX} more characters]`;
 }
 
-export function toAgentResult(result: CallToolResult): PluginAgentToolResult {
+function agentParts(blocks: ContentBlock[]): PluginAgentToolContentPart[] {
   const content: PluginAgentToolContentPart[] = [];
-  for (const part of result.content) {
+  for (const part of blocks) {
     if (part.type === "text") {
       content.push({ type: "text", text: clip(part.text) });
     } else if (part.type === "image") {
@@ -83,12 +106,61 @@ export function toAgentResult(result: CallToolResult): PluginAgentToolResult {
       });
     }
   }
+  return content;
+}
+
+export function toAgentResult(result: CallToolResult): PluginAgentToolResult {
+  const content = agentParts(result.content);
   if (result.structuredContent !== undefined && content.length === 0) {
     content.push({ type: "text", text: clip(json(result.structuredContent)) });
   }
   if (content.length === 0)
     content.push({ type: "text", text: "(no content)" });
   return result.isError === true ? { content, isError: true } : { content };
+}
+
+export function readToAgentResult(
+  result: ReadResourceResult,
+): PluginAgentToolResult {
+  const content: PluginAgentToolContentPart[] = result.contents.map((entry) => {
+    if ("text" in entry) return { type: "text", text: clip(entry.text) };
+    const mimeType = entry.mimeType ?? "application/octet-stream";
+    if (mimeType.startsWith("image/")) {
+      return { type: "image", data: entry.blob, mimeType };
+    }
+    return {
+      type: "text",
+      text: `[${mimeType} content of ${entry.uri}, about ${Math.floor((entry.blob.length * 3) / 4)} bytes, which bb cannot show to an agent]`,
+    };
+  });
+  return {
+    content:
+      content.length === 0 ? [{ type: "text", text: "(no content)" }] : content,
+  };
+}
+
+export function promptToAgentResult(
+  result: GetPromptResult,
+): PluginAgentToolResult {
+  const content: PluginAgentToolContentPart[] = [];
+  if (result.description !== undefined) {
+    content.push({ type: "text", text: result.description });
+  }
+  for (const message of result.messages) {
+    for (const part of agentParts([message.content])) {
+      content.push(
+        part.type === "text"
+          ? { type: "text", text: `${message.role}: ${part.text}` }
+          : part,
+      );
+    }
+  }
+  return {
+    content:
+      content.length === 0
+        ? [{ type: "text", text: "(no messages)" }]
+        : content,
+  };
 }
 
 export function registerAgentTools(
@@ -198,12 +270,7 @@ export function registerAgentTools(
           await gateway.callTool({
             name,
             arguments: args ?? {},
-            principal: {
-              tokenId: `thread:${context.threadId}`,
-              threadId: context.threadId,
-              projectId: context.projectId,
-              hostId: null,
-            },
+            principal: principalOf(context),
             signal: context.signal,
           }),
         );
@@ -236,6 +303,211 @@ export function registerAgentTools(
     },
   });
 
+  bb.agents.registerTool({
+    name: "bb_mcp_list_resources",
+    description:
+      "List the resources, resource templates and prompts of bb's MCP connections. " +
+      "Read a resource with bb_mcp_read_resource (fill a template's {placeholders} first) and get a prompt with bb_mcp_get_prompt.",
+    parameters: z.strictObject({
+      query: z
+        .string()
+        .optional()
+        .describe("Words to look for in names and descriptions."),
+      connection: z
+        .string()
+        .optional()
+        .describe("Only this connection's (its short name)."),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(LIST_LIMIT_MAX)
+        .optional()
+        .describe(
+          `How many of each kind to return. Default ${LIST_LIMIT_DEFAULT}.`,
+        ),
+    }),
+    presentation: {
+      label: {
+        pending: "Listing MCP resources",
+        completed: "Listed MCP resources",
+      },
+    },
+    async execute({ query, connection, limit }, context) {
+      try {
+        const scope = scopeOf(context);
+        const [listed, prompted] = await Promise.all([
+          gateway.listResources(scope),
+          gateway.listPrompts(scope),
+        ]);
+        const mine = <T extends { connection: { slug: string } }>(
+          entries: T[],
+        ): T[] =>
+          connection === undefined
+            ? entries
+            : entries.filter((entry) => entry.connection.slug === connection);
+        const shown = limit ?? LIST_LIMIT_DEFAULT;
+        const words = query ?? "";
+        const resources = rankByWords(
+          mine(listed.resources),
+          words,
+          ({ item }) => ({
+            name: `${item.name} ${item.uri}`,
+            text: `${item.title ?? ""} ${item.description ?? ""}`,
+          }),
+        );
+        const templates = rankByWords(
+          mine(listed.templates),
+          words,
+          ({ item }) => ({
+            name: `${item.name} ${item.uriTemplate}`,
+            text: `${item.title ?? ""} ${item.description ?? ""}`,
+          }),
+        );
+        const prompts = rankByWords(
+          mine(prompted.prompts),
+          words,
+          ({ item }) => ({
+            name: item.name,
+            text: `${item.title ?? ""} ${item.description ?? ""}`,
+          }),
+        );
+        const failed = [...listed.failed, ...prompted.failed].filter(
+          (entry, index, all) =>
+            (connection === undefined || entry.slug === connection) &&
+            all.findIndex((other) => other.slug === entry.slug) === index,
+        );
+        return json({
+          resources: resources
+            .slice(0, shown)
+            .map(({ item, connection: from }) => ({
+              uri: item.uri,
+              name: item.name,
+              connection: from.slug,
+              ...(item.description === undefined
+                ? {}
+                : { description: item.description }),
+              ...(item.mimeType === undefined
+                ? {}
+                : { mimeType: item.mimeType }),
+            })),
+          templates: templates
+            .slice(0, shown)
+            .map(({ item, connection: from }) => ({
+              uriTemplate: item.uriTemplate,
+              name: item.name,
+              connection: from.slug,
+              ...(item.description === undefined
+                ? {}
+                : { description: item.description }),
+            })),
+          prompts: prompts
+            .slice(0, shown)
+            .map(({ item, connection: from }) => ({
+              name: item.name,
+              connection: from.slug,
+              ...(item.description === undefined
+                ? {}
+                : { description: item.description }),
+              ...(item.arguments === undefined || item.arguments.length === 0
+                ? {}
+                : {
+                    arguments: item.arguments.map((argument) => ({
+                      name: argument.name,
+                      required: argument.required === true,
+                      ...(argument.description === undefined
+                        ? {}
+                        : { description: argument.description }),
+                    })),
+                  }),
+            })),
+          matched: {
+            resources: resources.length,
+            templates: templates.length,
+            prompts: prompts.length,
+          },
+          ...(failed.length === 0
+            ? {}
+            : {
+                unreachable: failed.map((entry) => ({
+                  connection: entry.slug,
+                  error: entry.error,
+                })),
+              }),
+        });
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  });
+
+  bb.agents.registerTool({
+    name: "bb_mcp_read_resource",
+    description:
+      "Read a resource of one of bb's MCP connections by the address bb_mcp_list_resources or a tool result gives (it starts with the connection's short name).",
+    parameters: z.strictObject({
+      uri: z
+        .string()
+        .describe(
+          "The resource's address, for example docs+file:///README.md.",
+        ),
+    }),
+    presentation: {
+      label: {
+        pending: "Reading an MCP resource",
+        completed: "Read an MCP resource",
+      },
+    },
+    async execute({ uri }, context) {
+      try {
+        return readToAgentResult(
+          await gateway.readResource({
+            uri,
+            principal: principalOf(context),
+            signal: context.signal,
+          }),
+        );
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  });
+
+  bb.agents.registerTool({
+    name: "bb_mcp_get_prompt",
+    description:
+      "Get a prompt of one of bb's MCP connections by its full name (<connection>__<prompt>, as bb_mcp_list_resources returns it), filled with its arguments.",
+    parameters: z.strictObject({
+      name: z
+        .string()
+        .describe("Full prompt name, for example sentry__triage."),
+      arguments: z
+        .record(z.string(), z.string())
+        .optional()
+        .describe("The prompt's arguments, each a string."),
+    }),
+    presentation: {
+      label: {
+        pending: "Getting an MCP prompt",
+        completed: "Got an MCP prompt",
+      },
+    },
+    async execute({ name, arguments: args }, context) {
+      try {
+        return promptToAgentResult(
+          await gateway.getPrompt({
+            name,
+            arguments: args ?? {},
+            principal: principalOf(context),
+            signal: context.signal,
+          }),
+        );
+      } catch (error) {
+        return failure(error);
+      }
+    },
+  });
+
   registerManageTools(bb, deps.manage);
 
   bb.agents.configure(() => ({
@@ -251,7 +523,7 @@ export function registerAgentTools(
       .join(", ");
     return (
       `bb is connected to these MCP servers: ${names}. ` +
-      "Find their tools with bb_mcp_search_tools and call one with bb_mcp_call_tool."
+      "Find their tools with bb_mcp_search_tools and call one with bb_mcp_call_tool; their resources and prompts with bb_mcp_list_resources."
     );
   });
 }

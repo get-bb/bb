@@ -27,6 +27,8 @@ export interface TestRig {
       params: ElicitRequest["params"],
     ) => ElicitResult | Promise<ElicitResult>;
     onToolsChanged?: () => void;
+    onPromptsChanged?: () => void;
+    extensions?: Record<string, Record<string, string>>;
   }): Promise<Client>;
   close(): Promise<void>;
 }
@@ -43,9 +45,16 @@ export function createTestRig(input: {
   gateway?: Partial<
     Pick<
       GatewayOptions,
-      "askUser" | "callTimeoutMs" | "earlyHeadAfterMs" | "now" | "parkTtlMs"
+      | "askUser"
+      | "callTimeoutMs"
+      | "earlyHeadAfterMs"
+      | "extensions"
+      | "now"
+      | "parkTtlMs"
     >
   >;
+
+  notes?: string[];
 
   headers?: Record<string, Record<string, string>>;
   requireHeader?: Record<string, { name: string; value: string }>;
@@ -59,6 +68,7 @@ export function createTestRig(input: {
     const server = createFakeServer({
       mode,
       name: slug,
+      notes: input.notes?.includes(slug) === true,
       ...(required === undefined ? {} : { requireHeader: required }),
     });
     servers[slug] = server;
@@ -108,18 +118,27 @@ export function createTestRig(input: {
       principal = ANONYMOUS,
       answer,
       onToolsChanged,
+      onPromptsChanged,
+      extensions,
     }) {
       const client = new Client(
         { name: `test-${era}-client`, version: "1.0.0" },
         {
-          capabilities:
-            answer === undefined ? {} : { elicitation: { form: {} } },
+          capabilities: {
+            ...(answer === undefined ? {} : { elicitation: { form: {} } }),
+            ...(extensions === undefined ? {} : { extensions }),
+          },
           versionNegotiation: {
             mode: era === "modern" ? { pin: "2026-07-28" } : "legacy",
           },
-          ...(onToolsChanged === undefined
-            ? {}
-            : { listChanged: { tools: { onChanged: onToolsChanged } } }),
+          listChanged: {
+            ...(onToolsChanged === undefined
+              ? {}
+              : { tools: { onChanged: onToolsChanged } }),
+            ...(onPromptsChanged === undefined
+              ? {}
+              : { prompts: { onChanged: onPromptsChanged } }),
+          },
         },
       );
       if (answer !== undefined) {
@@ -169,7 +188,7 @@ export async function modernRequest(
     params: Record<string, unknown>;
     elicitation?: boolean;
   },
-): Promise<z.infer<typeof rpcReplySchema>> {
+): Promise<z.infer<typeof rpcReplySchema> & { status: number }> {
   const name: Record<string, string> =
     typeof input.params.name === "string"
       ? { "mcp-name": input.params.name }
@@ -212,5 +231,8 @@ export async function modernRequest(
     .map((line) => line.slice(5).trim())
     .filter((line) => line !== "")
     .at(-1);
-  return rpcReplySchema.parse(JSON.parse(data ?? body));
+  return {
+    ...rpcReplySchema.parse(JSON.parse(data ?? body)),
+    status: response.status,
+  };
 }

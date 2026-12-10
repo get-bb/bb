@@ -13,6 +13,7 @@ import type {
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Principal } from "../tokens.js";
+import type { Extensions } from "./extensions.js";
 import { requestDigest } from "./request-state.js";
 import type { RequestStateCodec } from "./request-state.js";
 import { NO_INPUT } from "./upstream.js";
@@ -28,6 +29,7 @@ export interface Caller {
   elicitation: boolean;
   sampling: boolean;
   roots: boolean;
+  extensions: Extensions;
 
   push?: (params: ElicitParams) => Promise<ElicitResult>;
   signal: AbortSignal;
