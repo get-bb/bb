@@ -202,6 +202,9 @@ export interface PluginServerBridgeModel {
 
 export interface PluginServerBridgeModelList {
   models: readonly PluginServerBridgeModel[];
+  /** Models hidden from the primary dropdown unless already selected or matched
+   * by search (for example, dated snapshots shadowed by an alias). */
+  selectedOnlyModels?: readonly PluginServerBridgeModel[];
 }
 
 export interface PluginServerBridge {

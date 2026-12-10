@@ -132,12 +132,14 @@ function render(server: Server, experiments: string[] = ["bbHarness"]) {
     const found = server.providers.find((one) => one.id === id)!;
     return { found, kept: found.accounts.find((one) => one.id === accountId)! };
   };
+  const appliedDone = new WeakSet<SignInStepView>();
   const next = (): SignInStepView => {
     const current = server.steps.shift()!;
     if (server.steps.length === 0) {
       server.steps.push(current);
     }
-    if (current.status === "done") {
+    if (current.status === "done" && !appliedDone.has(current)) {
+      appliedDone.add(current);
       signIn(current.provider, "subscription");
     }
     return current;
