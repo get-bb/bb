@@ -15,7 +15,7 @@ The plugin registers nothing unless the `mcpGateway` experiment is on. The exper
 | `src/access.ts`                                    | Who can use a connection: its home, its default, project and thread switches, and tool switches.                                                                    |
 | `src/service.ts`                                   | The operations on connections. CLI and RPC both call it.                                                                                                            |
 | `src/cli.ts`                                       | `bb mcp-gateway`.                                                                                                                                                   |
-| `src/agent-tools.ts`                               | The tools every agent gets: list connections, search tools, call a tool, test a connection.                                                                         |
+| `src/agent-tools.ts`                               | The tools every agent gets: list connections, search tools, call a tool, test a connection, list resources and prompts, read a resource, get a prompt.              |
 | `src/manage.ts`                                    | What an agent may change, and the cards that ask the person first: add, import, change, sign in, remove. CLI and agent tools both call it.                          |
 | `src/manage-tools.ts`                              | The five agent tools over `manage.ts`.                                                                                                                              |
 | `src/proposal.ts`                                  | The digest a card is bound to, and the check for credentials in an address.                                                                                         |
@@ -27,7 +27,8 @@ The plugin registers nothing unless the `mcpGateway` experiment is on. The exper
 | `src/engine/upstream.ts`                           | One connection to one server.                                                                                                                                       |
 | `src/engine/interact.ts`                           | The bridge between the two ways a server asks for input.                                                                                                            |
 | `src/engine/request-state.ts`                      | The sealed state between an `input_required` result and its retry.                                                                                                  |
-| `src/engine/names.ts`                              | Tool names in the aggregate view.                                                                                                                                   |
+| `src/engine/names.ts`                              | Names in the aggregate view: tools and prompts, resource addresses, extension item ids.                                                                             |
+| `src/engine/extensions.ts`                         | MCP extensions: the handlers that say how the aggregate view names an extension's items, and which extensions a server is told about.                               |
 | `src/settings.tsx`                                 | The Settings page: the list, the add form and a connection's page (overview and tools). It talks to the server only through the RPC contract.                       |
 | `src/who-can-use.tsx`                              | The "Who can use it" choice, on a connection's page and in the add form. `src/access-text.ts` turns switches into words and a choice into switches.                 |
 | `src/tools-tab.tsx`                                | A connection's Tools tab: a switch per tool.                                                                                                                        |
@@ -40,8 +41,31 @@ The plugin registers nothing unless the `mcpGateway` experiment is on. The exper
 
 ## The two views
 
-- **Aggregate** (`…/http/mcp`): every enabled connection's tools, each named `<short name>__<tool>`. A name that would exceed 64 characters or carries characters some model API refuses is shortened and given a hash of the original. `x-mcp-header` annotations are removed from the schemas, because the gateway builds those headers itself.
-- **One connection** (`…/http/mcp?connection=<short name>`): the server as it is, with its tools, resources, prompts and completion. Plugin routes match exact paths only, so the connection is a query parameter.
+- **Aggregate** (`…/http/mcp`): every enabled connection's tools, resources, resource templates, prompts and completion, and the extensions bb knows how to name (next section). Tools and prompts are named `<short name>__<name>`. A name that would exceed 64 characters or carries characters some model API refuses is shortened and given a hash of the original. `x-mcp-header` annotations are removed from the schemas, because the gateway builds those headers itself.
+- **One connection** (`…/http/mcp?connection=<short name>`): the server as it is, with its tools, resources, prompts, completion and extensions. Methods the gateway does not serve itself (an extension's) are passed to the server as they are; one the server does not know answers `-32601` with HTTP 404. Plugin routes match exact paths only, so the connection is a query parameter.
+
+## Resources, prompts and extensions in the aggregate view
+
+Every address and name a server gives out is rewritten so that it names its connection and can be turned back exactly (`src/engine/names.ts`):
+
+| What                                                | On the server       | In the aggregate view    |
+| --------------------------------------------------- | ------------------- | ------------------------ |
+| A resource or template address                      | `file:///README.md` | `docs+file:///README.md` |
+| A `ui://` address (MCP Apps)                        | `ui://charts/bar`   | `ui://docs.charts/bar`   |
+| A prompt                                            | `triage`            | `docs__triage`           |
+| An extension item id (for handlers that name items) | `review`            | `docs.review`            |
+
+The prefix is the short name with `_` written as `-`, so the result is still a valid URI scheme; short names never contain `-` or `+`, so the prefix cannot be confused with the rest. An address that does not start with a connection's prefix is refused with `-32602` (as for an unknown resource). A tool result's `resource_link` and embedded resources get the same addresses, so a client can read them back through the gateway. A prompt without a title gets `<connection name>: <prompt>`. `completion/complete` takes a namespaced prompt name or template address and is sent to its connection with the original one.
+
+A list asks every connection the caller may use and returns one page; a client that sends a cursor is refused until pagination is built. A connection that cannot be reached is left out of a list. A change to any connection's resources or prompts tells every connected client that the list changed, as for tools.
+
+Capabilities: `server/discover` and a legacy `initialize` connect to the caller's connections and answer exactly what they offer (`resources`, `prompts`, `completions` when any of them can be served). Other requests to a modern client carry the full set, so that a request does not connect to every server.
+
+### Extensions
+
+A client declares extensions in its capabilities. bb tells a server only what the caller can do: each server is reached with the caller's extensions, through one client per set of capabilities and extensions (the sessions of the section above). In the one-connection view everything is passed on as it is: the caller's extensions to the server, the server's extensions and their methods to the caller.
+
+The aggregate view merges servers, so an extension whose methods carry resource addresses or ids would leak un-namespaced items or reach the wrong server. It serves an extension only through an `ExtensionHandler` in `src/engine/extensions.ts`: the handler names the extension, says what to advertise, and routes each method, either to every connection (`every`: a list whose items are rewritten and merged) or to the one connection a namespaced address or id names (`uri` / `id`, with an optional rewrite of the result). An extension without a handler is neither advertised nor passed to servers in the aggregate view. bb has no built-in handlers yet; the tests use one for an invented `com.example/notes` extension, and Skills will be the first real one.
 
 ## Two eras on both sides
 
@@ -93,7 +117,7 @@ Every one of these follows the `access` and `sign-in` realtime events, so a swit
 
 ## What agents get
 
-Nine tools, registered with `bb.agents.registerTool`, so they reach every harness the same way. Four use connections: `bb_mcp_list_connections`, `bb_mcp_search_tools`, `bb_mcp_call_tool` and `bb_mcp_test_connection`. Five change them, each behind a card the person answers (next section): `bb_mcp_add_connection`, `bb_mcp_import_connections`, `bb_mcp_update_connection`, `bb_mcp_sign_in` and `bb_mcp_remove_connection`. A connection added in the middle of a session is usable at once through them, which no harness's own MCP client manages reliably. When at least one connection is on, a line in the thread instructions names the connections.
+Twelve tools, registered with `bb.agents.registerTool`, so they reach every harness the same way. Seven use connections: `bb_mcp_list_connections`, `bb_mcp_search_tools`, `bb_mcp_call_tool`, `bb_mcp_test_connection`, `bb_mcp_list_resources` (resources, templates and prompts, ranked by words like the tool search), `bb_mcp_read_resource` and `bb_mcp_get_prompt`; the CLI has the same as `resources`, `read` and `prompt`. Text of a resource reaches the agent as text and images as images; other binary content is named, not sent. Five change them, each behind a card the person answers (next section): `bb_mcp_add_connection`, `bb_mcp_import_connections`, `bb_mcp_update_connection`, `bb_mcp_sign_in` and `bb_mcp_remove_connection`. A connection added in the middle of a session is usable at once through them, which no harness's own MCP client manages reliably. When at least one connection is on, a line in the thread instructions names the connections.
 
 `bb_mcp_call_tool` calls the engine with the thread as the caller, so a question goes to that thread's person. While the card is open bb answers the tool call with a waiting notice and delivers the result as a message when the person answers.
 
@@ -261,11 +285,11 @@ Choosing among several authorization servers (the SDK takes the first), and clie
 
 ## Not here yet
 
-Servers started as a local command (and the launch approval of plan 10.4), the per-thread management setting, logging, resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Resources and prompts are served in the one-connection view only.
+Servers started as a local command (and the launch approval of plan 10.4), the per-thread management setting, logging, pagination of the aggregate lists and resource subscriptions, sampling and roots through a legacy hop, Tasks and MCP Apps. Extension notifications are not passed on, and in the aggregate view an extension needs a handler.
 
 ## Tests
 
-`pnpm exec turbo run test --filter=bb-plugin-bb--mcp-gateway`. `src/engine/gateway.test.ts` runs every combination of client era, server era and view. `src/manage.test.ts` drives the five management tools and the CLI from a thread through the fake plugin host's pending interactions: approve, decline, a wrong digest, a replaced proposal, a connection changed before approval, keys that appear in no result, row or log, narrowing without a card, import with a fake `ImportService` and with bb's own (`import --apply` from a thread and from a terminal), and sign-in through bb's card and a fake `SignInPrompt`. `app.test.tsx` covers the two cards.
+`pnpm exec turbo run test --filter=bb-plugin-bb--mcp-gateway`. `src/engine/gateway.test.ts` runs every combination of client era, server era and view; `src/engine/gateway-resources.test.ts` does the same for resources, prompts, completion and extensions (what a server is told, what a client is offered, and the namespacing). `src/manage.test.ts` drives the five management tools and the CLI from a thread through the fake plugin host's pending interactions: approve, decline, a wrong digest, a replaced proposal, a connection changed before approval, keys that appear in no result, row or log, narrowing without a card, import with a fake `ImportService` and with bb's own (`import --apply` from a thread and from a terminal), and sign-in through bb's card and a fake `SignInPrompt`. `app.test.tsx` covers the two cards.
 
 Sign-in is tested against `src/testing/fake-auth-server.ts`, an authorization server in memory: metadata, dynamic registration, fetching a client document, the PKCE check, `iss`, refresh with rotation and reuse detection, revocation and tokens bound to an audience. `protectServer` puts it in front of the fake MCP server. `src/oauth/manager.test.ts` drives the flow in memory (`src/testing/oauth-rig.ts`); `src/oauth/plugin.test.ts` drives the whole plugin over real sockets through RPC, CLI and the callback route and checks that no token, code or secret appears in any output or log line.
 

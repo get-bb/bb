@@ -242,6 +242,33 @@ function isEventStream(response: Response): boolean {
   );
 }
 
+const errorCodeSchema = z.object({ error: z.object({ code: z.number() }) });
+
+async function withMethodNotFoundStatus(response: Response): Promise<Response> {
+  if (
+    response.status !== 200 ||
+    !(response.headers.get("content-type") ?? "").includes("application/json")
+  ) {
+    return response;
+  }
+  const text = await response.text();
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = null;
+  }
+  const parsed = errorCodeSchema.safeParse(body);
+  return new Response(text, {
+    status:
+      parsed.success &&
+      parsed.data.error.code === ProtocolErrorCode.MethodNotFound
+        ? 404
+        : response.status,
+    headers: response.headers,
+  });
+}
+
 async function withEarlyHead(
   answer: Promise<Response>,
   afterMs: number,
@@ -490,10 +517,7 @@ async function relayRequest(
       await client.request(request, jsonObjectSchema, options),
     );
   } catch (error) {
-    if (
-      isMethodNotFound(error) ||
-      (error instanceof SdkHttpError && error.status === 404)
-    ) {
+    if (isNotImplemented(error)) {
       throw new ProtocolError(
         ProtocolErrorCode.MethodNotFound,
         `${connectionName} does not offer ${request.method}`,
@@ -501,6 +525,21 @@ async function relayRequest(
     }
     throw error;
   }
+}
+
+function mayComplete(capabilities: ServerCapabilities): boolean {
+  return (
+    capabilities.completions !== undefined ||
+    capabilities.prompts !== undefined ||
+    capabilities.resources !== undefined
+  );
+}
+
+function isNotImplemented(error: unknown): boolean {
+  return (
+    isMethodNotFound(error) ||
+    (error instanceof SdkHttpError && error.status === 404)
+  );
 }
 
 function protocolFailure(message: string): never {
@@ -1194,7 +1233,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         ...(offered.prompts === undefined
           ? {}
           : { prompts: { listChanged: true } }),
-        ...(offered.completions === undefined ? {} : { completions: {} }),
+        ...(mayComplete(offered) ? { completions: {} } : {}),
         ...(offered.extensions === undefined || !hasKeys(offered.extensions)
           ? {}
           : { extensions: offered.extensions }),
@@ -1220,7 +1259,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         ? [result.value]
         : [],
     );
-    const offers = (key: "resources" | "prompts" | "completions"): boolean =>
+    const offers = (key: "resources" | "prompts"): boolean =>
       infos.some((info) => info.capabilities[key] !== undefined);
     const extensions = advertisedExtensions(
       handlers,
@@ -1230,7 +1269,9 @@ export function createGateway(options: GatewayOptions): Gateway {
       tools: { listChanged: true },
       ...(offers("resources") ? { resources: { listChanged: true } } : {}),
       ...(offers("prompts") ? { prompts: { listChanged: true } } : {}),
-      ...(offers("completions") ? { completions: {} } : {}),
+      ...(infos.some((info) => mayComplete(info.capabilities))
+        ? { completions: {} }
+        : {}),
       ...(hasKeys(extensions) ? { extensions } : {}),
     };
   }
@@ -1580,29 +1621,33 @@ export function createGateway(options: GatewayOptions): Gateway {
             upstream = found.upstream;
             upstreamRef = { ...ref, uri: found.uri };
           }
-          if (upstream.info?.capabilities.completions === undefined) {
-            throw new ProtocolError(
-              ProtocolErrorCode.MethodNotFound,
-              `${upstream.target.name} does not offer completion`,
-            );
-          }
           const client = await relayClient(
             upstream,
             principal,
-            resolved.kind === "connection"
+            resolved.kind === "connection" || upstream.info === null
               ? caller.extensions
               : forwardOf("aggregate", caller)(upstream.info),
           );
-          return client.complete(
-            {
-              ref: upstreamRef,
-              argument: request.params.argument,
-              ...(request.params.context === undefined
-                ? {}
-                : { context: request.params.context }),
-            },
-            { ...relayOptions, signal: caller.signal },
-          );
+          try {
+            return await client.complete(
+              {
+                ref: upstreamRef,
+                argument: request.params.argument,
+                ...(request.params.context === undefined
+                  ? {}
+                  : { context: request.params.context }),
+              },
+              { ...relayOptions, signal: caller.signal },
+            );
+          } catch (error) {
+            if (isNotImplemented(error)) {
+              throw new ProtocolError(
+                ProtocolErrorCode.MethodNotFound,
+                `${upstream.target.name} does not offer completion`,
+              );
+            }
+            throw error;
+          }
         },
       );
     }
@@ -1790,7 +1835,8 @@ export function createGateway(options: GatewayOptions): Gateway {
         ) {
           return jsonRpcError(404, -32001, "Connection not found");
         }
-        const answer = modern.fetch(request, {
+        const method = request.headers.get("mcp-method");
+        const fetched = modern.fetch(request, {
           authInfo: {
             token: principal.tokenId,
             clientId: "bb",
@@ -1800,6 +1846,10 @@ export function createGateway(options: GatewayOptions): Gateway {
             >,
           },
         });
+        const answer =
+          method === null || CORE_METHODS.has(method)
+            ? fetched
+            : fetched.then(withMethodNotFoundStatus);
         return acceptsEventStream(request)
           ? await withEarlyHead(answer, earlyHeadAfterMs)
           : await answer;

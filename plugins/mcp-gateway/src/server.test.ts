@@ -109,6 +109,19 @@ describe("the gateway plugin", () => {
       (await cli("call", "docs__echo", "--args", "nope")).exitCode,
     ).not.toBe(0);
 
+    const resources = (await cli("resources")).stdout;
+    expect(resources).toContain("docs+fixture://greeting  A fixed greeting.");
+    expect(resources).toContain("docs+fixture://notes/{id}  A note by id.");
+    expect(resources).toContain("prompt docs__greet  Greets someone.");
+    expect(await cli("read", "docs+fixture://notes/beta")).toMatchObject({
+      exitCode: 0,
+      stdout: "note beta from fake",
+    });
+    expect((await cli("read", "fixture://notes/beta")).exitCode).not.toBe(0);
+    expect(
+      await cli("prompt", "docs__greet", "--args", '{"who":"Ada"}'),
+    ).toMatchObject({ exitCode: 0, stdout: "user: Say hello to Ada." });
+
     await cli("disable", "docs");
     expect((await cli("tools")).stdout).toBe("No tools.");
     expect((await cli("call", "docs__echo")).stdout).toBe(
@@ -275,6 +288,9 @@ describe("the gateway plugin", () => {
       "bb_mcp_search_tools",
       "bb_mcp_call_tool",
       "bb_mcp_test_connection",
+      "bb_mcp_list_resources",
+      "bb_mcp_read_resource",
+      "bb_mcp_get_prompt",
       "bb_mcp_add_connection",
       "bb_mcp_import_connections",
       "bb_mcp_update_connection",
@@ -311,6 +327,36 @@ describe("the gateway plugin", () => {
     ).toMatchObject({ isError: true });
     expect(
       await call("bb_mcp_test_connection", { connection: "nope" }),
+    ).toMatchObject({ isError: true });
+
+    const listing = z
+      .object({
+        resources: z.array(z.object({ uri: z.string() })),
+        templates: z.array(z.object({ uriTemplate: z.string() })),
+        prompts: z.array(z.object({ name: z.string() })),
+      })
+      .parse(JSON.parse(String(await call("bb_mcp_list_resources", {}))));
+    expect(listing).toMatchObject({
+      resources: [{ uri: "fake+fixture://greeting" }],
+      templates: [{ uriTemplate: "fake+fixture://notes/{id}" }],
+      prompts: [{ name: "fake__greet" }, { name: "fake__quote" }],
+    });
+    expect(
+      await call("bb_mcp_read_resource", { uri: "fake+fixture://notes/beta" }),
+    ).toEqual({ content: [{ type: "text", text: "note beta from fake" }] });
+    expect(
+      await call("bb_mcp_read_resource", { uri: "fixture://greeting" }),
+    ).toMatchObject({ isError: true });
+    expect(
+      JSON.stringify(
+        await call("bb_mcp_get_prompt", {
+          name: "fake__greet",
+          arguments: { who: "Ada" },
+        }),
+      ),
+    ).toContain("user: Say hello to Ada.");
+    expect(
+      await call("bb_mcp_get_prompt", { name: "fake__nope" }),
     ).toMatchObject({ isError: true });
   });
 

@@ -188,7 +188,7 @@ export async function modernRequest(
     params: Record<string, unknown>;
     elicitation?: boolean;
   },
-): Promise<z.infer<typeof rpcReplySchema>> {
+): Promise<z.infer<typeof rpcReplySchema> & { status: number }> {
   const name: Record<string, string> =
     typeof input.params.name === "string"
       ? { "mcp-name": input.params.name }
@@ -231,5 +231,8 @@ export async function modernRequest(
     .map((line) => line.slice(5).trim())
     .filter((line) => line !== "")
     .at(-1);
-  return rpcReplySchema.parse(JSON.parse(data ?? body));
+  return {
+    ...rpcReplySchema.parse(JSON.parse(data ?? body)),
+    status: response.status,
+  };
 }

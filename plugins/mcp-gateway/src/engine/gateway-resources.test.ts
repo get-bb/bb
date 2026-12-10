@@ -404,6 +404,17 @@ describe("the aggregate view of resources, prompts and extensions", () => {
       params: {},
     });
     expect(reply.error?.code).toBe(ProtocolErrorCode.MethodNotFound);
+    expect(reply.status).toBe(404);
+    const unknown = await modernRequest(rig.gateway, {
+      view: aggregate,
+      principal: ANONYMOUS,
+      method: "unknown/method",
+      params: {},
+    });
+    expect(unknown).toMatchObject({
+      status: 404,
+      error: { code: ProtocolErrorCode.MethodNotFound },
+    });
   });
 });
 

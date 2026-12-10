@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { rankTools, toAgentResult } from "./agent-tools.js";
+import {
+  promptToAgentResult,
+  rankTools,
+  readToAgentResult,
+  toAgentResult,
+} from "./agent-tools.js";
 import type { ToolSummary } from "./service.js";
 
 function tool(name: string, description: string): ToolSummary {
@@ -71,5 +76,55 @@ describe("a tool result for an agent", () => {
       content: [{ type: "text", text: "x".repeat(70_000) }],
     });
     expect(JSON.stringify(long)).toContain("[cut: 10000 more characters]");
+  });
+});
+
+describe("a resource or prompt for an agent", () => {
+  it("keeps text and images of a read, and names binary content it cannot carry", () => {
+    expect(
+      readToAgentResult({
+        contents: [
+          { uri: "a+file:///a.txt", text: "alpha" },
+          { uri: "a+file:///b.png", mimeType: "image/png", blob: "AAAA" },
+          { uri: "a+file:///c.bin", blob: "AAAAAAAA" },
+        ],
+      }),
+    ).toEqual({
+      content: [
+        { type: "text", text: "alpha" },
+        { type: "image", data: "AAAA", mimeType: "image/png" },
+        {
+          type: "text",
+          text: "[application/octet-stream content of a+file:///c.bin, about 6 bytes, which bb cannot show to an agent]",
+        },
+      ],
+    });
+    expect(readToAgentResult({ contents: [] })).toEqual({
+      content: [{ type: "text", text: "(no content)" }],
+    });
+  });
+
+  it("says who speaks each message of a prompt", () => {
+    expect(
+      promptToAgentResult({
+        description: "Triage",
+        messages: [
+          { role: "user", content: { type: "text", text: "Look at it." } },
+          {
+            role: "assistant",
+            content: {
+              type: "resource",
+              resource: { uri: "s+file:///log", text: "the log" },
+            },
+          },
+        ],
+      }),
+    ).toEqual({
+      content: [
+        { type: "text", text: "Triage" },
+        { type: "text", text: "user: Look at it." },
+        { type: "text", text: "assistant: the log" },
+      ],
+    });
   });
 });
