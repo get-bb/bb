@@ -75,10 +75,12 @@ describe("a provider placed in the bb server", () => {
   it("D2: a server-placed provider supplies its own model list with no machine, its default is the model of a thread that names none, and ProviderInfo says where it runs", async () => {
     const globals = globalThis as {
       __echoServerModels?: readonly string[] | "broken";
+      __echoServerSelectedOnlyModels?: readonly string[];
     };
     interface Options {
       providers: { id: string; placement?: string }[];
       models: { model: string; isDefault: boolean }[];
+      selectedOnlyModels: { model: string; isDefault: boolean }[];
       modelLoadError: { code: string; detail: string | null } | null;
     }
     const options = () =>
@@ -103,6 +105,7 @@ describe("a provider placed in the bb server", () => {
       ).toBe("server");
 
       globals.__echoServerModels = ["first", "second-default", "third"];
+      globals.__echoServerSelectedOnlyModels = ["dated-20251001"];
       const offered = await options();
       expect(
         offered.models.map((model) => [model.model, model.isDefault]),
@@ -110,6 +113,9 @@ describe("a provider placed in the bb server", () => {
         ["first", false],
         ["second-default", true],
         ["third", false],
+      ]);
+      expect(offered.selectedOnlyModels.map((model) => model.model)).toEqual([
+        "dated-20251001",
       ]);
       const unnamed = await createThread(harness, "which model am I");
       await waitForTimeline(harness, unnamed.id, "echo: which model am I");
@@ -147,6 +153,7 @@ describe("a provider placed in the bb server", () => {
       });
     } finally {
       delete globals.__echoServerModels;
+      delete globals.__echoServerSelectedOnlyModels;
     }
   });
 

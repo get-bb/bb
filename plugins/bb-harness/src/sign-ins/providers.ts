@@ -1,4 +1,3 @@
-import type { Api, Model } from "@earendil-works/pi-ai";
 import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
 import {
   getSupportedThinkingLevels,
@@ -148,8 +147,5 @@ export function signInMethods(provider: Provider): SignInMethod[] {
   return methods;
 }
 
-export function inOfferedOrder(models: readonly Model<Api>[]): Model<Api>[] {
-  return [...models].sort((a, b) => a.name.localeCompare(b.name));
-}
-
+export { inOfferedOrder, partitionOfferedModels } from "../model-order.js";
 export { getSupportedThinkingLevels };

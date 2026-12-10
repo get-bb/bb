@@ -356,27 +356,34 @@ function createBridge(
       if (offered === undefined) {
         return undefined;
       }
+      const selectedOnly = (
+        globalThis as { __echoServerSelectedOnlyModels?: readonly string[] }
+      ).__echoServerSelectedOnlyModels;
       const sessionOptions = (
         globalThis as { __echoServerModelOptions?: readonly unknown[] }
       ).__echoServerModelOptions;
+      const toModel = (id: string) => ({
+        ...(sessionOptions === undefined
+          ? {}
+          : { sessionOptions: sessionOptions as never }),
+        id,
+        displayName: `Echo ${id}`,
+        description: `The echo agent as ${id}`,
+        supportedReasoningEfforts: [
+          { reasoningEffort: "medium", description: "Speak" },
+        ],
+        defaultReasoningEffort: "medium",
+        isDefault: id.endsWith("-default"),
+      });
       return () => {
         if (offered === "broken") {
           return Promise.reject(new Error("the model list is broken today"));
         }
         return Promise.resolve({
-          models: offered.map((id) => ({
-            ...(sessionOptions === undefined
-              ? {}
-              : { sessionOptions: sessionOptions as never }),
-            id,
-            displayName: `Echo ${id}`,
-            description: `The echo agent as ${id}`,
-            supportedReasoningEfforts: [
-              { reasoningEffort: "medium", description: "Speak" },
-            ],
-            defaultReasoningEffort: "medium",
-            isDefault: id.endsWith("-default"),
-          })),
+          models: offered.map(toModel),
+          ...(selectedOnly === undefined
+            ? {}
+            : { selectedOnlyModels: selectedOnly.map(toModel) }),
         });
       };
     },

@@ -44,18 +44,26 @@ describe("the models bb harness offers", () => {
     expect(models.list()[0]?.isDefault).toBe(true);
   });
 
-  it("lists a signed-in provider's models by name with the context window and the reasoning levels bb has", async () => {
+  it("lists a signed-in provider's models newest-first with dated snapshots in selectedOnlyModels", async () => {
     await store.put("anthropic", { type: "api_key", key: "sk-test" });
     offerEcho = true;
-    const listed = agentModels().list();
+    const catalog = agentModels().listCatalog();
+    const listed = catalog.models;
     expect(listed.at(-1)?.id).toBe("echo-1");
     const real = listed.slice(0, -1);
-    expect(real.length).toBe(anthropicProvider().getModels().length);
+    expect(real.length + catalog.selectedOnlyModels.length).toBe(
+      anthropicProvider().getModels().length,
+    );
     expect(real.every((model) => model.id.startsWith("anthropic/"))).toBe(true);
     expect(real.filter((model) => model.isDefault)).toHaveLength(1);
     expect(real[0]?.isDefault).toBe(true);
-    const names = real.map((model) => model.displayName);
-    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    expect(real[0]?.id).toBe("anthropic/claude-fable-5-2");
+    expect(catalog.selectedOnlyModels.map((model) => model.id)).toEqual(
+      expect.arrayContaining([
+        "anthropic/claude-opus-4-5-20251101",
+        "anthropic/claude-haiku-4-5-20251001",
+      ]),
+    );
     const sonnet = real.find(
       (model) => model.id === "anthropic/claude-sonnet-5",
     );
@@ -185,8 +193,11 @@ describe("the models bb harness offers", () => {
 
     const work = store.newAccountId("anthropic");
     await store.put(work, { type: "api_key", key: "sk-work" }, "Work");
-    const listed = models.list();
-    expect(listed.length).toBe(anthropicProvider().getModels().length);
+    const catalog = models.listCatalog();
+    const listed = catalog.models;
+    expect(listed.length + catalog.selectedOnlyModels.length).toBe(
+      anthropicProvider().getModels().length,
+    );
     expect(listed.every((model) => model.id.startsWith("anthropic/"))).toBe(
       true,
     );
@@ -205,6 +216,7 @@ describe("the models bb harness offers", () => {
       ],
     };
     expect(listed[0]?.sessionOptions).toEqual([option]);
+    expect(catalog.selectedOnlyModels[0]?.sessionOptions).toEqual([option]);
 
     expect(
       models.settingsFor({ model: "anthropic/claude-sonnet-5" }).model,

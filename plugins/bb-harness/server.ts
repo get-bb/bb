@@ -384,7 +384,7 @@ export default function plugin(bb: BbPluginApi): void {
       pickers.add(refreshPickers);
       return {
         ...bridge,
-        listModels: async () => ({ models: agentModels.list() }),
+        listModels: async () => agentModels.listCatalog(),
         dispose: async () => {
           pickers.delete(refreshPickers);
           bridges.delete(bridge);

@@ -29,7 +29,8 @@ import {
   providerOfAccount,
 } from "./sign-ins/accounts.js";
 import { reason } from "./sign-ins/flows.js";
-import { inOfferedOrder, nameOf } from "./sign-ins/providers.js";
+import { partitionOfferedModels } from "./model-order.js";
+import { nameOf } from "./sign-ins/providers.js";
 import type { SignInStore } from "./sign-ins/store.js";
 
 export const WHERE_TO_SIGN_IN = "Settings, Plugins, bb harness";
@@ -93,9 +94,15 @@ export interface AgentSettings {
   thinkingLevel?: ModelThinkingLevel;
 }
 
+export interface OfferedModelCatalog {
+  models: OfferedModel[];
+  selectedOnlyModels: OfferedModel[];
+}
+
 export interface AgentModels {
   readonly models: Models;
   list(): OfferedModel[];
+  listCatalog(): OfferedModelCatalog;
   refFor(model: string | null | undefined): ModelRef;
   settingsFor(options: ModelChoices, current?: ModelRef): AgentSettings;
   accountOptionsFor(model: ModelRef): AccountOption[];
@@ -397,44 +404,60 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
     };
   }
 
+  function listCatalog(): OfferedModelCatalog {
+    sync();
+    const listed: OfferedModel[] = [];
+    const selectedOnlyModels: OfferedModel[] = [];
+    for (const provider of args.providers()) {
+      const chosen = defaultAccountOf(provider);
+      if (chosen === undefined) {
+        continue;
+      }
+      const option = accountOption(provider, chosen);
+      const { primary, selectedOnly } = partitionOfferedModels(
+        provider.getModels(),
+      );
+      for (const model of primary) {
+        listed.push({
+          ...offered(model, provider),
+          ...(option === undefined ? {} : { sessionOptions: [option] }),
+        });
+      }
+      for (const model of selectedOnly) {
+        selectedOnlyModels.push({
+          ...offered(model, provider),
+          ...(option === undefined ? {} : { sessionOptions: [option] }),
+        });
+      }
+    }
+    if (args.offerEcho()) {
+      listed.push({
+        id: ECHO_MODEL_ID,
+        displayName: "Echo",
+        description:
+          "A scripted model for development that needs no sign-in: it repeats the message.",
+        supportedReasoningEfforts: [
+          { reasoningEffort: "medium", description: "Medium" },
+        ],
+        defaultReasoningEffort: "medium",
+        isDefault: false,
+      });
+    }
+    const first = listed[0];
+    if (first !== undefined) {
+      listed[0] = { ...first, isDefault: true };
+    }
+    return { models: listed, selectedOnlyModels };
+  }
+
   return {
     models,
 
     list() {
-      sync();
-      const listed: OfferedModel[] = [];
-      for (const provider of args.providers()) {
-        const chosen = defaultAccountOf(provider);
-        if (chosen === undefined) {
-          continue;
-        }
-        const option = accountOption(provider, chosen);
-        for (const model of inOfferedOrder(provider.getModels())) {
-          listed.push({
-            ...offered(model, provider),
-            ...(option === undefined ? {} : { sessionOptions: [option] }),
-          });
-        }
-      }
-      if (args.offerEcho()) {
-        listed.push({
-          id: ECHO_MODEL_ID,
-          displayName: "Echo",
-          description:
-            "A scripted model for development that needs no sign-in: it repeats the message.",
-          supportedReasoningEfforts: [
-            { reasoningEffort: "medium", description: "Medium" },
-          ],
-          defaultReasoningEffort: "medium",
-          isDefault: false,
-        });
-      }
-      const first = listed[0];
-      if (first !== undefined) {
-        listed[0] = { ...first, isDefault: true };
-      }
-      return listed;
+      return listCatalog().models;
     },
+
+    listCatalog,
 
     refFor,
 
