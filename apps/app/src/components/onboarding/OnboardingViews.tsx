@@ -385,19 +385,21 @@ function AgentRow({
   const [detailsOpen, setDetailsOpen] = useState(false);
   return (
     <li className="px-3 py-3" data-agent-id={agent.id}>
-      <div className="flex items-center gap-3">
-        <ProviderIcon
-          providerKind="agent"
-          provider={agent.provider}
-          className={cn(
-            "size-6",
-            state.status === "install" && "text-muted-foreground",
-          )}
-        />
+      <div className="flex min-h-6 items-center gap-3">
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-sm font-medium">{agent.name}</span>
+          <span className="flex items-center gap-3">
+            <ProviderIcon
+              providerKind="agent"
+              provider={agent.provider}
+              className={cn(
+                "-my-0.5 size-6 shrink-0",
+                state.status === "install" && "text-muted-foreground",
+              )}
+            />
+            <span className="text-sm font-medium">{agent.name}</span>
+          </span>
           {hasSubtitle ? (
-            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 pl-9">
               {inProgress ? (
                 <ActivityMotion
                   motion="spin"
