@@ -262,6 +262,28 @@ function scopeStatements(css: string, scope: string): string {
     .join("");
 }
 
+export function extractTailwindSourceExclusions(css: string): {
+  css: string;
+  directives: string[];
+} | null {
+  if (!css.includes("@source")) return null;
+  const directives: string[] = [];
+  let stripped = "";
+  for (const { prelude, body } of splitStatements(css)) {
+    if (
+      body === null &&
+      /^\s*@source(?:\s|\/\*[\s\S]*?\*\/)+not\s+["']/u.test(prelude)
+    ) {
+      directives.push(prelude);
+      stripped += prelude.replace(/[^\r\n]/g, " ");
+    } else {
+      stripped += body === null ? prelude : prelude + "{" + body + "}";
+    }
+  }
+  if (directives.length === 0) return null;
+  return { css: stripped + css.slice(stripped.length), directives };
+}
+
 function splitStatements(css: string): Statement[] {
   const statements: Statement[] = [];
   let preludeStart = 0;
@@ -386,8 +408,16 @@ function hasSiblingCombinator(selector: string): boolean {
 
 function findBlockEnd(css: string, openIndex: number): number {
   let depth = 0;
+  let parenDepth = 0;
   for (let index = openIndex; index < css.length; index += 1) {
     const char = css[index];
+    if (char === "/" && css[index + 1] === "*") {
+      const end = css.indexOf("*/", index + 2);
+      if (end < 0)
+        throw new Error("Unterminated comment in compiled plugin CSS.");
+      index = end + 1;
+      continue;
+    }
     if (char === "\\") {
       index += 1;
       continue;
@@ -396,8 +426,10 @@ function findBlockEnd(css: string, openIndex: number): number {
       index = findStringEnd(css, index);
       continue;
     }
-    if (char === "{") depth += 1;
-    else if (char === "}") {
+    if (char === "(") parenDepth += 1;
+    else if (char === ")") parenDepth -= 1;
+    else if (parenDepth === 0 && char === "{") depth += 1;
+    else if (parenDepth === 0 && char === "}") {
       depth -= 1;
       if (depth === 0) return index;
     }
