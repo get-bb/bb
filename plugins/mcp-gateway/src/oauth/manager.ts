@@ -183,7 +183,6 @@ function isReplayable(init: RequestInit | undefined): boolean {
 export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
   const { store, log } = options;
   const now = options.now ?? Date.now;
-  const baseFetch = options.fetch ?? fetch;
   const resolve = options.resolve ?? systemResolve;
   const challenges = new Map<string, Challenge>();
   const moreAccess = new Set<string>();
@@ -193,8 +192,8 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
   const guardFor = (connection: OAuthConnection): AddressGuard =>
     createAddressGuard({
       serverUrl: connection.url,
-      fetch: baseFetch,
       resolve,
+      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     });
 
   function saveTokens(
