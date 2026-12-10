@@ -32,6 +32,7 @@ function isMaxBufferExceededError(error: unknown): boolean {
 function isMissingGitBlobTargetError(stderr: string): boolean {
   return (
     /^fatal: path '.+' does not exist in '.+'$/u.test(stderr) ||
+    /^fatal: path '.+' exists on disk, but not in '.+'$/u.test(stderr) ||
     /^fatal: invalid object name '.+'\.$/u.test(stderr) ||
     /^fatal: Not a valid object name .+$/u.test(stderr)
   );
