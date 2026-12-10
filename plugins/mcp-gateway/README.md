@@ -61,7 +61,7 @@ The prefix is the short name with `_` written as `-`, so the result is still a v
 
 A list asks every connection the caller may use and returns one page; a client that sends a cursor is refused until pagination is built. A connection that cannot be reached is left out of a list. A change to any connection's resources or prompts tells every connected client that the list changed, as for tools.
 
-Capabilities: `server/discover` and a legacy `initialize` connect to the caller's connections and answer exactly what they offer (`resources`, `prompts`, `completions` when any of them can be served). Other requests to a modern client carry the full set, so that a request does not connect to every server.
+Capabilities: the aggregate view always advertises `tools`, `resources`, `prompts` and `completions`, each with `listChanged`. A client such as a native agent reads them once, when its session starts, so a connection added or approved later must not leave `resources/*` and `prompts/*` as "Method not found" for the rest of that session. When no connection serves them, the lists are empty and a read, get or completion is invalid params; when one arrives, clients get `list_changed`. `server/discover` and a legacy `initialize` connect to the caller's connections only to learn which extensions to advertise. The one-connection view advertises exactly what its server offers.
 
 ### Extensions
 

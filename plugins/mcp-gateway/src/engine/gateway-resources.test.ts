@@ -367,6 +367,68 @@ describe("the aggregate view of resources, prompts and extensions", () => {
     ).rejects.toMatchObject({ code: ProtocolErrorCode.InvalidParams });
   });
 
+  for (const era of ERAS) {
+    it(`advertises resources, prompts and completion to a ${era} session that starts before any connection serves them`, async () => {
+      rig = createTestRig({
+        servers: { plain: "modern" },
+        toolsOnly: ["plain"],
+      });
+      let resourceChanges = 0;
+      let promptChanges = 0;
+      const client = await rig.connect({
+        era,
+        view: aggregate,
+        onResourcesChanged: () => {
+          resourceChanges += 1;
+        },
+        onPromptsChanged: () => {
+          promptChanges += 1;
+        },
+      });
+      expect(client.getServerCapabilities()).toMatchObject({
+        resources: { listChanged: true },
+        prompts: { listChanged: true },
+        completions: {},
+      });
+      expect((await client.listResources()).resources).toEqual([]);
+      expect((await client.listResourceTemplates()).resourceTemplates).toEqual(
+        [],
+      );
+      expect((await client.listPrompts()).prompts).toEqual([]);
+      await expect(
+        client.readResource({ uri: "docs+fixture://greeting" }),
+      ).rejects.toMatchObject({ code: ProtocolErrorCode.InvalidParams });
+      await expect(
+        client.complete({
+          ref: { type: "ref/prompt", name: "docs__greet" },
+          argument: { name: "who", value: "" },
+        }),
+      ).rejects.toMatchObject({ code: ProtocolErrorCode.InvalidParams });
+
+      rig.add("docs", "dual");
+      await expect.poll(() => resourceChanges).toBeGreaterThan(0);
+      await expect.poll(() => promptChanges).toBeGreaterThan(0);
+      expect(
+        (await client.listResources()).resources.map((entry) => entry.uri),
+      ).toEqual(["docs+fixture://greeting"]);
+      expect(
+        (await client.readResource({ uri: "docs+fixture://greeting" }))
+          .contents,
+      ).toMatchObject([{ text: "hello from docs" }]);
+      expect(
+        (await client.listPrompts()).prompts.map((entry) => entry.name),
+      ).toEqual(["docs__greet", "docs__quote"]);
+      expect(
+        (
+          await client.complete({
+            ref: { type: "ref/prompt", name: "docs__greet" },
+            argument: { name: "who", value: "A" },
+          })
+        ).completion.values,
+      ).toEqual(["Ada", "Alan"]);
+    });
+  }
+
   it("tells clients of both eras when a server's prompts change", async () => {
     rig = createTestRig({ servers: { fake: "dual" } });
     let modernChanges = 0;

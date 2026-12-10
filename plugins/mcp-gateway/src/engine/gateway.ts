@@ -1271,14 +1271,13 @@ export function createGateway(options: GatewayOptions): Gateway {
           : { extensions: offered.extensions }),
       };
     }
-    if (!exact) {
-      return {
-        tools: { listChanged: true },
-        resources: { listChanged: true },
-        prompts: { listChanged: true },
-        completions: {},
-      };
-    }
+    const always: ServerCapabilities = {
+      tools: { listChanged: true },
+      resources: { listChanged: true },
+      prompts: { listChanged: true },
+      completions: {},
+    };
+    if (!exact) return always;
     const settled = await Promise.allSettled(
       options.connections(scopeOf(principal)).map(async (target) => {
         const upstream = upstreamFor(target);
@@ -1291,21 +1290,11 @@ export function createGateway(options: GatewayOptions): Gateway {
         ? [result.value]
         : [],
     );
-    const offers = (key: "resources" | "prompts"): boolean =>
-      infos.some((info) => info.capabilities[key] !== undefined);
     const extensions = advertisedExtensions(
       handlers,
       infos.map((info) => info.capabilities.extensions),
     );
-    return {
-      tools: { listChanged: true },
-      ...(offers("resources") ? { resources: { listChanged: true } } : {}),
-      ...(offers("prompts") ? { prompts: { listChanged: true } } : {}),
-      ...(infos.some((info) => mayComplete(info.capabilities))
-        ? { completions: {} }
-        : {}),
-      ...(hasKeys(extensions) ? { extensions } : {}),
-    };
+    return hasKeys(extensions) ? { ...always, extensions } : always;
   }
 
   function buildServer(

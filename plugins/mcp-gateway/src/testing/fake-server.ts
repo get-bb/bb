@@ -75,6 +75,7 @@ export function createFakeServer(input: {
   notes?: boolean;
 
   skills?: boolean;
+  toolsOnly?: boolean;
 
   requireHeader?: { name: string; value: string };
 }): FakeServer {
@@ -296,6 +297,7 @@ export function createFakeServer(input: {
         ],
       }),
     );
+    if (input.toolsOnly === true) return server;
     server.registerResource(
       "note",
       new ResourceTemplate("fixture://notes/{id}", {
