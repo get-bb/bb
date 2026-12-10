@@ -1,3 +1,4 @@
+import { playGestureCommitHaptic } from "@/lib/native-shell/gesture-haptic";
 import * as React from "react";
 import { flushSync } from "react-dom";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -9,7 +10,6 @@ import {
   hasTextSelectionWithin,
   isHorizontallyScrollableElement,
   listenToGesture,
-  playGestureCommitHaptic,
 } from "./gesture-dom.js";
 import {
   claimPageGesture,

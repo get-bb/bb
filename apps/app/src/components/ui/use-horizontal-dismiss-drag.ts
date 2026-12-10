@@ -1,3 +1,4 @@
+import { playGestureCommitHaptic } from "@/lib/native-shell/gesture-haptic";
 import * as React from "react";
 
 import {
@@ -13,7 +14,6 @@ import {
   hasTextSelectionWithin,
   isHorizontallyScrollableElement,
   listenToGesture,
-  playGestureCommitHaptic,
 } from "./gesture-dom";
 import {
   claimPageGesture,

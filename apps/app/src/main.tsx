@@ -34,7 +34,7 @@ import { moveStylesheetPropertiesToRegistry } from "./lib/stylesheet-property-re
 import { installTouchSelectionPassthrough } from "./lib/touch-selection-passthrough";
 import "./app.css";
 import { setGestureCommitFeedback } from "@bb/shared-ui/lib/gesture-commit-feedback";
-import { playGestureCommitHaptic } from "./components/ui/gesture-dom";
+import { playGestureCommitHaptic } from "./lib/native-shell/gesture-haptic";
 
 installStaleChunkRecovery();
 installForeignDomMutationGuard();

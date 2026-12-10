@@ -1,3 +1,4 @@
+import { playGestureCommitHaptic } from "@/lib/native-shell/gesture-haptic";
 import type * as React from "react";
 import {
   useEffect,
@@ -17,7 +18,6 @@ import {
   type VelocityTracker,
 } from "@bb/shared-ui/lib/gesture-physics";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
-import { playGestureCommitHaptic } from "@/components/ui/gesture-dom";
 import { TabPill } from "@/components/ui/tab-pill";
 import { MACOS_APP_REGION_NO_DRAG_CLASS } from "@/lib/bb-desktop";
 import { PANEL_TAB_CONTROL_CLASS } from "./panelChromeClasses";
