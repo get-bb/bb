@@ -3,6 +3,7 @@ import type { Environment } from "@bb/domain";
 import { getFilePreviewLineRangeStart } from "@bb/client-core";
 import { appToast } from "@/components/ui/app-toast";
 import type { ThreadTimelineLocalFileLink } from "@/components/thread/timeline";
+import { useSystemConfig } from "@/hooks/queries/system-queries";
 import { useThreadStorageLocation } from "@/hooks/queries/thread-panel-queries";
 import { useLiveFileOpenTargets } from "@/hooks/useLiveFileOpenTargets";
 import type { AppFilePreviewIntent } from "@/lib/app-navigation-host";
@@ -101,10 +102,12 @@ export function useLocalFileLinkOpener({
 
 export function useThreadFileLinkOpener({
   environment,
+  isHostless = false,
   openFilePreview,
   threadId,
 }: {
   environment: Environment | null | undefined;
+  isHostless?: boolean;
   openFilePreview: (intent: AppFilePreviewIntent) => boolean;
   threadId: string | undefined;
 }) {
@@ -112,12 +115,14 @@ export function useThreadFileLinkOpener({
     useThreadStorageLocation(threadId ?? "", {
       enabled: environment != null,
     }).data?.storageRootPath ?? null;
+  const serverHostId =
+    useSystemConfig({ enabled: isHostless }).data?.primaryHostId ?? null;
   const opener = useLocalFileLinkOpener({
     canOpenInEditor:
       environment != null &&
       environment.hostLifecycle === "active" &&
       environment.status !== "destroyed",
-    hostId: environment?.hostId ?? null,
+    hostId: environment?.hostId ?? (isHostless ? serverHostId : null),
     openFilePreview,
     threadStorage:
       threadId === undefined || threadStorageRootPath === null

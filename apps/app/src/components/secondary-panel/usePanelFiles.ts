@@ -94,11 +94,6 @@ function livePreviewRequest(
         };
       }
       if (scope.environmentId === null) {
-        if (
-          !scope.worktrees.some((worktree) => worktree.hostId === target.hostId)
-        ) {
-          return null;
-        }
         return {
           kind: "host-file-preview",
           hostId: target.hostId,

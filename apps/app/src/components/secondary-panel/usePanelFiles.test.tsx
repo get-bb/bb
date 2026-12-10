@@ -105,7 +105,7 @@ const SURFACES: readonly SurfaceCase[] = [
     },
     accepts: {
       ownWorkspace: false,
-      ownHost: false,
+      ownHost: true,
       ownStorage: true,
       otherWorkspace: false,
     },
@@ -202,5 +202,41 @@ describe.each(SURFACES)("panel files on the $name", (surface) => {
       }),
     ).toBe(false);
     expect(openTab).not.toHaveBeenCalled();
+  });
+});
+
+describe("panel files on the view of a thread that runs in no environment", () => {
+  it("opens a file from a machine none of its worktrees is on", () => {
+    const openTab = vi.fn((_request: OpenSecondaryPanelTabRequest) => ({
+      id: "tab",
+    }));
+    const panelFiles = renderHookStatically(() =>
+      usePanelFiles({
+        available: true,
+        openTab,
+        reveal: vi.fn(),
+        scope: {
+          threadId: "thr_1",
+          environmentId: null,
+          hostId: null,
+          worktrees: [{ id: "env_1", hostId: "host_1" }],
+        },
+      }),
+    );
+
+    expect(
+      panelFiles.openFilePreview({
+        target: { kind: "host", hostId: "host_2", path: "/tmp/report.md" },
+        location: null,
+      }),
+    ).toBe(true);
+    expect(openTab).toHaveBeenCalledWith(
+      {
+        kind: "host-file-preview",
+        hostId: "host_2",
+        tab: { lineRange: null, path: "/tmp/report.md" },
+      },
+      undefined,
+    );
   });
 });
