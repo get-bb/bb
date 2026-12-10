@@ -3478,11 +3478,22 @@ async function settleSteersInFlight(session: AcpThreadSession): Promise<void> {
   }
 }
 
-function dropSteersInFlight(session: AcpThreadSession, reason: string): void {
-  for (const pending of session.steersInFlight.values()) {
-    dropTurnInput(pending, reason);
-  }
+function dropSteersOfFailedTurn(session: AcpThreadSession): void {
+  const steers = [
+    ...session.steersInFlight.values(),
+    ...session.queuedInputs.splice(0),
+  ];
   session.steersInFlight.clear();
+  for (const pending of steers) {
+    if (session.stopping) {
+      dropTurnInput(pending, "ACP session stopped before the steer was sent");
+    } else {
+      refuseStaleTurnInput(
+        pending,
+        "ACP turn failed before the steer was sent",
+      );
+    }
+  }
 }
 
 function requestSteerCancel(session: AcpThreadSession): void {
@@ -3522,6 +3533,18 @@ function dropTurnInput(pending: AcpPendingTurnInput, reason: string): void {
   const requestId = takeTurnInputRequestId(pending);
   if (requestId !== null) {
     sendError(requestId, -32000, reason);
+  }
+}
+
+function refuseStaleTurnInput(
+  pending: AcpPendingTurnInput,
+  message: string,
+): void {
+  const requestId = takeTurnInputRequestId(pending);
+  if (requestId !== null) {
+    sendError(requestId, BRIDGE_JSON_RPC_ERRORS.NO_ACTIVE_TURN, message, {
+      recovery: { kind: "staleTurn", message, retryable: false },
+    });
   }
 }
 
@@ -3714,14 +3737,6 @@ function runTurn(
         scheduleRebuildIfSessionLost(session, error);
         session.promptRequestPending = false;
         dropTurnInput(pending, "ACP turn failed before the prompt was sent");
-        dropQueuedTurnInputs(
-          session,
-          "ACP turn failed before the steer was sent",
-        );
-        dropSteersInFlight(
-          session,
-          "ACP turn failed before the steer was sent",
-        );
         session.cancelRequested = false;
         if (!session.stopping) {
           const message =
@@ -3735,6 +3750,7 @@ function runTurn(
             });
           }
         }
+        dropSteersOfFailedTurn(session);
         setActivePromptKind(session, null);
         return;
       }

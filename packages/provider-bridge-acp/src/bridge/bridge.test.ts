@@ -186,6 +186,17 @@ function bbThreadIdFor(providerThreadId: string): string {
 }
 
 const CLIENT_REQUEST_ID = "creq_abcdefghjk";
+const FAILED_TURN_STEER_ERROR = {
+  code: BRIDGE_JSON_RPC_ERRORS.NO_ACTIVE_TURN,
+  message: "ACP turn failed before the steer was sent",
+  data: {
+    recovery: {
+      kind: "staleTurn",
+      message: "ACP turn failed before the steer was sent",
+      retryable: false,
+    },
+  },
+};
 
 function executionOptions(args: {
   permissionMode?: "accept-edits" | "full";
@@ -4501,12 +4512,13 @@ describe("acp bridge", () => {
         () => (loggedPrompts(promptLog).includes("hang") ? true : undefined),
         "pending prompt",
       );
-      await waitForResponse(
-        sendTurnRequest("turn/steer", providerThreadId, {
-          expectedTurnId: "turn-1",
-          clientRequestId: "creq_bcdefghjkm",
-          input: [{ type: "text", text: "steered", mentions: [] }],
-        }),
+      const steer = sendTurnRequest("turn/steer", providerThreadId, {
+        expectedTurnId: "turn-1",
+        clientRequestId: "creq_bcdefghjkm",
+        input: [{ type: "text", text: "steered", mentions: [] }],
+      });
+      expect((await waitForResponse(steer)).error).toEqual(
+        FAILED_TURN_STEER_ERROR,
       );
       expect(await waitForTurnCompleted()).toMatchObject({
         status: "failed",
@@ -4846,10 +4858,9 @@ describe("acp bridge", () => {
         status: "failed",
       });
 
-      expect((await waitForResponse(steer)).error).toEqual({
-        code: -32000,
-        message: "ACP turn failed before the steer was sent",
-      });
+      expect((await waitForResponse(steer)).error).toEqual(
+        FAILED_TURN_STEER_ERROR,
+      );
       await waitFor(
         () =>
           JSON.stringify(output.messages).includes("steered:steer-text")
@@ -4911,10 +4922,9 @@ describe("acp bridge", () => {
       });
       expect((await waitForResponse(secondTurn)).error).toBeUndefined();
 
-      expect((await waitForResponse(steer)).error).toEqual({
-        code: -32000,
-        message: "ACP turn failed before the steer was sent",
-      });
+      expect((await waitForResponse(steer)).error).toEqual(
+        FAILED_TURN_STEER_ERROR,
+      );
       expect(
         output.messages.findIndex((message) => message.id === steer),
       ).toBeLessThan(
@@ -4976,10 +4986,14 @@ describe("acp bridge", () => {
             3_000,
           )
         ).error,
-      ).toEqual({
-        code: -32000,
-        message: "ACP turn failed before the steer was sent",
-      });
+      ).toEqual(FAILED_TURN_STEER_ERROR);
+      expect(
+        output.messages.findIndex((message) =>
+          deltaKindsOf(message).includes("provider.error"),
+        ),
+      ).toBeLessThan(
+        output.messages.findIndex((message) => message.id === steer),
+      );
 
       const secondTurn = sendTurnRequest("turn/start", providerThreadId, {
         clientRequestId: "creq_bcdefghjkr",
@@ -4996,6 +5010,57 @@ describe("acp bridge", () => {
           5_000,
         ),
       ).toMatchObject({ status: "completed" });
+    });
+
+    it("refuses an in-flight steer as stopped, not stale, when a stop fails the prompt", async () => {
+      const requestLog = join(workspaceDir, "steer-stop-cancel-error.jsonl");
+      const { providerThreadId } = await startThread({
+        envVars: {
+          FAKE_ACP_STEERING: "hang",
+          FAKE_ACP_CANCEL_ERROR: "1",
+          FAKE_ACP_REQUEST_LOG: requestLog,
+        },
+      });
+      await waitForResponse(
+        sendTurnRequest("turn/start", providerThreadId, {
+          input: [{ type: "text", text: "hang", mentions: [] }],
+        }),
+      );
+      const steer = sendTurnRequest("turn/steer", providerThreadId, {
+        expectedTurnId: "turn-1",
+        clientRequestId: "creq_bcdefghjks",
+        input: [{ type: "text", text: "steer-text", mentions: [] }],
+      });
+      await waitFor(
+        () =>
+          loggedAcpRequests(requestLog).some(
+            (request) => request.method === "_session/steering",
+          )
+            ? true
+            : undefined,
+        "the steering request to be sent",
+      );
+
+      const stop = sendRequest("thread/stop", {
+        threadId: bbThreadIdFor(providerThreadId),
+        providerThreadId,
+        intent: "interrupt",
+        activeTurnId: null,
+      });
+      await waitForResponse(stop);
+
+      expect(
+        (
+          await waitFor(
+            () => findResponse(steer),
+            "the steer answer when the stop fails the prompt",
+            3_000,
+          )
+        ).error,
+      ).toEqual({
+        code: -32000,
+        message: "ACP session stopped before the steer was sent",
+      });
     });
   });
 
