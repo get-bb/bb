@@ -1447,6 +1447,46 @@ export interface PluginAgentConfiguration {
 }
 
 /**
+ * One tool a plugin's tool source offers a thread's agent. See
+ * {@link PluginAgents.experimental_registerToolSource}.
+ */
+export interface ExperimentalPluginSourceTool {
+  /** 1 to 64 characters of `[a-zA-Z0-9_-]`, unique within the result. */
+  name: string;
+  /** What the tool does, for the model. At most 4096 characters. */
+  description: string;
+  /** JSON-schema object (root `type: "object"`, at most 128 KiB serialized)
+   * for the arguments. Arguments reach {@link ExperimentalPluginToolSource.execute}
+   * unvalidated. */
+  inputSchema: Record<string, unknown>;
+  /**
+   * Groups tools for agents that group them: bb harness lists and searches
+   * its code-mode tools by namespace. `name` is 1 to 64 characters of
+   * `[a-zA-Z0-9_-]` and `description` at most 1024 characters. Agents that
+   * run on a machine get the tool without it.
+   */
+  namespace?: { name: string; description: string };
+}
+
+/** A plugin's per-thread tools. See
+ * {@link PluginAgents.experimental_registerToolSource}. */
+export interface ExperimentalPluginToolSource {
+  /** The tools for this thread's agent, or `null` for none. Synchronous; runs
+   * where `configure` runs, with the same context. */
+  list(
+    context: PluginAgentConfigurationContext,
+  ): readonly ExperimentalPluginSourceTool[] | null;
+  /** Run one of the tools `list` offered this thread, by its name. */
+  execute(
+    name: string,
+    params: unknown,
+    ctx: PluginAgentToolContext,
+  ): PluginAgentToolResult | Promise<PluginAgentToolResult>;
+  /** How the transcript shows a call of any of these tools. */
+  presentation?: PluginRowPresentation;
+}
+
+/**
  * One HTTP MCP server a plugin adds to an agent session. See
  * {@link PluginAgents.experimental_contributeMcpServers}.
  */
@@ -2019,6 +2059,27 @@ export interface PluginAgents {
       context: PluginAgentConfigurationContext,
     ) => readonly ExperimentalPluginMcpServer[] | null,
   ): void;
+  /**
+   * Offer tools that differ per thread, such as the tools of the services a
+   * thread may use. `list` runs where `configure` runs (`thread.start` and
+   * `turn.submit`) with the same context, and its tools join the thread's
+   * dynamic tools as if registered with {@link registerTool}: a running
+   * session keeps the tools it started with, and bb harness takes a changed
+   * list at its next turn. A call of one of them goes to `execute` with the
+   * tool's name; bb routes it by the list it last got for that thread.
+   *
+   * Never both: a tool is not given to an agent session that also gets an MCP
+   * server from the same plugin through
+   * {@link experimental_contributeMcpServers} (the runtime drops it where the
+   * bridge takes HTTP MCP servers), so an agent with its own MCP client uses
+   * that and others use these tools.
+   *
+   * At most 128 tools. An entry that breaks a rule, or whose name another
+   * plugin's tool or source already uses, is dropped and logged; a throw
+   * contributes nothing for that resolution. One source per factory
+   * execution. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_registerToolSource(source: ExperimentalPluginToolSource): void;
 }
 
 /**

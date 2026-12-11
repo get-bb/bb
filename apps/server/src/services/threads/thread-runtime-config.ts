@@ -100,6 +100,12 @@ interface DynamicToolContribution {
   pluginId: string | null;
 }
 
+// Only agents in the bb server group tools; a machine's agent gets none.
+function withoutNamespace(tool: DynamicTool): DynamicTool {
+  const { namespace, ...rest } = tool;
+  return namespace === undefined ? tool : rest;
+}
+
 function resolveDynamicTools(
   pluginTools: ReturnType<typeof listPluginAgentTools>,
 ): DynamicToolContribution[] {
@@ -376,8 +382,8 @@ export async function resolveThreadRuntimeCommandConfig(
   const dynamicToolContributions = resolveDynamicTools(
     conditionalConfiguration.tools,
   );
-  const dynamicTools = dynamicToolContributions.map(
-    (contribution) => contribution.tool,
+  const dynamicTools = dynamicToolContributions.map((contribution) =>
+    withoutNamespace(contribution.tool),
   );
   const instructionSections: string[] = [];
   const reposInsideFolders =
