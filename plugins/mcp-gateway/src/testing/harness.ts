@@ -30,7 +30,9 @@ export interface TestRig {
     onPromptsChanged?: () => void;
     onResourcesChanged?: () => void;
     extensions?: Record<string, Record<string, string>>;
+    urlElicitation?: boolean;
   }): Promise<Client>;
+  restart(): void;
   add(slug: string, mode: FakeServerMode): void;
   close(): Promise<void>;
 }
@@ -63,6 +65,8 @@ export function createTestRig(input: {
   toolsOnly?: string[];
   tasks?: string[];
 
+  bridgeTools?: boolean;
+
   headers?: Record<string, Record<string, string>>;
   requireHeader?: Record<string, { name: string; value: string }>;
 
@@ -79,6 +83,7 @@ export function createTestRig(input: {
       skills: input.skills?.includes(slug) === true,
       toolsOnly: input.toolsOnly?.includes(slug) === true,
       tasks: input.tasks?.includes(slug) === true,
+      bridgeTools: input.bridgeTools === true,
       ...(required === undefined ? {} : { requireHeader: required }),
     });
     servers[slug] = server;
@@ -107,20 +112,25 @@ export function createTestRig(input: {
     });
   };
   const events: TestRig["events"] = [];
-  const gateway = createGateway({
-    connections: () => targets,
-    box: createSecretBox(randomBytes(32)),
-    version: "0.0.0-test",
-    log: (event, detail) => {
-      events.push(detail === undefined ? { event } : { event, detail });
-    },
-    fetch: route,
-    resolve: async () => ["127.0.0.1"],
-    ...input.gateway,
-  });
+  const box = createSecretBox(randomBytes(32));
+  const start = (): Gateway =>
+    createGateway({
+      connections: () => targets,
+      box,
+      version: "0.0.0-test",
+      log: (event, detail) => {
+        events.push(detail === undefined ? { event } : { event, detail });
+      },
+      fetch: route,
+      resolve: async () => ["127.0.0.1"],
+      ...input.gateway,
+    });
+  let gateway = start();
   const clients: Client[] = [];
   return {
-    gateway,
+    get gateway() {
+      return gateway;
+    },
     servers,
     events,
     async connect({
@@ -132,12 +142,20 @@ export function createTestRig(input: {
       onPromptsChanged,
       onResourcesChanged,
       extensions,
+      urlElicitation,
     }) {
       const client = new Client(
         { name: `test-${era}-client`, version: "1.0.0" },
         {
           capabilities: {
-            ...(answer === undefined ? {} : { elicitation: { form: {} } }),
+            ...(answer === undefined
+              ? {}
+              : {
+                  elicitation: {
+                    form: {},
+                    ...(urlElicitation === true ? { url: {} } : {}),
+                  },
+                }),
             ...(extensions === undefined ? {} : { extensions }),
           },
           versionNegotiation: {
@@ -174,6 +192,10 @@ export function createTestRig(input: {
       add(slug, mode);
       gateway.catalogChanged();
     },
+    restart() {
+      void gateway.close();
+      gateway = start();
+    },
     async close() {
       for (const client of clients) await client.close().catch(() => undefined);
       await gateway.close();
@@ -205,7 +227,7 @@ export async function modernRequest(
     principal: Principal;
     method: string;
     params: Record<string, unknown>;
-    elicitation?: boolean;
+    elicitation?: boolean | "url";
     extensions?: Record<string, Record<string, unknown>>;
   },
 ): Promise<z.infer<typeof rpcReplySchema> & { status: number }> {
@@ -213,7 +235,11 @@ export async function modernRequest(
   const name: Record<string, string> =
     typeof named === "string" ? { "mcp-name": named } : {};
   const capabilities = {
-    ...(input.elicitation === false ? {} : { elicitation: { form: {} } }),
+    ...(input.elicitation === false
+      ? {}
+      : input.elicitation === "url"
+        ? { elicitation: { form: {}, url: {} } }
+        : { elicitation: { form: {} } }),
     ...(input.extensions === undefined ? {} : { extensions: input.extensions }),
   };
   const response = await gateway.handle(

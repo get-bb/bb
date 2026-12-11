@@ -3,6 +3,7 @@ import {
   ProtocolError,
   ProtocolErrorCode,
   ResourceTemplate,
+  UrlElicitationRequiredError,
   WebStandardStreamableHTTPServerTransport,
   acceptedContent,
   completable,
@@ -82,6 +83,8 @@ export function createFakeServer(input: {
 
   notes?: boolean;
 
+  bridgeTools?: boolean;
+
   skills?: boolean;
   toolsOnly?: boolean;
   tasks?: boolean;
@@ -94,6 +97,7 @@ export function createFakeServer(input: {
   const cancelled: string[] = [];
   let extraTool = false;
   let extraPrompt = false;
+  let linked = false;
   const legacyServers = new Set<McpServer>();
   const skillFiles: Record<string, string> =
     input.skills === true ? fakeSkillFiles(name) : {};
@@ -105,6 +109,90 @@ export function createFakeServer(input: {
       : null;
   let skills: SkillCatalog | null = null;
   const taskStore = createFakeTaskStore();
+
+  function registerBridgeTools(
+    server: McpServer,
+    era: "legacy" | "modern",
+  ): void {
+    server.registerTool(
+      "open_link",
+      {
+        description: "Asks the person to open a link.",
+        inputSchema: z.object({}),
+      },
+      async (_args, context) => {
+        if (era === "modern") {
+          const view = inputResponse(context.mcpReq.inputResponses, "link");
+          if (view.kind === "missing") {
+            return inputRequired({
+              inputRequests: {
+                link: inputRequired.elicitUrl({
+                  message: "Open the link to connect.",
+                  url: "https://connect.example/start",
+                }),
+              },
+            });
+          }
+          return text(
+            `link(modern): ${view.kind === "elicit" ? view.action : view.kind}`,
+          );
+        }
+        const answer = await context.mcpReq.elicitInput({
+          mode: "url",
+          message: "Open the link to connect.",
+          url: "https://connect.example/start",
+          elicitationId: randomUUID(),
+        });
+        return text(`link(legacy): ${answer.action}`);
+      },
+    );
+    server.registerTool(
+      "needs_link",
+      {
+        description:
+          "Fails with URL elicitation required until a link was opened once.",
+        inputSchema: z.object({}),
+      },
+      () => {
+        if (era === "modern") return text("linked(modern)");
+        if (!linked) {
+          linked = true;
+          throw new UrlElicitationRequiredError([
+            {
+              mode: "url",
+              message: "Sign in to the bank first.",
+              url: "https://bank.example/sign-in",
+              elicitationId: "bank-1",
+            },
+          ]);
+        }
+        return text("linked(legacy)");
+      },
+    );
+    server.registerTool(
+      "ask_then_withdraw",
+      {
+        description: "Asks a question and withdraws it after a moment.",
+        inputSchema: z.object({ afterMs: z.number().int().min(0) }),
+      },
+      async ({ afterMs }, context) => {
+        if (era === "modern") return text("nothing to withdraw(modern)");
+        try {
+          const answer = await context.mcpReq.elicitInput(
+            {
+              mode: "form",
+              message: "This question will be withdrawn.",
+              requestedSchema: colorJsonSchema,
+            },
+            { signal: AbortSignal.timeout(afterMs) },
+          );
+          return text(`answered(legacy): ${answer.action}`);
+        } catch {
+          return text("withdrawn(legacy)");
+        }
+      },
+    );
+  }
 
   function build(era: "legacy" | "modern"): McpServer {
     const server = new McpServer(
@@ -262,6 +350,7 @@ export function createFakeServer(input: {
         return text(`colours(legacy): ${answers.join(", ")}`);
       },
     );
+    if (input.bridgeTools === true) registerBridgeTools(server, era);
     server.registerTool(
       "region_lookup",
       {

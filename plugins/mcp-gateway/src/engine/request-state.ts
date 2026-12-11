@@ -4,7 +4,12 @@ import type { SecretBox } from "../secrets.js";
 
 const stateSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("relay"), upstream: z.string().nullable() }),
-  z.strictObject({ kind: z.literal("park"), id: z.string() }),
+  z.strictObject({
+    kind: z.literal("park"),
+    id: z.string(),
+    boot: z.string(),
+  }),
+  z.strictObject({ kind: z.literal("resend") }),
 ]);
 export type GatewayState = z.infer<typeof stateSchema>;
 

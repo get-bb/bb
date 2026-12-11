@@ -236,6 +236,11 @@ export function setUpGateway(
     log,
   });
   bb.onDispose(() => gateway.close());
+  for (const event of ["thread.archived", "thread.deleted"] as const) {
+    bb.events.on(event, ({ thread }) => {
+      gateway.stopThread(thread.id);
+    });
+  }
   const changed = (): void => {
     gateway.catalogChanged();
     bb.realtime.publish(ACCESS_CHANNEL, { at: Date.now() });
