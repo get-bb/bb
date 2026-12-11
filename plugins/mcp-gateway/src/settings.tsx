@@ -42,6 +42,7 @@ import {
   cardNameWarning,
   useServerCardPreview,
 } from "./server-card-view.js";
+import { BrowseRegistry, type Prefill } from "./registry-browse.js";
 import { addressLabel, nameFromAddress } from "./settings-text.js";
 import { SignInRow } from "./sign-in-row.js";
 import { SkillsTab } from "./skills-tab.js";
@@ -61,8 +62,9 @@ type View =
   | { kind: "list" }
   | {
       kind: "add";
-      tab: "remote" | "command" | "import";
+      tab: "remote" | "command" | "import" | "browse";
       homeProjectId: string | null;
+      prefill?: Prefill & { pick: number };
     }
   | { kind: "connection"; id: string }
   | { kind: "projects"; projectId: string | null };
@@ -148,11 +150,13 @@ function probeDetail(probe: Probe | undefined): string {
 function AddConnection({
   projects,
   homeProjectId,
+  initial,
   onCancel,
   onAdded,
 }: {
   projects: readonly ProjectName[];
   homeProjectId: string | null;
+  initial?: Prefill;
   onCancel(): void;
   onAdded(connection: Connection, probe: Probe, warning: string | null): void;
 }) {
@@ -169,15 +173,19 @@ function AddConnection({
       ? { kind: "all" }
       : { kind: "project", projectId: homeProject.id },
   );
-  const [url, setUrl] = useState("");
-  const [name, setName] = useState("");
-  const [withHeader, setWithHeader] = useState(false);
-  const [headerName, setHeaderName] = useState("Authorization");
+  const [url, setUrl] = useState(initial?.url ?? "");
+  const [name, setName] = useState(initial?.name ?? "");
+  const [withHeader, setWithHeader] = useState(
+    (initial?.headerName ?? null) !== null,
+  );
+  const [headerName, setHeaderName] = useState(
+    initial?.headerName ?? "Authorization",
+  );
   const [headerValue, setHeaderValue] = useState("");
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const card = useServerCardPreview(url);
+  const card = useServerCardPreview(url === initial?.url ? "" : url);
 
   const submit = async (): Promise<void> => {
     setBusy(true);
@@ -240,7 +248,9 @@ function AddConnection({
           onBlur={card.settle}
         />
         <p className="text-xs text-muted-foreground">
-          bb checks the address when you add it.
+          {initial === undefined
+            ? "bb checks the address when you add it."
+            : `From ${initial.from}. Nothing is added until you press Add.`}
         </p>
         {card.preview === null ? null : (
           <ServerCardPreview preview={card.preview} />
@@ -963,8 +973,8 @@ export function ConnectionsSettings() {
         <h3 className="text-base font-semibold text-foreground">
           Add connection
         </h3>
-        <Tabs defaultValue={view.tab}>
-          <TabsList>
+        <Tabs key={view.prefill?.pick ?? 0} defaultValue={view.tab}>
+          <TabsList className="h-auto max-w-full flex-wrap justify-start">
             <TabsTrigger disabled={importBusy} value="remote">
               Remote server
             </TabsTrigger>
@@ -972,11 +982,26 @@ export function ConnectionsSettings() {
               Local command
             </TabsTrigger>
             <TabsTrigger value="import">Import</TabsTrigger>
+            <TabsTrigger disabled={importBusy} value="browse">
+              Browse
+            </TabsTrigger>
           </TabsList>
+          <TabsContent value="browse">
+            <BrowseRegistry
+              onPick={(prefill) =>
+                setView({
+                  ...view,
+                  tab: "remote",
+                  prefill: { ...prefill, pick: (view.prefill?.pick ?? 0) + 1 },
+                })
+              }
+            />
+          </TabsContent>
           <TabsContent value="remote">
             <AddConnection
               projects={projects}
               homeProjectId={view.homeProjectId}
+              {...(view.prefill === undefined ? {} : { initial: view.prefill })}
               onCancel={leave}
               onAdded={(connection, probe, addWarning) => {
                 setConnections((current) => [...(current ?? []), connection]);

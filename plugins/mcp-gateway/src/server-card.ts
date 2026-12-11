@@ -387,6 +387,11 @@ export interface ServerCards {
     options: ReadOptions,
   ): Promise<ServerPreview | null>;
   readCatalog(address: string, options: ReadOptions): Promise<ServerPreview[]>;
+  icon(
+    icons: readonly unknown[] | undefined,
+    base: URL,
+    signal?: AbortSignal,
+  ): Promise<string | null>;
 }
 
 export function createServerCards(
@@ -474,11 +479,11 @@ export function createServerCards(
   }
 
   async function iconOf(
-    card: Card,
+    icons: readonly unknown[] | undefined,
     cardUrl: URL,
     signal: AbortSignal,
   ): Promise<string | null> {
-    for (const raw of card.icons ?? []) {
+    for (const raw of icons ?? []) {
       const icon = iconSchema.safeParse(raw);
       if (!icon.success) continue;
       if (icon.data.src.startsWith("data:")) {
@@ -528,7 +533,7 @@ export function createServerCards(
       title: clip(card.title, TITLE_MAX),
       version: clip(card.version, VERSION_MAX),
       description: clip(card.description, DESCRIPTION_MAX),
-      icon: await iconOf(card, at.cardUrl, at.signal),
+      icon: await iconOf(card.icons, at.cardUrl, at.signal),
       website: linkOf(card.websiteUrl),
       repository: linkOf(card.repository?.url),
       keyHeaders: keyHeadersOf(card),
@@ -576,6 +581,8 @@ export function createServerCards(
 
   return {
     readCard,
+    icon: (icons, base, signal) =>
+      withDeadline(signal, (deadline) => iconOf(icons, base, deadline)),
     async preview(address, read) {
       const cardUrl = cardUrlFor(address);
       if (cardUrl === null) return { preview: null, skipped: null };

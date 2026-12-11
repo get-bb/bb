@@ -2033,3 +2033,286 @@ describe("Server Cards", () => {
     ).toBeNull();
   });
 });
+
+const registryEntry = {
+  name: "ae.easyvoice/tts",
+  title: "EasyVoice",
+  description: "Text to speech in Arabic and English.",
+  version: "1.0.0",
+  website: "https://easyvoice.ae/",
+  repository: null,
+  address: "https://easyvoice.ae/api/mcp",
+  transport: "streamable-http" as const,
+  placeholders: [] as {
+    name: string;
+    description: string | null;
+    choices: string[];
+  }[],
+  keyHeaders: ["Authorization"],
+  optionalKeyHeaders: [] as string[],
+  status: "active" as "active" | "deprecated",
+  statusMessage: null as string | null,
+  publisher: "easyvoice.ae" as string | null,
+};
+const templated = {
+  ...registryEntry,
+  name: "ai.autorfp/mcp",
+  title: "AutoRFP.ai",
+  address: "https://{api_host}/mcp",
+  keyHeaders: [],
+  placeholders: [
+    {
+      name: "api_host",
+      description: "AutoRFP.ai API host for your data-residency region.",
+      choices: ["api.autorfp.ai", "api.eu.autorfp.ai"],
+    },
+  ],
+  publisher: "autorfp.ai",
+};
+const deprecated = {
+  ...registryEntry,
+  name: "ai.axad/axad",
+  title: "Axad",
+  address: "https://axad.ai/mcp",
+  keyHeaders: [],
+  status: "deprecated" as const,
+  statusMessage: "Renamed to ai.axad/language-tutor: use that entry.",
+  publisher: "axad.ai",
+};
+const officialSettings = {
+  address: "https://registry.modelcontextprotocol.io",
+  host: "registry.modelcontextprotocol.io",
+  official: true,
+  agentsCanSearch: false,
+};
+
+function browse(rpc: Record<string, (input: unknown) => unknown> = {}) {
+  const calls: { method: string; input: unknown }[] = [];
+  const record =
+    (method: string, answer: (input: unknown) => unknown) =>
+    (input: unknown) => {
+      calls.push({ method, input });
+      return answer(input);
+    };
+  const slot = renderSlot(
+    section(),
+    {},
+    {
+      rpc: {
+        "connections.list": () => ({ connections: [], projects: [] }),
+        "registry.settings": record(
+          "registry.settings",
+          () => officialSettings,
+        ),
+        "registry.search": record("registry.search", () => ({
+          host: "registry.modelcontextprotocol.io",
+          official: true,
+          entries: [registryEntry, templated, deprecated],
+          packageOnly: 2,
+          nextCursor: "ai.axad/axad:1.0.0",
+        })),
+        "registry.entry": record("registry.entry", () => ({
+          host: "registry.modelcontextprotocol.io",
+          official: true,
+          entry: null,
+          icon: null,
+        })),
+        "connections.preview": record("connections.preview", () => ({
+          preview: null,
+          skipped: null,
+        })),
+        "connections.add": record("connections.add", () => {
+          throw new Error("not in this test");
+        }),
+        ...Object.fromEntries(
+          Object.entries(rpc).map(([method, answer]) => [
+            method,
+            record(method, answer),
+          ]),
+        ),
+      },
+    },
+  );
+  return { slot, calls };
+}
+
+async function openBrowse(slot: ReturnType<typeof browse>["slot"]) {
+  fireEvent.click(await slot.findByRole("button", { name: "Add connection" }));
+  const tab = slot.getByRole("tab", { name: "Browse" });
+  fireEvent.mouseDown(tab);
+  fireEvent.click(tab);
+  return slot.findByRole("region", {
+    name: "Servers in registry.modelcontextprotocol.io",
+  });
+}
+
+describe("browsing the MCP registry", () => {
+  it("lists remote servers with the publisher's label and counts the rest", async () => {
+    const { slot, calls } = browse();
+    const list = await openBrowse(slot);
+    expect(list.textContent).toContain("EasyVoice");
+    expect(list.textContent).toContain("asks for a key in Authorization");
+    expect(list.textContent).toContain("Deprecated");
+    expect(list.textContent).toContain(
+      "2 more run as a command on a machine; not shown yet.",
+    );
+    expect(
+      slot.getByText(
+        /^Searches are sent to registry\.modelcontextprotocol\.io\./u,
+      ),
+    ).toBeTruthy();
+    expect(calls.filter((call) => call.method === "registry.search")).toEqual([
+      { method: "registry.search", input: { query: "", cursor: null } },
+    ]);
+    fireEvent.click(slot.getByRole("button", { name: /Axad/u }));
+    expect(
+      slot.getByText("Renamed to ai.axad/language-tutor: use that entry."),
+    ).toBeTruthy();
+  });
+
+  it("fills the Remote server form from an entry, with no key value and nothing added", async () => {
+    const { slot, calls } = browse();
+    await openBrowse(slot);
+    fireEvent.click(slot.getByRole("button", { name: /EasyVoice/u }));
+    expect(
+      slot.getByText(
+        "Listed in registry.modelcontextprotocol.io — the publisher's description; bb has not checked the server. The registry checked that the publisher controls easyvoice.ae.",
+      ),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({
+          method: "registry.entry",
+          input: { name: "ae.easyvoice/tts" },
+        }),
+      ),
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Add…" }));
+    const address = await slot.findByLabelText("Server address");
+    expect(address).toHaveProperty("value", "https://easyvoice.ae/api/mcp");
+    expect(slot.getByLabelText("Name")).toHaveProperty("value", "EasyVoice");
+    expect(slot.getByLabelText("Header")).toHaveProperty(
+      "value",
+      "Authorization",
+    );
+    expect(slot.getByLabelText("Value")).toHaveProperty("value", "");
+    expect(
+      slot.getByText(
+        "From registry.modelcontextprotocol.io. Nothing is added until you press Add.",
+      ),
+    ).toBeTruthy();
+    await pause(700);
+    expect(
+      calls.filter(
+        (call) =>
+          call.method === "connections.add" ||
+          call.method === "connections.preview",
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps Add off until every placeholder in the address is filled", async () => {
+    const { slot } = browse();
+    await openBrowse(slot);
+    const row = slot.getByRole("button", { name: /AutoRFP/u });
+    expect(row.textContent).toContain("{api_host}");
+    fireEvent.click(row);
+    const add = slot.getByRole("button", { name: "Add…" });
+    expect(add).toHaveProperty("disabled", true);
+    const field = slot.getByLabelText("api_host");
+    fireEvent.change(field, { target: { value: "evil.example/x?" } });
+    expect(add).toHaveProperty("disabled", true);
+    fireEvent.change(field, { target: { value: "api.eu.autorfp.ai" } });
+    expect(add).toHaveProperty("disabled", false);
+    fireEvent.click(add);
+    expect(await slot.findByLabelText("Server address")).toHaveProperty(
+      "value",
+      "https://api.eu.autorfp.ai/mcp",
+    );
+  });
+
+  it("searches after a pause with three characters, and loads more pages", async () => {
+    const { slot, calls } = browse();
+    await openBrowse(slot);
+    const search = slot.getByLabelText(
+      "Search registry.modelcontextprotocol.io",
+    );
+    fireEvent.change(search, { target: { value: "ea" } });
+    expect(slot.getByText("Type at least three characters.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "easy" } });
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "registry.search",
+        input: { query: "easy", cursor: null },
+      }),
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Show more" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "registry.search",
+        input: { query: "easy", cursor: "ai.axad/axad:1.0.0" },
+      }),
+    );
+    expect(
+      calls.some(
+        (call) =>
+          call.method === "registry.search" &&
+          JSON.stringify(call.input).includes('"ea"'),
+      ),
+    ).toBe(false);
+  });
+
+  it("says when the registry can't be reached and tries again", async () => {
+    let fail = true;
+    const { slot } = browse({
+      "registry.search": () => {
+        if (fail)
+          throw new Error("Can't reach registry.modelcontextprotocol.io.");
+        return {
+          host: "registry.modelcontextprotocol.io",
+          official: true,
+          entries: [registryEntry],
+          packageOnly: 0,
+          nextCursor: null,
+        };
+      },
+    });
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    const tab = slot.getByRole("tab", { name: "Browse" });
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+    const alert = await slot.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "Can't reach registry.modelcontextprotocol.io.",
+    );
+    fail = false;
+    fireEvent.click(slot.getByRole("button", { name: "Try again" }));
+    expect(
+      await slot.findByRole("button", { name: /EasyVoice/u }),
+    ).toBeTruthy();
+  });
+
+  it("lets the person allow agents to search", async () => {
+    const { slot, calls } = browse({
+      "registry.setSettings": (input) => ({
+        ...officialSettings,
+        ...Object(input),
+      }),
+    });
+    await openBrowse(slot);
+    fireEvent.click(slot.getByRole("button", { name: "Registry settings" }));
+    fireEvent.click(
+      await slot.findByRole("switch", {
+        name: "Agents can search the registry",
+      }),
+    );
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        method: "registry.setSettings",
+        input: { agentsCanSearch: true },
+      }),
+    );
+  });
+});

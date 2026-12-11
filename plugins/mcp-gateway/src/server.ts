@@ -37,7 +37,21 @@ import {
   createServerCards,
   previewInputSchema,
   previewOutputSchema,
+  serverPreviewSchema,
 } from "./server-card.js";
+import {
+  REGISTRY_MIGRATIONS,
+  RegistryError,
+  catalogHost,
+  createRegistry,
+  registerRegistryTool,
+  registryEntryInputSchema,
+  registryEntryOutputSchema,
+  registrySearchInputSchema,
+  registrySearchOutputSchema,
+  registrySettingsSchema,
+  setRegistrySettingsSchema,
+} from "./registry.js";
 import { stdioHostContract } from "./stdio/contract.js";
 import { STDIO_MIGRATIONS, createLaunchService } from "./stdio/launch.js";
 import type { MachineInfo } from "./stdio/launch.js";
@@ -124,6 +138,26 @@ export const rpcContract = defineRpcContract({
   "connections.preview": {
     input: previewInputSchema,
     output: previewOutputSchema,
+  },
+  "registry.settings": { input: z.null(), output: registrySettingsSchema },
+  "registry.setSettings": {
+    input: setRegistrySettingsSchema,
+    output: registrySettingsSchema,
+  },
+  "registry.search": {
+    input: registrySearchInputSchema,
+    output: registrySearchOutputSchema,
+  },
+  "registry.entry": {
+    input: registryEntryInputSchema,
+    output: registryEntryOutputSchema,
+  },
+  "registry.catalog": {
+    input: z.strictObject({ domain: z.string().min(1).max(300) }),
+    output: z.strictObject({
+      host: z.string(),
+      servers: z.array(serverPreviewSchema),
+    }),
   },
   "connections.reviewCommand": {
     input: reviewCommandInputSchema,
@@ -220,6 +254,12 @@ async function refusing<T>(run: () => T | Promise<T>): Promise<T> {
         message: error.message,
       });
     }
+    if (error instanceof RegistryError) {
+      throw new experimental_PluginRpcRefusal({
+        code: "invalid",
+        message: error.message,
+      });
+    }
     if (error instanceof LaunchRefusedError) {
       throw new experimental_PluginRpcRefusal({
         code: "forbidden",
@@ -255,6 +295,7 @@ export function setUpGateway(
     ...IMPORT_MIGRATIONS,
     ...STDIO_MIGRATIONS,
     ...CLI_TOKEN_MIGRATIONS,
+    ...REGISTRY_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
@@ -361,6 +402,9 @@ export function setUpGateway(
   const serverCards = createServerCards({
     log: (event, detail) => bb.log.debug(`${event} ${JSON.stringify(detail)}`),
   });
+  const registry = createRegistry(db, serverCards, {
+    log: (event, detail) => bb.log.debug(`${event} ${JSON.stringify(detail)}`),
+  });
   for (const event of ["thread.archived", "thread.deleted"] as const) {
     bb.events.on(event, ({ thread }) => skills.forgetThread(thread.id));
   }
@@ -433,6 +477,21 @@ export function setUpGateway(
     "connections.add": (input) => refusing(() => service.add(input)),
     "connections.preview": ({ url, reach }) =>
       serverCards.preview(url, { reach }),
+    "registry.settings": () => registry.settings(),
+    "registry.setSettings": (update) =>
+      refusing(() => registry.setSettings(update)),
+    "registry.search": (input) => refusing(() => registry.search(input)),
+    "registry.entry": ({ name }) => refusing(() => registry.entry(name)),
+    "registry.catalog": ({ domain }) =>
+      refusing(async () => {
+        const host = catalogHost(domain);
+        return {
+          host,
+          servers: await serverCards.readCatalog(`https://${host}`, {
+            reach: "person",
+          }),
+        };
+      }),
     "connections.update": ({ connection, update }) =>
       refusing(async () => ({
         connection: await service.update(connection, update),
@@ -561,6 +620,7 @@ export function setUpGateway(
     manage.askLaunch({ threadId, connectionId: connection.id, signal });
 
   registerAgentTools(bb, { service, gateway, manage, snapshots, skills });
+  registerRegistryTool(bb, registry);
   registerSkillMentions(bb, skills);
 
   bb.cli.register(
