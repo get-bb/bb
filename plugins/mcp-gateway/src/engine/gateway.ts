@@ -288,9 +288,8 @@ export interface Gateway {
     name: string;
     arguments: Record<string, unknown>;
     principal: Principal;
-    confirmed: boolean;
     signal: AbortSignal;
-  }): Promise<AppToolAnswer>;
+  }): Promise<CallToolResult>;
 
   readAppResource(input: {
     connectionId: string;
@@ -649,10 +648,6 @@ function jsonRpcError(status: number, code: number, message: string): Response {
     { status },
   );
 }
-
-export type AppToolAnswer =
-  | { status: "done"; result: CallToolResult }
-  | { status: "ask"; tool: Tool };
 
 export class AppRefusedError extends Error {
   constructor(message: string) {
@@ -3273,7 +3268,6 @@ export function createGateway(options: GatewayOptions): Gateway {
       name,
       arguments: args,
       principal,
-      confirmed,
       signal,
     }) {
       const { upstream, target } = await appTarget(connectionId, principal);
@@ -3294,11 +3288,8 @@ export function createGateway(options: GatewayOptions): Gateway {
           `${target.name} does not let its apps call ${name}`,
         );
       }
-      if (!confirmed && tool.annotations?.readOnlyHint !== true) {
-        return { status: "ask", tool };
-      }
       const definition = tool;
-      const result = await withSignIn(
+      return withSignIn(
         principal,
         signal,
         name,
@@ -3322,7 +3313,6 @@ export function createGateway(options: GatewayOptions): Gateway {
         },
         toolError,
       );
-      return { status: "done", result };
     },
     async readAppResource({ connectionId, uri, principal, signal }) {
       const { upstream, target } = await appTarget(connectionId, principal);

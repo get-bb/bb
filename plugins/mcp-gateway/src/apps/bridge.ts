@@ -169,7 +169,7 @@ export function createAppBridge(options: AppBridgeOptions): AppBridge {
         answer(
           id,
           host.callTool(parsed.data.name, parsed.data.arguments ?? {}),
-          "The person did not allow this call",
+          "bb refused this call",
         );
         return;
       }
