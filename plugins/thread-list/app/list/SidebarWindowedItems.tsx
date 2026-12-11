@@ -15,6 +15,7 @@ import {
   type SidebarWindowedNavigationEntry,
 } from "./sidebarThreadShortcuts.js";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
+import { SIDEBAR_SELECTION_THREAD_IDS_ATTRIBUTE } from "../selection/threadSelection.js";
 
 const WINDOW_VIEWPORT_MARGIN_PX = 240;
 const DEFAULT_ROW_HEIGHT_PX = 30;
@@ -32,6 +33,7 @@ interface SidebarWindowedItemsProps {
   getNavigationEntries?: (
     index: number,
   ) => readonly SidebarWindowedNavigationEntry[];
+  getSelectionThreadIds?: (index: number) => readonly string[];
   renderItem: (index: number) => ReactNode;
 }
 
@@ -84,6 +86,7 @@ export function SidebarWindowedItems({
   estimateRows,
   alwaysMountedKeys = EMPTY_KEY_SET,
   getNavigationEntries,
+  getSelectionThreadIds,
   renderItem,
 }: SidebarWindowedItemsProps) {
   const scrollArea = useSidebarScrollArea();
@@ -302,6 +305,7 @@ export function SidebarWindowedItems({
         rowsByKeyRef.current.set(key, rows);
         let placeholderHeight: number | undefined;
         let navigationValue: string | undefined;
+        let selectionValue: string | undefined;
         if (!isRealized) {
           const measured = measuredHeightsRef.current.get(key);
           placeholderHeight =
@@ -313,6 +317,11 @@ export function SidebarWindowedItems({
             entries && entries.length > 0
               ? encodeSidebarWindowedNavigationEntries(entries)
               : undefined;
+          const selectionThreadIds = getSelectionThreadIds?.(index);
+          selectionValue =
+            selectionThreadIds && selectionThreadIds.length > 0
+              ? selectionThreadIds.join(" ")
+              : undefined;
         }
         return (
           <div
@@ -321,6 +330,9 @@ export function SidebarWindowedItems({
             data-sidebar-windowed-item=""
             {...(navigationValue !== undefined
               ? { [SIDEBAR_WINDOWED_NAV_ATTRIBUTE]: navigationValue }
+              : undefined)}
+            {...(selectionValue !== undefined
+              ? { [SIDEBAR_SELECTION_THREAD_IDS_ATTRIBUTE]: selectionValue }
               : undefined)}
             style={isRealized ? undefined : { height: placeholderHeight }}
           >
