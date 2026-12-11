@@ -89,6 +89,12 @@ export function signInLabel(
   return `Signed in · until ${time}`;
 }
 
+export function reasonSentence(reason: string | null): string {
+  const said = reason?.trim() ?? "";
+  if (said === "") return "";
+  return /[.!?…]["'”’)\]]*$/u.test(said) ? said : `${said}.`;
+}
+
 export function signInEndedText(endedAt: number): string {
   const time = new Date(endedAt).toLocaleString(undefined, {
     dateStyle: "medium",
