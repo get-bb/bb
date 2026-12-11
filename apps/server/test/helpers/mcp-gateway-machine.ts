@@ -58,7 +58,12 @@ export async function connectGatewayMachine(
   cleanup(async () => {
     responder.unregister();
     await harness.experimental_dispose();
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   });
   return {
     hostId: host.id,
