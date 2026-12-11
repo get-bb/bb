@@ -79,6 +79,13 @@ export const connectionSchema = storedConnectionSchema.extend({
       hasToken: z.boolean(),
     })
     .nullable(),
+  authorizationServer: z
+    .strictObject({
+      authorizationServer: z.string(),
+      label: z.string(),
+      listed: z.number(),
+    })
+    .nullable(),
   projects: z.array(
     z.strictObject({ projectId: z.string(), enabled: z.boolean() }),
   ),
@@ -252,7 +259,7 @@ export interface ConnectionAccess {
   target(connection: ResolvedConnection): UpstreamTarget;
   oauth: Pick<
     OAuthManager,
-    "forget" | "summaries" | "needsSignIn" | "machines"
+    "forget" | "summaries" | "needsSignIn" | "machines" | "choices"
   >;
   switches: AccessStore;
   launch?: LaunchService;
@@ -358,6 +365,7 @@ export function createConnectionService(
     signIn: access.oauth.summaries().get(connection.id) ?? null,
     ...signInNeeds(access.oauth.needsSignIn(), connection.id),
     machine: access.oauth.machines().get(connection.id) ?? null,
+    authorizationServer: access.oauth.choices().get(connection.id) ?? null,
     projects: switches.overrides(connection.id).projects,
   });
   const launchService = (): LaunchService => {
@@ -392,12 +400,14 @@ export function createConnectionService(
     const signIns = access.oauth.summaries();
     const needs = access.oauth.needsSignIn();
     const machines = access.oauth.machines();
+    const chosen = access.oauth.choices();
     return store.list().map((connection) => ({
       ...connection,
       launch: launchOf(connection),
       signIn: signIns.get(connection.id) ?? null,
       ...signInNeeds(needs, connection.id),
       machine: machines.get(connection.id) ?? null,
+      authorizationServer: chosen.get(connection.id) ?? null,
       projects: switches.overrides(connection.id).projects,
     }));
   };
