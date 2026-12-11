@@ -7,9 +7,11 @@ import { textInput } from "../helpers/prompt-input.js";
 import {
   api,
   completedTurns,
+  contextClears,
   createServerPlacedThread,
   getThread,
   send,
+  sendClearCommand,
   storedRows,
   storedTypes,
   waitFor,
@@ -487,6 +489,46 @@ describe("a provider placed in the bb server", () => {
       "interrupted",
       "completed",
     ]);
+  });
+
+  it("A7: clearing the context, by the route or by /clear, starts a new provider thread with no environment", async () => {
+    const thread = await createThread(harness, "hello server");
+    await waitForTimeline(harness, thread.id, "echo: hello server");
+    await waitForStatus(harness, thread.id, "idle");
+
+    await api(harness, "POST", `/threads/${thread.id}/context/clear`);
+    expect(contextClears(harness, thread.id)).toBe(1);
+    await send(harness, thread.id, "after the route clear");
+    await waitForTimeline(harness, thread.id, "echo: after the route clear");
+    await waitForStatus(harness, thread.id, "idle");
+
+    await expect(sendClearCommand(harness, thread.id)).resolves.toEqual({
+      ok: true,
+      delivery: "sent",
+      messageSequence: null,
+    });
+    expect(contextClears(harness, thread.id)).toBe(2);
+    await send(harness, thread.id, "after the command clear");
+    await waitForTimeline(harness, thread.id, "echo: after the command clear");
+    await waitForStatus(harness, thread.id, "idle");
+
+    expect(completedTurns(harness, thread.id)).toEqual([
+      "completed",
+      "completed",
+      "completed",
+    ]);
+    expect(bridgeCalls(thread.id)).toEqual([
+      "threadStart",
+      "turnStart",
+      "threadStart",
+      "turnStart",
+      "threadStart",
+      "turnStart",
+    ]);
+    expect(await getThread(harness, thread.id)).toMatchObject({
+      environmentId: null,
+      status: "idle",
+    });
   });
 
   it("runs a plugin tool the bridge calls and settles a turn the bridge refuses", async () => {

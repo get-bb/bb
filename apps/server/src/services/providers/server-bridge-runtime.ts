@@ -638,7 +638,11 @@ export function createServerBridgeRuntime(
     async submitTurn(turn) {
       const options = toBridgeOptions(turn.options, turn.instructions);
       let session = sessions.get(turn.threadId);
-      if (session === undefined || !session.attached) {
+      if (
+        session === undefined ||
+        !session.attached ||
+        session.providerThreadId !== turn.providerThreadId
+      ) {
         resetAssembly(turn.threadId);
         const construction = {
           threadId: turn.threadId,

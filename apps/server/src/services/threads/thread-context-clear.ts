@@ -13,12 +13,14 @@ import { appendThreadEvent } from "./thread-events.js";
 import { stopThreadForCurrentState } from "./thread-lifecycle.js";
 import { buildThreadStatusChangeMetadata } from "./thread-runtime-display.js";
 import { requestQueuedMessageDispatch } from "./queued-message-dispatch.js";
+import { isServerPlacedProvider } from "./server-placed-thread.js";
+import { requireThreadCommandEnvironment } from "./thread-command-environment.js";
 
 export async function clearThreadContext(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: {
     beforeCommitInTransaction?: (args: { tx: DbTransaction }) => void;
-    environment: Pick<Environment, "hostId" | "id">;
+    environment: Pick<Environment, "hostId" | "id"> | null;
     thread: Thread;
   },
 ): Promise<void> {
@@ -86,4 +88,14 @@ export async function clearThreadContext(
     kind: "thread-ready",
     threadId: args.thread.id,
   });
+}
+
+export async function clearThreadContextOnRequest(
+  deps: LoggedPendingInteractionWorkSessionDeps,
+  thread: Thread,
+): Promise<void> {
+  const environment = isServerPlacedProvider(deps, thread.providerId)
+    ? null
+    : await requireThreadCommandEnvironment(deps, { thread });
+  await clearThreadContext(deps, { environment, thread });
 }
