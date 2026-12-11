@@ -1,5 +1,8 @@
 import { serve } from "@hono/node-server";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  makeThreadResponse,
+} from "@get-bb/plugin-sdk/testing";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -393,6 +396,30 @@ describe("the gateway plugin", () => {
       expect(await pending).toEqual({
         content: [{ type: "text", text: `colour(${era}): teal` }],
       });
+    },
+  );
+
+  it.each(["thread.archived", "thread.deleted"] as const)(
+    "withdraws the question and ends the call when its thread is %s",
+    async (event) => {
+      const url = await listen("legacy");
+      const { host, cli } = load();
+      await cli("add", url, "--name", "Fake");
+      const pending = host.harness.behavior.callAgentTool(
+        "bb_mcp_call_tool",
+        { name: "fake__ask_color" },
+        { threadId: "thr_asks" },
+      );
+      await expect
+        .poll(() => host.harness.inspection.pendingInteractions.length)
+        .toBe(1);
+      await host.harness.behavior.emitThreadEvent(event, {
+        thread: makeThreadResponse({ id: "thr_asks" }),
+      });
+      expect(JSON.stringify(await pending)).toContain("its thread was stopped");
+      await expect
+        .poll(() => host.harness.inspection.pendingInteractions.length)
+        .toBe(0);
     },
   );
 

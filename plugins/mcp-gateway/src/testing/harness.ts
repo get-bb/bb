@@ -227,7 +227,7 @@ export async function modernRequest(
     principal: Principal;
     method: string;
     params: Record<string, unknown>;
-    elicitation?: boolean;
+    elicitation?: boolean | "url";
     extensions?: Record<string, Record<string, unknown>>;
   },
 ): Promise<z.infer<typeof rpcReplySchema> & { status: number }> {
@@ -235,7 +235,11 @@ export async function modernRequest(
   const name: Record<string, string> =
     typeof named === "string" ? { "mcp-name": named } : {};
   const capabilities = {
-    ...(input.elicitation === false ? {} : { elicitation: { form: {} } }),
+    ...(input.elicitation === false
+      ? {}
+      : input.elicitation === "url"
+        ? { elicitation: { form: {}, url: {} } }
+        : { elicitation: { form: {} } }),
     ...(input.extensions === undefined ? {} : { extensions: input.extensions }),
   };
   const response = await gateway.handle(
