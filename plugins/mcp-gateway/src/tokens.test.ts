@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { createSecretBox } from "./secrets.js";
 import {
   ROTATION_GRACE_MS,
@@ -130,5 +131,105 @@ describe("session tokens", () => {
         ttlMs: 60_000,
       }),
     ).not.toBe(moved);
+  });
+});
+
+describe("a thread's stored token", () => {
+  const stored = (db: Database.Database, threadId: string) =>
+    z
+      .object({ nonce: z.string(), sealed: z.string() })
+      .parse(
+        db
+          .prepare(
+            "SELECT nonce, sealed FROM session_tokens WHERE thread_id = ?",
+          )
+          .get(threadId),
+      );
+
+  it("is sealed for its thread: a row moved to another thread does not hand that thread the token", () => {
+    const db = database();
+    const tokens = createSessionTokens(createSecretBox(randomBytes(32)), {
+      db,
+    });
+    const first = tokens.forThread({ ...SUBJECT, ttlMs: 600_000 });
+    db.prepare("UPDATE session_tokens SET thread_id = ?").run("thr_2");
+    const other = tokens.forThread({
+      ...SUBJECT,
+      threadId: "thr_2",
+      ttlMs: 600_000,
+    });
+    expect(other).not.toBe(first);
+    expect(tokens.verify(other)).toMatchObject({ threadId: "thr_2" });
+  });
+
+  it("is refused when its row names another machine or project than the token does", () => {
+    const db = database();
+    const tokens = createSessionTokens(createSecretBox(randomBytes(32)), {
+      db,
+    });
+    const first = tokens.forThread({ ...SUBJECT, ttlMs: 600_000 });
+    db.prepare("UPDATE session_tokens SET host_id = ?").run("host_2");
+    const moved = tokens.forThread({
+      ...SUBJECT,
+      hostId: "host_2",
+      ttlMs: 600_000,
+    });
+    expect(moved).not.toBe(first);
+    expect(tokens.verify(moved)).toMatchObject({ hostId: "host_2" });
+  });
+
+  it("is refused when the sealed value was altered, and a fresh one is minted", () => {
+    const db = database();
+    const tokens = createSessionTokens(createSecretBox(randomBytes(32)), {
+      db,
+    });
+    const first = tokens.forThread({ ...SUBJECT, ttlMs: 600_000 });
+    const { sealed } = stored(db, SUBJECT.threadId);
+    const flipped = sealed.slice(0, -2) + (sealed.endsWith("A") ? "BB" : "AA");
+    db.prepare("UPDATE session_tokens SET sealed = ?").run(flipped);
+    const next = tokens.forThread({ ...SUBJECT, ttlMs: 600_000 });
+    expect(next).not.toBe(first);
+    expect(tokens.verify(next)).toMatchObject(SUBJECT);
+  });
+
+  it("keeps a token sealed before it named the thread, and seals it again for the thread", () => {
+    const box = createSecretBox(randomBytes(32));
+    const db = database();
+    const tokens = createSessionTokens(box, { db });
+    const first = tokens.forThread({ ...SUBJECT, ttlMs: 600_000 });
+    const { nonce } = stored(db, SUBJECT.threadId);
+    db.prepare("UPDATE session_tokens SET sealed = ?").run(
+      box.seal(first, `session-token:${nonce}`),
+    );
+    expect(tokens.forThread({ ...SUBJECT, ttlMs: 600_000 })).toBe(first);
+    const resealed = stored(db, SUBJECT.threadId).sealed;
+    expect(box.open(resealed, `session-token:${nonce}`)).toBeNull();
+    expect(
+      box.open(resealed, `session-token:${SUBJECT.threadId}:${nonce}`),
+    ).toBe(first);
+  });
+
+  it("is forgotten with the thread", () => {
+    const db = database();
+    const tokens = createSessionTokens(createSecretBox(randomBytes(32)), {
+      db,
+    });
+    const first = tokens.forThread({ ...SUBJECT, ttlMs: 600_000 });
+    tokens.revokeThread(SUBJECT.threadId);
+    expect(db.prepare("SELECT * FROM session_tokens").all()).toEqual([]);
+    expect(tokens.verify(first)).toBeNull();
+    expect(tokens.forThread({ ...SUBJECT, ttlMs: 600_000 })).not.toBe(first);
+  });
+
+  it("is useless after the plugin's key is reset: the old token is refused and the thread gets a new one", () => {
+    const db = database();
+    const first = createSessionTokens(createSecretBox(randomBytes(32)), {
+      db,
+    }).forThread({ ...SUBJECT, ttlMs: 600_000 });
+    const reset = createSessionTokens(createSecretBox(randomBytes(32)), { db });
+    expect(reset.verify(first)).toBeNull();
+    const next = reset.forThread({ ...SUBJECT, ttlMs: 600_000 });
+    expect(next).not.toBe(first);
+    expect(reset.verify(next)).toMatchObject(SUBJECT);
   });
 });
