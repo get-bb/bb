@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useSyncExternalStore } from "react";
 import {
   type ExperimentalThreadContextCardProps,
   type ExperimentalThreadContextSegmentInput,
@@ -6,7 +6,6 @@ import {
   type ExperimentalThreadInfoProps,
   experimental_Icon as Icon,
   experimental_InfoList as InfoList,
-  experimental_InfoListRow as InfoListRow,
   experimental_InfoSection as InfoSection,
   experimental_ThreadContextCardRow as ThreadContextCardRow,
   experimental_useExperiment,
@@ -332,8 +331,10 @@ function ConnectionRow({
     </span>
   );
   const title = `${entry.name}: ${entry.command ?? entry.url}`;
+  const switchId = useId();
   const toggle = (
     <Switch
+      id={switchId}
       size="sm"
       aria-label={`${entry.name} in this thread`}
       checked={entry.on}
@@ -357,23 +358,26 @@ function ConnectionRow({
     );
   }
   return (
-    <InfoListRow
-      leading={
-        <span className="flex items-center text-subtle-foreground [&_[data-icon-root]]:size-3">
+    <li className="relative -mx-1 flex h-6 min-w-0 items-center gap-1.5 rounded px-1 transition-colors has-[:focus-visible]:bg-state-hover max-md:pointer-coarse:h-10">
+      <label
+        htmlFor={switchId}
+        title={title}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 self-stretch"
+      >
+        <span className="flex size-3 shrink-0 items-center justify-center text-subtle-foreground [&_[data-icon-root]]:size-3">
           <Icon name="Plug02" aria-hidden />
         </span>
-      }
-      name={name}
-      title={title}
-      trailing={
-        <span className="relative z-10 flex shrink-0 items-center gap-1.5">
-          {word === null ? null : (
-            <span className="text-2xs text-subtle-foreground">{word}</span>
-          )}
-          {toggle}
+        <span className="min-w-0 flex-1 truncate text-xs leading-5">
+          {name}
         </span>
-      }
-    />
+        {word === null ? null : (
+          <span className="shrink-0 text-2xs text-subtle-foreground">
+            {word}
+          </span>
+        )}
+      </label>
+      {toggle}
+    </li>
   );
 }
 
@@ -469,7 +473,7 @@ function ManageButton() {
   return (
     <button
       type="button"
-      className="rounded-sm px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex items-center rounded-sm px-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:pointer-coarse:min-h-10 max-md:pointer-coarse:px-3"
       onClick={() => navigate.experimental_toSettings()}
     >
       Manage
@@ -540,19 +544,21 @@ export function ThreadConnectionsChip({
   if (state === null || state.connections.length === 0) return null;
   const label = chipLabel(state.count);
   return (
-    <SectionToggleButton
-      buttonRef={toggleRef}
-      fillRow
-      id={toggleId(threadId)}
-      controlsId={bodyId(threadId)}
-      icon={<Icon name="Plug02" className="size-3.5 shrink-0" aria-hidden />}
-      label={label}
-      compactLabel={String(state.count)}
-      hideLabelInCompact={segments.length > 2}
-      ariaLabel={`MCP connections: ${label}`}
-      isExpanded={isExpanded}
-      onToggle={onToggle}
-    />
+    <div className="contents max-md:pointer-coarse:[&>button]:min-h-10">
+      <SectionToggleButton
+        buttonRef={toggleRef}
+        fillRow
+        id={toggleId(threadId)}
+        controlsId={bodyId(threadId)}
+        icon={<Icon name="Plug02" className="size-3.5 shrink-0" aria-hidden />}
+        label={label}
+        compactLabel={String(state.count)}
+        hideLabelInCompact={segments.length > 2}
+        ariaLabel={`MCP connections: ${label}`}
+        isExpanded={isExpanded}
+        onToggle={onToggle}
+      />
+    </div>
   );
 }
 
