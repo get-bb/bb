@@ -145,7 +145,7 @@ function TimelineTitleSegmentView({
   const widthClass = wrap
     ? "whitespace-pre-wrap"
     : segment.truncate
-      ? "min-w-0 truncate whitespace-pre"
+      ? "min-w-0 overflow-hidden text-ellipsis whitespace-pre"
       : "shrink-0 whitespace-pre";
   const toneClass =
     segment.accent !== undefined
