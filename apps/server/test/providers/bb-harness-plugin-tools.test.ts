@@ -457,16 +457,8 @@ describe("bb harness: tools that other plugins register", () => {
       "- plugins: Tools that bb's plugins add. They run inside the bb server, not on a machine, and take no `machine`.";
     const codeOnly = seen["code-only"]?.prompt ?? "";
     expect(codeOnly).toContain(pluginsLine);
-    expect(codeOnly).toContain("### `fixture_note`");
-    expect(codeOnly).toContain(
-      "Keep a note in the fixture's notebook and say it back.",
-    );
-    expect(codeOnly).toMatch(/text: string/u);
-    expect(codeOnly).toMatch(/times\?: number/u);
-    expect(codeOnly).toContain("What to note.");
-    expect(codeOnly).toContain("### `fixture_dashed` (`fixture-dashed`)");
-    // In both modes the plugin's tools are offered to the model directly, so the
-    // `codemode` section names their namespace but does not repeat their declarations.
+    expect(codeOnly).not.toContain("### `fixture_note`");
+    expect(codeOnly).not.toContain("### `fixture_dashed`");
     const both = seen.both?.prompt ?? "";
     expect(both).toContain(pluginsLine);
     expect(both).not.toContain("### `fixture_note`");

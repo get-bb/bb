@@ -48,6 +48,7 @@ import { createScriptJobs } from "./src/script-jobs.js";
 import { createScriptOutputs } from "./src/script-outputs.js";
 import { createScriptSpool } from "./src/script-spool.js";
 import { createPluginTools } from "./src/plugin-tools.js";
+import { createPromptSections } from "./src/prompt-sections.js";
 import { createShownPictures } from "./src/shown-pictures.js";
 import { createSkillTool } from "./src/skill-tool.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
@@ -326,9 +327,21 @@ export default function plugin(bb: BbPluginApi): void {
         ...toolsExtension,
         hooks: [...toolsExtension.hooks, ...idle.hooks],
       };
+      const promptSections = createPromptSections({
+        harness: () => server.current(),
+        resolveModel: (ref) =>
+          agentModels.models.getModel(ref.provider, ref.modelId),
+        install: (extension) => {
+          server.install(extension);
+        },
+      });
       const server = createServerHarness({
         directory: bb.storage.experimental_directory(),
-        extensions: [ownTools, ...codeMode.extensions],
+        extensions: [
+          ownTools,
+          ...codeMode.extensions,
+          promptSections.coreExtension,
+        ],
         resolveModels: () => agentModels.models,
         compaction: {
           modelOverrides: largeWindowOverrides(() => agentModels.models),
@@ -383,17 +396,35 @@ export default function plugin(bb: BbPluginApi): void {
           ]),
           log,
         }),
-        agentChange: async ({ pluginToolExtensions, instructions }) => {
+        restorePrompt: (harness, conversationId) =>
+          promptSections.restore(harness, conversationId),
+        agentChange: async ({
+          conversation,
+          model,
+          pluginToolExtensions,
+          instructions,
+        }) => {
           const chosen = await settings.get();
           const mode = toCodeMode(chosen.toolMode);
           scriptWorkers = chosen.scriptWorkers ?? SCRIPT_WORKERS;
+          const toolExtensions = [ownTools, ...pluginToolExtensions];
+          const codeChange = codeMode.agentChange(mode, toolExtensions);
+          const prompt = await promptSections.prepareTurn({
+            conversation,
+            model,
+            mode,
+            core: systemPromptFor(mode, { webSearch: true }),
+            more: instructions,
+            toolExtensions,
+          });
+          const baseExtensions = Array.isArray(codeChange.extensions)
+            ? codeChange.extensions
+            : [];
           return {
-            ...codeMode.agentChange(mode, [ownTools, ...pluginToolExtensions]),
-            instructions: systemPromptFor(mode, {
-              webSearch: true,
-              pluginTools: pluginToolExtensions.length > 0,
-              more: instructions,
-            }),
+            ...codeChange,
+            extensions: [...baseExtensions, ...prompt.extensions],
+            instructions: null,
+            environmentUpdate: prompt.environmentUpdate,
           };
         },
       });
