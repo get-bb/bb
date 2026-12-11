@@ -144,6 +144,7 @@ function buildPromptArea({
         providerCommands={null}
         sessionOptions={null}
         modelFallback={null}
+        failedTurnNotice={null}
         pendingInteractions={pendingInteractions}
         queuedMessageCount={0}
         pendingTodos={null}
