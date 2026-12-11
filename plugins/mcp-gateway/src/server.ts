@@ -33,6 +33,11 @@ import { setUpSignIn } from "./oauth/plugin.js";
 import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
 import { OAUTH_MIGRATIONS } from "./oauth/store.js";
 import { loadSecretBox } from "./secrets.js";
+import {
+  createServerCards,
+  previewInputSchema,
+  previewOutputSchema,
+} from "./server-card.js";
 import { stdioHostContract } from "./stdio/contract.js";
 import { STDIO_MIGRATIONS, createLaunchService } from "./stdio/launch.js";
 import type { MachineInfo } from "./stdio/launch.js";
@@ -115,6 +120,10 @@ export const rpcContract = defineRpcContract({
       connection: connectionSchema,
       probe: probeResultSchema,
     }),
+  },
+  "connections.preview": {
+    input: previewInputSchema,
+    output: previewOutputSchema,
   },
   "connections.reviewCommand": {
     input: reviewCommandInputSchema,
@@ -349,6 +358,9 @@ export function setUpGateway(
     bb.realtime.publish(ACCESS_CHANNEL, { at: Date.now() });
   };
   const skills = createSkillLoader({ gateway, log });
+  const serverCards = createServerCards({
+    log: (event, detail) => bb.log.debug(`${event} ${JSON.stringify(detail)}`),
+  });
   for (const event of ["thread.archived", "thread.deleted"] as const) {
     bb.events.on(event, ({ thread }) => skills.forgetThread(thread.id));
   }
@@ -419,6 +431,8 @@ export function setUpGateway(
       projects: await projects(),
     }),
     "connections.add": (input) => refusing(() => service.add(input)),
+    "connections.preview": ({ url, reach }) =>
+      serverCards.preview(url, { reach }),
     "connections.update": ({ connection, update }) =>
       refusing(async () => ({
         connection: await service.update(connection, update),
