@@ -52,7 +52,12 @@ import type {
   Extensions,
   JsonObject,
 } from "./extensions.js";
-import { Interactor, UnanswerableError } from "./interact.js";
+import {
+  Interactor,
+  InterruptedByRestartError,
+  ThreadStoppedError,
+  UnanswerableError,
+} from "./interact.js";
 import type { AskUser, Caller } from "./interact.js";
 import {
   exposedName,
@@ -186,6 +191,8 @@ export interface Gateway {
   }>;
 
   catalogChanged(): void;
+
+  stopThread(threadId: string): number;
 
   callTool(input: {
     name: string;
@@ -386,7 +393,7 @@ async function withEarlyHead(
 }
 
 const declaredInputSchema = z.looseObject({
-  elicitation: z.looseObject({}).optional(),
+  elicitation: z.looseObject({ url: z.looseObject({}).optional() }).optional(),
   sampling: z.looseObject({}).optional(),
   roots: z.looseObject({}).optional(),
   extensions: z.record(z.string(), jsonObjectSchema).optional(),
@@ -651,6 +658,7 @@ export function createGateway(options: GatewayOptions): Gateway {
   const codec = createRequestStateCodec(options.box, now);
   const interactorOptions = {
     codec,
+    bootId: randomUUID(),
     askUser: options.askUser,
     parkTtlMs,
     requestTimeoutMs: callTimeoutMs,
@@ -758,11 +766,16 @@ export function createGateway(options: GatewayOptions): Gateway {
     const { era } = info;
     const declares = declaresFor(era);
     const extensions = extensionsFor(info);
-    const flags = [declares.elicitation, declares.sampling, declares.roots]
+    const flags = [
+      declares.elicitation,
+      declares.urlElicitation,
+      declares.sampling,
+      declares.roots,
+    ]
       .map(Number)
       .join("");
     const declared = hasKeys(extensions) ? canonicalExtensions(extensions) : "";
-    if (era === "modern" && flags === "000" && declared === "") return shared;
+    if (era === "modern" && flags === "0000" && declared === "") return shared;
     const { target } = shared;
     let sessionsOfConnection = callerSessions.get(target.id);
     if (sessionsOfConnection === undefined) {
@@ -1193,6 +1206,12 @@ export function createGateway(options: GatewayOptions): Gateway {
       if (error instanceof UnanswerableError && caller.era !== "modern") {
         return toolError(error.message);
       }
+      if (
+        error instanceof InterruptedByRestartError ||
+        error instanceof ThreadStoppedError
+      ) {
+        return toolError(error.message);
+      }
       throw error;
     }
     if (isInputRequiredResult(answer)) return answer;
@@ -1621,12 +1640,22 @@ export function createGateway(options: GatewayOptions): Gateway {
         principal,
         era,
         elicitation: declared?.elicitation !== undefined,
+        urlElicitation: declared?.elicitation?.url !== undefined,
         sampling: declared?.sampling !== undefined,
         roots: declared?.roots !== undefined,
         extensions: declared?.extensions ?? NO_EXTENSIONS,
         signal: request.signal,
         ...(era === "legacy"
-          ? { push: (params) => request.elicitInput(params) }
+          ? {
+              push: (params, signal) => request.elicitInput(params, { signal }),
+              completeElicitation: (elicitationId) =>
+                void request
+                  .notify({
+                    method: "notifications/elicitation/complete",
+                    params: { elicitationId },
+                  })
+                  .catch(() => undefined),
+            }
           : {}),
         ...(token === undefined
           ? {}
@@ -1662,6 +1691,15 @@ export function createGateway(options: GatewayOptions): Gateway {
         return await run();
       } catch (error) {
         if (error instanceof UnanswerableError) throw missingElicitation(error);
+        if (
+          error instanceof InterruptedByRestartError ||
+          error instanceof ThreadStoppedError
+        ) {
+          throw new ProtocolError(
+            ProtocolErrorCode.InvalidParams,
+            error.message,
+          );
+        }
         if (
           era === "modern" &&
           error instanceof ProtocolError &&
@@ -2196,6 +2234,14 @@ export function createGateway(options: GatewayOptions): Gateway {
     listPrompts,
     catalogChanged: () => {
       for (const kind of CATALOG_KINDS) announce(kind);
+    },
+    stopThread: (threadId) => {
+      const stopped =
+        toolCalls.stopThread(threadId) +
+        resourceReads.stopThread(threadId) +
+        promptGets.stopThread(threadId);
+      if (stopped > 0) log("thread-calls-stopped", { threadId, stopped });
+      return stopped;
     },
     async callTool({ name, arguments: args, principal, signal }) {
       try {

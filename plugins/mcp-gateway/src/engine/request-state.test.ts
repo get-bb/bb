@@ -31,10 +31,11 @@ describe("request state", () => {
       caller: "token-a",
       digest,
       ttlMs: 1_000,
-      state: { kind: "park", id: "p1" },
+      state: { kind: "park", boot: "b1", id: "p1" },
     });
     expect(codec.open({ sealed, caller: "token-a", digest })).toEqual({
       kind: "park",
+      boot: "b1",
       id: "p1",
     });
     expect(codec.open({ sealed, caller: "token-b", digest })).toBeNull();

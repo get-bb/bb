@@ -30,17 +30,22 @@ export interface UpstreamTarget {
 }
 
 export interface CallScope {
-  elicit(params: ElicitRequest["params"]): Promise<ElicitResult>;
+  elicit(
+    params: ElicitRequest["params"],
+    withdrawn?: AbortSignal,
+  ): Promise<ElicitResult>;
 }
 
 export interface InputCapabilities {
   elicitation: boolean;
+  urlElicitation: boolean;
   sampling: boolean;
   roots: boolean;
 }
 
 export const NO_INPUT: InputCapabilities = {
   elicitation: false,
+  urlElicitation: false,
   sampling: false,
   roots: false,
 };
@@ -170,7 +175,14 @@ export class Upstream {
     const { declares, extensions } = this.#options;
     const client = new Client(this.#options.clientInfo, {
       capabilities: {
-        ...(declares.elicitation ? { elicitation: { form: {}, url: {} } } : {}),
+        ...(declares.elicitation
+          ? {
+              elicitation: {
+                form: {},
+                ...(declares.urlElicitation ? { url: {} } : {}),
+              },
+            }
+          : {}),
         ...(declares.sampling ? { sampling: {} } : {}),
         ...(declares.roots ? { roots: {} } : {}),
         ...(Object.keys(extensions).length === 0 ? {} : { extensions }),
@@ -211,7 +223,7 @@ export class Upstream {
               "bb answers a server's request only while one of its calls is running",
             );
           }
-          return scope.elicit(request.params);
+          return scope.elicit(request.params, context.mcpReq.signal);
         },
       );
     }
