@@ -164,7 +164,7 @@ export function MachinePickerUI({
         aria-label="Machine"
         mobileTitle="Machine"
         autoFocusRef={showSearch ? searchInputRef : commandRef}
-        className="flex max-h-[min(var(--radix-popover-content-available-height),calc(100dvh-0.5rem))] w-72 flex-col overflow-hidden p-0 max-md:min-h-0 max-md:w-full max-md:flex-1"
+        className="flex w-72 flex-col overflow-hidden p-0 max-md:min-h-0 max-md:w-full max-md:flex-1"
       >
         <Command
           ref={commandRef}

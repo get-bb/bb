@@ -19,6 +19,9 @@ import {
 import { useCloseWhenAnchorDetaches } from "./overlay-anchor.js";
 import { usePointerCoarse } from "./hooks/use-pointer-coarse.js";
 
+const DESKTOP_POPOVER_SCROLL_CLASS =
+  "max-h-[min(var(--radix-popover-content-available-height),calc(100dvh-0.5rem))] overflow-y-auto overflow-x-hidden overscroll-contain";
+
 const ResponsivePopoverContext =
   React.createContext<ResponsiveOverlayContextValue>({
     isCompactViewport: false,
@@ -195,6 +198,7 @@ const PopoverContent = React.forwardRef<
           }}
           className={cn(
             "z-50 w-96 rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+            DESKTOP_POPOVER_SCROLL_CLASS,
             className,
           )}
           {...props}

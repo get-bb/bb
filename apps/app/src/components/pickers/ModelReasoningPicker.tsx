@@ -1110,7 +1110,7 @@ export function ModelReasoningPicker({
           MODEL_PICKER_MENU_WIDTH_CLASS_NAME,
           isCompactViewport
             ? "flex-1 overflow-y-hidden"
-            : "max-h-[min(var(--radix-popover-content-available-height),calc(100dvh-0.5rem))] overflow-hidden",
+            : "overflow-hidden",
         )}
       >
         <ResetBrowseStateOnContentUnmount onReset={resetBrowseState} />
