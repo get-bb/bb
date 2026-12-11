@@ -23,7 +23,7 @@ function inspectEntry(path) {
     const bindings = item.importClause?.namedBindings;
     if (!bindings || !ts.isNamedImports(bindings)) continue;
     for (const spec of bindings.elements) {
-      if ((spec.propertyName ?? spec.name).text === "experimental_definePlugin")
+      if ((spec.propertyName ?? spec.name).text === "definePlugin")
         aliases.add(spec.name.text);
     }
   }

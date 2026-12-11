@@ -2,11 +2,11 @@ import { experimental_BbHttpError } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { createScriptRunScope } from "./script-runner.js";
-import { experimental_testFactory } from "@get-bb/plugin-sdk/next";
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
 import { createAutomationService } from "./service.js";
 
-const plugin = experimental_testFactory(entry);
+const plugin = testFactory(entry);
 
 const PROJECT_ID = "proj_test";
 const THREAD_ID = "thr_target";

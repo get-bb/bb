@@ -11,7 +11,8 @@ the built-in `bb-plugin-authoring` skill synchronized with those declarations.
 
 ## Server Context preview
 
-Opt in per server entry with `experimental_definePlugin` from
+The `/next` path marks the preview; its APIs use plain names without an
+`experimental_` prefix. Opt in per server entry with `definePlugin` from
 `@get-bb/plugin-sdk/next` (minimum SDK 0.6.263). Existing server factories,
 app bundles and host entries do not need to change. See the
 [authoring guide](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-foundation.md#server-context-preview)

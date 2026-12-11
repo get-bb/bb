@@ -10,7 +10,7 @@ import {
   type FakePluginHost,
 } from "@get-bb/plugin-sdk/testing";
 import { createScriptRunScope } from "./script-runner.js";
-import { experimental_testFactory } from "@get-bb/plugin-sdk/next";
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
 import { createAutomationService } from "./service.js";
 import {
@@ -23,7 +23,7 @@ import {
   type AutomationRunResponse,
 } from "./rpc-types.js";
 
-const plugin = experimental_testFactory(entry);
+const plugin = testFactory(entry);
 
 function observeCompletedRun(host: FakePluginHost, automationId: string) {
   const { harness } = host;
@@ -2363,14 +2363,14 @@ describe("automations server plugin harness", () => {
 
   it("reads the live local retry service without RPC, then falls back when withdrawn", async () => {
     const getDecision = vi.fn(async () => null);
-    const services: Parameters<typeof experimental_testFactory>[1] = {
+    const services: Parameters<typeof testFactory>[1] = {
       "provider-retry:decisions": { getDecision },
     };
     const { harness } = await bootAutomationsPlugin(
       undefined,
       undefined,
       undefined,
-      experimental_testFactory(entry, services),
+      testFactory(entry, services),
     );
     const automation = await failScheduledRun(harness);
     stubFailedThread(harness, {
@@ -2406,7 +2406,7 @@ describe("automations server plugin harness", () => {
         undefined,
         undefined,
         undefined,
-        experimental_testFactory(entry, {
+        testFactory(entry, {
           "provider-retry:decisions": { getDecision },
         }),
       );

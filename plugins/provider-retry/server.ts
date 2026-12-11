@@ -7,7 +7,7 @@ import {
   retryAvailabilitySchema,
   type RetryAvailability,
 } from "./src/retry-contract.js";
-import { experimental_definePlugin } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import type {} from "./src/service-contract.js";
 import { registerProviderRetryCli } from "./src/cli.js";
 import {
@@ -34,7 +34,7 @@ function maximumWaitMs(value: string): number | null {
   }
 }
 
-export default experimental_definePlugin({
+export default definePlugin({
   async apply(ctx) {
     const bb = ctx.legacy;
     const settings = ctx.settings.define({

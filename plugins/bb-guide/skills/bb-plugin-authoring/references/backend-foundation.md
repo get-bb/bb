@@ -8,6 +8,12 @@ Keep the existing factory, or opt just `bb.server` into the preview. Install
 App and host entries do not change. This is a server-local API, not an RPC
 transport or an install dependency.
 
+The `/next` path marks the entire preview. Use plain names throughout:
+`ctx.on("thread.settled", handler)`, `ctx.storage.directory()`, and
+`settings.set(values)` on a handle from `ctx.settings.define(...)`.
+Setting descriptors use `schema`, `multiline` and `optionLabels`. Only
+`ctx.legacy` uses the original API names.
+
 Declare the service in a type module exported by the provider. Use the actual
 plugin id before the colon. Consumers import that module with `import type {}`
 to load the declarations without running the provider.
@@ -17,7 +23,7 @@ to load the declarations without running the provider.
 import type {} from "@get-bb/plugin-sdk/next";
 
 declare module "@get-bb/plugin-sdk/next" {
-  interface experimental_Services {
+  interface Services {
     "greeter:greeting": { greet(name: string): Promise<string> };
   }
 }
@@ -25,10 +31,10 @@ declare module "@get-bb/plugin-sdk/next" {
 
 ```ts
 // server.ts in bb-plugin-greeter
-import { experimental_definePlugin } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import type {} from "./contracts.js";
 
-export default experimental_definePlugin({
+export default definePlugin({
   apply(ctx) {
     ctx.provide("greeter:greeting", {
       async greet(name) {
@@ -41,10 +47,10 @@ export default experimental_definePlugin({
 
 ```ts
 // server.ts in the consumer
-import { experimental_definePlugin } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import type {} from "bb-plugin-greeter/contracts";
 
-export default experimental_definePlugin({
+export default definePlugin({
   inject: { greeting: "greeter:greeting" },
   async apply(ctx) {
     ctx.logger.info(await ctx.greeting.greet("world"));
@@ -69,7 +75,7 @@ registration order on failed load, reload, disable or shutdown. Listen to
 irreversible work to a handler or background service. Use `ctx.legacy` for
 unmigrated APIs, including RPC, CLI and background registration.
 
-For a fake host, call `await experimental_testFactory(entry, doubles)(host.bb)`
+For a fake host, call `await testFactory(entry, doubles)(host.bb)`
 from the same /next subpath. Supply doubles keyed by service name. This tests
 one entry, not the runtime dependency graph.
 

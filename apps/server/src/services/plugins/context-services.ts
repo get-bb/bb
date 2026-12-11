@@ -1,8 +1,8 @@
-import type { experimental_definePlugin } from "@get-bb/plugin-sdk/next";
+import type { definePlugin } from "@get-bb/plugin-sdk/next";
 import { createKeyedLock } from "../lib/async-deduper.js";
 import type { LoadedPlugin } from "./plugin-service-internal.js";
 
-type Entry = ReturnType<typeof experimental_definePlugin>;
+type Entry = ReturnType<typeof definePlugin>;
 type Invoke = (
   owner: LoadedPlugin,
   label: string,
@@ -20,15 +20,14 @@ function provider(key: string) {
 }
 
 export function parseContextEntry(value: unknown): Entry {
-  if (!isRecord(value) || !("experimental_apiVersion" in value)) {
+  if (!isRecord(value) || !("apiVersion" in value)) {
     throw new Error(
       "server entry must default-export a factory (bb) => void or a Context definition",
     );
   }
-  if (value.experimental_apiVersion !== "context-preview.1") {
+  if (value.apiVersion !== "context-preview.1") {
     throw new Error(
-      "Unsupported server Context version: " +
-        String(value.experimental_apiVersion),
+      "Unsupported server Context version: " + String(value.apiVersion),
     );
   }
   if (
@@ -39,7 +38,7 @@ export function parseContextEntry(value: unknown): Entry {
     throw new Error("Invalid server Context definition");
   }
   return {
-    experimental_apiVersion: value.experimental_apiVersion,
+    apiVersion: value.apiVersion,
     inject: { ...value.inject } as Entry["inject"],
     apply: value.apply.bind(value),
   };

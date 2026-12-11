@@ -10,7 +10,7 @@ import {
   type CreateFakePluginHostOptions,
 } from "@get-bb/plugin-sdk/testing";
 import type { PluginTurnFailedEvent } from "@get-bb/plugin-sdk";
-import { experimental_testFactory } from "@get-bb/plugin-sdk/next";
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import entry from "./server.js";
 import {
   MAX_RETRY_ATTEMPTS,
@@ -21,7 +21,7 @@ import {
   decideRetry,
 } from "./src/retry-policy.js";
 
-const plugin = experimental_testFactory(entry);
+const plugin = testFactory(entry);
 
 type QueueEntry = ReturnType<typeof makeQueueEntry>;
 

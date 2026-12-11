@@ -5,7 +5,7 @@ export interface RetryDecisions {
 }
 
 declare module "@get-bb/plugin-sdk/next" {
-  interface experimental_Services {
+  interface Services {
     "provider-retry:decisions": RetryDecisions;
   }
 }

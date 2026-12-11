@@ -1,6 +1,6 @@
 # APIs To Audit
 
-Every public plugin API member ships with an `experimental_` prefix and an
+Outside the Next SDK, new public plugin APIs ship with an `experimental_` prefix and an
 entry here (see [AGENTS.md](../AGENTS.md), "CLI And Plugin API"). Each entry
 summarizes the API, names where its behavior is documented, and lists what
 must be settled before the prefix drops. Stabilizing means auditing the entry,
@@ -14,12 +14,16 @@ question.
 [provider-bridge-protocol.md](provider-bridge-protocol.md). An entry without
 a "Docs:" line has no owning doc, so it keeps the essential contract itself.
 
+For all Next APIs, the `/next` import path marks the preview. Use unprefixed
+names for exports, members, options and events. Keep audit entries until
+stabilization. Existing contracts accessed through `ctx.legacy` do not change.
+
 ## Server Context preview (@get-bb/plugin-sdk/next)
 
-`experimental_definePlugin` opts one server entry into context-preview.1.
-`experimental_Context` provides signal, logger, storage, settings, on,
-effect, get, provide and legacy. Plugins augment `experimental_Services`;
-`experimental_testFactory` adapts the entry for the backend test host.
+`definePlugin` opts one server entry into `apiVersion: "context-preview.1"`.
+`Context` provides signal, logger, storage, settings, on,
+effect, get, provide and legacy. Plugins augment `Services`;
+`testFactory` adapts the entry for the backend test host.
 Provider Retry and Automations exercise the local service and RPC fallback.
 
 Docs: backend-foundation.md → Server Context preview; Plugin Guide →

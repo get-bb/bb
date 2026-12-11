@@ -226,8 +226,8 @@ describe("plugin bb.sdk bind gate", () => {
   describe("server Context preview", () => {
     const trace: string[] = [];
     const next = (body: string, inject = "{}") => `
-      import { experimental_definePlugin } from "@get-bb/plugin-sdk/next";
-      export default experimental_definePlugin({
+      import { definePlugin } from "@get-bb/plugin-sdk/next";
+      export default definePlugin({
         inject: ${inject},
         async apply(ctx) {
           const trace = globalThis.__bbContextTrace;

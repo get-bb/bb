@@ -1,4 +1,4 @@
-import { experimental_definePlugin } from "@get-bb/plugin-sdk/next";
+import { definePlugin } from "@get-bb/plugin-sdk/next";
 import { listRunningAutomationRuns, migrations } from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";
 import { pluginDataDirFromDb } from "./path.js";
@@ -13,7 +13,7 @@ import { createScriptRunScope } from "./script-runner.js";
 import { createAutomationService } from "./service.js";
 import { sleep, sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 
-export default experimental_definePlugin({
+export default definePlugin({
   async apply(ctx) {
     const bb = ctx.legacy;
     const db = ctx.storage.database();
@@ -33,7 +33,7 @@ export default experimental_definePlugin({
     bb.rpc.register(automationRpcContract, createRpcHandlers(service));
     registerAutomationCli({ bb, service });
 
-    ctx.on("experimental_thread.settled", (event) => {
+    ctx.on("thread.settled", (event) => {
       settleAutomationRunsForThread(bb, db, event);
     });
 
