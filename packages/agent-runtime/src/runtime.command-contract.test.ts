@@ -283,6 +283,16 @@ describe("createAgentRuntime command contracts", () => {
         headers: { "x-gateway-token": "token-1" },
       },
     ];
+    const ownTool = { name: "own", description: "Own.", inputSchema: {} };
+    const dynamicTools = [
+      ownTool,
+      {
+        name: "docs__echo",
+        description: "Echo.",
+        inputSchema: {},
+        mcpFallback: { plugin: "gateway" },
+      },
+    ];
 
     try {
       await runtime.startThread({
@@ -291,6 +301,7 @@ describe("createAgentRuntime command contracts", () => {
         projectId: "p1",
         providerId: "fake",
         options: fullRuntimeOptions,
+        dynamicTools,
         mcpServers,
       });
       await runtime.resumeThread({
@@ -300,6 +311,7 @@ describe("createAgentRuntime command contracts", () => {
         providerThreadId: "provider-mcp-resume",
         providerId: "fake",
         options: fullRuntimeOptions,
+        dynamicTools,
         mcpServers,
       });
       await runtime.startThread({
@@ -316,12 +328,14 @@ describe("createAgentRuntime command contracts", () => {
       expect(started[0]?.params).toMatchObject({
         threadId: "t-mcp-start",
         mcpServers: expected,
+        dynamicTools: [ownTool],
       });
       expect(started[1]?.params).toMatchObject({ threadId: "t-mcp-none" });
       expect(started[1]?.params).not.toHaveProperty("mcpServers");
       expect(record.last("thread/resume")?.params).toMatchObject({
         threadId: "t-mcp-resume",
         mcpServers: expected,
+        dynamicTools: [ownTool],
       });
       expect(
         events.filter((event) => event.type === "provider/warning"),
@@ -507,11 +521,27 @@ describe("createAgentRuntime command contracts", () => {
         projectId: "p1",
         providerId: "fake",
         options: fullRuntimeOptions,
+        dynamicTools: [
+          {
+            name: "docs__echo",
+            description: "Echo.",
+            inputSchema: {},
+            mcpFallback: { plugin: "gateway" },
+          },
+        ],
         mcpServers,
       });
       expect(silent.record.last("thread/start")?.params).not.toHaveProperty(
         "mcpServers",
       );
+      expect(silent.record.last("thread/start")?.params).toMatchObject({
+        dynamicTools: [
+          { name: "docs__echo", description: "Echo.", inputSchema: {} },
+        ],
+      });
+      expect(
+        JSON.stringify(silent.record.last("thread/start")?.params),
+      ).not.toContain("mcpFallback");
       expect(stderr.join("\n")).toContain(
         'Provider "fake" does not accept HTTP MCP servers; not attaching "bb".',
       );

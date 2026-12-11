@@ -17,6 +17,7 @@ import {
   type AvailableModel,
   type ClientTurnRequestId,
   type DynamicTool,
+  type DynamicToolNamespace,
   type InstructionMode,
   type PendingInteractionResolution,
   type PromptInput,
@@ -62,6 +63,7 @@ export const SERVER_PLACEMENT_HOST_ID = "bb-server";
 
 interface ServerBridgeSessionArgs {
   dynamicTools: DynamicTool[];
+  dynamicToolNamespaces: DynamicToolNamespace[];
   instructionMode: InstructionMode;
   instructions: string;
   options: RuntimeThreadExecutionOptions;
@@ -671,6 +673,7 @@ export function createServerBridgeRuntime(
           threadId: turn.threadId,
           options,
           dynamicTools: turn.dynamicTools,
+          dynamicToolNamespaces: turn.dynamicToolNamespaces,
           instructionMode: turn.instructionMode,
         };
         const identity =
@@ -697,6 +700,7 @@ export function createServerBridgeRuntime(
         clientRequestId: turn.clientRequestId,
         options,
         dynamicTools: turn.dynamicTools,
+        dynamicToolNamespaces: turn.dynamicToolNamespaces,
       });
       return { providerThreadId: session.providerThreadId };
     },
@@ -714,6 +718,7 @@ export function createServerBridgeRuntime(
         input: steer.input,
         clientRequestId: steer.clientRequestId,
         dynamicTools: steer.dynamicTools,
+        dynamicToolNamespaces: steer.dynamicToolNamespaces,
         options: toBridgeOptions(steer.options, steer.instructions),
         expectedTurnId: steer.expectedTurnId,
       });

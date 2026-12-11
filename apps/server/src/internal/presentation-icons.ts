@@ -41,7 +41,7 @@ function isRegisteredBbToolIcon(site: PresentationIconSite): boolean {
   if (item.type !== "toolCall" || item.server !== BB_TOOL_SERVER) {
     return false;
   }
-  const tool = findPluginAgentTool(item.tool);
+  const tool = findPluginAgentTool(item.tool, site.event.threadId);
   return (
     tool !== undefined &&
     tool.pluginId === site.glyphPluginId &&

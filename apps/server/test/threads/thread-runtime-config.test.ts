@@ -922,6 +922,7 @@ describe("thread runtime config", () => {
           pluginContexts.push(args.context);
           return {
             tools: [],
+            toolNamespaces: [],
             selectedSkillIdsByPlugin: new Map(),
             dynamicInstructions: [],
           };
