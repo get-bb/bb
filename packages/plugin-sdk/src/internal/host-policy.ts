@@ -31,6 +31,7 @@ import {
 } from "@bb/domain";
 import { PLUGIN_CLI_OUTPUT_MAX_BYTES } from "../backend-contract.js";
 import type {
+  PluginAgentConfigurationContext,
   PluginAgentToolContext,
   PluginRowPresentation,
   PluginAgentToolResult,
@@ -3727,43 +3728,41 @@ function normalizePluginAgentToolParameters(args: {
   index: number;
   value: unknown;
 }): Record<string, unknown> {
-  const { index, value } = args;
+  return normalizeToolParametersSchema(
+    `configure() output.tools[${args.index}].parameters`,
+    args.value,
+  );
+}
+
+function normalizeToolParametersSchema(
+  label: string,
+  value: unknown,
+): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(
-      `configure() output.tools[${index}].parameters must be a JSON-schema object`,
-    );
+    throw new Error(`${label} must be a JSON-schema object`);
   }
   let serialized: string;
   try {
     serialized = JSON.stringify(value);
   } catch {
-    throw new Error(
-      `configure() output.tools[${index}].parameters is not JSON-serializable`,
-    );
+    throw new Error(`${label} is not JSON-serializable`);
   }
   if (serialized === undefined) {
-    throw new Error(
-      `configure() output.tools[${index}].parameters is not JSON-serializable`,
-    );
+    throw new Error(`${label} is not JSON-serializable`);
   }
   if (
     Buffer.byteLength(serialized, "utf8") >
     PLUGIN_AGENT_TOOL_PARAMETERS_MAX_BYTES
   ) {
     throw new Error(
-      `configure() output.tools[${index}].parameters exceeds the ${PLUGIN_AGENT_TOOL_PARAMETERS_MAX_BYTES}-byte limit`,
+      `${label} exceeds the ${PLUGIN_AGENT_TOOL_PARAMETERS_MAX_BYTES}-byte limit`,
     );
   }
   const parameters = JSON.parse(serialized) as Record<string, unknown>;
   if (parameters.type !== "object") {
-    throw new Error(
-      `configure() output.tools[${index}].parameters must have root type "object"`,
-    );
+    throw new Error(`${label} must have root type "object"`);
   }
-  assertNoRecursiveJsonSchemaReferences(
-    parameters,
-    `configure() output.tools[${index}].parameters`,
-  );
+  assertNoRecursiveJsonSchemaReferences(parameters, label);
   return parameters;
 }
 
@@ -4111,6 +4110,175 @@ export function normalizePluginMcpServers(args: {
     names.add(name);
   }
   return servers;
+}
+
+export const PLUGIN_AGENT_TOOL_SOURCE_MAX_TOOLS = 128;
+const PLUGIN_AGENT_SOURCE_TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/u;
+const PLUGIN_AGENT_SOURCE_TOOL_DESCRIPTION_MAX_CHARS = 4096;
+const PLUGIN_AGENT_SOURCE_NAMESPACE_DESCRIPTION_MAX_CHARS = 1024;
+
+/** A plugin's tool source after registration checks. */
+export interface NormalizedPluginToolSource {
+  list(context: PluginAgentConfigurationContext): unknown;
+  execute: (
+    name: string,
+    params: unknown,
+    ctx: PluginAgentToolContext,
+  ) => PluginAgentToolResult | Promise<PluginAgentToolResult>;
+  presentation: PluginRowPresentation | null;
+}
+
+/** Validate `bb.agents.experimental_registerToolSource`'s argument. */
+export function normalizePluginToolSourceRegistration(args: {
+  pluginId: string;
+  declaredIconNames: ReadonlySet<string>;
+  source: unknown;
+}): NormalizedPluginToolSource {
+  const { source } = args;
+  if (typeof source !== "object" || source === null) {
+    throw new Error(
+      "experimental_registerToolSource requires { list(context), execute(name, params, ctx) }",
+    );
+  }
+  const list: unknown = Reflect.get(source, "list");
+  const execute: unknown = Reflect.get(source, "execute");
+  if (typeof list !== "function" || typeof execute !== "function") {
+    throw new Error(
+      "experimental_registerToolSource requires { list(context), execute(name, params, ctx) }",
+    );
+  }
+  const presentation = parsePluginRowPresentation(
+    "tool source",
+    Reflect.get(source, "presentation"),
+  );
+  if (presentation?.icon !== undefined) {
+    const problem = undeclaredIconProblem(
+      args.pluginId,
+      args.declaredIconNames,
+      presentation.icon.glyph,
+    );
+    if (problem !== null) {
+      throw new Error(`tool source presentation.icon ${problem}`);
+    }
+  }
+  return {
+    list: (context) => Reflect.apply(list, source, [context]),
+    execute: (name, params, ctx) =>
+      Reflect.apply(execute, source, [name, params, ctx]),
+    presentation,
+  };
+}
+
+/** One tool a source listed, after validation. */
+export interface NormalizedPluginSourceTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  namespace: { name: string; description: string } | null;
+}
+
+function normalizePluginSourceTool(
+  label: string,
+  entry: unknown,
+): NormalizedPluginSourceTool {
+  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+    throw new Error(`${label} must be an object`);
+  }
+  const name: unknown = Reflect.get(entry, "name");
+  const description: unknown = Reflect.get(entry, "description");
+  const namespace: unknown = Reflect.get(entry, "namespace");
+  if (
+    typeof name !== "string" ||
+    !PLUGIN_AGENT_SOURCE_TOOL_NAME_PATTERN.test(name)
+  ) {
+    throw new Error(
+      `${label}.name must be 1 to 64 characters of [a-zA-Z0-9_-]`,
+    );
+  }
+  if (RESERVED_AGENT_TOOL_NAMES.includes(name)) {
+    throw new Error(`${label}.name "${name}" is a built-in bb tool`);
+  }
+  if (
+    typeof description !== "string" ||
+    description.trim().length === 0 ||
+    description.length > PLUGIN_AGENT_SOURCE_TOOL_DESCRIPTION_MAX_CHARS
+  ) {
+    throw new Error(
+      `${label}.description must be 1 to ${PLUGIN_AGENT_SOURCE_TOOL_DESCRIPTION_MAX_CHARS} characters`,
+    );
+  }
+  const inputSchema = normalizeToolParametersSchema(
+    `${label}.inputSchema`,
+    Reflect.get(entry, "inputSchema"),
+  );
+  if (namespace === undefined) {
+    return { name, description, inputSchema, namespace: null };
+  }
+  const namespaceName: unknown =
+    typeof namespace === "object" && namespace !== null
+      ? Reflect.get(namespace, "name")
+      : undefined;
+  const namespaceDescription: unknown =
+    typeof namespace === "object" && namespace !== null
+      ? Reflect.get(namespace, "description")
+      : undefined;
+  if (
+    typeof namespaceName !== "string" ||
+    !PLUGIN_AGENT_SOURCE_TOOL_NAME_PATTERN.test(namespaceName) ||
+    typeof namespaceDescription !== "string" ||
+    namespaceDescription.length >
+      PLUGIN_AGENT_SOURCE_NAMESPACE_DESCRIPTION_MAX_CHARS
+  ) {
+    throw new Error(
+      `${label}.namespace must be { name: 1 to 64 characters of [a-zA-Z0-9_-], description: at most ${PLUGIN_AGENT_SOURCE_NAMESPACE_DESCRIPTION_MAX_CHARS} characters }`,
+    );
+  }
+  return {
+    name,
+    description,
+    inputSchema,
+    namespace: { name: namespaceName, description: namespaceDescription },
+  };
+}
+
+/**
+ * Validate what a tool source's `list` returned. A result that is not an
+ * array (or null) or has too many tools throws, so it contributes nothing;
+ * an entry that breaks a rule or repeats a name is left out and reported in
+ * `problems`.
+ */
+export function normalizePluginSourceTools(value: unknown): {
+  tools: NormalizedPluginSourceTool[];
+  problems: string[];
+} {
+  if (value === null) return { tools: [], problems: [] };
+  if (!Array.isArray(value)) {
+    throw new Error(
+      "tool source list() must return an array of { name, description, inputSchema, namespace? } or null",
+    );
+  }
+  if (value.length > PLUGIN_AGENT_TOOL_SOURCE_MAX_TOOLS) {
+    throw new Error(
+      `tool source list() output exceeds the ${PLUGIN_AGENT_TOOL_SOURCE_MAX_TOOLS}-tool limit`,
+    );
+  }
+  const tools: NormalizedPluginSourceTool[] = [];
+  const problems: string[] = [];
+  const names = new Set<string>();
+  for (let index = 0; index < value.length; index += 1) {
+    const label = `tool source list() output[${index}]`;
+    try {
+      const tool = normalizePluginSourceTool(label, value[index]);
+      if (names.has(tool.name)) {
+        throw new Error(`${label}.name "${tool.name}" is listed twice`);
+      }
+      names.add(tool.name);
+      tools.push(tool);
+    } catch (error) {
+      problems.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  return { tools, problems };
 }
 
 function normalizeRpcIssuePath(

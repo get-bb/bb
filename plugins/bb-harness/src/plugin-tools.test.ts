@@ -2,6 +2,7 @@ import type { ConversationId, Extension } from "@earendil-works/pi-durable";
 import { describe, expect, it } from "vitest";
 import {
   createPluginTools,
+  PLUGIN_TOOLS_NAMESPACE,
   pluginToolExtensionName,
   toolResultOf,
   type OfferedPluginTool,
@@ -69,6 +70,24 @@ describe("the tools other plugins add to bb harness", () => {
     expect(installed).toHaveLength(2);
     expect(tools.use(ONE, [plain])[0]).toBe(first);
     expect(installed).toHaveLength(2);
+  });
+
+  it("groups a tool under the namespace it was sent with, and the rest under plugins", () => {
+    const { tools } = make();
+    const docs = { name: "docs", description: "The docs server." };
+    const [plain, grouped] = tools.use(ONE, [
+      offered("note"),
+      offered("docs__echo", { namespace: docs }),
+    ]);
+    expect(plain?.namespace).toEqual(PLUGIN_TOOLS_NAMESPACE);
+    expect(grouped?.namespace).toEqual(docs);
+    const [regrouped] = tools.use(TWO, [
+      offered("docs__echo", {
+        namespace: { name: "docs2", description: "Another server." },
+      }),
+    ]);
+    expect(regrouped).not.toBe(grouped);
+    expect(pluginToolExtensionName(offered("note"))).toBe(plain?.name);
   });
 
   it("leaves out a tool named like one of the agent's own, and one sent twice, and reports each once", () => {

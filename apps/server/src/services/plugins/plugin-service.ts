@@ -42,6 +42,8 @@ import {
   pluginCliFailureResult,
   normalizePluginAgentConfiguration,
   normalizePluginMcpServers,
+  normalizePluginSourceTools,
+  type NormalizedPluginToolSource,
   normalizeRpcJsonResult,
   readPluginRpcRefusal,
   RESERVED_AGENT_TOOL_NAMES,
@@ -512,8 +514,11 @@ export interface PluginService {
     context: ExperimentalPluginProviderEnvHealthContext;
   }): Promise<PluginResolvedProviderEnvHealth | null>;
   listInstructionContributions(): PluginInstructionContribution[];
+  /** A registered tool by name, or else the tool a plugin's tool source last
+   * listed under that name for `threadId`. */
   findAgentTool(
     name: string,
+    threadId?: string,
   ): { pluginId: string; record: PluginAgentToolRecord } | undefined;
   invokeAgentTool(args: {
     pluginId: string;
@@ -553,6 +558,7 @@ const DEFAULT_PROVIDER_ENV_RESOLVE_TIMEOUT_MS = 5_000;
 const DEFAULT_STABILIZATION_WINDOW_MS = 30_000;
 const DEFAULT_ARTIFACT_RETENTION_MS = 7 * 24 * 60 * 60_000;
 const SCHEDULE_SWEEP_BATCH_SIZE = 100;
+const SOURCE_ROUTE_THREADS_MAX = 1024;
 
 class PluginRpcBoundaryError extends Error {
   constructor(readonly rpcError: PluginRpcError) {
@@ -986,6 +992,46 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       metadataByPluginId.set(row.pluginId, metadata ?? {});
     }
     return metadataByPluginId;
+  }
+
+  const sourceRecords = new WeakMap<
+    PluginAgentToolRecord,
+    NormalizedPluginToolSource
+  >();
+  const sourceRoutesByThread = new Map<
+    string,
+    Map<string, { pluginId: string; record: PluginAgentToolRecord }>
+  >();
+
+  function setSourceRoutes(
+    threadId: string,
+    routes: Map<string, { pluginId: string; record: PluginAgentToolRecord }>,
+  ): void {
+    sourceRoutesByThread.delete(threadId);
+    if (routes.size === 0) return;
+    sourceRoutesByThread.set(threadId, routes);
+    if (sourceRoutesByThread.size > SOURCE_ROUTE_THREADS_MAX) {
+      const oldest = sourceRoutesByThread.keys().next().value;
+      if (oldest !== undefined) sourceRoutesByThread.delete(oldest);
+    }
+  }
+
+  function sourceToolRecord(
+    source: NormalizedPluginToolSource,
+    tool: { name: string; description: string; inputSchema: unknown },
+  ): PluginAgentToolRecord {
+    const record: PluginAgentToolRecord = {
+      name: tool.name,
+      description: tool.description,
+      presentation: source.presentation,
+      instructions: null,
+      alwaysListed: false,
+      inputSchema: tool.inputSchema,
+      parse: (input) => ({ ok: true, value: input }),
+      execute: (params, ctx) => source.execute(tool.name, params, ctx),
+    };
+    sourceRecords.set(record, source);
+    return record;
   }
 
   function collectAgentTools(): Array<{
@@ -2602,10 +2648,16 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       const configuringPluginIds = plugins
         .filter(({ provider }) => provider !== null)
         .map(({ pluginId }) => pluginId);
-      const metadataByPluginId = readThreadPluginMetadata(
-        context.thread.id,
-        configuringPluginIds,
-      );
+      const sourcePlugins = plugins.flatMap(({ pluginId, plugin }) => {
+        const source = plugin.handle.toolSource;
+        return source === null ? [] : [{ pluginId, plugin, source }];
+      });
+      const metadataByPluginId = readThreadPluginMetadata(context.thread.id, [
+        ...new Set([
+          ...configuringPluginIds,
+          ...sourcePlugins.map(({ pluginId }) => pluginId),
+        ]),
+      ]);
 
       for (const { pluginId, plugin, provider } of plugins) {
         const pluginTools = allTools.filter(
@@ -2663,6 +2715,56 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           });
         }
       }
+
+      const takenNames = new Set([
+        ...RESERVED_AGENT_TOOL_NAMES,
+        ...allTools.map(({ record }) => record.name),
+      ]);
+      const routes = new Map<
+        string,
+        { pluginId: string; record: PluginAgentToolRecord }
+      >();
+      for (const { pluginId, plugin, source } of sourcePlugins) {
+        const outcome = await invokeWrapped(plugin, "agent tool source", () =>
+          normalizePluginSourceTools(
+            source.list({
+              ...context,
+              pluginMetadata: deepFreezePluginMetadata(
+                metadataByPluginId.get(pluginId) ?? {},
+              ),
+            }),
+          ),
+        );
+        if (!outcome.ok) continue;
+        const problems = [...outcome.value.problems];
+        for (const tool of outcome.value.tools) {
+          if (takenNames.has(tool.name)) {
+            problems.push(
+              `tool source tool "${tool.name}" is left out: another tool has that name`,
+            );
+            continue;
+          }
+          takenNames.add(tool.name);
+          const record = sourceToolRecord(source, tool);
+          routes.set(tool.name, { pluginId, record });
+          const contribution = toToolContribution(pluginId, record);
+          tools.push({
+            ...contribution,
+            tool: {
+              ...contribution.tool,
+              ...(tool.namespace === null ? {} : { namespace: tool.namespace }),
+              mcpFallback: { plugin: pluginId },
+            },
+          });
+        }
+        if (problems.length > 0) {
+          logger.warn(
+            { pluginId, threadId: context.thread.id, problems },
+            "Plugin tool source listed tools bb left out",
+          );
+        }
+      }
+      setSourceRoutes(context.thread.id, routes);
 
       return { tools, selectedSkillIdsByPlugin, dynamicInstructions };
     },
@@ -2822,13 +2924,23 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       return out;
     },
 
-    findAgentTool(name) {
-      return collectAgentTools().find((entry) => entry.record.name === name);
+    findAgentTool(name, threadId) {
+      return (
+        collectAgentTools().find((entry) => entry.record.name === name) ??
+        (threadId === undefined
+          ? undefined
+          : sourceRoutesByThread.get(threadId)?.get(name))
+      );
     },
 
     async invokeAgentTool({ pluginId, record, input, ctx }) {
       const owner = loaded.get(pluginId);
-      if (owner === undefined || !owner.handle.agentTools.includes(record)) {
+      const current =
+        owner !== undefined &&
+        (owner.handle.agentTools.includes(record) ||
+          (owner.handle.toolSource !== null &&
+            sourceRecords.get(record) === owner.handle.toolSource));
+      if (owner === undefined || !current) {
         return {
           success: false,
           contentItems: [

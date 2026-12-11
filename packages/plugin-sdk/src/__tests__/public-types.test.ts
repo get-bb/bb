@@ -101,6 +101,8 @@ const EXPECTED_BACKEND_ROOT_TYPE_EXPORTS = [
   "PluginMentionSearchContext",
   "PluginMentionTrigger",
   "ExperimentalPluginMcpServer",
+  "ExperimentalPluginSourceTool",
+  "ExperimentalPluginToolSource",
   "ExperimentalPluginMentionImage",
   "PluginProviderCapabilities",
   "PluginProviderComposerAction",
