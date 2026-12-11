@@ -420,6 +420,68 @@ describe("handing the gateway to agents", () => {
     }
   });
 
+  it("hands a thread the same headers after a restart and never shows its token in logs, RPC answers, CLI output or storage", async () => {
+    const host = loadPlugin();
+    await host.harness.behavior.runCli([
+      "add",
+      await listenFakeServer(),
+      "--slug",
+      "fake",
+    ]);
+    const context = makePluginAgentConfigurationContext({
+      thread: { id: "a" },
+      host: { id: "host-test" },
+    });
+    const before =
+      await host.harness.behavior.experimental_resolveMcpServers(context);
+    const token = z.string().parse(before[0]?.headers[TOKEN_HEADER]);
+    expect((await initialize(host, token, machine)).status).toBe(200);
+    const restarted = await host.harness.lifecycle.reload(plugin);
+    cleanups.push(() => restarted.harness.lifecycle.dispose());
+    restarted.harness.sdk.stub("projects.list", () => []);
+    expect(
+      await restarted.harness.behavior.experimental_resolveMcpServers(context),
+    ).toEqual(before);
+    expect((await initialize(restarted, token, machine)).status).toBe(200);
+
+    const seen: string[] = [];
+    for (const argv of [
+      ["list"],
+      ["list", "--json"],
+      ["tools", "fake"],
+      ["logs", "fake"],
+    ]) {
+      const result = await restarted.harness.behavior
+        .runCli(argv, { threadId: "a", projectId: "project-test" })
+        .catch((error: unknown) => ({ stdout: String(error), stderr: "" }));
+      seen.push(result.stdout ?? "", result.stderr ?? "");
+    }
+    seen.push(
+      JSON.stringify(
+        await restarted.harness.behavior.callRpc("connections.list"),
+      ),
+    );
+    const db = restarted.bb.storage.database();
+    const tables = z
+      .array(z.object({ name: z.string() }))
+      .parse(
+        db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all(),
+      );
+    for (const { name } of tables) {
+      seen.push(JSON.stringify(db.prepare(`SELECT * FROM "${name}"`).all()));
+    }
+    seen.push(
+      JSON.stringify(host.harness.inspection.logEntries),
+      JSON.stringify(restarted.harness.inspection.logEntries),
+    );
+    const signature = z.string().parse(token.split(".")[1]);
+    expect(tables.map((table) => table.name)).toContain("session_tokens");
+    for (const text of seen) {
+      expect(text).not.toContain(token);
+      expect(text).not.toContain(signature);
+    }
+  });
+
   it.each(["thread.archived", "thread.deleted"] as const)(
     "%s immediately revokes current, retiring and manual tokens for just that thread",
     async (event) => {
