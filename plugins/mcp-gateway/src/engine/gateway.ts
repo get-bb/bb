@@ -1096,7 +1096,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     }
     const { push } = caller;
     if (caller.era === "legacy" && caller.elicitation && push !== undefined) {
-      return (params) => push(params);
+      return (params, signal) => push(params, signal);
     }
     return null;
   }
