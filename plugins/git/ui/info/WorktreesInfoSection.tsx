@@ -13,6 +13,7 @@ import {
   WorktreeIcon,
   WorktreeLabel,
   WorktreeState,
+  spansMachines,
   useWorktreeTallies,
   worktreeTitle,
   type ChangeTally,
@@ -33,12 +34,14 @@ function WorktreeRow({
   projectId,
   worktree,
   tally,
+  showMachine,
   defaultOpen,
 }: {
   threadId: string;
   projectId: string;
   worktree: Worktree;
   tally: ChangeTally | undefined;
+  showMachine: boolean;
   defaultOpen: boolean;
 }) {
   const openable = worktree.unavailable !== "Removed";
@@ -75,7 +78,11 @@ function WorktreeRow({
             />
           ) : null}
         </span>
-        <WorktreeLabel worktree={worktree} showMachine className="flex-1" />
+        <WorktreeLabel
+          worktree={worktree}
+          showMachine={showMachine}
+          className="flex-1"
+        />
         <WorktreeState worktree={worktree} tally={tally} showFiles />
       </button>
       {open ? (
@@ -107,6 +114,7 @@ function Section({
 }) {
   const tallies = useWorktreeTallies(worktrees);
   if (worktrees.length === 0) return null;
+  const showMachine = spansMachines(worktrees);
   return (
     <InfoSection label="Worktrees" count={worktrees.length}>
       <ul className="m-0 p-0">
@@ -117,6 +125,7 @@ function Section({
             projectId={projectId}
             worktree={worktree}
             tally={tallies.get(worktree.id)}
+            showMachine={showMachine}
             defaultOpen={worktrees.length === 1}
           />
         ))}
