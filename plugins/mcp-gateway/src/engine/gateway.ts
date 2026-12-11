@@ -111,6 +111,7 @@ import {
   isTerminal,
   missingTasksCapability,
   parseDetailedTask,
+  placeholderNonce,
   taskFields,
   taskNotFound,
   taskSchema,
@@ -206,6 +207,8 @@ export interface GatewayOptions {
   earlyHeadAfterMs?: number;
 
   taskHoldMs?: number;
+
+  lateAnswerMs?: number;
 
   toolsPageSize?: number;
 
@@ -822,6 +825,13 @@ function isMethodNotFound(error: unknown): boolean {
   );
 }
 
+function cancelledBy(signal: AbortSignal): Error {
+  const { reason } = signal;
+  return reason instanceof Error
+    ? reason
+    : new Error("The call was cancelled.");
+}
+
 async function relayRequest(
   client: Client,
   connectionName: string,
@@ -1048,6 +1058,9 @@ export function createGateway(options: GatewayOptions): Gateway {
   const transportOptions = {
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.resolve === undefined ? {} : { resolve: options.resolve }),
+    ...(options.lateAnswerMs === undefined
+      ? {}
+      : { lateAnswerMs: options.lateAnswerMs }),
   };
 
   function upstreamFor(target: UpstreamTarget): Upstream {
@@ -1862,6 +1875,15 @@ export function createGateway(options: GatewayOptions): Gateway {
     }
     if (isInputRequiredResult(answer)) return answer;
     const captured = session.takeTask(answer);
+    if (
+      captured === null &&
+      caller.signal.aborted &&
+      placeholderNonce(answer) !== null
+    ) {
+      const error = cancelledBy(caller.signal);
+      finish(failureOutcome(error, caller.signal));
+      throw error;
+    }
     if (captured === null) {
       finish(answer.isError === true ? "error" : "ok", answer);
       return ownMeta(answer);
