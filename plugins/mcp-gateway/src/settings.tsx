@@ -127,16 +127,21 @@ function Status({
         ? (["bg-destructive", "Credentials refused"] as const)
         : connection?.needsSignIn === true
           ? (["bg-warning", "Needs sign-in"] as const)
-          : probe === undefined
-            ? ([
-                "bg-muted-foreground/40",
-                imported ? "Not tested" : "Checking…",
-              ] as const)
-            : probe.ok
-              ? (["bg-success", "Connected"] as const)
-              : probe.reason === "needs_sign_in"
-                ? (["bg-warning", "Needs sign-in"] as const)
-                : (["bg-warning", "Can't reach"] as const);
+          : connection?.machine != null &&
+              !connection.machine.hasToken &&
+              probe !== undefined &&
+              !probe.ok
+            ? (["bg-warning", "No token yet"] as const)
+            : probe === undefined
+              ? ([
+                  "bg-muted-foreground/40",
+                  imported ? "Not tested" : "Checking…",
+                ] as const)
+              : probe.ok
+                ? (["bg-success", "Connected"] as const)
+                : probe.reason === "needs_sign_in"
+                  ? (["bg-warning", "Needs sign-in"] as const)
+                  : (["bg-warning", "Can't reach"] as const);
   return (
     <span
       id={id}
