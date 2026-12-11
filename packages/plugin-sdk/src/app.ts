@@ -161,6 +161,9 @@ export const experimental_InfoSection = runtimeComponent(
 export const experimental_ThreadInfo = runtimeComponent(
   "experimental_ThreadInfo",
 );
+export const experimental_ThreadInfoEnvironmentRows = runtimeComponent(
+  "experimental_ThreadInfoEnvironmentRows",
+);
 export const experimental_CollapsibleStackCard = runtimeComponent(
   "experimental_CollapsibleStackCard",
 );

@@ -152,7 +152,11 @@ function environments(): Record<string, ExperimentalEnvironmentState> {
       {
         status: "ready",
         environment: {
-          ...makeEnvironment({ id, path: `/work/${id}/app` }),
+          ...makeEnvironment({
+            id,
+            path: `/work/${id}/app`,
+            branchName: `bb/${id}`,
+          }),
           label: "Worktree",
           workspaceTag: `app/bb/${id}`,
           unavailableLabel: id === "env-paused" ? "Paused" : null,
@@ -338,10 +342,10 @@ describe("the changed-files line of a thread that runs in no environment", () =>
     expect(
       rows.map((row) => row.getAttribute("data-worktree-changes")),
     ).toEqual(["env-a", "env-b"]);
-    expect(rows[1]?.textContent).toContain("app/bb/env-b");
+    expect(rows[1]?.textContent).toContain("bb/env-b");
     expect(rows[1]?.textContent).toContain("2 files");
     expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
-      "app/bb/env-a",
+      "bb/env-a",
     );
 
     fireEvent.click(rows[1] as Element);
@@ -360,7 +364,7 @@ describe("the changed-files line of a thread that runs in no environment", () =>
     ]);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
-        "app/bb/env-b",
+        "bb/env-b",
       ),
     );
   });
@@ -380,17 +384,17 @@ describe("the changed-files line of a thread that runs in no environment", () =>
       key: "Enter",
     });
     fireEvent.click(
-      await screen.findByRole("menuitem", { name: "app/bb/env-clean" }),
+      await screen.findByRole("menuitem", { name: "bb/env-clean" }),
     );
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
-        "app/bb/env-clean",
+        "bb/env-clean",
       ),
     );
     fireEvent.click(await screen.findByRole("button", { name: /file-1\.ts/u }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
-        "app/bb/env-b",
+        "bb/env-b",
       ),
     );
     expect(rendered.experimental_panelCalls).toHaveLength(1);
@@ -407,7 +411,7 @@ describe("the changed-files line of a thread that runs in no environment", () =>
       [...paused.container.querySelectorAll("[data-worktree-changes]")].map(
         (row) => row.textContent,
       ),
-    ).toEqual(["app/bb/env-a5 files +50 -9", "app/bb/env-pausedPaused"]);
+    ).toEqual(["bb/env-a5 files +50 -9", "bb/env-pausedPaused"]);
     expect(
       paused.rpcCalls.filter(
         (call) =>
@@ -452,7 +456,7 @@ describe("worktrees whose environments hold several git repositories", () => {
       [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
         (row) => row.textContent,
       ),
-    ).toEqual(["app/bb/env-a5 files +50 -9", "app/bb/env-multi4 files +22 -3"]);
+    ).toEqual(["bb/env-a5 files +50 -9", "bb/env-multi4 files +22 -3"]);
     expect(
       await screen.findByTitle("All changes in 2 worktrees: 9 files, +72 -12"),
     ).toBeTruthy();
@@ -470,10 +474,7 @@ describe("worktrees whose environments hold several git repositories", () => {
       [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
         (row) => row.textContent,
       ),
-    ).toEqual([
-      "app/bb/env-multi4 files +22 -3",
-      "app/bb/env-multi-23 files +14 -2",
-    ]);
+    ).toEqual(["bb/env-multi4 files +22 -3", "bb/env-multi-23 files +14 -2"]);
   });
 
   it("keeps the worktree total when the only changed worktree has other repositories, so their files are not dropped", async () => {
@@ -498,7 +499,7 @@ describe("worktrees whose environments hold several git repositories", () => {
       [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
         (row) => row.textContent,
       ),
-    ).toEqual(["app/bb/env-clean-other2 files +12 -2"]);
+    ).toEqual(["bb/env-clean-other2 files +12 -2"]);
   });
 
   it("shows the segment once a worktree's other repo changes while its main repo stays clean", async () => {
@@ -530,7 +531,7 @@ describe("worktrees whose environments hold several git repositories", () => {
       [...rendered.container.querySelectorAll("[data-worktree-changes]")].map(
         (row) => row.textContent,
       ),
-    ).toEqual(["app/bb/env-folder-other2 files +12 -2"]);
+    ).toEqual(["bb/env-folder-other2 files +12 -2"]);
   });
 });
 
@@ -559,14 +560,14 @@ describe("the Changes row of the thread context card", () => {
     expect(row.textContent).toContain("Changes · 2 worktrees");
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
-        "app/bb/env-b",
+        "bb/env-b",
       ),
     );
     fireEvent.click(row);
 
     expect(rendered.experimental_panelCalls).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
-      "app/bb/env-b",
+      "bb/env-b",
     );
   });
 });

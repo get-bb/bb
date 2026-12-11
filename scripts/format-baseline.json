@@ -113,7 +113,6 @@
   "plugins/git/ui/diff/diff-data.ts",
   "plugins/git/ui/diff/diffFilesStore.ts",
   "plugins/git/ui/diff/useDiffFileContentsRequester.ts",
-  "plugins/git/ui/info/GitInfoRows.tsx",
   "plugins/git/ui/info/UncommittedChangesInfoSection.tsx",
   "plugins/git/ui/status-state.test.tsx",
   "plugins/git/ui/workspace-change-summary.tsx",

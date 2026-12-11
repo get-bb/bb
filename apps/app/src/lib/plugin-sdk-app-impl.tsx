@@ -150,6 +150,7 @@ import { DetailRow } from "@/components/ui/detail-card";
 import { ThreadContextCardRow } from "@/components/plugin/ThreadContextCardRow";
 import { SurfaceInfoSection } from "@/components/plugin/ThreadContextCardSection";
 import { ThreadInfo } from "@/components/secondary-panel/info/ThreadInfo";
+import { ThreadInfoEnvironmentRows } from "@/components/secondary-panel/info/ThreadInfoSlots";
 import { useThreadContextKind } from "@/components/plugin/thread-context-card-pane";
 import { useTabVisible } from "@/components/secondary-panel/tab-visibility";
 import { useServerChoices } from "@/hooks/useServerChoices";
@@ -251,6 +252,7 @@ export const pluginSdkAppImplementation = {
   experimental_Diff: LazyPluginDiff,
   experimental_InfoSection: SurfaceInfoSection,
   experimental_ThreadInfo: ThreadInfo,
+  experimental_ThreadInfoEnvironmentRows: ThreadInfoEnvironmentRows,
   experimental_CollapsibleStackCard: CollapsibleStackCard,
   experimental_ThreadRowMetadata: ThreadRowMetadata,
   experimental_DetailRow: DetailRow,

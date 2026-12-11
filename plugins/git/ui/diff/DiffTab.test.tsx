@@ -195,7 +195,13 @@ function worktrees(): Record<string, ExperimentalEnvironmentState> {
         {
           status: "ready",
           environment: {
-            ...makeEnvironment({ id, path: `/work/${id}/app` }),
+            ...makeEnvironment({
+              id,
+              path: `/work/${id}/app`,
+              branchName: fixture.tag
+                .replace(/^.*:/, "")
+                .replace(/^[^/]*\//, ""),
+            }),
             label: "Worktree",
             workspaceTag: fixture.tag,
             unavailableLabel: fixture.unavailableLabel ?? null,
@@ -261,16 +267,14 @@ describe("a thread that runs in no environment", () => {
     await waitFor(() => expect(filesReadFor(rendered, "env-new")).toBe(true));
     expect(filesReadFor(rendered, "env-old")).toBe(false);
     const selector = screen.getByRole("button", { name: "Worktree" });
-    expect(selector.textContent).toBe("app/bb/new");
+    expect(selector.textContent).toBe("bb/new");
 
     fireEvent.keyDown(selector, { key: "Enter" });
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "app/bb/old" }),
-    );
+    fireEvent.click(await screen.findByRole("menuitem", { name: "bb/old" }));
 
     await waitFor(() => expect(filesReadFor(rendered, "env-old")).toBe(true));
     expect(screen.getByRole("button", { name: "Worktree" }).textContent).toBe(
-      "app/bb/old",
+      "bb/old",
     );
   });
 

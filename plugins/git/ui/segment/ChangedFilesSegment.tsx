@@ -38,6 +38,7 @@ import {
   useWorktreeTallies,
   WorktreeIcon,
   WorktreeLabel,
+  spansMachines,
   WorktreeState,
   worktreeChangeTally,
   worktreeTitle,
@@ -351,7 +352,10 @@ function WorktreesSegmentView({
             >
               <WorktreeIcon worktree={worktree} />
               <span className="flex min-w-0 flex-1">
-                <WorktreeLabel worktree={worktree} />
+                <WorktreeLabel
+                  worktree={worktree}
+                  showMachine={spansMachines([...changed, ...paused])}
+                />
               </span>
               <WorktreeState
                 worktree={worktree}

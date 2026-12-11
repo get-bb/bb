@@ -562,6 +562,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         ],
         apiSymbols: [
           "experimental_ThreadInfo",
+          "experimental_ThreadInfoEnvironmentRows",
           "experimental_useThread",
           "experimental_useEnvironment",
           "ExperimentalEnvironmentState",
@@ -573,6 +574,8 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "ExperimentalThreadInfoRowRegistration",
           "ExperimentalThreadInfoSectionRegistration",
           "ExperimentalThreadInfoProps",
+          "ExperimentalThreadInfoEnvironmentRowsProps",
+          "ExperimentalThreadInfoEnvironmentRowId",
           "experimental_THREAD_INFO_ROW_GROUPS",
           "experimental_THREAD_INFO_SECTION_GROUPS",
           "experimental_InfoSection",

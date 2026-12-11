@@ -132,6 +132,7 @@ import {
   type ExperimentalPanelTabs,
   type ExperimentalInfoSectionProps,
   type ExperimentalThreadTabProps,
+  type ExperimentalThreadInfoEnvironmentRowsProps,
   type ExperimentalSearchPickerOptionsArgs,
   type ExperimentalDetailRowProps,
   type ExperimentalInfoListProps,
@@ -1774,6 +1775,20 @@ function TestThreadInfo({ threadId }: ExperimentalThreadTabProps) {
   return <section aria-label="Thread info" data-thread-id={threadId} />;
 }
 
+/** Stand-in for bb's environment Info rows; marks the environment it was given. */
+function TestThreadInfoEnvironmentRows({
+  environment,
+  omitRows = [],
+}: ExperimentalThreadInfoEnvironmentRowsProps) {
+  return (
+    <div
+      data-testid="bb-thread-info-environment-rows"
+      data-environment-id={environment?.id ?? ""}
+      data-omit-rows={omitRows.join(" ")}
+    />
+  );
+}
+
 /** Stand-in for bb's collapsible stack card; always shows its body. */
 function TestCollapsibleStackCard({
   label,
@@ -2189,6 +2204,7 @@ const testPluginSdkApp = {
   experimental_Diff: TestDiff,
   experimental_InfoSection: TestInfoSection,
   experimental_ThreadInfo: TestThreadInfo,
+  experimental_ThreadInfoEnvironmentRows: TestThreadInfoEnvironmentRows,
   experimental_CollapsibleStackCard: TestCollapsibleStackCard,
   experimental_DetailRow: TestDetailRow,
   experimental_ThreadContextCardRow: TestThreadContextCardRow,

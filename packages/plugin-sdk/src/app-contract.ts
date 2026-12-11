@@ -2096,6 +2096,22 @@ export interface ExperimentalThreadInfoProps {
   environment: ExperimentalThreadEnvironment | null;
 }
 
+/** One of bb's own rows {@link ExperimentalThreadInfoEnvironmentRowsProps.omitRows} can leave out. */
+export type ExperimentalThreadInfoEnvironmentRowId = "environment" | "machine";
+
+/** Props of {@link PluginSdkApp.experimental_ThreadInfoEnvironmentRows}. */
+export interface ExperimentalThreadInfoEnvironmentRowsProps extends ExperimentalThreadInfoProps {
+  /**
+   * bb's own rows to leave out, for a caller that already shows what they
+   * say above the rows: `"environment"` (the environment's kind and name) and
+   * `"machine"` (its machine and whether it is connected). The Git plugin's
+   * Worktrees section leaves out the Environment row, since each worktree's
+   * heading names it, and the Machine row too when it groups worktrees under
+   * a heading per machine. Default: none.
+   */
+  omitRows?: readonly ExperimentalThreadInfoEnvironmentRowId[];
+}
+
 /**
  * A thread as {@link PluginSdkApp.experimental_useThread} reports it: the
  * fields `useSdk().threads.get` returns, without `activeBackgroundAgentCount`,
@@ -7606,6 +7622,20 @@ export interface PluginSdkApp {
    * Experimental: see docs/api_to_audit.md.
    */
   experimental_ThreadInfo: ComponentType<ExperimentalThreadTabProps>;
+  /**
+   * The environment part of the Info tab's details block: every
+   * `experimental_threadInfoRow` in the environment, pull request and git
+   * groups of {@link PluginSdkApp.experimental_THREAD_INFO_ROW_GROUPS}, bb's
+   * Environment, Machine and Directory rows included, mounted for
+   * `environment`. bb's Info tab draws a thread's own environment with it.
+   * Render it with another environment the thread works in to show that
+   * environment exactly as a thread running in it would, as the Git plugin's
+   * Worktrees section does for each worktree a thread without an environment
+   * made, with `omitRows` for what its own headings already say. It draws
+   * the rows alone: put it in a column, as the details block does.
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_ThreadInfoEnvironmentRows: ComponentType<ExperimentalThreadInfoEnvironmentRowsProps>;
   /**
    * bb's collapsible card for the stack above a thread's composer (see
    * {@link ExperimentalCollapsibleStackCardProps}). Render it from a

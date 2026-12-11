@@ -24,6 +24,7 @@ import { OptionPicker } from "@bb/shared-ui/option-picker";
 import { ThreadUnarchiveButton } from "@bb/shared-ui/thread-unarchive-button";
 import DirectoryRow from "../thread-info/directory-row";
 import EnvironmentRow from "../thread-info/environment-row";
+import MachineRow from "../thread-info/machine-row";
 import ParentRow from "../thread-info/parent-row";
 import ThreadStorageSection from "../thread-info/thread-storage-section";
 
@@ -92,9 +93,11 @@ function ProjectRow({ projectId }: ExperimentalThreadInfoProps) {
 
 function EnvironmentProvisioningFailureRow({
   threadId,
+  environment,
 }: ExperimentalThreadInfoProps) {
   const { thread } = useThread(threadId);
   if (
+    environment !== null ||
     thread === null ||
     thread.runtime.failure !== "provisioning" ||
     thread.environmentId !== null
@@ -266,6 +269,7 @@ export default {
   DirectoryRow,
   EnvironmentProvisioningFailureRow,
   EnvironmentRow,
+  MachineRow,
   ForksSection,
   ParentNotificationsRow,
   ParentRow,
