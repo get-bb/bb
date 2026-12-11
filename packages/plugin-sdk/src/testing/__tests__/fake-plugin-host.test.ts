@@ -1507,7 +1507,7 @@ describe("agent tools", () => {
     const { bb, harness } = createFakePluginHost({ pluginId: "gateway" });
     await expect(
       harness.behavior.experimental_resolveToolSource(configurationContext),
-    ).resolves.toEqual([]);
+    ).resolves.toEqual({ tools: [], namespaces: [] });
     bb.agents.registerTool({
       name: "taken",
       description: "A registered tool.",
@@ -1518,24 +1518,30 @@ describe("agent tools", () => {
       list: (context) =>
         context.provider.id === "pi"
           ? null
-          : [
-              {
-                name: "docs__echo",
-                description: "Echo.",
-                inputSchema: { type: "object" },
-                namespace: { name: "docs", description: "Docs." },
-              },
-              {
-                name: "taken",
-                description: "Clash.",
-                inputSchema: { type: "object" },
-              },
-              {
-                name: "bad name",
-                description: "Bad.",
-                inputSchema: { type: "object" },
-              },
-            ],
+          : {
+              namespaces: [
+                { name: "docs", description: "Docs." },
+                { name: "empty", description: "No tools yet." },
+              ],
+              tools: [
+                {
+                  name: "docs__echo",
+                  description: "Echo.",
+                  inputSchema: { type: "object" },
+                  namespace: "docs",
+                },
+                {
+                  name: "taken",
+                  description: "Clash.",
+                  inputSchema: { type: "object" },
+                },
+                {
+                  name: "bad name",
+                  description: "Bad.",
+                  inputSchema: { type: "object" },
+                },
+              ],
+            },
       execute: (name, params, ctx) =>
         `${name} ${JSON.stringify(params)} ${ctx.threadId}`,
     });
@@ -1548,16 +1554,22 @@ describe("agent tools", () => {
 
     await expect(
       harness.behavior.experimental_resolveToolSource(configurationContext),
-    ).resolves.toEqual([
-      {
-        name: "docs__echo",
-        description: "Echo.",
-        inputSchema: { type: "object" },
-        namespace: { name: "docs", description: "Docs." },
-      },
-    ]);
+    ).resolves.toEqual({
+      tools: [
+        {
+          name: "docs__echo",
+          description: "Echo.",
+          inputSchema: { type: "object" },
+          namespace: "docs",
+        },
+      ],
+      namespaces: [
+        { name: "docs", description: "Docs." },
+        { name: "empty", description: "No tools yet." },
+      ],
+    });
     expect(harness.logEntries.map((entry) => entry.message)).toEqual([
-      expect.stringContaining("output[2].name"),
+      expect.stringContaining("output.tools[2].name"),
     ]);
     await expect(
       harness.behavior.callAgentTool(

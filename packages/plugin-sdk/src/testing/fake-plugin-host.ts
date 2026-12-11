@@ -34,6 +34,7 @@ import {
   normalizePluginToolSourceRegistration,
   type NormalizedPluginMcpServer,
   type NormalizedPluginSourceTool,
+  type NormalizedPluginSourceToolNamespace,
   type NormalizedPluginToolSource,
   normalizeRealtimePayload,
   normalizeRpcJsonResult,
@@ -536,12 +537,15 @@ export interface FakePluginBehaviorDrivers {
     context: PluginAgentConfigurationContext,
   ): Promise<NormalizedPluginMcpServer[]>;
   /** Evaluate `bb.agents.experimental_registerToolSource`'s `list` with
-   * production validation: entries that break a rule are left out and
-   * logged; with no source, a throw or a malformed result the answer is
-   * `[]`. The listed names become callable with `callAgentTool`. */
+   * production validation and order: entries that break a rule are left out
+   * and logged; with no source, a throw or a malformed result the answer is
+   * empty. The listed names become callable with `callAgentTool`. */
   experimental_resolveToolSource(
     context: PluginAgentConfigurationContext,
-  ): Promise<NormalizedPluginSourceTool[]>;
+  ): Promise<{
+    tools: NormalizedPluginSourceTool[];
+    namespaces: NormalizedPluginSourceToolNamespace[];
+  }>;
   resolveProviderEnv(
     providerId: string,
     context: ExperimentalPluginProviderEnvContext,
@@ -1975,12 +1979,12 @@ function createFakePluginHostInternal(
     async experimental_resolveToolSource(context) {
       assertLive();
       sourceToolNames = new Set();
-      if (toolSource === null) return [];
+      if (toolSource === null) return { tools: [], namespaces: [] };
       const pluginMetadata = deepFreezePluginMetadata(
         validatePluginMetadata(context.pluginMetadata ?? {}),
       );
       try {
-        const { tools, problems } = normalizePluginSourceTools(
+        const { tools, namespaces, problems } = normalizePluginSourceTools(
           toolSource.list({ ...context, pluginMetadata }),
         );
         for (const problem of problems) emitLog("warn", problem);
@@ -1988,10 +1992,10 @@ function createFakePluginHostInternal(
           (tool) => !agentTools.some((record) => record.name === tool.name),
         );
         sourceToolNames = new Set(listed.map((tool) => tool.name));
-        return listed;
+        return { tools: listed, namespaces };
       } catch (error) {
         emitLog("warn", `agent tool source failed: ${errorMessage(error)}`);
-        return [];
+        return { tools: [], namespaces: [] };
       }
     },
     async resolveProviderEnv(providerId, context) {
@@ -2410,6 +2414,7 @@ function createFakePluginHostInternal(
         return toolSource.execute(name, input, {
           threadId: ctx?.threadId ?? "thread-test",
           projectId: ctx?.projectId ?? "project-test",
+          callId: ctx?.callId ?? "call-test",
           signal: ctx?.signal ?? new AbortController().signal,
         });
       }

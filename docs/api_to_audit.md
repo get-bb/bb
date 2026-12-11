@@ -958,17 +958,28 @@ servers".
 ## `bb.agents.experimental_registerToolSource` (`ExperimentalPluginToolSource`)
 
 Registers one source per plugin of tools that differ per thread. `list` runs
-where `configure` runs, with the same context, and returns up to 128
-`{ name, description, inputSchema, namespace? }`; `execute(name, params, ctx)`
-runs a call. The tools join the thread's dynamic tools, and bb remembers per
-thread which plugin listed which name (a bounded map in the server), so a call
-reaches the plugin that offered it. A name a registered tool or an earlier
-source already uses is left out and logged, and so is an entry that breaks a
-rule. `namespace` reaches only agents in the bb server: bb harness groups its
-code-mode tools by it. Every source tool carries `mcpFallback: { plugin }` on
-the wire, and the runtime leaves it out of a session that also has that
-plugin's MCP server attached ("never both"). The gateway plugin
-(`plugins/mcp-gateway`) is the first user.
+where `configure` runs, with the same context, and returns
+`{ tools, namespaces? }`: up to 128 `{ name, description, inputSchema,
+namespace? }` and up to 128 `{ name, description }` namespaces, where a tool's
+`namespace` names one of them; `execute(name, params, ctx)` runs a call. The
+tools join the thread's dynamic tools, and bb remembers per thread which plugin
+listed which name (a bounded map in the server), so a call reaches the plugin
+that offered it. A name a registered tool or an earlier source already uses is
+left out and logged, and so is an entry that breaks a rule, `plugins` (bb
+harness's own namespace), and a namespace an earlier source (by plugin id)
+already listed, with its tools.
+
+For prompt caching, the result is the same bytes for the same listing: bb sorts
+source tools by namespace, then name, and namespaces by name; a namespace's
+description is collapsed to one line and cut at 120 characters. Namespaces
+reach only agents in the bb server, as each tool's `namespace` and as
+`dynamicToolNamespaces` on the server bridge (also the namespaces with no tool
+right now): bb harness names each namespace in its prompt and finds its tools
+on demand, so a tool that changes inside a namespace changes no prompt text.
+Every source tool carries `mcpFallback: { plugin }` on the wire, and the
+runtime leaves it out of a session that also has that plugin's MCP server
+attached ("never both"). The gateway plugin (`plugins/mcp-gateway`) is the
+first user.
 
 **Audit before stabilizing.**
 

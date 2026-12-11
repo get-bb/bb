@@ -4115,7 +4115,8 @@ export function normalizePluginMcpServers(args: {
 export const PLUGIN_AGENT_TOOL_SOURCE_MAX_TOOLS = 128;
 const PLUGIN_AGENT_SOURCE_TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/u;
 const PLUGIN_AGENT_SOURCE_TOOL_DESCRIPTION_MAX_CHARS = 4096;
-const PLUGIN_AGENT_SOURCE_NAMESPACE_DESCRIPTION_MAX_CHARS = 1024;
+export const PLUGIN_AGENT_TOOL_SOURCE_MAX_NAMESPACES = 128;
+export const PLUGIN_AGENT_SOURCE_NAMESPACE_DESCRIPTION_MAX_CHARS = 120;
 
 /** A plugin's tool source after registration checks. */
 export interface NormalizedPluginToolSource {
@@ -4174,12 +4175,56 @@ export interface NormalizedPluginSourceTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  namespace: { name: string; description: string } | null;
+  namespace: string | null;
+}
+
+/** One namespace a source listed, after validation. */
+export interface NormalizedPluginSourceToolNamespace {
+  name: string;
+  description: string;
+}
+
+export const PLUGIN_AGENT_SOURCE_RESERVED_NAMESPACES: readonly string[] = [
+  "plugins",
+];
+
+function normalizePluginSourceToolNamespace(
+  label: string,
+  entry: unknown,
+): NormalizedPluginSourceToolNamespace {
+  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+    throw new Error(`${label} must be an object`);
+  }
+  const name: unknown = Reflect.get(entry, "name");
+  const description: unknown = Reflect.get(entry, "description");
+  if (
+    typeof name !== "string" ||
+    !PLUGIN_AGENT_SOURCE_TOOL_NAME_PATTERN.test(name)
+  ) {
+    throw new Error(
+      `${label}.name must be 1 to 64 characters of [a-zA-Z0-9_-]`,
+    );
+  }
+  if (PLUGIN_AGENT_SOURCE_RESERVED_NAMESPACES.includes(name)) {
+    throw new Error(`${label}.name "${name}" is bb's own namespace`);
+  }
+  if (typeof description !== "string") {
+    throw new Error(`${label}.description must be a string`);
+  }
+  const line = description.replace(/\s+/gu, " ").trim();
+  return {
+    name,
+    description:
+      line.length <= PLUGIN_AGENT_SOURCE_NAMESPACE_DESCRIPTION_MAX_CHARS
+        ? line
+        : `${line.slice(0, PLUGIN_AGENT_SOURCE_NAMESPACE_DESCRIPTION_MAX_CHARS - 1).trimEnd()}…`,
+  };
 }
 
 function normalizePluginSourceTool(
   label: string,
   entry: unknown,
+  namespaces: ReadonlySet<string>,
 ): NormalizedPluginSourceTool {
   if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
     throw new Error(`${label} must be an object`);
@@ -4207,68 +4252,95 @@ function normalizePluginSourceTool(
       `${label}.description must be 1 to ${PLUGIN_AGENT_SOURCE_TOOL_DESCRIPTION_MAX_CHARS} characters`,
     );
   }
+  if (
+    namespace !== undefined &&
+    (typeof namespace !== "string" || !namespaces.has(namespace))
+  ) {
+    throw new Error(
+      `${label}.namespace must be the name of one of the listed namespaces`,
+    );
+  }
   const inputSchema = normalizeToolParametersSchema(
     `${label}.inputSchema`,
     Reflect.get(entry, "inputSchema"),
   );
-  if (namespace === undefined) {
-    return { name, description, inputSchema, namespace: null };
-  }
-  const namespaceName: unknown =
-    typeof namespace === "object" && namespace !== null
-      ? Reflect.get(namespace, "name")
-      : undefined;
-  const namespaceDescription: unknown =
-    typeof namespace === "object" && namespace !== null
-      ? Reflect.get(namespace, "description")
-      : undefined;
-  if (
-    typeof namespaceName !== "string" ||
-    !PLUGIN_AGENT_SOURCE_TOOL_NAME_PATTERN.test(namespaceName) ||
-    typeof namespaceDescription !== "string" ||
-    namespaceDescription.length >
-      PLUGIN_AGENT_SOURCE_NAMESPACE_DESCRIPTION_MAX_CHARS
-  ) {
-    throw new Error(
-      `${label}.namespace must be { name: 1 to 64 characters of [a-zA-Z0-9_-], description: at most ${PLUGIN_AGENT_SOURCE_NAMESPACE_DESCRIPTION_MAX_CHARS} characters }`,
-    );
-  }
   return {
     name,
     description,
     inputSchema,
-    namespace: { name: namespaceName, description: namespaceDescription },
+    namespace: namespace ?? null,
   };
 }
 
+function compareSourceKeys(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 /**
- * Validate what a tool source's `list` returned. A result that is not an
- * array (or null) or has too many tools throws, so it contributes nothing;
- * an entry that breaks a rule or repeats a name is left out and reported in
- * `problems`.
+ * Validate what a tool source's `list` returned. A result that is not
+ * `{ tools, namespaces? }` (or null) or has too many entries throws, so it
+ * contributes nothing; an entry that breaks a rule or repeats a name is left
+ * out and reported in `problems`. Namespaces come sorted by name and tools
+ * by namespace, then name.
  */
 export function normalizePluginSourceTools(value: unknown): {
   tools: NormalizedPluginSourceTool[];
+  namespaces: NormalizedPluginSourceToolNamespace[];
   problems: string[];
 } {
-  if (value === null) return { tools: [], problems: [] };
-  if (!Array.isArray(value)) {
+  if (value === null) return { tools: [], namespaces: [], problems: [] };
+  const listedTools: unknown =
+    typeof value === "object" && !Array.isArray(value)
+      ? Reflect.get(value, "tools")
+      : undefined;
+  const listedNamespaces: unknown =
+    typeof value === "object" && !Array.isArray(value)
+      ? (Reflect.get(value, "namespaces") ?? [])
+      : undefined;
+  if (!Array.isArray(listedTools) || !Array.isArray(listedNamespaces)) {
     throw new Error(
-      "tool source list() must return an array of { name, description, inputSchema, namespace? } or null",
+      "tool source list() must return { tools: [{ name, description, inputSchema, namespace? }], namespaces?: [{ name, description }] } or null",
     );
   }
-  if (value.length > PLUGIN_AGENT_TOOL_SOURCE_MAX_TOOLS) {
+  if (listedTools.length > PLUGIN_AGENT_TOOL_SOURCE_MAX_TOOLS) {
     throw new Error(
       `tool source list() output exceeds the ${PLUGIN_AGENT_TOOL_SOURCE_MAX_TOOLS}-tool limit`,
     );
   }
-  const tools: NormalizedPluginSourceTool[] = [];
+  if (listedNamespaces.length > PLUGIN_AGENT_TOOL_SOURCE_MAX_NAMESPACES) {
+    throw new Error(
+      `tool source list() output exceeds the ${PLUGIN_AGENT_TOOL_SOURCE_MAX_NAMESPACES}-namespace limit`,
+    );
+  }
   const problems: string[] = [];
-  const names = new Set<string>();
-  for (let index = 0; index < value.length; index += 1) {
-    const label = `tool source list() output[${index}]`;
+  const namespaces: NormalizedPluginSourceToolNamespace[] = [];
+  const namespaceNames = new Set<string>();
+  for (let index = 0; index < listedNamespaces.length; index += 1) {
+    const label = `tool source list() output.namespaces[${index}]`;
     try {
-      const tool = normalizePluginSourceTool(label, value[index]);
+      const namespace = normalizePluginSourceToolNamespace(
+        label,
+        listedNamespaces[index],
+      );
+      if (namespaceNames.has(namespace.name)) {
+        throw new Error(`${label}.name "${namespace.name}" is listed twice`);
+      }
+      namespaceNames.add(namespace.name);
+      namespaces.push(namespace);
+    } catch (error) {
+      problems.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  const tools: NormalizedPluginSourceTool[] = [];
+  const names = new Set<string>();
+  for (let index = 0; index < listedTools.length; index += 1) {
+    const label = `tool source list() output.tools[${index}]`;
+    try {
+      const tool = normalizePluginSourceTool(
+        label,
+        listedTools[index],
+        namespaceNames,
+      );
       if (names.has(tool.name)) {
         throw new Error(`${label}.name "${tool.name}" is listed twice`);
       }
@@ -4278,7 +4350,13 @@ export function normalizePluginSourceTools(value: unknown): {
       problems.push(error instanceof Error ? error.message : String(error));
     }
   }
-  return { tools, problems };
+  namespaces.sort((left, right) => compareSourceKeys(left.name, right.name));
+  tools.sort(
+    (left, right) =>
+      compareSourceKeys(left.namespace ?? "", right.namespace ?? "") ||
+      compareSourceKeys(left.name, right.name),
+  );
+  return { tools, namespaces, problems };
 }
 
 function normalizeRpcIssuePath(

@@ -1,6 +1,7 @@
 import type {
   ClientTurnRequestId,
   DynamicTool,
+  DynamicToolNamespace,
   InstructionMode,
   PendingInteractionPayload,
   PendingInteractionResolution,
@@ -27,6 +28,10 @@ interface PluginServerBridgeSessionParams {
   threadId: string;
   options: BridgeExecutionOptions;
   dynamicTools: DynamicTool[];
+  /** Every namespace of the thread's tool sources, sorted by name, also those
+   * no tool in `dynamicTools` has right now. A bridge that groups its tools
+   * can keep a group's place while its tools change. */
+  dynamicToolNamespaces?: DynamicToolNamespace[];
   instructionMode: InstructionMode;
 }
 
@@ -52,6 +57,8 @@ export interface PluginServerBridgeTurnStartParams {
    * outlives turns, so this is how a list that changed (a plugin loaded,
    * reloaded or disabled) reaches a thread that is already open. */
   dynamicTools: DynamicTool[];
+  /** As in `thread/start`, as they are at this turn. */
+  dynamicToolNamespaces?: DynamicToolNamespace[];
 }
 
 /**

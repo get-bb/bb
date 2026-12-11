@@ -1,4 +1,4 @@
-import type { ToolCallResponse } from "@bb/domain";
+import type { ToolCallResponse, DynamicToolNamespace } from "@bb/domain";
 import type {
   HostDaemonContributedEnvEntry,
   HostDaemonMcpServer,
@@ -59,6 +59,7 @@ export async function resolvePluginAgentConfiguration(args: {
   if (!active?.resolveAgentConfiguration) {
     return {
       tools: active?.listAgentTools() ?? [],
+      toolNamespaces: [] as DynamicToolNamespace[],
       selectedSkillIdsByPlugin: new Map<string, ReadonlySet<string>>(),
       dynamicInstructions: [] as Array<{ pluginId: string; text: string }>,
     };
