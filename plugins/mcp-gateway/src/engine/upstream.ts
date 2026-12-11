@@ -16,6 +16,7 @@ import type {
 import { z } from "zod";
 import { createAddressGuard, systemResolve } from "../oauth/guard.js";
 import type { Resolve } from "../oauth/guard.js";
+import { relayToScope } from "./deprecated-relay.js";
 import type { Extensions, JsonObject } from "./extensions.js";
 import { allows, currentLogRoute, watchLogs } from "./logging.js";
 import type { LogMessage } from "./logging.js";
@@ -45,6 +46,11 @@ export interface CallScope {
     params: ElicitRequest["params"],
     withdrawn?: AbortSignal,
   ): Promise<ElicitResult>;
+  relay?(
+    method: string,
+    params: unknown,
+    withdrawn?: AbortSignal,
+  ): Promise<unknown>;
 }
 
 export interface InputCapabilities {
@@ -150,6 +156,22 @@ export class Upstream {
     if (this.#info?.era === "legacy") await this.#standaloneStream;
   }
 
+  #scopeFor(key: string): CallScope {
+    const [oldest] = this.#running;
+    const scope = this.#requestScopes.get(key) ?? oldest;
+    this.#requestScopes.delete(key);
+    if (scope === undefined) {
+      this.#options.log("upstream-request-without-call", {
+        slug: this.target.slug,
+      });
+      throw new ProtocolError(
+        ProtocolErrorCode.InvalidRequest,
+        "bb answers a server's request only while one of its calls is running",
+      );
+    }
+    return scope;
+  }
+
   async call<T>(
     scope: CallScope,
     run: (client: Client) => Promise<T>,
@@ -245,26 +267,17 @@ export class Upstream {
       );
     }
     if (declares.elicitation) {
-      client.setRequestHandler(
-        "elicitation/create",
-        async (request, context) => {
-          const key = String(context.mcpReq.id);
-          const [oldest] = this.#running;
-          const scope = this.#requestScopes.get(key) ?? oldest;
-          this.#requestScopes.delete(key);
-          if (scope === undefined) {
-            this.#options.log("upstream-request-without-call", {
-              slug: target.slug,
-            });
-            throw new ProtocolError(
-              ProtocolErrorCode.InvalidRequest,
-              "bb answers a server's request only while one of its calls is running",
-            );
-          }
-          return scope.elicit(request.params, context.mcpReq.signal);
-        },
+      client.setRequestHandler("elicitation/create", async (request, context) =>
+        this.#scopeFor(String(context.mcpReq.id)).elicit(
+          request.params,
+          context.mcpReq.signal,
+        ),
       );
     }
+    client.fallbackRequestHandler = (request, context) =>
+      relayToScope(request, context.mcpReq.signal, () =>
+        this.#scopeFor(String(context.mcpReq.id)),
+      );
     client.onclose = () => {
       if (this.#connecting !== null && !this.#closed) {
         this.#connecting = null;

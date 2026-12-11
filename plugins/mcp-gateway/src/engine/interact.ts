@@ -19,6 +19,21 @@ import type { Principal } from "../tokens.js";
 import type { Extensions } from "./extensions.js";
 import { requestDigest } from "./request-state.js";
 import type { GatewayState, RequestStateCodec } from "./request-state.js";
+import {
+  capabilityOf,
+  failedForMissing,
+  MissingCapabilityError,
+  noAnswer,
+  refused,
+  relayedCapabilities,
+  relayMethod,
+  relayRequestOf,
+} from "./deprecated-relay.js";
+import type {
+  RelayCaller,
+  RelayCapability,
+  RelayRequest,
+} from "./deprecated-relay.js";
 import { NO_INPUT } from "./upstream.js";
 import type { InputCapabilities, ProtocolEra, Upstream } from "./upstream.js";
 
@@ -39,6 +54,7 @@ export interface Caller {
   urlElicitation?: boolean;
 
   push?: (params: ElicitParams, signal: AbortSignal) => Promise<ElicitResult>;
+  send?: RelayCaller["send"];
   completeElicitation?: (elicitationId: string) => void;
   signal: AbortSignal;
   onProgress?: (progress: {
@@ -118,12 +134,13 @@ type Step<R> =
   | { kind: "failed"; error: unknown }
   | {
       kind: "question";
-      params: ElicitParams;
-      answer(result: ElicitResult): void;
+      request: InputRequest;
+      answer(response: unknown): void;
     };
 
 interface PendingInput {
   questions: [string, ElicitParams][];
+  relays: [string, RelayRequest][];
   other: string | null;
   requestState?: string;
   original: InputRequiredResult | null;
@@ -136,9 +153,9 @@ interface RunningCall<R> {
 
 interface Parked<R> {
   call: RunningCall<R>;
-  params: ElicitParams;
+  request: InputRequest;
   threadId: string | null;
-  answer(result: ElicitResult): void;
+  answer(response: unknown): void;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -257,7 +274,6 @@ export class Interactor<R> {
         }
         this.#parked.delete(state.id);
         clearTimeout(parked.timer);
-        const answer = elicitResultSchema.safeParse(response);
         const onRetryAbort = (): void => {
           parked.call.abort(caller.signal.reason);
         };
@@ -266,7 +282,7 @@ export class Interactor<R> {
         } else {
           caller.signal.addEventListener("abort", onRetryAbort, { once: true });
         }
-        parked.answer(answer.success ? answer.data : CANCELLED);
+        parked.answer(response);
         try {
           return await this.#settle(
             parked.call,
@@ -300,7 +316,19 @@ export class Interactor<R> {
     if (step.kind === "failed") throw step.error;
     if (step.kind === "done") return step.result;
 
-    step.answer(CANCELLED);
+    if (caller.era === "modern") {
+      return this.#ask(
+        randomUUID(),
+        {
+          call,
+          request: step.request,
+          threadId: caller.principal.threadId,
+          answer: step.answer,
+        },
+        seal,
+      );
+    }
+    step.answer(undefined);
     throw new Error(
       "a question reached a caller that cannot be asked this way",
     );
@@ -309,7 +337,7 @@ export class Interactor<R> {
   close(): void {
     for (const [id, parked] of this.#parked) {
       clearTimeout(parked.timer);
-      parked.answer(CANCELLED);
+      parked.answer(undefined);
       parked.call.abort();
       this.#parked.delete(id);
     }
@@ -328,7 +356,7 @@ export class Interactor<R> {
       if (parked.threadId !== threadId) continue;
       clearTimeout(parked.timer);
       this.#parked.delete(id);
-      parked.answer(CANCELLED);
+      parked.answer(undefined);
       parked.call.abort(new ThreadStoppedError());
       stopped += 1;
     }
@@ -340,24 +368,24 @@ export class Interactor<R> {
     return stopped;
   }
 
-  declaresFor(caller: Caller, serverEra: ProtocolEra): InputCapabilities {
+  declaresFor(caller: Caller): InputCapabilities {
     const route = this.#route(caller);
-    if (route === "none") return NO_INPUT;
+    const relayed = relayedCapabilities(caller);
+    if (route === "none") return { ...NO_INPUT, ...relayed };
     if (route === "user") {
-      return { ...NO_INPUT, elicitation: true, urlElicitation: true };
+      return { ...relayed, elicitation: true, urlElicitation: true };
     }
     if (route === "push") {
       return {
-        ...NO_INPUT,
+        ...relayed,
         elicitation: true,
         urlElicitation: caller.urlElicitation === true,
       };
     }
     return {
+      ...relayed,
       elicitation: caller.elicitation,
       urlElicitation: caller.elicitation && caller.urlElicitation === true,
-      sampling: serverEra === "modern" && caller.sampling,
-      roots: serverEra === "modern" && caller.roots,
     };
   }
 
@@ -371,7 +399,7 @@ export class Interactor<R> {
       (upstream.target.era === "auto" ? null : upstream.target.era);
     const declared =
       era === "modern" && this.#route(caller) === "return"
-        ? this.declaresFor(caller, era)
+        ? this.declaresFor(caller)
         : NO_INPUT;
     const kept = Object.entries(responses).filter(([, response]) => {
       const kind = inputKindOf(response);
@@ -416,7 +444,7 @@ export class Interactor<R> {
     if (step.kind === "done") return step.result;
     return this.#ask(
       randomUUID(),
-      { call, params: step.params, threadId, answer: step.answer },
+      { call, request: step.request, threadId, answer: step.answer },
       seal,
     );
   }
@@ -432,7 +460,7 @@ export class Interactor<R> {
       this.#options.log("parked-call-expired", {
         method: this.#options.method,
       });
-      parked.answer(CANCELLED);
+      parked.answer(undefined);
       parked.call.abort();
     }, this.#options.parkTtlMs);
     timer.unref();
@@ -440,7 +468,7 @@ export class Interactor<R> {
     return {
       resultType: "input_required",
       inputRequests: {
-        [PARKED_QUESTION]: modernQuestion(parked.params),
+        [PARKED_QUESTION]: parked.request,
       },
       requestState: seal({ kind: "park", id, boot: this.#bootId }),
     };
@@ -476,6 +504,22 @@ export class Interactor<R> {
         resolve(step);
       }
     };
+
+    const waitForRetry = (
+      request: InputRequest,
+      withdrawn?: AbortSignal,
+    ): Promise<unknown> =>
+      new Promise<unknown>((resolve) => {
+        waitingForRetry = true;
+        const settle = (response: unknown): void => {
+          waitingForRetry = false;
+          withdrawn?.removeEventListener("abort", onWithdrawn);
+          resolve(response);
+        };
+        const onWithdrawn = (): void => settle(undefined);
+        withdrawn?.addEventListener("abort", onWithdrawn, { once: true });
+        emit({ kind: "question", request, answer: settle });
+      });
 
     const ask = async (
       params: ElicitParams,
@@ -515,20 +559,38 @@ export class Interactor<R> {
         return caller.push(params, signal);
       }
       if (route === "return" && caller.elicitation) {
-        return new Promise<ElicitResult>((resolve) => {
-          waitingForRetry = true;
-          const settle = (result: ElicitResult): void => {
-            waitingForRetry = false;
-            withdrawn?.removeEventListener("abort", onWithdrawn);
-            resolve(result);
-          };
-          const onWithdrawn = (): void => settle(CANCELLED);
-          withdrawn?.addEventListener("abort", onWithdrawn, { once: true });
-          emit({ kind: "question", params, answer: settle });
-        });
+        const answer = elicitResultSchema.safeParse(
+          await waitForRetry(modernQuestion(params), withdrawn),
+        );
+        return answer.success ? answer.data : CANCELLED;
       }
       unanswerable = true;
       return CANCELLED;
+    };
+
+    let missing: RelayCapability | null = null;
+    const relay = async (
+      method: string,
+      params: unknown,
+      withdrawn?: AbortSignal,
+    ): Promise<unknown> => {
+      const request = relayRequestOf(method, params);
+      const capability = capabilityOf(request.method);
+      if (!relayedCapabilities(caller)[capability]) {
+        missing ??= capability;
+        throw refused(method);
+      }
+      if (caller.era === "legacy" && caller.send !== undefined) {
+        return caller.send(
+          request,
+          withdrawn === undefined
+            ? abort.signal
+            : AbortSignal.any([abort.signal, withdrawn]),
+        );
+      }
+      const response = await waitForRetry(request, withdrawn);
+      if (response === undefined) throw noAnswer();
+      return response;
     };
 
     const options: RequestOptions = {
@@ -543,7 +605,7 @@ export class Interactor<R> {
       retry: UpstreamRetry,
     ): Promise<R | InputRequiredResult | PendingInput> => {
       try {
-        return await upstream.call({ elicit: ask }, (client) =>
+        return await upstream.call({ elicit: ask, relay }, (client) =>
           operation.run(client, retry, options),
         );
       } catch (error) {
@@ -563,6 +625,7 @@ export class Interactor<R> {
             `link_${index}`,
             elicitParams(elicitation),
           ]),
+          relays: [],
           other: null,
           original: null,
         };
@@ -574,13 +637,18 @@ export class Interactor<R> {
       if (isInputRequiredResult(result)) {
         const entries = Object.entries(result.inputRequests ?? {});
         const other = entries.find(
-          ([, request]) => request.method !== "elicitation/create",
+          ([, request]) =>
+            request.method !== "elicitation/create" &&
+            relayMethod(request.method) === null,
         );
         return {
           questions: entries.flatMap(([key, request]) =>
             request.method === "elicitation/create"
               ? [[key, elicitParams(request.params)]]
               : [],
+          ),
+          relays: entries.flatMap<[string, RelayRequest]>(([key, request]) =>
+            request.method === "elicitation/create" ? [] : [[key, request]],
           ),
           other: other === undefined ? null : other[1].method,
           ...(result.requestState === undefined
@@ -642,6 +710,9 @@ export class Interactor<R> {
           responses[key] = await ask(params);
           if (unanswerable) throw new UnanswerableError(target.name);
         }
+        for (const [key, request] of input.relays) {
+          responses[key] = await relay(request.method, request.params);
+        }
         result = await attempt(
           input.original === null
             ? {}
@@ -654,6 +725,13 @@ export class Interactor<R> {
         );
       }
       if (unanswerable) throw new UnanswerableError(target.name);
+      if (
+        missing !== null &&
+        caller.era === "modern" &&
+        failedForMissing(result)
+      ) {
+        throw new MissingCapabilityError(missing, target.name);
+      }
       if (isPendingInput(result)) throw new Error("unreachable");
       return result;
     };
@@ -684,7 +762,9 @@ export class Interactor<R> {
               : abort.signal.reason instanceof ThreadStoppedError ||
                   abort.signal.reason instanceof InterruptedByRestartError
                 ? abort.signal.reason
-                : error,
+                : missing !== null
+                  ? new MissingCapabilityError(missing, target.name)
+                  : error,
           }),
       )
       .finally(() => {

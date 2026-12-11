@@ -107,6 +107,29 @@ const colorJsonSchema = {
   required: ["color"],
 };
 
+const SAY_HELLO = {
+  messages: [
+    {
+      role: "user" as const,
+      content: { type: "text" as const, text: "Say hello" },
+    },
+  ],
+  maxTokens: 10,
+};
+
+function sampledText(content: unknown): string {
+  const read = z
+    .union([
+      z.object({ type: z.literal("text"), text: z.string() }),
+      z.array(z.object({ type: z.string(), text: z.string().optional() })),
+    ])
+    .safeParse(content);
+  if (!read.success) return "?";
+  return Array.isArray(read.data)
+    ? read.data.map((block) => block.text ?? "").join("")
+    : read.data.text;
+}
+
 function text(value: string): { content: { type: "text"; text: string }[] } {
   return { content: [{ type: "text", text: value }] };
 }
@@ -144,6 +167,8 @@ export function createFakeServer(input: {
   notes?: boolean;
 
   bridgeTools?: boolean;
+
+  relayTools?: boolean;
 
   skills?: boolean;
   toolsOnly?: boolean;
@@ -278,6 +303,63 @@ export function createFakeServer(input: {
           },
         ],
       }),
+    );
+  }
+
+  function registerRelayTools(
+    server: McpServer,
+    era: "legacy" | "modern",
+  ): void {
+    server.registerTool(
+      "ask_model",
+      {
+        description: "Asks the client's model to say hello (sampling).",
+        inputSchema: z.object({}),
+      },
+      async (_args, context) => {
+        if (era === "modern") {
+          const view = inputResponse(context.mcpReq.inputResponses, "sample");
+          if (view.kind === "sampling") {
+            return text(
+              `model(modern): ${view.result.model}: ${sampledText(view.result.content)}`,
+            );
+          }
+          return inputRequired({
+            inputRequests: { sample: inputRequired.createMessage(SAY_HELLO) },
+          });
+        }
+        const result = await context.mcpReq.send({
+          method: "sampling/createMessage",
+          params: SAY_HELLO,
+        });
+        return text(
+          `model(legacy): ${result.model}: ${sampledText(result.content)}`,
+        );
+      },
+    );
+    server.registerTool(
+      "list_roots",
+      {
+        description: "Lists the client's roots.",
+        inputSchema: z.object({}),
+      },
+      async (_args, context) => {
+        if (era === "modern") {
+          const view = inputResponse(context.mcpReq.inputResponses, "roots");
+          if (view.kind === "roots") {
+            return text(
+              `roots(modern): ${view.roots.map((root) => root.uri).join(", ")}`,
+            );
+          }
+          return inputRequired({
+            inputRequests: { roots: inputRequired.listRoots() },
+          });
+        }
+        const result = await context.mcpReq.send({ method: "roots/list" });
+        return text(
+          `roots(legacy): ${result.roots.map((root) => root.uri).join(", ")}`,
+        );
+      },
     );
   }
 
@@ -634,6 +716,7 @@ export function createFakeServer(input: {
     );
     if (input.bridgeTools === true) registerBridgeTools(server, era);
     if (input.apps !== undefined) registerApps(server, input.apps);
+    if (input.relayTools === true) registerRelayTools(server, era);
     server.registerTool(
       "region_lookup",
       {

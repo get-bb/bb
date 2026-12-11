@@ -2,7 +2,13 @@ import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import type { ElicitRequest, ElicitResult } from "@modelcontextprotocol/client";
+import type {
+  CreateMessageRequest,
+  CreateMessageResult,
+  ElicitRequest,
+  ElicitResult,
+  Root,
+} from "@modelcontextprotocol/client";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { createGateway } from "../engine/gateway.js";
@@ -37,6 +43,11 @@ export interface TestRig {
     onResourcesChanged?: () => void;
     extensions?: Record<string, Record<string, string>>;
     urlElicitation?: boolean;
+
+    sampling?: (
+      params: CreateMessageRequest["params"],
+    ) => CreateMessageResult | Promise<CreateMessageResult>;
+    roots?: Root[];
   }): Promise<Client>;
   restart(): void;
   add(slug: string, mode: FakeServerMode): void;
@@ -83,6 +94,8 @@ export function createTestRig(input: {
 
   bridgeTools?: boolean;
 
+  relayTools?: boolean;
+
   headers?: Record<string, Record<string, string>>;
   requireHeader?: Record<string, { name: string; value: string }>;
 
@@ -102,6 +115,7 @@ export function createTestRig(input: {
       toolsOnly: input.toolsOnly?.includes(slug) === true,
       tasks: input.tasks?.includes(slug) === true,
       bridgeTools: input.bridgeTools === true,
+      relayTools: input.relayTools === true,
       subscriptions: input.subscriptions?.includes(slug) === true,
       logging: input.logging?.includes(slug) === true,
       ...(input.pageSize?.[slug] === undefined
@@ -167,6 +181,8 @@ export function createTestRig(input: {
       onResourcesChanged,
       extensions,
       urlElicitation,
+      sampling,
+      roots,
     }) {
       const client = new Client(
         { name: `test-${era}-client`, version: "1.0.0" },
@@ -181,6 +197,8 @@ export function createTestRig(input: {
                   },
                 }),
             ...(extensions === undefined ? {} : { extensions }),
+            ...(sampling === undefined ? {} : { sampling: {} }),
+            ...(roots === undefined ? {} : { roots: {} }),
           },
           versionNegotiation: {
             mode: era === "modern" ? { pin: "2026-07-28" } : "legacy",
@@ -202,6 +220,14 @@ export function createTestRig(input: {
         client.setRequestHandler("elicitation/create", (request) =>
           answer(request.params),
         );
+      }
+      if (sampling !== undefined) {
+        client.setRequestHandler("sampling/createMessage", (request) =>
+          sampling(request.params),
+        );
+      }
+      if (roots !== undefined) {
+        client.setRequestHandler("roots/list", () => ({ roots }));
       }
       await client.connect(
         new StreamableHTTPClientTransport(new URL("http://gateway.test/mcp"), {
