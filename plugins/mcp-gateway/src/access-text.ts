@@ -43,16 +43,25 @@ function namesOf(
   });
 }
 
+export function onInThreads(count: number): string {
+  return count === 1 ? "On in 1 thread" : `On in ${count} threads`;
+}
+
 export function availableIn(
   connection: Scoped,
   projects: readonly ProjectName[],
+  threadCount = 0,
 ): string {
   const audience = audienceOf(connection);
+  const threads = onInThreads(threadCount);
   switch (audience.kind) {
     case "project": {
       const name =
         namesOf([audience.projectId], projects)[0] ?? "One project only";
-      return connection.enabled ? name : `${name} · off until turned on`;
+      if (connection.enabled) return name;
+      return threadCount === 0
+        ? `${name} · off until turned on`
+        : `${name} · ${threads.toLowerCase()}`;
     }
     case "all": {
       const off = namesOf(
@@ -67,10 +76,15 @@ export function availableIn(
     }
     case "some": {
       const names = namesOf(audience.projectIds, projects);
-      return names.length === 0 ? OFF_UNTIL_TURNED_ON : listNames(names);
+      if (names.length === 0) {
+        return threadCount === 0 ? OFF_UNTIL_TURNED_ON : threads;
+      }
+      return threadCount === 0
+        ? listNames(names)
+        : `${listNames(names)} · ${threads.toLowerCase()}`;
     }
     case "off":
-      return OFF_UNTIL_TURNED_ON;
+      return threadCount === 0 ? OFF_UNTIL_TURNED_ON : threads;
   }
 }
 

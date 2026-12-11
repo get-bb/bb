@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   experimental_Icon as Icon,
+  useBbNavigate,
   useRealtime,
   useRpc,
   type StandardSchemaV1InferOutput,
@@ -54,6 +55,7 @@ import { MachineSignIn } from "./machine-sign-in.js";
 import { SignInRow } from "./sign-in-row.js";
 import { SkillsTab } from "./skills-tab.js";
 import { ToolsTab } from "./tools-tab.js";
+import type { ThreadOn } from "./thread-reach.js";
 import { WhoCanUse } from "./who-can-use.js";
 
 type Contract = typeof rpcContract;
@@ -374,13 +376,16 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 function WhoCanUseRow({
   connection,
   projects,
+  threads,
   onChanged,
 }: {
   connection: Connection;
   projects: readonly ProjectName[];
+  threads: readonly ThreadOn[];
   onChanged(connection: Connection): void;
 }) {
   const rpc = useRpc<Contract>();
+  const navigate = useBbNavigate();
   const current = audienceOf(connection);
   const [changing, setChanging] = useState(false);
   const [audience, setAudience] = useState<Audience>(current);
@@ -421,9 +426,26 @@ function WhoCanUseRow({
   return (
     <>
       <Detail label="Who can use it">
-        <span className="min-w-0 break-words text-foreground">
-          {availableIn(connection, projects)}
-        </span>
+        <div className="min-w-0 break-words text-foreground">
+          {availableIn(connection, projects, threads.length)}
+          {threads.length === 0 ? null : (
+            <ul
+              aria-label={`Threads where ${connection.name} is on`}
+              className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs"
+            >
+              {threads.map((thread) => (
+                <li key={thread.id} className="min-w-0 max-w-full">
+                  <a
+                    href={navigate.experimental_threadHref(thread.id)}
+                    className="block truncate text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground"
+                  >
+                    {thread.title}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <Button
           type="button"
           variant="outline"
@@ -484,6 +506,7 @@ function ConnectionPage({
   connection,
   probe,
   projects,
+  threads,
   warning,
   onBack,
   onChanged,
@@ -494,6 +517,7 @@ function ConnectionPage({
   connection: Connection;
   probe: Probe | undefined;
   projects: readonly ProjectName[];
+  threads: readonly ThreadOn[];
   warning: string | null;
   onBack(): void;
   onChanged(connection: Connection): void;
@@ -651,6 +675,7 @@ function ConnectionPage({
               key={connection.id}
               connection={connection}
               projects={projects}
+              threads={threads}
               onChanged={onChanged}
             />
             {connection.command === null ? (
@@ -853,11 +878,13 @@ function ConnectionRow({
   connection,
   probe,
   projects,
+  threads,
   onOpen,
 }: {
   connection: Connection;
   probe: Probe | undefined;
   projects: readonly ProjectName[];
+  threads: readonly ThreadOn[];
   onOpen(): void;
 }) {
   const statusId = `mcp-row-status-${connection.id}`;
@@ -892,8 +919,13 @@ function ConnectionRow({
           <span
             id={whereId}
             className="min-w-0 truncate text-sm text-foreground"
+            title={
+              threads.length === 0
+                ? undefined
+                : threads.map((thread) => thread.title).join("\n")
+            }
           >
-            {availableIn(connection, projects)}
+            {availableIn(connection, projects, threads.length)}
           </span>
         </span>
         <Icon
@@ -910,6 +942,9 @@ export function ConnectionsSettings() {
   const rpc = useRpc<Contract>();
   const [connections, setConnections] = useState<Connection[] | null>(null);
   const [projects, setProjects] = useState<ProjectName[]>([]);
+  const [threadsOn, setThreadsOn] = useState<
+    Record<string, readonly ThreadOn[]>
+  >({});
   const [probes, setProbes] = useState<Record<string, Probe>>({});
   const [view, setView] = useState<View>({ kind: "list" });
   const [warning, setWarning] = useState<string | null>(null);
@@ -959,6 +994,7 @@ export function ConnectionsSettings() {
           if (!active.current) return null;
           setConnections(listing.connections);
           setProjects(listing.projects);
+          setThreadsOn(listing.threadsOn ?? {});
           return listing.connections;
         },
         (listError: unknown) => {
@@ -1108,6 +1144,7 @@ export function ConnectionsSettings() {
         connection={open}
         probe={probes[open.id]}
         projects={projects}
+        threads={threadsOn[open.id] ?? []}
         warning={warning}
         onBack={() => {
           setWarning(null);
@@ -1200,6 +1237,7 @@ export function ConnectionsSettings() {
                 connection={connection}
                 probe={probes[connection.id]}
                 projects={projects}
+                threads={threadsOn[connection.id] ?? []}
                 onOpen={() =>
                   setView({ kind: "connection", id: connection.id })
                 }

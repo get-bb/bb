@@ -122,6 +122,44 @@ describe("Settings: connections", () => {
     expect(slot.getAllByText("Off until turned on").length).toBeGreaterThan(0);
   });
 
+  it("lists a connection on only in threads as on in those threads, with each thread one click away", async () => {
+    const threads = [
+      { id: "thr_login", title: "Fix the login" },
+      { id: "thr_docs", title: "Write the docs" },
+    ];
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({
+            connections: [linear, figma],
+            projects: [],
+            threadsOn: { [figma.id]: threads },
+          }),
+          "connections.test": () => reached,
+          "tools.list": () => ({ tools: [], failed: [] }),
+        },
+      },
+    );
+    const where = await slot.findByText("On in 2 threads");
+    expect(where.getAttribute("title")).toBe("Fix the login\nWrite the docs");
+    expect(slot.queryByText("Off until turned on")).toBeNull();
+    fireEvent.click(slot.getByRole("button", { name: "Open Figma" }));
+    await slot.findByText("On in 2 threads");
+    const list = slot.getByRole("list", {
+      name: "Threads where Figma is on",
+    });
+    const links = Array.from(list.querySelectorAll("a")).map((link) => [
+      link.textContent,
+      link.getAttribute("href"),
+    ]);
+    expect(links).toEqual([
+      ["Fix the login", expect.stringContaining("thr_login")],
+      ["Write the docs", expect.stringContaining("thr_docs")],
+    ]);
+  });
+
   it("adds a local command only after showing exactly what runs, then asks who can use it", async () => {
     const calls: { method: string; input: unknown }[] = [];
     const spec = {
@@ -1750,6 +1788,27 @@ describe("who can use a connection, in words", () => {
       ),
     ).toBe("Off until turned on");
     expect(overrideLabel(null, true)).toBe("Default · on");
+  });
+
+  it("says how many threads a connection is on in, and keeps 'Off until turned on' for none", () => {
+    expect(availableIn(figma, projects, 1)).toBe("On in 1 thread");
+    expect(availableIn(figma, projects, 3)).toBe("On in 3 threads");
+    expect(
+      availableIn(
+        { ...figma, projects: [{ projectId: "proj_gone", enabled: true }] },
+        projects,
+        2,
+      ),
+    ).toBe("On in 2 threads");
+    expect(availableIn(figma, projects, 0)).toBe("Off until turned on");
+    expect(availableIn(sentry, projects, 2)).toBe("bb · on in 2 threads");
+    expect(availableIn({ ...playwright, enabled: false }, projects, 1)).toBe(
+      "web · on in 1 thread",
+    );
+    expect(availableIn({ ...playwright, enabled: false }, projects)).toBe(
+      "web · off until turned on",
+    );
+    expect(availableIn(linear, projects, 2)).toBe("All projects");
     expect(overrideLabel(null, false)).toBe("Default · off");
     expect(overrideLabel("off", true)).toBe("Off");
   });
