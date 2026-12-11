@@ -98,6 +98,23 @@ describe("remembered Markdown image sizes", () => {
     expect(recallMarkdownImageSize(SRC)).toBeNull();
   });
 
+  it("gives a remembered image explicit dimensions before it loads lazily", () => {
+    rememberMarkdownImageSize(SRC, { width: 1600, height: 900 });
+    const { image } = renderImage();
+    expect(image.getAttribute("width")).toBe("1600");
+    expect(image.getAttribute("height")).toBe("900");
+    expect(image.getAttribute("loading")).toBe("lazy");
+  });
+
+  it("loads a never-seen image right away instead of lazily into an unsized box", () => {
+    const { image } = renderImage();
+    expect(image.getAttribute("loading")).toBe("eager");
+    expect(image.getAttribute("width")).toBeNull();
+    load(image, 1600, 900);
+    expect(image.getAttribute("width")).toBe("1600");
+    expect(image.getAttribute("height")).toBe("900");
+  });
+
   it("leaves images the author sized alone", () => {
     rememberMarkdownImageSize(SRC, { width: 1600, height: 900 });
     const { image } = renderImage(`<img src="${SRC}" width="320" alt="x">`);

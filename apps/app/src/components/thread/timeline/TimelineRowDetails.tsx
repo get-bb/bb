@@ -30,6 +30,7 @@ import {
   buildThreadHostFileContentUrl,
   isProjectAttachmentPath,
 } from "@/lib/file-content-urls";
+import { useRememberedImageSize } from "../../ui/markdown-image-sizes.js";
 import type { ThreadTimelineImageViewSrcResolver } from "./types.js";
 
 interface WorkRowBodyProps {
@@ -107,6 +108,8 @@ function ImageWorkRowBody({
   });
   const imageName = row.path ? fileNameFromPath(row.path) : "";
   const imageAlt = `${row.workKind === "image-generation" ? "Generated" : "Viewed"} image: ${imageName}`;
+  const remembered = useRememberedImageSize(imageSrc ?? "");
+  const size = remembered.size;
 
   const [resetKey, setResetKey] = useState({
     completedAt: row.completedAt,
@@ -148,9 +151,15 @@ function ImageWorkRowBody({
           src={imageSrc}
           alt=""
           className="block h-auto w-full object-contain"
-          loading="lazy"
+          width={size?.width}
+          height={size?.height}
+          loading={size === null ? "eager" : "lazy"}
           decoding="async"
-          onError={() => setLoadError(true)}
+          onLoad={remembered.onLoad}
+          onError={() => {
+            remembered.onError();
+            setLoadError(true);
+          }}
         />
       </button>
       <ImageLightbox

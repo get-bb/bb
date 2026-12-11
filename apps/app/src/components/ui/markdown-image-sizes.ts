@@ -1,3 +1,4 @@
+import { useState, type SyntheticEvent } from "react";
 import { z } from "zod";
 import { createLastKnownCache } from "@/lib/last-known-cache";
 
@@ -69,6 +70,51 @@ export function rememberMarkdownImageSize(
 export function forgetMarkdownImageSize(src: string): void {
   const sizes = rememberedSizes();
   if (sizes.delete(src)) persist(sizes);
+}
+
+export interface RememberedImageSize {
+  size: MarkdownImageSize | null;
+  awaitingSize: boolean;
+  onLoad: (event: SyntheticEvent<HTMLImageElement>) => void;
+  onError: () => void;
+}
+
+export function useRememberedImageSize(src: string): RememberedImageSize {
+  const [learned, setLearned] = useState<{
+    src: string;
+    size: MarkdownImageSize | null;
+  } | null>(null);
+  const learnedHere = learned?.src === src ? learned : null;
+  const size =
+    learnedHere === null ? recallMarkdownImageSize(src) : learnedHere.size;
+  const awaitingSize = size === null && learnedHere === null;
+  return {
+    size,
+    awaitingSize,
+    onLoad: (event) => {
+      const { naturalWidth, naturalHeight } = event.currentTarget;
+      if (naturalWidth === 0 || naturalHeight === 0) {
+        if (awaitingSize) setLearned({ src, size: null });
+        return;
+      }
+      rememberMarkdownImageSize(src, {
+        width: naturalWidth,
+        height: naturalHeight,
+      });
+      if (size?.width !== naturalWidth || size.height !== naturalHeight) {
+        setLearned({
+          src,
+          size: { width: naturalWidth, height: naturalHeight },
+        });
+      }
+    },
+    onError: () => {
+      forgetMarkdownImageSize(src);
+      if (learnedHere === null || learnedHere.size !== null) {
+        setLearned({ src, size: null });
+      }
+    },
+  };
 }
 
 export function resetMarkdownImageSizesForTest(): void {
