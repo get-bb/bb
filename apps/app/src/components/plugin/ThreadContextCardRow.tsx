@@ -1,9 +1,13 @@
 import type { ExperimentalThreadContextCardRowProps } from "@get-bb/plugin-sdk";
+import type { InfoListMoreRowProps } from "@/components/secondary-panel/info/info-list";
 import { Icon } from "@bb/shared-ui/icon";
 import { cn } from "@bb/shared-ui/lib/utils";
 
 const ACTION_REVEAL_CLASS =
   "relative hover:[&_[data-thread-context-card-row-trailing]]:invisible has-[:focus-visible]:[&_[data-thread-context-card-row-trailing]]:invisible has-[[data-state=open]]:[&_[data-thread-context-card-row-trailing]]:invisible hover:[&_[data-thread-context-card-row-action]]:opacity-100 has-[:focus-visible]:[&_[data-thread-context-card-row-action]]:opacity-100 has-[[data-state=open]]:[&_[data-thread-context-card-row-action]]:opacity-100";
+
+const LEADING_CLASS =
+  "flex size-3.5 shrink-0 items-center justify-center text-muted-foreground max-md:pointer-coarse:size-4";
 
 const MAIN_CLASS =
   "flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left text-xs";
@@ -21,7 +25,9 @@ export function ThreadContextCardRow({
   const content = (
     <>
       {leading !== undefined ? (
-        <span className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground max-md:pointer-coarse:size-4 [&>*]:max-h-full [&>*]:max-w-full">
+        <span
+          className={cn(LEADING_CLASS, "[&>*]:max-h-full [&>*]:max-w-full")}
+        >
           {leading}
         </span>
       ) : icon !== undefined ? (
@@ -86,4 +92,40 @@ export function ThreadContextCardRow({
       )}
     </div>
   );
+}
+
+export function ThreadContextCardMoreRow({
+  label,
+  expanded,
+  onToggle,
+}: InfoListMoreRowProps) {
+  return (
+    <li className="list-none">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={onToggle}
+        className={cn(
+          MAIN_CLASS,
+          "h-6.5 w-full cursor-pointer rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:bg-state-hover focus-visible:text-foreground focus-visible:outline-none max-md:pointer-coarse:h-9",
+        )}
+      >
+        <span className={LEADING_CLASS}>
+          <Icon
+            name="ChevronDown"
+            className={cn(
+              "size-3 transition-transform",
+              expanded && "rotate-180",
+            )}
+            aria-hidden
+          />
+        </span>
+        <span className="min-w-0 truncate">{label}</span>
+      </button>
+    </li>
+  );
+}
+
+export function renderThreadContextCardMoreRow(props: InfoListMoreRowProps) {
+  return <ThreadContextCardMoreRow {...props} />;
 }

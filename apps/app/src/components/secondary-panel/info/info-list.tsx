@@ -1,4 +1,11 @@
-import { Fragment, useId, useState, type ReactNode } from "react";
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useId,
+  useState,
+  type ReactNode,
+} from "react";
 import { cn } from "@bb/shared-ui/lib/utils";
 import {
   INFO_LIST_DEFAULT_LIMIT,
@@ -102,6 +109,16 @@ export function InfoSection({
   );
 }
 
+export interface InfoListMoreRowProps {
+  label: string;
+  expanded: boolean;
+  onToggle: () => void;
+}
+
+export const InfoListMoreRowContext = createContext<
+  (props: InfoListMoreRowProps) => ReactNode
+>((props) => <InfoListMoreRow {...props} />);
+
 export interface InfoListProps<T> {
   items: readonly T[];
   getKey: (item: T) => string;
@@ -116,6 +133,7 @@ export function InfoList<T>({
   limit = INFO_LIST_DEFAULT_LIMIT,
 }: InfoListProps<T>) {
   const [isExpanded, setIsExpanded] = useState(false);
+  const renderMoreRow = useContext(InfoListMoreRowContext);
   const canToggle = infoListCollapses(items.length, limit);
   const visibleItems = canToggle && !isExpanded ? items.slice(0, limit) : items;
   return (
@@ -123,13 +141,13 @@ export function InfoList<T>({
       {visibleItems.map((item) => (
         <Fragment key={getKey(item)}>{renderItem(item)}</Fragment>
       ))}
-      {canToggle ? (
-        <InfoListMoreRow
-          label={isExpanded ? "Show less" : `${items.length - limit} more`}
-          expanded={isExpanded}
-          onToggle={() => setIsExpanded((value) => !value)}
-        />
-      ) : null}
+      {canToggle
+        ? renderMoreRow({
+            label: isExpanded ? "Show less" : `${items.length - limit} more`,
+            expanded: isExpanded,
+            onToggle: () => setIsExpanded((value) => !value),
+          })
+        : null}
     </ul>
   );
 }
