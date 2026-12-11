@@ -190,7 +190,8 @@ bb.agents.registerTool({
     },
   },
   parameters: z.object({ query: z.string().min(1) }),
-  async execute({ query }, { threadId, projectId, signal }) {
+  async execute({ query }, { threadId, projectId, callId, signal }) {
+    // callId: the id of this call's timeline row (see experimental_timelineRenderer)
     return excerpts.join("\n"); // or { content: [{ type: "text", text }], isError? }
   },
 });

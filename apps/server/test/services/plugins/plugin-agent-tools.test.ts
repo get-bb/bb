@@ -178,6 +178,7 @@ describe("bb.agents.registerTool", () => {
     const ctx = {
       threadId: "thr_1",
       projectId: "proj_1",
+      callId: "call_1",
       signal: new AbortController().signal,
     };
     const alpha = service.findAgentTool("alpha_tool")!;
@@ -265,6 +266,7 @@ describe("bb.agents.registerTool", () => {
     const ctx = {
       threadId: "thr_1",
       projectId: "proj_1",
+      callId: "call_1",
       signal: new AbortController().signal,
     };
     const found = service.findAgentTool("search_issues")!;
@@ -1147,6 +1149,7 @@ describe("internal tool-call dispatch to plugin tools", () => {
                 execute: (params: any, ctx: any) =>
                   "thread=" + ctx.threadId +
                   " project=" + ctx.projectId +
+                  " call=" + ctx.callId +
                   " aborted=" + String(ctx.signal?.aborted) +
                   " params=" + JSON.stringify(params),
               });
@@ -1200,7 +1203,7 @@ describe("internal tool-call dispatch to plugin tools", () => {
           contentItems: [
             {
               type: "inputText",
-              text: `thread=${thread.id} project=${project.id} aborted=false params={"foo":1}`,
+              text: `thread=${thread.id} project=${project.id} call=call-plugin-tool aborted=false params={"foo":1}`,
             },
           ],
         });

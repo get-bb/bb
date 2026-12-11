@@ -76,16 +76,109 @@ describe("experimental_timelineRenderer slots", () => {
       resolveTimelineRenderer(slots, {
         kind: "tool",
         providerPluginId: "provider-codex",
+        toolName: "web_search",
       })?.pluginId,
     ).toBe("provider-codex");
     expect(
       resolveTimelineRenderer(slots, {
         kind: "tool",
         providerPluginId: "echo-provider",
+        toolName: "web_search",
       })?.pluginId,
     ).toBe("echo-provider");
     expect(
-      resolveTimelineRenderer(slots, { kind: "tool", providerPluginId: null }),
+      resolveTimelineRenderer(slots, {
+        kind: "tool",
+        providerPluginId: null,
+        toolName: "web_search",
+      }),
     ).toBeNull();
+  });
+  it("renders a plugin's own agent tool rows in any provider's thread", () => {
+    setPluginSlotRegistrations(
+      "provider-codex",
+      registrationSet({
+        timelineRenderers: [{ kind: "tool", component: Renderer }],
+      }),
+    );
+    setPluginSlotRegistrations(
+      "docs",
+      registrationSet({
+        timelineRenderers: [
+          {
+            kind: "tool",
+            ownsTool: (name) => name === "docs_search",
+            component: Renderer,
+          },
+        ],
+      }),
+    );
+    setPluginSlotRegistrations(
+      "zz-greedy",
+      registrationSet({
+        timelineRenderers: [
+          { kind: "tool", ownsTool: () => true, component: Renderer },
+        ],
+      }),
+    );
+    setPluginSlotRegistrations(
+      "broken",
+      registrationSet({
+        timelineRenderers: [
+          {
+            kind: "tool",
+            ownsTool: () => {
+              throw new Error("boom");
+            },
+            component: Renderer,
+          },
+        ],
+      }),
+    );
+    const slots = getPluginSlotSnapshot().timelineRenderers;
+    const resolve = (toolName: string, providerPluginId: string | null) =>
+      resolveTimelineRenderer(slots, {
+        kind: "tool",
+        providerPluginId,
+        toolName,
+      })?.pluginId ?? null;
+
+    expect(resolve("bb:docs_search", "provider-codex")).toBe("docs");
+    expect(resolve("docs_search", null)).toBe("docs");
+    expect(resolve("bb:other_tool", "provider-codex")).toBe("zz-greedy");
+    expect(resolve("github:create_issue", "provider-codex")).toBe(
+      "provider-codex",
+    );
+    expect(resolve("github:create_issue", null)).toBeNull();
+  });
+
+  it("does not let an ownsTool registration stand in for the provider's tool renderer", () => {
+    setPluginSlotRegistrations(
+      "provider-codex",
+      registrationSet({
+        timelineRenderers: [
+          {
+            kind: "tool",
+            ownsTool: (name) => name === "goal",
+            component: Renderer,
+          },
+        ],
+      }),
+    );
+    const slots = getPluginSlotSnapshot().timelineRenderers;
+    expect(
+      resolveTimelineRenderer(slots, {
+        kind: "tool",
+        providerPluginId: "provider-codex",
+        toolName: "web_search",
+      }),
+    ).toBeNull();
+    expect(
+      resolveTimelineRenderer(slots, {
+        kind: "tool",
+        providerPluginId: "provider-codex",
+        toolName: "bb:goal",
+      })?.pluginId,
+    ).toBe("provider-codex");
   });
 });
