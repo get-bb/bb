@@ -898,7 +898,9 @@ describe("Settings: signing in", () => {
     fireEvent.click(slot.getByRole("button", { name: "Open Notes" }));
     await slot.findByText(/^The sign-in ended on .+\. Sign in again\.$/u);
     await slot.findByText("The sign-in ended. Sign in again.");
-    await slot.findByRole("button", { name: "Sign in to Notes" });
+    const again = await slot.findByRole("button", { name: "Sign in to Notes" });
+    expect(again.className).toContain("whitespace-normal");
+    expect(again.className).toContain("max-w-full");
   });
 
   it("stops showing a sign-in the server no longer accepts", async () => {
@@ -2484,5 +2486,290 @@ describe.each([
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(off.queryByRole("region")).toBeNull();
     expect(off.rpcCalls).toEqual([]);
+  });
+});
+
+describe("Settings: the organization sign-in", () => {
+  const IDP_AUTHORIZE = "https://acme.okta.com/authorize?x=1";
+  interface OrgView {
+    configured: boolean;
+    issuer: string | null;
+    label: string | null;
+    clientId: string | null;
+    hasSecret: boolean;
+    signedIn: boolean;
+    renews: boolean;
+    email: string | null;
+    signedInAt: number | null;
+    endedAt: number | null;
+    redirectUri: string;
+    connections: number;
+  }
+  const notSetUp: OrgView = {
+    configured: false,
+    issuer: null,
+    label: null,
+    clientId: null,
+    hasSecret: false,
+    signedIn: false,
+    renews: false,
+    email: null,
+    signedInAt: null,
+    endedAt: null,
+    redirectUri:
+      "https://you.getbb.app/api/v1/plugins/bb--mcp-gateway/http/oauth/callback",
+    connections: 0,
+  };
+  const setUp: OrgView = {
+    ...notSetUp,
+    configured: true,
+    issuer: "https://acme.okta.com",
+    label: "acme.okta.com",
+    clientId: "0oa-bb",
+    hasSecret: true,
+    connections: 1,
+  };
+  const signedInThere: OrgView = {
+    ...setUp,
+    signedIn: true,
+    renews: true,
+    email: "ada@acme.example",
+    signedInAt: 1_900_000_000_000,
+  };
+
+  function orgWorld(
+    connection: Record<string, unknown> = notes,
+    extra: Record<string, (input: unknown) => unknown> = {},
+    initial: OrgView = notSetUp,
+  ) {
+    const state = { status: initial };
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({
+            connections: [connection],
+            projects: [],
+          }),
+          "connections.test": () => needsSignIn,
+          "tools.list": () => ({ tools: [], failed: [] }),
+          "organization.status": () => state.status,
+          "organization.set": () => {
+            state.status = setUp;
+            return state.status;
+          },
+          "organization.signIn": () => ({
+            authorizationUrl: IDP_AUTHORIZE,
+            expiresAt: 2_000_000_000_000,
+          }),
+          "organization.signOut": () => {
+            state.status = setUp;
+            return state.status;
+          },
+          "organization.forget": () => {
+            state.status = notSetUp;
+            return state.status;
+          },
+          ...extra,
+        },
+        openUrl: () => true,
+      },
+    );
+    return { slot, state };
+  }
+
+  it("sets it up with a masked secret, shows the redirect address, signs in and forgets it", async () => {
+    const { slot, state } = orgWorld();
+    await slot.findByText("Organization sign-in");
+    slot.getByText("Not set up");
+    fireEvent.click(slot.getByRole("button", { name: "Set up" }));
+    expect(
+      (slot.getByLabelText("Redirect address") as HTMLInputElement).value,
+    ).toBe(notSetUp.redirectUri);
+    const secret = slot.getByLabelText(
+      "Client secret, if it has one",
+    ) as HTMLInputElement;
+    expect(secret.type).toBe("password");
+    fireEvent.change(slot.getByLabelText("Issuer"), {
+      target: { value: " https://acme.okta.com " },
+    });
+    fireEvent.change(slot.getByLabelText("Client ID"), {
+      target: { value: "0oa-bb" },
+    });
+    fireEvent.change(secret, { target: { value: "idp-secret-value" } });
+    fireEvent.click(slot.getByRole("button", { name: "Save" }));
+    await slot.findByText("Not signed in at acme.okta.com");
+    expect(
+      slot.rpcCalls.find((call) => call.method === "organization.set")?.input,
+    ).toEqual({
+      issuer: "https://acme.okta.com",
+      clientId: "0oa-bb",
+      clientSecret: "idp-secret-value",
+      origin: window.location.origin,
+    });
+    expect(slot.container.textContent).not.toContain("idp-secret-value");
+
+    fireEvent.click(
+      slot.getByRole("button", { name: "Sign in with acme.okta.com" }),
+    );
+    await slot.findByText("Finish signing in in the tab that opened.");
+    expect(slot.navigateCalls).toContainEqual({
+      method: "openUrl",
+      url: IDP_AUTHORIZE,
+    });
+    state.status = signedInThere;
+    await slot.emitRealtime("sign-in", {
+      connectionId: "@organization",
+      outcome: "signed_in",
+      message: null,
+    });
+    await slot.findByText(
+      "Signed in as ada@acme.example at acme.okta.com · renews by itself",
+    );
+    slot.getByText(
+      "1 connection signs in through it. Client ID 0oa-bb with a secret.",
+    );
+
+    fireEvent.click(slot.getByRole("button", { name: "Forget" }));
+    await slot.findByText("Not set up");
+  });
+
+  it("says when the organization sign-in ended", async () => {
+    const { slot } = orgWorld(
+      notes,
+      {},
+      {
+        ...setUp,
+        endedAt: 1_900_000_360_000,
+      },
+    );
+    await slot.findByText(
+      /^The sign-in to acme\.okta\.com ended on .+\. Sign in again\.$/u,
+    );
+    slot.getByRole("button", { name: "Sign in with acme.okta.com" });
+  });
+
+  it("shows a connection that signs in through the organization, and switches it to a browser sign-in only on request", async () => {
+    const { slot } = orgWorld(
+      {
+        ...notes,
+        signIn: { ...signedIn, organization: true },
+        organization: { use: true, label: "acme.okta.com" },
+      },
+      {
+        "connections.test": () => reached,
+        "connections.signIn": () => ({
+          status: "open",
+          authorizationUrl: AUTHORIZE,
+          expiresAt: 2_000_000_000_000,
+        }),
+      },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    await slot.findByText(
+      "Signed in through your organization (acme.okta.com) · renews by itself",
+    );
+    expect(
+      slot.queryByRole("button", {
+        name: "Sign in through your organization instead",
+      }),
+    ).toBeNull();
+    fireEvent.click(
+      slot.getByRole("button", { name: "Sign in in a browser instead" }),
+    );
+    await slot.findByText("Finish signing in in the tab that opened.");
+    expect(
+      slot.rpcCalls.find((call) => call.method === "connections.signIn")?.input,
+    ).toEqual({
+      connection: "mcpc_notes",
+      origin: window.location.origin,
+      organization: false,
+    });
+  });
+
+  it("offers the organization to a connection signed in in a browser, and asks for the organization sign-in first", async () => {
+    const { slot } = orgWorld(
+      {
+        ...notes,
+        signIn: { ...signedIn, organization: false },
+        organization: { use: false, label: "acme.okta.com" },
+      },
+      {
+        "connections.test": () => reached,
+        "connections.signIn": () => ({
+          status: "open",
+          authorizationUrl: IDP_AUTHORIZE,
+          expiresAt: 2_000_000_000_000,
+          organization: true,
+        }),
+      },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    await slot.findByText("Signed in · renews by itself");
+    fireEvent.click(
+      slot.getByRole("button", {
+        name: "Sign in through your organization instead",
+      }),
+    );
+    await slot.findByText(
+      "Finish signing in to your organization (acme.okta.com) in the tab that opened.",
+    );
+    expect(
+      slot.rpcCalls.find((call) => call.method === "connections.signIn")?.input,
+    ).toEqual({
+      connection: "mcpc_notes",
+      origin: window.location.origin,
+      organization: true,
+    });
+    expect(slot.navigateCalls).toContainEqual({
+      method: "openUrl",
+      url: IDP_AUTHORIZE,
+    });
+  });
+
+  it("names the organization next to the servers that take its sign-in", async () => {
+    const { slot } = orgWorld(
+      {
+        ...notes,
+        needsSignIn: true,
+        organization: { use: true, label: "acme.okta.com" },
+      },
+      {
+        "connections.signIn": () => ({
+          status: "choose_server",
+          message:
+            "Notes lists 2 authorization servers. Choose where to sign in.",
+          options: [
+            {
+              url: "https://auth.notes.example",
+              label: "https://auth.notes.example",
+            },
+            {
+              url: "https://acme.okta.com/notes",
+              label: "https://acme.okta.com/notes",
+              organization: true,
+            },
+          ],
+          current: null,
+          previous: null,
+          resourceName: null,
+        }),
+      },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    await slot.findByText("Signs in through your organization (acme.okta.com)");
+    const through = slot.getByRole("button", {
+      name: "Sign in through acme.okta.com",
+    });
+    expect(through.className).toContain("whitespace-normal");
+    expect(through.className).toContain("max-w-full");
+    fireEvent.click(through);
+    await slot.findByText("· via acme.okta.com", { exact: false });
+    expect(
+      slot
+        .getByLabelText(/https:\/\/acme\.okta\.com\/notes/u)
+        .getAttribute("aria-checked"),
+    ).toBe("false");
   });
 });

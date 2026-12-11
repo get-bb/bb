@@ -144,6 +144,7 @@ function createRig(
       needsSignIn: () => new Map(),
       machines: () => new Map(),
       choices: () => new Map(),
+      organizationUse: () => false,
     },
     switches,
     launch,
