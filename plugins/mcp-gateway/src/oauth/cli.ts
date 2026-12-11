@@ -37,7 +37,7 @@ function refuse(error: unknown): never {
       code: `sign_in_${error.code}`,
       hint:
         error.code === "bad_origin"
-          ? "Pass --origin with the address you open bb at."
+          ? "Pass --origin with an https address of this bb or a loopback address, or leave --origin out to use this machine."
           : "Run `bb mcp-gateway sign-in <connection>` to start again.",
     });
   }

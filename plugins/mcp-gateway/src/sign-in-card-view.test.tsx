@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 
 const app = await loadPluginApp(() => import("../app"));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const payload = {
   connectionId: "mcpc_notes",
@@ -159,6 +162,107 @@ describe("the sign-in card", () => {
     );
     expect(slot.inspection.navigateCalls).toContainEqual(
       expect.objectContaining({ method: "experimental_toSettings" }),
+    );
+  });
+
+  it("omits origin and opens the paste form when bb is opened over plain http on another host", async () => {
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      origin: "http://10.0.0.11:38886",
+    });
+    const answers: unknown[] = [];
+    const pasted: unknown[] = [];
+    const slot = render(
+      {
+        "connections.signIn": () => ({
+          status: "open",
+          authorizationUrl: "https://auth.example/authorize?x=1",
+          expiresAt: 1,
+        }),
+        "connections.finishSignIn": (input) => {
+          pasted.push(input);
+          return { connection: "mcpc_notes" };
+        },
+      },
+      answers,
+    );
+    fireEvent.click(slot.getByRole("button", { name: /Sign in to Notes/u }));
+    await slot.findByText(
+      "Finish signing in in the tab that opened, then paste the address it ends on below.",
+    );
+    expect(slot.inspection.rpcCalls).toContainEqual({
+      method: "connections.signIn",
+      input: { connection: "mcpc_notes" },
+    });
+    fireEvent.change(
+      slot.getByLabelText("Paste the address the browser ended on"),
+      { target: { value: "not-a-url" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "starting with http",
+    );
+    expect(pasted).toEqual([]);
+
+    fireEvent.change(
+      slot.getByLabelText("Paste the address the browser ended on"),
+      { target: { value: "http://127.0.0.1:38886/cb?code=c&state=s" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    await waitFor(() =>
+      expect(pasted).toEqual([
+        { callbackUrl: "http://127.0.0.1:38886/cb?code=c&state=s" },
+      ]),
+    );
+    await slot.emitRealtime("sign-in", {
+      connectionId: "mcpc_notes",
+      outcome: "signed_in",
+      message: null,
+    });
+    await waitFor(() => expect(answers).toEqual([{ signedIn: true }]));
+  });
+
+  it("returns to idle when a pasted callback emits a terminal realtime failure before RPC rejection", async () => {
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      origin: "http://10.0.0.11:38886",
+    });
+    let rejectFinish!: (error: Error) => void;
+    const slot = render({
+      "connections.signIn": () => ({
+        status: "open",
+        authorizationUrl: "https://auth.example/authorize?x=1",
+        expiresAt: 1,
+      }),
+      "connections.finishSignIn": () =>
+        new Promise((_resolve, reject) => {
+          rejectFinish = reject;
+        }),
+    });
+    fireEvent.click(slot.getByRole("button", { name: /Sign in to Notes/u }));
+    const input = await slot.findByLabelText(
+      "Paste the address the browser ended on",
+    );
+    fireEvent.change(input, {
+      target: {
+        value: "http://127.0.0.1:38886/cb?error=access_denied&state=s",
+      },
+    });
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+
+    await slot.emitRealtime("sign-in", {
+      connectionId: "mcpc_notes",
+      outcome: "failed",
+      message: "Notes refused the sign-in.",
+    });
+    rejectFinish(new Error("Notes refused the sign-in."));
+
+    await slot.findByRole("button", { name: /Sign in to Notes/u });
+    expect(
+      slot.queryByLabelText("Paste the address the browser ended on"),
+    ).toBeNull();
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "Notes refused the sign-in.",
     );
   });
 

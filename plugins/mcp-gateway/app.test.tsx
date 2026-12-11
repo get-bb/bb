@@ -9,7 +9,11 @@ import {
 import type { ExperimentalThread } from "@get-bb/plugin-sdk/app";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { availableIn, overrideLabel, planAudience } from "./src/access-text.js";
-import { addressLabel, nameFromAddress } from "./src/settings-text.js";
+import {
+  addressLabel,
+  nameFromAddress,
+  signInCallbackOrigin,
+} from "./src/settings-text.js";
 import { chipLabel } from "./src/thread-connections.js";
 
 Element.prototype.scrollIntoView ??= function scrollIntoView() {};
@@ -21,7 +25,10 @@ globalThis.ResizeObserver ??= class {
 
 const app = await loadPluginApp(() => import("./app"));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const linear = {
   id: "mcpc_linear",
@@ -1236,6 +1243,145 @@ describe("Settings: signing in", () => {
         { callbackUrl: "http://127.0.0.1:4000/cb?code=c&state=s" },
       ]),
     );
+  });
+
+  it("omits origin and opens the paste form when bb is opened over plain http on another host", async () => {
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      origin: "http://10.0.0.11:38886",
+    });
+    const startedInputs: unknown[] = [];
+    const pasted: unknown[] = [];
+    let failOnce = true;
+    const { slot } = signInWorld({
+      "connections.signIn": (input) => {
+        startedInputs.push(input);
+        return {
+          status: "open",
+          authorizationUrl: AUTHORIZE,
+          expiresAt: 2_000_000_000_000,
+        };
+      },
+      "connections.finishSignIn": (input) => {
+        pasted.push(input);
+        if (failOnce) {
+          failOnce = false;
+          throw new Error("This sign-in link is not valid any more.");
+        }
+        return { connection: notes.id };
+      },
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in to Notes" }),
+    );
+    await slot.findByText(
+      "Finish signing in in the tab that opened, then paste the address it ends on below.",
+    );
+    expect(startedInputs).toEqual([{ connection: "mcpc_notes" }]);
+
+    const input = slot.getByLabelText("Paste the address the browser ended on");
+    fireEvent.change(input, { target: { value: "not-a-url" } });
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "starting with http",
+    );
+    expect(pasted).toEqual([]);
+
+    fireEvent.change(
+      slot.getByLabelText("Paste the address the browser ended on"),
+      { target: { value: "http://127.0.0.1:38886/cb?code=c&state=wrong" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "not valid any more",
+    );
+
+    fireEvent.change(
+      slot.getByLabelText("Paste the address the browser ended on"),
+      { target: { value: "http://127.0.0.1:38886/cb?code=c&state=s" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+    await waitFor(() =>
+      expect(pasted).toEqual([
+        { callbackUrl: "http://127.0.0.1:38886/cb?code=c&state=wrong" },
+        { callbackUrl: "http://127.0.0.1:38886/cb?code=c&state=s" },
+      ]),
+    );
+  });
+
+  it("returns to idle when a pasted callback triggers a terminal realtime failure before the RPC rejects", async () => {
+    vi.spyOn(window, "location", "get").mockReturnValue({
+      ...window.location,
+      origin: "http://10.0.0.11:38886",
+    });
+    let rejectFinish!: (error: Error) => void;
+    const { slot } = signInWorld({
+      "connections.signIn": () => ({
+        status: "open",
+        authorizationUrl: AUTHORIZE,
+        expiresAt: 2_000_000_000_000,
+      }),
+      "connections.finishSignIn": () =>
+        new Promise((_resolve, reject) => {
+          rejectFinish = reject;
+        }),
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in to Notes" }),
+    );
+    const input = await slot.findByLabelText(
+      "Paste the address the browser ended on",
+    );
+    fireEvent.change(input, {
+      target: {
+        value: "http://127.0.0.1:38886/cb?error=access_denied&state=s",
+      },
+    });
+    fireEvent.click(slot.getByRole("button", { name: "Finish" }));
+
+    await slot.emitRealtime("sign-in", {
+      connectionId: notes.id,
+      outcome: "failed",
+      message: "Notes refused the sign-in. Start the sign-in again from bb.",
+    });
+    rejectFinish(
+      new Error("Notes refused the sign-in. Start the sign-in again from bb."),
+    );
+
+    await slot.findByRole("button", { name: "Sign in to Notes" });
+    expect(slot.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "Notes refused the sign-in",
+    );
+  });
+
+  it("picks only https and loopback origins as browser callback origins", () => {
+    expect(signInCallbackOrigin("https://bb.example")).toBe(
+      "https://bb.example",
+    );
+    expect(signInCallbackOrigin("http://127.0.0.1:38886")).toBe(
+      "http://127.0.0.1:38886",
+    );
+    expect(signInCallbackOrigin("http://localhost:5173")).toBe(
+      "http://localhost:5173",
+    );
+    expect(signInCallbackOrigin("http://bb.localhost:38886")).toBe(
+      "http://bb.localhost:38886",
+    );
+    expect(signInCallbackOrigin("http://[::1]:38886")).toBe(
+      "http://[::1]:38886",
+    );
+    for (const origin of [
+      "http://10.0.0.11:38886",
+      "http://bb.lan:4000",
+      "capacitor://localhost",
+      "file://",
+      "null",
+    ]) {
+      expect(signInCallbackOrigin(origin)).toBeUndefined();
+    }
   });
 
   it("offers to sign in again when a tool needs more access", async () => {

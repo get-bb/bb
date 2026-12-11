@@ -47,6 +47,11 @@ describe("where a sign-in may come back to", () => {
       "http://127.0.0.1:4000",
     );
     expect(
+      await origins({ appUrl: "http://10.0.0.11:38886" }).origins.pick(
+        undefined,
+      ),
+    ).toBe("http://127.0.0.1:4000");
+    expect(
       await origins({ appUrl: "https://bb.example/" }).origins.pick(undefined),
     ).toBe("https://bb.example");
   });
@@ -57,6 +62,10 @@ describe("where a sign-in may come back to", () => {
     expect(await made.pick("http://localhost:5173")).toBe(
       "http://localhost:5173",
     );
+    expect(await made.pick("http://bb.localhost:4000")).toBe(
+      "http://bb.localhost:4000",
+    );
+    expect(await made.pick("http://[::1]:4000")).toBe("http://[::1]:4000");
     expect(made.callbackUrl("https://bb.example")).toBe(
       `https://bb.example${BASE}/oauth/callback`,
     );
@@ -77,6 +86,12 @@ describe("where a sign-in may come back to", () => {
     const refused = await refusal(made.pick("http://bb.lan:4000"));
     expect(refused.code).toBe("bad_origin");
     expect(refused.message).toContain("https");
+    expect(refused.message).toContain("http://127.0.0.1:4000");
+
+    const unknown = await refusal(made.pick("https://evil.example"));
+    expect(unknown.code).toBe("bad_origin");
+    expect(unknown.message).toContain("http://127.0.0.1:4000");
+    expect(unknown.message).not.toContain("http://bb.lan:4000");
   });
 
   it("names its client document only when the outside world can read it", async () => {

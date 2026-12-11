@@ -17,7 +17,12 @@ import { Label } from "@/components/ui/label";
 import type { rpcContract } from "./server.js";
 import { ServerChoice, firstPick } from "./server-choice.js";
 import type { ServerChoiceView } from "./server-choice.js";
-import { signInEvent, signInLabel } from "./settings-text.js";
+import {
+  pastedCallbackUrl,
+  signInCallbackOrigin,
+  signInEvent,
+  signInLabel,
+} from "./settings-text.js";
 import { ORGANIZATION_ID } from "./oauth/sign-in-ids.js";
 
 type Contract = typeof rpcContract;
@@ -28,8 +33,13 @@ type Connection = StandardSchemaV1InferOutput<
 type Phase =
   | { kind: "idle" }
   | { kind: "starting" }
-  | { kind: "waiting"; url: string; organization: boolean }
-  | { kind: "finishing" }
+  | { kind: "waiting"; url: string; organization: boolean; needsPaste: boolean }
+  | {
+      kind: "finishing";
+      url: string;
+      organization: boolean;
+      needsPaste: boolean;
+    }
   | { kind: "signing-out" };
 
 function errorMessage(error: unknown): string {
@@ -96,10 +106,11 @@ export function SignInRow({
   }: { again?: boolean; organization?: boolean } = {}): Promise<void> => {
     setPhase({ kind: "starting" });
     setError(null);
+    const origin = signInCallbackOrigin(window.location.origin);
     try {
       const started = await rpc.call("connections.signIn", {
         connection: connection.id,
-        origin: window.location.origin,
+        ...(origin === undefined ? {} : { origin }),
         ...(organization === undefined ? {} : { organization }),
         ...(again
           ? { chooseAgain: true }
@@ -138,10 +149,13 @@ export function SignInRow({
       setAsked(null);
       setClientSecret("");
       navigate.openUrl(started.authorizationUrl);
+      const needsPaste = origin === undefined;
+      setPasting(needsPaste);
       setPhase({
         kind: "waiting",
         url: started.authorizationUrl,
         organization: started.organization === true,
+        needsPaste,
       });
     } catch (startError) {
       setError(errorMessage(startError));
@@ -150,15 +164,26 @@ export function SignInRow({
   };
 
   const finish = async (): Promise<void> => {
-    setPhase({ kind: "finishing" });
+    if (phase.kind !== "waiting") return;
+    const callbackUrl = pastedCallbackUrl(pasted);
+    if (callbackUrl === null) {
+      setError(
+        "Copy the whole address from the browser's address bar, starting with http.",
+      );
+      return;
+    }
+    const { url, organization, needsPaste } = phase;
+    setPhase({ kind: "finishing", url, organization, needsPaste });
     setError(null);
     try {
-      await rpc.call("connections.finishSignIn", {
-        callbackUrl: pasted.trim(),
-      });
+      await rpc.call("connections.finishSignIn", { callbackUrl });
     } catch (finishError) {
       setError(errorMessage(finishError));
-      setPhase({ kind: "idle" });
+      setPhase((current) =>
+        current.kind === "finishing"
+          ? { kind: "waiting", url, organization, needsPaste }
+          : current,
+      );
     }
   };
 
@@ -186,9 +211,11 @@ export function SignInRow({
   const offerOrg = org !== null && !viaOrg && !orgFirst;
   const label =
     phase.kind === "waiting" && phase.organization
-      ? `Finish signing in to your organization (${org?.label ?? ""}) in the tab that opened.`
+      ? `Finish signing in to your organization (${org?.label ?? ""}) in the tab that opened${phase.needsPaste ? ", then paste the address it ends on below" : ""}.`
       : phase.kind === "waiting" || phase.kind === "finishing"
-        ? "Finish signing in in the tab that opened."
+        ? phase.needsPaste
+          ? "Finish signing in in the tab that opened, then paste the address it ends on below."
+          : "Finish signing in in the tab that opened."
         : viaOrg && !needsSignIn
           ? `Signed in through your organization (${org.label})${signIn.renews ? " · renews by itself" : ""}`
           : orgFirst

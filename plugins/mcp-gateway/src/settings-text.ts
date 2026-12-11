@@ -41,6 +41,30 @@ export function nameFromAddress(address: string): string {
   return picked.charAt(0).toUpperCase() + picked.slice(1);
 }
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+export function signInCallbackOrigin(origin: string): string | undefined {
+  const url = parse(origin);
+  if (url === null) return undefined;
+  if (url.protocol === "https:") return url.origin;
+  if (
+    url.protocol === "http:" &&
+    (LOOPBACK_HOSTS.has(url.hostname) || url.hostname.endsWith(".localhost"))
+  ) {
+    return url.origin;
+  }
+  return undefined;
+}
+
+export function pastedCallbackUrl(value: string): string | null {
+  const trimmed = value.trim();
+  const url = parse(trimmed);
+  if (url === null || (url.protocol !== "http:" && url.protocol !== "https:")) {
+    return null;
+  }
+  return trimmed;
+}
+
 export interface SignInSummary {
   issuer: string;
   renews: boolean;

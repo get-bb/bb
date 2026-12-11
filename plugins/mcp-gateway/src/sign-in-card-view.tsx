@@ -10,7 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { rpcContract } from "./server.js";
-import { reasonSentence, signInEvent } from "./settings-text.js";
+import {
+  pastedCallbackUrl,
+  reasonSentence,
+  signInCallbackOrigin,
+  signInEvent,
+} from "./settings-text.js";
 import { ServerChoice, firstPick } from "./server-choice.js";
 import type { ServerChoiceView } from "./server-choice.js";
 import { signInCardPayloadSchema } from "./sign-in-card.js";
@@ -39,6 +44,7 @@ export function SignInCard({
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [needsClient, setNeedsClient] = useState<string | null>(null);
+  const [needsPaste, setNeedsPaste] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const [choice, setChoice] = useState<ServerChoiceView | null>(null);
@@ -69,6 +75,8 @@ export function SignInCard({
     if (parsedEvent.outcome === "signed_in") void done();
     else if (parsedEvent.outcome === "failed") {
       setError(parsedEvent.message);
+      setPasting(false);
+      setPasted("");
       setPhase("idle");
     }
   });
@@ -127,6 +135,7 @@ export function SignInCard({
   const start = async (): Promise<void> => {
     setPhase("starting");
     setError(null);
+    const origin = signInCallbackOrigin(window.location.origin);
     try {
       if (payload.need === "organization") {
         const opened = await rpc.call("organization.signIn", {
@@ -139,7 +148,7 @@ export function SignInCard({
       }
       const started = await rpc.call("connections.signIn", {
         connection: payload.connectionId,
-        origin: window.location.origin,
+        ...(origin === undefined ? {} : { origin }),
         ...(choice !== null && picked !== null
           ? { authorizationServer: picked }
           : {}),
@@ -160,6 +169,9 @@ export function SignInCard({
         return;
       }
       setUrl(started.authorizationUrl);
+      const fallback = origin === undefined;
+      setNeedsPaste(fallback);
+      setPasting(fallback);
       navigate.openUrl(started.authorizationUrl);
       setPhase("waiting");
     } catch (startError) {
@@ -169,15 +181,21 @@ export function SignInCard({
   };
 
   const finishPasted = async (): Promise<void> => {
+    if (phase !== "waiting") return;
+    const callbackUrl = pastedCallbackUrl(pasted);
+    if (callbackUrl === null) {
+      setError(
+        "Copy the whole address from the browser's address bar, starting with http.",
+      );
+      return;
+    }
     setPhase("finishing");
     setError(null);
     try {
-      await rpc.call("connections.finishSignIn", {
-        callbackUrl: pasted.trim(),
-      });
+      await rpc.call("connections.finishSignIn", { callbackUrl });
     } catch (finishError) {
       setError(errorMessage(finishError));
-      setPhase("waiting");
+      setPhase((current) => (current === "finishing" ? "waiting" : current));
     }
   };
 
@@ -215,7 +233,11 @@ export function SignInCard({
 
       {waiting ? (
         <div className="space-y-2 text-xs text-muted-foreground">
-          <p>Finish signing in in the tab that opened.</p>
+          <p>
+            {needsPaste
+              ? "Finish signing in in the tab that opened, then paste the address it ends on below."
+              : "Finish signing in in the tab that opened."}
+          </p>
           <p>
             <a
               className="text-foreground underline underline-offset-2"
