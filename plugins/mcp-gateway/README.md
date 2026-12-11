@@ -16,6 +16,7 @@ The plugin registers nothing unless the `mcpGateway` experiment is on. The exper
 | `src/service.ts`                                   | The operations on connections. CLI and RPC both call it.                                                                                                            |
 | `src/cli.ts`                                       | `bb mcp-gateway`.                                                                                                                                                   |
 | `src/agent-tools.ts`                               | The tools every agent gets: list connections, search tools, call a tool, test a connection, list resources and prompts, read a resource, get a prompt.              |
+| `src/projected.ts`, `src/tool-source.ts`           | Each connection's tools offered directly to Pi and bb harness: the projection, the tool snapshots and the tool source.                                              |
 | `src/manage.ts`                                    | What an agent may change, and the cards that ask the person first: add, import, change, sign in, remove. CLI and agent tools both call it.                          |
 | `src/manage-tools.ts`                              | The five agent tools over `manage.ts`.                                                                                                                              |
 | `src/proposal.ts`                                  | The digest a card is bound to, and the check for credentials in an address.                                                                                         |
@@ -173,9 +174,9 @@ When some connection serves skills, the thread instructions get one short line n
 
 Skills appear neither on bb's Skills page nor in bb harness's own skill tool: that would need a core change ("virtual skill sources").
 
-### Projected tools (not switched on yet)
+### Projected tools
 
-Pi and bb harness have no MCP client of their own, so they reach a connection's tools through `bb_mcp_search_tools` and `bb_mcp_call_tool`. Plan section 6 gives them each connection's tools directly instead: `linear__create_issue` as a Pi tool, and a code-mode namespace per connection in bb harness. That needs a seam in core: a tool source that a plugin fills per thread and turn, with a namespace on each tool. The SDK has no such seam yet; `bb.agents.registerTool` is fixed when the plugin starts. `src/projected.ts` holds the plugin's half, ready for that seam:
+Pi and bb harness have no MCP client of their own. Besides `bb_mcp_search_tools` and `bb_mcp_call_tool`, they get each connection's tools directly (plan section 6): `linear__create_issue` as a Pi tool, and a code-mode namespace per connection in bb harness, where a script calls it as `tools.linear__create_issue(...)` and `api("linear")` lists the namespace. `src/tool-source.ts` registers them with `bb.agents.experimental_registerToolSource` when the core has it (a core without it gets nothing, and the plugin works as before). Its `list` runs at thread start and each turn: `namespaced` mode for a thread with no environment and no host (bb harness), `listed` otherwise, at most 128 tools. `execute` is `callThroughGateway`. Core leaves the tools out for an agent that gets the gateway's MCP server (Claude Code, Codex, HTTP-MCP ACP agents: never both). Pi keeps the tools its session started with; bb harness takes the current list each turn. A thread's first resolution may find no snapshot yet and falls back to the project's; with neither it offers nothing until the next turn. `src/projected.ts` holds the projection:
 
 - `projectTools` decides what a thread is offered. In `listed` mode (Pi):
   - a connection with more than 40 tools is on demand only;
@@ -185,9 +186,9 @@ Pi and bb harness have no MCP client of their own, so they reach a connection's 
   In `namespaced` mode (bb harness), every tool goes under its connection's namespace, because code mode already lists namespaces as far as space allows and searches the rest. In both modes, a tool switched off is left out, and a name that is not `[a-zA-Z0-9_-]{1,64}` stays on demand. Each tool's description starts with its connection's name.
 
 - `createToolSnapshots` keeps the last tool list per thread scope, so a synchronous per-turn callback can answer without waiting on a server. A list older than a minute, or one from before a catalog change (`onCatalogChanged`, also fired by access and connection changes), is listed again in the background, and the old list is served meanwhile.
-- `callThroughGateway` (in `src/agent-tools.ts`) is the call path a projected tool would share with `bb_mcp_call_tool`, including bb's card for a question and the result that arrives later as a message.
+- `callThroughGateway` (in `src/agent-tools.ts`) is the call path a projected tool shares with `bb_mcp_call_tool`, including bb's card for a question and the result that arrives later as a message.
 
-Today the snapshot only feeds the connections line of the thread instructions, which names each connection's tool count once it is known.
+The snapshot also feeds the connections line of the thread instructions, which names each connection's tool count once it is known.
 
 `bb_mcp_call_tool` calls the engine with the thread as the caller, so a question goes to that thread's person. While the card is open bb answers the tool call with a waiting notice and delivers the result as a message when the person answers.
 
