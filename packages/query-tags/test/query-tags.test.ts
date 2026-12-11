@@ -5,6 +5,7 @@ import {
   createTaggedKeyedQueryOwner,
   invalidateTags,
   KeyedCollection,
+  MAX_RETAINED_INACTIVE_KEYS,
   optimisticKeyedUpdate,
   optimisticQueryUpdate,
   runTaggedRead,
@@ -339,6 +340,56 @@ it.each(["refetch", "all", "key"] as const)(
     expect(requested.at(-1)).toEqual(["a"]);
   },
 );
+
+it("keeps only the most recently released inactive rows and re-reads an evicted key", async () => {
+  const client = setup();
+  let value = 1;
+  const requested: string[][] = [];
+  const owner = createTaggedKeyedQueryOwner({
+    client,
+    queryKey: ["bounded"],
+    scope: TEST_SCOPE,
+    collection,
+    read: async (keys) => {
+      requested.push([...keys]);
+      return {
+        result: Object.fromEntries(keys.map((key) => [key, value])),
+        tags: [],
+        keyTags: Object.fromEntries(keys.map((key) => [key, [`item:${key}`]])),
+      };
+    },
+  });
+  const released = Array.from(
+    { length: MAX_RETAINED_INACTIVE_KEYS + 10 },
+    (_, index) => `old-${index}`,
+  );
+  const stops = released.map((key) => owner.subscribe([key], () => {}));
+  await vi.waitFor(() =>
+    expect(
+      Object.keys(owner.observer.getCurrentResult().data?.result ?? {}),
+    ).toHaveLength(released.length),
+  );
+  for (const stop of stops) stop();
+  disposers.push(owner.subscribe(["live"], () => {}));
+  await vi.waitFor(() =>
+    expect(owner.observer.getCurrentResult().data?.result.live).toBe(1),
+  );
+  value = 2;
+  await invalidateTags(client, TEST_SCOPE, ["item:live"]);
+
+  const cached = Object.keys(owner.observer.getCurrentResult().data!.result);
+  expect(cached).toHaveLength(MAX_RETAINED_INACTIVE_KEYS + 1);
+  expect(cached).not.toContain("old-0");
+  expect(cached).toContain(released.at(-1));
+  expect(owner.observer.getCurrentResult().data?.result.live).toBe(2);
+
+  requested.length = 0;
+  disposers.push(owner.subscribe(["old-0"], () => {}));
+  await vi.waitFor(() =>
+    expect(owner.observer.getCurrentResult().data?.result["old-0"]).toBe(2),
+  );
+  expect(requested).toEqual([["old-0"]]);
+});
 
 it("re-reads after a dormant read completes without a subscription to changes", async () => {
   const client = setup();

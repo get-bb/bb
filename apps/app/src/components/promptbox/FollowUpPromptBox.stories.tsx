@@ -521,7 +521,7 @@ const STORY_NOW = Date.UTC(2026, 9, 8, 15, 0);
 const queuedMessagesWithReasons: readonly ThreadQueuedMessage[] = [
   {
     ...makeStoryQueuedMessage("q_failed", "Summarize the diff for the team."),
-    failureReason: "Workspace cleanup is pending. Try again shortly.",
+    failureReason: "Folder cleanup is pending. Try again shortly.",
     createdAt: STORY_NOW - 30 * 60_000,
   },
   {

@@ -48,6 +48,9 @@ function setLoading(value: boolean) {
 
 vi.mock("@/hooks/queries/environment-queries", () => ({
   useEnvironment: () => ({ data: { path: "/workspace" } }),
+}));
+
+vi.mock("@/hooks/queries/file-preview-queries", () => ({
   useEnvironmentFilePreview: (_environmentId: string, path: string) => {
     const isLoading = useLoading();
     return {

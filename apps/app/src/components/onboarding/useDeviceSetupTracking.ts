@@ -4,7 +4,7 @@ import type {
   InternalDoNotUseSetupFailureStage,
 } from "@get-bb/plugin-sdk/app";
 import { MachineEnrollmentEndedError } from "@/components/dialogs/AddMachineDialog";
-import { operationFailureReason } from "./onboarding-model";
+import { operationFailureReason } from "./operation-failure-reason";
 import {
   recordTelemetryEvent,
   type OnboardingEntry,

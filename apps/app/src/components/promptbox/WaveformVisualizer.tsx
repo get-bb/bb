@@ -1,9 +1,10 @@
 import { useEffect, useRef, type RefObject } from "react";
+import type { VoiceLevels } from "@/lib/voice-levels";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import { cn } from "@bb/shared-ui/lib/utils";
 
 interface WaveformVisualizerProps {
-  stream: MediaStream | null;
+  levels: VoiceLevels | null;
   active: boolean;
   className?: string;
 }
@@ -20,7 +21,7 @@ const IDLE_AMPLITUDE = 0.06;
 function startWaveform(
   canvas: HTMLCanvasElement,
   barsRef: RefObject<number[]>,
-  stream: MediaStream | null,
+  levels: VoiceLevels | null,
   active: boolean,
 ): (() => void) | undefined {
   const ctx = canvas.getContext("2d");
@@ -89,11 +90,7 @@ function startWaveform(
 
   measure();
 
-  const audioTrack = stream?.getAudioTracks()[0] ?? null;
-  const canAnimate =
-    active && audioTrack !== null && typeof window.AudioContext !== "undefined";
-
-  if (!canAnimate || audioTrack === null) {
+  if (!active || levels === null) {
     if (barsRef.current.length === 0) {
       barsRef.current = Array.from({ length: barCount }, () => IDLE_AMPLITUDE);
     }
@@ -102,36 +99,20 @@ function startWaveform(
     return () => unobserve?.();
   }
 
-  const audioCtx = new AudioContext();
-  void audioCtx.resume();
-  const analysisTrack = audioTrack.clone();
-  const source = audioCtx.createMediaStreamSource(
-    new MediaStream([analysisTrack]),
-  );
-  const analyser = audioCtx.createAnalyser();
-  analyser.fftSize = 1024;
-  source.connect(analyser);
-
-  const timeData = new Uint8Array(analyser.fftSize);
   let frame = 0;
   let rafId = 0;
 
   const tick = () => {
-    if (audioCtx.state === "suspended") void audioCtx.resume();
     if (frame % SAMPLE_EVERY_N_FRAMES === 0) {
-      analyser.getByteTimeDomainData(timeData);
-      let sumSquares = 0;
-      for (let i = 0; i < timeData.length; i++) {
-        const centered = (timeData[i] - 128) / 128;
-        sumSquares += centered * centered;
+      const rms = levels.read();
+      if (rms !== null) {
+        const boosted = Math.max(0, rms - NOISE_FLOOR) * AMPLITUDE_GAIN;
+        const amp = Math.min(1, boosted ** AMPLITUDE_GAMMA);
+        const bars = barsRef.current;
+        bars.push(amp);
+        if (bars.length > barCount) bars.shift();
+        draw();
       }
-      const rms = Math.sqrt(sumSquares / timeData.length);
-      const boosted = Math.max(0, rms - NOISE_FLOOR) * AMPLITUDE_GAIN;
-      const amp = Math.min(1, boosted ** AMPLITUDE_GAMMA);
-      const bars = barsRef.current;
-      bars.push(amp);
-      if (bars.length > barCount) bars.shift();
-      draw();
     }
     frame++;
     rafId = requestAnimationFrame(tick);
@@ -143,15 +124,11 @@ function startWaveform(
   return () => {
     cancelAnimationFrame(rafId);
     unobserve?.();
-    source.disconnect();
-    analyser.disconnect();
-    analysisTrack.stop();
-    void audioCtx.close();
   };
 }
 
 export function WaveformVisualizer({
-  stream,
+  levels,
   active,
   className,
 }: WaveformVisualizerProps) {
@@ -161,8 +138,8 @@ export function WaveformVisualizer({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    return startWaveform(canvas, barsRef, stream, active);
-  }, [stream, active]);
+    return startWaveform(canvas, barsRef, levels, active);
+  }, [levels, active]);
 
   return (
     <canvas

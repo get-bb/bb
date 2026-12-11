@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -312,7 +311,7 @@ describe("bb harness's code mode", () => {
       const missing = await outcome(`return await tools.shell({});`);
       expect(missing.nested).toEqual([]);
       expect(String(missing.script?.error)).toContain(
-        "TypeError: tools.shell does not exist. Available: wait, web_search, machines, thread_environments, bash, read, write, edit, save_attachment, jobs_list, jobs_output, jobs_stop, bb, skill.",
+        "TypeError: tools.shell does not exist. Available: wait, web_search, machines, thread_environments, bash, read, write, edit, save_attachment, jobs_list, jobs_output, jobs_stop, script_output, bb, skill.",
       );
 
       const exited = await outcome(
@@ -394,13 +393,14 @@ describe("bb harness's code mode", () => {
       const threadId = await run(
         scriptLine(
           [
-            `const started = Date.now();`,
-            `const [a, b, slow] = await Promise.all([`,
+            `const here = (machine) => ${JSON.stringify(directory)} + "/" + machine + ".here";`,
+            `const meet = (machine, other) => tools.bash({ machine, command: "touch " + here(machine) + "; end=$((SECONDS + 15)); until [ -e " + here(other) + " ] || [ $SECONDS -ge $end ]; do sleep 0.05; done; [ -e " + here(other) + " ] && echo " + machine + " met " + other });`,
+            `const [a, b, met] = await Promise.all([`,
             `  tools.read({ machine: "bee", path: ${JSON.stringify(join(directory, "bee.txt"))} }),`,
             `  tools.read({ machine: "ant", path: ${JSON.stringify(join(directory, "ant.txt"))} }),`,
-            `  Promise.all(["bee", "ant"].map((machine) => tools.bash({ machine, command: "sleep 1; echo " + machine }))),`,
+            `  Promise.all([meet("bee", "ant"), meet("ant", "bee")]),`,
             `]);`,
-            `return { a: a.content, b: b.content, slow: slow.map((ran) => ran.output), tookMs: Date.now() - started };`,
+            `return { a: a.content, b: b.content, met: met.map((ran) => ran.output) };`,
           ].join("\n"),
         ),
       );
@@ -409,13 +409,12 @@ describe("bb harness's code mode", () => {
       expect(script).toMatchObject({ status: "completed" });
       const value = JSON.parse(
         String(script?.result).split("Output:\n")[1] ?? "{}",
-      ) as { a: string; b: string; slow: string[]; tookMs: number };
+      ) as { a: string; b: string; met: string[] };
       expect(value).toMatchObject({
         a: "from bee\n",
         b: "from ant\n",
-        slow: ["bee\n", "ant\n"],
+        met: ["bee met ant\n", "ant met bee\n"],
       });
-      expect(value.tookMs).toBeLessThan(1_900);
       const nested = closed.filter(
         (item) => item.parentToolCallId === script?.id,
       );
@@ -506,11 +505,6 @@ describe("bb harness's code mode", () => {
   it.skipIf(process.platform === "win32")(
     "E1: the plugin's bundle carries the script engine and its worker: built, copied away from the repository and installed, it runs a script",
     async () => {
-      const built = spawnSync("pnpm", ["run", "prepare:bundled"], {
-        cwd: BB_HARNESS_PLUGIN_ROOT,
-        encoding: "utf8",
-      });
-      expect(built.status, built.stderr).toBe(0);
       const bundle = join(directory, "bundle");
       await cp(join(BB_HARNESS_PLUGIN_ROOT, ".bundled-runtime"), bundle, {
         recursive: true,

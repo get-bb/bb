@@ -31,7 +31,7 @@ import {
   toThreadEventWithMeta,
   withRetainedOutputPreview,
 } from "../../src/services/threads/timeline.js";
-import { shortenTimelineResponseOutputs } from "../../src/services/threads/timeline-output-shortening.js";
+import { shortenTimelineRowOutput } from "../../src/services/threads/timeline-output-shortening.js";
 
 const threadIds = [
   "thr_cdfq9maj8q",
@@ -137,15 +137,12 @@ describe.skipIf(!corpusAvailable())(
                 "available",
                 Date.now(),
               ).byCallId;
-              expected = shortenTimelineResponseOutputs(
-                {
-                  ...timeline,
-                  rows: mapTimelineRowTree(canonical.rows, (row) =>
-                    withRetainedOutputPreview(row, retainedOutputPreviews),
-                  ),
-                },
-                { maxInlineOutputChars: 32_000, preview: true },
-              ).rows;
+              expected = mapTimelineRowTree(canonical.rows, (row) =>
+                shortenTimelineRowOutput(
+                  withRetainedOutputPreview(row, retainedOutputPreviews),
+                  { maxInlineOutputChars: 32_000, preview: true },
+                ),
+              );
             }
             const cursor = timeline.timelinePage.olderCursor;
             if (cursor === null) break;

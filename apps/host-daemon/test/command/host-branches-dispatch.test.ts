@@ -13,6 +13,45 @@ function gitShellPath(filePath: string): string {
   return filePath.replaceAll("\\", "/");
 }
 
+interface DelayedUploadPack {
+  refreshStartedPath: string;
+  releaseRefreshPath: string;
+}
+
+async function installDelayedUploadPack(
+  repoPath: string,
+  options: { releaseDelaySeconds?: number } = {},
+): Promise<DelayedUploadPack> {
+  const refreshStartedPath = path.join(repoPath, "refresh-started");
+  const releaseRefreshPath = path.join(repoPath, "release-refresh");
+  const uploadPackPath = path.join(repoPath, "delayed-upload-pack.sh");
+  const quote = (filePath: string) => JSON.stringify(gitShellPath(filePath));
+  const script = [
+    "#!/bin/sh",
+    `touch ${quote(refreshStartedPath)}`,
+    "polls=0",
+    `while [ ! -f ${quote(releaseRefreshPath)} ]; do`,
+    `  if [ ! -d ${quote(repoPath)} ] || [ "$polls" -ge 3000 ]; then exit 1; fi`,
+    "  polls=$((polls + 1))",
+    "  sleep 0.01",
+    "done",
+    ...(options.releaseDelaySeconds === undefined
+      ? []
+      : [`sleep ${options.releaseDelaySeconds}`]),
+    'exec git-upload-pack "$@"',
+    "",
+  ].join("\n");
+  await fs.writeFile(uploadPackPath, script, {
+    encoding: "utf8",
+    mode: 0o755,
+  });
+  await runGitCommand(
+    ["config", "remote.origin.uploadpack", gitShellPath(uploadPackPath)],
+    { cwd: repoPath },
+  );
+  return { refreshStartedPath, releaseRefreshPath };
+}
+
 async function initBranchRepo(): Promise<string> {
   const repoPath = await makeTempDir("bb-host-branches-repo-");
   await runGitCommand(["init", "-b", "develop"], { cwd: repoPath });
@@ -66,18 +105,8 @@ async function initStaleOriginMainRepo(): Promise<StaleOriginMainRepo> {
   });
   await runGitCommand(["push", "origin", "main"], { cwd: clonePath });
 
-  const refreshStartedPath = path.join(repoPath, "refresh-started");
-  const releaseRefreshPath = path.join(repoPath, "release-refresh");
-  const uploadPackPath = path.join(repoPath, "delayed-upload-pack.sh");
-  await fs.writeFile(
-    uploadPackPath,
-    `#!/bin/sh\ntouch ${JSON.stringify(gitShellPath(refreshStartedPath))}\nwhile [ ! -f ${JSON.stringify(gitShellPath(releaseRefreshPath))} ]; do sleep 0.01; done\nsleep 0.2\nexec git-upload-pack "$@"\n`,
-    { encoding: "utf8", mode: 0o755 },
-  );
-  await runGitCommand(
-    ["config", "remote.origin.uploadpack", gitShellPath(uploadPackPath)],
-    { cwd: repoPath },
-  );
+  const { refreshStartedPath, releaseRefreshPath } =
+    await installDelayedUploadPack(repoPath, { releaseDelaySeconds: 0.2 });
   return { releaseRefreshPath, refreshStartedPath, repoPath };
 }
 
@@ -618,20 +647,8 @@ describe("host.list_branch_options dispatch", () => {
       cwd: clonePath,
     });
 
-    const refreshStartedPath = path.join(repoPath, "refresh-started");
-    const releaseRefreshPath = path.join(repoPath, "release-refresh");
-    const uploadPackPath = path.join(repoPath, "delayed-upload-pack.sh");
-    await fs.writeFile(
-      uploadPackPath,
-      `#!/bin/sh\ntouch ${JSON.stringify(gitShellPath(refreshStartedPath))}\nwhile [ ! -f ${JSON.stringify(gitShellPath(releaseRefreshPath))} ]; do sleep 0.01; done\nexec git-upload-pack "$@"\n`,
-      { encoding: "utf8", mode: 0o755 },
-    );
-    await runGitCommand(
-      ["config", "remote.origin.uploadpack", gitShellPath(uploadPackPath)],
-      {
-        cwd: repoPath,
-      },
-    );
+    const { refreshStartedPath, releaseRefreshPath } =
+      await installDelayedUploadPack(repoPath);
     const harness = createHarness();
     let refreshedPromise:
       | ReturnType<typeof dispatchOnlineRpcCommand<"host.list_branch_options">>
@@ -764,5 +781,151 @@ describe("host.list_branch_options dispatch", () => {
         selectedBranch: { kind: "missing", name: "main" },
       });
     }
+  });
+});
+
+async function settleWithin(
+  promise: Promise<unknown>,
+  timeoutMs: number,
+): Promise<unknown> {
+  return expectResolvesWithin(
+    promise.then(
+      () => null,
+      (error: unknown) => error,
+    ),
+    timeoutMs,
+  );
+}
+
+async function installSlowStatusHook(repoPath: string) {
+  const hookDir = await makeTempDir("bb-host-branches-fsmonitor-");
+  const startedPath = path.join(hookDir, "started");
+  const finishedPath = path.join(hookDir, "finished");
+  const hookPath = path.join(hookDir, "fsmonitor.sh");
+  const quote = (filePath: string) => JSON.stringify(gitShellPath(filePath));
+  await fs.writeFile(
+    hookPath,
+    [
+      "#!/bin/sh",
+      `touch ${quote(startedPath)}`,
+      "sleep 2",
+      `touch ${quote(finishedPath)}`,
+      "exit 1",
+      "",
+    ].join("\n"),
+    { encoding: "utf8", mode: 0o755 },
+  );
+  await runGitCommand(["config", "core.fsmonitor", gitShellPath(hookPath)], {
+    cwd: repoPath,
+  });
+  return { startedPath, finishedPath };
+}
+
+describe("cancelling branch and source inspection", () => {
+  it("rejects a branch listing that is already cancelled", async () => {
+    const repoPath = await initBranchRepo();
+
+    await expect(
+      dispatchOnlineRpcCommand(
+        {
+          type: "host.list_branch_options",
+          path: repoPath,
+          limit: 50,
+          remoteRefresh: "background",
+        },
+        createHarness().dispatchOptions(),
+        AbortSignal.abort(),
+      ),
+    ).rejects.toMatchObject({ code: "cancelled" });
+  });
+
+  it("rejects a source inspection that is already cancelled", async () => {
+    const repoPath = await initBranchRepo();
+
+    await expect(
+      dispatchOnlineRpcCommand(
+        {
+          type: "host.inspect_git_source",
+          path: repoPath,
+          remoteRefresh: "background",
+        },
+        createHarness().dispatchOptions(),
+        AbortSignal.abort(),
+      ),
+    ).rejects.toMatchObject({ code: "cancelled" });
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "stops a running git status when the inspection is cancelled",
+    async () => {
+      const repoPath = await initBranchRepo();
+      const { startedPath, finishedPath } =
+        await installSlowStatusHook(repoPath);
+      const controller = new AbortController();
+      const inspection = dispatchOnlineRpcCommand(
+        {
+          type: "host.inspect_git_source",
+          path: repoPath,
+          remoteRefresh: "background",
+        },
+        createHarness().dispatchOptions(),
+        controller.signal,
+      );
+
+      await waitForFile(startedPath);
+      controller.abort();
+
+      expect(await settleWithin(inspection, 1_000)).toMatchObject({
+        code: "cancelled",
+      });
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      await expect(fs.access(finishedPath)).rejects.toThrow();
+    },
+  );
+
+  it("stops only the cancelled caller's wait for a shared blocking refresh", async () => {
+    const { releaseRefreshPath, refreshStartedPath, repoPath } =
+      await initStaleOriginMainRepo();
+    const harness = createHarness();
+    const controller = new AbortController();
+    const cancelled = dispatchOnlineRpcCommand(
+      {
+        type: "host.list_branch_options",
+        path: repoPath,
+        limit: 50,
+        remoteRefresh: "blocking",
+      },
+      harness.dispatchOptions(),
+      controller.signal,
+    );
+    let survivor:
+      | ReturnType<typeof dispatchOnlineRpcCommand<"host.inspect_git_source">>
+      | undefined;
+
+    try {
+      await waitForFile(refreshStartedPath);
+      survivor = dispatchOnlineRpcCommand(
+        {
+          type: "host.inspect_git_source",
+          path: repoPath,
+          remoteRefresh: "blocking",
+        },
+        harness.dispatchOptions(),
+        new AbortController().signal,
+      );
+      controller.abort();
+
+      expect(await settleWithin(cancelled, 1_000)).toMatchObject({
+        code: "cancelled",
+      });
+      await expectRemainsPending(survivor);
+    } finally {
+      await fs.writeFile(releaseRefreshPath, "release\n", "utf8");
+    }
+
+    await expect(survivor).resolves.toMatchObject({
+      defaultBranchRelation: "local-behind",
+      originDefaultBranch: "origin/main",
+    });
   });
 });

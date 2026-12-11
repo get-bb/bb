@@ -1,10 +1,11 @@
-import { useAtom, useAtomValue } from "jotai";
+import { useAtomValue } from "jotai";
+import { useMemo } from "react";
 import {
   BUILT_IN_REPLACEMENT_PROVIDER,
   createLegacyLocalPick,
   createPickMapPreferenceAtom,
 } from "./plugin-replacement-preference";
-import type { FileOpenerPreferenceMap } from "./plugin-slot-resolvers";
+import type { FileOpenerPicks } from "./plugin-slot-resolvers";
 
 function legacyFileOpenerPicks(stored: unknown): Record<string, string> | null {
   if (typeof stored !== "object" || stored === null || Array.isArray(stored)) {
@@ -35,10 +36,15 @@ export const fileOpenerPreferenceAtom = createPickMapPreferenceAtom(
   },
 );
 
-export function useFileOpenerPreference() {
-  return useAtom(fileOpenerPreferenceAtom);
-}
+export const fileOpenerByFilenameAtom = createPickMapPreferenceAtom(
+  "fileOpener.byFilename",
+);
 
-export function useFileOpenerPreferenceValue(): FileOpenerPreferenceMap {
-  return useAtomValue(fileOpenerPreferenceAtom);
+export function useFileOpenerPicks(): FileOpenerPicks {
+  const byExtension = useAtomValue(fileOpenerPreferenceAtom);
+  const byFilename = useAtomValue(fileOpenerByFilenameAtom);
+  return useMemo(
+    () => ({ byExtension, byFilename }),
+    [byExtension, byFilename],
+  );
 }

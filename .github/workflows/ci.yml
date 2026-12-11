@@ -105,7 +105,7 @@ jobs:
     name: Warm Windows dependencies
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: blacksmith-4vcpu-windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 15
     continue-on-error: true
     permissions:
       contents: read
@@ -131,7 +131,7 @@ jobs:
           'P:\pnpm-cli' >> $env:GITHUB_PATH
       - name: Populate dependency image
         if: steps.dependencies.outputs.active == 'true'
-        timeout-minutes: 5
+        timeout-minutes: 10
         shell: bash
         run: bash .github/actions/setup-workspace/install-dependencies.sh --ignore-scripts --filter '!@bb/mobile'
       - name: Detach populated dependency image
@@ -871,9 +871,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tests/render-invariants/package.json') }}
 
+      # Without --with-deps: the runner image already has Chromium's libraries, and the
+      # apt-get update it triggers can spend the whole timeout on a stalled Ubuntu mirror.
       - name: Install Chromium
         timeout-minutes: 5
-        run: pnpm --filter @bb/render-invariants exec playwright-core install --with-deps --only-shell chromium
+        run: pnpm --filter @bb/render-invariants exec playwright-core install --only-shell chromium
 
       - name: Check render invariants
         run: pnpm exec turbo run test:render-invariants --filter=@bb/render-invariants --cache-dir="${TURBO_CACHE_DIR:-.turbo/cache}" --output-logs=new-only --summarize --concurrency=4
@@ -1005,13 +1007,23 @@ jobs:
         run: node scripts/prune-turbo-cache.mjs --dir .turbo/cache --max-size-mb 1024
 
   mcp-gateway-conformance:
-    name: MCP gateway conformance
+    name: MCP gateway conformance${{ matrix.suffix }}
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.selection).mcpGateway }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 10
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.timeout }}
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: blacksmith-4vcpu-ubuntu-2404
+            suffix: ""
+            timeout: 10
+          - os: blacksmith-6vcpu-macos-15
+            suffix: " (macOS)"
+            timeout: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: ./.github/actions/setup-workspace-tools
@@ -1030,6 +1042,9 @@ jobs:
         run: bash .github/actions/setup-workspace/install-dependencies.sh --filter '!@bb/mobile'
       - name: Run server and client conformance
         run: pnpm --filter bb-plugin-bb--mcp-gateway conformance
+      - name: Run the gateway plugin's tests on macOS
+        if: runner.os == 'macOS'
+        run: pnpm exec turbo run test --filter=bb-plugin-bb--mcp-gateway --output-logs=new-only
 
   provider-model-listing:
     needs: plan

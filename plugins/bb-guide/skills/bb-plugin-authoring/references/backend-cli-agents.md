@@ -112,7 +112,7 @@ Agents discover plugin commands through the server-generated
 `PLUGIN_CLI_OUTPUT_MAX_BYTES` from `@get-bb/plugin-sdk` (33,554,432 UTF-8 bytes, 32 MiB).
 The host rejects a larger result atomically as `plugin_cli_output_too_large`;
 it never clips it. Page growing collections, cap verbose fields, and use
-file/streaming commands for large content. Caveat: under the workspace
+file/streaming commands for large content. Caveat: under the folder
 sandbox (Accept Edits / Approve for me), Claude's macOS sandbox permits
 loopback, so `bb` CLI calls (including plugin commands) work sandboxed;
 Linux and other provider sandboxes may still block loopback, in which case
@@ -190,7 +190,8 @@ bb.agents.registerTool({
     },
   },
   parameters: z.object({ query: z.string().min(1) }),
-  async execute({ query }, { threadId, projectId, signal }) {
+  async execute({ query }, { threadId, projectId, callId, signal }) {
+    // callId: the id of this call's timeline row (see experimental_timelineRenderer)
     return excerpts.join("\n"); // or { content: [{ type: "text", text }], isError? }
   },
 });
@@ -228,6 +229,13 @@ Without it, and in any state with no label — error, interrupted, or awaiting
 approval — rows use BB's standard `Running tool …` / `Ran tool …` wording and
 the plugin's branding glyph.
 
+`experimental_alwaysListed: true` keeps a tool in the agent's tool list on
+agents that keep only part of a long list (Antigravity). There bb lists marked
+tools directly, while they fit a 16 KB budget, and serves every other tool
+through `bb_search_tools` and `bb_call_tool`, so unmarked tools still work but
+need a search first. Mark only tools the agent must reach without searching,
+such as a question tool. Other agents list every tool either way.
+
 `configure` and `contributeInstructions` are synchronous, may each be
 registered once per factory execution, and run whenever BB resolves a
 thread's configuration (`thread.start` and `turn.submit`), so keep them fast.
@@ -255,7 +263,7 @@ throwing callback fail closed for that plugin only.
 
 Instruction ordering is standard BB instructions, selected tools' static
 snippets, `contributeInstructions` output, `configure` dynamic instructions,
-data-dir user instructions, then workspace instructions. Tool snippets above
+data-dir user instructions, then folder instructions. Tool snippets above
 4096 characters reject the registration; each `contributeInstructions` and
 `configure` result is truncated to 32768 characters, and a throwing
 `contributeInstructions` is logged and contributes nothing.
@@ -290,8 +298,16 @@ is kept, so `"/mcp?view=one"` works); the path must already be registered
 with `bb.http.route` when the callback runs. On a remote machine the request
 arrives through that machine's authenticated connection to the server, so it
 passes `auth: "local"`; bb sets `Authorization` and `Host` on the way, and a
-`route` server may not set them. A `url` is an absolute `http` or `https`
-address without credentials, used as written, and may carry any header.
+`route` server may not set them. On bb's own machine (a host daemon that
+shares the server's data directory) the agent gets
+`Authorization: Bearer ${BB_LOCAL_ACCESS_TOKEN}` and the server's local access
+key in its environment as `BB_LOCAL_ACCESS_TOKEN`, never in its MCP config.
+Claude Code expands the reference, and Codex reads the variable with
+`bearer_token_env_var` and keeps it out of its tool shells. The request then
+arrives as the owner and passes `auth: "local"` also when Require sign-in is on.
+An agent that sends the reference as written reaches the route unsigned, which
+passes only while sign-in is optional. A `url` is an absolute `http` or
+`https` address without credentials, used as written, and may carry any header.
 
 The callback gets the context `configure` gets, is synchronous, may be
 registered once per factory execution, and runs where `configure` runs. The
@@ -312,7 +328,7 @@ at most 8192 characters each. A throw or a malformed result contributes
 nothing for that resolution and is logged against the plugin. A name another
 plugin (earlier by plugin id) already contributed is dropped and logged, and
 so is the name bb uses for its own tool server (`bb-bridge`). In an ACP agent
-a contributed server wins over a server of the same name in the workspace's
+a contributed server wins over a server of the same name in the folder's
 `.mcp.json`. Test with
 `harness.behavior.experimental_resolveMcpServers(context)` from
 `@get-bb/plugin-sdk/testing`, which returns what the server would send to a

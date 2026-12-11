@@ -77,6 +77,8 @@ export function forkClaudeSession(args: ClaudeSessionFork): Promise<string> {
   });
 }
 
+const PROJECT_PROBE_CONCURRENCY = 16;
+
 function isWorkerOutOfMemory(error: Error): boolean {
   return "code" in error && error.code === "ERR_WORKER_OUT_OF_MEMORY";
 }
@@ -133,25 +135,58 @@ export async function readClaudeForkBoundary(
   configDirectory: string,
   sessionId: string,
 ): Promise<string | null> {
-  const projectDirectories = await listProjectDirectories(
+  const found = await firstProjectWithSession(
     join(configDirectory, "projects"),
-  );
-  for (const projectDirectory of projectDirectories) {
-    let transcript: FileHandle;
-    try {
-      transcript = await open(join(projectDirectory, `${sessionId}.jsonl`));
-    } catch {
-      continue;
-    }
-    try {
-      return await readForkBoundary(
+    sessionId,
+    async (transcript) => ({
+      boundary: await readForkBoundary(
         transcript.readLines({ highWaterMark: TRANSCRIPT_READ_CHUNK_BYTES }),
-      );
-    } finally {
-      await transcript.close();
-    }
-  }
-  return null;
+      ),
+    }),
+  );
+  return found?.boundary ?? null;
+}
+
+async function firstProjectWithSession<T>(
+  projectsDirectory: string,
+  sessionId: string,
+  read: (transcript: FileHandle, projectDirectory: string) => Promise<T | null>,
+): Promise<T | null> {
+  const projectDirectories = await listProjectDirectories(projectsDirectory);
+  const found = new Map<number, T>();
+  let firstFound = projectDirectories.length;
+  let next = 0;
+  await Promise.all(
+    Array.from(
+      {
+        length: Math.min(PROJECT_PROBE_CONCURRENCY, projectDirectories.length),
+      },
+      async () => {
+        while (next < firstFound) {
+          const index = next++;
+          const projectDirectory = projectDirectories[index]!;
+          let transcript: FileHandle;
+          try {
+            transcript = await open(
+              join(projectDirectory, `${sessionId}.jsonl`),
+            );
+          } catch {
+            continue;
+          }
+          try {
+            const result = await read(transcript, projectDirectory);
+            if (result !== null) {
+              found.set(index, result);
+              firstFound = Math.min(firstFound, index);
+            }
+          } finally {
+            await transcript.close();
+          }
+        }
+      },
+    ),
+  );
+  return found.get(firstFound) ?? null;
 }
 
 async function readForkBoundary(
@@ -187,27 +222,16 @@ async function findTranscript(
   projectsDirectory: string,
   sessionId: string,
 ): Promise<{ projectDirectory: string; entries: SessionStoreEntry[] } | null> {
-  for (const projectDirectory of await listProjectDirectories(
+  return firstProjectWithSession(
     projectsDirectory,
-  )) {
-    let transcript: FileHandle;
-    try {
-      transcript = await open(join(projectDirectory, `${sessionId}.jsonl`));
-    } catch {
-      continue;
-    }
-    try {
+    sessionId,
+    async (transcript, projectDirectory) => {
       const entries = await parseTranscript(
         transcript.readLines({ highWaterMark: TRANSCRIPT_READ_CHUNK_BYTES }),
       );
-      if (entries.length > 0) {
-        return { projectDirectory, entries };
-      }
-    } finally {
-      await transcript.close();
-    }
-  }
-  return null;
+      return entries.length > 0 ? { projectDirectory, entries } : null;
+    },
+  );
 }
 
 async function parseTranscript(

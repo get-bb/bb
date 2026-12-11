@@ -14,6 +14,7 @@ import {
   migrateNextLegacyImageGenerationOutput,
   noopNotifier,
   upsertHost,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import { LOCAL_WORKFLOW_TASK_TYPE } from "@bb/domain";
@@ -58,6 +59,7 @@ function setup(): { db: DbConnection; thread: Thread } {
     source: { type: "local_path", hostId: host.id, path: "/tmp/test" },
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "claude-code",
   });
@@ -2123,7 +2125,7 @@ describe("timeline inline output reads", () => {
       includeDiagnosticOperations: false,
       compactionOfferEnabled: false,
       summarizeShellCommands: true,
-      includeNestedRows: false,
+      includeNestedRows: true,
       maxInlineOutputChars: 32_000,
       maxSeq: 0,
       page: { kind: "latest", segmentLimit: 20 },

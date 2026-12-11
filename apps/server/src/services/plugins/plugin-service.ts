@@ -26,6 +26,7 @@ import {
   type SystemChangeKind,
   type ThreadEventItemPresentation,
   type ToolCallResponse,
+  type DynamicToolNamespace,
 } from "@bb/domain";
 import {
   type ExperimentalPluginWebSocketContext,
@@ -35,12 +36,15 @@ import {
   type ExperimentalPluginProviderEnvHealthContext,
   type PluginRpcError,
   type ExperimentalPluginRpcCaller,
+  type ExperimentalPluginRpcUser,
 } from "@get-bb/plugin-sdk";
 import {
   enforcePluginCliOutputLimit,
   pluginCliFailureResult,
   normalizePluginAgentConfiguration,
   normalizePluginMcpServers,
+  normalizePluginSourceTools,
+  type NormalizedPluginToolSource,
   normalizeRpcJsonResult,
   readPluginRpcRefusal,
   RESERVED_AGENT_TOOL_NAMES,
@@ -59,9 +63,13 @@ import {
 import { deleteSecretFile, readOrCreateSecretFile } from "@bb/secret-storage";
 import {
   CURATED_PLUGIN_MARKETPLACE_NAME,
+  PLUGIN_SHELL_SUMMARY_VERSION,
   ROOT_PLUGIN_SOURCE_SELECTION,
+  toPluginShellSummary,
   type InstalledPlugin,
   type PluginCapabilitySummary,
+  type PluginShellSource,
+  type PluginShellSummaryResponse,
   type PluginCachePruneResponse,
   type PluginSafeModeUpdateResponse,
   type PluginSourceDetail,
@@ -109,6 +117,7 @@ import {
   parseStoredMarketplaceManifest,
   type MarketplaceManifest,
 } from "../plugin-catalog/marketplace-manifest.js";
+import { storedMarketplaceScreenshots } from "../plugin-catalog/marketplace-screenshots.js";
 import {
   getLastThreadErrorMessage,
   getLatestTurnFinalOutput,
@@ -296,6 +305,7 @@ export interface PluginService {
   handleUncaughtException(error: unknown): boolean;
   listCodeOwners(): { location: string; owner: string }[];
   list(): InstalledPlugin[];
+  shellSummary(): PluginShellSummaryResponse;
   getDisplayName(id: string): string;
   providerCatalog(): Array<{
     id: string;
@@ -472,6 +482,7 @@ export interface PluginService {
     handler: PluginRpcHandler,
     input: unknown,
     caller: ExperimentalPluginRpcCaller,
+    user: ExperimentalPluginRpcUser,
     signal: AbortSignal | null,
   ): Promise<
     { ok: true; result: JsonValue } | { ok: false; error: PluginRpcError }
@@ -504,8 +515,11 @@ export interface PluginService {
     context: ExperimentalPluginProviderEnvHealthContext;
   }): Promise<PluginResolvedProviderEnvHealth | null>;
   listInstructionContributions(): PluginInstructionContribution[];
+  /** A registered tool by name, or else the tool a plugin's tool source last
+   * listed under that name for `threadId`. */
   findAgentTool(
     name: string,
+    threadId?: string,
   ): { pluginId: string; record: PluginAgentToolRecord } | undefined;
   invokeAgentTool(args: {
     pluginId: string;
@@ -520,7 +534,7 @@ export interface PluginService {
     projectId: string | null;
     threadId: string | null;
     signal: AbortSignal;
-  }): Promise<PluginMentionSearchGroup[]>;
+  }): AsyncIterable<PluginMentionSearchGroup>;
   resolveMention(args: {
     pluginId: string;
     itemId: string;
@@ -535,11 +549,21 @@ export interface PluginService {
 }
 
 const DEFAULT_MENTION_SEARCH_TIMEOUT_MS = 2_000;
+
+interface PendingMentionSearch {
+  index: number;
+  group: PluginMentionSearchGroup;
+}
 const DEFAULT_MENTION_RESOLVE_TIMEOUT_MS = 10_000;
 const DEFAULT_PROVIDER_ENV_RESOLVE_TIMEOUT_MS = 5_000;
 const DEFAULT_STABILIZATION_WINDOW_MS = 30_000;
 const DEFAULT_ARTIFACT_RETENTION_MS = 7 * 24 * 60 * 60_000;
 const SCHEDULE_SWEEP_BATCH_SIZE = 100;
+const SOURCE_ROUTE_THREADS_MAX = 1024;
+
+function compareCodePoints(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
 
 class PluginRpcBoundaryError extends Error {
   constructor(readonly rpcError: PluginRpcError) {
@@ -948,6 +972,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         description: record.description,
         inputSchema,
         presentation: resolveAgentToolPresentation(pluginId, record),
+        ...(record.alwaysListed ? { alwaysListed: true } : {}),
       },
       instructions: record.instructions,
     };
@@ -972,6 +997,46 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       metadataByPluginId.set(row.pluginId, metadata ?? {});
     }
     return metadataByPluginId;
+  }
+
+  const sourceRecords = new WeakMap<
+    PluginAgentToolRecord,
+    NormalizedPluginToolSource
+  >();
+  const sourceRoutesByThread = new Map<
+    string,
+    Map<string, { pluginId: string; record: PluginAgentToolRecord }>
+  >();
+
+  function setSourceRoutes(
+    threadId: string,
+    routes: Map<string, { pluginId: string; record: PluginAgentToolRecord }>,
+  ): void {
+    sourceRoutesByThread.delete(threadId);
+    if (routes.size === 0) return;
+    sourceRoutesByThread.set(threadId, routes);
+    if (sourceRoutesByThread.size > SOURCE_ROUTE_THREADS_MAX) {
+      const oldest = sourceRoutesByThread.keys().next().value;
+      if (oldest !== undefined) sourceRoutesByThread.delete(oldest);
+    }
+  }
+
+  function sourceToolRecord(
+    source: NormalizedPluginToolSource,
+    tool: { name: string; description: string; inputSchema: unknown },
+  ): PluginAgentToolRecord {
+    const record: PluginAgentToolRecord = {
+      name: tool.name,
+      description: tool.description,
+      presentation: source.presentation,
+      instructions: null,
+      alwaysListed: false,
+      inputSchema: tool.inputSchema,
+      parse: (input) => ({ ok: true, value: input }),
+      execute: (params, ctx) => source.execute(tool.name, params, ctx),
+    };
+    sourceRecords.set(record, source);
+    return record;
   }
 
   function collectAgentTools(): Array<{
@@ -1152,9 +1217,51 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     return capabilities;
   }
 
+  function shellSourceForRow(row: InstalledPluginRow): PluginShellSource {
+    const runtime = getStatus(row);
+    const loadedPlugin = loaded.get(row.id);
+    const manifest =
+      loadedPlugin?.manifest ?? identities.get(row.id)?.manifest ?? null;
+    const brandingSet = brandingAssetSetFor(row.id);
+    return {
+      id: row.id,
+      source: row.source,
+      version: loadedPlugin?.manifest.version ?? row.version,
+      provenance: row.provenance,
+      ...(row.catalogMarketplaceName === null
+        ? {}
+        : { catalogMarketplaceName: row.catalogMarketplaceName }),
+      updateState: updateStateForRow(row),
+      enabled: row.enabled,
+      name: manifest?.name ?? null,
+      icon: manifest?.branding.icon ?? null,
+      iconUrl: brandingSet?.compactIcon?.url ?? null,
+      status: runtime.status,
+      statusDetail: runtime.detail,
+      hasSettings:
+        loadedPlugin !== undefined &&
+        Object.keys(loadedPlugin.handle.settings.descriptors).length > 0,
+      app: appBundles.get(row.id)?.state ?? { hasApp: false, bundle: null },
+      logoUrl: brandingSet?.logo?.url ?? null,
+      logoDarkUrl: brandingSet?.logoDark?.url ?? null,
+      icons: Object.fromEntries(
+        [...(brandingSet?.icons ?? [])].map(([name, asset]) => [
+          name,
+          asset.url,
+        ]),
+      ),
+    };
+  }
+
+  function installedRowsById(): InstalledPluginRow[] {
+    return listInstalledPlugins(deps.db).sort((a, b) =>
+      a.id.localeCompare(b.id),
+    );
+  }
+
   function list(): InstalledPlugin[] {
     const scheduleRows = listPluginSchedules(deps.db);
-    const rows = listInstalledPlugins(deps.db);
+    const rows = installedRowsById();
     const catalogData = installedCatalogData(rows);
     const offeredBy = new Map(
       listPluginSourceInstalls(deps.db).map((record) => [
@@ -1162,105 +1269,73 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         record,
       ]),
     );
-    return rows
-      .sort((a, b) => a.id.localeCompare(b.id))
-      .map((row) => {
-        const runtime = getStatus(row);
-        const stats = handlerStats.get(row.id);
-        const loadedPlugin = loaded.get(row.id);
-        const cliRegistration = loadedPlugin?.handle.cli.registration;
-        const identity =
-          loadedPlugin === undefined ? identities.get(row.id) : undefined;
-        const brandingSet = brandingAssetSetFor(row.id);
-        const catalogMetadata = catalogData.metadataByPluginId.get(row.id) ?? {
-          screenshots: [],
-          collections: [],
-        };
-        return {
-          id: row.id,
-          source: row.source,
-          rootDir: row.rootDir,
-          version: loadedPlugin?.manifest.version ?? row.version,
+    return rows.map((row) => {
+      const stats = handlerStats.get(row.id);
+      const loadedPlugin = loaded.get(row.id);
+      const cliRegistration = loadedPlugin?.handle.cli.registration;
+      const manifest =
+        loadedPlugin?.manifest ?? identities.get(row.id)?.manifest;
+      const catalogMetadata = catalogData.metadataByPluginId.get(row.id) ?? {
+        screenshots: [],
+        collections: [],
+      };
+      return {
+        ...shellSourceForRow(row),
+        rootDir: row.rootDir,
+        ...(row.catalogEntryId === null
+          ? {}
+          : { catalogEntryId: row.catalogEntryId }),
+        offeredBy: installedPluginOfferedBy(offeredBy.get(row.id)),
+        publisherLabel: pluginPublisherLabel({
+          sourceKind: row.sourceKind,
           provenance: row.provenance,
-          ...(row.catalogEntryId === null
-            ? {}
-            : { catalogEntryId: row.catalogEntryId }),
-          ...(row.catalogMarketplaceName === null
-            ? {}
-            : { catalogMarketplaceName: row.catalogMarketplaceName }),
-          offeredBy: installedPluginOfferedBy(offeredBy.get(row.id)),
-          publisherLabel: pluginPublisherLabel({
-            sourceKind: row.sourceKind,
-            provenance: row.provenance,
-            catalogMarketplaceName: row.catalogMarketplaceName,
-            labels: catalogData.publisherLabels,
-          }),
-          isOrphanedBuiltin: isOrphanedBuiltinRow(row),
-          sourceDisplay: sourceDisplayForRow(row),
-          sourceNotice:
-            row.sourceKind === "path"
-              ? pathSourceNotice({ id: row.id, rootDir: row.rootDir })
-              : null,
-          updateState: updateStateForRow(row),
-          enabled: row.enabled,
-          description:
-            loadedPlugin?.manifest.description ??
-            identity?.manifest.description ??
-            null,
-          name: loadedPlugin?.manifest.name ?? identity?.manifest.name ?? null,
-          ...catalogMetadata,
-          icon:
-            loadedPlugin?.manifest.branding.icon ??
-            identity?.manifest.branding.icon ??
-            null,
-          iconUrl: brandingSet?.compactIcon?.url ?? null,
-          status: runtime.status,
-          statusDetail: runtime.detail,
-          handlerStats: stats
-            ? { ...stats }
-            : { count: 0, totalMs: 0, maxMs: 0, errorCount: 0 },
-          services: (loadedPlugin?.services ?? []).map((service) => ({
-            name: service.record.name,
-            state: service.state,
-          })),
-          schedules: scheduleRows
-            .filter((schedule) => schedule.pluginId === row.id)
-            .map((schedule) => ({
-              name: schedule.name,
-              cron: schedule.cron,
-              nextRunAt: schedule.nextRunAt,
-              lastRunAt: schedule.lastRunAt,
-              lastStatus: schedule.lastStatus,
-              lastError: schedule.lastError,
-            })),
-          cliCommand: cliRegistration
-            ? { name: cliRegistration.name, summary: cliRegistration.summary }
+          catalogMarketplaceName: row.catalogMarketplaceName,
+          labels: catalogData.publisherLabels,
+        }),
+        isOrphanedBuiltin: isOrphanedBuiltinRow(row),
+        sourceDisplay: sourceDisplayForRow(row),
+        sourceNotice:
+          row.sourceKind === "path"
+            ? pathSourceNotice({ id: row.id, rootDir: row.rootDir })
             : null,
-          capabilities: capabilitySummary(
-            loadedPlugin?.manifest ?? identity?.manifest,
-            loadedPlugin,
-          ),
-          hasSettings:
-            loadedPlugin !== undefined &&
-            Object.keys(loadedPlugin.handle.settings.descriptors).length > 0,
-          app: appBundles.get(row.id)?.state ?? { hasApp: false, bundle: null },
-          logoUrl: brandingSet?.logo?.url ?? null,
-          logoDarkUrl: brandingSet?.logoDark?.url ?? null,
-          providerIds:
-            loadedPlugin?.handle
-              .listProviderDeclarations()
-              .map((declaration) => declaration.id) ?? [],
-          // Declared icons ride the identity like the compact icon, so a
-          // row referencing "<pluginId>/<name>" resolves while the plugin is
-          // disabled and stops resolving only once it is uninstalled.
-          icons: Object.fromEntries(
-            [...(brandingSet?.icons ?? [])].map(([name, asset]) => [
-              name,
-              asset.url,
-            ]),
-          ),
-        };
-      });
+        description: manifest?.description ?? null,
+        ...catalogMetadata,
+        handlerStats: stats
+          ? { ...stats }
+          : { count: 0, totalMs: 0, maxMs: 0, errorCount: 0 },
+        services: (loadedPlugin?.services ?? []).map((service) => ({
+          name: service.record.name,
+          state: service.state,
+        })),
+        schedules: scheduleRows
+          .filter((schedule) => schedule.pluginId === row.id)
+          .map((schedule) => ({
+            name: schedule.name,
+            cron: schedule.cron,
+            nextRunAt: schedule.nextRunAt,
+            lastRunAt: schedule.lastRunAt,
+            lastStatus: schedule.lastStatus,
+            lastError: schedule.lastError,
+          })),
+        cliCommand: cliRegistration
+          ? { name: cliRegistration.name, summary: cliRegistration.summary }
+          : null,
+        capabilities: capabilitySummary(manifest, loadedPlugin),
+        providerIds:
+          loadedPlugin?.handle
+            .listProviderDeclarations()
+            .map((declaration) => declaration.id) ?? [],
+      };
+    });
+  }
+
+  function shellSummary(): PluginShellSummaryResponse {
+    return {
+      version: PLUGIN_SHELL_SUMMARY_VERSION,
+      plugins: installedRowsById().map((row) =>
+        toPluginShellSummary(shellSourceForRow(row)),
+      ),
+    };
   }
 
   type InstalledCatalogMetadata = Pick<
@@ -1361,6 +1436,10 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       );
       if (manifest === null) continue;
       const marketplaceRows = rowsByMarketplace.get(marketplaceName) ?? [];
+      const screenshotsByEntry =
+        marketplace.sourceKind === "https"
+          ? null
+          : storedMarketplaceScreenshots(deps.dataDir, marketplace.name);
       const entriesById = new Map<
         string,
         MarketplaceManifest["plugins"][number]
@@ -1374,12 +1453,14 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       for (const row of marketplaceRows) {
         const entry = entriesById.get(row.catalogEntryId ?? "");
         if (entry === undefined) continue;
+        const storedScreenshots = screenshotsByEntry?.get(entry.id);
         try {
           metadataByPluginId.set(row.id, {
             ...catalogEntryMetadata({
               manifest,
               entry,
               base: marketplaceRowIconBase(marketplace),
+              ...(storedScreenshots === undefined ? {} : { storedScreenshots }),
             }),
             collections: marketplaceEntryCollections(manifest, entry.id),
           });
@@ -1826,6 +1907,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     listCodeOwners: listPluginCodeOwners,
 
     list,
+    shellSummary,
     getDisplayName(id) {
       return (
         loaded.get(id)?.manifest.name ?? identities.get(id)?.manifest.name ?? id
@@ -2404,7 +2486,15 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       );
     },
 
-    async invokeRpcHandler(owner, method, handler, input, caller, signal) {
+    async invokeRpcHandler(
+      owner,
+      method,
+      handler,
+      input,
+      caller,
+      user,
+      signal,
+    ) {
       const outcome = await invokeWrapped(
         owner,
         `rpc ${method}`,
@@ -2419,6 +2509,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           try {
             result = await handler.handler(parsedInput, {
               experimental_caller: caller,
+              experimental_user: user,
               experimental_signal: invocationSignal,
             });
           } catch (error) {
@@ -2562,10 +2653,20 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       const configuringPluginIds = plugins
         .filter(({ provider }) => provider !== null)
         .map(({ pluginId }) => pluginId);
-      const metadataByPluginId = readThreadPluginMetadata(
-        context.thread.id,
-        configuringPluginIds,
-      );
+      const sourcePlugins = plugins
+        .flatMap(({ pluginId, plugin }) => {
+          const source = plugin.handle.toolSource;
+          return source === null ? [] : [{ pluginId, plugin, source }];
+        })
+        .sort((left, right) =>
+          compareCodePoints(left.pluginId, right.pluginId),
+        );
+      const metadataByPluginId = readThreadPluginMetadata(context.thread.id, [
+        ...new Set([
+          ...configuringPluginIds,
+          ...sourcePlugins.map(({ pluginId }) => pluginId),
+        ]),
+      ]);
 
       for (const { pluginId, plugin, provider } of plugins) {
         const pluginTools = allTools.filter(
@@ -2624,7 +2725,89 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         }
       }
 
-      return { tools, selectedSkillIdsByPlugin, dynamicInstructions };
+      const takenNames = new Set([
+        ...RESERVED_AGENT_TOOL_NAMES,
+        ...allTools.map(({ record }) => record.name),
+      ]);
+      const routes = new Map<
+        string,
+        { pluginId: string; record: PluginAgentToolRecord }
+      >();
+      const toolNamespaces = new Map<string, DynamicToolNamespace>();
+      const sourceTools: PluginAgentToolContribution[] = [];
+      for (const { pluginId, plugin, source } of sourcePlugins) {
+        const outcome = await invokeWrapped(plugin, "agent tool source", () =>
+          normalizePluginSourceTools(
+            source.list({
+              ...context,
+              pluginMetadata: deepFreezePluginMetadata(
+                metadataByPluginId.get(pluginId) ?? {},
+              ),
+            }),
+          ),
+        );
+        if (!outcome.ok) continue;
+        const problems = [...outcome.value.problems];
+        const ownNamespaces = new Map<string, DynamicToolNamespace>();
+        for (const namespace of outcome.value.namespaces) {
+          if (toolNamespaces.has(namespace.name)) {
+            problems.push(
+              `tool source namespace "${namespace.name}" is left out with its tools: another plugin's source has that namespace`,
+            );
+            continue;
+          }
+          toolNamespaces.set(namespace.name, namespace);
+          ownNamespaces.set(namespace.name, namespace);
+        }
+        for (const tool of outcome.value.tools) {
+          const namespace =
+            tool.namespace === null ? null : ownNamespaces.get(tool.namespace);
+          if (namespace === undefined) continue;
+          if (takenNames.has(tool.name)) {
+            problems.push(
+              `tool source tool "${tool.name}" is left out: another tool has that name`,
+            );
+            continue;
+          }
+          takenNames.add(tool.name);
+          const record = sourceToolRecord(source, tool);
+          routes.set(tool.name, { pluginId, record });
+          const contribution = toToolContribution(pluginId, record);
+          sourceTools.push({
+            ...contribution,
+            tool: {
+              ...contribution.tool,
+              ...(namespace === null ? {} : { namespace }),
+              mcpFallback: { plugin: pluginId },
+            },
+          });
+        }
+        if (problems.length > 0) {
+          logger.warn(
+            { pluginId, threadId: context.thread.id, problems },
+            "Plugin tool source listed tools bb left out",
+          );
+        }
+      }
+      setSourceRoutes(context.thread.id, routes);
+      tools.push(
+        ...sourceTools.sort(
+          (left, right) =>
+            compareCodePoints(
+              left.tool.namespace?.name ?? "",
+              right.tool.namespace?.name ?? "",
+            ) || compareCodePoints(left.tool.name, right.tool.name),
+        ),
+      );
+
+      return {
+        tools,
+        toolNamespaces: [...toolNamespaces.values()].sort((left, right) =>
+          compareCodePoints(left.name, right.name),
+        ),
+        selectedSkillIdsByPlugin,
+        dynamicInstructions,
+      };
     },
 
     async resolveAgentMcpServers({ context }) {
@@ -2782,13 +2965,23 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       return out;
     },
 
-    findAgentTool(name) {
-      return collectAgentTools().find((entry) => entry.record.name === name);
+    findAgentTool(name, threadId) {
+      return (
+        collectAgentTools().find((entry) => entry.record.name === name) ??
+        (threadId === undefined
+          ? undefined
+          : sourceRoutesByThread.get(threadId)?.get(name))
+      );
     },
 
     async invokeAgentTool({ pluginId, record, input, ctx }) {
       const owner = loaded.get(pluginId);
-      if (owner === undefined || !owner.handle.agentTools.includes(record)) {
+      const current =
+        owner !== undefined &&
+        (owner.handle.agentTools.includes(record) ||
+          (owner.handle.toolSource !== null &&
+            sourceRecords.get(record) === owner.handle.toolSource));
+      if (owner === undefined || !current) {
         return {
           success: false,
           contentItems: [
@@ -2852,16 +3045,17 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       return contributions;
     },
 
-    async searchMentions(args) {
+    async *searchMentions(args) {
       const entries = [...loaded.entries()].sort(([a], [b]) =>
         a.localeCompare(b),
       );
-      if (entries.length === 0) return [];
-      const tasks: Array<Promise<PluginMentionSearchGroup | null>> = [];
+      const pending = new Map<number, Promise<PendingMentionSearch>>();
       for (const [id, plugin] of entries) {
         for (const record of [...plugin.handle.mentionProviders]) {
           if (!record.triggers.includes(args.trigger)) continue;
-          tasks.push(
+          const index = pending.size;
+          pending.set(
+            index,
             (async () => {
               const outcome = await invokeWrapped(
                 plugin,
@@ -2885,20 +3079,24 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
                 },
                 args.signal,
               );
-              if (!outcome.ok || outcome.value.length === 0) return null;
               return {
-                pluginId: id,
-                providerId: record.id,
-                label: record.label,
-                items: outcome.value,
+                index,
+                group: {
+                  pluginId: id,
+                  providerId: record.id,
+                  label: record.label,
+                  items: outcome.ok ? outcome.value : [],
+                },
               };
             })(),
           );
         }
       }
-      return (await Promise.all(tasks)).filter(
-        (group): group is PluginMentionSearchGroup => group !== null,
-      );
+      while (pending.size > 0) {
+        const settled = await Promise.race(pending.values());
+        pending.delete(settled.index);
+        yield settled.group;
+      }
     },
 
     async resolveMention({ pluginId, itemId }) {

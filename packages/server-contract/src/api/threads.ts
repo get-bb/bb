@@ -97,6 +97,7 @@ export {
 export const sendMessageModeSchema = z.enum([
   "queue-if-active",
   "steer-if-active",
+  "steer-if-supported",
   "auto",
   "start",
   "steer",
@@ -438,6 +439,29 @@ export const retryTurnResponseSchema = z.discriminatedUnion("delivery", [
 ]);
 export type RetryTurnResponse = z.infer<typeof retryTurnResponseSchema>;
 
+/**
+ * The failed turn `POST /threads/:id/retry` would re-submit, reported on the
+ * thread so a surface can offer Retry without guessing from the timeline.
+ */
+export const threadFailedTurnSchema = z
+  .object({
+    /** The failed request itself: what `retry --turn` asserts. */
+    turnRequestId: clientTurnRequestIdSchema,
+    /**
+     * Whether the provider accepted the turn's input before it failed. False
+     * means the provider never saw the message, so a retry re-sends it and a
+     * new message would not; true means a retry asks the agent to continue.
+     */
+    inputAccepted: z.boolean(),
+    /**
+     * Whether a retry of this turn is already queued or being sent. A retry
+     * call refuses with `retry_already_queued` while this is true.
+     */
+    retryQueued: z.boolean(),
+  })
+  .strict();
+export type ThreadFailedTurn = z.infer<typeof threadFailedTurnSchema>;
+
 export const sendQueuedMessageModeSchema = z.enum(["auto", "steer"]);
 export type SendQueuedMessageMode = z.infer<typeof sendQueuedMessageModeSchema>;
 
@@ -525,6 +549,28 @@ export type SendQueuedMessageResponse = z.infer<
 export const threadListResponseSchema = z.array(threadListEntrySchema);
 export type ThreadListResponse = z.infer<typeof threadListResponseSchema>;
 
+export const sidebarThreadPageQuerySchema = z.object({
+  cursor: z
+    .string()
+    .max(512)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional(),
+  sectionId: z.string().min(1).optional(),
+  unsectioned: z.literal("true").optional(),
+  limit: z.string().regex(/^\d+$/).optional(),
+});
+export type SidebarThreadPageQuery = z.infer<
+  typeof sidebarThreadPageQuerySchema
+>;
+
+export const sidebarThreadPageResponseSchema = z.object({
+  threads: threadListResponseSchema,
+  nextCursor: z.string().nullable(),
+});
+export type SidebarThreadPageResponse = z.infer<
+  typeof sidebarThreadPageResponseSchema
+>;
+
 export const resolveThreadMentionsRequestSchema = z
   .object({
     threadIds: z.array(rawThreadIdSchema).max(THREAD_MENTION_RESOLVE_MAX_IDS),
@@ -605,6 +651,12 @@ export const threadResponseSchema = threadWithRuntimeSchema.extend({
   canRestoreEnvironment: z.boolean(),
   canEditMessages: z.boolean(),
   canSpawnChild: z.boolean(),
+  /**
+   * The turn whose failure put this thread in `error`, when a retry can
+   * re-submit it. Null for a thread that is not in error, is archived, failed
+   * while setting up its environment, or failed before dispatching any turn.
+   */
+  failedTurn: threadFailedTurnSchema.nullable(),
   // How many messages are waiting on this thread's queue right now — waiting on
   // the clock, on the running turn, on provisioning, on an interaction, or on
   // a plugin. The count alone drives the pending-region and thread-row badges;

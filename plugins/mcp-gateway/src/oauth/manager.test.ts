@@ -4,13 +4,14 @@ import { NeedsSignInError, SignInError } from "./errors.js";
 import { PENDING_TTL_MS } from "./manager.js";
 import { hashState } from "./store.js";
 import { createFakeAuthServer } from "../testing/fake-auth-server.js";
-import { ANONYMOUS } from "../testing/harness.js";
+import { ANONYMOUS, modernRequest } from "../testing/harness.js";
 import {
   CLIENT_DOCUMENT_URL,
   REDIRECT_URI,
   createOAuthRig,
 } from "../testing/oauth-rig.js";
 import type { OAuthRig } from "../testing/oauth-rig.js";
+import type { Principal } from "../tokens.js";
 
 const NEEDS_SIGN_IN = "Notes needs you to sign in: Settings → MCP connections";
 
@@ -52,6 +53,7 @@ describe("signing in to a server", () => {
       ok: false,
       error: NEEDS_SIGN_IN,
       needsSignIn: true,
+      needsApproval: false,
     });
     expect(await made.echo("hi")).toBe(NEEDS_SIGN_IN);
     expect((await made.gateway.listTools(null)).failed).toEqual([
@@ -113,6 +115,97 @@ describe("signing in to a server", () => {
     ).toHaveLength(1);
   });
 
+  it("registers again once when the authorization server forgot bb's registration", async () => {
+    const made = rig();
+    const registrations = () =>
+      made.auth.requests.filter((r) => r.path === "/register");
+    await made.signIn();
+    const before = made.store.client(made.connection.id, made.auth.issuer);
+    expect(before?.source).toBe("registered");
+
+    made.auth.forgetRegistrations();
+    const url = await made.begin();
+    expect(registrations()).toHaveLength(2);
+    expect(url.searchParams.get("client_id")).not.toBe(
+      before?.client.client_id,
+    );
+    await made.finish(await made.visit(url));
+    await made.gateway.forget(made.connection.id);
+    expect(await made.echo("again")).toBe("echo(modern): again");
+    expect(made.events).toContainEqual(
+      expect.objectContaining({
+        event: "oauth-client-forgotten",
+        detail: expect.objectContaining({ where: "authorize" }),
+      }),
+    );
+
+    made.auth.forgetRegistrations(true);
+    const stuck = await made.begin();
+    expect(registrations()).toHaveLength(3);
+    await expect(made.visit(stuck)).rejects.toThrow(/HTTP 400/u);
+    expect(
+      made.auth.requests.filter((r) => r.path === "/authorize").length,
+    ).toBeLessThanOrEqual(5);
+  });
+
+  it("drops a registration the token endpoint no longer knows, so the next sign-in registers again", async () => {
+    const made = rig();
+    await made.signIn();
+    made.auth.forgetRegistrations();
+    made.auth.expireAccessTokens();
+    expect(await made.echo("x")).toContain("needs you to sign in");
+    expect(made.store.client(made.connection.id, made.auth.issuer)).toBeNull();
+    const registered = made.auth.requests.filter(
+      (r) => r.path === "/register",
+    ).length;
+    await made.signIn();
+    expect(
+      made.auth.requests.filter((r) => r.path === "/register"),
+    ).toHaveLength(registered + 1);
+    expect(
+      made.auth.requests.filter((r) => r.path === "/authorize"),
+    ).toHaveLength(2);
+
+    const answer = await made.visit(await made.begin());
+    made.auth.forgetRegistrations();
+    await expect(made.finish(answer)).rejects.toThrow(
+      "auth.localhost no longer knows bb's registration. bb registers again: start the sign-in again.",
+    );
+    expect(made.store.client(made.connection.id, made.auth.issuer)).toBeNull();
+  });
+
+  it("keeps an OAuth app the person gave bb, even when the server refuses it", async () => {
+    const made = rig({
+      auth: {
+        clients: [
+          {
+            clientId: "person-app",
+            clientSecret: "person-secret-0001",
+            redirectUris: [REDIRECT_URI],
+          },
+        ],
+      },
+    });
+    await made.finish(
+      await made.visit(
+        await made.begin({
+          client: { id: "person-app", secret: "person-secret-0001" },
+        }),
+      ),
+    );
+    made.auth.forgetClient("person-app");
+    made.auth.expireAccessTokens();
+    await made.gateway.forget(made.connection.id);
+    expect(await made.echo("x")).toContain("needs you to sign in");
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(1);
+    expect(made.events).not.toContainEqual(
+      expect.objectContaining({ event: "oauth-client-forgotten" }),
+    );
+    expect(
+      made.store.client(made.connection.id, made.auth.issuer)?.source,
+    ).toBe("preregistered");
+  });
+
   it("registers once however many sign-ins are started and abandoned", async () => {
     const made = rig();
     await made.gateway.probe(made.target);
@@ -138,6 +231,32 @@ describe("signing in to a server", () => {
     expect(made.outbound).toContain(`GET ${CLIENT_DOCUMENT_URL}`);
     await made.gateway.forget(made.connection.id);
     expect(await made.echo("doc")).toBe("echo(modern): doc");
+  });
+
+  it("refuses a code that comes back with another issuer's name after a client document sign-in", async () => {
+    const made = rig({
+      auth: {
+        advertise: { clientDocuments: true },
+        issOnRedirect: "http://evil.test",
+      },
+    });
+    const url = await made.begin({ document: true });
+    expect(url.searchParams.get("client_id")).toBe(CLIENT_DOCUMENT_URL);
+    const refused = await failure(made.finish(await made.visit(url)));
+    expect(refused.code).toBe("issuer_mismatch");
+    expect(made.auth.tokenRequests("authorization_code")).toEqual([]);
+  });
+
+  it("still signs in with a client document when an older server sends no issuer and did not promise one", async () => {
+    const made = rig({
+      auth: { advertise: { clientDocuments: true, issParameter: false } },
+    });
+    const url = await made.begin({ document: true });
+    expect(url.searchParams.get("client_id")).toBe(CLIENT_DOCUMENT_URL);
+    const back = await made.visit(url);
+    expect(back.get("iss")).toBeNull();
+    await made.finish(back);
+    expect(made.auth.tokenRequests("authorization_code")).toHaveLength(1);
   });
 
   it("uses the person's own OAuth app first and never takes its secret to another issuer", async () => {
@@ -396,6 +515,7 @@ describe("keeping a sign-in alive", () => {
     made.auth.expireAccessTokens();
     made.auth.expireRefreshTokens();
     expect(await made.echo("late")).toBe(NEEDS_SIGN_IN);
+    expect(made.lapsed).toEqual(["notes"]);
     expect(made.manager.summaries().size).toBe(0);
     expect(rows(made, "oauth_tokens")).toBe("[]");
     expect(await made.gateway.probe(made.target)).toMatchObject({
@@ -612,7 +732,6 @@ describe("what is kept and what is shown", () => {
   it("answers a native MCP caller with the fix when a tool's server needs a sign-in", async () => {
     const made = rig();
     await made.signIn();
-    const { modernRequest } = await import("../testing/harness.js");
     const call = () =>
       modernRequest(made.gateway, {
         view: { kind: "aggregate" },
@@ -624,5 +743,183 @@ describe("what is kept and what is shown", () => {
     made.auth.expireAccessTokens();
     made.auth.expireRefreshTokens();
     expect(JSON.stringify(await call())).toContain(NEEDS_SIGN_IN);
+  });
+});
+
+describe("a sign-in that ends while nobody calls", () => {
+  const ahead = (renews: boolean) => ({
+    aheadMs: 120_000,
+    renews: () => renews,
+  });
+
+  it("renews ahead of expiry only for a connection in use", async () => {
+    const made = rig({ auth: { accessTokenTtlSeconds: 300 } });
+    await made.signIn();
+    made.clock.now += 170_000;
+    expect(await made.manager.renewDue([made.connection], ahead(true))).toEqual(
+      [],
+    );
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(0);
+
+    made.clock.now += 20_000;
+    await made.manager.renewDue([made.connection], ahead(false));
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(0);
+    expect(await made.manager.renewDue([made.connection], ahead(true))).toEqual(
+      [],
+    );
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(1);
+    expect(made.manager.needsSignIn().size).toBe(0);
+    expect(await made.echo("on")).toBe("echo(modern): on");
+  });
+
+  it("ends the sign-in once when a renewal is refused, until the person signs in again", async () => {
+    const made = rig({ auth: { accessTokenTtlSeconds: 300 } });
+    await made.signIn();
+    made.auth.expireRefreshTokens();
+    made.clock.now += 250_000;
+    const endedAt = made.clock.now;
+
+    const ended = await made.manager.renewDue([made.connection], ahead(true));
+    expect(ended.map((connection) => connection.slug)).toEqual(["notes"]);
+    expect(made.lapsed).toEqual(["notes"]);
+    expect(made.manager.summaries().size).toBe(0);
+    expect(made.manager.needsSignIn()).toEqual(
+      new Map([[made.connection.id, endedAt]]),
+    );
+
+    made.clock.now += 60_000;
+    expect(await made.manager.renewDue([made.connection], ahead(true))).toEqual(
+      [],
+    );
+    expect(await made.echo("late")).toBe(NEEDS_SIGN_IN);
+    expect(made.lapsed).toEqual(["notes"]);
+    expect(made.manager.needsSignIn().get(made.connection.id)).toBe(endedAt);
+
+    await made.signIn();
+    expect(made.manager.needsSignIn().size).toBe(0);
+    expect(await made.echo("back")).toBe("echo(modern): back");
+  });
+
+  it("ends a sign-in that cannot renew at its expiry, without a call", async () => {
+    const made = rig({
+      auth: { accessTokenTtlSeconds: 300, refresh: "none" },
+    });
+    await made.signIn();
+    const expiresAt = made.manager
+      .summaries()
+      .get(made.connection.id)?.expiresAt;
+    made.clock.now += 290_000;
+    expect(
+      await made.manager.renewDue([made.connection], ahead(false)),
+    ).toEqual([]);
+    expect(made.manager.needsSignIn().size).toBe(0);
+
+    made.clock.now += 10_000;
+    const ended = await made.manager.renewDue([made.connection], ahead(false));
+    expect(ended.map((connection) => connection.slug)).toEqual(["notes"]);
+    expect(made.manager.needsSignIn()).toEqual(
+      new Map([[made.connection.id, expiresAt]]),
+    );
+    expect(
+      await made.manager.renewDue([made.connection], ahead(false)),
+    ).toEqual([]);
+    expect(made.lapsed).toEqual(["notes"]);
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(0);
+  });
+
+  it("knows a server that asked for a sign-in nobody has done yet", async () => {
+    const made = rig();
+    expect(made.manager.needsSignIn().size).toBe(0);
+    expect(await made.echo("hi")).toBe(NEEDS_SIGN_IN);
+    expect(made.manager.needsSignIn()).toEqual(
+      new Map([[made.connection.id, null]]),
+    );
+    expect(made.lapsed).toEqual([]);
+    await made.signIn();
+    expect(made.manager.needsSignIn().size).toBe(0);
+  });
+});
+
+describe("a connection nobody signed in to, seen by a native MCP client", () => {
+  const THREAD: Principal = {
+    tokenId: "token-thread",
+    threadId: "thr_a",
+    projectId: "proj_a",
+    hostId: null,
+  };
+  const listedSchema = z.object({
+    result: z.object({
+      tools: z.array(
+        z.object({
+          name: z.string(),
+          title: z.string().optional(),
+          description: z.string().optional(),
+          inputSchema: z.unknown(),
+        }),
+      ),
+    }),
+  });
+  const listed = async (made: OAuthRig) =>
+    listedSchema.parse(
+      await modernRequest(made.gateway, {
+        view: { kind: "aggregate" },
+        principal: ANONYMOUS,
+        method: "tools/list",
+        params: {},
+      }),
+    ).result.tools;
+  const call = (made: OAuthRig, principal: Principal) =>
+    modernRequest(made.gateway, {
+      view: { kind: "aggregate" },
+      principal,
+      method: "tools/call",
+      params: { name: "notes__sign_in", arguments: {} },
+    });
+
+  it("lists one sign-in tool in place of its tools, and its tools after the sign-in", async () => {
+    const made = rig();
+    expect(await listed(made)).toEqual([
+      {
+        name: "notes__sign_in",
+        title: "Notes: sign in",
+        description:
+          "Notes needs a sign-in before bb can list its tools. Calling this asks the person to sign in; its tools appear once they have.",
+        inputSchema: { type: "object", properties: {} },
+      },
+    ]);
+    await made.signIn();
+    const names = (await listed(made)).map((tool) => tool.name);
+    expect(names).toContain("notes__echo");
+    expect(names).not.toContain("notes__sign_in");
+  });
+
+  it("asks the person in the thread when an agent calls it, then says the tools are there", async () => {
+    const asked: unknown[] = [];
+    const made: OAuthRig = rig({
+      gateway: {
+        askSignIn: async (input) => {
+          asked.push(input);
+          await made.signIn();
+          return true;
+        },
+      },
+    });
+    expect(JSON.stringify(await call(made, THREAD))).toContain(
+      "Signed in to Notes. Its tools are listed now.",
+    );
+    expect(asked).toEqual([
+      expect.objectContaining({ threadId: "thr_a", tool: "notes__sign_in" }),
+    ]);
+    expect(JSON.stringify(await call(made, THREAD))).toContain(
+      "Signed in to Notes. Its tools are listed now.",
+    );
+    expect(asked).toHaveLength(1);
+  });
+
+  it("tells a caller outside a thread where to sign in", async () => {
+    const made = rig();
+    const reply = JSON.stringify(await call(made, ANONYMOUS));
+    expect(reply).toContain(NEEDS_SIGN_IN);
+    expect(reply).toContain('"isError":true');
   });
 });

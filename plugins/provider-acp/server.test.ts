@@ -1,7 +1,10 @@
-import { getEventListeners } from "node:events";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  makeHostResponse,
+  makeThreadResponse,
+} from "@get-bb/plugin-sdk/testing";
 import { z } from "zod";
 import { KNOWN_ACP_AGENTS } from "./src/known-agents.js";
 import acpProvidersPlugin from "./server.js";
@@ -48,7 +51,6 @@ function registeredIds(
 async function loadPlugin(options: {
   customAgents?: string;
   probe?: (command: string) => unknown;
-  hosts?: { id: string; status: string }[];
 }) {
   const host = createFakePluginHost({
     pluginId: PLUGIN_ID,
@@ -65,10 +67,9 @@ async function loadPlugin(options: {
             ) as never,
         }),
   });
-  host.harness.sdk.stub("hosts.list", () =>
-    Promise.resolve(options.hosts ?? []),
+  host.harness.sdk.stub("environments.get", () =>
+    Promise.resolve({ hostId: "host_1" }),
   );
-  host.harness.sdk.stub("providers.catalog", () => Promise.resolve([]));
   await acpProvidersPlugin(host.bb);
   return host;
 }
@@ -128,7 +129,6 @@ describe("the ACP plugin's registration bookkeeping", () => {
       pluginId: PLUGIN_ID,
       experimental_declaredIconNames: DECLARED_ICON_NAMES,
     });
-    host.harness.sdk.stub("hosts.list", () => Promise.resolve([]));
 
     const loading = acpProvidersPlugin(host.bb);
     expect(registeredIds(host)).toContain("acp-grok");
@@ -221,157 +221,199 @@ describe("the ACP plugin's registration bookkeeping", () => {
   });
 });
 
-describe("the ACP plugin's capability probe", () => {
-  it("narrows a declared fork the agent does not advertise", async () => {
-    const host = await loadPlugin({
-      hosts: [{ id: "host_1", status: "connected" }],
-      probe: () => ({ reachable: true, fork: false }),
-    });
-    expect(forkOf(host, "acp-opencode")).toBe("tip");
+function activeThread(
+  providerId: string,
+  environmentId: string | null = "env_1",
+) {
+  return {
+    thread: makeThreadResponse({
+      id: `thr_${providerId}`,
+      providerId,
+      environmentId,
+      status: "active",
+    }),
+  };
+}
 
-    const run = host.harness.runService("acp-capability-probe");
-    await vi.waitFor(() => expect(forkOf(host, "acp-opencode")).toBe("none"));
-    run.controller.abort();
-    await run.done;
+describe("the ACP plugin's capability probe", () => {
+  it("probes nothing until a thread of a probeable agent runs", async () => {
+    const host = await loadPlugin({
+      probe: () => ({ reachable: false, reason: "not installed" }),
+    });
+
+    await host.harness.emitThreadEvent("thread.active", activeThread("codex"));
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-grok"),
+    );
+
+    expect(host.harness.registrations.services).toEqual([]);
+    expect(host.harness.experimental_hostRpcCalls).toEqual([]);
+    expect(host.harness.sdk.callsTo("environments.get")).toEqual([]);
   });
 
-  it("never widens a fork on an agent whose probe reports more", async () => {
+  it("probes the running agent on its thread's host", async () => {
     const probed: string[] = [];
     const host = await loadPlugin({
-      hosts: [{ id: "host_1", status: "connected" }],
       probe: (command) => {
         probed.push(command);
         return { reachable: true, fork: true };
       },
     });
 
-    const run = host.harness.runService("acp-capability-probe");
-    await vi.waitFor(() => expect(probed.length).toBeGreaterThan(0));
-    run.controller.abort();
-    await run.done;
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-opencode"),
+    );
 
+    await vi.waitFor(() => expect(probed).toEqual(["opencode"]));
+    expect(host.harness.experimental_hostRpcCalls[0]).toMatchObject({
+      hostId: "host_1",
+    });
     expect(forkOf(host, "acp-opencode")).toBe("tip");
-    expect(probed).not.toContain("grok");
-    expect(forkOf(host, "acp-grok")).toBe("none");
   });
 
-  it("only spawns the agents a probe answer could change", async () => {
+  it("narrows a declared fork the agent does not advertise", async () => {
+    const host = await loadPlugin({
+      probe: () => ({ reachable: true, fork: false }),
+    });
+    expect(forkOf(host, "acp-opencode")).toBe("tip");
+
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-opencode"),
+    );
+
+    await vi.waitFor(() => expect(forkOf(host, "acp-opencode")).toBe("none"));
+    expect(forkOf(host, "acp-omp")).toBe("tip");
+  });
+
+  it("offers Antigravity fork until an agy without session/fork runs", async () => {
     const probed: string[] = [];
     const host = await loadPlugin({
-      customAgents: customAgents({
-        id: "amp",
-        displayName: "Amp",
-        command: "amp",
-      }),
-      hosts: [{ id: "host_1", status: "connected" }],
       probe: (command) => {
         probed.push(command);
-        return { reachable: false, reason: "not installed" };
+        return { reachable: true, fork: false };
       },
     });
+    expect(forkOf(host, "acp-antigravity")).toBe("tip");
 
-    const run = host.harness.runService("acp-capability-probe");
-    await vi.waitFor(() => expect(probed.length).toBeGreaterThan(0));
-    run.controller.abort();
-    await run.done;
-
-    expect(probed).not.toContain("grok");
-    expect(probed).not.toContain("amp");
-    expect(probed.length).toBeGreaterThan(0);
-  });
-
-  it("does not re-probe when a host worker exits", async () => {
-    const host = await loadPlugin({
-      hosts: [{ id: "host_1", status: "connected" }],
-      probe: () => ({ reachable: false, reason: "not installed" }),
-    });
-
-    const run = host.harness.runService("acp-capability-probe");
-    await vi.waitFor(() =>
-      expect(host.harness.experimental_hostRpcCalls.length).toBeGreaterThan(0),
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-antigravity"),
     );
-    run.controller.abort();
-    await run.done;
-    const afterProbe = host.harness.experimental_hostRpcCalls.length;
 
-    await host.harness.experimental_emitHostWorkerExit("host_1");
-
-    expect(host.harness.experimental_hostRpcCalls).toHaveLength(afterProbe);
+    await vi.waitFor(() =>
+      expect(forkOf(host, "acp-antigravity")).toBe("none"),
+    );
+    expect(probed).toEqual(["agy"]);
   });
 
-  it("leaves no abort listener behind per poll", async () => {
+  it("probes an agent once per host however often its threads run", async () => {
     const host = await loadPlugin({
-      hosts: [{ id: "host_1", status: "connected" }],
       probe: () => ({ reachable: false, reason: "not installed" }),
     });
 
-    const run = host.harness.runService("acp-capability-probe");
-    const { signal } = run.controller;
-    vi.useFakeTimers();
-    try {
-      for (let poll = 0; poll < 5; poll += 1) {
-        await vi.advanceTimersByTimeAsync(5_000);
-      }
-      expect(host.harness.sdk.callsTo("hosts.list").length).toBeGreaterThan(2);
-      expect(getEventListeners(signal, "abort").length).toBeLessThanOrEqual(1);
-    } finally {
-      vi.useRealTimers();
+    for (let turn = 0; turn < 3; turn += 1) {
+      await host.harness.emitThreadEvent(
+        "thread.active",
+        activeThread("acp-opencode"),
+      );
     }
 
-    run.controller.abort();
-    await run.done;
+    await vi.waitFor(() =>
+      expect(host.harness.experimental_hostRpcCalls).toHaveLength(1),
+    );
+    await host.harness.experimental_emitHostWorkerExit("host_1");
+    expect(host.harness.experimental_hostRpcCalls).toHaveLength(1);
+  });
+
+  it("probes an agent again on a host that replaced a deleted one", async () => {
+    const host = await loadPlugin({
+      probe: () => ({ reachable: false, reason: "not installed" }),
+    });
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-opencode"),
+    );
+    await vi.waitFor(() =>
+      expect(host.harness.experimental_hostRpcCalls).toHaveLength(1),
+    );
+
+    await host.harness.emitThreadEvent("experimental_host.deleted", {
+      host: makeHostResponse({ id: "host_1", status: "disconnected" }),
+    });
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-opencode"),
+    );
+
+    await vi.waitFor(() =>
+      expect(host.harness.experimental_hostRpcCalls).toHaveLength(2),
+    );
+  });
+
+  it("does not probe a shipped agent a configured agent overrides", async () => {
+    const host = await loadPlugin({
+      customAgents: customAgents({
+        id: "opencode",
+        displayName: "My opencode",
+        command: "/opt/opencode",
+      }),
+      probe: () => ({ reachable: true, fork: false }),
+    });
+
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-opencode"),
+    );
+
+    expect(host.harness.experimental_hostRpcCalls).toEqual([]);
+  });
+
+  it("skips a thread without an environment", async () => {
+    const host = await loadPlugin({
+      probe: () => ({ reachable: true, fork: false }),
+    });
+
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-opencode", null),
+    );
+
+    expect(host.harness.experimental_hostRpcCalls).toEqual([]);
   });
 
   it("ignores a probe answer the probe schema rejects", async () => {
     const host = await loadPlugin({
-      hosts: [{ id: "host_1", status: "connected" }],
       probe: () => ({ reachable: true }),
     });
 
-    const run = host.harness.runService("acp-capability-probe");
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-opencode"),
+    );
     await vi.waitFor(() =>
       expect(host.harness.experimental_hostRpcCalls.length).toBeGreaterThan(0),
     );
-    run.controller.abort();
-    await run.done;
 
     expect(forkOf(host, "acp-opencode")).toBe("tip");
   });
 
   it("leaves the declaration alone when the agent is unreachable", async () => {
     const host = await loadPlugin({
-      hosts: [{ id: "host_1", status: "connected" }],
       probe: () => ({ reachable: false, reason: "not installed" }),
     });
 
-    const run = host.harness.runService("acp-capability-probe");
+    await host.harness.emitThreadEvent(
+      "thread.active",
+      activeThread("acp-opencode"),
+    );
     await vi.waitFor(() =>
       expect(host.harness.experimental_hostRpcCalls.length).toBeGreaterThan(0),
     );
-    run.controller.abort();
-    await run.done;
 
     expect(forkOf(host, "acp-opencode")).toBe("tip");
-  });
-
-  it("probes nothing while every host is disconnected", async () => {
-    const probed: string[] = [];
-    const host = await loadPlugin({
-      hosts: [{ id: "host_1", status: "disconnected" }],
-      probe: (command) => {
-        probed.push(command);
-        return { reachable: false, reason: "not installed" };
-      },
-    });
-
-    const run = host.harness.runService("acp-capability-probe");
-    await vi.waitFor(() =>
-      expect(host.harness.sdk.callsTo("hosts.list").length).toBeGreaterThan(0),
-    );
-    run.controller.abort();
-    await run.done;
-
-    expect(probed).toEqual([]);
   });
 });
 

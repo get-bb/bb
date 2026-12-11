@@ -453,19 +453,16 @@ describe("bb harness: tools that other plugins register", () => {
     expect(seen["code-only"]?.tools.map((tool) => tool.name)).toEqual([
       "codemode",
     ]);
-    for (const mode of ["code-only", "both"] as const) {
-      const prompt = seen[mode]?.prompt ?? "";
-      expect(prompt, mode).toContain("## plugins");
-      expect(prompt, mode).toContain("### `fixture_note`");
-      expect(prompt, mode).toContain(
-        "Keep a note in the fixture's notebook and say it back.",
-      );
-      expect(prompt, mode).toMatch(/text: string/u);
-      expect(prompt, mode).toMatch(/times\?: number/u);
-      expect(prompt, mode).toContain("What to note.");
-      expect(prompt, mode).toContain("### `fixture_dashed` (`fixture-dashed`)");
-    }
-    expect(seen.direct?.prompt).not.toContain("## plugins");
+    const pluginsLine =
+      "- plugins: Tools that bb's plugins add. They run inside the bb server, not on a machine, and take no `machine`.";
+    const codeOnly = seen["code-only"]?.prompt ?? "";
+    expect(codeOnly).toContain(pluginsLine);
+    expect(codeOnly).not.toContain("### `fixture_note`");
+    expect(codeOnly).not.toContain("### `fixture_dashed`");
+    const both = seen.both?.prompt ?? "";
+    expect(both).toContain(pluginsLine);
+    expect(both).not.toContain("### `fixture_note`");
+    expect(seen.direct?.prompt).not.toContain("<codemode>");
     for (const mode of MODES) {
       const prompt = seen[mode]?.prompt ?? "";
       const own = prompt.indexOf("Work the way a careful engineer would");
@@ -642,9 +639,9 @@ describe("bb harness: tools that other plugins register", () => {
     expect(
       seen.tools.find((tool) => tool.name === "AskUserQuestion")?.description,
     ).toContain("genuinely the user's to make");
-    expect(seen.prompt).toContain("### `AskUserQuestion`");
-    expect(seen.prompt).toContain("### `bb_workflow_run`");
-    expect(seen.prompt).not.toContain("Some tools are not listed");
+    // Offered directly, so the `codemode` section names their namespace only.
+    expect(seen.prompt).toContain("- plugins: Tools that bb's plugins add.");
+    expect(seen.prompt).not.toContain("### `AskUserQuestion`");
   }, 120_000);
 
   for (const kind of KINDS) {

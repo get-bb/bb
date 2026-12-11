@@ -3,30 +3,17 @@ import { MobilePlatformIcon } from "@bb/shared-ui/mobile-platform-icon";
 import { MobileServerAccess } from "./MachineAccessSettings";
 import { mobileAppDownloads } from "@bb/domain";
 import { buttonVariants } from "@bb/shared-ui/button";
-import { useQuery } from "@tanstack/react-query";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
-import { sdk } from "@/lib/sdk";
+import { useMobileAppReleases } from "@/hooks/queries/system-settings-queries";
 import { getNativeShell } from "@/lib/native-shell";
 
 export function MobileAppSection() {
-  const releases = useQuery({
-    queryKey: ["system", "mobile-app-releases"],
-    queryFn: () => sdk.system.mobileAppReleases(),
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
+  const releases = useMobileAppReleases();
   const android = releases.data?.android;
   const handshake = getNativeShell()?.handshake;
-  const installedAndroid = handshake?.platform === "android" ? handshake : null;
   return (
-    <section aria-label="Mobile app downloads" className="space-y-5">
-      <div>
-        <h2 className="text-base font-semibold">Mobile apps</h2>
-        <p className="mt-1 text-sm text-subtle-foreground">
-          Use bb from your phone
-        </p>
-      </div>
-      <div className="space-y-5">
+    <>
+      <div className="space-y-8" aria-label="Mobile app downloads" role="group">
         <SettingsSection
           title={
             <span className="flex items-center gap-2">
@@ -34,7 +21,7 @@ export function MobileAppSection() {
               iOS
             </span>
           }
-          description="Available through TestFlight"
+          description="Available through TestFlight."
           bodyClassName="space-y-4"
         >
           <p className="text-sm text-subtle-foreground">
@@ -53,7 +40,7 @@ export function MobileAppSection() {
             href={mobileAppDownloads.ios}
             target="_blank"
             rel="noopener noreferrer"
-            className={buttonVariants()}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             Join iOS TestFlight
           </a>
@@ -65,7 +52,7 @@ export function MobileAppSection() {
               Android
             </span>
           }
-          description="Direct download for Android phones"
+          description="Direct download for Android phones."
           bodyClassName="space-y-4"
         >
           <p className="text-sm text-subtle-foreground">
@@ -76,30 +63,6 @@ export function MobileAppSection() {
             Google Play access is under review. For now, return here for
             updates.
           </p>
-          {installedAndroid && (
-            <div className="space-y-1 text-sm">
-              <p>
-                Installed: {installedAndroid.appVersion}
-                {installedAndroid.androidVersionCode !== undefined &&
-                  ` (build ${installedAndroid.androidVersionCode})`}
-              </p>
-              <p role="status">
-                {installedAndroid.androidVersionCode === undefined
-                  ? "This app does not report its build number. Download the latest APK to check for updates."
-                  : releases.isPending
-                    ? "Checking for updates…"
-                    : !android
-                      ? "Unable to check for updates. You can still download the latest APK."
-                      : installedAndroid.androidVersionCode <
-                          android.versionCode
-                        ? "Update available"
-                        : installedAndroid.androidVersionCode ===
-                            android.versionCode
-                          ? "You’re up to date"
-                          : "You’re running a newer build than the latest published release"}
-              </p>
-            </div>
-          )}
           {android ? (
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="text-subtle-foreground">Version</dt>
@@ -130,17 +93,19 @@ export function MobileAppSection() {
             href={mobileAppDownloads.android}
             target="_blank"
             rel="noopener noreferrer"
-            className={buttonVariants()}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             Download Android APK
           </a>
         </SettingsSection>
       </div>
-      <MobileServerAccess
-        renderPluginSettings={(pluginId) => (
-          <PluginMobileSettingsSections pluginId={pluginId} />
-        )}
-      />
-    </section>
+      {!handshake && (
+        <MobileServerAccess
+          renderPluginSettings={(pluginId) => (
+            <PluginMobileSettingsSections pluginId={pluginId} />
+          )}
+        />
+      )}
+    </>
   );
 }

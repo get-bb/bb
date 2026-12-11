@@ -109,14 +109,17 @@ function RegistrySkillSourceItem({
   );
 }
 
-function RegistrySkillSourceItemSkeleton({ skillName }: { skillName: string }) {
+function RegistrySkillCardSkeleton({ skillName }: { skillName?: string }) {
   return (
     <div
-      role="status"
-      aria-label={`Loading ${skillName}`}
+      {...(skillName === undefined
+        ? { "aria-hidden": true }
+        : { role: "status", "aria-label": `Loading ${skillName}` })}
       className="grid min-h-28 w-full grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_1fr_auto] gap-2 rounded-lg border border-border bg-card p-3"
     >
-      <span className="sr-only">Loading {skillName}</span>
+      {skillName === undefined ? null : (
+        <span className="sr-only">Loading {skillName}</span>
+      )}
       <Skeleton className="h-3.5 w-32 max-w-full self-center" />
       <Skeleton className="size-7 rounded-md" />
       <span className="col-span-2 row-start-2 space-y-1.5 self-center">
@@ -181,11 +184,14 @@ export function RegistrySkillsBrowsePage({
             onRetry={onRetry}
           />
         ) : isLoading ? (
-          <ResourceListState
-            state="loading"
-            message="Loading skills.sh skills"
-            loadingRows={REGISTRY_PAGE_SIZE}
-          />
+          <ResourceBrowseGrid>
+            <span role="status" className="sr-only">
+              Loading skills.sh skills
+            </span>
+            {Array.from({ length: REGISTRY_PAGE_SIZE }, (_, index) => (
+              <RegistrySkillCardSkeleton key={index} />
+            ))}
+          </ResourceBrowseGrid>
         ) : skills.length === 0 ? (
           <ResourceListState
             state="empty"
@@ -200,7 +206,7 @@ export function RegistrySkillsBrowsePage({
             <ResourceBrowseGrid>
               {skills.map((skill) =>
                 pendingSkillIds.has(skill.id) ? (
-                  <RegistrySkillSourceItemSkeleton
+                  <RegistrySkillCardSkeleton
                     key={skill.id}
                     skillName={skill.name}
                   />

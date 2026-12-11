@@ -217,6 +217,18 @@ describe("readGitBlob", () => {
     });
   });
 
+  it("returns null contents for a path that exists on disk but not at the ref", async () => {
+    const repoPath = await initReadGitBlobRepo();
+    await fs.writeFile(path.join(repoPath, "untracked.txt"), "new\n", "utf8");
+
+    await expect(
+      readGitBlob(repoPath, "HEAD", "untracked.txt", 1024),
+    ).resolves.toEqual({
+      contents: null,
+      sizeBytes: 0,
+    });
+  });
+
   it("returns null contents for a missing ref", async () => {
     const repoPath = await initReadGitBlobRepo();
 

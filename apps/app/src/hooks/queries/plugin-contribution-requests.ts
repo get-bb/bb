@@ -106,10 +106,10 @@ export interface PluginMentionSearchArgs {
   threadId: string | null;
 }
 
-export async function fetchPluginMentionSearch(
+export async function* streamPluginMentionSearch(
   args: PluginMentionSearchArgs,
   signal: AbortSignal,
-): Promise<PluginMentionSearchGroup[]> {
+): AsyncGenerator<PluginMentionSearchGroup> {
   const params = new URLSearchParams({
     q: args.query,
     trigger: args.trigger,
@@ -120,9 +120,29 @@ export async function fetchPluginMentionSearch(
     `/api/v1/plugins/mentions/search?${params.toString()}`,
     { signal },
   );
-  if (!response.ok) return [];
-  const body = (await response.json()) as { groups?: unknown };
-  return Array.isArray(body.groups)
-    ? body.groups.filter(isMentionSearchGroup)
-    : [];
+  if (!response.ok || response.body === null) return;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffered = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      buffered += decoder.decode(value, { stream: !done });
+      const lines = buffered.split("\n");
+      buffered = done ? "" : (lines.pop() ?? "");
+      for (const line of lines) {
+        const group = parseMentionSearchLine(line);
+        if (group !== null) yield group;
+      }
+      if (done) return;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function parseMentionSearchLine(line: string): PluginMentionSearchGroup | null {
+  if (line.trim().length === 0) return null;
+  const value: unknown = JSON.parse(line);
+  return isMentionSearchGroup(value) ? value : null;
 }

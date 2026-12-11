@@ -1,4 +1,4 @@
-import { getLatestThreadSequence } from "@bb/db";
+import { getLatestThreadSequence, getOwnerUserId } from "@bb/db";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -500,6 +500,7 @@ describe("plugin thread lifecycle events", () => {
       const request: ThreadCreateServiceRequest = {
         environment: { type: "reuse", environmentId: environment.id },
         input: [],
+        createdByUserId: getOwnerUserId(harness.db),
         origin: null,
         pluginMetadata: null,
         projectId: project.id,
@@ -543,6 +544,7 @@ describe("plugin thread lifecycle events", () => {
             request: {
               environment: { type: "reuse", environmentId: environment.id },
               input: [],
+              createdByUserId: getOwnerUserId(harness.db),
               origin: "plugin",
               originPluginId,
               pluginMetadata: null,

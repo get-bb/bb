@@ -262,7 +262,7 @@ describe("bb provider command output", () => {
       ),
     ).rejects.toThrow("process.exit:1");
     expect(console.error).toHaveBeenCalledWith(
-      "Error: Cannot combine --project with --environment; the environment already selects its workspace.",
+      "Error: Cannot combine --project with --environment; the environment already selects its folder.",
     );
   });
 

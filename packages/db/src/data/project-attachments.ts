@@ -44,7 +44,7 @@ export function getProjectAttachment(
 
 export function attachmentUnavailable(path: string): ProjectAttachmentError {
   return new ProjectAttachmentError(
-    `Attachment ${path} was not uploaded for this project or has expired. Upload it again before sending; relative workspace file paths are not valid attachment references.`,
+    `Attachment ${path} was not uploaded for this project or has expired. Upload it again before sending; relative file paths in the thread's folder are not valid attachment references.`,
   );
 }
 

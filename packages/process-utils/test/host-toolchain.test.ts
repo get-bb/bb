@@ -227,6 +227,38 @@ describe.skipIf(process.platform === "win32")("host toolchain recovery", () => {
     );
   }, 10000);
 
+  it("replaces a login-only fallback with a slow interactive shell's PATH without probing it twice", async () => {
+    const root = await scratch();
+    const shell = join(root, "shell");
+    const calls = join(root, "calls");
+    await script(
+      shell,
+      `#!/bin/sh
+printf '%s\\n' "$1" >> "${calls}"
+if [ "$1" = '-ilc' ]; then
+  sleep 5
+  printf '__BB_SHELL_ENV_START__\\nPATH=/interactive-bin\\n__BB_SHELL_ENV_END__\\n'
+else
+  printf '__BB_SHELL_ENV_START__\\nPATH=/login-bin\\n__BB_SHELL_ENV_END__\\n'
+fi
+`,
+    );
+    const toolchain = new HostToolchain({
+      HOME: root,
+      PATH: "/usr/bin:/bin",
+      SHELL: shell,
+    });
+    await toolchain.refresh();
+    expect(toolchain.environment().PATH?.split(delimiter)[0]).toBe(
+      "/login-bin",
+    );
+    await toolchain.refresh();
+    expect(toolchain.environment().PATH?.split(delimiter)[0]).toBe(
+      "/interactive-bin",
+    );
+    expect(await readFile(calls, "utf8")).toBe("-ilc\n-lc\n");
+  }, 15000);
+
   it("retains the last interactive PATH and does not repeatedly probe alternating missing commands", async () => {
     const root = await scratch();
     const shell = join(root, "shell");

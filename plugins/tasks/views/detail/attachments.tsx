@@ -8,6 +8,7 @@ import {
   ConfirmDeleteDialog,
   ConfirmDeleteDialogContent,
 } from "@/components/ui/confirm-delete-dialog";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { isNonImeKey } from "@/lib/ime-keyboard";
 
@@ -120,7 +121,12 @@ export function Lightbox({
 function RemovalSpinner() {
   return (
     <span role="status" aria-label="Removing" className="inline-flex">
-      <Icon name="Spinner" className="size-3.5 animate-spin" aria-hidden />
+      <ActivityMotion
+        motion="spin"
+        icon="Spinner"
+        iconClassName="size-3.5"
+        aria-hidden
+      />
     </span>
   );
 }

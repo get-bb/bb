@@ -112,6 +112,7 @@ async function listenFakeBridge(args: {
 function testMcpConfig(
   port: number,
   tools?: DynamicTool[],
+  deferTools = false,
 ): AcpMcpServerConfig {
   return buildAcpMcpServerConfig({
     bridgeArgs: [
@@ -122,6 +123,7 @@ function testMcpConfig(
       "--mcp-stdio",
     ],
     command: process.execPath,
+    deferTools,
     dynamicTools: tools ?? [
       {
         name: "AskUserQuestion",
@@ -176,6 +178,78 @@ async function connectLikeOpenCode(
   cleanups.push(() => client.close());
   return client;
 }
+
+describe("bb-bridge MCP server for an agent that defers bb tools", () => {
+  it("lists always-listed tools plus search and call, and runs any tool through call", async () => {
+    const fakeBridge = await listenFakeBridge({
+      responseDelayMs: 0,
+      response: { ok: true, content: "ran" },
+    });
+    const tools: DynamicTool[] = [
+      {
+        name: "AskUserQuestion",
+        description: "Ask the user a question.",
+        inputSchema: { type: "object", properties: {} },
+        alwaysListed: true,
+      },
+      ...Array.from({ length: 20 }, (_, i) => ({
+        name: `probe_${String(i).padStart(2, "0")}`,
+        description: `Probe tool ${i}. ${"Detailed description. ".repeat(10 + i * 6)}`,
+        inputSchema: {
+          type: "object",
+          properties: { note: { type: "string" } },
+        },
+      })),
+    ];
+    const config = testMcpConfig(fakeBridge.port, tools, true);
+    const client = await connectLikeOpenCode(fakeBridge.port, tools, config);
+
+    expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual([
+      "AskUserQuestion",
+      "bb_search_tools",
+      "bb_call_tool",
+    ]);
+
+    const search = await client.callTool({
+      name: "bb_search_tools",
+      arguments: { query: "probe_19" },
+    });
+    const searchText = CallToolResultSchema.parse(search).content[0];
+    if (searchText?.type !== "text") throw new Error("expected text");
+    expect(Buffer.byteLength(searchText.text)).toBeLessThanOrEqual(8_000);
+    const found = JSON.parse(searchText.text) as {
+      tools: Array<{ name: string; inputSchema?: unknown }>;
+    };
+    expect(found.tools[0]).toMatchObject({
+      name: "probe_19",
+      inputSchema: { type: "object", properties: { note: { type: "string" } } },
+    });
+
+    const called = await client.callTool({
+      name: "bb_call_tool",
+      arguments: {
+        name: "probe_19",
+        arguments: '{"note":"hi"}',
+        toolSummary: "Call probe_19",
+      },
+    });
+    expect(called.isError).toBeFalsy();
+    expect(fakeBridge.requests).toEqual([
+      expect.objectContaining({
+        kind: "toolCall",
+        tool: "probe_19",
+        arguments: { note: "hi" },
+      }),
+    ]);
+
+    const unknown = await client.callTool({
+      name: "bb_call_tool",
+      arguments: { name: "probe_99", arguments: {} },
+    });
+    expect(unknown.isError).toBe(true);
+    expect(fakeBridge.requests).toHaveLength(1);
+  }, 20_000);
+});
 
 describe("bb-bridge MCP server keeps long tool calls alive", () => {
   it("starts with tool definitions larger than the Linux environment entry limit and supports reconnect", async () => {

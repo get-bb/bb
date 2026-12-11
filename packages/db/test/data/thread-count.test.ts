@@ -11,6 +11,7 @@ import {
 } from "../../src/data/threads.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 /**
  * Two hosts, two projects and threads spread across both, so every grouping
  * has more than one bucket and a filter that ignored its argument would show.
@@ -50,24 +51,28 @@ describe("countThreads", () => {
   it("counts live visible threads and excludes archived and deleted ones", () => {
     const { db, environmentA, projectA } = setup();
     const live = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       projectId: projectA.id,
       providerId: "codex",
       status: "active",
     });
     const archived = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       projectId: projectA.id,
       providerId: "codex",
       status: "active",
     });
     const deleted = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       projectId: projectA.id,
       providerId: "codex",
       status: "active",
     });
     const hidden = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       projectId: projectA.id,
       providerId: "codex",
@@ -93,18 +98,21 @@ describe("countThreads", () => {
     const { db, environmentA, environmentB, hostA, hostB, projectA, projectB } =
       setup();
     createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       projectId: projectA.id,
       providerId: "codex",
       status: "active",
     });
     createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       projectId: projectA.id,
       providerId: "claude-code",
       status: "active",
     });
     createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentB.id,
       projectId: projectB.id,
       providerId: "codex",
@@ -113,6 +121,7 @@ describe("countThreads", () => {
     // A thread with no environment yet — the case a host grouping has to place
     // somewhere rather than drop.
     createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: null,
       projectId: projectA.id,
       providerId: "codex",
@@ -141,12 +150,14 @@ describe("countThreads", () => {
     const { db, environmentA, environmentB, hostA, projectA, projectB } =
       setup();
     createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       projectId: projectA.id,
       providerId: "codex",
       status: "active",
     });
     createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentB.id,
       projectId: projectB.id,
       providerId: "codex",
@@ -160,12 +171,14 @@ describe("countThreads", () => {
   it("distinguishes root threads from a named parent and from no filter", () => {
     const { db, environmentA, projectA } = setup();
     const root = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       projectId: projectA.id,
       providerId: "codex",
       status: "active",
     });
     createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       parentThreadId: root.id,
       projectId: projectA.id,
@@ -173,6 +186,7 @@ describe("countThreads", () => {
       status: "active",
     });
     createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       environmentId: environmentA.id,
       parentThreadId: root.id,
       projectId: projectA.id,

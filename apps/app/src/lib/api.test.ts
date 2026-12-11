@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FILE_PREVIEW_TEXT_MAX_BYTES } from "@bb/client-core";
-import { loadFilePreview } from "./api";
+import { loadFilePreview } from "./file-preview-requests";
 
 const target = {
   name: "report.bin",

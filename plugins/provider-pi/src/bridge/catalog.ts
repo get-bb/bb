@@ -11,6 +11,7 @@ import { buildPiAvailableModels, type PiCatalogModel } from "../model-list.js";
 import {
   PiRpcChild,
   PiRpcChildExitedError,
+  PiRpcTimeoutError,
   type PiRpcChildExitInfo,
 } from "./rpc-child.js";
 
@@ -207,7 +208,9 @@ async function spawnCatalog(
       return new Promise((resolveReply, rejectReply) => {
         const timeout = setTimeout(() => {
           pendingReplies.delete(id);
-          rejectReply(new Error(`pi did not answer ${method} in time`));
+          rejectReply(
+            new PiRpcTimeoutError(`pi did not answer ${method} in time`),
+          );
         }, timeoutMs);
         timeout.unref?.();
         pendingReplies.set(id, {
@@ -224,23 +227,29 @@ async function spawnCatalog(
       });
     };
     const ready = (async (): Promise<Record<string, unknown>> => {
-      const data = await child.requestOk({ type: "get_state" });
-      await new Promise<void>((resolveScope) => {
-        const timeout = setTimeout(resolveScope, 2_000);
-        timeout.unref?.();
-        settleModelScopeRequest = () => {
-          clearTimeout(timeout);
-          resolveScope();
-        };
-        child.sendChannel({
-          kind: "request",
-          id: "catalog-model-scope",
-          method: "model-scope",
+      try {
+        const data = await child.requestOk({ type: "get_state" });
+        await new Promise<void>((resolveScope) => {
+          const timeout = setTimeout(resolveScope, 2_000);
+          timeout.unref?.();
+          settleModelScopeRequest = () => {
+            clearTimeout(timeout);
+            resolveScope();
+          };
+          child.sendChannel({
+            kind: "request",
+            id: "catalog-model-scope",
+            method: "model-scope",
+          });
         });
-      });
-      return typeof data === "object" && data !== null
-        ? (data as Record<string, unknown>)
-        : {};
+        return typeof data === "object" && data !== null
+          ? (data as Record<string, unknown>)
+          : {};
+      } catch (error) {
+        child.kill();
+        await child.waitForExit();
+        throw error;
+      }
     })();
     return {
       child,

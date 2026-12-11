@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
+import { type OnboardingStepId } from "./onboarding-model";
 import {
   operationFailureReason,
-  type OnboardingStepId,
   type OperationFailureReason,
-} from "./onboarding-model";
+} from "./operation-failure-reason";
 import {
   recordTelemetryEvent,
   type OnboardingEntry,

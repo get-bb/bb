@@ -21,6 +21,7 @@ import { noopNotifier } from "../../src/notifier.js";
 import { upsertHost } from "../../src/data/hosts.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 function setup(name: string) {
   const db = createMigratedConnection();
   const host = upsertHost(db, noopNotifier, {
@@ -38,6 +39,7 @@ describe("thread plugin metadata persistence", () => {
   it("seeds one namespace and returns {} when absent", () => {
     const { db, project } = setup("seed");
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
       pluginMetadata: { pluginId: "alpha", metadata: { a: 1, nullable: null } },
@@ -72,6 +74,7 @@ describe("thread plugin metadata persistence", () => {
   it("stores no row for an empty seed", () => {
     const { db, project } = setup("empty-seed");
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
       pluginMetadata: { pluginId: "alpha", metadata: {} },
@@ -82,6 +85,7 @@ describe("thread plugin metadata persistence", () => {
   it("shallow sets then removes atomically, including null and empty deletion", () => {
     const { db, project } = setup("patch");
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -128,6 +132,7 @@ describe("thread plugin metadata persistence", () => {
   it("reports an oversized merge without changing the stored namespace", () => {
     const { db, project } = setup("oversized");
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -153,6 +158,7 @@ describe("thread plugin metadata persistence", () => {
   it("reports a corrupt row as {} and lets a patch replace it", () => {
     const { db, project } = setup("corrupt");
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });
@@ -264,6 +270,7 @@ describe("thread plugin metadata persistence", () => {
 
     expect(() =>
       createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         title: "rollback-metadata-title",
@@ -289,6 +296,7 @@ describe("thread plugin metadata persistence", () => {
   it("keeps metadata out of thread search while retaining title discovery", () => {
     const { db, project } = setup("search");
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
       title: "discoverable-metadata-title",
@@ -314,6 +322,7 @@ describe("thread plugin metadata persistence", () => {
   it("cascades metadata when its thread is deleted", () => {
     const { db, project } = setup("cascade");
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
       pluginMetadata: { pluginId: "p", metadata: { seeded: true } },

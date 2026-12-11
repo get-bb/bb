@@ -12,12 +12,11 @@ export default async function personalWorkspacePlugin(
   bb.experimental_environments.register({
     apiVersion: 2,
     id: PERSONAL_WORKSPACE_ENVIRONMENT_PROVIDER_ID,
-    displayName: "Personal workspace",
+    displayName: "Personal folder",
     description: "Create a personal directory without a project.",
     icon: "Folder",
     requires: { projectless: true },
-    async create({ host: machine, pathKey, report, signal }) {
-      report.step("Preparing personal workspace…");
+    async create({ host: machine, pathKey, signal }) {
       try {
         const created = await host.call(
           "createWorkspace",
@@ -42,7 +41,7 @@ export default async function personalWorkspacePlugin(
       if (hostId === null) {
         return {
           status: "failed",
-          message: "The personal workspace machine is unknown",
+          message: "The personal folder's machine is unknown",
         };
       }
       try {

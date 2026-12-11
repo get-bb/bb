@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Button } from "@bb/shared-ui/button";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { TooltipProvider } from "@bb/shared-ui/tooltip";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -101,7 +102,7 @@ export function VoiceInputTextarea({
               </Button>
               <div className="h-7 min-w-0 flex-1">
                 <WaveformVisualizer
-                  stream={voice.stream}
+                  levels={voice.levels}
                   active={voice.isRecording}
                 />
               </div>
@@ -121,11 +122,13 @@ export function VoiceInputTextarea({
                 disabled={disabled || voice.isProcessing}
                 onClick={() => voice.stop("insert")}
               >
-                <Icon
-                  name={voice.isProcessing ? "Spinner" : "Square"}
-                  className={
+                <ActivityMotion
+                  motion="spin"
+                  active={voice.isProcessing}
+                  icon={voice.isProcessing ? "Spinner" : "Square"}
+                  iconClassName={
                     voice.isProcessing
-                      ? "size-4 animate-spin"
+                      ? "size-4"
                       : "size-3.5 fill-current [&_*]:stroke-0"
                   }
                 />

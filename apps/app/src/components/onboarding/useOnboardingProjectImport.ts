@@ -7,7 +7,7 @@ import {
   recordTelemetryEvent,
   type OnboardingEntry,
 } from "./onboarding-telemetry";
-import { operationFailureReason } from "./onboarding-model";
+import { operationFailureReason } from "./operation-failure-reason";
 
 interface ProjectImportLifetime {
   active: boolean;

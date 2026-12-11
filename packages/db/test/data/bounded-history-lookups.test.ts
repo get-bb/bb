@@ -25,6 +25,7 @@ import {
 import { upsertHost } from "../../src/data/hosts.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 function setup() {
   const db = createMigratedConnection();
   const host = upsertHost(db, noopNotifier, { name: "test-host" });
@@ -40,6 +41,7 @@ function setup() {
     status: "ready",
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     environmentId: environment.id,
     projectId: project.id,
     providerId: "codex",

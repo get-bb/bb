@@ -114,6 +114,7 @@ export function threadResponse(
     canRestoreEnvironment: false,
     canEditMessages: true,
     canSpawnChild: true,
+    failedTurn: null,
     queuedMessageCount: 0,
   };
 }

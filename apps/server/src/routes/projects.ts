@@ -25,6 +25,10 @@ import {
   getProjectSourceForProject,
   listProjectExecutionDefaultsByProjectIds,
   listPublicProjects,
+  listPinnedSidebarThreads,
+  getSidebarAttentionSummary,
+  listSidebarAttentionThreadIds,
+  type ThreadWithPendingInteractionState,
   listProjectSourceFolders,
   listProjectSourcesByProjectIds,
   listThreadSections,
@@ -44,6 +48,7 @@ import {
   type ProjectBranchesQuery,
   type ProjectListQuery,
   type ProjectResponse,
+  type SidebarBootstrapQuery,
   type ProjectWithThreadsResponse,
   type PublicApiSchema,
 } from "@bb/server-contract";
@@ -62,9 +67,12 @@ import {
   requireProject,
   requirePublicProject,
   requirePublicStandardProject,
+  requirePublicThread,
 } from "../services/lib/entity-lookup.js";
+import { resolveNewThreadExecution } from "../services/threads/project-execution-defaults.js";
 import { isWindowsHostPath, PROMPT_HISTORY_ENTRY_LIMIT } from "@bb/domain";
 import { toThreadListEntryResponses } from "../services/threads/thread-runtime-display.js";
+import { readSidebarThreadPage } from "../services/threads/sidebar-thread-page.js";
 import { callHostRetryableOnlineRpc } from "../services/hosts/online-rpc.js";
 import {
   cloneProjectSourceOnHost,
@@ -237,13 +245,16 @@ function buildProjectsWithThreadsResponse(
 function buildProjectsWithThreadsResponseFromRows(
   deps: AppDeps,
   projectRows: ProjectResponseProjectFields[],
+  pageThreads?: ThreadWithPendingInteractionState[],
 ): ProjectWithThreadsResponse[] {
   const projects = buildProjectResponsesFromRows(deps, projectRows);
   const projectIds = projects.map((project) => project.id);
-  const threadRows = listThreadsWithPendingInteractionStateForProjects(
-    deps.db,
-    { archived: false, projectIds },
-  );
+  const threadRows =
+    pageThreads ??
+    listThreadsWithPendingInteractionStateForProjects(deps.db, {
+      archived: false,
+      projectIds,
+    });
   const threadResponses = toThreadListEntryResponses(deps, {
     threads: threadRows,
   });
@@ -271,7 +282,10 @@ function buildProjectsWithThreadsResponseFromRows(
   }));
 }
 
-function buildSidebarBootstrapResponse(deps: AppDeps) {
+function buildSidebarBootstrapResponse(
+  deps: AppDeps,
+  query: SidebarBootstrapQuery,
+) {
   const personalProject = getPersonalProject(deps.db);
   if (!personalProject) {
     throw new ApiError(
@@ -279,6 +293,39 @@ function buildSidebarBootstrapResponse(deps: AppDeps) {
       "internal_error",
       "Personal project is not initialized",
     );
+  }
+  const publicProjects = listPublicProjects(deps.db);
+  if (query.view === "compact") {
+    const { rows, nextCursor } = readSidebarThreadPage(deps, {
+      limit: query.limit,
+    });
+    const [personal, ...projects] = buildProjectsWithThreadsResponseFromRows(
+      deps,
+      [personalProject, ...publicProjects],
+      [...listPinnedSidebarThreads(deps.db), ...rows],
+    );
+    if (!personal) throw new Error("Personal project response was not built");
+    const attention =
+      query.attention === "ids"
+        ? listSidebarAttentionThreadIds(deps.db)
+        : undefined;
+    const summary =
+      attention === undefined ? getSidebarAttentionSummary(deps.db) : undefined;
+    return {
+      sections: listThreadSections(deps.db),
+      projects,
+      personalProject: personal,
+      page: {
+        nextCursor,
+        hasUnread:
+          attention === undefined
+            ? summary?.hasUnread === 1
+            : attention.unreadThreadIds.length > 0,
+        pendingCount:
+          attention?.pendingThreadIds.length ?? summary?.pendingCount ?? 0,
+        ...(attention === undefined ? {} : { attention }),
+      },
+    };
   }
   const personalProjectResponse = buildProjectsWithThreadsResponseFromRows(
     deps,
@@ -293,10 +340,7 @@ function buildSidebarBootstrapResponse(deps: AppDeps) {
   }
   return {
     sections: listThreadSections(deps.db),
-    projects: buildProjectsWithThreadsResponseFromRows(
-      deps,
-      listPublicProjects(deps.db),
-    ),
+    projects: buildProjectsWithThreadsResponseFromRows(deps, publicProjects),
     personalProject: personalProjectResponse,
   };
 }
@@ -445,8 +489,8 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     );
   });
 
-  get(routes.sidebarBootstrap, (context) =>
-    context.json(buildSidebarBootstrapResponse(deps)),
+  get(routes.sidebarBootstrap, (context, query) =>
+    context.json(buildSidebarBootstrapResponse(deps, query)),
   );
 
   post(routes.create, async (context, payload) => {
@@ -495,6 +539,22 @@ export function registerProjectRoutes(app: Hono, deps: AppDeps): void {
     const projectId = context.req.param("id");
     requirePublicProject(deps.db, projectId);
     return context.json(getProjectExecutionDefaults(deps.db, { projectId }));
+  });
+
+  get(routes.newThreadExecution, async (context, query) => {
+    const projectId = context.req.param("id");
+    requirePublicProject(deps.db, projectId);
+    const { parentThreadId, ...rest } = query;
+    return context.json(
+      await resolveNewThreadExecution(deps, {
+        ...rest,
+        parentThread:
+          parentThreadId === undefined
+            ? null
+            : requirePublicThread(deps.db, parentThreadId),
+        projectId,
+      }),
+    );
   });
 
   get(routes.promptHistory, (context, query) => {

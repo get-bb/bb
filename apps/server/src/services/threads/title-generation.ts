@@ -69,6 +69,7 @@ export interface ThreadMetadataGenerationOutcome {
 function cleanPromptText(input: PromptInput[]): string {
   return input
     .filter((part) => part.type === "text")
+    .filter((part) => part.visibility !== "agent-only")
     .map((part) => part.text.trim())
     .join(" ")
     .replace(/\s+/gu, " ")
@@ -211,13 +212,17 @@ export function sanitizeGeneratedTitle(value: string): string | null {
 }
 
 export function sanitizeGeneratedBranchSlug(value: string): string | null {
-  const slug = value
+  const normalized = value
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9]+/gu, "-")
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+    .replace(/(^|-)\p{M}+/gu, "$1")
     .replace(/-{2,}/gu, "-")
-    .replace(/^-+|-+$/gu, "")
+    .replace(/^-+|-+$/gu, "");
+  const slug = Array.from(normalized)
     .slice(0, MAX_BRANCH_SLUG_LENGTH)
+    .join("")
     .replace(/-+$/u, "");
 
   return slug.length > 0 ? slug : null;

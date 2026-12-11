@@ -5,6 +5,7 @@ import {
   getPreparingEnvironment,
   getThread,
   listEnvironments,
+  getOwnerUserId,
 } from "@bb/db";
 import {
   validatePluginEnvironmentProviderDeclaration,
@@ -100,6 +101,7 @@ function startThread(
   args: { projectId: string; hostId: string; prompt: string },
 ) {
   return createThreadFromRequest(harness.deps, {
+    createdByUserId: getOwnerUserId(harness.db),
     environment: {
       type: "provider",
       environmentProviderId: PROVIDER_ID,
@@ -309,6 +311,7 @@ describe("environment path claim release", () => {
           message: "unused",
         }));
         const request = createThreadFromRequest(harness.deps, {
+          createdByUserId: getOwnerUserId(harness.db),
           environment: { type: "reuse", environmentId: shared.id },
           input: textInput("reuse the workspace"),
           origin: "app",
@@ -576,6 +579,7 @@ function createCheckoutThread(
   args: { projectId: string; hostId: string; prompt: string },
 ) {
   return createThreadFromRequest(harness.deps, {
+    createdByUserId: getOwnerUserId(harness.db),
     environment: {
       type: "host",
       hostId: args.hostId,

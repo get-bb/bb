@@ -19,6 +19,7 @@ import {
   noopNotifier,
   startWalCheckpointer,
   upsertHost,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { ServerLogger } from "../../src/types.js";
@@ -142,6 +143,7 @@ function markDatabaseBusy(db: DbConnection): void {
     source: { type: "local_path", hostId: host.id, path: "/tmp/project" },
   });
   createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     projectId: project.id,
     providerId: "codex",
     status: "active",

@@ -36,7 +36,7 @@ import { usePaletteRecentArchivedThreads } from "@/hooks/queries/palette-thread-
 import {
   hasThreadSearchableQuery,
   useThreadSearch,
-} from "@/hooks/queries/thread-queries";
+} from "@/hooks/queries/thread-search-queries";
 import { useRouteNavigate } from "@/components/ui/app-route-anchor";
 import {
   NO_THREADS_MESSAGE,
@@ -139,9 +139,11 @@ export function ThreadSearchPaletteMode({
     setHighlightedKey(null);
   }
   const [now] = useState(() => Date.now());
-  const navigation = useSidebarNavigation();
-  const threadSearch = useThreadSearch({ active: true, query });
   const trimmedQuery = query.trim();
+  const navigation = useSidebarNavigation(
+    trimmedQuery.length === 0 ? { view: "full" } : undefined,
+  );
+  const threadSearch = useThreadSearch({ active: true, query });
   const archived = usePaletteRecentArchivedThreads({
     enabled: trimmedQuery.length === 0 && lifecycles.includes("archived"),
   });

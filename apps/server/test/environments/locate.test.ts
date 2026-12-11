@@ -1,4 +1,9 @@
-import { environments, getEnvironment, getThread } from "@bb/db";
+import {
+  environments,
+  getEnvironment,
+  getThread,
+  getOwnerUserId,
+} from "@bb/db";
 import { listEvents } from "@bb/db/testing";
 import { validatePluginEnvironmentProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
 import { and, eq, ne } from "drizzle-orm";
@@ -79,7 +84,9 @@ function installLocalProviders(
           status: "created",
           path: CHECKOUT,
           ownsPath: false,
-          ...(branch ? { resource: { branch: await context.branchName() } } : {}),
+          ...(branch
+            ? { resource: { branch: await context.branchName() } }
+            : {}),
         };
       },
       async remove() {
@@ -191,6 +198,7 @@ function startThread(
   },
 ) {
   return createThreadFromRequest(harness.deps, {
+    createdByUserId: getOwnerUserId(harness.db),
     startedOnBehalfOf: null,
     environment: {
       type: "provider",
@@ -240,7 +248,9 @@ function liveRowsAt(harness: TestAppHarness, path: string) {
   return harness.db
     .select()
     .from(environments)
-    .where(and(eq(environments.path, path), ne(environments.status, "destroyed")))
+    .where(
+      and(eq(environments.path, path), ne(environments.status, "destroyed")),
+    )
     .all();
 }
 
@@ -265,7 +275,8 @@ describe("KT2: locate()", () => {
         await expect
           .poll(() =>
             [first, second].map(
-              (thread) => getThread(harness.db, thread.id)?.environmentId ?? null,
+              (thread) =>
+                getThread(harness.db, thread.id)?.environmentId ?? null,
             ),
           )
           .toEqual([expect.any(String), expect.any(String)]);
@@ -383,7 +394,7 @@ describe("KT2: locate()", () => {
         .poll(() => getThread(harness.db, thread.id)?.status)
         .toBe("error");
       expect(errorDetail(harness, thread.id)).toContain(
-        `Workspace ${CHECKOUT} already belongs to environment ${shared.id}`,
+        `Folder ${CHECKOUT} already belongs to environment ${shared.id}`,
       );
       expect(getEnvironment(harness.db, shared.id)).toMatchObject({
         status: "ready",
@@ -421,7 +432,9 @@ describe("KT2: locate()", () => {
         await expect
           .poll(() => getThread(harness.db, second.id)?.status)
           .toBe("error");
-        expect(errorDetail(harness, second.id)).toContain(CHECKOUT_BUSY_MESSAGE);
+        expect(errorDetail(harness, second.id)).toContain(
+          CHECKOUT_BUSY_MESSAGE,
+        );
         expect(creates).toEqual(["switch"]);
         expect(getThread(harness.db, first.id)?.environmentId).toBe(shared.id);
         expect(getEnvironment(harness.db, shared.id)?.status).toBe("ready");
@@ -552,6 +565,7 @@ describe("KT2: locate()", () => {
       const failed = getThread(harness.db, thread.id);
       if (failed === null) throw new Error("Missing thread");
       await attemptDispatch(harness.deps, {
+        senderUserId: null,
         systemNotice: null,
         thread: failed,
         payload: { input: textInput("Retry the switch"), mode: "start" },

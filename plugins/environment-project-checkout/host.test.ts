@@ -245,7 +245,7 @@ describe("checkout host entry", () => {
     expect(result).toEqual({
       status: "failed",
       message:
-        "Cannot checkout branch while the workspace is on a detached HEAD",
+        "Cannot checkout branch while the checkout is on a detached HEAD",
     });
     await expect(
       git(repo, "symbolic-ref", "--quiet", "HEAD"),
@@ -304,7 +304,7 @@ describe("checkout host entry", () => {
     expect(result).toEqual({
       status: "failed",
       message:
-        "Cannot checkout branch while the workspace is on a detached HEAD",
+        "Cannot checkout branch while the checkout is on a detached HEAD",
     });
     await expect(git(repo, "status")).resolves.toContain("rebase in progress");
   });

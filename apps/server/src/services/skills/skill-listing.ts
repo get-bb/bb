@@ -707,7 +707,7 @@ export async function writeProjectSkill(
     throw new ApiError(
       409,
       "invalid_request",
-      "No workspace resolved for this project's skills",
+      "No folder resolved for this project's skills",
     );
   }
   if (editableScope.data === "bb-user" && isServerOwnedSkill(deps, skill)) {
@@ -782,7 +782,7 @@ export async function deleteProjectSkill(
     throw new ApiError(
       409,
       "invalid_request",
-      "No workspace resolved for this project's skills",
+      "No folder resolved for this project's skills",
     );
   }
   if (editableScope.data === "bb-user" && isServerOwnedSkill(deps, skill)) {

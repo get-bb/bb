@@ -7,13 +7,14 @@ import {
   RootSubscription,
   type ParcelWatcherEventBatch,
 } from "./root-subscription.js";
-import { pathExists } from "./path-exists.js";
 import { toWatchErrorMessage } from "./watch-error.js";
 import {
   canonicalizePath,
   changesIgnoreRules,
   collectWorkspaceStatusChanges,
+  findGitWorkTree,
   resolveMetadataWatchSpecs,
+  type GitWorkTree,
   type WatchSubscriptionSpec,
 } from "./watch-specs.js";
 import {
@@ -46,7 +47,7 @@ function createWorkspaceStatusCallbackError(
   error: unknown,
 ): WorkspaceStatusWatchError {
   return {
-    message: `Workspace status callback failed: ${toWatchErrorMessage(error)}`,
+    message: `Folder status callback failed: ${toWatchErrorMessage(error)}`,
     rootPath: cwd,
   };
 }
@@ -60,8 +61,9 @@ class WorkspaceStatusWatcher {
   private readonly changedPaths = new Set<string>();
   private readonly changeKinds = new Set<WorkspaceStatusWatchChangeKind>();
   private disposed = false;
-  private gitWorkspace = false;
+  private gitWorkTree: GitWorkTree | null = null;
   private ignoredPathFilter: IgnoredPathFilter | null = null;
+  private layoutGeneration = 0;
   private metadataRetryAttempt = 0;
   private metadataStartRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private gitWorkspacePromotion: Promise<void> | null = null;
@@ -123,11 +125,27 @@ class WorkspaceStatusWatcher {
     if (this.disposed) {
       return;
     }
-    this.gitWorkspace = await pathExists(path.join(this.args.cwd, ".git"));
+    let gitDiscoveryFailed = false;
+    try {
+      this.gitWorkTree = await findGitWorkTree(this.args.cwd);
+    } catch (error) {
+      gitDiscoveryFailed = true;
+      this.reportGitDiscoveryFailure(error);
+    }
+    if (this.disposed) {
+      return;
+    }
     this.startWorkspaceRootWatchSubscription(rootPath);
-    if (this.gitWorkspace) {
+    if (this.gitWorkTree || gitDiscoveryFailed) {
       this.startMetadataWatchSubscriptions();
     }
+  }
+
+  private reportGitDiscoveryFailure(error: unknown): void {
+    this.args.onWatchError({
+      message: `Folder Git repository discovery failed: ${toWatchErrorMessage(error)}`,
+      rootPath: this.args.cwd,
+    });
   }
 
   private startWorkspaceRootWatchSubscription(rootPath: string): void {
@@ -140,18 +158,19 @@ class WorkspaceStatusWatcher {
     if (this.disposed || this.subscriptions.has(rootPath)) {
       return;
     }
+    const layoutGeneration = this.layoutGeneration;
     const { failures, ignore, ignoredPathFilter } =
       await resolveWorkspaceRootIgnores({
         cwd: this.args.cwd,
-        gitRoot: this.gitWorkspace,
+        gitWorkTreePrefix: this.gitWorkTree?.prefix ?? null,
         rootPath,
       });
-    if (this.disposed) {
+    if (this.disposed || layoutGeneration !== this.layoutGeneration) {
       return;
     }
     for (const failure of failures) {
       this.args.onWatchError({
-        message: `Workspace root ignore discovery failed: ${failure}`,
+        message: `Folder root ignore discovery failed: ${failure}`,
         rootPath,
       });
     }
@@ -232,7 +251,7 @@ class WorkspaceStatusWatcher {
   private promoteToGitWorkspace(rootPath: string): void {
     if (
       this.disposed ||
-      this.gitWorkspace ||
+      this.gitWorkTree?.prefix === "" ||
       this.gitWorkspacePromotion !== null
     ) {
       return;
@@ -246,18 +265,34 @@ class WorkspaceStatusWatcher {
   }
 
   private async promoteToGitWorkspaceAsync(rootPath: string): Promise<void> {
-    if (!(await pathExists(path.join(this.args.cwd, ".git")))) {
+    let gitWorkTree: GitWorkTree | null;
+    try {
+      gitWorkTree = await findGitWorkTree(this.args.cwd);
+    } catch (error) {
+      this.reportGitDiscoveryFailure(error);
       return;
     }
-    const initialRootSubscription = this.subscriptions.get(rootPath);
-    if (initialRootSubscription) {
-      this.subscriptions.delete(rootPath);
-      await initialRootSubscription.dispose();
+    if (
+      !gitWorkTree ||
+      gitWorkTree.workTreePath === this.gitWorkTree?.workTreePath
+    ) {
+      return;
     }
+    this.layoutGeneration += 1;
+    if (this.metadataStartRetryTimer !== null) {
+      clearTimeout(this.metadataStartRetryTimer);
+      this.metadataStartRetryTimer = null;
+    }
+    this.metadataRetryAttempt = 0;
+    const previousSubscriptions = [...this.subscriptions.values()];
+    this.subscriptions.clear();
+    await Promise.all(
+      previousSubscriptions.map((subscription) => subscription.dispose()),
+    );
     if (this.disposed) {
       return;
     }
-    this.gitWorkspace = true;
+    this.gitWorkTree = gitWorkTree;
     this.startWorkspaceRootWatchSubscription(rootPath);
     this.startMetadataWatchSubscriptions();
   }
@@ -281,7 +316,7 @@ class WorkspaceStatusWatcher {
       WORKSPACE_STATUS_WATCH_MAX_SETUP_RETRY_ATTEMPTS
     ) {
       this.args.onWatchError({
-        message: `Workspace metadata watch setup failed ${this.metadataRetryAttempt} times (the worktree may have been deleted); giving up until the watch is reconfigured`,
+        message: `Folder metadata watch setup failed ${this.metadataRetryAttempt} times (the worktree may have been deleted); giving up until the watch is reconfigured`,
         rootPath: this.args.cwd,
       });
       return;
@@ -309,10 +344,11 @@ class WorkspaceStatusWatcher {
   private async startMetadataWatchSubscriptionsAsync(
     metadataSpecs?: WatchSubscriptionSpec[] | null,
   ): Promise<void> {
+    const layoutGeneration = this.layoutGeneration;
     try {
       const resolvedMetadataSpecs =
         metadataSpecs ?? (await resolveMetadataWatchSpecs(this.args.cwd));
-      if (this.disposed) {
+      if (this.disposed || layoutGeneration !== this.layoutGeneration) {
         return;
       }
       if (!resolvedMetadataSpecs) {
@@ -324,7 +360,7 @@ class WorkspaceStatusWatcher {
         this.startWatchSubscription(spec);
       }
     } catch {
-      if (this.disposed) {
+      if (this.disposed || layoutGeneration !== this.layoutGeneration) {
         return;
       }
       this.scheduleMetadataWatchRetry();

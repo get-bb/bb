@@ -152,31 +152,41 @@ export function PriorityIcon({
 
 export const THREAD_STATUS_META: Record<
   TaskThread["liveStatus"],
-  { label: string; dotClassName: string; textClassName: string }
+  {
+    label: string;
+    dotClassName: string;
+    pulse: boolean;
+    textClassName: string;
+  }
 > = {
   starting: {
     label: "Starting",
-    dotClassName: "bg-attention animate-pulse",
+    dotClassName: "bg-attention",
+    pulse: true,
     textClassName: "text-attention",
   },
   working: {
     label: "Working",
-    dotClassName: "bg-success animate-pulse",
+    dotClassName: "bg-success",
+    pulse: true,
     textClassName: "text-success",
   },
   idle: {
     label: "Idle",
     dotClassName: "bg-muted-foreground",
+    pulse: false,
     textClassName: "text-muted-foreground",
   },
   completed: {
     label: "Completed",
     dotClassName: "bg-muted",
+    pulse: false,
     textClassName: "text-muted-foreground",
   },
   failed: {
     label: "Failed",
     dotClassName: "bg-destructive",
+    pulse: false,
     textClassName: "text-destructive",
   },
 };

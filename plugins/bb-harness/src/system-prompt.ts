@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { BB_SKILL_NAME } from "./bb-tool.js";
 import {
   JOB_TIMEOUT_MAX_MS,
@@ -11,6 +12,7 @@ import {
   MAX_EXEC_TIMEOUT_MS,
 } from "./machine-contract.js";
 import { NOTICE_PREFIX, YIELD_AFTER_MS } from "./script-jobs.js";
+import { SCRIPT_OUTPUT_TOOL_NAME } from "./script-outputs.js";
 import { INSTRUCTIONS_ONLY } from "./skill-tool.js";
 
 const minutes = (ms: number): number => Math.round(ms / 60_000);
@@ -36,7 +38,7 @@ const MACHINES = `Machines
 const SCRIPTS = `Scripts
 - A script is one round with the model, and the round is the slow and costly part. Put into one script everything you already know you want: read several files, run several searches, make an edit and run its test. Run calls that do not depend on each other together with \`await Promise.all([...])\`, also across machines. Print what you need from each result, not all of it.
 - Each script starts from nothing: no variable or function of an earlier script exists. Declare what you need again in every script, or keep a JSON value with \`store(key, value)\` and read it back with \`load(key)\`.
-- What a script prints is cut at about ${thousands(SCRIPT_OUTPUT_TOKENS)} tokens, keeping its start and its end. Print less (\`head\`, \`sed -n\`, \`grep\`, \`.slice()\`), or when you need all of it ask for more on the first line: \`${MORE_OUTPUT_LINE}\`.
+- What a script prints is cut at about ${thousands(SCRIPT_OUTPUT_TOKENS)} tokens, keeping its start and its end. Read the saved rest with \`${SCRIPT_OUTPUT_TOOL_NAME}\`, print less (\`head\`, \`sed -n\`, \`grep\`, \`.slice()\`), or when you need all of it ask for more on the first line: \`${MORE_OUTPUT_LINE}\`.
 - \`tools.bash\` resolves with \`{ exitCode, output, timedOut }\` also when the command fails, and \`output\` then ends with a line that says how it ended. It rejects only when the command could not be run at all: the machine is offline or suspended, or the directory does not exist. Other tools reject with an Error that says what went wrong; catch it when you can go on without the result.
 - A command is stopped after ${DEFAULT_EXEC_TIMEOUT_MS / 1000} seconds unless \`timeout_seconds\` says otherwise. In a script that can go to the background it may be as long as the script has left, so run a long build or test suite as one command with a long \`timeout_seconds\`, not behind \`nohup\` with a log file to watch. In a script that waits for its result (\`yield_after_ms: null\`), more than ${MAX_EXEC_TIMEOUT_MS / 1000} is refused.
 - A script is JavaScript, so text in a template literal is changed by it: \`\${...}\` is filled in, a backtick ends it, a backslash escapes. For a shell script, source code or Markdown with any of those, \`write\` the text to a file and run or use the file. \`String.raw\` is safe only for text with no backtick and no \`\${\`.
@@ -76,8 +78,97 @@ const HOW = `Work the way a careful engineer would: look before you change somet
 
 export interface PromptAdditions {
   webSearch?: boolean;
-  pluginTools?: boolean;
   more?: string;
+}
+
+export interface InstructionSection {
+  readonly key: string;
+  readonly content: string;
+}
+
+export const PREAMBLE_SECTION_KEY = "bb_instructions_preamble";
+
+const SAFE_KEY_SEGMENT = /^[a-z0-9-]+$/u;
+const PLUGIN_TOOL_HEADER =
+  /^The following instructions come from the BB plugin "([^"]+)" for its tool "([^"]+)":$/u;
+const PLUGIN_HEADER =
+  /^The following (dynamic )?instructions come from the BB plugin "([^"]+)":$/u;
+const USER_INSTRUCTIONS_HEADER =
+  /^The following user instructions come from ([^:\n]+):$/u;
+const FOLDER_INSTRUCTIONS_HEADER =
+  /^The following folder instructions come from ([^:\n]+):$/u;
+
+function keySegment(value: string): string {
+  if (SAFE_KEY_SEGMENT.test(value)) {
+    return value;
+  }
+  const cleaned = value
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/gu, "_")
+    .replace(/^_+|_+$/gu, "");
+  const hash = createHash("sha256").update(value).digest("hex").slice(0, 8);
+  return cleaned.length > 0 ? `${cleaned}_${hash}` : `k_${hash}`;
+}
+
+function sectionKeyForHeader(line: string): string | undefined {
+  const toolMatch = PLUGIN_TOOL_HEADER.exec(line);
+  if (toolMatch?.[1] !== undefined && toolMatch[2] !== undefined) {
+    return `plugin_${keySegment(toolMatch[1])}_tool_${keySegment(toolMatch[2])}`;
+  }
+  const pluginMatch = PLUGIN_HEADER.exec(line);
+  if (pluginMatch?.[2] !== undefined) {
+    return pluginMatch[1] !== undefined
+      ? `plugin_${keySegment(pluginMatch[2])}_dynamic`
+      : `plugin_${keySegment(pluginMatch[2])}`;
+  }
+  const userMatch = USER_INSTRUCTIONS_HEADER.exec(line);
+  if (userMatch?.[1] !== undefined) {
+    return `user_instructions_${keySegment(userMatch[1])}`;
+  }
+  const folderMatch = FOLDER_INSTRUCTIONS_HEADER.exec(line);
+  if (folderMatch?.[1] !== undefined) {
+    return `folder_instructions_${keySegment(folderMatch[1])}`;
+  }
+  return undefined;
+}
+
+export function splitInstructionSections(more: string): InstructionSection[] {
+  const trimmed = more.trim();
+  if (trimmed.length === 0) {
+    return [];
+  }
+  const lines = trimmed.split(/\r?\n/u);
+  const raw: { key: string; lines: string[] }[] = [];
+  const seenKeys = new Map<string, number>();
+
+  const uniqueKey = (base: string): string => {
+    const count = (seenKeys.get(base) ?? 0) + 1;
+    seenKeys.set(base, count);
+    return count === 1 ? base : `${base}_${count}`;
+  };
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    const previousBlank = index === 0 || (lines[index - 1] ?? "").trim() === "";
+    const headerKey = previousBlank ? sectionKeyForHeader(line) : undefined;
+    if (headerKey !== undefined) {
+      raw.push({ key: uniqueKey(headerKey), lines: [line] });
+      continue;
+    }
+    const current = raw.at(-1);
+    if (current === undefined) {
+      raw.push({ key: uniqueKey(PREAMBLE_SECTION_KEY), lines: [line] });
+    } else {
+      current.lines.push(line);
+    }
+  }
+
+  return raw
+    .map((entry) => ({
+      key: entry.key,
+      content: entry.lines.join("\n").trim(),
+    }))
+    .filter((entry) => entry.content.length > 0);
 }
 
 export function systemPromptFor(
@@ -95,7 +186,7 @@ export function systemPromptFor(
     SKILLS,
     mode === "direct" ? BB_COMMAND : `${BB_COMMAND} ${BB_COMMAND_OR_TOOL}`,
     additions.webSearch === true ? WEB : null,
-    additions.pluginTools === true ? PLUGIN_TOOLS : null,
+    PLUGIN_TOOLS,
     HOW,
     more.length > 0 ? more : null,
   ]

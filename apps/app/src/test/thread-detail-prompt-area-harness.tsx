@@ -761,11 +761,14 @@ vi.mock("@/hooks/queries/thread-queries", () => ({
   ) => interactions ?? [],
 }));
 
-vi.mock("@/hooks/queries/thread-panel-queries", () => ({
+vi.mock("@/hooks/queries/thread-detail-queries", () => ({
   useThreadPromptHistory: (threadId: string, options: unknown) => {
     promptAreaMocks.useThreadPromptHistory(threadId, options);
     return { data: [] };
   },
+}));
+
+vi.mock("@/hooks/queries/thread-panel-queries", () => ({
   useThreadQueuedMessages: (threadId: string, options: unknown) => {
     promptAreaMocks.useThreadQueuedMessages(threadId, options);
     return { data: promptAreaMocks.queuedMessages };

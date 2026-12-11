@@ -5,6 +5,8 @@ import {
   ConnectionError,
   connectionSchema as storedConnectionSchema,
   connectionUpdateSchema,
+  envValuesSchema,
+  newCommandConnectionSchema,
   newConnectionSchema,
 } from "./connections.js";
 import type {
@@ -17,6 +19,22 @@ import type { Gateway, ProbeResult } from "./engine/gateway.js";
 import type { UpstreamTarget } from "./engine/upstream.js";
 import { secretValueSchema } from "./cards.js";
 import type { OAuthManager } from "./oauth/manager.js";
+import { launchDigest } from "./stdio/contract.js";
+import type {
+  LaunchReview,
+  LaunchService,
+  ReviewInput,
+} from "./stdio/launch.js";
+import {
+  commandLine,
+  absolutePathSchema,
+  argumentSchema,
+  commandNameSchema,
+  envNameSchema,
+  MAX_ARGS,
+  MAX_ENV,
+  normalizeSpec,
+} from "./stdio/spec.js";
 
 export const signInSummarySchema = z.strictObject({
   issuer: z.string(),
@@ -26,8 +44,31 @@ export const signInSummarySchema = z.strictObject({
   signedInAt: z.number(),
   needsMoreAccess: z.boolean(),
 });
+export const launchStateSchema = z.strictObject({
+  digest: z.string(),
+  approved: z.boolean(),
+  approvedBy: z.string().nullable(),
+  approvedAt: z.number().nullable(),
+  missingValues: z.array(z.string()),
+  running: z.number(),
+  startedAt: z.number().nullable(),
+  lastExit: z
+    .strictObject({
+      code: z.number().nullable(),
+      signal: z.string().nullable(),
+      error: z.string().nullable(),
+      at: z.number(),
+    })
+    .nullable(),
+  retryAt: z.number().nullable(),
+});
+export type LaunchStateView = z.infer<typeof launchStateSchema>;
+
 export const connectionSchema = storedConnectionSchema.extend({
+  launch: launchStateSchema.nullable(),
   signIn: signInSummarySchema.nullable(),
+  needsSignIn: z.boolean(),
+  signInEndedAt: z.number().nullable(),
   projects: z.array(
     z.strictObject({ projectId: z.string(), enabled: z.boolean() }),
   ),
@@ -45,7 +86,7 @@ export const probeResultSchema = z.discriminatedUnion("ok", [
   }),
   z.strictObject({
     ok: z.literal(false),
-    reason: z.enum(["needs_sign_in", "unreachable"]),
+    reason: z.enum(["needs_sign_in", "needs_approval", "unreachable"]),
     error: z.string(),
   }),
 ]);
@@ -70,6 +111,32 @@ export const toolListSchema = z.strictObject({
 });
 
 export const addConnectionInputSchema = newConnectionSchema;
+export const reviewCommandInputSchema = z.strictObject({
+  hostId: z.string().min(1),
+  command: commandNameSchema,
+  args: z.array(argumentSchema).max(MAX_ARGS).default([]),
+  cwd: absolutePathSchema.nullable().default(null),
+  env: z.array(envNameSchema).max(MAX_ENV).default([]),
+});
+export const commandReviewSchema = z.strictObject({
+  spec: storedConnectionSchema.shape.command.unwrap(),
+  digest: z.string(),
+  machine: z.string(),
+  commandLine: z.string(),
+  warnings: z.array(z.string()),
+});
+export const addCommandInputSchema = z.strictObject({
+  connection: newCommandConnectionSchema,
+  approveDigest: z.string().nullable().default(null),
+});
+export const approveLaunchInputSchema = z.strictObject({
+  connection: z.string(),
+  digest: z.string(),
+});
+export const setEnvValuesInputSchema = z.strictObject({
+  connection: z.string(),
+  values: envValuesSchema,
+});
 export const updateConnectionInputSchema = z.strictObject({
   connection: z.string(),
   update: connectionUpdateSchema,
@@ -89,11 +156,13 @@ export const accessEntrySchema = z.strictObject({
   id: z.string(),
   name: z.string(),
   url: z.string(),
+  command: z.string().nullable(),
   homeProjectId: z.string().nullable(),
   enabled: z.boolean(),
   override: overrideSchema,
   on: z.boolean(),
   signedIn: z.boolean(),
+  needsSignIn: z.boolean(),
 });
 export type AccessEntry = z.infer<typeof accessEntrySchema>;
 
@@ -131,6 +200,12 @@ export function keyHeaderValue(name: string, value: string): string {
 }
 
 export function toTarget(connection: ResolvedConnection): UpstreamTarget {
+  if (connection.command !== null) {
+    throw new ConnectionError(
+      "invalid",
+      `${connection.name} runs a command; bb reaches it through its machine`,
+    );
+  }
   return {
     id: connection.id,
     slug: connection.slug,
@@ -153,17 +228,26 @@ function toProbe(result: ProbeResult): ConnectionProbe {
       }
     : {
         ok: false,
-        reason: result.needsSignIn ? "needs_sign_in" : "unreachable",
+        reason: result.needsSignIn
+          ? "needs_sign_in"
+          : result.needsApproval
+            ? "needs_approval"
+            : "unreachable",
         error: result.error,
       };
 }
 
 export interface ConnectionAccess {
   target(connection: ResolvedConnection): UpstreamTarget;
-  oauth: Pick<OAuthManager, "forget" | "summaries">;
+  oauth: Pick<OAuthManager, "forget" | "summaries" | "needsSignIn">;
   switches: AccessStore;
+  launch?: LaunchService;
 
   changed(): void;
+}
+
+export interface ApprovalSource {
+  approvedBy: string;
 }
 
 export interface ConnectionService {
@@ -192,11 +276,40 @@ export interface ConnectionService {
     values: Record<string, string>,
   ): Promise<Connection>;
   remove(reference: string): Promise<Connection>;
+  reviewCommand(
+    input: z.input<typeof reviewCommandInputSchema>,
+  ): Promise<LaunchReview>;
+  addCommand(
+    input: z.input<typeof newCommandConnectionSchema>,
+    approval: { digest: string; approvedBy: string } | null,
+    origin?: ConnectionOrigin,
+  ): Promise<{ connection: Connection; probe: ConnectionProbe | null }>;
+  approveLaunch(
+    reference: string,
+    digest: string,
+    approvedBy: string,
+  ): Promise<{ connection: Connection; probe: ConnectionProbe }>;
+  revokeLaunch(reference: string): Promise<Connection>;
+  setEnvValues(
+    reference: string,
+    values: Record<string, string>,
+  ): Promise<Connection>;
+  logs(reference: string): string[];
   test(reference: string): Promise<ConnectionProbe>;
   tools(
     reference?: string,
     scope?: Scope | null,
   ): Promise<z.infer<typeof toolListSchema>>;
+}
+
+function signInNeeds(
+  needs: ReadonlyMap<string, number | null>,
+  connectionId: string,
+): { needsSignIn: boolean; signInEndedAt: number | null } {
+  return {
+    needsSignIn: needs.has(connectionId),
+    signInEndedAt: needs.get(connectionId) ?? null,
+  };
 }
 
 export function createConnectionService(
@@ -205,11 +318,48 @@ export function createConnectionService(
   access: ConnectionAccess,
 ): ConnectionService {
   const { switches } = access;
+  const launchOf = (connection: StoredConnection): Connection["launch"] => {
+    if (connection.command === null) return null;
+    const missingValues = (() => {
+      const resolved = store.resolve(connection.id);
+      const env = resolved?.env ?? {};
+      return connection.command.env.filter((name) => !Object.hasOwn(env, name));
+    })();
+    const state = access.launch?.state(connection.id, connection.command);
+    return {
+      digest: state?.digest ?? launchDigest(connection.command),
+      approved: state?.approved ?? false,
+      approvedBy: state?.approvedBy ?? null,
+      approvedAt: state?.approvedAt ?? null,
+      missingValues,
+      running: state?.running ?? 0,
+      startedAt: state?.startedAt ?? null,
+      lastExit: state?.lastExit ?? null,
+      retryAt: state?.retryAt ?? null,
+    };
+  };
   const view = (connection: StoredConnection): Connection => ({
     ...connection,
+    launch: launchOf(connection),
     signIn: access.oauth.summaries().get(connection.id) ?? null,
+    ...signInNeeds(access.oauth.needsSignIn(), connection.id),
     projects: switches.overrides(connection.id).projects,
   });
+  const launchService = (): LaunchService => {
+    if (access.launch === undefined) {
+      throw new ConnectionError("invalid", "bb cannot run commands here");
+    }
+    return access.launch;
+  };
+  const commandOf = (connection: Connection) => {
+    if (connection.command === null) {
+      throw new ConnectionError(
+        "invalid",
+        `${connection.name} connects to an address; it runs no command`,
+      );
+    }
+    return connection.command;
+  };
   const get = (reference: string): Connection => {
     const connection = store.find(reference);
     if (connection === null) {
@@ -225,9 +375,12 @@ export function createConnectionService(
   };
   const list = (): Connection[] => {
     const signIns = access.oauth.summaries();
+    const needs = access.oauth.needsSignIn();
     return store.list().map((connection) => ({
       ...connection,
+      launch: launchOf(connection),
       signIn: signIns.get(connection.id) ?? null,
+      ...signInNeeds(needs, connection.id),
       projects: switches.overrides(connection.id).projects,
     }));
   };
@@ -242,6 +395,7 @@ export function createConnectionService(
         switches.rows(scope).map((row) => [row.connectionId, row]),
       );
       const signIns = access.oauth.summaries();
+      const needs = access.oauth.needsSignIn();
       const ordered = store
         .list()
         .sort(
@@ -259,11 +413,16 @@ export function createConnectionService(
             id: connection.id,
             name: connection.name,
             url: connection.url,
+            command:
+              connection.command === null
+                ? null
+                : commandLine(connection.command),
             homeProjectId: connection.homeProjectId,
             enabled: connection.enabled,
             override,
             on: isOn(row, scope),
             signedIn: signIns.has(connection.id),
+            needsSignIn: needs.has(connection.id),
           },
         ];
       });
@@ -289,6 +448,7 @@ export function createConnectionService(
       const connection = store.update(before.id, update);
       if (connection.url !== before.url) access.oauth.forget(connection.id);
       await gateway.forget(connection.id);
+      if (connection.command !== null) await access.launch?.stop(connection.id);
       access.changed();
       return view(connection);
     },
@@ -320,14 +480,107 @@ export function createConnectionService(
       switches.forget(connection.id);
       access.oauth.forget(connection.id);
       await gateway.forget(connection.id);
+      if (connection.command !== null)
+        await access.launch?.revoke(connection.id);
       access.changed();
       return connection;
+    },
+    reviewCommand: (input) =>
+      launchService().review(
+        reviewCommandInputSchema.parse(input) satisfies ReviewInput,
+      ),
+    async addCommand(input, approval, origin) {
+      const launch = launchService();
+      if (approval !== null) {
+        const proposed = normalizeSpec(
+          newCommandConnectionSchema.parse(input).command,
+        );
+        if (launchDigest(proposed) !== approval.digest) {
+          throw new ConnectionError(
+            "conflict",
+            "The command changed since it was shown for approval; look at it again and approve what it runs now",
+          );
+        }
+      }
+      const stored = store.addCommand(input, origin);
+      const spec = commandOf(view(stored));
+      if (approval !== null && approval.digest === launchDigest(spec)) {
+        launch.approve(stored.id, {
+          hostId: spec.hostId,
+          digest: approval.digest,
+          approvedBy: approval.approvedBy,
+          approvedAt: Date.now(),
+        });
+      }
+      access.changed();
+      const connection = view(stored);
+      return {
+        connection,
+        probe:
+          connection.launch?.approved === true ? await probe(stored.id) : null,
+      };
+    },
+    async approveLaunch(reference, digest, approvedBy) {
+      const launch = launchService();
+      const connection = get(reference);
+      const spec = commandOf(connection);
+      if (launchDigest(spec) !== digest) {
+        throw new ConnectionError(
+          "conflict",
+          `${connection.name} changed since it was shown for approval; look at it again and approve what it runs now`,
+        );
+      }
+      launch.approve(connection.id, {
+        hostId: spec.hostId,
+        digest,
+        approvedBy,
+        approvedAt: Date.now(),
+      });
+      await gateway.forget(connection.id);
+      access.changed();
+      const result = await probe(connection.id);
+      return { connection: get(connection.id), probe: result };
+    },
+    async revokeLaunch(reference) {
+      const connection = get(reference);
+      commandOf(connection);
+      await gateway.forget(connection.id);
+      await launchService().revoke(connection.id);
+      access.changed();
+      return get(connection.id);
+    },
+    async setEnvValues(reference, values) {
+      const before = get(reference);
+      const spec = commandOf(before);
+      const unknown = Object.keys(values).filter(
+        (name) => !spec.env.includes(name),
+      );
+      if (unknown.length > 0) {
+        throw new ConnectionError(
+          "invalid",
+          `${unknown.join(", ")} is not one of the environment variables ${before.name} was approved with`,
+        );
+      }
+      const resolved = store.resolve(before.id);
+      if (resolved === null)
+        throw new ConnectionError("not_found", `no connection "${reference}"`);
+      store.update(before.id, { env: { ...resolved.env, ...values } });
+      await gateway.forget(before.id);
+      await launchService().stop(before.id);
+      access.changed();
+      return get(before.id);
+    },
+    logs(reference) {
+      const connection = get(reference);
+      commandOf(connection);
+      return launchService().logs(connection.id);
     },
     test: (reference) => probe(get(reference).id),
     async tools(reference, scope = null) {
       const only = reference === undefined ? null : get(reference);
       const { tools, failed } = await gateway.listTools(scope, {
         includeDisabled: scope === null,
+        ...(only === null ? {} : { only: only.id }),
       });
       return {
         tools: tools

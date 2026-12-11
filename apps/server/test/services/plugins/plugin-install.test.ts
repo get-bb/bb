@@ -233,6 +233,37 @@ function localGitCachePath(repoDir: string): string {
 }
 
 describe("plugin install sources", () => {
+  it.skipIf(process.platform === "win32")(
+    "keeps the content hash of a large nested plugin folder unchanged",
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), "bb-plugin-hash-"));
+      try {
+        for (let group = 0; group < 3; group += 1) {
+          for (let index = 0; index < 20; index += 1) {
+            const directory = join(root, `Group-${group}`, `dir-${index % 4}`);
+            await mkdir(directory, { recursive: true });
+            await writeFile(
+              join(directory, `file-${index}.txt`),
+              `group ${group} file ${index}\n`.repeat(index + 1),
+            );
+          }
+        }
+        await writeFile(join(root, "run.sh"), "#!/bin/sh\necho hi\n", {
+          mode: 0o755,
+        });
+        await writeFile(join(root, "README.md"), "readme\n", { mode: 0o644 });
+        await writeFile(join(root, "alpha.json"), "{}\n", { mode: 0o600 });
+        await symlink("Group-1/dir-2", join(root, "linked"));
+
+        expect(await hashInstallDir(root)).toBe(
+          "sha256:c1021e24f197db405caf7d56ac0d4c66cd509780361f00ef9c7cf272cbd7d4ee",
+        );
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("reads a Windows folder as a local git source", () => {
     expect(
       parsePluginSource("git:C:\\Users\\me\\plugins\\bb-plugin-foo@v1"),

@@ -492,7 +492,7 @@ describe("local API server", () => {
     const openInTarget = vi.fn(async () => {
       throw new WorkspaceOpenTargetError({
         code: "target_unavailable",
-        message: "Workspace open target is unavailable: VS Code",
+        message: "Open-in-app target is unavailable: VS Code",
       });
     });
     server = await startLocalApiServer({

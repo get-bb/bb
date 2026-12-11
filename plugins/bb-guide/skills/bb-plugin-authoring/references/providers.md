@@ -168,7 +168,7 @@ failures are preserved.
 
 ### Native skill and command roots
 
-Declare fixed host-home or workspace-relative roots with
+Declare fixed host-home or folder-relative roots with
 `experimental_nativeSkillRoots` and `experimental_nativeCommandRoots`. When
 only the host can find them (a moved config directory, installed vendor
 plugins), set `experimental_resolvesNativeRoots` and implement
@@ -257,6 +257,11 @@ load in the host artifact and name that id as `acpDialect`; a built-in id
 cannot be replaced. `@get-bb/plugin-sdk/provider-bridge/acp-next` is a
 deprecated alias of the same entrypoint; import every member from one subpath,
 since a dialect registered through one is not seen by the other's bridge.
+
+Set `modelCatalogUpdateTimeoutMs` for a dialect whose agent can publish a
+replacement model list after session setup. Discovery waits for a
+`config_option_update` that changes the model IDs, up to the timeout. This
+hook replaces `modelCatalogSettle`.
 
 ### Testing a bridge
 

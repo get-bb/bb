@@ -182,6 +182,7 @@ async function insertParentSystemMessage(
         threadId: args.parentThreadId,
         content: args.input,
         senderThreadId: null,
+        senderUserId: null,
         model: execution.model,
         reasoningLevel: execution.reasoningLevel,
         permissionMode: execution.permissionMode,
@@ -193,7 +194,7 @@ async function insertParentSystemMessage(
           kind: args.systemMessageKind,
           subject: args.systemMessageSubject,
         },
-        deliveryMode: "steer",
+        deliveryMode: "steer-if-supported",
       });
     },
     { behavior: "immediate" },

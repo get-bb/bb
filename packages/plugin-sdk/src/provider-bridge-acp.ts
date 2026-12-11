@@ -63,6 +63,11 @@
  * first prompt carries no `<system_instructions>` block; otherwise the
  * instructions are prepended to the first prompt.
  *
+ * `deferBridgeTools: true` is for an agent that keeps only part of a long
+ * MCP tool list (the `antigravity` dialect sets it): bb's `bb-bridge` server
+ * then lists only always-listed tools plus `bb_search_tools` and
+ * `bb_call_tool`, and every other bb tool stays callable through the latter.
+ *
  * The registration then names it: `acpDialect: "amp"`. A built-in id cannot
  * be replaced, and an id nothing registered falls back to the generic
  * dialect. The registry is one per host artifact, and a dialect's hooks are

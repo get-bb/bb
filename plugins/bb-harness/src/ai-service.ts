@@ -14,7 +14,7 @@ export function cheapestModel(
 ): Model<Api> | undefined {
   let best: Model<Api> | undefined;
   for (const offered of agentModels.list()) {
-    const ref = agentModels.refFor(offered.id);
+    const ref = agentModels.settingsFor({ model: offered.id }).model;
     const model = agentModels.models.getModel(ref.provider, ref.modelId);
     if (
       model !== undefined &&

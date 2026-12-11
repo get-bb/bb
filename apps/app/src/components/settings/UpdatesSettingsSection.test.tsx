@@ -28,12 +28,13 @@ import type {
 } from "@/components/provider-cli/provider-cli-install";
 import { useProviderCliInstallRunner } from "@/components/provider-cli/provider-cli-install";
 import { resetAppUpdateCheckStoreForTests } from "@/components/settings/app-update-check-store";
+import { resetProviderCliInstallStoreForTests } from "@/components/provider-cli/provider-cli-install-store";
 import {
-  getProviderCliInstallSnapshot,
-  resetProviderCliInstallStoreForTests,
-} from "@/components/provider-cli/provider-cli-install-store";
+  closeProviderCliInstallLog,
+  getProviderCliInstallLogState,
+} from "@/components/provider-cli/provider-cli-install-log";
 import { appToast } from "@/components/ui/app-toast";
-import { makePluginListItem } from "@/test/fixtures/plugins";
+import { makePluginShellSummary } from "@/test/fixtures/plugins";
 import { makeSystemConfig } from "@/test/fixtures/system-config";
 import { buildUpdateInventoryPlugins } from "@/hooks/useUpdateInventory";
 import { sdk } from "@/lib/sdk";
@@ -45,6 +46,8 @@ import {
 } from "@/hooks/useUpdateInventory";
 import { recordTelemetryEvent } from "@/components/onboarding/onboarding-telemetry";
 import {
+  BbUpdatesCard,
+  MobileAppUpdateRow,
   UpdateActionButton,
   UpdatesSettingsSection,
 } from "./UpdatesSettingsSection";
@@ -137,7 +140,7 @@ const pluginUpdateJobs = vi.hoisted(() => ({
   current: [] as import("@bb/server-contract").PluginUpdateJob[],
 }));
 
-vi.mock("@/hooks/queries/plugin-catalog-queries", () => ({
+vi.mock("@/hooks/queries/plugin-management-queries", () => ({
   usePluginUpdateCheck: () => ({ isFetching: false }),
 }));
 
@@ -295,6 +298,7 @@ function makeInventory(overrides: Partial<UpdateInventory>): UpdateInventory {
     desktopInfo: null,
     appUpdateAvailable: false,
     desktopUpdateReady: false,
+    mobileApp: null,
     machines: [
       makeMachine({
         host: makeHost({ id: "host_primary", name: "workstation" }),
@@ -401,6 +405,7 @@ afterEach(() => {
   window.localStorage.clear();
   resetAppUpdateCheckStoreForTests();
   resetProviderCliInstallStoreForTests();
+  closeProviderCliInstallLog();
   vi.clearAllMocks();
   vi.mocked(sdk.system.config).mockResolvedValue(
     makeSystemConfig({ primaryHostId: "host_primary" }),
@@ -1322,9 +1327,7 @@ The published lede.
     fireEvent.click(
       screen.getByRole("button", { name: "View Claude Code update log" }),
     );
-    expect(getProviderCliInstallSnapshot().logDialogState).toEqual(
-      logDialogState,
-    );
+    expect(getProviderCliInstallLogState()).toEqual(logDialogState);
   });
 
   it("explains an unknown desktop release and retries through the desktop bridge", async () => {
@@ -1457,9 +1460,9 @@ The published lede.
       name: "Update all 2 CLI tools",
     });
     expect(updateAll.textContent).toBe("Update all");
-    expect(updateAll.firstElementChild?.getAttribute("data-icon")).toBe(
-      "Download",
-    );
+    expect(
+      updateAll.querySelector("[data-icon]")?.getAttribute("data-icon"),
+    ).toBe("Download");
 
     fireEvent.click(updateAll);
     expect(startInstallMock).toHaveBeenCalledTimes(2);
@@ -1484,7 +1487,7 @@ The published lede.
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
         plugins: buildUpdateInventoryPlugins([
-          makePluginListItem({
+          makePluginShellSummary({
             id: "notes",
             name: "Notes",
             source: "npm:@acme/notes@^1.0.0",
@@ -1495,7 +1498,7 @@ The published lede.
               availableLabel: "1.2.0",
             },
           }),
-          makePluginListItem({
+          makePluginShellSummary({
             id: "linear",
             name: "Linear",
             source: "git:github.com/acme/linear@^0.8.0",
@@ -1506,7 +1509,7 @@ The published lede.
               availableLabel: "0.8.4",
             },
           }),
-          makePluginListItem({
+          makePluginShellSummary({
             id: "legacy",
             name: "Legacy",
             source: "npm:@acme/legacy@^2.0.0",
@@ -1553,7 +1556,7 @@ The published lede.
   it("tracks plugin update jobs on their rows and counts through the batch", () => {
     useWebApp();
     const plugin = (id: string) =>
-      makePluginListItem({
+      makePluginShellSummary({
         id,
         name: id,
         source: `npm:@acme/${id}@^1.0.0`,
@@ -1643,7 +1646,7 @@ The published lede.
     useUpdateInventoryMock.mockReturnValue(
       makeInventory({
         plugins: buildUpdateInventoryPlugins([
-          makePluginListItem({
+          makePluginShellSummary({
             id: "notes",
             name: "Notes",
             source: "npm:@acme/notes@^1.0.0",
@@ -2258,4 +2261,131 @@ The published lede.
       expect(installUpdate).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("MobileAppUpdateRow", () => {
+  const android = {
+    platform: "android" as const,
+    label: "0.39.0 (build 400)",
+    androidVersionCode: 400,
+    downloadUrl: "https://example.test/bb-android.apk",
+    updateNeeded: false,
+  };
+  const release = {
+    version: "0.41.0",
+    versionCode: 412,
+    sha256: "a".repeat(64),
+    size: 1,
+    updatedAt: "2026-12-07T00:00:00.000Z",
+  };
+
+  function renderRow(props: Parameters<typeof MobileAppUpdateRow>[0]) {
+    return render(
+      <TooltipProvider>
+        <BbUpdatesCard>
+          <MobileAppUpdateRow {...props} />
+        </BbUpdatesCard>
+      </TooltipProvider>,
+    );
+  }
+
+  it("offers a newer Android build without calling it required", () => {
+    renderRow({
+      install: android,
+      androidRelease: release,
+      checkingAndroidRelease: false,
+    });
+    expect(document.body.textContent).toContain("0.39.0 (build 400)→build 412");
+    expect(document.body.textContent).not.toContain("can't sign in");
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Download the latest Android app/,
+      }),
+    );
+    expect(openUrlInExternalBrowserMock).toHaveBeenCalledWith(
+      "https://example.test/bb-android.apk",
+    );
+  });
+
+  it("only claims an Android app is up to date once the release check has answered", () => {
+    const { unmount } = renderRow({
+      install: android,
+      androidRelease: null,
+      checkingAndroidRelease: true,
+    });
+    expect(
+      document.querySelector('[data-update-state="in-progress"]'),
+    ).toBeTruthy();
+    expect(
+      document.querySelector('[data-update-state="up-to-date"]'),
+    ).toBeNull();
+    unmount();
+
+    renderRow({
+      install: android,
+      androidRelease: null,
+      checkingAndroidRelease: false,
+    });
+    expect(
+      document.querySelector('[data-update-state="latest-unknown"]'),
+    ).toBeTruthy();
+    expect(
+      document.querySelector('[data-update-state="up-to-date"]'),
+    ).toBeNull();
+  });
+
+  it("points an iOS app at TestFlight instead of claiming it is up to date", () => {
+    renderRow({
+      install: {
+        ...android,
+        platform: "ios",
+        androidVersionCode: null,
+        label: "0.39.0",
+        downloadUrl: "https://example.test/testflight",
+      },
+      androidRelease: null,
+      checkingAndroidRelease: false,
+    });
+    expect(document.querySelector("[data-update-state]")).toBeNull();
+    expect(document.body.textContent).toContain("TestFlight installs");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open the bb app in TestFlight" }),
+    );
+    expect(openUrlInExternalBrowserMock).toHaveBeenCalledWith(
+      "https://example.test/testflight",
+    );
+  });
+
+  it("makes no up-to-date claim for an Android app that does not report its build", () => {
+    renderRow({
+      install: { ...android, androidVersionCode: null, label: "0.39.0" },
+      androidRelease: release,
+      checkingAndroidRelease: false,
+    });
+    expect(
+      document.querySelector('[data-update-state="latest-unknown"]'),
+    ).toBeTruthy();
+  });
+
+  it("calls the app up to date once it has the latest build", () => {
+    renderRow({
+      install: { ...android, androidVersionCode: 412 },
+      androidRelease: release,
+      checkingAndroidRelease: false,
+    });
+    expect(document.body.textContent).not.toContain("→");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("explains why an app below the recommended version must update", () => {
+    renderRow({
+      install: { ...android, androidVersionCode: 412, updateNeeded: true },
+      androidRelease: release,
+      checkingAndroidRelease: false,
+    });
+    expect(document.body.textContent).toContain("can't sign in");
+    expect(
+      screen.getByRole("button", { name: /Open the bb app download/ }),
+    ).toBeTruthy();
+  });
 });

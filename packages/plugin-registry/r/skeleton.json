@@ -5,12 +5,13 @@
   "title": "skeleton",
   "description": "BB ui \"skeleton\" — vendored from the BB app's own source (version-matched to this BB release).",
   "registryDependencies": [
+    "@bb/activity-motion",
     "@bb/utils"
   ],
   "files": [
     {
       "path": "registry/components/ui/skeleton.tsx",
-      "content": "import type { HTMLAttributes } from \"react\";\nimport { cn } from \"../../lib/utils\";\n\nexport function Skeleton({\n  className,\n  ...props\n}: HTMLAttributes<HTMLDivElement>) {\n  return (\n    <div\n      className={cn(\"animate-pulse rounded-md bg-surface-selected\", className)}\n      {...props}\n    />\n  );\n}\n",
+      "content": "import type { HTMLAttributes } from \"react\";\nimport { cn } from \"../../lib/utils\";\nimport { useActivityMotion } from \"./activity-motion\";\n\nexport function Skeleton({\n  className,\n  ...props\n}: HTMLAttributes<HTMLDivElement>) {\n  const {\n    attach,\n    className: pulseClassName,\n    \"data-motion\": dataMotion,\n  } = useActivityMotion(\"pulse\");\n  return (\n    <div\n      ref={attach}\n      data-motion={dataMotion}\n      className={cn(\n        pulseClassName,\n        \"rounded-md bg-surface-selected\",\n        className,\n      )}\n      {...props}\n    />\n  );\n}\n",
       "type": "registry:ui",
       "target": "components/ui/skeleton.tsx"
     }

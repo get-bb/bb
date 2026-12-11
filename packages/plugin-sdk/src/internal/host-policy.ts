@@ -31,6 +31,7 @@ import {
 } from "@bb/domain";
 import { PLUGIN_CLI_OUTPUT_MAX_BYTES } from "../backend-contract.js";
 import type {
+  PluginAgentConfigurationContext,
   PluginAgentToolContext,
   PluginRowPresentation,
   PluginAgentToolResult,
@@ -49,6 +50,7 @@ import type {
   PluginMentionTrigger,
   PluginMachineProviderDeclaration,
   ServerAccessProviderDeclaration,
+  ServerAccessRouteKind,
   PluginProviderCapabilities,
   PluginProviderComposerAction,
   PluginProviderActiveTurnDisplay,
@@ -105,6 +107,10 @@ export function pluginCliCollisionWarning(
  */
 export const RESERVED_AGENT_TOOL_NAMES: readonly string[] = [
   "update_environment_directory",
+  // The search and call tools an ACP bridge lists in place of deferred tools
+  // (packages/provider-bridge-acp/src/bridge/deferred-tools.ts).
+  "bb_search_tools",
+  "bb_call_tool",
 ];
 
 /** JSON values ≤256KB; larger writes are rejected with a clear error. */
@@ -2118,6 +2124,10 @@ const RENAMED_AGENT_TOOL_FIELDS: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
+const KNOWN_AGENT_TOOL_FIELDS: ReadonlySet<string> = new Set([
+  "experimental_alwaysListed",
+]);
+
 /**
  * Reject the fields a registration never reads. Renamed fields get the
  * message above; any other `experimental_` field is unknown (the same
@@ -2133,7 +2143,7 @@ function rejectStaleAgentToolFields(toolName: string, tool: object): void {
     if (renamed !== undefined) {
       throw new Error(`registerTool: ${renamed} (tool "${toolName}")`);
     }
-    if (key.startsWith("experimental_")) {
+    if (key.startsWith("experimental_") && !KNOWN_AGENT_TOOL_FIELDS.has(key)) {
       unknownKeys.push(key);
     }
   }
@@ -2945,6 +2955,8 @@ export interface NormalizedPluginMachineProvider {
   description: string;
   icon: string;
   ephemeral: boolean;
+  /** `null` when the provider's machines can reach every server route kind. */
+  reachableServerRouteKinds: ServerAccessRouteKind[] | null;
   inputs: StandardSchemaV1 | null;
   inputsJsonSchema: JsonValue | null;
   availability: NonNullable<
@@ -2974,6 +2986,15 @@ export function validatePluginMachineProviderDeclaration(
   const icon = z.string().trim().min(1).parse(declaration.icon);
   assertProviderIconShape("machine provider", id, icon);
   const ephemeral = z.boolean().default(false).parse(declaration.ephemeral);
+  const reachableServerRouteKinds =
+    declaration.reachableServerRouteKinds === undefined
+      ? null
+      : z
+          .array(
+            z.enum(["local-network", "private-overlay", "relay", "custom"]),
+          )
+          .min(1)
+          .parse([...declaration.reachableServerRouteKinds]);
   const inputs = normalizeProviderInputs(
     "machine provider",
     id,
@@ -3014,6 +3035,7 @@ export function validatePluginMachineProviderDeclaration(
     description,
     icon,
     ephemeral,
+    reachableServerRouteKinds,
     inputs: inputs === null ? null : inputs.schema,
     inputsJsonSchema: inputs === null ? null : inputs.jsonSchema,
     availability: declaration.availability ?? null,
@@ -3439,6 +3461,7 @@ export function normalizeAgentToolRegistration(args: {
     description: string;
     instructions?: string;
     presentation?: PluginRowPresentation;
+    experimental_alwaysListed?: boolean;
     parameters: unknown;
     execute(
       params: never,
@@ -3450,6 +3473,7 @@ export function normalizeAgentToolRegistration(args: {
   description: string;
   presentation: PluginRowPresentation | null;
   instructions: string | null;
+  alwaysListed: boolean;
   inputSchema: unknown;
   parse: AgentToolParse;
   execute: AgentToolExecute;
@@ -3506,6 +3530,14 @@ export function normalizeAgentToolRegistration(args: {
       `tool "${name}" must provide an execute(params, ctx) function`,
     );
   }
+  if (
+    tool.experimental_alwaysListed !== undefined &&
+    typeof tool.experimental_alwaysListed !== "boolean"
+  ) {
+    throw new Error(
+      `tool "${name}" experimental_alwaysListed must be a boolean`,
+    );
+  }
   const parameters: unknown = tool.parameters;
   let inputSchema: unknown;
   let parse: AgentToolParse;
@@ -3554,6 +3586,7 @@ export function normalizeAgentToolRegistration(args: {
       tool.instructions !== undefined && tool.instructions.trim().length > 0
         ? tool.instructions
         : null,
+    alwaysListed: tool.experimental_alwaysListed === true,
     inputSchema,
     parse,
     execute: (tool.execute as AgentToolExecute).bind(tool),
@@ -3708,43 +3741,41 @@ function normalizePluginAgentToolParameters(args: {
   index: number;
   value: unknown;
 }): Record<string, unknown> {
-  const { index, value } = args;
+  return normalizeToolParametersSchema(
+    `configure() output.tools[${args.index}].parameters`,
+    args.value,
+  );
+}
+
+function normalizeToolParametersSchema(
+  label: string,
+  value: unknown,
+): Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error(
-      `configure() output.tools[${index}].parameters must be a JSON-schema object`,
-    );
+    throw new Error(`${label} must be a JSON-schema object`);
   }
   let serialized: string;
   try {
     serialized = JSON.stringify(value);
   } catch {
-    throw new Error(
-      `configure() output.tools[${index}].parameters is not JSON-serializable`,
-    );
+    throw new Error(`${label} is not JSON-serializable`);
   }
   if (serialized === undefined) {
-    throw new Error(
-      `configure() output.tools[${index}].parameters is not JSON-serializable`,
-    );
+    throw new Error(`${label} is not JSON-serializable`);
   }
   if (
     Buffer.byteLength(serialized, "utf8") >
     PLUGIN_AGENT_TOOL_PARAMETERS_MAX_BYTES
   ) {
     throw new Error(
-      `configure() output.tools[${index}].parameters exceeds the ${PLUGIN_AGENT_TOOL_PARAMETERS_MAX_BYTES}-byte limit`,
+      `${label} exceeds the ${PLUGIN_AGENT_TOOL_PARAMETERS_MAX_BYTES}-byte limit`,
     );
   }
   const parameters = JSON.parse(serialized) as Record<string, unknown>;
   if (parameters.type !== "object") {
-    throw new Error(
-      `configure() output.tools[${index}].parameters must have root type "object"`,
-    );
+    throw new Error(`${label} must have root type "object"`);
   }
-  assertNoRecursiveJsonSchemaReferences(
-    parameters,
-    `configure() output.tools[${index}].parameters`,
-  );
+  assertNoRecursiveJsonSchemaReferences(parameters, label);
   return parameters;
 }
 
@@ -4092,6 +4123,253 @@ export function normalizePluginMcpServers(args: {
     names.add(name);
   }
   return servers;
+}
+
+export const PLUGIN_AGENT_TOOL_SOURCE_MAX_TOOLS = 128;
+const PLUGIN_AGENT_SOURCE_TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/u;
+const PLUGIN_AGENT_SOURCE_TOOL_DESCRIPTION_MAX_CHARS = 4096;
+export const PLUGIN_AGENT_TOOL_SOURCE_MAX_NAMESPACES = 128;
+export const PLUGIN_AGENT_SOURCE_NAMESPACE_DESCRIPTION_MAX_CHARS = 120;
+
+/** A plugin's tool source after registration checks. */
+export interface NormalizedPluginToolSource {
+  list(context: PluginAgentConfigurationContext): unknown;
+  execute: (
+    name: string,
+    params: unknown,
+    ctx: PluginAgentToolContext,
+  ) => PluginAgentToolResult | Promise<PluginAgentToolResult>;
+  presentation: PluginRowPresentation | null;
+}
+
+/** Validate `bb.agents.experimental_registerToolSource`'s argument. */
+export function normalizePluginToolSourceRegistration(args: {
+  pluginId: string;
+  declaredIconNames: ReadonlySet<string>;
+  source: unknown;
+}): NormalizedPluginToolSource {
+  const { source } = args;
+  if (typeof source !== "object" || source === null) {
+    throw new Error(
+      "experimental_registerToolSource requires { list(context), execute(name, params, ctx) }",
+    );
+  }
+  const list: unknown = Reflect.get(source, "list");
+  const execute: unknown = Reflect.get(source, "execute");
+  if (typeof list !== "function" || typeof execute !== "function") {
+    throw new Error(
+      "experimental_registerToolSource requires { list(context), execute(name, params, ctx) }",
+    );
+  }
+  const presentation = parsePluginRowPresentation(
+    "tool source",
+    Reflect.get(source, "presentation"),
+  );
+  if (presentation?.icon !== undefined) {
+    const problem = undeclaredIconProblem(
+      args.pluginId,
+      args.declaredIconNames,
+      presentation.icon.glyph,
+    );
+    if (problem !== null) {
+      throw new Error(`tool source presentation.icon ${problem}`);
+    }
+  }
+  return {
+    list: (context) => Reflect.apply(list, source, [context]),
+    execute: (name, params, ctx) =>
+      Reflect.apply(execute, source, [name, params, ctx]),
+    presentation,
+  };
+}
+
+/** One tool a source listed, after validation. */
+export interface NormalizedPluginSourceTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  namespace: string | null;
+}
+
+/** One namespace a source listed, after validation. */
+export interface NormalizedPluginSourceToolNamespace {
+  name: string;
+  description: string;
+}
+
+export const PLUGIN_AGENT_SOURCE_RESERVED_NAMESPACES: readonly string[] = [
+  "plugins",
+];
+
+function normalizePluginSourceToolNamespace(
+  label: string,
+  entry: unknown,
+): NormalizedPluginSourceToolNamespace {
+  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+    throw new Error(`${label} must be an object`);
+  }
+  const name: unknown = Reflect.get(entry, "name");
+  const description: unknown = Reflect.get(entry, "description");
+  if (
+    typeof name !== "string" ||
+    !PLUGIN_AGENT_SOURCE_TOOL_NAME_PATTERN.test(name)
+  ) {
+    throw new Error(
+      `${label}.name must be 1 to 64 characters of [a-zA-Z0-9_-]`,
+    );
+  }
+  if (PLUGIN_AGENT_SOURCE_RESERVED_NAMESPACES.includes(name)) {
+    throw new Error(`${label}.name "${name}" is bb's own namespace`);
+  }
+  if (typeof description !== "string") {
+    throw new Error(`${label}.description must be a string`);
+  }
+  const line = description.replace(/\s+/gu, " ").trim();
+  return {
+    name,
+    description:
+      line.length <= PLUGIN_AGENT_SOURCE_NAMESPACE_DESCRIPTION_MAX_CHARS
+        ? line
+        : `${line.slice(0, PLUGIN_AGENT_SOURCE_NAMESPACE_DESCRIPTION_MAX_CHARS - 1).trimEnd()}…`,
+  };
+}
+
+function normalizePluginSourceTool(
+  label: string,
+  entry: unknown,
+  namespaces: ReadonlySet<string>,
+): NormalizedPluginSourceTool {
+  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+    throw new Error(`${label} must be an object`);
+  }
+  const name: unknown = Reflect.get(entry, "name");
+  const description: unknown = Reflect.get(entry, "description");
+  const namespace: unknown = Reflect.get(entry, "namespace");
+  if (
+    typeof name !== "string" ||
+    !PLUGIN_AGENT_SOURCE_TOOL_NAME_PATTERN.test(name)
+  ) {
+    throw new Error(
+      `${label}.name must be 1 to 64 characters of [a-zA-Z0-9_-]`,
+    );
+  }
+  if (RESERVED_AGENT_TOOL_NAMES.includes(name)) {
+    throw new Error(`${label}.name "${name}" is a built-in bb tool`);
+  }
+  if (
+    typeof description !== "string" ||
+    description.trim().length === 0 ||
+    description.length > PLUGIN_AGENT_SOURCE_TOOL_DESCRIPTION_MAX_CHARS
+  ) {
+    throw new Error(
+      `${label}.description must be 1 to ${PLUGIN_AGENT_SOURCE_TOOL_DESCRIPTION_MAX_CHARS} characters`,
+    );
+  }
+  if (
+    namespace !== undefined &&
+    (typeof namespace !== "string" || !namespaces.has(namespace))
+  ) {
+    throw new Error(
+      `${label}.namespace must be the name of one of the listed namespaces`,
+    );
+  }
+  const inputSchema = normalizeToolParametersSchema(
+    `${label}.inputSchema`,
+    Reflect.get(entry, "inputSchema"),
+  );
+  return {
+    name,
+    description,
+    inputSchema,
+    namespace: namespace ?? null,
+  };
+}
+
+function compareSourceKeys(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/**
+ * Validate what a tool source's `list` returned. A result that is not
+ * `{ tools, namespaces? }` (or null) or has too many entries throws, so it
+ * contributes nothing; an entry that breaks a rule or repeats a name is left
+ * out and reported in `problems`. Namespaces come sorted by name and tools
+ * by namespace, then name.
+ */
+export function normalizePluginSourceTools(value: unknown): {
+  tools: NormalizedPluginSourceTool[];
+  namespaces: NormalizedPluginSourceToolNamespace[];
+  problems: string[];
+} {
+  if (value === null) return { tools: [], namespaces: [], problems: [] };
+  const listedTools: unknown =
+    typeof value === "object" && !Array.isArray(value)
+      ? Reflect.get(value, "tools")
+      : undefined;
+  const listedNamespaces: unknown =
+    typeof value === "object" && !Array.isArray(value)
+      ? (Reflect.get(value, "namespaces") ?? [])
+      : undefined;
+  if (!Array.isArray(listedTools) || !Array.isArray(listedNamespaces)) {
+    throw new Error(
+      "tool source list() must return { tools: [{ name, description, inputSchema, namespace? }], namespaces?: [{ name, description }] } or null",
+    );
+  }
+  if (listedTools.length > PLUGIN_AGENT_TOOL_SOURCE_MAX_TOOLS) {
+    throw new Error(
+      `tool source list() output exceeds the ${PLUGIN_AGENT_TOOL_SOURCE_MAX_TOOLS}-tool limit`,
+    );
+  }
+  if (listedNamespaces.length > PLUGIN_AGENT_TOOL_SOURCE_MAX_NAMESPACES) {
+    throw new Error(
+      `tool source list() output exceeds the ${PLUGIN_AGENT_TOOL_SOURCE_MAX_NAMESPACES}-namespace limit`,
+    );
+  }
+  const problems: string[] = [];
+  const namespaces: NormalizedPluginSourceToolNamespace[] = [];
+  const namespaceNames = new Set<string>();
+  for (let index = 0; index < listedNamespaces.length; index += 1) {
+    const label = `tool source list() output.namespaces[${index}]`;
+    try {
+      const namespace = normalizePluginSourceToolNamespace(
+        label,
+        listedNamespaces[index],
+      );
+      if (namespaceNames.has(namespace.name)) {
+        throw new Error(`${label}.name "${namespace.name}" is listed twice`);
+      }
+      namespaceNames.add(namespace.name);
+      namespaces.push(namespace);
+    } catch (error) {
+      problems.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  const tools: NormalizedPluginSourceTool[] = [];
+  const names = new Set<string>();
+  for (let index = 0; index < listedTools.length; index += 1) {
+    const label = `tool source list() output.tools[${index}]`;
+    try {
+      const tool = normalizePluginSourceTool(
+        label,
+        listedTools[index],
+        namespaceNames,
+      );
+      if (names.has(tool.name)) {
+        throw new Error(`${label}.name "${tool.name}" is listed twice`);
+      }
+      names.add(tool.name);
+      tools.push(tool);
+    } catch (error) {
+      problems.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  namespaces.sort((left, right) => compareSourceKeys(left.name, right.name));
+  tools.sort(
+    (left, right) =>
+      compareSourceKeys(left.namespace ?? "", right.namespace ?? "") ||
+      compareSourceKeys(left.name, right.name),
+  );
+  return { tools, namespaces, problems };
 }
 
 function normalizeRpcIssuePath(

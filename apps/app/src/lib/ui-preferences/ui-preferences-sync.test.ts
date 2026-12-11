@@ -198,6 +198,27 @@ describe("ui preferences sync", () => {
     expect(remembered).toEqual(["navigation/rail"]);
   });
 
+  it("remembers a preference on this device when the server answers with the value it already has", () => {
+    const queryClient = new QueryClient();
+    const store = createStore();
+    startUiPreferencesSync({ queryClient, store });
+    const remembered: boolean[] = [];
+    let stored: boolean | null = null;
+    const pinnedAtom = createSyncedPreferenceAtom("threadContextCard.pinned", {
+      read: () => stored,
+      write: (value) => {
+        remembered.push(value);
+        stored = value;
+      },
+    });
+
+    reconcileUiPreferences(serverResponse());
+
+    expect(store.get(pinnedAtom)).toBe(true);
+    expect(remembered).toEqual([true]);
+    expect(createStore().get(pinnedAtom)).toBe(true);
+  });
+
   it("moves a device-only pick to the server when the server is still at its default, and drops it otherwise", async () => {
     const queryClient = new QueryClient();
     const store = createStore();

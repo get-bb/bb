@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchPluginContributions,
-  fetchPluginMentionSearch,
+  streamPluginMentionSearch,
 } from "./plugin-contribution-requests";
 
 function mockFetchJsonOnce(body: unknown, init: { status?: number } = {}) {
@@ -97,52 +97,52 @@ describe("fetchPluginContributions", () => {
   });
 });
 
-describe("fetchPluginMentionSearch", () => {
-  it("includes the active trigger in the search request", async () => {
-    const fetchMock = mockFetchJsonOnce({
-      ok: true,
-      groups: [
+describe("streamPluginMentionSearch", () => {
+  it("yields each group as its line arrives, across chunk boundaries", async () => {
+    const issue = {
+      pluginId: "github",
+      providerId: "issue",
+      label: "GitHub issues",
+      items: [
         {
-          pluginId: "github",
-          providerId: "issue",
-          label: "GitHub issues",
-          items: [
-            {
-              itemId: "issue:owner/repo#42",
-              title: "#42 Fix login bug",
-              subtitle: "owner/repo",
-              icon: null,
-            },
-          ],
+          itemId: "issue:owner/repo#42",
+          title: "#42 Fix login bug",
+          subtitle: "owner/repo",
+          icon: null,
         },
       ],
-    });
-
-    await expect(
-      fetchPluginMentionSearch(
-        {
-          trigger: "#",
-          query: "42",
-          projectId: "proj_1",
-          threadId: null,
-        },
-        new AbortController().signal,
-      ),
-    ).resolves.toEqual([
-      {
-        pluginId: "github",
-        providerId: "issue",
-        label: "GitHub issues",
-        items: [
-          {
-            itemId: "issue:owner/repo#42",
-            title: "#42 Fix login bug",
-            subtitle: "owner/repo",
-            icon: null,
+    };
+    const pr = {
+      pluginId: "github",
+      providerId: "pr",
+      label: "PRs",
+      items: [],
+    };
+    const body = `${JSON.stringify(issue)}\n{"not":"a group"}\n${JSON.stringify(pr)}\n`;
+    const split = body.indexOf("owner/repo#42");
+    const encoder = new TextEncoder();
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode(body.slice(0, split)));
+            controller.enqueue(encoder.encode(body.slice(split)));
+            controller.close();
           },
-        ],
-      },
-    ]);
+        }),
+        { headers: { "content-type": "application/x-ndjson" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const groups = [];
+    for await (const group of streamPluginMentionSearch(
+      { trigger: "#", query: "42", projectId: "proj_1", threadId: null },
+      new AbortController().signal,
+    )) {
+      groups.push(group);
+    }
+    expect(groups).toEqual([issue, pr]);
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/v1/plugins/mentions/search?q=42&trigger=%23&projectId=proj_1",
       expect.objectContaining({ signal: expect.any(AbortSignal) }),

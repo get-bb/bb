@@ -15,6 +15,7 @@
       "icon": "Plug02"
     },
     "server": "./src/server.ts",
+    "host": "./host.ts",
     "skills": [
       "skills"
     ],
@@ -29,10 +30,13 @@
     "lint:type-aware": "oxlint -c ../../.oxlintrc.type-aware.json",
     "lint": "oxlint --ignore-pattern node_modules --ignore-pattern dist .",
     "prepare:bundled": "bb-plugin-build prepare-bundled",
-    "conformance": "node --conditions=source --import tsx conformance/run.ts"
+    "secret-scan": "node --import tsx scripts/secret-scan.ts",
+    "conformance": "pnpm --filter @get-bb/plugin-sdk run build && node --conditions=source --import tsx conformance/run.ts",
+    "load": "node --conditions=source --import tsx src/testing/load-run.ts"
   },
   "dependencies": {
     "@bb/shared-ui": "workspace:*",
+    "@bb/text-utils": "workspace:*",
     "@modelcontextprotocol/client": "^2.4.0",
     "@modelcontextprotocol/server": "^2.4.0",
     "smol-toml": "^1.9.1",

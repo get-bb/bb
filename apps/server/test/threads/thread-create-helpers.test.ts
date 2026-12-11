@@ -6,6 +6,7 @@ import {
   deleteThreadSection,
   noopNotifier,
   upsertHost,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import { ApiError } from "../../src/errors.js";
@@ -36,6 +37,7 @@ describe("createThreadRecord", () => {
             environmentId: null,
             request: {
               ...mode,
+              createdByUserId: getOwnerUserId(db),
               environment: { type: "reuse", environmentId: "env_unused" },
               sectionId: section.section.id,
               pinned: true,
@@ -96,6 +98,7 @@ describe("createThreadRecord", () => {
         createThreadRecord(deps, {
           environmentId: environment.id,
           request: {
+            createdByUserId: getOwnerUserId(deps.db),
             environment: {
               environmentId: environment.id,
               type: "reuse",

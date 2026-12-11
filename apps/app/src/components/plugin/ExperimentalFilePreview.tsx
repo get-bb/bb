@@ -86,6 +86,7 @@ export function ExperimentalFilePreview({
           isPanelOpen={shown}
           lineRange={null}
           onOpenInEditor={onOpenInEditor}
+          onSelectionAddToChat={onSelectionAddToChat}
         />
       )}
     </FilePreviewRenderPreviewContext.Provider>

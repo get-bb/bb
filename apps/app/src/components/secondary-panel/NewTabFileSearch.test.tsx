@@ -24,7 +24,7 @@ vi.mock("@/hooks/useFileSearchSuggestions", () => ({
 const useHostDirectory = vi.fn((hostId: string | null, _path: null) => ({
   data: hostId === null ? undefined : { directory: "/home/ada" },
 }));
-vi.mock("@/hooks/queries/host-queries", () => ({
+vi.mock("@/hooks/queries/host-browse-queries", () => ({
   useHostDirectory: (hostId: string | null, path: null) =>
     useHostDirectory(hostId, path),
 }));

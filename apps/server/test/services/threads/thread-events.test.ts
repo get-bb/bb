@@ -73,6 +73,7 @@ describe("thread event appends", () => {
         },
         initiator: "user",
         senderThreadId: null,
+        senderUserId: null,
         requestMethod: "turn/start",
         source: "tell",
       });
@@ -109,6 +110,7 @@ describe("thread event appends", () => {
         },
         initiator: "user",
         senderThreadId: null,
+        senderUserId: null,
         requestMethod: "turn/start",
         source: "tell",
       });
@@ -338,6 +340,7 @@ describe("thread event appends", () => {
         },
         initiator: "user",
         senderThreadId: null,
+        senderUserId: null,
         requestMethod: "turn/start",
         source: "tell",
       });
@@ -389,6 +392,7 @@ describe("thread event appends", () => {
         },
         initiator: "agent",
         senderThreadId: "thr_sender",
+        senderUserId: null,
         requestMethod: "turn/start",
         source: "tell",
       });
@@ -436,6 +440,7 @@ describe("thread event appends", () => {
         },
         initiator: "user",
         senderThreadId: null,
+        senderUserId: null,
         requestMethod: "turn/start",
         source: "tell",
       });

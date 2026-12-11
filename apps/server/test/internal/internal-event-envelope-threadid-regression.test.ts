@@ -1,4 +1,4 @@
-import { createThread, getThread } from "@bb/db";
+import { createThread, getThread, getOwnerUserId } from "@bb/db";
 import { threadScope } from "@bb/domain";
 import { groupHostDaemonEvents } from "@bb/host-daemon-contract";
 import { describe, expect, it } from "vitest";
@@ -34,6 +34,7 @@ describe("internal event envelope threadId regression", () => {
         projectId: projectB.id,
       });
       const threadA = createThread(harness.db, harness.hub, {
+        createdByUserId: getOwnerUserId(harness.db),
         projectId: projectA.id,
         environmentId: environmentA.id,
         providerId: "codex",
@@ -42,6 +43,7 @@ describe("internal event envelope threadId regression", () => {
         status: "active",
       });
       const threadB = createThread(harness.db, harness.hub, {
+        createdByUserId: getOwnerUserId(harness.db),
         projectId: projectB.id,
         environmentId: environmentB.id,
         providerId: "codex",
@@ -92,6 +94,7 @@ describe("internal event envelope threadId regression", () => {
         projectId: project.id,
       });
       const thread = createThread(harness.db, harness.hub, {
+        createdByUserId: getOwnerUserId(harness.db),
         projectId: project.id,
         environmentId: environment.id,
         providerId: "codex",
@@ -141,6 +144,7 @@ describe("internal event envelope threadId regression", () => {
         projectId: project.id,
       });
       const untitled = createThread(harness.db, harness.hub, {
+        createdByUserId: getOwnerUserId(harness.db),
         projectId: project.id,
         environmentId: environment.id,
         providerId: "acp-opencode",

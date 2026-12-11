@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThreadEvent } from "@bb/domain";
 import { promptTextInput } from "./test/prompt-input.js";
+import type { AgentRuntimeMcpServer } from "./types.js";
 import {
   createScriptedEchoLaunch,
   createScriptedEchoRequestRecord,
@@ -25,6 +26,7 @@ interface CreateContractRuntimeArgs {
   onEvent?: (event: ThreadEvent) => void;
   onStderr?: (line: string) => void;
   shellEnv?: Record<string, string>;
+  localAccessToken?: () => string | null;
 }
 
 interface ContractRuntime {
@@ -63,6 +65,9 @@ describe("createAgentRuntime command contracts", () => {
         onEvent: args.onEvent ?? (() => {}),
         ...(args.onStderr !== undefined ? { onStderr: args.onStderr } : {}),
         ...(args.shellEnv !== undefined ? { shellEnv: args.shellEnv } : {}),
+        ...(args.localAccessToken !== undefined
+          ? { localAccessToken: args.localAccessToken }
+          : {}),
         onToolCall: async () => ({
           contentItems: [{ type: "inputText", text: "ok" }],
           success: true,
@@ -278,6 +283,16 @@ describe("createAgentRuntime command contracts", () => {
         headers: { "x-gateway-token": "token-1" },
       },
     ];
+    const ownTool = { name: "own", description: "Own.", inputSchema: {} };
+    const dynamicTools = [
+      ownTool,
+      {
+        name: "docs__echo",
+        description: "Echo.",
+        inputSchema: {},
+        mcpFallback: { plugin: "gateway" },
+      },
+    ];
 
     try {
       await runtime.startThread({
@@ -286,6 +301,7 @@ describe("createAgentRuntime command contracts", () => {
         projectId: "p1",
         providerId: "fake",
         options: fullRuntimeOptions,
+        dynamicTools,
         mcpServers,
       });
       await runtime.resumeThread({
@@ -295,6 +311,7 @@ describe("createAgentRuntime command contracts", () => {
         providerThreadId: "provider-mcp-resume",
         providerId: "fake",
         options: fullRuntimeOptions,
+        dynamicTools,
         mcpServers,
       });
       await runtime.startThread({
@@ -311,18 +328,175 @@ describe("createAgentRuntime command contracts", () => {
       expect(started[0]?.params).toMatchObject({
         threadId: "t-mcp-start",
         mcpServers: expected,
+        dynamicTools: [ownTool],
       });
       expect(started[1]?.params).toMatchObject({ threadId: "t-mcp-none" });
       expect(started[1]?.params).not.toHaveProperty("mcpServers");
       expect(record.last("thread/resume")?.params).toMatchObject({
         threadId: "t-mcp-resume",
         mcpServers: expected,
+        dynamicTools: [ownTool],
       });
       expect(
         events.filter((event) => event.type === "provider/warning"),
       ).toEqual([]);
     } finally {
       await runtime.shutdown();
+    }
+  });
+
+  it("lets a plugin route's MCP server reach the server as its owner, by reference, only on a machine that shares the server's data dir", async () => {
+    const mcpServers: AgentRuntimeMcpServer[] = [
+      {
+        name: "bb",
+        url: { serverPath: "/api/v1/plugins/gateway/http/mcp" },
+        headers: { "x-gateway-token": "token-1" },
+        source: { plugin: "gateway" },
+      },
+      {
+        name: "docs",
+        url: "https://docs.example/mcp",
+        headers: {},
+        source: { plugin: "docs" },
+      },
+      {
+        name: "signed",
+        url: { serverPath: "/api/v1/plugins/signed/http/mcp" },
+        headers: { authorization: "Bearer plugin-own" },
+        source: { plugin: "signed" },
+      },
+    ];
+    const unkeyed = [
+      {
+        type: "http",
+        name: "bb",
+        url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+        headers: { "x-gateway-token": "token-1" },
+      },
+      {
+        type: "http",
+        name: "docs",
+        url: "https://docs.example/mcp",
+        headers: {},
+      },
+      {
+        type: "http",
+        name: "signed",
+        url: "http://127.0.0.1:4100/api/v1/plugins/signed/http/mcp",
+        headers: { authorization: "Bearer plugin-own" },
+      },
+    ];
+    const events: ThreadEvent[] = [];
+    const local = createContractRuntime({
+      env: scriptedEchoProcessEnv({ acceptsHttpMcpServers: true }),
+      onEvent: (event) => events.push(event),
+      shellEnv: { BB_SERVER_URL: "http://127.0.0.1:4100" },
+      localAccessToken: () => "bbl_local-secret",
+    });
+    try {
+      await local.runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-local",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        mcpServers,
+      });
+      await local.runtime.runTurn({
+        additionalDirectories: [],
+        additionalWorkspaceWriteRoots: [],
+        clientRequestId: "creq_222222226t",
+        threadId: "t-local",
+        input: [promptTextInput({ text: "hello" })],
+        options: fullRuntimeOptions,
+      });
+      await local.runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-local-remote-only",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        mcpServers: [mcpServers[1]!],
+      });
+
+      const starts = local.record
+        .read()
+        .filter((entry) => entry.method === "thread/start");
+      expect(starts[0]?.params).toMatchObject({
+        threadId: "t-local",
+        mcpServers: [
+          {
+            ...unkeyed[0],
+            headers: {
+              "x-gateway-token": "token-1",
+              Authorization: "Bearer ${BB_LOCAL_ACCESS_TOKEN}",
+            },
+          },
+          unkeyed[1],
+          unkeyed[2],
+        ],
+        options: { envVars: { BB_LOCAL_ACCESS_TOKEN: "bbl_local-secret" } },
+      });
+      expect(local.record.last("turn/start")?.params).toMatchObject({
+        threadId: "t-local",
+        options: { envVars: { BB_LOCAL_ACCESS_TOKEN: "bbl_local-secret" } },
+      });
+      expect(JSON.stringify(starts[1]?.params)).not.toContain(
+        "BB_LOCAL_ACCESS_TOKEN",
+      );
+      expect(JSON.stringify(starts[0]?.params?.mcpServers)).not.toContain(
+        "bbl_local-secret",
+      );
+      expect(
+        events.some((event) => event.type === "provider.env-resolved"),
+      ).toBe(true);
+      expect(JSON.stringify(events)).not.toContain("BB_LOCAL_ACCESS_TOKEN");
+      expect(JSON.stringify(events)).not.toContain("bbl_local-secret");
+    } finally {
+      await local.runtime.shutdown();
+    }
+
+    const remote = createContractRuntime({
+      env: scriptedEchoProcessEnv({ acceptsHttpMcpServers: true }),
+      shellEnv: { BB_SERVER_URL: "http://127.0.0.1:4100" },
+    });
+    try {
+      await remote.runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-remote",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        mcpServers,
+      });
+      expect(remote.record.last("thread/start")?.params).toMatchObject({
+        mcpServers: unkeyed,
+      });
+      expect(
+        JSON.stringify(remote.record.last("thread/start")?.params),
+      ).not.toContain("BB_LOCAL_ACCESS_TOKEN");
+    } finally {
+      await remote.runtime.shutdown();
+    }
+
+    const silent = createContractRuntime({
+      shellEnv: { BB_SERVER_URL: "http://127.0.0.1:4100" },
+      localAccessToken: () => "bbl_local-secret",
+    });
+    try {
+      await silent.runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-silent",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        mcpServers,
+      });
+      expect(
+        JSON.stringify(silent.record.last("thread/start")?.params),
+      ).not.toContain("bbl_local-secret");
+    } finally {
+      await silent.runtime.shutdown();
     }
   });
 
@@ -347,11 +521,27 @@ describe("createAgentRuntime command contracts", () => {
         projectId: "p1",
         providerId: "fake",
         options: fullRuntimeOptions,
+        dynamicTools: [
+          {
+            name: "docs__echo",
+            description: "Echo.",
+            inputSchema: {},
+            mcpFallback: { plugin: "gateway" },
+          },
+        ],
         mcpServers,
       });
       expect(silent.record.last("thread/start")?.params).not.toHaveProperty(
         "mcpServers",
       );
+      expect(silent.record.last("thread/start")?.params).toMatchObject({
+        dynamicTools: [
+          { name: "docs__echo", description: "Echo.", inputSchema: {} },
+        ],
+      });
+      expect(
+        JSON.stringify(silent.record.last("thread/start")?.params),
+      ).not.toContain("mcpFallback");
       expect(stderr.join("\n")).toContain(
         'Provider "fake" does not accept HTTP MCP servers; not attaching "bb".',
       );

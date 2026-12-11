@@ -61,6 +61,7 @@ export const UPDATE_ENVIRONMENT_DIRECTORY_TOOL: DynamicTool = {
     },
     icon: { glyph: "FolderOpen" },
   },
+  alwaysListed: true,
 };
 
 interface HandleUpdateEnvironmentDirectoryToolCallArgs {

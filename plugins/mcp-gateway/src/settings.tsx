@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   experimental_Icon as Icon,
@@ -31,12 +31,31 @@ import {
 } from "./access-text.js";
 import type { Audience, AudiencePlan, ProjectName } from "./access-text.js";
 import { Avatar } from "./avatar.js";
+import {
+  AddCommand,
+  CommandRows,
+  MachinesContext,
+  launchStatus,
+  useMachineStatus,
+} from "./command-settings.js";
+import { commandLine } from "./stdio/spec.js";
 import { ImportHeaders } from "./import/headers.js";
 import { ImportTab } from "./import/tab.js";
 import { ProjectAccessView } from "./project-access.js";
 import type { rpcContract } from "./server.js";
-import { addressLabel, nameFromAddress } from "./settings-text.js";
+import {
+  ServerCardPreview,
+  cardNameWarning,
+  useServerCardPreview,
+} from "./server-card-view.js";
+import {
+  addressLabel,
+  nameFromAddress,
+  signInEndedText,
+  signInEvent,
+} from "./settings-text.js";
 import { SignInRow } from "./sign-in-row.js";
+import { SkillsTab } from "./skills-tab.js";
 import { ToolsTab } from "./tools-tab.js";
 import { WhoCanUse } from "./who-can-use.js";
 
@@ -51,7 +70,11 @@ type ToolList = StandardSchemaV1InferOutput<Contract["tools.list"]["output"]>;
 
 type View =
   | { kind: "list" }
-  | { kind: "add"; tab: "remote" | "import"; homeProjectId: string | null }
+  | {
+      kind: "add";
+      tab: "remote" | "command" | "import";
+      homeProjectId: string | null;
+    }
   | { kind: "connection"; id: string }
   | { kind: "projects"; projectId: string | null };
 
@@ -83,22 +106,33 @@ function Status({
   probe,
   imported,
   id,
+  connection,
 }: {
   probe: Probe | undefined;
   imported: boolean;
   id?: string;
+  connection?: Connection;
 }) {
+  const machines = useContext(MachinesContext);
+  const launch =
+    connection?.launch == null
+      ? null
+      : launchStatus(connection, probe, machines);
   const [tone, text] =
-    probe === undefined
-      ? ([
-          "bg-muted-foreground/40",
-          imported ? "Not tested" : "Checking…",
-        ] as const)
-      : probe.ok
-        ? (["bg-success", "Connected"] as const)
-        : probe.reason === "needs_sign_in"
-          ? (["bg-warning", "Needs sign-in"] as const)
-          : (["bg-warning", "Can't reach"] as const);
+    launch !== null
+      ? ([launch.tone, launch.text] as const)
+      : connection?.needsSignIn === true
+        ? (["bg-warning", "Needs sign-in"] as const)
+        : probe === undefined
+          ? ([
+              "bg-muted-foreground/40",
+              imported ? "Not tested" : "Checking…",
+            ] as const)
+          : probe.ok
+            ? (["bg-success", "Connected"] as const)
+            : probe.reason === "needs_sign_in"
+              ? (["bg-warning", "Needs sign-in"] as const)
+              : (["bg-warning", "Can't reach"] as const);
   return (
     <span
       id={id}
@@ -108,6 +142,12 @@ function Status({
       {text}
     </span>
   );
+}
+
+function subtitleOf(connection: Connection): string {
+  return connection.command === null
+    ? addressLabel(connection.url)
+    : commandLine(connection.command);
 }
 
 function probeDetail(probe: Probe | undefined): string {
@@ -153,6 +193,7 @@ function AddConnection({
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const card = useServerCardPreview(url);
 
   const submit = async (): Promise<void> => {
     setBusy(true);
@@ -170,14 +211,18 @@ function AddConnection({
           : {}),
         ...(plan.update === null ? {} : plan.update),
       });
-      let warning: string | null = null;
+      let warning: string | null = added.probe.ok
+        ? cardNameWarning(added.probe.serverName, card.preview)
+        : null;
       let connection = added.connection;
       try {
         connection =
           (await applyOverrides(rpc, connection.id, plan.overrides)) ??
           connection;
       } catch (overrideError) {
-        warning = errorMessage(overrideError);
+        warning = [errorMessage(overrideError), warning]
+          .filter((part) => part !== null)
+          .join(" ");
       }
       onAdded(connection, added.probe, warning);
     } catch (addError) {
@@ -208,10 +253,14 @@ function AddConnection({
           value={url}
           disabled={busy}
           onChange={(event) => setUrl(event.target.value)}
+          onBlur={card.settle}
         />
         <p className="text-xs text-muted-foreground">
           bb checks the address when you add it.
         </p>
+        {card.preview === null ? null : (
+          <ServerCardPreview preview={card.preview} />
+        )}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="mcp-connection-name">Name</Label>
@@ -461,6 +510,7 @@ function ConnectionPage({
   onSignInChanged(): void;
 }) {
   const rpc = useRpc<Contract>();
+  const machines = useContext(MachinesContext);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(warning);
   const [confirming, setConfirming] = useState(false);
@@ -472,6 +522,8 @@ function ConnectionPage({
   const toolsKey = `${connection.id}:${revision}:${probe === undefined ? "" : JSON.stringify(probe)}`;
   const tools = loaded?.listing ?? null;
   const [advanced, setAdvanced] = useState(false);
+  const [tab, setTab] = useState("overview");
+  const listsTools = connection.command === null || tab === "tools";
   const [replacing, setReplacing] = useState(false);
   const [headerName, setHeaderName] = useState("Authorization");
   const [headerValue, setHeaderValue] = useState("");
@@ -502,6 +554,7 @@ function ConnectionPage({
     });
 
   useEffect(() => {
+    if (!listsTools) return;
     let active = true;
     rpc
       .call("tools.list", { connection: connection.id })
@@ -524,7 +577,7 @@ function ConnectionPage({
     return () => {
       active = false;
     };
-  }, [rpc, connection.id, connection.slug, toolsKey]);
+  }, [rpc, connection.id, connection.slug, toolsKey, listsTools]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -547,7 +600,7 @@ function ConnectionPage({
             {connection.name}
           </h3>
           <p className="truncate font-mono text-xs text-muted-foreground">
-            {addressLabel(connection.url)}
+            {subtitleOf(connection)}
           </p>
         </div>
         <Button
@@ -570,10 +623,11 @@ function ConnectionPage({
         </Button>
       </div>
 
-      <Tabs defaultValue="overview">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="tools">Tools</TabsTrigger>
+          <TabsTrigger value="skills">Skills</TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
           <div>
@@ -582,11 +636,18 @@ function ConnectionPage({
                 <Status
                   probe={probe}
                   imported={connection.importedFrom !== null}
+                  connection={connection}
                 />
                 <p className="mt-0.5 break-words text-xs text-muted-foreground">
-                  {connection.importedFrom !== null && probe === undefined
-                    ? "Use Test to check this server."
-                    : probeDetail(probe)}
+                  {connection.launch !== null
+                    ? launchStatus(connection, probe, machines).detail
+                    : connection.importedFrom !== null && probe === undefined
+                      ? "Use Test to check this server."
+                      : connection.needsSignIn
+                        ? connection.signInEndedAt === null
+                          ? "The server asks you to sign in."
+                          : signInEndedText(connection.signInEndedAt)
+                        : probeDetail(probe)}
                 </p>
               </div>
               <span />
@@ -597,15 +658,25 @@ function ConnectionPage({
               projects={projects}
               onChanged={onChanged}
             />
-            <SignInRow
-              connection={connection}
-              needsSignIn={
-                probe?.ok === false && probe.reason === "needs_sign_in"
-              }
-              onChanged={onSignInChanged}
-            />
-            {connection.importedFrom === null ? null : (
-              <ImportHeaders connection={connection} onChanged={onChanged} />
+            {connection.command === null ? (
+              <>
+                <SignInRow
+                  connection={connection}
+                  needsSignIn={
+                    connection.needsSignIn ||
+                    (probe?.ok === false && probe.reason === "needs_sign_in")
+                  }
+                  onChanged={onSignInChanged}
+                />
+                {connection.importedFrom === null ? null : (
+                  <ImportHeaders
+                    connection={connection}
+                    onChanged={onChanged}
+                  />
+                )}
+              </>
+            ) : (
+              <CommandRows connection={connection} onChanged={onChanged} />
             )}
           </div>
           <Collapsible
@@ -621,23 +692,25 @@ function ConnectionPage({
               Advanced
             </CollapsibleTrigger>
             <CollapsibleContent className="mt-1">
-              <Detail label="Request headers">
-                <span className="min-w-0 break-words font-mono text-xs text-foreground">
-                  {connection.headerNames.length === 0
-                    ? "None"
-                    : connection.headerNames.join(", ")}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={busy !== null}
-                  onClick={() => setReplacing((current) => !current)}
-                >
-                  {replacing ? "Cancel" : "Replace"}
-                </Button>
-              </Detail>
-              {replacing ? (
+              {connection.command !== null ? null : (
+                <Detail label="Request headers">
+                  <span className="min-w-0 break-words font-mono text-xs text-foreground">
+                    {connection.headerNames.length === 0
+                      ? "None"
+                      : connection.headerNames.join(", ")}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy !== null}
+                    onClick={() => setReplacing((current) => !current)}
+                  >
+                    {replacing ? "Cancel" : "Replace"}
+                  </Button>
+                </Detail>
+              )}
+              {replacing && connection.command === null ? (
                 <form
                   className="flex flex-col gap-2 border-b border-border py-3"
                   onSubmit={(event) => {
@@ -722,6 +795,9 @@ function ConnectionPage({
             }
           />
         </TabsContent>
+        <TabsContent value="skills">
+          <SkillsTab connectionId={connection.id} />
+        </TabsContent>
       </Tabs>
 
       {error === null ? null : (
@@ -733,7 +809,11 @@ function ConnectionPage({
       <ConfirmDeleteDialog open={confirming} onOpenChange={setConfirming}>
         <ConfirmDeleteDialogContent
           title={`Remove ${connection.name}?`}
-          description="Agents lose its tools at once. Its stored headers are deleted."
+          description={
+            connection.command === null
+              ? "Agents lose its tools at once. Its stored headers are deleted."
+              : "Agents lose its tools at once. bb stops it, deletes its approval and its environment values."
+          }
           confirmLabel="Remove"
           pending={busy === "remove"}
           onCancel={() => setConfirming(false)}
@@ -785,7 +865,7 @@ function ConnectionRow({
             {connection.name}
           </span>
           <span className="block truncate font-mono text-xs text-muted-foreground">
-            {addressLabel(connection.url)}
+            {subtitleOf(connection)}
           </span>
         </span>
         <span className="col-start-2 flex flex-wrap items-center gap-x-3 @min-[34rem]/connections:contents">
@@ -793,6 +873,7 @@ function ConnectionRow({
             probe={probe}
             imported={connection.importedFrom !== null}
             id={statusId}
+            connection={connection}
           />
           <span
             id={whereId}
@@ -876,7 +957,9 @@ export function ConnectionsSettings() {
 
   const load = useCallback((): void => {
     void refresh().then((listed) => {
-      for (const connection of listed ?? []) void test(connection);
+      for (const connection of listed ?? []) {
+        if (connection.command === null) void test(connection);
+      }
     });
   }, [refresh, test]);
 
@@ -889,6 +972,22 @@ export function ConnectionsSettings() {
   }, [load]);
 
   useRealtime("access", () => void refresh());
+  const machines = useMachineStatus(
+    (connections ?? []).flatMap((connection) =>
+      connection.command === null ? [] : [connection.command.hostId],
+    ),
+    () => void refresh(),
+  );
+  useRealtime("sign-in", (payload) => {
+    const event = signInEvent(payload);
+    if (event?.outcome !== "ended") return;
+    void refresh().then((listed) => {
+      const ended = listed?.find(
+        (connection) => connection.id === event.connectionId,
+      );
+      if (ended !== undefined) void test(ended);
+    });
+  });
 
   if (view.kind === "add") {
     const leave = (): void =>
@@ -907,6 +1006,9 @@ export function ConnectionsSettings() {
             <TabsTrigger disabled={importBusy} value="remote">
               Remote server
             </TabsTrigger>
+            <TabsTrigger disabled={importBusy} value="command">
+              Local command
+            </TabsTrigger>
             <TabsTrigger value="import">Import</TabsTrigger>
           </TabsList>
           <TabsContent value="remote">
@@ -921,6 +1023,24 @@ export function ConnectionsSettings() {
                   [connection.id]: probe,
                 }));
                 setWarning(addWarning);
+                setView({ kind: "connection", id: connection.id });
+              }}
+            />
+          </TabsContent>
+          <TabsContent value="command">
+            <AddCommand
+              projects={projects}
+              homeProjectId={view.homeProjectId}
+              onCancel={leave}
+              onAdded={(connection, probe) => {
+                setConnections((current) => [...(current ?? []), connection]);
+                if (probe !== null) {
+                  setProbes((current) => ({
+                    ...current,
+                    [connection.id]: probe,
+                  }));
+                }
+                setWarning(null);
                 setView({ kind: "connection", id: connection.id });
               }}
             />
@@ -975,111 +1095,115 @@ export function ConnectionsSettings() {
       : undefined;
   if (open !== undefined) {
     return (
-      <ConnectionPage
-        key={open.id}
-        connection={open}
-        probe={probes[open.id]}
-        projects={projects}
-        warning={warning}
-        onBack={() => {
-          setWarning(null);
-          setView({ kind: "list" });
-        }}
-        onTest={() => test(open)}
-        onSignInChanged={load}
-        onChanged={(changed) => {
-          setConnections(
-            (current) =>
-              current?.map((connection) =>
-                connection.id === changed.id ? changed : connection,
-              ) ?? null,
-          );
-        }}
-        onRemoved={() => {
-          setConnections(
-            (current) =>
-              current?.filter((connection) => connection.id !== open.id) ??
-              null,
-          );
-          setView({ kind: "list" });
-        }}
-      />
+      <MachinesContext.Provider value={machines}>
+        <ConnectionPage
+          key={open.id}
+          connection={open}
+          probe={probes[open.id]}
+          projects={projects}
+          warning={warning}
+          onBack={() => {
+            setWarning(null);
+            setView({ kind: "list" });
+          }}
+          onTest={() => test(open)}
+          onSignInChanged={load}
+          onChanged={(changed) => {
+            setConnections(
+              (current) =>
+                current?.map((connection) =>
+                  connection.id === changed.id ? changed : connection,
+                ) ?? null,
+            );
+          }}
+          onRemoved={() => {
+            setConnections(
+              (current) =>
+                current?.filter((connection) => connection.id !== open.id) ??
+                null,
+            );
+            setView({ kind: "list" });
+          }}
+        />
+      </MachinesContext.Provider>
     );
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {notice && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {notice}
-        </p>
-      )}
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setNotice("");
-            setView({ kind: "projects", projectId: null });
-          }}
-        >
-          By project
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setNotice("");
-            setView({ kind: "add", tab: "import", homeProjectId: null });
-          }}
-        >
-          Import
-        </Button>
-        <Button
-          type="button"
-          onClick={() => {
-            setNotice("");
-            setView({ kind: "add", tab: "remote", homeProjectId: null });
-          }}
-        >
-          <Icon name="Plus" className="size-4" />
-          Add connection
-        </Button>
-      </div>
-      {connections === null || connections.length === 0 ? (
-        <SettingsList label="Connections">
-          <SettingsListMessage>
-            {connections === null
-              ? (error ?? "Loading the connections…")
-              : "No connections yet. Add an MCP server and every agent in bb can use its tools."}
-          </SettingsListMessage>
-        </SettingsList>
-      ) : (
-        <div className="@container/connections overflow-hidden rounded-lg border border-border bg-card">
-          <div
-            aria-hidden
-            className={`hidden ${ROW_COLUMNS} border-b border-border px-4 py-2 text-xs text-muted-foreground @min-[34rem]/connections:grid`}
+    <MachinesContext.Provider value={machines}>
+      <div className="flex flex-col gap-3">
+        {notice && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {notice}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setNotice("");
+              setView({ kind: "projects", projectId: null });
+            }}
           >
-            <span className="col-span-2">Connection</span>
-            <span>Status</span>
-            <span>Available in</span>
-            <span />
-          </div>
-          <ul aria-label="Connections" className="divide-y divide-border">
-            {connections.map((connection) => (
-              <ConnectionRow
-                key={connection.id}
-                connection={connection}
-                probe={probes[connection.id]}
-                projects={projects}
-                onOpen={() =>
-                  setView({ kind: "connection", id: connection.id })
-                }
-              />
-            ))}
-          </ul>
+            By project
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setNotice("");
+              setView({ kind: "add", tab: "import", homeProjectId: null });
+            }}
+          >
+            Import
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              setNotice("");
+              setView({ kind: "add", tab: "remote", homeProjectId: null });
+            }}
+          >
+            <Icon name="Plus" className="size-4" />
+            Add connection
+          </Button>
         </div>
-      )}
-    </div>
+        {connections === null || connections.length === 0 ? (
+          <SettingsList label="Connections">
+            <SettingsListMessage>
+              {connections === null
+                ? (error ?? "Loading the connections…")
+                : "No connections yet. Add an MCP server and every agent in bb can use its tools."}
+            </SettingsListMessage>
+          </SettingsList>
+        ) : (
+          <div className="@container/connections overflow-hidden rounded-lg border border-border bg-card">
+            <div
+              aria-hidden
+              className={`hidden ${ROW_COLUMNS} border-b border-border px-4 py-2 text-xs text-muted-foreground @min-[34rem]/connections:grid`}
+            >
+              <span className="col-span-2">Connection</span>
+              <span>Status</span>
+              <span>Available in</span>
+              <span />
+            </div>
+            <ul aria-label="Connections" className="divide-y divide-border">
+              {connections.map((connection) => (
+                <ConnectionRow
+                  key={connection.id}
+                  connection={connection}
+                  probe={probes[connection.id]}
+                  projects={projects}
+                  onOpen={() =>
+                    setView({ kind: "connection", id: connection.id })
+                  }
+                />
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </MachinesContext.Provider>
   );
 }

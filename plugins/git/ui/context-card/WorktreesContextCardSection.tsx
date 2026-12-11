@@ -9,6 +9,7 @@ import {
   WorktreeIcon,
   WorktreeLabel,
   WorktreeState,
+  spansMachines,
   useOpenWorktreeDiff,
   useWorktreeTallies,
   worktreeTitle,
@@ -25,6 +26,7 @@ function Section({
   const tallies = useWorktreeTallies(worktrees);
   const openDiff = useOpenWorktreeDiff(threadId);
   if (worktrees.length === 0) return null;
+  const showMachine = spansMachines(worktrees);
   return (
     <InfoSection label="Worktrees" count={worktrees.length}>
       <InfoList
@@ -35,7 +37,9 @@ function Section({
           <li className="list-none" data-worktree={worktree.id}>
             <ThreadContextCardRow
               leading={<WorktreeIcon worktree={worktree} />}
-              label={<WorktreeLabel worktree={worktree} />}
+              label={
+                <WorktreeLabel worktree={worktree} showMachine={showMachine} />
+              }
               title={worktreeTitle(worktree)}
               trailing={
                 <WorktreeState

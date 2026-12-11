@@ -8,15 +8,21 @@ import {
   type PageToShellMessage,
   type ShellToPageEvent,
 } from "@bb/mobile-bridge";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Linking, Platform, Share } from "react-native";
 import type { WebView, WebViewMessageEvent } from "react-native-webview";
 import { describeError } from "@/lib/describe-error";
 import { haptic } from "@/lib/haptics";
-import { buildBridgeSharePayload, isExternallyOpenable } from "@/lib/shell";
+import {
+  buildBridgeSharePayload,
+  isExternallyOpenable,
+  isShellNavigation,
+} from "@/lib/shell";
 import { updateAppBadgeCount } from "@/notifications/AppBadgeSync";
+import { ShellVoiceRecorder } from "@/lib/shell/voice-recorder";
 
 export interface ShellBridgeCallbacks {
+  voiceServerUrl: string | null;
   onReady(path: string): void;
   onPath(path: string): void;
   onCapabilities(capabilities: readonly PageCapability[]): void;
@@ -27,6 +33,7 @@ export interface ShellBridgeCallbacks {
 }
 
 export interface ShellBridge {
+  resetVoice(): void;
   onMessage(event: WebViewMessageEvent): void;
   send(event: ShellToPageEvent): void;
 }
@@ -35,6 +42,15 @@ export function useShellBridge(
   webViewRef: React.RefObject<WebView | null>,
   callbacks: ShellBridgeCallbacks,
 ): ShellBridge {
+  const voice = useMemo(() => new ShellVoiceRecorder(), []);
+  const voicePage = useRef(0);
+  const resetVoice = useCallback(() => {
+    voicePage.current++;
+    void voice.finish("discard").catch((error: unknown) => {
+      console.warn("Could not discard voice recording", describeError(error));
+    });
+  }, [voice]);
+  useEffect(() => resetVoice, [resetVoice, callbacks.voiceServerUrl]);
   const callbacksRef = useRef(callbacks);
   callbacksRef.current = callbacks;
 
@@ -53,7 +69,7 @@ export function useShellBridge(
   );
 
   const handle = useCallback(
-    async (message: PageToShellMessage): Promise<void> => {
+    async (message: PageToShellMessage, url: string): Promise<void> => {
       switch (message.type) {
         case "ready":
           callbacksRef.current.onReady(message.path);
@@ -111,6 +127,32 @@ export function useShellBridge(
             }
             return;
           }
+          if (message.request.kind === "voice-recording") {
+            const { voiceServerUrl } = callbacksRef.current;
+            if (!voiceServerUrl || !isShellNavigation(url, voiceServerUrl)) {
+              respond(message.id, {
+                ok: false,
+                error: "Voice recording isn't available on this page",
+              });
+              return;
+            }
+            const page = voicePage.current;
+            let response: BridgeResponse;
+            try {
+              const { action } = message.request.payload;
+              const result =
+                action === "start"
+                  ? await voice.start((level) =>
+                      send({ type: "voice-level", level }),
+                    )
+                  : await voice.finish(action);
+              response = { ok: true, result: result ?? null };
+            } catch (error) {
+              response = { ok: false, error: describeError(error) };
+            }
+            if (voicePage.current === page) respond(message.id, response);
+            return;
+          }
           if (message.request.kind === "share") {
             const payload = buildBridgeSharePayload(
               Platform.OS,
@@ -136,7 +178,7 @@ export function useShellBridge(
         }
       }
     },
-    [respond],
+    [respond, send, voice],
   );
 
   const onMessage = useCallback(
@@ -148,10 +190,13 @@ export function useShellBridge(
         return;
       }
       if (__DEV__) console.log("shell bridge", JSON.stringify(parsed.message));
-      void handle(parsed.message);
+      void handle(parsed.message, event.nativeEvent.url);
     },
     [handle],
   );
 
-  return useMemo(() => ({ onMessage, send }), [onMessage, send]);
+  return useMemo(
+    () => ({ onMessage, send, resetVoice }),
+    [onMessage, send, resetVoice],
+  );
 }

@@ -51,7 +51,10 @@ const useThreadDetailBootstrapMock = vi.hoisted(() =>
 
 const sidebarThreadsMock = vi.hoisted(() => {
   const threads: import("@bb/domain").ThreadListEntry[] = [];
-  return { threads };
+  return {
+    threads,
+    page: undefined as import("@bb/server-contract").SidebarBootstrapResponse["page"],
+  };
 });
 
 const SIDEBAR_WIDTH_STORAGE_KEY = "bb.sidebar.width";
@@ -186,6 +189,7 @@ vi.mock("@/hooks/queries/sidebar-navigation-query", () => ({
         updatedAt: 1,
       },
       projects: [],
+      page: sidebarThreadsMock.page,
     },
     isError: false,
     isSuccess: true,
@@ -194,6 +198,7 @@ vi.mock("@/hooks/queries/sidebar-navigation-query", () => ({
 
 vi.mock("@/hooks/queries/thread-queries", () => ({
   useArchivedThreads: () => ({ data: undefined }),
+  useChildThreads: () => ({ data: undefined }),
   didThreadDetailBootstrapRefreshAfterMount: () => true,
   useThread: () => ({ data: undefined }),
   useThreadDetailBootstrap: useThreadDetailBootstrapMock,
@@ -248,6 +253,7 @@ function renderLayout(initialPath = "/", children: ReactNode = null) {
 
 beforeEach(() => {
   sidebarThreadsMock.threads = [];
+  sidebarThreadsMock.page = undefined;
   window.localStorage.clear();
   window.sessionStorage.clear();
   useThreadDetailBootstrapMock.mockReset();
@@ -783,4 +789,25 @@ it("synchronizes desktop attention when sidebar state changes and clears its rep
     pendingThreadIds: [],
     unreadThreadIds: [],
   });
+});
+
+it("reports desktop attention for threads outside the loaded page", async () => {
+  const setAttentionThreads = vi.fn();
+  vi.stubGlobal("bbDesktop", { setAttentionThreads });
+  sidebarThreadsMock.page = {
+    nextCursor: "next",
+    hasUnread: true,
+    pendingCount: 1,
+    attention: {
+      pendingThreadIds: ["older-pending"],
+      unreadThreadIds: ["older-unread"],
+    },
+  };
+  renderLayout();
+  await waitFor(() =>
+    expect(setAttentionThreads).toHaveBeenLastCalledWith({
+      pendingThreadIds: ["older-pending"],
+      unreadThreadIds: ["older-unread"],
+    }),
+  );
 });

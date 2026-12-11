@@ -211,6 +211,9 @@ export function getErrorCode(error: unknown): string {
   if (isStructuredSpawnMissingExecutableError(error)) {
     return "missing_executable";
   }
+  if (isBridgeProviderTimeoutError(error)) {
+    return "provider_timeout";
+  }
   if (
     error instanceof Error &&
     "code" in error &&
@@ -229,6 +232,14 @@ function isBridgeMissingExecutableError(error: unknown): boolean {
     error instanceof Error &&
     "code" in error &&
     error.code === BRIDGE_JSON_RPC_ERRORS.MISSING_EXECUTABLE
+  );
+}
+
+function isBridgeProviderTimeoutError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    error.code === BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT
   );
 }
 

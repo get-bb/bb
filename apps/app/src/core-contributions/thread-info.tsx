@@ -25,6 +25,9 @@ const ProjectRow = experimental_lazy(() =>
 const EnvironmentRow = experimental_lazy(() =>
   loadEntries().then((module) => ({ default: module.default.EnvironmentRow })),
 );
+const MachineRow = experimental_lazy(() =>
+  loadEntries().then((module) => ({ default: module.default.MachineRow })),
+);
 const EnvironmentProvisioningFailureRow = experimental_lazy(() =>
   loadEntries().then((module) => ({
     default: module.default.EnvironmentProvisioningFailureRow,
@@ -88,6 +91,12 @@ export default definePluginApp((app) => {
     group: ROW_GROUPS.environment,
     order: 10,
     component: EnvironmentRow,
+  });
+  app.slots.experimental_threadInfoRow({
+    id: "machine",
+    group: ROW_GROUPS.environment,
+    order: 15,
+    component: MachineRow,
   });
   app.slots.experimental_threadInfoRow({
     id: "environmentProvisioningFailure",

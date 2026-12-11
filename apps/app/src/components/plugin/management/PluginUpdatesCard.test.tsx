@@ -19,7 +19,6 @@ import {
   PluginDetailReleaseControl,
   PluginDetailReleaseStatus,
 } from "./PluginUpdatesCard";
-import { pluginHasUpdateSurfaces } from "./plugin-status";
 import { makePluginListItem } from "@/test/fixtures/plugins";
 
 function plugin(overrides: Partial<PluginListItem> = {}): PluginListItem {
@@ -38,27 +37,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-});
-
-describe("pluginHasUpdateSurfaces", () => {
-  it("hides update surfaces for bundled plugins regardless of provenance", () => {
-    expect(
-      pluginHasUpdateSurfaces(
-        plugin({ provenance: "catalog", source: "builtin:github" }),
-      ),
-    ).toBe(false);
-    expect(
-      pluginHasUpdateSurfaces(
-        plugin({ provenance: "builtin", source: "builtin:secrets" }),
-      ),
-    ).toBe(false);
-    expect(pluginHasUpdateSurfaces(plugin({ provenance: "direct" }))).toBe(
-      true,
-    );
-    expect(pluginHasUpdateSurfaces(plugin({ provenance: "catalog" }))).toBe(
-      true,
-    );
-  });
 });
 
 describe("PluginDetailReleaseControl", () => {

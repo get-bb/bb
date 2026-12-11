@@ -124,7 +124,7 @@ export function failThreadProvisioning(
         {
           type: "step",
           key: "workspace-failed",
-          text: "Workspace setup failed",
+          text: "Environment setup failed",
           status: "failed",
           startedAt: Date.now(),
         },
@@ -168,7 +168,7 @@ export function queueChildSetupFailureNotification(
     parentThreadId: thread.parentThreadId,
     turnStatus: "failed",
     turnId: null,
-    failureContext: "failed during workspace setup before a turn began",
+    failureContext: "failed during environment setup before a turn began",
   });
 }
 
@@ -197,14 +197,17 @@ export async function ensureThreadProvisionEnvironmentReady(
           environmentId: thread.environmentId,
           provisioningId: context.state.provisioningId,
           status: "active",
-          entries: [
-            {
-              type: "step",
-              key: "workspace-started",
-              text: "Preparing workspace",
-              status: "started",
-            },
-          ],
+          entries:
+            intent.type === "provider"
+              ? []
+              : [
+                  {
+                    type: "step",
+                    key: "workspace-started",
+                    text: "Preparing environment",
+                    status: "started",
+                  },
+                ],
         },
       );
       saveThreadProvisionContext({

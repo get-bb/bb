@@ -12,13 +12,13 @@ export const PERMISSION_MODE_OPTIONS: PermissionModeOption[] = [
     value: "accept-edits",
     label: "Accept Edits",
     description:
-      "Applies edits inside the workspace automatically. Anything beyond the workspace asks you first.",
+      "Applies edits inside the thread's folders automatically. Anything beyond them asks you first.",
   },
   {
     value: "auto",
     label: "Approve for me",
     description:
-      "Same workspace sandbox, with requests reviewed automatically. High-risk actions can still come back to you.",
+      "Same folder sandbox, with requests reviewed automatically. High-risk actions can still come back to you.",
   },
   {
     value: "full",

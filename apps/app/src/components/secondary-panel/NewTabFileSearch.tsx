@@ -16,6 +16,7 @@ import {
   COARSE_POINTER_ICON_SIZE_CLASS,
   COARSE_POINTER_TEXT_SM_CLASS,
 } from "@bb/shared-ui/coarse-pointer-sizing";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { EmptyStatePanel } from "@bb/shared-ui/empty-state";
 import { LIST_HOVER_TRANSITION } from "@bb/shared-ui/motion";
@@ -40,7 +41,7 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import { AppCommandShortcutHint } from "@/components/commands/AppCommandShortcutHint";
 import { useAppCommandShortcut } from "@/components/commands/AppCommandProvider";
 import { formatRelativeTime } from "@/lib/relative-time";
-import { useHostDirectory } from "@/hooks/queries/host-queries";
+import { useHostDirectory } from "@/hooks/queries/host-browse-queries";
 import {
   LAUNCHER_ROW_BASE_CLASS,
   LAUNCHER_ROW_ICON_CLASS,
@@ -102,7 +103,7 @@ interface RecentResultRowProps {
 
 interface FileSearchMessageProps {
   iconName: "AlertCircle" | "File" | "FileQuestion" | "Spinner";
-  iconClassName?: string;
+  spinning?: boolean;
   message: string;
 }
 
@@ -163,7 +164,7 @@ const FILE_SEARCH_SECTION_LABELS = {
 } satisfies Record<FileSearchSectionKind, string>;
 
 const FILE_SEARCH_SOURCE_LABELS = {
-  workspace: "Workspace",
+  workspace: "Folder",
   "thread-storage": "Thread storage",
 } satisfies Record<FileSearchSource, string>;
 
@@ -287,19 +288,17 @@ function groupFileSearchSections({
 
 function FileSearchMessage({
   iconName,
-  iconClassName,
+  spinning = false,
   message,
 }: FileSearchMessageProps) {
   return (
     <EmptyStatePanel className="flex min-h-24 items-center justify-center">
       <div className="flex max-w-64 items-center justify-center gap-1.5">
-        <Icon
-          name={iconName}
-          className={cn(
-            COARSE_POINTER_ICON_SIZE_CLASS,
-            "shrink-0",
-            iconClassName,
-          )}
+        <ActivityMotion
+          motion="spin"
+          active={spinning}
+          icon={iconName}
+          iconClassName={cn(COARSE_POINTER_ICON_SIZE_CLASS, "shrink-0")}
         />
         <p className={COARSE_POINTER_TEXT_SM_CLASS}>{message}</p>
       </div>
@@ -800,12 +799,11 @@ export function NewTabFileSearch({
           )}
         />
         {isDebouncing ? (
-          <Icon
-            name="Spinner"
-            className={cn(
-              "pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-muted-foreground",
-              COARSE_POINTER_COMPACT_ICON_SIZE_CLASS,
-            )}
+          <ActivityMotion
+            motion="spin"
+            icon="Spinner"
+            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+            iconClassName={COARSE_POINTER_COMPACT_ICON_SIZE_CLASS}
           />
         ) : null}
       </div>
@@ -914,7 +912,7 @@ function NewTabResults({
       iconName={
         showError ? "AlertCircle" : showLoading ? "Spinner" : "FileQuestion"
       }
-      iconClassName={showLoading ? "animate-spin" : undefined}
+      spinning={showLoading}
       message={
         showError
           ? "Search failed."

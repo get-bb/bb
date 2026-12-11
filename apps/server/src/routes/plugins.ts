@@ -45,7 +45,7 @@ import {
   isAuthenticatedAccess,
   UNAUTHENTICATED_MESSAGE,
 } from "../request-access.js";
-import { getGateOAuthScopes } from "../request-context.js";
+import { getGateOAuthScopes, getRequestUser } from "../request-context.js";
 import {
   hashedAssetCacheControl,
   pluginImageResponse,
@@ -510,6 +510,10 @@ export function registerPluginRoutes(
 
   app.get("/plugins", (context) => context.json({ plugins: plugins.list() }));
 
+  app.get("/plugins/shell-summary", (context) =>
+    context.json(plugins.shellSummary()),
+  );
+
   app.get("/plugins/contributions", (context) =>
     context.json({
       cliCommands: plugins.listCliContributions(),
@@ -522,10 +526,12 @@ export function registerPluginRoutes(
     if (problem) {
       return context.json({ ok: false, error: problem.error }, problem.status);
     }
+    const headers = {
+      "content-type": "application/x-ndjson; charset=utf-8",
+      "cache-control": "no-store",
+    };
     const query = (context.req.query("q") ?? "").trim();
-    if (query.length === 0) {
-      return context.json({ ok: true, groups: [] });
-    }
+    if (query.length === 0) return new Response("", { headers });
     const projectId = context.req.query("projectId") ?? null;
     const threadId = context.req.query("threadId") ?? null;
     const trigger = parsePluginMentionTrigger(context.req.query("trigger"));
@@ -538,14 +544,33 @@ export function registerPluginRoutes(
         400,
       );
     }
-    const groups = await plugins.searchMentions({
-      trigger,
-      query,
-      projectId: projectId !== null && projectId.length > 0 ? projectId : null,
-      threadId: threadId !== null && threadId.length > 0 ? threadId : null,
-      signal: context.req.raw.signal,
+    const cancel = new AbortController();
+    const groups = plugins
+      .searchMentions({
+        trigger,
+        query,
+        projectId:
+          projectId !== null && projectId.length > 0 ? projectId : null,
+        threadId: threadId !== null && threadId.length > 0 ? threadId : null,
+        signal: AbortSignal.any([context.req.raw.signal, cancel.signal]),
+      })
+      [Symbol.asyncIterator]();
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const next = await groups.next();
+        if (next.done) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(encoder.encode(`${JSON.stringify(next.value)}\n`));
+      },
+      async cancel() {
+        cancel.abort();
+        await groups.return?.();
+      },
     });
-    return context.json({ ok: true, groups });
+    return new Response(body, { headers });
   });
 
   app.post("/plugins/:id/cli", async (context) => {
@@ -1117,6 +1142,7 @@ export function registerPluginRoutes(
       lookup.value,
       input,
       callerResolution.caller,
+      { id: getRequestUser(context) },
       context.req.raw.signal,
     );
     if (!outcome.ok) {

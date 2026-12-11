@@ -569,7 +569,7 @@ async function resolveExecutionOptions(
         customModels: listVisibleCustomModels(deps),
         models: serverPlaced?.models ?? [],
         providerId: modelsProvider.id,
-        selectedOnlyModels: [],
+        selectedOnlyModels: serverPlaced?.selectedOnlyModels ?? [],
       },
     );
     return {
@@ -630,14 +630,14 @@ export async function loadServerPlacedProviderModels(
     const listed = (await registration.serverBridge?.listModels()) ?? null;
     return {
       models:
-        listed ??
+        listed?.models ??
         registration.fallbackModels.map((model) => ({
           ...model,
           supportedReasoningEfforts: model.supportedReasoningEfforts.map(
             (effort) => ({ ...effort }),
           ),
         })),
-      selectedOnlyModels: [],
+      selectedOnlyModels: listed?.selectedOnlyModels ?? [],
       modelLoadError: null,
     };
   } catch (error) {

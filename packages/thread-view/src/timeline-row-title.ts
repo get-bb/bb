@@ -26,9 +26,9 @@ import type {
 } from "@bb/server-contract";
 import { assertNever } from "./assert-never.js";
 import { OWNERSHIP_CHANGE_VERBS } from "./family-a-verbs.js";
+import { getFileChangeAction } from "@bb/text-utils";
 import {
   formatFileChangePath,
-  getFileChangeAction,
   getFileChangeActionInfinitive,
   getFileChangeActionPastTense,
   getFileChangeActionPresentTense,
@@ -48,6 +48,7 @@ import {
   fileNameFromPath,
   formatTimelinePath,
 } from "./timeline-path-display.js";
+import { extractThinkingStatusLine } from "./thinking-status-line.js";
 import {
   buildTimelineWorkSummaryLabelParts,
   currentRollUpChild,
@@ -1743,7 +1744,7 @@ function mapSystemTitle(row: TimelineSystemViewRow): TimelineTitle {
     row.systemKind === "operation" && row.operationKind === "compaction";
   const titleText = isReasoning
     ? row.status === "pending"
-      ? "Thinking…"
+      ? (extractThinkingStatusLine(row.detail) ?? "Thinking…")
       : "Thought"
     : isCompaction && row.status === "pending"
       ? `${row.title}…`

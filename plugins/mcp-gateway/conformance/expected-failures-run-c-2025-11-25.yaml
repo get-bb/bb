@@ -1,0 +1,5 @@
+# Run C, 2025-11-25 suite through bb against the era twin's 2026-07-28 face
+# (conformance/upstream/era-twin.ts). Nothing is expected to fail: sampling, a
+# deprecated feature, is passed through to a client that declared it (BB-59).
+server: []
+client: []

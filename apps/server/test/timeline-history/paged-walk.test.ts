@@ -5,6 +5,7 @@ import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { prependOlderTimelineRows } from "@bb/client-core";
 import {
+  MAX_INLINE_OUTPUT_CHARS,
   createConnection,
   events,
   getAppSettings,
@@ -30,10 +31,6 @@ import {
   THREAD_TIMELINE_DEFAULT_SEGMENT_LIMIT,
 } from "../../src/services/threads/timeline.js";
 import type { ThreadTimelinePageRequest } from "../../src/services/threads/timeline-pagination.js";
-import {
-  DEFAULT_MAX_INLINE_OUTPUT_CHARS,
-  shortenTimelineResponseOutputs,
-} from "../../src/services/threads/timeline-output-shortening.js";
 import { describeRowDifference } from "../services/threads/timeline-guard-harness.js";
 
 const SOURCE_DB = process.env.BB_TIMELINE_HISTORY_DB;
@@ -89,7 +86,7 @@ describe.skipIf(SOURCE_DB === undefined)(
             includeClearedContextHistory: settings.keepHistoryAfterContextClear,
             includeDiagnosticOperations: settings.showDiagnosticEvents,
             includeNestedRows: false,
-            maxInlineOutputChars: DEFAULT_MAX_INLINE_OUTPUT_CHARS,
+            maxInlineOutputChars: MAX_INLINE_OUTPUT_CHARS,
             providerDisplayName: resolveThreadProviderDisplayName(
               deps,
               thread.providerId,
@@ -103,10 +100,7 @@ describe.skipIf(SOURCE_DB === undefined)(
           return threadTimelineResponseSchema.parse(
             JSON.parse(
               JSON.stringify({
-                ...shortenTimelineResponseOutputs(response, {
-                  maxInlineOutputChars: DEFAULT_MAX_INLINE_OUTPUT_CHARS,
-                  preview: true,
-                }),
+                ...response,
                 tag: "history",
               }),
             ),

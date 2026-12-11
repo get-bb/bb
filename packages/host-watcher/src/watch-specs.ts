@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isPathWithinDirectory } from "@bb/process-utils";
+import { isExecExitCode, runGit } from "./workspace-root-ignores.js";
 import type {
   ParcelWatcherEventBatch,
   ParcelWatcherSubscribeOptions,
@@ -17,6 +18,11 @@ export interface WatchSubscriptionSpec {
 interface GitMetadataLayout {
   commonDirPath: string;
   gitDirPath: string;
+}
+
+export interface GitWorkTree {
+  prefix: string;
+  workTreePath: string;
 }
 
 export async function canonicalizePath(inputPath: string): Promise<string> {
@@ -72,10 +78,40 @@ async function resolveGitCommonDirectory(gitDirPath: string): Promise<string> {
   }
 }
 
+export async function findGitWorkTree(
+  cwd: string,
+): Promise<GitWorkTree | null> {
+  let output: string;
+  try {
+    output = await runGit({
+      cwd: await canonicalizePath(cwd),
+      gitArgs: ["rev-parse", "--show-toplevel", "--show-prefix"],
+      priority: "background",
+    });
+  } catch (error) {
+    if (isExecExitCode(error, 128)) {
+      return null;
+    }
+    throw error;
+  }
+  const [topLevel = "", prefix = ""] = output.split("\n");
+  if (topLevel.length === 0) {
+    return null;
+  }
+  return {
+    prefix: prefix.replace(/\/+$/u, ""),
+    workTreePath: await canonicalizePath(topLevel),
+  };
+}
+
 async function resolveGitMetadataLayout(
   cwd: string,
 ): Promise<GitMetadataLayout | null> {
-  const gitDirPath = await resolveGitDirectory(cwd);
+  const workTree = await findGitWorkTree(cwd);
+  if (!workTree) {
+    return null;
+  }
+  const gitDirPath = await resolveGitDirectory(workTree.workTreePath);
   if (!gitDirPath) {
     return null;
   }

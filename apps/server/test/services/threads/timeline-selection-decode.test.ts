@@ -10,6 +10,7 @@ import {
   listStoredEventRows,
   noopNotifier,
   type DbConnection,
+  getOwnerUserId,
 } from "@bb/db";
 import { parseStoredEvent } from "../../../src/services/threads/thread-data.js";
 import {
@@ -134,6 +135,7 @@ function addActiveThread(testThread: TestThread) {
   return {
     db: testThread.db,
     thread: createThread(testThread.db, noopNotifier, {
+      createdByUserId: getOwnerUserId(testThread.db),
       projectId: testThread.projectId,
       providerId: "codex",
       status: "active",

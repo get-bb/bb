@@ -8,13 +8,13 @@ import { AppErrorBoundary } from "./components/AppErrorBoundary";
 import { ApplicationUrlDialog } from "./components/ApplicationUrlDialog";
 import { AppToaster } from "./components/AppToaster";
 import { RouteNavigationProvider } from "./components/ui/app-route-anchor";
-import { registerProviderCliInstallQueryClient } from "./components/provider-cli/provider-cli-install-store";
 import { initializePreferredTheme } from "./hooks/useTheme";
 import { initializeFavicon } from "./lib/favicon-color-preference";
 import { installForeignDomMutationGuard } from "./lib/foreign-dom-mutation-guard";
 import { installAppQueryClientBrowserEvents } from "./lib/query-client";
 import { appQueryClient } from "./lib/app-query-client";
-import { seedPluginListFromAppShell } from "./lib/app-shell-plugin-list";
+import { seedPluginShellSummaryFromAppShell } from "./lib/app-shell-plugin-list";
+import { evictPluginShellOnAccessLoss } from "./lib/plugin-shell-access";
 import {
   getAccessState,
   PAIR_ROUTE_PATH,
@@ -41,7 +41,7 @@ installTouchSelectionPassthrough(document);
 Error.stackTraceLimit = 50;
 
 installAppQueryClientBrowserEvents(appQueryClient);
-registerProviderCliInstallQueryClient(appQueryClient);
+evictPluginShellOnAccessLoss(appQueryClient);
 const shellAccess = readAccessStateFromAppShell(document);
 if (window.location.pathname === PAIR_ROUTE_PATH) {
   if (
@@ -61,7 +61,11 @@ watchSessionOnSocketLoss({
   onSocketLost: (listener) => wsManager.onSocketLost(listener),
   readSession: () => sdk.experimental_access.session(),
 });
-seedPluginListFromAppShell(appQueryClient, document, performance.timeOrigin);
+seedPluginShellSummaryFromAppShell(
+  appQueryClient,
+  document,
+  performance.timeOrigin,
+);
 
 initializePreferredTheme();
 applyCachedAppThemeCss();

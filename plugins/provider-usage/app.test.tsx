@@ -4,16 +4,102 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UsageProvider } from "./usage-schema.js";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import {
+  installTestPluginRuntime,
   loadPluginApp,
   mountPluginContentScripts,
   renderSlot,
 } from "@get-bb/plugin-sdk/testing/app";
+
+installTestPluginRuntime();
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("identifies visible percentages as quota used across provider tabs and windows", async () => {
+  const { ProviderUsageStatusContent } = await import("./app.js");
+  const providers: UsageProvider[] = ["Codex", "Claude Code"].map(
+    (displayName) => ({
+      id: displayName,
+      providerId: displayName,
+      displayName,
+      accountLabel: null,
+      logoUrl: null,
+      icon: null,
+      strings: { iconTint: null },
+      signInHint: "Sign in.",
+      expiredHint: "Sign in again.",
+      usage: {
+        status: "ok",
+        accountEmail: null,
+        planLabel: null,
+        windows: [
+          {
+            label: "Five-hour limit",
+            usedPercent: 100,
+            resetsAt: new Date(Date.now() + 3 * 3600_000).toISOString(),
+            cost: null,
+          },
+          {
+            label: "Weekly limit",
+            usedPercent: 25,
+            resetsAt: null,
+            cost: null,
+          },
+        ],
+      },
+    }),
+  );
+  const slot = renderSlot(
+    { component: ProviderUsageStatusContent },
+    {
+      pluginId: "bb--provider-usage",
+      dismiss: () => {},
+      threadMachineId: null,
+      refreshEnabled: false,
+      snapshot: {
+        data: {
+          machines: [
+            {
+              id: "quota-direction-machine",
+              displayName: "Test machine",
+              status: "connected",
+              error: null,
+              providers,
+            },
+          ],
+        },
+        error: null,
+        isRefreshing: false,
+      },
+    },
+  );
+
+  for (const name of ["All accounts", "Codex", "Claude Code"]) {
+    fireEvent.click(slot.getByRole("tab", { name }));
+    const label = slot.getByText("Quota used");
+    expect(label.closest('[hidden], [aria-hidden="true"]')).toBeNull();
+    const rowCount = name === "All accounts" ? 2 : 1;
+    expect(slot.getAllByText("100%")).toHaveLength(rowCount);
+    expect(slot.getAllByText("25%")).toHaveLength(rowCount);
+    expect(
+      slot.getAllByRole("button", {
+        name: /Five-hour limit: 100% used\. Resets /,
+      }),
+    ).toHaveLength(rowCount);
+    const weeklyWindows = slot.getAllByRole("button", {
+      name: "Weekly limit: 25% used. Reset time not reported",
+    });
+    expect(weeklyWindows).toHaveLength(rowCount);
+    expect(slot.getAllByText("3h")).toHaveLength(rowCount);
+    fireEvent.click(weeklyWindows[0]!);
+    expect(
+      slot.getAllByText("Reset time not reported.").length,
+    ).toBeGreaterThan(0);
+  }
 });
 
 function threadOnMachine(
@@ -61,6 +147,7 @@ function threadOnMachine(
     lastReadAt: 1,
     latestAttentionAt: 1,
     experimental_statusChangedAt: 0,
+    experimental_workEnvironmentIds: [],
   };
 }
 
@@ -567,6 +654,72 @@ it.each([
       slot.queryByRole("button", { name: "Retry usage refresh" }),
     ).toBeNull();
   }
+  await mounted.lifecycle.dispose();
+});
+
+it("shortens model-scoped window labels in the sidebar card", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        ok: true,
+        result: {
+          machines: [
+            {
+              id: "host-m4",
+              displayName: "M4",
+              status: "connected",
+              error: null,
+              providers: [
+                {
+                  id: "acp-antigravity",
+                  providerId: "acp-antigravity",
+                  accountLabel: null,
+                  displayName: "Antigravity",
+                  logoUrl: null,
+                  icon: null,
+                  strings: { iconTint: null },
+                  signInHint: "Sign in to Antigravity.",
+                  expiredHint: "Sign in to Antigravity again.",
+                  usage: {
+                    status: "ok",
+                    accountEmail: null,
+                    planLabel: null,
+                    windows: [
+                      "Five-hour limit · Gemini Models",
+                      "Daily limit · Gemini Models",
+                      "Weekly · Gemini Models",
+                    ].map((label) => ({
+                      label,
+                      usedPercent: 10,
+                      resetsAt: null,
+                      cost: null,
+                    })),
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    ),
+  );
+  const app = await loadPluginApp(() => import("./app"));
+  const mounted = await mountPluginContentScripts(app, {
+    pluginId: "bb--provider-usage",
+  });
+  const item = app.experimentalSidebarFooterItems[0];
+  if (item?.kind !== "disclosure") throw new Error("missing disclosure");
+  const slot = renderSlot(
+    item,
+    { dismiss: vi.fn() },
+    { pluginId: "bb--provider-usage" },
+  );
+  await waitFor(() =>
+    expect(slot.getByText("5h · Gemini Models")).toBeTruthy(),
+  );
+  expect(slot.getByText("1d · Gemini Models")).toBeTruthy();
+  expect(slot.getByText("7d · Gemini Models")).toBeTruthy();
   await mounted.lifecycle.dispose();
 });
 

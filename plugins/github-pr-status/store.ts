@@ -316,6 +316,10 @@ export function createPullRequestStore(options: {
       if (cached) cached.fetchedAt = Number.NEGATIVE_INFINITY;
       if (watches.has(environmentId)) void load(environmentId, url);
     },
+    check(environmentId: string): Promise<void> {
+      const url = currentUrl(environmentId);
+      return load(environmentId, url, url === null);
+    },
     recheck(environmentId: string) {
       if (watches.has(environmentId))
         void read(environmentId, { viewer: false });

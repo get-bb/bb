@@ -81,7 +81,7 @@ export const rpcContract = defineRpcContract({
 
 function workspacePath(rootPath: string, relativePath: string): string {
   const path = joinHostPath({ rootPath, relativePath });
-  if (path === null) throw new Error("Workspace path must be absolute");
+  if (path === null) throw new Error("Folder path must be absolute");
   return path;
 }
 
@@ -213,7 +213,7 @@ export default async function plugin(bb: BbPluginApi) {
     }
 
     if (!environment.path) {
-      throw new Error("This environment has no workspace path");
+      throw new Error("This environment has no folder path");
     }
     return {
       path: workspacePath(environment.path, filePath),

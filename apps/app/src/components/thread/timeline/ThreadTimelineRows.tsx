@@ -131,7 +131,7 @@ import {
 } from "./timeline-row-containment.js";
 import { NESTED_TIMELINE_GROUP_LINE_CLASS_NAME } from "./timeline-nested-group-line.js";
 import { GeneratedConversationMessage } from "./GeneratedConversationMessage.js";
-import { useThreadTimelineTurnSummaryDetails } from "@/hooks/queries/thread-panel-queries";
+import { useThreadTimelineTurnSummaryDetails } from "@/hooks/queries/thread-detail-queries";
 import { useThreadTimelineNavigation } from "./ThreadTimelineNavigationContext.js";
 import { type ThreadTimelineTurnSummaryDetailsQueryIdentity } from "@/hooks/queries/query-keys";
 import { useSenderThreadMetadata } from "@/hooks/useSenderThreadMetadataById";
@@ -184,6 +184,7 @@ export interface ThreadTimelineRowsProps {
   isCatchingUpTimeline?: boolean;
   isLoadingOlderTimelineRows?: boolean;
   onLoadOlderRows?: () => Promise<void> | void;
+  onPinnedToLatestRows?: () => void;
   rollUpIdleLabel?: string;
   timelineRows: TimelineRow[];
   threadId?: string;
@@ -226,6 +227,7 @@ interface TimelineRowsListProps {
   isCatchingUpTimeline?: boolean;
   isLoadingOlderTimelineRows?: boolean;
   onLoadOlderRows?: () => Promise<void> | void;
+  onPinnedToLatestRows?: () => void;
   rows: readonly ThreadTimelineViewRow[];
   scopeActive: boolean;
   showAssistantMessageActions: boolean;
@@ -1085,7 +1087,7 @@ function TimelineExpandableBodyContent({
   row,
   showAssistantMessageActions,
 }: TimelineExpandableBodyProps) {
-  const { resolveImageViewSrc } = useTimelineRendererStaticContext();
+  const { projectId, resolveImageViewSrc } = useTimelineRendererStaticContext();
   const workspaceRootPath = useThreadTimelineNavigation()?.workspaceRootPath;
 
   switch (row.kind) {
@@ -1129,6 +1131,7 @@ function TimelineExpandableBodyContent({
       }
       return (
         <WorkRowBodyWithPluginRenderer
+          projectId={projectId}
           row={row}
           resolveImageViewSrc={resolveImageViewSrc}
           workspaceRootPath={workspaceRootPath}
@@ -1157,10 +1160,12 @@ function TimelineExpandableBodyContent({
 }
 
 function WorkRowBodyWithPluginRenderer({
+  projectId,
   row,
   resolveImageViewSrc,
   workspaceRootPath,
 }: {
+  projectId: string | undefined;
   row: TimelineViewWorkRow;
   resolveImageViewSrc: ThreadTimelineImageViewSrcResolver | undefined;
   workspaceRootPath: string | undefined;
@@ -1169,12 +1174,13 @@ function WorkRowBodyWithPluginRenderer({
   const original = useCallback(
     () => (
       <WorkRowBody
+        projectId={projectId}
         row={row}
         resolveImageViewSrc={resolveImageViewSrc}
         workspaceRootPath={workspaceRootPath}
       />
     ),
-    [resolveImageViewSrc, row, workspaceRootPath],
+    [projectId, resolveImageViewSrc, row, workspaceRootPath],
   );
   if (slot !== null && isPluginRenderableWorkRow(row)) {
     return (
@@ -2171,6 +2177,7 @@ function TimelineRowsList({
   isCatchingUpTimeline,
   isLoadingOlderTimelineRows,
   onLoadOlderRows,
+  onPinnedToLatestRows,
   rows,
   scopeActive,
   showAssistantMessageActions,
@@ -2249,6 +2256,30 @@ function TimelineRowsList({
     return keys;
   }, [items, rowKeyAliases, rows, stableSearchExpandedRowIds]);
   const isTopLevelList = spacing === "top-level";
+  const searchTarget = useSearchMessageLocation().target;
+  const canReleaseRowsAboveLatest =
+    isTopLevelList &&
+    detailScrollRoot === null &&
+    searchTarget === null &&
+    !isInitialRevealPending &&
+    isLoadingOlderTimelineRows !== true;
+  const isAtBottom = bottomAnchor?.isAtBottom === true;
+  useEffect(() => {
+    if (
+      !canReleaseRowsAboveLatest ||
+      !isAtBottom ||
+      bottomAnchor?.positionKeeper.isAttached() !== true
+    ) {
+      return;
+    }
+    onPinnedToLatestRows?.();
+  }, [
+    bottomAnchor,
+    canReleaseRowsAboveLatest,
+    isAtBottom,
+    onPinnedToLatestRows,
+    rows,
+  ]);
   return (
     <TimelineSearchExpansionContext.Provider value={stableSearchExpandedRowIds}>
       <div
@@ -2587,6 +2618,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
                               props.isLoadingOlderTimelineRows
                             }
                             onLoadOlderRows={props.onLoadOlderRows}
+                            onPinnedToLatestRows={props.onPinnedToLatestRows}
                             rows={rows}
                             scopeActive={scopeActive}
                             showAssistantMessageActions={true}

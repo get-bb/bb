@@ -51,6 +51,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
@@ -600,9 +601,10 @@ export function PropertiesRail({
               key={thread.id}
               className="flex items-center gap-1.5 font-medium text-success"
             >
-              <span
+              <ActivityMotion
+                motion="pulse"
                 aria-hidden
-                className="size-1.5 shrink-0 animate-pulse rounded-full bg-success"
+                className="size-1.5 shrink-0 rounded-full bg-success"
               />
               <span className="truncate">
                 {thread.presetName}{" "}

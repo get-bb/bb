@@ -14,14 +14,17 @@ import type {
 } from "./manage.js";
 import { signInCommands } from "./oauth/cli.js";
 import type { SignInService } from "./oauth/sign-in.js";
+import { commandLine } from "./stdio/spec.js";
 import type {
   AccessEntry,
   Connection,
   ConnectionProbe,
   ConnectionService,
 } from "./service.js";
-import { TOKEN_HEADER } from "./tokens.js";
-import type { SessionTokens } from "./tokens.js";
+import { exposedUri } from "./engine/names.js";
+import type { SkillLoader } from "./skill-loader.js";
+import { CLI_TOKEN_TTL_MAX_MS, TOKEN_HEADER } from "./tokens.js";
+import type { CliToken, SessionTokens } from "./tokens.js";
 
 const JSON_OPTION = {
   type: "boolean",
@@ -155,7 +158,29 @@ function homeOf(value: string): string | null {
 }
 
 const TOKEN_TTL_DEFAULT_MS = 60 * 60_000;
-const TOKEN_TTL_MAX_MS = 24 * 60 * 60_000;
+
+const at = (time: number | null): string | null =>
+  time === null ? null : new Date(time).toISOString();
+
+function tokenScope(token: CliToken): string {
+  if (token.threadId !== null) return `thread ${token.threadId}`;
+  if (token.projectId !== null) return `project ${token.projectId}`;
+  return "global connections";
+}
+
+function describeToken(token: CliToken): string {
+  return [
+    token.id,
+    token.name ?? "CLI",
+    tokenScope(token),
+    `created ${at(token.createdAt)}`,
+    `expires ${at(token.expiresAt)}`,
+    token.lastUsedAt === null
+      ? "never used"
+      : `last used ${at(token.lastUsedAt)}`,
+    ...(token.revokedAt === null ? [] : [`revoked ${at(token.revokedAt)}`]),
+  ].join("  ");
+}
 
 const jsonObjectSchema = z.record(z.string(), z.unknown());
 
@@ -168,6 +193,7 @@ export interface CliDependencies {
   tokens: SessionTokens;
   signIn: SignInService;
   manage: Manage;
+  skills: SkillLoader;
 
   endpoint(): string;
   projectOfThread(threadId: string): Promise<string>;
@@ -228,7 +254,9 @@ function describeProbe(probe: ConnectionProbe): string {
     ? `Reached ${probe.serverName} ${probe.serverVersion} (protocol ${probe.protocolVersion}, ${probe.toolCount} ${probe.toolCount === 1 ? "tool" : "tools"}).`
     : probe.reason === "needs_sign_in"
       ? "The server needs you to sign in: run `bb mcp-gateway sign-in <connection>` and open the address it prints."
-      : `Could not reach the server: ${probe.error}`;
+      : probe.reason === "needs_approval"
+        ? "The command runs only after you approve it: run `bb mcp-gateway approve <connection>` to see what it runs."
+        : `Could not reach the server: ${probe.error}`;
 }
 
 function describeConnection(connection: Connection): string {
@@ -242,8 +270,64 @@ function describeConnection(connection: Connection): string {
       : connection.signIn.needsMoreAccess
         ? "  signed in, needs more access"
         : "  signed in";
-  return `${connection.slug}  ${connection.enabled ? "on " : "off"}  ${connection.name}  ${connection.url}${headers}${signIn}`;
+  const target =
+    connection.command === null
+      ? (connection.url ?? "")
+      : `${commandLine(connection.command)}  ${launchStatus(connection)}`;
+  return `${connection.slug}  ${connection.enabled ? "on " : "off"}  ${connection.name}  ${target}${headers}${signIn}`;
 }
+
+function launchStatus(connection: Connection): string {
+  const launch = connection.launch;
+  if (launch === null) return "";
+  if (!launch.approved) return "needs approval";
+  if (launch.missingValues.length > 0)
+    return `needs values: ${launch.missingValues.join(", ")}`;
+  return launch.running > 0 ? "running" : "approved";
+}
+
+function describeLaunch(
+  connection: Connection,
+  machine: string,
+  digest: string,
+): string {
+  const spec = connection.command;
+  if (spec === null) return `${connection.name} runs no command.`;
+  return [
+    `${connection.name} (${connection.slug})`,
+    `Machine: ${machine}`,
+    `Command: ${commandLine(spec)}`,
+    `Working directory: ${spec.cwd ?? "the home directory"}`,
+    `Environment: ${spec.env.length === 0 ? "none" : spec.env.join(", ")}`,
+    `Status: ${launchStatus(connection)}`,
+    `Digest: ${digest}`,
+  ].join("\n");
+}
+
+const COMMAND_OPTIONS = {
+  arg: {
+    type: "string",
+    repeatable: true,
+    description:
+      "One argument, passed as is: no shell, nothing expanded. Repeat in order",
+  },
+  machine: {
+    type: "string",
+    description:
+      "The machine it runs on, by name or id. From a thread, defaults to the thread's machine",
+  },
+  cwd: {
+    type: "string",
+    description:
+      "Absolute working directory on that machine; defaults to the home directory",
+  },
+  env: {
+    type: "string",
+    repeatable: true,
+    description:
+      "The name of an environment variable it gets. You enter the value later with `set-env`, or on the card in a thread",
+  },
+} as const;
 
 function describeAccess(entry: AccessEntry): string {
   const why =
@@ -252,7 +336,14 @@ function describeAccess(entry: AccessEntry): string {
 }
 
 export function createCli(dependencies: CliDependencies) {
-  const { service, gateway, tokens, manage } = dependencies;
+  const { service, gateway, tokens, manage, skills } = dependencies;
+  const refusing = <T>(run: () => T): T => {
+    try {
+      return run();
+    } catch (error) {
+      return refuse(error);
+    }
+  };
   const inThread = async (
     context: PluginCliContext,
   ): Promise<ManageContext | null> => {
@@ -265,6 +356,31 @@ export function createCli(dependencies: CliDependencies) {
       signal: new AbortController().signal,
       via: "cli",
     };
+  };
+  const machineOf = async (
+    reference: string,
+  ): Promise<{ id: string; name: string }> => {
+    const { machines } = await dependencies.machines();
+    const wanted = reference.trim().toLowerCase();
+    const found =
+      machines.find((machine) => machine.id === reference.trim()) ??
+      machines.filter((machine) => machine.name.toLowerCase() === wanted);
+    const match = Array.isArray(found)
+      ? found.length === 1
+        ? found[0]
+        : undefined
+      : found;
+    if (match === undefined) {
+      throw new PluginCliError(`No single machine "${reference}"`, {
+        code: "invalid_input",
+        hint: `The machines are: ${machines.map((machine) => `${machine.name} (${machine.id})`).join(", ") || "none"}.`,
+      });
+    }
+    return { id: match.id, name: match.name };
+  };
+  const machineName = async (hostId: string): Promise<string> => {
+    const { machines } = await dependencies.machines();
+    return machines.find((machine) => machine.id === hostId)?.name ?? hostId;
   };
   return defineCli({
     name: "mcp-gateway",
@@ -446,9 +562,31 @@ export function createCli(dependencies: CliDependencies) {
           },
           era: ERA_OPTION,
           home: HOME_OPTION,
+          program: {
+            type: "string",
+            description:
+              "For a local command: the new program. Any change to what it runs needs a new approval",
+          },
+          ...COMMAND_OPTIONS,
+          "clear-args": {
+            type: "boolean",
+            description: "For a local command: run it without arguments",
+          },
+          "clear-env": {
+            type: "boolean",
+            description:
+              "For a local command: give it no environment variables",
+          },
+          "home-dir": {
+            type: "boolean",
+            description: "For a local command: run it in the home directory",
+          },
           json: JSON_OPTION,
         },
         constraints: [
+          { kind: "at-most-one", options: ["arg", "clear-args"] },
+          { kind: "at-most-one", options: ["env", "clear-env"] },
+          { kind: "at-most-one", options: ["cwd", "home-dir"] },
           { kind: "at-most-one", options: ["clear-headers", "header"] },
           { kind: "at-most-one", options: ["clear-headers", "bearer"] },
           { kind: "at-most-one", options: ["clear-headers", "ask-header"] },
@@ -456,6 +594,89 @@ export function createCli(dependencies: CliDependencies) {
         async run(input, context) {
           try {
             const thread = await inThread(context);
+            const changesCommand =
+              input.options.program !== undefined ||
+              (input.options.arg ?? []).length > 0 ||
+              (input.options.env ?? []).length > 0 ||
+              input.options.cwd !== undefined ||
+              input.options.machine !== undefined ||
+              input.options["clear-args"] === true ||
+              input.options["clear-env"] === true ||
+              input.options["home-dir"] === true;
+            if (changesCommand) {
+              const current = service.get(input.positionals.connection);
+              if (current.command === null) {
+                throw new PluginCliError(
+                  `${current.name} connects to an address and runs no command`,
+                  {
+                    code: "invalid_input",
+                    hint: "Use --url to change its address.",
+                  },
+                );
+              }
+              const spec = current.command;
+              const machine =
+                input.options.machine === undefined
+                  ? { id: spec.hostId, name: await machineName(spec.hostId) }
+                  : await machineOf(input.options.machine);
+              const next = {
+                command: input.options.program ?? spec.command,
+                args:
+                  input.options["clear-args"] === true
+                    ? []
+                    : (input.options.arg ?? []).length > 0
+                      ? (input.options.arg ?? [])
+                      : spec.args,
+                cwd:
+                  input.options["home-dir"] === true
+                    ? null
+                    : (input.options.cwd ?? spec.cwd),
+                env:
+                  input.options["clear-env"] === true
+                    ? []
+                    : (input.options.env ?? []).length > 0
+                      ? (input.options.env ?? [])
+                      : spec.env,
+              };
+              if (thread !== null) {
+                return fromOutcome(
+                  await manage.update(thread, {
+                    connection: input.positionals.connection,
+                    reason: null,
+                    command: { machine: machine.id, ...next },
+                  }),
+                  input.options.json,
+                );
+              }
+              const review = await service.reviewCommand({
+                hostId: machine.id,
+                ...next,
+              });
+              const connection = await service.update(
+                input.positionals.connection,
+                { command: review.spec },
+              );
+              const launch = connection.launch;
+              return ok(
+                input.options.json
+                  ? JSON.stringify(
+                      { connection, warnings: review.warnings },
+                      null,
+                      2,
+                    )
+                  : [
+                      describeLaunch(
+                        connection,
+                        machine.name,
+                        launch?.digest ?? review.digest,
+                      ),
+                      ...review.warnings,
+                      launch?.approved === true
+                        ? "Approved."
+                        : `It runs nothing until you approve it: \`bb mcp-gateway approve ${connection.slug} --digest ${review.digest}\`.`,
+                    ].join("\n"),
+              );
+            }
             const asked = input.options["ask-header"] ?? [];
             if (thread !== null) {
               noSecretsFromThread(
@@ -515,6 +736,280 @@ export function createCli(dependencies: CliDependencies) {
               input.options.json
                 ? JSON.stringify({ connection }, null, 2)
                 : `Updated ${connection.slug}.`,
+            );
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      "add-command": cliCommand({
+        summary:
+          "Connect an MCP server that runs as a command on a machine (stdio). It runs only after you approve it",
+        positionals: [
+          {
+            name: "program",
+            description:
+              "The program to run: an absolute path, or a name found on the machine's PATH",
+            required: true,
+          },
+        ],
+        options: {
+          ...COMMAND_OPTIONS,
+          name: {
+            type: "string",
+            description: "Display name; defaults to the program's name",
+          },
+          slug: {
+            type: "string",
+            description:
+              "Short name that prefixes the server's tools. Defaults to one made from the name",
+            aliases: ["short-name"],
+          },
+          home: ADD_HOME_OPTION,
+          "this-thread-only": THIS_THREAD_ONLY_OPTION,
+          off: {
+            type: "boolean",
+            description:
+              "Off until turned on for a project or thread (`bb mcp-gateway access`)",
+          },
+          json: JSON_OPTION,
+        },
+        async run(input, context) {
+          try {
+            const { program } = input.positionals;
+            const name =
+              input.options.name ?? (program.split(/[\\/]/u).pop() || program);
+            const command = {
+              ...(input.options.machine === undefined
+                ? {}
+                : { machine: input.options.machine }),
+              command: program,
+              args: input.options.arg ?? [],
+              cwd: input.options.cwd ?? null,
+              env: input.options.env ?? [],
+            };
+            const thread = await inThread(context);
+            if (thread !== null) {
+              return fromOutcome(
+                await manage.add(thread, {
+                  name,
+                  command,
+                  ...(input.options.slug === undefined
+                    ? {}
+                    : { slug: input.options.slug }),
+                  home: homeFromThread(
+                    input.options.home,
+                    thread.projectId,
+                    "a connection",
+                  ),
+                  ...(input.options["this-thread-only"] === true
+                    ? { threads: "thread" as const }
+                    : {}),
+                  enabled: input.options.off !== true,
+                  reason: null,
+                }),
+                input.options.json,
+              );
+            }
+            onlyThisThreadNeedsThread(input.options["this-thread-only"]);
+            if (input.options.machine === undefined) {
+              throw new PluginCliError("Name the machine the command runs on", {
+                code: "invalid_input",
+                hint: "Pass --machine <name>; `bb mcp-gateway import --help` lists the machines.",
+              });
+            }
+            const machine = await machineOf(input.options.machine);
+            const review = await service.reviewCommand({
+              hostId: machine.id,
+              command: program,
+              args: command.args,
+              cwd: command.cwd,
+              env: command.env,
+            });
+            const { connection } = await service.addCommand(
+              {
+                name,
+                ...(input.options.slug === undefined
+                  ? {}
+                  : { slug: input.options.slug }),
+                command: review.spec,
+                ...(input.options.home === undefined
+                  ? {}
+                  : { homeProjectId: homeOf(input.options.home) }),
+                ...(input.options.off === true ? { enabled: false } : {}),
+              },
+              null,
+            );
+            if (input.options.json)
+              return ok(
+                JSON.stringify(
+                  {
+                    connection,
+                    digest: review.digest,
+                    warnings: review.warnings,
+                  },
+                  null,
+                  2,
+                ),
+              );
+            return ok(
+              [
+                `Added "${connection.name}" as ${connection.slug}. It runs nothing until you approve it.`,
+                describeLaunch(connection, machine.name, review.digest),
+                ...review.warnings,
+                `Approve it with \`bb mcp-gateway approve ${connection.slug} --digest ${review.digest}\`.`,
+              ].join("\n"),
+            );
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      approve: cliCommand({
+        summary:
+          "Show exactly what a local command runs, and approve it to run. From a thread, asks the person with a card",
+        positionals: [CONNECTION_POSITIONAL],
+        options: {
+          digest: {
+            type: "string",
+            description:
+              "The digest printed without it: approves only that exact command",
+          },
+          json: JSON_OPTION,
+        },
+        async run(input, context) {
+          try {
+            const thread = await inThread(context);
+            if (thread !== null) {
+              return fromOutcome(
+                await manage.approveLaunch(thread, {
+                  connection: input.positionals.connection,
+                  reason: null,
+                }),
+                input.options.json,
+              );
+            }
+            const connection = service.get(input.positionals.connection);
+            const launch = connection.launch;
+            if (connection.command === null || launch === null) {
+              return ok(`${connection.name} runs no command.`);
+            }
+            const machine = await machineName(connection.command.hostId);
+            if (input.options.digest === undefined) {
+              return input.options.json
+                ? ok(JSON.stringify({ connection }, null, 2))
+                : ok(
+                    [
+                      describeLaunch(connection, machine, launch.digest),
+                      launch.approved
+                        ? "Approved."
+                        : `Approve exactly this with \`bb mcp-gateway approve ${connection.slug} --digest ${launch.digest}\`.`,
+                    ].join("\n"),
+                  );
+            }
+            const { connection: approved, probe } = await service.approveLaunch(
+              connection.id,
+              input.options.digest,
+              "user:cli",
+            );
+            if (input.options.json)
+              return ok(
+                JSON.stringify({ connection: approved, probe }, null, 2),
+              );
+            return ok(
+              `Approved: ${approved.name} runs on ${machine}.\n${probe === null ? "" : describeProbe(probe)}`.trim(),
+            );
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      revoke: cliCommand({
+        summary:
+          "Take back a local command's approval and stop it. It asks again before it next runs",
+        positionals: [CONNECTION_POSITIONAL],
+        options: { json: JSON_OPTION },
+        async run(input) {
+          try {
+            const connection = await service.revokeLaunch(
+              input.positionals.connection,
+            );
+            return ok(
+              input.options.json
+                ? JSON.stringify({ connection }, null, 2)
+                : `${connection.slug} is stopped and needs approval again.`,
+            );
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      "set-env": cliCommand({
+        summary:
+          "Enter the value of one of a local command's environment variables, from a terminal",
+        positionals: [
+          CONNECTION_POSITIONAL,
+          {
+            name: "name",
+            description: "The variable's name, as the connection lists it",
+            required: true,
+          },
+        ],
+        options: {
+          value: {
+            type: "string",
+            stdin: true,
+            description:
+              "The value. Pipe it with --value-stdin to keep it out of the process list",
+          },
+          json: JSON_OPTION,
+        },
+        async run(input, context) {
+          try {
+            const thread = await inThread(context);
+            if (thread !== null) {
+              throw new PluginCliError(
+                "From a thread, values are typed by the person, not passed on the command line",
+                {
+                  code: "secret_in_thread",
+                  hint: "Run `bb mcp-gateway approve <connection>`: the card asks the person for any missing value.",
+                },
+              );
+            }
+            if (input.options.value === undefined) {
+              throw new PluginCliError("Give the value", {
+                code: "invalid_input",
+                hint: 'Pipe it: printf %s "$VALUE" | bb mcp-gateway set-env <connection> <name> --value-stdin.',
+              });
+            }
+            const connection = await service.setEnvValues(
+              input.positionals.connection,
+              { [input.positionals.name]: input.options.value },
+            );
+            return ok(
+              input.options.json
+                ? JSON.stringify({ connection }, null, 2)
+                : `Saved ${input.positionals.name} for ${connection.slug}.`,
+            );
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      logs: cliCommand({
+        summary:
+          "Show what a local command wrote to stderr lately, and when it started and stopped. Values are hidden",
+        positionals: [CONNECTION_POSITIONAL],
+        options: { json: JSON_OPTION },
+        async run(input) {
+          try {
+            const lines = service.logs(input.positionals.connection);
+            return ok(
+              input.options.json
+                ? JSON.stringify({ lines }, null, 2)
+                : lines.length === 0
+                  ? "Nothing logged yet."
+                  : lines.join("\n"),
             );
           } catch (error) {
             return refuse(error);
@@ -844,6 +1339,269 @@ export function createCli(dependencies: CliDependencies) {
           };
         },
       }),
+      resources: cliCommand({
+        summary:
+          "List the resources, resource templates and prompts agents can use",
+        positionals: [
+          {
+            ...CONNECTION_POSITIONAL,
+            required: false,
+            description: "Only this connection's",
+          },
+        ],
+        options: { json: JSON_OPTION },
+        async run(input, context) {
+          const scope = {
+            threadId: context.threadId ?? null,
+            projectId: context.projectId ?? null,
+          };
+          const only = input.positionals.connection;
+          const [listed, prompted] = await Promise.all([
+            gateway.listResources(scope),
+            gateway.listPrompts(scope),
+          ]);
+          const mine = <T extends { connection: { slug: string } }>(
+            entries: T[],
+          ): T[] =>
+            only === undefined
+              ? entries
+              : entries.filter((entry) => entry.connection.slug === only);
+          const failed = [...listed.failed, ...prompted.failed].filter(
+            (entry, index, all) =>
+              (only === undefined || entry.slug === only) &&
+              all.findIndex((other) => other.slug === entry.slug) === index,
+          );
+          const listing = {
+            resources: mine(listed.resources).map((entry) => entry.item),
+            templates: mine(listed.templates).map((entry) => entry.item),
+            prompts: mine(prompted.prompts).map((entry) => entry.item),
+            failed: failed.map((entry) => ({
+              connection: entry.slug,
+              error: entry.error,
+            })),
+          };
+          if (input.options.json) return ok(JSON.stringify(listing, null, 2));
+          const line = (name: string, description: string | undefined) =>
+            `${name}  ${(description ?? "").split("\n")[0] ?? ""}`.trimEnd();
+          const lines = [
+            ...listing.resources.map((item) =>
+              line(item.uri, item.description ?? item.name),
+            ),
+            ...listing.templates.map((item) =>
+              line(item.uriTemplate, item.description ?? item.name),
+            ),
+            ...listing.prompts.map((item) =>
+              line(`prompt ${item.name}`, item.description),
+            ),
+            ...listing.failed.map(
+              (entry) => `${entry.connection}: not reachable (${entry.error})`,
+            ),
+          ];
+          return ok(
+            lines.length === 0 ? "No resources or prompts." : lines.join("\n"),
+          );
+        },
+      }),
+      skills: cliCommand({
+        summary: "List the skills of the connections, or of one connection",
+        positionals: [
+          {
+            ...CONNECTION_POSITIONAL,
+            required: false,
+            description: "Only this connection's",
+          },
+        ],
+        options: { json: JSON_OPTION },
+        async run(input, context) {
+          const only = input.positionals.connection;
+          if (only !== undefined) {
+            const connection = refusing(() => service.get(only));
+            const listed = await skills.ofConnection({
+              id: connection.id,
+              slug: connection.slug,
+              name: connection.name,
+            });
+            if (input.options.json) return ok(JSON.stringify(listed, null, 2));
+            const lines = listed.skills.map((skill) =>
+              `${exposedUri(connection.slug, skill.uri)}  ${skill.description.split("\n")[0] ?? ""}`.trimEnd(),
+            );
+            if (listed.error !== null) {
+              lines.push(`${connection.slug}: not reachable (${listed.error})`);
+            }
+            return ok(lines.length === 0 ? "No skills." : lines.join("\n"));
+          }
+          const threadId = context.threadId ?? null;
+          const { skills: listed, failed } = await skills.list({
+            tokenId: threadId === null ? "cli" : `thread:${threadId}`,
+            threadId,
+            projectId: context.projectId ?? null,
+            hostId: null,
+          });
+          if (input.options.json) {
+            return ok(JSON.stringify({ skills: listed, failed }, null, 2));
+          }
+          const lines = [
+            ...listed.map((skill) =>
+              `${skill.skill}  ${skill.description.split("\n")[0] ?? ""}`.trimEnd(),
+            ),
+            ...failed.map(
+              (entry) => `${entry.slug}: not reachable (${entry.error})`,
+            ),
+          ];
+          return ok(lines.length === 0 ? "No skills." : lines.join("\n"));
+        },
+      }),
+      "load-skill": cliCommand({
+        summary: "Print a connection's skill",
+        positionals: [
+          {
+            name: "skill",
+            description:
+              "The skill's address from `bb mcp-gateway skills`, such as skill://docs/refunds/SKILL.md",
+            required: true,
+          },
+        ],
+        async run(input, context) {
+          const outcome = await skills.load(
+            {
+              threadId: context.threadId ?? null,
+              projectId: context.projectId ?? null,
+              via: "command",
+            },
+            { skill: input.positionals.skill },
+            context.signal ?? new AbortController().signal,
+          );
+          if (outcome.status !== "loaded") {
+            throw new PluginCliError(outcome.message, {
+              code: "skill_not_loaded",
+              hint: "Run `bb mcp-gateway skills` for the addresses.",
+            });
+          }
+          return ok(outcome.text);
+        },
+      }),
+      read: cliCommand({
+        summary:
+          "Read a resource by the address `bb mcp-gateway resources` shows",
+        positionals: [
+          {
+            name: "uri",
+            description:
+              "The resource's address, such as docs+file:///README.md",
+            required: true,
+          },
+        ],
+        options: { json: JSON_OPTION },
+        async run(input, context) {
+          const threadId = context.threadId ?? null;
+          try {
+            const result = await gateway.readResource({
+              uri: input.positionals.uri,
+              principal: {
+                tokenId: threadId === null ? "cli" : `thread:${threadId}`,
+                threadId,
+                projectId: context.projectId ?? null,
+                hostId: null,
+              },
+              signal: context.signal ?? new AbortController().signal,
+            });
+            if (input.options.json) return ok(JSON.stringify(result, null, 2));
+            return ok(
+              result.contents
+                .map((entry) =>
+                  "text" in entry
+                    ? entry.text
+                    : `[${entry.mimeType ?? "binary"} content of ${entry.uri}]`,
+                )
+                .join("\n"),
+            );
+          } catch (error) {
+            throw new PluginCliError(
+              error instanceof Error ? error.message : String(error),
+              {
+                code: "read_failed",
+                hint: "Run `bb mcp-gateway resources` for the addresses you can read.",
+              },
+            );
+          }
+        },
+      }),
+      prompt: cliCommand({
+        summary: "Get a prompt by the name `bb mcp-gateway resources` shows",
+        positionals: [
+          {
+            name: "prompt",
+            description: "Prompt name, such as sentry__triage",
+            required: true,
+          },
+        ],
+        options: {
+          args: {
+            type: "string",
+            description:
+              "The prompt's arguments as a JSON object of strings. Defaults to {}",
+            aliases: ["arguments"],
+          },
+          json: JSON_OPTION,
+        },
+        async run(input, context) {
+          let args: Record<string, string> = {};
+          if (input.options.args !== undefined) {
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(input.options.args);
+            } catch {
+              parsed = undefined;
+            }
+            const object = z.record(z.string(), z.string()).safeParse(parsed);
+            if (!object.success) {
+              throw new PluginCliError(
+                "--args is not a JSON object of strings",
+                {
+                  code: "invalid_input",
+                  hint: `Pass the arguments as JSON, for example --args '{"who":"Ada"}'.`,
+                },
+              );
+            }
+            args = object.data;
+          }
+          const threadId = context.threadId ?? null;
+          try {
+            const result = await gateway.getPrompt({
+              name: input.positionals.prompt,
+              arguments: args,
+              principal: {
+                tokenId: threadId === null ? "cli" : `thread:${threadId}`,
+                threadId,
+                projectId: context.projectId ?? null,
+                hostId: null,
+              },
+              signal: context.signal ?? new AbortController().signal,
+            });
+            if (input.options.json) return ok(JSON.stringify(result, null, 2));
+            return ok(
+              result.messages
+                .map(
+                  (message) =>
+                    `${message.role}: ${
+                      message.content.type === "text"
+                        ? message.content.text
+                        : `[${message.content.type}]`
+                    }`,
+                )
+                .join("\n"),
+            );
+          } catch (error) {
+            throw new PluginCliError(
+              error instanceof Error ? error.message : String(error),
+              {
+                code: "prompt_failed",
+                hint: "Run `bb mcp-gateway resources` for the prompts you can get.",
+              },
+            );
+          }
+        },
+      }),
       token: cliCommand({
         summary:
           "Print the address and a short-lived token for pointing an MCP client at the gateway by hand",
@@ -857,31 +1615,47 @@ export function createCli(dependencies: CliDependencies) {
             type: "duration",
             defaultUnit: "m",
             min: 1_000,
-            max: TOKEN_TTL_MAX_MS,
+            max: CLI_TOKEN_TTL_MAX_MS,
             default: TOKEN_TTL_DEFAULT_MS,
             description:
               "How long the token lasts, from 1s to 24h. Defaults to 1h",
+          },
+          name: {
+            type: "string",
+            description:
+              "A name for the client, shown by `bb mcp-gateway tokens`. Defaults to CLI",
           },
           json: JSON_OPTION,
         },
         async run(input, context) {
           const ttlMs = input.options.ttl;
+          const name = input.options.name?.trim() || null;
           const threadId = input.options.thread ?? context.threadId ?? null;
           const projectId =
             input.options.thread === undefined
               ? (context.projectId ?? null)
               : await dependencies.projectOfThread(input.options.thread);
-          const token = tokens.mint({
+          const minted = tokens.mint({
             threadId,
             projectId,
             hostId: null,
             ttlMs,
+            name,
           });
           const url = dependencies.endpoint();
           if (input.options.json) {
             return ok(
               JSON.stringify(
-                { url, header: TOKEN_HEADER, token, threadId, ttlMs },
+                {
+                  url,
+                  header: TOKEN_HEADER,
+                  token: minted.token,
+                  id: minted.id,
+                  name,
+                  threadId,
+                  ttlMs,
+                  expiresAt: at(minted.expiresAt),
+                },
                 null,
                 2,
               ),
@@ -890,9 +1664,85 @@ export function createCli(dependencies: CliDependencies) {
           return ok(
             [
               `Address: ${url}`,
-              `Header:  ${TOKEN_HEADER}: ${token}`,
+              `Header:  ${TOKEN_HEADER}: ${minted.token}`,
               "One connection only: add ?connection=<short name> to the address.",
+              `Token id ${minted.id}, expires ${at(minted.expiresAt)}. \`bb mcp-gateway revoke-token ${minted.id}\` ends it sooner.`,
             ].join("\n"),
+          );
+        },
+      }),
+      tokens: cliCommand({
+        summary:
+          "List the tokens `bb mcp-gateway token` printed that have not expired yet, without their secrets",
+        options: { json: JSON_OPTION },
+        run(input) {
+          const listed = tokens.listCli();
+          if (input.options.json) {
+            return ok(
+              JSON.stringify(
+                {
+                  tokens: listed.map((token) => ({
+                    id: token.id,
+                    name: token.name ?? "CLI",
+                    scope: {
+                      threadId: token.threadId,
+                      projectId: token.projectId,
+                    },
+                    createdAt: at(token.createdAt),
+                    expiresAt: at(token.expiresAt),
+                    lastUsedAt: at(token.lastUsedAt),
+                    revokedAt: at(token.revokedAt),
+                  })),
+                },
+                null,
+                2,
+              ),
+            );
+          }
+          return ok(
+            listed.length === 0
+              ? "No tokens."
+              : listed.map(describeToken).join("\n"),
+          );
+        },
+      }),
+      "revoke-token": cliCommand({
+        summary:
+          "Revoke a token `bb mcp-gateway token` printed, and end its calls and sessions in flight",
+        positionals: [
+          {
+            name: "id",
+            description: "The token's id, from `bb mcp-gateway tokens`",
+            required: true,
+          },
+        ],
+        options: { json: JSON_OPTION },
+        async run(input, context) {
+          if (context.threadId !== undefined) {
+            throw new PluginCliError(
+              "Only the person can revoke a gateway token, not an agent in a thread",
+              {
+                code: "forbidden",
+                hint: "Run `bb mcp-gateway revoke-token <id>` in a terminal outside bb's threads.",
+              },
+            );
+          }
+          const { id } = input.positionals;
+          const outcome = tokens.revokeCli(id);
+          if (outcome === "not_found") {
+            throw new PluginCliError(`No token "${id}" that has not expired`, {
+              code: "token_not_found",
+              hint: "Run `bb mcp-gateway tokens` to see the tokens.",
+            });
+          }
+          const ended = outcome === "revoked" ? await gateway.endToken(id) : 0;
+          if (input.options.json) {
+            return ok(JSON.stringify({ id, outcome, ended }, null, 2));
+          }
+          return ok(
+            outcome === "already_revoked"
+              ? `Token ${id} was already revoked.`
+              : `Revoked token ${id}. Ended ${ended} ${ended === 1 ? "call or session" : "calls and sessions"} in flight.`,
           );
         },
       }),

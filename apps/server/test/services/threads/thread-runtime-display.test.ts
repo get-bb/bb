@@ -18,6 +18,7 @@ import {
   updateThread,
   type DbConnection,
   type ThreadWithPendingInteractionState,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import {
@@ -216,6 +217,7 @@ function createThreadWithEnvironment(args: CreateThreadWithEnvironmentArgs) {
           },
   });
   const thread = createThread(args.db, noopNotifier, {
+    createdByUserId: getOwnerUserId(args.db),
     projectId: project.id,
     environmentId: environment.id,
     providerId: args.providerId ?? "codex",
@@ -230,6 +232,7 @@ function createThreadListEntry(
 ): ThreadWithPendingInteractionState {
   return {
     ...args.thread,
+    createdByUserId: "usr_owner",
     modelOverride: null,
     reasoningLevelOverride: null,
     storageDeletedAt: null,
@@ -260,6 +263,7 @@ describe("thread runtime display", () => {
         status: "idle",
       });
       const child = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: parent.projectId,
         environmentId: parent.environmentId,
         parentThreadId: parent.id,
@@ -455,6 +459,7 @@ describe("thread runtime display", () => {
     const { db, hostId, hub } = setup();
     const { project } = createThreadWithEnvironment({ db, hostId });
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       environmentId: null,
       providerId: "codex",
@@ -566,6 +571,7 @@ describe("thread runtime display", () => {
     ]) {
       for (let index = 0; index < count; index += 1) {
         createQueuedThreadMessage(db, noopNotifier, {
+          senderUserId: null,
           threadId: thread.id,
           content: [{ type: "text", text: `queued ${index}`, mentions: [] }],
           model: "gpt-5",

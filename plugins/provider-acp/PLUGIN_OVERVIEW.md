@@ -12,7 +12,7 @@ Use one bb workspace with the coding agents you already run on your machine. Thi
 
 ## How it works
 
-The plugin launches the agent command on the host machine and talks to it over ACP. Grok Build is always visible. The other agents appear after bb finds their command on a connected host. A background probe checks what each installed agent supports and updates the provider.
+The plugin launches the agent command on the host machine and talks to it over ACP. Grok Build is always visible. The other agents appear after bb finds their command on a connected host. The first time an opencode, omp, Hermes Agent or Antigravity thread runs on a machine, bb asks that agent whether it supports forking and hides Fork if it does not.
 
 ## Requirements
 

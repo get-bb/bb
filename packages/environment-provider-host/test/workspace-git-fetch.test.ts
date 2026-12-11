@@ -54,7 +54,9 @@ describe("background Git authentication", () => {
   it.each(["GIT_ASKPASS", "core.askPass", "SSH_ASKPASS"])(
     "suppresses %s on HTTP authentication while preserving explicit refresh prompts",
     async (setting) => {
-      const repo = await initRepo(await makeTempDir("bb-git-fetch-"));
+      const repo = await initRepo(await makeTempDir("bb-git-fetch-"), {
+        commit: false,
+      });
       const log = path.join(repo, "prompts.log");
       const askpass = await writeScript(
         repo,
@@ -70,7 +72,9 @@ describe("background Git authentication", () => {
         vi.stubEnv(setting, askpass);
       }
       await runGit(["config", "credential.helper", ""], { cwd: repo });
+      let requests = 0;
       const server = http.createServer((_request, response) => {
+        requests += 1;
         response.writeHead(401, {
           "WWW-Authenticate": 'Basic realm="fixture"',
         });
@@ -94,12 +98,13 @@ describe("background Git authentication", () => {
           { cwd: repo },
         );
         await expect(
-          fetchRemoteBranches(repo, { interactive: false, timeoutMs: 2_000 }),
+          fetchRemoteBranches(repo, { interactive: false }),
         ).resolves.toEqual({ status: "failed" });
+        expect(requests).toBeGreaterThan(0);
         expect(await fs.readFile(log, "utf8")).toBe("");
 
         await expect(
-          fetchRemoteBranches(repo, { interactive: true, timeoutMs: 2_000 }),
+          fetchRemoteBranches(repo, { interactive: true }),
         ).resolves.toEqual({ status: "failed" });
         expect(await fs.readFile(log, "utf8")).toContain("Username for");
       } finally {

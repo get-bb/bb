@@ -38,6 +38,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import cors from 'cors';
 import { randomUUID, createHmac } from 'crypto';
 
+// bb patch (BB-63, part 2): createMcpServer, createEventStore, signMrtState
+// and verifyMrtState are exported, unchanged, for era-twin.ts (conformance
+// run C), which builds its twin face from them. Nothing else in this file uses
+// the exports, so the plain server answers exactly as before.
+
 // Server state
 const resourceSubscriptions = new Set<string>();
 const watchedResourceContent = 'Watched resource content';
@@ -45,7 +50,7 @@ const watchedResourceContent = 'Watched resource content';
 // HMAC-based requestState for SEP-2322 MRTR integrity tests
 const MRTR_STATE_SECRET = 'conformance-mrtr-secret-' + randomUUID();
 
-function signMrtState(payload: Record<string, unknown>): string {
+export function signMrtState(payload: Record<string, unknown>): string {
   const data = JSON.stringify(payload);
   const hmac = createHmac('sha256', MRTR_STATE_SECRET)
     .update(data)
@@ -53,7 +58,7 @@ function signMrtState(payload: Record<string, unknown>): string {
   return JSON.stringify({ data, hmac });
 }
 
-function verifyMrtState(raw: string): Record<string, unknown> | null {
+export function verifyMrtState(raw: string): Record<string, unknown> | null {
   try {
     const { data, hmac } = JSON.parse(raw) as { data: string; hmac: string };
     const expected = createHmac('sha256', MRTR_STATE_SECRET)
@@ -126,7 +131,7 @@ const eventStoreData = new Map<
   { eventId: string; message: any; streamId: string }
 >();
 
-function createEventStore(): EventStore {
+export function createEventStore(): EventStore {
   return {
     async storeEvent(streamId: StreamId, message: any): Promise<EventId> {
       const eventId = `${streamId}::${Date.now()}_${randomUUID()}`;
@@ -205,7 +210,7 @@ const JSON_SCHEMA_2020_12_INPUT_SCHEMA = {
 };
 
 // Function to create a new MCP server instance (one per session)
-function createMcpServer() {
+export function createMcpServer() {
   const mcpServer = new McpServer(
     {
       name: 'mcp-conformance-test-server',
@@ -1195,6 +1200,25 @@ interface ListenStream {
 }
 const activeListenStreams: ListenStream[] = [];
 
+// bb patch (BB-63), 1 of 3: SSE framing.
+// Stock fixture: subscriptions/listen, test_streaming_elicitation and
+// test_logging_tool answer with "Content-Type: application/json" and write
+// several newline-separated JSON-RPC messages into that one body.
+// Rule broken, 2026-07-28 basic/transports/streamable-http.mdx, "Sending
+// Messages", item 6: "If the body is a JSON-RPC _request_, the server **MUST**
+// return either `Content-Type: application/json` (a single JSON object) or
+// `Content-Type: text/event-stream` (an SSE response stream)."
+// SDK error (@modelcontextprotocol/client 2.4.0, which bb's gateway uses):
+// "Unexpected non-whitespace character after JSON at position 114"; on the
+// listen stream the client waits for the body to end and never sees a
+// notification.
+// Upstream: still so on modelcontextprotocol/conformance main (96a6f94);
+// reported as issue #531 (listen) and open PR #392 (test_streaming_elicitation),
+// neither merged. Only the framing changes here; the messages are the same.
+function writeSseMessage(res: import('express').Response, message: unknown) {
+  res.write(`event: message\ndata: ${JSON.stringify(message)}\n\n`);
+}
+
 function notifyListenStreams(
   type: 'tools' | 'prompts',
   notificationMethod: string
@@ -1202,17 +1226,15 @@ function notifyListenStreams(
   for (const stream of activeListenStreams) {
     const wants = type === 'tools' ? stream.wantsTools : stream.wantsPrompts;
     if (!wants) continue;
-    stream.res.write(
-      JSON.stringify({
-        jsonrpc: '2.0',
-        method: notificationMethod,
-        params: {
-          _meta: {
-            'io.modelcontextprotocol/subscriptionId': stream.subscriptionId
-          }
+    writeSseMessage(stream.res, {
+      jsonrpc: '2.0',
+      method: notificationMethod,
+      params: {
+        _meta: {
+          'io.modelcontextprotocol/subscriptionId': stream.subscriptionId
         }
-      }) + '\n'
-    );
+      }
+    });
   }
 }
 
@@ -1352,10 +1374,9 @@ app.post('/mcp', async (req, res) => {
     // Subscriptions Listening Endpoint Stream Handler (SSE/Chunked Line)
     if (method === 'subscriptions/listen') {
       res.writeHead(200, {
-        'Content-Type': 'application/json',
+        'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
-        'Transfer-Encoding': 'chunked'
+        Connection: 'keep-alive'
       });
 
       const requestedNotifications = params.notifications || {};
@@ -1378,7 +1399,7 @@ app.post('/mcp', async (req, res) => {
           }
         }
       };
-      res.write(JSON.stringify(ackFrame) + '\n');
+      writeSseMessage(res, ackFrame);
 
       // Keep the stream open and register it so list-changed notifications
       // triggered by later requests are delivered to it. The stream ends when
@@ -1496,6 +1517,27 @@ app.post('/mcp', async (req, res) => {
                 name: 'test_logging_tool',
                 description: 'Diagnostic logging validator tool',
                 inputSchema: { type: 'object', properties: {} }
+              },
+              // bb patch (BB-63), 3 of 3: a tool with an x-mcp-header
+              // parameter. Not a defect of the stock fixture: it simply has no
+              // such tool, so http-custom-header-server-validation reports its
+              // checks as not testable. With this tool the scenario tests the
+              // server in front of the fixture (bb's gateway) against
+              // 2026-07-28 streamable-http.mdx, "Server Behavior for Custom
+              // Headers": "Any server that processes the message body **MUST**
+              // validate that encoded header values, after decoding if
+              // Base64-encoded, match the corresponding values in the request
+              // body."
+              {
+                name: 'test_custom_header',
+                description: 'Echoes a parameter that is mirrored into a header',
+                inputSchema: {
+                  type: 'object',
+                  properties: {
+                    region: { type: 'string', 'x-mcp-header': 'Region' }
+                  },
+                  required: ['region']
+                }
               }
             ],
             // SEP-2549 caching hints are required on cacheable list results.
@@ -2170,57 +2212,83 @@ app.post('/mcp', async (req, res) => {
       }
 
       // Progressive IncompleteResult Stream Generator Handling
+      // bb patch (BB-63), 1 and 2 of 3: SSE framing (see writeSseMessage) and
+      // resultType (see test_logging_tool below).
       if (name === 'test_streaming_elicitation') {
         res.writeHead(200, {
-          'Content-Type': 'application/json',
-          'Transfer-Encoding': 'chunked'
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache'
         });
 
-        res.write(
-          JSON.stringify({
-            jsonrpc: '2.0',
-            method: 'notifications/progress', // Emits standard progress notice
-            params: { progressToken: 'token-abc', total: 100, value: 50 }
-          }) + '\n'
-        );
+        writeSseMessage(res, {
+          jsonrpc: '2.0',
+          method: 'notifications/progress', // Emits standard progress notice
+          params: { progressToken: 'token-abc', total: 100, value: 50 }
+        });
 
-        return res.end(
-          JSON.stringify({
-            jsonrpc: '2.0',
-            id,
-            result: { content: [{ type: 'text', text: 'Streaming complete' }] }
-          })
-        );
+        writeSseMessage(res, {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            resultType: 'complete',
+            content: [{ type: 'text', text: 'Streaming complete' }]
+          }
+        });
+        return res.end();
+      }
+
+      if (name === 'test_custom_header') {
+        return sendStatelessJson(res, method, {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            content: [
+              { type: 'text', text: `region: ${String(params.arguments?.region)}` }
+            ]
+          }
+        });
       }
 
       // Contextual Logging Constraints Verification Handler
+      // bb patch (BB-63), 2 of 3: resultType.
+      // Stock fixture: this result and test_streaming_elicitation's have no
+      // resultType (they bypass normalizeStatelessResponse).
+      // Rule broken, 2026-07-28 basic/index.mdx, "Result responses": "The
+      // `result` **MUST** include a `resultType` field to indicate the type
+      // of the result." (Reading an absent resultType as "complete" is only
+      // "for backward compatibility with servers implementing earlier protocol
+      // versions"; this fixture answers as 2026-07-28.)
+      // SDK error: "Invalid result for tools/call: missing required
+      // resultType — servers implementing protocol revision 2026-07-28 MUST
+      // include it".
+      // Upstream: still so on main (96a6f94); issue #562, open PR #563.
       if (name === 'test_logging_tool') {
         res.writeHead(200, {
-          'Content-Type': 'application/json',
-          'Transfer-Encoding': 'chunked'
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache'
         });
 
         // RULE: No logs allowed if meta configuration lacks explicit log level bounds
         if (meta && meta['io.modelcontextprotocol/logLevel']) {
-          res.write(
-            JSON.stringify({
-              jsonrpc: '2.0',
-              method: 'notifications/message',
-              params: {
-                level: 'info',
-                text: 'Diagnostic trace logging activated'
-              }
-            }) + '\n'
-          );
+          writeSseMessage(res, {
+            jsonrpc: '2.0',
+            method: 'notifications/message',
+            params: {
+              level: 'info',
+              text: 'Diagnostic trace logging activated'
+            }
+          });
         }
 
-        return res.end(
-          JSON.stringify({
-            jsonrpc: '2.0',
-            id,
-            result: { content: [{ type: 'text', text: 'Logging evaluated' }] }
-          })
-        );
+        writeSseMessage(res, {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            resultType: 'complete',
+            content: [{ type: 'text', text: 'Logging evaluated' }]
+          }
+        });
+        return res.end();
       }
 
       // Helper mutation hooks used by dynamic tests to force stream activity

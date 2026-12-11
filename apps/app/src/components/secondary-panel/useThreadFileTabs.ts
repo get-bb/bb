@@ -29,7 +29,7 @@ import {
 } from "@/lib/fixed-panel-tabs-state";
 import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { allowBrowserViewRecreation } from "./browserViewVisibilityCoordinator";
-import { useFileOpenerPreferenceValue } from "@/lib/file-opener-preference";
+import { useFileOpenerPicks } from "@/lib/file-opener-preference";
 import { useExclusiveBootState } from "@/lib/plugin-replacement-preference";
 import {
   createFileOpenerTabForRequest,
@@ -115,6 +115,11 @@ export interface UpdateBrowserTabArgs {
   tabId: string;
   url: string;
   title: string | null;
+}
+
+export interface RenamePluginDetailTabArgs {
+  tabId: string;
+  title: string;
 }
 
 export type OpenSecondaryPanelTabRequest =
@@ -503,7 +508,7 @@ export function useThreadFileTabs({
   ]);
 
   const fileOpeners = usePluginSlotKind("fileOpeners");
-  const fileOpenerPreference = useFileOpenerPreferenceValue();
+  const fileOpenerPicks = useFileOpenerPicks();
   const { bbPluginIds, settledOnce } = useExclusiveBootState();
 
   const openResolvedTab = useCallback(
@@ -515,7 +520,7 @@ export function useThreadFileTabs({
       const openerTab = createFileOpenerTabForRequest({
         boot: { bbPluginIds, settledOnce },
         fileOpeners,
-        preference: fileOpenerPreference,
+        picks: fileOpenerPicks,
         projectHostId,
         projectId,
         request,
@@ -557,7 +562,7 @@ export function useThreadFileTabs({
     },
     [
       bbPluginIds,
-      fileOpenerPreference,
+      fileOpenerPicks,
       fileOpeners,
       settledOnce,
       projectHostId,
@@ -722,6 +727,22 @@ export function useThreadFileTabs({
     [updateFixedPanelTabsState],
   );
 
+  const renamePluginDetailTab = useCallback(
+    ({ tabId, title }: RenamePluginDetailTabArgs) => {
+      updateFixedPanelTabsState((state) => {
+        const tab = findSecondaryPanelTab(state.secondary.tabs, tabId);
+        if (tab?.kind !== "plugin-detail" || tab.title === title) {
+          return state;
+        }
+        return updateSecondaryPanelTabInState({
+          state,
+          tab: { ...tab, title },
+        });
+      });
+    },
+    [updateFixedPanelTabsState],
+  );
+
   const clearActiveFileTabs = useCallback(() => {
     updateFixedPanelTabsState(clearActiveSecondaryFileTabInState);
   }, [updateFixedPanelTabsState]);
@@ -807,6 +828,7 @@ export function useThreadFileTabs({
     openPluginPanel,
     openTab,
     orderedSecondaryFileTabs,
+    renamePluginDetailTab,
     reopenClosedTab,
     reorderTab,
     selectFileSearchResult,

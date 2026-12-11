@@ -14,6 +14,7 @@ import {
 import type {
   experimental_PluginServerBridgeAttachment as Attachment,
   experimental_PluginServerBridgeAttachmentRequest as AttachmentRequest,
+  experimental_PluginServerBridgeAttachmentWriteRequest as AttachmentWriteRequest,
   experimental_PluginServerBridgeHost as BridgeHost,
   experimental_PluginServerBridgeTurnStartParams as TurnStartParams,
 } from "@get-bb/plugin-sdk";
@@ -75,6 +76,11 @@ export interface ConversationAttachments {
     conversationId: ConversationId,
     request: Omit<AttachmentRequest, "threadId">,
   ): Promise<Attachment>;
+
+  write(
+    conversationId: ConversationId,
+    request: Omit<AttachmentWriteRequest, "threadId">,
+  ): Promise<{ path: string }>;
 }
 
 export interface Attachments extends ConversationAttachments {
@@ -497,15 +503,30 @@ export function createAttachments(args: AttachmentsArgs): Attachments {
     return host.readAttachment({ ...request, threadId });
   }
 
-  async function read(
-    conversationId: ConversationId,
-    request: Omit<AttachmentRequest, "threadId">,
-  ): Promise<Attachment> {
+  async function threadOf(conversationId: ConversationId): Promise<string> {
     const threadId = await args.threadOf(conversationId);
     if (threadId === undefined) {
       throw new Error("This conversation belongs to no thread");
     }
-    return readFor(threadId, request);
+    return threadId;
+  }
+
+  async function read(
+    conversationId: ConversationId,
+    request: Omit<AttachmentRequest, "threadId">,
+  ): Promise<Attachment> {
+    return readFor(await threadOf(conversationId), request);
+  }
+
+  async function write(
+    conversationId: ConversationId,
+    request: Omit<AttachmentWriteRequest, "threadId">,
+  ): Promise<{ path: string }> {
+    const threadId = await threadOf(conversationId);
+    if (host === null) {
+      throw new Error("bb harness is not running");
+    }
+    return host.writeAttachment({ ...request, threadId });
   }
 
   const shape: Attachments["shape"] = async (messages, api, context) => {
@@ -522,6 +543,8 @@ export function createAttachments(args: AttachmentsArgs): Attachments {
 
   return {
     read,
+
+    write,
 
     use(next) {
       host = next;

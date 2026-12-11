@@ -87,7 +87,7 @@ function pathMentionCandidate(
     identityTerms: [suggestion.path, suggestion.replacement],
     supportingTerms: [],
     groupKey: `path:${suggestion.source}`,
-    groupLabel: isThreadStorage ? "Thread storage" : "Workspace",
+    groupLabel: isThreadStorage ? "Thread storage" : "Folder",
   };
 }
 

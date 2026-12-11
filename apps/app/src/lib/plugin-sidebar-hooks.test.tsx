@@ -86,6 +86,7 @@ const archiveQuery = vi.hoisted(() => ({
 }));
 const archiveEnabled = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/queries/thread-queries", () => ({
+  useThreads: () => ({ data: undefined }),
   useArchivedThreads: (_filters: object, options: { enabled: boolean }) => {
     archiveEnabled(options.enabled);
     return archiveQuery;

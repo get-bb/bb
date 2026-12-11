@@ -36,7 +36,12 @@ import type {
 export interface RpcQueryHost {
   pluginId: string | null;
   queryClient: QueryClient;
-  call(pluginId: string, method: string, input: JsonValue): Promise<unknown>;
+  call(
+    pluginId: string,
+    method: string,
+    input: JsonValue,
+    signal?: AbortSignal,
+  ): Promise<unknown>;
   subscribe(pluginId: string): () => void;
   watch?(
     pluginId: string,
@@ -110,10 +115,11 @@ async function callRpc(
   contract: PluginRpcContract,
   method: string,
   input: JsonValue,
+  signal?: AbortSignal,
 ): Promise<RpcResponse> {
   let raw: unknown;
   try {
-    raw = await host.call(pluginId, method, input);
+    raw = await host.call(pluginId, method, input, signal);
   } catch (error) {
     throw experimental_PluginRpcCallError.from(error);
   }
@@ -139,6 +145,40 @@ async function callRpc(
     result: result.data,
     ...rpcResponseTags(methodContract, parsedInput.value, result.data),
   };
+}
+
+// The same deadline the bb SDK and CLI give every request. Invalidations that
+// arrive during a tagged read wait for it to settle, so a read whose response
+// never arrives would otherwise keep its query stale until the page reloads.
+export const RPC_READ_TIMEOUT_MS = 75_000;
+
+async function readRpc(
+  host: RpcQueryHost,
+  pluginId: string,
+  contract: PluginRpcContract,
+  method: string,
+  input: JsonValue,
+): Promise<RpcResponse> {
+  const deadline = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      const error = new experimental_PluginRpcCallError({
+        code: "transport_error",
+        message: `rpc "${method}" got no response within ${RPC_READ_TIMEOUT_MS / 1000} seconds`,
+      });
+      deadline.abort(error);
+      reject(error);
+    }, RPC_READ_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([
+      callRpc(host, pluginId, contract, method, input, deadline.signal),
+      timedOut,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function resolvePluginId(
@@ -213,7 +253,7 @@ export function createRpcQueryHooks(useHost: () => RpcQueryHost) {
         }),
         queryFn: () =>
           runTaggedRead(host.queryClient, queryKey, async () =>
-            callRpc(host, pluginId, options.contract, options.method, input),
+            readRpc(host, pluginId, options.contract, options.method, input),
           ),
       },
       host.queryClient,
@@ -283,7 +323,7 @@ export function createRpcQueryHooks(useHost: () => RpcQueryHost) {
         scope: pluginTagScope(pluginId),
         collection: keyedCollection(pluginId, options.method),
         read: async (keys) => {
-          const response = await callRpc(
+          const response = await readRpc(
             host,
             pluginId,
             options.contract,

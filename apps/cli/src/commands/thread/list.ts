@@ -42,6 +42,48 @@ export function registerListCommand(
   getUrl: () => string,
 ): void {
   parent
+    .command("sidebar-page")
+    .description("Read one page of the Custom sidebar's unpinned thread trees")
+    .option("--cursor <cursor>", "Continue from the previous page")
+    .option("--limit <n>", "Root threads per page (default 50, max 100)")
+    .option("--section <id>", "Read only roots in this custom section")
+    .option("--unsectioned", "Read only roots outside custom sections")
+    .option("--json", "Print machine-readable JSON output")
+    .action(
+      action(
+        async (opts: {
+          cursor?: string;
+          limit?: string;
+          section?: string;
+          unsectioned?: boolean;
+          json?: boolean;
+        }) => {
+          const sdk = createCliBbSdk(getUrl());
+          const sectionId = resolveExplicitIdFlag({
+            flagName: "--section",
+            value: opts.section,
+          });
+          const limit = parseNonNegativeIntegerOption(opts.limit, "--limit");
+          const page = await sdk.threads.sidebarPage({
+            ...(opts.cursor === undefined ? {} : { cursor: opts.cursor }),
+            ...(limit === undefined ? {} : { limit }),
+            ...(sectionId === undefined ? {} : { sectionId }),
+            ...(opts.unsectioned ? { unsectioned: true } : {}),
+          });
+          if (outputJson(opts, page)) return;
+          if (page.threads.length === 0) {
+            console.log("No threads found");
+            return;
+          }
+          printThreadTable(page.threads, new Map());
+          if (page.nextCursor !== null) {
+            console.log("Next page cursor: " + page.nextCursor);
+          }
+        },
+      ),
+    );
+
+  parent
     .command("list")
     .description("List threads")
     .option("--project <id>", "Filter by project ID (defaults to all projects)")

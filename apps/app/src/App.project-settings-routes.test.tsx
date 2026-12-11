@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { whenCriticalLoadsSettled } from "./lib/split-prefetch";
 import {
   MemoryRouter,
   useLocation,
@@ -48,6 +49,7 @@ function renderRoute(path: string) {
   );
 }
 
+afterAll(() => whenCriticalLoadsSettled());
 afterEach(cleanup);
 
 describe("project settings routes", () => {

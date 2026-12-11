@@ -31,6 +31,7 @@ const testState = vi.hoisted(() => ({
 vi.mock("@/hooks/queries/system-queries", () => ({
   useSystemConfig: () => ({
     data: {
+      experiments: {},
       generalSettings: { ...defaultAppSettings },
       keybindings: [
         {

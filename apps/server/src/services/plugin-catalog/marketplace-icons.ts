@@ -26,11 +26,19 @@ const MARKETPLACE_ICON_MAX_BYTES = 256 * 1024;
 export async function readBoundedMarketplaceIconFile(
   path: string,
 ): Promise<Uint8Array> {
+  return readBoundedImageFile(path, MARKETPLACE_ICON_MAX_BYTES, "icon");
+}
+
+export async function readBoundedImageFile(
+  path: string,
+  maxBytes: number,
+  label: string,
+): Promise<Uint8Array> {
   const handle = await open(path, "r");
   try {
     const metadata = await handle.stat();
-    if (!metadata.isFile()) throw new Error("icon is not a regular file");
-    const buffer = Buffer.allocUnsafe(MARKETPLACE_ICON_MAX_BYTES + 1);
+    if (!metadata.isFile()) throw new Error(`${label} is not a regular file`);
+    const buffer = Buffer.allocUnsafe(maxBytes + 1);
     let offset = 0;
     while (offset < buffer.byteLength) {
       const result = await handle.read(
@@ -42,8 +50,8 @@ export async function readBoundedMarketplaceIconFile(
       if (result.bytesRead === 0) break;
       offset += result.bytesRead;
     }
-    if (offset > MARKETPLACE_ICON_MAX_BYTES) {
-      throw new Error(`icon exceeds ${MARKETPLACE_ICON_MAX_BYTES} bytes`);
+    if (offset > maxBytes) {
+      throw new Error(`${label} exceeds ${maxBytes} bytes`);
     }
     return buffer.subarray(0, offset);
   } finally {
@@ -54,6 +62,7 @@ export async function readBoundedMarketplaceIconFile(
 const MARKETPLACE_ICON_CONCURRENCY = 6;
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG_MAGIC = [0xff, 0xd8, 0xff];
 
 function startsWithBytes(bytes: Uint8Array, magic: number[]): boolean {
   return (
@@ -62,7 +71,15 @@ function startsWithBytes(bytes: Uint8Array, magic: number[]): boolean {
   );
 }
 
-function isWebp(bytes: Uint8Array): boolean {
+export function isPng(bytes: Uint8Array): boolean {
+  return startsWithBytes(bytes, PNG_MAGIC);
+}
+
+export function isJpeg(bytes: Uint8Array): boolean {
+  return startsWithBytes(bytes, JPEG_MAGIC);
+}
+
+export function isWebp(bytes: Uint8Array): boolean {
   const ascii = (offset: number, text: string): boolean =>
     bytes.length >= offset + text.length &&
     text
@@ -88,9 +105,7 @@ function marketplaceIconContentTypeForPath(
     return "image/svg+xml";
   }
   if (pathname.endsWith(".png")) {
-    if (!startsWithBytes(bytes, PNG_MAGIC)) {
-      throw new Error("icon is not a PNG file");
-    }
+    if (!isPng(bytes)) throw new Error("icon is not a PNG file");
     return "image/png";
   }
   if (pathname.endsWith(".webp")) {

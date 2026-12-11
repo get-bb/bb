@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@bb/shared-ui/dialog";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -270,9 +271,11 @@ export function MoveServerDialogView({
       </DialogHeader>
       {result === null && checkError === null ? (
         <div className="flex items-center gap-2.5 rounded-md bg-muted/40 px-3 py-2.5">
-          <Icon
-            name="Spinner"
-            className="size-4 shrink-0 animate-spin text-muted-foreground"
+          <ActivityMotion
+            motion="spin"
+            icon="Spinner"
+            className="shrink-0 text-muted-foreground"
+            iconClassName="size-4"
           />
           <span role="status" className="text-sm text-muted-foreground">
             Checking {targetName}…

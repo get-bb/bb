@@ -159,6 +159,7 @@ export function createAutomaticQueuedMessageGroupEligibility(
 
 export interface CreateQueuedMessageForThreadArgs {
   payload: CreateQueuedMessageRequest;
+  senderUserId: string | null;
   thread: Thread;
 }
 
@@ -220,6 +221,7 @@ export async function createQueuedMessageForThread(
           threadId: thread.id,
           content: input,
           senderThreadId,
+          senderUserId: args.senderUserId,
           model: execution.model,
           reasoningLevel: execution.reasoningLevel,
           permissionMode: execution.permissionMode,
@@ -348,8 +350,11 @@ function respectsManualStopPause(
 function sendModeForDeliveryMode(
   group: readonly { deliveryMode: QueuedMessageDeliveryMode }[],
 ): SendMessageRequest["mode"] {
-  return group.some((row) => row.deliveryMode === "queue")
-    ? "queue-if-active"
+  if (group.some((row) => row.deliveryMode === "queue")) {
+    return "queue-if-active";
+  }
+  return group.every((row) => row.deliveryMode === "steer-if-supported")
+    ? "steer-if-supported"
     : "auto";
 }
 
@@ -482,9 +487,9 @@ async function sendClaimedQueuedMessageForThread(
 ): Promise<ThreadQueuedMessage> {
   const queuedMessages = args.queuedMessages.map(toThreadQueuedMessage);
   const queuedMessage = queuedMessages[0]!;
-  const inputGroups = queuedMessages.map(
-    (queuedMessage) => queuedMessage.content,
-  );
+  const inputGroups = queuedMessages
+    .map((queuedMessage) => queuedMessage.content)
+    .filter((group) => group.length > 0);
   const input = flattenPromptInputGroups(inputGroups);
   const lead = args.queuedMessages[0]!;
   const mode =
@@ -530,6 +535,7 @@ async function sendClaimedQueuedMessageForThread(
       : {}),
     origin: lead.origin,
     originPluginId: lead.originPluginId,
+    senderUserId: lead.senderUserId,
     startedOnBehalfOf: storedQueuedThreadMessageRequestedBy(lead),
     trigger: "auto-dispatch",
   });
@@ -561,7 +567,7 @@ async function sendClaimedQueuedMessageForThread(
 function describeCoreWait(waitingOn: QueuedMessageWaitingOn | null): string {
   switch (waitingOn?.kind) {
     case "provisioning":
-      return "the thread's workspace is still being prepared";
+      return "the thread's environment is still being prepared";
     case "host-offline":
       return `the "${waitingOn.hostName}" host is not ready`;
     case "interaction":

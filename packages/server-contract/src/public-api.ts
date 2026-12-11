@@ -170,6 +170,8 @@ import {
   type ProjectBranchesResponse,
   type ProjectCommandsQuery,
   type ProjectDefaultExecutionOptionsQuery,
+  type ProjectNewThreadExecutionQuery,
+  type NewThreadExecution,
   type ProjectFilesQuery,
   type ProjectListQuery,
   type ProjectPathsQuery,
@@ -202,7 +204,10 @@ import {
   type SetQueuedMessageGroupBoundaryRequest,
   type SendQueuedMessageRequest,
   type SendQueuedMessageResponse,
+  type SidebarBootstrapQuery,
   type SidebarBootstrapResponse,
+  type SidebarThreadPageQuery,
+  type SidebarThreadPageResponse,
   type SystemAttentionResponse,
   type SystemConfigReloadResponse,
   type SystemConfigResponse,
@@ -353,6 +358,7 @@ import {
   projectBranchesQuerySchema,
   projectCommandsQuerySchema,
   projectDefaultExecutionOptionsQuerySchema,
+  projectNewThreadExecutionQuerySchema,
   projectFilesQuerySchema,
   projectListQuerySchema,
   projectPathsQuerySchema,
@@ -391,6 +397,8 @@ import {
   threadGetQuerySchema,
   threadCountQuerySchema,
   threadListQuerySchema,
+  sidebarBootstrapQuerySchema,
+  sidebarThreadPageQuerySchema,
   threadOpenRequestSchema,
   threadPaneActionRequestSchema,
   threadSearchQuerySchema,
@@ -622,7 +630,9 @@ export const publicApiRoutes = {
     sidebarBootstrap: defineRoute({
       path: "/sidebar-bootstrap",
       method: "get",
-      request: noRequest(),
+      request: optionalQueryRequest<EmptyInput, SidebarBootstrapQuery>(
+        sidebarBootstrapQuerySchema,
+      ),
       response: jsonResponse<SidebarBootstrapResponse>(),
     }),
     get: defineRoute({
@@ -660,6 +670,15 @@ export const publicApiRoutes = {
         projectDefaultExecutionOptionsQuerySchema,
       ),
       response: jsonResponse<ProjectExecutionDefaults | null>(),
+    }),
+    newThreadExecution: defineRoute({
+      path: "/projects/:id/new-thread-execution",
+      method: "get",
+      request: optionalQueryRequest<
+        PathProjectId,
+        ProjectNewThreadExecutionQuery
+      >(projectNewThreadExecutionQuerySchema),
+      response: jsonResponse<NewThreadExecution>(),
     }),
     promptHistory: defineRoute({
       path: "/projects/:id/prompt-history",
@@ -1485,6 +1504,14 @@ export const publicApiRoutes = {
   },
 
   threads: {
+    sidebarPage: defineRoute({
+      path: "/threads/sidebar-page",
+      method: "get",
+      request: optionalQueryRequest<EmptyInput, SidebarThreadPageQuery>(
+        sidebarThreadPageQuerySchema,
+      ),
+      response: jsonResponse<SidebarThreadPageResponse>(),
+    }),
     list: defineRoute({
       path: "/threads",
       method: "get",

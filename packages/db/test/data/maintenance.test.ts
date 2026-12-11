@@ -20,6 +20,7 @@ import { createProject } from "../../src/data/projects.js";
 import { createThread, markThreadDeleted } from "../../src/data/threads.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 const TEST_INCREMENTAL_VACUUM_MAX_PAGES = 128;
 
 interface TempDatabasePath {
@@ -92,6 +93,7 @@ describe("database maintenance", () => {
     expect(isDatabaseMaintenanceIdle(idleActivity)).toBe(true);
 
     const activeThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
       status: "active",

@@ -364,7 +364,17 @@ export function browserCliFailure(error: unknown): PluginCliError {
   if (error instanceof PluginCliError) return error;
   const message =
     error instanceof Error ? error.message : "Browser command failed";
-  if (/stopped or expired|does not belong to this thread/u.test(message)) {
+  if (/cancelled or timed out/u.test(message)) {
+    return new PluginCliError(message, {
+      code: "session_unavailable",
+      hint: `${REOPEN_HINT} If the script needs longer, pass a larger \`--timeout\` (maximum 120 seconds).`,
+    });
+  }
+  if (
+    /stopped or expired|stopped, expired, or worker restarted|Session expired|Browser session stopped|does not belong to this thread/u.test(
+      message,
+    )
+  ) {
     return new PluginCliError(message, {
       code: "session_unavailable",
       hint: REOPEN_HINT,

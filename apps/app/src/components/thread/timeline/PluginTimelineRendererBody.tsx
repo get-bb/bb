@@ -47,7 +47,7 @@ export function usePluginTimelineRenderer(
               pluginId: row.pluginId,
               rendererId: row.rendererId,
             }
-          : { kind: "tool", providerPluginId },
+          : { kind: "tool", providerPluginId, toolName: row.toolName },
     );
   }, [providerPluginId, row, slots]);
 }
@@ -64,6 +64,7 @@ function rendererRow(row: PluginRenderableWorkRow): PluginTimelineRendererRow {
           ? `${row.pluginId}/${row.rendererId}`
           : "tool",
     toolName: row.workKind === "tool" ? row.toolName : null,
+    callId: row.workKind === "tool" ? row.callId : null,
     status: row.status,
     startedAt: row.startedAt,
     completedAt: row.workKind === "form" ? null : row.completedAt,

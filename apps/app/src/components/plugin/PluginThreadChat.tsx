@@ -28,9 +28,9 @@ import { PluginComposerHostScopeProvider } from "@/components/plugin/plugin-comp
 import { ThreadProviderContext } from "@/components/thread/thread-provider-context";
 import { useEnvironment } from "@/hooks/queries/environment-queries";
 import { useEnvironmentCheckoutDisplay } from "@/hooks/queries/git-plugin-queries";
-import { useSystemProviderInfo } from "@/hooks/queries/system-queries";
+import { useSystemProviderInfo } from "@/hooks/queries/system-provider-info-query";
 import { useThread } from "@/hooks/queries/thread-queries";
-import { useThreadTimelineSubscription } from "@/hooks/queries/thread-panel-queries";
+import { useThreadTimelineSubscription } from "@/hooks/queries/thread-detail-queries";
 import { useMarkThreadRead } from "@/hooks/mutations/thread-state-mutations";
 import { useHostDaemon } from "@/hooks/useHostDaemon";
 import { useThreadReadTracking } from "@/hooks/useThreadReadTracking";
@@ -197,6 +197,7 @@ function PluginThreadChatBody({
   const navigation = useAppNavigationHost();
   const onOpenLocalFileLink = useThreadFileLinkOpener({
     environment,
+    isHostless: thread?.environmentId === null,
     openFilePreview: navigation.openFilePreview,
     threadId: thread?.id,
   }).openLink;

@@ -1,6 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import {
+  BRIDGE_JSON_RPC_ERRORS,
   experimental_killPortableProcess,
   experimental_readBoundedLines,
   experimental_recordProviderChildIo,
@@ -30,6 +31,15 @@ export interface CodexAppServerExitInfo {
   signal: NodeJS.Signals | null;
   stderrTail: string;
   spawnFailed: boolean;
+}
+
+export class CodexAppServerTimeoutError extends Error {
+  readonly code = BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT;
+
+  constructor(method: string, timeoutMs: number) {
+    super(`codex app-server did not answer ${method} within ${timeoutMs}ms`);
+    this.name = "CodexAppServerTimeoutError";
+  }
 }
 
 interface CreateCodexAppServerConnectionOptions {
@@ -405,11 +415,7 @@ export function createCodexAppServerConnection(
         if (timeoutMs !== undefined) {
           entry.timeout = setTimeout(() => {
             pending.delete(id);
-            reject(
-              new Error(
-                `codex app-server did not answer ${method} within ${timeoutMs}ms`,
-              ),
-            );
+            reject(new CodexAppServerTimeoutError(method, timeoutMs));
           }, timeoutMs);
           entry.timeout.unref?.();
         }

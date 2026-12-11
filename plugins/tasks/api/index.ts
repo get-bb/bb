@@ -574,10 +574,14 @@ async function listTaskPullRequests(
         const thread = await bb.sdk.threads.get({
           threadId: taskThread.threadId,
         });
-        if (!thread.environmentId) return;
-        const group = threadIdsByEnvironment.get(thread.environmentId) ?? [];
-        group.push(taskThread.threadId);
-        threadIdsByEnvironment.set(thread.environmentId, group);
+        const environmentIds = thread.environmentId
+          ? [thread.environmentId]
+          : thread.workEnvironmentIds;
+        for (const environmentId of environmentIds) {
+          const group = threadIdsByEnvironment.get(environmentId) ?? [];
+          group.push(taskThread.threadId);
+          threadIdsByEnvironment.set(environmentId, group);
+        }
       } catch {
         unavailable.add(taskThread.threadId);
       }
@@ -601,7 +605,7 @@ async function listTaskPullRequests(
       byUrl.set(pullRequest.url, { ...pullRequest, threadIds: [...threadIds] });
       continue;
     }
-    const threadIdUnion = [...existing.threadIds, ...threadIds];
+    const threadIdUnion = [...new Set([...existing.threadIds, ...threadIds])];
     if (pullRequest.updatedAt.localeCompare(existing.updatedAt) > 0) {
       byUrl.set(pullRequest.url, { ...pullRequest, threadIds: threadIdUnion });
     } else {

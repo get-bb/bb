@@ -93,6 +93,7 @@ import type {
 import {
   KV_VALUE_MAX_BYTES,
   normalizeAgentToolRegistration,
+  normalizePluginToolSourceRegistration,
   normalizeCliRegistration,
   normalizeHttpRouteRegistration,
   normalizeInteractionRequest,
@@ -124,6 +125,7 @@ import {
 } from "@get-bb/plugin-sdk/internal/host-policy";
 import type {
   NormalizedPluginAiService,
+  NormalizedPluginToolSource,
   NormalizedPluginEnvironmentProvider,
   NormalizedPluginMachineProvider,
   NormalizedPluginProviderDeclaration,
@@ -223,6 +225,7 @@ export interface PluginAgentToolRecord {
   description: string;
   presentation: PluginRowPresentation | null;
   instructions: string | null;
+  alwaysListed: boolean;
   inputSchema: unknown;
   parse(
     input: unknown,
@@ -316,6 +319,7 @@ export interface PluginApiHandle {
   agentConfigurationProvider: PluginAgentConfigurationProvider | null;
   instructionProvider: PluginInstructionProvider | null;
   mcpServersProvider: PluginMcpServersProvider | null;
+  toolSource: NormalizedPluginToolSource | null;
   mentionProviders: PluginMentionProviderRecord[];
   activate(): void;
   closeWebSockets(): void;
@@ -368,7 +372,7 @@ function withPluginThreadAttribution<
     args.pluginMetadata !== undefined
       ? { origin: "plugin", originPluginId: pluginId }
       : args.origin === undefined || args.origin === "plugin"
-        ? { origin: "plugin", originPluginId: args.originPluginId ?? pluginId }
+        ? { origin: "plugin", originPluginId: pluginId }
         : { origin: args.origin };
   return { ...args, ...attribution };
 }
@@ -1012,6 +1016,7 @@ export function createPluginApi(options: {
     null;
   let instructionProvider: PluginInstructionProvider | null = null;
   let mcpServersProvider: PluginMcpServersProvider | null = null;
+  let toolSource: NormalizedPluginToolSource | null = null;
 
   const agents: PluginAgents = {
     configure(provider) {
@@ -1050,11 +1055,23 @@ export function createPluginApi(options: {
       }
       mcpServersProvider = provider;
     },
+    experimental_registerToolSource(source) {
+      assertLive();
+      if (toolSource !== null) {
+        throw new Error("agent tool source is already registered");
+      }
+      toolSource = normalizePluginToolSourceRegistration({
+        pluginId,
+        declaredIconNames,
+        source,
+      });
+    },
     registerTool(tool: {
       name: string;
       description: string;
       instructions?: string;
       presentation?: PluginRowPresentation;
+      experimental_alwaysListed?: boolean;
       parameters: unknown;
       execute(
         params: never,
@@ -1548,6 +1565,9 @@ export function createPluginApi(options: {
     },
     get mcpServersProvider() {
       return mcpServersProvider;
+    },
+    get toolSource() {
+      return toolSource;
     },
     mentionProviders,
     activate() {

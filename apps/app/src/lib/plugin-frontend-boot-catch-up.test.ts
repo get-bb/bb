@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, it, vi } from "vitest";
-import { pluginListQueryKey } from "@/hooks/queries/query-keys";
+import { PLUGIN_SHELL_SUMMARY_VERSION } from "@bb/server-contract";
+import { pluginShellSummaryQueryKey } from "@/hooks/queries/query-keys";
 import { appQueryClient } from "./app-query-client";
 import {
   bootPluginFrontends,
@@ -18,12 +19,15 @@ afterEach(() => {
 it("re-reads the plugin list after boot when a change was announced before boot started", async () => {
   const fetchMock = vi.fn(
     async () =>
-      new Response(JSON.stringify({ plugins: [] }), {
-        headers: { "content-type": "application/json" },
-      }),
+      new Response(
+        JSON.stringify({ version: PLUGIN_SHELL_SUMMARY_VERSION, plugins: [] }),
+        {
+          headers: { "content-type": "application/json" },
+        },
+      ),
   );
   vi.stubGlobal("fetch", fetchMock);
-  appQueryClient.setQueryData(pluginListQueryKey(true), [], {
+  appQueryClient.setQueryData(pluginShellSummaryQueryKey(), [], {
     updatedAt: Date.now() - 1_000,
   });
 
@@ -33,7 +37,7 @@ it("re-reads the plugin list after boot when a change was announced before boot 
 
   await vi.waitFor(() => {
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/v1/plugins"),
+      "/api/v1/plugins/shell-summary",
       expect.anything(),
     );
   });

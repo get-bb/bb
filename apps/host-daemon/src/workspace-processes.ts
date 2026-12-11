@@ -1,3 +1,4 @@
+import { mapFilesConcurrently } from "@bb/file-transfer";
 import { execHostFileCallback } from "@bb/process-utils";
 import { readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
 import path from "node:path";
@@ -199,73 +200,79 @@ async function inspectLinux(
 ): Promise<WorkspaceProcessInspection> {
   const workspace = await canonicalPath(path.resolve(workspacePath));
   const view = await ownMountView(workspace);
-  const pids: number[] = [];
-  const unreadablePids: number[] = [];
-  for (const entry of await readdir("/proc")) {
-    if (!/^\d+$/.test(entry)) continue;
-    const pid = Number(entry);
-    const directory = `/proc/${entry}`;
+  const pids = (await readdir("/proc"))
+    .filter((entry) => /^\d+$/.test(entry))
+    .map(Number);
+  const outcomes = await mapFilesConcurrently(pids, (pid) =>
+    inspectLinuxProcess(pid, { uid, view, workspace }),
+  );
+  return {
+    supported: true,
+    pids: pids.filter((_, index) => outcomes[index] === "uses-workspace"),
+    unreadablePids: pids.filter((_, index) => outcomes[index] === "unreadable"),
+  };
+}
+
+async function inspectLinuxProcess(
+  pid: number,
+  args: { uid: number; view: MountView | null; workspace: string },
+): Promise<"uses-workspace" | "unreadable" | null> {
+  const { uid, view, workspace } = args;
+  const directory = `/proc/${pid}`;
+  try {
+    const status = await readFile(`${directory}/status`, "utf8");
+    const uids = status.match(/^Uid:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/m);
+    if (uids === null) return "unreadable";
+    if (!uids.slice(1).some((value) => Number(value) === uid)) return null;
+    if (/^State:\s+[ZX]/m.test(status)) return null;
+    let cwd: string;
+    let maps: string;
     try {
-      const status = await readFile(`${directory}/status`, "utf8");
-      const uids = status.match(/^Uid:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/m);
-      if (uids === null) {
-        unreadablePids.push(pid);
-        continue;
-      }
-      if (!uids.slice(1).some((value) => Number(value) === uid)) continue;
-      if (/^State:\s+[ZX]/m.test(status)) continue;
-      let cwd: string;
-      let maps: string;
-      try {
-        cwd = await readlink(`${directory}/cwd`);
-        maps = await readFile(`${directory}/maps`, "utf8");
-      } catch (error) {
-        if (missing(error)) throw error;
-        if (Number(uids[2]) !== uid) continue;
-        if (
-          view !== null &&
-          (await uninspectableAwayFromWorkspace(directory, view))
-        )
-          continue;
-        throw error;
-      }
-      const mappedPaths = maps.split("\n").flatMap((line) => {
-        const match = line.match(/^\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+(\/.*)$/);
-        return match === null ? [] : [match[1]!];
-      });
-      const namespace =
-        view === null
-          ? null
-          : await readlink(`${directory}/ns/mnt`).catch(() => null);
-      if (view !== null && namespace !== null && namespace !== view.namespace) {
-        const uses = await usesWorkspaceFromOtherNamespace(
-          directory,
-          [cwd, ...mappedPaths.map((value) => value.replace(/\\012/g, "\n"))],
-          view,
-        );
-        if (uses === null) unreadablePids.push(pid);
-        else if (uses) pids.push(pid);
-        continue;
-      }
-      if (
-        underWorkspace(cwd, workspace) ||
-        mappedPaths.some((value) =>
-          underWorkspace(value, workspace.replace(/\n/g, "\\012")),
-        )
-      )
-        pids.push(pid);
+      cwd = await readlink(`${directory}/cwd`);
+      maps = await readFile(`${directory}/maps`, "utf8");
     } catch (error) {
-      if (missing(error)) {
-        try {
-          await stat(directory);
-        } catch (gone) {
-          if (missing(gone)) continue;
-        }
-      }
-      unreadablePids.push(pid);
+      if (missing(error)) throw error;
+      if (Number(uids[2]) !== uid) return null;
+      if (
+        view !== null &&
+        (await uninspectableAwayFromWorkspace(directory, view))
+      )
+        return null;
+      throw error;
     }
+    const mappedPaths = maps.split("\n").flatMap((line) => {
+      const match = line.match(/^\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+(\/.*)$/);
+      return match === null ? [] : [match[1]!];
+    });
+    const namespace =
+      view === null
+        ? null
+        : await readlink(`${directory}/ns/mnt`).catch(() => null);
+    if (view !== null && namespace !== null && namespace !== view.namespace) {
+      const uses = await usesWorkspaceFromOtherNamespace(
+        directory,
+        [cwd, ...mappedPaths.map((value) => value.replace(/\\012/g, "\n"))],
+        view,
+      );
+      if (uses === null) return "unreadable";
+      return uses ? "uses-workspace" : null;
+    }
+    return underWorkspace(cwd, workspace) ||
+      mappedPaths.some((value) =>
+        underWorkspace(value, workspace.replace(/\n/g, "\\012")),
+      )
+      ? "uses-workspace"
+      : null;
+  } catch (error) {
+    if (missing(error)) {
+      try {
+        await stat(directory);
+      } catch (gone) {
+        if (missing(gone)) return null;
+      }
+    }
+    return "unreadable";
   }
-  return { supported: true, pids, unreadablePids };
 }
 
 const DARWIN_INSPECTION_TIMEOUT_MS = 30_000;
@@ -297,6 +304,7 @@ function runDarwinTool(
 interface DarwinProcess {
   pid: number;
   effectiveUid: number;
+  exiting: boolean;
 }
 
 async function listDarwinProcesses(
@@ -314,7 +322,13 @@ async function listDarwinProcesses(
     if (match === null || match[5]!.startsWith("Z")) return [];
     const uids = [match[2], match[3], match[4]].map(Number);
     if (!uids.includes(uid)) return [];
-    return [{ pid: Number(match[1]), effectiveUid: uids[0]! }];
+    return [
+      {
+        pid: Number(match[1]),
+        effectiveUid: uids[0]!,
+        exiting: match[5]!.slice(1).includes("E"),
+      },
+    ];
   });
 }
 
@@ -384,7 +398,9 @@ async function inspectDarwin(
     remaining === null
       ? uninspected
       : remaining
-          .filter((candidate) => candidate.effectiveUid === uid)
+          .filter(
+            (candidate) => candidate.effectiveUid === uid && !candidate.exiting,
+          )
           .map((candidate) => candidate.pid);
   return {
     supported: true,

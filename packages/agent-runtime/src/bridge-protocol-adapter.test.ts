@@ -555,6 +555,7 @@ describe("provider-native id translation", () => {
 
     const steer = adapter.buildCommandPlan({
       type: "turn/steer",
+      interrupt: true,
       threadId: "t_1",
       providerThreadId: "p_1",
       expectedTurnId: bbTurnId,
@@ -578,6 +579,7 @@ describe("provider-native id translation", () => {
 
     const passthrough = adapter.buildCommandPlan({
       type: "turn/steer",
+      interrupt: true,
       threadId: "t_1",
       providerThreadId: "p_1",
       expectedTurnId: "unmapped-turn",

@@ -244,6 +244,60 @@ describe("buildAcpSessionParams", () => {
   });
 });
 
+describe("buildAcpSessionParams bb tool deferral", () => {
+  const dynamicTools = [
+    {
+      name: "AskUserQuestion",
+      description: "Ask.",
+      inputSchema: { type: "object" },
+      alwaysListed: true as const,
+    },
+    {
+      name: "probe_19",
+      description: "Probe.",
+      inputSchema: { type: "object" },
+    },
+  ];
+  function paramsFor(command: string, dialectId?: string) {
+    return buildAcpSessionParams({
+      additionalDirectories: [],
+      additionalWorkspaceWriteRoots: [],
+      cwd: "/workspace",
+      ...(dialectId === undefined ? {} : { dialectId }),
+      dynamicTools,
+      options: { ...BASE_OPTIONS, instructions: "Base instructions." },
+      launchSpec: launchSpecFor({
+        displayName: command,
+        command,
+        args: ["acp"],
+        env: {},
+      }),
+      providerLabel: command,
+      threadId: "thread-1",
+    });
+  }
+
+  it("defers bb tools for Antigravity, by dialect id or by its command", () => {
+    for (const params of [
+      paramsFor("agy"),
+      paramsFor("custom-agy", "antigravity"),
+    ]) {
+      expect(params.deferBridgeTools).toBe(true);
+      expect(params.instructions).toContain("Base instructions.");
+      expect(params.instructions).toContain(
+        "bb tools available through bb_call_tool: probe_19",
+      );
+      expect(params.instructions).not.toContain("AskUserQuestion");
+    }
+  });
+
+  it("lists every bb tool for other agents", () => {
+    const params = paramsFor("opencode");
+    expect(params.deferBridgeTools).toBe(false);
+    expect(params.instructions).toBe("Base instructions.");
+  });
+});
+
 describe("buildAcpSessionParams model selection", () => {
   const grokSpec: AcpLaunchSpec = {
     displayName: "Grok Build",

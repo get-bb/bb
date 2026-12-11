@@ -15,7 +15,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { rpcContract } from "./server.js";
-import { signInEvent, signInLabel } from "./settings-text.js";
+import {
+  pastedCallbackUrl,
+  signInCallbackOrigin,
+  signInEvent,
+  signInLabel,
+} from "./settings-text.js";
 
 type Contract = typeof rpcContract;
 type Connection = StandardSchemaV1InferOutput<
@@ -25,8 +30,8 @@ type Connection = StandardSchemaV1InferOutput<
 type Phase =
   | { kind: "idle" }
   | { kind: "starting" }
-  | { kind: "waiting"; url: string }
-  | { kind: "finishing" }
+  | { kind: "waiting"; url: string; needsPaste: boolean }
+  | { kind: "finishing"; url: string; needsPaste: boolean }
   | { kind: "signing-out" };
 
 function errorMessage(error: unknown): string {
@@ -59,6 +64,7 @@ export function SignInRow({
   useRealtime("sign-in", (payload) => {
     const event = signInEvent(payload);
     if (event === null || event.connectionId !== connection.id) return;
+    if (event.outcome === "ended") return;
     setPhase({ kind: "idle" });
     setPasting(false);
     setPasted("");
@@ -75,10 +81,11 @@ export function SignInRow({
   const start = async (): Promise<void> => {
     setPhase({ kind: "starting" });
     setError(null);
+    const origin = signInCallbackOrigin(window.location.origin);
     try {
       const started = await rpc.call("connections.signIn", {
         connection: connection.id,
-        origin: window.location.origin,
+        ...(origin === undefined ? {} : { origin }),
         ...(ownApp && clientId.trim() !== ""
           ? {
               clientId: clientId.trim(),
@@ -98,7 +105,9 @@ export function SignInRow({
       setAsked(null);
       setClientSecret("");
       navigate.openUrl(started.authorizationUrl);
-      setPhase({ kind: "waiting", url: started.authorizationUrl });
+      const needsPaste = origin === undefined;
+      setPasting(needsPaste);
+      setPhase({ kind: "waiting", url: started.authorizationUrl, needsPaste });
     } catch (startError) {
       setError(errorMessage(startError));
       setPhase({ kind: "idle" });
@@ -106,15 +115,26 @@ export function SignInRow({
   };
 
   const finish = async (): Promise<void> => {
-    setPhase({ kind: "finishing" });
+    if (phase.kind !== "waiting") return;
+    const callbackUrl = pastedCallbackUrl(pasted);
+    if (callbackUrl === null) {
+      setError(
+        "Copy the whole address from the browser's address bar, starting with http.",
+      );
+      return;
+    }
+    const { url, needsPaste } = phase;
+    setPhase({ kind: "finishing", url, needsPaste });
     setError(null);
     try {
-      await rpc.call("connections.finishSignIn", {
-        callbackUrl: pasted.trim(),
-      });
+      await rpc.call("connections.finishSignIn", { callbackUrl });
     } catch (finishError) {
       setError(errorMessage(finishError));
-      setPhase({ kind: "idle" });
+      setPhase((current) =>
+        current.kind === "finishing"
+          ? { kind: "waiting", url, needsPaste }
+          : current,
+      );
     }
   };
 
@@ -147,8 +167,14 @@ export function SignInRow({
         <span className="text-muted-foreground">Sign-in</span>
         <span className="min-w-0 break-words text-foreground">
           {phase.kind === "waiting" || phase.kind === "finishing"
-            ? "Finish signing in in the tab that opened."
-            : signInLabel(signIn, needsSignIn)}
+            ? phase.needsPaste
+              ? "Finish signing in in the tab that opened, then paste the address it ends on below."
+              : "Finish signing in in the tab that opened."
+            : signInLabel(
+                signIn,
+                needsSignIn,
+                connection.signInEndedAt !== null,
+              )}
         </span>
         <div className="flex items-center gap-2">
           {phase.kind === "waiting" || phase.kind === "finishing" ? (

@@ -122,7 +122,7 @@ interface EnvironmentCreateBaseArgs {
     | { type: "existing"; hostId: string }
     | { type: "new"; machineProviderId: string; inputs?: JsonValue | null };
   /**
-   * Defaults to the Worktree provider (Personal workspace for the personal
+   * Defaults to the Worktree provider (Personal folder for the personal
    * project). A provider id that starts its own machine is accepted too.
    */
   provider?: { id: string; inputs?: JsonValue };

@@ -28,7 +28,11 @@ import {
   type AcpToolCallPathOptions,
 } from "./tool-call-operation.js";
 import { extractAcpContentText, type AcpToolCallUpdateEvent } from "./wire.js";
-import { sliceUtf16Head } from "@bb/text-utils";
+import { truncateWithMarker } from "@bb/text-utils";
+import {
+  BRIDGE_CALL_TOOL_NAME,
+  readProxiedToolCall,
+} from "./bridge/deferred-tools.js";
 
 export interface AcpClassifiedToolCall {
   item: DeltaItemShape;
@@ -41,6 +45,14 @@ export interface AcpInjectedTool {
 }
 
 const BB_TOOL_SERVER = "bb";
+
+export function proxiedBridgeToolCall(
+  event: AcpToolCallUpdateEvent,
+): { name: string; arguments: Record<string, unknown> } | undefined {
+  if (!event.title?.includes(BRIDGE_CALL_TOOL_NAME)) return undefined;
+  const call = readProxiedToolCall(event.rawInput);
+  return call.ok ? { name: call.name, arguments: call.arguments } : undefined;
+}
 
 export function isInjectedToolCandidate(
   event: AcpToolCallUpdateEvent,
@@ -79,11 +91,7 @@ function scrubToolPayloadStrings(value: unknown): unknown {
 }
 
 function truncatedPayloadText(text: string): string {
-  if (text.length <= ACP_TOOL_PAYLOAD_MAX_CHARS) {
-    return text;
-  }
-  const removed = text.length - ACP_TOOL_PAYLOAD_MAX_CHARS;
-  return `${sliceUtf16Head(text, ACP_TOOL_PAYLOAD_MAX_CHARS)}\n…[${removed.toLocaleString("en-US")} more characters truncated]`;
+  return truncateWithMarker(text, ACP_TOOL_PAYLOAD_MAX_CHARS);
 }
 
 export function boundAcpToolPayload(value: unknown): unknown {
@@ -480,9 +488,7 @@ function acpTextResult(rawOutput: unknown): string | undefined {
   if (!parsed.success) {
     return undefined;
   }
-  const blocks = Array.isArray(parsed.data)
-    ? parsed.data
-    : parsed.data.content;
+  const blocks = Array.isArray(parsed.data) ? parsed.data : parsed.data.content;
   return blocks.map((block) => block.text).join("\n");
 }
 
@@ -535,12 +541,17 @@ function bbToolItem(
   event: AcpToolCallUpdateEvent,
   injected: AcpInjectedTool,
 ): AcpClassifiedToolCall {
+  const proxied = proxiedBridgeToolCall(event);
   return {
     item: {
       type: "tool",
       tool: injected.name,
       server: BB_TOOL_SERVER,
-      ...genericToolFields(event),
+      ...genericToolFields(
+        proxied?.name === injected.name
+          ? { ...event, rawInput: proxied.arguments }
+          : event,
+      ),
     },
     presentation: injected.presentation ?? toolPresentation(injected.name),
   };
@@ -551,7 +562,7 @@ export function classifyAcpToolCall(
   injected?: AcpInjectedTool,
   options?: AcpToolCallPathOptions,
 ): AcpClassifiedToolCall {
-  if (injected !== undefined && isInjectedToolCandidate(event)) {
+  if (injected !== undefined) {
     return bbToolItem(event, injected);
   }
   const operation = classifyAcpToolCallOperation(event, options);

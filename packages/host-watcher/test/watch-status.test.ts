@@ -496,9 +496,7 @@ describe("watchWorkspaceStatus", () => {
       expect(callbackCount).toBe(1);
       expect(watchErrors).toHaveLength(1);
       expect(watchErrors[0]).toContain(repoPath);
-      expect(watchErrors[0]).toContain(
-        "Workspace status callback failed: boom",
-      );
+      expect(watchErrors[0]).toContain("Folder status callback failed: boom");
 
       emitWorkspaceRootEvents([
         {
@@ -686,6 +684,247 @@ describe("watchWorkspaceStatus", () => {
         ".turbo",
         "coverage",
       ]);
+    } finally {
+      await stopWatching();
+    }
+  });
+
+  it("uses only the Git ignored directories inside a repository subfolder", async () => {
+    const repoPath = await initRepo(
+      await fs.realpath(await makeTempDir("bb-workspace-repo-")),
+    );
+    await fs.writeFile(
+      path.join(repoPath, ".gitignore"),
+      "node_modules/\n",
+      "utf8",
+    );
+    for (const folder of ["app", "other"]) {
+      await fs.mkdir(path.join(repoPath, folder, "node_modules", "pkg"), {
+        recursive: true,
+      });
+      await fs.writeFile(path.join(repoPath, folder, "a.ts"), "a\n", "utf8");
+    }
+    await runGit({ args: ["add", "."], cwd: repoPath });
+    await runGit({ args: ["commit", "-m", "Add folders"], cwd: repoPath });
+    const workspacePath = path.join(repoPath, "app");
+    const subscribedOptions = new Map<
+      string,
+      ParcelWatcherSubscribeOptions | undefined
+    >();
+    vi.spyOn(parcelWatcher, "subscribe").mockImplementation(
+      async (...watchArgs: ParcelWatcherSubscribeArgs) => {
+        subscribedOptions.set(normalizeWatchPath(watchArgs[0]), watchArgs[2]);
+        return createMockWatcherSubscription();
+      },
+    );
+    const stopWatching = watchWorkspaceStatusImpl(workspacePath, {
+      onChange: () => undefined,
+      onWatchError: ignoreWatchError,
+    });
+
+    try {
+      await vi.waitFor(
+        () => {
+          expect(subscribedOptions.has(workspacePath)).toBe(true);
+        },
+        { timeout: WATCH_TEST_TIMEOUT_MS },
+      );
+      expect(subscribedOptions.get(workspacePath)?.ignore).toEqual([
+        "*/**/.git/**",
+        "**/node_modules/**",
+        "**/.cache/**",
+        "**/__pycache__/**",
+        "node_modules",
+      ]);
+    } finally {
+      await stopWatching();
+    }
+  });
+
+  it("finds nested repositories in a subfolder that the parent repository does not track", async () => {
+    const repoPath = await initRepo(
+      await fs.realpath(await makeTempDir("bb-workspace-repo-")),
+    );
+    const workspacePath = path.join(repoPath, "umbrella");
+    const childPath = path.join(workspacePath, "apps", "child");
+    await fs.mkdir(path.join(childPath, "dist"), { recursive: true });
+    await initRepo(childPath);
+    await fs.writeFile(path.join(childPath, ".gitignore"), "dist/\n", "utf8");
+    const subscribedOptions = new Map<
+      string,
+      ParcelWatcherSubscribeOptions | undefined
+    >();
+    vi.spyOn(parcelWatcher, "subscribe").mockImplementation(
+      async (...watchArgs: ParcelWatcherSubscribeArgs) => {
+        subscribedOptions.set(normalizeWatchPath(watchArgs[0]), watchArgs[2]);
+        return createMockWatcherSubscription();
+      },
+    );
+    const stopWatching = watchWorkspaceStatusImpl(workspacePath, {
+      onChange: () => undefined,
+      onWatchError: ignoreWatchError,
+    });
+
+    try {
+      await vi.waitFor(
+        () => {
+          expect(subscribedOptions.has(workspacePath)).toBe(true);
+        },
+        { timeout: WATCH_TEST_TIMEOUT_MS },
+      );
+      expect(subscribedOptions.get(workspacePath)?.ignore).toContain(
+        "apps/child/dist",
+      );
+    } finally {
+      await stopWatching();
+    }
+  });
+
+  it("keeps events in a subfolder that the parent repository ignores", async () => {
+    const repoPath = await initRepo(
+      await fs.realpath(await makeTempDir("bb-workspace-repo-")),
+    );
+    await fs.writeFile(path.join(repoPath, ".gitignore"), "build/\n", "utf8");
+    await runGit({ args: ["add", ".gitignore"], cwd: repoPath });
+    await runGit({ args: ["commit", "-m", "Ignore build"], cwd: repoPath });
+    const workspacePath = path.join(repoPath, "build", "site");
+    const pagePath = path.join(workspacePath, "pages", "index.html");
+    await fs.mkdir(path.dirname(pagePath), { recursive: true });
+    const workspaceRootCallback =
+      createDeferredPromise<ParcelWatcherCallback>();
+    vi.spyOn(parcelWatcher, "subscribe").mockImplementation(
+      async (...watchArgs: ParcelWatcherSubscribeArgs) => {
+        if (
+          normalizeWatchPath(watchArgs[0]) === normalizeWatchPath(workspacePath)
+        ) {
+          workspaceRootCallback.resolve(watchArgs[1]);
+        }
+        return createMockWatcherSubscription();
+      },
+    );
+    const changes: WorkspaceStatusChangeEvent[] = [];
+    const stopWatching = watchWorkspaceStatusImpl(workspacePath, {
+      onChange: (change) => {
+        changes.push(change);
+      },
+      onWatchError: ignoreWatchError,
+    });
+
+    try {
+      const emitWorkspaceRootEvents = await workspaceRootCallback.promise;
+      await fs.writeFile(pagePath, "x\n", "utf8");
+      emitWorkspaceRootEvents(null, [{ path: pagePath, type: "create" }]);
+      await waitForCallCount(() => changes.length, 1, WATCH_TEST_TIMEOUT_MS);
+      expect(changes).toEqual([
+        {
+          changedPaths: [pagePath],
+          changeKinds: ["workspace-content-changed"],
+        },
+      ]);
+    } finally {
+      await stopWatching();
+    }
+  });
+
+  it("watches the parent repository when a subfolder has an empty .git directory", async () => {
+    const repoPath = await initRepo(
+      await fs.realpath(await makeTempDir("bb-workspace-repo-")),
+    );
+    const workspacePath = path.join(repoPath, "app");
+    await fs.mkdir(path.join(workspacePath, ".git"), { recursive: true });
+    const subscribedRootPaths: string[] = [];
+    vi.spyOn(parcelWatcher, "subscribe").mockImplementation(
+      async (...watchArgs: ParcelWatcherSubscribeArgs) => {
+        subscribedRootPaths.push(normalizeWatchPath(watchArgs[0]));
+        return createMockWatcherSubscription();
+      },
+    );
+    const stopWatching = watchWorkspaceStatusImpl(workspacePath, {
+      onChange: () => undefined,
+      onWatchError: ignoreWatchError,
+    });
+
+    try {
+      await vi.waitFor(
+        () => {
+          expect(subscribedRootPaths).toContain(
+            normalizeWatchPath(path.join(repoPath, ".git")),
+          );
+        },
+        { timeout: WATCH_TEST_TIMEOUT_MS },
+      );
+      expect(subscribedRootPaths).not.toContain(
+        normalizeWatchPath(path.join(workspacePath, ".git")),
+      );
+    } finally {
+      await stopWatching();
+    }
+  });
+
+  it("switches to a repository created inside a repository subfolder", async () => {
+    const repoPath = await initRepo(
+      await fs.realpath(await makeTempDir("bb-workspace-repo-")),
+    );
+    const workspacePath = path.join(repoPath, "app");
+    await fs.mkdir(workspacePath);
+    const parentGitDirPath = normalizeWatchPath(path.join(repoPath, ".git"));
+    const nestedGitDirPath = normalizeWatchPath(
+      path.join(workspacePath, ".git"),
+    );
+    const workspaceRootCallbacks: ParcelWatcherCallback[] = [];
+    const workspaceRootOptions: ParcelWatcherSubscribeOptions[] = [];
+    const subscribedRootPaths: string[] = [];
+    const unsubscribedRootPaths: string[] = [];
+    vi.spyOn(parcelWatcher, "subscribe").mockImplementation(
+      async (...watchArgs: ParcelWatcherSubscribeArgs) => {
+        const [rootPath, callback, options] = watchArgs;
+        const normalizedRootPath = normalizeWatchPath(rootPath);
+        subscribedRootPaths.push(normalizedRootPath);
+        if (normalizedRootPath === normalizeWatchPath(workspacePath)) {
+          workspaceRootCallbacks.push(callback);
+          workspaceRootOptions.push(options);
+        }
+        return {
+          unsubscribe: async () => {
+            unsubscribedRootPaths.push(normalizedRootPath);
+          },
+        };
+      },
+    );
+    const calls: WorkspaceStatusChangeEvent[] = [];
+    const stopWatching = watchWorkspaceStatusImpl(workspacePath, {
+      onChange: (event) => calls.push(event),
+      onWatchError: ignoreWatchError,
+    });
+
+    try {
+      await vi.waitFor(
+        () => {
+          expect(workspaceRootCallbacks).toHaveLength(1);
+          expect(subscribedRootPaths).toContain(parentGitDirPath);
+        },
+        { timeout: WATCH_TEST_TIMEOUT_MS },
+      );
+      expect(workspaceRootOptions[0]?.ignore).not.toContain(".git");
+
+      await runGit({ args: ["init", "-b", "main"], cwd: workspacePath });
+      workspaceRootCallbacks[0]?.(null, [
+        { path: path.join(workspacePath, ".git"), type: "create" },
+      ]);
+
+      await vi.waitFor(
+        () => {
+          expect(workspaceRootCallbacks).toHaveLength(2);
+          expect(subscribedRootPaths).toContain(nestedGitDirPath);
+        },
+        { timeout: WATCH_TEST_TIMEOUT_MS },
+      );
+      await waitForCallCount(() => calls.length, 1, WATCH_TEST_TIMEOUT_MS);
+      expect(unsubscribedRootPaths).toContain(parentGitDirPath);
+      expect(workspaceRootOptions[1]?.ignore).toContain(".git");
+      expect(calls[0]?.changeKinds).toContain(
+        "workspace-git-repository-created",
+      );
     } finally {
       await stopWatching();
     }
@@ -928,7 +1167,7 @@ describe("watchWorkspaceStatus", () => {
       );
 
       const ignoreDiscoveryErrors = watchErrors.filter((error) =>
-        error.includes("Workspace root ignore discovery failed:"),
+        error.includes("Folder root ignore discovery failed:"),
       );
       expect(ignoreDiscoveryErrors).toHaveLength(1);
       expect(ignoreDiscoveryErrors[0]).toContain(normalizeWatchPath(repoPath));
@@ -1023,6 +1262,64 @@ describe("watchWorkspaceStatus", () => {
       await stopWatching();
     }
   });
+
+  it.each([
+    {
+      layout: "repository",
+      createCheckout: async (repoPath: string) => repoPath,
+    },
+    { layout: "linked worktree", createCheckout: addDetachedWorktree },
+  ])(
+    "watches the Git index from a subfolder of a $layout",
+    async ({ createCheckout }) => {
+      const repoPath = await initRepo(
+        await fs.realpath(await makeTempDir("bb-workspace-repo-")),
+      );
+      await fs.mkdir(path.join(repoPath, "app"));
+      await fs.writeFile(path.join(repoPath, "app", "a.ts"), "a\n", "utf8");
+      await runGit({ args: ["add", "app/a.ts"], cwd: repoPath });
+      await runGit({ args: ["commit", "-m", "Add app"], cwd: repoPath });
+      const workspacePath = path.join(await createCheckout(repoPath), "app");
+      const gitDirPath = normalizeWatchPath(
+        trimOutput(
+          (
+            await runGit({
+              args: ["rev-parse", "--absolute-git-dir"],
+              cwd: workspacePath,
+            })
+          ).stdout,
+        ),
+      );
+      const { emitEvents, ready, watchWorkspaceStatus } =
+        await importWatchWorkspaceStatusWithManualRootEvents({
+          expectedRootPaths: await resolveExpectedWatchRootPaths(workspacePath),
+          workspaceRootPath: workspacePath,
+        });
+      const changes: WorkspaceStatusChangeEvent[] = [];
+      const stopWatching = watchWorkspaceStatus(workspacePath, {
+        onChange: (change) => {
+          changes.push(change);
+        },
+        onWatchError: ignoreWatchError,
+      });
+
+      try {
+        await ready;
+        emitEvents(gitDirPath, [
+          { path: path.join(gitDirPath, "index"), type: "update" },
+        ]);
+        await waitForCallCount(() => changes.length, 1, WATCH_TEST_TIMEOUT_MS);
+        expect(changes).toEqual([
+          {
+            changedPaths: [path.join(gitDirPath, "index")],
+            changeKinds: ["workspace-git-changed"],
+          },
+        ]);
+      } finally {
+        await stopWatching();
+      }
+    },
+  );
 
   it("retries workspace subscriptions when setup fails", async () => {
     const repoPath = await initRepo(

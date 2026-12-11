@@ -35,9 +35,7 @@ function createHarness(dataDir: string) {
 }
 
 afterEach(async () => {
-  await Promise.all(
-    temporaryRoots.splice(0).map((root) => removeTree(root)),
-  );
+  await Promise.all(temporaryRoots.splice(0).map((root) => removeTree(root)));
 });
 
 describe("personal workspace host entry", () => {
@@ -185,7 +183,7 @@ describe("personal workspace host entry", () => {
     },
   );
 
-  it("refuses a path outside the personal workspace roots", async () => {
+  it("refuses a path outside the personal folder roots", async () => {
     const dataDir = await createDataDir();
     const harness = createHarness(dataDir);
     const outside = join(dataDir, "..", "checkouts", "bb");
@@ -195,7 +193,7 @@ describe("personal workspace host entry", () => {
         pathKey: "outside",
         path: outside,
       }),
-    ).rejects.toThrow(/outside the personal workspace roots/);
+    ).rejects.toThrow(/outside the personal folder roots/);
     await expect(
       harness.experimental_call("createWorkspace", { pathKey: "../escape" }),
     ).rejects.toThrow(/single path segment/);

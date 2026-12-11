@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
-import { MemoryRouter } from "react-router-dom";
 import type {
   Environment,
   Host,
@@ -28,10 +27,13 @@ import {
   hostsQueryKey,
   removedHostQueryKey,
   systemMachineProvidersQueryKey,
+  systemConfigQueryKey,
+  threadListQueryKey,
   threadQueryKey,
   threadStorageFilesQueryKey,
 } from "@/hooks/queries/query-keys";
 import { addSidebarThreads } from "@/test/fixtures/related-threads";
+import { makeSystemConfig } from "@/test/fixtures/system-config";
 
 export interface ThreadInfoFixture {
   projectId: string;
@@ -58,6 +60,23 @@ export function seedThreadInfo(
   fixture: ThreadInfoFixture,
 ): void {
   addSidebarThreads(queryClient, fixture.projectId, fixture.sidebarThreads);
+  queryClient.setQueryData(systemConfigQueryKey(), makeSystemConfig());
+  const projectFilter = { projectId: fixture.projectId, archived: false };
+  const active = fixture.sidebarThreads.filter(
+    (thread) =>
+      thread.projectId === fixture.projectId && thread.archivedAt === null,
+  );
+  queryClient.setQueryData(threadListQueryKey(projectFilter), active);
+  for (const { id } of [...active, ...(fixture.fetchedThreads ?? [])]) {
+    queryClient.setQueryData(
+      threadListQueryKey({ ...projectFilter, parentThreadId: id }),
+      active.filter((thread) => thread.parentThreadId === id),
+    );
+    queryClient.setQueryData(
+      threadListQueryKey({ ...projectFilter, sourceThreadId: id }),
+      active.filter((thread) => thread.sourceThreadId === id),
+    );
+  }
   for (const thread of fixture.fetchedThreads ?? []) {
     queryClient.setQueryData(threadQueryKey(thread.id), thread);
   }
@@ -98,15 +117,13 @@ export function ThreadInfoFixtureProvider({
   return (
     <JotaiProvider>
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <ThreadActionsProvider>
-            <TooltipProvider>
-              <TabVisibleContext.Provider value>
-                {children}
-              </TabVisibleContext.Provider>
-            </TooltipProvider>
-          </ThreadActionsProvider>
-        </MemoryRouter>
+        <ThreadActionsProvider>
+          <TooltipProvider>
+            <TabVisibleContext.Provider value>
+              {children}
+            </TabVisibleContext.Provider>
+          </TooltipProvider>
+        </ThreadActionsProvider>
       </QueryClientProvider>
     </JotaiProvider>
   );

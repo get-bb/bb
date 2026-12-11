@@ -192,7 +192,7 @@ export default definePluginApp((app) => {
 ### A button in the thread header
 
 A thread action with `placement: "header"` is a button in the open thread's
-header after the workspace's Open button: `icon` and `label`, `detail` as its
+header after the folder's Open button: `icon` and `label`, `detail` as its
 tooltip, red for `variant: "destructive"`; several share a split button. On
 phones and narrow split panes it folds into the thread menu, at the top. It
 never appears in other menus, the quick-action picker, or
@@ -281,6 +281,14 @@ sort it where its string falls. Inside a section slot `experimental_InfoSection`
 remembers it per registration. A crash removes only that row or section.
 `experimental_ThreadInfo` is the whole Info body (bb's tab registers it as its
 component); register it in a thread tab of your own to show the same rows.
+`experimental_ThreadInfoEnvironmentRows` (a row's props) draws only the rows in
+the environment, pull request and git groups, bb's Environment, Machine and
+Directory rows included, for the `environment` you pass. bb's Info tab draws a
+thread's own environment with it, and the Git plugin's Worktrees section draws
+each worktree of a thread without an environment with it, so a worktree reads
+like a thread running in it. Pass `omitRows` (`"environment"`,
+`"machine"`) to leave out those of bb's rows when your own headings already
+say what they say. It draws rows alone: put it in a column.
 
 ### Context beside a thread's composer
 

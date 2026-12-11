@@ -44,12 +44,6 @@ export {
 } from "./tool-call-parsing.js";
 export { formatShellCommandForDisplay } from "./shell-command-display.js";
 export {
-  getFileChangeAction,
-  getFileChangeDiffLines,
-  isPlainFileContentDiff,
-} from "./file-change-summary.js";
-export type { FileChangeAction } from "./file-change-summary.js";
-export {
   buildThreadTimelineFromEvents,
   buildThreadTimelineFromProjection,
   projectThreadTimelineEvents,
@@ -66,10 +60,12 @@ export { extractThreadTimelineModelFallback } from "./model-fallback-extraction.
 export { threadEventJoinsRunningTurn } from "./running-turn-thread-events.js";
 export { extractThreadTimelinePendingTodos } from "./todo-snapshot-extraction.js";
 export type { AcceptedClientRequestContext } from "./accepted-client-request-context.js";
+export { extractThinkingStatusLine } from "./thinking-status-line.js";
 export {
   buildTimelineViewRows,
   createTimelineViewRowsCache,
   endsInRollUpStep,
+  trailingRollUpReasoningRow,
 } from "./timeline-view.js";
 export type {
   BuildTimelineViewRowsOptions,

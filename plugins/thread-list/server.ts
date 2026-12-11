@@ -36,8 +36,11 @@ const preferenceValuesSchema = z.object(
   },
 );
 
+const PREFERENCES_TAG = "preferences";
+
 export const threadListRpcContract = defineRpcContract({
   listPreferences: {
+    tags: () => [PREFERENCES_TAG],
     input: z.null(),
     output: z.object({ preferences: preferenceValuesSchema }).strict(),
   },
@@ -100,6 +103,7 @@ export function createPreferenceStore(bb: BbPluginApi) {
       value: parsed.value,
       origin,
     });
+    bb.rpc.experimental_invalidate([PREFERENCES_TAG]);
     return parsed.value;
   }
 
@@ -113,6 +117,7 @@ export function createPreferenceStore(bb: BbPluginApi) {
       value,
       origin: null,
     });
+    bb.rpc.experimental_invalidate([PREFERENCES_TAG]);
     return value;
   }
 
@@ -168,6 +173,7 @@ export async function migrateFromUiPreferences(
     migrated.push(key);
   }
   await bb.storage.kv.set(MIGRATION_KV_KEY, true);
+  if (migrated.length > 0) bb.rpc.experimental_invalidate([PREFERENCES_TAG]);
   return { migrated };
 }
 

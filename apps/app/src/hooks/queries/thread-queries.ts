@@ -14,12 +14,10 @@ import type {
   ThreadListResponse,
   ThreadPendingInteractionsResponse,
   ThreadResponse,
-  ThreadSearchResponse,
   ThreadWithIncludesResponse,
   ThreadTimelineReadResponse,
   ThreadTimelineResponse,
 } from "@bb/server-contract";
-import { useDebouncedValue } from "../useDebouncedValue";
 import {
   applyThreadTimelineDelta,
   isThreadTimelineDelta,
@@ -59,7 +57,6 @@ import {
   threadListQueryKey,
   threadPendingInteractionsQueryKey,
   threadQueryKey,
-  threadSearchQueryKey,
   threadTimelineQueryKey,
   threadsQueryKey,
 } from "./query-keys";
@@ -79,13 +76,8 @@ export interface QueryOptions {
 }
 
 export const THREAD_LIST_STALE_TIME_MS = 10_000;
-const THREAD_SEARCH_STALE_TIME_MS = 10_000;
 const THREAD_DETAIL_STALE_TIME_MS = 5_000;
 const THREAD_MENTION_CANDIDATE_LIMIT = 200;
-const THREAD_SEARCH_DEBOUNCE_MS = 150;
-export const THREAD_SEARCH_LIMIT_PER_GROUP = 20;
-const THREAD_SEARCH_MIN_NON_WHITESPACE_CHARS = 2;
-
 interface ThreadDetailBootstrapQueryOptions extends QueryOptions {
   timelinePrefetch?: boolean;
 }
@@ -134,22 +126,6 @@ interface UseProjectThreadSubsetResult {
 
 interface UseThreadMentionCandidatesResult {
   data: ThreadListResponse | undefined;
-  isError: boolean;
-  isFetching: boolean;
-  isLoading: boolean;
-}
-
-interface UseThreadSearchArgs {
-  active: boolean;
-  limitPerGroup?: number;
-  query: string;
-}
-
-export interface UseThreadSearchResult {
-  data: ThreadSearchResponse | undefined;
-  debouncedQuery: string;
-  hasSearchableQuery: boolean;
-  isDebouncing: boolean;
   isError: boolean;
   isFetching: boolean;
   isLoading: boolean;
@@ -273,16 +249,6 @@ function getThreadMentionCandidatePlaceholder({
 
   const candidates = Array.from(candidatesById.values()).slice(0, limit);
   return candidates.length > 0 ? candidates : undefined;
-}
-
-function countNonWhitespaceChars(value: string): number {
-  return value.replace(/\s/g, "").length;
-}
-
-export function hasThreadSearchableQuery(value: string): boolean {
-  return (
-    countNonWhitespaceChars(value) >= THREAD_SEARCH_MIN_NON_WHITESPACE_CHARS
-  );
 }
 
 export interface UseArchivedThreadsFilters {
@@ -642,45 +608,6 @@ export function useThreadMentionCandidates({
   });
 }
 
-export function useThreadSearch({
-  active,
-  limitPerGroup = THREAD_SEARCH_LIMIT_PER_GROUP,
-  query,
-}: UseThreadSearchArgs): UseThreadSearchResult {
-  const debouncedRawQuery = useDebouncedValue(query, THREAD_SEARCH_DEBOUNCE_MS);
-  const trimmedQuery = query.trim();
-  const debouncedQuery = debouncedRawQuery.trim();
-  const liveQueryIsSearchable = hasThreadSearchableQuery(trimmedQuery);
-  const hasSearchableQuery = hasThreadSearchableQuery(debouncedQuery);
-  const isDebouncing =
-    active && liveQueryIsSearchable && trimmedQuery !== debouncedQuery;
-  const enabled = active && liveQueryIsSearchable && hasSearchableQuery;
-  const threadSearchQuery = useQuery<ThreadSearchResponse>({
-    queryKey: threadSearchQueryKey({
-      limitPerGroup,
-      query: debouncedQuery,
-    }),
-    queryFn: ({ signal }) =>
-      sdk.threads.search({
-        limitPerGroup: String(limitPerGroup),
-        query: debouncedQuery,
-        signal,
-      }),
-    enabled,
-    staleTime: THREAD_SEARCH_STALE_TIME_MS,
-  });
-
-  return {
-    data: threadSearchQuery.data,
-    debouncedQuery,
-    hasSearchableQuery,
-    isDebouncing,
-    isError: threadSearchQuery.isError,
-    isFetching: threadSearchQuery.isFetching,
-    isLoading: threadSearchQuery.isLoading,
-  };
-}
-
 export function threadQueryOptions(
   queryClient: QueryClient,
   id: string,
@@ -726,6 +653,7 @@ function liftThreadListPlaceholder(
     canRestoreEnvironment: false,
     canEditMessages: false,
     canSpawnChild: false,
+    failedTurn: null,
     queuedMessageCount: 0,
   };
 }

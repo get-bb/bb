@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { experimental_copyToClipboard } from "@get-bb/plugin-sdk/app";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { cn } from "@/lib/utils";
 
 export type SaveIndicator = "clean" | "dirty" | "saving" | "error";
@@ -41,7 +42,13 @@ export function FileToolbar({
           onClick={onRefresh}
           disabled={isRefreshing}
         >
-          <RotateIcon className={cn(isRefreshing && "animate-spin")} />
+          <ActivityMotion
+            motion="spin"
+            active={isRefreshing}
+            className="inline-flex"
+          >
+            <RotateIcon />
+          </ActivityMotion>
         </ToolbarButton>
       </div>
       <SaveDot indicator={indicator} />
@@ -83,10 +90,12 @@ function SaveDot({ indicator }: { indicator: SaveIndicator }) {
       role="status"
       aria-label={label}
     >
-      <span
+      <ActivityMotion
+        motion="pulse"
+        active={indicator === "saving"}
         className={cn(
           "size-2 rounded-full transition-colors",
-          indicator === "saving" && "animate-pulse bg-foreground",
+          indicator === "saving" && "bg-foreground",
           indicator === "dirty" && "bg-foreground",
           indicator === "error" && "bg-destructive",
         )}

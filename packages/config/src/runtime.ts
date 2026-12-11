@@ -96,6 +96,7 @@ const THREAD_CONTEXT_ENV_KEYS: readonly string[] = [
   "BB_ENVIRONMENT_ID",
   "BB_THREAD_ID",
   "BB_THREAD_STORAGE",
+  "BB_THREAD_TOKEN",
 ];
 
 const MANAGED_WORKTREE_DIR_NAME = "worktrees";

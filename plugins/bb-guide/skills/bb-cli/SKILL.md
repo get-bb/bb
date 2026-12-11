@@ -51,7 +51,7 @@ A plugin's commands and settings are documented in that plugin's own skill.
 - Pass the project explicitly. Pass an environment or machine selector when the
   default host is uncertain, and query provider models on the machine that will
   run the thread.
-- Keep file paths on the machine that owns the selected workspace.
+- Keep file paths on the machine that owns the selected environment.
 - Use `--json` when output controls later work. Parse stdout only: a failure
   prints the error envelope on stdout and the message on stderr, so `2>&1`
   corrupts the JSON.

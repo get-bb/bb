@@ -346,7 +346,7 @@ describe("preparePreview rpc", () => {
         embedAssets: false,
         file: "demo.html",
       }),
-    ).rejects.toThrow(/no workspace path/);
+    ).rejects.toThrow(/no folder path/);
   });
 
   it("reads through bb.sdk.files with hostId + rootPath confinement and returns the page with its content hash", async () => {

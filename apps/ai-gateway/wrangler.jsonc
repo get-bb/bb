@@ -6,7 +6,14 @@
   "compatibility_date": "2026-06-11",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
-  "observability": { "enabled": true },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false,
+      "head_sampling_rate": 1,
+    },
+  },
   "vars": {
     "AI_DAILY_BUDGET_MICROS": "500000",
     "AI_MODELS": "google/gemini-3.1-flash-lite,inception/mercury-2.5",

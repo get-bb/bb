@@ -210,7 +210,7 @@ describe("a bb harness thread that makes its own environments", () => {
       provider: validatePluginEnvironmentProviderDeclaration({
         apiVersion: 2,
         id: DEFAULT_ENVIRONMENT_PROVIDER_ID.personalWorkspace,
-        displayName: "Personal workspace",
+        displayName: "Personal folder",
         description: "A folder of its own.",
         icon: "Folder",
         requires: { projectless: true },

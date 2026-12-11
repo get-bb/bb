@@ -1,4 +1,3 @@
-import type { Api, Model } from "@earendil-works/pi-ai";
 import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
 import {
   getSupportedThinkingLevels,
@@ -15,6 +14,10 @@ import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { fireworksProvider } from "@earendil-works/pi-ai/providers/fireworks";
 import { githubCopilotProvider } from "@earendil-works/pi-ai/providers/github-copilot";
 import { googleProvider } from "@earendil-works/pi-ai/providers/google";
+import {
+  type GoogleAiUltraClient,
+  googleAiUltraProvider,
+} from "@earendil-works/pi-ai/providers/google-ai-ultra";
 import { groqProvider } from "@earendil-works/pi-ai/providers/groq";
 import { huggingfaceProvider } from "@earendil-works/pi-ai/providers/huggingface";
 import { kimiCodingProvider } from "@earendil-works/pi-ai/providers/kimi-coding";
@@ -44,15 +47,26 @@ import { xiaomiTokenPlanSgpProvider } from "@earendil-works/pi-ai/providers/xiao
 import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
 import { zaiCodingCnProvider } from "@earendil-works/pi-ai/providers/zai-coding-cn";
 
+import { ACCOUNT_POOL_PROVIDERS } from "./account-pool.js";
+import { withExtraModels } from "./extra-models.js";
+
 registerBunOAuthFlows();
 
+const PI_GOOGLE_AI_ULTRA_CLIENT: GoogleAiUltraClient = {
+  clientId:
+    "1023131902207-qip7ip8p3hl0hi4cptjkv2dkigkt03om.apps.googleusercontent.com",
+  clientSecret: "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",
+};
+
 const FEATURED = [
+  ...ACCOUNT_POOL_PROVIDERS,
   "anthropic",
   "openai",
   "openai-codex",
   "github-copilot",
   "openrouter",
   "google",
+  "google-ai-ultra",
   "xai",
 ] as const;
 
@@ -64,6 +78,7 @@ export function modelProviders(): Provider[] {
     githubCopilotProvider(),
     openrouterProvider(),
     googleProvider(),
+    googleAiUltraProvider(PI_GOOGLE_AI_ULTRA_CLIENT),
     xaiProvider(),
   ];
   const rest = [
@@ -100,7 +115,7 @@ export function modelProviders(): Provider[] {
     zaiProvider(),
     zaiCodingCnProvider(),
   ].sort((a, b) => a.name.localeCompare(b.name));
-  return [...first, ...rest];
+  return [...first, ...rest].map(withExtraModels);
 }
 
 export function isFeatured(provider: Pick<Provider, "id">): boolean {
@@ -133,8 +148,5 @@ export function signInMethods(provider: Provider): SignInMethod[] {
   return methods;
 }
 
-export function inOfferedOrder(models: readonly Model<Api>[]): Model<Api>[] {
-  return [...models].sort((a, b) => a.name.localeCompare(b.name));
-}
-
+export { inOfferedOrder, partitionOfferedModels } from "../model-order.js";
 export { getSupportedThinkingLevels };

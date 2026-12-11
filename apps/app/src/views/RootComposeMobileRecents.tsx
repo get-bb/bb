@@ -12,6 +12,7 @@ import {
   COARSE_POINTER_TEXT_BASE_CLASS,
   COARSE_POINTER_TEXT_SM_CLASS,
 } from "@bb/shared-ui/coarse-pointer-sizing";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { OverflowFade } from "@bb/shared-ui/overflow-fade";
 import {
@@ -122,6 +123,12 @@ interface RootComposeMobileRecentsProps {
   projectNamesById: ReadonlyMap<string, string>;
   providersById: ReadonlyMap<string, ProviderInfo>;
   showCreatingRow: boolean;
+  page?: {
+    hasNextPage: boolean;
+    isFetchingNextPage: boolean;
+    isFetchNextPageError: boolean;
+    fetchNextPage(): Promise<void>;
+  };
   threads: readonly ThreadListEntry[];
 }
 
@@ -408,6 +415,7 @@ export function RootComposeMobileRecents({
   projectNamesById,
   providersById,
   showCreatingRow,
+  page,
   threads,
 }: RootComposeMobileRecentsProps) {
   const [visibleRowCount, setVisibleRowCount] = useState(
@@ -527,14 +535,15 @@ export function RootComposeMobileRecents({
         >
           <span className="min-w-0 flex-1 truncate">Creating thread</span>
           <span className="flex size-6 shrink-0 items-center justify-center">
-            <Icon
-              name="Loading"
-              className={cn(
-                "shrink-0 animate-spin",
+            <ActivityMotion
+              motion="spin"
+              icon="Loading"
+              iconClassName={cn(
+                "shrink-0",
                 SIDEBAR_WORKING_STATUS_COLOR_CLASS,
                 COARSE_POINTER_ICON_SIZE_CLASS,
               )}
-              aria-hidden="true"
+              aria-hidden
             />
           </span>
         </div>
@@ -574,6 +583,20 @@ export function RootComposeMobileRecents({
           ) : null}
         </ul>
       ) : null}
+      {!hasMoreRows && page?.hasNextPage && (
+        <button
+          type="button"
+          className="px-2 py-2 text-sm text-muted-foreground"
+          disabled={page.isFetchingNextPage}
+          onClick={() => void page.fetchNextPage()}
+        >
+          {page.isFetchingNextPage
+            ? "Loading…"
+            : page.isFetchNextPageError
+              ? "Retry loading"
+              : "Load more threads"}
+        </button>
+      )}
     </section>
   );
 }

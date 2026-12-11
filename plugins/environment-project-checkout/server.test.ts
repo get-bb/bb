@@ -106,7 +106,7 @@ describe("checkout provider validate", () => {
     expect(decision).toEqual({
       action: "refuse",
       message:
-        "Cannot checkout branch while another thread is using this workspace",
+        "Cannot checkout branch while another thread is using this checkout",
     });
   });
 
@@ -128,7 +128,7 @@ describe("checkout provider validate", () => {
     expect(decision).toEqual({
       action: "refuse",
       message:
-        "Cannot checkout branch while another thread is using this workspace",
+        "Cannot checkout branch while another thread is using this checkout",
     });
   });
 

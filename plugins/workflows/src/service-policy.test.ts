@@ -304,7 +304,7 @@ describe("workflow service policy integration", () => {
     {
       discovery: "unknown",
       efforts: [],
-      parent: "medium",
+      parent: "high",
       requested: null,
       resolved: "medium",
     },
@@ -392,8 +392,15 @@ describe("workflow service policy integration", () => {
             expect(getRunRequired(test.db, run.id).status).toBe("failed"),
           );
           expect(getRunRequired(test.db, run.id).error).toContain(
-            "not supported",
+            discovery === "unknown"
+              ? `Could not verify reasoning level "${requested}" for codex/gpt-test`
+              : `Reasoning level "${requested}" is not supported by codex/gpt-test`,
           );
+          expect(
+            test.harness.sdk
+              .callsTo("providers.models")
+              .map(([args]) => (args as ModelsArgs)?.selectedModel),
+          ).toEqual(["gpt-test"]);
           expect(test.childCount()).toBe(0);
           expect(getCall(test.db, run.id, 0)).toBeNull();
           return;
@@ -1384,7 +1391,7 @@ describe("workflow service policy integration", () => {
         args: null,
         resumedFromRunId: ancestor.id,
       }),
-    ).rejects.toThrow("different environment or workspace");
+    ).rejects.toThrow("different environment or folder");
   });
 
   it.each([

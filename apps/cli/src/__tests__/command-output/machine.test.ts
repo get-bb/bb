@@ -179,8 +179,74 @@ describe("bb machine command output", () => {
       register,
     );
     expect(get).not.toHaveBeenCalled();
-    expect(JSON.parse(collectLogPayloads(vi.mocked(console.log))[0])).toEqual(
-      creating,
+    expect(JSON.parse(collectLogPayloads(vi.mocked(console.log))[0])).toEqual({
+      ...creating,
+      enrollment: null,
+    });
+  });
+
+  it("includes the manual enrollment command in --no-wait --json once the server has it", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const manualCreating: Host = { ...creating, machineProviderId: "manual" };
+    const enrollmentCommand = {
+      command: "curl -fsSL https://machine.example/install.sh | sh",
+      windowsCommand: "irm https://machine.example/install.ps1 | iex",
+      expiresAt: 1_700_000_900_000,
+    };
+    const enrollment = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(enrollmentCommand);
+    const get = vi.fn(async () => manualCreating);
+    stubServerApi({
+      "v1.hosts.$post": vi.fn(async () => manualCreating),
+      "v1.hosts.:id.enrollment-command.$get": enrollment,
+      "v1.hosts.:id.$get": get,
+    });
+    const running = runCommand(
+      ["machine", "create", "--provider", "manual", "--no-wait", "--json"],
+      register,
+    );
+    await vi.runAllTimersAsync();
+    await running;
+    expect(enrollment).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(collectLogPayloads(vi.mocked(console.log))[0])).toEqual({
+      ...manualCreating,
+      enrollment: enrollmentCommand,
+    });
+    expect(vi.mocked(console.error)).not.toHaveBeenCalled();
+  });
+
+  it("fails --no-wait --json when manual creation ends before an enrollment command", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const manualCreating: Host = { ...creating, machineProviderId: "manual" };
+    stubServerApi({
+      "v1.hosts.$post": vi.fn(async () => manualCreating),
+      "v1.hosts.:id.enrollment-command.$get": vi.fn(async () => null),
+      "v1.hosts.:id.$get": vi.fn(async () => ({
+        ...manualCreating,
+        lifecycle: {
+          ...manualCreating.lifecycle,
+          phase: "removing" as const,
+          message: "Sign in to your bb account to use bb connect",
+        },
+      })),
+    });
+    const running = runCommand(
+      ["machine", "create", "--provider", "manual", "--no-wait", "--json"],
+      register,
+    );
+    const failed = expect(running).rejects.toThrow("process.exit:1");
+    await vi.runAllTimersAsync();
+    await failed;
+    expect(collectLogPayloads(vi.mocked(console.log)).join("\n")).toContain(
+      "Sign in to your bb account to use bb connect",
     );
   });
 
@@ -220,6 +286,7 @@ describe("bb machine command output", () => {
       "v1.hosts.$post": vi.fn(async () => creating),
       "v1.hosts.:id.enrollment-command.$get": vi.fn(async () => ({
         command,
+        windowsCommand: "irm https://machine.example/install.ps1 | iex",
         expiresAt: Date.now() + 60_000,
       })),
       "v1.hosts.:id.$get": vi.fn(async () => hosts[1]),
@@ -242,7 +309,11 @@ describe("bb machine command output", () => {
     const enrollment = vi
       .fn()
       .mockResolvedValueOnce(null)
-      .mockResolvedValue({ command, expiresAt: Date.now() + 60_000 });
+      .mockResolvedValue({
+        command,
+        windowsCommand: "irm https://machine.example/install.ps1 | iex",
+        expiresAt: Date.now() + 60_000,
+      });
     const get = vi
       .fn()
       .mockResolvedValueOnce(creating)

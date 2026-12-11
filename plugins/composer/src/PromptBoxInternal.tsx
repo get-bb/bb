@@ -62,6 +62,7 @@ import {
   type TypeaheadSuggestion,
 } from "./mentions/typeahead-suggestions";
 import { Button } from "@/components/ui/button";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import {
   Tooltip,
@@ -367,10 +368,7 @@ function PromptSubmitButton({
       )}
     >
       {isBusy ? (
-        <Icon
-          name="Loading"
-          className="size-4 animate-spin motion-reduce:animate-none"
-        />
+        <ActivityMotion motion="spin" icon="Loading" iconClassName="size-4" />
       ) : (
         <>
           <SdkIcon name={icon ?? "CornerDownLeft"} className="size-4" />
@@ -3221,9 +3219,10 @@ export function PromptBoxInternal({
         }
       }
 
-      if (isModifierSubmitKeyEvent(event) && onModifierSubmit) {
+      if (isModifierSubmitKeyEvent(event)) {
         event.preventDefault();
-        submitModifierPrompt();
+        if (onModifierSubmit) submitModifierPrompt();
+        else submitPrompt();
         return true;
       }
 
@@ -3528,7 +3527,7 @@ export function PromptBoxInternal({
                     isCompact={showCompactLayout}
                     state={renderedVoiceActionState}
                     delivery={voice.delivery}
-                    stream={voice.stream}
+                    levels={voice.levels}
                     microphoneWarning={voice.microphoneWarning}
                     submitIcon={submitIcon ?? "CornerDownLeft"}
                     onConfirm={voice.stop}

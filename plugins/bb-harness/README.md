@@ -39,9 +39,10 @@ SDK, `environment` on `threads.spawn`.
 
 `web_search({ query })` runs in the server and needs no machine. It tries, in
 order, and uses the first that answers (each within 60 seconds): a ChatGPT
-subscription sign-in (the Codex endpoint's own search, with `gpt-6-luna`), a
-Claude subscription sign-in (Anthropic's search tool, with `claude-haiku-5-5`),
-an OpenRouter sign-in (OpenRouter's `web` plugin, with
+subscription sign-in (the Codex endpoint's own search, with `gpt-6-luna`), the
+Account Pooler's ChatGPT accounts, a Claude subscription sign-in (Anthropic's
+search tool, with `claude-haiku-5-5`), the Account Pooler's Claude accounts, an
+OpenRouter sign-in (OpenRouter's `web` plugin, with
 `anthropic/claude-haiku-5.5`), then Exa's free search, which needs no account
 and sends the query to Exa. When all fail it says what each said. A
 subscription's token is renewed first if it has run out, the way a model
@@ -54,6 +55,55 @@ Settings → Plugins → bb harness → Model sign-ins. Sign in to a model provi
 with a subscription or an API key. There is one set of sign-ins for the whole
 server, sealed in the plugin's data directory; every bb harness thread uses
 them. The models you are signed in to are the ones the model picker offers.
+
+### More than one account
+
+A provider can be signed in to with several accounts, say a work and a
+personal Claude subscription, or a subscription and an API key. "Add another
+account" at the end of the signed-in list asks which provider and signs in to
+another of its accounts. A provider with one account keeps its single row; with
+more, each account has a row of its own ("Work · Anthropic · Default") and a
+menu to make it the default (the account new threads use), rename it, sign in
+to it again, or sign out of it. An account whose sign-in ran out and could not
+be renewed says so, with "Sign in again" on its row, until it is signed in to
+again. An account is named after the email address its sign-in carries
+(ChatGPT's does), else "Account 2", "Account 3", ….
+
+A thread picks its account in the model picker: a provider with more than one
+account adds an "<provider> account" choice there, for the new-thread picker
+on each of the provider's models (`sessionOptions` of the server bridge's
+model list) and for a running thread as its `bb/session-options` state. A
+thread keeps the account it started on (the default at the time) until it is
+switched, also when the default changes later; it moves to the default when
+its account is signed out of. The first account's credential is kept under
+the provider's id, as before there could be several, and every other one under
+`<provider>#<suffix>`, which to pi is a provider of its own
+(`src/sign-ins/accounts.ts`): the thread's model names the account, so a
+restart keeps it. The Account Pooler's rows take one account, since the pool
+picks among its own. From the CLI: `signIns.start` and `signIns.setKey` sign in
+to the default account again, add one with `add: true`, or sign in to another
+again with `account`; `signIns.signOut` with `account` signs out of one, and `signIns.rename` and
+`signIns.setDefault` take `{ provider, account }`. A thread's account is
+`bb thread options <thread> --set account:<provider>=<account id>`.
+
+### Through the Account Pooler
+
+While the Account Pooler plugin is on, the first rows are "Claude through
+Account Pooler" and "ChatGPT through Account Pooler" (a row already signed in
+stays listed when the pool is turned off). Signing in to one asks the pool
+for a route of this plugin's own (the discoverable `account-pool.v1.route` RPC)
+and keeps no Claude or ChatGPT login here: the pool's hub picks the account for
+each request, fails over and renews logins, as it does for Claude Code and
+Codex threads. The models are Claude's and ChatGPT's, sent in the request shape
+a subscription takes (`pooledSubscription` in the pi-ai patch), without a
+ChatGPT account id, which the hub adds for the account it picks. Each request
+carries the thread's session (`metadata.user_id` for Claude, the `session-id`
+header for ChatGPT), so the pool keeps a thread on one account and its prompt
+cache. ChatGPT requests use SSE, since the hub takes no WebSocket. The route is
+asked for again every ten minutes. From the CLI:
+`bb plugin rpc call bb--harness signIns.start --input-file <file>` with
+`{"provider":"account-pool-claude","kind":"subscription"}` or
+`{"provider":"account-pool-codex","kind":"subscription"}`.
 
 ## Tool modes
 
@@ -70,9 +120,8 @@ mode, as the plugins' `bb.agents.configure` selects them.
 
 While a turn runs, the timeline shows its work as one line that names what the
 agent is doing now (the provider declares `experimental_activeTurnDisplay:
-"rollup"`); opening the line shows every row. Between calls the line reads
-"Thinking…" or "Working...", and the timeline shows no second working line
-under it. A message sent while the turn runs waits below the line until the
+"rollup"`); opening the line shows every row. Between calls the line shows the current thinking heading (or "Thinking…" /
+"Working..."), and the timeline shows no second working line under it. A message sent while the turn runs waits below the line until the
 agent takes it, without opening the line into its rows.
 
 A script's row is titled with the `description` the model gives the
@@ -83,7 +132,10 @@ comment, else "Running script".
 What a script prints is kept up to 16,000 tokens (pi-durable's own default is
 10,000) unless its first line asks for another limit:
 `// @options: {"max_output_tokens": 30000}`. Past the limit the result keeps
-the start and the end and says the rest is not kept; nothing saves it.
+the start and the end, saves the full text under the plugin's storage (up to
+16 MiB per output, keeping the 20 most recent per thread), and names its id
+(`o_42`) so `script_output` can read it by byte offset or search it with
+`grep` without running the script again (`src/script-outputs.ts`).
 pi-durable has no setting for its default, so the plugin writes the limit into
 the script's options line before pi-durable reads it, and when it had to add
 that line it leaves it out again in the sandbox, so the line numbers of an
@@ -131,14 +183,15 @@ a minute.
   that started it. After a restart of the server it is run again from its
   start with the results it already had: finished calls are not made again, a
   command still running on a machine is collected, and the thread is told
-  once.
+  once. A stop that comes before the script runs again also stops that
+  command.
 - **What the person sees.** A background script is a background task of its
   thread (`local_script`, `src/job-view.ts`): it is listed above the
   composer with its description, how long it has run and Stop, and by
   `bb thread background-tasks`. Stopping the thread's turn does not stop it;
   deleting the thread does.
 
-pi-codemode is patched for this (`patches/@earendil-works__pi-codemode@1.8.0.patch`):
+pi-codemode is patched for this (`patches/@earendil-works__pi-codemode@1.9.0.patch`):
 a run reports its output as it is produced, and `notify` and `yieldControl`
 reach the host.
 
@@ -282,7 +335,14 @@ either.
   JPEG, GIF or WebP, told by its bytes) is made smaller there to what the
   thread's model takes (`src/pictures.ts`) and shown to the model as an image;
   in a script the picture follows the script's output and the script gets a
-  description of it (`src/read-pictures.ts`).
+  description of it (`src/read-pictures.ts`). The person sees what the model
+  sees: each picture a call the model made shows it (a `read`, or a script's
+  reads and `image()`), at most 8 a call, is kept with the thread among its
+  project's attachments (`agent/<digest>/<name>`, through the server bridge's
+  `writeAttachment`) and shown in the timeline as an image row after the
+  call's (`src/shown-pictures.ts`); `bb project attachment download
+  <project> <path> --client-file <file>` fetches one by the path its row
+  names.
 - `app.tsx`, `settings-section.tsx`: the Model sign-ins section of the
   plugin's settings page.
 - `src/system-prompt.ts`: what the agent is told, one text per tool mode.

@@ -1,11 +1,19 @@
-import type { PluginUpdateJob } from "@bb/server-contract";
+import {
+  toPluginShellSummary,
+  type InstalledPlugin,
+  type PluginInstallJob,
+  type PluginShellSummary,
+  type PluginUpdateJob,
+} from "@bb/server-contract";
 import { trackPluginUpdate } from "@/lib/plugin-update-tracking";
 import type { QueryClient } from "@tanstack/react-query";
 import {
-  pluginListQueryOptions,
-  type PluginSettingsView,
-} from "../queries/plugin-settings-queries";
-import type { InstalledPlugin, PluginInstallJob } from "@bb/server-contract";
+  streamPluginMentionSearch,
+  type PluginMentionSearchArgs,
+  type PluginMentionSearchGroup,
+} from "../queries/plugin-contribution-requests";
+import type { PluginSettingsView } from "../queries/plugin-management-queries";
+import { pluginShellSummaryQueryOptions } from "../queries/plugin-shell-summary-queries";
 import {
   allPluginCatalogSearchQueryKeyPrefix,
   allPluginListQueryKeyPrefix,
@@ -13,10 +21,20 @@ import {
   pluginUpdateJobsQueryKey,
   pluginListQueryKey,
   pluginMarketplacesQueryKey,
+  pluginMentionSearchQueryKey,
+  pluginMentionSearchScopeQueryKeyPrefix,
   pluginSafeModeQueryKey,
   pluginSettingsViewQueryKey,
+  pluginShellSummaryQueryKey,
 } from "../queries/query-keys";
 import { setQueryDataOverInFlightFetch } from "./cache-effect-utils";
+import {
+  beginPluginShellSummaryRead,
+  isPluginShellSummaryReadCurrent,
+  markPluginShellSummaryChanged,
+  pluginShellSummaryTicket,
+  stampPluginShellSummary,
+} from "./plugin-shell-summary-order";
 
 export function applyPluginSettingsView(args: {
   queryClient: QueryClient;
@@ -30,16 +48,79 @@ export function applyPluginSettingsView(args: {
   );
 }
 
-export function applyAppShellPluginList(args: {
+function writePluginShellSummary(args: {
   queryClient: QueryClient;
-  plugins: InstalledPlugin[];
+  ticket: number;
+  next: (
+    current: PluginShellSummary[] | undefined,
+  ) => PluginShellSummary[] | undefined;
+  updatedAt?: number;
+}): void {
+  if (!isPluginShellSummaryReadCurrent(args.queryClient, args.ticket)) return;
+  const queryKey = pluginShellSummaryQueryKey();
+  args.queryClient.setQueryData<PluginShellSummary[]>(
+    queryKey,
+    (current) => {
+      if (pluginShellSummaryTicket(current) > args.ticket) return undefined;
+      const next = args.next(current);
+      return next === undefined
+        ? undefined
+        : stampPluginShellSummary(next, args.ticket);
+    },
+    args.updatedAt === undefined ? undefined : { updatedAt: args.updatedAt },
+  );
+  const stored = args.queryClient.getQueryData<PluginShellSummary[]>(queryKey);
+  if (stored !== undefined && pluginShellSummaryTicket(stored) < args.ticket) {
+    stampPluginShellSummary(stored, args.ticket);
+  }
+}
+
+export function applyAppShellPluginShellSummary(args: {
+  queryClient: QueryClient;
+  plugins: PluginShellSummary[];
   servedAt: number;
 }): void {
-  args.queryClient.setQueryData<InstalledPlugin[]>(
-    pluginListQueryKey(true),
-    args.plugins,
-    { updatedAt: args.servedAt },
-  );
+  writePluginShellSummary({
+    queryClient: args.queryClient,
+    ticket: beginPluginShellSummaryRead(args.queryClient),
+    next: () => args.plugins,
+    updatedAt: args.servedAt,
+  });
+}
+
+export function applyFullPluginListToShellSummary(args: {
+  queryClient: QueryClient;
+  plugins: readonly InstalledPlugin[];
+  ticket: number;
+}): void {
+  writePluginShellSummary({
+    queryClient: args.queryClient,
+    ticket: args.ticket,
+    next: () => args.plugins.map(toPluginShellSummary),
+  });
+}
+
+export function evictPluginShellSummary(args: {
+  queryClient: QueryClient;
+}): void {
+  markPluginShellSummaryChanged(args.queryClient);
+  const queryCache = args.queryClient.getQueryCache();
+  const query = queryCache.find({
+    exact: true,
+    queryKey: pluginShellSummaryQueryKey(),
+  });
+  if (query === undefined) return;
+  query.reset();
+  if (query.getObserversCount() === 0) queryCache.remove(query);
+}
+
+function upsertById<T extends { id: string }>(
+  items: readonly T[],
+  item: T,
+): T[] {
+  return items.some((candidate) => candidate.id === item.id)
+    ? items.map((candidate) => (candidate.id === item.id ? item : candidate))
+    : [...items, item];
 }
 
 export function applyInstalledPlugin(args: {
@@ -48,19 +129,18 @@ export function applyInstalledPlugin(args: {
 }): void {
   args.queryClient.setQueryData<InstalledPlugin[]>(
     pluginListQueryKey(true),
-    (current) => {
-      const plugins = current ?? [];
-      const existingIndex = plugins.findIndex(
-        (candidate) => candidate.id === args.plugin.id,
-      );
-      if (existingIndex === -1) {
-        return [...plugins, args.plugin];
-      }
-      return plugins.map((candidate, index) =>
-        index === existingIndex ? args.plugin : candidate,
-      );
-    },
+    (current) =>
+      current === undefined ? undefined : upsertById(current, args.plugin),
   );
+  const summary = toPluginShellSummary(args.plugin);
+  writePluginShellSummary({
+    queryClient: args.queryClient,
+    ticket: beginPluginShellSummaryRead(args.queryClient),
+    next: (current) =>
+      current === undefined ? undefined : upsertById(current, summary),
+    updatedAt: args.queryClient.getQueryState(pluginShellSummaryQueryKey())
+      ?.dataUpdatedAt,
+  });
 }
 
 export function applyPluginInstallJob(args: {
@@ -91,20 +171,19 @@ export function applyPluginSafeMode(args: {
 export function invalidatePluginList(args: {
   queryClient: QueryClient;
 }): Promise<void> {
+  markPluginShellSummaryChanged(args.queryClient);
   return args.queryClient.invalidateQueries({
     queryKey: allPluginListQueryKeyPrefix(),
   });
 }
 
-export async function markEnabledPluginListStale(args: {
+export async function markPluginShellSummaryStale(args: {
   queryClient: QueryClient;
 }): Promise<void> {
-  const queryKey = pluginListQueryKey(true);
+  const queryKey = pluginShellSummaryQueryKey();
   if (args.queryClient.getQueryState(queryKey)?.fetchStatus === "fetching") {
     try {
-      await args.queryClient.fetchQuery(
-        pluginListQueryOptions({ enabled: true }),
-      );
+      await args.queryClient.fetchQuery(pluginShellSummaryQueryOptions());
     } catch {}
   }
   await args.queryClient.invalidateQueries({
@@ -152,4 +231,65 @@ export function applyPluginUpdateJob(args: {
         : [...jobs, args.job];
     },
   );
+}
+
+export interface PluginMentionSearchEntry {
+  group: PluginMentionSearchGroup;
+  current: boolean;
+}
+
+export async function streamPluginMentionSearchIntoCache(args: {
+  queryClient: QueryClient;
+  search: PluginMentionSearchArgs;
+  signal: AbortSignal;
+}): Promise<PluginMentionSearchEntry[]> {
+  const queryKey = pluginMentionSearchQueryKey(args.search);
+  let entries = latestPluginMentionSearchEntries(
+    args.queryClient,
+    args.search,
+  ).map((entry) => ({ group: entry.group, current: false }));
+  for await (const group of streamPluginMentionSearch(
+    args.search,
+    args.signal,
+  )) {
+    entries = withReportedMentionGroup(entries, group);
+    args.queryClient.setQueryData<PluginMentionSearchEntry[]>(
+      queryKey,
+      entries,
+    );
+  }
+  return entries.filter((entry) => entry.current);
+}
+
+function latestPluginMentionSearchEntries(
+  queryClient: QueryClient,
+  search: PluginMentionSearchArgs,
+): PluginMentionSearchEntry[] {
+  let latest: PluginMentionSearchEntry[] = [];
+  let latestUpdatedAt = -1;
+  for (const [key, data] of queryClient.getQueriesData<
+    PluginMentionSearchEntry[]
+  >({ queryKey: pluginMentionSearchScopeQueryKeyPrefix(search) })) {
+    const updatedAt = queryClient.getQueryState(key)?.dataUpdatedAt ?? -1;
+    if (data !== undefined && updatedAt > latestUpdatedAt) {
+      latest = data;
+      latestUpdatedAt = updatedAt;
+    }
+  }
+  return latest;
+}
+
+function withReportedMentionGroup(
+  entries: readonly PluginMentionSearchEntry[],
+  group: PluginMentionSearchGroup,
+): PluginMentionSearchEntry[] {
+  const reported = { group, current: true };
+  const index = entries.findIndex(
+    (entry) =>
+      entry.group.pluginId === group.pluginId &&
+      entry.group.providerId === group.providerId,
+  );
+  return index === -1
+    ? [...entries, reported]
+    : entries.map((entry, i) => (i === index ? reported : entry));
 }

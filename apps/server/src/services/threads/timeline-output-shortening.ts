@@ -1,21 +1,14 @@
-import { mapTimelineRowTree, type TimelineRow } from "@bb/server-contract";
-import { sliceUtf16Head, sliceUtf16HeadAndTail } from "@bb/text-utils";
-import type { ThreadTimelineWindow } from "./timeline.js";
-
-export const DEFAULT_MAX_INLINE_OUTPUT_CHARS = 32_000;
-
-const TRUNCATION_SUFFIX_TAIL = " more characters truncated]";
-
-function truncationSuffix(dropped: number): string {
-  return `\n…[${dropped.toLocaleString("en-US")}${TRUNCATION_SUFFIX_TAIL}`;
-}
+import type { TimelineRow } from "@bb/server-contract";
+import {
+  endsWithTruncationMarker,
+  sliceUtf16HeadAndTail,
+  truncateWithMarker,
+} from "@bb/text-utils";
 
 function truncateString(value: string, max: number): string {
-  if (value.length <= max || value.endsWith(TRUNCATION_SUFFIX_TAIL)) {
-    return value;
-  }
-  const head = sliceUtf16Head(value, max);
-  return `${head}${truncationSuffix(value.length - head.length)}`;
+  return endsWithTruncationMarker(value)
+    ? value
+    : truncateWithMarker(value, max);
 }
 
 function truncateRowOutputs(row: TimelineRow, max: number): TimelineRow {
@@ -97,29 +90,15 @@ export function previewTimelineRowOutput(row: TimelineRow): TimelineRow {
   };
 }
 
-interface ShortenTimelineResponseOutputsOptions {
+interface ShortenTimelineRowOutputOptions {
   maxInlineOutputChars: number;
   preview: boolean;
 }
 
-export function shortenTimelineResponseOutputs(
-  response: ThreadTimelineWindow,
-  { maxInlineOutputChars, preview }: ShortenTimelineResponseOutputsOptions,
-): ThreadTimelineWindow {
-  const shorten = (rows: TimelineRow[]) =>
-    mapTimelineRowTree(rows, (row) => {
-      const truncated = truncateRowOutputs(row, maxInlineOutputChars);
-      return preview ? previewTimelineRowOutput(truncated) : truncated;
-    });
-  const rows = shorten(response.rows);
-  const updates = response.timelinePage.olderRowUpdates;
-  const olderRowUpdates = updates && shorten(updates);
-  if (rows === response.rows && olderRowUpdates === updates) {
-    return response;
-  }
-  return {
-    ...response,
-    rows,
-    timelinePage: { ...response.timelinePage, olderRowUpdates },
-  };
+export function shortenTimelineRowOutput(
+  row: TimelineRow,
+  { maxInlineOutputChars, preview }: ShortenTimelineRowOutputOptions,
+): TimelineRow {
+  const truncated = truncateRowOutputs(row, maxInlineOutputChars);
+  return preview ? previewTimelineRowOutput(truncated) : truncated;
 }

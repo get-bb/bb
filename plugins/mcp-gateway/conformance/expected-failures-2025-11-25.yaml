@@ -1,0 +1,4 @@
+# Run B, 2025-11-25 suite through bb. Nothing is expected to fail: sampling, a
+# deprecated feature, is passed through between two 2025-11-25 peers (BB-59).
+server: []
+client: []

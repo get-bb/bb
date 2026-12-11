@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { execPortableFile } from "@bb/process-utils";
 import type {
   ProviderHealthResult,
@@ -16,8 +19,10 @@ import {
 } from "@bb/provider-bridge-protocol/bridge-kit";
 import { z } from "zod";
 import { readOpenCodeGoUsage } from "./opencode-usage.js";
+import { readAntigravityUsage } from "./antigravity-usage.js";
 
 const GROK_CLI_TIMEOUT_MS = 15_000;
+const GROK_ARGUMENT_ERROR_EXIT_CODE = 2;
 const GROK_INSTALL_SCRIPT_URL = "https://x.ai/cli/install.sh";
 const GROK_INSTALL_POWERSHELL_URL = "https://x.ai/cli/install.ps1";
 
@@ -228,9 +233,11 @@ export async function getAcpProviderUsage(args: {
   const readUsage =
     args.dialectId === "opencode"
       ? () => readOpenCodeGoUsage(args.env)
-      : maintenance === undefined
-        ? undefined
-        : (context: AcpMaintenanceContext) => maintenance.readUsage(context);
+      : args.dialectId === "antigravity"
+        ? readAntigravityUsage
+        : maintenance === undefined
+          ? undefined
+          : (context: AcpMaintenanceContext) => maintenance.readUsage(context);
   if (readUsage === undefined) return { supported: false };
   if (
     args.command === null ||
@@ -244,9 +251,10 @@ export async function getAcpProviderUsage(args: {
 async function runGrokJson(
   context: AcpMaintenanceContext,
   args: readonly string[],
-): Promise<{ json: unknown; output: string }> {
+): Promise<{ json: unknown; output: string; exitCode: number | null }> {
   let stdout = "";
   let stderr = "";
+  let exitCode: number | null = 0;
   try {
     ({ stdout, stderr } = await execPortableFile(context.command, [...args], {
       cwd: process.cwd(),
@@ -256,18 +264,23 @@ async function runGrokJson(
     }));
   } catch (error) {
     const failed = z
-      .object({ stdout: z.string().optional(), stderr: z.string().optional() })
+      .object({
+        code: z.unknown(),
+        stdout: z.string().optional(),
+        stderr: z.string().optional(),
+      })
       .safeParse(error);
     if (!failed.success) throw error;
     stdout = failed.data.stdout ?? "";
     stderr = failed.data.stderr ?? "";
+    exitCode = typeof failed.data.code === "number" ? failed.data.code : null;
     if (stdout.trim() === "" && stderr.trim() === "") throw error;
   }
   const output = `${stdout}\n${stderr}`.trim();
   try {
-    return { json: JSON.parse(stdout), output };
+    return { json: JSON.parse(stdout), output, exitCode };
   } catch {
-    return { json: undefined, output };
+    return { json: undefined, output, exitCode };
   }
 }
 
@@ -281,23 +294,63 @@ const grokWhoamiSchema = z
   })
   .passthrough();
 
+const grokAuthFileSchema = z.record(
+  z.string(),
+  z.object({ email: z.string().min(1).nullish() }).passthrough(),
+);
+
+async function readGrokCredentialStore(
+  context: AcpMaintenanceContext,
+): Promise<{ email: string | null } | null> {
+  const grokHome =
+    context.env.GROK_HOME ||
+    path.join(context.env.HOME || os.homedir(), ".grok");
+  const authPath = path.join(grokHome, "auth.json");
+  let text: string;
+  try {
+    text = await readFile(authPath, "utf8");
+  } catch (error) {
+    if (!isMissingFileError(error)) throw error;
+    text = "{}";
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(`${authPath} is not valid JSON.`);
+  }
+  const parsed = grokAuthFileSchema.safeParse(json);
+  if (!parsed.success) {
+    throw new Error(`${authPath} has an unexpected shape.`);
+  }
+  const [session] = Object.values(parsed.data);
+  if (session !== undefined) return { email: session.email ?? null };
+  return context.env.XAI_API_KEY ? { email: null } : null;
+}
+
+function isMissingFileError(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
 async function readGrokAccount(
   context: AcpMaintenanceContext,
 ): Promise<{ email: string | null } | null> {
-  const { json, output } = await runGrokJson(context, [
+  const { json, output, exitCode } = await runGrokJson(context, [
     "whoami",
     "--format",
     "json",
   ]);
   const parsed = grokWhoamiSchema.safeParse(json);
-  if (!parsed.success) {
-    throw new Error(
-      `grok whoami printed an unexpected answer${output ? `: ${output}` : "."}`,
-    );
+  if (parsed.success) {
+    return parsed.data.isAuthenticated
+      ? { email: parsed.data.userInfo?.email ?? null }
+      : null;
   }
-  return parsed.data.isAuthenticated
-    ? { email: parsed.data.userInfo?.email ?? null }
-    : null;
+  if (exitCode === GROK_ARGUMENT_ERROR_EXIT_CODE)
+    return readGrokCredentialStore(context);
+  throw new Error(
+    `grok whoami printed an unexpected answer${output ? `: ${output}` : "."}`,
+  );
 }
 
 const grokUsageSchema = z

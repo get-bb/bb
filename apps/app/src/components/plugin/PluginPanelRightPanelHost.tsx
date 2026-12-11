@@ -326,6 +326,7 @@ export function PluginPanelRightPanelHost({
     openPluginDetail,
     openPluginPanel,
     orderedSecondaryFileTabs,
+    renamePluginDetailTab,
     reopenClosedTab,
     reorderTab,
     updateBrowserTab,
@@ -777,6 +778,7 @@ export function PluginPanelRightPanelHost({
     terminalsById,
     pluginActions: pageActions,
     workspaceTags: NO_WORKSPACE_TAGS,
+    onPluginDetailTitleResolved: renamePluginDetailTab,
   });
   const panelTabs = useMemo<readonly SecondaryPanelRenderableTab[]>(
     () =>

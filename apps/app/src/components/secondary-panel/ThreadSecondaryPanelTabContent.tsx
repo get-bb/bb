@@ -1,19 +1,19 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import {
-  useEnvironment,
-  useEnvironmentFilePreview,
-} from "@/hooks/queries/environment-queries";
+import { useEnvironment } from "@/hooks/queries/environment-queries";
+import { useEnvironmentFilePreview } from "@/hooks/queries/file-preview-queries";
 import {
   useProjectAttachmentPreview,
   useProjectFilePreview,
-} from "@/hooks/queries/project-queries";
+} from "@/hooks/queries/file-preview-queries";
+import { useThreadStorageLocation } from "@/hooks/queries/thread-panel-queries";
 import {
   useThreadHostFilePreview,
   useThreadStorageFilePreview,
-  useThreadStorageLocation,
-} from "@/hooks/queries/thread-panel-queries";
+} from "@/hooks/queries/file-preview-queries";
 import { useHostFilePreview } from "@/hooks/queries/host-file-preview-query";
+import { selectHosts, useHosts } from "@/hooks/queries/host-queries";
+import { TerminalHostSelector } from "./TerminalHostSelector";
 import {
   buildEnvironmentFileContentUrl,
   buildProjectFileContentUrl,
@@ -82,6 +82,8 @@ interface HostScopedFilePreviewTabContentProps {
   isPanelOpen: boolean;
   lineRange: FilePreviewLineRange | null;
   onOpenInEditor?: (path: string) => void;
+  onSelectionAddToChat?: (text: string) => void;
+  onSwitchHost?: (hostId: string) => void;
 }
 
 interface AttachmentFilePreviewTabContentProps {
@@ -297,13 +299,58 @@ export function HostFilePreviewTabContent({
   );
 }
 
+function SwitchableHostScopedFilePreview({
+  onSwitchHost,
+  ...props
+}: HostScopedFilePreviewTabContentProps & {
+  onSwitchHost: (hostId: string) => void;
+}) {
+  const hostsQuery = useHosts();
+  const hosts = selectHosts(hostsQuery.data, "persistent");
+  const hostName =
+    hosts.find((host) => host.id === props.hostId)?.name ?? "this machine";
+  return (
+    <HostScopedFilePreview
+      {...props}
+      headerAccessory={
+        <TerminalHostSelector
+          hosts={hosts}
+          isLoading={hostsQuery.isLoading}
+          onChange={(nextHostId) => {
+            if (nextHostId !== props.hostId) onSwitchHost(nextHostId);
+          }}
+          selectedHostId={props.hostId}
+        />
+      }
+      notFoundMessage={`Not found on ${hostName}. Pick another machine above.`}
+    />
+  );
+}
+
 export function HostScopedFilePreviewTabContent({
+  onSwitchHost,
+  ...props
+}: HostScopedFilePreviewTabContentProps) {
+  return onSwitchHost === undefined ? (
+    <HostScopedFilePreview {...props} />
+  ) : (
+    <SwitchableHostScopedFilePreview {...props} onSwitchHost={onSwitchHost} />
+  );
+}
+
+function HostScopedFilePreview({
   activePath,
+  headerAccessory = null,
   hostId,
   isPanelOpen,
   lineRange,
+  notFoundMessage,
   onOpenInEditor,
-}: HostScopedFilePreviewTabContentProps) {
+  onSelectionAddToChat,
+}: Omit<HostScopedFilePreviewTabContentProps, "onSwitchHost"> & {
+  headerAccessory?: ReactNode;
+  notFoundMessage?: string;
+}) {
   const hostFilePreviewQuery = useHostFilePreview(hostId, activePath, {
     enabled: isPanelOpen,
   });
@@ -333,10 +380,13 @@ export function HostScopedFilePreviewTabContent({
       {...filePreviewQueryProps(hostFilePreviewQuery)}
       activePath={activePath}
       copyPath={activePath}
+      headerAccessory={headerAccessory}
       htmlPreviewUrl={hostFilePreviewQuery.data?.url ?? null}
       lineRange={lineRange}
       markdownLinkRouting={markdownLinkRouting}
+      {...(notFoundMessage === undefined ? {} : { notFoundMessage })}
       onOpenInEditor={onOpenInEditor}
+      onSelectionAddToChat={onSelectionAddToChat}
       statusLabel={null}
     />
   );

@@ -68,7 +68,7 @@ function addWorkspaceOptions(command: Command): Command {
       "--project <id>",
       "Project ID (defaults to BB_PROJECT_ID or personal)",
     )
-    .option("--environment <id>", "Project environment workspace")
+    .option("--environment <id>", "Project environment whose folder to use")
     .option("--json", "Print machine-readable JSON output");
 }
 

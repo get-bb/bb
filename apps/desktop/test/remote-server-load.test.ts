@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   loadRemoteServerPage,
+  REMOTE_SERVER_RESPONSE_TIMEOUT_MS,
   type LoadRemoteServerPageArgs,
 } from "../src/remote-server-load.js";
 
@@ -49,6 +50,17 @@ function createHarness(
 }
 
 describe("loadRemoteServerPage", () => {
+  it("gives the remote server a response deadline so a silent server reaches the error view", async () => {
+    const harness = createHarness({ loadUrl: vi.fn(async () => {}) });
+
+    await expect(loadRemoteServerPage(harness)).resolves.toBe(true);
+
+    expect(harness.loadUrl).toHaveBeenCalledWith({
+      responseTimeoutMs: REMOTE_SERVER_RESPONSE_TIMEOUT_MS,
+      url: "http://bb-host.tailnet.ts.net:38886",
+    });
+  });
+
   it("turns an unreachable host into a named error view with the way out", async () => {
     const harness = createHarness();
 

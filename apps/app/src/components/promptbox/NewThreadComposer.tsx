@@ -1,3 +1,4 @@
+import { useThreads } from "@/hooks/queries/thread-queries";
 import { createCoreComposerActions } from "@/lib/plugin-composer-handle";
 import {
   readPendingAttachmentUploads,
@@ -17,7 +18,7 @@ import {
 } from "./server-placed-provider";
 import { Button } from "@bb/shared-ui/button";
 import { recordTelemetryEvent } from "@/components/onboarding/onboarding-telemetry";
-import { operationFailureReason } from "@/components/onboarding/onboarding-model";
+import { operationFailureReason } from "@/components/onboarding/operation-failure-reason";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
 import {
   useCallback,
@@ -98,7 +99,7 @@ import { usePluginSlotKind } from "@/lib/plugin-slots";
 import { useUploadPromptAttachment } from "@/hooks/mutations/project-mutations";
 import { useSystemEnvironmentProviders } from "@/hooks/queries/environment-provider-queries";
 import { useSystemMachineProviders } from "@/hooks/queries/machine-provider-queries";
-import { usePluginList } from "@/hooks/queries/plugin-settings-queries";
+import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
 import {
   selectHosts,
   selectPrimaryHost,
@@ -871,15 +872,35 @@ export function NewThreadComposer({
     () => new Map(availableHosts.map((host) => [host.id, host])),
     [availableHosts],
   );
+  const [requestedReuseOptions, setRequestedReuseOptions] = useState(false);
+  const hasPartialNavigation = sidebarNavigationQuery.data?.page !== undefined;
+  const projectThreadQuery = useThreads(
+    { projectId, archived: false },
+    {
+      enabled:
+        hasPartialNavigation &&
+        requestedReuseOptions &&
+        sidebarNavigationSettled,
+    },
+  );
   const projectThreads = useMemo(() => {
     const navigation = sidebarNavigationQuery.data;
     if (!navigation) return undefined;
+    if (hasPartialNavigation && projectThreadQuery.data !== undefined) {
+      return projectThreadQuery.data;
+    }
     if (isProjectless) return navigation.personalProject.threads;
     return navigation.projects.find((project) => project.id === projectId)
       ?.threads;
-  }, [isProjectless, projectId, sidebarNavigationQuery.data]);
+  }, [
+    hasPartialNavigation,
+    isProjectless,
+    projectId,
+    projectThreadQuery.data,
+    sidebarNavigationQuery.data,
+  ]);
   const reuseThreadOptionsLoading =
-    projectThreads === undefined && !sidebarNavigationSettled;
+    !sidebarNavigationSettled || projectThreadQuery.isLoading;
   const threadDerivedReuseOptions = useMemo(
     () =>
       buildReuseThreadOptions(
@@ -939,7 +960,7 @@ export function NewThreadComposer({
     ],
   );
   const { providers: machineProviders } = useSystemMachineProviders();
-  const pluginList = usePluginList({ enabled: true });
+  const pluginList = usePluginShellSummary();
 
   const seedSignature = JSON.stringify([
     projectId,
@@ -975,6 +996,7 @@ export function NewThreadComposer({
   const selectedReuseEnvironmentRow =
     selectedReuseLookupId !== null &&
     selectedReuseEnvironmentQuery.data?.id === selectedReuseLookupId &&
+    selectedReuseEnvironmentQuery.data.projectId === projectId &&
     selectedReuseEnvironmentQuery.data.status !== "destroyed"
       ? selectedReuseEnvironmentQuery.data
       : null;
@@ -1473,7 +1495,7 @@ export function NewThreadComposer({
   const configurationPlugin =
     configurationMachineProvider === undefined
       ? undefined
-      : pluginList.data?.plugins.find(
+      : pluginList.data?.find(
           (plugin) => plugin.id === configurationMachineProvider.pluginId,
         );
   const setupRequiredProvider =
@@ -2066,6 +2088,7 @@ export function NewThreadComposer({
     [changeEnvironment],
   );
   const handleSelectReuse = useCallback(() => {
+    setRequestedReuseOptions(true);
     changeEnvironment(REUSE_VALUE_WITHOUT_ENVIRONMENT);
   }, [changeEnvironment]);
 

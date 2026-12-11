@@ -6,6 +6,7 @@ import type {
   TaskThread,
 } from "../../shared/contract.js";
 import { experimental_matchesShortcutKey as matchesShortcutKey } from "@get-bb/plugin-sdk/app";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { observeSharedResize } from "@/lib/shared-resize-observer";
 import { cn } from "@/lib/utils";
@@ -31,9 +32,10 @@ function ActiveChip({ threads }: { threads: readonly TaskThread[] }) {
   if (threads.length === 0) return null;
   return (
     <span title={activeWorkLabel(threads)} className={RAIL_CHIP_CLASS}>
-      <span
+      <ActivityMotion
+        motion="pulse"
         aria-hidden
-        className="size-1.5 shrink-0 animate-pulse rounded-full bg-success"
+        className="size-1.5 shrink-0 rounded-full bg-success"
       />
       Active
     </span>

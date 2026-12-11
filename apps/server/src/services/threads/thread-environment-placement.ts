@@ -552,7 +552,7 @@ export async function resolveThreadEnvironmentPlacement(
       }
       if (resolvedEnvironment.unmanagedPath === null) {
         throw new Error(
-          "Validated unmanaged host request is missing a workspace path",
+          "Validated unmanaged host request is missing a folder path",
         );
       }
       const dataDir = (
@@ -1181,7 +1181,7 @@ export function prepareProviderEnvironment(
   if (previous !== null && teardownNeedsRecovery(previous))
     return {
       action: "reject",
-      message: `Environment ${previous.id}: ${previous.teardownMessage ?? "Cleanup needs recovery before this workspace can be prepared."}`,
+      message: `Environment ${previous.id}: ${previous.teardownMessage ?? "Cleanup needs recovery before this folder can be prepared."}`,
     };
   if (
     previous?.teardownStatus === "running" ||

@@ -22,9 +22,10 @@ when it ships.
 
 Agreed as later work, in rough order of value.
 
-- **Pictures in the agent's replies.** The agent cannot show a picture to the person. Farther:
-  it needs a way to put bytes into bb's attachment store from the server and a reply item that
-  shows one; a server bridge has neither.
+- **Pictures in the agent's replies.** A picture a tool shows the model (a `read`, a script's
+  reads and `image()`) is shown to the person too, as an image row after the call's
+  (`src/shown-pictures.ts`). The agent still cannot put a picture in the text of its reply, and
+  a background script's pictures reach neither the model nor the person.
 - **Resizing pictures.** A picture `read` from a machine is made smaller on that machine (PNG
   and JPEG, with `jpeg-js` and `pngjs`, as Do Code does). A picture a person attaches is not: one
   over 3.5 MB is not shown and the model is told. Doing it in the server would mean decoding on
@@ -34,11 +35,6 @@ Agreed as later work, in rough order of value.
   the first, bb harness does not.
 - **PDFs as documents.** pi-ai takes only text and pictures, so a PDF is named, not read; the
   agent can put it on a machine with `save_attachment` and read it there.
-- **The rest of a cut script output.** What a script prints past its limit (16,000 tokens
-  unless it asks) is not kept: pi-durable saves the whole text through a writer the server
-  bridge does not have, so the result says to print less or ask for more
-  (`src/code-mode.ts`). Keeping the last cut output with the conversation and a global to
-  read it by offset would end the second run.
 - **Whole return types from `help`.** `tools.bb({ method: "help", args })` tells a method's
   arguments in full, but what it returns is the catalog's text, cut at 300 characters
   (`RETURN_TEXT_LIMIT` in `scripts/generate-sdk-catalog.mjs`), as in the skill's pages.

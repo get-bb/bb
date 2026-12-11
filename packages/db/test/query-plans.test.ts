@@ -53,7 +53,9 @@ import {
 } from "../src/data/events.js";
 import {
   MAX_COMPLETED_EVENT_OUTPUT_MIGRATION_EVENT_DATA_BYTES,
+  MAX_FILE_CHANGE_DIFF_MIGRATION_EVENT_DATA_BYTES,
   migrateNextCompletedEventItemOutput,
+  migrateNextFileChangeDiffOutput,
   migrateNextLegacyImageGenerationOutput,
   pruneClosedSessions,
 } from "../src/data/sweeps.js";
@@ -88,6 +90,7 @@ import {
   listTerminalSessions,
 } from "../src/data/terminal-sessions.js";
 
+import { getOwnerUserId } from "../src/data/users.js";
 type SqliteParameter = string | number | bigint | Buffer | null;
 type LoggedSqlPredicate = (fields: SlowDbQueryLogFields) => boolean;
 type CloseSessionAtParameters = ["closed", number, number, string];
@@ -170,6 +173,7 @@ function setup(): TestDb {
     source: { type: "local_path", hostId: host.id, path: "/tmp/query-plan" },
   });
   const thread = createThread(db, noopNotifier, {
+    createdByUserId: getOwnerUserId(db),
     status: "idle",
     projectId: project.id,
     providerId: "codex",
@@ -937,6 +941,7 @@ describe("slow query index plans", () => {
       status: "ready",
     });
     const thread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       status: "idle",
       projectId: project.id,
       environmentId: environment.id,
@@ -1829,6 +1834,86 @@ describe("slow query index plans", () => {
     db.$client.close();
   });
 
+  it("uses the completed-item index for file change diff migration scans", () => {
+    const { db, logger, thread } = setup();
+    const createdBefore = Date.now();
+    insertEvents(db, noopNotifier, [
+      {
+        createdAt: createdBefore - 10_000,
+        data: JSON.stringify({
+          item: {
+            changes: [{ path: "a.txt", kind: "add", diff: "small" }],
+            id: "file-change-query-plan",
+            type: "fileChange",
+          },
+        }),
+        itemId: "file-change-query-plan",
+        itemKind: "fileChange",
+        parentToolCallId: null,
+        scope: turnScope("turn_file_change_query_plan"),
+        sequence: 1,
+        threadId: thread.id,
+        type: "item/completed",
+      },
+    ]);
+    const insertedEvent = db.$client
+      .prepare<[string, number], IdentifiedRow>(
+        "SELECT id FROM events WHERE thread_id = ? AND sequence = ?",
+      )
+      .get(thread.id, 1);
+    if (!insertedEvent) {
+      throw new Error("Expected file change query-plan event");
+    }
+    logger.clear();
+
+    migrateNextFileChangeDiffOutput(db, {
+      limit: 10,
+      migratedAt: createdBefore,
+    });
+
+    const scanDebugLog = findOnlyDebugLog({
+      logger,
+      predicate: (fields) =>
+        fields.operation === "all" &&
+        fields.sql.startsWith("SELECT id, created_at FROM events") &&
+        fields.bindingArgumentCount === 6,
+    });
+    assertEmittedQueryPlanUsesIndex({
+      db,
+      debugLog: scanDebugLog,
+      indexName: "events_completed_item_truncation_idx",
+      params: ["item/completed", "fileChange", createdBefore, 0, "", 10],
+    });
+
+    const candidateDebugLog = findOnlyDebugLog({
+      logger,
+      predicate: (fields) =>
+        fields.operation === "get" &&
+        fields.sql.startsWith(
+          "SELECT id, created_at, created_at AS scan_created_at, data, thread_id FROM events",
+        ) &&
+        fields.bindingArgumentCount === 9,
+    });
+    assertEmittedQueryPlanUsesIndex({
+      db,
+      debugLog: candidateDebugLog,
+      indexName: "events_completed_item_truncation_idx",
+      params: [
+        "item/completed",
+        "fileChange",
+        createdBefore,
+        0,
+        "",
+        createdBefore - 10_000,
+        insertedEvent.id,
+        COMPLETED_EVENT_OUTPUT_TRUNCATION_THRESHOLD_CHARS,
+        MAX_FILE_CHANGE_DIFF_MIGRATION_EVENT_DATA_BYTES,
+      ],
+    });
+
+    db.$client.close();
+  });
+
   it("bounds legacy image generation migration with the event primary key", () => {
     const { db, logger, thread } = setup();
     const migratedAt = Date.now();
@@ -2201,6 +2286,7 @@ describe("slow query index plans", () => {
   it("rescans only state rows newer than the cached scan watermark", () => {
     const { db, project, thread } = setup();
     const otherThread = createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     });

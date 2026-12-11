@@ -1,10 +1,10 @@
 import type { ThreadEventPlanStep } from "@bb/domain";
 import type { TimelineRowPresentation } from "@bb/server-contract";
 import type { TimelineViewWorkRow } from "@bb/thread-view";
+import { ActivityRowText } from "@bb/shared-ui/activity-row";
 import {
   activityIconClass,
   activityRowClass,
-  activityTextClass,
   type ActivityRowState,
 } from "@bb/shared-ui/activity-row-styles";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
@@ -79,15 +79,13 @@ export function PlanStepsWorkRowBody({
                 )}
                 aria-hidden="true"
               />
-              <span
-                className={activityTextClass(
-                  activityState,
-                  "min-w-0 flex-1 truncate",
-                )}
+              <ActivityRowText
+                state={activityState}
+                className="min-w-0 flex-1 truncate"
                 title={step.step}
               >
                 {step.step}
-              </span>
+              </ActivityRowText>
             </li>
           );
         })}

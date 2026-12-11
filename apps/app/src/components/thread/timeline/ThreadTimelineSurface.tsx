@@ -5,7 +5,11 @@ import type {
   ThreadRuntimeDisplayStatus,
 } from "@bb/domain";
 import type { TimelineRow } from "@bb/server-contract";
-import { endsInRollUpStep } from "@bb/thread-view";
+import {
+  endsInRollUpStep,
+  extractThinkingStatusLine,
+  trailingRollUpReasoningRow,
+} from "@bb/thread-view";
 import {
   isRunningThreadRuntimeDisplayStatus,
   type PromptMentionLinkResolver,
@@ -13,6 +17,7 @@ import {
 import { Button } from "@bb/shared-ui/button";
 import { ConversationTimeline } from "@/components/ui/conversation.js";
 import { HeightTransition } from "@/components/ui/height-transition.js";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { isRouteLoadingSkeletonMounted } from "@/components/ui/route-loading-skeleton";
 import { toUserAttachmentImageSrc } from "@/lib/user-attachment-images";
@@ -57,6 +62,7 @@ export interface ThreadTimelineSurfaceProps {
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
   instanceMessageActions?: readonly PluginMessageActionSlot[];
   onLoadOlderRows?: () => Promise<void> | void;
+  onPinnedToLatestRows?: () => void;
   onTitleAction?: TimelineTitleActionResolver;
   projectId?: string;
   resolveMentionLink?: PromptMentionLinkResolver;
@@ -149,6 +155,7 @@ export function ThreadTimelineSurface({
   inlineMessageEditor,
   instanceMessageActions,
   onLoadOlderRows,
+  onPinnedToLatestRows,
   onTitleAction,
   projectId,
   resolveMentionLink,
@@ -175,6 +182,21 @@ export function ThreadTimelineSurface({
     showActiveThinking && activeThinkingText.length > 0
       ? activeThinking?.text
       : undefined;
+  const liveThinkingLabel = showActiveThinking
+    ? extractThinkingStatusLine(activeThinkingDetails)
+    : null;
+  const [lastThinkingLabel, setLastThinkingLabel] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
+  if (
+    activeThinking !== null &&
+    liveThinkingLabel !== null &&
+    (lastThinkingLabel?.id !== activeThinking.id ||
+      lastThinkingLabel.label !== liveThinkingLabel)
+  ) {
+    setLastThinkingLabel({ id: activeThinking.id, label: liveThinkingLabel });
+  }
   const ongoingIndicatorKey =
     showActiveThinking && activeThinking
       ? activeThinking.id
@@ -193,9 +215,25 @@ export function ThreadTimelineSurface({
     activeTurnDisplay === "rollup" &&
     isRunningThreadRuntimeDisplayStatus(threadRuntimeDisplayStatus) &&
     endsInRollUpStep(timelineRowsWithPendingStop);
+  const trailingReasoning =
+    workingLineInRollUp &&
+    ongoingIndicatorLabel === undefined &&
+    !showActiveThinking
+      ? trailingRollUpReasoningRow(timelineRowsWithPendingStop)
+      : null;
+  const trailingReasoningLabel =
+    trailingReasoning === null
+      ? null
+      : (extractThinkingStatusLine(trailingReasoning.detail) ??
+        (lastThinkingLabel !== null &&
+        (trailingReasoning.reasoningId ?? trailingReasoning.id) ===
+          lastThinkingLabel.id
+          ? lastThinkingLabel.label
+          : null));
   const ongoingIndicatorText = workingIndicatorLabel({
-    label: ongoingIndicatorLabel,
+    label: ongoingIndicatorLabel ?? trailingReasoningLabel ?? undefined,
     isThinking: showActiveThinking,
+    details: activeThinkingDetails,
   });
   const isOngoingIndicatorVisible =
     showOngoingIndicator &&
@@ -240,6 +278,7 @@ export function ThreadTimelineSurface({
             isCatchingUpTimeline={isCatchingUpTimeline}
             isLoadingOlderTimelineRows={isLoadingOlderTimelineRows}
             onLoadOlderRows={onLoadOlderRows}
+            onPinnedToLatestRows={onPinnedToLatestRows}
             rollUpIdleLabel={
               showOngoingIndicator ? ongoingIndicatorText : undefined
             }
@@ -341,9 +380,9 @@ function DelayedCatchUpIndicator() {
   return (
     <TimelineStatusIndicator
       label={
-        <span role="status" className="animate-shine">
+        <ActivityMotion motion="shine" role="status">
           {CATCH_UP_INDICATOR_LABEL}
-        </span>
+        </ActivityMotion>
       }
       className="mt-4 flex min-h-7 items-center"
     />

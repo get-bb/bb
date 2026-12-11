@@ -201,7 +201,7 @@ export function installFakePersonalWorkspaceProvider(
   return installFakeEnvironmentProvider({
     id: DEFAULT_ENVIRONMENT_PROVIDER_ID.personalWorkspace,
     pluginId: "environment-personal-workspace",
-    displayName: "Personal workspace",
+    displayName: "Personal folder",
     requires: {
       projectCheckout: false,
       gitCheckout: false,

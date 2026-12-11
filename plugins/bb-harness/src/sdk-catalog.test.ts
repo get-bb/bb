@@ -327,7 +327,7 @@ describe("checking a call against the catalog", () => {
       }),
     ).toEqual([
       "args.input[0].text: expected a string, got 5",
-      'args.mode: expected one of "auto", "queue-if-active", "start", "steer", "steer-if-active", got "soon"',
+      'args.mode: expected one of "auto", "queue-if-active", "start", "steer", "steer-if-active", "steer-if-supported", got "soon"',
     ]);
     expect(
       problems("threads.spawn", {

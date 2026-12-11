@@ -452,8 +452,13 @@ describe("bb harness: signing in to model providers", () => {
       "The sign-in to Stand-in has run out and could not be renewed (The token exchange was refused (400: invalid_grant)).",
     );
     expect(timeline).toContain(`Sign in to Stand-in again under ${WHERE}`);
+    const ranOut = async () =>
+      ((await listedOne("stand-in")) as { accounts?: { ranOut?: boolean }[] })
+        .accounts?.[0]?.ranOut;
+    expect(await ranOut()).toBe(true);
 
     await signInByKey("standin-key-again");
+    expect(await ranOut()).toBeUndefined();
     await send(harness, created.id, "and now");
     await waitForStatus(harness, created.id, "idle", SLOW);
     expect(completedTurns(harness, created.id)).toEqual([
@@ -574,9 +579,24 @@ describe("bb harness: signing in to model providers", () => {
     await settled(tokened.id);
     expect(completedTurns(harness, tokened.id).at(-1)).toBe("failed");
 
+    const secondKey = "standin-key-of-a-second-account-41d2e8";
+    standIn.validKeys.add(secondKey);
+    const added = await rpc<{ accounts: { id: string }[] }>("signIns.setKey", {
+      provider: "stand-in",
+      key: secondKey,
+      add: true,
+    });
+    expect(added.accounts).toHaveLength(2);
+    const second = added.accounts.find((one) => one.id !== "stand-in")!.id;
+    const seconded = await thread("with a second account", LARGE, {
+      sessionOptions: { "account:stand-in": second },
+    });
+    await waitForStatus(harness, seconded.id, "idle", SLOW);
+    expect(standIn.requests.at(-1)?.auth).toBe(secondKey);
+
     await listed();
     await offeredModels();
-    for (const id of [keyed.id, tokened.id]) {
+    for (const id of [keyed.id, tokened.id, seconded.id]) {
       answers.push(JSON.stringify(await getThread(harness, id)));
       answers.push(await timelineText(harness, id));
     }
@@ -588,7 +608,7 @@ describe("bb harness: signing in to model providers", () => {
     expect(secrets.length).toBeGreaterThanOrEqual(6);
     expect(secrets).toContain(key);
     const used = new Set(standIn.requests.map((request) => request.auth));
-    expect(secrets.filter((secret) => used.has(secret)).length).toBe(2);
+    expect(secrets.filter((secret) => used.has(secret)).length).toBe(3);
 
     const database = harness.db.$client.serialize();
     const tables = harness.db.$client
@@ -601,7 +621,7 @@ describe("bb harness: signing in to model providers", () => {
         ),
       )
       .join("\n");
-    const events = [keyed.id, tokened.id]
+    const events = [keyed.id, tokened.id, seconded.id]
       .map((id) => JSON.stringify(storedRows(harness, id)))
       .join("\n");
     expect(events.length).toBeGreaterThan(1_000);
@@ -648,6 +668,8 @@ describe("bb harness: signing in to model providers", () => {
     ) as { items: Record<string, { sealed: string; type: string }> };
     expect(book.items["stand-in"]?.type).toBe("oauth");
     expect(book.items["stand-in"]?.sealed).toMatch(/^v1\.[^.]+\.[^.]+$/u);
+    expect(book.items[second]?.type).toBe("api_key");
+    expect(book.items[second]?.sealed).toMatch(/^v1\.[^.]+\.[^.]+$/u);
     expect(logLines.length).toBeGreaterThan(0);
   }, 90_000);
 
@@ -658,18 +680,19 @@ describe("bb harness: signing in to model providers", () => {
       "stand-in-device",
     ]);
     const real = providers.slice(2);
-    expect(real.slice(0, 7).map((provider) => provider.id)).toEqual([
+    expect(real.slice(0, 8).map((provider) => provider.id)).toEqual([
       "anthropic",
       "openai",
       "openai-codex",
       "github-copilot",
       "openrouter",
       "google",
+      "google-ai-ultra",
       "xai",
     ]);
-    expect(real.slice(0, 7).every((provider) => provider.featured)).toBe(true);
-    expect(real.slice(7).some((provider) => provider.featured)).toBe(false);
-    expect(real.length).toBe(39);
+    expect(real.slice(0, 8).every((provider) => provider.featured)).toBe(true);
+    expect(real.slice(8).some((provider) => provider.featured)).toBe(false);
+    expect(real.length).toBe(40);
     expect(real.every((provider) => provider.methods.length > 0)).toBe(true);
     expect(real.every((provider) => provider.signIn === null)).toBe(true);
     const ways = (id: string) =>
@@ -684,6 +707,29 @@ describe("bb harness: signing in to model providers", () => {
       "subscription: OpenAI (ChatGPT Plus/Pro)",
     ]);
     expect(ways("github-copilot")?.[0]).toBe("subscription: GitHub Copilot");
+    expect(ways("google-ai-ultra")).toEqual([
+      "subscription: Google AI Ultra plan",
+    ]);
+
+    // Google AI Ultra signs in as Pi: a Google link back to a loopback port on the server,
+    // and a prompt for the final URL when the browser is on another machine.
+    const ultra = await rpc<Step>("signIns.start", {
+      provider: "google-ai-ultra",
+      kind: "subscription",
+    });
+    expect(ultra.status).toBe("waiting");
+    const ultraLink = new URL(ultra.authUrl?.url ?? "");
+    expect(ultraLink.origin).toBe("https://accounts.google.com");
+    expect(ultraLink.searchParams.get("client_id")).toMatch(
+      /\.apps\.googleusercontent\.com$/u,
+    );
+    expect(ultraLink.searchParams.get("redirect_uri") ?? "").toMatch(
+      /^http:\/\/127\.0\.0\.1:\d+\/oauth2callback$/u,
+    );
+    expect(ultra.prompt?.type).toBe("manual_code");
+    expect((await rpc<Step>("signIns.cancel", { id: ultra.id })).status).toBe(
+      "cancelled",
+    );
 
     const started = await rpc<Step>("signIns.start", {
       provider: "anthropic",
@@ -815,6 +861,7 @@ describe("bb harness: signing in to model providers", () => {
       "machines",
       "read",
       "save_attachment",
+      "script_output",
       "skill",
       "thread_environments",
       "wait",
@@ -874,6 +921,7 @@ describe("bb harness: signing in to model providers", () => {
       "machines",
       "read",
       "save_attachment",
+      "script_output",
       "skill",
       "thread_environments",
       "wait",
@@ -894,6 +942,7 @@ describe("bb harness: signing in to model providers", () => {
       "machines",
       "read",
       "save_attachment",
+      "script_output",
       "skill",
       "thread_environments",
       "wait",

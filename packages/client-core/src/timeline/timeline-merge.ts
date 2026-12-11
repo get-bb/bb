@@ -12,6 +12,7 @@ export interface LoadedTimelineState {
   latestWindowEndSequence: number | null;
   olderCursor: NullableTimelinePaginationCursor;
   rows: TimelineRow[];
+  scrollbackRowIds: ReadonlySet<string>;
   surfaceKey: string;
 }
 
@@ -104,6 +105,7 @@ export function buildLoadedTimelineState({
     latestWindowEndSequence,
     olderCursor,
     rows: latestRows,
+    scrollbackRowIds: new Set(),
     surfaceKey,
   };
 }
@@ -177,10 +179,16 @@ function areTimelineRowReferencesEqual({
   return left.every((row, index) => row === right[index]);
 }
 
+const selfJoinedTimelineRows = new WeakSet<TimelineRow>();
+
 function joinOlderTimelineRowChildren(
   older: TimelineRow,
   loaded: TimelineRow,
 ): TimelineRow {
+  if (older === loaded && selfJoinedTimelineRows.has(loaded)) {
+    return loaded;
+  }
+  let joined = loaded;
   if (
     older.kind === "turn" &&
     loaded.kind === "turn" &&
@@ -192,16 +200,17 @@ function joinOlderTimelineRowChildren(
       loadedRows: loaded.children,
     });
     if (
-      areTimelineRowReferencesEqual({ left: children, right: loaded.children })
+      !areTimelineRowReferencesEqual({
+        left: children,
+        right: loaded.children,
+      })
     ) {
-      return loaded;
+      joined = {
+        ...loaded,
+        children,
+      };
     }
-    return {
-      ...loaded,
-      children,
-    };
-  }
-  if (
+  } else if (
     older.kind === "work" &&
     older.workKind === "delegation" &&
     loaded.kind === "work" &&
@@ -214,19 +223,21 @@ function joinOlderTimelineRowChildren(
       loadedRows: loaded.childRows,
     });
     if (
-      areTimelineRowReferencesEqual({
+      !areTimelineRowReferencesEqual({
         left: childRows,
         right: loaded.childRows,
       })
     ) {
-      return loaded;
+      joined = {
+        ...loaded,
+        childRows,
+      };
     }
-    return {
-      ...loaded,
-      childRows,
-    };
   }
-  return loaded;
+  if (older === loaded) {
+    selfJoinedTimelineRows.add(joined);
+  }
+  return joined;
 }
 
 export function prependOlderTimelineRows({
@@ -256,6 +267,30 @@ export function prependOlderTimelineRows({
     );
   }
   return rows;
+}
+
+interface PrependLoadedTimelinePageArgs {
+  current: LoadedTimelineState;
+  olderCursor: NullableTimelinePaginationCursor;
+  olderRows: readonly TimelineRow[];
+}
+
+export function prependLoadedTimelinePage({
+  current,
+  olderCursor,
+  olderRows,
+}: PrependLoadedTimelinePageArgs): LoadedTimelineState {
+  const loadedIds = new Set(current.rows.map((row) => row.id));
+  const scrollbackRowIds = new Set(current.scrollbackRowIds);
+  for (const row of olderRows) {
+    if (!loadedIds.has(row.id)) scrollbackRowIds.add(row.id);
+  }
+  return {
+    ...current,
+    olderCursor,
+    rows: prependOlderTimelineRows({ loadedRows: current.rows, olderRows }),
+    scrollbackRowIds,
+  };
 }
 
 function mergeRetainedTimelineRows({
@@ -353,10 +388,7 @@ function applyOlderRowUpdates(
     const update = updatesById.get(row.id);
     return update === undefined
       ? row
-      : prependOlderTimelineRows({
-          olderRows: [row],
-          loadedRows: [update],
-        })[0]!;
+      : joinOlderTimelineRowChildren(row, update);
   });
 }
 
@@ -418,13 +450,31 @@ function loadedTimelineStateFromLatest(
   latestTimeline: ThreadTimelineResponse,
   surfaceKey: string,
 ): LoadedTimelineState {
-  return {
+  return buildLoadedTimelineState({
     historySnapshot: latestTimeline.timelinePage.historySnapshot,
     latestWindowEndSequence: latestTimeline.maxSeq,
     olderCursor: latestTimeline.timelinePage.olderCursor,
-    rows: latestTimeline.rows,
+    latestRows: latestTimeline.rows,
     surfaceKey,
-  };
+  });
+}
+
+function retainScrollbackRowIds(
+  current: ReadonlySet<string>,
+  latestRows: readonly TimelineRow[],
+  merge: TimelineRowsMergeResult,
+): ReadonlySet<string> {
+  if (
+    current.size === 0 ||
+    (!merge.droppedLoadedRows && !latestRows.some((row) => current.has(row.id)))
+  ) {
+    return current;
+  }
+  const retained = new Set(current);
+  for (const row of latestRows) retained.delete(row.id);
+  return merge.droppedLoadedRows
+    ? new Set(merge.rows.flatMap(({ id }) => (retained.has(id) ? [id] : [])))
+    : retained;
 }
 
 export function mergeLoadedTimelineWithLatest({
@@ -445,10 +495,7 @@ export function mergeLoadedTimelineWithLatest({
     const loaded = currentRowsById.get(row.id);
     return loaded === undefined
       ? row
-      : prependOlderTimelineRows({
-          olderRows: [loaded],
-          loadedRows: [row],
-        })[0]!;
+      : joinOlderTimelineRowChildren(loaded, row);
   });
   const latestMerge = mergeLatestIntoLoadedRows({
     current,
@@ -470,7 +517,39 @@ export function mergeLoadedTimelineWithLatest({
           latestTimeline.timelinePage.olderCursor,
         ),
     rows: latestMerge.rows,
+    scrollbackRowIds: retainScrollbackRowIds(
+      current.scrollbackRowIds,
+      latestRows,
+      latestMerge,
+    ),
   };
+}
+
+export const MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW = 200;
+
+interface ReleaseLoadedRowsAboveLatestWindowArgs {
+  current: LoadedTimelineState;
+  latestTimeline: ThreadTimelineResponse;
+  surfaceKey: string;
+}
+
+export function releaseLoadedRowsAboveLatestWindow({
+  current,
+  latestTimeline,
+  surfaceKey,
+}: ReleaseLoadedRowsAboveLatestWindowArgs): LoadedTimelineState {
+  const liveBacklog =
+    current.rows.length -
+    current.scrollbackRowIds.size -
+    latestTimeline.rows.length;
+  if (
+    current.surfaceKey !== surfaceKey ||
+    current.latestWindowEndSequence !== latestTimeline.maxSeq ||
+    liveBacklog <= MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW
+  ) {
+    return current;
+  }
+  return loadedTimelineStateFromLatest(latestTimeline, surfaceKey);
 }
 
 export function recoverLoadedTimelineAfterStaleCursor({

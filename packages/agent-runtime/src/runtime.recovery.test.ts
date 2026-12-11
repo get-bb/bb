@@ -321,6 +321,7 @@ describe("runtime recovery hints", () => {
     });
 
     const result = await runtime.steerTurn({
+      interrupt: true,
       additionalDirectories: [],
       additionalWorkspaceWriteRoots: [],
       clientRequestId: "creq_rcvrrungac",
@@ -371,6 +372,7 @@ describe("runtime recovery hints", () => {
     let caught: unknown;
     try {
       await runtime.steerTurn({
+        interrupt: true,
         additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_rcvrrungaf",
@@ -547,6 +549,7 @@ describe("runtime recovery hints", () => {
 
     await expect(
       runtime.steerTurn({
+        interrupt: true,
         additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_rcvrunarad",
@@ -1030,6 +1033,7 @@ describe("runtime recovery hints", () => {
     expect(runtime.getActiveTurnId("t-restart-b")).toBe(turnId);
     await expect(
       runtime.steerTurn({
+        interrupt: true,
         additionalDirectories: [],
         additionalWorkspaceWriteRoots: [],
         clientRequestId: "creq_rcvrsibsad",

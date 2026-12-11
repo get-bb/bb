@@ -2,8 +2,11 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { BRIDGE_JSON_RPC_ERRORS } from "../errors.js";
+import { runBridgeRequest } from "./bridge-harness.js";
 import {
   getJsonRpcStringParam,
+  JsonRpcRequestTimeoutError,
   JsonRpcResponseError,
   type PendingJsonRpcRequest,
   parseJsonRpcLine,
@@ -356,5 +359,28 @@ describe("runtime JSON-RPC transport", () => {
     } finally {
       await stopChild(child);
     }
+  });
+
+  it("assigns PROVIDER_TIMEOUT to JsonRpcRequestTimeoutError and forwards it in runBridgeRequest", async () => {
+    const timeoutError = new JsonRpcRequestTimeoutError("thread/start");
+    expect(timeoutError.code).toBe(BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT);
+
+    const sendError = vi.fn();
+    runBridgeRequest({
+      request: { id: 42 },
+      handleRequest: async () => {
+        throw Object.assign(new Error("timed out"), {
+          code: BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT,
+        });
+      },
+      sendError,
+    });
+    await vi.waitFor(() => {
+      expect(sendError).toHaveBeenCalledWith(
+        42,
+        BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT,
+        "timed out",
+      );
+    });
   });
 });

@@ -155,8 +155,8 @@ in `bb guide machines`; prefer `bb server access` for the route keys.
 
 `bb settings replay-onboarding` clears `onboardingCompletedAt`, so the
 first-run setup guide (connect an agent, add projects, pick plugins, set up
-devices) shows again in every open client. Settings → General → Setup guide has
-the same button.
+devices) shows again in every open client. Settings → Help & community →
+Setup guide has the same button.
 
 `bb settings usage --refresh` fetches fresh provider usage; ordinary reads may
 reuse results for 10 seconds. The SDK equivalent is
@@ -387,8 +387,10 @@ Automatic uses the first plugin you installed (by plugin id), then bb's own
 (bundled or from bb's official marketplace), then bb's built-in view. Besides the thread list, navigation and composer
 keys, the picks are `diff.provider`, `sourceCode.provider` and
 `threadHeader.titleProvider` (each also takes `__builtin__` for bb's own), and
-the JSON maps `fileOpener.byExtension`, `codeFence.byLanguage` and
-`messageDirective.byName`, where a missing key means Automatic. A message
+the JSON maps `fileOpener.byExtension`, `fileOpener.byFilename` (for files
+an opener claims by whole name, such as `dockerfile` or `.env`),
+`codeFence.byLanguage` and `messageDirective.byName`, where a missing key
+means Automatic. A message
 directive several plugins claim has no automatic winner: it shows a plugin
 picker in the message until you pick one there or, for example, with
 `bb settings ui set messageDirective.byName '{"task":"tasks/task"}'`. Each

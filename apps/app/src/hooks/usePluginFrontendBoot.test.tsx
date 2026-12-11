@@ -2,8 +2,8 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appQueryClient } from "@/lib/app-query-client";
-import { pluginListQueryOptions } from "@/hooks/queries/plugin-settings-queries";
-import { makeInstalledPlugin } from "@/test/fixtures/plugins";
+import { pluginShellSummaryQueryKey } from "@/hooks/queries/query-keys";
+import { makePluginShellSummary } from "@/test/fixtures/plugins";
 import {
   markPluginFrontendBootStarted,
   markPluginFrontendsSettled,
@@ -44,10 +44,7 @@ import {
 const flushMicrotasks = () => act(async () => {});
 
 beforeEach(() => {
-  appQueryClient.setQueryData(
-    pluginListQueryOptions({ enabled: true }).queryKey,
-    [],
-  );
+  appQueryClient.setQueryData(pluginShellSummaryQueryKey(), []);
   vi.useFakeTimers();
   mocks.systemConfigData = { generalSettings: {} };
   resetScreenPaintForTest();
@@ -74,7 +71,7 @@ describe("usePluginFrontendBoot", () => {
   it("downloads priority bundles and starts the runtime before the screen paints", async () => {
     const plugins = ["bb--composer", "thread-list", "navigation", "other"].map(
       (id) =>
-        makeInstalledPlugin({
+        makePluginShellSummary({
           id,
           enabled: true,
           status: "running",
@@ -95,10 +92,7 @@ describe("usePluginFrontendBoot", () => {
           },
         }),
     );
-    appQueryClient.setQueryData(
-      pluginListQueryOptions({ enabled: true }).queryKey,
-      plugins,
-    );
+    appQueryClient.setQueryData(pluginShellSummaryQueryKey(), plugins);
     renderHook(() => usePluginFrontendBoot());
     await flushMicrotasks();
     expect(

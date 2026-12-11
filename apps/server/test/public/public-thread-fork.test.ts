@@ -7,7 +7,9 @@ import {
   createThreadSection,
   ensurePersonalProject,
   getEnvironment,
+  getOwnerUserId,
   getThread,
+  listQueuedThreadMessages,
   pinThread,
   projectAttachmentThreads,
   threads,
@@ -25,6 +27,7 @@ import {
   type PromptInput,
 } from "@bb/domain";
 import {
+  sendMessageResponseSchema,
   threadResponseSchema,
   threadTimelineResponseSchema,
 } from "@bb/server-contract";
@@ -34,10 +37,12 @@ import { createDeferredPromise } from "@bb/test-helpers";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { storeAttachment } from "../../src/services/projects/attachments.js";
+import { createAppUpdateSendHold } from "../../src/services/system/app-update-send-hold.js";
 import * as placement from "../../src/services/threads/thread-environment-placement.js";
 import { appendClientTurnEventInTransaction } from "../../src/services/threads/thread-events.js";
 import { sendQueuedMessage } from "../../src/services/threads/queued-messages.js";
 import { sendThreadMessage } from "../../src/services/threads/thread-send.js";
+import { toThreadQueuedMessage } from "../../src/services/threads/thread-queued-messages.js";
 import {
   listQueuedCommands,
   listQueuedThreadCommands,
@@ -494,6 +499,84 @@ describe("public thread fork route", () => {
     },
   );
 
+  it("queues an idle fork made during an update hold and starts it when the hold lifts", async () => {
+    await withTestHarness(async (harness) => {
+      const { sourceThread } = seedForkSource(harness);
+      const sendHold = createAppUpdateSendHold(harness.deps);
+      sendHold.hold();
+
+      const response = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+      });
+
+      expect(response.status).toBe(201);
+      const fork = threadResponseSchema.parse(await readJson(response));
+      expect(
+        listQueuedThreadMessages(harness.db, fork.id)
+          .map(toThreadQueuedMessage)
+          .map(({ content, waitingOn }) => ({ content, waitingOn })),
+      ).toEqual([{ content: [], waitingOn: { kind: "app-update" } }]);
+
+      sendHold.release();
+
+      const start = await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "thread.start" && command.threadId === fork.id,
+      );
+      if (start.command.type !== "thread.start") {
+        throw new Error("Expected thread.start");
+      }
+      expect(start.command.input).toEqual([]);
+      expect(start.command.fork).toEqual({
+        sourceProviderThreadId: "provider-fork-source",
+      });
+      expect(listQueuedThreadMessages(harness.db, fork.id)).toEqual([]);
+    });
+  });
+
+  it("starts a held idle fork with a message grouped behind it as one first turn", async () => {
+    await withTestHarness(async (harness) => {
+      const { sourceThread } = seedForkSource(harness);
+      const sendHold = createAppUpdateSendHold(harness.deps);
+      sendHold.hold();
+      const response = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+      });
+      expect(response.status).toBe(201);
+      const fork = threadResponseSchema.parse(await readJson(response));
+      const [emptyStart] = listQueuedThreadMessages(harness.db, fork.id);
+      const followUp = seedQueuedMessage(harness.deps, {
+        threadId: fork.id,
+        content: textInput("Follow up on the fork"),
+        senderUserId: getOwnerUserId(harness.db),
+      });
+      expect(
+        setQueuedThreadMessageGroupBoundary({
+          db: harness.db,
+          notifier: harness.hub,
+          threadId: fork.id,
+          expectedGroupedPrefixQueuedMessageIds: [emptyStart!.id, followUp.id],
+          groupBoundaryQueuedMessageId: followUp.id,
+        }).kind,
+      ).toBe("updated");
+
+      sendHold.release();
+
+      const start = await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "thread.start" && command.threadId === fork.id,
+      );
+      if (start.command.type !== "thread.start") {
+        throw new Error("Expected thread.start");
+      }
+      expect(start.command.input).toEqual(textInput("Follow up on the fork"));
+      expect(start.command.inputGroups).toBeUndefined();
+      expect(listQueuedThreadMessages(harness.db, fork.id)).toEqual([]);
+    });
+  });
+
   it.each([
     { source: { title: "(1) foo" }, expected: "(2) foo" },
     {
@@ -692,6 +775,60 @@ describe("public thread fork route", () => {
       expect(sentStart.command).toMatchObject({
         fork: forkDescriptor,
         input: textInput("Continue the fork"),
+      });
+    });
+  });
+
+  it("dispatches a message queued before an idle fork is accepted", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, sourceThread } = seedForkSource(harness);
+      const response = await postFork(harness, {
+        sourceThreadId: sourceThread.id,
+      });
+      expect(response.status).toBe(201);
+      const fork = threadResponseSchema.parse(await readJson(response));
+      expect(fork.environmentId).toBe(environment.id);
+      const start = await waitForQueuedCommand(
+        harness,
+        ({ command }) =>
+          command.type === "thread.start" && command.threadId === fork.id,
+      );
+      expect(start.command).toMatchObject({
+        fork: { sourceProviderThreadId: "provider-fork-source" },
+        input: [],
+      });
+      expect(getThread(harness.db, fork.id)?.status).toBe("starting");
+
+      const input = textInput("Continue after fork startup");
+      const send = await harness.app.request(
+        `/api/v1/threads/${fork.id}/send`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ input, mode: "auto" }),
+        },
+      );
+      expect(send.status).toBe(200);
+      expect(
+        sendMessageResponseSchema.parse(await readJson(send)),
+      ).toMatchObject({
+        delivery: "queued",
+        queuedMessage: { waitingOn: { kind: "provisioning" } },
+      });
+
+      await reportQueuedCommandSuccess(harness, start, {
+        providerThreadId: "provider-idle-fork",
+      });
+
+      await vi.waitFor(() => {
+        const thread = getThread(harness.db, fork.id);
+        const waits = listQueuedThreadMessages(harness.db, fork.id).map(
+          (message) => message.waitingOn,
+        );
+        expect(
+          listQueuedThreadCommands(harness, "turn.submit", fork.id),
+          `fork is ${thread?.status}; queue waits: ${waits.join(", ")}`,
+        ).toMatchObject([{ input }]);
       });
     });
   });
@@ -904,6 +1041,7 @@ describe("public thread fork route", () => {
       const inputGroups = [textInput("First group"), textInput("Second group")];
 
       await sendThreadMessage(harness.deps, {
+        senderUserId: null,
         originPluginId: null,
         environment,
         payload: {
@@ -1027,9 +1165,11 @@ describe("public thread fork route", () => {
 
       await expect(
         sendThreadMessage(harness.deps, {
+          senderUserId: null,
           originPluginId: null,
           beforeAppendInTransaction: ({ tx }) => {
             appendClientTurnEventInTransaction(tx, {
+              senderUserId: null,
               originPluginId: null,
               environmentId: thread.environmentId,
               execution: {

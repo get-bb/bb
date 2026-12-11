@@ -21,6 +21,7 @@ import {
   type ProviderPickerOption,
 } from "./model-brand-prefix";
 import { Button } from "@bb/shared-ui/button";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { Input } from "@bb/shared-ui/input";
 import {
@@ -36,6 +37,7 @@ import {
   prefetchSystemExecutionOptions,
   useProviderPreviewExecutionOptions,
 } from "@/hooks/queries/system-queries";
+import { retryAuthRequiredExecutionOptions } from "@/hooks/cache-owners/system-cache-effects";
 import { resolveModelCatalogSelection } from "@/hooks/thread-creation-options/model-catalog-selection";
 import { formatModelLabel as formatFallbackModelLabel } from "@/hooks/thread-creation-options/selection-state";
 import { reasoningLevelLabel } from "@/lib/reasoning-labels";
@@ -442,6 +444,20 @@ export function ModelReasoningPicker({
   const activeModelLoadError = isPreviewing
     ? (previewQuery.data?.modelLoadError ?? null)
     : (modelLoadError ?? null);
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (
+      nextOpen &&
+      !open &&
+      activeModelLoadError?.code === "auth_required" &&
+      activeModelLoadError.providerId === activeProviderId
+    ) {
+      retryAuthRequiredExecutionOptions({
+        queryClient,
+        providerId: activeProviderId,
+      });
+    }
+    setOpen(nextOpen);
+  };
   const activeModelIsLoading = isPreviewing
     ? previewQuery.isLoading
     : modelIsLoading;
@@ -755,7 +771,7 @@ export function ModelReasoningPicker({
         ...resolveCommandScope(target),
       });
       if (action === "ignore") return false;
-      setOpen(action === "open");
+      handleOpenChange(action === "open");
       return true;
     },
     50,
@@ -987,9 +1003,11 @@ export function ModelReasoningPicker({
             {TriggerIcon ? (
               <TriggerIcon className="size-4 shrink-0" />
             ) : (
-              <Icon
-                name="Spinner"
-                className="size-3.5 shrink-0 animate-spin text-muted-foreground"
+              <ActivityMotion
+                motion="spin"
+                icon="Spinner"
+                className="shrink-0 text-muted-foreground"
+                iconClassName="size-3.5"
                 aria-hidden
               />
             )}
@@ -1075,7 +1093,7 @@ export function ModelReasoningPicker({
         MODEL_SEARCH_MIN_OPTIONS);
 
   return (
-    <Popover open={open} onOpenChange={setOpen} modal={modal}>
+    <Popover open={open} onOpenChange={handleOpenChange} modal={modal}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         align={align}

@@ -16,6 +16,10 @@ export function markScreenPainted(): void {
   resolvePainted = null;
 }
 
+export function isScreenPainted(): boolean {
+  return painted;
+}
+
 export function whenScreenPainted(): Promise<void> {
   if (!painted && deadline === null) {
     deadline = setTimeout(

@@ -342,6 +342,8 @@ function keyedRowsView(
   };
 }
 
+export const MAX_RETAINED_INACTIVE_KEYS = 256;
+
 export function createTaggedKeyedQueryOwner<Value>(options: {
   client: QueryClient;
   queryKey: QueryKey;
@@ -357,6 +359,16 @@ export function createTaggedKeyedQueryOwner<Value>(options: {
   let missingOnly = false;
   let refreshAll = false;
   const dirtyKeys = new Set<string>();
+  const inactiveKeys = new Set<string>();
+  const isKept = (key: string) => keys.has(key) || inactiveKeys.has(key);
+  const release = (key: string) => {
+    inactiveKeys.add(key);
+    for (const oldest of inactiveKeys) {
+      if (inactiveKeys.size <= MAX_RETAINED_INACTIVE_KEYS) break;
+      inactiveKeys.delete(oldest);
+      dirtyKeys.add(oldest);
+    }
+  };
   const takeSubscribedKeys = (take: (subscribed: string[]) => string[]) =>
     new Promise<string[]>((resolve) => {
       queueMicrotask(() => {
@@ -404,7 +416,7 @@ export function createTaggedKeyedQueryOwner<Value>(options: {
           refreshedAll ||= all;
           if (all)
             for (const key of Object.keys(previous?.result ?? {}))
-              dirtyKeys.add(key);
+              if (isKept(key)) dirtyKeys.add(key);
           refreshAll = false;
           const taken = subscribed.filter(
             (key) =>
@@ -433,7 +445,9 @@ export function createTaggedKeyedQueryOwner<Value>(options: {
               },
             ),
           );
-          const retained = (key: string) => !readingKeys.has(key);
+          const retained = (key: string) =>
+            !readingKeys.has(key) && isKept(key);
+          for (const key of dirtyKeys) if (!isKept(key)) dirtyKeys.delete(key);
           for (const key of requested) startedAt.set(key, started);
           previous = {
             result: Object.fromEntries([
@@ -493,6 +507,7 @@ export function createTaggedKeyedQueryOwner<Value>(options: {
       for (const key of requested) {
         if (!keys.has(key)) added = true;
         keys.set(key, (keys.get(key) ?? 0) + 1);
+        inactiveKeys.delete(key);
       }
       const cached = getTaggedReadData<KeyedData<Value>>(client, queryKey);
       const pending = requested.filter(
@@ -520,7 +535,10 @@ export function createTaggedKeyedQueryOwner<Value>(options: {
         for (const key of requested) {
           const count = (keys.get(key) ?? 1) - 1;
           if (count > 0) keys.set(key, count);
-          else keys.delete(key);
+          else {
+            keys.delete(key);
+            release(key);
+          }
         }
         queueMicrotask(() => {
           if (listeners.size === 0) {

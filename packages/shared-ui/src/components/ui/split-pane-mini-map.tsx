@@ -1,3 +1,4 @@
+import { ActivityMotion } from "./activity-motion";
 import { cn } from "../../lib/utils";
 
 export interface SplitPaneMiniMapSlot {
@@ -55,39 +56,44 @@ export function SplitPaneMiniMap({
   const representsFocusedPane = splitPaneMiniMapRepresentsFocusedPane(slots);
 
   return (
-    <svg
-      width={GLYPH_SIZE}
-      height={GLYPH_SIZE}
-      viewBox={`0 0 ${GLYPH_SIZE} ${GLYPH_SIZE}`}
-      className={cn(
-        "pointer-events-none !size-3.5 shrink-0",
-        !representsFocusedPane && "opacity-60",
-        isWorking && "animate-shine-icon",
-      )}
-      shapeRendering="crispEdges"
-      role="img"
-      aria-label={label}
+    <ActivityMotion
+      motion="shine"
+      active={isWorking}
+      className="pointer-events-none inline-flex shrink-0"
     >
-      {slots.map((slot) => {
-        const geometry = splitPaneMiniMapSlotGeometry(slot);
-        return (
-          <rect
-            key={slot.paneId}
-            x={geometry.x}
-            y={geometry.y}
-            width={geometry.width}
-            height={geometry.height}
-            strokeWidth={geometry.strokeWidth}
-            className={cn(
-              slot.isMe
-                ? slot.isFocused
-                  ? "fill-primary/70 stroke-none"
-                  : "fill-muted-foreground/45 stroke-none"
-                : "fill-none stroke-muted-foreground/30",
-            )}
-          />
-        );
-      })}
-    </svg>
+      <svg
+        width={GLYPH_SIZE}
+        height={GLYPH_SIZE}
+        viewBox={`0 0 ${GLYPH_SIZE} ${GLYPH_SIZE}`}
+        className={cn(
+          "pointer-events-none !size-3.5 shrink-0",
+          !representsFocusedPane && "opacity-60",
+        )}
+        shapeRendering="crispEdges"
+        role="img"
+        aria-label={label}
+      >
+        {slots.map((slot) => {
+          const geometry = splitPaneMiniMapSlotGeometry(slot);
+          return (
+            <rect
+              key={slot.paneId}
+              x={geometry.x}
+              y={geometry.y}
+              width={geometry.width}
+              height={geometry.height}
+              strokeWidth={geometry.strokeWidth}
+              className={cn(
+                slot.isMe
+                  ? slot.isFocused
+                    ? "fill-primary/70 stroke-none"
+                    : "fill-muted-foreground/45 stroke-none"
+                  : "fill-none stroke-muted-foreground/30",
+              )}
+            />
+          );
+        })}
+      </svg>
+    </ActivityMotion>
   );
 }

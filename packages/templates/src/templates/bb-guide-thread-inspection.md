@@ -190,8 +190,8 @@ Opening threads and files in the app:
   pane and dims the others; clear-spotlight focuses it and removes split dimming.
   The app command `pane.maximize.toggle` (default `Mod+Shift+E`) maximizes or
   restores the focused split pane and can be rebound with `bb settings keyboard set`.
-  Paths can be thread-relative workspace paths or absolute paths. Absolute
-  paths inside the target thread workspace open as workspace files, absolute
+  Paths can be thread-relative folder paths or absolute paths. Absolute
+  paths inside the target thread's folder open as folder files, absolute
   paths under BB_THREAD_STORAGE open as thread-storage files for the current
   thread, and any other absolute path opens from the thread's host, the same
   way a file link in chat does. Use this for Markdown or HTML artifacts you
@@ -211,3 +211,20 @@ The SDK uses `threads.tabs.get({ threadId })` and
 `threads.tabs.update({ threadId, expectedRevision, tabs })` for the same state.
 Selection stays local to each client. Plugin authors can find registration and
 navigation details in the Plugin Guide's Thread side-panel tabs surface.
+
+### Page through the Custom sidebar
+
+In Settings → Experiments, Sidebar pagination is on for early adopters unless
+they switch it off. It applies to Custom with default sorting and grouping on
+desktop and mobile. To opt in independently, run
+`bb settings experiment sidebarPagination on`; use `off` to opt out.
+The SDK equivalent is `system.updateExperiments({ sidebarPagination: true })`.
+
+Use `bb thread sidebar-page --json` to read the first 50 unpinned active
+thread trees in sidebar order. Pass `--cursor <nextCursor>` for the next page
+until the result's `nextCursor` is null. Use `--limit <n>` to set the page
+size (default 50, max 100). Use `--section <id>` or `--unsectioned` to
+restrict the list, and keep the same filter across pages. The limit counts
+roots; visible children are returned with their parent. The app plugin hook
+`experimental_useSidebarThreads({ experimental_paginateActive: true, limit: 25 })`
+can set the size of the initial and subsequent active pages.

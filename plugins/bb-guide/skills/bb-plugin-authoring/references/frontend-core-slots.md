@@ -132,17 +132,17 @@ Slot props contracts (versioned, additive-only):
   content without breaking the title bar or the panel body.
   `experimental_headerTitle` receives `{ subPath }` and replaces the icon,
   `title` and `experimental_usePageTitle` text in the title bar, such as a
-  `project › workspace` breadcrumb; the window title still comes from
+  `project › branch` breadcrumb; the window title still comes from
   `experimental_usePageTitle` or `title`, and a throw restores the default
   title. `experimental_hideFromNavigation: true` keeps the panel out of
   navigation (rail, list, More and the arrangement) and the command palette;
   its route still renders with the title bar, App panel and splits, so open
   it with `useBbNavigate().toPluginPanel(path, { subPath })`, as for a "new
-  chat in this workspace" page that should look like a thread.
+  chat in this folder" page that should look like a thread.
 
   BB wraps every plugin page in the same host-owned App panel used by New
   thread and thread pages, with Browser and Terminal tabs (a plugin page has
-  no implicit project, so New tab offers no workspace file search). The page
+  no implicit project, so New tab offers no folder file search). The page
   component must not mount a second panel layout or register Browser and
   Terminal itself. BB owns the desktop split, compact drawer, header/panel
   toggle, resizing, tab strip, persistence, and the shared `panel.toggle`,
@@ -279,9 +279,15 @@ Slot props contracts (versioned, additive-only):
   frontend-thread-header-row.md.
 - `fileOpener` → `{ path: string, source, experimental_lineRange?, Original }` — register as a viewer/editor
   for file extensions: `{ id, title, extensions: ["md"], component }`.
-  Exclusive per extension (see exclusive-slots.md):
+  Add `experimental_filenames: ["Dockerfile", ".env", ".env.*"]` to claim
+  files by whole name or `*` pattern (case-insensitive); a file whose name
+  some opener claims is routed by name only, never by its extension, to the
+  openers of the most specific match. `experimental_matchFileName(path,
+  names)` gives the same answer, for picking a language or icon.
+  Exclusive per extension and per file name (see exclusive-slots.md):
   users pick BB's preview or a specific opener per extension in
-  `fileOpener.byExtension` (Settings → Files → File openers), and
+  `fileOpener.byExtension` and per file name in `fileOpener.byFilename`
+  (Settings → Files → File openers), and
   right-clicking a file link in rendered markdown offers a one-off
   "Open with …" choice; matching files opened in the right panel then
   render your component in a plugin tab instead of the built-in preview —
@@ -293,7 +299,7 @@ Slot props contracts (versioned, additive-only):
   plugin opens with `opener`. `source` is
   `{ kind: "workspace" | "host" | "thread-storage", threadId, environmentId,
   projectId, experimental_hostId? }` (nullable fields). The optional host ID
-  selects a project-backed workspace host and persists in opener-tab parameters.
+  selects a project-backed folder's host and persists in opener-tab parameters.
   The `path` follows the source (workspace:
   worktree-relative; host: absolute; thread-storage: storage-relative).
   `experimental_lineRange` is a nullable, one-based inclusive

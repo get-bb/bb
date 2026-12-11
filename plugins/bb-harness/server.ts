@@ -21,6 +21,7 @@ import {
 } from "./src/idle-compaction.js";
 import { createEchoModels } from "./src/echo-model.js";
 import { createAgentModels } from "./src/models.js";
+import { accountPoolFrom } from "./src/sign-ins/account-pool.js";
 import { createSignIns, registerSignInsRpc } from "./src/sign-ins/service.js";
 import { systemPromptFor } from "./src/system-prompt.js";
 import { createBbTool } from "./src/bb-tool.js";
@@ -44,13 +45,17 @@ import {
 import { createNestedCalls, parentCallIdOf } from "./src/nested-calls.js";
 import { createJobTools } from "./src/job-tools.js";
 import { createScriptJobs } from "./src/script-jobs.js";
+import { createScriptOutputs } from "./src/script-outputs.js";
 import { createScriptSpool } from "./src/script-spool.js";
 import { createPluginTools } from "./src/plugin-tools.js";
+import { createPromptSections } from "./src/prompt-sections.js";
+import { createShownPictures } from "./src/shown-pictures.js";
 import { createSkillTool } from "./src/skill-tool.js";
 import { waitTool, type AgentTool } from "./src/tools.js";
 import { createWebSearchTool } from "./src/web-search.js";
 
 const SCRIPT_JOBS_DIRECTORY = "script-jobs";
+const SCRIPT_OUTPUTS_DIRECTORY = "script-outputs";
 
 export default function plugin(bb: BbPluginApi): void {
   const on = bb.experimental_experiment(EXPERIMENT_KEY);
@@ -74,6 +79,7 @@ export default function plugin(bb: BbPluginApi): void {
     directory: bb.storage.experimental_directory(),
     agentName: "bb",
     log,
+    accountPool: accountPoolFrom(bb),
   });
   registerSignInsRpc(bb, signIns);
   const agentModels = createAgentModels({
@@ -125,6 +131,7 @@ export default function plugin(bb: BbPluginApi): void {
       );
     },
     stopRequested: (conversationId) => stops.requested(conversationId),
+    stopLeftover: (memos) => machineTools.stopLeftover(memos),
     log,
     notices: {
       deliver: async (conversationId, key, text) => {
@@ -170,11 +177,18 @@ export default function plugin(bb: BbPluginApi): void {
       },
     },
   });
+  const outputs = createScriptOutputs({
+    directory: join(
+      bb.storage.experimental_directory(),
+      SCRIPT_OUTPUTS_DIRECTORY,
+    ),
+  });
   let scriptWorkers = SCRIPT_WORKERS;
   const codeMode = createCodeMode({
     hooks: nested.hooks,
     scripts,
     jobs,
+    outputs,
     maxWorkers: () => scriptWorkers,
   });
   const hostClient = bb.hosts.experimental_client({
@@ -259,13 +273,19 @@ export default function plugin(bb: BbPluginApi): void {
     webSearch,
     ...machineTools.tools,
     ...createJobTools(jobs),
+    outputs.tool,
     bbTool,
     skillTool,
   ];
+  const shownPictures = createShownPictures({
+    write: (conversationId, picture) =>
+      attachments.write(conversationId, picture),
+    log,
+  });
   const toolsExtension = {
     name: "bb.tools",
     tools: tools.map((entry) => entry.tool),
-    hooks: [attachments.hook],
+    hooks: [attachments.hook, ...shownPictures.hooks],
   };
   const bridges = new Set<PiBridge>();
   const pickers = new Set<() => void>();
@@ -307,9 +327,21 @@ export default function plugin(bb: BbPluginApi): void {
         ...toolsExtension,
         hooks: [...toolsExtension.hooks, ...idle.hooks],
       };
+      const promptSections = createPromptSections({
+        harness: () => server.current(),
+        resolveModel: (ref) =>
+          agentModels.models.getModel(ref.provider, ref.modelId),
+        install: (extension) => {
+          server.install(extension);
+        },
+      });
       const server = createServerHarness({
         directory: bb.storage.experimental_directory(),
-        extensions: [ownTools, ...codeMode.extensions],
+        extensions: [
+          ownTools,
+          ...codeMode.extensions,
+          promptSections.coreExtension,
+        ],
         resolveModels: () => agentModels.models,
         compaction: {
           modelOverrides: largeWindowOverrides(() => agentModels.models),
@@ -342,12 +374,15 @@ export default function plugin(bb: BbPluginApi): void {
         stops,
         stopLeftover: machineTools.stopLeftover,
         agent: {
-          settingsFor: (options) => agentModels.settingsFor(options),
+          settingsFor: (options, current) =>
+            agentModels.settingsFor(options, current),
           contextWindowOf: agentModels.contextWindowOf,
+          sessionOptionsFor: (model) => agentModels.accountOptionsFor(model),
         },
         nested,
         idle,
         jobs,
+        outputs,
         messageFor: attachments.messageFor,
         pluginTools: createPluginTools({
           callTool: (request) => host.callTool(request),
@@ -361,17 +396,35 @@ export default function plugin(bb: BbPluginApi): void {
           ]),
           log,
         }),
-        agentChange: async ({ pluginToolExtensions, instructions }) => {
+        restorePrompt: (harness, conversationId) =>
+          promptSections.restore(harness, conversationId),
+        agentChange: async ({
+          conversation,
+          model,
+          pluginToolExtensions,
+          instructions,
+        }) => {
           const chosen = await settings.get();
           const mode = toCodeMode(chosen.toolMode);
           scriptWorkers = chosen.scriptWorkers ?? SCRIPT_WORKERS;
+          const toolExtensions = [ownTools, ...pluginToolExtensions];
+          const codeChange = codeMode.agentChange(mode, toolExtensions);
+          const prompt = await promptSections.prepareTurn({
+            conversation,
+            model,
+            mode,
+            core: systemPromptFor(mode, { webSearch: true }),
+            more: instructions,
+            toolExtensions,
+          });
+          const baseExtensions = Array.isArray(codeChange.extensions)
+            ? codeChange.extensions
+            : [];
           return {
-            ...codeMode.agentChange(mode, [ownTools, ...pluginToolExtensions]),
-            instructions: systemPromptFor(mode, {
-              webSearch: true,
-              pluginTools: pluginToolExtensions.length > 0,
-              more: instructions,
-            }),
+            ...codeChange,
+            extensions: [...baseExtensions, ...prompt.extensions],
+            instructions: null,
+            environmentUpdate: prompt.environmentUpdate,
           };
         },
       });
@@ -380,7 +433,7 @@ export default function plugin(bb: BbPluginApi): void {
       pickers.add(refreshPickers);
       return {
         ...bridge,
-        listModels: async () => ({ models: agentModels.list() }),
+        listModels: async () => agentModels.listCatalog(),
         dispose: async () => {
           pickers.delete(refreshPickers);
           bridges.delete(bridge);

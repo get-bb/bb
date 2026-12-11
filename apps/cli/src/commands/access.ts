@@ -8,6 +8,7 @@ import { createCliBbSdk } from "../client.js";
 import { outputJson } from "../command-result.js";
 import {
   forgetServerCredential,
+  readServerCredential,
   saveServerCredential,
   serverCredentialsPath,
   serverOrigin,
@@ -146,6 +147,7 @@ export function registerAccessCommands(
     .action(
       action(async (opts: JsonOptions) => {
         const serverUrl = getUrl();
+        const hadCredential = readServerCredential(serverUrl) !== null;
         const result = await createCliBbSdk(serverUrl)
           .experimental_access.signOut()
           .catch((error: unknown) => {
@@ -154,7 +156,7 @@ export function registerAccessCommands(
             }
             throw error;
           });
-        const forgotten = forgetServerCredential(serverUrl);
+        const forgotten = forgetServerCredential(serverUrl) || hadCredential;
         if (outputJson(opts, { ...result, forgotten })) return;
         if (!result.signedOut && !forgotten) {
           console.log(

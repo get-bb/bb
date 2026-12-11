@@ -125,7 +125,7 @@ or when a probe fails transiently; a non-empty list has exactly one
 `models.scope` across daemon reconnects and server restarts, serves it
 immediately, and refreshes it in the background once it is 10 minutes old.
 `"host"` scope means the bridge answers from account or agent state and
-ignores the workspace path, so bb probes once per machine. A stored answer is
+ignores the folder path, so bb probes once per machine. A stored answer is
 discarded when the bridge fingerprint changes (plugin bundle digest, bridge
 options, env passthrough, contributed provider environment). A list that depends on login state, CLI version, or
 environment values is corrected only by the next refresh.
@@ -175,16 +175,16 @@ Still experimental on the declaration (see api_to_audit.md):
   `{ path, recursive?, ancestors?, namePrefix?, skipIfManifest? }`:
   `recursive` scans nested skill
   directories, `ancestors` (project roots only) also scans the same relative
-  directory in every ancestor of the workspace up to the repository root,
+  directory in every ancestor of the thread's folder up to the repository root,
   `namePrefix` is prepended to every name under the root, and `skipIfManifest`
   names the marker file whose presence makes bb skip a directory as a vendor
   plugin rather than a skill. A symlink out of a project root is followed
-  within the workspace for a plain root and within the repository root for a
+  within the folder for a plain root and within the repository root for a
   root that walks ancestors or that the plugin resolved. Declared roots are
-  relative to the host home (`user`) or the workspace (`project`) only.
+  relative to the host home (`user`) or the thread's folder (`project`) only.
 - `experimental_resolvesNativeRoots` — the plugin's `bb.host` entry answers
   `resolveNativeRoots({ providerId, cwd })` with the roots only that host
-  and workspace know: a moved config directory, installed vendor plugins,
+  and folder know: a moved config directory, installed vendor plugins,
   config-file entries. A host-absolute directory is always the resolver's
   answer. An answer lists each path once per side, and the
   `@get-bb/plugin-sdk/host` vendor-plugin readers keep the first root per path

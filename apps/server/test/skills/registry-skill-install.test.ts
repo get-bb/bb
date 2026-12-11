@@ -10,7 +10,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const spawnMock = vi.hoisted(() => vi.fn());
@@ -30,10 +30,37 @@ afterEach(() => {
   spawnMock.mockReset();
 });
 
+interface SkillFixtureFile {
+  path: string;
+  content: string;
+  mode: number;
+}
+
+const manyFiles: SkillFixtureFile[] = [
+  { path: "scripts/run.sh", content: "#!/bin/sh\necho run\n", mode: 0o755 },
+  ...Array.from({ length: 300 }, (_, index) => ({
+    path: `assets/group-${index % 3}/file-${String(index).padStart(3, "0")}.txt`,
+    content: `asset ${String(index).padStart(3, "0")}\n`,
+    mode: 0o644,
+  })),
+];
+
+async function writeSkillFiles(
+  skillDirectory: string,
+  files: readonly SkillFixtureFile[],
+): Promise<void> {
+  for (const file of files) {
+    const filePath = join(skillDirectory, ...file.path.split("/"));
+    await mkdir(dirname(filePath), { recursive: true });
+    await writeFile(filePath, file.content, { mode: file.mode });
+  }
+}
+
 function stubDownloadedSkill(
   skillId: string,
   body?: string,
   asset?: Buffer,
+  files: readonly SkillFixtureFile[] = [],
 ): void {
   spawnMock.mockImplementation(
     (_command: string, _args: string[], options: { cwd: string }) => {
@@ -56,6 +83,7 @@ function stubDownloadedSkill(
           await mkdir(join(skillDirectory, "assets"));
           await writeFile(join(skillDirectory, "assets", "example.bin"), asset);
         }
+        await writeSkillFiles(skillDirectory, files);
         child.emit("close", 0);
       })();
       return child;
@@ -131,6 +159,38 @@ describe("installServerRegistrySkill", () => {
       await rm(dataDir, { recursive: true, force: true });
     }
   });
+
+  it.skipIf(process.platform === "win32")(
+    "rejects a downloaded file name that the host daemon refuses to stage",
+    async () => {
+      const dataDir = await mkdtemp(
+        join(tmpdir(), "bb-registry-unsafe-name-test-"),
+      );
+      try {
+        stubDownloadedSkill("find-skills", undefined, undefined, [
+          { path: "assets/a\\b.svg", content: "<svg/>", mode: 0o644 },
+        ]);
+
+        await expect(
+          installServerRegistrySkill({
+            dataDir,
+            packageRef: "vercel-labs/skills",
+            registrySkillId: "github.com/vercel-labs/skills/find-skills",
+            skillId: "find-skills",
+          }),
+        ).rejects.toMatchObject({
+          status: 422,
+          body: {
+            code: "registry_skill_invalid",
+            message: "Skill tree entry has unsafe path: assets/a\\b.svg",
+          },
+        });
+        expect(existsSync(join(dataDir, "skills", "find-skills"))).toBe(false);
+      } finally {
+        await rm(dataDir, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("runs the skills CLI through the bundled npx instead of PATH", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "bb-registry-npx-test-"));
@@ -218,6 +278,63 @@ describe("installServerRegistrySkill", () => {
       expect(
         await readFile(join(skillDirectory, "SKILL.md"), "utf8"),
       ).toContain("Keep my local instructions.");
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it("installs every file of a many-file skill with its mode", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "bb-registry-many-test-"));
+    try {
+      stubDownloadedSkill("find-skills", undefined, undefined, manyFiles);
+
+      await installServerRegistrySkill({
+        dataDir,
+        packageRef: "vercel-labs/skills",
+        registrySkillId: "github.com/vercel-labs/skills/find-skills",
+        skillId: "find-skills",
+      });
+
+      const skillDirectory = join(dataDir, "skills", "find-skills");
+      for (const file of manyFiles) {
+        const filePath = join(skillDirectory, ...file.path.split("/"));
+        expect(await readFile(filePath, "utf8")).toBe(file.content);
+        if (process.platform !== "win32") {
+          expect((await stat(filePath)).mode & 0o777).toBe(file.mode);
+        }
+      }
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it("protects an untagged copy that differs in one same-size file deep in a large tree", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "bb-registry-deep-test-"));
+    try {
+      const skillDirectory = await writeUntaggedSkill({
+        dataDir,
+        skillId: "find-skills",
+      });
+      const edited = manyFiles.map((file) =>
+        file.path === "assets/group-1/file-250.txt"
+          ? { ...file, content: "asset XYZ\n" }
+          : file,
+      );
+      await writeSkillFiles(skillDirectory, edited);
+      stubDownloadedSkill("find-skills", undefined, undefined, manyFiles);
+
+      await expect(
+        installServerRegistrySkill({
+          dataDir,
+          packageRef: "vercel-labs/skills",
+          registrySkillId: "github.com/vercel-labs/skills/find-skills",
+          skillId: "find-skills",
+        }),
+      ).rejects.toMatchObject({
+        status: 409,
+        body: { code: "skill_install_conflict" },
+      });
+      expect(readRegistrySkillProvenance(skillDirectory)).toBeNull();
     } finally {
       await rm(dataDir, { recursive: true, force: true });
     }

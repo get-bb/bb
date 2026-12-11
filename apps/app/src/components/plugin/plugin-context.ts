@@ -19,3 +19,7 @@ export function usePluginId(): string {
   }
   return pluginId;
 }
+
+export const PluginSlotRevealingContext = createContext<(() => boolean) | null>(
+  null,
+);

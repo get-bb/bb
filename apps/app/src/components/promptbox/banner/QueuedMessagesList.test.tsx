@@ -18,11 +18,12 @@ import {
   makeThreadQueuedMessage,
 } from "@bb/test-helpers/domain-fixtures";
 import type { Active, DroppableContainer } from "@dnd-kit/core";
+import { COMPACT_POINTER_COARSE_QUERY } from "@bb/shared-ui/hooks/use-pointer-coarse";
 import { focusWithKeyboard } from "@/test/keyboard-focus";
 import {
   QueuedMessagesList as QueuedMessagesListComponent,
   clampQueuedMessageDragTransform,
-  getInlineEditorSurfaceMaxHeight,
+  getAvailableQueueSurfaceHeight,
   queuedMessageCollisionDetection,
   queuedMessageSortingStrategy,
   resolveQueuedMessageDrag,
@@ -172,6 +173,15 @@ afterEach(() => {
 });
 
 describe("QueuedMessagesList", () => {
+  it("keeps approximation tildes literal in the Markdown preview", () => {
+    const text = "The pilot (~$5) and the full run (~$25).";
+    const { container, getByText } = renderQueuedMessages([
+      makeQueuedMessage("tilde-row", text),
+    ]);
+    expect(getByText(text)).toBeTruthy();
+    expect(container.querySelector("del")).toBeNull();
+  });
+
   it.each([
     { kind: "host-offline", hostName: "M4" },
     { kind: "provisioning" },
@@ -263,7 +273,7 @@ describe("QueuedMessagesList", () => {
       container.querySelector(
         '[data-queued-message-id="q_system"] [data-queued-message-wait]',
       )?.textContent,
-    ).toContain("Waiting for workspace");
+    ).toContain("Waiting for environment");
     expect(
       getByText("thr_sender").closest(".prompt-mention-pill"),
     ).not.toBeNull();
@@ -1032,6 +1042,74 @@ describe("QueuedMessagesList", () => {
     });
   });
 
+  it("budgets the touch drawer from the composer pane but never below one full row", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === COMPACT_POINTER_COARSE_QUERY,
+          media: query,
+          onchange: null,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as MediaQueryList,
+    );
+    const viewport = document.createElement("div");
+    Object.defineProperty(viewport, "clientHeight", { value: 320 });
+    bottomAnchorMocks.scrollElement = viewport;
+    let containerHeight = 200;
+    const nativeGetBoundingClientRect =
+      HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.hasAttribute("data-queue-test-footer")) {
+          return new DOMRect(0, 0, 600, containerHeight);
+        }
+        if (this.getAttribute("aria-label") === "Queued messages") {
+          return new DOMRect(0, 0, 600, 100);
+        }
+        return nativeGetBoundingClientRect.call(this);
+      },
+    );
+    const queuedMessages = [
+      makeQueuedMessage("q_one", "First queued message"),
+      makeQueuedMessage("q_two", "Second queued message"),
+      makeQueuedMessage("q_three", "Third queued message"),
+    ];
+    const { container } = render(
+      <div data-queue-test-footer="">
+        <div data-app-composer="">
+          <QueuedMessagesList
+            queuedMessages={queuedMessages}
+            defaultExpanded
+            sendDisabled={false}
+            actionDisabled={false}
+            processingMessageId={null}
+            processingAction={null}
+            onSend={noop}
+            onReorder={noop}
+            onSetGroupBoundary={noop}
+            onEdit={noop}
+            onChangeSendTime={noopAsync}
+            onDelete={noop}
+          />
+        </div>
+      </div>,
+    );
+    const surface = container.querySelector<HTMLElement>(
+      'section[aria-label="Queued messages"]',
+    );
+
+    await waitFor(() => expect(surface?.style.height).toBe("124px"));
+
+    containerHeight = 400;
+    fireEvent(window, new Event("resize"));
+
+    await waitFor(() => expect(surface?.style.height).toBe("102px"));
+  });
+
   it("grows edit mode to fit the measured editor and its immediate neighbors", async () => {
     const viewport = document.createElement("div");
     Object.defineProperty(viewport, "clientHeight", { value: 500 });
@@ -1313,14 +1391,14 @@ describe("QueuedMessagesList", () => {
 
   it("reserves the actual occupied composer and footer height", () => {
     expect(
-      getInlineEditorSurfaceMaxHeight({
+      getAvailableQueueSurfaceHeight({
         containerHeight: 420,
         surfaceHeight: 240,
         viewportHeight: 320,
       }),
     ).toBe(140);
     expect(
-      getInlineEditorSurfaceMaxHeight({
+      getAvailableQueueSurfaceHeight({
         containerHeight: 420,
         surfaceHeight: 240,
         viewportHeight: 200,
@@ -1842,7 +1920,7 @@ describe("queued row affordances", () => {
     expect(
       getByText("Thread stopped before the message could dispatch"),
     ).toBeDefined();
-    expect(queryByText("Waiting for workspace")).toBeNull();
+    expect(queryByText("Waiting for environment")).toBeNull();
     expect(
       container.querySelector("[data-queued-message-failed]"),
     ).not.toBeNull();
@@ -1868,6 +1946,43 @@ describe("queued row affordances", () => {
     expect(
       getByText(/^Rate limited · retrying at .* · attempt 2$/u),
     ).toBeDefined();
+  });
+
+  it("names an unstarted thread's empty row as its start", () => {
+    const heldStart: ThreadQueuedMessage = {
+      ...makeQueuedMessage("q_start", ""),
+      content: [],
+      waitingOn: { kind: "app-update" },
+    };
+    const renderWithStatus = (
+      threadStatus: QueuedMessagesListProps["threadStatus"],
+    ) =>
+      render(
+        <QueuedMessagesList
+          queuedMessages={[heldStart]}
+          threadStatus={threadStatus}
+          defaultExpanded
+          sendDisabled={false}
+          actionDisabled={false}
+          processingMessageId={null}
+          processingAction={null}
+          onSend={noop}
+          onReorder={noop}
+          onSetGroupBoundary={noop}
+          onEdit={noop}
+          onChangeSendTime={noopAsync}
+          onDelete={noop}
+        />,
+      );
+
+    renderWithStatus("pending");
+    expect(screen.getByText("Start thread")).not.toBeNull();
+    expect(screen.queryByText("(empty message)")).toBeNull();
+    cleanup();
+
+    renderWithStatus("idle");
+    expect(screen.getByText("(empty message)")).not.toBeNull();
+    expect(screen.queryByText("Start thread")).toBeNull();
   });
 
   it("offers no edit on a row the server says is not editable", () => {

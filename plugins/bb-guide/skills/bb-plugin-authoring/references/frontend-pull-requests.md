@@ -12,7 +12,10 @@ GitHub PR Status badge (the `#number` in the state's color,
 a red cross when the PR needs action or else a yellow dot while checks run,
 and the title in the tooltip)
 then appears on your rows, along with any other plugin's row metadata. It renders
-nothing when no plugin contributes an item.
+nothing when no plugin contributes an item. A thread with no `environment`
+(its agent runs on the bb server) gets one badge per distinct pull request of
+the environments in its `experimental_workEnvironmentIds`, as its context
+banner shows them.
 
 ```tsx
 import {
@@ -49,7 +52,9 @@ of its contract you read; `bb plugin rpc inspect bb--github-pr-status
 pullRequests` prints the full schema. Each key is an environment id and each
 row is `available` with the current branch's `pullRequest`, `absent`, or
 `unavailable` (the machine is offline or `gh` failed).
-Treat a query error, `absent` and `unavailable` as nothing to show. While a
+Treat a query error, `absent` and `unavailable` as nothing to show. For a
+thread whose `environment` is null, read the keys in
+`thread.experimental_workEnvironmentIds` instead. While a
 key is held by a mounted hook the plugin re-checks pending pull requests about
 every 30 seconds and refreshes the row only when it changes.
 

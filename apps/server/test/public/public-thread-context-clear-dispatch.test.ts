@@ -155,6 +155,7 @@ describe("context clear dispatch races", () => {
         });
         if (source !== "new notice") {
           createQueuedThreadMessage(harness.db, harness.hub, {
+            senderUserId: null,
             threadId: thread.id,
             content: textInput("Follow-up after clear"),
             senderThreadId: null,

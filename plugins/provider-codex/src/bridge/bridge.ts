@@ -426,6 +426,14 @@ function isCodexSpawnFailure(error: unknown): boolean {
   return error instanceof CodexAppServerExitedError && error.spawnFailed;
 }
 
+function isCodexTimeoutFailure(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    error.code === BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT
+  );
+}
+
 function describeCodexLaunchError(error: unknown): string {
   if (isCodexSpawnFailure(error)) {
     return MISSING_CODEX_CLI_GUIDANCE;
@@ -1834,7 +1842,9 @@ async function handleModelList(
       id,
       isCodexSpawnFailure(error)
         ? BRIDGE_JSON_RPC_ERRORS.MISSING_EXECUTABLE
-        : BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+        : isCodexTimeoutFailure(error)
+          ? BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT
+          : BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
       describeCodexLaunchError(error),
     );
   }
@@ -1851,7 +1861,9 @@ function sendConstructionError(
     id,
     resumable && recovery !== null
       ? BRIDGE_JSON_RPC_ERRORS.SESSION_NOT_RESTORABLE
-      : BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+      : isCodexTimeoutFailure(error)
+        ? BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT
+        : BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
     message,
     recovery === null ? undefined : { recovery },
   );
@@ -2839,7 +2851,13 @@ function rejectWithCodexError(id: string | number, error: unknown): void {
     sendError(id, BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR, message, { recovery });
     return;
   }
-  sendError(id, BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR, message);
+  sendError(
+    id,
+    isCodexTimeoutFailure(error)
+      ? BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT
+      : BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR,
+    message,
+  );
 }
 
 async function sendMaintenanceRequestWithRetries(

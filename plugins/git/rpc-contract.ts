@@ -13,6 +13,7 @@ import {
   gitFileSideResultSchema,
   gitFilesResultSchema,
   gitFilesTag,
+  gitOtherRepoChangesRowSchema,
   gitPatchResultSchema,
   gitRefsTag,
   gitStatusResultSchema,
@@ -42,7 +43,7 @@ const environmentInputSchema = z
 export const gitRpcContract = defineRpcContract({
   status: {
     experimental_description:
-      "Git status of each environment's workspace, keyed by environment id. Branch comparison uses the environment's merge base.",
+      "Git status of each environment's folder, keyed by environment id. Branch comparison uses the environment's merge base.",
     input: z
       .object({
         keys: z.array(z.string().min(1)).min(1).max(GIT_STATUS_MAX_KEYS),
@@ -51,9 +52,20 @@ export const gitRpcContract = defineRpcContract({
     output: z.record(z.string(), gitStatusRowSchema),
     keyTags: (key) => [gitStatusTag(key)],
   },
+  otherRepoChanges: {
+    experimental_description:
+      "Uncommitted change counts of each environment's repositories other than its main one, keyed by environment id. repos is null when the environment has none.",
+    input: z
+      .object({
+        keys: z.array(z.string().min(1)).min(1).max(GIT_STATUS_MAX_KEYS),
+      })
+      .strict(),
+    output: z.record(z.string(), gitOtherRepoChangesRowSchema),
+    keyTags: (key) => [gitFilesTag(key)],
+  },
   workspaceStatus: {
     experimental_description:
-      "Git status of one environment's workspace, compared with mergeBaseBranch when given.",
+      "Git status of one environment's folder, compared with mergeBaseBranch when given.",
     input: environmentInputSchema
       .extend({ mergeBaseBranch: gitBranchNameSchema.optional() })
       .strict(),

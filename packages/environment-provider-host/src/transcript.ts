@@ -48,7 +48,7 @@ export function emitCwd(args: {
   emitStep({
     onProgress: args.onProgress,
     key: `workspace-${args.keySuffix}`,
-    text: `Using workspace: ${args.cwd}`,
+    text: `Using folder: ${args.cwd}`,
     status: "completed",
   });
 }
@@ -72,7 +72,7 @@ export function emitGitOutput(
 export function createProvisionCancelledError(cause?: unknown): WorkspaceError {
   return new WorkspaceError(
     "provision_cancelled",
-    "Workspace provisioning was cancelled",
+    "Environment setup was cancelled",
     { cause },
   );
 }

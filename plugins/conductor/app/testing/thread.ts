@@ -68,5 +68,6 @@ export function testThread(
     lastReadAt: null,
     latestAttentionAt: 0,
     experimental_statusChangedAt: 0,
+    experimental_workEnvironmentIds: [],
   };
 }

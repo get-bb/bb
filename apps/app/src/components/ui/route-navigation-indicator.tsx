@@ -1,3 +1,4 @@
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { useEffect, useState } from "react";
 import { useIsRouteNavigationPending } from "./app-route-anchor";
 
@@ -63,7 +64,11 @@ export function RouteNavigationIndicator() {
       aria-label="Loading page"
       className="pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top)] z-100 h-0.5 overflow-hidden bg-transparent"
     >
-      <div className="h-full w-1/3 animate-indeterminate-progress rounded-full bg-muted-foreground" />
+      <ActivityMotion
+        motion="sweep"
+        as="div"
+        className="h-full w-1/3 rounded-full bg-muted-foreground"
+      />
     </div>
   );
 }

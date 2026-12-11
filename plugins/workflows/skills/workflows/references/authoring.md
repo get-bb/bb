@@ -96,13 +96,15 @@ prompt/label by index. No filesystem, shell, network, imports, or Node.js API
 access.
 
 Workers spawned by `agent()` are normal BB threads and retain the tools and
-workspace access allowed by their BB permission mode. The QuickJS script itself
+folder access allowed by their BB permission mode. The QuickJS script itself
 never receives that access.
 
 ## Agent selection
 
-Omit selection fields to inherit the origin thread's exact provider, model, and
-reasoning level:
+Omit selection fields to inherit the origin thread's provider and model. BB keeps
+the origin thread's reasoning level if the catalog lists it for the model;
+otherwise it uses the catalog default. Workflow history records the resolved
+worker preference, not the reasoning level the provider actually used.
 
 ```js
 await agent("Inspect the implementation");
@@ -122,8 +124,11 @@ BB validates the tuple against the live provider/model catalog immediately
 before spawning the worker. A provider disappearing between authoring and
 execution fails the call instead of silently substituting another model.
 If the catalog has not discovered the model's reasoning levels yet
-(`reasoningDiscovery: "unknown"`), BB discovers them before it checks the
-level. This discovery can take about 30 seconds.
+(`reasoningDiscovery: "unknown"`), BB requests discovery for that model before
+checking the level. This can take about 30 seconds. If the result is still
+unknown and the catalog does not list the requested level, BB rejects the
+explicit selection because it cannot verify the level. With a known empty
+list, an explicit selection may use the catalog default.
 
 The catalog includes the provider's additional models, the ones the model
 picker lists under "More models", so any model you can pick for a thread is

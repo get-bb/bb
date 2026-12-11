@@ -37,7 +37,9 @@ does not prove reachability.
     --key <idempotency-key>               Reuse this creation on retries
     --inputs <JSON>                       Non-secret provider inputs
     --no-wait                             Return the creating host ID immediately
-    --json                                Print the created machine as JSON
+    --json                                Print the created machine as JSON; with
+                                          --no-wait, a manual machine also carries
+                                          its enrollment command
   bb machine enroll --bootstrap-file <path>
     --bootstrap-env <NAME>                Alternative private bundle source
   bb machine show <id-or-name>            Show machine details
@@ -90,7 +92,7 @@ it for any machine, so a sandbox machine can stay at Full Access while your
 laptop stays lower. `bb machine list --json` and `bb machine show` report the
 current limit.
 
-Standalone create does not create a thread or workspace. Omit inputs to use the
+Standalone create does not create a thread or environment. Omit inputs to use the
 provider defaults; supply JSON when its schema requires additional values. Omit
 `--key` to let the server generate one, or supply a stable key for retries.
 Creation is durable: `--no-wait` returns the creating host ID immediately;
@@ -258,12 +260,12 @@ name. `--host` is an alias for `--machine`.
   bb project create --name "..." --root <path> --machine <id-or-name>
   bb project source add <projectId> --machine <id-or-name> --path <path>
 
-For thread spawning, machine targeting works with an unmanaged workspace path,
-a new managed worktree, or the personal workspace. Do not combine it with an
+For thread spawning, machine targeting works with an unmanaged folder path,
+a new managed worktree, or the personal folder. Do not combine it with an
 existing environment ID: the reused environment already selects its machine.
 `--new-machine` creates through a machine provider and always needs an explicit
 `--environment-provider <id>`; machine providers do not choose an environment.
-Use `--environment-inputs <json>` for workspace configuration, separately from
+Use `--environment-inputs <json>` for environment configuration, separately from
 `--machine-inputs <json>`. Machine inputs are persisted and readable by
 plugins; never put secrets there. Store credentials in plugin settings and pass
 only non-secret configuration or references.
@@ -284,7 +286,7 @@ checkout whose remote matches is registered instead of cloned again; a
 conflicting target is refused. bb owns a checkout it cloned (here or with
 `project source add --clone`), so environments in it run `.bb-env-setup.sh`
 and `.bb-env-teardown.sh`. The project needs a Git remote and the machine needs
-Git access to it. Choosing Personal workspace does not clone a project.
+Git access to it. Choosing Personal folder does not clone a project.
 Standalone `bb machine create` does not set up a project source and remains
 available until explicitly removed. Machines created for threads retire after
 their last live thread is archived when the provider declares them ephemeral.
@@ -330,7 +332,9 @@ or is unavailable is skipped. While `serverRoutes` is off, the rest follow
 plugin install order with Manual last. With it on, the default order is local
 network, private overlay (for example Tailscale), relay (bb connect), then
 custom. A new machine is installed with the first working route in that order,
-and with Local network only when nothing else works; each
+and with Local network only when nothing else works. A machine provider can
+limit its machines to the route kinds they can reach (Modal sandboxes use only
+relay and custom, never Local network or Tailscale); each
 connected machine then receives every route with its own credentials when its
 session opens, and is shown "via <route>" in Settings → Machines and the Route
 column of `bb machine list`. Each time a machine connects it probes every route
@@ -500,7 +504,7 @@ or became stale, without changing its BB host ID:
 
 Run the printed command on the affected machine; if it fails, run it again. The
 machine re-enrolls with a new host key and server access and restarts its
-daemon service. Environments, workspaces, and thread associations are kept. The
+daemon service. Environments, folders, and thread associations are kept. The
 command reuses the data directory the daemon last reported (an explicit
 `BB_DATA_DIR` takes precedence) and refuses a directory that does not hold this
 machine. The server's own machine cannot be reconnected this way.
@@ -533,6 +537,14 @@ Treat it as a credential. It cannot be renewed and does not survive a server
 restart: after it expires, remove the machine and create it again (the app
 offers Generate new command). Server access is resolved through the selected
 default access provider. `--no-wait` returns the creating host ID.
+
+Scripts should use `bb machine create --provider manual --no-wait --json`
+instead of reading the printed text. It waits only until the command is ready,
+then prints the machine record with
+`enrollment: {command, windowsCommand, expiresAt}`, where `expiresAt` is epoch
+milliseconds. It fails if creation ends first, for example when no server
+access route works. Run `enrollment.command` on the target and keep `id` to
+remove the machine later. Other providers return `enrollment: null`.
 
 On Windows, the command installs under
 `%USERPROFILE%\.bb-machines\<server-host>`, starts the daemon at sign-in, and

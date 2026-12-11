@@ -30,10 +30,7 @@ import {
   type GitPluginRpc,
 } from "../services/environments/git-plugin-reads.js";
 import { ApiError } from "../errors.js";
-import {
-  resolveRequestSource,
-  type ResolvePluginRpcCaller,
-} from "../request-context.js";
+import { getRequestSource, getRequestUser } from "../request-context.js";
 import {
   toEnvironmentResponse,
   toEnvironmentResponses,
@@ -75,7 +72,7 @@ async function mapNoChangesTo409<TResult>(
 export function registerEnvironmentRoutes(
   app: Hono,
   deps: AppDeps,
-  plugins: GitPluginRpc & { resolveRpcCaller: ResolvePluginRpcCaller },
+  plugins: GitPluginRpc,
 ): void {
   const { del, get, patch, post } = typedRoutes<PublicApiSchema>(app, {
     onValidationError: (msg) => new ApiError(400, "invalid_request", msg),
@@ -206,7 +203,7 @@ export function registerEnvironmentRoutes(
       {
         environmentId: environment.id,
         archivedThreadIds,
-        source: resolveRequestSource(context, plugins.resolveRpcCaller),
+        source: getRequestSource(context),
       },
       "Environment threads archived",
     );
@@ -264,12 +261,16 @@ export function registerEnvironmentRoutes(
 
     await ensureHostSessionReadyForWork(deps, { hostId: target.hostId });
     const { status: workspaceStatus, diff: workspaceDiff } =
-      await readCommitInputs(plugins, {
-        environmentId: environment.id,
-        workspacePath: environment.path,
-        maxDiffBytes: AI_MAX_DIFF_BYTES,
-        maxFileListBytes: AI_MAX_FILE_LIST_BYTES,
-      });
+      await readCommitInputs(
+        plugins,
+        { id: getRequestUser(context) },
+        {
+          environmentId: environment.id,
+          workspacePath: environment.path,
+          maxDiffBytes: AI_MAX_DIFF_BYTES,
+          maxFileListBytes: AI_MAX_FILE_LIST_BYTES,
+        },
+      );
     if (!workspaceStatus.workingTree.hasUncommittedChanges) {
       throw new ApiError(409, "no_changes", "No uncommitted changes to commit");
     }
@@ -296,7 +297,11 @@ export function registerEnvironmentRoutes(
           },
         }),
     );
-    await refreshGitState(plugins, target.environmentId);
+    await refreshGitState(
+      plugins,
+      { id: getRequestUser(context) },
+      target.environmentId,
+    );
     return context.json({
       ok: true,
       action: "commit",

@@ -18,7 +18,7 @@ import { PERSONAL_PROJECT_ID } from "@bb/domain";
 import {
   APP_ROOT_ROUTE_PATH,
   getPluginDetailRoutePath,
-  getPluginPanelRoutePath,
+  getPluginPanelRoutePathFromUrlSubPath,
   getRootComposeRoutePath,
   getThreadLocationPath,
   PLUGIN_DETAIL_ROUTE_PATH,
@@ -67,13 +67,11 @@ export function paneContentRoute(content: PaneContent): string {
   if (content.kind === "plugin-detail") {
     return getPluginDetailRoutePath({ pluginId: content.pluginId });
   }
-  const panelRoute = getPluginPanelRoutePath({
+  const pathname = getPluginPanelRoutePathFromUrlSubPath({
     pluginId: content.pluginId,
     path: content.panelPath,
+    urlSubPath: content.subPath,
   });
-  const pathname = content.subPath
-    ? `${panelRoute}/${content.subPath}`
-    : panelRoute;
   return pathname + (content.search ?? "");
 }
 

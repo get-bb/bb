@@ -14,11 +14,13 @@ import {
 } from "../../src/data/thread-pruning-work.js";
 import { threadPruningWork } from "../../src/schema.js";
 
+import { getOwnerUserId } from "../../src/data/users.js";
 function setup() {
   const db = createMigratedConnection();
   const project = ensurePersonalProject(db);
   const threads = Array.from({ length: 2 }, () =>
     createThread(db, noopNotifier, {
+      createdByUserId: getOwnerUserId(db),
       projectId: project.id,
       providerId: "codex",
     }),

@@ -1,3 +1,4 @@
+import { BUG_REPORT_NEW_ISSUE_URL } from "@/lib/bug-report-url";
 import {
   useCallback,
   useEffect,
@@ -29,7 +30,7 @@ import {
   usePluginSidebarFooterDisclosure,
 } from "@/components/plugin/PluginSidebarFooterItems";
 import { SidebarPluginAttentionGlyph } from "./SidebarPluginAttentionGlyph";
-import { SidebarUpdatesBadge } from "./SidebarUpdatesBadge";
+import { LazySidebarUpdatesBadge } from "./LazySidebarUpdatesBadge";
 import { SidebarResizeHandle, SidebarTopReserveRow } from "./SidebarChrome";
 import { SIDEBAR_FOOTER_ACTION_CLASS } from "@bb/shared-ui/sidebar-row-classes";
 import { useOpenNewThread } from "@/hooks/useOpenNewThread";
@@ -76,8 +77,6 @@ import {
 import { NAV_RAIL_WIDTH_CLASS } from "./navRailWidth";
 import { openThread } from "@/lib/split-layout/openThread";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
-
-const BUG_REPORT_NEW_ISSUE_URL = "https://github.com/get-bb/bb/issues/new";
 
 interface ThreadShortcuts {
   targets: readonly SidebarThreadShortcutTarget[];
@@ -340,7 +339,7 @@ export function AppSidebar({
           className={SIDEBAR_FOOTER_ACTION_CLASS}
           onNavigate={closeOnMobile}
         />
-        <SidebarUpdatesBadge onNavigate={closeOnMobile} />
+        <LazySidebarUpdatesBadge onNavigate={closeOnMobile} />
       </SidebarMenu>
     </SidebarFooter>
   );

@@ -22,6 +22,7 @@ import {
   listSweepItemFailures,
 } from "@bb/db";
 import {
+  PROMPT_ATTACHMENT_MAX_BYTES,
   encodeClientTurnRequestIdNumber,
   canonicalProjectAttachmentPath,
   projectAttachmentPaths,
@@ -30,7 +31,9 @@ import {
 } from "@bb/domain";
 import {
   copyProjectAttachments,
+  readAttachment,
   storeAttachment,
+  storeThreadAttachment,
   resolvePromptAttachmentReferences,
 } from "../../src/services/projects/attachments.js";
 import {
@@ -182,6 +185,73 @@ describe("project attachment accounting", () => {
         (await pruneProjectAttachments(h.deps, project.id)).reclaimedCount,
       ).toBe(2);
       expect(h.db.select().from(projectAttachments).all()).toHaveLength(0);
+    });
+  });
+
+  it("keeps a file an agent showed with every thread that showed it, under one path, until the last is deleted", async () => {
+    await withTestHarness(async (h) => {
+      const { project, thread } = seedThreadFixture(h);
+      const other = seedThread(h.deps, { projectId: project.id });
+      const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+      const write = (threadId: string, name: string) =>
+        storeThreadAttachment(h.db, h.config.dataDir, {
+          projectId: project.id,
+          threadId,
+          name,
+          mimeType: "image/png",
+          bytes,
+        });
+
+      const first = await write(thread.id, "/tmp/screen shot.png");
+      expect(first.path).toMatch(/^agent\/[0-9a-f]{32}\/screen-shot\.png$/u);
+      expect(await write(thread.id, "/tmp/screen shot.png")).toEqual(first);
+      expect(await write(other.id, "screen shot.png")).toEqual(first);
+      expect((await write(thread.id, "other.png")).path).not.toBe(first.path);
+      const kept = await readAttachment(
+        h.config.dataDir,
+        project.id,
+        first.path,
+      );
+      expect(new Uint8Array(kept.content)).toEqual(bytes);
+      expect(kept.mimeType).toBe("image/png");
+      expect(
+        h.db
+          .select()
+          .from(projectAttachmentThreads)
+          .all()
+          .filter(
+            (row) =>
+              row.attachmentId ===
+              getProjectAttachment(h.db, project.id, first.path)?.id,
+          )
+          .map((row) => row.threadId)
+          .sort(),
+      ).toEqual([thread.id, other.id].sort());
+
+      await completeBackfill(h, project.id);
+      ageUploads(h, project.id);
+      h.db.delete(threads).where(eq(threads.id, thread.id)).run();
+      expect(
+        (await pruneProjectAttachments(h.deps, project.id)).reclaimedCount,
+      ).toBe(1);
+      expect(
+        getProjectAttachment(h.db, project.id, first.path)?.storedPath,
+      ).toBe(first.path);
+      h.db.delete(threads).where(eq(threads.id, other.id)).run();
+      expect(
+        (await pruneProjectAttachments(h.deps, project.id)).reclaimedCount,
+      ).toBe(1);
+      expect(h.db.select().from(projectAttachments).all()).toHaveLength(0);
+
+      await expect(
+        storeThreadAttachment(h.db, h.config.dataDir, {
+          projectId: project.id,
+          threadId: other.id,
+          name: "huge.png",
+          mimeType: "image/png",
+          bytes: new Uint8Array(PROMPT_ATTACHMENT_MAX_BYTES + 1),
+        }),
+      ).rejects.toThrow(/over the .*MB attachment limit/u);
     });
   });
 

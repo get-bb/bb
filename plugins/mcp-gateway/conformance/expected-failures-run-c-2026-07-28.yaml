@@ -1,0 +1,18 @@
+# Run C, 2026-07-28 suite through bb against the era twin's 2025-11-25 face
+# (conformance/upstream/era-twin.ts). Reviewed: each entry tests something a
+# 2025-11-25 server cannot express, or a bridge bb does not build yet.
+server:
+  # The suite wants the inputRequests key "user_name". A 2025-11-25 server asks
+  # with elicitation/create, which has no key, so bb names it ("question").
+  # ignore-extra-params sends "user_name" without asking first, so bb asks.
+  # That is a WARNING, not a failure: the summary line shows "1 passed, 0
+  # failed", but the baseline check counts a warning as unexpected.
+  - input-required-result-basic-elicitation
+  - input-required-result-ignore-extra-params
+  # The twin asks for a name, a greeting and the roots at once. bb asks a
+  # 2026-07-28 client one question per round, so the client sees three rounds
+  # where the suite wants all three in one result. Gathering a 2025-11-25
+  # server's concurrent requests into one round is a change to the shared
+  # bridge (follow-up).
+  - input-required-result-multiple-input-requests
+client: []

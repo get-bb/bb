@@ -121,11 +121,23 @@ export type ProviderRateLimitState = z.infer<
 
 const threadEventFileChangeKindSchema = z.enum(["add", "delete", "update"]);
 
+const threadEventFileChangeTruncationSchema = z.object({
+  originalLength: z.number().int().nonnegative(),
+  diffStats: z.object({
+    added: z.number().int().nonnegative(),
+    removed: z.number().int().nonnegative(),
+  }),
+});
+export type ThreadEventFileChangeTruncation = z.infer<
+  typeof threadEventFileChangeTruncationSchema
+>;
+
 const threadEventFileChangeSchema = z.object({
   path: z.string(),
   kind: threadEventFileChangeKindSchema,
   movePath: z.string().optional(),
   diff: z.string().optional(),
+  truncation: threadEventFileChangeTruncationSchema.optional(),
 });
 export type ThreadEventFileChange = z.infer<typeof threadEventFileChangeSchema>;
 
@@ -681,6 +693,7 @@ const providerEventOptions = [
                   "machine-git",
                   "machine-environment",
                   "project-environment",
+                  "thread-token",
                 ]),
               })
               .strict(),

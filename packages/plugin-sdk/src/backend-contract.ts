@@ -1042,6 +1042,7 @@ export interface PluginRpc {
    * `{ ok: false, error: { code, message, issues? } }`. Each handler gets
    * the call's context as its second argument; `experimental_caller` names
    * the plugin that called through `bb.sdk.plugins.callRpc`, or `client`,
+   * `experimental_user` is the bb user the call acts for,
    * and `experimental_signal` aborts when the caller stops waiting or this
    * plugin instance is reloaded, disabled or removed.
    */
@@ -1262,6 +1263,12 @@ export interface PluginAgentToolContext {
   threadId: string;
   projectId: string;
   /**
+   * The id of this call's timeline row: the `callId` an
+   * `experimental_timelineRenderer` component receives for that row. Use it
+   * to tie what the plugin keeps about the call to the row that shows it.
+   */
+  callId: string;
+  /**
    * Aborts when the tool-call request is cancelled, the thread is stopped or
    * deleted, or this plugin is disposed. Opening a form with `bb.ui.requestInput`
    * detaches the call from its request: the agent receives a waiting notice,
@@ -1332,6 +1339,16 @@ export interface PluginAgentToolRegistrationBase {
    * BB's standard rendering. See docs/api_to_audit.md.
    */
   presentation?: PluginRowPresentation;
+  /**
+   * Some agents keep only part of a long tool list (Antigravity caps the total
+   * size of its MCP tool definitions). For those, bb lists only a few tools
+   * directly and serves the rest through `bb_search_tools` and
+   * `bb_call_tool`. Set this for a tool the agent must see without searching,
+   * such as a question tool. Keep it small: bb lists marked tools only while
+   * they fit its direct-listing budget, and defers the rest. Other agents list
+   * every tool either way.
+   */
+  experimental_alwaysListed?: boolean;
 }
 
 /** Stable, plain-data context resolved by the server for one agent session. */
@@ -1427,6 +1444,68 @@ export interface PluginAgentConfiguration {
   skills: string[];
   /** Optional dynamic instructions. Output is truncated to 32768 characters. */
   instructions?: string;
+}
+
+/**
+ * A group of tools a plugin's tool source offers. See
+ * {@link PluginAgents.experimental_registerToolSource}.
+ */
+export interface ExperimentalPluginSourceToolNamespace {
+  /** 1 to 64 characters of `[a-zA-Z0-9_-]`, unique within the result.
+   * `plugins` is bb's own and refused. */
+  name: string;
+  /** One line about the group, written by the plugin, not by a service it
+   * reaches. Whitespace is collapsed and text past 120 characters is cut. */
+  description: string;
+}
+
+/**
+ * One tool a plugin's tool source offers a thread's agent. See
+ * {@link PluginAgents.experimental_registerToolSource}.
+ */
+export interface ExperimentalPluginSourceTool {
+  /** 1 to 64 characters of `[a-zA-Z0-9_-]`, unique within the result. */
+  name: string;
+  /** What the tool does, for the model. At most 4096 characters. */
+  description: string;
+  /** JSON-schema object (root `type: "object"`, at most 128 KiB serialized)
+   * for the arguments. Arguments reach {@link ExperimentalPluginToolSource.execute}
+   * unvalidated. */
+  inputSchema: Record<string, unknown>;
+  /** The `name` of one of the result's `namespaces`. A tool naming
+   * no listed namespace is left out. */
+  namespace?: string;
+}
+
+/** What a tool source's `list` returns. */
+export interface ExperimentalPluginToolSourceListing {
+  /** At most 128. */
+  tools: readonly ExperimentalPluginSourceTool[];
+  /**
+   * Groups for agents that group their tools: bb harness names each in its
+   * prompt and finds its tools on demand, so a namespace keeps its line while
+   * its tools change or while it has none. Agents that run on a machine get
+   * the tools without them. At most 128.
+   */
+  namespaces?: readonly ExperimentalPluginSourceToolNamespace[];
+}
+
+/** A plugin's per-thread tools. See
+ * {@link PluginAgents.experimental_registerToolSource}. */
+export interface ExperimentalPluginToolSource {
+  /** The tools for this thread's agent, or `null` for none. Synchronous; runs
+   * where `configure` runs, with the same context. */
+  list(
+    context: PluginAgentConfigurationContext,
+  ): ExperimentalPluginToolSourceListing | null;
+  /** Run one of the tools `list` offered this thread, by its name. */
+  execute(
+    name: string,
+    params: unknown,
+    ctx: PluginAgentToolContext,
+  ): PluginAgentToolResult | Promise<PluginAgentToolResult>;
+  /** How the transcript shows a call of any of these tools. */
+  presentation?: PluginRowPresentation;
 }
 
 /**
@@ -2002,6 +2081,31 @@ export interface PluginAgents {
       context: PluginAgentConfigurationContext,
     ) => readonly ExperimentalPluginMcpServer[] | null,
   ): void;
+  /**
+   * Offer tools that differ per thread, such as the tools of the services a
+   * thread may use. `list` runs where `configure` runs (`thread.start` and
+   * `turn.submit`) with the same context, and its tools join the thread's
+   * dynamic tools as if registered with {@link registerTool}: a running
+   * session keeps the tools it started with, and bb harness takes a changed
+   * list at its next turn. A call of one of them goes to `execute` with the
+   * tool's name; bb routes it by the list it last got for that thread.
+   *
+   * Never both: a tool is not given to an agent session that also gets an MCP
+   * server from the same plugin through
+   * {@link experimental_contributeMcpServers} (the runtime drops it where the
+   * bridge takes HTTP MCP servers), so an agent with its own MCP client uses
+   * that and others use these tools.
+   *
+   * bb sorts the tools by namespace and name, and the namespaces by name, so
+   * the same listing gives the same tools in the same order every time.
+   *
+   * At most 128 tools and 128 namespaces. An entry that breaks a rule, or
+   * whose name another plugin's tool or source already uses, is dropped and
+   * logged, and so are a namespace another plugin's source already listed and
+   * the tools in it; a throw contributes nothing for that resolution. One
+   * source per factory execution. Experimental: see docs/api_to_audit.md.
+   */
+  experimental_registerToolSource(source: ExperimentalPluginToolSource): void;
 }
 
 /**
@@ -2518,8 +2622,8 @@ export interface BbPluginApi {
    * server binds it before loading plugins, so it is available from the
    * moment factories run there — but isolated harnesses may not, so prefer
    * using it from handlers, services, and timers for portability.
-   * `threads.spawn` and `threads.fork` default `origin` to "plugin" and, for
-   * that origin, `originPluginId` to this plugin's id unless you set them.
+   * `threads.spawn` and `threads.fork` default `origin` to "plugin", and for
+   * that origin `originPluginId` is always this plugin's id.
    * Seeding `pluginMetadata` always attributes the new thread to this plugin,
    * overriding an explicit `origin` or `originPluginId`.
    */

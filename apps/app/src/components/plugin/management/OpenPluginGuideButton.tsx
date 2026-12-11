@@ -1,8 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Icon } from "@bb/shared-ui/icon";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Button } from "@bb/shared-ui/button";
-import { cn } from "@bb/shared-ui/lib/utils";
 import { useNavigate } from "react-router-dom";
 import { appToast } from "@/components/ui/app-toast";
 import { invalidatePluginList } from "@/hooks/cache-owners/plugin-cache-owner";
@@ -92,9 +91,11 @@ export function OpenPluginGuideButton() {
           })
         }
       >
-        <Icon
-          name={open.isPending ? "Spinner" : "Explore"}
-          className={cn("size-4", open.isPending && "animate-spin")}
+        <ActivityMotion
+          motion="spin"
+          active={open.isPending}
+          icon={open.isPending ? "Spinner" : "Explore"}
+          iconClassName="size-4"
           aria-hidden
         />
         <span className="underline underline-offset-4">Plugin Guide</span>

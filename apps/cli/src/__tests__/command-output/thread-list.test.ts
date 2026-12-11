@@ -15,6 +15,31 @@ describe("bb thread list command output", () => {
   const register: CommandRegistrar = (program) =>
     registerThreadCommands(program, () => "http://server");
 
+  it("reads a scoped sidebar page and returns the continuation cursor", async () => {
+    const response = { threads: [], nextCursor: "following" };
+    const page = vi.fn(async () => response);
+    stubServerApi({ "v1.threads.sidebar-page.$get": page });
+
+    await runCommand(
+      [
+        "thread",
+        "sidebar-page",
+        "--section",
+        "sec_later",
+        "--cursor",
+        "current",
+        "--limit",
+        "2",
+        "--json",
+      ],
+      register,
+    );
+    expect(page).toHaveBeenCalledWith({
+      query: { sectionId: "sec_later", cursor: "current", limit: "2" },
+    });
+    expect(console.log).toHaveBeenCalledWith(JSON.stringify(response, null, 2));
+  });
+
   it("bb thread list accepts a removed machine ID without looking it up among active machines", async () => {
     const list = vi.fn(async () => []);
     const hosts = vi.fn(async () => []);

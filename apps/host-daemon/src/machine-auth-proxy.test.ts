@@ -127,6 +127,32 @@ afterEach(async () => {
 });
 
 describe("startMachineAuthProxy", () => {
+  it("passes an event stream's headers on before its first event", async () => {
+    const upstream = http.createServer((_request, response) => {
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.flushHeaders();
+    });
+    const port = await listen(upstream);
+    const proxy = await startMachineAuthProxy({
+      target: () => ({
+        url: `http://127.0.0.1:${port}`,
+        headers: { authorization: "Bearer host-key" },
+      }),
+    });
+    proxies.push(proxy);
+    const controller = new AbortController();
+    try {
+      const response = await fetch(`${proxy.serverUrl}/events`, {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(2000)]),
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("text/event-stream");
+    } finally {
+      controller.abort();
+      upstream.closeAllConnections();
+    }
+  });
+
   it.each(["before headers", "during response", "during upload"])(
     "closes upstream when the client disconnects %s",
     async (phase) => {

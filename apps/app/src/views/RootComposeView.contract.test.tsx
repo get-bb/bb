@@ -116,6 +116,7 @@ vi.mock("@/hooks/queries/machine-provider-queries", () => ({
 }));
 vi.mock("@/hooks/queries/plugin-settings-queries", () => ({
   usePluginList: () => ({ data: { plugins: [] } }),
+  useCachedPluginList: () => undefined,
 }));
 vi.mock("@/lib/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sdk")>()),
@@ -171,6 +172,7 @@ vi.mock("@/hooks/queries/system-queries", () => ({
     data: {
       primaryHostId: "host_contract",
       generalSettings: defaultAppSettings,
+      experiments: { serverRoutes: false },
     },
   }),
   useSystemExecutionOptions: () => ({
@@ -190,6 +192,8 @@ vi.mock("@/hooks/queries/thread-panel-queries", async (importOriginal) => ({
     isLoading: false,
     refetch: vi.fn(),
   }),
+}));
+vi.mock("@/hooks/queries/file-preview-queries", () => ({
   useThreadStorageFilePreview: () => ({
     data: undefined,
     error: null,

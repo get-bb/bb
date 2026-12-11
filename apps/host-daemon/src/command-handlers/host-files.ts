@@ -19,6 +19,7 @@ import {
   finalizeListedFiles,
   finalizeListedPaths,
   listWorkspacePathCandidates,
+  throwIfPathSearchCancelled,
   type ListedPath,
 } from "./file-list.js";
 import {
@@ -63,6 +64,7 @@ export async function listHostFiles(
   command: CommandOf<"host.list_files">,
   signal: AbortSignal,
 ): Promise<HostDaemonOnlineRpcResult<"host.list_files">> {
+  throwIfPathSearchCancelled(signal);
   if (!path.isAbsolute(command.path)) {
     throw new CommandDispatchError("invalid_path", "Path must be absolute");
   }
@@ -77,22 +79,26 @@ export async function listHostFiles(
 
     return await finalizeListedFiles({
       filePaths: (
-        await listWorkspacePathCandidates({
-          root: realRootPath,
-          includeHidden: command.includeHidden,
-          excludeNames: command.excludeNames,
-          respectGitIgnore: command.respectGitIgnore,
-          includeFiles: true,
-          includeDirectories: false,
-          limit: command.limit,
-          ...(command.query ? { query: command.query } : {}),
-        })
+        await listWorkspacePathCandidates(
+          {
+            root: realRootPath,
+            includeHidden: command.includeHidden,
+            excludeNames: command.excludeNames,
+            respectGitIgnore: command.respectGitIgnore,
+            includeFiles: true,
+            includeDirectories: false,
+            limit: command.limit,
+            ...(command.query ? { query: command.query } : {}),
+          },
+          signal,
+        )
       ).map((entry) => entry.path),
       limit: command.limit,
       signal,
       ...(command.query ? { query: command.query } : {}),
     });
   } catch (error) {
+    throwIfPathSearchCancelled(signal);
     if (isFsErrorWithCode(error, "ENOENT")) {
       return { files: [], truncated: false };
     }
@@ -107,24 +113,29 @@ interface RootedListedPath extends ListedPath {
 async function listHostRootPathCandidates(
   command: CommandOf<"host.list_paths">,
   rootPath: string,
+  signal: AbortSignal,
 ): Promise<RootedListedPath[]> {
   try {
     const realRootPath = await resolveNonSymlinkDirectoryPath({
       description: "Path",
       path: command.followRootSymlink ? await fs.realpath(rootPath) : rootPath,
     });
-    const candidates = await listWorkspacePathCandidates({
-      root: realRootPath,
-      includeFiles: command.includeFiles,
-      includeDirectories: command.includeDirectories,
-      includeHidden: command.includeHidden,
-      excludeNames: command.excludeNames,
-      respectGitIgnore: command.respectGitIgnore,
-      limit: command.limit,
-      ...(command.query ? { query: command.query } : {}),
-    });
+    const candidates = await listWorkspacePathCandidates(
+      {
+        root: realRootPath,
+        includeFiles: command.includeFiles,
+        includeDirectories: command.includeDirectories,
+        includeHidden: command.includeHidden,
+        excludeNames: command.excludeNames,
+        respectGitIgnore: command.respectGitIgnore,
+        limit: command.limit,
+        ...(command.query ? { query: command.query } : {}),
+      },
+      signal,
+    );
     return candidates.map((candidate) => ({ ...candidate, rootPath }));
   } catch (error) {
+    throwIfPathSearchCancelled(signal);
     if (isFsErrorWithCode(error, "ENOENT")) return [];
     throw error;
   }
@@ -134,12 +145,13 @@ export async function listHostPaths(
   command: CommandOf<"host.list_paths">,
   signal: AbortSignal,
 ): Promise<HostDaemonOnlineRpcResult<"host.list_paths">> {
+  throwIfPathSearchCancelled(signal);
   if (!command.rootPaths.every((rootPath) => path.isAbsolute(rootPath))) {
     throw new CommandDispatchError("invalid_path", "Path must be absolute");
   }
   const candidatesByRoot = await Promise.all(
     command.rootPaths.map((rootPath) =>
-      listHostRootPathCandidates(command, rootPath),
+      listHostRootPathCandidates(command, rootPath, signal),
     ),
   );
   return finalizeListedPaths({

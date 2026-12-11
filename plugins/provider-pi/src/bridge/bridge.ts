@@ -626,6 +626,17 @@ function toPiSessionParams(
   });
 }
 
+function piBridgeErrorCode(error: unknown): number {
+  if (
+    error instanceof Error &&
+    "code" in error &&
+    error.code === BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT
+  ) {
+    return BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT;
+  }
+  return BRIDGE_JSON_RPC_ERRORS.BRIDGE_ERROR;
+}
+
 async function handleModelList(
   id: string | number,
   params: { cwd?: string; envVars?: Record<string, string> },
@@ -654,7 +665,7 @@ async function handleModelList(
   } catch (error) {
     sendError(
       id,
-      -32000,
+      piBridgeErrorCode(error),
       error instanceof Error ? error.message : String(error),
     );
   }
@@ -924,7 +935,7 @@ async function handleThreadFork(
     rmSync(targetSessionFile, { force: true });
     sendError(
       id,
-      -32000,
+      piBridgeErrorCode(error),
       error instanceof Error ? error.message : String(error),
     );
     return;
@@ -1121,7 +1132,7 @@ async function handleTurnStart(
   } catch (error) {
     sendError(
       id,
-      -32000,
+      piBridgeErrorCode(error),
       error instanceof Error ? error.message : String(error),
     );
   }

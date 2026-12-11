@@ -30,14 +30,14 @@ const sourceInputFields = {
     .string()
     .min(1)
     .describe(
-      "Path to a workflow script file on the origin environment's host. Relative paths start at the workspace root and all paths must remain inside that workspace.",
+      "Path to a workflow script file on the origin environment's host. Relative paths start at the folder root and all paths must remain inside that folder.",
     )
     .optional(),
   name: z
     .string()
     .min(1)
     .describe(
-      "Name of a saved workflow from the current workspace's .bb/workflows/ directory. Resolves to a self-contained script.",
+      "Name of a saved workflow from the current folder's .bb/workflows/ directory. Resolves to a self-contained script.",
     )
     .optional(),
 } as const;

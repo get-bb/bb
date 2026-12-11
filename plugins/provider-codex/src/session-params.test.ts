@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type {
   PromptInput,
   RuntimePermissionPolicy,
@@ -483,6 +483,36 @@ describe("contributed MCP servers", () => {
     expect(CONTRIBUTED_MCP_TOOL_TIMEOUT_SEC).toBeGreaterThan(600);
     expect(buildCodexMcpServersConfig(undefined)).toEqual({});
   });
+
+  it("read a header that names an environment variable from Codex's environment, so its value never enters the config, and keep that variable out of Codex's tool shells", () => {
+    expect(
+      buildCodexMcpServersConfig([
+        {
+          type: "http",
+          name: "bb",
+          url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+          headers: {
+            "x-gateway-token": "token-1",
+            Authorization: "Bearer ${BB_LOCAL_ACCESS_TOKEN}",
+            "x-key": "${DOCS_KEY}",
+            "x-mixed": "prefix ${DOCS_KEY}",
+          },
+        },
+      ]),
+    ).toEqual({
+      "mcp_servers.bb": {
+        url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+        http_headers: {
+          "x-gateway-token": "token-1",
+          "x-mixed": "prefix ${DOCS_KEY}",
+        },
+        env_http_headers: { "x-key": "DOCS_KEY" },
+        bearer_token_env_var: "BB_LOCAL_ACCESS_TOKEN",
+        tool_timeout_sec: CONTRIBUTED_MCP_TOOL_TIMEOUT_SEC,
+      },
+      "shell_environment_policy.exclude": ["BB_LOCAL_ACCESS_TOKEN", "DOCS_KEY"],
+    });
+  });
 });
 
 describe("codex permission settings", () => {
@@ -548,6 +578,76 @@ describe("codex permission settings", () => {
         "/repo/.git/refs",
         "/repo/.git/logs",
       ],
+    });
+  });
+
+  describe("linked worktree packed-refs write roots", () => {
+    const originalPlatform = process.platform;
+    let tempRoot = "";
+    let commonGitDir = "";
+    let roots: string[] = [];
+
+    beforeEach(() => {
+      tempRoot = realpathSync(
+        mkdtempSync(path.join(tmpdir(), "bb-codex-writable-roots-")),
+      );
+      commonGitDir = path.join(tempRoot, ".git");
+      mkdirSync(path.join(commonGitDir, "refs"), { recursive: true });
+      writeFileSync(
+        path.join(commonGitDir, "packed-refs"),
+        "# pack-refs with: peeled fully-peeled\n",
+      );
+      roots = [
+        path.join(commonGitDir, "refs"),
+        path.join(commonGitDir, "packed-refs"),
+        path.join(commonGitDir, "packed-refs.lock"),
+      ];
+    });
+
+    afterEach(() => {
+      Object.defineProperty(process, "platform", { value: originalPlatform });
+      rmSync(tempRoot, { recursive: true, force: true });
+    });
+
+    function sentWritableRoots() {
+      const sandboxPolicy = permissionSettings(
+        AUTO_ASK_OPTIONS,
+        roots,
+      ).sandboxPolicy;
+      const config = buildCodexConfig({
+        supportsAgentsEnabled: true,
+        threadId: "bb-thread-1",
+        additionalWorkspaceWriteRoots: roots,
+        gitWritableRoots: [],
+        options: AUTO_ASK_OPTIONS,
+      });
+      return {
+        sandboxPolicy:
+          sandboxPolicy.type === "workspaceWrite"
+            ? sandboxPolicy.writableRoots
+            : null,
+        config: config?.["sandbox_workspace_write.writable_roots"],
+      };
+    }
+
+    it("drops an existing file root on Linux, where bubblewrap aborts on it", () => {
+      Object.defineProperty(process, "platform", { value: "linux" });
+      const expected = [
+        path.join(commonGitDir, "refs"),
+        path.join(commonGitDir, "packed-refs.lock"),
+      ];
+      expect(sentWritableRoots()).toEqual({
+        sandboxPolicy: expected,
+        config: expected,
+      });
+    });
+
+    it("keeps file roots on macOS, where git needs them to delete refs", () => {
+      Object.defineProperty(process, "platform", { value: "darwin" });
+      expect(sentWritableRoots()).toEqual({
+        sandboxPolicy: roots,
+        config: roots,
+      });
     });
   });
 

@@ -37,6 +37,7 @@ import {
   ALL_GIT_DIFF_SELECTION,
   UNCOMMITTED_GIT_DIFF_SELECTION,
   buildGitDiffIdentity,
+  buildGitDiffSelectionOptions,
 } from "./gitDiffPanelHelpers.js";
 import { GitDiffToolbar } from "./GitDiffToolbar.js";
 import {
@@ -127,7 +128,11 @@ function WorktreesDiff({
     (environmentId: string) => pickWorktree(threadId, environmentId),
     [threadId],
   );
-  if (shown === null) return loading ? <GitDiffLoadingSkeleton /> : null;
+  if (shown === null) {
+    return loading ? (
+      <DiffTabLoading filters={DEFAULT_DIFF_FILE_FILTERS} />
+    ) : null;
+  }
   return (
     <DiffToolbarLeadingProvider
       value={
@@ -213,12 +218,7 @@ function EnvironmentDiffTabGate({
   }
   if (notApplicable) {
     if (repoCount === undefined) {
-      return (
-        <>
-          <DiffToolbarLeadingRow />
-          <GitDiffLoadingSkeleton />
-        </>
-      );
+      return <DiffTabLoading filters={gitDiffFilters} />;
     }
     return !worktree ? null : (
       <>
@@ -233,12 +233,7 @@ function EnvironmentDiffTabGate({
     status.errorMessage ??
     (status.failure === undefined ? null : status.failure.message);
   if (message === null) {
-    return (
-      <>
-        <DiffToolbarLeadingRow />
-        <GitDiffLoadingSkeleton />
-      </>
-    );
+    return <DiffTabLoading filters={gitDiffFilters} />;
   }
   return (
     <>
@@ -257,6 +252,59 @@ function EnvironmentDiffTabGate({
         </div>
       </EmptyStatePanel>
     </>
+  );
+}
+
+const LOADING_SELECT_OPTIONS = buildGitDiffSelectionOptions([], {
+  hasUncommittedChanges: false,
+});
+const LOADING_DIFF_STATS = summarizeDiffFileEntries(EMPTY_DIFF_FILES);
+const NO_EXTENSION_COUNTS: readonly (readonly [string, number])[] = [];
+function ignoreLoadingInput(): void {}
+
+function DiffTabLoading({ filters }: { filters: DiffFileFilters }) {
+  const rootRef = useRef<HTMLDivElement>(null!);
+  const width = useMeasuredValue<HTMLDivElement, number | undefined>(
+    rootRef,
+    readBorderBoxWidth,
+    undefined,
+  );
+  const { gitDiffDisplayMode } = useResponsiveGitDiffPanelDisplay(width);
+  const [lineOverflowMode] = useGitDiffLineOverflowModePreference();
+  const [ignoreWhitespace] = useGitDiffIgnoreWhitespacePreference();
+  return (
+    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className={DIFF_TOOLBAR_CHROME_CLASS} inert>
+        <GitDiffToolbar
+          selectionValue={ALL_GIT_DIFF_SELECTION}
+          selectionOptions={LOADING_SELECT_OPTIONS}
+          onSelectionChange={ignoreLoadingInput}
+          isSelectorDisabled
+          stats={LOADING_DIFF_STATS}
+          isStatsLoading
+          totalFilesCount={0}
+          isTruncated={false}
+          fileFilter={null}
+          filters={filters}
+          onFiltersChange={ignoreLoadingInput}
+          extensionCounts={NO_EXTENSION_COUNTS}
+          onFileFilterChange={ignoreLoadingInput}
+          areAllFilesCollapsed={false}
+          isCollapseAllDisabled
+          collapseAllDisabledReason={null}
+          onToggleAllCollapsed={ignoreLoadingInput}
+          displayMode={gitDiffDisplayMode}
+          onDisplayModeChange={ignoreLoadingInput}
+          lineOverflowMode={lineOverflowMode}
+          onLineOverflowModeChange={ignoreLoadingInput}
+          ignoreWhitespace={ignoreWhitespace}
+          onIgnoreWhitespaceChange={ignoreLoadingInput}
+        />
+      </div>
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <GitDiffLoadingSkeleton />
+      </div>
+    </div>
   );
 }
 

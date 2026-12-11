@@ -55,6 +55,7 @@ interface SendServerPlacedThreadMessageArgs {
   inputGroups?: PromptInput[][];
   originPluginId: string | null;
   retryOf?: TurnRequestRetryMarker;
+  senderUserId: string | null;
   steer: ServerPlacedSteer | null;
   systemNotice: QueuedMessageSystemNotice | null;
   thread: Thread;
@@ -175,6 +176,7 @@ async function submitServerPlacedTurn(
     const turn = {
       clientRequestId: args.requestId,
       dynamicTools: config.dynamicTools,
+      dynamicToolNamespaces: config.dynamicToolNamespaces,
       input: args.input,
       instructionMode: config.instructionMode,
       instructions: config.instructions,
@@ -263,6 +265,7 @@ export function sendServerPlacedThreadMessage(
     input: args.input,
     inputGroups: args.inputGroups,
     originPluginId: args.originPluginId,
+    senderUserId: args.senderUserId,
     queueInTransaction: ({ tx }) => {
       const lifecycleDeps = { db: tx, hub: deps.hub, logger: deps.logger };
       if (thread.status === "pending") {

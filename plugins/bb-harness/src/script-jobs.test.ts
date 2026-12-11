@@ -1,7 +1,11 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
+import {
+  defineTool,
+  type ConversationId,
+  type ToolRegistration,
+} from "@earendil-works/pi-durable";
 import { num, obj, opt, str } from "@earendil-works/pi-schema";
 import type { ThreadDelta } from "@get-bb/plugin-sdk/provider-bridge";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -31,6 +35,7 @@ import {
   createScriptJobs,
   elapsedText,
   IGNORED_YIELD_NOTE,
+  NOTICE_GRACE_MS,
   NOTICE_PREFIX,
   SCRIPT_JOB_TOOL_NAME,
   type ScriptJobRecord,
@@ -61,10 +66,12 @@ interface Server {
   spool: ScriptSpool;
   deltas: ThreadDelta[];
   delivered: { key: string; text: string }[];
+  leftovers: (Readonly<Record<string, unknown>> | undefined)[];
 }
 
 interface ServerOptions {
   maxWorkers?: number;
+  graceMs?: number;
   wakeEveryMs?: number;
   busy?: boolean;
   deliver?: "bridge" | "record";
@@ -80,6 +87,7 @@ function startServer(
 ): Server {
   const deltas: ThreadDelta[] = [];
   const delivered: { key: string; text: string }[] = [];
+  const leftovers: (Readonly<Record<string, unknown>> | undefined)[] = [];
   let bridgeOf: PiBridge | undefined;
   const log = (): void => undefined;
   const echo = createEchoModels();
@@ -92,7 +100,8 @@ function startServer(
       description: "Notes that it ran, then waits.",
       parameters: markParameters,
       replay,
-      execute: async (input, _api, context) => {
+      execute: async (input, api, context) => {
+        await api.memo("mark.startedAt", api.now(), context);
         marks.push(input.label);
         await pause((input.seconds ?? 0) * 1000, context.abortSignal);
         return { output: [{ type: "text", text: `marked ${input.label}` }] };
@@ -113,9 +122,12 @@ function startServer(
       return harness.current();
     },
     stopRequested: (conversationId) => stops.requested(conversationId),
+    stopLeftover: (memos) => {
+      leftovers.push(memos);
+    },
     log,
     timing: {
-      graceMs: 40,
+      graceMs: options.graceMs ?? 40,
       wakeEveryMs: options.wakeEveryMs ?? 60_000,
       viewEveryMs: 30,
     },
@@ -160,6 +172,7 @@ function startServer(
       callTool: () => Promise.reject(new Error("not called here")),
       modelsChanged: () => {},
       readAttachment: () => Promise.reject(new Error("no attachments")),
+      writeAttachment: () => Promise.reject(new Error("no attachments")),
     },
     log,
     presenters: new Map([
@@ -174,7 +187,16 @@ function startServer(
     agentChange: async () => codeMode.agentChange("code-only", [tools]),
   });
   bridgeOf = bridge;
-  return { bridge, codeMode, harness, jobs, spool, deltas, delivered };
+  return {
+    bridge,
+    codeMode,
+    harness,
+    jobs,
+    spool,
+    deltas,
+    delivered,
+    leftovers,
+  };
 }
 
 let requests = 0;
@@ -418,6 +440,29 @@ describe("a script that is a job of its thread from its first instruction", () =
     expect(textOf(ended?.result)).toContain("done after marked a");
     expect(marks).toEqual(["a", "b", "b"]);
     expect(boundaries(second)).toBe(0);
+  });
+
+  it("when stopped after a crash, stops the work its call left outside the server, which no running code may stop", async () => {
+    const first = boot();
+    await say(
+      first,
+      script(`await tools.mark({ label: "b", seconds: 30 });\nreturn "never";`),
+    );
+    await until("the call to start", () => marks.includes("b"));
+    const job = await onlyJob(first);
+    expect(first.jobs.handOff(job.id)).toBe(true);
+    await until("the turn to end", () => boundaries(first) === 1);
+    expect(first.leftovers).toEqual([]);
+    await crash(first);
+
+    const second = boot();
+    const conversation = await second.harness.conversationOf(THREAD);
+    expect(
+      await second.jobs.stop(conversation?.id as ConversationId, job.id),
+    ).toMatchObject({ status: "stopped" });
+    expect(second.leftovers).toContainEqual(
+      expect.objectContaining({ "mark.startedAt": expect.any(Number) }),
+    );
   });
 
   it("does not run a call again that a crash cut off and that may not be repeated: the script is told it was interrupted", async () => {
@@ -871,7 +916,7 @@ describe(
     });
 
     it("sends nothing when the agent read the result first, and pages the output by offset", async () => {
-      const server = boot();
+      const server = boot({ graceMs: NOTICE_GRACE_MS });
       const jobId = await background(
         server,
         `text("line one"); await tools.mark({ label: "a", seconds: 2.5 }); text("line two"); return "the result";`,

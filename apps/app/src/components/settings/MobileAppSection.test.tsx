@@ -30,34 +30,13 @@ afterEach(() => {
   resetNativeShellForTests();
 });
 
-it.each([
-  { build: 3, latest: 4, status: "Update available" },
-  { build: 4, latest: 4, status: "You’re up to date" },
-  {
-    build: 5,
-    latest: 4,
-    status: "You’re running a newer build than the latest published release",
-  },
-  {
-    build: undefined,
-    latest: 4,
-    status:
-      "This app does not report its build number. Download the latest APK to check for updates.",
-  },
-  {
-    build: 4,
-    latest: null,
-    status:
-      "Unable to check for updates. You can still download the latest APK.",
-  },
-])(
-  "reports Android update status for build $build and release $latest",
-  async ({ build, latest, status }) => {
+it.each(["ios", "android"] as const)(
+  "does not offer phone pairing in the %s shell",
+  async (platform) => {
     const handshake: NativeShellHandshake = {
       bridgeVersion: 2,
-      appVersion: "0.39.0",
-      ...(build === undefined ? {} : { androidVersionCode: build }),
-      platform: "android",
+      appVersion: "0.51.0",
+      platform,
       profileMode: "connect",
       secureContext: true,
       safeArea: { top: 0, right: 0, bottom: 0, left: 0 },
@@ -65,25 +44,19 @@ it.each([
     };
     new Function("window", buildBridgeInjectionScript(handshake))(window);
     vi.spyOn(sdk.system, "mobileAppReleases").mockResolvedValue({
-      android:
-        latest === null
-          ? null
-          : {
-              version: "0.39.0",
-              versionCode: latest,
-              size: 147311657,
-              sha256: "a".repeat(64),
-              updatedAt: "2026-09-29T19:28:00Z",
-            },
+      android: null,
     });
+
     renderSection();
-    expect(await screen.findByText(status)).toBeTruthy();
+
     expect(
-      screen.getByText(
-        build === undefined
-          ? "Installed: 0.39.0"
-          : `Installed: 0.39.0 (build ${build})`,
-      ),
+      await screen.findByText(/Release details are unavailable/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("region", { name: "Connect your phone" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Join iOS TestFlight" }),
     ).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Download Android APK" }),

@@ -14,6 +14,7 @@ export type {
   PluginServerBridge as experimental_PluginServerBridge,
   PluginServerBridgeAttachment as experimental_PluginServerBridgeAttachment,
   PluginServerBridgeAttachmentRequest as experimental_PluginServerBridgeAttachmentRequest,
+  PluginServerBridgeAttachmentWriteRequest as experimental_PluginServerBridgeAttachmentWriteRequest,
   PluginServerBridgeFactory as experimental_PluginServerBridgeFactory,
   PluginServerBridgeHost as experimental_PluginServerBridgeHost,
   PluginServerBridgeInteractionRequest as experimental_PluginServerBridgeInteractionRequest,
@@ -29,6 +30,7 @@ export type {
   PluginServerBridgeToolCallRequest as experimental_PluginServerBridgeToolCallRequest,
   PluginServerBridgeTurnStartParams as experimental_PluginServerBridgeTurnStartParams,
   PluginServerBridgeTurnSteerParams as experimental_PluginServerBridgeTurnSteerParams,
+  PluginServerBridgeWrittenAttachment as experimental_PluginServerBridgeWrittenAttachment,
 } from "./server-bridge-contract.js";
 export * from "./cli-spec.js";
 export * from "./host-contract.js";
@@ -43,6 +45,7 @@ export {
 } from "./thread-info-groups.js";
 export { experimental_threadDisplayTitle } from "./thread-display-title.js";
 export { experimental_machineIconName } from "./machine-icon-name.js";
+export { experimental_matchFileName } from "./file-name-match.js";
 export { BbHttpError as experimental_BbHttpError } from "@bb/sdk/http-error";
 export type {
   ExperimentalDesktopBrowsersArea,

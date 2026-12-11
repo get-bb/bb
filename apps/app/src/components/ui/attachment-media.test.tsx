@@ -87,7 +87,7 @@ afterEach(() => {
 
 it.each(["video/quicktime", ""])(
   "reuses an uploaded video locally for its thumbnail and lightbox (MIME %s)",
-  (type) => {
+  async (type) => {
     const createObjectURL = vi.fn(() => "blob:local-video");
     const revokeObjectURL = vi.fn();
     class PreviewURL extends URL {
@@ -104,7 +104,9 @@ it.each(["video/quicktime", ""])(
     );
     fireEvent.click(trigger);
     expect(
-      view.getByRole("dialog").querySelector("video")?.getAttribute("src"),
+      (await view.findByRole("dialog"))
+        .querySelector("video")
+        ?.getAttribute("src"),
     ).toBe("blob:local-video");
     expect(createObjectURL).toHaveBeenCalledWith(file);
     view.unmount();
@@ -118,12 +120,12 @@ it.each([
   { name: "conversation", Surface: Conversation },
 ])(
   "opens video attachments and preserves playback keyboard controls in $name",
-  ({ Surface }) => {
+  async ({ Surface }) => {
     const view = render(<Surface />);
     const trigger = view.getByRole("button", { name: "Recording" });
     expect(trigger.querySelector("video")).not.toBeNull();
     fireEvent.click(trigger);
-    const dialog = view.getByRole("dialog");
+    const dialog = await view.findByRole("dialog");
     const video = within(dialog).getByLabelText<HTMLVideoElement>("Recording");
     expect(video.controls).toBe(true);
     expect(new URL(video.src).searchParams.get("path")).toBe(videoPath);

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { UPDATE_ACTION_ICON } from "@bb/domain/update-state";
 import { Button } from "@bb/shared-ui/button";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { usePluginNotificationAction } from "@/components/plugin/PluginNotificationDescription";
 import { appToast } from "@/components/ui/app-toast";
@@ -10,10 +11,8 @@ import { startPluginUpdate } from "@/hooks/queries/plugin-update-job-queries";
 import type { PluginListItem } from "@/hooks/queries/plugin-settings-queries";
 import { pluginAdminErrorMessage } from "@/lib/plugin-admin-error";
 import { DetailsDisclosure } from "./plugin-ui";
-import {
-  pluginHasUpdateSurfaces,
-  reviewableRangeUpgrade,
-} from "./plugin-status";
+import { pluginHasUpdateSurfaces } from "@bb/server-contract";
+import { reviewableRangeUpgrade } from "./plugin-status";
 import { UpdatePluginDialog } from "./UpdatePluginDialog";
 
 function pluginCompatibilityBlockedVersion(
@@ -94,7 +93,12 @@ export function PluginDetailReleaseControl({
         onClick={() => retry.mutate()}
       >
         {retry.isPending ? (
-          <Icon name="Spinner" className="size-3.5 animate-spin" aria-hidden />
+          <ActivityMotion
+            motion="spin"
+            icon="Spinner"
+            iconClassName="size-3.5"
+            aria-hidden
+          />
         ) : (
           <Icon name="RotateCcw" className="size-3.5" aria-hidden />
         )}

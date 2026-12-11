@@ -1,4 +1,5 @@
 import { GIT_PLUGIN_ID } from "@bb/domain";
+import type { ExperimentalPluginRpcUser } from "@get-bb/plugin-sdk";
 import {
   type ThreadGitDiffResponse,
   type WorkspaceStatus,
@@ -52,6 +53,7 @@ function unavailableMessage(lookup: UnavailableLookup): string {
 
 async function callGitPlugin(
   plugins: GitPluginRpc,
+  user: ExperimentalPluginRpcUser,
   method: string,
   input: unknown,
 ): Promise<unknown> {
@@ -65,6 +67,7 @@ async function callGitPlugin(
     lookup.value,
     input,
     { kind: "client" },
+    user,
     null,
   );
   if (!outcome.ok) {
@@ -101,6 +104,7 @@ function throwUnavailableRead(
 
 export async function refreshGitState(
   plugins: GitPluginRpc,
+  user: ExperimentalPluginRpcUser,
   environmentId: string,
 ): Promise<void> {
   const lookup = plugins.getRpcHandler(GIT_PLUGIN_ID, "refresh");
@@ -111,12 +115,14 @@ export async function refreshGitState(
     lookup.value,
     { environmentId },
     { kind: "client" },
+    user,
     null,
   );
 }
 
 export async function readCommitInputs(
   plugins: GitPluginRpc,
+  user: ExperimentalPluginRpcUser,
   args: {
     environmentId: string;
     workspacePath: string;
@@ -125,10 +131,10 @@ export async function readCommitInputs(
   },
 ): Promise<{ status: WorkspaceStatus; diff: ThreadGitDiffResponse }> {
   const [status, diff] = await Promise.all([
-    callGitPlugin(plugins, "workspaceStatus", {
+    callGitPlugin(plugins, user, "workspaceStatus", {
       environmentId: args.environmentId,
     }).then((raw) => gitStatusResultSchema.parse(raw)),
-    callGitPlugin(plugins, "diff", {
+    callGitPlugin(plugins, user, "diff", {
       environmentId: args.environmentId,
       target: { type: "uncommitted" },
       maxDiffBytes: args.maxDiffBytes,

@@ -3,12 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import {
+  MAX_INLINE_OUTPUT_CHARS,
   createProject,
   getLatestThreadSequence,
   getThread,
   noopNotifier,
   threads,
   upsertHost,
+  getOwnerUserId,
 } from "@bb/db";
 import { createMigratedConnection } from "@bb/db/testing";
 import type { DbConnection } from "@bb/db";
@@ -30,10 +32,6 @@ import type { ProviderRegistryService } from "../../src/services/providers/provi
 import { clearStoredEventDecodeCache } from "../../src/services/threads/stored-event-decode-cache.js";
 import { clearTimelineSelectionMemo } from "../../src/services/threads/timeline-selection-memo.js";
 import { clearTimelineProjectionFolds } from "../../src/services/threads/timeline-projection-fold.js";
-import {
-  DEFAULT_MAX_INLINE_OUTPUT_CHARS,
-  shortenTimelineResponseOutputs,
-} from "../../src/services/threads/timeline-output-shortening.js";
 import { timelineWindowTag } from "../../src/services/threads/timeline-window-tag.js";
 
 export const SNAPSHOT_MODE_ENV = "BB_PROVIDER_CORPUS_SNAPSHOT";
@@ -92,6 +90,7 @@ export function loadCorpusThreadIntoDb(
     (tx) => {
       tx.insert(threads)
         .values({
+          createdByUserId: getOwnerUserId(tx),
           id: row.id,
           projectId: project.id,
           environmentId: null,
@@ -180,7 +179,7 @@ export function buildRouteTimelinePage(
       compactionOfferEnabled: false,
       summarizeShellCommands: true,
       includeNestedRows,
-      maxInlineOutputChars: DEFAULT_MAX_INLINE_OUTPUT_CHARS,
+      maxInlineOutputChars: MAX_INLINE_OUTPUT_CHARS,
       maxSeq:
         args.maxSeq ??
         getLatestThreadSequence(args.db, { threadId: args.thread.id }),
@@ -193,11 +192,10 @@ export function buildRouteTimelinePage(
       ),
     },
   );
-  const window = shortenTimelineResponseOutputs(response, {
-    maxInlineOutputChars: DEFAULT_MAX_INLINE_OUTPUT_CHARS,
-    preview: !includeNestedRows,
-  });
-  return { profile, response: { ...window, tag: timelineWindowTag(window) } };
+  return {
+    profile,
+    response: { ...response, tag: timelineWindowTag(response) },
+  };
 }
 
 export function clearCrossBuildTimelineCaches(db: DbConnection): void {

@@ -30,9 +30,9 @@ import { InstalledPluginsTab } from "@/components/plugin/management/InstalledPlu
 import { PluginAuthorPage } from "@/components/plugin/management/PluginAuthorPage";
 import {
   usePluginCatalogSearch,
-  usePluginUpdateCheck,
   type PluginCatalogSearchEntry,
 } from "@/hooks/queries/plugin-catalog-queries";
+import { usePluginUpdateCheck } from "@/hooks/queries/plugin-management-queries";
 import {
   usePluginRemoval,
   PluginRemovalDialog,

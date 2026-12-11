@@ -10,6 +10,8 @@ const entry = z.object({
   type: z.enum(["http", "sse", "stdio"]).optional(),
   url: z.string().optional(),
   command: z.string().optional(),
+  args: z.array(z.string()).optional(),
+  env: z.record(z.string(), z.unknown()).optional(),
   headers: headerNames,
   headersHelper: z.string().optional(),
 });
@@ -17,7 +19,7 @@ const entry = z.object({
 function parse(value: unknown) {
   const e = entry.parse(value);
   return e.type === "stdio" || (!e.type && e.command !== undefined)
-    ? local(e.command)
+    ? local(e.command, e.args, e.env)
     : remote(
         e.url,
         e.type === "sse" ? "sse" : "http",

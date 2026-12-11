@@ -10,8 +10,9 @@ import {
   areTimelinePaginationCursorsEqual,
   buildLoadedTimelineState,
   mergeLoadedTimelineWithLatest,
-  prependOlderTimelineRows,
+  prependLoadedTimelinePage,
   recoverLoadedTimelineAfterStaleCursor,
+  releaseLoadedRowsAboveLatestWindow,
   resolveLoadedTimelineSurfaceKey,
   type LoadedTimelineState,
 } from "@bb/client-core";
@@ -22,7 +23,7 @@ import {
 import { useConnectionAwareQueryState } from "@/hooks/queries/connection-aware-query-state";
 import { threadTimelineQueryKey } from "@/hooks/queries/query-keys";
 import { isTransientReadError } from "@/hooks/queries/query-helpers";
-import { useThreadTimeline } from "@/hooks/queries/thread-panel-queries";
+import { useThreadTimeline } from "@/hooks/queries/thread-detail-queries";
 import { BbHttpError, sdk } from "@/lib/sdk";
 
 type TimelineQueryResultProp =
@@ -58,6 +59,7 @@ export interface UseThreadTimelineControllerResult {
   isCatchingUpTimeline: boolean;
   isLoadingOlderTimelineRows: boolean;
   loadOlderTimelineRows: () => Promise<void>;
+  releaseRowsAboveLatestWindow: () => void;
   pendingTodos: ThreadTimelineResponse["pendingTodos"];
   timelineError: Error | null;
   timelineLoading: boolean;
@@ -173,7 +175,6 @@ async function loadOlderTimelinePage({
       deferContent: "true",
       threadId,
     });
-    const olderRows = [...response.rows];
     updateLoadedTimeline((current) => {
       if (
         current.surfaceKey !== surfaceKey ||
@@ -184,14 +185,11 @@ async function loadOlderTimelinePage({
       ) {
         return current;
       }
-      return {
-        ...current,
+      return prependLoadedTimelinePage({
+        current,
         olderCursor: response.timelinePage.olderCursor,
-        rows: prependOlderTimelineRows({
-          loadedRows: current.rows,
-          olderRows,
-        }),
-      };
+        olderRows: response.rows,
+      });
     });
   } catch (error) {
     if (
@@ -327,6 +325,16 @@ export function useThreadTimelineController({
     threadId,
     updateLoadedTimeline,
   ]);
+  const releaseRowsAboveLatestWindow = useCallback(() => {
+    if (latestTimeline === undefined) return;
+    updateLoadedTimeline((current) =>
+      releaseLoadedRowsAboveLatestWindow({
+        current,
+        latestTimeline,
+        surfaceKey,
+      }),
+    );
+  }, [latestTimeline, surfaceKey, updateLoadedTimeline]);
   const loadedRows =
     loadedTimeline.surfaceKey === surfaceKey && loadedTimeline.rows.length > 0
       ? loadedTimeline.rows
@@ -377,6 +385,7 @@ export function useThreadTimelineController({
     isCatchingUpTimeline,
     isLoadingOlderTimelineRows,
     loadOlderTimelineRows,
+    releaseRowsAboveLatestWindow,
     pendingTodos: latestTimeline?.pendingTodos ?? null,
     timelineError,
     timelineLoading,

@@ -98,3 +98,34 @@ it("does not charge supporting files to the entry budget", async () => {
   expect(await names("skill")).toEqual(["alpha", "beta"]);
   expect(await names("skill-recursive")).toEqual(["alpha", "inner", "beta"]);
 });
+
+it("walks skills depth first in name order, keeping the first path to a shared folder", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "skill-index-"));
+  roots.push(root);
+  for (const relative of [
+    "shared/zeta",
+    "shared/alpha/nested",
+    "shared/alpha",
+    "local",
+  ]) {
+    const directory = path.join(root, relative);
+    await mkdir(directory, { recursive: true });
+    await writeFile(path.join(directory, "SKILL.md"), relative);
+  }
+  await symlink(path.join(root, "shared"), path.join(root, "a-link"));
+
+  const found = await scanSkillFiles({
+    path: root,
+    shape: "skill-recursive",
+    boundaryPath: null,
+  });
+
+  expect(
+    found.map((skill) => [path.relative(root, skill.filePath), skill.linked]),
+  ).toEqual([
+    [path.join("a-link", "alpha", "SKILL.md"), true],
+    [path.join("a-link", "alpha", "nested", "SKILL.md"), true],
+    [path.join("a-link", "zeta", "SKILL.md"), true],
+    [path.join("local", "SKILL.md"), false],
+  ]);
+});

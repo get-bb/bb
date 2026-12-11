@@ -500,5 +500,19 @@ export function createCodexAdapter(options: {
         { status, headers },
       );
     },
+    quotaExhaustedResponse(message, resetAt, headers) {
+      return Response.json(
+        {
+          error: {
+            message,
+            type: "usage_limit_reached",
+            ...(resetAt === null
+              ? {}
+              : { resets_at: Math.ceil(resetAt / 1_000) }),
+          },
+        },
+        { status: 429, headers },
+      );
+    },
   };
 }

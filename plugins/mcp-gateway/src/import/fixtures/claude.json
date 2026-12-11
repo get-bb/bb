@@ -14,7 +14,7 @@
     },
     "local": {
       "command": "npx",
-      "args": ["fixture-private"],
+      "args": ["-y", "@scope/files-mcp@1.2.3", "--root", "/srv/data"],
       "env": {
         "MY_KEY": "fixture-private"
       }

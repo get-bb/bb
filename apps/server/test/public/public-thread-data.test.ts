@@ -3728,7 +3728,7 @@ describe("public thread data routes", () => {
       installFakeEnvironmentProvider({
         id: "personal-workspace",
         pluginId: "bb-plugin-environment-personal-workspace",
-        displayName: "Personal workspace",
+        displayName: "Personal folder",
         requires: {
           projectCheckout: false,
           gitCheckout: false,
@@ -3909,7 +3909,7 @@ describe("public thread data routes", () => {
       installFakeEnvironmentProvider({
         id: "personal-workspace",
         pluginId: "bb-plugin-environment-personal-workspace",
-        displayName: "Personal workspace",
+        displayName: "Personal folder",
         requires: {
           projectCheckout: false,
           gitCheckout: false,
@@ -4045,7 +4045,7 @@ describe("public thread data routes", () => {
       installFakeEnvironmentProvider({
         id: "personal-workspace",
         pluginId: "bb-plugin-environment-personal-workspace",
-        displayName: "Personal workspace",
+        displayName: "Personal folder",
         requires: {
           projectCheckout: false,
           gitCheckout: false,

@@ -8,6 +8,7 @@ import {
   statSync,
 } from "node:fs";
 import { createRequire } from "node:module";
+import { Socket } from "node:net";
 import { homedir } from "node:os";
 import {
   basename,
@@ -36,6 +37,7 @@ const NETWORK_KEYS = [
 const SHELL_START = "__BB_SHELL_ENV_START__";
 const SHELL_END = "__BB_SHELL_ENV_END__";
 const PROBE_TIMEOUT_MS = 3000;
+const INTERACTIVE_PROBE_LIMIT_MS = 30_000;
 const PROBE_OUTPUT_MAX_CHARS = 1024 * 1024;
 
 export interface HostCommand {
@@ -100,125 +102,141 @@ function onDiskName(file: string): string {
   }
 }
 
+interface Probe {
+  result: Promise<{ status: number | null; stdout: string }>;
+  background(): void;
+}
+
+function startProbe(
+  command: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+): Probe {
+  let background = () => {};
+  const result = new Promise<{ status: number | null; stdout: string }>(
+    (resolve) => {
+      let stdout = "";
+      let settled = false;
+      let timer: NodeJS.Timeout | undefined;
+      let child: ReturnType<typeof spawn> | undefined;
+      const kill = () => child?.kill("SIGKILL");
+      const finish = (status: number | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        process.off("exit", kill);
+        resolve({ status, stdout });
+      };
+      try {
+        child = spawn(command, args, {
+          cwd: homedir(),
+          env,
+          stdio: ["ignore", "pipe", "ignore"],
+          detached: process.platform !== "win32",
+          windowsHide: true,
+        });
+      } catch {
+        finish(null);
+        return;
+      }
+      process.once("exit", kill);
+      timer = setTimeout(() => {
+        kill();
+        finish(null);
+      }, timeoutMs);
+      background = () => {
+        timer?.unref();
+        child?.unref();
+        if (child?.stdout instanceof Socket) child.stdout.unref();
+      };
+      child.stdout?.setEncoding("utf8");
+      child.stdout?.on("data", (chunk: string) => {
+        if (stdout.length < PROBE_OUTPUT_MAX_CHARS) stdout += chunk;
+      });
+      child.once("error", () => finish(null));
+      child.once("close", (code) => finish(code));
+    },
+  );
+  return { result, background: () => background() };
+}
+
 function runProbe(
   command: string,
   args: string[],
   env: NodeJS.ProcessEnv,
 ): Promise<{ status: number | null; stdout: string }> {
-  return new Promise((resolve) => {
-    let stdout = "";
-    let settled = false;
-    let timer: NodeJS.Timeout | undefined;
-    const finish = (status: number | null) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({ status, stdout });
-    };
-    let child: ReturnType<typeof spawn>;
-    try {
-      child = spawn(command, args, {
-        cwd: homedir(),
-        env,
-        stdio: ["ignore", "pipe", "ignore"],
-        detached: process.platform !== "win32",
-        windowsHide: true,
-      });
-    } catch {
-      finish(null);
-      return;
-    }
-    timer = setTimeout(() => {
-      child.kill("SIGKILL");
-      finish(null);
-    }, PROBE_TIMEOUT_MS);
-    child.stdout?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => {
-      if (stdout.length < PROBE_OUTPUT_MAX_CHARS) stdout += chunk;
-    });
-    child.once("error", () => finish(null));
-    child.once("close", (code) => finish(code));
-  });
+  return startProbe(command, args, env, PROBE_TIMEOUT_MS).result;
 }
 
-async function readShellEnvironment(
+const SHELL_COMMAND = `printf '%s\\n' ${SHELL_START}; /usr/bin/env; printf '%s\\n' ${SHELL_END}`;
+
+function parseShellEnvironment(result: {
+  status: number | null;
+  stdout: string;
+}): NodeJS.ProcessEnv | null {
+  if (result.status !== 0) return null;
+  const start = result.stdout.indexOf(`${SHELL_START}\n`);
+  const end = result.stdout.indexOf(`\n${SHELL_END}`, start);
+  if (start < 0 || end < 0) return null;
+  const values: NodeJS.ProcessEnv = {};
+  for (const line of result.stdout
+    .slice(start + SHELL_START.length + 1, end)
+    .split("\n")) {
+    const separator = line.indexOf("=");
+    const key = line.slice(0, separator);
+    if (key === "PATH" || NETWORK_KEYS.includes(key))
+      values[key] = line.slice(separator + 1);
+  }
+  return values.PATH ? values : null;
+}
+
+async function readRegistryEnvironment(
   env: NodeJS.ProcessEnv,
-  retainPrevious: boolean,
 ): Promise<NodeJS.ProcessEnv | null> {
-  if (process.platform === "win32") {
-    const registry = join(
-      envValue(env, "SystemRoot") ?? "C:\\Windows",
-      "System32",
-      "reg.exe",
-    );
-    const values: NodeJS.ProcessEnv = { ...env };
-    const paths: string[] = [];
-    for (const key of [
-      "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
-      "HKCU\\Environment",
-    ]) {
-      const result = await runProbe(registry, ["query", key], env);
-      if (result.status !== 0) continue;
-      for (const match of result.stdout.matchAll(
-        /^ {4}(.+?) {4}REG_[A-Z_]+ {4}(.*)$/gmu,
-      )) {
-        const name = match[1]?.trim();
-        if (!name) continue;
-        const value = (match[2] ?? "").trim();
-        if (name.toUpperCase() === "PATH") paths.push(value);
-        else {
-          const existing = Object.keys(values).find(
-            (key) => key.toUpperCase() === name.toUpperCase(),
-          );
-          values[existing ?? name] = value;
-        }
-      }
-    }
-    const expand = (value: string): string => {
-      for (let depth = 0; depth < 10; depth += 1) {
-        const expanded = value.replace(
-          /%([^%;\\/]+)%/gu,
-          (reference, variable: string) =>
-            envValue(values, variable) ?? reference,
+  const registry = join(
+    envValue(env, "SystemRoot") ?? "C:\\Windows",
+    "System32",
+    "reg.exe",
+  );
+  const values: NodeJS.ProcessEnv = { ...env };
+  const paths: string[] = [];
+  for (const key of [
+    "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
+    "HKCU\\Environment",
+  ]) {
+    const result = await runProbe(registry, ["query", key], env);
+    if (result.status !== 0) continue;
+    for (const match of result.stdout.matchAll(
+      /^ {4}(.+?) {4}REG_[A-Z_]+ {4}(.*)$/gmu,
+    )) {
+      const name = match[1]?.trim();
+      if (!name) continue;
+      const value = (match[2] ?? "").trim();
+      if (name.toUpperCase() === "PATH") paths.push(value);
+      else {
+        const existing = Object.keys(values).find(
+          (key) => key.toUpperCase() === name.toUpperCase(),
         );
-        if (expanded === value) break;
-        value = expanded;
+        values[existing ?? name] = value;
       }
-      return value;
-    };
-    return paths.length === 0
-      ? null
-      : { PATH: mergePath(...paths.map(expand), envValue(env, "PATH")) };
+    }
   }
-  const shell = await resolveUserShell(env);
-  const command = `printf '%s\\n' ${SHELL_START}; /usr/bin/env; printf '%s\\n' ${SHELL_END}`;
-  const shellArgs = ["sh", "dash"].includes(basename(shell))
-    ? ["-lc"]
-    : ["-ilc", "-lc"];
-  for (const arg of shellArgs) {
-    const result = await runProbe(shell, [arg, command], env);
-    if (result.status !== 0) {
-      if (retainPrevious) return null;
-      continue;
+  const expand = (value: string): string => {
+    for (let depth = 0; depth < 10; depth += 1) {
+      const expanded = value.replace(
+        /%([^%;\\/]+)%/gu,
+        (reference, variable: string) =>
+          envValue(values, variable) ?? reference,
+      );
+      if (expanded === value) break;
+      value = expanded;
     }
-    const start = result.stdout.indexOf(`${SHELL_START}\n`);
-    const end = result.stdout.indexOf(`\n${SHELL_END}`, start);
-    if (start < 0 || end < 0) {
-      if (retainPrevious) return null;
-      continue;
-    }
-    const values: NodeJS.ProcessEnv = {};
-    for (const line of result.stdout
-      .slice(start + SHELL_START.length + 1, end)
-      .split("\n")) {
-      const separator = line.indexOf("=");
-      const key = line.slice(0, separator);
-      if (key === "PATH" || NETWORK_KEYS.includes(key))
-        values[key] = line.slice(separator + 1);
-    }
-    if (values.PATH) return values;
-  }
-  return null;
+    return value;
+  };
+  return paths.length === 0
+    ? null
+    : { PATH: mergePath(...paths.map(expand), envValue(env, "PATH")) };
 }
 
 export class HostToolchain {
@@ -227,6 +245,7 @@ export class HostToolchain {
   private readonly misses = new Set<string>();
   private nodePath: string;
   private refreshing: Promise<void> | null = null;
+  private interactiveProbe: Probe | null = null;
   private refreshedAt = 0;
 
   constructor(
@@ -241,15 +260,61 @@ export class HostToolchain {
     if (this.refreshing !== null) return this.refreshing;
     this.misses.clear();
     this.refreshedAt = Date.now();
-    const retainPrevious = this.shellEnv.PATH !== undefined;
-    this.refreshing = readShellEnvironment(this.baseEnv, retainPrevious)
-      .then((env) => {
-        if (env !== null) this.shellEnv = env;
-      })
-      .finally(() => {
-        this.refreshing = null;
-      });
+    this.refreshing = this.readEnvironment().finally(() => {
+      this.refreshing = null;
+    });
     return this.refreshing;
+  }
+
+  private applyShellEnv(env: NodeJS.ProcessEnv): void {
+    this.shellEnv = env;
+    this.misses.clear();
+  }
+
+  private async readEnvironment(): Promise<void> {
+    if (process.platform === "win32") {
+      const env = await readRegistryEnvironment(this.baseEnv);
+      if (env !== null) this.applyShellEnv(env);
+      return;
+    }
+    const shell = await resolveUserShell(this.baseEnv);
+    if (["sh", "dash"].includes(basename(shell))) {
+      const env = parseShellEnvironment(
+        await runProbe(shell, ["-lc", SHELL_COMMAND], this.baseEnv),
+      );
+      if (env !== null) this.applyShellEnv(env);
+      return;
+    }
+    if (this.interactiveProbe === null) {
+      const probe = startProbe(
+        shell,
+        ["-ilc", SHELL_COMMAND],
+        this.baseEnv,
+        INTERACTIVE_PROBE_LIMIT_MS,
+      );
+      this.interactiveProbe = probe;
+      void probe.result.then((result) => {
+        this.interactiveProbe = null;
+        const env = parseShellEnvironment(result);
+        if (env !== null) this.applyShellEnv(env);
+      });
+    }
+    const probe = this.interactiveProbe;
+    let timer: NodeJS.Timeout | undefined;
+    const finished = await Promise.race([
+      probe.result.then(() => true),
+      new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), PROBE_TIMEOUT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+    if (!finished) probe.background();
+    if (this.shellEnv.PATH !== undefined) return;
+    const env = parseShellEnvironment(
+      await runProbe(shell, ["-lc", SHELL_COMMAND], this.baseEnv),
+    );
+    if (env !== null && this.shellEnv.PATH === undefined)
+      this.applyShellEnv(env);
   }
 
   invalidateFailure(errorOrCode: unknown): void {

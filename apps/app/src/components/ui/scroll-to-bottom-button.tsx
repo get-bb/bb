@@ -1,5 +1,5 @@
 import { cn } from "@bb/shared-ui/lib/utils";
-import { Icon } from "@bb/shared-ui/icon";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 
 interface ScrollToBottomButtonProps {
   visible: boolean;
@@ -26,9 +26,11 @@ export function ScrollToBottomButton({
         type="button"
       >
         {}
-        <Icon
-          name="ArrowDown"
-          className={cn("size-4", active && visible && "animate-shine-icon")}
+        <ActivityMotion
+          motion="shine"
+          active={active && visible}
+          icon="ArrowDown"
+          iconClassName="size-4"
         />
       </button>
     </div>

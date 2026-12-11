@@ -49,7 +49,7 @@ async function prepareView({
     return {
       read: preparedResult({
         outcome: "unavailable",
-        message: `Workspace path no longer exists: ${path}`,
+        message: `Folder path no longer exists: ${path}`,
       }),
       refs: null,
     };
@@ -63,7 +63,7 @@ async function prepareView({
         message:
           error instanceof Error && error.message
             ? error.message
-            : "Could not read the workspace branch",
+            : "Could not read the folder's branch",
       }),
       refs: null,
     };

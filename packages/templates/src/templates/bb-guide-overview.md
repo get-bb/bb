@@ -23,6 +23,7 @@ Context variables set automatically inside a thread environment:
 - BB_PROJECT_ID — current project
 - BB_THREAD_ID — current thread
 - BB_ENVIRONMENT_ID — current environment
+- BB_THREAD_TOKEN — proves the `bb` CLI's requests come from this thread's agent; valid until the thread is archived or deleted. Keep it out of anything you share.
 - BB_CLI — absolute path to the daemon-managed `bb` executable (prefer this if bare `bb` is wrong; official entrypoints also re-exec to it)
 
 Outside a thread the CLI targets http://127.0.0.1:38886; set BB_SERVER_URL (and
@@ -57,7 +58,7 @@ to <dataDir>/logs/cli-errors.jsonl; `bb diagnostics cli-errors [--since 7d]
 
 To make a repo work with bb worktrees, run `bb guide environments` for the
 repo-level `.bb-env-setup.sh` and `.bb-env-teardown.sh` hooks. Run `bb guide
-agent-configuration` for the data-dir and workspace files that customize agent
+agent-configuration` for the data-dir and folder files that customize agent
 behavior.
 
 Run `bb guide <chapter>` for command details:

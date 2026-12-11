@@ -2,7 +2,10 @@
 
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useLocalFileLinkOpener } from "./useLocalFileLinkOpener";
+import {
+  useLocalFileLinkOpener,
+  useThreadFileLinkOpener,
+} from "./useLocalFileLinkOpener";
 
 const mocks = vi.hoisted(() => ({
   openPathInFileTarget: vi.fn(async () => true),
@@ -14,6 +17,16 @@ vi.mock("@/hooks/useLiveFileOpenTargets", () => ({
     fileOpenTargets: root === null ? [] : [{ id: "cursor" }],
     openPathInFileTarget: mocks.openPathInFileTarget,
   }),
+}));
+
+vi.mock("@/hooks/queries/system-queries", () => ({
+  useSystemConfig: (options?: { enabled?: boolean }) => ({
+    data: options?.enabled === false ? undefined : { primaryHostId: "host_m4" },
+  }),
+}));
+
+vi.mock("@/hooks/queries/thread-panel-queries", () => ({
+  useThreadStorageLocation: () => ({ data: undefined }),
 }));
 
 vi.mock("@/components/ui/app-toast", () => ({
@@ -87,5 +100,45 @@ describe("useLocalFileLinkOpener", () => {
       expect.objectContaining({ description: expect.any(String) }),
     );
     expect(openFilePreview).not.toHaveBeenCalled();
+  });
+});
+
+describe("useThreadFileLinkOpener", () => {
+  function renderThreadOpener(isHostless: boolean) {
+    const openFilePreview = vi.fn(() => true);
+    const { result } = renderHook(() =>
+      useThreadFileLinkOpener({
+        environment: undefined,
+        isHostless,
+        openFilePreview,
+        threadId: "thr_1",
+      }),
+    );
+    return { openFilePreview, openLink: result.current.openLink };
+  }
+
+  it("opens a link of a thread with no environment on the server's machine", () => {
+    const { openFilePreview, openLink } = renderThreadOpener(true);
+
+    openLink({
+      lineRange: { startLineNumber: 4, endLineNumber: 4 },
+      openTargetId: null,
+      path: "/Users/me/report.md",
+    });
+
+    expect(openFilePreview).toHaveBeenCalledWith({
+      target: { kind: "host", hostId: "host_m4", path: "/Users/me/report.md" },
+      location: { kind: "range", startLine: 4, endLine: 4 },
+    });
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
+  it("does not guess a machine while a thread's environment is loading", () => {
+    const { openFilePreview, openLink } = renderThreadOpener(false);
+
+    openLink({ lineRange: null, openTargetId: null, path: "/Users/me/a.md" });
+
+    expect(openFilePreview).not.toHaveBeenCalled();
+    expect(mocks.toastError).toHaveBeenCalled();
   });
 });

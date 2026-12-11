@@ -3,7 +3,15 @@ import { existsSync } from "node:fs";
 import { DEFAULT_TOOL_PRESENTER, type ToolPresenter } from "./translate.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { CodemodeSandbox, loadQuickJSWasm } from "@earendil-works/pi-codemode";
+import {
+  CodemodeSandbox,
+  loadQuickJSWasm,
+  type CodemodeJsonSchema,
+} from "@earendil-works/pi-codemode";
+import {
+  codemodeSection as renderCodemodeSection,
+  offeredToolsLine,
+} from "@earendil-works/pi-codemode/discovery";
 import {
   CODEMODE_OPTIONS_PREFIX,
   parseCodemodeSource,
@@ -11,16 +19,19 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import {
   defineExtension,
+  section,
   type AgentChange,
   type Extension,
   type HookRegistration,
   type ToolExecutionApi,
   type ToolExecutionResult,
+  type ToolNamespace,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import {
   CODEMODE_TOOL_NAME,
   createCodemodeExtension,
+  namespacesOf,
 } from "@earendil-works/pi-durable/codemode";
 import { int, nullable, obj, opt, str } from "@earendil-works/pi-schema";
 import { withScriptPictures } from "./read-pictures.js";
@@ -32,6 +43,11 @@ import {
   type ScriptJobs,
   type ScriptLimit,
 } from "./script-jobs.js";
+import {
+  savedOutputIdOf,
+  SCRIPT_OUTPUT_TOOL_NAME,
+  type ScriptOutputs,
+} from "./script-outputs.js";
 
 export const CODE_MODES = ["code-only", "both", "direct"] as const;
 export type CodeMode = (typeof CODE_MODES)[number];
@@ -261,10 +277,31 @@ export function isTimedOut(result: ToolExecutionResult): boolean {
 
 const CUT = "Warning: truncated output (original token count:";
 const NOT_KEPT = "\n\n[Could not save the full output:";
+const SAVED_PREFIX = "\n\n[Full output: ";
+const SAVED_SUFFIX = " (read with offset/limit)]";
 export const CUT_ADVICE = `[The rest is not kept. Run it again printing less (\`head\`, \`sed -n\`, \`grep\`, \`.slice()\`), or raise the limit on the script's first line: \`${MORE_OUTPUT_LINE}\`.]`;
 
+export function savedOutputAdvice(id: string): string {
+  return `[The full output is kept as ${id}. Read pages or search it with \`${SCRIPT_OUTPUT_TOOL_NAME}({ id: "${id}", offset, max_bytes, grep })\` instead of running the script again, or raise the limit on the script's first line: \`${MORE_OUTPUT_LINE}\`.]`;
+}
+
 function withCutAdvice(text: string): string {
-  const at = text.startsWith(CUT) ? text.lastIndexOf(NOT_KEPT) : -1;
+  if (!text.startsWith(CUT)) {
+    return text;
+  }
+  const savedAt = text.lastIndexOf(SAVED_PREFIX);
+  if (savedAt !== -1) {
+    const start = savedAt + SAVED_PREFIX.length;
+    const end = text.indexOf("\n", start);
+    const tail = end === -1 ? text.slice(start) : text.slice(start, end);
+    if (tail.endsWith(SAVED_SUFFIX)) {
+      const id = savedOutputIdOf(tail.slice(0, -SAVED_SUFFIX.length));
+      if (id !== undefined) {
+        return `${text.slice(0, savedAt)}\n\n${savedOutputAdvice(id)}${end === -1 ? "" : text.slice(end)}`;
+      }
+    }
+  }
+  const at = text.lastIndexOf(NOT_KEPT);
   if (at === -1) {
     return text;
   }
@@ -328,6 +365,7 @@ export interface CodeModeArgs {
   hooks: readonly HookRegistration[];
   scripts: ScriptLedger;
   jobs?: ScriptJobs;
+  outputs?: ScriptOutputs;
   maxWorkers?(): number;
 }
 
@@ -346,8 +384,137 @@ export const SCRIPT_TOOL_NAME = CODEMODE_TOOL_NAME;
 export const SCRIPT_DESCRIPTION_ARGUMENT = "description";
 export const SCRIPT_YIELD_ARGUMENT = "yield_after_ms";
 export const SCRIPT_DESCRIPTION_MAX_CHARS = 80;
-export const SCRIPT_TOOLS_BUDGET_TOKENS = 6000;
+export const CODEMODE_BUILTINS_SECTION_KEY = "codemode";
+export const CODEMODE_NAMESPACES_SECTION_KEY = "codemode-namespaces";
+export const MAX_NAMESPACE_DESCRIPTION_CHARS = 240;
+const CODEMODE_INTERNAL_PREFIX = "pi.codemode.";
+const TEXT_OUTPUT_SCHEMA = { type: "string" };
+const NAMESPACES_HEADING =
+  'Namespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:';
 const SCRIPT_LABEL = { pending: "Running script", completed: "Ran script" };
+
+function compareCodePoints(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function toolDeclarationOf(tool: ToolRegistration) {
+  return {
+    name: tool.name,
+    description: tool.description,
+    inputSchema: tool.parameters as CodemodeJsonSchema,
+    outputSchema: (tool.structuredOutputSchema ??
+      TEXT_OUTPUT_SCHEMA) as CodemodeJsonSchema,
+  };
+}
+
+export function declaredNamespacesSorted(
+  extensions: readonly Extension[],
+): readonly ToolNamespace[] {
+  const byName = new Map<string, ToolNamespace>();
+  for (const { namespace } of extensions) {
+    if (namespace !== undefined && !byName.has(namespace.name)) {
+      byName.set(namespace.name, namespace);
+    }
+  }
+  return [...byName.values()].sort((left, right) =>
+    compareCodePoints(left.name, right.name),
+  );
+}
+
+export function summarizeNamespaceDescription(description: string): string {
+  const normalized = description.trim().replace(/\s+/gu, " ");
+  if (normalized.length <= MAX_NAMESPACE_DESCRIPTION_CHARS) {
+    return normalized;
+  }
+  return `${normalized.slice(0, MAX_NAMESPACE_DESCRIPTION_CHARS - 1).trimEnd()}…`;
+}
+
+export function namespaceCatalogOf(
+  extensions: readonly Extension[],
+): Record<string, string> {
+  const catalog: Record<string, string> = {};
+  for (const namespace of declaredNamespacesSorted(extensions)) {
+    catalog[namespace.name] = summarizeNamespaceDescription(
+      namespace.description,
+    );
+  }
+  return catalog;
+}
+
+export function renderCodemodeBuiltinsSection(
+  tools: readonly ToolRegistration[],
+  extensions: readonly Extension[],
+  offered: readonly ToolRegistration[] = [],
+): string | undefined {
+  const namespaces = namespacesOf(extensions);
+  const ungrouped = tools.filter(
+    (tool) => namespaces.get(tool.name) === undefined,
+  );
+  const pinned = new Set(ungrouped.map((tool) => tool.name));
+  const parts = [
+    offeredToolsLine(offered.map(toolDeclarationOf)),
+    ungrouped.length === 0
+      ? undefined
+      : renderCodemodeSection(
+          { tools: ungrouped.map(toolDeclarationOf), namespaces: [] },
+          0,
+          pinned,
+        ),
+  ].filter((part): part is string => part !== undefined);
+  return parts.length === 0 ? undefined : parts.join("\n");
+}
+
+export function renderCodemodeNamespacesSection(
+  extensions: readonly Extension[],
+): string | undefined {
+  const declared = declaredNamespacesSorted(extensions);
+  if (declared.length === 0) {
+    return undefined;
+  }
+  const lines = [NAMESPACES_HEADING];
+  for (const namespace of declared) {
+    const summary = summarizeNamespaceDescription(namespace.description);
+    lines.push(`- ${namespace.name}${summary ? `: ${summary}` : ""}`);
+  }
+  return lines.join("\n");
+}
+
+export function renderCodemodeSectionsFor(
+  mode: CodeMode,
+  toolExtensions: readonly Extension[],
+): { builtins: string | null; namespaces: string | null } {
+  if (mode === "direct") {
+    return { builtins: null, namespaces: null };
+  }
+  const composed = new Map<string, ToolRegistration>();
+  for (const extension of toolExtensions) {
+    for (const tool of extension.tools ?? []) {
+      composed.set(tool.name, tool);
+    }
+  }
+  const all = [...composed.values()];
+  const callable = all.filter(
+    (tool) =>
+      (tool.callers === undefined || tool.callers.includes("tools")) &&
+      !tool.name.startsWith(CODEMODE_INTERNAL_PREFIX) &&
+      tool.deferred !== true,
+  );
+  const offered =
+    mode === "both"
+      ? callable.filter(
+          (tool) =>
+            tool.callers === undefined || tool.callers.includes("model"),
+        )
+      : [];
+  const offeredSet = new Set(offered);
+  const scriptOnly = callable.filter((tool) => !offeredSet.has(tool));
+  return {
+    builtins:
+      renderCodemodeBuiltinsSection(scriptOnly, toolExtensions, offered) ??
+      null,
+    namespaces: renderCodemodeNamespacesSection(toolExtensions) ?? null,
+  };
+}
 
 function shortLine(text: string): string | undefined {
   const line = text.replace(/\s+/gu, " ").trim();
@@ -530,7 +697,7 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
   const original = createCodemodeExtension({
     sandbox,
     models: false,
-    inlineBudget: SCRIPT_TOOLS_BUDGET_TOKENS,
+    inlineBudget: 0,
   });
   let codemodeTool: ToolRegistration | undefined;
   const tools = (original.tools ?? []).map((tool): ToolRegistration => {
@@ -543,8 +710,18 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
       context: Context,
     ): Promise<ToolExecutionResult> => {
       const script = scriptInput(input);
+      const toolApi =
+        args.outputs === undefined
+          ? api
+          : (Object.create(api, {
+              env: {
+                value: args.outputs.envFor(api.conversationId, api.taskId),
+                enumerable: true,
+                configurable: true,
+              },
+            }) as ToolExecutionApi);
       const result = await lineAdded.run(script.lineAdded, () =>
-        tool.execute(script.input as never, api, context),
+        tool.execute(script.input as never, toolApi, context),
       );
       args.scripts.ended(api.callId);
       if ("kind" in result && result.kind !== undefined) {
@@ -591,7 +768,30 @@ export function createCodeMode(args: CodeModeArgs): CodeModeParts {
     throw new Error("pi-durable's code mode extension has no codemode tool");
   }
   const offered = codemodeTool;
-  const codemode = defineExtension({ ...original, tools });
+  const builtinsSection = section(CODEMODE_BUILTINS_SECTION_KEY, (input) => {
+    const callable = input.agent.callable.filter(
+      (tool) =>
+        !tool.name.startsWith(CODEMODE_INTERNAL_PREFIX) &&
+        tool.deferred !== true,
+    );
+    const offeredTools = callable.filter((tool) =>
+      input.agent.tools.some((candidate) => candidate.name === tool.name),
+    );
+    const offeredSet = new Set(offeredTools);
+    return renderCodemodeBuiltinsSection(
+      callable.filter((tool) => !offeredSet.has(tool)),
+      input.agent.extensions,
+      offeredTools,
+    );
+  });
+  const namespacesSection = section(CODEMODE_NAMESPACES_SECTION_KEY, (input) =>
+    renderCodemodeNamespacesSection(input.agent.extensions),
+  );
+  const codemode = defineExtension({
+    ...original,
+    tools,
+    sections: [builtinsSection, namespacesSection],
+  });
   const rows = defineExtension({ name: "bb.rows", hooks: args.hooks });
   const always =
     args.jobs === undefined

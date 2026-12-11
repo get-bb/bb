@@ -21,8 +21,16 @@ import {
   ECHO_MODEL_ID,
   ECHO_PROVIDER,
 } from "./echo-model.js";
+import { accountPoolRequestOptions } from "./sign-ins/account-pool.js";
+import {
+  accountLabel,
+  accountOptionId,
+  accountProvider,
+  providerOfAccount,
+} from "./sign-ins/accounts.js";
 import { reason } from "./sign-ins/flows.js";
-import { inOfferedOrder, nameOf } from "./sign-ins/providers.js";
+import { partitionOfferedModels } from "./model-order.js";
+import { nameOf } from "./sign-ins/providers.js";
 import type { SignInStore } from "./sign-ins/store.js";
 
 export const WHERE_TO_SIGN_IN = "Settings, Plugins, bb harness";
@@ -57,6 +65,14 @@ const LEVEL_WORDS: Record<string, string> = {
 const REFUSED_SIGN_IN =
   /\b(?:401|403)\b|authenticat|unauthori[sz]ed|invalid[ _-]?(?:x-)?api[ _-]?key|invalid bearer|permission_error|oauth token/iu;
 
+export interface AccountOption {
+  id: string;
+  label: string;
+  type: "select";
+  value: string;
+  values: { id: string; label: string; description?: string }[];
+}
+
 export interface OfferedModel {
   id: string;
   displayName: string;
@@ -64,6 +80,13 @@ export interface OfferedModel {
   supportedReasoningEfforts: { reasoningEffort: string; description: string }[];
   defaultReasoningEffort: string;
   isDefault: boolean;
+  sessionOptions?: AccountOption[];
+}
+
+export interface ModelChoices {
+  model?: string | undefined;
+  reasoningLevel?: string | undefined;
+  sessionOptions?: Readonly<Record<string, string | boolean>> | undefined;
 }
 
 export interface AgentSettings {
@@ -71,14 +94,18 @@ export interface AgentSettings {
   thinkingLevel?: ModelThinkingLevel;
 }
 
+export interface OfferedModelCatalog {
+  models: OfferedModel[];
+  selectedOnlyModels: OfferedModel[];
+}
+
 export interface AgentModels {
   readonly models: Models;
   list(): OfferedModel[];
+  listCatalog(): OfferedModelCatalog;
   refFor(model: string | null | undefined): ModelRef;
-  settingsFor(options: {
-    model?: string | undefined;
-    reasoningLevel?: string | undefined;
-  }): AgentSettings;
+  settingsFor(options: ModelChoices, current?: ModelRef): AgentSettings;
+  accountOptionsFor(model: ModelRef): AccountOption[];
   contextWindowOf(model: ModelRef): number | null;
   credentialFor(
     providerId: string,
@@ -136,11 +163,82 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
   }
 
   function sync(): void {
+    const bases = new Map<string, Provider>();
     for (const provider of args.providers()) {
+      bases.set(provider.id, provider);
       if (inner.getProvider(provider.id) === undefined) {
         inner.setProvider(provider);
       }
     }
+    for (const accountId of Object.keys(args.store.records())) {
+      const base = bases.get(providerOfAccount(accountId));
+      if (base === undefined || accountId === base.id) {
+        continue;
+      }
+      const index = args.store
+        .accounts(base.id)
+        .findIndex((account) => account.id === accountId);
+      const label = accountLabel(
+        args.store.accounts(base.id)[index]?.label,
+        index,
+      );
+      const name = `${nameOf(base)} (${label})`;
+      if (inner.getProvider(accountId)?.name !== name) {
+        inner.setProvider(accountProvider(base, accountId, name));
+      }
+    }
+  }
+
+  function usableAccounts(provider: Provider) {
+    return args.store
+      .accounts(provider.id)
+      .filter((account) =>
+        account.type === "oauth"
+          ? provider.auth.oauth !== undefined
+          : provider.auth.apiKey !== undefined,
+      );
+  }
+
+  function baseOf(providerId: string): Provider | undefined {
+    return args
+      .providers()
+      .find((provider) => provider.id === providerOfAccount(providerId));
+  }
+
+  function defaultAccountOf(provider: Provider): string | undefined {
+    const usable = usableAccounts(provider);
+    const chosen = args.store.defaultAccount(provider.id);
+    return usable.find((account) => account.id === chosen)?.id ?? usable[0]?.id;
+  }
+
+  function accountOption(
+    provider: Provider,
+    value: string,
+  ): AccountOption | undefined {
+    const usable = usableAccounts(provider);
+    if (usable.length < 2) {
+      return undefined;
+    }
+    const all = args.store.accounts(provider.id);
+    const chosen = args.store.defaultAccount(provider.id);
+    return {
+      id: accountOptionId(provider.id),
+      label: `${nameOf(provider)} account`,
+      type: "select",
+      value: usable.some((account) => account.id === value)
+        ? value
+        : (defaultAccountOf(provider) ?? value),
+      values: usable.map((account) => ({
+        id: account.id,
+        label: accountLabel(
+          account.label,
+          all.findIndex((kept) => kept.id === account.id),
+        ),
+        ...(account.id === chosen
+          ? { description: "The account new threads use" }
+          : {}),
+      })),
+    };
   }
 
   function providerName(providerId: string): string {
@@ -186,6 +284,7 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
       if (signal?.aborted === true) {
         throw error;
       }
+      await args.store.markRanOut(model.provider).catch(() => undefined);
       return `The sign-in to ${name} has run out and could not be renewed (${reason(error)}). Sign in to ${name} again under ${WHERE_TO_SIGN_IN}, then send the message again.`;
     }
     return null;
@@ -194,6 +293,7 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
   type StreamName = "stream" | "streamSimple";
   interface StreamOptions {
     signal?: AbortSignal;
+    sessionId?: string;
     onPayload?: PayloadHook;
   }
   type InnerStream = (
@@ -225,6 +325,7 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
           }
           const made = make(model, context, {
             ...options,
+            ...accountPoolRequestOptions(model, options?.sessionId),
             onPayload: askingLongestCache(options?.onPayload),
           });
           for await (const event of made) {
@@ -303,52 +404,83 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
     };
   }
 
+  function listCatalog(): OfferedModelCatalog {
+    sync();
+    const listed: OfferedModel[] = [];
+    const selectedOnlyModels: OfferedModel[] = [];
+    for (const provider of args.providers()) {
+      const chosen = defaultAccountOf(provider);
+      if (chosen === undefined) {
+        continue;
+      }
+      const option = accountOption(provider, chosen);
+      const { primary, selectedOnly } = partitionOfferedModels(
+        provider.getModels(),
+      );
+      for (const model of primary) {
+        listed.push({
+          ...offered(model, provider),
+          ...(option === undefined ? {} : { sessionOptions: [option] }),
+        });
+      }
+      for (const model of selectedOnly) {
+        selectedOnlyModels.push({
+          ...offered(model, provider),
+          ...(option === undefined ? {} : { sessionOptions: [option] }),
+        });
+      }
+    }
+    if (args.offerEcho()) {
+      listed.push({
+        id: ECHO_MODEL_ID,
+        displayName: "Echo",
+        description:
+          "A scripted model for development that needs no sign-in: it repeats the message.",
+        supportedReasoningEfforts: [
+          { reasoningEffort: "medium", description: "Medium" },
+        ],
+        defaultReasoningEffort: "medium",
+        isDefault: false,
+      });
+    }
+    const first = listed[0];
+    if (first !== undefined) {
+      listed[0] = { ...first, isDefault: true };
+    }
+    return { models: listed, selectedOnlyModels };
+  }
+
   return {
     models,
 
     list() {
-      sync();
-      const records = args.store.records();
-      const listed: OfferedModel[] = [];
-      for (const provider of args.providers()) {
-        const record = records[provider.id];
-        if (record === undefined) {
-          continue;
-        }
-        const handled =
-          record.type === "oauth" ? provider.auth.oauth : provider.auth.apiKey;
-        if (handled === undefined) {
-          continue;
-        }
-        for (const model of inOfferedOrder(provider.getModels())) {
-          listed.push(offered(model, provider));
-        }
-      }
-      if (args.offerEcho()) {
-        listed.push({
-          id: ECHO_MODEL_ID,
-          displayName: "Echo",
-          description:
-            "A scripted model for development that needs no sign-in: it repeats the message.",
-          supportedReasoningEfforts: [
-            { reasoningEffort: "medium", description: "Medium" },
-          ],
-          defaultReasoningEffort: "medium",
-          isDefault: false,
-        });
-      }
-      const first = listed[0];
-      if (first !== undefined) {
-        listed[0] = { ...first, isDefault: true };
-      }
-      return listed;
+      return listCatalog().models;
     },
+
+    listCatalog,
 
     refFor,
 
-    settingsFor(options) {
+    settingsFor(options, current) {
       sync();
-      const ref = refFor(options.model);
+      const named = refFor(options.model);
+      const base = baseOf(named.provider);
+      let ref = named;
+      if (base !== undefined && named.provider !== ECHO_PROVIDER) {
+        const usable = new Set(
+          usableAccounts(base).map((account) => account.id),
+        );
+        const picked = options.sessionOptions?.[accountOptionId(base.id)];
+        const account =
+          typeof picked === "string" && usable.has(picked)
+            ? picked
+            : current !== undefined &&
+                providerOfAccount(current.provider) === base.id &&
+                usable.has(current.provider)
+              ? current.provider
+              : defaultAccountOf(base);
+        ref = { provider: account ?? base.id, modelId: named.modelId };
+      }
       const model = inner.getModel(ref.provider, ref.modelId);
       const asked =
         options.reasoningLevel === undefined
@@ -358,6 +490,23 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
         return { model: ref };
       }
       return { model: ref, thinkingLevel: clampThinkingLevel(model, asked) };
+    },
+
+    accountOptionsFor(ref) {
+      sync();
+      const options: AccountOption[] = [];
+      for (const provider of args.providers()) {
+        const option = accountOption(
+          provider,
+          providerOfAccount(ref.provider) === provider.id
+            ? ref.provider
+            : (defaultAccountOf(provider) ?? provider.id),
+        );
+        if (option !== undefined) {
+          options.push(option);
+        }
+      }
+      return options;
     },
 
     contextWindowOf(ref) {
@@ -373,14 +522,22 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
 
     async credentialFor(providerId, signal) {
       sync();
+      const base = baseOf(providerId);
+      const accountId =
+        base === undefined
+          ? undefined
+          : providerId === base.id
+            ? defaultAccountOf(base)
+            : providerId;
       if (
-        inner.getProvider(providerId) === undefined ||
-        args.store.records()[providerId] === undefined
+        accountId === undefined ||
+        inner.getProvider(accountId) === undefined ||
+        args.store.records()[accountId] === undefined
       ) {
         return undefined;
       }
-      const auth = await inner.getAuth(providerId, signal ? { signal } : {});
-      return auth === undefined ? undefined : args.store.read(providerId);
+      const auth = await inner.getAuth(accountId, signal ? { signal } : {});
+      return auth === undefined ? undefined : args.store.read(accountId);
     },
   };
 }

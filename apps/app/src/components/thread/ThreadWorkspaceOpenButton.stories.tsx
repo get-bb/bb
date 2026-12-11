@@ -91,7 +91,7 @@ function OpenMenuThreadWorkspaceOpenButtonStory() {
   useEffect(() => {
     const frameId = window.requestAnimationFrame(() => {
       const trigger = rootRef.current?.querySelector<HTMLButtonElement>(
-        'button[aria-label="Choose another app to open workspace"]',
+        'button[aria-label="Choose another app to open folder"]',
       );
       trigger?.dispatchEvent(
         new PointerEvent("pointerdown", {

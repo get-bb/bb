@@ -31,6 +31,7 @@ import {
   restoreDiffViewedFilesTable,
   dropQueuedMessageEditHeldUntilColumn,
   rewindQueuedMessageStateMigration,
+  dropUsersSchema,
 } from "./helpers/rewind.js";
 import { defaultAppSettings } from "@bb/domain";
 import {
@@ -51,6 +52,7 @@ import {
   prepareMigratedConnectionTemplate,
 } from "../src/testing.js";
 
+import { getOwnerUserId } from "../src/data/users.js";
 type InsertMigrationParameters = [string, number];
 type DeleteMigrationParameters = [number];
 type DeleteMigrationsParameters = [number, number, number, number];
@@ -1670,6 +1672,7 @@ describe("migrate", () => {
         },
       });
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
@@ -2448,20 +2451,24 @@ describe("migrate", () => {
         },
       });
       const source = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
       const sideChat = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         originKind: "fork",
         sourceThreadId: source.id,
       });
       const orphanSideChat = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
       const pluginFork = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         originKind: "fork",
@@ -2527,16 +2534,19 @@ describe("migrate", () => {
         },
       });
       const sourceWithHistory = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         status: "idle",
       });
       const sourceWithoutHistory = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         status: "idle",
       });
       const sideChatWithHistory = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         originKind: "fork",
         projectId: project.id,
         providerId: "codex",
@@ -2544,6 +2554,7 @@ describe("migrate", () => {
         status: "idle",
       });
       const sideChatWithoutHistory = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         originKind: "fork",
         projectId: project.id,
         providerId: "codex",
@@ -2556,11 +2567,13 @@ describe("migrate", () => {
         )
         .run(sideChatWithHistory.id, sideChatWithoutHistory.id);
       const regularThread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         status: "idle",
       });
       const workspaceWriteQueue = createQueuedThreadMessage(db, noopNotifier, {
+        senderUserId: null,
         threadId: regularThread.id,
         content: [
           { type: "text", text: "legacy workspace write", mentions: [] },
@@ -2575,6 +2588,7 @@ describe("migrate", () => {
         systemNotice: null,
       });
       const inheritedQueue = createQueuedThreadMessage(db, noopNotifier, {
+        senderUserId: null,
         threadId: sideChatWithHistory.id,
         content: [{ type: "text", text: "legacy side chat", mentions: [] }],
         model: "gpt-5",
@@ -2587,6 +2601,7 @@ describe("migrate", () => {
         systemNotice: null,
       });
       const fallbackQueue = createQueuedThreadMessage(db, noopNotifier, {
+        senderUserId: null,
         threadId: sideChatWithoutHistory.id,
         content: [{ type: "text", text: "legacy fallback", mentions: [] }],
         model: "gpt-5",
@@ -2760,6 +2775,7 @@ describe("migrate", () => {
         },
       });
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
@@ -2812,6 +2828,7 @@ describe("migrate", () => {
 
     try {
       migrate(db);
+      dropUsersSchema(db);
       replaceAppliedMigrationHash({
         db,
         createdAt: threadSearchMigrationWhen,
@@ -2855,6 +2872,7 @@ describe("migrate", () => {
 
     try {
       migrate(db);
+      dropUsersSchema(db);
       restoreWideExperimentsTable(db);
       db.$client.exec(`
         INSERT INTO projects (id, name, created_at, updated_at)
@@ -3117,6 +3135,7 @@ describe("migrate", () => {
 
     try {
       migrate(db);
+      dropUsersSchema(db);
       db.$client
         .prepare("DROP INDEX IF EXISTS `threads_source_origin_idx`")
         .run();
@@ -4650,10 +4669,12 @@ describe("migrate", () => {
         },
       });
       const live = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
       const archived = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
@@ -4899,16 +4920,19 @@ describe("migrate", () => {
         },
       });
       const originKindSideChat = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         originKind: "fork",
       });
       restoreLegacyThreadOriginColumn(db);
       const legacyOriginSideChat = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });
       const fork = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
         originKind: "fork",
@@ -4967,6 +4991,7 @@ describe("migrate", () => {
         },
       });
       const thread = createThread(db, noopNotifier, {
+        createdByUserId: getOwnerUserId(db),
         projectId: project.id,
         providerId: "codex",
       });

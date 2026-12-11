@@ -130,4 +130,73 @@ describe("the store of sign-ins", () => {
     expect(first).toMatch(/^[0-9a-f-]{36}$/u);
     expect(createSignInStore({ directory }).deviceId()).toBe(first);
   });
+  it("keeps more than one account of a provider, in the order they were added, with the one new threads use", async () => {
+    let clock = 1_000;
+    const store = createSignInStore({ directory, now: () => clock });
+    expect(store.newAccountId("anthropic")).toBe("anthropic");
+    expect(store.defaultAccount("anthropic")).toBeUndefined();
+    await store.put("anthropic", { type: "api_key", key: "sk-first" });
+    const second = store.newAccountId("anthropic");
+    expect(second).toMatch(/^anthropic#[0-9a-f]{8}$/u);
+    clock = 2_000;
+    await store.put(second, oauth("token-second", 9_000), "Work");
+    clock = 3_000;
+    await store.put(
+      "anthropic",
+      { type: "api_key", key: "sk-first-again" },
+      "ignored",
+    );
+    await store.put("openai", { type: "api_key", key: "sk-other" });
+
+    expect(store.accounts("anthropic")).toEqual([
+      {
+        id: "anthropic",
+        provider: "anthropic",
+        label: "ignored",
+        type: "api_key",
+        at: 3_000,
+      },
+      {
+        id: second,
+        provider: "anthropic",
+        label: "Work",
+        type: "oauth",
+        at: 2_000,
+        expires: 9_000,
+      },
+    ]);
+    expect(store.defaultAccount("anthropic")).toBe("anthropic");
+    await store.setDefault(second);
+    expect(store.defaultAccount("anthropic")).toBe(second);
+    await store.rename(second, "  Personal ");
+    await store.rename("anthropic", "");
+    const later = createSignInStore({ directory });
+    expect(
+      later.accounts("anthropic").map((account) => [account.id, account.label]),
+    ).toEqual([
+      ["anthropic", undefined],
+      [second, "Personal"],
+    ]);
+    expect(later.defaultAccount("anthropic")).toBe(second);
+    expect(await later.read(second)).toEqual(oauth("token-second", 9_000));
+
+    await later.delete(second);
+    expect(later.defaultAccount("anthropic")).toBe("anthropic");
+    await later.delete("anthropic");
+    expect(later.accounts("anthropic")).toEqual([]);
+    expect(later.newAccountId("anthropic")).toBe("anthropic");
+    await expect(later.setDefault(second)).rejects.toThrow(/no account/u);
+  });
+
+  it("remembers that an account's sign-in ran out until it is signed in to again", async () => {
+    const store = createSignInStore({ directory, now: () => 1_000 });
+    await store.put("anthropic", oauth("token-first", 9_000));
+    await store.markRanOut("anthropic");
+    await store.markRanOut("anthropic#missing");
+    expect(createSignInStore({ directory }).accounts("anthropic")).toEqual([
+      expect.objectContaining({ id: "anthropic", ranOut: true }),
+    ]);
+    await store.put("anthropic", oauth("token-again", 19_000));
+    expect(store.accounts("anthropic")[0]).not.toHaveProperty("ranOut");
+  });
 });

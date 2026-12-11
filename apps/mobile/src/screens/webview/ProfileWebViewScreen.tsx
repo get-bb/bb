@@ -160,7 +160,12 @@ export function ProfileWebViewScreen() {
 
   const onFileDownload = useShellFileSaver();
 
+  const voiceServerUrl =
+    Platform.OS === "ios" && profile?.serverUrl.startsWith("https://")
+      ? profile.serverUrl
+      : null;
   const bridge = useShellBridge(webViewRef, {
+    voiceServerUrl,
     onReady: (path) => {
       setLoad({ kind: "ready" });
       setOpenPath(null);
@@ -325,6 +330,7 @@ export function ProfileWebViewScreen() {
         "open-external",
         "safe-area",
         "open-native",
+        ...(voiceServerUrl ? (["voice-recording"] as const) : []),
       ],
       ...(profile.mode === "direct"
         ? { deviceAccess: profile.access === null ? "adopt" : "sign-in" }
@@ -333,7 +339,7 @@ export function ProfileWebViewScreen() {
         ? { nativeDownloads: true as const }
         : {}),
     };
-  }, [profile, safeArea, sourceUrl]);
+  }, [profile, safeArea, sourceUrl, voiceServerUrl]);
 
   const retry = useCallback(() => {
     setLoad({ kind: "loading" });
@@ -507,6 +513,7 @@ export function ProfileWebViewScreen() {
         }
         onLoadStart={() => {
           pageNavigates.current = false;
+          bridge.resetVoice();
         }}
         onNavigationStateChange={(state) => {
           canGoBack.current = state.canGoBack;
@@ -529,7 +536,10 @@ export function ProfileWebViewScreen() {
           if (statusCode >= 400)
             setLoad({ kind: "http-error", status: statusCode });
         }}
-        onContentProcessDidTerminate={retry}
+        onContentProcessDidTerminate={() => {
+          bridge.resetVoice();
+          retry();
+        }}
         onRenderProcessGone={retry}
       />
       {screen.serverErrorStatus !== null ? (

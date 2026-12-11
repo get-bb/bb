@@ -8,7 +8,10 @@
     "lib": ["ES2022", "DOM"],
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@/*": ["../../packages/shared-ui/src/*"]
+    }
   },
   "include": [
     "server.ts",

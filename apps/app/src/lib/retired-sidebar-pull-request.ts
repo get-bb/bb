@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import type { InstalledPlugin } from "@bb/server-contract";
+import type { PluginShellSummary } from "@bb/server-contract";
 import {
   githubPrStatusRpcContract,
   type PullRequest,
 } from "bb-plugin-bb--github-pr-status/contract";
 import { GITHUB_PR_STATUS_PLUGIN_ID } from "bb-plugin-bb--github-pr-status/read-contract";
 import { useRefetchOnShowAndFocus } from "bb-plugin-bb--github-pr-status/refetch-on-show";
-import { pluginListQueryOptions } from "@/hooks/queries/plugin-settings-queries";
+import { pluginShellSummaryQueryOptions } from "@/hooks/queries/plugin-shell-summary-queries";
 import { experimental_useRpcKeyedQuery as useRpcKeyedQuery } from "@/lib/plugin-sdk-hooks";
 
 export interface EnvironmentPullRequestState {
@@ -14,7 +14,7 @@ export interface EnvironmentPullRequestState {
   pullRequest: PullRequest | null;
 }
 
-function selectPrStatusEnabled(plugins: InstalledPlugin[]): boolean {
+function selectPrStatusEnabled(plugins: PluginShellSummary[]): boolean {
   return plugins.some(
     (plugin) => plugin.id === GITHUB_PR_STATUS_PLUGIN_ID && plugin.enabled,
   );
@@ -26,7 +26,8 @@ export function useRetiredSidebarEnvironmentPullRequest(
 ): EnvironmentPullRequestState {
   const requested = (options.enabled ?? true) && Boolean(environmentId);
   const plugin = useQuery({
-    ...pluginListQueryOptions({ enabled: requested }),
+    ...pluginShellSummaryQueryOptions(),
+    enabled: requested,
     select: selectPrStatusEnabled,
   });
   const enabled = requested && plugin.data !== false;

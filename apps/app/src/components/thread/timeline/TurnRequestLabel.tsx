@@ -1,6 +1,6 @@
 import type { TimelineConversationTurnRequest } from "@bb/server-contract";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
-import { cn } from "@bb/shared-ui/lib/utils";
 import { turnRequestLabel } from "@bb/client-core";
 
 interface TurnRequestLabelProps {
@@ -19,14 +19,13 @@ export function TurnRequestLabel({
   const isPendingSteer =
     turnRequest.kind === "steer" && turnRequest.status === "pending";
   return (
-    <span
-      className={cn(
-        "shrink-0 whitespace-nowrap text-xs leading-none text-muted-foreground",
-        isPendingSteer && "animate-shine",
-      )}
+    <ActivityMotion
+      motion="shine"
+      active={isPendingSteer}
+      className="shrink-0 whitespace-nowrap text-xs leading-none text-muted-foreground"
     >
       <Icon name={icon} className="mr-1 inline-block size-3 align-middle" />
       {label}
-    </span>
+    </ActivityMotion>
   );
 }

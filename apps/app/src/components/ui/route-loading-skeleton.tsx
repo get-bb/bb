@@ -17,7 +17,7 @@ import { useEffect, type ReactNode } from "react";
 interface RouteLoadingSkeletonProps {
   children?: ReactNode;
   isBoundedPane: boolean;
-  variant?: "default" | "root-compose";
+  variant: "thread" | "root-compose" | "page";
 }
 
 let mountedRouteLoadingSkeletons = 0;
@@ -33,7 +33,7 @@ const STANDALONE_SHELL_BLEED_CLASS =
 export function RouteLoadingSkeleton({
   children,
   isBoundedPane,
-  variant = "default",
+  variant,
 }: RouteLoadingSkeletonProps) {
   const isRootCompose = variant === "root-compose";
   const isCompactViewport = useIsCompactViewport();
@@ -93,7 +93,7 @@ export function RouteLoadingSkeleton({
             <Skeleton className="h-3 w-24 max-md:w-12" />
           </div>
         </div>
-      ) : (
+      ) : variant === "thread" ? (
         <>
           <div className="mx-auto min-h-0 w-full max-w-[760px] flex-1 overflow-hidden px-4 pt-4">
             {children}
@@ -108,7 +108,7 @@ export function RouteLoadingSkeleton({
             )}
           </div>
         </>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -130,6 +130,11 @@ export interface ProviderAdapter {
     message: string,
     headers?: HeadersInit,
   ): Response;
+  quotaExhaustedResponse(
+    message: string,
+    resetAt: number | null,
+    headers: HeadersInit,
+  ): Response;
 }
 
 export function oauthSecretDueForRefresh(

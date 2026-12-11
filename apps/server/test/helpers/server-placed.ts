@@ -139,6 +139,50 @@ export function send(
   );
 }
 
+export function sendClearCommand(harness: TestAppHarness, threadId: string) {
+  return api<{ delivery: string; messageSequence: number | null }>(
+    harness,
+    "POST",
+    `/threads/${threadId}/send`,
+    {
+      input: [
+        {
+          type: "text",
+          text: "/clear",
+          mentions: [
+            {
+              start: 0,
+              end: "/clear".length,
+              resource: {
+                kind: "command",
+                trigger: "/",
+                name: "clear",
+                source: "command",
+                origin: "builtin",
+                label: "clear",
+                argumentHint: null,
+              },
+            },
+          ],
+        },
+      ],
+      mode: "auto",
+    },
+  );
+}
+
+export function contextClears(
+  harness: TestAppHarness,
+  threadId: string,
+): number {
+  return storedRows(harness, threadId).filter(
+    (row) =>
+      row.type === "system/operation" &&
+      row.data.operation === "context_clear" &&
+      row.data.status === "completed",
+  ).length;
+}
+
 export function waitForStatus(
   harness: TestAppHarness,
   threadId: string,

@@ -61,6 +61,8 @@ export interface FakeAuthServer {
   expireAccessTokens(): void;
   expireRefreshTokens(): void;
   failTokenRequests(status: number | null): void;
+  forgetRegistrations(always?: boolean): void;
+  forgetClient(clientId: string): void;
 }
 
 interface Grant {
@@ -78,6 +80,8 @@ interface PendingApproval {
 const clientDocumentSchema = z.object({
   client_id: z.string(),
   redirect_uris: z.array(z.string()),
+  token_endpoint_auth_method: z.string().optional(),
+  token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
 });
 
 const registrationSchema = z.object({
@@ -184,6 +188,14 @@ export function createFakeAuthServer(
     if (!response.ok) return null;
     const document = clientDocumentSchema.safeParse(await response.json());
     if (!document.success || document.data.client_id !== clientId) return null;
+    const {
+      token_endpoint_auth_method: one,
+      token_endpoint_auth_methods_supported: all,
+    } = document.data;
+    const methods = all ?? (one === undefined ? ["none"] : [one]);
+    if (!methods.includes("none")) return null;
+    if (one !== undefined && all !== undefined && !all.includes(one))
+      return null;
     return { clientId, redirectUris: document.data.redirect_uris };
   }
 
@@ -396,6 +408,9 @@ export function createFakeAuthServer(
     );
   }
 
+  const registered = new Set<string>();
+  let forgetful = false;
+
   async function register(request: Request): Promise<Response> {
     if (!advertise.registration)
       return oauthError(404, "not_found", "registration is off");
@@ -410,11 +425,13 @@ export function createFakeAuthServer(
     const method = body.data.token_endpoint_auth_method ?? "none";
     const clientSecret = method === "none" ? undefined : secret("cs");
     if (clientSecret !== undefined) issued.add(clientSecret);
-    clients.set(clientId, {
-      clientId,
-      redirectUris: body.data.redirect_uris,
-      ...(clientSecret === undefined ? {} : { clientSecret }),
-    });
+    registered.add(clientId);
+    if (!forgetful)
+      clients.set(clientId, {
+        clientId,
+        redirectUris: body.data.redirect_uris,
+        ...(clientSecret === undefined ? {} : { clientSecret }),
+      });
     return Response.json(
       {
         client_id: clientId,
@@ -456,6 +473,13 @@ export function createFakeAuthServer(
     },
     failTokenRequests(status) {
       failWith = status;
+    },
+    forgetRegistrations(always = false) {
+      for (const clientId of registered) clients.delete(clientId);
+      forgetful = always;
+    },
+    forgetClient(clientId) {
+      clients.delete(clientId);
     },
     async fetch(resource, init) {
       const request = new Request(resource, init);

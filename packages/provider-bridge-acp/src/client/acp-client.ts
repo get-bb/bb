@@ -7,6 +7,7 @@ import {
   type ClientConnection,
 } from "@agentclientprotocol/sdk";
 import type { Readable, Writable } from "node:stream";
+import { BRIDGE_JSON_RPC_ERRORS } from "@bb/provider-bridge-protocol";
 import { isJsonObject, readString } from "../session/decode.js";
 import type { AcpJsonObject } from "../session/session-types.js";
 import {
@@ -83,6 +84,7 @@ export interface AcpClient {
 }
 
 export class AcpRequestTimeoutError extends Error {
+  readonly code = BRIDGE_JSON_RPC_ERRORS.PROVIDER_TIMEOUT;
   readonly method: string;
   readonly timeoutMs: number;
 

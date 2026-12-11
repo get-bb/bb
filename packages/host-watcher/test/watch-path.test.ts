@@ -164,6 +164,43 @@ describe("watchPathChanges", () => {
     await stopWatching();
   });
 
+  it.each([
+    ["win32", "windows"],
+    ["linux", undefined],
+  ] as const)(
+    "on %s subscribes with backend %s so Windows skips the watchman console probe",
+    async (platform, expectedBackend) => {
+      const watchedRoot = await makeTempDir("bb-watch-path-backend-");
+      const subscribedOptions: ParcelWatcherSubscribeArgs[2][] = [];
+      const { watchPathChanges } = await importWatchPathWithMockedWatcher({
+        subscribeImplementation: async (args) => {
+          subscribedOptions.push(args[2]);
+          return { unsubscribe: async () => undefined };
+        },
+      });
+      const realPlatform = process.platform;
+      Object.defineProperty(process, "platform", { value: platform });
+      try {
+        const stopWatching = watchPathChanges(watchedRoot, {
+          onChange: () => undefined,
+          onWatchError: () => undefined,
+        });
+        await waitFor(
+          () => subscribedOptions.length,
+          (count) => count === 1,
+        );
+        await stopWatching();
+      } finally {
+        Object.defineProperty(process, "platform", { value: realPlatform });
+      }
+
+      expect(subscribedOptions.map((options) => options?.backend)).toEqual([
+        expectedBackend,
+      ]);
+      expect(subscribedOptions[0]?.ignore).not.toHaveLength(0);
+    },
+  );
+
   it("reports a missing watched path once and retries until it appears", async () => {
     const threadStorageRoot = path.join(os.tmpdir(), "bb-watch-path-missing");
     let pathExistsCallCount = 0;

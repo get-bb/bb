@@ -9,12 +9,14 @@ import {
 } from "react";
 import {
   definePluginApp,
+  experimental_lazy,
   experimental_ProviderIcon as ProviderIcon,
   experimental_useSidebarThreads,
   experimental_usePluginId,
   type ExperimentalSidebarFooterDisclosureProps,
   useBbContext,
 } from "@get-bb/plugin-sdk/app";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -54,7 +56,11 @@ import {
   usageFeedbackMessages,
 } from "./usage-feedback.js";
 
-import { UsageSettings } from "./settings.js";
+const UsageSettings = experimental_lazy(() =>
+  import("./settings.js").then((module) => ({
+    default: module.UsageSettings,
+  })),
+);
 
 export interface UsageStoreSnapshot {
   data: UsageSnapshot | null;
@@ -190,9 +196,9 @@ function formatResetCountdown(resetsAt: string | null): string | null {
 }
 function shortWindowLabel(label: string): string {
   return label
-    .replace(/^Five-hour limit$|^5 hours$/u, "5h")
+    .replace(/^Five-hour limit(?= · |$)|^5 hours$/u, "5h")
     .replace(/^Weekly limit$|^Weekly/u, "7d")
-    .replace(/^Daily limit$/u, "1d");
+    .replace(/^Daily limit(?= · |$)/u, "1d");
 }
 
 function usageToneTextClass(usedPercent: number): string {
@@ -595,6 +601,10 @@ export function ProviderUsageStatusContent({
     ? providers.flatMap((provider) => provider.accounts)
     : (activeProvider?.accounts ?? []);
   const hasActiveUsage = hasReportedUsage(activeAccounts);
+  const hasUsageWindows = activeAccounts.some(
+    (account) =>
+      account.usage?.status === "ok" && account.usage.windows.length > 0,
+  );
   const unavailable = activeMachine?.error != null || snapshot.error !== null;
   const notice: CardNotice | null =
     activeMachine === null
@@ -851,12 +861,12 @@ export function ProviderUsageStatusContent({
           className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring disabled:opacity-50"
           onClick={reload}
         >
-          <Icon
-            name="RotateCcw"
-            aria-hidden="true"
-            className={
-              "size-3.5 " + (snapshot.isRefreshing ? "animate-spin" : "")
-            }
+          <ActivityMotion
+            motion="spin"
+            active={snapshot.isRefreshing}
+            icon="RotateCcw"
+            aria-hidden
+            iconClassName="size-3.5"
           />
         </button>
         <button
@@ -885,6 +895,11 @@ export function ProviderUsageStatusContent({
         }
         className="min-h-0 overflow-y-auto p-2.5"
       >
+        {hasUsageWindows ? (
+          <p className="mb-2 text-2xs font-medium text-subtle-foreground">
+            Quota used
+          </p>
+        ) : null}
         {notice !== null && notice.kind !== "loading" ? (
           <UsageNotice
             notice={notice}

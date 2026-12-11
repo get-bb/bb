@@ -34,6 +34,30 @@ export function nameFromAddress(address: string): string {
   return picked.charAt(0).toUpperCase() + picked.slice(1);
 }
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+
+export function signInCallbackOrigin(origin: string): string | undefined {
+  const url = parse(origin);
+  if (url === null) return undefined;
+  if (url.protocol === "https:") return url.origin;
+  if (
+    url.protocol === "http:" &&
+    (LOOPBACK_HOSTS.has(url.hostname) || url.hostname.endsWith(".localhost"))
+  ) {
+    return url.origin;
+  }
+  return undefined;
+}
+
+export function pastedCallbackUrl(value: string): string | null {
+  const trimmed = value.trim();
+  const url = parse(trimmed);
+  if (url === null || (url.protocol !== "http:" && url.protocol !== "https:")) {
+    return null;
+  }
+  return trimmed;
+}
+
 export interface SignInSummary {
   issuer: string;
   renews: boolean;
@@ -44,9 +68,11 @@ export interface SignInSummary {
 export function signInLabel(
   signIn: SignInSummary | null,
   needsSignIn: boolean,
+  ended = false,
   now: number = Date.now(),
 ): string {
   if (signIn === null) {
+    if (ended) return "The sign-in ended. Sign in again.";
     return needsSignIn
       ? "bb signs in and keeps the token. Agents never see it."
       : "Not signed in";
@@ -63,9 +89,23 @@ export function signInLabel(
   return `Signed in · until ${time}`;
 }
 
+export function reasonSentence(reason: string | null): string {
+  const said = reason?.trim() ?? "";
+  if (said === "") return "";
+  return /[.!?…]["'”’)\]]*$/u.test(said) ? said : `${said}.`;
+}
+
+export function signInEndedText(endedAt: number): string {
+  const time = new Date(endedAt).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  return `The sign-in ended on ${time}. Sign in again.`;
+}
+
 export interface SignInEvent {
   connectionId: string;
-  outcome: "signed_in" | "signed_out" | "failed";
+  outcome: "signed_in" | "signed_out" | "failed" | "ended";
   message: string | null;
 }
 
@@ -77,7 +117,8 @@ export function signInEvent(payload: unknown): SignInEvent | null {
   if (
     outcome !== "signed_in" &&
     outcome !== "signed_out" &&
-    outcome !== "failed"
+    outcome !== "failed" &&
+    outcome !== "ended"
   )
     return null;
   const message =

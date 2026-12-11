@@ -6,9 +6,7 @@ export const ThreadContextCardPaneContext =
 
 export function usePaneState(): ThreadContextCardPaneState | null {
   const state = useContext(ThreadContextCardPaneContext);
-  return state !== null && state.rows.length + state.sections.length > 0
-    ? state
-    : null;
+  return state !== null && state.hasItems ? state : null;
 }
 
 type ThreadContextKind = "banner" | "card";

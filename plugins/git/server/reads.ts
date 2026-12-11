@@ -54,8 +54,8 @@ interface ReadyGitEnvironment {
 }
 
 const NOT_APPLICABLE_MESSAGES = {
-  status: "Workspace status is not available for non-git environments",
-  diff: "Workspace diff is not available for non-git environments",
+  status: "Git status is not available for non-git environments",
+  diff: "Git diff is not available for non-git environments",
 } as const;
 
 function notApplicable(kind: keyof typeof NOT_APPLICABLE_MESSAGES) {
@@ -70,13 +70,13 @@ function workspaceUnavailableMessage(environment: Environment): string {
   switch (environment.status) {
     case "creating":
     case "provisioning":
-      return "Workspace is still starting.";
+      return "Environment is still starting.";
     case "error":
-      return "Workspace setup failed.";
+      return "Environment setup failed.";
     case "destroyed":
-      return "Workspace no longer exists.";
+      return "Environment no longer exists.";
     case "ready":
-      return "Workspace is unavailable.";
+      return "Environment is unavailable.";
   }
 }
 

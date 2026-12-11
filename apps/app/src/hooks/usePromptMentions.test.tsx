@@ -22,6 +22,58 @@ function responseJson(body: unknown): Response {
   });
 }
 
+interface MentionGroupLine {
+  pluginId: string;
+  providerId: string;
+  label: string;
+  items: Array<{
+    itemId: string;
+    title: string;
+    subtitle: string | null;
+    icon: string | null;
+  }>;
+}
+
+function mentionGroup(
+  pluginId: string,
+  providerId: string,
+  titles: string[],
+): MentionGroupLine {
+  return {
+    pluginId,
+    providerId,
+    label: providerId,
+    items: titles.map((title) => ({
+      itemId: `${providerId}:${title}`,
+      title,
+      subtitle: null,
+      icon: null,
+    })),
+  };
+}
+
+function streamedSearch() {
+  const encoder = new TextEncoder();
+  let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+  const response = new Response(
+    new ReadableStream<Uint8Array>({
+      start(next) {
+        controller = next;
+      },
+    }),
+    { headers: { "content-type": "application/x-ndjson" } },
+  );
+  return {
+    response,
+    send(group: MentionGroupLine) {
+      controller?.enqueue(encoder.encode(`${JSON.stringify(group)}\n`));
+    },
+    end() {
+      controller?.close();
+    },
+  };
+}
+
 function urlForFetchInput(input: RequestInfo | URL): string {
   if (typeof input === "string") return input;
   if (input instanceof URL) return input.toString();
@@ -43,25 +95,12 @@ describe("usePromptMentions", () => {
     vi.mocked(sdk.system.config).mockResolvedValue(makeSystemConfig());
     let releaseSecondSearch: (() => void) | null = null;
     let searchCount = 0;
-    const searchResponse = (title: string) =>
-      responseJson({
-        ok: true,
-        groups: [
-          {
-            pluginId: "github",
-            providerId: "issues",
-            label: "GitHub issues",
-            items: [
-              {
-                itemId: `issue:${title}`,
-                title,
-                subtitle: "owner/repo",
-                icon: null,
-              },
-            ],
-          },
-        ],
-      });
+    const searchResponse = (title: string) => {
+      const search = streamedSearch();
+      search.send(mentionGroup("github", "issues", [title]));
+      search.end();
+      return search.response;
+    };
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = urlForFetchInput(input);
       if (url === "/api/v1/plugins/contributions") {
@@ -132,5 +171,91 @@ describe("usePromptMentions", () => {
     await waitFor(() => {
       expect(result.current.isRefreshing).toBe(false);
     });
+  });
+  it("streams provider groups into one search and keeps a slow provider's last results until it reports", async () => {
+    vi.mocked(sdk.system.config).mockResolvedValue(makeSystemConfig());
+    const searches: Array<{
+      query: string | null;
+      stream: ReturnType<typeof streamedSearch>;
+    }> = [];
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = urlForFetchInput(input);
+      if (url === "/api/v1/plugins/contributions") {
+        return Promise.resolve(
+          responseJson({
+            threadActions: [],
+            mentionProviders: [
+              { pluginId: "a", id: "slow", label: "Slow", triggers: ["#"] },
+              { pluginId: "b", id: "fast", label: "Fast", triggers: ["#"] },
+            ],
+          }),
+        );
+      }
+      if (url.startsWith("/api/v1/plugins/mentions/search?")) {
+        const stream = streamedSearch();
+        searches.push({
+          query: new URL(url, "http://localhost").searchParams.get("q"),
+          stream,
+        });
+        return Promise.resolve(stream.response);
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { wrapper } = createQueryClientTestHarness();
+    const { result, rerender } = renderHook(
+      ({
+        mention,
+      }: {
+        mention: { text: string; trigger: PluginMentionTrigger } | null;
+      }) => ({
+        triggers: usePromptMentionTriggers(),
+        ...usePromptMentions(
+          { projectId: "proj_1", environmentId: null },
+          mention,
+        ),
+      }),
+      { wrapper, initialProps: NO_MENTION },
+    );
+    await waitFor(() => {
+      expect(result.current.triggers).toContain("#");
+    });
+    const titles = () =>
+      result.current.results.suggestions.map((item) => item.replacement);
+
+    rerender({ mention: { text: "bug", trigger: "#" } });
+    await waitFor(() => expect(searches).toHaveLength(1));
+    act(() =>
+      searches[0]!.stream.send(mentionGroup("b", "fast", ["fast bug"])),
+    );
+    await waitFor(() => expect(titles()).toEqual(["fast bug"]));
+    expect(result.current.isRefreshing).toBe(true);
+
+    act(() => {
+      searches[0]!.stream.send(mentionGroup("a", "slow", ["slow bug"]));
+      searches[0]!.stream.end();
+    });
+    await waitFor(() => expect(result.current.isRefreshing).toBe(false));
+    expect(titles()).toEqual(["slow bug", "fast bug"]);
+
+    rerender({ mention: { text: "bugs", trigger: "#" } });
+    await waitFor(() => expect(searches).toHaveLength(2));
+    expect(searches[1]!.query).toBe("bugs");
+    act(() =>
+      searches[1]!.stream.send(mentionGroup("b", "fast", ["fast bugs"])),
+    );
+    await waitFor(() =>
+      expect([...titles()].sort()).toEqual(["fast bugs", "slow bug"]),
+    );
+    expect(result.current.isRefreshing).toBe(true);
+
+    act(() => {
+      searches[1]!.stream.send(mentionGroup("a", "slow", []));
+      searches[1]!.stream.end();
+    });
+    await waitFor(() => expect(result.current.isRefreshing).toBe(false));
+    expect(titles()).toEqual(["fast bugs"]);
+    expect(searches).toHaveLength(2);
   });
 });

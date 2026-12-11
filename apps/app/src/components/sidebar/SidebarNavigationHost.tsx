@@ -14,7 +14,7 @@ import { appToast } from "@/components/ui/app-toast";
 import { schedulePluginFrontendReconcile } from "@/lib/plugin-frontend-lazy";
 import { useSidebar } from "@/components/ui/sidebar.js";
 import type { ExperimentalSidebarNavigationSlot } from "@/lib/plugin-slots";
-import { SidebarNavigationCustomizePopoverContent } from "./SidebarNavigationCustomize";
+import { SidebarNavigationCustomizePopoverContent } from "./SidebarNavigationCustomizePopover";
 import type { ResolvedSidebarNavigation } from "./sidebarNavigationProvider";
 
 const SIDEBAR_NAVIGATION_SLOT_KIND = "sidebarNavigation";

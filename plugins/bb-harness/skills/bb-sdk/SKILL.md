@@ -29,7 +29,7 @@ This page lists the names only. Before calling a method whose arguments you do n
 
 ## What a script cannot call
 
-9 of the 283 methods cannot work from a script. Calling one fails with the reason and what to use instead.
+9 of the 285 methods cannot work from a script. Calling one fails with the reason and what to use instead.
 
 - They subscribe to live events: `experimental_desktopBrowsers.subscribe`, `subscribe`.
 - They need a function as an argument: `experimental_access.pairDevice`.
@@ -93,7 +93,7 @@ Detail in `references/plugins.md`: `applyUpdate`, `callRpc`, `catalog.install`, 
 
 projects, their sources, settings and automations.
 
-Detail in `references/projects.md`: `attachments.copy`, ~~`attachments.read`~~, ~~`attachments.upload`~~, `branches`, `commands`, `create`, `defaultExecutionOptions`, `delete`, `deleteMachineEnvironmentVariable`, `fileContent`, `files`, `get`, `list`, `machineEnvironment`, `paths`, `promptHistory`, `reorder`, `replaceMachineEnvironment`, `setMachineEnvironmentVariable`, `sidebarBootstrap`, `sources.add`, `sources.delete`, `sources.experimental_folders.add`, `sources.experimental_folders.list`, `sources.experimental_folders.remove`, `sources.experimental_folders.update`, `sources.update`, `update`
+Detail in `references/projects.md`: `attachments.copy`, ~~`attachments.read`~~, ~~`attachments.upload`~~, `branches`, `commands`, `create`, `defaultExecutionOptions`, `delete`, `deleteMachineEnvironmentVariable`, `fileContent`, `files`, `get`, `list`, `machineEnvironment`, `newThreadExecution`, `paths`, `promptHistory`, `reorder`, `replaceMachineEnvironment`, `setMachineEnvironmentVariable`, `sidebarBootstrap`, `sources.add`, `sources.delete`, `sources.experimental_folders.add`, `sources.experimental_folders.list`, `sources.experimental_folders.remove`, `sources.experimental_folders.update`, `sources.update`, `update`
 
 ## providers
 
@@ -147,7 +147,7 @@ Detail in `references/threadSections.md`: `create`, `delete`, `list`, `update`
 
 threads: read, start, send to, stop, organise.
 
-Detail in `references/threads.md`: `archive`, `archiveAll`, `cancelPlan`, `childSummary`, `clearContext`, `clearGoal`, `compact`, `context`, `conversationOutline`, `count`, `defaultExecutionOptions`, `delete`, `editMessage`, ~~`experimental_export`~~, `experimental_headState`, ~~`experimental_import`~~, `experimental_listAncestors`, `experimental_listCascade`, `experimental_listDescendants`, `experimental_listPluginMetadata`, `experimental_regenerateTitle`, `fork`, `get`, `getPluginMetadata`, `list`, `listRunning`, `markRead`, `markUnread`, `message`, `open`, `output`, `paneAction`, `pin`, `promptHistory`, `reorderPinned`, `resolveMentions`, `restoreEnvironment`, `retry`, `search`, `send`, `spawn`, `stop`, `storageFiles`, `storageLocation`, `storagePaths`, `timeline`, `timelineTurnSummaryDetails`, `unarchive`, `unpin`, `update`, `updatePluginMetadata`, `wait`
+Detail in `references/threads.md`: `archive`, `archiveAll`, `cancelPlan`, `childSummary`, `clearContext`, `clearGoal`, `compact`, `context`, `conversationOutline`, `count`, `defaultExecutionOptions`, `delete`, `editMessage`, ~~`experimental_export`~~, `experimental_headState`, ~~`experimental_import`~~, `experimental_listAncestors`, `experimental_listCascade`, `experimental_listDescendants`, `experimental_listPluginMetadata`, `experimental_regenerateTitle`, `fork`, `get`, `getPluginMetadata`, `list`, `listRunning`, `markRead`, `markUnread`, `message`, `open`, `output`, `paneAction`, `pin`, `promptHistory`, `reorderPinned`, `resolveMentions`, `restoreEnvironment`, `retry`, `search`, `send`, `sidebarPage`, `spawn`, `stop`, `storageFiles`, `storageLocation`, `storagePaths`, `timeline`, `timelineTurnSummaryDetails`, `unarchive`, `unpin`, `update`, `updatePluginMetadata`, `wait`
 
 Detail in `references/threads.events.md`: `events.list`, `events.wait`
 

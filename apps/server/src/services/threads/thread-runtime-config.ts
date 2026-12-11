@@ -2,10 +2,12 @@ import {
   resolveHostEnvironment,
   mergeHostAndProviderEnvironment,
 } from "../hosts/host-environment.js";
+import { THREAD_TOKEN_ENV_NAME } from "@bb/config/app-surface";
 import { getEnvironment, getHost, getProject } from "@bb/db";
 import { PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS } from "@get-bb/plugin-sdk/internal/host-policy";
 import type {
   DynamicTool,
+  DynamicToolNamespace,
   InstructionMode,
   PermissionEscalation,
   Thread,
@@ -99,6 +101,12 @@ interface DynamicToolContribution {
   pluginId: string | null;
 }
 
+// Only agents in the bb server group tools; a machine's agent gets none.
+function withoutNamespace(tool: DynamicTool): DynamicTool {
+  const { namespace, ...rest } = tool;
+  return namespace === undefined ? tool : rest;
+}
+
 function resolveDynamicTools(
   pluginTools: ReturnType<typeof listPluginAgentTools>,
 ): DynamicToolContribution[] {
@@ -146,7 +154,7 @@ async function findReposInsideWorkspaceFolders(
   } catch (error) {
     deps.logger.warn(
       { err: error, environmentId: environment.id },
-      "Could not find git repositories inside the workspace folders",
+      "Could not find git repositories inside the thread's folders",
     );
     return [];
   }
@@ -159,7 +167,7 @@ export async function resolveServerPlacedRuntimeConfig(
   Pick<
     ResolvedThreadRuntimeCommandConfig,
     "dynamicTools" | "instructionMode" | "instructions"
-  >
+  > & { dynamicToolNamespaces: DynamicToolNamespace[] }
 > {
   const { thread } = args;
   const project = getProject(deps.db, thread.projectId);
@@ -238,6 +246,7 @@ export async function resolveServerPlacedRuntimeConfig(
   }
   return {
     dynamicTools: configuration.tools.map((contribution) => contribution.tool),
+    dynamicToolNamespaces: configuration.toolNamespaces,
     instructionMode: "append",
     instructions: instructionSections.join("\n\n"),
   };
@@ -336,18 +345,29 @@ export async function resolveThreadRuntimeCommandConfig(
   const mcpServers = await resolvePluginMcpServers({ context: pluginContext });
   markTurnTraceSpan("runtimeConfig.pluginConfig");
   const contributedEnv = mergeHostAndProviderEnvironment(
-    await resolveHostEnvironment(deps, {
-      hostId: host.id,
-      projectId: project.id,
-    }),
-    await resolvePluginProviderEnv({
-      providerId: args.thread.providerId,
-      context: {
-        threadId: args.thread.id,
-        projectId: project.id,
+    mergeHostAndProviderEnvironment(
+      await resolveHostEnvironment(deps, {
         hostId: host.id,
+        projectId: project.id,
+      }),
+      await resolvePluginProviderEnv({
+        providerId: args.thread.providerId,
+        context: {
+          threadId: args.thread.id,
+          projectId: project.id,
+          hostId: host.id,
+        },
+      }),
+    ),
+    [
+      {
+        name: THREAD_TOKEN_ENV_NAME,
+        value: deps.threadTokens.issue(args.thread.id),
+        source: { core: "thread-token" },
+        reason: "Proves bb CLI calls from this agent come from this thread",
+        recordValue: false,
       },
-    }),
+    ],
   );
   markTurnTraceSpan("runtimeConfig.env");
   const injectedSkillSources = (
@@ -364,8 +384,8 @@ export async function resolveThreadRuntimeCommandConfig(
   const dynamicToolContributions = resolveDynamicTools(
     conditionalConfiguration.tools,
   );
-  const dynamicTools = dynamicToolContributions.map(
-    (contribution) => contribution.tool,
+  const dynamicTools = dynamicToolContributions.map((contribution) =>
+    withoutNamespace(contribution.tool),
   );
   const instructionSections: string[] = [];
   const reposInsideFolders =
@@ -424,7 +444,7 @@ export async function resolveThreadRuntimeCommandConfig(
   }
   if (workspaceAgentContext.agentInstructions) {
     instructionSections.push(
-      `The following workspace instructions come from ${WORKSPACE_AGENT_INSTRUCTIONS_RELATIVE_PATH}:`,
+      `The following folder instructions come from ${WORKSPACE_AGENT_INSTRUCTIONS_RELATIVE_PATH}:`,
       workspaceAgentContext.agentInstructions,
     );
   }

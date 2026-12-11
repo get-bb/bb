@@ -27,8 +27,8 @@ import {
   requireThreadIdOrSelf,
 } from "../helpers.js";
 import {
-  resolveContextThreadId,
   resolveExplicitIdFlag,
+  resolveSenderThreadId,
 } from "../../context-env.js";
 import {
   parseParentNotifications,
@@ -124,7 +124,7 @@ interface ThreadEditMessageCommandOptions {
   self?: boolean;
 }
 
-type ThreadTellDeliveryMode = "auto" | "queue" | "steer";
+type ThreadTellDeliveryMode = "auto" | "queue" | "steer" | "steer-if-supported";
 
 interface PostThreadMessageArgs {
   getUrl: () => string;
@@ -362,7 +362,7 @@ export function registerActionsCommands(
   parent
     .command("restore-environment [id]")
     .description(
-      "Restore the workspace of a thread whose environment was destroyed, when its environment provider supports restoring",
+      "Restore a thread's destroyed environment, when its environment provider supports restoring",
     )
     .option("--self", "Target the current thread (from BB_THREAD_ID)")
     .option("--json", "Print machine-readable JSON output")
@@ -379,13 +379,13 @@ export function registerActionsCommands(
             thread = await sdk.threads.restoreEnvironment({ threadId });
           } catch (err: unknown) {
             throw prependErrorContext(
-              `Failed to restore the workspace for thread ${threadId}`,
+              `Failed to restore the environment for thread ${threadId}`,
               err,
             );
           }
           if (outputJson(opts, thread)) return;
           console.log(
-            `Thread ${threadId} is restoring its workspace (status: ${thread.status})`,
+            `Thread ${threadId} is restoring its environment (status: ${thread.status})`,
           );
         },
       ),
@@ -537,7 +537,7 @@ export function registerActionsCommands(
             return;
           }
           console.log(
-            `Thread ${threadId} message replaced; workspace changes were kept`,
+            `Thread ${threadId} message replaced; file changes were kept`,
           );
         },
       ),
@@ -561,7 +561,7 @@ export function registerActionsCommands(
     .option("--permission-mode <mode>", PERMISSION_MODE_HELP)
     .option(
       "--mode <mode>",
-      "Message mode: steer (default), queue, or auto (steer a live turn, else start one)",
+      "Message mode: steer (default from a person), steer-if-supported (default from an agent thread: joins a live turn without interrupting running work), queue, or auto (steer a live turn, else start one)",
     )
     .option("--send-at <when>", SEND_AT_HELP)
     .option(
@@ -594,16 +594,17 @@ export function registerActionsCommands(
             inline: inlineMessage,
             inlineLabel: "<message>",
           });
+          const senderThreadId = resolveSenderThreadId(id);
           const response = await postThreadMessage({
             getUrl,
             threadId: id,
             message,
-            mode: resolveThreadMessageMode(opts.mode),
+            mode: resolveThreadMessageMode(opts.mode, senderThreadId),
             model: opts.model,
             permissionMode: parsePermissionMode(opts.permissionMode),
             reasoningLevel: parseReasoningLevel(opts.reasoningLevel),
             serviceTier: parseServiceTier(opts.serviceTier),
-            senderThreadId: resolveSenderThreadId(id),
+            senderThreadId,
             plan: opts.plan,
             files: opts.file,
             images: opts.image,
@@ -754,9 +755,9 @@ async function postThreadMessage(
       mode:
         args.mode === "steer"
           ? "steer-if-active"
-          : args.mode === "auto"
-            ? "auto"
-            : "queue-if-active",
+          : args.mode === "queue"
+            ? "queue-if-active"
+            : args.mode,
       ...(args.model ? { model: args.model } : {}),
       ...(args.permissionMode ? { permissionMode: args.permissionMode } : {}),
       ...(args.reasoningLevel ? { reasoningLevel: args.reasoningLevel } : {}),
@@ -788,8 +789,8 @@ async function withRestoreEnvironmentHint(
   return new CliExitError(error.message, 1, {
     code: parsed.data.code,
     hint: thread.canRestoreEnvironment
-      ? `Its workspace was removed. Restore it with \`bb thread restore-environment ${threadId}\`, then send again.`
-      : "Its workspace was removed and its environment provider cannot restore it. Start a new thread to continue.",
+      ? `Its environment was removed. Restore it with \`bb thread restore-environment ${threadId}\`, then send again.`
+      : "Its environment was removed and its provider cannot restore it. Start a new thread to continue.",
   });
 }
 
@@ -803,9 +804,11 @@ function describeThreadTellOutcome(
     // same reason for the row afterwards.
     return `Thread ${threadId} message queued (${describeQueueWait(response.queuedMessage)}); it dispatches when that clears`;
   }
-  return response.mode === "steer"
-    ? `Thread ${threadId} steered`
-    : `Thread ${threadId} updated`;
+  if (response.mode === "steer") return `Thread ${threadId} steered`;
+  if (response.mode === "steer-if-supported") {
+    return `Thread ${threadId} messaged; a running turn takes it without interrupting the agent's work`;
+  }
+  return `Thread ${threadId} updated`;
 }
 
 /**
@@ -841,7 +844,7 @@ export function describeQueueWait(row: {
     case "turn-starting":
       return "waiting for the current turn to start";
     case "provisioning":
-      return "waiting for the workspace";
+      return "waiting for the environment";
     case "host-offline":
       return `waiting for ${waitingOn.hostName} to reconnect`;
     case "interaction":
@@ -855,25 +858,21 @@ export function describeQueueWait(row: {
   }
 }
 
-function resolveSenderThreadId(targetThreadId: string): string | undefined {
-  const senderThreadId = resolveContextThreadId();
-  if (!senderThreadId || senderThreadId === targetThreadId) {
-    return undefined;
-  }
-  return senderThreadId;
-}
-
 function resolveThreadMessageMode(
   value: string | undefined,
+  senderThreadId: string | undefined,
 ): ThreadTellDeliveryMode {
-  if (value === undefined) return "steer";
+  if (value === undefined) {
+    return senderThreadId === undefined ? "steer" : "steer-if-supported";
+  }
   const normalized = value.trim().toLowerCase();
   if (normalized === "steer") return "steer";
   if (normalized === "steer-if-active") return "steer";
   if (normalized === "queue") return "queue";
   if (normalized === "queue-if-active") return "queue";
   if (normalized === "auto") return "auto";
+  if (normalized === "steer-if-supported") return "steer-if-supported";
   throw new Error(
-    `Invalid message mode '${value}'. Expected 'queue', 'steer', or 'auto'.`,
+    `Invalid message mode '${value}'. Expected 'queue', 'steer', 'steer-if-supported', or 'auto'.`,
   );
 }

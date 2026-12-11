@@ -2,6 +2,11 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
+import {
+  ensureActiveTouchTracker,
+  findTouchById,
+  resolveSingleStartTouch,
+} from "@/components/ui/gesture-dom";
 import { TabPill } from "@/components/ui/tab-pill";
 import { MACOS_APP_REGION_NO_DRAG_CLASS } from "@/lib/bb-desktop";
 import { PANEL_TAB_CONTROL_CLASS } from "./panelChromeClasses";
@@ -31,7 +36,11 @@ export function MobilePanelTabPager({
   tabs,
   newTabControl,
 }: MobilePanelTabPagerProps) {
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const touchStart = useRef<{
+    id: number | undefined;
+    x: number;
+    y: number;
+  } | null>(null);
   const suppressClickUntil = useRef(0);
   const navigationRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -64,6 +73,7 @@ export function MobilePanelTabPager({
     const viewport = viewportRef.current;
     const content = contentRef.current;
     if (!navigation || !viewport || !content) return;
+    ensureActiveTouchTracker(viewport.ownerDocument);
     const measure = () => {
       if (navigation.clientWidth === 0) {
         setVisible((previous) =>
@@ -175,10 +185,10 @@ export function MobilePanelTabPager({
           }}
           onTouchStartCapture={(event) => {
             suppressClickUntil.current = 0;
-            const touch = event.touches[0];
+            const touch = resolveSingleStartTouch(event.nativeEvent);
             touchStart.current =
-              event.touches.length === 1 && touch
-                ? { x: touch.clientX, y: touch.clientY }
+              touch !== null
+                ? { id: touch.identifier, x: touch.clientX, y: touch.clientY }
                 : null;
           }}
           onTouchCancelCapture={() => {
@@ -186,9 +196,13 @@ export function MobilePanelTabPager({
           }}
           onTouchEndCapture={(event) => {
             const start = touchStart.current;
+            if (start === null) return;
+            const touch =
+              typeof start.id === "number"
+                ? findTouchById(event.nativeEvent.changedTouches, start.id)
+                : (event.changedTouches[0] ?? null);
+            if (touch === null) return;
             touchStart.current = null;
-            const touch = event.changedTouches[0];
-            if (!start || !touch) return;
             const dx = touch.clientX - start.x;
             const dy = touch.clientY - start.y;
             if (Math.abs(dx) < 30 || Math.abs(dx) <= Math.abs(dy)) return;

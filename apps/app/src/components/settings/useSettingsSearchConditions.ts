@@ -1,8 +1,6 @@
 import { useMemo, useState } from "react";
-import {
-  useCliCommandStatus,
-  useSystemConfig,
-} from "@/hooks/queries/system-queries";
+import { useSystemConfig } from "@/hooks/queries/system-queries";
+import { useCliCommandStatus } from "@/hooks/queries/system-settings-queries";
 import { useLocalHostDaemonAccess } from "@/hooks/useHostDaemon";
 import { useIsDesktopLocalServerActive } from "@/hooks/useServerChoices";
 import { isDesktopBrowserAvailable } from "@/lib/bb-desktop";
@@ -29,7 +27,9 @@ export function useSettingsSearchConditions(): ReadonlySet<SettingsSearchConditi
         typeof window === "undefined" ? undefined : window.location.hostname,
       ) !== null,
   );
-  const hasFileOpeners = hasKeyedChoices(pluginChoices.fileOpeners);
+  const hasFileOpeners =
+    hasKeyedChoices(pluginChoices.fileOpeners) ||
+    hasKeyedChoices(pluginChoices.fileOpenerFilenames);
   const hasMarkdownRendererChoices =
     hasKeyedChoices(pluginChoices.codeFences) ||
     hasKeyedChoices(pluginChoices.directives);

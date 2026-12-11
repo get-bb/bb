@@ -12,12 +12,13 @@ This plugin is in early access: it is on for early adopters (Settings → Experi
 - A server's question shown to you as a card in the thread that caused it, with the server's name on it.
 - A sign-in card in the thread when an agent's call needs a sign-in you have not done yet. Once you sign in, bb runs the call again and the agent gets its result.
 - Agents can ask to add, import, change or remove a connection. You get a card in the thread that says exactly what will happen, and nothing changes until you approve. A new connection is proposed for all projects and every thread; on the card you can narrow it to this project, or to this thread only. A key is something you type into a masked field; the agent never sees it. An agent can switch a connection or a tool off for itself without asking.
+- Servers that run as a command on one of your machines (`add-command`). bb starts one only after you approve exactly what it runs; a change asks again.
 - One MCP address that serves every connection, with each tool named after its connection, as in `linear__create_issue`.
 - Servers and clients on either generation of the protocol (2026-07-28, and 2025-11-25 and older) in any combination. bb translates between them, including questions a server asks while a tool runs.
 
 ## What is not here yet
 
-Servers started as a local command are still to come. You can also point any MCP client at the address `bb mcp-gateway token` prints.
+Running a command on the thread's own machine. You can also point any MCP client at the address `bb mcp-gateway token` prints.
 
 ## CLI
 

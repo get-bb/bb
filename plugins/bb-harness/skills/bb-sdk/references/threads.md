@@ -1,6 +1,6 @@
 # bb SDK: threads
 
-52 methods of `threads`: threads: read, start, send to, stop, organise.
+53 methods of `threads`: threads: read, start, send to, stop, organise.
 Call one from a script with `await tools.bb({ method, args })`. Never pass `signal`.
 Generated from the SDK's types by `scripts/generate-sdk-catalog.mjs`; do not edit.
 
@@ -619,7 +619,7 @@ Returns: `{ threadId: string; projectId: string; label: string; }[]`
 
 ## threads.restoreEnvironment
 
-Ask the environment provider to restore the destroyed workspace of a thread and attach it; the provider decides what restoring means, such as checking the recorded branch out again. Sends fail until this runs. Starts no turn: the thread settles back to `idle` once the workspace is ready. Refused unless the thread's `canRestoreEnvironment` is true.
+Ask the environment provider to restore the destroyed environment of a thread and attach it; the provider decides what restoring means, such as checking the recorded branch out again. Sends fail until this runs. Starts no turn: the thread settles back to `idle` once the environment is ready. Refused unless the thread's `canRestoreEnvironment` is true.
 
 `args`:
 
@@ -632,6 +632,8 @@ Ask the environment provider to restore the destroyed workspace of a thread and 
 Returns: `{ id: string; projectId: string; environmentId: string | null; providerId: string; title: string | null; titleFallback: string | null; sectionId: string | null; status: "error" | "pending" | "active" | "idle" | "starting" | "stopping"; parentThreadId: string | null; lifecycleOwnerThreadId: string |…`
 
 ## threads.retry
+
+Re-submit a failed turn. The retry is an ordinary dispatch attempt, so a `sendAt` in the future queues it on the clock and a `message.dispatch` hook can still hold it; the response says which of the two happened. Refused unless the thread's `failedTurn` is set and its `retryQueued` is false.
 
 `args`:
 
@@ -697,7 +699,7 @@ Returns: `{ active: { total: number; totalCapped: boolean; results: { thread: { 
     type: "localFile";
     visibility?: "agent-only";
   })[];
-  mode: "auto" | "queue-if-active" | "start" | "steer" | "steer-if-active";
+  mode: "auto" | "queue-if-active" | "start" | "steer" | "steer-if-active" | "steer-if-supported";
   model?: string;
   originPluginId?: string;
   permissionMode?: "accept-edits" | "auto" | "full";
@@ -716,6 +718,21 @@ Returns: `{ active: { total: number; totalCapped: boolean; results: { thread: { 
 Deeper fields are named only. The whole shape: `references/full/threads.send.md`.
 
 Returns: `{ ok: true; delivery: "sent"; messageSequence: number | null; } | { ok: true; delivery: "queued"; queuedMessage: { id: string; origin: "plugin" | "app" | "cli" | "sdk" | null; originPluginId: string | null; initiator: "user" | "agent" | "system"; senderThreadId: string | null; threadId: string; con…`
+
+## threads.sidebarPage
+
+`args` (optional):
+
+```ts
+{
+  cursor?: string;
+  limit?: number;
+  sectionId?: string;
+  unsectioned?: boolean;
+}
+```
+
+Returns: `{ threads: { id: string; projectId: string; environmentId: string | null; providerId: string; title: string | null; titleFallback: string | null; sectionId: string | null; status: "error" | "pending" | "active" | "idle" | "starting" | "stopping"; parentThreadId: string | null; lifecycleOwnerThreadI…`
 
 ## threads.spawn
 

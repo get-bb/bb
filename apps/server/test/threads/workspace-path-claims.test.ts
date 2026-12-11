@@ -41,9 +41,7 @@ describe("suppliedWorkspacePathRefusal", () => {
           path: "/tmp/owned-worktree",
           projectId: project.id,
         }),
-      ).toBe(
-        "Workspace path is a bb-managed workspace owned by another project",
-      );
+      ).toBe("Folder path is a bb-managed folder owned by another project");
     });
   });
 
@@ -110,7 +108,7 @@ describe("suppliedWorkspacePathRefusal", () => {
           projectId: project.id,
         }),
       ).toBe(
-        "Workspace path is inside bb-managed storage but is not a workspace of this project",
+        "Folder path is inside bb-managed storage but is not a folder of this project",
       );
     });
   });
@@ -158,9 +156,7 @@ describe("foreignProjectOwnedPathRefusal for provider-produced environments", ()
             path,
             projectId: other.id,
           }),
-        ).toBe(
-          "Workspace path is a bb-managed workspace owned by another project",
-        );
+        ).toBe("Folder path is a bb-managed folder owned by another project");
       }
       expect(
         foreignProjectOwnedPathRefusal(harness.deps.db, {

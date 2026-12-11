@@ -21,10 +21,10 @@ import * as tailwindMerge from "tailwind-merge";
 import * as classVarianceAuthority from "class-variance-authority";
 import * as sharedUiIcon from "@bb/shared-ui/icon";
 import { createDebouncedCallbackScheduler } from "@bb/domain";
-import { BbHttpError } from "@bb/sdk/browser";
 import { isCancelledError, type QueryClient } from "@tanstack/react-query";
-import { markEnabledPluginListStale } from "@/hooks/cache-owners/plugin-cache-owner";
-import { pluginListQueryOptions } from "@/hooks/queries/plugin-settings-queries";
+import { markPluginShellSummaryStale } from "@/hooks/cache-owners/plugin-cache-owner";
+import { pluginShellSummaryQueryOptions } from "@/hooks/queries/plugin-shell-summary-queries";
+import { isPluginAccessDenied } from "@/lib/plugin-shell-access";
 import { toast as pluginToast } from "@/lib/plugin-sonner";
 import { isOfficialPlugin } from "@/lib/official-plugins";
 import { appQueryClient } from "./app-query-client";
@@ -69,6 +69,7 @@ import {
   type RestoredLazyPart,
 } from "./restored-lazy-parts";
 import { readStoredPanelTabs } from "./fixed-panel-tabs-state";
+import { preloadPluginSdkMembers } from "@/components/plugin/lazy-sdk-components";
 import { whenScreenPainted } from "./screen-paint";
 import {
   pluginSdkAppImplementation,
@@ -293,11 +294,11 @@ export function installPluginRuntime(): BbPluginRuntime {
 
 type PluginListFreshness = "await-refresh" | "reuse-cached";
 
-async function fetchEnabledPluginList(
+async function fetchShellPluginSummary(
   queryClient: QueryClient,
   freshness: PluginListFreshness,
 ) {
-  const options = pluginListQueryOptions({ enabled: true });
+  const options = pluginShellSummaryQueryOptions();
   for (;;) {
     try {
       return freshness === "reuse-cached"
@@ -315,15 +316,10 @@ export async function fetchFrontendCandidates(
 ): Promise<PluginFrontendCandidates> {
   let plugins;
   try {
-    plugins = await fetchEnabledPluginList(queryClient, freshness);
+    plugins = await fetchShellPluginSummary(queryClient, freshness);
   } catch (error) {
     setServerPluginsStarting(false);
-    if (
-      error instanceof BbHttpError &&
-      (error.status === 401 || error.status === 403)
-    ) {
-      setPluginLogoUrls(new Map());
-      setPluginAssetIcons(new Map());
+    if (isPluginAccessDenied(error)) {
       return { candidates: [], startingPluginIds: [] };
     }
     throw error;
@@ -1225,9 +1221,9 @@ export function bootPluginFrontends(): Promise<void> {
   bootPromise ??= (async () => {
     installPluginRuntime();
     installPluginFrontendPageLifecycle();
-    startRestoredCoreContributionParts(
-      browserReconcileDeps.restoredLazyParts(),
-    );
+    const restoredParts = browserReconcileDeps.restoredLazyParts();
+    if (restoredParts.some(holdsPage)) preloadPluginSdkMembers();
+    startRestoredCoreContributionParts(restoredParts);
     await reconcilePluginFrontends(state, {
       ...browserReconcileDeps,
       fetchCandidates: () =>
@@ -1247,7 +1243,7 @@ async function runLiveReconcile(): Promise<void> {
   try {
     await bootPromise;
     if (state.discarded) return;
-    await markEnabledPluginListStale({ queryClient: appQueryClient });
+    await markPluginShellSummaryStale({ queryClient: appQueryClient });
     await reconcilePluginFrontends(state, browserReconcileDeps, () =>
       setPluginFrontendReconcilePending(true),
     );

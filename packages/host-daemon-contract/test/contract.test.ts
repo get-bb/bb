@@ -9,6 +9,7 @@ import {
   type JsonObject,
 } from "@bb/domain";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import * as contract from "../src/index.js";
 import {
   HOST_ARTIFACT_MAX_BYTES,
@@ -660,6 +661,16 @@ const INTENTIONAL_OPTIONAL_HOST_DAEMON_FIELDS: Record<string, string> = {
     "a described submission carries a payload only when the plugin has something for its own timeline renderer; absence means the row renders from title and detail alone.",
   "hostDaemonCommandSchema.resolution.description.title":
     "a described submission overrides the row title only when the plugin returned one; absence means the presentation's completed label stands.",
+  "hostDaemonCommandSchema.dynamicTools.alwaysListed":
+    "a dynamic tool is marked alwaysListed only to stay in the tool list of an agent whose bridge lists bb tools behind search; the single value true marks it, so absence is the ordinary deferrable tool, and a server or daemon that predates the field omits or strips it.",
+  "hostDaemonCommandSchema.dynamicTools.mcpFallback":
+    "a dynamic tool names a plugin in mcpFallback only when it comes from that plugin's tool source and stands in for the plugin's MCP server; the runtime leaves it out of a session that has that server attached and strips the field before the bridge. Absence means an ordinary tool; a daemon that predates the field strips it and offers the tool too.",
+  "hostDaemonCommandSchema.dynamicTools.namespace":
+    "a dynamic tool carries a namespace only for an agent in the bb server, which groups tools by it; the server strips it from machine commands, so it is absent here in practice, and a daemon that predates the field strips it.",
+  "hostDaemonCommandSchema.resumeContext.dynamicTools.mcpFallback":
+    "as dynamicTools.mcpFallback: set only on a plugin tool source's tool, absent on every other tool.",
+  "hostDaemonCommandSchema.resumeContext.dynamicTools.namespace":
+    "as dynamicTools.namespace: stripped by the server for machine commands, absent in practice.",
   "hostDaemonCommandSchema.dynamicTools.presentation":
     "a dynamic tool declares a row presentation only when its plugin wrote one; absence means bb renders the call with the standard tool name and the plugin's branding glyph.",
   "hostDaemonCommandSchema.dynamicTools.presentation.badge":
@@ -696,6 +707,8 @@ const INTENTIONAL_OPTIONAL_HOST_DAEMON_FIELDS: Record<string, string> = {
     "a localFile prompt input carries a size only when the uploader measured one; absence means unknown, and no reader may read it as zero.",
   "hostDaemonCommandSchema.inputGroups.visibility":
     "a prompt input declares visibility only to hide itself from the person: the single value agent-only marks an input the transcript does not show, so absence is the ordinary visible input.",
+  "hostDaemonCommandSchema.resumeContext.dynamicTools.alwaysListed":
+    "a dynamic tool is marked alwaysListed only to stay in the tool list of an agent whose bridge lists bb tools behind search; the single value true marks it, so absence is the ordinary deferrable tool, and a server or daemon that predates the field omits or strips it.",
   "hostDaemonCommandSchema.resumeContext.dynamicTools.presentation":
     "a dynamic tool declares a row presentation only when its plugin wrote one; absence means bb renders the call with the standard tool name and the plugin's branding glyph.",
   "hostDaemonCommandSchema.resumeContext.dynamicTools.presentation.badge":
@@ -1184,7 +1197,11 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(290)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(291)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(292)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(293)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(293)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(294)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(295)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(296)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(297)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });
@@ -2515,13 +2532,13 @@ describe("host-daemon command schemas", () => {
           injectedSkillSources: [],
           instructionMode: "append",
         },
-        target: { mode: "auto", expectedTurnId: "turn_123" },
+        target: { mode: "auto", expectedTurnId: "turn_123", interrupt: true },
       }),
     ).toMatchObject({
       type: "turn.submit",
       bridgeLaunch: BRIDGE_LAUNCH,
       requestId: CLIENT_REQUEST_ID,
-      target: { mode: "auto", expectedTurnId: "turn_123" },
+      target: { mode: "auto", expectedTurnId: "turn_123", interrupt: true },
     });
 
     expect(() =>
@@ -3899,5 +3916,29 @@ describe("bounded file read contract", () => {
       hostDaemonOnlineRpcCommandSchema.safeParse({ ...command, ...override })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("dynamic tool fields added after protocol 297", () => {
+  it("parse under the schema a daemon of that protocol has, which drops them", () => {
+    const shipped = z.object({
+      name: z.string(),
+      description: z.string(),
+      inputSchema: z.unknown(),
+      alwaysListed: z.literal(true).optional(),
+    });
+    expect(
+      shipped.parse({
+        name: "docs__echo",
+        description: "Docs: Echo text back.",
+        inputSchema: { type: "object" },
+        namespace: { name: "docs", description: "Docs." },
+        mcpFallback: { plugin: "bb--mcp-gateway" },
+      }),
+    ).toEqual({
+      name: "docs__echo",
+      description: "Docs: Echo text back.",
+      inputSchema: { type: "object" },
+    });
   });
 });

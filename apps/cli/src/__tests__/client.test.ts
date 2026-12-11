@@ -8,12 +8,29 @@ describe("createCliBbSdk", () => {
   });
 
   it.each([
-    { threadId: "thr_caller", callerHeader: "thr_caller" },
-    { threadId: undefined, callerHeader: null },
+    {
+      threadId: "thr_caller",
+      threadToken: "bbt_token",
+      callerHeader: "thr_caller",
+      tokenHeader: "bbt_token",
+    },
+    {
+      threadId: "thr_caller",
+      threadToken: undefined,
+      callerHeader: "thr_caller",
+      tokenHeader: null,
+    },
+    {
+      threadId: undefined,
+      threadToken: "bbt_token",
+      callerHeader: null,
+      tokenHeader: null,
+    },
   ])(
-    "marks requests as CLI requests with caller thread $callerHeader",
-    async ({ threadId, callerHeader }) => {
+    "marks requests as CLI requests with caller thread $callerHeader and token $tokenHeader",
+    async ({ threadId, threadToken, callerHeader, tokenHeader }) => {
       vi.stubEnv("BB_THREAD_ID", threadId);
+      vi.stubEnv("BB_THREAD_TOKEN", threadToken);
       const fetchMock = vi.fn(
         async (_input: RequestInfo | URL, _init?: RequestInit) =>
           new Response(JSON.stringify({ ok: true, archivedThreadIds: [] }), {
@@ -30,6 +47,7 @@ describe("createCliBbSdk", () => {
       const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
       expect(headers.get("x-bb-cli")).toBe("1");
       expect(headers.get("x-bb-caller-thread")).toBe(callerHeader);
+      expect(headers.get("x-bb-caller-thread-token")).toBe(tokenHeader);
     },
   );
 

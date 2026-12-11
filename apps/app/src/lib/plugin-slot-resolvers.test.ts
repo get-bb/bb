@@ -15,7 +15,9 @@ import {
   resolveComposerDraftObservers,
   resolveComposerEditorEffects,
   resolveComposerPlusMenuItems,
+  getFileOpenerClaim,
   resolveFileOpenerReplacement,
+  type FileOpenerPicks,
   resolveMessageDirectiveRegistry,
   resolvePendingInteraction,
   resolveReplacement,
@@ -30,12 +32,13 @@ function openerFor(
   args: Omit<
     Parameters<typeof resolveFileOpenerReplacement>[0],
     "boot" | "picks"
-  > & { picks?: Readonly<Record<string, string>> },
+  > & { picks?: Partial<FileOpenerPicks> },
 ) {
+  const { picks, ...rest } = args;
   return resolveFileOpenerReplacement({
-    picks: {},
+    picks: { byExtension: {}, byFilename: {}, ...picks },
     boot: SETTLED_BOOT,
-    ...args,
+    ...rest,
   });
 }
 
@@ -179,6 +182,117 @@ describe("replacement resolvers", () => {
     expect(resolveReplacement([], () => true)).toEqual({ kind: "owner" });
   });
 
+  it.each([
+    ["services/.env", "editor"],
+    ["images/Dockerfile", "editor"],
+    ["C:\\repo\\DOCKERFILE", "editor"],
+    ["services/tool.env", "editor"],
+    ["services/.eslintrc.json", "editor"],
+    ["services/.env.local", "editor"],
+    ["services/.envrc", null],
+    ["services/Makefile", null],
+    ["usr/local/bin/go", null],
+    ["images/Dockerfile.", null],
+  ])("matches %s by file name, then extension", (path, openerId) => {
+    const editor: PluginFileOpenerSlot = {
+      pluginId: "monaco-editor",
+      generation: 1,
+      id: "editor",
+      title: "File Editor",
+      extensions: ["env", "json", "go"],
+      filenames: ["dockerfile", ".env", ".env.*"],
+      component: Component,
+    };
+
+    expect(
+      getFileOpenerClaim([editor], path)?.claimants.map(
+        (opener) => opener.id,
+      ) ?? null,
+    ).toEqual(openerId === null ? null : [openerId]);
+  });
+
+  it("routes a file to the openers of its most specific name", () => {
+    const env: PluginFileOpenerSlot = {
+      pluginId: "editor",
+      generation: 1,
+      id: "env",
+      title: "Env editor",
+      extensions: [],
+      filenames: [".env.*"],
+      component: Component,
+    };
+    const secrets: PluginFileOpenerSlot = {
+      ...env,
+      pluginId: "secrets",
+      id: "local",
+      title: "Local secrets",
+      filenames: [".env.local"],
+    };
+
+    expect(getFileOpenerClaim([env, secrets], ".env.local")).toEqual({
+      by: "byFilename",
+      key: ".env.local",
+      claimants: [secrets],
+    });
+    expect(getFileOpenerClaim([env, secrets], ".env.test")).toEqual({
+      by: "byFilename",
+      key: ".env.*",
+      claimants: [env],
+    });
+    expect(
+      openerFor({
+        registrations: [env],
+        path: ".env.test",
+        picks: { byFilename: { ".env.*": BUILT_IN_REPLACEMENT_PROVIDER } },
+      }),
+    ).toEqual({ kind: "owner" });
+  });
+
+  it("routes a claimed file name by name only, with its own pick", () => {
+    const json: PluginFileOpenerSlot = {
+      pluginId: "editor",
+      generation: 1,
+      id: "json",
+      title: "JSON",
+      extensions: ["json"],
+      filenames: [],
+      component: Component,
+    };
+    const eslint: PluginFileOpenerSlot = {
+      ...json,
+      pluginId: "lint",
+      id: "eslint",
+      title: "ESLint config",
+      extensions: [],
+      filenames: [".eslintrc.json"],
+    };
+
+    expect(getFileOpenerClaim([json, eslint], ".eslintrc.json")).toEqual({
+      by: "byFilename",
+      key: ".eslintrc.json",
+      claimants: [eslint],
+    });
+    expect(
+      openerFor({
+        registrations: [json, eslint],
+        path: "app/.eslintrc.json",
+        picks: { byExtension: { json: BUILT_IN_REPLACEMENT_PROVIDER } },
+      }),
+    ).toEqual({ kind: "plugin", registration: eslint });
+    expect(
+      openerFor({
+        registrations: [json, eslint],
+        path: "app/.eslintrc.json",
+        picks: {
+          byFilename: { ".eslintrc.json": BUILT_IN_REPLACEMENT_PROVIDER },
+        },
+      }),
+    ).toEqual({ kind: "owner" });
+    expect(
+      openerFor({ registrations: [json, eslint], path: "app/tsconfig.json" }),
+    ).toEqual({ kind: "plugin", registration: json });
+  });
+
   it("activates the first matching file opener and preserves per-open overrides", () => {
     const markdown: PluginFileOpenerSlot = {
       pluginId: "docs",
@@ -186,6 +300,7 @@ describe("replacement resolvers", () => {
       id: "editor",
       title: "Editor",
       extensions: ["md"],
+      filenames: [],
       component: Component,
     };
     const text = { ...markdown, id: "text", extensions: ["txt"] };
@@ -205,14 +320,14 @@ describe("replacement resolvers", () => {
     expect(
       openerFor({
         registrations: [markdown, alternate],
-        picks: { md: BUILT_IN_REPLACEMENT_PROVIDER },
+        picks: { byExtension: { md: BUILT_IN_REPLACEMENT_PROVIDER } },
         path: "README.md",
       }),
     ).toEqual({ kind: "owner" });
     expect(
       openerFor({
         registrations: [markdown, alternate],
-        picks: { md: replacementProviderKey(alternate) },
+        picks: { byExtension: { md: replacementProviderKey(alternate) } },
         path: "README.md",
       }),
     ).toEqual({ kind: "plugin", registration: alternate });
@@ -245,6 +360,7 @@ describe("replacement resolvers", () => {
       id: "markdown",
       title: "Alpha Markdown",
       extensions: ["md"],
+      filenames: [],
       component: Component,
     };
     const second = { ...first, pluginId: "beta", title: "Beta Markdown" };
@@ -264,7 +380,7 @@ describe("replacement resolvers", () => {
     expect(
       openerFor({
         registrations: [second],
-        picks: { md: replacementProviderKey(first) },
+        picks: { byExtension: { md: replacementProviderKey(first) } },
         path: "README.md",
       }),
     ).toEqual({ kind: "plugin", registration: second });

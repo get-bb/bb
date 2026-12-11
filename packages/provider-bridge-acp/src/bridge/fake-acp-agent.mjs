@@ -65,14 +65,28 @@
  *                            → answer session/new only after this delay
  * - FAKE_ACP_LATE_MODEL      → add this model this long after session/new
  *   FAKE_ACP_LATE_MODEL_DELAY_MS=<ms>
- *                              and announce it with config_option_update, the
- *                              way OpenCode publishes plugin-loaded providers
+ *                              in place of the second model; announce the
+ *                              unchanged list at once and the new list later
+ *                              with config_option_update, the way OpenCode
+ *                              publishes plugin-loaded providers
  * - FAKE_ACP_UPDATES_WITH_SESSION_RESPONSE=1
  *                            → write a usage_update and a message chunk for
  *                              the new session (plus one for a stale session
  *                              id) in the same chunk as the session/new and
  *                              session/fork responses
  * - FAKE_ACP_IGNORE_CANCEL=1 → never answer a prompt after session/cancel
+ * - FAKE_ACP_STEERING=inject → advertise `_meta.steering.supported` and add
+ *                              each `_session/steering` message to the running
+ *                              prompt as a `steered:<text>` chunk
+ * - FAKE_ACP_STEERING=prompt-required
+ *                            → advertise steering but answer every
+ *                              `_session/steering` with `promptRequired`
+ * - FAKE_ACP_STEERING=refuse → advertise steering but fail every
+ *                              `_session/steering` request
+ * - FAKE_ACP_STEERING=grok   → take Grok Build's `_x.ai/interject`
+ * - FAKE_ACP_STEERING=fx     → take fx's `session/prompt` marked
+ *                              `_meta.fx.steer`, answered when the running
+ *                              prompt ends
  * - FAKE_ACP_READY_FILE      → written once the agent process is up
  * - FAKE_ACP_LINGERING_DESCENDANT_HOLD
  *                            → spawn a descendant that ignores SIGTERM, so
@@ -92,6 +106,8 @@
  *                              first launch
  * - FAKE_ACP_GROK_CONTEXT=1  → advertise Grok model _meta.totalContextTokens
  *                              and prompt-result _meta.usage
+ * - FAKE_ACP_PROMPT_USAGE=1  → return ACP PromptResponse.usage, counted the
+ *                              way Copilot counts it (input includes cache)
  * - FAKE_ACP_COMPACT_STOP_REASON
  *                            → stop reason returned for /compact
  * - FAKE_ACP_COMPACT_UPDATE_STATUS
@@ -135,6 +151,9 @@
  *                                  then <status>
  * - "hang-with-open-command"     → start a command, then hang until cancelled
  *                                  without ever closing it
+ * - "run-command:<ms>"           → run a command for <ms>, then finish it and
+ *                                  the prompt; with "then-hang", hang after the
+ *                                  command until cancelled
  * - "stop-reason:<reason>"       → end the turn with that stop reason
  * - "advertise-commands"         → advertise two slash commands, twice
  * - "ask-grok-question"          → ask two questions with Grok Build's
@@ -179,6 +198,7 @@ const modelConfig = process.env.FAKE_ACP_MODEL_CONFIG === "1";
 const modelsField = process.env.FAKE_ACP_MODELS_FIELD === "1";
 const thoughtLevelConfig = process.env.FAKE_ACP_THOUGHT_LEVEL_CONFIG === "1";
 const grokContext = process.env.FAKE_ACP_GROK_CONTEXT === "1";
+const promptUsage = process.env.FAKE_ACP_PROMPT_USAGE === "1";
 const unmappedReasoningConfig =
   process.env.FAKE_ACP_UNMAPPED_REASONING_CONFIG === "1";
 const acceptNativeReasoning =
@@ -224,6 +244,12 @@ const lateModelDelayMs = Number(
   process.env.FAKE_ACP_LATE_MODEL_DELAY_MS ?? "0",
 );
 const ignoreCancel = process.env.FAKE_ACP_IGNORE_CANCEL === "1";
+const steering = process.env.FAKE_ACP_STEERING;
+const advertisesSessionSteering = [
+  "inject",
+  "prompt-required",
+  "refuse",
+].includes(steering);
 const resumeSession = process.env.FAKE_ACP_RESUME_SESSION === "1";
 let sessionBusyPromptsLeft = Number(
   process.env.FAKE_ACP_SESSION_BUSY_PROMPTS ?? "0",
@@ -311,7 +337,7 @@ for (let i = fakeModels.length; i < modelCount; i += 1) {
 }
 
 process.on("SIGTERM", () => {
-  process.exit(0);
+  process.exit(Number(process.env.FAKE_ACP_SIGTERM_EXIT_CODE ?? "0"));
 });
 
 if (process.env.FAKE_ACP_LINGERING_DESCENDANT_HOLD) {
@@ -631,6 +657,27 @@ function requestClient(method, params) {
   return new Promise((resolve, reject) => {
     pendingClientRequests.set(id, { resolve, reject });
     send({ jsonrpc: "2.0", id, method, params });
+  });
+}
+
+async function handleFxSteer(message) {
+  const running = activePromptId;
+  if (running === null) {
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      error: { code: -32600, message: "no running turn to steer" },
+    });
+    return;
+  }
+  notifyUpdate(messageChunk(`steered:${promptText(message.params?.prompt)}`));
+  while (activePromptId === running) {
+    await sleep(20);
+  }
+  send({
+    jsonrpc: "2.0",
+    id: message.id,
+    result: { stopReason: "end_turn", _meta: { fx: { steering: "absorbed" } } },
   });
 }
 
@@ -1090,6 +1137,29 @@ async function handlePrompt(message) {
     }, UNPROMPTED_DELAY_MS);
   } else if (text.includes("end-silently")) {
     notifyUpdate({ sessionUpdate: "usage_update", used: 100, size: 1000 });
+  } else if (/run-command:(\d+)/.test(text)) {
+    notifyUpdate({
+      sessionUpdate: "tool_call",
+      toolCallId: "running-command",
+      title: "`sleep`",
+      kind: "execute",
+      status: "in_progress",
+      rawInput: { command: "sleep" },
+    });
+    await sleep(Number(/run-command:(\d+)/.exec(text)[1]));
+    if (activePromptId !== message.id) {
+      return;
+    }
+    notifyUpdate({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "running-command",
+      status: "completed",
+      rawOutput: { output: "command-finished" },
+    });
+    if (text.includes("then-hang")) {
+      return;
+    }
+    notifyUpdate(messageChunk("command-finished"));
   } else if (text.includes("hang-with-open-command")) {
     notifyUpdate({
       sessionUpdate: "tool_call",
@@ -1202,7 +1272,30 @@ async function handlePrompt(message) {
       result: {
         stopReason,
         ...(grokContext
-          ? { _meta: { usage: { inputTokens: 17_504, totalTokens: 17_531 } } }
+          ? {
+              _meta: {
+                usage: {
+                  inputTokens: 17_504,
+                  totalTokens: 17_531,
+                  outputTokens: 27,
+                  reasoningTokens: 19,
+                  cachedReadTokens: 16_000,
+                  cacheCreationTokens: 0,
+                },
+              },
+            }
+          : {}),
+        ...(promptUsage
+          ? {
+              usage: {
+                inputTokens: 22_869,
+                outputTokens: 4,
+                totalTokens: 22_873,
+                thoughtTokens: 0,
+                cachedReadTokens: 0,
+                cachedWriteTokens: 22_865,
+              },
+            }
           : {}),
       },
     });
@@ -1251,6 +1344,9 @@ async function handleMessage(message) {
                 }
               : {}),
           },
+          ...(advertisesSessionSteering
+            ? { _meta: { steering: { supported: true } } }
+            : {}),
           ...(process.env.FAKE_ACP_AGENT_VERSION
             ? {
                 agentInfo: {
@@ -1310,12 +1406,18 @@ async function handleMessage(message) {
         process.exit(Number(exitOnSessionNew));
       }
       if (sessionNewError !== undefined) {
-        send({
-          jsonrpc: "2.0",
-          id: message.id,
-          error: { code: -32603, message: sessionNewError },
-        });
-        return;
+        const onceFile = process.env.FAKE_ACP_SESSION_NEW_ERROR_ONCE_FILE;
+        if (onceFile === undefined || !existsSync(onceFile)) {
+          if (onceFile !== undefined) {
+            writeFileSync(onceFile, "");
+          }
+          send({
+            jsonrpc: "2.0",
+            id: message.id,
+            error: { code: -32603, message: sessionNewError },
+          });
+          return;
+        }
       }
       if (sessionNewDelayMs > 0) {
         await sleep(sessionNewDelayMs);
@@ -1328,8 +1430,12 @@ async function handleMessage(message) {
       });
       if (lateModel !== undefined) {
         const lateSessionId = activeSessionId;
+        notifyUpdate({
+          sessionUpdate: "config_option_update",
+          ...configState(),
+        });
         setTimeout(() => {
-          fakeModels.push({ value: lateModel, name: lateModel });
+          fakeModels.splice(1, 1, { value: lateModel, name: lateModel });
           notifyUpdate(
             { sessionUpdate: "config_option_update", ...configState() },
             lateSessionId,
@@ -1625,8 +1731,47 @@ async function handleMessage(message) {
       return;
     }
     case "session/prompt":
+      if (steering === "fx" && message.params?._meta?.fx?.steer === true) {
+        await handleFxSteer(message);
+        return;
+      }
       await handlePrompt(message);
       return;
+    case "_x.ai/interject":
+      notifyUpdate(messageChunk(`steered:${message.params?.text}`));
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: { result: { status: "queued" } },
+      });
+      return;
+    case "_session/steering": {
+      if (steering === "refuse") {
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          error: { code: -32603, message: "steering failed" },
+        });
+        return;
+      }
+      if (steering === "inject" && activePromptId !== null) {
+        notifyUpdate(
+          messageChunk(`steered:${promptText(message.params?.prompt)}`),
+        );
+        send({
+          jsonrpc: "2.0",
+          id: message.id,
+          result: { outcome: "injected" },
+        });
+        return;
+      }
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: { outcome: "promptRequired", reason: "noRunningTurn" },
+      });
+      return;
+    }
     case "session/cancel":
       if (ignoreCancel) {
         // An agent that never settles a cancelled prompt.

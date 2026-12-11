@@ -49,7 +49,7 @@ export function gitStatusErrorMessage(error: Error | null): string | null {
   return error instanceof experimental_PluginRpcCallError &&
     GIT_STATUS_REFUSAL_CODES.has(error.code)
     ? error.message
-    : "Workspace status unavailable.";
+    : "Git status unavailable.";
 }
 
 interface GetGitStatusDisplayOptions {
@@ -122,17 +122,17 @@ function getGitStatusDisplayWithoutWarning(
   if (!status) {
     if (options?.workspaceUnavailable) {
       if (options.workspaceUnavailable.code === "path_not_found") {
-        return plainDisplay("Unknown", "Workspace not found.");
+        return plainDisplay("Unknown", "Folder not found.");
       }
       return plainDisplay("Unknown", options.workspaceUnavailable.message);
     }
 
     if (options?.workspaceDeleted) {
-      return plainDisplay("Unknown", "Workspace not found.");
+      return plainDisplay("Unknown", "Folder not found.");
     }
     return plainDisplay(
       "Unknown",
-      options?.errorMessage ?? "Workspace status unavailable.",
+      options?.errorMessage ?? "Git status unavailable.",
     );
   }
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildLoadedTimelineState,
   mergeLoadedTimelineWithLatest,
-  prependOlderTimelineRows,
+  prependLoadedTimelinePage,
   resolveLoadedTimelineSurfaceKey,
   type LoadedTimelineState,
 } from "@bb/client-core";
@@ -111,23 +112,19 @@ function scrolledBackState(
   thread: Thread,
 ): LoadedTimelineState {
   const latest = buildPage(harness, thread, null);
-  let loaded: LoadedTimelineState = {
+  const current = buildLoadedTimelineState({
     historySnapshot: latest.timelinePage.historySnapshot,
     latestWindowEndSequence: latest.maxSeq,
+    latestRows: latest.rows,
     olderCursor: latest.timelinePage.olderCursor,
-    rows: latest.rows,
     surfaceKey: resolveLoadedTimelineSurfaceKey(thread.id, latest),
-  };
-  const older = buildPage(harness, thread, loaded.olderCursor);
-  loaded = {
-    ...loaded,
+  });
+  const older = buildPage(harness, thread, current.olderCursor);
+  return prependLoadedTimelinePage({
+    current,
     olderCursor: older.timelinePage.olderCursor,
-    rows: prependOlderTimelineRows({
-      loadedRows: loaded.rows,
-      olderRows: older.rows,
-    }),
-  };
-  return loaded;
+    olderRows: older.rows,
+  });
 }
 
 describe("scrollback inside a running turn cut by the response byte budget", () => {

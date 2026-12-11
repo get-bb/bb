@@ -20,7 +20,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { highlightMarkdownCode } from "./markdown-code-highlight";
 import { MarkdownPreview } from "./markdown-preview";
-import { MARKDOWN_TABLE_START_OFFSET_VARIABLE } from "./markdown-table-breakout";
+import { WIDE_BLOCK_START_OFFSET_VARIABLE } from "./wide-block";
 import {
   MarkdownLocalFileContextMenuContext,
   type MarkdownLinkRouting,
@@ -173,6 +173,34 @@ describe("MarkdownPreview", () => {
     ).toBe(true);
   });
 
+  it("keeps tables in the column when wide blocks are contained", () => {
+    const table = "| A |\n| - |\n| B |";
+    const { container } = render(
+      <>
+        <div data-testid="breakout">
+          <MarkdownPreview content={table} />
+        </div>
+        <div data-testid="contained">
+          <MarkdownPreview content={table} wideBlockLayout="contained" />
+        </div>
+      </>,
+    );
+
+    const breakout = screen
+      .getByTestId("breakout")
+      .querySelector("[data-wide-block]");
+    expect(breakout?.getAttribute("data-wide-block")).toBe("content");
+    expect(breakout?.className).toContain("my-2");
+    expect(
+      screen.getByTestId("contained").querySelector("[data-wide-block]"),
+    ).toBeNull();
+    expect(
+      screen.getByTestId("contained").querySelector("table")?.parentElement
+        ?.className,
+    ).toBe("max-w-full overflow-x-auto my-2");
+    expect(container.querySelectorAll("table")).toHaveLength(2);
+  });
+
   it("caps the table breakout at the nearest horizontally clipped ancestor", () => {
     const { notifyResize } = mockResizeObserverDeliveries();
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
@@ -210,21 +238,21 @@ describe("MarkdownPreview", () => {
       );
 
     const flush = renderClipped(400);
-    const flushBreakout =
+    const flushBlock =
       flush.container.querySelector("table")?.parentElement?.parentElement;
     notifyResize();
-    expect(
-      flushBreakout?.style.getPropertyValue("--md-table-breakout-max"),
-    ).toBe("calc(300px - 2rem)");
+    expect(flushBlock?.style.getPropertyValue("--md-wide-block-max")).toBe(
+      "calc(300px - 2rem)",
+    );
     flush.unmount();
 
     const roomy = renderClipped(600);
-    const roomyBreakout =
+    const roomyBlock =
       roomy.container.querySelector("table")?.parentElement?.parentElement;
     notifyResize();
-    expect(
-      roomyBreakout?.style.getPropertyValue("--md-table-breakout-max"),
-    ).toBe("calc(500px - 2rem)");
+    expect(roomyBlock?.style.getPropertyValue("--md-wide-block-max")).toBe(
+      "calc(500px - 2rem)",
+    );
     roomy.unmount();
 
     const sheet = document.createElement("style");
@@ -238,17 +266,17 @@ describe("MarkdownPreview", () => {
         />
       </div>,
     );
-    const rootedBreakout =
+    const rootedBlock =
       rooted.container.querySelector("table")?.parentElement?.parentElement;
     notifyResize();
-    expect(
-      rootedBreakout?.style.getPropertyValue("--md-table-breakout-max"),
-    ).toBe("calc(300px - 2rem)");
+    expect(rootedBlock?.style.getPropertyValue("--md-wide-block-max")).toBe(
+      "calc(300px - 2rem)",
+    );
     sheet.remove();
     rooted.unmount();
 
     const startAlignedSheet = document.createElement("style");
-    startAlignedSheet.textContent = `.start-aligned [data-markdown-preview] { ${MARKDOWN_TABLE_START_OFFSET_VARIABLE}: 0px; }`;
+    startAlignedSheet.textContent = `.start-aligned [data-markdown-preview] { ${WIDE_BLOCK_START_OFFSET_VARIABLE}: 0px; }`;
     document.head.appendChild(startAlignedSheet);
     const startAligned = render(
       <div
@@ -260,12 +288,12 @@ describe("MarkdownPreview", () => {
         <MarkdownPreview content={"| A |\n| - |\n| B |"} />
       </div>,
     );
-    const startAlignedBreakout =
+    const startAlignedBlock =
       startAligned.container.querySelector("table")?.parentElement
         ?.parentElement;
     notifyResize();
     expect(
-      startAlignedBreakout?.style.getPropertyValue("--md-table-breakout-max"),
+      startAlignedBlock?.style.getPropertyValue("--md-wide-block-max"),
     ).toBe("calc(1100px - 1rem)");
     startAlignedSheet.remove();
   });
@@ -686,7 +714,7 @@ describe("MarkdownPreview", () => {
       <MarkdownPreview
         allowHtml
         content={
-          '<video controls poster="poster.png" title="Demo"><source src="clips/demo.mp4" type="video/mp4"></video>\n\n![image](still.mp4)\n\n[download](clips/demo.mp4)'
+          '<video controls poster="poster.png" title="Demo"><source src="clips/demo.mp4" type="video/mp4"></video>\n\n![image](still.png)\n\n[download](clips/demo.mp4)'
         }
         linkRouting={{
           localImage: {

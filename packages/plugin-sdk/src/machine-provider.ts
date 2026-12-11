@@ -1,6 +1,7 @@
 import type {
   JsonValue,
   PluginMachineValidateDecision,
+  ServerAccessRouteKind,
   StandardSchemaV1,
   StandardSchemaV1InferOutput,
 } from "@get-bb/plugin-sdk";
@@ -77,6 +78,12 @@ export interface PluginMachineProviderDefinition<
   /** Provider glyph, declared icon, or plugin-relative icon path. */
   icon: string;
   ephemeral?: boolean;
+  /**
+   * Server route kinds this provider's machines can reach, such as `["relay", "custom"]` for cloud sandboxes
+   * outside your network and tailnet. bb picks a new machine's server address from these kinds only, in the
+   * user's route order. Omit when the machines can reach every kind.
+   */
+  reachableServerRouteKinds?: readonly ServerAccessRouteKind[];
   /** Persisted and readable by every plugin. Store secret references, never secrets. */
   inputs?: S;
   availability?():

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { Skeleton } from "@bb/shared-ui/skeleton";
 import { PluginDisplayName } from "./PluginNameTag";
 import {
   ResourceBrowseCard,
@@ -16,6 +17,28 @@ export function PluginCardGrid({ children }: { children: ReactNode }) {
     <ResourceBrowseGrid className="w-full grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-2">
       {children}
     </ResourceBrowseGrid>
+  );
+}
+
+export function PluginCardSkeleton() {
+  return (
+    <div
+      aria-hidden
+      className="grid h-full min-h-36 w-full grid-rows-[auto_1fr_auto] gap-y-2 rounded-xl border border-border bg-card p-3"
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <Skeleton className="size-6 shrink-0 rounded-md" />
+        <Skeleton className="h-3.5 w-32 max-w-full" />
+      </div>
+      <div className="min-h-[2lh] space-y-1.5 self-center text-sm">
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-4/5" />
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2">
+        <Skeleton className="h-3 w-24" />
+        <Skeleton className="h-3 w-10" />
+      </div>
+    </div>
   );
 }
 

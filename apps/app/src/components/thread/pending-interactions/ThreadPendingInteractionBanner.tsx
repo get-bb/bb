@@ -21,6 +21,7 @@ import {
   type PendingInteractionUserQuestionQuestion,
 } from "@bb/domain";
 import { Button } from "@bb/shared-ui/button";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
 import { MarkdownPreview } from "@/components/ui/markdown-preview.js";
 import { getDetailScrollMaxHeightClass } from "@/components/ui/detail-scroll-size.js";
@@ -402,7 +403,7 @@ function ApprovalDecisionButton({
 }: ApprovalDecisionButtonProps) {
   const label = labelForApprovalDecision(decision, subjectKind);
   const spinner = isLoading ? (
-    <Icon name="Spinner" className="size-3 animate-spin" />
+    <ActivityMotion motion="spin" icon="Spinner" iconClassName="size-3" />
   ) : null;
   return (
     <Button

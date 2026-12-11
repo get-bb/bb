@@ -29,6 +29,7 @@ export function buildProviderCliEnv(
 const THREAD_IDENTITY_ENV_NAMES = [
   "BB_THREAD_ID",
   "BB_THREAD_STORAGE",
+  "BB_THREAD_TOKEN",
   "BB_PROJECT_ID",
   "BB_ENVIRONMENT_ID",
 ] as const;

@@ -23,6 +23,7 @@ import {
   updateCachedThreadListStatusState,
   updateCachedThreadStatusState,
 } from "./query-cache";
+import { markPluginShellSummaryChanged } from "./plugin-shell-summary-order";
 import { invalidateSystemExecutionOptions } from "./system-cache-effects";
 import { markThreadTimelineUnseenEvents } from "./thread-timeline-unseen-events";
 import {
@@ -314,7 +315,7 @@ function invalidateTerminalTimelineQueryKeys({
 
 export function invalidateSidebarNavigation(queryClient: QueryClient): void {
   void queryClient.invalidateQueries(
-    { exact: true, queryKey: sidebarNavigationQueryKey() },
+    { queryKey: sidebarNavigationQueryKey() },
     { cancelRefetch: false },
   );
 }
@@ -407,6 +408,7 @@ export const REALTIME_THREAD_CHANGE_REGISTRY = {
     dirty: [
       getThreadQueueContentInvalidationQueryKeys,
       dirtyActiveThreadListQueries,
+      dirtyFailedThreadDetailQueries,
     ],
   },
   "archived-changed": {
@@ -810,6 +812,21 @@ function dirtyThreadDetailQueries({
   return getThreadDetailInvalidationQueryKeys({ threadId });
 }
 
+function dirtyFailedThreadDetailQueries({
+  queryClient,
+  threadId,
+}: ThreadRealtimeDirtyContext): QueryKey[] {
+  if (!threadId) {
+    return [];
+  }
+  const cached = queryClient.getQueryData<ThreadWithRuntime>(
+    threadQueryKey(threadId),
+  );
+  return cached?.status === "error"
+    ? getThreadDetailInvalidationQueryKeys({ threadId })
+    : [];
+}
+
 function dirtyThreadDefaultExecutionOptionsQueries({
   threadId,
 }: ThreadRealtimeDirtyContext): QueryKey[] {
@@ -1209,7 +1226,10 @@ function dirtyProjectCommandCatalogQueries(): QueryKey[] {
   return [allProjectCommandsQueryKeyPrefix()];
 }
 
-function dirtyPluginManagementQueries(): QueryKey[] {
+function dirtyPluginManagementQueries({
+  queryClient,
+}: RealtimeDirtyContext): QueryKey[] {
+  markPluginShellSummaryChanged(queryClient);
   return [
     allPluginListQueryKeyPrefix(),
     allPluginSettingsViewQueryKeyPrefix(),

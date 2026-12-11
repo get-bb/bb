@@ -17,7 +17,7 @@ const ACTIVITY_ROW_CLASS: Record<ActivityRowState, string> = {
 };
 
 const ACTIVITY_ICON_CLASS: Record<ActivityRowState, string> = {
-  active: "animate-shine-icon text-foreground",
+  active: "text-foreground",
   pending: "text-muted-foreground/45",
   completed: "text-subtle-foreground",
   failed: "text-destructive-text",
@@ -25,7 +25,7 @@ const ACTIVITY_ICON_CLASS: Record<ActivityRowState, string> = {
 };
 
 const ACTIVITY_TEXT_CLASS: Record<ActivityRowState, string> = {
-  active: "animate-shine font-medium text-foreground",
+  active: "font-medium text-foreground",
   pending: "text-muted-foreground",
   completed:
     "text-subtle-foreground line-through decoration-subtle-foreground/70",

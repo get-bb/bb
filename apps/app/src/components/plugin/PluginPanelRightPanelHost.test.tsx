@@ -183,6 +183,7 @@ vi.mock("@/lib/split-layout/openPaneContentInSplit", () => ({
 
 vi.mock("@/hooks/queries/plugin-settings-queries", () => ({
   usePluginList: () => ({ data: { plugins: [] } }),
+  useCachedPluginList: () => undefined,
 }));
 
 vi.mock("@/views/ToolsView", () => ({
@@ -262,7 +263,7 @@ vi.mock("@/lib/plugin-slots", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/file-opener-preference", () => ({
-  useFileOpenerPreferenceValue: () => ({ kind: "automatic" }),
+  useFileOpenerPicks: () => ({ byExtension: {}, byFilename: {} }),
 }));
 
 vi.mock("@/lib/bb-desktop", () => ({

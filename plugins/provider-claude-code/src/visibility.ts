@@ -60,6 +60,7 @@ type ClaudeSystemSubtype =
   | "model_refusal_fallback"
   | "model_refusal_no_fallback"
   | "notification"
+  | "permission_check_status"
   | "permission_denied"
   | "plugin_install"
   | "session_state_changed"
@@ -77,6 +78,7 @@ type ClaudeSystemSubtype =
   | "ui_scroll"
   | "ui_status"
   | "ui_toast"
+  | "vcs_state_changed"
   | "unknown";
 
 type ClaudeStreamContentType = "text" | "thinking" | "tool_use" | "unknown";
@@ -244,6 +246,7 @@ function toClaudeSystemSubtype(
     case "model_refusal_fallback":
     case "model_refusal_no_fallback":
     case "notification":
+    case "permission_check_status":
     case "permission_denied":
     case "plugin_install":
     case "session_state_changed":
@@ -261,6 +264,7 @@ function toClaudeSystemSubtype(
     case "ui_scroll":
     case "ui_status":
     case "ui_toast":
+    case "vcs_state_changed":
       return subtype;
     default:
       return "unknown";
@@ -539,6 +543,7 @@ function describeParsedClaudeRawEvent(
         case "memory_recall":
         case "mirror_error":
         case "notification":
+        case "permission_check_status":
         case "plugin_install":
         case "session_state_changed":
         case "session_title_changed":
@@ -550,6 +555,7 @@ function describeParsedClaudeRawEvent(
         case "ui_scroll":
         case "ui_status":
         case "ui_toast":
+        case "vcs_state_changed":
           return { kind: `sdk/system:${event.subtype}`, coverage: "noise" };
         case "permission_denied":
           return {

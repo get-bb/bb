@@ -37,7 +37,7 @@ own and core holds no pi policy. The registration declares the documented
 directories (`experimental_nativeSkillRoots`):
 
 - `user`: `.pi/agent/skills` and `.agents/skills` under the host's home.
-- `project`: `.pi/skills` and `.agents/skills` under the workspace.
+- `project`: `.pi/skills` and `.agents/skills` under the thread's folder.
 
 The directories only a host knows are the host entry's answer
 (`experimental_resolvesNativeRoots`): when bb lists skills on a host it asks
@@ -56,8 +56,8 @@ Not listed, by design:
   markdown file pi loads as one skill): it has no directory root to scan.
 - The trusted project's `.pi/settings.json` `skills` entries: the host entry
   reads the user settings only.
-- `.agents/skills` in ancestor directories of the workspace (pi walks up to
-  the git root): the declared `project` roots resolve against the workspace
+- `.agents/skills` in ancestor directories of the thread's folder (pi walks up
+  to the git root): the declared `project` roots resolve against the folder
   only.
 
 ## Environment

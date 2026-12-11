@@ -219,6 +219,21 @@ sequence without moving the current account. `bb pool account priority <id> <n>`
 sets an individual priority; the same operations are available through the
 `account.reorder` and `account.setPriority` plugin RPCs.
 
+## Plugins in the bb server
+
+A plugin that calls a model API from inside the bb server, such as bb harness,
+asks for a route with the discoverable `account-pool.v1.route` RPC, naming the
+model API it speaks: `{ api: "anthropic-messages" }` for the pool's Claude
+accounts, served at `<baseUrl>/v1/messages`, or
+`{ api: "openai-codex-responses" }` for its Codex accounts, served at
+`<baseUrl>/responses` over HTTP (no WebSocket), with the ChatGPT account id
+added by the hub. It answers `routed` with the base URL and a bearer token that
+belongs to the calling plugin, or `unavailable` while that routing is off or no
+account can serve. Only plugins may call it; the app and
+the CLI are refused. `bb pool status` lists the token as `plugin-<plugin id>`
+beside the machines. The token survives the machine pruning and is removed when
+its plugin is no longer installed.
+
 ## Nested bb servers
 
 A bb server started from inside another bb server's thread inherits that parent's

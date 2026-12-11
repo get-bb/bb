@@ -66,6 +66,7 @@ function startServer(directory: string): Server {
       callTool: () => Promise.reject(new Error("not called here")),
       modelsChanged: () => {},
       readAttachment: () => Promise.reject(new Error("no attachments")),
+      writeAttachment: () => Promise.reject(new Error("no attachments")),
     },
     log,
     presenters: new Map([[waitTool.tool.name, DEFAULT_TOOL_PRESENTER]]),
@@ -218,6 +219,37 @@ describe("one pi-durable harness for the whole server", () => {
     expect(text(second, "thr_a")).toBe("echo: again");
   });
 
+  it("starts a thread over in a new conversation once its conversation has been spoken to, as after a cleared context", async () => {
+    const server = boot();
+    const first = await startThread(server, "thr_cleared");
+    expect(await startThread(server, "thr_cleared")).toBe(first);
+    await say(server, "thr_cleared", "hello");
+    await until(
+      "the answer",
+      () => boundaries(server, "thr_cleared").length === 1,
+    );
+    const spoken = await server.harness.conversationOf("thr_cleared");
+
+    const second = await startThread(server, "thr_cleared");
+
+    expect(second).not.toBe(first);
+    expect(
+      await server.harness.threadOf(spoken?.id as ConversationId),
+    ).toBeUndefined();
+    const fresh = await server.harness.conversationOf("thr_cleared");
+    expect((await fresh?.context(PI_CONTEXT))?.messages).toEqual([]);
+    expect(server.logs.join("\n")).toContain(
+      `thread thr_cleared started a new conversation ${fresh?.id}: its conversation ${spoken?.id} was stopped and is no longer mapped`,
+    );
+    await say(server, "thr_cleared", "again");
+    await until(
+      "the answer",
+      () => boundaries(server, "thr_cleared").length === 2,
+    );
+    const after = (await fresh?.context(PI_CONTEXT))?.messages ?? [];
+    expect(after.filter((message) => message.role === "user")).toHaveLength(1);
+  });
+
   it("stops a deleted thread's work and drops its mapping, and says what stays on disk", async () => {
     const server = boot();
     const providerThreadId = await startThread(server, "thr_gone");
@@ -319,6 +351,27 @@ describe("one pi-durable harness for the whole server", () => {
       () => boundaries(second, "thr_dropped").length === 1,
     );
     expect(text(second, "thr_dropped")).toBe("echo: still usable");
+  });
+
+  it("stops persisted tool work when a thread is interrupted before replay", async () => {
+    const first = boot();
+    await startThread(first, "thr_stopped");
+    await say(first, "thr_stopped", '/tool wait {"seconds":30}');
+    await until("the tool to run", () => toolRunning(first, "thr_stopped"));
+    seam().crashOnClose = true;
+    await first.bridge.dispose?.();
+    seam().crashOnClose = false;
+
+    const second = boot();
+    await second.bridge.threadStop({
+      threadId: "thr_stopped",
+      providerThreadId: "",
+      intent: "interrupt",
+      activeTurnId: null,
+    });
+    expect(second.leftovers).toContainEqual(
+      expect.objectContaining({ "wait.startedAt": expect.any(Number) }),
+    );
   });
 
   it("with nothing to recover, the empty call still stops leftover work", async () => {

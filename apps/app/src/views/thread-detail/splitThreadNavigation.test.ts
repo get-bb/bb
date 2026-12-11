@@ -12,6 +12,8 @@ import {
   applyThreadPaneActionToLayout,
   createSinglePaneLayout,
   focusedPaneRoute,
+  paneContentForPathname,
+  paneContentRoute,
   reconcileLayoutForContent,
 } from "./splitThreadNavigation";
 
@@ -95,6 +97,16 @@ describe("mixed page navigation", () => {
       subPath: "work/today.md",
     });
     expect(focusedPaneRoute(after)).toBe("/plugins/notes/notes/work/today.md");
+  });
+
+  it("keeps a plugin pane whose URL hid dot segments behind %2F inside the panel", () => {
+    const content = paneContentForPathname(
+      "/plugins/evil/panel/x%2F..%2F..%2F..%2F..%2Fsettings",
+    );
+    expect(content).toMatchObject({ subPath: "x/../../../../settings" });
+    if (content === null) throw new Error("expected plugin panel content");
+
+    expect(paneContentRoute(content)).toBe("/plugins/evil/panel/x/settings");
   });
 });
 

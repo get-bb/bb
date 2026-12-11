@@ -8,6 +8,7 @@ import type { rpcContract } from "../server.js";
 import { addressLabel } from "../settings-text.js";
 import type { ImportApplied, ImportScan } from "./contract.js";
 import type { ImportMachines } from "./plugin.js";
+import { commandLine } from "../stdio/spec.js";
 
 interface Actions {
   onCancel(): void;
@@ -177,10 +178,11 @@ function MachineScan({
                 {entry.agent} ·{" "}
                 {entry.url
                   ? addressLabel(entry.url)
-                  : (entry.command ??
-                    (entry.transport === "stdio"
+                  : entry.command
+                    ? commandLine({ command: entry.command, args: entry.args })
+                    : entry.transport === "stdio"
                       ? "Local command"
-                      : "Address withheld"))}
+                      : "Address withheld"}
               </span>
             </span>
             <span
@@ -189,10 +191,14 @@ function MachineScan({
             >
               {entry.existing
                 ? "Already connected"
-                : entry.transport === "stdio"
-                  ? "Later version"
-                  : (entry.reason ??
-                    (entry.needsValues.length ? "Key to re-enter" : ""))}
+                : (entry.reason ??
+                  (entry.transport === "stdio"
+                    ? entry.needsValues.length
+                      ? "Values to enter, asks before it runs"
+                      : "Asks before it runs"
+                    : entry.needsValues.length
+                      ? "Key to re-enter"
+                      : ""))}
             </span>
           </label>
         ))}
@@ -215,8 +221,9 @@ function MachineScan({
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        bb copies the definition only. Nothing runs and no token is copied. Your
-        agents' own settings stay as they are.
+        bb copies the definition only. Nothing runs and no token or environment
+        value is copied: a command runs only after you approve it. Your agents'
+        own settings stay as they are.
       </p>
       {error && scan && <p role="alert">{error}</p>}
       <div className="flex justify-end gap-2">

@@ -8,9 +8,12 @@ const META = { ...NONE, metaKey: true };
 const SHIFT = { ...NONE, shiftKey: true };
 const META_SHIFT = { ...META, shiftKey: true };
 
-function renderSidebar(
-  rows: readonly (string | readonly string[])[],
-): HTMLDivElement {
+type SidebarFixtureRow =
+  | string
+  | readonly string[]
+  | { environment: string; threadIds: readonly string[] };
+
+function renderSidebar(rows: readonly SidebarFixtureRow[]): HTMLDivElement {
   const content = document.createElement("div");
   for (const row of rows) {
     if (typeof row === "string") {
@@ -18,6 +21,14 @@ function renderSidebar(
       link.dataset.sidebarThreadId = row;
       link.setAttribute("data-sidebar-thread-shortcut-target", "");
       content.append(link);
+    } else if ("environment" in row) {
+      const header = document.createElement("div");
+      header.dataset.environment = row.environment;
+      header.setAttribute(
+        "data-sidebar-selection-thread-ids",
+        row.threadIds.join(" "),
+      );
+      content.append(header);
     } else {
       const placeholder = document.createElement("div");
       placeholder.setAttribute(
@@ -36,6 +47,14 @@ function row(threadId: string): Element {
     `[data-sidebar-thread-id="${threadId}"]`,
   );
   if (element === null) throw new Error(`missing row ${threadId}`);
+  return element;
+}
+
+function environmentRow(environmentId: string): Element {
+  const element = document.querySelector(
+    `[data-environment="${environmentId}"]`,
+  );
+  if (element === null) throw new Error(`missing environment ${environmentId}`);
   return element;
 }
 
@@ -123,5 +142,81 @@ describe("ThreadSelectionStore", () => {
     expect(store.getSelected()).toEqual([]);
     store.handleClick("d", SHIFT, row("d"));
     expect(store.getSelected()).toEqual(["c", "d"]);
+  });
+
+  it("shift-selects through a collapsed environment row, including its threads", () => {
+    renderSidebar([
+      "a",
+      { environment: "env", threadIds: ["b", "c"] },
+      ["d", "e"],
+      "f",
+    ]);
+    const store = new ThreadSelectionStore();
+    store.handleClick("a", NONE, row("a"));
+    store.handleClick("f", SHIFT, row("f"));
+    expect(store.getSelected()).toEqual(["a", "b", "c", "d", "e", "f"]);
+  });
+
+  it("prefers a windowed placeholder's selection threads over its navigation rows", () => {
+    const sidebar = renderSidebar(["a", "d"]);
+    const placeholder = document.createElement("div");
+    placeholder.setAttribute("data-sidebar-windowed-nav", "b:proj");
+    placeholder.setAttribute("data-sidebar-selection-thread-ids", "b c");
+    sidebar.insertBefore(placeholder, row("d"));
+    const store = new ThreadSelectionStore();
+    store.handleClick("a", NONE, row("a"));
+    store.handleClick("d", SHIFT, row("d"));
+    expect(store.getSelected()).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("selects an environment row's threads on shift-click, ranging from the anchor on either side", () => {
+    renderSidebar([
+      "a",
+      "b",
+      { environment: "env", threadIds: ["c", "d"] },
+      "e",
+    ]);
+    const store = new ThreadSelectionStore();
+    expect(
+      store.handleGroupClick(["c", "d"], SHIFT, environmentRow("env")),
+    ).toBe(true);
+    expect(store.getSelected()).toEqual(["c", "d"]);
+
+    store.handleClick("b", NONE, row("b"));
+    store.handleGroupClick(["c", "d"], SHIFT, environmentRow("env"));
+    expect(store.getSelected()).toEqual(["b", "c", "d"]);
+
+    store.handleClick("e", NONE, row("e"));
+    store.handleGroupClick(["c", "d"], SHIFT, environmentRow("env"));
+    expect(store.getSelected()).toEqual(["c", "d", "e"]);
+  });
+
+  it("toggles an environment row's threads together and ranges from the whole row", () => {
+    renderSidebar(["a", { environment: "env", threadIds: ["b", "c"] }, "d"]);
+    const store = new ThreadSelectionStore();
+    store.handleClick("d", META_SHIFT, row("d"));
+    store.handleGroupClick(["b", "c"], META_SHIFT, environmentRow("env"));
+    expect(store.getSelected()).toEqual(["b", "c", "d"]);
+
+    store.handleClick("c", META_SHIFT, row("d"));
+    expect(store.getSelected()).toEqual(["b", "d"]);
+    store.handleGroupClick(["b", "c"], META_SHIFT, environmentRow("env"));
+    expect(store.getSelected()).toEqual(["b", "c", "d"]);
+    store.handleGroupClick(["b", "c"], META_SHIFT, environmentRow("env"));
+    expect(store.getSelected()).toEqual(["d"]);
+
+    store.handleGroupClick(["b", "c"], META_SHIFT, environmentRow("env"));
+    store.handleClick("a", SHIFT, row("a"));
+    expect(store.getSelected()).toEqual(["a", "b", "c"]);
+  });
+
+  it("leaves the selection alone on an environment row click without shift", () => {
+    renderSidebar(["a", { environment: "env", threadIds: ["b"] }]);
+    const store = new ThreadSelectionStore();
+    store.handleClick("a", META_SHIFT, row("a"));
+    expect(store.handleGroupClick(["b"], META, environmentRow("env"))).toBe(
+      false,
+    );
+    expect(store.getSelected()).toEqual(["a"]);
   });
 });

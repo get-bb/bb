@@ -37,8 +37,8 @@ Spawning:
     --provider <id>                Provider override
     --model <model>                Model override
     --reasoning-level <level>      Reasoning level id the model lists: low, medium, high, xhigh, max, or a provider-specific id
-    --environment <id-or-path>     Attach to an existing environment (ID or workspace path)
-    --new-environment <kind>       Create a fresh personal workspace or managed worktree
+    --environment <id-or-path>     Attach to an existing environment (ID or folder path)
+    --new-environment <kind>       Create a fresh personal folder or managed worktree
     --base-branch <branch>         Base branch or ref for a new managed worktree
                                    (--new-environment worktree only; an
                                    --environment-provider takes its branch
@@ -46,7 +46,7 @@ Spawning:
     --environment-provider <id>    Run on an environment provider by id (list them with
                                    `bb environment providers`). The provider
                                    provisions where the thread runs; its steps show in the
-                                   thread's workspace-setup block. Its `requires` names the
+                                   thread's environment-setup block. Its `requires` names the
                                    facts it consumes: `host` takes --machine (the local
                                    machine by default); `gitCheckout` needs this project's
                                    checkout on that machine to be a Git repository with
@@ -83,8 +83,8 @@ Spawning:
   requested provider or Codex and resolves its provider-reported default model
   on the target machine (or the first catalog model when none is marked). The product reasoning and permission defaults are
   medium and auto.
-  accept-edits uses workspace sandboxing with user-reviewed escalation. auto uses
-  the same workspace sandbox with provider-native automatic review. full is the
+  accept-edits uses folder sandboxing with user-reviewed escalation. auto uses
+  the same folder sandbox with provider-native automatic review. full is the
   explicit sandbox and approval bypass. Plan mode is separate from permissions.
   Subagents inherit the parent's permission mode by default, adapted to the child provider's supported modes. Explicit requests and a thread's recorded mode take precedence; nesting a thread does not cap its permissions. The host permission ceiling still applies.
   Parenting is opt-in. Inside a thread, pass --parent-self to parent the new thread to the current thread.
@@ -111,7 +111,7 @@ Spawning:
   `bb thread show` print the value for a child thread.
   A machine selector accepts an exact ID or an unambiguous name. It works with
   an unmanaged --environment path, --new-environment worktree, or the personal
-  workspace. It cannot be combined with an existing environment ID because that
+  folder. It cannot be combined with an existing environment ID because that
   environment already selects its machine. Without the flag, local/server
   machine resolution is unchanged.
   Omit --base-branch for bb's default. Default and named branches use the
@@ -146,7 +146,7 @@ Spawning:
   Before selecting a provider, run `bb environment providers --project <id>
   --machine <id-or-name>` to see whether it is available, needs setup, or is
   unavailable and why. The first-party providers are Project checkout,
-  Worktree, and Personal workspace.
+  Worktree, and Personal folder.
 
 Handoff:
   The app's Hand off to new thread (in the follow-up model picker) starts a new
@@ -166,8 +166,8 @@ Forking:
     --prompt-file <path>           Read the first prompt from a file; `-` reads stdin
     --lifecycle-owner-thread <id>  Archive/delete with this owner
     --source-seq-end <seq>         Fork after the source turn containing this event sequence (tip by default)
-    --environment <id-or-path>     Existing environment ID or unmanaged workspace path
-    --new-environment <kind>       Create a fresh personal workspace or managed worktree
+    --environment <id-or-path>     Existing environment ID or unmanaged folder path
+    --new-environment <kind>       Create a fresh personal folder or managed worktree
     --base-branch <branch>         Base branch or ref for a new worktree; omit for the project default
     --title <title>                Thread title (idle forks default to "(1) <source title>")
     --permission-mode <mode>       Inherit source by default; accepts accept-edits, auto, full
@@ -184,7 +184,7 @@ Forking:
   tip and inherits every completed turn. Providers that can only clone a whole
   session accept an anchor only on the source's latest turn. A fork reuses the
   source environment by default. Use --new-environment personal for a fresh
-  personal workspace or --new-environment worktree for a fresh worktree on the
+  personal folder or --new-environment worktree for a fresh worktree on the
   source machine; --environment can select another environment or unmanaged
   path on that machine. A different machine is rejected because the source
   provider session lives on its original machine. A fork takes the model and
@@ -212,7 +212,7 @@ Editing a sent message:
   background commands, agents, and workflows are stopped before replacing the
   session, and retained task cards keep their terminal status. Durable runs
   managed by the Workflows plugin continue independently. It then
-  replaces the selected turn and every later turn while retaining workspace
+  replaces the selected turn and every later turn while retaining folder
   changes. Unsent queued messages remain in the queue and dispatch after the
   replacement turn when their waits clear. An already-sending queued message
   must finish before the edit can start. Retries of turns replaced by the edit

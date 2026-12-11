@@ -5,6 +5,7 @@ import {
   getThread,
   threads,
   updateHost,
+  getOwnerUserId,
 } from "@bb/db";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -44,6 +45,7 @@ describe("environment reprovisioning", () => {
       let thrownError: ApiError | null = null;
       try {
         await createThreadFromRequest(harness.deps, {
+          createdByUserId: getOwnerUserId(harness.db),
           startedOnBehalfOf: null,
           environment: {
             type: "host",

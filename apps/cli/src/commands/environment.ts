@@ -357,7 +357,7 @@ export function registerEnvironmentCommands(
     .option("--host <id-or-name>", "Alias for --machine")
     .option(
       "--provider <id>",
-      "Environment provider; defaults to worktree (personal workspace for the personal project)",
+      "Environment provider; defaults to worktree (personal folder for the personal project)",
     )
     .option(
       "--inputs <json>",

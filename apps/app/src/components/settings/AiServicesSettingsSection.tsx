@@ -10,7 +10,7 @@ import type {
 import { Button } from "@bb/shared-ui/button";
 import { SettingsSection } from "@bb/shared-ui/settings-section";
 import { appToast } from "@/components/ui/app-toast";
-import { useSystemAiServices } from "@/hooks/queries/system-queries";
+import { useSystemAiServices } from "@/hooks/queries/system-settings-queries";
 import { writeCachedAiServices } from "@/hooks/cache-owners/system-config-cache-owner";
 import { sdk } from "@/lib/sdk";
 import {
@@ -201,10 +201,7 @@ export function AiServicesSettingsSection() {
 
   const view = aiServicesQuery.data;
   return (
-    <SettingsSection
-      title="AI services"
-      description="Choose services for thread titles, commit messages, and voice input. Automatic prefers bb cloud, then other available services. A service you choose stays selected."
-    >
+    <SettingsSection>
       <div className="space-y-5">
         {AI_TASK_ROWS.map((row) => {
           if (view === undefined) {

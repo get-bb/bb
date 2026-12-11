@@ -12,6 +12,7 @@ import {
   isVideoAttachment,
   wrappedIndex,
 } from "./attachments";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 
 function resolveAttachmentPreviewSrc(
@@ -70,10 +71,7 @@ function ImageUploadPreview({ file }: { file: File }) {
         ) : null}
       </span>
       <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-background/90 py-1 text-xs text-foreground">
-        <Icon
-          name="Loading"
-          className="size-3 animate-spin motion-reduce:animate-none"
-        />
+        <ActivityMotion motion="spin" icon="Loading" iconClassName="size-3" />
         Uploading
       </span>
     </div>
@@ -107,10 +105,7 @@ function FileUploadPreview({ file }: { file: File }) {
     >
       <span className="truncate">{file.name}</span>
       <span className="inline-flex size-4 shrink-0 items-center justify-center">
-        <Icon
-          name="Loading"
-          className="size-3 animate-spin motion-reduce:animate-none"
-        />
+        <ActivityMotion motion="spin" icon="Loading" iconClassName="size-3" />
       </span>
     </span>
   );
@@ -184,9 +179,10 @@ export function AttachmentPreview({
           <Icon name="Paperclip" className="size-3.5" />
           <span aria-hidden="true">{attachmentCount + uploadingCount}</span>
           {uploadingCount > 0 ? (
-            <Icon
-              name="Loading"
-              className="size-3.5 animate-spin motion-reduce:animate-none"
+            <ActivityMotion
+              motion="spin"
+              icon="Loading"
+              iconClassName="size-3.5"
             />
           ) : null}
         </span>

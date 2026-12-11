@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   type ExperimentalThreadInfoProps,
   type PluginSidebarThread,
@@ -11,8 +11,8 @@ import {
   experimental_showErrorToast as showErrorToast,
   experimental_ThreadStatusGlyph as ThreadStatusGlyph,
   experimental_ThreadTitleText as ThreadTitle,
-  experimental_useSidebarThreads as useSidebarThreads,
   experimental_useThread as useThread,
+  experimental_useSidebarThreads as useSidebarThreads,
   useSdk,
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,
@@ -24,6 +24,7 @@ import { OptionPicker } from "@bb/shared-ui/option-picker";
 import { ThreadUnarchiveButton } from "@bb/shared-ui/thread-unarchive-button";
 import DirectoryRow from "../thread-info/directory-row";
 import EnvironmentRow from "../thread-info/environment-row";
+import MachineRow from "../thread-info/machine-row";
 import ParentRow from "../thread-info/parent-row";
 import ThreadStorageSection from "../thread-info/thread-storage-section";
 
@@ -74,7 +75,9 @@ function ParentNotificationsRow({ threadId }: ExperimentalThreadInfoProps) {
 }
 
 function ProjectRow({ projectId }: ExperimentalThreadInfoProps) {
-  const { projects } = useSidebarThreads();
+  const { projects } = useSidebarThreads({
+    experimental_paginateActive: true,
+  });
   const projectName = projects.find(
     (project) => project.id === projectId,
   )?.name;
@@ -90,9 +93,11 @@ function ProjectRow({ projectId }: ExperimentalThreadInfoProps) {
 
 function EnvironmentProvisioningFailureRow({
   threadId,
+  environment,
 }: ExperimentalThreadInfoProps) {
   const { thread } = useThread(threadId);
   if (
+    environment !== null ||
     thread === null ||
     thread.runtime.failure !== "provisioning" ||
     thread.environmentId !== null
@@ -227,20 +232,15 @@ function RelatedThreadsSection({
   );
 }
 
-function useActiveThreads(
-  select: (thread: PluginSidebarThread) => boolean,
-): readonly PluginSidebarThread[] {
-  const { threads } = useSidebarThreads();
-  return useMemo(() => threads.filter(select), [threads, select]);
-}
-
-function ChildThreadsSection({ threadId }: ExperimentalThreadInfoProps) {
-  const children = useActiveThreads(
-    useCallback(
-      (thread: PluginSidebarThread) =>
-        thread.parentThreadId === threadId && thread.originKind === null,
-      [threadId],
-    ),
+function ChildThreadsSection({
+  projectId,
+  threadId,
+}: ExperimentalThreadInfoProps) {
+  const { threads } = useSidebarThreads({
+    experimental_projectFilter: { projectId, parentThreadId: threadId },
+  });
+  const children = threads.filter(
+    (thread) => thread.originKind === null && !thread.isHidden,
   );
   return (
     <RelatedThreadsSection
@@ -251,13 +251,12 @@ function ChildThreadsSection({ threadId }: ExperimentalThreadInfoProps) {
   );
 }
 
-function ForksSection({ threadId }: ExperimentalThreadInfoProps) {
-  const forks = useActiveThreads(
-    useCallback(
-      (thread: PluginSidebarThread) =>
-        thread.sourceThreadId === threadId && thread.originKind === "fork",
-      [threadId],
-    ),
+function ForksSection({ projectId, threadId }: ExperimentalThreadInfoProps) {
+  const { threads } = useSidebarThreads({
+    experimental_projectFilter: { projectId, sourceThreadId: threadId },
+  });
+  const forks = threads.filter(
+    (thread) => thread.originKind === "fork" && !thread.isHidden,
   );
   return (
     <RelatedThreadsSection label="Forks" threads={forks} idleIcon={null} />
@@ -270,6 +269,7 @@ export default {
   DirectoryRow,
   EnvironmentProvisioningFailureRow,
   EnvironmentRow,
+  MachineRow,
   ForksSection,
   ParentNotificationsRow,
   ParentRow,

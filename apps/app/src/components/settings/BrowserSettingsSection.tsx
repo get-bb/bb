@@ -262,8 +262,8 @@ export function BrowserSettingsSectionContent({
   return (
     <>
       <SettingsSection
-        title="Browsers"
-        description="Bring signed-in sessions from a browser on this machine into the BB browser, so previews and agent tabs open already logged in."
+        title="Browsers on this machine"
+        description="Bring their signed-in sessions into the bb browser so previews and agent tabs open logged in."
         action={
           supported ? (
             <Button
@@ -279,7 +279,7 @@ export function BrowserSettingsSectionContent({
       >
         {!supported ? (
           <p className="text-sm text-subtle-foreground">
-            Only available in the BB desktop app.
+            Only available in the bb desktop app.
           </p>
         ) : state.status === "loading" ? (
           <p className="text-sm text-muted-foreground">Loading…</p>

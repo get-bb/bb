@@ -12,6 +12,7 @@ import {
   PresetDialog,
   savePresetDraft,
 } from "../views/manage/preset-dialog.js";
+import { ActivityMotion } from "@/components/ui/activity-motion";
 import { Icon } from "@/components/ui/icon";
 import { DelayedLoading } from "@/components/ui/delayed-loading";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -104,9 +105,10 @@ function ProjectDot({ color }: { color: string }) {
 
 function WorkingDot() {
   return (
-    <span
+    <ActivityMotion
+      motion="pulse"
       aria-hidden
-      className="size-1.5 shrink-0 animate-pulse rounded-full bg-success"
+      className="size-1.5 shrink-0 rounded-full bg-success"
     />
   );
 }

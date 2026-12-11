@@ -8,6 +8,11 @@ export interface Env {
 
 export { DemoStateDO };
 
+const DEMO_PLUGIN_LIST_ASSETS: ReadonlyMap<string, string> = new Map([
+  ["/api/v1/plugins", "/demo-plugins/list.json"],
+  ["/api/v1/plugins/shell-summary", "/demo-plugins/shell-summary.json"],
+]);
+
 function demoStateName(request: Request): string {
   return request.headers.get("cf-connecting-ip") ?? "local";
 }
@@ -28,8 +33,9 @@ export default {
       url.search = "";
       return env.ASSETS.fetch(new Request(url, request));
     }
-    if (request.method === "GET" && path === "/api/v1/plugins") {
-      url.pathname = "/demo-plugins/list.json";
+    const pluginListAsset = DEMO_PLUGIN_LIST_ASSETS.get(path);
+    if (request.method === "GET" && pluginListAsset !== undefined) {
+      url.pathname = pluginListAsset;
       url.search = "";
       return env.ASSETS.fetch(new Request(url, request));
     }

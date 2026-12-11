@@ -1,5 +1,8 @@
 import { serve } from "@hono/node-server";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  makeThreadResponse,
+} from "@get-bb/plugin-sdk/testing";
 import {
   Client,
   StreamableHTTPClientTransport,
@@ -90,7 +93,7 @@ describe("the gateway plugin", () => {
     const added = await cli("add", url, "--name", "Docs", "--bearer", "s3cret");
     expect(added.exitCode).toBe(0);
     expect(added.stdout).toContain('Added "Docs" as docs.');
-    expect(added.stdout).toContain("protocol 2025-11-25, 5 tools");
+    expect(added.stdout).toContain("protocol 2025-11-25, 6 tools");
 
     const listed = await cli("list", "--json");
     expect(listed.stdout).not.toContain("s3cret");
@@ -108,6 +111,19 @@ describe("the gateway plugin", () => {
     expect(
       (await cli("call", "docs__echo", "--args", "nope")).exitCode,
     ).not.toBe(0);
+
+    const resources = (await cli("resources")).stdout;
+    expect(resources).toContain("docs+fixture://greeting  A fixed greeting.");
+    expect(resources).toContain("docs+fixture://notes/{id}  A note by id.");
+    expect(resources).toContain("prompt docs__greet  Greets someone.");
+    expect(await cli("read", "docs+fixture://notes/beta")).toMatchObject({
+      exitCode: 0,
+      stdout: "note beta from fake",
+    });
+    expect((await cli("read", "fixture://notes/beta")).exitCode).not.toBe(0);
+    expect(
+      await cli("prompt", "docs__greet", "--args", '{"who":"Ada"}'),
+    ).toMatchObject({ exitCode: 0, stdout: "user: Say hello to Ada." });
 
     await cli("disable", "docs");
     expect((await cli("tools")).stdout).toBe("No tools.");
@@ -212,6 +228,136 @@ describe("the gateway plugin", () => {
     }
   });
 
+  it("lists, names and revokes the tokens the CLI prints, and ends a revoked token's sessions", async () => {
+    const url = await listen("modern");
+    const { host, cli } = load();
+    await cli("add", url, "--slug", "fake");
+    const mintedSchema = z.object({
+      token: z.string(),
+      id: z.string(),
+      name: z.string().nullable(),
+      expiresAt: z.string(),
+    });
+    const cursor = mintedSchema.parse(
+      (await cli("token", "--name", "Cursor", "--json")).json(),
+    );
+    const plain = mintedSchema.parse((await cli("token", "--json")).json());
+    expect(cursor.name).toBe("Cursor");
+    expect(plain.name).toBeNull();
+    const text = await cli("token");
+    expect(text.stdout).toMatch(/bb mcp-gateway revoke-token \S+/u);
+
+    const connect = async (token: string) => {
+      const client = new Client(
+        { name: "outside", version: "1" },
+        { versionNegotiation: { mode: "legacy" } },
+      );
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL("http://gateway.test/mcp"), {
+          fetch: async (resource, init) => {
+            const request = new Request(resource, init);
+            const headers = new Headers(request.headers);
+            headers.set(TOKEN_HEADER, token);
+            return host.harness.behavior.fetchHttp(request.method, "/mcp", {
+              headers: Object.fromEntries(headers.entries()),
+              ...(request.method === "POST"
+                ? { body: await request.text() }
+                : {}),
+            });
+          },
+        }),
+      );
+      cleanups.push(() => client.close());
+      return client;
+    };
+    const revoked = await connect(cursor.token);
+    const kept = await connect(plain.token);
+    expect(
+      firstText(
+        await revoked.callTool({
+          name: "fake__echo",
+          arguments: { text: "a" },
+        }),
+      ),
+    ).toBe("echo(modern): a");
+
+    const listedSchema = z.object({
+      tokens: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          scope: z.object({
+            threadId: z.string().nullable(),
+            projectId: z.string().nullable(),
+          }),
+          createdAt: z.string(),
+          expiresAt: z.string(),
+          lastUsedAt: z.string().nullable(),
+          revokedAt: z.string().nullable(),
+        }),
+      ),
+    });
+    const listed = listedSchema.parse((await cli("tokens", "--json")).json());
+    expect(listed.tokens.map((token) => [token.id, token.name])).toEqual([
+      [cursor.id, "Cursor"],
+      [plain.id, "CLI"],
+      [expect.any(String), "CLI"],
+    ]);
+    expect(listed.tokens[0]).toMatchObject({
+      scope: { threadId: null, projectId: null },
+      expiresAt: cursor.expiresAt,
+      lastUsedAt: expect.any(String),
+      revokedAt: null,
+    });
+    const listedText = (await cli("tokens")).stdout ?? "";
+    expect(listedText).toContain(`${cursor.id}  Cursor  global connections`);
+    for (const secret of [cursor.token, plain.token]) {
+      expect(listedText).not.toContain(secret);
+      expect(JSON.stringify(listed)).not.toContain(secret);
+    }
+
+    const fromThread = await host.harness.behavior.runCli(
+      ["revoke-token", cursor.id],
+      { threadId: "thr_agent", projectId: "proj_1" },
+    );
+    expect(fromThread.exitCode).not.toBe(0);
+    expect(
+      firstText(
+        await revoked.callTool({
+          name: "fake__echo",
+          arguments: { text: "b" },
+        }),
+      ),
+    ).toBe("echo(modern): b");
+
+    const done = await cli("revoke-token", cursor.id, "--json");
+    expect(done.json()).toEqual({
+      id: cursor.id,
+      outcome: "revoked",
+      ended: 1,
+    });
+    await expect(
+      revoked.callTool({ name: "fake__echo", arguments: { text: "c" } }),
+    ).rejects.toThrow();
+    await expect(connect(cursor.token)).rejects.toThrow();
+    expect(
+      firstText(
+        await kept.callTool({ name: "fake__echo", arguments: { text: "d" } }),
+      ),
+    ).toBe("echo(modern): d");
+    expect(
+      listedSchema.parse((await cli("tokens", "--json")).json()).tokens[0]
+        ?.revokedAt,
+    ).toEqual(expect.any(String));
+    expect((await cli("revoke-token", cursor.id)).stdout).toBe(
+      `Token ${cursor.id} was already revoked.`,
+    );
+    expect((await cli("revoke-token", "nope")).exitCode).not.toBe(0);
+    expect(
+      (await cli("revoke-token", "--", "-nope", "--json")).stdout,
+    ).not.toContain("unknown_option");
+  });
+
   it("offers the same operations over RPC", async () => {
     const url = await listen("modern");
     const { host } = load();
@@ -275,6 +421,12 @@ describe("the gateway plugin", () => {
       "bb_mcp_search_tools",
       "bb_mcp_call_tool",
       "bb_mcp_test_connection",
+      "bb_mcp_list_resources",
+      "bb_mcp_read_resource",
+      "bb_mcp_get_prompt",
+      "bb_mcp_list_skills",
+      "bb_mcp_load_skill",
+      "bb_mcp_read_skill_file",
       "bb_mcp_add_connection",
       "bb_mcp_import_connections",
       "bb_mcp_update_connection",
@@ -312,6 +464,36 @@ describe("the gateway plugin", () => {
     expect(
       await call("bb_mcp_test_connection", { connection: "nope" }),
     ).toMatchObject({ isError: true });
+
+    const listing = z
+      .object({
+        resources: z.array(z.object({ uri: z.string() })),
+        templates: z.array(z.object({ uriTemplate: z.string() })),
+        prompts: z.array(z.object({ name: z.string() })),
+      })
+      .parse(JSON.parse(String(await call("bb_mcp_list_resources", {}))));
+    expect(listing).toMatchObject({
+      resources: [{ uri: "fake+fixture://greeting" }],
+      templates: [{ uriTemplate: "fake+fixture://notes/{id}" }],
+      prompts: [{ name: "fake__greet" }, { name: "fake__quote" }],
+    });
+    expect(
+      await call("bb_mcp_read_resource", { uri: "fake+fixture://notes/beta" }),
+    ).toEqual({ content: [{ type: "text", text: "note beta from fake" }] });
+    expect(
+      await call("bb_mcp_read_resource", { uri: "fixture://greeting" }),
+    ).toMatchObject({ isError: true });
+    expect(
+      JSON.stringify(
+        await call("bb_mcp_get_prompt", {
+          name: "fake__greet",
+          arguments: { who: "Ada" },
+        }),
+      ),
+    ).toContain("user: Say hello to Ada.");
+    expect(
+      await call("bb_mcp_get_prompt", { name: "fake__nope" }),
+    ).toMatchObject({ isError: true });
   });
 
   it.each(["modern", "legacy"] as const)(
@@ -347,6 +529,30 @@ describe("the gateway plugin", () => {
       expect(await pending).toEqual({
         content: [{ type: "text", text: `colour(${era}): teal` }],
       });
+    },
+  );
+
+  it.each(["thread.archived", "thread.deleted"] as const)(
+    "withdraws the question and ends the call when its thread is %s",
+    async (event) => {
+      const url = await listen("legacy");
+      const { host, cli } = load();
+      await cli("add", url, "--name", "Fake");
+      const pending = host.harness.behavior.callAgentTool(
+        "bb_mcp_call_tool",
+        { name: "fake__ask_color" },
+        { threadId: "thr_asks" },
+      );
+      await expect
+        .poll(() => host.harness.inspection.pendingInteractions.length)
+        .toBe(1);
+      await host.harness.behavior.emitThreadEvent(event, {
+        thread: makeThreadResponse({ id: "thr_asks" }),
+      });
+      expect(JSON.stringify(await pending)).toContain("its thread was stopped");
+      await expect
+        .poll(() => host.harness.inspection.pendingInteractions.length)
+        .toBe(0);
     },
   );
 

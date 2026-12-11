@@ -54,6 +54,8 @@ import {
 } from "@/components/promptbox/ComposerBox";
 import { usePromptModePermissionDisplay } from "@/components/promptbox/usePromptModePermissionDisplay";
 import { usePromptVoice } from "@/components/promptbox/usePromptVoice";
+import { ComposerMaxHeightContext } from "@/components/promptbox/composer-max-height";
+import { useComposerPaneMaxHeight } from "@/components/promptbox/useComposerPaneMaxHeight";
 import { PermissionModePicker } from "@/components/pickers/PermissionModePicker";
 import {
   ExecutionControls,
@@ -63,7 +65,10 @@ import {
 import { useBottomAnchoredScroll } from "@/components/ui/bottom-anchored-scroll-body.js";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { usePointerCoarse } from "@bb/shared-ui/hooks/use-pointer-coarse";
+import { COARSE_POINTER_INLINE_ICON_ACTION_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
+import { cn } from "@bb/shared-ui/lib/utils";
 import { ThreadTimelineScrollToBottomButton } from "@/views/thread-detail/ThreadTimelineScrollToBottomButton";
+import { formatModelLabel } from "@/hooks/thread-creation-options/selection-state";
 import { ThreadContextWindowIndicator } from "@/components/thread/timeline";
 import { formatCompactTokenCount } from "@/components/thread/timeline/thread-context-window-usage";
 import {
@@ -701,6 +706,16 @@ function FollowUpPromptBoxWithComposer({
           FOLLOW_UP_PROMPT_BOX_ELASTIC_TARGET_HEIGHT - stackHeight,
         );
 
+  const nextModel = execution.model.selected;
+  const nextModelLabel =
+    contextWindowUsage && nextModel
+      ? (execution.model.options.find(({ value }) => value === nextModel)
+          ?.label ??
+        execution.model.moreOptions.find(({ value }) => value === nextModel)
+          ?.label ??
+        formatModelLabel(nextModel))
+      : undefined;
+
   const composerElement = (
     <div
       ref={composerInteractionRef}
@@ -799,7 +814,10 @@ function FollowUpPromptBoxWithComposer({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="ml-auto size-6 shrink-0 text-subtle-foreground"
+                className={cn(
+                  "ml-auto size-6 shrink-0 text-subtle-foreground",
+                  COARSE_POINTER_INLINE_ICON_ACTION_CLASS,
+                )}
                 onClick={execution.handoff.onExit}
                 disabled={executionControlsDisabled}
                 aria-label="Exit handoff"
@@ -823,7 +841,10 @@ function FollowUpPromptBoxWithComposer({
             {sessionOptionsControl}
             {permissionControl}
             {contextWindowUsage ? (
-              <ThreadContextWindowIndicator usage={contextWindowUsage} />
+              <ThreadContextWindowIndicator
+                usage={contextWindowUsage}
+                nextModelLabel={nextModelLabel}
+              />
             ) : null}
           </div>
         </div>
@@ -873,12 +894,15 @@ function DefaultFollowUpComposer({
   stack,
   stackRef,
 }: DefaultFollowUpComposerProps) {
+  const shellRef = useRef<HTMLDivElement>(null);
+  const composerMaxHeight = useComposerPaneMaxHeight(shellRef);
   return (
     <>
       {showScrollToBottomButton ? (
         <ThreadTimelineScrollToBottomButton active={active} />
       ) : null}
       <div
+        ref={shellRef}
         data-app-composer=""
         data-app-composer-role={isPrimaryComposer ? "primary" : "secondary"}
         data-promptbox-shell=""
@@ -895,7 +919,11 @@ function DefaultFollowUpComposer({
           )}
           {pendingInteraction}
         </div>
-        <div data-follow-up-composer-anchor="">{composerElement}</div>
+        <div data-follow-up-composer-anchor="">
+          <ComposerMaxHeightContext.Provider value={composerMaxHeight}>
+            {composerElement}
+          </ComposerMaxHeightContext.Provider>
+        </div>
       </div>
     </>
   );

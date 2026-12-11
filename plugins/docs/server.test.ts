@@ -786,7 +786,7 @@ describe("Docs vault operations", () => {
       cwd: "/work",
     });
     expect(result.exitCode).not.toBe(0);
-    expect(result.stderr).toContain("pass --workspace-host <machine>");
+    expect(result.stderr).toContain("pass --host <machine>");
     expect(harness.sdk.callsTo("files.read")).toEqual([]);
   });
 
@@ -1130,7 +1130,7 @@ describe("Docs vault operations", () => {
     expect(statusHelp).toMatchObject({ exitCode: 0 });
     expect(statusHelp.stdout).toContain("Exit 4: changes present");
     expect(statusHelp.stdout).toContain("run bb docs push separately");
-    expect(statusHelp.stdout).toContain("[<workspace-dir>]");
+    expect(statusHelp.stdout).toContain("[<directory>]");
 
     const unsafePull = await harness.runCli(
       ["pull", "plan.md", "--into", "sync", "--dry-run", "--json"],
@@ -1513,7 +1513,7 @@ describe("Docs vault operations", () => {
         source: { ...selectedSource, experimental_hostId: "host_missing" },
         path: "docs/plan.md",
       }),
-    ).rejects.toThrow("This project has no workspace on the selected host");
+    ).rejects.toThrow("This project has no folder on the selected host");
 
     expect(host.harness.sdk.callsTo("projects.get")).toEqual([
       [{ projectId: "project_1" }],

@@ -1,5 +1,5 @@
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import plugin, { EXPERIMENT_KEY } from "../server.js";
 import {
@@ -303,6 +303,32 @@ describe("signing in through the plugin", () => {
     expect((await made.cli("list")).stdout).not.toContain("signed in");
   });
 
+  it("signs in on a local LAN server without bb connect using loopback and finishSignIn", async () => {
+    const made = await world({}, { appUrl: "http://10.0.0.11:38886" });
+    await made.cli("add", made.url, "--name", "Notes");
+    await expect(
+      made.rpc("connections.signIn", {
+        connection: "notes",
+        origin: "http://10.0.0.11:38886",
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+
+    const started = startSchema.parse(
+      await made.rpc("connections.signIn", { connection: "notes" }),
+    );
+    expect(
+      new URL(started.authorizationUrl).searchParams.get("redirect_uri"),
+    ).toBe(CALLBACK);
+
+    const location = await made.approve(started.authorizationUrl);
+    await made.rpc("connections.finishSignIn", { callbackUrl: location });
+    expect((await made.cli("test", "notes")).exitCode).toBe(0);
+    expect(
+      (await made.cli("call", "notes__echo", "--args", '{"text":"lan"}'))
+        .stdout,
+    ).toBe("echo(modern): lan");
+  });
+
   it("serves bb's client document only at an address bb answers at", async () => {
     const made = await world({}, { appUrl: "https://bb.example" });
     const known = await made.host.harness.behavior.fetchHttp(
@@ -315,12 +341,113 @@ describe("signing in through the plugin", () => {
       client_id: `https://bb.example${BASE}/oauth/client.json`,
       redirect_uris: [`https://bb.example${BASE}/oauth/callback`],
       token_endpoint_auth_method: "none",
+      token_endpoint_auth_methods_supported: ["none"],
     });
+    expect(known.headers.get("content-type")).toContain("application/json");
     const unknown = await made.host.harness.behavior.fetchHttp(
       "GET",
       "/oauth/client.json",
       { headers: { host: "evil.example" } },
     );
     expect(unknown.status).toBe(404);
+  });
+});
+
+describe("a sign-in that ends in the background", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("tells the threads that used it, once, and shows it in Settings", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const made = await world({ accessTokenTtlSeconds: 100 });
+    await made.cli("add", made.url, "--name", "Notes");
+    const instructions = (): string =>
+      made.host.harness.registrations.instructionProvider?.({
+        threadId: "thr_used",
+        projectId: "proj_a",
+      }) ?? "";
+    expect(instructions()).toContain("notes (Notes, needs sign-in)");
+    expect(instructions()).toContain(
+      "One that needs sign-in shows no tools until the person signs in; bb_mcp_sign_in asks them.",
+    );
+    const started = startSchema.parse(
+      await made.rpc("connections.signIn", { connection: "notes" }),
+    );
+    await made.callback(
+      new URL(await made.approve(started.authorizationUrl)).search.slice(1),
+    );
+    const archived = new Set<string>();
+    made.host.harness.sdk.stub("threads.get", (input: unknown) => {
+      const { threadId } = z.object({ threadId: z.string() }).parse(input);
+      return {
+        id: threadId,
+        projectId: "proj_a",
+        archivedAt: archived.has(threadId) ? 1 : null,
+      };
+    });
+    for (const threadId of ["thr_used", "thr_off", "thr_archived"]) {
+      const used = await made.host.harness.behavior.callAgentTool(
+        "bb_mcp_call_tool",
+        { name: "notes__echo", arguments: { text: "hi" } },
+        { threadId, projectId: "proj_a" },
+      );
+      expect(JSON.stringify(used)).toContain("echo(modern): hi");
+    }
+    await made.rpc("access.setThread", {
+      threadId: "thr_off",
+      connection: "notes",
+      override: "off",
+    });
+    archived.add("thr_archived");
+    expect(instructions()).not.toContain("needs sign-in");
+
+    made.auth.expireRefreshTokens();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const cards = async () => {
+      for (let attempt = 0; attempt < 200; attempt += 1) {
+        const found = made.host.harness.inspection.pendingInteractions.filter(
+          (request) => request.rendererId === "sign-in",
+        );
+        if (found.length > 0) return found;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      return [];
+    };
+    const shown = await cards();
+    expect(shown.map((card) => card.threadId)).toEqual(["thr_used"]);
+    expect(JSON.stringify(shown[0]?.payload)).toContain(
+      "The sign-in to Notes ended and bb could not renew it.",
+    );
+    expect(made.host.harness.inspection.realtimeSignals).toContainEqual({
+      channel: "sign-in",
+      payload: {
+        connectionId: expect.any(String),
+        outcome: "ended",
+        message: null,
+      },
+    });
+    const listed = z
+      .object({
+        connections: z.array(
+          z.object({
+            needsSignIn: z.boolean(),
+            signInEndedAt: z.number().nullable(),
+          }),
+        ),
+      })
+      .parse(await made.rpc("connections.list", null));
+    expect(listed.connections).toEqual([
+      { needsSignIn: true, signInEndedAt: expect.any(Number) },
+    ]);
+    expect(instructions()).toContain("notes (Notes, needs sign-in)");
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      made.host.harness.inspection.pendingInteractions.filter(
+        (request) => request.rendererId === "sign-in",
+      ),
+    ).toHaveLength(1);
   });
 });

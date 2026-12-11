@@ -43,6 +43,7 @@ import {
 import { listOpenTurnRequestRows } from "./thread-head-state.js";
 import { toThreadEventWithMeta } from "./timeline.js";
 import { intendedThreadHostId } from "./dispatch-attempt.js";
+import { loadThreadFailedTurn } from "./turn-retry.js";
 
 type ThreadRuntimeDisplayHub = Pick<
   NotificationHub,
@@ -363,6 +364,7 @@ export function toThreadResponseFromThread(
     }),
     canEditMessages: canThreadEditMessages(deps, args.thread),
     canSpawnChild: canThreadSpawnChild(deps, { thread: args.thread }),
+    failedTurn: loadThreadFailedTurn(deps, args.thread),
     queuedMessageCount:
       listQueuedThreadMessageCountsByThreadIds(deps.db, {
         threadIds: [args.thread.id],

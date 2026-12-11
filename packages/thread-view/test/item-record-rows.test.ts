@@ -117,6 +117,58 @@ describe("item rows", () => {
       ),
     ).toEqual(["Half an"]);
   });
+
+  it("drops a whitespace-only answer so it cannot split a step", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const rendered = renderTimelineFixture({
+      events: [
+        event.turnStarted({ turnId: "turn-1" }),
+        event.assistantCompleted({ itemId: "blank-1", text: "\n\n" }),
+        event.commandCompleted({
+          command: "ls",
+          itemId: "cmd-1",
+          aggregatedOutput: "a\n",
+          exitCode: 0,
+        }),
+        event.assistantCompleted({ itemId: "blank-2", text: "\n\n" }),
+        event.commandCompleted({
+          command: "pwd",
+          itemId: "cmd-2",
+          aggregatedOutput: "b\n",
+          exitCode: 0,
+        }),
+        event.assistantCompleted({ itemId: "answer-1", text: "Done.\n" }),
+        event.turnCompleted({ turnId: "turn-1" }),
+      ],
+      projectionOptions: { threadStatus: "idle", turnMessageDetail: "full" },
+    });
+
+    expect(
+      rendered.messages.flatMap((message) =>
+        message.kind === "assistant-text" ? [message.text] : [],
+      ),
+    ).toEqual(["Done.\n"]);
+  });
+
+  it("exposes single-line active thinking text without waiting for a trailing newline", () => {
+    const event = createTimelineEventFactory({ threadId: "thread-1" });
+    const rendered = renderTimelineFixture({
+      events: [
+        event.turnStarted({ turnId: "turn-1" }),
+        event.reasoningStarted({ itemId: "reasoning-1", turnId: "turn-1" }),
+        event.reasoningDelta({
+          itemId: "reasoning-1",
+          delta: "**Checking pinned automation target**",
+          turnId: "turn-1",
+        }),
+      ],
+      projectionOptions: { threadStatus: "active", turnMessageDetail: "full" },
+    });
+
+    expect(rendered.projection.state.activeThinking?.text).toBe(
+      "**Checking pinned automation target**",
+    );
+  });
 });
 
 describe("item rows across pushes", () => {

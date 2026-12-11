@@ -358,6 +358,7 @@ interface StartupErrorPage {
 }
 
 interface LoadWindowUrlArgs {
+  responseTimeoutMs: number | null;
   url: string;
 }
 
@@ -2353,12 +2354,16 @@ async function loadWindowUrl(args: LoadWindowUrlArgs): Promise<void> {
     return;
   }
 
-  await desktopWindowFactory.loadUrl({ url: args.url });
+  await desktopWindowFactory.loadUrl({
+    responseTimeoutMs: args.responseTimeoutMs,
+    url: args.url,
+  });
 }
 
 async function loadLoadingView(): Promise<void> {
   bbAppLoaded = false;
   await loadWindowUrl({
+    responseTimeoutMs: null,
     url: createLocalViewUrl({
       viewModel: {
         kind: "loading",
@@ -2372,6 +2377,7 @@ async function loadLoadingView(): Promise<void> {
 async function loadWindowsInstallerWaitView(): Promise<void> {
   bbAppLoaded = false;
   await loadWindowUrl({
+    responseTimeoutMs: null,
     url: createLocalViewUrl({
       viewModel: {
         kind: "loading",
@@ -2408,7 +2414,7 @@ async function loadActionView(args: LoadStartupErrorArgs): Promise<void> {
       title: args.title,
     },
   });
-  const loading = loadWindowUrl({ url });
+  const loading = loadWindowUrl({ responseTimeoutMs: null, url });
   startupErrorPage =
     args.actions.length === 0
       ? null
@@ -2432,7 +2438,7 @@ async function loadBbApp(serverUrl: string): Promise<void> {
       `[desktop] could not sign this window in to the local bb server (${localSession.kind}${localSession.kind === "failed" ? `: ${localSession.detail}` : ""}); it will show the sign-in screen`,
     );
   }
-  await loadWindowUrl({ url: serverUrl });
+  await loadWindowUrl({ responseTimeoutMs: null, url: serverUrl });
   if (shouldOpenDevTools()) {
     desktopWindowFactory?.openDevTools();
   }
@@ -3276,10 +3282,10 @@ async function runDesktopApp(): Promise<void> {
       ? "dev.bb.desktop.nightly"
       : "dev.bb.desktop",
   );
-  if (app.isPackaged) {
-    await hostToolchain.refresh();
-    Object.assign(process.env, hostToolchain.environment());
-  }
+  const hostEnvironmentRefresh = app.isPackaged
+    ? hostToolchain.refresh()
+    : null;
+  void hostEnvironmentRefresh?.catch(() => {});
   await app.whenReady();
   powerMonitor.on("shutdown", () => {
     quitController.bypassConfirmation();
@@ -3370,12 +3376,6 @@ async function runDesktopApp(): Promise<void> {
   if (process.platform === "darwin" && app.dock !== undefined && devIcon) {
     app.dock.setIcon(iconPath);
   }
-  await reapStaleOwnedRuntime({
-    signal: "SIGTERM",
-    timeoutMs: 5_000,
-    userDataPath,
-  });
-
   serverTargetStore = createServerTargetStore({
     storagePath: join(userDataPath, SERVER_TARGET_FILE_NAME),
   });
@@ -3401,40 +3401,6 @@ async function runDesktopApp(): Promise<void> {
     userDataPath,
   });
   cachedConnectCredential = await connectCredentialCache.read();
-  connectServerSync = createConnectServerSync({
-    fetchImpl: localServerFetch,
-    getAccountSession: readConnectAccountSession,
-    getCredential: () => cachedConnectCredential,
-    getLocalServerUrl: () =>
-      localServerMove === null ? (currentRuntime?.serverUrl ?? null) : null,
-    onUnauthorized() {
-      void clearCachedConnectCredential();
-    },
-    onSkipped(reason) {
-      connectServerSyncSkipReason = reason;
-      refreshApplicationMenu();
-    },
-    onServers(servers) {
-      connectAccountServers = servers;
-      connectServerSyncSkipReason = null;
-      const selected = serverTargetStore?.getConnectServer() ?? null;
-      const synced = servers.find(
-        (server) => server.handle === selected?.handle,
-      );
-      if (synced !== undefined) {
-        void serverTargetStore?.refreshConnectServer({
-          handle: synced.handle,
-          name: synced.name,
-          url: synced.url,
-        });
-      }
-      void adoptSavedConnectServers();
-    },
-    log: (message) => {
-      desktopLogger.info(`[desktop] ${message}`);
-    },
-  });
-  connectServerSync.start();
   connectSessionRenewal = createConnectSessionRenewal({
     async authenticate(remoteServerUrl, isCurrent) {
       const target = serverTargetStore?.getTarget();
@@ -3455,52 +3421,6 @@ async function runDesktopApp(): Promise<void> {
     },
   });
 
-  const desktopUpdateSupport = resolveDesktopUpdateSupport({
-    canReplaceAppImage,
-    env: process.env,
-    platform: desktopPlatform,
-  });
-  desktopUpdateService = createDesktopUpdateService({
-    channel: DESKTOP_RELEASE_CHANNEL,
-    currentVersion: desktopVersion,
-    enabled:
-      desktopUpdateSupport.versionCheck &&
-      (app.isPackaged || process.env.BB_DESKTOP_VERSION_CHECK === "1"),
-    feedUrl: desktopUpdateFeedUrl,
-    logger: desktopLogger,
-    platform: desktopPlatform,
-  });
-  desktopAutoUpdateService = createDesktopAutoUpdateService({
-    currentVersion: desktopVersion,
-    enabled:
-      desktopUpdateSupport.autoUpdate &&
-      shouldEnableDesktopAutoUpdate({
-        env: process.env,
-        isPackaged: app.isPackaged,
-      }),
-    forceDevUpdateConfig:
-      !app.isPackaged && process.env.BB_DESKTOP_AUTO_UPDATE === "1",
-    logger: desktopLogger,
-    platform: desktopPlatform,
-    updater: createElectronAutoUpdaterAdapter(
-      autoUpdater,
-      nativeAutoUpdater,
-      process.platform === "linux" && process.env.APPIMAGE
-        ? {
-            path: process.env.APPIMAGE,
-            relaunch: (execPath) => {
-              appImageRelaunchPath = execPath;
-            },
-          }
-        : null,
-    ),
-  });
-  desktopUpdateService.subscribe(() => {
-    sendDesktopInfoChanged();
-  });
-  desktopAutoUpdateService.subscribe(() => {
-    sendDesktopInfoChanged();
-  });
   registerDesktopUpdateIpc();
   desktopFindViewManager = createDesktopFindViewManager({
     logger: desktopLogger,
@@ -3675,17 +3595,6 @@ async function runDesktopApp(): Promise<void> {
       return currentRuntime?.serverUrl ?? builtinServerUrl;
     },
   });
-  if (desktopUpdateSupport.versionCheck) {
-    desktopUpdateService.start();
-  }
-  if (desktopUpdateSupport.autoUpdate) {
-    desktopAutoUpdateService.start();
-  } else {
-    desktopLogger.info(
-      "Desktop auto-install is disabled: only the Linux AppImage build can replace itself. Version checks still report new releases.",
-    );
-  }
-
   const browserWindowCreator: DesktopBrowserWindowCreator = {
     create(options) {
       return new BrowserWindow(options);
@@ -3732,11 +3641,117 @@ async function runDesktopApp(): Promise<void> {
   });
   installLogViewerIpcHandlers();
 
-  refreshApplicationMenu();
   await loadLoadingView();
   await desktopWindowFactory.restoreSavedWindows({
     initialUrl: currentWindowUrl,
   });
+
+  if (hostEnvironmentRefresh !== null) {
+    await hostEnvironmentRefresh;
+    Object.assign(process.env, hostToolchain.environment());
+  }
+  if (quitting) return;
+
+  await reapStaleOwnedRuntime({
+    signal: "SIGTERM",
+    timeoutMs: 5_000,
+    userDataPath,
+  });
+  if (quitting) return;
+
+  connectServerSync = createConnectServerSync({
+    fetchImpl: localServerFetch,
+    getAccountSession: readConnectAccountSession,
+    getCredential: () => cachedConnectCredential,
+    getLocalServerUrl: () =>
+      localServerMove === null ? (currentRuntime?.serverUrl ?? null) : null,
+    onUnauthorized() {
+      void clearCachedConnectCredential();
+    },
+    onSkipped(reason) {
+      connectServerSyncSkipReason = reason;
+      refreshApplicationMenu();
+    },
+    onServers(servers) {
+      connectAccountServers = servers;
+      connectServerSyncSkipReason = null;
+      const selected = serverTargetStore?.getConnectServer() ?? null;
+      const synced = servers.find(
+        (server) => server.handle === selected?.handle,
+      );
+      if (synced !== undefined) {
+        void serverTargetStore?.refreshConnectServer({
+          handle: synced.handle,
+          name: synced.name,
+          url: synced.url,
+        });
+      }
+      void adoptSavedConnectServers();
+    },
+    log: (message) => {
+      desktopLogger.info(`[desktop] ${message}`);
+    },
+  });
+  connectServerSync.start();
+
+  const desktopUpdateSupport = resolveDesktopUpdateSupport({
+    canReplaceAppImage,
+    env: process.env,
+    platform: desktopPlatform,
+  });
+  desktopUpdateService = createDesktopUpdateService({
+    channel: DESKTOP_RELEASE_CHANNEL,
+    currentVersion: desktopVersion,
+    enabled:
+      desktopUpdateSupport.versionCheck &&
+      (app.isPackaged || process.env.BB_DESKTOP_VERSION_CHECK === "1"),
+    feedUrl: desktopUpdateFeedUrl,
+    logger: desktopLogger,
+    platform: desktopPlatform,
+  });
+  desktopAutoUpdateService = createDesktopAutoUpdateService({
+    currentVersion: desktopVersion,
+    enabled:
+      desktopUpdateSupport.autoUpdate &&
+      shouldEnableDesktopAutoUpdate({
+        env: process.env,
+        isPackaged: app.isPackaged,
+      }),
+    forceDevUpdateConfig:
+      !app.isPackaged && process.env.BB_DESKTOP_AUTO_UPDATE === "1",
+    logger: desktopLogger,
+    platform: desktopPlatform,
+    updater: createElectronAutoUpdaterAdapter(
+      autoUpdater,
+      nativeAutoUpdater,
+      process.platform === "linux" && process.env.APPIMAGE
+        ? {
+            path: process.env.APPIMAGE,
+            relaunch: (execPath) => {
+              appImageRelaunchPath = execPath;
+            },
+          }
+        : null,
+    ),
+  });
+  desktopUpdateService.subscribe(() => {
+    sendDesktopInfoChanged();
+  });
+  desktopAutoUpdateService.subscribe(() => {
+    sendDesktopInfoChanged();
+  });
+  if (desktopUpdateSupport.versionCheck) {
+    desktopUpdateService.start();
+  }
+  if (desktopUpdateSupport.autoUpdate) {
+    desktopAutoUpdateService.start();
+  } else {
+    desktopLogger.info(
+      "Desktop auto-install is disabled: only the Linux AppImage build can replace itself. Version checks still report new releases.",
+    );
+  }
+
+  refreshApplicationMenu();
   await activateLocalServerMoveIfLocked();
   if (
     serverTargetStore.getTarget().kind === "builtin" &&

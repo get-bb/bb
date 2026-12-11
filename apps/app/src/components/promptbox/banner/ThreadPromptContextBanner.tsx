@@ -40,15 +40,14 @@ import {
   PROMPT_STACK_INLAY_INSET_CLASS,
   PROMPT_STACK_INLAY_SEGMENT_CLASS,
 } from "@/components/promptbox/banner/PromptStackCard";
-import {
-  activityIconClass,
-  activityRowClass,
-  activityTextClass,
-} from "@bb/shared-ui/activity-row-styles";
+import { ActivityRowIcon, ActivityRowText } from "@bb/shared-ui/activity-row";
+import { activityRowClass } from "@bb/shared-ui/activity-row-styles";
 import { formatPendingInteractionSummary } from "@bb/core-ui";
 import { InlinePendingInteractionContext } from "@/components/thread/pending-interactions/PendingInteractionShell";
 import { ThreadPendingInteractionBanners } from "@/components/thread/pending-interactions/ThreadPendingInteractionBanner";
 import { cn } from "@bb/shared-ui/lib/utils";
+import { COARSE_POINTER_INLINE_ICON_ACTION_CLASS } from "@bb/shared-ui/coarse-pointer-sizing";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon, type IconName } from "@bb/shared-ui/icon";
 import {
   AnimatedBody,
@@ -157,8 +156,10 @@ const SECTION_IDS = {
 const CHILD_THREAD_ROW_CLASS =
   "flex w-full min-w-0 items-center gap-2 py-0.5 text-left text-foreground/90 underline-offset-2 hover:underline";
 
-const CHILD_QUESTION_STEP_BUTTON_CLASS =
-  "flex size-6 shrink-0 items-center justify-center rounded-md text-subtle-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+const CHILD_QUESTION_STEP_BUTTON_CLASS = cn(
+  "flex size-6 shrink-0 items-center justify-center rounded-md text-subtle-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+  COARSE_POINTER_INLINE_ICON_ACTION_CLASS,
+);
 
 function ChildThreadsBody({
   items,
@@ -186,10 +187,12 @@ function ChildThreadsBody({
                 aria-label="Needs input"
               />
             ) : (
-              <Icon
-                name="Loading"
-                className={cn(
-                  "size-3.5 shrink-0 animate-spin no-underline motion-reduce:animate-none",
+              <ActivityMotion
+                motion="spin"
+                icon="Loading"
+                className="no-underline"
+                iconClassName={cn(
+                  "size-3.5 shrink-0 no-underline",
                   SIDEBAR_WORKING_STATUS_COLOR_CLASS,
                 )}
                 aria-label="Working"
@@ -270,10 +273,10 @@ function ChildThreadsHeaderIcon({ needsInput }: { needsInput: boolean }) {
       </span>
     </span>
   ) : (
-    <Icon
+    <ActivityRowIcon
+      state="active"
       name="ChildThread"
-      className={activityIconClass("active", "size-3.5 shrink-0")}
-      aria-hidden="true"
+      className="size-3.5 shrink-0"
     />
   );
 }
@@ -308,14 +311,12 @@ function ChildQuestionBackHeader({
         aria-hidden="true"
       />
       <ChildThreadsHeaderIcon needsInput={needsInput} />
-      <span
-        className={activityTextClass(
-          "active",
-          "min-w-0 flex-1 truncate text-left font-normal",
-        )}
+      <ActivityRowText
+        state="active"
+        className="min-w-0 flex-1 truncate text-left font-normal"
       >
         Active child threads
-      </span>
+      </ActivityRowText>
     </button>
   );
 }
@@ -653,14 +654,12 @@ function ActiveChildThreadsCard({
               />
             </span>
           ) : (
-            <span
-              className={activityTextClass(
-                "active",
-                "min-w-0 flex-1 truncate text-left font-normal",
-              )}
+            <ActivityRowText
+              state="active"
+              className="min-w-0 flex-1 truncate text-left font-normal"
             >
               Active child threads
-            </span>
+            </ActivityRowText>
           )}
           <PromptStackCountSlot count={items.length} />
         </button>
@@ -938,32 +937,30 @@ export function ThreadPromptContextBanner({
       : null;
     return (
       <ReadOnlyContextBanner
-          input={input}
-          iconName={environmentGoneSection ? "CircleX" : "Archive"}
-          statusLabel={
-            environmentGoneCopy?.label ?? ARCHIVED_THREAD_STATUS_LABEL
-          }
-          description={environmentGoneCopy?.description ?? null}
-          statusAction={
-            archivedSection?.onUnarchive ? (
-              <PendingBannerActionButton
-                pending={Boolean(archivedSection.unarchivePending)}
-                label="Unarchive"
-                pendingLabel="Unarchiving..."
-                onClick={archivedSection.onUnarchive}
-              />
-            ) : environmentGoneSection?.onRestore ? (
-              <PendingBannerActionButton
-                pending={Boolean(environmentGoneSection.restorePending)}
-                label="Restore workspace"
-                pendingLabel="Restoring..."
-                onClick={environmentGoneSection.onRestore}
-              />
-            ) : null
-          }
-          expandedSegment={expandedSegment}
-          onToggleSegment={onToggleSegment}
-        />
+        input={input}
+        iconName={environmentGoneSection ? "CircleX" : "Archive"}
+        statusLabel={environmentGoneCopy?.label ?? ARCHIVED_THREAD_STATUS_LABEL}
+        description={environmentGoneCopy?.description ?? null}
+        statusAction={
+          archivedSection?.onUnarchive ? (
+            <PendingBannerActionButton
+              pending={Boolean(archivedSection.unarchivePending)}
+              label="Unarchive"
+              pendingLabel="Unarchiving..."
+              onClick={archivedSection.onUnarchive}
+            />
+          ) : environmentGoneSection?.onRestore ? (
+            <PendingBannerActionButton
+              pending={Boolean(environmentGoneSection.restorePending)}
+              label="Restore environment"
+              pendingLabel="Restoring..."
+              onClick={environmentGoneSection.onRestore}
+            />
+          ) : null
+        }
+        expandedSegment={expandedSegment}
+        onToggleSegment={onToggleSegment}
+      />
     );
   }
   return (

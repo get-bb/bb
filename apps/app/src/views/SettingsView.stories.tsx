@@ -230,7 +230,6 @@ function GeneralSettingsStory({
           state.setNavigateToThreadAfterCreate
         }
         onOpenLinksInAppBrowserChange={state.setOpenLinksInAppBrowser}
-        onReplaySetupGuide={() => {}}
         onRewriteLocalhostLinksChange={state.setRewriteLocalhostLinks}
         onSteerActiveThreadOnEnterChange={state.setSteerActiveThreadOnEnter}
         openLinksInAppBrowser={state.openLinksInAppBrowser}
@@ -405,7 +404,12 @@ function SettingsStoryContent({ route }: { route: SettingsStoryRoute }) {
     case "marketplaces":
       return <MarketplacesSettingsSection />;
     case "community":
-      return <CommunitySettingsSection />;
+      return (
+        <CommunitySettingsSection
+          setupGuideDisabled={false}
+          onReplaySetupGuide={() => undefined}
+        />
+      );
     case "archived":
       return <ArchivedThreadsSettingsSection />;
     case "general":

@@ -30,6 +30,7 @@ import { createMigratedConnection } from "@bb/db/testing";
 import { createApp } from "../../src/server.js";
 import { PendingInteractionLifecycle } from "../../src/services/interactions/pending-interactions.js";
 import { createMachineAuthService } from "../../src/services/machine-auth.js";
+import { createThreadTokens } from "../../src/services/threads/thread-tokens.js";
 import { createProviderRegistryService } from "../../src/services/providers/provider-registry.js";
 import { registerFirstPartyProviders } from "./provider-registry.js";
 import { validatePluginProviderDeclaration } from "@get-bb/plugin-sdk/internal/host-policy";
@@ -88,6 +89,8 @@ export interface TestAppHarness {
 export interface RunningTestServer extends TestAppHarness {
   baseUrl: string;
   localAuthorization: string;
+  /** Stop listening and shut the app down, keeping its data directory and database for a restart. */
+  stop(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -248,6 +251,7 @@ export async function createTestAppHarness(
     logger,
   });
   await machineAuth.ensureReady();
+  const threadTokens = await createThreadTokens({ dataDir, db });
   const testMachineAuth = {
     ...machineAuth,
     async verifyDaemonHostKey(token: string) {
@@ -303,6 +307,7 @@ export async function createTestAppHarness(
     lifecycleDedupers,
     logger,
     machineAuth: testMachineAuth,
+    threadTokens,
     providerRegistry,
     pluginHostArtifacts,
     aiServices,
@@ -346,6 +351,7 @@ export async function createTestAppHarness(
           lifecycleDedupers,
           logger,
           machineAuth: testMachineAuth,
+          threadTokens,
           pendingInteractions,
           pluginHostArtifacts,
           providerRegistry,
@@ -394,6 +400,7 @@ export async function createTestAppHarness(
     lifecycleDedupers,
     logger,
     machineAuth: testMachineAuth,
+    threadTokens,
     pendingInteractions,
     providerRegistry,
     pluginHostArtifacts,
@@ -471,16 +478,17 @@ export async function withTestHarness<T>(
 registerTestHarnessWarmup(() => withTestHarness(async () => undefined));
 
 export async function startTestServer(
-  overrides: TestAppHarnessConfigOverrides = {},
+  overrides: TestAppHarnessConfigOverrides & { listenPort?: number } = {},
 ): Promise<RunningTestServer> {
-  const harness = await createTestAppHarness(overrides);
+  const { listenPort = 0, ...harnessOverrides } = overrides;
+  const harness = await createTestAppHarness(harnessOverrides);
   let addressInfo: AddressInfo | null = null;
   const { app, closeWebSockets, injectWebSocket, pluginService, serverMove } =
     createApp(harness.deps);
   const server = serve(
     {
       hostname: TEST_SERVER_HOST,
-      port: 0,
+      port: listenPort,
       fetch: app.fetch,
     },
     (info) => {
@@ -494,6 +502,23 @@ export async function startTestServer(
   }
   const resolvedAddress: AddressInfo = addressInfo;
   harness.config.serverPort = resolvedAddress.port;
+  async function stopListening(dropConnections: boolean): Promise<void> {
+    const closeServer = new Promise<void>((resolve, reject) => {
+      server.close((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve();
+      });
+    });
+    if (dropConnections && "closeAllConnections" in server) {
+      server.closeAllConnections();
+    }
+    await closeWebSockets();
+    await closeServer;
+    await pluginService.stop();
+  }
 
   return {
     ...harness,
@@ -502,19 +527,12 @@ export async function startTestServer(
     serverMove,
     baseUrl: `http://${TEST_SERVER_HOST}:${resolvedAddress.port}`,
     localAuthorization: await localAuthorization(harness.config.dataDir),
+    async stop(): Promise<void> {
+      await stopListening(true);
+      await harness.shutdown();
+    },
     async close(): Promise<void> {
-      const closeServer = new Promise<void>((resolve, reject) => {
-        server.close((error) => {
-          if (error) {
-            reject(error);
-            return;
-          }
-          resolve();
-        });
-      });
-      await closeWebSockets();
-      await closeServer;
-      await pluginService.stop();
+      await stopListening(false);
       await harness.cleanup();
     },
   };

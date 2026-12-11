@@ -3,6 +3,7 @@ import { useQueries } from "@tanstack/react-query";
 import type { Host } from "@bb/domain";
 import type { ProviderCliStatusResponse } from "@bb/host-daemon-contract";
 import type {
+  PluginShellSummary,
   SystemAppUpdateStatus,
   SystemVersionResponse,
 } from "@bb/server-contract";
@@ -19,11 +20,7 @@ import {
 import { hasActionableReleaseUpdate } from "@/components/app-update/app-update-presentation";
 import { useAppUpdateStatus } from "@/hooks/queries/app-update-queries";
 import { useDesktopUpdateInfo } from "@/hooks/useDesktopUpdateInfo";
-import {
-  usePluginList,
-  type PluginListItem,
-} from "@/hooks/queries/plugin-settings-queries";
-import { pluginHasUpdateSurfaces } from "@/components/plugin/management/plugin-status";
+import { usePluginShellSummary } from "@/hooks/queries/plugin-shell-summary-queries";
 import { pluginsNeedingAttention } from "@/hooks/usePluginAttention";
 import { selectPrimaryHost, useHosts } from "@/hooks/queries/host-queries";
 import {
@@ -36,6 +33,11 @@ import {
   useSystemVersion,
 } from "@/hooks/queries/system-queries";
 import { hostCanRetryUpdate } from "@/lib/host-update-status";
+import { getNativeShell } from "@/lib/native-shell";
+import {
+  mobileAppInstall,
+  type MobileAppInstall,
+} from "@/lib/native-shell/mobile-app-update";
 import { useTimeReached } from "@/hooks/useTimeReached";
 import { sdk } from "@/lib/sdk";
 
@@ -51,10 +53,10 @@ export interface UpdateInventoryMachine {
 }
 
 export type UpdateInventoryPlugin =
-  | { kind: "update"; plugin: PluginListItem; version: string }
+  | { kind: "update"; plugin: PluginShellSummary; version: string }
   | {
       kind: "blocked";
-      plugin: PluginListItem;
+      plugin: PluginShellSummary;
       version: string;
       reasons: string[];
     };
@@ -70,6 +72,7 @@ export interface UpdateInventory {
   desktopInfo: BbDesktopInfo | null;
   appUpdateAvailable: boolean;
   desktopUpdateReady: boolean;
+  mobileApp: MobileAppInstall | null;
   machines: UpdateInventoryMachine[];
   plugins: UpdateInventoryPlugins | null;
   pluginAttentionCount: number;
@@ -91,25 +94,21 @@ export function buildUpdateInventoryProviderIssues(
 }
 
 export function buildUpdateInventoryPlugins(
-  plugins: readonly PluginListItem[],
+  plugins: readonly PluginShellSummary[],
 ): UpdateInventoryPlugins {
-  const tracked = plugins.filter(
-    (plugin) =>
-      pluginHasUpdateSurfaces(plugin) &&
-      plugin.updateState.outcome !== "pinned",
-  );
+  const tracked = plugins.filter((plugin) => plugin.update.tracked);
   const items = tracked.flatMap((plugin): UpdateInventoryPlugin[] => {
-    const { availableLabel, blockedLabel, blockedReasons } = plugin.updateState;
-    if (availableLabel !== null) {
+    const { availableLabel, blockedLabel, blockedReasons } = plugin.update;
+    if (availableLabel !== undefined) {
       return [{ kind: "update", plugin, version: availableLabel }];
     }
-    if (blockedLabel !== null) {
+    if (blockedLabel !== undefined) {
       return [
         {
           kind: "blocked",
           plugin,
           version: blockedLabel,
-          reasons: blockedReasons,
+          reasons: blockedReasons ?? [],
         },
       ];
     }
@@ -172,7 +171,7 @@ export function useUpdateInventory(
   const systemConfigQuery = useSystemConfig({ enabled });
   const hostsQuery = useHosts({ enabled });
   const { desktopInfo, isDesktop } = useDesktopUpdateInfo();
-  const installedPlugins = usePluginList({ enabled }).data?.plugins;
+  const installedPlugins = usePluginShellSummary({ enabled }).data;
   const pluginAttentionCount = pluginsNeedingAttention(
     installedPlugins ?? [],
   ).length;
@@ -275,6 +274,10 @@ export function useUpdateInventory(
       systemVersion,
     });
   const desktopUpdateReady = desktopInfo?.updateDownloaded === true;
+  const mobileApp = mobileAppInstall(
+    getNativeShell()?.handshake ?? null,
+    systemConfigQuery.data?.experiments.serverRoutes === true,
+  );
   const actionableCount =
     machines.reduce(
       (count, machine) =>
@@ -285,6 +288,7 @@ export function useUpdateInventory(
     ) +
     (appUpdateAvailable ? 1 : 0) +
     (desktopUpdateReady ? 1 : 0) +
+    (mobileApp?.updateNeeded === true ? 1 : 0) +
     (plugins?.items.filter((item) => item.kind === "update").length ?? 0) +
     pluginAttentionCount;
 
@@ -310,6 +314,7 @@ export function useUpdateInventory(
     desktopInfo,
     appUpdateAvailable,
     desktopUpdateReady,
+    mobileApp,
     machines,
     plugins,
     pluginAttentionCount,

@@ -3,15 +3,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getThread } from "@bb/db";
 import { describe, expect, it, vi } from "vitest";
-import { seedThreadFixture } from "../helpers/seed.js";
+import { seedThread, seedThreadFixture } from "../helpers/seed.js";
 import { startTestServer, withTestHarness } from "../helpers/test-app.js";
 
 describe("archive request logging", () => {
   it("logs each archive and unarchive with the request source", async () => {
     await withTestHarness(async (harness) => {
-      const { environment, thread } = seedThreadFixture(harness, {
+      const { environment, project, thread } = seedThreadFixture(harness, {
         thread: { status: "idle" },
       });
+      const agentThread = seedThread(harness.deps, { projectId: project.id });
+      const agentToken = harness.deps.threadTokens.issue(agentThread.id);
       const info = vi.spyOn(harness.deps.logger, "info");
 
       const fromApp = await harness.app.request(
@@ -22,14 +24,29 @@ describe("archive request logging", () => {
       const archivedAt = getThread(harness.db, thread.id)?.archivedAt;
       expect(archivedAt).toEqual(expect.any(Number));
 
-      const fromCli = await harness.app.request(
-        `/api/v1/threads/${thread.id}/archive-all`,
+      const callerHeaderCases: Record<string, string>[] = [
+        { "x-bb-caller-thread-token": agentToken },
         {
-          method: "POST",
-          headers: { "x-bb-cli": "1", "x-bb-caller-thread": "thr_parent" },
+          "x-bb-caller-thread-token": harness.deps.threadTokens.issue(
+            thread.id,
+          ),
         },
-      );
-      expect(fromCli.status).toBe(200);
+        {},
+      ];
+      for (const callerHeaders of callerHeaderCases) {
+        const fromCli = await harness.app.request(
+          `/api/v1/threads/${thread.id}/archive-all`,
+          {
+            method: "POST",
+            headers: {
+              "x-bb-cli": "1",
+              "x-bb-caller-thread": agentThread.id,
+              ...callerHeaders,
+            },
+          },
+        );
+        expect(fromCli.status).toBe(200);
+      }
 
       const unarchive = await harness.app.request(
         `/api/v1/threads/${thread.id}/unarchive`,
@@ -43,6 +60,25 @@ describe("archive request logging", () => {
       );
       expect(environmentArchive.status).toBe(200);
 
+      const repeatArchive = (source: unknown) => [
+        {
+          threadId: thread.id,
+          alreadyArchivedAt: archivedAt,
+          archivedThreadIds: [],
+          source,
+        },
+        "Archive requested for an already-archived thread",
+      ];
+      expect(
+        info.mock.calls.filter(
+          (call) =>
+            call[1] === "Archive requested for an already-archived thread",
+        ),
+      ).toEqual([
+        repeatArchive({ kind: "agent", threadId: agentThread.id }),
+        repeatArchive({ kind: "cli", unverifiedThreadId: agentThread.id }),
+        repeatArchive({ kind: "cli", unverifiedThreadId: agentThread.id }),
+      ]);
       expect(info.mock.calls).toEqual(
         expect.arrayContaining([
           [
@@ -57,15 +93,6 @@ describe("archive request logging", () => {
           [
             {
               threadId: thread.id,
-              alreadyArchivedAt: archivedAt,
-              archivedThreadIds: [],
-              source: { kind: "cli", callerThreadId: "thr_parent" },
-            },
-            "Archive requested for an already-archived thread",
-          ],
-          [
-            {
-              threadId: thread.id,
               archivedAt,
               source: { kind: "api" },
             },
@@ -75,7 +102,7 @@ describe("archive request logging", () => {
             {
               environmentId: environment.id,
               archivedThreadIds: [thread.id],
-              source: { kind: "cli", callerThreadId: null },
+              source: { kind: "cli", unverifiedThreadId: null },
             },
             "Environment threads archived",
           ],

@@ -31,6 +31,7 @@ import {
 } from "./contracts.js";
 import { z } from "zod";
 import { PARENT_TOKEN_ENV, PARENT_URL_ENV } from "./parent-pool.js";
+import { pluginRouteMethod, pluginRouteSchema } from "./plugin-route.js";
 import { AccountStore, HubTokenStore } from "./store.js";
 import {
   createAccountPoolPlugin,
@@ -464,6 +465,138 @@ async function movePoolToOtherAccount(
 
 const EMPTY_USAGE_URL = "data:application/json,{}";
 const CODEX_USAGE_STUB_URL = "https://usage.example/wham/usage";
+
+describe("Account Pool plugin routes", () => {
+  async function routeFor(fixture: Fixture, pluginId: string) {
+    return pluginRouteSchema.parse(
+      await fixture.host.harness.behavior.callRpc(
+        pluginRouteMethod,
+        { api: "anthropic-messages" },
+        { experimental_caller: { kind: "plugin", pluginId } },
+      ),
+    );
+  }
+
+  it("gives a plugin the hub's base URL and a token of its own that the hub serves", async () => {
+    const seen: Array<{ url: string | undefined; apiKey: unknown }> = [];
+    const upstream = await startUpstream((request, response) => {
+      seen.push({ url: request.url, apiKey: request.headers["x-api-key"] });
+      response.setHeader("content-type", "application/json");
+      response.end("{}");
+    });
+    cleanups.push(upstream.close);
+    const fixture = await createFixture({
+      upstreamUrl: upstream.url,
+      apiKey: "sk-pooled",
+    });
+    const route = await routeFor(fixture, "bb-harness");
+    if (route.kind !== "routed") throw new Error("The plugin was not routed.");
+    expect(route.baseUrl).toBe(
+      "http://127.0.0.1:38886/api/v1/plugins/account-pool/http",
+    );
+    expect(route.token).not.toBe(fixture.key);
+    expect(await routeFor(fixture, "bb-harness")).toEqual(route);
+    const response = await fixture.host.harness.behavior.fetchHttp(
+      "POST",
+      "/v1/messages",
+      {
+        headers: {
+          "x-bb-account-pool-token": route.token,
+          "content-type": "application/json",
+          "anthropic-version": "2023-06-01",
+        },
+        body: "{}",
+      },
+    );
+    expect(response.status).toBe(200);
+    await response.text();
+    expect(seen).toEqual([{ url: "/v1/messages", apiKey: "sk-pooled" }]);
+    const status = statusReportSchema.parse(
+      JSON.parse(
+        (await fixture.host.harness.behavior.runCli(["status", "--json"]))
+          .stdout,
+      ),
+    );
+    expect(status.hosts.map((host) => host.hostId)).toContain(
+      "plugin-bb-harness",
+    );
+  });
+
+  it("routes a plugin to the Codex Responses API under the hub's /v1", async () => {
+    const seen: Array<{ url: string | undefined; account: unknown }> = [];
+    const upstream = await startUpstream((request, response) => {
+      seen.push({
+        url: request.url,
+        account: request.headers["chatgpt-account-id"],
+      });
+      response.setHeader("content-type", "application/json");
+      response.end("{}");
+    });
+    cleanups.push(upstream.close);
+    const fixture = await createFixture({
+      upstreamUrl: upstream.url,
+      provider: "codex",
+      source: "oauth",
+      options: {
+        codexUsageUrl: EMPTY_USAGE_URL,
+        codexLogin: async () => ({
+          accessToken: "codex-access",
+          refreshToken: "codex-refresh",
+          idToken: null,
+          accountId: "chatgpt-account",
+          email: "codex@example.com",
+          expiresAt: Date.now() + 60 * 60 * 1_000,
+        }),
+      },
+    });
+    const route = pluginRouteSchema.parse(
+      await fixture.host.harness.behavior.callRpc(
+        pluginRouteMethod,
+        { api: "openai-codex-responses" },
+        { experimental_caller: { kind: "plugin", pluginId: "bb-harness" } },
+      ),
+    );
+    if (route.kind !== "routed") throw new Error("The plugin was not routed.");
+    expect(route.baseUrl).toBe(
+      "http://127.0.0.1:38886/api/v1/plugins/account-pool/http/v1",
+    );
+    const response = await fixture.host.harness.behavior.fetchHttp(
+      "POST",
+      "/v1/responses",
+      {
+        headers: {
+          authorization: `Bearer ${route.token}`,
+          "content-type": "application/json",
+        },
+        body: "{}",
+      },
+    );
+    expect(response.status).toBe(200);
+    await response.text();
+    expect(seen).toEqual([{ url: "/responses", account: "chatgpt-account" }]);
+  });
+
+  it("refuses a caller that is not a plugin", async () => {
+    const fixture = await createFixture({
+      upstreamUrl: "http://127.0.0.1:9",
+    });
+    await expect(
+      fixture.host.harness.behavior.callRpc(pluginRouteMethod, {
+        api: "anthropic-messages",
+      }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+  });
+
+  it("answers unavailable while routing is off for the provider", async () => {
+    const fixture = await createFixture({
+      upstreamUrl: "http://127.0.0.1:9",
+    });
+    await fixture.host.harness.behavior.runCli(["routing", "claude", "--off"]);
+    expect(await routeFor(fixture, "bb-harness")).toEqual({
+      kind: "unavailable",
+    });
+  });
+});
 
 describe("Account Pool config schema", () => {
   it("fills defaults and rejects invalid URLs and thresholds", () => {
@@ -5188,6 +5321,187 @@ describe("Account Pool plugin", () => {
         ).toEqual({ kind: "not-routed" });
       },
     );
+
+    it("returns Codex usage_limit_reached with earliest resets_at only when all usable accounts are quota-exhausted", async () => {
+      const now = 1_800_000_000_000;
+      const fixture = await affinityFixture(
+        "codex",
+        async (_input, init) => {
+          const key = new Headers(init?.headers).get("authorization");
+          const first = key === "Bearer sk-first";
+          return Response.json(
+            { error: { message: "Account usage exhausted." } },
+            {
+              status: 429,
+              headers: {
+                "x-codex-primary-used-percent": "100",
+                "x-codex-primary-window-minutes": "300",
+                "x-codex-primary-reset-after-seconds": first ? "180" : "360",
+              },
+            },
+          );
+        },
+        () => now,
+      );
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/responses",
+        {
+          headers: authHeaders(fixture.key),
+          body: JSON.stringify({ model: "gpt-5", input: [] }),
+        },
+      );
+      expect(response.status).toBe(429);
+      expect(response.headers.get("retry-after")).toBe("180");
+      const body = (await response.json()) as {
+        error: Record<string, unknown>;
+      };
+      expect(body.error.type).toBe("usage_limit_reached");
+      expect(body.error.resets_at).toBe(now / 1_000 + 180);
+      expect("code" in body.error).toBe(false);
+    });
+
+    it("omits resets_at on Codex usage_limit_reached when no reset time is known", async () => {
+      const now = 1_800_000_000_000;
+      const fixture = await createFixture({
+        upstreamUrl: "https://upstream.example",
+        provider: "codex",
+        source: "oauth",
+        options: {
+          now: () => now,
+          codexUsageUrl: EMPTY_USAGE_URL,
+          codexLogin: async () => ({
+            accessToken: "sk-only",
+            refreshToken: "refresh",
+            idToken: null,
+            accountId: "codex-unknown-reset",
+            email: null,
+            expiresAt: now + 24 * 60 * 60 * 1_000,
+          }),
+          fetch: async (input) => {
+            if (String(input) === EMPTY_USAGE_URL) return Response.json({});
+            return Response.json(
+              { error: { message: "Account usage exhausted." } },
+              {
+                status: 429,
+                headers: {
+                  "x-codex-primary-used-percent": "100",
+                  "x-codex-primary-window-minutes": "300",
+                },
+              },
+            );
+          },
+        },
+      });
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/responses",
+        {
+          headers: authHeaders(fixture.key),
+          body: JSON.stringify({ model: "gpt-5", input: [] }),
+        },
+      );
+      expect(response.status).toBe(429);
+      const body = (await response.json()) as {
+        error: Record<string, unknown>;
+      };
+      expect(body.error.type).toBe("usage_limit_reached");
+      expect("resets_at" in body.error).toBe(false);
+      expect("code" in body.error).toBe(false);
+    });
+
+    it("keeps generic Codex rate_limit_error when an account is only transiently held", async () => {
+      const now = 1_800_000_000_000;
+      const fixture = await affinityFixture(
+        "codex",
+        async (_input, init) => {
+          const key = new Headers(init?.headers).get("authorization");
+          if (key === "Bearer sk-first") {
+            return Response.json(
+              { error: { message: "Account usage exhausted." } },
+              {
+                status: 429,
+                headers: {
+                  "x-codex-primary-used-percent": "100",
+                  "x-codex-primary-window-minutes": "300",
+                  "x-codex-primary-reset-after-seconds": "3600",
+                },
+              },
+            );
+          }
+          return Response.json(
+            { error: { message: "Slow down." } },
+            {
+              status: 429,
+              headers: {
+                "retry-after": "30",
+              },
+            },
+          );
+        },
+        () => now,
+      );
+      const first = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/responses",
+        {
+          headers: authHeaders(fixture.key),
+          body: JSON.stringify({ model: "gpt-5", input: [] }),
+        },
+      );
+      expect(first.status).toBe(429);
+      await first.text();
+
+      const second = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/responses",
+        {
+          headers: authHeaders(fixture.key),
+          body: JSON.stringify({ model: "gpt-5", input: [] }),
+        },
+      );
+      expect(second.status).toBe(429);
+      expect(second.headers.get("retry-after")).toBe("30");
+      const body = (await second.json()) as {
+        error: Record<string, unknown>;
+      };
+      expect(body.error.type).toBe("rate_limit_error");
+      expect(body.error.code).toBe("rate_limit_exceeded");
+    });
+
+    it("keeps Claude rate_limit_error when all Claude accounts are quota-exhausted", async () => {
+      const now = 1_800_000_000_000;
+      const fixture = await affinityFixture(
+        "claude",
+        async () =>
+          Response.json(
+            { error: { message: "Account usage exhausted." } },
+            {
+              status: 429,
+              headers: {
+                "anthropic-ratelimit-unified-5h-status": "rejected",
+                "anthropic-ratelimit-unified-5h-reset": String(
+                  now / 1_000 + 180,
+                ),
+              },
+            },
+          ),
+        () => now,
+      );
+      const response = await fixture.host.harness.behavior.fetchHttp(
+        "POST",
+        "/v1/messages",
+        {
+          headers: authHeaders(fixture.key),
+          body: claudeBody("exhausted-claude"),
+        },
+      );
+      expect(response.status).toBe(429);
+      expect(await response.json()).toMatchObject({
+        type: "error",
+        error: { type: "rate_limit_error" },
+      });
+    });
 
     it.each(["claude", "codex"] as const)(
       "handles %s quota exhaustion and reset with session affinity",

@@ -778,6 +778,49 @@ describe("bb-app launcher", () => {
     expect(readFileSync(cliThreadIdPath, "utf8")).toBe("thr_parent");
   });
 
+  it("warns when an alternate data directory still uses the implicit server", async () => {
+    const homeDir = mkdtempSync(join(tmpdir(), "bb-cli-server-target-"));
+    const defaultUrl = "http://127.0.0.1:38886";
+    const dataDir = join(homeDir, "alternate");
+    const resolveRuntime = (env: NodeJS.ProcessEnv) =>
+      resolveBbCliRuntime({
+        entrypointUrl: pathToFileURL("/repo/packages/bb-app/dist/bb.js").href,
+        env,
+        homeDir,
+      });
+
+    try {
+      const implicit = await resolveRuntime({ BB_DATA_DIR: dataDir });
+      expect(implicit.env.BB_SERVER_URL).toBe(defaultUrl);
+      expect(implicit.serverUrlWarning).toBe(
+        `Warning: BB_DATA_DIR does not select a server. Using ${defaultUrl}; set BB_SERVER_URL to target a different server.`,
+      );
+
+      for (const env of [
+        {},
+        { BB_DATA_DIR: join(homeDir, ".bb") },
+        { BB_DATA_DIR: dataDir, BB_SERVER_URL: defaultUrl },
+        { BB_DATA_DIR: dataDir, BB_SERVER_PORT: "45277" },
+        { BB_DATA_DIR: dataDir, BB_CLI: process.execPath },
+      ]) {
+        expect((await resolveRuntime(env)).serverUrlWarning).toBeUndefined();
+      }
+
+      mkdirSync(dataDir);
+      writeFileSync(
+        join(dataDir, "config.json"),
+        JSON.stringify({
+          serverUrl: defaultUrl,
+        }),
+      );
+      expect(
+        (await resolveRuntime({ BB_DATA_DIR: dataDir })).serverUrlWarning,
+      ).toBeUndefined();
+    } finally {
+      rmSync(homeDir, { recursive: true, force: true });
+    }
+  });
+
   it("hands a bb shell's own server connection to BB_CLI instead of the machine's stored one", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "bb-app-bb-shell-"));
     writeFileSync(

@@ -40,6 +40,9 @@ function world() {
     add: () => {
       throw new Error("unexpected addition");
     },
+    addCommand: async (input) => {
+      throw new Error(`${input.command} was not found on Remote.`);
+    },
   });
   return { files, read, service };
 }
@@ -70,8 +73,12 @@ describe("reading definitions from agents", () => {
     });
     expect(entry(scan, "local")).toMatchObject({
       command: "npx",
+      args: ["-y", "@scope/files-mcp@1.2.3", "--root", "/srv/data"],
+      cwd: null,
+      envNames: ["MY_KEY"],
+      needsValues: ["MY_KEY"],
       transport: "stdio",
-      importable: false,
+      importable: true,
     });
     expect(scan.found.some((e) => e.name === "other")).toBe(false);
     const noProject = await service.scan({ hostId: "remote" });
@@ -87,8 +94,11 @@ describe("reading definitions from agents", () => {
     });
     expect(entry(scan, "bin")).toMatchObject({
       command: "node",
+      args: ["server.js"],
+      cwd: "/srv/bin",
+      envNames: ["A"],
       transport: "stdio",
-      importable: false,
+      importable: true,
     });
   });
   it("reads OpenCode JSONC, local argv and the project JSON", async () => {
@@ -100,7 +110,9 @@ describe("reading definitions from agents", () => {
     });
     expect(entry(scan, "l")).toMatchObject({
       command: "node",
+      args: [],
       importable: false,
+      reason: expect.stringMatching(/substitutions/u),
     });
     expect(entry(scan, "linked")).toMatchObject({
       existing: "linked",
@@ -192,6 +204,23 @@ describe("reading definitions from agents", () => {
     );
     expect(JSON.stringify(scan)).not.toContain("fixture-private");
   });
+  it.each([
+    [["--token", "abc"], /looks like a key/u],
+    [["--api-key=abc"], /looks like a key/u],
+    [["sk-live-secret"], /looks like a key/u],
+    [["--root", "$HOME/data"], /substitutions/u],
+  ])(
+    "does not import a command whose arguments %j are unsafe to copy",
+    async (args, reason) => {
+      const { service, files } = world();
+      files.set(
+        "/project/.mcp.json",
+        JSON.stringify({ mcpServers: { unsafe: { command: "node", args } } }),
+      );
+      const found = entry(await service.scan(scope), "unsafe");
+      expect(found).toMatchObject({ importable: false, args: [], reason });
+    },
+  );
   it("refuses relative directories without reading and refuses stale approvals", async () => {
     const { read, service, files } = world();
     await expect(
@@ -216,7 +245,7 @@ describe("reading definitions from agents", () => {
     expect(result.added).toEqual([]);
     expect(result.skipped.map((e) => e.reason)).toEqual([
       expect.stringMatching(/changed/u),
-      expect.stringMatching(/phase 2/u),
+      expect.stringMatching(/npx was not found on Remote/u),
       "Already connected.",
     ]);
   });

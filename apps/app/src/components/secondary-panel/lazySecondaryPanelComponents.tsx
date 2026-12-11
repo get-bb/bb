@@ -102,6 +102,12 @@ function ThreadSecondaryPanelPlaceholderContent({
     case "host-file-preview":
     case "thread-storage-file-preview":
       return <FilePreviewLoading path={activeTab.path} copyPath={null} />;
+    case "git-diff":
+    case "plugin-fixed":
+    case "plugin-page-fixed":
+    case "plugin-panel":
+    case "plugin-detail":
+      return null;
     default:
       return <SecondaryPanelContentSkeleton />;
   }

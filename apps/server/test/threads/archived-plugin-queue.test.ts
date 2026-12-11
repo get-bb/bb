@@ -1,4 +1,4 @@
-import { listQueuedThreadMessages } from "@bb/db";
+import { getOwnerUserId, listQueuedThreadMessages } from "@bb/db";
 import type { PluginHookName } from "@get-bb/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -39,6 +39,7 @@ describe("plugin-held first messages on archived threads", () => {
 
       try {
         const thread = await createThreadFromRequest(harness.deps, {
+          createdByUserId: getOwnerUserId(harness.db),
           environment: {
             type: "host",
             hostId: host.id,
