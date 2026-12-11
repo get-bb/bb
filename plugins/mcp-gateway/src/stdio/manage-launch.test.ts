@@ -217,6 +217,24 @@ describe("an agent proposes a local command", () => {
     ).toContain("echo: hi");
   });
 
+  it("still shows its card in a thread allowed to add this project's connections", async () => {
+    const rig = load();
+    await rig.rpc("access.setManagement", {
+      threadId: "thr_a1",
+      management: "allow",
+    });
+    const call = rig.agentTool("bb_mcp_add_connection", {
+      ...files(),
+      home: "project",
+    });
+    const { entry, payload } = await rig.approval();
+    expect(payload.title).toBe("Add Files and run it on bee?");
+    expect(rig.started()).toBe(0);
+    rig.host.harness.behavior.cancelInteraction(entry.id);
+    expect(textOf(await call)).toContain("declined");
+    expect(await rig.connections()).toEqual([]);
+  });
+
   it("adds and starts nothing when the person declines or the card is closed", async () => {
     const rig = load();
     const declined = rig.agentTool("bb_mcp_add_connection", files());
@@ -364,6 +382,27 @@ describe("a command added without the agent's card", () => {
       approved: true,
       approvedBy: "user:thread:thr_a1",
     });
+  });
+
+  it("asks on first use also in a thread where changing connections is off", async () => {
+    const rig = load();
+    await added(rig);
+    await rig.rpc("access.setManagement", {
+      threadId: "thr_a1",
+      management: "off",
+    });
+    const call = rig.agentTool("bb_mcp_call_tool", {
+      name: "files__echo",
+      arguments: { text: "off" },
+    });
+    const card = await rig.approval();
+    expect(card.payload.title).toBe("Run Files on bee?");
+    rig.submit(card.entry.id, {
+      decision: "approve",
+      proposalId: card.payload.proposalId,
+      digest: card.payload.digest,
+    });
+    expect(textOf(await call)).toContain("echo: off");
   });
 
   it("asks for missing values on the launch card before it starts", async () => {

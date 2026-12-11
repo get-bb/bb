@@ -34,6 +34,7 @@ import { launchDigest } from "./stdio/contract.js";
 import { LaunchRefusedError } from "./stdio/launch.js";
 import { commandLine, launchWarnings } from "./stdio/spec.js";
 import type { LaunchSpec } from "./stdio/spec.js";
+import { DEFAULT_MANAGEMENT, type Management } from "./thread-policy.js";
 import { APPROVAL_RENDERER_ID, SECRET_RENDERER_ID } from "./renderer-ids.js";
 import type { SignInPrompt } from "./sign-in-card.js";
 import type {
@@ -136,6 +137,7 @@ export interface ManageDependencies {
   importMachines?: () => Promise<{ machines: { id: string; name: string }[] }>;
   signInPrompt: SignInPrompt | null;
   machineName?: (hostId: string) => Promise<string | null>;
+  management?(threadId: string): Management;
   approvalTimeoutMs?: number;
   secretTimeoutMs?: number;
 }
@@ -288,7 +290,7 @@ interface Audience<P> {
 }
 
 type Approval =
-  | { ok: true; digest: string }
+  | { ok: true; digest: string; asked: boolean }
   | { ok: false; outcome: ManageOutcome };
 
 interface OpenProposal {
@@ -300,6 +302,10 @@ interface OpenProposal {
 }
 
 const APPROVAL_TIMEOUT_MS = 30 * 60_000;
+const MANAGEMENT_OFF =
+  "Changing MCP connections is off for this thread. Only switching things off works; the person can change this in the thread's MCP connections section.";
+const WITHOUT_CARD =
+  "Done without a card: this thread may add and remove this project's connections.";
 const SECRET_TIMEOUT_MS = 15 * 60_000;
 const LABEL_MAX = 80;
 const REASON_MAX = 300;
@@ -494,6 +500,9 @@ export function createManage(deps: ManageDependencies): Manage {
   const approvalTimeoutMs = deps.approvalTimeoutMs ?? APPROVAL_TIMEOUT_MS;
   const secretTimeoutMs = deps.secretTimeoutMs ?? SECRET_TIMEOUT_MS;
 
+  const managementOf = (context: ManageContext): Management =>
+    deps.management?.(context.threadId) ?? DEFAULT_MANAGEMENT;
+
   const requestedBy = (context: ManageContext): string =>
     `thread:${context.threadId}`;
   const askedBy = (context: ManageContext): string =>
@@ -631,7 +640,15 @@ export function createManage(deps: ManageDependencies): Manage {
     card: Card,
     reason: string | null,
     audience: Audience<unknown> | null = null,
+    policy: { withoutCard?: boolean; evenWhenOff?: boolean } = {},
   ): Promise<Approval> => {
+    const setting = managementOf(context);
+    if (setting === "off" && policy.evenWhenOff !== true) {
+      return { ok: false, outcome: refused(MANAGEMENT_OFF) };
+    }
+    if (setting === "allow" && policy.withoutCard === true) {
+      return { ok: true, digest: proposal.digest, asked: false };
+    }
     const labelOf = (digest: string): string | null =>
       audience?.chosen.get(digest)?.label ?? null;
     const payload: ApprovalPayload = {
@@ -713,7 +730,7 @@ export function createManage(deps: ManageDependencies): Manage {
         ),
       );
     }
-    return { ok: true, digest };
+    return { ok: true, digest, asked: true };
   };
 
   const askSecrets = async (
@@ -1323,7 +1340,9 @@ export function createManage(deps: ManageDependencies): Manage {
       };
       const opened = openProposal(context, `launch:${connectionId}`, proposal);
       try {
-        const approval = await approve(context, opened, card, reason);
+        const approval = await approve(context, opened, card, reason, null, {
+          evenWhenOff: true,
+        });
         if (!approval.ok) return approval.outcome;
         const latest = service.get(connectionId);
         if (
@@ -1489,6 +1508,7 @@ export function createManage(deps: ManageDependencies): Manage {
           card,
           request.reason ?? null,
           audience,
+          { withoutCard: proposal.homeProjectId === context.projectId },
         );
         if (!approval.ok) return approval.outcome;
         const chosen = audience.chosen.get(approval.digest);
@@ -1539,7 +1559,7 @@ export function createManage(deps: ManageDependencies): Manage {
           context,
           connection,
           probe,
-          `Added ${connection.name} as ${connection.slug}. For: ${chosen.label}.`,
+          `Added ${connection.name} as ${connection.slug}. For: ${chosen.label}.${approval.asked ? "" : ` ${WITHOUT_CARD}`}`,
         );
         return scrubbed(
           {
@@ -2229,6 +2249,8 @@ export function createManage(deps: ManageDependencies): Manage {
           opened,
           card,
           request.reason ?? null,
+          null,
+          { withoutCard: connection.homeProjectId === context.projectId },
         );
         if (!approval.ok) return approval.outcome;
         const current = service
@@ -2245,7 +2267,7 @@ export function createManage(deps: ManageDependencies): Manage {
         const removed = await service.remove(connection.id);
         return {
           status: "applied",
-          message: `Removed ${removed.name} (${removed.slug}).`,
+          message: `Removed ${removed.name} (${removed.slug}).${approval.asked ? "" : ` ${WITHOUT_CARD}`}`,
           details: { removed: removed.slug },
         };
       } finally {
@@ -2256,6 +2278,7 @@ export function createManage(deps: ManageDependencies): Manage {
     async signIn(context, request) {
       const connection = inScope(context, request.connection);
       if (connection === null) return notFound(request.connection);
+      if (managementOf(context) === "off") return refused(MANAGEMENT_OFF);
       if (deps.signInPrompt === null) {
         return refused(
           `bb cannot show a sign-in card here yet. Ask the person to sign in to ${connection.name} under Settings → MCP connections, or run \`bb mcp-gateway sign-in ${connection.slug}\` and give them the address it prints.`,

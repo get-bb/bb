@@ -1,5 +1,11 @@
 import { PluginCliError, cliCommand, defineCli } from "@get-bb/plugin-sdk";
 import type { PluginCliContext } from "@get-bb/plugin-sdk";
+import {
+  MANAGEMENT_RANK,
+  managementSchema,
+  type Management,
+  type PolicyControls,
+} from "./thread-policy.js";
 import { z } from "zod";
 import { ConnectionError, eraPreferenceSchema } from "./connections.js";
 import type { Gateway } from "./engine/gateway.js";
@@ -172,6 +178,7 @@ export interface CliDependencies {
   signIn: SignInService;
   manage: Manage;
   skills: SkillLoader;
+  controls: PolicyControls;
 
   endpoint(): string;
   projectOfThread(threadId: string): Promise<string>;
@@ -314,7 +321,7 @@ function describeAccess(entry: AccessEntry): string {
 }
 
 export function createCli(dependencies: CliDependencies) {
-  const { service, gateway, tokens, manage, skills } = dependencies;
+  const { service, gateway, tokens, manage, skills, controls } = dependencies;
   const refusing = <T>(run: () => T): T => {
     try {
       return run();
@@ -1124,6 +1131,120 @@ export function createCli(dependencies: CliDependencies) {
                 ? JSON.stringify({ connection }, null, 2)
                 : `${connection.slug}: ${input.positionals.tool} is ${state}.`,
             );
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      "ask-first": cliCommand({
+        summary:
+          "Make bb ask the person before an agent calls a connection's tools, or one tool",
+        positionals: [
+          CONNECTION_POSITIONAL,
+          {
+            name: "state",
+            description: "on or off; leave it out to show the setting",
+            required: false,
+          },
+        ],
+        options: {
+          tool: {
+            type: "string",
+            description:
+              "Only this tool, by the server's own name; without it, every tool of the connection",
+          },
+          json: JSON_OPTION,
+        },
+        async run(input, context) {
+          try {
+            const { connection, state } = input.positionals;
+            const tool = input.options.tool ?? null;
+            const show = (found: { connection: boolean; tools: string[] }) =>
+              ok(
+                input.options.json
+                  ? JSON.stringify(found, null, 2)
+                  : found.connection
+                    ? `${connection}: bb asks before every call.`
+                    : found.tools.length === 0
+                      ? `${connection}: bb does not ask before calls.`
+                      : `${connection}: bb asks before calls to ${found.tools.join(", ")}.`,
+              );
+            if (state === undefined) return show(controls.askFirst(connection));
+            if (state !== "on" && state !== "off") {
+              throw new PluginCliError(`"${state}" is not on or off`, {
+                code: "invalid_input",
+                hint: "For example: bb mcp-gateway ask-first linear on --tool delete_issue",
+              });
+            }
+            if (state === "off" && (await inThread(context)) !== null) {
+              throw new PluginCliError(
+                "Only the person can stop bb asking first. They can change it on the connection's Tools tab in Settings → MCP connections.",
+                { code: "not_from_a_thread" },
+              );
+            }
+            return show(controls.setAskFirst(connection, tool, state === "on"));
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
+      manage: cliCommand({
+        summary:
+          "Show or set what agents in a thread may change about MCP connections: off, ask or allow",
+        positionals: [
+          {
+            name: "setting",
+            description:
+              "off (no changes), ask (a card for each change, the default) or allow (add and remove this project's connections without a card); leave it out to show the setting",
+            required: false,
+          },
+        ],
+        options: {
+          thread: {
+            type: "string",
+            description: "The thread; from inside a thread, that thread",
+          },
+          json: JSON_OPTION,
+        },
+        async run(input, context) {
+          try {
+            const own = await inThread(context);
+            const threadId = input.options.thread ?? own?.threadId ?? null;
+            if (threadId === null) {
+              throw new PluginCliError("Name the thread with --thread.", {
+                code: "invalid_input",
+              });
+            }
+            const { setting } = input.positionals;
+            const show = (management: Management) =>
+              ok(
+                input.options.json
+                  ? JSON.stringify({ threadId, management }, null, 2)
+                  : `${threadId}: ${management}.`,
+              );
+            if (setting === undefined) {
+              return show(controls.management(threadId));
+            }
+            const parsed = managementSchema.safeParse(setting);
+            if (!parsed.success) {
+              throw new PluginCliError(
+                `"${setting}" is not off, ask or allow`,
+                {
+                  code: "invalid_input",
+                },
+              );
+            }
+            if (
+              own !== null &&
+              MANAGEMENT_RANK[parsed.data] >
+                MANAGEMENT_RANK[controls.management(threadId)]
+            ) {
+              throw new PluginCliError(
+                "From a thread this can only be lowered. The person can raise it in the thread's MCP connections section.",
+                { code: "not_from_a_thread" },
+              );
+            }
+            return show(controls.setManagement(threadId, parsed.data));
           } catch (error) {
             return refuse(error);
           }

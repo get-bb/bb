@@ -74,6 +74,26 @@ export const approvalResponseSchema = z.discriminatedUnion("decision", [
 ]);
 export type ApprovalResponse = z.infer<typeof approvalResponseSchema>;
 
+export const toolApprovalPayloadSchema = z.strictObject({
+  proposalId: proposalIdSchema,
+  digest: digestSchema,
+  title: z.string(),
+  rows: z.array(cardRowSchema),
+  warnings: z.array(z.string()),
+  note: z.string(),
+});
+export type ToolApprovalPayload = z.infer<typeof toolApprovalPayloadSchema>;
+
+export const toolApprovalDecisionSchema = z.enum(["once", "thread", "decline"]);
+export type ToolApprovalDecision = z.infer<typeof toolApprovalDecisionSchema>;
+
+export const toolApprovalResponseSchema = z.strictObject({
+  decision: toolApprovalDecisionSchema,
+  proposalId: proposalIdSchema,
+  digest: digestSchema,
+});
+export type ToolApprovalResponse = z.infer<typeof toolApprovalResponseSchema>;
+
 export const SECRET_VALUE_MAX_LENGTH = 8192;
 export const secretValueSchema = z
   .string()

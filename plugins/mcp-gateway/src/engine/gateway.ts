@@ -151,6 +151,7 @@ export interface GatewayOptions {
   askSignIn?: AskSignIn;
 
   askLaunch?: AskLaunch;
+  approveCall?: ApproveCall;
   log(event: string, detail?: Record<string, unknown>): void;
 
   onCatalogChanged?(kind: CatalogKind): void;
@@ -179,6 +180,15 @@ export interface GatewayOptions {
   resolve?: Resolve;
   now?: () => number;
 }
+
+export type ApproveCall = (input: {
+  threadId: string;
+  connection: CatalogConnection;
+  tool: string;
+  definition: Tool | undefined;
+  arguments: Record<string, unknown>;
+  signal: AbortSignal;
+}) => Promise<string | null>;
 
 export interface CatalogConnection {
   id: string;
@@ -1404,7 +1414,31 @@ export function createGateway(options: GatewayOptions): Gateway {
     caller: Caller,
     forward: (info: UpstreamInfo) => Extensions,
     names: ConnectionNames | null,
+    approval: { granted: boolean },
   ): Promise<CallToolResult | InputRequiredResult | CreatedTask> {
+    const { approveCall } = options;
+    const { threadId } = caller.principal;
+    if (
+      approveCall !== undefined &&
+      threadId !== null &&
+      caller.retry === undefined &&
+      !approval.granted
+    ) {
+      const refusal = await approveCall({
+        threadId,
+        connection: connectionOf(upstream.target),
+        tool: tool.name,
+        definition: tool.definition,
+        arguments: args,
+        signal: caller.signal,
+      });
+      if (refusal !== null) {
+        return caller.era === "direct"
+          ? { content: [{ type: "text", text: refusal }] }
+          : toolError(refusal);
+      }
+      approval.granted = true;
+    }
     const started = now();
     const finish = (outcome: CallOutcome | null): void => {
       if (outcome === null || options.onToolCall === undefined) return;
@@ -2208,6 +2242,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       server.setRequestHandler("tools/call", (request, context) => {
         const args = request.params.arguments ?? {};
         const caller = callerOf(context);
+        const approval = { granted: false };
         return guard(context, () =>
           withSignIn(
             principal,
@@ -2243,6 +2278,7 @@ export function createGateway(options: GatewayOptions): Gateway {
                 resolved.kind === "aggregate"
                   ? namesOf(found.upstream.target.slug)
                   : null,
+                approval,
               );
               return resolved.kind === "connection" ||
                 isInputRequiredResult(answer) ||
@@ -2824,6 +2860,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       return stopped;
     },
     async callTool({ name, arguments: args, principal, signal }) {
+      const approval = { granted: false };
       try {
         return await withSignIn(
           principal,
@@ -2839,6 +2876,7 @@ export function createGateway(options: GatewayOptions): Gateway {
               directCaller(principal, signal),
               () => NO_EXTENSIONS,
               null,
+              approval,
             );
             if (isCreatedTask(answer)) {
               return toolError(
