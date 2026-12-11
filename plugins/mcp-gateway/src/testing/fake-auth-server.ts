@@ -78,6 +78,7 @@ export interface FakeAuthServer {
   failTokenRequests(status: number | null): void;
   forgetRegistrations(always?: boolean): void;
   forgetClient(clientId: string): void;
+  moveTokenEndpoint(url: string | null): void;
   machineLogins: { clientId: string; method: MachineMethod; scope: string[] }[];
   refuseMachines(): void;
   acceptMachines(): void;
@@ -168,6 +169,7 @@ export function createFakeAuthServer(
   const requests: FakeAuthRequest[] = [];
   const revoked: string[] = [];
   let failWith: number | null = null;
+  let movedTokenEndpoint: string | null = null;
   const machines = new Map(
     (options.machines ?? []).map((machine) => [machine.clientId, machine]),
   );
@@ -620,6 +622,9 @@ export function createFakeAuthServer(
     forgetClient(clientId) {
       clients.delete(clientId);
     },
+    moveTokenEndpoint(url) {
+      movedTokenEndpoint = url;
+    },
     machineLogins,
     refuseMachines() {
       machinesRefused = true;
@@ -656,7 +661,7 @@ export function createFakeAuthServer(
         return Response.json({
           issuer: options.metadataIssuer ?? issuer,
           authorization_endpoint: endpoint("/authorize"),
-          token_endpoint: endpoint("/token"),
+          token_endpoint: movedTokenEndpoint ?? endpoint("/token"),
           response_types_supported: ["code"],
           grant_types_supported: [
             "authorization_code",

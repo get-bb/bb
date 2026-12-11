@@ -76,6 +76,7 @@ export const connectionSchema = storedConnectionSchema.extend({
       issuer: z.string().nullable(),
       setAt: z.number(),
       refusedAt: z.number().nullable(),
+      hasToken: z.boolean(),
     })
     .nullable(),
   projects: z.array(

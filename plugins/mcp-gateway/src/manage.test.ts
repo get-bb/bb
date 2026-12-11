@@ -1223,7 +1223,7 @@ describe("client credentials from a thread", () => {
     const result = text(await call);
     expect(result).toContain("Added Ledger as ledger.");
     expect(result).toContain(
-      "bb stored the client credentials, but Ledger did not accept them",
+      "bb stored the client credentials, but Ledger does not offer a sign-in bb can use",
     );
     const body = pem.split("\n").find((line) => line.length > 40) ?? pem;
     for (const shown of [
