@@ -204,12 +204,14 @@ it("a machine sign-in set from a terminal serves a native agent and bb harness, 
 
   auth.refuseMachines();
   auth.expireAccessTokens();
-  await expect(
-    agent.result("tools/call", {
-      name: "notes__echo",
-      arguments: { text: "no" },
-    }),
-  ).rejects.toThrow("Notes refused bb's client credentials");
+  const refusedNative = await agent.result("tools/call", {
+    name: "notes__echo",
+    arguments: { text: "no" },
+  });
+  expect(refusedNative).toMatchObject({ isError: true });
+  expect(JSON.stringify(refusedNative)).toContain(
+    "Notes refused bb's client credentials",
+  );
   const refusedHarness = await rig.runHarnessScript(
     'return await tools.bb_mcp_call_tool({ name: "notes__echo", arguments: { text: "no" } });',
     harnessFirst.threadId,
@@ -254,4 +256,36 @@ it("a machine sign-in set from a terminal serves a native agent and bb harness, 
     expect(stored).not.toContain(secret);
   }
   expect(stored).not.toContain("BEGIN PRIVATE KEY");
+
+  const downAuthSocket = await listen();
+  const downMcpSocket = await listen();
+  onTestFinished(() => downMcpSocket.close());
+  const downUpstream = createFakeServer({ mode: "modern", name: "offline" });
+  onTestFinished(() => downUpstream.close());
+  const downUrl = downMcpSocket.origin + "/mcp";
+  const downAuth = createFakeAuthServer({
+    issuer: downAuthSocket.origin,
+    resource: downUrl,
+    machines: [{ clientId: "bb-machine", clientSecret: SECRET }],
+  });
+  downMcpSocket.handle(
+    protectServer({ url: downUrl, fetch: downUpstream.fetch }, downAuth).fetch,
+  );
+  downAuthSocket.handle(downAuth.fetch);
+  await rig.rpc("connections.add", { name: "Offline", url: downUrl });
+  await downAuthSocket.close();
+  const unreachable = await cli(rig, [
+    "client-credentials",
+    "offline",
+    "--client-id",
+    "bb-machine",
+    "--client-secret",
+    SECRET,
+  ]);
+  expect(unreachable.stdout).toContain("Stored, but bb couldn't reach");
+  expect(unreachable.stdout).toContain("bb will try again on the next call.");
+  expect(unreachable.stdout).not.toContain("did not accept them");
+  expect(unreachable.stdout).not.toContain(SECRET);
+  const listedOffline = (await cli(rig, ["list"])).stdout;
+  expect(listedOffline).toContain("no token yet (client bb-machine)");
 }, 180000);
