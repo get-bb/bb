@@ -110,3 +110,7 @@ export function diffText(parts: readonly DiffPart[], indent = ""): string[] {
       : `${indent}${part.kind === "added" ? "+ " : part.kind === "removed" ? "- " : "  "}${part.text}`,
   );
 }
+
+export function hasChanges(parts: readonly DiffPart[]): boolean {
+  return parts.some((part) => part.kind === "added" || part.kind === "removed");
+}
