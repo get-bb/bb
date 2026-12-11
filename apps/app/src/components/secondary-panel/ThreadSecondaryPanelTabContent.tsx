@@ -82,6 +82,7 @@ interface HostScopedFilePreviewTabContentProps {
   isPanelOpen: boolean;
   lineRange: FilePreviewLineRange | null;
   onOpenInEditor?: (path: string) => void;
+  onSelectionAddToChat?: (text: string) => void;
   onSwitchHost?: (hostId: string) => void;
 }
 
@@ -345,6 +346,7 @@ function HostScopedFilePreview({
   lineRange,
   notFoundMessage,
   onOpenInEditor,
+  onSelectionAddToChat,
 }: Omit<HostScopedFilePreviewTabContentProps, "onSwitchHost"> & {
   headerAccessory?: ReactNode;
   notFoundMessage?: string;
@@ -384,6 +386,7 @@ function HostScopedFilePreview({
       markdownLinkRouting={markdownLinkRouting}
       {...(notFoundMessage === undefined ? {} : { notFoundMessage })}
       onOpenInEditor={onOpenInEditor}
+      onSelectionAddToChat={onSelectionAddToChat}
       statusLabel={null}
     />
   );

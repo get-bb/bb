@@ -1592,6 +1592,7 @@ function ThreadDetailViewInternal(
               hostId={tab.hostId}
               isPanelOpen={isSecondaryPanelOpen}
               lineRange={tab.lineRange}
+              onSelectionAddToChat={handleSelectionAddToChat}
               onSwitchHost={(hostId) => {
                 openLiveFilePreview({
                   target: { kind: "host", hostId, path: tab.path },

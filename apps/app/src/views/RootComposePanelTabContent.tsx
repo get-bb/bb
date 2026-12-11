@@ -467,6 +467,7 @@ function RootComposeFilePreviewTabContent({
             isPanelOpen={isPanelOpen}
             lineRange={tab.lineRange}
             onOpenInEditor={onOpenInEditor}
+            onSelectionAddToChat={onSelectionAddToChat}
           />
         ) : threadId && environmentId ? (
           <LazyHostFilePreviewTabContent
