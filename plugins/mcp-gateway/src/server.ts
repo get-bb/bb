@@ -23,6 +23,12 @@ import {
   usageLineSchema,
 } from "./usage.js";
 import type { SignInFailure } from "./usage.js";
+import {
+  SUGGESTION_MIGRATIONS,
+  createSuggestions,
+  suggestionKindSchema,
+  suggestionSchema,
+} from "./suggestions.js";
 import { createAskUser } from "./ask-user.js";
 import { createCli } from "./cli.js";
 import {
@@ -205,7 +211,15 @@ export const rpcContract = defineRpcContract({
     output: z.strictObject({
       usage: connectionUsageSchema,
       exposure: exposureModeSchema,
+      suggestion: suggestionSchema.nullable(),
     }),
+  },
+  "usage.dismiss": {
+    input: z.strictObject({
+      connection: z.string(),
+      kind: suggestionKindSchema,
+    }),
+    output: z.strictObject({}),
   },
   "usage.list": {
     input: z.strictObject({}),
@@ -295,8 +309,10 @@ export function setUpGateway(
     ...STDIO_MIGRATIONS,
     ...ACTIVITY_MIGRATIONS,
     ...USAGE_MIGRATIONS,
+    ...SUGGESTION_MIGRATIONS,
   ]);
   const usage = createUsage(db);
+  const suggestions = createSuggestions(db);
   const activity = createActivity(db, {
     publish: (connectionId) =>
       bb.realtime.publish(ACTIVITY_CHANNEL, { connectionId }),
@@ -434,6 +450,7 @@ export function setUpGateway(
     removed: (connectionId) => {
       activity.forget(connectionId);
       usage.forget(connectionId);
+      suggestions.forget(connectionId);
     },
   });
   const { imports, machines, needsValues } = setUpImport(
@@ -551,7 +568,18 @@ export function setUpGateway(
     "usage.get": ({ connection }) =>
       refusing(() => {
         const { id } = service.get(connection);
-        return { usage: usage.summary(id), exposure: usage.exposureMode(id) };
+        const summary = usage.summary(id);
+        const exposure = usage.exposureMode(id);
+        return {
+          usage: summary,
+          exposure,
+          suggestion: suggestions.of(id, summary, exposure),
+        };
+      }),
+    "usage.dismiss": ({ connection, kind }) =>
+      refusing(() => {
+        suggestions.dismiss(service.get(connection).id, kind);
+        return {};
       }),
     "usage.list": () => refusing(() => ({ connections: usage.summaries() })),
     "usage.setExposure": ({ connection, exposure }) =>
