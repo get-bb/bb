@@ -336,17 +336,14 @@ function WorktreesSegmentView({
       collapseRef={props.collapseRef}
       onCollapse={props.onToggle}
     >
-      <p className="px-4 pt-2 text-2xs text-muted-foreground">
-        Changes by worktree · a row opens the Diff tab on it
-      </p>
-      <ul className="max-h-36 overflow-y-auto px-3 pb-2 pt-1">
+      <ul className="max-h-40 overflow-y-auto px-2 py-1.5">
         {[...changed, ...paused].map((worktree) => (
           <li key={worktree.id}>
             <button
               type="button"
               data-worktree-changes={worktree.id}
               title={worktreeTitle(worktree)}
-              className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-0.5 text-left text-xs transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="flex h-6.5 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-xs transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-9"
               onClick={() => openDiff(worktree.id)}
             >
               <WorktreeIcon worktree={worktree} />

@@ -438,7 +438,7 @@ export function WorktreeState({
     <span className="shrink-0 whitespace-nowrap">
       {showFiles ? (
         <span className="text-muted-foreground">
-          {tally.filesCount} {tally.filesCount === 1 ? "file" : "files"}{" "}
+          {tally.filesCount} {tally.filesCount === 1 ? "file" : "files"},{" "}
         </span>
       ) : null}
       <DiffStatsTally

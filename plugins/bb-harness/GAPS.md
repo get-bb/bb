@@ -104,14 +104,15 @@ Agreed as later work, in rough order of value.
   several must name one). The git and pull request plugins refresh them when a turn ends
   (`apps/server/test/app/thread-work-environments.test.ts`). The thread still runs in none:
   `environmentId` stays null. The Git plugin lists them under "Worktrees" in the thread context
-  card and, grouped by machine, in the Info tab, each with its uncommitted lines or the state
+  card (a lone one is a single row there) and, grouped by machine, in the Info tab, each with
+  its changed lines since the merge base or the state
   that stops bb reading it (a paused machine gets a Resume button and is never resumed
   otherwise), and the Diff tab shows the changes of one, picked in a selector beside the
   changes selector when there are several. Above the composer, the changed-files line adds
   the worktrees up and lists them, each opening the Diff tab on itself, and the pull request
   segment adds their pull requests up ("2 PRs · 1 failing") and lists them, a stacked one
-  under its base; the card and the Info tab show the same list under "Pull requests", and
-  the card's Changes row is the total. A new tab's file search and Start terminal use the
+  under its base; the card and the Info tab show the same list under "Pull requests"; the
+  card shows no total. A new tab's file search and Start terminal use the
   worktree picked at the top of the new tab when there are several (Start terminal says
   which), a terminal tab opened from it is titled with the worktree's tag
   (`machine:folder/branch`) and a file tab carries it after the file's name, and a file link
