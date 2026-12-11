@@ -7261,6 +7261,9 @@ importers:
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
+      bb-plugin-bb--mcp-gateway:
+        specifier: workspace:*
+        version: link:../../plugins/mcp-gateway
       cross-env:
         specifier: ^10.1.0
         version: 10.1.0
