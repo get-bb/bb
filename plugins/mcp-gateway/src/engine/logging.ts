@@ -89,8 +89,8 @@ function messageOf(event: string): LogMessage | null {
   }
 }
 
-export function relayLogs(
-  route: LogRoute,
+export function watchLogs(
+  onMessage: (message: LogMessage) => void,
   slug: string,
 ): TransformStream<Uint8Array, Uint8Array> {
   const decoder = new TextDecoder();
@@ -100,10 +100,18 @@ export function relayLogs(
       const events = splitter.push(decoder.decode(chunk, { stream: true }));
       for (const { text: event } of events) {
         const message = messageOf(event);
-        if (message !== null && allows(message.level, route.threshold))
-          route.send(message, slug);
+        if (message !== null) onMessage(message);
       }
       controller.enqueue(chunk);
     },
   });
+}
+
+export function relayLogs(
+  route: LogRoute,
+  slug: string,
+): TransformStream<Uint8Array, Uint8Array> {
+  return watchLogs((message) => {
+    if (allows(message.level, route.threshold)) route.send(message, slug);
+  }, slug);
 }

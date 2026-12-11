@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { experimental_THREAD_INFO_SECTION_GROUPS } from "@get-bb/plugin-sdk/app";
+import type { ExperimentalThread } from "@get-bb/plugin-sdk/app";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { availableIn, overrideLabel, planAudience } from "./src/access-text.js";
 import { addressLabel, nameFromAddress } from "./src/settings-text.js";
@@ -1798,5 +1799,149 @@ describe.each([
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(off.queryByRole("region")).toBeNull();
     expect(off.rpcCalls).toEqual([]);
+  });
+});
+
+describe("Settings: a connection's activity and logs", () => {
+  const now = Date.now();
+  const thread = {
+    id: "thr_1",
+    title: "Triage the checkout crash",
+    titleFallback: null,
+  } as unknown as ExperimentalThread;
+
+  function activityWorld(rpc: Record<string, (input: unknown) => unknown>) {
+    return renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [linear], projects: [] }),
+          "connections.test": () => reached,
+          "tools.list": () => ({ tools: [], failed: [] }),
+          ...rpc,
+        },
+        threads: { thr_1: { status: "ready", thread } },
+      },
+    );
+  }
+
+  async function openTab(slot: ReturnType<typeof activityWorld>, name: string) {
+    fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+    const tab = await slot.findByRole("tab", { name });
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+  }
+
+  it("lists each call with its thread, tool, outcome and time, and never what was sent", async () => {
+    const asked: unknown[] = [];
+    const slot = activityWorld({
+      "activity.calls": (input) => {
+        asked.push(input);
+        return {
+          calls: [
+            {
+              id: 3,
+              tool: "create_issue",
+              threadId: "thr_1",
+              outcome: "ok",
+              durationMs: 8400,
+              at: now - 120_000,
+            },
+            {
+              id: 2,
+              tool: "list_projects",
+              threadId: null,
+              outcome: "timed_out",
+              durationMs: 60_000,
+              at: now - 3_600_000,
+            },
+            {
+              id: 1,
+              tool: "get_issue",
+              threadId: "thr_gone",
+              outcome: "error",
+              durationMs: 300,
+              at: now - 30_000,
+            },
+          ],
+        };
+      },
+    });
+    await openTab(slot, "Activity");
+    await slot.findByText("create_issue");
+    expect(asked).toEqual([{ connection: "mcpc_linear" }]);
+    const link = slot.getByRole("link", { name: "Triage the checkout crash" });
+    expect(link.getAttribute("href")).toContain("thr_1");
+    slot.getByText("8.4 s");
+    slot.getByText("2 min ago");
+    slot.getByText("Timed out");
+    slot.getByText("Outside bb");
+    slot.getByText("1 h ago");
+    slot.getByText("Error");
+    slot.getByText("Deleted thread");
+    slot.getByText("just now");
+    slot.getByText(/not what was sent or returned/u);
+  });
+
+  it("says so when nothing was called, and follows new calls of this connection only", async () => {
+    let calls: unknown[] = [];
+    const slot = activityWorld({ "activity.calls": () => ({ calls }) });
+    await openTab(slot, "Activity");
+    await slot.findByText(/No calls yet/u);
+    calls = [
+      {
+        id: 1,
+        tool: "create_issue",
+        threadId: "thr_1",
+        outcome: "ok",
+        durationMs: 400,
+        at: now,
+      },
+    ];
+    await slot.emitRealtime("activity", { connectionId: "mcpc_sentry" });
+    expect(slot.queryByText("create_issue")).toBeNull();
+    await slot.emitRealtime("activity", { connectionId: "mcpc_linear" });
+    await slot.findByText("create_issue");
+    slot.getByText("0.4 s");
+  });
+
+  it("shows why the calls could not be read", async () => {
+    const slot = activityWorld({
+      "activity.calls": () => {
+        throw new Error("no connection");
+      },
+    });
+    await openTab(slot, "Activity");
+    expect((await slot.findByRole("alert")).textContent).toContain(
+      "no connection",
+    );
+  });
+
+  it("shows the server's log messages, newest first, and an empty log", async () => {
+    let messages: unknown[] = [];
+    const slot = activityWorld({ "activity.logs": () => ({ messages }) });
+    await openTab(slot, "Logs");
+    await slot.findByText(/No log messages yet/u);
+    messages = [
+      {
+        id: 2,
+        level: "error",
+        logger: "issues",
+        text: '{"error":"rate limited","token":"[hidden]"}',
+        at: now,
+      },
+      { id: 1, level: "info", logger: null, text: "ready", at: now - 60_000 },
+    ];
+    await slot.emitRealtime("activity", { connectionId: "mcpc_linear" });
+    await slot.findByText('{"error":"rate limited","token":"[hidden]"}');
+    const rows = slot.getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("issues"),
+      expect.stringContaining("ready"),
+    ]);
+    slot.getByText("error");
+    slot.getByText("1 min ago");
+    slot.getByText(/hides tokens and header values/u);
   });
 });

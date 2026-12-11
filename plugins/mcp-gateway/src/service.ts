@@ -241,6 +241,7 @@ export interface ConnectionAccess {
   launch?: LaunchService;
 
   changed(): void;
+  removed?(connectionId: string): void;
 }
 
 export interface ApprovalSource {
@@ -461,6 +462,7 @@ export function createConnectionService(
       store.remove(connection.id);
       switches.forget(connection.id);
       access.oauth.forget(connection.id);
+      access.removed?.(connection.id);
       await gateway.forget(connection.id);
       if (connection.command !== null)
         await access.launch?.revoke(connection.id);

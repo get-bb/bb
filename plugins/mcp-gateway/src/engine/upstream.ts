@@ -18,7 +18,8 @@ import { createAddressGuard, systemResolve } from "../oauth/guard.js";
 import type { Resolve } from "../oauth/guard.js";
 import { relayToScope } from "./deprecated-relay.js";
 import type { Extensions, JsonObject } from "./extensions.js";
-import { currentLogRoute, relayLogs } from "./logging.js";
+import { allows, currentLogRoute, watchLogs } from "./logging.js";
+import type { LogMessage } from "./logging.js";
 import {
   EventTooLargeError,
   createEventSplitter,
@@ -83,6 +84,7 @@ export interface UpstreamOptions {
   requestTimeoutMs: number;
   onCatalogChanged(kind: CatalogKind): void;
   onResourceUpdated?(uri: string): void;
+  onLog?(message: LogMessage): void;
   onClosed(): void;
   log(event: string, detail?: Record<string, unknown>): void;
   fetch?: typeof fetch;
@@ -411,8 +413,14 @@ export class Upstream {
       if (response.body === null || !type.includes("text/event-stream")) {
         return response;
       }
+      const kept = this.#options.onLog;
       const asked = requestOf(init?.body);
-      if (scope === undefined && logs === undefined && asked === null) {
+      if (
+        scope === undefined &&
+        logs === undefined &&
+        kept === undefined &&
+        asked === null
+      ) {
         return response;
       }
       let body: ReadableStream<Uint8Array> = response.body;
@@ -421,8 +429,16 @@ export class Upstream {
           this.#trackReply(String(asked.id), stop),
         );
       if (scope !== undefined) body = body.pipeThrough(this.#tagStream(scope));
-      if (logs !== undefined)
-        body = body.pipeThrough(relayLogs(logs, this.target.slug));
+      if (logs !== undefined || kept !== undefined) {
+        const { slug } = this.target;
+        body = body.pipeThrough(
+          watchLogs((message) => {
+            kept?.(message);
+            if (logs !== undefined && allows(message.level, logs.threshold))
+              logs.send(message, slug);
+          }, slug),
+        );
+      }
       return new Response(body, {
         status: response.status,
         statusText: response.statusText,

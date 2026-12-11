@@ -75,6 +75,8 @@ export function createTestRig(input: {
       | "toolsPageSize"
       | "listPageSize"
       | "sessionIdleMs"
+      | "onToolCall"
+      | "onServerLog"
     >
   >;
 

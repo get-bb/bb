@@ -77,7 +77,13 @@ import {
   prefixedLogger,
   withLogRoute,
 } from "./logging.js";
-import type { LogRoute } from "./logging.js";
+import type { LogMessage, LogRoute } from "./logging.js";
+import { failureOutcome, logText, secretsOf } from "./activity.js";
+import type {
+  CallOutcome,
+  ServerLogRecord,
+  ToolCallRecord,
+} from "./activity.js";
 import type { AskUser, Caller } from "./interact.js";
 import { MissingCapabilityError } from "./deprecated-relay.js";
 import {
@@ -152,6 +158,10 @@ export interface GatewayOptions {
   log(event: string, detail?: Record<string, unknown>): void;
 
   onCatalogChanged?(kind: CatalogKind): void;
+
+  onToolCall?(call: ToolCallRecord): void;
+
+  onServerLog?(message: ServerLogRecord): void;
 
   parkTtlMs?: number;
 
@@ -797,6 +807,28 @@ export function createGateway(options: GatewayOptions): Gateway {
     (list) => (list === "tools/list" ? toolsPageSize : listPageSize),
   );
   const resourceSubscriptions = new ResourceSubscriptions(log);
+  const keepLogs = (
+    target: UpstreamTarget,
+  ): { onLog?: (message: LogMessage) => void } => {
+    const { onServerLog } = options;
+    if (onServerLog === undefined) return {};
+    const secrets = secretsOf(target.headers);
+    return {
+      onLog: (message) => {
+        try {
+          onServerLog({
+            connectionId: target.id,
+            level: message.level,
+            logger: message.logger ?? null,
+            text: logText(message.data, secrets),
+            at: now(),
+          });
+        } catch (error) {
+          log("server-log-not-kept", { error: errorText(error) });
+        }
+      },
+    };
+  };
   const listenScopes = new AsyncLocalStorage<ListenScope>();
   const listeners = new Set<(event: ServerEvent) => void>();
   const bus: ServerEventBus = {
@@ -911,6 +943,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       requestTimeoutMs: connectTimeoutMs,
       onCatalogChanged: (kind) => catalogChanged(target.id, kind),
       onResourceUpdated: (uri) => resourceSubscriptions.updated(target.id, uri),
+      ...keepLogs(target),
       onClosed: () => {
         markStale(target.id);
         resourceSubscriptions.forget(target.id);
@@ -1002,6 +1035,7 @@ export function createGateway(options: GatewayOptions): Gateway {
           watchCatalog: false,
           requestTimeoutMs: connectTimeoutMs,
           onCatalogChanged: (kind) => catalogChanged(target.id, kind),
+          ...keepLogs(target),
           onClosed: () => undefined,
           log,
           ...transportOptions,
@@ -1449,14 +1483,31 @@ export function createGateway(options: GatewayOptions): Gateway {
     forward: (info: UpstreamInfo) => Extensions,
     names: ConnectionNames | null,
   ): Promise<CallToolResult | InputRequiredResult | CreatedTask> {
-    const session = await sessionFor(
-      upstream,
-      caller.principal,
-      () => toolCalls.declaresFor(caller),
-      (info) => withTasks(info, forward(info)),
-    );
+    const started = now();
+    const finish = (outcome: CallOutcome | null): void => {
+      if (outcome === null || options.onToolCall === undefined) return;
+      try {
+        options.onToolCall({
+          connectionId: upstream.target.id,
+          tool: tool.name,
+          threadId: caller.principal.threadId,
+          outcome,
+          durationMs: Math.max(0, now() - started),
+          at: started,
+        });
+      } catch (error) {
+        log("tool-call-not-kept", { error: errorText(error) });
+      }
+    };
+    let session: Upstream;
     let answer: CallToolResult | InputRequiredResult;
     try {
+      session = await sessionFor(
+        upstream,
+        caller.principal,
+        () => toolCalls.declaresFor(caller),
+        (info) => withTasks(info, forward(info)),
+      );
       answer = await toolCalls.run(
         session,
         {
@@ -1481,6 +1532,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         caller,
       );
     } catch (error) {
+      finish(failureOutcome(error, caller.signal));
       if (
         (error instanceof UnanswerableError ||
           error instanceof MissingCapabilityError) &&
@@ -1501,9 +1553,30 @@ export function createGateway(options: GatewayOptions): Gateway {
     }
     if (isInputRequiredResult(answer)) return answer;
     const captured = session.takeTask(answer);
-    return captured === null
-      ? ownMeta(answer)
-      : settleTask(upstream, captured, caller, forward, names);
+    if (captured === null) {
+      finish(answer.isError === true ? "error" : "ok");
+      return ownMeta(answer);
+    }
+    try {
+      const settled = await settleTask(
+        upstream,
+        captured,
+        caller,
+        forward,
+        names,
+      );
+      finish(
+        isCreatedTask(settled)
+          ? "task"
+          : settled.isError === true
+            ? "error"
+            : "ok",
+      );
+      return settled;
+    } catch (error) {
+      finish(failureOutcome(error, caller.signal));
+      throw error;
+    }
   }
 
   async function taskRequest(
