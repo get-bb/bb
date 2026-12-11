@@ -25,6 +25,19 @@ export const TOKEN_MIGRATIONS = [
   "CREATE INDEX session_tokens_thread ON session_tokens (thread_id, created_at)",
 ];
 
+export const MACHINE_ONLY_MIGRATIONS = [
+  "CREATE TABLE machine_only (since INTEGER NOT NULL) STRICT",
+];
+
+export function machineOnlySince(db: Database, at: number): number {
+  db.prepare(
+    "INSERT INTO machine_only (since) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM machine_only)",
+  ).run(at);
+  return z
+    .object({ since: z.number() })
+    .parse(db.prepare("SELECT since FROM machine_only").get()).since;
+}
+
 const claimsSchema = z.strictObject({
   v: z.literal(2),
   t: z.string().min(1).nullable(),
@@ -55,6 +68,8 @@ export interface SessionTokens {
   verify(token: string | null | undefined): Principal | null;
 
   revokeThread(threadId: string): void;
+
+  mintedAt(tokenId: string): number | null;
 
   forThread(input: TokenSubject & { threadId: string; ttlMs: number }): string;
 }
@@ -195,6 +210,14 @@ export function createSessionTokens(
         })();
       }
       return minted.token;
+    },
+    mintedAt(tokenId) {
+      const row: unknown = db
+        ?.prepare("SELECT created_at FROM session_tokens WHERE nonce = ?")
+        .get(tokenId);
+      return row === undefined
+        ? null
+        : z.object({ created_at: z.number() }).parse(row).created_at;
     },
     revokeThread(threadId) {
       db?.prepare("DELETE FROM session_tokens WHERE thread_id = ?").run(

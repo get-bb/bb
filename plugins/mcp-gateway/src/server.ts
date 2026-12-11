@@ -95,7 +95,9 @@ import {
 import type { ConnectionService, ProjectSummary } from "./service.js";
 import {
   TOKEN_HEADER,
+  MACHINE_ONLY_MIGRATIONS,
   TOKEN_MIGRATIONS,
+  machineOnlySince,
   createSessionTokens,
 } from "./tokens.js";
 import {
@@ -390,6 +392,7 @@ export function setUpGateway(
     ...CHOICE_MIGRATIONS,
     ...TOOL_REVIEW_MIGRATIONS,
     ...IDP_MIGRATIONS,
+    ...MACHINE_ONLY_MIGRATIONS,
   ]);
   const activity = createActivity(db, {
     publish: (connectionId) =>
@@ -399,6 +402,11 @@ export function setUpGateway(
   const switches = createAccessStore(db);
   const policy = createThreadPolicy(db);
   const tokens = createSessionTokens(box, { db });
+  const ownerHandoverBefore = machineOnlySince(db, Date.now());
+  const mintedForOwnerHandover = (tokenId: string): boolean => {
+    const mintedAt = tokens.mintedAt(tokenId);
+    return mintedAt !== null && mintedAt < ownerHandoverBefore;
+  };
   for (const event of ["thread.archived", "thread.deleted"] as const) {
     bb.events.on(event, ({ thread }) => {
       tokens.revokeThread(thread.id);
@@ -655,7 +663,8 @@ export function setUpGateway(
         ? principal.hostId !== null && principal.hostId === caller.hostId
         : caller.kind === "owner" &&
           (principal.hostId === null ||
-            principal.hostId === caller.serverHostId));
+            (principal.hostId === caller.serverHostId &&
+              mintedForOwnerHandover(principal.tokenId))));
     if (!allowed) {
       return Response.json(
         {
