@@ -353,3 +353,88 @@ describe("a call a client withdraws from a 2025-11-25 server", () => {
       .toBe(true);
   });
 });
+
+describe("a server that answers with JSON larger than 8 MB", () => {
+  it.each(
+    ERAS.flatMap((era) => [
+      { era, declared: true },
+      { era, declared: false },
+    ]),
+  )(
+    "ends a $era call with a clean error (length declared: $declared)",
+    async ({ era, declared }) => {
+      rig = createTestRig({ servers: { fake: era } });
+      const server = serverOf(rig);
+      const real = server.fetch;
+      server.fetch = async (resource, init) => {
+        const request = new Request(resource, init);
+        const call = z
+          .object({ id: z.unknown(), method: z.literal("tools/call") })
+          .safeParse(
+            await request
+              .clone()
+              .json()
+              .catch(() => null),
+          );
+        if (!call.success) return real(request);
+        const bytes = new TextEncoder().encode(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: call.data.id,
+            result: {
+              content: [{ type: "text", text: "x".repeat(9 * 1024 * 1024) }],
+            },
+          }),
+        );
+        return new Response(
+          declared
+            ? bytes
+            : new ReadableStream<Uint8Array>({
+                start(controller) {
+                  for (let at = 0; at < bytes.length; at += 65_536)
+                    controller.enqueue(bytes.slice(at, at + 65_536));
+                  controller.close();
+                },
+              }),
+          {
+            headers: {
+              "content-type": "application/json",
+              ...(declared ? { "content-length": String(bytes.length) } : {}),
+            },
+          },
+        );
+      };
+      const answer = await modernRequest(rig.gateway, {
+        view: { kind: "connection", slug: "fake" },
+        principal: ANONYMOUS,
+        method: "tools/call",
+        params: { name: "echo", arguments: { text: "hi" } },
+      });
+      const text =
+        answer.error?.message ??
+        firstText(
+          z
+            .object({
+              content: z.array(
+                z.looseObject({
+                  type: z.string(),
+                  text: z.string().optional(),
+                }),
+              ),
+            })
+            .parse(answer.result),
+        );
+      expect(text).toContain("fake server sent a reply larger than 8 MB");
+      server.fetch = real;
+      const again = await modernRequest(rig.gateway, {
+        view: { kind: "connection", slug: "fake" },
+        principal: ANONYMOUS,
+        method: "tools/call",
+        params: { name: "echo", arguments: { text: "after" } },
+      });
+      expect(again.result).toMatchObject({
+        content: [{ type: "text", text: `echo(${era}): after` }],
+      });
+    },
+  );
+});

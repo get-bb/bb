@@ -392,7 +392,11 @@ export class Upstream {
           this.#standaloneStreamOpened();
         }
       }
-      const sent = guardedEvents(await send(input, init), this.target.name);
+      const sent = await cappedJson(
+        guardedEvents(await send(input, init), this.target.name),
+        requestOf(init?.body),
+        this.target.name,
+      );
       const withdrawn = cancelledRequestOf(init?.body);
       if (withdrawn !== null) this.#openReplies.get(withdrawn)?.();
       const response =
@@ -489,6 +493,8 @@ function cancelledRequestOf(body: unknown): string | null {
   return cancelled.success ? String(cancelled.data.params.requestId) : null;
 }
 
+const MAX_REPLY_BYTES = 8 * 1024 * 1024;
+
 interface AskedRequest {
   id: string | number;
   modern: boolean;
@@ -517,6 +523,55 @@ function requestOf(body: unknown): AskedRequest | null {
         "io.modelcontextprotocol/protocolVersion"
       ] !== undefined,
   };
+}
+
+async function cappedJson(
+  response: Response,
+  asked: AskedRequest | null,
+  serverName: string,
+): Promise<Response> {
+  const type = response.headers.get("content-type") ?? "";
+  if (response.body === null || !type.includes("application/json")) {
+    return response;
+  }
+  const declared = Number(response.headers.get("content-length") ?? "0");
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (declared <= MAX_REPLY_BYTES) {
+    const reader = response.body.getReader();
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) {
+        const body = new Uint8Array(size);
+        let at = 0;
+        for (const chunk of chunks) {
+          body.set(chunk, at);
+          at += chunk.byteLength;
+        }
+        return new Response(body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        });
+      }
+      size += next.value.byteLength;
+      if (size > MAX_REPLY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        break;
+      }
+      chunks.push(next.value);
+    }
+  } else {
+    await response.body.cancel().catch(() => undefined);
+  }
+  return Response.json({
+    jsonrpc: "2.0",
+    id: asked?.id ?? null,
+    error: {
+      code: ProtocolErrorCode.InternalError,
+      message: `${serverName} sent a reply larger than 8 MB, so bb stopped reading it`,
+    },
+  });
 }
 
 function guardedEvents(response: Response, serverName: string): Response {
