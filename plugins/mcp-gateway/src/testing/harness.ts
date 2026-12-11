@@ -193,8 +193,15 @@ export function createTestRig(input: {
       }
       await client.connect(
         new StreamableHTTPClientTransport(new URL("http://gateway.test/mcp"), {
-          fetch: (resource, init) =>
-            gateway.handle(new Request(resource, init), view, principal),
+          fetch: (resource, init) => {
+            const request = new Request(resource, init);
+            init?.signal?.addEventListener(
+              "abort",
+              () => request.signal.reason as unknown,
+              { once: true },
+            );
+            return gateway.handle(request, view, principal);
+          },
         }),
       );
       clients.push(client);
