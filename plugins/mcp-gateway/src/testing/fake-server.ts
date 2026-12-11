@@ -255,12 +255,15 @@ export function createFakeServer(input: {
       server.registerTool(
         "log_steps",
         {
-          description: "Logs one message at each of three levels.",
-          inputSchema: z.object({}),
+          description:
+            "Logs one message at each of three levels, then extra at error.",
+          inputSchema: z.object({ extra: z.unknown().optional() }),
         },
-        async (_args, context) => {
+        async ({ extra }, context) => {
           for (const level of ["debug", "info", "warning"] as const)
             await context.mcpReq.log(level, `step at ${level}`, "steps");
+          if (extra !== undefined)
+            await context.mcpReq.log("error", extra, "extra");
           return text("logged");
         },
       );

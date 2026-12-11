@@ -7,6 +7,13 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Context } from "hono";
 import { z } from "zod";
 import { ACCESS_MIGRATIONS, createAccessStore } from "./access.js";
+import {
+  ACTIVITY_CHANNEL,
+  ACTIVITY_MIGRATIONS,
+  createActivity,
+  serverLogSchema,
+  toolCallSchema,
+} from "./activity.js";
 import { registerAgentTools } from "./agent-tools.js";
 import { createAskUser } from "./ask-user.js";
 import { createCli } from "./cli.js";
@@ -169,6 +176,14 @@ export const rpcContract = defineRpcContract({
     input: setToolInputSchema,
     output: z.strictObject({ connection: connectionSchema }),
   },
+  "activity.calls": {
+    input: connectionReferenceSchema,
+    output: z.strictObject({ calls: z.array(toolCallSchema) }),
+  },
+  "activity.logs": {
+    input: connectionReferenceSchema,
+    output: z.strictObject({ messages: z.array(serverLogSchema) }),
+  },
   "access.project": {
     input: projectAccessInputSchema,
     output: z.strictObject({
@@ -244,7 +259,12 @@ export function setUpGateway(
     ...TOKEN_MIGRATIONS,
     ...IMPORT_MIGRATIONS,
     ...STDIO_MIGRATIONS,
+    ...ACTIVITY_MIGRATIONS,
   ]);
+  const activity = createActivity(db, {
+    publish: (connectionId) =>
+      bb.realtime.publish(ACTIVITY_CHANNEL, { connectionId }),
+  });
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
   const tokens = createSessionTokens(box, { db });
@@ -331,6 +351,8 @@ export function setUpGateway(
       })) === "signed_in",
     log,
     onCatalogChanged: () => snapshots.invalidate(),
+    onToolCall: (call) => activity.recordCall(call),
+    onServerLog: (message) => activity.recordLog(message),
   });
   bb.onDispose(() => gateway.close());
   for (const event of ["thread.archived", "thread.deleted"] as const) {
@@ -352,6 +374,7 @@ export function setUpGateway(
     launch,
     switches,
     changed,
+    removed: (connectionId) => activity.forget(connectionId),
   });
   const { imports, machines, needsValues } = setUpImport(
     bb,
@@ -456,6 +479,14 @@ export function setUpGateway(
     "tools.setEnabled": ({ connection, tool, enabled }) =>
       refusing(() => ({
         connection: service.setTool(connection, tool, enabled),
+      })),
+    "activity.calls": ({ connection }) =>
+      refusing(() => ({
+        calls: activity.calls(service.get(connection).id),
+      })),
+    "activity.logs": ({ connection }) =>
+      refusing(() => ({
+        messages: activity.logs(service.get(connection).id),
       })),
     "access.project": async ({ projectId }) => {
       const project = (await projects()).find(

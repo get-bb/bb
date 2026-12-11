@@ -102,6 +102,16 @@ The aggregate view merges servers, so an extension whose methods carry resource 
 - **Stopping**: a held task is cancelled upstream (`tasks/cancel`) when its caller goes away (a stopped thread aborts the agent tool call, a client closes its request), after six hours (`taskHoldMs`), and when bb gives up on it for any other reason. A task handed to a thread's agent belongs to that agent, which may poll it across turns; bb cancels those that are still open when the thread is archived or deleted (`gateway.threadEnded`).
 - **Not done**: `notifications/tasks` through `subscriptions/listen` (clients poll), tasks over a legacy (2025-11-25) hop, whose experimental core tasks bb neither asks for nor offers, and task ids that outlive a change of a thread's id.
 
+## Activity and logs
+
+The connection page has an **Activity** tab and a **Logs** tab (`src/activity-tab.tsx`), next to Overview and Tools.
+
+**Activity** lists the calls agents made to the connection's tools, newest first: when, which thread (a link; "Outside bb" for a client with a gateway token and no thread), the tool and how long it took, or how it ended: Error (the tool answered with an error result), Failed, Timed out, Stopped (the thread stopped, bb restarted or the caller went away) or Task started. The engine reports each call through `onToolCall` in `runTool` (`src/engine/gateway.ts`), the one place every tool call goes through: both views, both eras, `bb_mcp_call_tool` and projected tools. It records only the connection, the server's tool name, the thread id, the outcome, the duration and the start time, never arguments, results, headers or the caller's token. A round that answers `input_required` to a modern client is not a call yet; the round that finishes it is recorded with its own duration. A call that only waits for a sign-in is not recorded; the call made after it is. The rows are kept in the plugin's database (`tool_calls`, `src/activity.ts`): the last 500 per connection, none older than 30 days, deleted with the connection.
+
+**Logs** shows the log messages the server sent on the response streams of calls (see Log messages above), newest first. bb keeps them whether or not the client asked: a legacy server sends what it decides, a modern one only for a request that carries a log level, and bb never asks a server for messages of its own (Logging is deprecated). Each message becomes one line of text of at most 2,000 characters, with the values of the connection's stored headers, the token of an auth scheme (`Bearer …`) and secret-looking fields (`token`, `password`, `api_key`, …) replaced by `[hidden]` before it leaves the engine (`src/engine/activity.ts`). They are kept in memory, the last 200 per connection, and are gone after a restart.
+
+Both tabs read over RPC (`activity.calls`, `activity.logs`) and refresh when the plugin publishes on the `activity` realtime channel with the connection's id, at most every 250 ms, and after a dropped realtime connection comes back.
+
 ## Two eras on both sides
 
 "Modern" is protocol 2026-07-28: no session, capabilities on every request, and a server asks for input by answering `input_required`. "Legacy" is 2025-11-25 and older: a session opened by `initialize`, and a server asks for input by sending a request while the call runs.
