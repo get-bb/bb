@@ -47,10 +47,11 @@ function ToolRow({
   onAsk(on: boolean): void;
 }) {
   const line = firstLine(tool.description) ?? firstLine(tool.title);
+  const on = asks || everyCall;
   return (
     <div
       role="listitem"
-      className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0"
+      className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0"
     >
       <div className="min-w-0 flex-1">
         <p className="truncate font-mono text-sm text-foreground">
@@ -64,31 +65,45 @@ function ToolRow({
             {line}
           </p>
         )}
+        {tool.enabled ? (
+          <button
+            type="button"
+            aria-label={`Ask before calling ${tool.tool}`}
+            aria-pressed={on}
+            data-state={on ? "on" : "off"}
+            disabled={pending || everyCall}
+            title={
+              everyCall
+                ? "bb asks before every call to this connection"
+                : asks
+                  ? "bb asks you before an agent calls this tool. Click to stop asking."
+                  : "Ask before an agent calls this tool"
+            }
+            className={`mt-1.5 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default ${
+              on
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-dashed border-border text-muted-foreground hover:border-solid hover:text-foreground"
+            }`}
+            onClick={() => onAsk(!asks)}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              className="size-3"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              {on ? <path d="M3 8.5l3 3 7-7" /> : <path d="M8 3v10M3 8h10" />}
+            </svg>
+            Ask first
+          </button>
+        ) : null}
       </div>
-      {tool.enabled ? (
-        <button
-          type="button"
-          aria-label={`Ask before calling ${tool.tool}`}
-          aria-pressed={asks || everyCall}
-          disabled={pending || everyCall}
-          title={
-            everyCall
-              ? "bb asks before every call to this connection"
-              : asks
-                ? "bb asks you before an agent calls this tool"
-                : "Ask before an agent calls this tool"
-          }
-          className={`shrink-0 rounded-sm px-1.5 py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default ${
-            asks || everyCall
-              ? "text-foreground"
-              : "text-subtle-foreground hover:text-foreground"
-          }`}
-          onClick={() => onAsk(!asks)}
-        >
-          {asks || everyCall ? "Asks first" : "Ask first"}
-        </button>
-      ) : null}
       <Switch
+        className="mt-0.5"
         aria-label={`${tool.tool} on for agents`}
         checked={tool.enabled}
         disabled={pending}

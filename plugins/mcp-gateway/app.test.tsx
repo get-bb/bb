@@ -1559,12 +1559,28 @@ describe("Settings: a connection's tools", () => {
       name: "Ask before calling delete_issue",
     });
     expect(deleteAsk.getAttribute("aria-pressed")).toBe("false");
+    expect(deleteAsk.getAttribute("data-state")).toBe("off");
     expect(deleteAsk.textContent).toBe("Ask first");
+    const row = deleteAsk.closest('[role="listitem"]');
+    const toolSwitch = slot.getByRole("switch", {
+      name: "delete_issue on for agents",
+    });
+    expect(row?.contains(toolSwitch)).toBe(true);
+    expect(deleteAsk.parentElement?.contains(toolSwitch)).toBe(false);
     fireEvent.click(deleteAsk);
     await waitFor(() =>
       expect(deleteAsk.getAttribute("aria-pressed")).toBe("true"),
     );
-    expect(deleteAsk.textContent).toBe("Asks first");
+    expect(deleteAsk.getAttribute("data-state")).toBe("on");
+    expect(deleteAsk.textContent).toBe("Ask first");
+    fireEvent.click(deleteAsk);
+    await waitFor(() =>
+      expect(deleteAsk.getAttribute("aria-pressed")).toBe("false"),
+    );
+    fireEvent.click(deleteAsk);
+    await waitFor(() =>
+      expect(deleteAsk.getAttribute("aria-pressed")).toBe("true"),
+    );
     const every = slot.getByRole("switch", { name: "Ask before every call" });
     fireEvent.click(every);
     await waitFor(() =>
@@ -1576,6 +1592,8 @@ describe("Settings: a connection's tools", () => {
     expect(listAsk.getAttribute("aria-pressed")).toBe("true");
     expect(listAsk.hasAttribute("disabled")).toBe(true);
     expect(asked).toEqual([
+      { connection: "mcpc_linear", tool: "delete_issue", on: true },
+      { connection: "mcpc_linear", tool: "delete_issue", on: false },
       { connection: "mcpc_linear", tool: "delete_issue", on: true },
       { connection: "mcpc_linear", tool: null, on: true },
     ]);
