@@ -2827,6 +2827,23 @@ export function createGateway(options: GatewayOptions): Gateway {
     return { server, transport };
   }
 
+  const reviving = new Map<string, Promise<LegacySession | null>>();
+
+  function reviveOnce(
+    sessionId: string,
+    view: View,
+    principal: Principal,
+  ): Promise<LegacySession | null> {
+    const key = JSON.stringify([sessionId, principal.tokenId, view]);
+    const pending = reviving.get(key);
+    if (pending !== undefined) return pending;
+    const revival = reviveSession(sessionId, view, principal).finally(() => {
+      reviving.delete(key);
+    });
+    reviving.set(key, revival);
+    return revival;
+  }
+
   async function reviveSession(
     sessionId: string,
     view: View,
@@ -2898,7 +2915,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (sessionId !== null) {
       const session =
         sessions.get(sessionId) ??
-        (await reviveSession(sessionId, view, principal));
+        (await reviveOnce(sessionId, view, principal));
 
       if (
         session === undefined ||
