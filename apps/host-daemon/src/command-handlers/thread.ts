@@ -10,6 +10,9 @@ import {
   TURN_START_UNCONFIRMED_ERROR_CODE,
   type HostDaemonCommandResult,
 } from "@bb/host-daemon-contract";
+import { removeTree } from "bb-environment-provider-host/remove-tree";
+import pRetry from "p-retry";
+import { isFsErrorWithCode } from "../fs-errors.js";
 import type { RuntimeEntry } from "../runtime-manager.js";
 import {
   CommandDispatchError,
@@ -69,7 +72,11 @@ export async function deleteThreadStorage(
     "Thread storage path escapes the storage root",
   );
   await killProcessesWithCwdUnder({ directories: [storagePath] });
-  await fs.rm(storagePath, { recursive: true, force: true });
+  await pRetry(() => removeTree(storagePath), {
+    retries: 2,
+    minTimeout: 100,
+    shouldRetry: ({ error }) => isFsErrorWithCode(error, "ENOTEMPTY"),
+  });
 }
 
 type ThreadStartRuntimeCommand =
