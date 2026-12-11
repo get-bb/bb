@@ -10,7 +10,7 @@ import {
   areTimelinePaginationCursorsEqual,
   buildLoadedTimelineState,
   mergeLoadedTimelineWithLatest,
-  prependOlderTimelineRows,
+  prependLoadedTimelinePage,
   recoverLoadedTimelineAfterStaleCursor,
   releaseLoadedRowsAboveLatestWindow,
   resolveLoadedTimelineSurfaceKey,
@@ -175,7 +175,6 @@ async function loadOlderTimelinePage({
       deferContent: "true",
       threadId,
     });
-    const olderRows = [...response.rows];
     updateLoadedTimeline((current) => {
       if (
         current.surfaceKey !== surfaceKey ||
@@ -186,14 +185,11 @@ async function loadOlderTimelinePage({
       ) {
         return current;
       }
-      return {
-        ...current,
+      return prependLoadedTimelinePage({
+        current,
         olderCursor: response.timelinePage.olderCursor,
-        rows: prependOlderTimelineRows({
-          loadedRows: current.rows,
-          olderRows,
-        }),
-      };
+        olderRows: response.rows,
+      });
     });
   } catch (error) {
     if (
