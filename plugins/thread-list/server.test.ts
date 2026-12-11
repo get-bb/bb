@@ -68,6 +68,10 @@ describe("thread-list preferences rpc", () => {
       preferences: { organizationMode: string };
     };
     expect(listed.preferences.organizationMode).toBe("machine");
+    expect(harness.experimental_rpcInvalidations).toEqual([
+      ["preferences"],
+      ["preferences"],
+    ]);
     expect(harness.realtimeSignals).toEqual([
       {
         channel: "preferences",
@@ -128,6 +132,9 @@ describe("thread-list preferences rpc", () => {
     await expect(
       bb.storage.kv.get("preference:hiddenGroups"),
     ).resolves.toBeUndefined();
+    expect(harness.experimental_rpcInvalidations.at(-1)).toEqual([
+      "preferences",
+    ]);
   });
 
   it("defaults row actions to archive, migrates bare ids, dedupes them, and rejects malformed or too many keys", async () => {
@@ -210,7 +217,7 @@ describe("thread-list preferences rpc", () => {
 
 describe("migration from bb's sidebar preferences", () => {
   it("copies non-default values once and never overwrites a value the plugin already has", async () => {
-    const { bb } = setup({
+    const { bb, harness } = setup({
       uiPreferences: {
         "sidebar.organizationMode": { revision: 3, value: "machine" },
         "sidebar.sectionOrder": { revision: 1, value: ["proj_a"] },
@@ -221,6 +228,7 @@ describe("migration from bb's sidebar preferences", () => {
     await bb.storage.kv.set("preference:sectionOrder", ["proj_mine"]);
     const first = await migrateFromUiPreferences(bb);
     expect(first.migrated).toEqual(["organizationMode"]);
+    expect(harness.experimental_rpcInvalidations).toEqual([["preferences"]]);
     await expect(
       bb.storage.kv.get("preference:organizationMode"),
     ).resolves.toBe("machine");
@@ -237,6 +245,7 @@ describe("migration from bb's sidebar preferences", () => {
     await bb.storage.kv.delete("preference:organizationMode");
     const second = await migrateFromUiPreferences(bb);
     expect(second.migrated).toEqual([]);
+    expect(harness.experimental_rpcInvalidations).toEqual([["preferences"]]);
     await expect(
       bb.storage.kv.get("preference:organizationMode"),
     ).resolves.toBeUndefined();
