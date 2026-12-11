@@ -52,6 +52,8 @@ const { SidebarHeaderControls } = await import("./SidebarHeaderControls.js");
 const { SidebarDraftPresenceSync } = await import("./sidebarDraftPresence.js");
 const { ThreadListVisibilityMenuItems } =
   await import("./ThreadListVisibility.js");
+const { ThreadSelectionProvider } =
+  await import("../selection/threadSelection.js");
 
 function makeThread(overrides: SidebarThreadOverrides = {}): SidebarThread {
   return makeSidebarThread({
@@ -835,6 +837,59 @@ describe("ProjectRow interactions", () => {
 
     expect(renderedIndicators()).toEqual([]);
   });
+
+  it.each([false, true])(
+    "selects an environment row's threads on shift-click when collapsed=%s",
+    (isCollapsed) => {
+      const store = createStore();
+      store.set(sidebarOrganizationModeAtom, "project");
+      renderTree(
+        <ThreadSelectionProvider activeThreadId={null}>
+          <ProjectRow
+            project={makeSidebarProject()}
+            threadListState={{ status: "ready", threads: ENVIRONMENT_THREADS }}
+            isActive={false}
+            isCollapsed={false}
+            compareThreads={() => 0}
+            collapsedThreadIds={new Set()}
+            collapsedEnvironmentIds={
+              isCollapsed ? new Set(["env_test"]) : new Set()
+            }
+            onToggleProjectCollapsed={vi.fn()}
+            onToggleThreadCollapsed={vi.fn()}
+            onToggleEnvironmentCollapsed={vi.fn()}
+          />
+        </ThreadSelectionProvider>,
+        { threads: ENVIRONMENT_THREADS, store },
+      );
+      const environmentRow = screen
+        .getByText("Feature workspace")
+        .closest("[data-sidebar-rename-row]");
+      if (environmentRow === null) throw new Error("missing environment row");
+      const selectedThreadRows = () =>
+        document.querySelectorAll("[data-sidebar-thread-selected]").length;
+
+      expect(
+        environmentRow.getAttribute("data-sidebar-selection-thread-ids"),
+      ).toBe(isCollapsed ? "thr_worktree_a thr_worktree_b" : null);
+      fireEvent.click(environmentRow);
+      expect(
+        environmentRow.hasAttribute("data-sidebar-environment-selected"),
+      ).toBe(false);
+
+      fireEvent.click(environmentRow, { shiftKey: true });
+      expect(
+        environmentRow.hasAttribute("data-sidebar-environment-selected"),
+      ).toBe(true);
+      expect(selectedThreadRows()).toBe(isCollapsed ? 0 : 2);
+
+      fireEvent.click(environmentRow, { metaKey: true, shiftKey: true });
+      expect(
+        environmentRow.hasAttribute("data-sidebar-environment-selected"),
+      ).toBe(false);
+      expect(selectedThreadRows()).toBe(0);
+    },
+  );
 
   it.each([false, true])(
     "keeps environment actions touch-accessible when collapsed=%s",

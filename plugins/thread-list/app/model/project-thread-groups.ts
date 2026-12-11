@@ -913,3 +913,57 @@ export function collectProjectThreadItemNavigationEntries(
   collectProjectThreadItemNavigationEntriesInto(item, context, entries);
   return entries;
 }
+
+function collectProjectThreadItemSelectionThreadIdsInto(
+  item: ProjectThreadItem,
+  context: ProjectThreadItemRowCountContext,
+  threadIds: string[],
+): void {
+  switch (item.kind) {
+    case "thread":
+      threadIds.push(item.node.thread.id);
+      if (context.collapsedThreadIds.has(item.node.thread.id)) return;
+      for (const child of item.node.children) {
+        collectProjectThreadItemSelectionThreadIdsInto(
+          child,
+          context,
+          threadIds,
+        );
+      }
+      return;
+    case "environment":
+      if (context.collapsedEnvironmentIds.has(item.group.environmentId)) {
+        for (const thread of item.group.stats.hiddenThreads) {
+          threadIds.push(thread.id);
+        }
+        return;
+      }
+      for (const node of item.group.nodes) {
+        collectProjectThreadItemSelectionThreadIdsInto(
+          { kind: "thread", node },
+          context,
+          threadIds,
+        );
+      }
+      return;
+    case "section":
+      if (context.collapsedSectionKeys.has(item.group.key)) return;
+      for (const child of item.group.items) {
+        collectProjectThreadItemSelectionThreadIdsInto(
+          child,
+          context,
+          threadIds,
+        );
+      }
+      return;
+  }
+}
+
+export function collectProjectThreadItemSelectionThreadIds(
+  item: ProjectThreadItem,
+  context: ProjectThreadItemRowCountContext,
+): string[] {
+  const threadIds: string[] = [];
+  collectProjectThreadItemSelectionThreadIdsInto(item, context, threadIds);
+  return threadIds;
+}
