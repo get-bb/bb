@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   experimental_InfoSection as InfoSection,
+  experimental_machineIconName,
   experimental_ThreadInfoEnvironmentRows as ThreadInfoEnvironmentRows,
   type ExperimentalThreadInfoProps,
 } from "@get-bb/plugin-sdk/app";
@@ -27,6 +28,7 @@ const ENVIRONMENT_AND_MACHINE = ["environment", "machine"] as const;
 interface MachineGroup {
   id: string;
   name: string;
+  icon: string;
   hostId: string | null;
   state: string | null;
   worktrees: Worktree[];
@@ -41,6 +43,9 @@ function groupByMachine(worktrees: readonly Worktree[]): MachineGroup[] {
       group = {
         id,
         name: worktree.host?.name ?? "Unknown machine",
+        icon:
+          worktree.host?.icon ??
+          experimental_machineIconName({ kind: null, os: null }),
         hostId: worktree.host?.id ?? null,
         state: null,
         worktrees: [],
@@ -140,12 +145,26 @@ function WorktreeRow({
 function MachineHeading({ group }: { group: MachineGroup }) {
   return (
     <div
-      className="flex h-6 min-w-0 items-center gap-1.5 text-xs text-muted-foreground max-md:pointer-coarse:h-7"
+      className="flex h-6 min-w-0 items-center gap-1.5 text-xs max-md:pointer-coarse:h-7"
       data-machine={group.id}
     >
-      <span className="min-w-0 flex-1 truncate">{group.name}</span>
+      <span className={INFO_LIST_LEADING_CLASS}>
+        <Icon
+          name={group.icon}
+          className="size-3.5 shrink-0 text-muted-foreground"
+          aria-hidden="true"
+        />
+      </span>
+      <span
+        className={cn(
+          "min-w-0 flex-1 truncate",
+          group.state === null ? "text-foreground" : "text-muted-foreground",
+        )}
+      >
+        {group.name}
+      </span>
       {group.state === null ? null : (
-        <span className="shrink-0">{group.state}</span>
+        <span className="shrink-0 text-muted-foreground">{group.state}</span>
       )}
       {group.state === "Paused" && group.hostId !== null ? (
         <ResumeMachineButton hostId={group.hostId} />
@@ -179,11 +198,11 @@ function Section({
   return (
     <InfoSection label="Worktrees" count={worktrees.length}>
       {spansMachines(worktrees) ? (
-        <ul className="m-0 flex flex-col gap-1.5 p-0">
+        <ul className="m-0 flex flex-col gap-1 p-0">
           {groupByMachine(worktrees).map((group) => (
             <li key={group.id} className="list-none">
               <MachineHeading group={group} />
-              <ul className="m-0 p-0">
+              <ul className="m-0 mt-0.5 ml-[5px] border-l border-border p-0 pl-3">
                 {group.worktrees.map((worktree) => rowFor(worktree, true))}
               </ul>
             </li>
