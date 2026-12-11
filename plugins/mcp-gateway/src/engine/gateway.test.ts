@@ -8,6 +8,7 @@ import { createGateway } from "./gateway.js";
 import type { View } from "./gateway.js";
 import {
   ANONYMOUS,
+  collectGarbage,
   createTestRig,
   firstText,
   modernRequest,
@@ -105,7 +106,11 @@ describe.each(
         { name: tool("slow_count"), arguments: { steps: 50, delayMs: 20 } },
         { signal: abort.signal },
       );
-      setTimeout(() => abort.abort(), 50);
+      await expect
+        .poll(() => rig?.servers.fake?.started ?? [])
+        .toContain("slow_count");
+      await collectGarbage();
+      abort.abort();
       await expect(cancelled).rejects.toThrow();
       await expect
         .poll(() => rig?.servers.fake?.cancelled)

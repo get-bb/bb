@@ -219,7 +219,7 @@ async function pinnedFetch(
         headers,
         agent,
         lookup: pinnedLookup(addresses),
-        signal: request.signal,
+        signal: callerSignal(resource, init) ?? request.signal,
       },
       (incoming) => {
         const status = incoming.statusCode ?? 0;
@@ -289,6 +289,14 @@ interface Target {
 
 const urlOf = (resource: Parameters<typeof fetch>[0]): URL =>
   new URL(resource instanceof Request ? resource.url : String(resource));
+
+function callerSignal(
+  resource: Parameters<typeof fetch>[0],
+  init: RequestInit | undefined,
+): AbortSignal | undefined {
+  if (init?.signal != null) return init.signal;
+  return resource instanceof Request ? resource.signal : undefined;
+}
 
 export function createAddressGuard(input: {
   serverUrl: string;
