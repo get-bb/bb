@@ -248,6 +248,7 @@ export function createDeltaAssembler(
       states.set(threadId, existing);
       return existing;
     }
+    pruneIdleStates();
     const created: ThreadAssemblyState = {
       threadId,
       currentTurnId: undefined,
@@ -266,12 +267,11 @@ export function createDeltaAssembler(
       pendingTextTimer: undefined,
     };
     states.set(threadId, created);
-    pruneIdleStates();
     return created;
   }
 
   function pruneIdleStates(): void {
-    while (states.size > MAX_THREAD_STATES) {
+    while (states.size >= MAX_THREAD_STATES) {
       let removed = false;
       for (const [threadId, state] of states) {
         if (
