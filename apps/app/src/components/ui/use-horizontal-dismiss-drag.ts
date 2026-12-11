@@ -324,12 +324,13 @@ export function useHorizontalDismissDrag(options: Options) {
       ) {
         return;
       }
-      if (sessionRef.current !== null) {
-        if (sessionRef.current.input !== "pointer") return;
-        clearSession();
-      }
       const touch = event.touches.item(0);
       if (touch === null) return;
+      const previous = sessionRef.current;
+      if (previous !== null) {
+        clearSession();
+        if (previous.dragging) optionsRef.current.onClear();
+      }
       start(
         "touch",
         touch.identifier,
