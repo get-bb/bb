@@ -13,10 +13,11 @@ import { rankByWords } from "@bb/text-utils";
 import { z } from "zod";
 import type { Scope } from "./access.js";
 import { ConnectionError } from "./connections.js";
-import type { Gateway } from "./engine/gateway.js";
+import type { CatalogTool, Gateway } from "./engine/gateway.js";
 import { MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools.js";
 import type { Manage } from "./manage.js";
 import type { ConnectionService, ToolSummary } from "./service.js";
+import type { ToolSnapshots } from "./projected.js";
 import type { Principal } from "./tokens.js";
 
 export const AGENT_TOOL_NAMES = [
@@ -163,9 +164,55 @@ export function promptToAgentResult(
   };
 }
 
+export async function callThroughGateway(
+  gateway: Pick<Gateway, "callTool">,
+  input: { name: string; arguments: Record<string, unknown> },
+  context: { threadId: string; projectId: string; signal: AbortSignal },
+): Promise<PluginAgentToolResult> {
+  try {
+    return toAgentResult(
+      await gateway.callTool({
+        name: input.name,
+        arguments: input.arguments,
+        principal: principalOf(context),
+        signal: context.signal,
+      }),
+    );
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+export function connectionsLine(
+  enabled: readonly { slug: string; name: string }[],
+  tools: readonly CatalogTool[] | null,
+): string {
+  const counts = new Map<string, number>();
+  for (const entry of tools ?? []) {
+    if (!entry.enabled) continue;
+    counts.set(
+      entry.connection.slug,
+      (counts.get(entry.connection.slug) ?? 0) + 1,
+    );
+  }
+  return enabled
+    .map((connection) => {
+      const count = counts.get(connection.slug);
+      return tools === null || count === undefined
+        ? `${connection.slug} (${connection.name})`
+        : `${connection.slug} (${connection.name}, ${count} ${count === 1 ? "tool" : "tools"})`;
+    })
+    .join(", ");
+}
+
 export function registerAgentTools(
   bb: Pick<BbPluginApi, "agents">,
-  deps: { service: ConnectionService; gateway: Gateway; manage: Manage },
+  deps: {
+    service: ConnectionService;
+    gateway: Gateway;
+    manage: Manage;
+    snapshots?: ToolSnapshots;
+  },
 ): void {
   const { service, gateway } = deps;
 
@@ -264,20 +311,8 @@ export function registerAgentTools(
         completed: "Called an MCP tool",
       },
     },
-    async execute({ name, arguments: args }, context) {
-      try {
-        return toAgentResult(
-          await gateway.callTool({
-            name,
-            arguments: args ?? {},
-            principal: principalOf(context),
-            signal: context.signal,
-          }),
-        );
-      } catch (error) {
-        return failure(error);
-      }
-    },
+    execute: ({ name, arguments: args }, context) =>
+      callThroughGateway(gateway, { name, arguments: args ?? {} }, context),
   });
 
   bb.agents.registerTool({
@@ -516,11 +551,10 @@ export function registerAgentTools(
   }));
 
   bb.agents.contributeInstructions((context) => {
-    const enabled = service.visible(scopeOf(context));
+    const scope = scopeOf(context);
+    const enabled = service.visible(scope);
     if (enabled.length === 0) return null;
-    const names = enabled
-      .map((connection) => `${connection.slug} (${connection.name})`)
-      .join(", ");
+    const names = connectionsLine(enabled, deps.snapshots?.get(scope) ?? null);
     return (
       `bb is connected to these MCP servers: ${names}. ` +
       "Find their tools with bb_mcp_search_tools and call one with bb_mcp_call_tool; their resources and prompts with bb_mcp_list_resources."

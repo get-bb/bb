@@ -114,6 +114,8 @@ export interface GatewayOptions {
   askSignIn?: AskSignIn;
   log(event: string, detail?: Record<string, unknown>): void;
 
+  onCatalogChanged?(kind: CatalogKind): void;
+
   parkTtlMs?: number;
 
   callTimeoutMs?: number;
@@ -2103,6 +2105,7 @@ export function createGateway(options: GatewayOptions): Gateway {
   );
 
   function announce(kind: CatalogKind): void {
+    options.onCatalogChanged?.(kind);
     if (kind === "tools") modern.notify.toolsChanged();
     else if (kind === "resources") modern.notify.resourcesChanged();
     else modern.notify.promptsChanged();
