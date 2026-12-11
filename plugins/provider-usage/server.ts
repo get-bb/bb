@@ -90,15 +90,18 @@ function normalizedUsage(
   }
 }
 
-type Provider = Awaited<
-  ReturnType<BbPluginApi["sdk"]["providers"]["list"]>
->[number];
+type Provider = NonNullable<
+  Awaited<
+    ReturnType<BbPluginApi["sdk"]["providers"]["catalog"]>
+  >[number]["info"]
+>;
+type ProviderMetadata = Pick<
+  Provider,
+  "id" | "displayName" | "logoUrl" | "icon" | "strings"
+>;
 
 function normalizedProvider(
-  provider: Pick<
-    Provider,
-    "id" | "displayName" | "logoUrl" | "icon" | "strings"
-  >,
+  provider: ProviderMetadata,
   usage: Resource["usage"] | undefined,
 ): UsageProvider {
   return {
@@ -125,7 +128,7 @@ function resourceProvider(
   resource: UsageResourceList["resources"][number],
   measurement: UsageMeasurement | undefined,
   pluginId: string,
-  providers: Provider[],
+  providers: ProviderMetadata[],
 ): UsageProvider {
   const metadata = providers.find(
     (provider) => provider.id === resource.providerId,
@@ -206,17 +209,22 @@ export default function providerUsagePlugin(bb: BbPluginApi): void {
     return promise;
   };
   const readUsage = async (request: UsageRequest): Promise<UsageSnapshot> => {
-    const hostId = request.machineIds?.find((id) => !id.startsWith("source:"));
-    const [hosts, sources, providers, config] = await Promise.all([
+    const [hosts, sources, catalog, config] = await Promise.all([
       bb.sdk.hosts
         .list()
         .then((hosts) => hosts.filter((host) => host.type !== "ephemeral")),
       bb.sdk.plugins.experimental_discoverRpc({ method: usageListMethod }),
-      bb.sdk.providers
-        .list(hostId === undefined ? {} : { hostId })
-        .catch(() => []),
+      bb.sdk.providers.catalog().catch(() => []),
       bb.sdk.system.config().catch(() => null),
     ]);
+    const providers: ProviderMetadata[] = catalog.map(
+      (entry) =>
+        entry.info ?? {
+          id: entry.id,
+          displayName: entry.displayName,
+          logoUrl: entry.logoUrl,
+        },
+    );
     hosts.sort(
       (a, b) =>
         Number(b.id === config?.primaryHostId) -

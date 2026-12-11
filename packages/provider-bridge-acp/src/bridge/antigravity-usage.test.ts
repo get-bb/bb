@@ -141,6 +141,97 @@ describe("Antigravity quota collection", () => {
     });
   });
 
+  it("keeps active fraction windows when agy reports disabled, amount-based, empty, or windowless buckets", async () => {
+    const mixed = {
+      status: "SUCCESS",
+      num_turns: 0,
+      command: {
+        name: "usage",
+        data: {
+          groups: [
+            {
+              name: "Gemini Models",
+              buckets: [
+                {
+                  id: "gemini-weekly",
+                  name: "Weekly Limit Remaining",
+                  window: "weekly",
+                  remaining_fraction: 0.8,
+                  reset_time: "2026-12-13T16:37:42Z",
+                },
+                {
+                  id: "gemini-monthly",
+                  name: "Monthly Limit Remaining",
+                  remaining_fraction: 0.75,
+                  reset_time: "2026-12-31T00:00:00Z",
+                },
+                {
+                  id: "gemini-credits",
+                  name: "Credits Remaining",
+                  remaining_amount: 500,
+                },
+              ],
+            },
+            {
+              name: "Claude and GPT models",
+              buckets: [
+                {
+                  id: "3p-weekly",
+                  name: "Weekly Limit Remaining",
+                  window: "weekly",
+                  disabled: true,
+                },
+                {
+                  id: "3p-5h",
+                  name: "Five Hour Limit Remaining",
+                  window: "5h",
+                  disabled: true,
+                  remaining_fraction: 1,
+                },
+              ],
+            },
+            {
+              name: "Experimental models",
+              buckets: [],
+            },
+          ],
+        },
+      },
+    };
+    expect(
+      providerUsageResultSchema.parse(
+        await readAntigravityUsage({
+          command,
+          env: { ...env, BB_TEST_AGY_OUTPUT: JSON.stringify(mixed) },
+        }),
+      ),
+    ).toEqual({
+      supported: true,
+      usage: {
+        status: "ok",
+        accountKey: null,
+        accountEmail: null,
+        planLabel: null,
+        windows: [
+          {
+            label: "Gemini Models: Weekly Limit",
+            kind: "weekly",
+            model: "Gemini",
+            usedPercent: 20,
+            resetsAt: "2026-12-13T16:37:42Z",
+          },
+          {
+            label: "Gemini Models: Monthly Limit",
+            kind: "custom",
+            model: "Gemini",
+            usedPercent: 25,
+            resetsAt: "2026-12-31T00:00:00Z",
+          },
+        ],
+      },
+    });
+  });
+
   it.each([
     "not json",
     JSON.stringify({ status: "ERROR", response: "secret-token" }),
@@ -151,6 +242,27 @@ describe("Antigravity quota collection", () => {
     JSON.stringify({
       ...response,
       command: { name: "usage", data: { groups: [] } },
+    }),
+    JSON.stringify({
+      ...response,
+      command: {
+        name: "usage",
+        data: { groups: [{ name: "Gemini Models", buckets: [] }] },
+      },
+    }),
+    JSON.stringify({
+      ...response,
+      command: {
+        name: "usage",
+        data: {
+          groups: [
+            {
+              name: "Gemini Models",
+              buckets: [{ name: "Weekly Limit Remaining", window: "weekly" }],
+            },
+          ],
+        },
+      },
     }),
     JSON.stringify(response).replace(
       '"remaining_fraction":0.625',

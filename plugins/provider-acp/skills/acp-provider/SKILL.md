@@ -259,7 +259,8 @@ exposes model-group quotas and reset times in Provider usage,
 `bb settings usage --machine <id> --json`, and
 `bb.sdk.system.usageLimits({ hostId, providerId: "acp-antigravity" })`.
 The collector runs `agy usage --json`, which starts no conversation, and
-converts remaining fractions to percentage consumed. It does not infer a plan
+converts remaining fractions to percentage consumed, omitting disabled or
+count-only buckets without failing collection. It does not infer a plan
 or account identity from the quota groups. A signed-out `agy` reports
 `unauthenticated`. An `agy` older than 1.5.22 reports an error that asks for an
 update. Other failures return a fixed error message that points to `agy usage`,
