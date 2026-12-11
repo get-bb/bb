@@ -170,12 +170,6 @@ async function serverLeg(output: string) {
       era: "modern",
       url: tasksSocket.origin + "/mcp",
     });
-    // The reference servers expose diagnostic hooks such as
-    // test_trigger_tool_change that they never list, and they add tools while
-    // a scenario runs. The suite checks bb as a transparent relay, so review
-    // of tool changes (BB-83), which refuses unlisted names and hides new
-    // tools until a person approves them, is switched off here, as a person
-    // would for a server they control.
     for (const slug of [
       "everything",
       "legacy",
