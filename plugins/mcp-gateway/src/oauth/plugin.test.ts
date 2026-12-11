@@ -502,13 +502,42 @@ describe("signing in as a machine", () => {
     );
     expect(made.auth.machineLogins).toEqual([]);
 
+    made.auth.moveTokenEndpoint("http://127.0.0.1:9/token");
+    const unreachable = await made.cli(
+      "client-credentials",
+      "notes",
+      "--client-id",
+      "bb-machine",
+      "--client-secret",
+      SECRET,
+    );
+    expect(unreachable.exitCode).not.toBe(0);
+    expect(unreachable.stdout).toMatch(
+      /^Stored, but bb couldn't reach 127\.0\.0\.1:9 to get a token: connect ECONNREFUSED 127\.0\.0\.1:9\. bb will try again on the next call\.$/u,
+    );
+    expect(unreachable.stdout).not.toContain("did not accept");
+    const listed = (await made.cli("list")).stdout;
+    expect(listed).toContain(
+      "machine sign-in set up, no token yet (client bb-machine)",
+    );
+    expect(listed).not.toContain("signed in as a machine");
+    made.auth.moveTokenEndpoint(null);
+
     expect(
       await made.rpc("connections.setClientCredentials", {
         connection: "notes",
         clientId: "bb-machine",
         secret: SECRET,
       }),
-    ).toEqual({ connection: expect.any(String), ok: true, error: null });
+    ).toEqual({
+      connection: expect.any(String),
+      ok: true,
+      state: "signed_in",
+      error: null,
+    });
+    expect((await made.cli("list")).stdout).toContain(
+      "signed in as a machine (client bb-machine)",
+    );
     expect(
       (await made.cli("call", "notes__echo", "--args", '{"text":"hi"}')).stdout,
     ).toBe("echo(modern): hi");

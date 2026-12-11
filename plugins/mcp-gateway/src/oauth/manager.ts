@@ -23,6 +23,7 @@ import { createPrivateKey, randomBytes } from "node:crypto";
 import { z } from "zod";
 import {
   CredentialsRefusedError,
+  MachineTokenError,
   NeedsSignInError,
   SignInError,
 } from "./errors.js";
@@ -92,6 +93,7 @@ export type MachineInput =
 
 export interface MachineState extends MachineSummary {
   refusedAt: number | null;
+  hasToken: boolean;
 }
 
 export interface OAuthManagerOptions {
@@ -187,6 +189,18 @@ function failureReason(
   }
   return clip(
     scrub(error instanceof Error ? error.message : String(error), secrets),
+  );
+}
+
+function networkReason(
+  error: unknown,
+  secrets: (string | undefined)[],
+): string {
+  return failureReason(
+    error instanceof Error && error.cause instanceof Error
+      ? error.cause
+      : error,
+    secrets,
   );
 }
 
@@ -486,9 +500,19 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
         );
       }
       if (REFUSED_GRANT_CODES.has(code)) refuse(connection);
-      if (error instanceof SignInError) throw new Error(error.message);
-      throw new Error(
-        `bb could not get a token for ${connection.name}: ${failureReason(error, [credentials.secret])}`,
+      if (error instanceof SignInError)
+        throw new MachineTokenError(connection, error.message);
+      const host = hostOf(
+        found.metadata?.token_endpoint ??
+          found.metadata?.issuer ??
+          connection.url,
+      );
+      const secrets = [credentials.secret];
+      throw new MachineTokenError(
+        connection,
+        OAuthError.isInstance(error)
+          ? `bb couldn't get a token from ${host}: ${failureReason(error, secrets)}. bb will try again on the next call.`
+          : `bb couldn't reach ${host} to get a token: ${networkReason(error, secrets)}. bb will try again on the next call.`,
       );
     }
     const { metadata, tokens } = found;
@@ -1120,7 +1144,11 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       new Map(
         [...store.machineSummaries()].map(([connectionId, summary]) => [
           connectionId,
-          { ...summary, refusedAt: refused.get(connectionId) ?? null },
+          {
+            ...summary,
+            refusedAt: refused.get(connectionId) ?? null,
+            hasToken: store.grant(connectionId) !== null,
+          },
         ]),
       ),
 
