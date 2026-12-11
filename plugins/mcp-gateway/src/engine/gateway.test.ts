@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { ProtocolErrorCode } from "@modelcontextprotocol/client";
 import type { ElicitRequest, ElicitResult } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { NeedsSignInError } from "../oauth/errors.js";
 import { createSecretBox } from "../secrets.js";
 import { createGateway } from "./gateway.js";
@@ -14,6 +15,7 @@ import {
   modernRequest,
 } from "../testing/harness.js";
 import type { TestRig } from "../testing/harness.js";
+import { TRACE_META_KEY } from "../testing/fake-server.js";
 
 let rig: TestRig | null = null;
 afterEach(async () => {
@@ -22,6 +24,9 @@ afterEach(async () => {
 });
 
 const ERAS = ["modern", "legacy"] as const;
+const sentMetaSchema = z.object({
+  params: z.object({ _meta: z.record(z.string(), z.unknown()) }),
+});
 const VIEWS: { label: string; view: View; tool: (name: string) => string }[] = [
   {
     label: "aggregate",
@@ -60,6 +65,30 @@ describe.each(
         arguments: { text: "hi" },
       });
       expect(firstText(result)).toBe(`echo(${server}): hi`);
+    });
+
+    it("passes the client's own _meta to the server and back, and keeps each hop's reserved keys its own", async () => {
+      rig = createTestRig({ servers: { fake: server } });
+      const client = await rig.connect({ era: clientEra, view });
+      const traceparent =
+        "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+      const result = await client.callTool({
+        name: tool("echo"),
+        arguments: { text: "hi" },
+        _meta: {
+          [TRACE_META_KEY]: "t-1",
+          traceparent,
+          "io.modelcontextprotocol/clientInfo": { name: "x", version: "1" },
+        },
+      });
+      const call = rig.servers.fake?.received.find(
+        (request) => request.rpcMethod === "tools/call",
+      );
+      const sent = sentMetaSchema.parse(call?.body).params._meta;
+      expect(sent).toMatchObject({ [TRACE_META_KEY]: "t-1", traceparent });
+      expect(JSON.stringify(sent)).not.toContain('"name":"x"');
+      expect(result._meta?.[TRACE_META_KEY]).toBe("t-1");
+      expect(JSON.stringify(result._meta)).not.toContain("impostor");
     });
 
     it("carries a server's question to the client and the answer back", async () => {
