@@ -112,7 +112,7 @@ it("the person chooses among two authorization servers; a reorder asks nothing, 
   const asked = await start(rig);
   if (asked.status !== "choose_server") throw new Error(asked.status);
   expect(asked.message).toBe(
-    "Notes Cloud lists 2 authorization servers. Choose where to sign in.",
+    "Notes lists 2 authorization servers. Choose where to sign in.",
   );
   expect(asked.options.map((option) => option.url)).toEqual([
     a.issuer,
