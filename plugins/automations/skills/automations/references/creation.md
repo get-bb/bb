@@ -37,7 +37,7 @@ Script mode flags:
 ```text
 --script <inline>              Inline script content
 --script-file <path>           Copy script content from a file on a host
---host <name-or-id>            Host that owns --script-file (default: thread host or server)
+--host <name-or-id>            Machine that owns --script-file (default: where bb runs)
 --interpreter <name>           bash, sh, node, or python3
 --timeout <duration>           Bare number of milliseconds or a duration with a
                                unit (90s, 5m); default 120000, max 900000

@@ -191,6 +191,17 @@ export default async function plugin(bb: BbPluginApi) {
     return { rootPath: environment.path, hostId: environment.hostId };
   }
 
+  async function threadFolderEnvironment(threadId: string) {
+    const thread = await bb.sdk.threads.get({ threadId });
+    const environmentId =
+      thread.environmentId ??
+      (thread.workEnvironmentIds.length === 1
+        ? thread.workEnvironmentIds[0]!
+        : null);
+    if (environmentId === null) return null;
+    return bb.sdk.environments.get({ environmentId });
+  }
+
   bb.rpc.register(inlineVisRpcContract, {
     async inlineAssets({ target, content }) {
       const file = requireRelativePreviewFile(target.path);
@@ -211,34 +222,15 @@ export default async function plugin(bb: BbPluginApi) {
         ({ rootPath, hostId } = await threadStorageRoot(threadId));
         target = { kind: source, threadId, path: file };
       } else {
-        const thread = await bb.sdk.threads.get({
-          threadId,
-          include: "environment",
-        });
-
-        if (!("environment" in thread)) {
-          throw new Error(
-            "Thread environment was not returned — inline-vis needs a live environment.",
-          );
-        }
-
-        const environment = thread.environment;
-        const workspacePath =
-          typeof environment?.path === "string" ? environment.path : null;
+        const environment = await threadFolderEnvironment(threadId);
+        const workspacePath = environment?.path ?? null;
         if (!environment || !workspacePath) {
           throw new Error(
             "This thread has no folder path — inline-vis needs a live environment.",
           );
         }
-        const workspaceHostId =
-          typeof environment?.hostId === "string" ? environment.hostId : null;
-        if (!workspaceHostId) {
-          throw new Error(
-            "This thread's environment has no hostId — cannot read its files.",
-          );
-        }
         rootPath = workspacePath;
-        hostId = workspaceHostId;
+        hostId = environment.hostId;
         target = { kind: source, environmentId: environment.id, path: file };
       }
 

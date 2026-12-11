@@ -32,10 +32,7 @@ file unless `--remove-references` confirms description cleanup.
 
 ## Select a machine
 
-Host-thread file paths resolve on the thread's environment machine. For a
-bb harness thread without an environment, pass `--machine <id-or-name>`
-for `--file`, `--attach`, `--out`, `--description-file`, and `--body-file`;
-never assume the machine running `bb` is the file destination.
-
-Outside a thread these paths use the server machine; use `--machine` to
-select another enrolled machine.
+`--file`, `--attach`, `--out`, `--description-file`, and `--body-file` resolve
+on the machine the `bb` command runs on, relative to its current directory.
+Pass `--machine <id-or-name>` with an absolute path to use another enrolled
+machine.

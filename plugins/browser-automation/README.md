@@ -109,7 +109,7 @@ bb browser-automation open --backend local --headless --machine <host-id> --json
 bb browser-automation open --backend desktop --machine <desktop-host-id> --desktop <instance-id> --json
 bb browser-automation list --json
 bb browser-automation run <session-id> --script 'const p = await browser.getPage("main"); await p.goto("https://example.com"); await p.snapshot()' --json
-bb browser-automation run <session-id> --script-file ./check.js --script-host <invoking-host-id> --timeout-ms 30000 --json
+bb browser-automation run <session-id> --script-file ./check.js --timeout-ms 30000 --json
 bb browser-automation pages <session-id> --json
 bb browser-automation screenshot <session-id> --page main --json
 bb browser-automation preview <session-id> [--after <sequence>] --json
@@ -118,9 +118,10 @@ bb browser-automation close <session-id> --json
 ```
 
 Outside a thread, supply `--thread <thread-id>`. Calls from an existing thread
-cannot override its ownership. `--script-file` requires `--script-host <host-id>` naming the source host
-explicitly and is read through `bb.sdk.files`, then transferred as script text to the
-browser host. Relative paths use the invoking CLI working directory. Browser
+cannot override its ownership. `--script-file` is read on the machine the `bb`
+command runs on (or the machine `--script-host <host>` names) through
+`bb.sdk.files`, then transferred as script text to the browser host. Relative
+paths use the invoking CLI working directory. Browser
 file reads/writes still occur on the browser's host; scripts are not run in the
 thread's folder.
 

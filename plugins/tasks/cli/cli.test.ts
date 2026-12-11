@@ -1365,7 +1365,7 @@ describe("bb tasks CLI", () => {
     await harness.dispose();
   });
 
-  it("refuses file input on a hostless thread without --machine", async () => {
+  it("reads a hostless thread's file input on the invoking machine, or asks for --machine", async () => {
     const { bb, harness } = createFakePluginHost({
       pluginId: "tasks",
       sdk: { files: localFilesSdk() },
@@ -1396,8 +1396,31 @@ describe("bb tasks CLI", () => {
       ],
       { threadId: "thr-hostless", cwd: "/tmp" },
     );
-    expect(result.stderr).toContain("pass --machine <name-or-id>");
+    expect(result.stderr).toContain("pass --machine <machine>");
+    expect(result.stderr).not.toContain("has no environment");
     expect(harness.sdk.callsTo("files.read")).toEqual([]);
+    harness.sdk.stub("files.read", async ({ path }) => ({
+      path,
+      content: "from the invoking machine\n",
+      contentEncoding: "utf8",
+      sizeBytes: 26,
+    }));
+    const invoked = await harness.runCli(
+      [
+        "create",
+        "--project",
+        "hls",
+        "--title",
+        "Input",
+        "--description-file",
+        "notes.txt",
+      ],
+      { threadId: "thr-hostless", experimental_hostId: "host_inv", cwd: "/w" },
+    );
+    expect(invoked.exitCode, invoked.stderr).toBe(0);
+    expect(harness.sdk.callsTo("files.read")).toEqual([
+      [expect.objectContaining({ hostId: "host_inv", path: "/w/notes.txt" })],
+    ]);
     await harness.dispose();
   });
 
@@ -1428,30 +1451,36 @@ describe("bb tasks CLI", () => {
         ]),
       );
 
-      const missing = await harness.runCli([
-        "create",
-        "--project",
-        "att",
-        "--title",
-        "Broken attach",
-        "--attach",
-        join(directory, "missing.bin"),
-      ]);
+      const missing = await harness.runCli(
+        [
+          "create",
+          "--project",
+          "att",
+          "--title",
+          "Broken attach",
+          "--attach",
+          join(directory, "missing.bin"),
+        ],
+        { experimental_hostId: "host_local" },
+      );
       expect(missing.exitCode).toBe(1);
       expect(missing.stderr).toContain("attachment source is not a file");
 
       const hugePath = join(directory, "huge.bin");
       await writeFile(hugePath, "");
       await truncate(hugePath, 25 * 1024 * 1024 + 1);
-      const oversized = await harness.runCli([
-        "create",
-        "--project",
-        "att",
-        "--title",
-        "Oversized attach",
-        "--attach",
-        hugePath,
-      ]);
+      const oversized = await harness.runCli(
+        [
+          "create",
+          "--project",
+          "att",
+          "--title",
+          "Oversized attach",
+          "--attach",
+          hugePath,
+        ],
+        { experimental_hostId: "host_local" },
+      );
       expect(oversized.exitCode).toBe(1);
       expect(oversized.stderr).toContain("exceeds the 25 MB limit");
 
@@ -1463,18 +1492,21 @@ describe("bb tasks CLI", () => {
 
       const created = JSON.parse(
         stdout(
-          await harness.runCli([
-            "create",
-            "--project",
-            "att",
-            "--title",
-            "Starts with files",
-            "--attach",
-            notesPath,
-            "--attach",
-            pngPath,
-            "--json",
-          ]),
+          await harness.runCli(
+            [
+              "create",
+              "--project",
+              "att",
+              "--title",
+              "Starts with files",
+              "--attach",
+              notesPath,
+              "--attach",
+              pngPath,
+              "--json",
+            ],
+            { experimental_hostId: "host_local" },
+          ),
         ),
       );
       expect(created.task).toMatchObject({ key: "ATT-1" });
@@ -1497,13 +1529,10 @@ describe("bb tasks CLI", () => {
 
       const outputPath = join(directory, "roundtrip.txt");
       stdout(
-        await harness.runCli([
-          "attachment",
-          "get",
-          created.attachments[0].id,
-          "--out",
-          outputPath,
-        ]),
+        await harness.runCli(
+          ["attachment", "get", created.attachments[0].id, "--out", outputPath],
+          { experimental_hostId: "host_local" },
+        ),
       );
       expect(await readFile(outputPath, "utf8")).toBe("attach me at create\n");
     } finally {
@@ -1538,20 +1567,23 @@ describe("bb tasks CLI", () => {
         ]),
       );
 
-      const mixed = await harness.runCli([
-        "create",
-        "--project",
-        "mix",
-        "--title",
-        "Mixed outcome",
-        "--attach",
-        firstPath,
-        "--attach",
-        boomPath,
-        "--attach",
-        lastPath,
-        "--json",
-      ]);
+      const mixed = await harness.runCli(
+        [
+          "create",
+          "--project",
+          "mix",
+          "--title",
+          "Mixed outcome",
+          "--attach",
+          firstPath,
+          "--attach",
+          boomPath,
+          "--attach",
+          lastPath,
+          "--json",
+        ],
+        { experimental_hostId: "host_local" },
+      );
       expect(mixed.exitCode).toBe(1);
       expect(mixed.stderr).toContain("1 of 3 attachments failed");
       const payload = JSON.parse(mixed.stdout);
@@ -1569,17 +1601,20 @@ describe("bb tasks CLI", () => {
       );
       expect(listed.attachments).toHaveLength(2);
 
-      const human = await harness.runCli([
-        "create",
-        "--project",
-        "mix",
-        "--title",
-        "Mixed outcome again",
-        "--attach",
-        firstPath,
-        "--attach",
-        boomPath,
-      ]);
+      const human = await harness.runCli(
+        [
+          "create",
+          "--project",
+          "mix",
+          "--title",
+          "Mixed outcome again",
+          "--attach",
+          firstPath,
+          "--attach",
+          boomPath,
+        ],
+        { experimental_hostId: "host_local" },
+      );
       expect(human.exitCode).toBe(1);
       expect(human.stdout).toContain("Created MIX-2");
       expect(human.stdout).toContain("Attached first.txt");
@@ -1788,16 +1823,19 @@ describe("bb tasks CLI", () => {
 
       const attachment = JSON.parse(
         stdout(
-          await harness.runCli([
-            "attachment",
-            "add",
-            "FILE-1",
-            "--file",
-            inputPath,
-            "--name",
-            "renamed.txt",
-            "--json",
-          ]),
+          await harness.runCli(
+            [
+              "attachment",
+              "add",
+              "FILE-1",
+              "--file",
+              inputPath,
+              "--name",
+              "renamed.txt",
+              "--json",
+            ],
+            { experimental_hostId: "host_local" },
+          ),
         ),
       ).attachment;
       expect(attachment).toMatchObject({
@@ -1810,14 +1848,10 @@ describe("bb tasks CLI", () => {
       const signalsBeforePng = harness.experimental_rpcInvalidations.length;
       const pngAttachment = JSON.parse(
         stdout(
-          await harness.runCli([
-            "attachment",
-            "add",
-            "FILE-1",
-            "--file",
-            pngPath,
-            "--json",
-          ]),
+          await harness.runCli(
+            ["attachment", "add", "FILE-1", "--file", pngPath, "--json"],
+            { experimental_hostId: "host_local" },
+          ),
         ),
       ).attachment;
       expect(pngAttachment).toMatchObject({
@@ -1878,14 +1912,10 @@ describe("bb tasks CLI", () => {
       ).comment;
       const commentAttachment = JSON.parse(
         stdout(
-          await harness.runCli([
-            "attachment",
-            "add",
-            comment.id,
-            "--file",
-            inputPath,
-            "--json",
-          ]),
+          await harness.runCli(
+            ["attachment", "add", comment.id, "--file", inputPath, "--json"],
+            { experimental_hostId: "host_local" },
+          ),
         ),
       ).attachment;
       expect(commentAttachment).toMatchObject({
@@ -1905,13 +1935,10 @@ describe("bb tasks CLI", () => {
       );
 
       stdout(
-        await harness.runCli([
-          "attachment",
-          "get",
-          attachment.id,
-          "--out",
-          outputPath,
-        ]),
+        await harness.runCli(
+          ["attachment", "get", attachment.id, "--out", outputPath],
+          { experimental_hostId: "host_local" },
+        ),
       );
       expect(await readFile(outputPath, "utf8")).toBe(
         "attachment bytes from CLI\n",

@@ -241,7 +241,7 @@ function expiredRunWithWorkers(
   const finishedAt = Date.now() - 3 * 86_400_000;
   db.prepare(
     `INSERT INTO workflow_runs (
-      id, project_id, origin_thread_id, environment_id, origin_provider,
+      id, project_id, origin_thread_id, origin_environment_id, origin_provider,
       origin_model, origin_reasoning_level, origin_permission_mode,
       name, source, source_hash, args_json, settings_json, status,
       resumed_from_run_id, result_json, notification_sent, created_at,
@@ -1380,7 +1380,7 @@ describe("workflow service policy integration", () => {
 
     test.db
       .prepare(
-        `UPDATE workflow_runs SET environment_id = 'other-env' WHERE id = ?`,
+        `UPDATE workflow_runs SET origin_environment_id = 'other-env' WHERE id = ?`,
       )
       .run(ancestor.id);
     await expect(
@@ -2561,7 +2561,7 @@ describe("workflow service policy integration", () => {
     });
     const insert = test.db.prepare(
       `INSERT INTO workflow_runs (
-        id, project_id, origin_thread_id, environment_id, origin_provider,
+        id, project_id, origin_thread_id, origin_environment_id, origin_provider,
         origin_model, origin_reasoning_level, origin_permission_mode,
         name, source, source_hash, args_json, settings_json, status,
         resumed_from_run_id, result_json, notification_sent, created_at,
@@ -2620,7 +2620,7 @@ describe("workflow service policy integration", () => {
     const old = Date.now() - 3 * 86_400_000;
     const insertRun = test.db.prepare(
       `INSERT INTO workflow_runs (
-        id, project_id, origin_thread_id, environment_id, origin_provider,
+        id, project_id, origin_thread_id, origin_environment_id, origin_provider,
         origin_model, origin_reasoning_level, origin_permission_mode,
         name, source, source_hash, args_json, settings_json, status,
         resumed_from_run_id, result_json, notification_sent, created_at,

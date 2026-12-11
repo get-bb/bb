@@ -166,9 +166,9 @@ bb docs push ./docs-work --delete
 - **Malformed state:** invalid, duplicate, out-of-scope, or wrong-version
   manifests fail closed. Move the directory aside for inspection and pull into
   a clean destination; the CLI never guesses or repairs identity metadata.
-- **Directory host:** agent invocations resolve the directory's host from the
-  current thread environment. Standalone multi-host callers can pass
-  `--workspace-host <id>`; omission intentionally targets the server machine.
+- **Directory host:** the directory is on the machine the `bb` command runs
+  on. `--workspace-host <machine>` with an absolute path picks another machine.
+  The server machine is never assumed.
 
 Human output is concise and `--json` returns a stable structured result on
 success; a failure adds the `{"ok":false,"error":{"code","message","hint"?}}`
@@ -236,8 +236,8 @@ bb docs propose letter.md --vault personal --file ./candidate.md --expected-sha2
 ```
 
 Use the returned proposal version instead of `none` when replacing a previous
-proposal. `--file` is read on the thread's host; `--workspace-host`
-overrides that host. The expected hash must come from the document used to
+proposal. `--file` is read on the machine the command runs on;
+`--workspace-host` overrides that machine. The expected hash must come from the document used to
 write the candidate. Every proposal mutation checks its version, including
 replacement after rejection, so a delayed response cannot restore stale work.
 

@@ -50,9 +50,9 @@ block is the HTML page itself, either a fragment or a full document:
 
 ## Directive: a file in the folder or thread storage
 
-A bb harness thread has no folder or `$BB_THREAD_STORAGE` to back file
-directives. Use an inline HTML fence instead; do not emit a file directive
-from a hostless thread.
+A bb harness thread has no `$BB_THREAD_STORAGE`, so do not emit a thread
+storage directive from it. Its `folder` directives resolve in its one attached
+worktree; with none or several, use an inline HTML fence.
 
 Write (or update) a source-relative file, then emit this **message
 directive** as its own block. It must be outside any code fence:

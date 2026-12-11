@@ -1,5 +1,6 @@
 import {
   experimental_BbHttpError,
+  experimental_resolveCliHost,
   type BbPluginApi,
   type PluginCliContext,
 } from "@get-bb/plugin-sdk";
@@ -9,12 +10,6 @@ const hostSchema = z.object({ id: z.string().min(1), name: z.string().min(1) });
 const hostsSchema = z.array(hostSchema);
 const serverHostConfigSchema = z.object({
   primaryHostId: z.string().min(1).nullable(),
-});
-const threadEnvironmentSchema = z.object({
-  environment: z
-    .object({ hostId: z.string().min(1) })
-    .nullable()
-    .optional(),
 });
 
 export interface ShareHost {
@@ -73,33 +68,13 @@ export class ShareHostResolver {
     };
   }
 
-  async resolve(
-    ctx: Pick<PluginCliContext, "threadId">,
-    override?: string,
-  ): Promise<ShareHost> {
+  async resolve(ctx: PluginCliContext, override?: string): Promise<ShareHost> {
     if (override !== undefined) return this.byNameOrId(override);
-    if (ctx.threadId === undefined) return this.serverHost();
-    return this.byId(await this.threadHostId(ctx.threadId));
+    return this.byId(await this.resolveId(ctx));
   }
 
-  async resolveId(ctx: Pick<PluginCliContext, "threadId">): Promise<string> {
-    if (ctx.threadId === undefined) return this.serverHostId();
-    return this.threadHostId(ctx.threadId);
-  }
-
-  private async threadHostId(threadId: string): Promise<string> {
-    const thread = threadEnvironmentSchema.parse(
-      await this.getSdk().threads.get({
-        threadId,
-        include: "environment",
-      }),
-    );
-    if (!thread.environment) {
-      throw new Error(
-        `thread ${threadId} has no environment, so its share host cannot be resolved; pass --host <name-or-id>`,
-      );
-    }
-    return thread.environment.hostId;
+  async resolveId(ctx: PluginCliContext): Promise<string> {
+    return experimental_resolveCliHost({ sdk: this.getSdk(), ctx });
   }
 
   async byNameOrId(nameOrId: string): Promise<ShareHost> {

@@ -1,4 +1,4 @@
-import { experimental_resolveHostPath as resolveHostPath } from "@get-bb/plugin-sdk";
+import { experimental_readCliTextFile } from "@get-bb/plugin-sdk";
 import { randomUUID } from "node:crypto";
 import type {
   BbPluginApi,
@@ -555,23 +555,13 @@ export default async function browserAutomationPlugin(bb: BbPluginApi) {
         input.selection = { ...input.selection, hostId: matches[0].id };
       }
       if (request.scriptFile) {
-        if (!request.scriptHost)
-          throw new Error("Script file requires an explicit source host");
-        const path = resolveHostPath({
-          rootPath: context.cwd ?? "",
+        const file = await experimental_readCliTextFile({
+          sdk: bb.sdk,
+          ctx: context,
           path: request.scriptFile,
+          host: request.scriptHost,
+          flag: "--script-host",
         });
-        if (path === null)
-          throw new Error(
-            "Invalid script file path; relative paths require the invoking CLI working directory",
-          );
-        const file = await bb.sdk.files.read({
-          hostId: request.scriptHost,
-          path,
-          signal: context.signal,
-        });
-        if (file.contentEncoding !== "utf8")
-          throw new Error("Script file must be UTF-8 text");
         input.script = file.content;
       }
       const result = await dispatch(

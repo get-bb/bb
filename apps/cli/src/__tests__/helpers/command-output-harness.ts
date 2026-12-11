@@ -47,6 +47,7 @@ vi.mock("node:readline/promises", () => ({
 }));
 
 vi.mock("../../daemon.js", () => ({
+  findLocalHostId: vi.fn(async () => "host-test-001"),
   resolveLocalHostId: vi.fn(async () => "host-test-001"),
 }));
 

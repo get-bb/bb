@@ -93,12 +93,11 @@ describe("CLI boundaries", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("requires a script host for a script file", async () => {
-    const { invoke, requestFor } = cli();
-    const missingHost = await invoke(["run", id, "--script-file", "a.js"]);
-    expect(missingHost.stderr).toContain(
-      "--script-file requires --script-host",
-    );
+  it("reads a script file on the invoking machine unless --script-host names another", async () => {
+    const { requestFor } = cli();
+    expect(
+      await requestFor(["run", id, "--script-file", "a.js"]),
+    ).toMatchObject({ scriptFile: "a.js" });
 
     const request = await requestFor([
       "run",

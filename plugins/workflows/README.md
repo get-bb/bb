@@ -84,6 +84,11 @@ UNC paths, missing folder roots, non-UTF-8 content, and sources larger than
 512 KiB are rejected. QuickJS receives only the resolved source text and never
 receives a filesystem capability.
 
+An origin thread without an environment (bb harness) has no folder: inline
+scripts work, `bb workflows run --file` reads the file on the machine the
+command runs on (absolute, or relative to the CLI's working directory), and
+`name` / agent-tool `scriptPath` are refused with a message naming `script`.
+
 Durability lives in the plugin-owned SQLite database. Runs and ordered agent
 calls are persisted independently. On restart the source is evaluated from the
 beginning and successful calls are replayed by a SHA-256 key until the first
@@ -217,7 +222,9 @@ detailed view is needed.
 
 This redirection intentionally happens in the invoking agent's shell. The
 canonical state remains in the plugin's server-side SQLite database, while the
-JSONL file lands in `$BB_THREAD_STORAGE` on that thread's execution host. The
+JSONL file lands in `$BB_THREAD_STORAGE` on that thread's execution host. A
+thread without an environment (bb harness) has no `$BB_THREAD_STORAGE`; it
+writes to a path on the machine the command runs on instead. The
 same flow therefore works for local and remote environments without granting
 the server arbitrary filesystem-write access.
 
@@ -236,8 +243,8 @@ mismatches, and unsupported reasoning levels.
 
 For the CLI, a relative `--file` is resolved from the invoking CLI's current
 directory. That directory and the final path must both remain inside the
-origin environment's folder; absolute and traversal escapes are rejected.
-Relative agent-tool `scriptPath` values remain rooted at the folder root.
+origin environment's folder; absolute and traversal escapes are rejected. An
+origin without a folder has no such confinement (see above). Relative agent-tool `scriptPath` values remain rooted at the folder root.
 
 Agent options accept native `label`, `phase`, and `schema` alongside BB's
 existing `title` and `outputSchema`. `label` resolves to canonical `title`, and
@@ -259,7 +266,8 @@ their effects are not copied into another environment.
 Each worker attempt has durable workflow ownership, including attempts replaced
 by provider retries. New workers also carry ownership metadata in their core
 thread record so maintenance can recover a successful creation whose response
-was lost. Workers stay hidden and reuse the origin environment without a core
+was lost. Workers stay hidden and reuse the origin environment (or, for an
+origin without one, take the project's default placement) without a core
 parent-thread relationship; this avoids core child routing and completion
 notifications in addition to the workflow's own notification.
 

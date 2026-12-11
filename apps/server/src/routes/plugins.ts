@@ -12,6 +12,7 @@ import type {
   PluginCliExecutionResult,
 } from "@get-bb/plugin-sdk";
 import type { ServerRuntimeConfig } from "../types.js";
+import { resolveInvokingHostId } from "../services/plugins/invoking-host.js";
 import { ApiError } from "../errors.js";
 import {
   browserRequestProblem,
@@ -62,7 +63,10 @@ import {
 } from "@bb/server-contract";
 
 interface PluginRoutesDeps {
-  config: Pick<ServerRuntimeConfig, "serverPort" | "appUrl" | "devAppPort">;
+  config: Pick<
+    ServerRuntimeConfig,
+    "serverPort" | "appUrl" | "devAppPort" | "dataDir"
+  >;
   db: import("@bb/db").DbConnection;
 }
 
@@ -584,6 +588,7 @@ export function registerPluginRoutes(
     const body = (await context.req.json().catch(() => null)) as {
       argv?: unknown;
       cwd?: unknown;
+      hostId?: unknown;
       threadId?: unknown;
       projectId?: unknown;
     } | null;
@@ -596,11 +601,19 @@ export function registerPluginRoutes(
     }
     const ctx: {
       cwd?: string;
+      experimental_hostId?: string;
       threadId?: string;
       projectId?: string;
       signal?: AbortSignal;
     } = {};
     if (typeof body?.cwd === "string") ctx.cwd = body.cwd;
+    const hostId = resolveInvokingHostId({
+      access: getRequestAccess(context),
+      db: deps.db,
+      dataDir: deps.config.dataDir,
+      reported: body?.hostId,
+    });
+    if (hostId !== null) ctx.experimental_hostId = hostId;
     if (typeof body?.threadId === "string") ctx.threadId = body.threadId;
     if (typeof body?.projectId === "string") ctx.projectId = body.projectId;
     ctx.signal = context.req.raw.signal;

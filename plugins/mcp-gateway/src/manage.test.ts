@@ -141,8 +141,12 @@ function load(
       host.harness.behavior.runCli(
         argv,
         threadId === undefined
-          ? {}
-          : { threadId, projectId: THREADS[threadId] ?? "proj_none" },
+          ? { experimental_hostId: "host_bee" }
+          : {
+              threadId,
+              projectId: THREADS[threadId] ?? "proj_none",
+              experimental_hostId: "host_bee",
+            },
       ),
     );
   const pending = () => host.harness.inspection.pendingInteractions;
@@ -904,11 +908,28 @@ describe("an agent imports connections", () => {
 });
 
 describe("hostless MCP import placement", () => {
+  it("scans the only attached work environment's machine by default", async () => {
+    const { host, agentTool } = load();
+    host.harness.sdk.stub("threads.get", () => ({
+      host: null,
+      environment: null,
+      environmentId: null,
+      workEnvironmentIds: ["env_work"],
+    }));
+    host.harness.sdk.stub("environments.get", () => ({ hostId: "host_bee" }));
+    const found = parsed(
+      await agentTool("thr_a1", "bb_mcp_import_connections", {}),
+    );
+    expect(found).toMatchObject({ status: "found", machine: "bee" });
+  });
+
   it("refuses an implicit host and scans the explicitly named machine and project", async () => {
     const { host, agentTool } = load();
     host.harness.sdk.stub("threads.get", () => ({
       host: null,
       environment: null,
+      environmentId: null,
+      workEnvironmentIds: [],
     }));
     const missing = parsed(
       await agentTool("thr_a1", "bb_mcp_import_connections", {}),

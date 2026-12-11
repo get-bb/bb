@@ -51,8 +51,8 @@ describe("workflow durable data", () => {
     );
   }
 
-  function newRun() {
-    return createRun(db, {
+  function newRunInput() {
+    return {
       projectId: "project-1",
       originThreadId: "thread-1",
       environmentId: "environment-1",
@@ -66,7 +66,24 @@ describe("workflow durable data", () => {
       argsJson: "null",
       settingsJson: JSON.stringify(DEFAULT_WORKFLOW_SETTINGS),
       resumedFromRunId: null,
-    });
+    };
+  }
+
+  function newRun() {
+    return createRun(db, newRunInput());
+  }
+
+  function legacyRun(): { id: string; originThreadId: string } {
+    db.prepare(
+      `INSERT INTO workflow_runs (
+         id, project_id, origin_thread_id, environment_id, origin_provider,
+         origin_model, origin_reasoning_level, origin_permission_mode,
+         name, source, source_hash, args_json, status, created_at
+       ) VALUES ('legacy-run', 'project-1', 'thread-1', 'environment-1', 'codex',
+         'gpt-test', 'medium', 'full', 'legacy', 'return null', 'hash', 'null',
+         'queued', 0)`,
+    ).run();
+    return { id: "legacy-run", originThreadId: "thread-1" };
   }
 
   function markRunning(runId: string): void {
@@ -116,25 +133,15 @@ describe("workflow durable data", () => {
     db = new Database(":memory:");
     db.pragma("foreign_keys = ON");
     db.exec(migrations.slice(0, WORKER_OWNERSHIP_MIGRATION).join("\n"));
-    const run = newRun();
-    markRunning(run.id);
-    const call = startCall(db, {
-      runId: run.id,
-      callIndex: 0,
-      cacheKey: "migration",
-      prompt: "work",
-      options: {
-        title: null,
-        phase: null,
-        outputSchema: null,
-        selection: null,
-      },
-      selection: resolvedSelection,
-      replay: null,
-    });
+    const run = legacyRun();
     db.prepare(
-      `UPDATE workflow_calls SET child_thread_id = 'legacy-worker', status = 'failed' WHERE id = ?`,
-    ).run(call.id);
+      `INSERT INTO workflow_calls(id, run_id, call_index, cache_key, prompt,
+         options_json, resolved_provider, resolved_model, resolved_reasoning_level,
+         resolved_permission_mode, status, child_thread_id, created_at)
+       VALUES ('legacy-call', ?, 0, 'migration', 'work', '{}', 'codex', 'gpt-test',
+         'medium', 'full', 'failed', 'legacy-worker', 0)`,
+    ).run(run.id);
+    const call = { id: "legacy-call" };
     db.exec(migrations.slice(WORKER_OWNERSHIP_MIGRATION).join("\n"));
     expect(retiredWorkers(db, Date.now())).toEqual([
       { threadId: "legacy-worker", callId: call.id },
@@ -149,7 +156,7 @@ describe("workflow durable data", () => {
     db = new Database(":memory:");
     db.pragma("foreign_keys = ON");
     db.exec(migrations.slice(0, WORKER_OWNERSHIP_MIGRATION).join("\n"));
-    const run = newRun();
+    const run = legacyRun();
     const insertCall = db.prepare(
       `INSERT INTO workflow_calls(id, run_id, call_index, cache_key, prompt,
          options_json, resolved_provider, resolved_model, resolved_reasoning_level,
@@ -186,6 +193,24 @@ describe("workflow durable data", () => {
     expect(retiredWorkers(db, buckets[0].at).at(0)?.threadId).toBe(
       "worker-000",
     );
+  });
+
+  it("keeps origin environments through the nullable-environment migration", () => {
+    db.close();
+    db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    const nullable = migrations.findIndex((statement) =>
+      statement.includes("origin_environment_id"),
+    );
+    db.exec(migrations.slice(0, nullable).join("\n"));
+    const legacy = legacyRun();
+    db.exec(migrations.slice(nullable).join("\n"));
+    expect(getRunRequired(db, legacy.id).environmentId).toBe("environment-1");
+    const hostless = createRun(db, {
+      ...newRunInput(),
+      environmentId: null,
+    });
+    expect(getRunRequired(db, hostless.id).environmentId).toBeNull();
   });
 
   it("retains unattached workers when attachment loses a cancellation race", () => {

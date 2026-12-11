@@ -1766,7 +1766,7 @@ export function createManage(deps: ManageDependencies): Manage {
       };
       if (place.hostId === null) {
         return refused(
-          "This thread has no machine to look for MCP servers on; pass machine (and optionally projectPath).",
+          "This thread has no single machine to look for MCP servers on; pass machine (and optionally projectPath).",
         );
       }
       const scanInput = {

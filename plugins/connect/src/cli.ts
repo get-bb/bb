@@ -39,7 +39,8 @@ const DESCRIPTION = [
 const HOST_OPTION = {
   type: "string",
   placeholder: "name-or-id",
-  description: "Enrolled host to act on; defaults to the thread's host",
+  description:
+    "Enrolled host to act on; defaults to the machine this bb command runs on",
 } as const;
 
 const JSON_OPTION = {
@@ -341,7 +342,8 @@ export function registerConnectCli(args: {
             host: {
               type: "string",
               placeholder: "id",
-              description: "Machine ID; defaults to the thread's host",
+              description:
+                "Machine ID; defaults to the machine this bb command runs on",
             },
             json: JSON_OPTION,
           },

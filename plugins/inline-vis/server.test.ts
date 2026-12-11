@@ -11,13 +11,21 @@ import plugin, {
 const ROOT = "/workspace/project";
 const HOST_ID = "host_1";
 
-function threadWithEnv(overrides?: { path?: string | null; hostId?: string }) {
+function withEnv(overrides?: { path?: string | null; hostId?: string }) {
   return {
-    id: "thr_1",
-    environment: {
-      id: "env_1",
-      hostId: overrides?.hostId ?? HOST_ID,
-      path: overrides && "path" in overrides ? overrides.path : ROOT,
+    threads: {
+      get: () => ({
+        id: "thr_1",
+        environmentId: "env_1",
+        workEnvironmentIds: [],
+      }),
+    },
+    environments: {
+      get: () => ({
+        id: "env_1",
+        hostId: overrides?.hostId ?? HOST_ID,
+        path: overrides && "path" in overrides ? overrides.path : ROOT,
+      }),
     },
   };
 }
@@ -111,7 +119,7 @@ describe("resolveContainedPreviewPath", () => {
 describe("preparePreview rpc", () => {
   it("returns Markdown content for a workspace document", async () => {
     const { harness } = await load({
-      threads: { get: () => threadWithEnv() },
+      ...withEnv(),
       files: {
         read: (args) => {
           expect(args).toEqual({
@@ -193,9 +201,7 @@ describe("preparePreview rpc", () => {
   it("reads a workspace document from a Windows drive-letter host path", async () => {
     const workspacePath = String.raw`C:\Users\fixture\project`;
     const { harness } = await load({
-      threads: {
-        get: () => threadWithEnv({ path: workspacePath }),
-      },
+      ...withEnv({ path: workspacePath }),
       files: {
         read: (args) => {
           expect(args).toEqual({
@@ -273,7 +279,7 @@ describe("preparePreview rpc", () => {
 
   it("rejects unknown input fields immediately", async () => {
     const { harness } = await load({
-      threads: { get: () => threadWithEnv() },
+      ...withEnv(),
       files: { read: () => ({ content: "", contentEncoding: "utf8" }) },
     });
     await expect(
@@ -291,7 +297,7 @@ describe("preparePreview rpc", () => {
 
   it("rejects an unknown source during input validation", async () => {
     const { harness } = await load({
-      threads: { get: () => threadWithEnv() },
+      ...withEnv(),
       files: { read: () => ({ content: "", contentEncoding: "utf8" }) },
     });
     await expect(
@@ -310,7 +316,7 @@ describe("preparePreview rpc", () => {
 
   it("rejects missing fields and non-object input", async () => {
     const { harness } = await load({
-      threads: { get: () => threadWithEnv() },
+      ...withEnv(),
       files: { read: () => ({ content: "", contentEncoding: "utf8" }) },
     });
     await expect(harness.callRpc("preparePreview", null)).rejects.toMatchObject(
@@ -335,9 +341,7 @@ describe("preparePreview rpc", () => {
 
   it("requires a live environment path and hostId", async () => {
     const { harness } = await load({
-      threads: {
-        get: () => threadWithEnv({ path: null }),
-      },
+      ...withEnv({ path: null }),
       files: { read: () => ({ content: "<p>x</p>", contentEncoding: "utf8" }) },
     });
     await expect(
@@ -351,15 +355,7 @@ describe("preparePreview rpc", () => {
 
   it("reads through bb.sdk.files with hostId + rootPath confinement and returns the page with its content hash", async () => {
     const { harness } = await load({
-      threads: {
-        get: (args) => {
-          expect(args).toEqual({
-            threadId: "thr_1",
-            include: "environment",
-          });
-          return threadWithEnv();
-        },
-      },
+      ...withEnv(),
       files: {
         read: (args) => {
           expect(args).toEqual({
@@ -398,6 +394,44 @@ describe("preparePreview rpc", () => {
         "43906c1e3783f6cd8c0276141ea59b04ee0a176b818eea6b28fe178ac4978992",
     });
     expect(harness.sdk.callsTo("files.read")).toHaveLength(1);
+  });
+
+  it("resolves a hostless thread's workspace file in its one attached worktree", async () => {
+    const { harness } = await load({
+      threads: {
+        get: () => ({
+          id: "thr_1",
+          environmentId: null,
+          workEnvironmentIds: ["env_wt"],
+        }),
+      },
+      environments: {
+        get: (args) => {
+          expect(args).toEqual({ environmentId: "env_wt" });
+          return { id: "env_wt", hostId: "host_wt", path: "/wt" };
+        },
+      },
+      files: {
+        read: (args) => {
+          expect(args).toEqual({
+            path: "/wt/demo.html",
+            rootPath: "/wt",
+            hostId: "host_wt",
+          });
+          return { content: "<p>x</p>", contentEncoding: "utf8" };
+        },
+      },
+    });
+    await expect(
+      harness.callRpc("preparePreview", {
+        threadId: "thr_1",
+        embedAssets: false,
+        file: "demo.html",
+        source: "workspace",
+      }),
+    ).resolves.toMatchObject({
+      target: { kind: "workspace", environmentId: "env_wt" },
+    });
   });
 
   it("reads thread storage without resolving the workspace", async () => {
@@ -453,7 +487,7 @@ describe("preparePreview rpc", () => {
 
   it("rejects absolute and traversing file attributes before reading", async () => {
     const { harness } = await load({
-      threads: { get: () => threadWithEnv() },
+      ...withEnv(),
       files: {
         read: () => {
           throw new Error("should not read");
@@ -486,7 +520,7 @@ describe("preparePreview rpc", () => {
 
   it("maps missing files and rejects non-utf8 or oversized content", async () => {
     const missingHost = await load({
-      threads: { get: () => threadWithEnv() },
+      ...withEnv(),
       files: {
         read: () => {
           throw new experimental_BbHttpError({
@@ -507,7 +541,7 @@ describe("preparePreview rpc", () => {
     ).resolves.toEqual({ kind: "not-found", file: "gone.html" });
 
     const binaryHost = await load({
-      threads: { get: () => threadWithEnv() },
+      ...withEnv(),
       files: {
         read: () => ({
           content: "????",
@@ -525,7 +559,7 @@ describe("preparePreview rpc", () => {
     ).rejects.toThrow(/UTF-8/);
 
     const hugeHost = await load({
-      threads: { get: () => threadWithEnv() },
+      ...withEnv(),
       files: {
         read: () => ({
           content: "",
@@ -545,7 +579,7 @@ describe("preparePreview rpc", () => {
 
   function pageWithSiblingImage() {
     return load({
-      threads: { get: () => threadWithEnv() },
+      ...withEnv(),
       files: {
         read: (args) => {
           const { path: file } = args as { path: string };

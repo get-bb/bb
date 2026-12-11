@@ -458,8 +458,9 @@ bb file read|write|list|paths|mkdir|move|remove ...
 bb voice transcribe <audio-file> [--type <mime>] [--prompt <context>]
 --type defaults to audio/webm
 
-`bb file` supports `--host` for remote machines and `--root` on mutating
-commands to confine access beneath an absolute directory. `bb file write`
+`bb file` acts on the machine the command runs on; pass `--host` for another
+machine (with no host daemon beside the CLI, the server's machine is used).
+`--root` on mutating commands confines access beneath an absolute directory. `bb file write`
 takes exactly one of `--content` or `--stdin`; `bb file paths` lists files and
 directories unless `--files` or `--directories` narrows it. `bb file list` and
 `bb file paths` include dot-prefixed entries; pass `--no-hidden` to skip them.

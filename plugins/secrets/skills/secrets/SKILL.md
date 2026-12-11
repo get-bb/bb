@@ -17,9 +17,9 @@ bb secret request OPENAI_API_KEY RESEND_API_KEY \
   --write-env .env.local
 ```
 
-For a bb harness thread (no execution environment), name the destination machine and
-an absolute path on that machine. Run the CLI through `bash` on an enrolled machine;
-the machine running the CLI is _not_ automatically the destination:
+`--write-env` names a file on the machine the `bb` command runs on, whether or
+not the thread has an environment; a relative path resolves from the CLI working
+directory. To write on a different machine, pass `--host` and an absolute path:
 
 ```bash
 bb secret request OPENAI_API_KEY --host bee \
@@ -28,7 +28,7 @@ bb secret request OPENAI_API_KEY --host bee \
   --write-env /home/sawyer/my-app/.env.local
 ```
 
-Always provide the exact `--write-env` destination, a concise purpose, and one short plain-language description per variable. Relative destinations resolve from the CLI working directory; absolute destinations may point anywhere on the thread's host. Never place secret values in argv, prompts, comments, logs, or follow-up messages.
+Always provide the exact `--write-env` destination, a concise purpose, and one short plain-language description per variable. Relative destinations resolve from the CLI working directory; absolute destinations may point anywhere on that machine. Never place secret values in argv, prompts, comments, logs, or follow-up messages.
 
 SDK callers can use `plugins.callRpc({ pluginId: "secrets", method: "request", input: { threadId, names: ["OPENAI_API_KEY"], host: "bee", writeEnv: "/absolute/path/.env.local" }, outputSchema })`; the RPC takes the same secure form path and returns only metadata.
 

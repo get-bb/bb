@@ -73,7 +73,7 @@ describe("summarizeCommanderError", () => {
     expect(summary.hintLines.join("\n")).not.toContain("rm -rf");
   });
 
-  it("fills in the machine this thread runs on for a missing --host", async () => {
+  it("fills in the machine this command runs on for a missing --host", async () => {
     const summary = await summarize(
       ["browser", "instances"],
       "commander.missingMandatoryOptionValue",
@@ -81,7 +81,7 @@ describe("summarizeCommanderError", () => {
       "host_abc",
     );
     expect(summary.hintLines[0]).toBe(
-      "This thread runs on host_abc; add --host host_abc.",
+      "This command runs on host_abc; add --host host_abc.",
     );
   });
 

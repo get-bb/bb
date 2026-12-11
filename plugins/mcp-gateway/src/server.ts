@@ -2,6 +2,8 @@ import {
   defineRpcContract,
   experimental_BbHttpError,
   experimental_PluginRpcRefusal,
+  experimental_resolveCliHost,
+  experimental_resolveToolHost,
 } from "@get-bb/plugin-sdk";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Context } from "hono";
@@ -750,10 +752,21 @@ export function setUpGateway(
       const thread = threadPlaceSchema.parse(
         await bb.sdk.threads.get({ threadId, include: "host,environment" }),
       );
-      return {
-        hostId: thread.host?.id ?? thread.environment?.hostId ?? null,
-        projectPath: thread.environment?.path ?? null,
-      };
+      const hostId = thread.host?.id ?? thread.environment?.hostId ?? null;
+      if (hostId !== null) {
+        return { hostId, projectPath: thread.environment?.path ?? null };
+      }
+      try {
+        return {
+          hostId: await experimental_resolveToolHost({
+            sdk: bb.sdk,
+            ctx: { threadId },
+          }),
+          projectPath: null,
+        };
+      } catch {
+        return { hostId: null, projectPath: null };
+      }
     },
     imports: options.imports?.({ service }) ?? imports,
     importMachines: machines,
@@ -785,6 +798,8 @@ export function setUpGateway(
       needsValues,
       imports,
       machines,
+      invocationHost: (ctx) =>
+        experimental_resolveCliHost({ sdk: bb.sdk, ctx, flag: "--machine" }),
       service,
       gateway,
       tokens,

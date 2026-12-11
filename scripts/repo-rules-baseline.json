@@ -15,5 +15,7 @@
   "no-css-scope": {},
   "no-mocked-database": {},
   "no-direct-modal-primitive": {},
+  "no-server-cwd-fallback": {},
+  "no-thread-environment-host-guess": {},
   "vitest-shared-worker-projects": {}
 }

@@ -206,8 +206,8 @@ export function registerManageTools(
   bb.agents.registerTool({
     name: "bb_mcp_import_connections",
     description:
-      "Find the MCP servers other agents (Claude Code, Codex, OpenCode, Gemini, .mcp.json) have configured on a machine. A thread without an environment must pass machine (and optionally projectPath). " +
-      "or ask the person to import some into bb. Without names it only lists what it found. With names bb shows the person one card " +
+      "Find the MCP servers other agents (Claude Code, Codex, OpenCode, Gemini, .mcp.json) have configured on a machine, " +
+      "or ask the person to import some into bb. The machine defaults to the thread's own, or its only attached work environment's; otherwise pass machine (and optionally projectPath). Without names it only lists what it found. With names bb shows the person one card " +
       "listing exactly those servers and imports them if they approve; the result then arrives later as a message. " +
       `${AUDIENCE_DESCRIPTION} ` +
       "Values the configs reference (keys) are entered by the person, never copied by you.",
@@ -217,7 +217,7 @@ export function registerManageTools(
         .min(1)
         .optional()
         .describe(
-          "Machine name or ID to scan; required for a thread without an environment.",
+          "Machine name or ID to scan; defaults to the thread's machine, or its only attached work environment's.",
         ),
       projectPath: z
         .string()

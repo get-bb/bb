@@ -2,6 +2,7 @@ import { outputJson } from "../command-result.js";
 import { Command } from "commander";
 import { action } from "../action.js";
 import { createCliBbSdk } from "../client.js";
+import { findLocalHostId } from "../daemon.js";
 import { confirmDestructiveAction } from "./helpers.js";
 
 interface FileTargetOptions {
@@ -58,9 +59,16 @@ function parseLimit(value: string | undefined): number | undefined {
   return parsed;
 }
 
-function commonTarget(opts: FileTargetOptions) {
+async function hostTarget(
+  opts: Pick<FileTargetOptions, "host">,
+): Promise<{ hostId?: string }> {
+  const hostId = opts.host ?? (await findLocalHostId());
+  return hostId ? { hostId } : {};
+}
+
+async function commonTarget(opts: FileTargetOptions) {
   return {
-    ...(opts.host ? { hostId: opts.host } : {}),
+    ...(await hostTarget(opts)),
     ...(opts.root ? { rootPath: opts.root } : {}),
   };
 }
@@ -76,14 +84,17 @@ export function registerFileCommands(
   file
     .command("read <path>")
     .description("Read a file")
-    .option("--host <id>", "Machine ID")
+    .option(
+      "--host <id>",
+      "Machine ID (default: the machine this command runs on)",
+    )
     .option("--root <path>", "Confining root path")
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(async (path: string, opts: FileTargetOptions) => {
         const result = await createCliBbSdk(getUrl()).files.read({
           path,
-          ...commonTarget(opts),
+          ...(await commonTarget(opts)),
         });
         if (outputJson(opts, result)) return;
         if (result.contentEncoding === "utf8")
@@ -97,7 +108,10 @@ export function registerFileCommands(
     .description("Write a UTF-8 file")
     .option("--content <text>", "File content")
     .option("--stdin", "Read file content from stdin")
-    .option("--host <id>", "Machine ID")
+    .option(
+      "--host <id>",
+      "Machine ID (default: the machine this command runs on)",
+    )
     .option("--root <path>", "Confining root path")
     .option("--create-parents", "Create missing parent directories")
     .option(
@@ -114,7 +128,7 @@ export function registerFileCommands(
         const result = await createCliBbSdk(getUrl()).files.write({
           path,
           content,
-          ...commonTarget(opts),
+          ...(await commonTarget(opts)),
           ...(opts.createParents ? { createParents: true } : {}),
           ...(opts.expectedSha256
             ? { expectedSha256: opts.expectedSha256 }
@@ -139,14 +153,17 @@ export function registerFileCommands(
       "--exclude <names...>",
       "Entry names or root-relative paths (using /) to skip instead of the default set",
     )
-    .option("--host <id>", "Machine ID")
+    .option(
+      "--host <id>",
+      "Machine ID (default: the machine this command runs on)",
+    )
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(async (path: string, opts: FileListOptions) => {
         const result = await createCliBbSdk(getUrl()).files.list({
           path,
           ...listFilterArgs(opts),
-          ...(opts.host ? { hostId: opts.host } : {}),
+          ...(await hostTarget(opts)),
           ...(opts.query ? { query: opts.query } : {}),
           ...(parseLimit(opts.limit) ? { limit: parseLimit(opts.limit) } : {}),
         });
@@ -167,7 +184,10 @@ export function registerFileCommands(
       "--exclude <names...>",
       "Entry names or root-relative paths (using /) to skip instead of the default set",
     )
-    .option("--host <id>", "Machine ID")
+    .option(
+      "--host <id>",
+      "Machine ID (default: the machine this command runs on)",
+    )
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(async (path: string, opts: FileListOptions) => {
@@ -179,7 +199,7 @@ export function registerFileCommands(
           includeFiles,
           includeDirectories,
           ...listFilterArgs(opts),
-          ...(opts.host ? { hostId: opts.host } : {}),
+          ...(await hostTarget(opts)),
           ...(opts.query ? { query: opts.query } : {}),
           ...(limit ? { limit } : {}),
         });
@@ -193,7 +213,10 @@ export function registerFileCommands(
     .command("mkdir <path>")
     .description("Create a directory")
     .option("--recursive", "Create missing parent directories")
-    .option("--host <id>", "Machine ID")
+    .option(
+      "--host <id>",
+      "Machine ID (default: the machine this command runs on)",
+    )
     .option("--root <path>", "Confining root path")
     .option("--json", "Print machine-readable JSON output")
     .action(
@@ -204,7 +227,7 @@ export function registerFileCommands(
         ) => {
           const result = await createCliBbSdk(getUrl()).files.mkdir({
             path,
-            ...commonTarget(opts),
+            ...(await commonTarget(opts)),
             recursive: opts.recursive,
           });
           if (outputJson(opts, result)) return;
@@ -216,7 +239,10 @@ export function registerFileCommands(
   file
     .command("move <source> <destination>")
     .description("Move a file or directory")
-    .option("--host <id>", "Machine ID")
+    .option(
+      "--host <id>",
+      "Machine ID (default: the machine this command runs on)",
+    )
     .option("--root <path>", "Confining root path")
     .option("--json", "Print machine-readable JSON output")
     .action(
@@ -229,7 +255,7 @@ export function registerFileCommands(
           const result = await createCliBbSdk(getUrl()).files.move({
             sourcePath: source,
             destinationPath: destination,
-            ...commonTarget(opts),
+            ...(await commonTarget(opts)),
           });
           if (outputJson(opts, result)) return;
           console.log(`Moved ${source} to ${destination}`);
@@ -242,7 +268,10 @@ export function registerFileCommands(
     .description("Remove a file or directory")
     .option("--recursive", "Remove a directory recursively")
     .option("--yes", "Skip the confirmation prompt")
-    .option("--host <id>", "Machine ID")
+    .option(
+      "--host <id>",
+      "Machine ID (default: the machine this command runs on)",
+    )
     .option("--root <path>", "Confining root path")
     .option("--json", "Print machine-readable JSON output")
     .action(
@@ -251,7 +280,7 @@ export function registerFileCommands(
           return;
         const result = await createCliBbSdk(getUrl()).files.remove({
           path,
-          ...commonTarget(opts),
+          ...(await commonTarget(opts)),
           recursive: opts.recursive,
         });
         if (outputJson(opts, result)) return;

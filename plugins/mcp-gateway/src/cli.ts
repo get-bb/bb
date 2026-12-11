@@ -187,6 +187,7 @@ const jsonObjectSchema = z.record(z.string(), z.unknown());
 export interface CliDependencies {
   imports: ImportService;
   machines(): Promise<ImportMachines>;
+  invocationHost(context: PluginCliContext): Promise<string>;
   needsValues(connection: string): string[];
   service: ConnectionService;
   gateway: Gateway;
@@ -1760,6 +1761,7 @@ export function createCli(dependencies: CliDependencies) {
       import: importCommand(
         dependencies.imports,
         dependencies.machines,
+        dependencies.invocationHost,
         dependencies.needsValues,
         async (context, request) => {
           const thread = await inThread(context);

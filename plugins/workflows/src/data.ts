@@ -16,7 +16,7 @@ export interface WorkflowRunRow {
   id: string;
   projectId: string;
   originThreadId: string;
-  environmentId: string;
+  environmentId: string | null;
   originProvider: string;
   originModel: string;
   originReasoningLevel: string;
@@ -121,7 +121,7 @@ function optionalCall(value: unknown): WorkflowCallRow | null {
 
 const RUN_SELECT = `
   SELECT id, project_id AS projectId, origin_thread_id AS originThreadId,
-    environment_id AS environmentId, origin_provider AS originProvider,
+    origin_environment_id AS environmentId, origin_provider AS originProvider,
     origin_model AS originModel, origin_reasoning_level AS originReasoningLevel,
     origin_permission_mode AS originPermissionMode,
     name, source, source_hash AS sourceHash, args_json AS argsJson,
@@ -253,6 +253,9 @@ export const migrations = [
    CREATE INDEX workflow_calls_replayed_from_idx ON workflow_calls(replayed_from_call_id)
      WHERE replayed_from_call_id IS NOT NULL;
    CREATE INDEX workflow_workers_run_idx ON workflow_workers(run_id);`,
+  `ALTER TABLE workflow_runs ADD COLUMN origin_environment_id TEXT;
+   UPDATE workflow_runs SET origin_environment_id = environment_id;
+   ALTER TABLE workflow_runs DROP COLUMN environment_id;`,
 ];
 
 export function createRun(
@@ -280,7 +283,7 @@ export function createRun(
   statement(
     db,
     `INSERT INTO workflow_runs (
-       id, project_id, origin_thread_id, environment_id, origin_provider,
+       id, project_id, origin_thread_id, origin_environment_id, origin_provider,
        origin_model, origin_reasoning_level, origin_permission_mode,
        name, source, source_hash,
        args_json, settings_json, status, resumed_from_run_id,
