@@ -168,6 +168,7 @@ describe("the sign-in card in the thread", () => {
       },
       connection: (id) => ({ id, name: "Notes", url: "https://n.example" }),
       isSignedIn: (id) => signedIn.has(id),
+      organization: () => null,
       onSignedIn: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
