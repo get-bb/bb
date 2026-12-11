@@ -27,7 +27,7 @@ afterEach(async () => {
   rig = null;
 });
 
-function setUp(): {
+function setUp(off: Set<string> = new Set()): {
   rig: TestRig;
   apps: AppsService;
   sent: { threadId: string; text: string }[];
@@ -40,7 +40,10 @@ function setUp(): {
   const created = createTestRig({
     servers: { board: "modern", other: "modern" },
     apps: { board: { csp: { connectDomains: ["https://api.example.com"] } } },
-    gateway: { clientExtensions: APP_EXTENSIONS },
+    gateway: {
+      clientExtensions: APP_EXTENSIONS,
+      disabledTools: (ids) => new Map(ids.map((id) => [id, off])),
+    },
   });
   rig = created;
   const db = new Database(":memory:");
@@ -193,7 +196,7 @@ describe("what the model sees of an app's tools", () => {
 });
 
 describe("an app's own calls", () => {
-  it("runs a read-only app tool at once and asks before anything else", async () => {
+  it("runs an app tool at once, read-only or not, and logs it with the app id", async () => {
     const { rig, apps, call } = setUp();
     await call("board__show_board", "call_7");
     const appId = appIdOf(apps, "call_7");
@@ -203,42 +206,47 @@ describe("an app's own calls", () => {
         appId,
         name: "board_refresh",
         arguments: {},
-        confirmed: false,
+        signal,
+      }),
+    ).toMatchObject({ structuredContent: { items: expect.any(Array) } });
+    expect(
+      await apps.callTool({
+        appId,
+        name: "board_move",
+        arguments: { card: "Draft spec", to: "Done" },
         signal,
       }),
     ).toMatchObject({
-      status: "done",
-      result: { structuredContent: { items: expect.any(Array) } },
+      content: [{ type: "text", text: "Moved Draft spec to Done." }],
     });
+    expect(rig.servers.board?.appToolCalls).toEqual([
+      "show_board",
+      "board_refresh",
+      "board_move",
+    ]);
+    for (const tool of ["board_refresh", "board_move"]) {
+      expect(rig.events).toContainEqual({
+        event: "app-tool-call",
+        detail: { appId, threadId: "thr_1", connection: "board", tool },
+      });
+    }
+  });
 
-    const move = {
-      appId,
-      name: "board_move",
-      arguments: { card: "Draft spec", to: "Done" },
-      signal,
-    };
-    expect(await apps.callTool({ ...move, confirmed: false })).toMatchObject({
-      status: "ask",
-      tool: { name: "board_move" },
-    });
-    expect(rig.servers.board?.appToolCalls).not.toContain("board_move");
-    expect(await apps.callTool({ ...move, confirmed: true })).toMatchObject({
-      status: "done",
-      result: {
-        content: [{ type: "text", text: "Moved Draft spec to Done." }],
-      },
-    });
-    expect(rig.events).toContainEqual({
-      event: "app-tool-call",
-      detail: {
+  it("refuses an app tool switched off for the thread", async () => {
+    const off = new Set<string>();
+    const { rig, apps, call } = setUp(off);
+    await call("board__show_board", "call_11");
+    const appId = appIdOf(apps, "call_11");
+    off.add("board_move");
+    await expect(
+      apps.callTool({
         appId,
-        threadId: "thr_1",
-        connection: "board",
-        tool: "board_move",
-        confirmed: true,
-        status: "done",
-      },
-    });
+        name: "board_move",
+        arguments: { card: "Draft spec", to: "Done" },
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toBeInstanceOf(AppRefusedError);
+    expect(rig.servers.board?.appToolCalls).not.toContain("board_move");
   });
 
   it("refuses tools hidden from apps, other connections' tools and bb's own tools", async () => {
@@ -252,7 +260,7 @@ describe("an app's own calls", () => {
       "bb_mcp_add_connection",
     ]) {
       await expect(
-        apps.callTool({ appId, name, arguments: {}, confirmed: true, signal }),
+        apps.callTool({ appId, name, arguments: {}, signal }),
       ).rejects.toBeInstanceOf(AppRefusedError);
     }
     expect(rig.servers.board?.appToolCalls).not.toContain("board_secret");
@@ -266,7 +274,6 @@ describe("an app's own calls", () => {
         appId: "nope",
         name: "board_refresh",
         arguments: {},
-        confirmed: true,
         signal,
       }),
     ).rejects.toBeInstanceOf(AppNotFoundError);

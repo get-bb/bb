@@ -122,6 +122,7 @@ export function createTestRig(input: {
       | "askUser"
       | "callTimeoutMs"
       | "clientExtensions"
+      | "disabledTools"
       | "earlyHeadAfterMs"
       | "extensions"
       | "now"

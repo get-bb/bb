@@ -5,7 +5,7 @@ import type {
 } from "@modelcontextprotocol/client";
 import { APP_MIME_TYPE, appResourceUri } from "../engine/apps.js";
 import { appMessageText } from "./bridge.js";
-import type { AppToolAnswer, Gateway } from "../engine/gateway.js";
+import type { Gateway } from "../engine/gateway.js";
 import type { Principal } from "../tokens.js";
 import { appUiSchema } from "./store.js";
 import type { AppSnapshot, AppSnapshotStore } from "./store.js";
@@ -41,9 +41,8 @@ export interface AppsService {
     appId: string;
     name: string;
     arguments: Record<string, unknown>;
-    confirmed: boolean;
     signal: AbortSignal;
-  }): Promise<AppToolAnswer>;
+  }): Promise<CallToolResult>;
   readResource(input: {
     appId: string;
     uri: string;
@@ -202,14 +201,13 @@ export function createAppsService(input: {
       };
     },
     find: (threadId, callId) => store.find(threadId, callId),
-    async callTool({ appId, name, arguments: args, confirmed, signal }) {
+    async callTool({ appId, name, arguments: args, signal }) {
       const snapshot = owned(appId);
-      const answer = await gateway.callAppTool({
+      const result = await gateway.callAppTool({
         connectionId: snapshot.connection.id,
         name,
         arguments: args,
         principal: principalOf(snapshot.threadId, snapshot.projectId),
-        confirmed,
         signal,
       });
       log("app-tool-call", {
@@ -217,10 +215,8 @@ export function createAppsService(input: {
         threadId: snapshot.threadId,
         connection: snapshot.connection.slug,
         tool: name,
-        confirmed,
-        status: answer.status,
       });
-      return answer;
+      return result;
     },
     readResource({ appId, uri, signal }) {
       const snapshot = owned(appId);
