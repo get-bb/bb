@@ -57,6 +57,7 @@ import { initializeClient } from "./legacy-sessions.js";
 import type { LegacySessionStore } from "./legacy-sessions.js";
 import type { Skill, SkillFile } from "@modelcontextprotocol/client/ext/skills";
 import { SKILLS_EXTENSION } from "./skills.js";
+import { callableByApp, visibleToModel, withExposedAppUri } from "./apps.js";
 import type {
   ExtensionHandler,
   ExtensionMethod,
@@ -176,6 +177,8 @@ export interface GatewayOptions {
 
   listPageSize?: number;
   extensions?: readonly ExtensionHandler[];
+
+  clientExtensions?: Extensions;
   fetch?: typeof fetch;
   resolve?: Resolve;
   now?: () => number;
@@ -225,6 +228,7 @@ export interface Gateway {
     scope: Scope | null,
     options?: {
       includeDisabled?: boolean;
+      includeAppOnly?: boolean;
       only?: string;
       startNothing?: boolean;
     },
@@ -275,6 +279,26 @@ export interface Gateway {
     principal: Principal;
     signal: AbortSignal;
   }): Promise<CallToolResult>;
+
+  describeTool(
+    name: string,
+    scope: Scope,
+  ): Promise<{ connection: CatalogConnection; tool: Tool } | null>;
+
+  callAppTool(input: {
+    connectionId: string;
+    name: string;
+    arguments: Record<string, unknown>;
+    principal: Principal;
+    signal: AbortSignal;
+  }): Promise<CallToolResult>;
+
+  readAppResource(input: {
+    connectionId: string;
+    uri: string;
+    principal: Principal;
+    signal: AbortSignal;
+  }): Promise<ReadResourceResult>;
 
   readResource(input: {
     uri: string;
@@ -627,6 +651,13 @@ function jsonRpcError(status: number, code: number, message: string): Response {
   );
 }
 
+export class AppRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AppRefusedError";
+  }
+}
+
 function toolError(text: string): CallToolResult {
   return { content: [{ type: "text", text }], isError: true };
 }
@@ -854,6 +885,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     },
   };
   const handlers = options.extensions ?? BUILT_IN_EXTENSIONS;
+  const baseExtensions = options.clientExtensions ?? NO_EXTENSIONS;
   const clientInfo: Implementation = {
     name: CLIENT_NAME,
     version: options.version,
@@ -943,7 +975,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     const upstream = new Upstream(target, {
       clientInfo,
       declares: NO_INPUT,
-      extensions: NO_EXTENSIONS,
+      extensions: baseExtensions,
       watchCatalog: true,
       requestTimeoutMs: connectTimeoutMs,
       onCatalogChanged: (kind) => catalogChanged(target.id, kind),
@@ -1037,7 +1069,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         {
           clientInfo,
           declares,
-          extensions,
+          extensions: { ...baseExtensions, ...extensions },
           watchCatalog: false,
           requestTimeoutMs: connectTimeoutMs,
           onCatalogChanged: (kind) => catalogChanged(target.id, kind),
@@ -1176,6 +1208,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     scope: Scope | null,
     listOptions: {
       includeDisabled?: boolean;
+      includeAppOnly?: boolean;
       only?: string;
       startNothing?: boolean;
     } = {},
@@ -1200,7 +1233,10 @@ export function createGateway(options: GatewayOptions): Gateway {
             enabled: disabled?.has(tool.name) !== true,
           }))
           .filter(
-            (entry) => listOptions.includeDisabled === true || entry.enabled,
+            (entry) =>
+              (listOptions.includeDisabled === true || entry.enabled) &&
+              (listOptions.includeAppOnly === true ||
+                visibleToModel(entry.tool)),
           );
       },
       listOptions.only,
@@ -1356,8 +1392,29 @@ export function createGateway(options: GatewayOptions): Gateway {
       stale.tools.add(target.id);
       tool = await find();
     }
-    if (tool === undefined || isToolOff(target.id, tool.name)) return null;
+    if (
+      tool === undefined ||
+      isToolOff(target.id, tool.name) ||
+      !visibleToModel(tool)
+    ) {
+      return null;
+    }
     return { upstream, tool };
+  }
+
+  async function appTarget(
+    connectionId: string,
+    principal: Principal,
+  ): Promise<{ upstream: Upstream; target: UpstreamTarget }> {
+    const target = options
+      .connections(scopeOf(principal))
+      .find((candidate) => candidate.id === connectionId);
+    if (target === undefined) {
+      throw new AppRefusedError(
+        "this app's connection is not available to its thread any more",
+      );
+    }
+    return { upstream: upstreamFor(target), target };
   }
 
   async function resolveUri(
@@ -2294,7 +2351,10 @@ export function createGateway(options: GatewayOptions): Gateway {
             "tools/list",
             [
               ...tools.map(({ name, connection, tool }) => ({
-                ...withoutHeaderAnnotations(tool),
+                ...withExposedAppUri(
+                  withoutHeaderAnnotations(tool),
+                  namesOf(connection.slug).uri,
+                ),
                 name,
                 title: tool.title ?? `${connection.name}: ${tool.name}`,
               })),
@@ -3270,6 +3330,91 @@ export function createGateway(options: GatewayOptions): Gateway {
       } catch (error) {
         return toolError(errorText(error));
       }
+    },
+    async describeTool(name, scope) {
+      const found = await resolveExposed(name, scope);
+      return found === null
+        ? null
+        : { connection: connectionOf(found.upstream.target), tool: found.tool };
+    },
+    async callAppTool({
+      connectionId,
+      name,
+      arguments: args,
+      principal,
+      signal,
+    }) {
+      const { upstream, target } = await appTarget(connectionId, principal);
+      const find = async (): Promise<Tool | undefined> =>
+        (await upstreamTools(upstream)).find((tool) => tool.name === name);
+      let tool = await find();
+      if (tool === undefined) {
+        stale.tools.add(target.id);
+        tool = await find();
+      }
+      if (tool === undefined || isToolOff(target.id, tool.name)) {
+        throw new AppRefusedError(
+          `${target.name} has no tool ${name} for this thread`,
+        );
+      }
+      if (!callableByApp(tool)) {
+        throw new AppRefusedError(
+          `${target.name} does not let its apps call ${name}`,
+        );
+      }
+      const definition = tool;
+      return withSignIn(
+        principal,
+        signal,
+        name,
+        async (): Promise<CallToolResult> => {
+          const answer = await runTool(
+            upstream,
+            { name: definition.name, definition },
+            args,
+            directCaller(principal, signal),
+            () => NO_EXTENSIONS,
+            null,
+          );
+          if (isCreatedTask(answer)) {
+            return toolError(
+              `${target.name} answered with a task bb did not wait for`,
+            );
+          }
+          return isInputRequiredResult(answer)
+            ? toolError(new UnanswerableError(target.name).message)
+            : answer;
+        },
+        toolError,
+      );
+    },
+    async readAppResource({ connectionId, uri, principal, signal }) {
+      const { upstream, target } = await appTarget(connectionId, principal);
+      const exposed = parseExposedUri(uri);
+      const raw =
+        exposed !== null && exposed.slug === target.slug ? exposed.uri : uri;
+      await upstream.client();
+      if (upstream.info?.capabilities.resources === undefined) {
+        throw new AppRefusedError(`${target.name} serves no resources`);
+      }
+      return withSignIn(
+        principal,
+        signal,
+        raw,
+        async () => {
+          const answer = await readThrough(
+            upstream,
+            raw,
+            directCaller(principal, signal),
+            () => NO_EXTENSIONS,
+          );
+          if (isInputRequiredResult(answer)) {
+            throw new UnanswerableError(target.name);
+          }
+          return answer;
+        },
+        directFailure,
+      );
     },
     readResource({ uri, principal, signal }) {
       return withSignIn(

@@ -8,6 +8,13 @@ import type { Context } from "hono";
 import { z } from "zod";
 import { ACCESS_MIGRATIONS, createAccessStore } from "./access.js";
 import { registerAgentTools } from "./agent-tools.js";
+import { AppNotFoundError, createAppsService } from "./apps/service.js";
+import {
+  APP_MIGRATIONS,
+  appUiSchema,
+  createAppSnapshotStore,
+} from "./apps/store.js";
+import { APP_EXTENSIONS } from "./engine/apps.js";
 import { createAskUser } from "./ask-user.js";
 import { createCli } from "./cli.js";
 import {
@@ -15,7 +22,7 @@ import {
   MIGRATIONS,
   createConnectionStore,
 } from "./connections.js";
-import { createGateway } from "./engine/gateway.js";
+import { AppRefusedError, createGateway } from "./engine/gateway.js";
 import { createToolSnapshots } from "./projected.js";
 import type { ImportService } from "./import/contract.js";
 import { createManage } from "./manage.js";
@@ -93,6 +100,8 @@ const ROUTE_PATH = "/mcp";
 const CONNECTION_QUERY = "connection";
 const QUESTION_TIMEOUT_MS = 10 * 60_000;
 const SIGN_IN_TIMEOUT_MS = 15 * 60_000;
+const APP_CALL_TIMEOUT_MS = 5 * 60_000;
+const APP_MESSAGE_MAX = 16_384;
 export const ACCESS_CHANNEL = "access";
 
 const threadProjectSchema = z.looseObject({
@@ -118,6 +127,17 @@ const machineSchema = z.looseObject({
 const projectListSchema = z.array(
   z.looseObject({ id: z.string(), name: z.string() }),
 );
+
+const appViewSchema = z.strictObject({
+  appId: z.string(),
+  connection: z.strictObject({ slug: z.string(), name: z.string() }),
+  tool: z.strictObject({ name: z.string(), title: z.string().nullable() }),
+  html: z.string(),
+  digest: z.string(),
+  ui: appUiSchema,
+  input: z.record(z.string(), z.unknown()),
+  result: z.unknown(),
+});
 
 export const rpcContract = defineRpcContract({
   "connections.list": {
@@ -219,6 +239,32 @@ export const rpcContract = defineRpcContract({
     input: connectionReferenceSchema,
     output: connectionSkillsSchema,
   },
+  "apps.get": {
+    input: z.strictObject({ threadId: z.string(), callId: z.string() }),
+    output: z.strictObject({ app: appViewSchema.nullable() }),
+  },
+  "apps.callTool": {
+    input: z.strictObject({
+      appId: z.string(),
+      name: z.string().min(1).max(256),
+      arguments: z.record(z.string(), z.unknown()),
+    }),
+    output: z.strictObject({ result: z.unknown() }),
+  },
+  "apps.readResource": {
+    input: z.strictObject({
+      appId: z.string(),
+      uri: z.string().min(1).max(4096),
+    }),
+    output: z.strictObject({ result: z.unknown() }),
+  },
+  "apps.sendMessage": {
+    input: z.strictObject({
+      appId: z.string(),
+      text: z.string().min(1).max(APP_MESSAGE_MAX),
+    }),
+    output: z.strictObject({ sent: z.literal(true) }),
+  },
   ...importRpcMethods,
   ...signInRpcMethods,
 });
@@ -230,6 +276,18 @@ async function refusing<T>(run: () => T | Promise<T>): Promise<T> {
     if (error instanceof ConnectionError) {
       throw new experimental_PluginRpcRefusal({
         code: error.code,
+        message: error.message,
+      });
+    }
+    if (error instanceof AppNotFoundError) {
+      throw new experimental_PluginRpcRefusal({
+        code: "not_found",
+        message: error.message,
+      });
+    }
+    if (error instanceof AppRefusedError) {
+      throw new experimental_PluginRpcRefusal({
+        code: "forbidden",
         message: error.message,
       });
     }
@@ -272,6 +330,7 @@ export function setUpGateway(
     ...MACHINE_MIGRATIONS,
     ...CHOICE_MIGRATIONS,
     ...IDP_MIGRATIONS,
+    ...APP_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
@@ -432,6 +491,7 @@ export function setUpGateway(
             : `An agent in this thread wants to use ${tool}.`,
       })) === "signed_in",
     log,
+    clientExtensions: APP_EXTENSIONS,
     onCatalogChanged: () => snapshots.invalidate(),
     onUse: (threadId, connectionId) => watch.used(threadId, connectionId),
   });
@@ -446,6 +506,19 @@ export function setUpGateway(
     gateway.catalogChanged();
     bb.realtime.publish(ACCESS_CHANNEL, { at: Date.now() });
   };
+  const apps = createAppsService({
+    gateway,
+    store: createAppSnapshotStore(db),
+    send: async (threadId, text) => {
+      await bb.sdk.threads.send({
+        threadId,
+        mode: "auto",
+        input: [{ type: "text", text, mentions: [] }],
+      });
+    },
+    log,
+  });
+  bb.events.on("thread.deleted", ({ thread }) => apps.forgetThread(thread.id));
   const skills = createSkillLoader({ gateway, log });
   const serverCards = createServerCards({
     log: (event, detail) => bb.log.debug(`${event} ${JSON.stringify(detail)}`),
@@ -620,6 +693,47 @@ export function setUpGateway(
       refusing(() => imports.apply(input, { createdBy: "user" })),
     "imports.needsValues": ({ connection }) =>
       refusing(() => needsValues(connection)),
+    "apps.get": ({ threadId, callId }) => {
+      const found = apps.find(threadId, callId);
+      return {
+        app:
+          found === null
+            ? null
+            : {
+                appId: found.id,
+                connection: {
+                  slug: found.connection.slug,
+                  name: found.connection.name,
+                },
+                tool: found.tool,
+                html: found.html,
+                digest: found.digest,
+                ui: found.ui,
+                input: found.input,
+                result: found.result,
+              },
+      };
+    },
+    "apps.callTool": (input) =>
+      refusing(async () => {
+        const result = await apps.callTool({
+          ...input,
+          signal: AbortSignal.timeout(APP_CALL_TIMEOUT_MS),
+        });
+        return { result };
+      }),
+    "apps.readResource": (input) =>
+      refusing(async () => ({
+        result: await apps.readResource({
+          ...input,
+          signal: AbortSignal.timeout(APP_CALL_TIMEOUT_MS),
+        }),
+      })),
+    "apps.sendMessage": (input) =>
+      refusing(async () => {
+        await apps.sendMessage(input);
+        return { sent: true as const };
+      }),
     ...signInRpcHandlers(access.signIn),
   });
 
@@ -650,7 +764,14 @@ export function setUpGateway(
   askLaunch = ({ threadId, connection, signal }) =>
     manage.askLaunch({ threadId, connectionId: connection.id, signal });
 
-  registerAgentTools(bb, { service, gateway, manage, snapshots, skills });
+  registerAgentTools(bb, {
+    service,
+    gateway,
+    manage,
+    snapshots,
+    skills,
+    apps,
+  });
   registerSkillMentions(bb, skills);
 
   bb.cli.register(
