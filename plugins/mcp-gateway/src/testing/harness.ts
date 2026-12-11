@@ -18,7 +18,11 @@ import type { UpstreamTarget } from "../engine/upstream.js";
 import { createSecretBox } from "../secrets.js";
 import type { Principal } from "../tokens.js";
 import { createFakeServer } from "./fake-server.js";
-import type { FakeServer, FakeServerMode } from "./fake-server.js";
+import type {
+  FakeAppOptions,
+  FakeServer,
+  FakeServerMode,
+} from "./fake-server.js";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 
@@ -117,6 +121,7 @@ export function createTestRig(input: {
       GatewayOptions,
       | "askUser"
       | "callTimeoutMs"
+      | "clientExtensions"
       | "earlyHeadAfterMs"
       | "extensions"
       | "now"
@@ -156,6 +161,8 @@ export function createTestRig(input: {
   };
 
   extraTools?: Record<string, number>;
+
+  apps?: Record<string, FakeAppOptions>;
 }): TestRig {
   const servers: Record<string, FakeServer> = {};
   const targets: UpstreamTarget[] = [];
@@ -180,6 +187,7 @@ export function createTestRig(input: {
       ...(input.extraTools?.[slug] === undefined
         ? {}
         : { extraTools: input.extraTools[slug] }),
+      ...(input.apps?.[slug] === undefined ? {} : { apps: input.apps[slug] }),
     });
     servers[slug] = server;
     targets.push({
