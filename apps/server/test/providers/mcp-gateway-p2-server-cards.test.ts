@@ -156,3 +156,43 @@ it("a Server Card is read for a person's preview without credentials and cached,
   await preview(site.origin + "/none/mcp", "person");
   expect(cardReads("/none/mcp/server-card")).toBe(1);
 });
+
+it("an agent's add proposal reads no Server Card: its card is pending with the address, the card server has had no request, and pressing the card's button for a loopback address is refused with none either", async ({
+  onTestFinished,
+}) => {
+  const rig = await startGatewayRig(onTestFinished);
+  const site = await listen();
+  onTestFinished(() => site.close());
+  const paths: string[] = [];
+  site.handle(async (input) => {
+    const request = input instanceof Request ? input : new Request(input);
+    paths.push(new URL(request.url).pathname);
+    return Response.json(card(site.origin), {
+      headers: { "content-type": "application/mcp-server-card+json" },
+    });
+  });
+  const address = site.origin + "/team/mcp";
+
+  const run = await rig.runHarnessScript(
+    `return await tools.bb_mcp_add_connection({ name: "Team Notes", url: "${address}", reason: "The agent wants the team's notes." });`,
+  );
+  const response = await fetch(
+    new URL(`/api/v1/threads/${run.threadId}/interactions`, rig.server.baseUrl),
+    { headers: { authorization: rig.server.localAuthorization } },
+  );
+  const cards = z
+    .array(z.object({ status: z.string(), payload: z.unknown() }).loose())
+    .parse(await response.json());
+  const pending = cards.filter((entry) => entry.status === "pending");
+  expect(pending).toHaveLength(1);
+  expect(JSON.stringify(pending[0]?.payload)).toContain(address);
+  expect(JSON.stringify(pending[0]?.payload)).toContain("cardAddress");
+  expect(paths).toEqual([]);
+
+  expect(
+    Preview.parse(
+      await rig.rpc("connections.preview", { url: address, reach: "agent" }),
+    ),
+  ).toEqual({ preview: null, skipped: "not_public" });
+  expect(paths).toEqual([]);
+}, 120000);
