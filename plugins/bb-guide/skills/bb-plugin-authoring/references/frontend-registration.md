@@ -286,9 +286,9 @@ the environment, pull request and git groups, bb's Environment, Machine and
 Directory rows included, for the `environment` you pass. bb's Info tab draws a
 thread's own environment with it, and the Git plugin's Worktrees section draws
 each worktree of a thread without an environment with it, so a worktree reads
-like a thread running in it. Pass `omitEnvironmentRow` to leave out bb's
-Environment row when your own heading already names the environment; the
-Machine row stays. It draws rows alone: put it in a column.
+like a thread running in it. Pass `omitRows` (`"environment"`,
+`"machine"`) to leave out those of bb's rows when your own headings already
+say what they say. It draws rows alone: put it in a column.
 
 ### Context beside a thread's composer
 

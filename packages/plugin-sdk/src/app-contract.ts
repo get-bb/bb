@@ -2096,15 +2096,20 @@ export interface ExperimentalThreadInfoProps {
   environment: ExperimentalThreadEnvironment | null;
 }
 
+/** One of bb's own rows {@link ExperimentalThreadInfoEnvironmentRowsProps.omitRows} can leave out. */
+export type ExperimentalThreadInfoEnvironmentRowId = "environment" | "machine";
+
 /** Props of {@link PluginSdkApp.experimental_ThreadInfoEnvironmentRows}. */
 export interface ExperimentalThreadInfoEnvironmentRowsProps extends ExperimentalThreadInfoProps {
   /**
-   * Leave out bb's Environment row (the environment's kind and name), for a
-   * caller that already names the environment above the rows, as the Git
-   * plugin's Worktrees section does in each worktree's heading. bb's Machine
-   * row stays. Default false.
+   * bb's own rows to leave out, for a caller that already shows what they
+   * say above the rows: `"environment"` (the environment's kind and name) and
+   * `"machine"` (its machine and whether it is connected). The Git plugin's
+   * Worktrees section leaves out the Environment row, since each worktree's
+   * heading names it, and the Machine row too when it groups worktrees under
+   * a heading per machine. Default: none.
    */
-  omitEnvironmentRow?: boolean;
+  omitRows?: readonly ExperimentalThreadInfoEnvironmentRowId[];
 }
 
 /**
@@ -7626,8 +7631,9 @@ export interface PluginSdkApp {
    * Render it with another environment the thread works in to show that
    * environment exactly as a thread running in it would, as the Git plugin's
    * Worktrees section does for each worktree a thread without an environment
-   * made, with `omitEnvironmentRow` since each worktree's heading names it. It draws the rows alone: put it in a column, as the details
-   * block does. Experimental: see docs/api_to_audit.md.
+   * made, with `omitRows` for what its own headings already say. It draws
+   * the rows alone: put it in a column, as the details block does.
+   * Experimental: see docs/api_to_audit.md.
    */
   experimental_ThreadInfoEnvironmentRows: ComponentType<ExperimentalThreadInfoEnvironmentRowsProps>;
   /**

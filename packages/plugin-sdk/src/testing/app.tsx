@@ -1778,13 +1778,13 @@ function TestThreadInfo({ threadId }: ExperimentalThreadTabProps) {
 /** Stand-in for bb's environment Info rows; marks the environment it was given. */
 function TestThreadInfoEnvironmentRows({
   environment,
-  omitEnvironmentRow = false,
+  omitRows = [],
 }: ExperimentalThreadInfoEnvironmentRowsProps) {
   return (
     <div
       data-testid="bb-thread-info-environment-rows"
       data-environment-id={environment?.id ?? ""}
-      data-omit-environment-row={String(omitEnvironmentRow)}
+      data-omit-rows={omitRows.join(" ")}
     />
   );
 }

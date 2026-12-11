@@ -394,16 +394,36 @@ export function WorktreeLabel({
   );
 }
 
+const MACHINE_STATES: ReadonlySet<string> = new Set([
+  "Paused",
+  "Pausing",
+  "Resuming",
+  "Removing",
+  "Cleanup failed",
+  "Machine removed",
+  "Offline",
+]);
+
+export function machineState(worktree: Worktree): string | null {
+  return worktree.unavailable !== null &&
+    MACHINE_STATES.has(worktree.unavailable)
+    ? worktree.unavailable
+    : null;
+}
+
 export function WorktreeState({
   worktree,
   tally,
   showFiles = false,
+  showMachineState = true,
 }: {
   worktree: Worktree;
   tally: ChangeTally | undefined;
   showFiles?: boolean;
+  showMachineState?: boolean;
 }) {
   if (worktree.unavailable !== null) {
+    if (!showMachineState && machineState(worktree) !== null) return null;
     return (
       <span className="shrink-0 text-muted-foreground">
         {worktree.unavailable}

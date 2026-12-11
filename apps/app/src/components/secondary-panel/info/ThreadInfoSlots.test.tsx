@@ -222,7 +222,7 @@ describe("thread Info slots", () => {
     ]);
   });
 
-  it("leaves out only bb's own Environment row when asked to", async () => {
+  it("leaves out only the bb rows it is asked to", async () => {
     setPluginSlotRegistrations(
       CORE_PLUGIN_ID,
       makePluginRegistrationSet({
@@ -232,6 +232,12 @@ describe("thread Info slots", () => {
             group: "2_environment",
             order: 10,
             component: row("Environment"),
+          },
+          {
+            id: "machine",
+            group: "2_environment",
+            order: 15,
+            component: row("Machine"),
           },
           {
             id: "directory",
@@ -263,7 +269,15 @@ describe("thread Info slots", () => {
               threadId="thr_1"
               projectId="proj_1"
               environment={{ id: "env_2" }}
-              omitEnvironmentRow
+              omitRows={["environment"]}
+            />
+          </dl>
+          <dl data-testid="both">
+            <ThreadInfoEnvironmentRows
+              threadId="thr_1"
+              projectId="proj_1"
+              environment={{ id: "env_2" }}
+              omitRows={["environment", "machine"]}
             />
           </dl>
           <dl data-testid="kept">
@@ -282,9 +296,15 @@ describe("thread Info slots", () => {
       [...screen.getByTestId(testId).querySelectorAll("dt")].map(
         (term) => term.textContent,
       );
-    expect(termsIn("omitted")).toEqual(["Directory", "Plugin environment"]);
+    expect(termsIn("omitted")).toEqual([
+      "Machine",
+      "Directory",
+      "Plugin environment",
+    ]);
+    expect(termsIn("both")).toEqual(["Directory", "Plugin environment"]);
     expect(termsIn("kept")).toEqual([
       "Environment",
+      "Machine",
       "Directory",
       "Plugin environment",
     ]);

@@ -575,6 +575,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "ExperimentalThreadInfoSectionRegistration",
           "ExperimentalThreadInfoProps",
           "ExperimentalThreadInfoEnvironmentRowsProps",
+          "ExperimentalThreadInfoEnvironmentRowId",
           "experimental_THREAD_INFO_ROW_GROUPS",
           "experimental_THREAD_INFO_SECTION_GROUPS",
           "experimental_InfoSection",

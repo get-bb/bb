@@ -450,15 +450,19 @@ describe("the Worktrees section of the Info tab", () => {
       ),
     ].map(
       (rows) =>
-        `${rows.getAttribute("data-environment-id") ?? ""}${
-          rows.getAttribute("data-omit-environment-row") === "true"
-            ? ""
-            : " with its Environment row"
+        `${rows.getAttribute("data-environment-id") ?? ""} without ${
+          rows.getAttribute("data-omit-rows") ?? ""
         }`,
     );
   }
 
-  it("names each worktree's machine when they span machines, opens one into its environment's own Info rows, and resumes a paused machine only when asked", async () => {
+  function machines(): string[] {
+    return [...document.querySelectorAll("[data-machine]")].map(
+      (heading) => heading.textContent ?? "",
+    );
+  }
+
+  it("groups worktrees under a heading per machine when they span machines, with the machine's state and Resume there, and opens one into its rows without the Environment and Machine rows", async () => {
     const rendered = renderSlot(
       { component: WorktreesInfoSection },
       { threadId: THREAD_ID, projectId: "proj-1", environment: null },
@@ -473,19 +477,23 @@ describe("the Worktrees section of the Info tab", () => {
 
     await waitFor(() =>
       expect(rows()).toEqual([
-        "Auth UI · bee3 files +48 -6",
-        "clean · bee",
-        "flaky · chinamax4 files +12 -4",
-        "e2e · xmimeaPaused",
-        "auth · macbookOffline",
+        "Auth UI3 files +48 -6",
+        "clean",
+        "flaky4 files +12 -4",
+        "e2e",
+        "auth",
       ]),
     );
+    expect(machines()).toEqual([
+      "bee",
+      "chinamax",
+      "xmimeaPausedResume",
+      "macbookOffline",
+    ]);
     expect(details()).toEqual([]);
-    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /^e2e/ }));
-    expect(details()).toEqual(["env-paused"]);
-    expect(screen.queryByRole("button", { name: /Show diff/ })).toBeNull();
+    expect(details()).toEqual(["env-paused without environment machine"]);
     expect(resume).not.toHaveBeenCalled();
     expect(callsAbout(rendered, "env-paused")).toEqual([]);
 
@@ -493,13 +501,15 @@ describe("the Worktrees section of the Info tab", () => {
     expect(resume).toHaveBeenCalledWith({ hostId: "host-xmimea" });
   });
 
-  it("opens a lone worktree on its own, and leaves the machine off rows that share one", async () => {
+  it("lists worktrees on one machine without machine headings, keeps their Machine row, and opens a lone worktree on its own", async () => {
     renderSlot(
       { component: WorktreesInfoSection },
       { threadId: THREAD_ID, projectId: "proj-1", environment: null },
       options(["env-ui"]),
     );
-    await waitFor(() => expect(details()).toEqual(["env-ui"]));
+    await waitFor(() =>
+      expect(details()).toEqual(["env-ui without environment"]),
+    );
     expect(rows()[0]?.startsWith("Auth UI3 files +48 -6")).toBe(true);
     cleanup();
 
@@ -511,10 +521,11 @@ describe("the Worktrees section of the Info tab", () => {
     await waitFor(() =>
       expect(rows()).toEqual(["Auth UI3 files +48 -6", "clean"]),
     );
+    expect(machines()).toEqual([]);
     expect(details()).toEqual([]);
 
     fireEvent.click(screen.getByRole("button", { name: /Auth UI/ }));
-    expect(details()).toEqual(["env-ui"]);
+    expect(details()).toEqual(["env-ui without environment"]);
   });
 });
 

@@ -13,12 +13,45 @@ import {
   WorktreeIcon,
   WorktreeLabel,
   WorktreeState,
+  machineState,
   spansMachines,
   useWorktreeTallies,
   worktreeTitle,
   type ChangeTally,
   type Worktree,
 } from "../worktrees.js";
+
+const ENVIRONMENT_ONLY = ["environment"] as const;
+const ENVIRONMENT_AND_MACHINE = ["environment", "machine"] as const;
+
+interface MachineGroup {
+  id: string;
+  name: string;
+  hostId: string | null;
+  state: string | null;
+  worktrees: Worktree[];
+}
+
+function groupByMachine(worktrees: readonly Worktree[]): MachineGroup[] {
+  const groups = new Map<string, MachineGroup>();
+  for (const worktree of worktrees) {
+    const id = worktree.host?.id ?? "";
+    let group = groups.get(id);
+    if (group === undefined) {
+      group = {
+        id,
+        name: worktree.host?.name ?? "Unknown machine",
+        hostId: worktree.host?.id ?? null,
+        state: null,
+        worktrees: [],
+      };
+      groups.set(id, group);
+    }
+    group.state ??= machineState(worktree);
+    group.worktrees.push(worktree);
+  }
+  return [...groups.values()];
+}
 
 function ResumeAction({ worktree }: { worktree: Worktree }) {
   if (worktree.unavailable !== "Paused" || worktree.host === null) return null;
@@ -34,14 +67,14 @@ function WorktreeRow({
   projectId,
   worktree,
   tally,
-  showMachine,
+  grouped,
   defaultOpen,
 }: {
   threadId: string;
   projectId: string;
   worktree: Worktree;
   tally: ChangeTally | undefined;
-  showMachine: boolean;
+  grouped: boolean;
   defaultOpen: boolean;
 }) {
   const openable = worktree.unavailable !== "Removed";
@@ -78,12 +111,13 @@ function WorktreeRow({
             />
           ) : null}
         </span>
-        <WorktreeLabel
+        <WorktreeLabel worktree={worktree} className="flex-1" />
+        <WorktreeState
           worktree={worktree}
-          showMachine={showMachine}
-          className="flex-1"
+          tally={tally}
+          showFiles
+          showMachineState={!grouped}
         />
-        <WorktreeState worktree={worktree} tally={tally} showFiles />
       </button>
       {open ? (
         <div
@@ -94,12 +128,29 @@ function WorktreeRow({
             threadId={threadId}
             projectId={projectId}
             environment={{ id: worktree.id }}
-            omitEnvironmentRow
+            omitRows={grouped ? ENVIRONMENT_AND_MACHINE : ENVIRONMENT_ONLY}
           />
-          <ResumeAction worktree={worktree} />
+          {grouped ? null : <ResumeAction worktree={worktree} />}
         </div>
       ) : null}
     </li>
+  );
+}
+
+function MachineHeading({ group }: { group: MachineGroup }) {
+  return (
+    <div
+      className="flex h-6 min-w-0 items-center gap-1.5 text-xs text-muted-foreground max-md:pointer-coarse:h-7"
+      data-machine={group.id}
+    >
+      <span className="min-w-0 flex-1 truncate">{group.name}</span>
+      {group.state === null ? null : (
+        <span className="shrink-0">{group.state}</span>
+      )}
+      {group.state === "Paused" && group.hostId !== null ? (
+        <ResumeMachineButton hostId={group.hostId} />
+      ) : null}
+    </div>
   );
 }
 
@@ -114,22 +165,35 @@ function Section({
 }) {
   const tallies = useWorktreeTallies(worktrees);
   if (worktrees.length === 0) return null;
-  const showMachine = spansMachines(worktrees);
+  const rowFor = (worktree: Worktree, grouped: boolean) => (
+    <WorktreeRow
+      key={worktree.id}
+      threadId={threadId}
+      projectId={projectId}
+      worktree={worktree}
+      tally={tallies.get(worktree.id)}
+      grouped={grouped}
+      defaultOpen={worktrees.length === 1}
+    />
+  );
   return (
     <InfoSection label="Worktrees" count={worktrees.length}>
-      <ul className="m-0 p-0">
-        {worktrees.map((worktree) => (
-          <WorktreeRow
-            key={worktree.id}
-            threadId={threadId}
-            projectId={projectId}
-            worktree={worktree}
-            tally={tallies.get(worktree.id)}
-            showMachine={showMachine}
-            defaultOpen={worktrees.length === 1}
-          />
-        ))}
-      </ul>
+      {spansMachines(worktrees) ? (
+        <ul className="m-0 flex flex-col gap-1.5 p-0">
+          {groupByMachine(worktrees).map((group) => (
+            <li key={group.id} className="list-none">
+              <MachineHeading group={group} />
+              <ul className="m-0 p-0">
+                {group.worktrees.map((worktree) => rowFor(worktree, true))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul className="m-0 p-0">
+          {worktrees.map((worktree) => rowFor(worktree, false))}
+        </ul>
+      )}
     </InfoSection>
   );
 }
