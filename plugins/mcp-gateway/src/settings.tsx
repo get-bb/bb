@@ -56,6 +56,7 @@ import {
   signInEvent,
 } from "./settings-text.js";
 import { MachineSignIn } from "./machine-sign-in.js";
+import { OrganizationSignIn } from "./organization-settings.js";
 import { SignInRow } from "./sign-in-row.js";
 import { SkillsTab } from "./skills-tab.js";
 import { ToolsTab } from "./tools-tab.js";
@@ -1223,6 +1224,7 @@ export function ConnectionsSettings() {
             </ul>
           </div>
         )}
+        <OrganizationSignIn onChanged={load} />
       </div>
     </MachinesContext.Provider>
   );
