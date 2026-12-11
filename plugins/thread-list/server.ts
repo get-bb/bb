@@ -36,7 +36,6 @@ const preferenceValuesSchema = z.object(
   },
 );
 
-/** Every preference read carries this tag, so a write refreshes reads in this and other plugins. */
 const PREFERENCES_TAG = "preferences";
 
 export const threadListRpcContract = defineRpcContract({
