@@ -749,8 +749,7 @@ describe("choosing between authorization servers", () => {
       await made.rpc("connections.signIn", { connection: "notes" }),
     ).toEqual({
       status: "choose_server",
-      message:
-        "Notes API lists 2 authorization servers. Choose where to sign in.",
+      message: "Notes lists 2 authorization servers. Choose where to sign in.",
       options,
       current: null,
       previous: null,
