@@ -162,6 +162,10 @@ it("a token bb mcp-gateway token prints is listed, used by an outside MCP client
   });
   const ended = await running;
   expect(ended.body).not.toContain("counted to 200");
+  expect(ended.body).toContain('"code":-32001');
+  expect(ended.body).toContain(
+    "The call was cancelled because its gateway token was revoked.",
+  );
   await expect.poll(() => upstream.cancelled).toContain("slow_count");
 
   const after = await revoked.call("notes__echo", { text: "c" });
