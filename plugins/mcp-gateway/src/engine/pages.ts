@@ -39,8 +39,8 @@ export function createPager(
     const offset = Number(cursor.slice(0, at));
     if (at <= 0 || !Number.isSafeInteger(offset) || offset <= 0)
       throw invalidCursor();
-    const given = Buffer.from(cursor.slice(at + 1), "base64url");
-    const expected = mac(list, offset);
+    const given = Buffer.from(cursor.slice(at + 1));
+    const expected = Buffer.from(mac(list, offset).toString("base64url"));
     if (given.length !== expected.length || !timingSafeEqual(given, expected))
       throw invalidCursor();
     return offset;
