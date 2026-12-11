@@ -1,4 +1,3 @@
-import { discoverAuthorizationServerMetadata } from "@modelcontextprotocol/client";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { addressLabel } from "../settings-text.js";
@@ -68,7 +67,6 @@ export interface Organization {
   }): Promise<string>;
   signOut(): void;
   forget(): void;
-  useIdToken(idToken: string): void;
 }
 
 export interface OrganizationOptions {
@@ -139,6 +137,35 @@ function decodeClaims(token: string): z.infer<typeof idClaimsSchema> | null {
   } catch {
     return null;
   }
+}
+
+async function discover(issuer: string, guard: AddressGuard): Promise<unknown> {
+  const url = new URL(issuer);
+  const path = url.pathname.replace(/\/+$/u, "");
+  const candidates = [
+    `${url.origin}${path}/.well-known/openid-configuration`,
+    ...(path === ""
+      ? []
+      : [`${url.origin}/.well-known/openid-configuration${path}`]),
+    `${url.origin}/.well-known/oauth-authorization-server${path}`,
+  ];
+  for (const candidate of candidates) {
+    const response = await guard.fetch(candidate, {
+      headers: { accept: "application/json" },
+      redirect: "error",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (response.status === 404 || response.status === 405) {
+      await response.body?.cancel();
+      continue;
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`HTTP ${response.status} from ${candidate}`);
+    }
+    return response.json();
+  }
+  return undefined;
 }
 
 function sameIssuer(a: string, b: string): boolean {
@@ -409,9 +436,7 @@ export function createOrganization(options: OrganizationOptions): Organization {
       const guard = guardFor(issuer);
       let raw: unknown;
       try {
-        raw = await discoverAuthorizationServerMetadata(issuer, {
-          fetchFn: guard.fetch,
-        });
+        raw = await discover(issuer, guard);
       } catch (error) {
         if (error instanceof SignInError) throw error;
         throw new SignInError(
@@ -687,23 +712,6 @@ export function createOrganization(options: OrganizationOptions): Organization {
       store.dropIdp();
       renewing = null;
       log("organization-forgotten");
-    },
-
-    useIdToken(idToken) {
-      required();
-      const claims = decodeClaims(idToken);
-      store.saveIdpSession(
-        {
-          idToken,
-          idTokenExpiresAt:
-            claims === null ? now() + 3_600_000 : claims.exp * 1000,
-        },
-        {
-          ...(claims === null ? {} : { subject: claims.sub }),
-          email: claims?.email ?? null,
-          fresh: true,
-        },
-      );
     },
   };
 }

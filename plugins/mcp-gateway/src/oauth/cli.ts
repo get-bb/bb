@@ -108,6 +108,16 @@ export function signInCommands(signIn: SignInService) {
             "That OAuth app's client secret, if it has one. Pipe it with --client-secret-stdin to keep it out of the process list",
         },
         "authorization-server": AUTHORIZATION_SERVER_OPTION,
+        browser: {
+          type: "boolean",
+          description:
+            "Sign in in a browser even though the connection signs in through your organization",
+        },
+        organization: {
+          type: "boolean",
+          description:
+            "Sign in through your organization instead of in a browser. Only the person chooses: refused inside a thread",
+        },
         "choose-again": {
           type: "boolean",
           description:
@@ -116,6 +126,28 @@ export function signInCommands(signIn: SignInService) {
         json: JSON_OPTION,
       },
       async run(input, context) {
+        if (
+          input.options.browser === true &&
+          input.options.organization === true
+        ) {
+          throw new PluginCliError(
+            "choose --browser or --organization, not both",
+            { code: "invalid_input" },
+          );
+        }
+        if (
+          input.options.organization === true &&
+          context.threadId !== undefined &&
+          context.threadId !== null
+        ) {
+          throw new PluginCliError(
+            "signing in through the organization instead is chosen by the person, not in a thread",
+            {
+              code: "person_only",
+              hint: "Ask the person: they choose it in Settings → MCP connections, or run this command outside a thread.",
+            },
+          );
+        }
         if (
           input.options["authorization-server"] !== undefined &&
           context.threadId !== undefined &&
@@ -146,6 +178,10 @@ export function signInCommands(signIn: SignInService) {
               : { authorizationServer: input.options["authorization-server"] }),
             ...(input.options["choose-again"] === true
               ? { chooseAgain: true }
+              : {}),
+            ...(input.options.browser === true ? { organization: false } : {}),
+            ...(input.options.organization === true
+              ? { organization: true }
               : {}),
           });
           if (input.options.json) {
