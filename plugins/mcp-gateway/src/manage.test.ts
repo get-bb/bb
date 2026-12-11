@@ -976,11 +976,12 @@ describe("importing with bb's own import service", () => {
   });
 
   it("routes `import --apply` from a thread through the card, and applies it directly from a terminal", async () => {
+    const [docsUrl, wikiUrl] = await Promise.all([listen(), listen()]);
     const files = {
       "/home/me/.claude.json": JSON.stringify({
         mcpServers: {
-          docs: { type: "http", url: "https://docs.example/mcp" },
-          wiki: { type: "http", url: "https://wiki.example/mcp" },
+          docs: { type: "http", url: docsUrl },
+          wiki: { type: "http", url: wikiUrl },
         },
       }),
     };
@@ -994,7 +995,7 @@ describe("importing with bb's own import service", () => {
     const wiki = scan.found.find((entry) => entry.name === "wiki")?.key ?? "";
     expect(pending()).toEqual([]);
 
-    const run = cli(["import", "--apply", docs], "thr_a1");
+    const run = cli(["import", "--apply", docs, "--json"], "thr_a1");
     const card = await approval();
     expect(card.payload.title).toBe("Import docs?");
     expect(await list(host)).toEqual([]);
@@ -1005,6 +1006,10 @@ describe("importing with bb's own import service", () => {
     });
     const result = await run;
     expect(result.exitCode, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: "applied",
+      details: { imported: [{ connection: "docs", state: "connected" }] },
+    });
     expect(await list(host)).toMatchObject([
       { slug: "docs", homeProjectId: null, createdBy: "thread:thr_a1" },
     ]);
@@ -1021,9 +1026,10 @@ describe("importing with bb's own import service", () => {
 
 describe("an import narrowed on the card", () => {
   it("imports for this thread only with --this-thread-only, and refuses it without a thread", async () => {
+    const url = await listen();
     const files = {
       "/home/me/.claude.json": JSON.stringify({
-        mcpServers: { docs: { type: "http", url: "https://docs.example/mcp" } },
+        mcpServers: { docs: { type: "http", url } },
       }),
     };
     const { host, cli, approval, submit } = load({ files });
