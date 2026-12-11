@@ -14,7 +14,7 @@ import {
 } from "./origins.js";
 import { callbackPage } from "./pages.js";
 import { SIGN_IN_CHANNEL, createSignInService } from "./sign-in.js";
-import type { SignInService } from "./sign-in.js";
+import type { SignInEvent, SignInService } from "./sign-in.js";
 import { createOAuthStore } from "./store.js";
 
 export interface SignInWiring {
@@ -68,6 +68,12 @@ export function setUpSignIn(
   const oauth = createOAuthManager({
     store: createOAuthStore(deps.db, deps.box),
     log: deps.log,
+    onLapsed: (connection) =>
+      bb.realtime.publish(SIGN_IN_CHANNEL, {
+        connectionId: connection.id,
+        outcome: "ended",
+        message: null,
+      } satisfies SignInEvent),
   });
   const origins = createOrigins(bb);
   const target = (connection: ResolvedConnection): UpstreamTarget =>

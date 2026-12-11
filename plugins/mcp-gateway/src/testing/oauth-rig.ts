@@ -1,7 +1,7 @@
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { randomBytes } from "node:crypto";
 import { createGateway } from "../engine/gateway.js";
-import type { Gateway } from "../engine/gateway.js";
+import type { Gateway, GatewayOptions } from "../engine/gateway.js";
 import type { UpstreamTarget } from "../engine/upstream.js";
 import { createOAuthManager } from "../oauth/manager.js";
 import type { OAuthConnection, OAuthManager } from "../oauth/manager.js";
@@ -36,6 +36,7 @@ export interface OAuthRig {
   database: Parameters<typeof createOAuthStore>[0];
   gateway: Gateway;
   events: { event: string; detail?: Record<string, unknown> }[];
+  lapsed: string[];
 
   hosts: Record<string, typeof fetch>;
 
@@ -58,6 +59,7 @@ export function createOAuthRig(
     auth?: Partial<FakeAuthServerOptions>;
     protect?: Parameters<typeof protectServer>[2];
     addresses?: Record<string, string>;
+    gateway?: Partial<GatewayOptions>;
   } = {},
 ): OAuthRig {
   const clock = { now: 1_800_000_000_000 };
@@ -104,12 +106,14 @@ export function createOAuthRig(
   const resolve = async (hostname: string): Promise<string[]> => [
     input.addresses?.[hostname] ?? "127.0.0.1",
   ];
+  const lapsed: string[] = [];
   const manager = createOAuthManager({
     store,
     log,
     fetch: route,
     now,
     resolve,
+    onLapsed: (ended) => lapsed.push(ended.slug),
   });
   const connection: OAuthConnection = {
     id: "mcpc_notes",
@@ -129,6 +133,7 @@ export function createOAuthRig(
     fetch: route,
     resolve,
     now,
+    ...input.gateway,
   });
 
   const rig: OAuthRig = {
@@ -143,6 +148,7 @@ export function createOAuthRig(
     database,
     gateway,
     events,
+    lapsed,
     hosts,
     outbound,
     async begin(request = {}) {
