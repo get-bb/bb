@@ -1,5 +1,14 @@
+import { createDeferredPromise } from "@bb/test-helpers";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  writeFile,
+  symlink,
+} from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -212,6 +221,245 @@ describe("plugin bb.sdk bind gate", () => {
     vi.restoreAllMocks();
     await service.stop();
     await rm(workDir, { recursive: true, force: true });
+  });
+
+  describe("server Context preview", () => {
+    const trace: string[] = [];
+    const next = (body: string, inject = "{}") => `
+      import { experimental_definePlugin } from "@get-bb/plugin-sdk/next";
+      export default experimental_definePlugin({
+        inject: ${inject},
+        async apply(ctx) {
+          const trace = globalThis.__bbContextTrace;
+          ${body}
+        }
+      });
+    `;
+    async function install(id: string, serverSource: string) {
+      const dir = await writePlugin(workDir, {
+        name: "bb-plugin-" + id,
+        serverSource,
+      });
+      return service.installPath(dir);
+    }
+    const writer = (version: string, extra = "") =>
+      next(`
+      ctx.provide("writer:text", { async read() { return "${version}" } });
+      ctx.effect(() => () => { trace.push("stop ${version}"); });
+      ${extra}
+    `);
+    const reader = next(
+      `
+      trace.push("read " + await ctx.text.read());
+      ctx.effect(() => () => { trace.push("stop reader"); });
+      ctx.provide("reader:copy", { async read() {return ctx.text.read()} });
+    `,
+      '{text: "writer:text"}',
+    );
+    beforeEach(async () => {
+      trace.length = 0;
+      vi.stubGlobal("__bbContextTrace", trace);
+      const modules = join(workDir, "node_modules", "@get-bb");
+      await mkdir(modules, { recursive: true });
+      await symlink(
+        fileURLToPath(
+          new URL("../../../node_modules/@get-bb/plugin-sdk", import.meta.url),
+        ),
+        join(modules, "plugin-sdk"),
+        "junction",
+      );
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("waits without blocking boot, unwinds transitively, and remounts once per generation", async () => {
+      expect(await install("reader", reader)).toMatchObject({
+        status: "degraded",
+        statusDetail: expect.stringContaining("writer:text"),
+      });
+      expect(service.getApi("reader")).toBeUndefined();
+      expect(
+        await install(
+          "child",
+          next(
+            `
+        trace.push("child "+await ctx.copy.read());
+        ctx.effect(() => () => { trace.push("stop child") });
+      `,
+            '{copy:"reader:copy"}',
+          ),
+        ),
+      ).toMatchObject({ status: "degraded" });
+      expect(await install("writer", writer("one"))).toMatchObject({
+        status: "running",
+      });
+      await vi.waitFor(() => expect(trace).toEqual(["read one", "child one"]));
+      await service.setEnabled("writer", false);
+      expect(service.getApi("reader")).toBeUndefined();
+      expect(trace.slice(2)).toEqual(["stop child", "stop reader", "stop one"]);
+      await service.setEnabled("writer", true);
+      await vi.waitFor(() =>
+        expect(trace.slice(5)).toEqual(["read one", "child one"]),
+      );
+      await writeFile(
+        join(workDir, "bb-plugin-writer", "server.ts"),
+        writer("two"),
+      );
+      expect(await service.reload("writer")).toMatchObject({ ok: true });
+      await vi.waitFor(() =>
+        expect(trace.slice(7)).toEqual([
+          "stop child",
+          "stop reader",
+          "stop one",
+          "read two",
+          "child two",
+        ]),
+      );
+      await service.stop();
+      expect(trace.slice(12)).toEqual([
+        "stop child",
+        "stop reader",
+        "stop two",
+      ]);
+    });
+
+    it("finishes a suspended consumer's activation before withdrawing its provider", async () => {
+      const gate = createDeferredPromise<void>();
+      vi.stubGlobal("__bbGate", gate.promise);
+      await install(
+        "reader",
+        next(
+          `
+        trace.push("start");
+        await globalThis.__bbGate;
+        trace.push(await ctx.text.read());
+        ctx.effect(() => () => trace.push("first"));
+        ctx.effect(() => () => trace.push(ctx.signal.aborted ? "second" : "live"));
+      `,
+          '{text:"writer:text"}',
+        ),
+      );
+      await install("writer", writer("one"));
+      await vi.waitFor(() => expect(trace).toEqual(["start"]));
+      const disabled = service.setEnabled("writer", false);
+      gate.resolve();
+      await disabled;
+      expect(trace).toEqual(["start", "one", "second", "first", "stop one"]);
+      expect(service.getApi("reader")).toBeUndefined();
+    });
+
+    it("rejects retained calls from a disposed consumer even while the provider remains live", async () => {
+      const save = vi.fn();
+      vi.stubGlobal("__bbSave", save);
+      await install("writer", writer("one"));
+      await install(
+        "observer",
+        next('globalThis.__bbSave(ctx.get("writer:text").read);'),
+      );
+      const read = save.mock.calls[0][0];
+      expect(await read()).toBe("one");
+      await service.setEnabled("observer", false);
+      await expect(read()).rejects.toThrow();
+      expect(service.getApi("writer")).toBeDefined();
+    });
+
+    it("can upgrade and roll back a live legacy entry without changing its storage identity", async () => {
+      const legacy = `export default async function plugin(bb) {
+        const trace = globalThis.__bbContextTrace;
+        trace.push("legacy " + (await bb.storage.kv.get("value") ?? "initial"));
+        await bb.storage.kv.set("value","existing");
+        bb.onDispose(() => trace.push("stop legacy"));
+      }`;
+      await install("writer", legacy);
+      await install("reader", reader);
+      const previous = service.getApi("writer");
+      const path = join(workDir, "bb-plugin-writer", "server.ts");
+      await writeFile(path, next("", '{input:"absent:text"}'));
+      expect(await service.reload("writer")).toMatchObject({ ok: false });
+      expect(service.getApi("writer")).toBe(previous);
+      expect(trace).toEqual(["legacy initial"]);
+      await writeFile(
+        path,
+        next(`
+        ctx.provide("writer:text", { async read() {return ctx.storage.kv.get("value")} });
+        ctx.effect(() => () => trace.push("stop preview"));
+      `),
+      );
+      expect(await service.reload("writer")).toMatchObject({ ok: true });
+      await vi.waitFor(() =>
+        expect(trace).toEqual([
+          "legacy initial",
+          "stop legacy",
+          "read existing",
+        ]),
+      );
+      await writeFile(path, legacy);
+      expect(await service.reload("writer")).toMatchObject({ ok: true });
+      expect(service.getApi("reader")).toBeUndefined();
+      expect(trace.slice(3)).toEqual([
+        "legacy existing",
+        "stop reader",
+        "stop preview",
+      ]);
+    });
+
+    it("does not expose failed candidates or revive stale service handles", async () => {
+      await install("writer", writer("one"));
+      await install("reader", reader);
+      const observer = await install(
+        "observer",
+        next(`
+        const first = ctx.get("writer:text");
+        ctx.legacy.cli.register({name:"observe",summary:"Observe changes",async run() {
+          let before;
+          try { before = await first.read() } catch { before = "stale" }
+          return {exitCode:0,stdout:before+":"+(await ctx.get("writer:text")?.read() ?? "missing")};
+        }});
+      `),
+      );
+      expect(observer.status).toBe("running");
+      const run = () => service.runCliCommand("observer", ["observe"], {});
+      const path = join(workDir, "bb-plugin-writer", "server.ts");
+      await writeFile(
+        path,
+        writer("bad", 'ctx.provide("writer:text", {async read() {}})'),
+      );
+      expect(await service.reload("writer")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("Duplicate Context"),
+      });
+      expect(trace).toEqual(["read one", "stop bad"]);
+      expect(await run()).toMatchObject({ stdout: "one:one" });
+      await writeFile(path, writer("new"));
+      await service.reload("writer");
+      expect(await run()).toMatchObject({ stdout: "stale:new" });
+      await service.setEnabled("writer", false);
+      expect(await run()).toMatchObject({ stdout: "stale:missing" });
+      expect(service.getApi("observer")).toBeDefined();
+    });
+
+    it("rejects cycles and foreign namespaces, and never restarts a disabled waiter", async () => {
+      await install("reader", reader);
+      expect(
+        await install("writer", next("", '{text:"reader:copy"}')),
+      ).toMatchObject({
+        status: "error",
+        statusDetail: expect.stringContaining("Cyclic Context"),
+      });
+      expect(await install("other", writer("bad"))).toMatchObject({
+        status: "error",
+        statusDetail: expect.stringContaining("another plugin"),
+      });
+      await service.setEnabled("reader", false);
+      await writeFile(
+        join(workDir, "bb-plugin-writer", "server.ts"),
+        writer("only"),
+      );
+      await service.reload("writer");
+      await service.stop();
+      expect(trace).toEqual(["stop only"]);
+    });
   });
 
   it("throws a descriptive error before bindSdk and resolves after", async () => {
