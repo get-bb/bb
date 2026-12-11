@@ -44,8 +44,13 @@ const listSchema = z.object({
 async function world(
   options: Partial<FakeAuthServerOptions> = {},
   hostOptions: { appUrl?: string } = {},
+  servers: { second?: boolean; resourceName?: string } = {},
 ) {
-  const [mcpSocket, authSocket] = await Promise.all([listen(), listen()]);
+  const [mcpSocket, authSocket, otherSocket] = await Promise.all([
+    listen(),
+    listen(),
+    listen(),
+  ]);
   const fake = createFakeServer({ mode: "modern", name: "notes" });
   const url = `${mcpSocket.origin}/mcp`;
   const auth: FakeAuthServer = createFakeAuthServer({
@@ -53,9 +58,24 @@ async function world(
     resource: url,
     ...options,
   });
-  const server = protectServer({ url, fetch: fake.fetch }, auth);
+  const server = protectServer(
+    { url, fetch: fake.fetch },
+    auth,
+    servers.resourceName === undefined
+      ? {}
+      : { resourceName: servers.resourceName },
+  );
+  const other: FakeAuthServer = createFakeAuthServer({
+    issuer: otherSocket.origin,
+    resource: url,
+  });
+  if (servers.second === true) {
+    server.trust(other);
+    server.pointAt([auth.issuer, other.issuer]);
+  }
   mcpSocket.handle(server.fetch);
   authSocket.handle(auth.fetch);
+  otherSocket.handle(other.fetch);
   const host = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: BB,
@@ -67,6 +87,7 @@ async function world(
     await fake.close();
     await mcpSocket.close();
     await authSocket.close();
+    await otherSocket.close();
   });
   host.harness.sdk.stub("projects.list", () => []);
   plugin(host.bb);
@@ -107,6 +128,7 @@ async function world(
   return {
     host,
     auth,
+    other,
     url,
     cli,
     rpc,
@@ -678,5 +700,112 @@ describe("signing in as a machine", () => {
       expect(everything).not.toContain(secret);
     }
     expect(everything).toContain("bb-machine");
+  });
+});
+
+describe("choosing between authorization servers", () => {
+  it("lets the person choose in Settings or a terminal, never an agent, and signs in only there", async () => {
+    const made = await world(
+      {},
+      {},
+      { second: true, resourceName: "Notes API" },
+    );
+    made.host.harness.sdk.stub("threads.get", (input: unknown) => {
+      const { threadId } = z.object({ threadId: z.string() }).parse(input);
+      return { id: threadId, projectId: "proj_a", archivedAt: null };
+    });
+    await made.cli("add", made.url, "--name", "Notes");
+    const options = [
+      { url: made.auth.issuer, label: made.auth.issuer },
+      { url: made.other.issuer, label: made.other.issuer },
+    ];
+    expect(
+      await made.rpc("connections.signIn", { connection: "notes" }),
+    ).toEqual({
+      status: "choose_server",
+      message:
+        "Notes lets you sign in at 2 authorization servers. Choose where to sign in.",
+      options,
+      current: null,
+      previous: null,
+      resourceName: "Notes API",
+    });
+    expect(
+      await made.rpc("connections.authorizationServers", {
+        connection: "notes",
+      }),
+    ).toEqual({
+      options,
+      current: null,
+      previous: null,
+      resourceName: "Notes API",
+    });
+
+    const listed = await made.cli("sign-in", "notes");
+    expect(listed.exitCode).toBe(1);
+    expect(listed.stdout).toContain(`  ${made.auth.issuer}`);
+    expect(listed.stdout).toContain(`  ${made.other.issuer}`);
+    expect(listed.stdout).toContain("--authorization-server");
+
+    const inThread = await made.host.harness.behavior.runCli(
+      ["sign-in", "notes", "--authorization-server", made.other.issuer],
+      { threadId: "thr_a", projectId: "proj_a" },
+    );
+    expect(inThread.exitCode).not.toBe(0);
+    expect(inThread.stderr).toContain(
+      "the authorization server is chosen by the person, not in a thread",
+    );
+    await expect(
+      made.host.harness.behavior.callAgentTool(
+        "bb_mcp_sign_in",
+        { connection: "notes", authorizationServer: made.other.issuer },
+        { threadId: "thr_a", projectId: "proj_a" },
+      ),
+    ).rejects.toThrow();
+    expect(made.other.requests).toEqual([]);
+    expect(made.auth.requests).toEqual([]);
+
+    const started = startSchema.parse(
+      await made.rpc("connections.signIn", {
+        connection: "notes",
+        authorizationServer: made.other.issuer,
+      }),
+    );
+    expect(new URL(started.authorizationUrl).origin).toBe(made.other.issuer);
+    const location = await made.approve(started.authorizationUrl);
+    await made.callback(new URL(location).search.slice(1));
+    expect(
+      (await made.cli("call", "notes__echo", "--args", '{"text":"hi"}')).stdout,
+    ).toBe("echo(modern): hi");
+    expect((await made.cli("list")).stdout).toContain(
+      `signed in at ${made.other.issuer}`,
+    );
+    expect(
+      z
+        .object({
+          connections: z.array(
+            z.object({
+              signIn: z.object({ issuer: z.string() }).nullable(),
+              authorizationServer: z
+                .object({ authorizationServer: z.string(), listed: z.number() })
+                .nullable(),
+            }),
+          ),
+        })
+        .parse(await made.rpc("connections.list", null)).connections[0],
+    ).toEqual({
+      signIn: { issuer: made.other.issuer },
+      authorizationServer: {
+        authorizationServer: made.other.issuer,
+        listed: 2,
+      },
+    });
+    expect(made.auth.requests).toEqual([]);
+
+    const everything = made.everythingShown();
+    const secrets = made.other.issuedSecrets();
+    expect(secrets.length).toBeGreaterThanOrEqual(2);
+    for (const secret of secrets) expect(everything).not.toContain(secret);
+    expect(everything).not.toMatch(/Bearer [\w-]{8,}/u);
   });
 });
