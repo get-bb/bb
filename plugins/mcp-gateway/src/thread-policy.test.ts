@@ -4,12 +4,10 @@ import {
   makePluginAgentConfigurationContext,
   makeThreadResponse,
 } from "@get-bb/plugin-sdk/testing";
-import type { JsonValue } from "@get-bb/plugin-sdk";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { approvalPayloadSchema, toolApprovalPayloadSchema } from "./cards.js";
-import { TOOL_APPROVAL_RENDERER_ID } from "./renderer-ids.js";
+import { approvalPayloadSchema } from "./cards.js";
 import { EXPERIMENT_KEY, setUpGateway } from "./server.js";
 import { createFakeServer } from "./testing/fake-server.js";
 
@@ -89,21 +87,6 @@ function load() {
     if (entry === undefined) throw new Error(`no ${rendererId} card`);
     return entry;
   };
-  const toolCard = async () => {
-    const entry = await card(TOOL_APPROVAL_RENDERER_ID);
-    return { entry, payload: toolApprovalPayloadSchema.parse(entry.payload) };
-  };
-  const answer = async (
-    decision: "once" | "thread" | "decline",
-  ): Promise<void> => {
-    const { entry, payload } = await toolCard();
-    const value: JsonValue = {
-      decision,
-      proposalId: payload.proposalId,
-      digest: payload.digest,
-    };
-    behavior.submitInteraction(entry.id, value);
-  };
   const toolNames = async (threadId: string) =>
     (
       await host.harness.resolveAgentConfiguration(
@@ -120,8 +103,6 @@ function load() {
     rpc,
     cards,
     card,
-    toolCard,
-    answer,
     toolNames,
   };
 }
@@ -138,92 +119,6 @@ async function management(
     .object({ management: z.string() })
     .parse(await rpc("access.thread", { threadId })).management;
 }
-
-describe("asking before a tool call", () => {
-  it("asks before each call to a tool marked ask-first, and remembers 'in this thread' only for that thread", async () => {
-    const server = await listen();
-    const { cli, rpc, agentTool, toolCard, answer, cards } = load();
-    await cli(["add", server.url, "--name", "Docs"]);
-    await rpc("tools.setAskFirst", {
-      connection: "docs",
-      tool: "echo",
-      on: true,
-    });
-
-    const first = agentTool("thr_a1", "bb_mcp_call_tool", {
-      name: "docs__echo",
-      arguments: { text: "one" },
-    });
-    const { entry, payload } = await toolCard();
-    expect(entry.threadId).toBe("thr_a1");
-    expect(payload.title).toBe("Let the agent call echo?");
-    expect(payload.rows.map((row) => [row.label, row.value])).toEqual([
-      ["Tool", "echo"],
-      ["Connection", "Docs"],
-      ["Arguments", JSON.stringify({ text: "one" }, null, 2)],
-    ]);
-    expect(payload.note).toBe("You asked bb to ask before every call to echo.");
-    expect(server.calls()).toBe(0);
-    await answer("once");
-    expect(text(await first)).toContain("echo(modern): one");
-    expect(server.calls()).toBe(1);
-
-    const second = agentTool("thr_a1", "bb_mcp_call_tool", {
-      name: "docs__echo",
-      arguments: { text: "two" },
-    });
-    await answer("thread");
-    expect(text(await second)).toContain("echo(modern): two");
-    expect(
-      text(
-        await agentTool("thr_a1", "bb_mcp_call_tool", {
-          name: "docs__echo",
-          arguments: { text: "three" },
-        }),
-      ),
-    ).toContain("echo(modern): three");
-    expect(cards(TOOL_APPROVAL_RENDERER_ID)).toEqual([]);
-
-    const other = agentTool("thr_a2", "bb_mcp_call_tool", {
-      name: "docs__echo",
-      arguments: { text: "four" },
-    });
-    await answer("decline");
-    expect(text(await other)).toContain(
-      "The person declined the call to echo on Docs",
-    );
-    expect(server.calls()).toBe(3);
-  });
-
-  it("asks before every tool of a connection marked ask-first, and never asks a caller with no thread", async () => {
-    const server = await listen();
-    const { cli, rpc, agentTool, toolCard, answer } = load();
-    await cli(["add", server.url, "--name", "Docs"]);
-    expect(text(await cli(["ask-first", "docs", "on"]))).toContain(
-      "bb asks before every call",
-    );
-    const call = agentTool("thr_a1", "bb_mcp_call_tool", {
-      name: "docs__echo",
-      arguments: { text: "hi" },
-    });
-    const { payload } = await toolCard();
-    expect(payload.note).toBe("You asked bb to ask before every call to Docs.");
-    await answer("once");
-    expect(text(await call)).toContain("echo(modern): hi");
-    expect(
-      text(await cli(["call", "docs__echo", "--args", '{"text":"terminal"}'])),
-    ).toContain("echo(modern): terminal");
-    expect(server.calls()).toBe(2);
-    expect(text(await cli(["ask-first", "docs", "off"], "thr_a1"))).toContain(
-      "Only the person can stop bb asking first",
-    );
-    expect(
-      z
-        .object({ connection: z.boolean() })
-        .parse(await rpc("tools.askFirst", { connection: "docs" })).connection,
-    ).toBe(true);
-  });
-});
 
 describe("the management setting of a thread", () => {
   it("'off' hides the tools that change connections and refuses every change, also from the CLI", async () => {
@@ -315,42 +210,38 @@ describe("the management setting of a thread", () => {
 });
 
 describe("what bb keeps", () => {
-  it("forgets a thread's setting and allowances when the thread is archived, and a connection's ask-first when it is removed", async () => {
-    const server = await listen();
-    const { cli, rpc, agentTool, answer, toolCard, host } = load();
-    await cli(["add", server.url, "--name", "Docs"]);
-    await rpc("tools.setAskFirst", {
-      connection: "docs",
-      tool: null,
-      on: true,
-    });
-    const call = agentTool("thr_a1", "bb_mcp_call_tool", {
-      name: "docs__echo",
-      arguments: { text: "hi" },
-    });
-    await answer("thread");
-    await call;
+  it("forgets a thread's setting when the thread is archived", async () => {
+    const { rpc, host } = load();
     await rpc("access.setManagement", {
       threadId: "thr_a1",
       management: "off",
     });
+    expect(await management(rpc, "thr_a1")).toBe("off");
     await host.harness.behavior.emitThreadEvent("thread.archived", {
       thread: makeThreadResponse({ id: "thr_a1" }),
     });
     expect(await management(rpc, "thr_a1")).toBe("ask");
-    const again = agentTool("thr_a1", "bb_mcp_call_tool", {
-      name: "docs__echo",
-      arguments: { text: "again" },
-    });
-    await toolCard();
-    await answer("once");
-    await again;
-
-    await cli(["remove", "docs"]);
-    await cli(["add", server.url, "--name", "Docs"]);
-    expect(await rpc("tools.askFirst", { connection: "docs" })).toEqual({
-      connection: false,
-      tools: [],
-    });
   });
+});
+
+describe("tool calls", () => {
+  it.each(["off", "ask", "allow"] as const)(
+    "never ask the person anything in a thread whose setting is '%s'",
+    async (setting) => {
+      const server = await listen();
+      const { cli, rpc, agentTool, host } = load();
+      await cli(["add", server.url, "--name", "Docs"]);
+      await rpc("access.setManagement", {
+        threadId: "thr_a1",
+        management: setting,
+      });
+      const result = await agentTool("thr_a1", "bb_mcp_call_tool", {
+        name: "docs__echo",
+        arguments: { text: "hi" },
+      });
+      expect(text(result)).toContain("echo(modern): hi");
+      expect(server.calls()).toBe(1);
+      expect(host.harness.inspection.pendingInteractions).toEqual([]);
+    },
+  );
 });

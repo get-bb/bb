@@ -45,8 +45,6 @@ import { connectionSkillsSchema, createSkillLoader } from "./skill-loader.js";
 import { registerSkillMentions } from "./skill-tools.js";
 import type { SignInPrompt } from "./sign-in-card.js";
 import {
-  askFirstSchema,
-  setAskFirstInputSchema,
   setManagementInputSchema,
   accessEntrySchema,
   addCommandInputSchema,
@@ -83,7 +81,6 @@ import {
   managementSchema,
   POLICY_MIGRATIONS,
 } from "./thread-policy.js";
-import { createToolApprover } from "./tool-approval.js";
 
 export const EXPERIMENT_KEY = "mcpGateway";
 const VERSION = "0.1.0";
@@ -207,14 +204,6 @@ export const rpcContract = defineRpcContract({
   "access.setManagement": {
     input: setManagementInputSchema,
     output: z.strictObject({ management: managementSchema }),
-  },
-  "tools.askFirst": {
-    input: connectionReferenceSchema,
-    output: askFirstSchema,
-  },
-  "tools.setAskFirst": {
-    input: setAskFirstInputSchema,
-    output: askFirstSchema,
   },
   "access.setThread": {
     input: setThreadAccessInputSchema,
@@ -359,7 +348,6 @@ export function setUpGateway(
     version: VERSION,
     askUser: createAskUser(bb.ui, { timeoutMs: QUESTION_TIMEOUT_MS }),
     askLaunch: (input) => askLaunch(input),
-    approveCall: createToolApprover({ policy, ui: bb.ui }),
     askSignIn: async ({ threadId, connection, need, tool }) =>
       (await signInPrompt.ask({
         threadId,
@@ -391,11 +379,9 @@ export function setUpGateway(
     launch,
     switches,
     changed,
-    removed: (id) => policy.forgetConnection(id),
   });
   const controls = createPolicyControls({
     policy,
-    connectionId: (reference) => service.get(reference).id,
     changed: () => bb.realtime.publish(ACCESS_CHANNEL, { at: Date.now() }),
   });
   const { imports, machines, needsValues } = setUpImport(
@@ -537,10 +523,6 @@ export function setUpGateway(
     "access.setManagement": ({ threadId, management }) => ({
       management: controls.setManagement(threadId, management),
     }),
-    "tools.askFirst": ({ connection }) =>
-      refusing(() => controls.askFirst(connection)),
-    "tools.setAskFirst": ({ connection, tool, on }) =>
-      refusing(() => controls.setAskFirst(connection, tool, on)),
     "access.setThread": ({ threadId, connection, override }) =>
       refusing(() => ({
         connection: service.setAccess(

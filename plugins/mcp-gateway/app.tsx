@@ -3,17 +3,12 @@ import {
   experimental_THREAD_INFO_SECTION_GROUPS,
 } from "@get-bb/plugin-sdk/app";
 import { McpElicitationForm } from "@/components/ui/mcp-elicitation-form";
-import {
-  ApprovalCard,
-  SecretCard,
-  ToolApprovalCard,
-} from "./src/approval-cards.js";
+import { ApprovalCard, SecretCard } from "./src/approval-cards.js";
 import {
   APPROVAL_RENDERER_ID,
   ELICITATION_RENDERER_ID,
   SECRET_RENDERER_ID,
   SIGN_IN_RENDERER_ID,
-  TOOL_APPROVAL_RENDERER_ID,
 } from "./src/renderer-ids.js";
 import { ConnectionsSettings } from "./src/settings.js";
 import { SignInCard } from "./src/sign-in-card-view.js";
@@ -38,10 +33,6 @@ export default definePluginApp((app) => {
   app.slots.pendingInteraction({
     id: SECRET_RENDERER_ID,
     component: SecretCard,
-  });
-  app.slots.pendingInteraction({
-    id: TOOL_APPROVAL_RENDERER_ID,
-    component: ToolApprovalCard,
   });
   app.slots.settingsSection({
     id: "connections",

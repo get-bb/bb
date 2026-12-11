@@ -1158,58 +1158,6 @@ export function createCli(dependencies: CliDependencies) {
           }
         },
       }),
-      "ask-first": cliCommand({
-        summary:
-          "Make bb ask the person before an agent calls a connection's tools, or one tool",
-        positionals: [
-          CONNECTION_POSITIONAL,
-          {
-            name: "state",
-            description: "on or off; leave it out to show the setting",
-            required: false,
-          },
-        ],
-        options: {
-          tool: {
-            type: "string",
-            description:
-              "Only this tool, by the server's own name; without it, every tool of the connection",
-          },
-          json: JSON_OPTION,
-        },
-        async run(input, context) {
-          try {
-            const { connection, state } = input.positionals;
-            const tool = input.options.tool ?? null;
-            const show = (found: { connection: boolean; tools: string[] }) =>
-              ok(
-                input.options.json
-                  ? JSON.stringify(found, null, 2)
-                  : found.connection
-                    ? `${connection}: bb asks before every call.`
-                    : found.tools.length === 0
-                      ? `${connection}: bb does not ask before calls.`
-                      : `${connection}: bb asks before calls to ${found.tools.join(", ")}.`,
-              );
-            if (state === undefined) return show(controls.askFirst(connection));
-            if (state !== "on" && state !== "off") {
-              throw new PluginCliError(`"${state}" is not on or off`, {
-                code: "invalid_input",
-                hint: "For example: bb mcp-gateway ask-first linear on --tool delete_issue",
-              });
-            }
-            if (state === "off" && (await inThread(context)) !== null) {
-              throw new PluginCliError(
-                "Only the person can stop bb asking first. They can change it on the connection's Tools tab in Settings → MCP connections.",
-                { code: "not_from_a_thread" },
-              );
-            }
-            return show(controls.setAskFirst(connection, tool, state === "on"));
-          } catch (error) {
-            return refuse(error);
-          }
-        },
-      }),
       manage: cliCommand({
         summary:
           "Show or set what agents in a thread may change about MCP connections: off, ask or allow",
