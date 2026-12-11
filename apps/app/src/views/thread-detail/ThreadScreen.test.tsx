@@ -8,6 +8,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PendingInteraction } from "@bb/domain";
 import type { ThreadFailedTurn } from "@bb/server-contract";
@@ -97,7 +98,9 @@ vi.mock("@/components/thread/timeline", async (importOriginal) => {
 vi.mock("./ThreadDetailPromptArea", () => ({
   ThreadDetailPromptArea: (props: Record<string, unknown>) => {
     mocks.promptAreaProps.push(props);
-    return <div data-testid="prompt-area" />;
+    return (
+      <div data-testid="prompt-area">{props.failedTurnNotice as ReactNode}</div>
+    );
   },
 }));
 

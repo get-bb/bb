@@ -29,7 +29,7 @@ import {
   makeThreadQueuedMessage as makeThreadQueuedMessageFixture,
   makeThreadWithRuntime as makeThreadWithRuntimeFixture,
 } from "@bb/test-helpers/domain-fixtures";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LazyQueuedMessagesList } from "@/components/promptbox/banner/LazyQueuedMessagesList";
 import { workflowRow } from "@/test/fixtures/thread-timeline-rows";
@@ -129,6 +129,7 @@ interface RenderPromptAreaOptions {
     typeof ThreadDetailPromptArea
   >["childThreadsSection"];
   modelFallback?: ThreadTimelineModelFallback | null;
+  failedTurnNotice?: ReactNode;
   pendingInteractions?: readonly PendingInteraction[];
   permissionPolicy?: ComponentProps<
     typeof ThreadDetailPromptArea
@@ -149,6 +150,7 @@ function buildPromptAreaElement({
   activeWorkflows = [],
   childThreadsSection = null,
   modelFallback = null,
+  failedTurnNotice = null,
   pendingInteractions = [],
   permissionPolicy = "editable",
   environmentGoneStatus = null,
@@ -173,6 +175,7 @@ function buildPromptAreaElement({
         providerCommands={null}
         sessionOptions={sessionOptions}
         modelFallback={modelFallback}
+        failedTurnNotice={failedTurnNotice}
         pendingInteractions={pendingInteractions}
         queuedMessageCount={queuedMessageCount}
         pendingTodos={null}
@@ -1878,6 +1881,18 @@ describe("ThreadDetailPromptArea", () => {
       "claude-opus-4-8",
     );
     expect(screen.getByText("Model fallback")).toBeTruthy();
+  });
+
+  it("stacks the failed-turn notice with the other prompt cards", () => {
+    renderPromptArea({
+      failedTurnNotice: <div data-testid="failed-turn-notice" />,
+    });
+
+    expect(
+      within(screen.getByTestId("prompt-stack")).getByTestId(
+        "failed-turn-notice",
+      ),
+    ).toBeTruthy();
   });
 
   async function settledSelection(
