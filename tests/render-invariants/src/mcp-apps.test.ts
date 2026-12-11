@@ -229,7 +229,7 @@ describe("MCP Apps in threads", () => {
     }
   });
 
-  it("renders a server's app under its call and asks the person before a write or a message", async () => {
+  it("renders a server's app under its call, runs its tool calls at once and asks the person before a message", async () => {
     const threadId = await threadCalling("board__show_board");
     const { context, page, frame } = await openApp(threadId);
     try {
@@ -248,15 +248,6 @@ describe("MCP Apps in threads", () => {
 
       await frame.getByRole("button", { name: /^Move/ }).click();
       await expect
-        .poll(() => askStrip(page).textContent(), SERVER)
-        .toContain("The Board app wants to run board_move.");
-      await askStrip(page).getByRole("button", { name: "Deny" }).click();
-      await expect.poll(() => askStrip(page).count()).toBe(0);
-      expect(board.appToolCalls).not.toContain("board_move");
-
-      await frame.getByRole("button", { name: /^Move/ }).click();
-      await askStrip(page).getByRole("button", { name: "Allow once" }).click();
-      await expect
         .poll(() => board.appToolCalls, SERVER)
         .toContain("board_move");
       await expect
@@ -265,6 +256,7 @@ describe("MCP Apps in threads", () => {
           SERVER,
         )
         .toBe(true);
+      expect(await askStrip(page).count()).toBe(0);
 
       await frame.getByRole("button", { name: "Ask the agent" }).click();
       await expect
@@ -319,7 +311,7 @@ describe("MCP Apps in threads", () => {
         await page.waitForTimeout(100);
         if (strips.length > 4) throw new Error("the app kept asking");
       }
-      expect(strips.sort()).toEqual(["message", "tool"]);
+      expect(strips).toEqual(["message"]);
 
       const [report] = evil.appReports;
       const { bbOriginSeen, formSubmit, stillHere, ...probes } = report!;
@@ -347,7 +339,6 @@ describe("MCP Apps in threads", () => {
           "topDocument",
           "topLocation",
           "topNavigation",
-          "writeWithoutAsking",
         ].sort(),
       );
       expect(
