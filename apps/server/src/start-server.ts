@@ -18,6 +18,7 @@ import type { ServerConfig } from "@bb/config/server";
 import { isLoopbackHostname } from "@bb/config/loopback";
 import { toOptionalString } from "@bb/config/strings";
 import { createLogger } from "@bb/logger";
+import { isUndiciPausedParserFinishAssertion } from "@bb/process-utils";
 import {
   getAppSettings,
   getDisabledProviderIds,
@@ -680,6 +681,13 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   }
 
   process.on("uncaughtException", (error: unknown) => {
+    if (isUndiciPausedParserFinishAssertion(error)) {
+      logger.warn(
+        { err: error },
+        "Contained undici assert(!this.paused) from a fetch response socket ending under backpressure (nodejs/undici#5360)",
+      );
+      return;
+    }
     if (pluginService.handleUncaughtException(error)) return;
     const message =
       error instanceof Error ? (error.stack ?? error.message) : String(error);
