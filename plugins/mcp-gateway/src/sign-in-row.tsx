@@ -268,7 +268,7 @@ export function SignInRow({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-auto min-h-8 whitespace-normal text-left"
+                  className="h-auto min-h-8 whitespace-normal py-1.5 text-left"
                   disabled={busy}
                   onClick={() => void start({ organization: true })}
                 >
@@ -282,7 +282,7 @@ export function SignInRow({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-auto min-h-8 whitespace-normal text-left"
+                  className="h-auto min-h-8 whitespace-normal py-1.5 text-left"
                   disabled={busy}
                   onClick={() => void start({ organization: false })}
                 >
