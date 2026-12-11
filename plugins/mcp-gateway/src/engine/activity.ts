@@ -18,6 +18,20 @@ export interface ToolCallRecord {
   outcome: CallOutcome;
   durationMs: number;
   at: number;
+  requestBytes: number;
+  resultBytes: number;
+}
+
+export type ExposureChoice = "listed" | "on_demand";
+
+export type CatalogListKind = "tools" | "resources" | "prompts";
+
+export function sizeOf(value: unknown): number {
+  try {
+    return Buffer.byteLength(JSON.stringify(value) ?? "");
+  } catch {
+    return 0;
+  }
 }
 
 export interface ServerLogRecord {
