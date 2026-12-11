@@ -181,6 +181,7 @@ export const accessEntrySchema = z.strictObject({
   signedIn: z.boolean(),
   needsSignIn: z.boolean(),
   credentialsRefused: z.boolean(),
+  machineNoToken: z.boolean(),
 });
 export type AccessEntry = z.infer<typeof accessEntrySchema>;
 
@@ -453,6 +454,10 @@ export function createConnectionService(
             needsSignIn: needs.has(connection.id),
             credentialsRefused:
               (machines.get(connection.id)?.refusedAt ?? null) !== null,
+            machineNoToken:
+              machines.get(connection.id) !== undefined &&
+              (machines.get(connection.id)?.refusedAt ?? null) === null &&
+              machines.get(connection.id)?.hasToken !== true,
           },
         ];
       });

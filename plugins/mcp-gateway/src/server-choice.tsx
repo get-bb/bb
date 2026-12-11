@@ -40,11 +40,6 @@ export function ServerChoice({
       <p className="break-words text-xs text-muted-foreground">
         {choice.message}
       </p>
-      {choice.resourceName === null ? null : (
-        <p className="break-words text-xs text-muted-foreground">
-          {choice.resourceName} lists:
-        </p>
-      )}
       <RadioGroup
         aria-label="Authorization server"
         className="space-y-1.5"
