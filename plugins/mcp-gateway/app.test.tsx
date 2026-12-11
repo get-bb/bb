@@ -728,7 +728,7 @@ describe("Settings: signing in as a machine", () => {
     fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
     fireEvent.click(await slot.findByRole("button", { name: "Set up" }));
     await slot.findByText(
-      "Notes lets bb sign in at 2 authorization servers. Choose one for the machine sign-in.",
+      "Notes lists 2 authorization servers. Choose one for the machine sign-in.",
     );
     fireEvent.change(slot.getByLabelText("Client ID"), {
       target: { value: "bb-machine" },
@@ -739,6 +739,11 @@ describe("Settings: signing in as a machine", () => {
     );
     const save = slot.getByRole("button", { name: "Save and sign in" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      slot
+        .getAllByRole("radio", { name: /^https/u })
+        .map((radio) => radio.getAttribute("aria-checked")),
+    ).toEqual(["false", "false"]);
     fireEvent.click(slot.getByRole("radio", { name: B }));
     expect((save as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(save);
@@ -964,7 +969,7 @@ describe("Settings: signing in", () => {
   const choose = {
     status: "choose_server",
     message:
-      "Notes lets you sign in at 2 authorization servers. Choose where to sign in.",
+      "Notes API lists 2 authorization servers. Choose where to sign in.",
     options: [
       { url: SERVER_A, label: SERVER_A },
       { url: `${SERVER_B}/`, label: SERVER_B },
@@ -996,10 +1001,17 @@ describe("Settings: signing in", () => {
       await slot.findByRole("button", { name: "Sign in to Notes" }),
     );
     await slot.findByText(choose.message);
-    slot.getByText("Notes API lists:");
     expect(slot.navigateCalls).toEqual([]);
+    expect(
+      slot
+        .getAllByRole("radio")
+        .map((radio) => radio.getAttribute("aria-checked")),
+    ).toEqual(["false", "false"]);
     const button = slot.getByRole("button", { name: "Sign in to Notes" });
     expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      slot.getAllByRole("radio")[1]?.compareDocumentPosition(button) ?? 0,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     fireEvent.click(slot.getByRole("radio", { name: SERVER_B }));
     expect((button as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(button);
@@ -2316,6 +2328,7 @@ describe.each([
       signedIn: false,
       needsSignIn: false,
       credentialsRefused: false,
+      machineNoToken: false,
     };
   }
 
@@ -2349,6 +2362,22 @@ describe.each([
       ? renderSlot(threadSection(), props, options)
       : renderSlot(threadInfoSection(), props, options);
   }
+
+  it("says No token yet, not Can't reach, for a machine sign-in that has no token yet", async () => {
+    const slot = threadWorld(
+      () => [{ ...threadEntry(linear, true), machineNoToken: true }],
+      {
+        "connections.test": () => ({
+          ok: false,
+          reason: "unreachable",
+          error:
+            "bb couldn't reach the sign-in server https://auth.linear.example to get a token: fetch failed. bb will try again on the next call.",
+        }),
+      },
+    );
+    await slot.findByText("No token yet");
+    expect(slot.queryByText("Can't reach")).toBeNull();
+  });
 
   it("says so when a server refused bb's client credentials", async () => {
     const slot = threadWorld(() => [
