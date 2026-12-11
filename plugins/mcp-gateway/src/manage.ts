@@ -42,6 +42,7 @@ import type {
   ConnectionService,
 } from "./service.js";
 import { keyHeaderValue } from "./service.js";
+import type { ReviewDecision } from "./tool-review.js";
 
 export type { SignInPrompt };
 
@@ -121,6 +122,14 @@ export interface UpdateRequest {
   project?: { projectId: string; override: Override };
   toolsOn?: string[];
   toolsOff?: string[];
+  reviewToolChanges?: boolean;
+}
+
+export interface ReviewToolsRequest {
+  connection: string;
+  decision: ReviewDecision;
+  tools: string[] | null;
+  reason?: string | null;
 }
 
 export interface ManageDependencies {
@@ -161,6 +170,10 @@ export interface Manage {
   approveLaunch(
     context: ManageContext,
     request: { connection: string; reason?: string | null },
+  ): Promise<ManageOutcome>;
+  reviewTools(
+    context: ManageContext,
+    request: ReviewToolsRequest,
   ): Promise<ManageOutcome>;
   askLaunch(input: {
     threadId: string;
@@ -207,6 +220,7 @@ interface UpdateChanges {
   thread?: { threadId: string; override: Override };
   project?: { projectId: string; override: Override };
   toolsOn?: string[];
+  toolReview?: false;
 }
 
 type Proposal =
@@ -239,6 +253,13 @@ type Proposal =
       changes: UpdateChanges;
     }
   | { kind: "remove"; requestedBy: string; connection: Snapshot }
+  | {
+      kind: "review-tools";
+      requestedBy: string;
+      connectionId: string;
+      decision: ReviewDecision;
+      picks: { tool: string; digest: string }[];
+    }
   | {
       kind: "launch";
       requestedBy: string;
@@ -303,6 +324,7 @@ const APPROVAL_TIMEOUT_MS = 30 * 60_000;
 const SECRET_TIMEOUT_MS = 15 * 60_000;
 const LABEL_MAX = 80;
 const REASON_MAX = 300;
+const REVIEW_ROWS = 10;
 
 function clamp(text: string, max = LABEL_MAX): string {
   const line = text.replace(/\s+/gu, " ").trim();
@@ -1894,6 +1916,12 @@ export function createManage(deps: ManageDependencies): Manage {
         service.setTool(id, tool, false);
         narrowed.push(`${tool} switched off`);
       }
+      if (
+        request.reviewToolChanges === true &&
+        service.setToolReview(id, true, requestedBy(context))
+      ) {
+        narrowed.push("tool changes reviewed again");
+      }
 
       const overrides = deps.overridesOf(id);
       const disabled = deps.disabledTools(id);
@@ -1949,6 +1977,9 @@ export function createManage(deps: ManageDependencies): Manage {
         .filter((tool) => disabled.has(tool))
         .sort();
       if (toolsOn.length > 0) changes.toolsOn = toolsOn;
+      if (request.reviewToolChanges === false && service.reviewing(id)) {
+        changes.toolReview = false;
+      }
 
       const after = service.get(id);
       if (Object.keys(changes).length === 0) {
@@ -2082,6 +2113,15 @@ export function createManage(deps: ManageDependencies): Manage {
         );
         transcript.push(`Turn on tools: ${changes.toolsOn.join(", ")}`);
       }
+      if (changes.toolReview === false) {
+        rows.push(
+          row("Review tool changes", "Off", {
+            detail:
+              "Agents get tools the server adds or changes at once, with nobody checking them first. Changes waiting now are approved.",
+          }),
+        );
+        transcript.push("Review tool changes: off");
+      }
       const card: Card = {
         title: `Change ${after.name}?`,
         summary: `change ${after.name}`,
@@ -2162,6 +2202,10 @@ export function createManage(deps: ManageDependencies): Manage {
         }
         for (const tool of changes.toolsOn ?? []) {
           updated = service.setTool(id, tool, true);
+        }
+        if (changes.toolReview === false) {
+          service.setToolReview(id, false, "user:card");
+          updated = service.get(id);
         }
         const lead = `Changed ${updated.name}${narrowed.length === 0 ? "" : ` and ${narrowed.join(", ")}`}.`;
         if (
@@ -2247,6 +2291,109 @@ export function createManage(deps: ManageDependencies): Manage {
           status: "applied",
           message: `Removed ${removed.name} (${removed.slug}).`,
           details: { removed: removed.slug },
+        };
+      } finally {
+        opened.close();
+      }
+    },
+
+    async reviewTools(context, request) {
+      const connection = inScope(context, request.connection);
+      if (connection === null) return notFound(request.connection);
+      const waiting = await service.toolChanges(connection.id);
+      const wanted = request.tools;
+      const missing = (wanted ?? []).filter(
+        (tool) => !waiting.some((change) => change.tool === tool),
+      );
+      if (missing.length > 0) {
+        return refused(
+          `${connection.name} has no change waiting for review for ${missing.join(", ")}.`,
+        );
+      }
+      const chosen = waiting.filter(
+        (change) => wanted === null || wanted.includes(change.tool),
+      );
+      if (chosen.length === 0) {
+        return {
+          status: "unchanged",
+          message: `${connection.name} has no tool changes waiting for review.`,
+        };
+      }
+      const approving = request.decision === "approve";
+      const proposal: Proposal = {
+        kind: "review-tools",
+        requestedBy: requestedBy(context),
+        connectionId: connection.id,
+        decision: request.decision,
+        picks: chosen.map((change) => ({
+          tool: change.tool,
+          digest: change.digest,
+        })),
+      };
+      const count =
+        chosen.length === 1 ? "1 tool change" : `${chosen.length} tool changes`;
+      const shown = chosen.slice(0, REVIEW_ROWS);
+      const rows = shown.map((change) => {
+        const text = change.after?.description;
+        const line =
+          typeof text === "string" ? (text.trim().split("\n")[0] ?? "") : "";
+        return row(
+          change.tool,
+          change.kind === "new" ? "New tool" : "Changed",
+          {
+            detail: line === "" ? null : clamp(line, REASON_MAX),
+          },
+        );
+      });
+      if (chosen.length > shown.length) {
+        rows.push(row("And", `${chosen.length - shown.length} more`));
+      }
+      const card: Card = {
+        title: approving
+          ? `Approve ${count} from ${connection.name}?`
+          : `Keep ${count} from ${connection.name} hidden?`,
+        summary: approving
+          ? `approve ${count} from ${connection.name}`
+          : `keep ${count} from ${connection.name} hidden`,
+        rows,
+        transcript: chosen.map(
+          (change) =>
+            `${change.tool}: ${change.kind === "new" ? "new tool" : "changed"}`,
+        ),
+        warnings: approving
+          ? [
+              `Every agent that can use ${connection.name} gets these tools as they are now. This card shows a summary only: read the whole change in Settings → MCP connections → ${connection.name} → Tools first.`,
+            ]
+          : [],
+        approveLabel: approving ? "Approve" : "Keep hidden",
+        destructive: false,
+      };
+      const opened = openProposal(context, `review:${connection.id}`, proposal);
+      try {
+        const approval = await approve(
+          context,
+          opened,
+          card,
+          request.reason ?? null,
+        );
+        if (!approval.ok) return approval.outcome;
+        const applied = service.reviewTools(
+          connection.id,
+          request.decision,
+          proposal.picks,
+          "user:card",
+        ).tools;
+        const skipped = proposal.picks
+          .map((pick) => pick.tool)
+          .filter((tool) => !applied.includes(tool));
+        const done = approving ? "Approved" : "Kept hidden";
+        return {
+          status: applied.length === 0 ? "refused" : "applied",
+          message:
+            applied.length === 0
+              ? `${connection.name} changed these tools again after the person was asked. Nothing changed; ask again.`
+              : `${done}: ${applied.join(", ")}.${skipped.length === 0 ? "" : ` ${skipped.join(", ")} changed again after the person was asked and still waits for review.`}`,
+          details: { connection: connection.slug, tools: applied },
         };
       } finally {
         opened.close();

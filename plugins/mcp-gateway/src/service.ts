@@ -18,6 +18,8 @@ import type {
 import type { Gateway, ProbeResult } from "./engine/gateway.js";
 import type { UpstreamTarget } from "./engine/upstream.js";
 import { secretValueSchema } from "./cards.js";
+import { heldKindSchema } from "./tool-review.js";
+import type { ReviewDecision, ReviewPick, ToolReview } from "./tool-review.js";
 import type { OAuthManager } from "./oauth/manager.js";
 import { launchDigest } from "./stdio/contract.js";
 import type {
@@ -101,11 +103,57 @@ export const toolSummarySchema = z.strictObject({
 });
 export type ToolSummary = z.infer<typeof toolSummarySchema>;
 
+const definitionSchema = z.record(z.string(), z.unknown());
+
+export const toolChangeSchema = z.strictObject({
+  connection: z.string(),
+  tool: z.string(),
+  kind: heldKindSchema,
+  digest: z.string(),
+  before: definitionSchema.nullable(),
+  beforeSize: z.number().nullable(),
+  after: definitionSchema.nullable(),
+  size: z.number(),
+  firstSeenAt: z.number(),
+  keptHidden: z.boolean(),
+  enabled: z.boolean(),
+});
+export type ToolChangeView = z.infer<typeof toolChangeSchema>;
+
+export const waitingToolsSchema = z.strictObject({
+  connection: z.string(),
+  name: z.string(),
+  tools: z.array(z.string()),
+});
+export type WaitingTools = z.infer<typeof waitingToolsSchema>;
+
 export const toolListSchema = z.strictObject({
   tools: z.array(toolSummarySchema),
   failed: z.array(
     z.strictObject({ connection: z.string(), error: z.string() }),
   ),
+  changes: z.array(toolChangeSchema).optional(),
+  waiting: z.array(waitingToolsSchema).optional(),
+});
+
+export const toolReviewSummarySchema = z.record(
+  z.string(),
+  z.strictObject({ reviewing: z.boolean(), pending: z.number() }),
+);
+export type ToolReviewSummary = z.infer<typeof toolReviewSummarySchema>;
+
+export const reviewPickSchema = z.strictObject({
+  tool: z.string().min(1),
+  digest: z.string().regex(/^[0-9a-f]{64}$/u),
+});
+export const reviewToolsInputSchema = z.strictObject({
+  connection: z.string(),
+  decision: z.enum(["approve", "keep-hidden"]),
+  tools: z.array(reviewPickSchema).max(500).nullable(),
+});
+export const setToolReviewInputSchema = z.strictObject({
+  connection: z.string(),
+  reviewing: z.boolean(),
 });
 
 export const addConnectionInputSchema = newConnectionSchema;
@@ -240,6 +288,8 @@ export interface ConnectionAccess {
   switches: AccessStore;
   launch?: LaunchService;
 
+  review?: ToolReview;
+
   changed(): void;
 }
 
@@ -297,6 +347,16 @@ export interface ConnectionService {
     reference?: string,
     scope?: Scope | null,
   ): Promise<z.infer<typeof toolListSchema>>;
+  toolChanges(reference: string): Promise<ToolChangeView[]>;
+  reviewTools(
+    reference: string,
+    decision: ReviewDecision,
+    picks: readonly ReviewPick[] | null,
+    by: string,
+  ): { connection: Connection; tools: string[] };
+  reviewing(reference: string): boolean;
+  setToolReview(reference: string, on: boolean, by: string): boolean;
+  toolReview(): ToolReviewSummary;
 }
 
 export function createConnectionService(
@@ -305,6 +365,17 @@ export function createConnectionService(
   access: ConnectionAccess,
 ): ConnectionService {
   const { switches } = access;
+  const changesOf = (connection: {
+    id: string;
+    slug: string;
+  }): ToolChangeView[] => {
+    const off = switches.disabledTools([connection.id]).get(connection.id);
+    return (access.review?.changes(connection.id) ?? []).map((change) => ({
+      connection: connection.slug,
+      ...change,
+      enabled: off?.has(change.tool) !== true,
+    }));
+  };
   const launchOf = (connection: StoredConnection): Connection["launch"] => {
     if (connection.command === null) return null;
     const missingValues = (() => {
@@ -429,6 +500,12 @@ export function createConnectionService(
       const before = get(reference);
       const connection = store.update(before.id, update);
       if (connection.url !== before.url) access.oauth.forget(connection.id);
+      if (
+        connection.url !== before.url ||
+        JSON.stringify(connection.command) !== JSON.stringify(before.command)
+      ) {
+        access.review?.rebaseline(connection.id, "address");
+      }
       await gateway.forget(connection.id);
       if (connection.command !== null) await access.launch?.stop(connection.id);
       access.changed();
@@ -460,6 +537,7 @@ export function createConnectionService(
       const connection = get(reference);
       store.remove(connection.id);
       switches.forget(connection.id);
+      access.review?.forget(connection.id);
       access.oauth.forget(connection.id);
       await gateway.forget(connection.id);
       if (connection.command !== null)
@@ -558,13 +636,77 @@ export function createConnectionService(
       return launchService().logs(connection.id);
     },
     test: (reference) => probe(get(reference).id),
+    async toolChanges(reference) {
+      const connection = get(reference);
+      await gateway.listTools(null, {
+        includeDisabled: true,
+        only: connection.id,
+      });
+      return changesOf(connection);
+    },
+    reviewTools(reference, decision, picks, by) {
+      const connection = get(reference);
+      const tools =
+        access.review?.decide(connection.id, decision, picks, by) ?? [];
+      if (tools.length > 0) access.changed();
+      return { connection: get(connection.id), tools };
+    },
+    reviewing: (reference) =>
+      access.review?.reviewing(get(reference).id) ?? false,
+    setToolReview(reference, on, by) {
+      const connection = get(reference);
+      const changed =
+        access.review?.setReviewing(connection.id, on, by) ?? false;
+      if (changed) access.changed();
+      return changed;
+    },
+    toolReview() {
+      const { review } = access;
+      if (review === undefined) return {};
+      const ids = store.list().map((connection) => connection.id);
+      const held = review.held(ids);
+      const off = switches.disabledTools(ids);
+      const summary: ToolReviewSummary = {};
+      for (const id of ids) {
+        const reviewing = review.reviewing(id);
+        const tools = held.get(id);
+        const pending =
+          tools === undefined
+            ? 0
+            : review
+                .changes(id)
+                .filter(
+                  (change) =>
+                    !change.keptHidden &&
+                    off.get(id)?.has(change.tool) !== true,
+                ).length;
+        if (!reviewing || pending > 0) summary[id] = { reviewing, pending };
+      }
+      return summary;
+    },
     async tools(reference, scope = null) {
       const only = reference === undefined ? null : get(reference);
-      const { tools, failed } = await gateway.listTools(scope, {
+      const { tools, held, failed } = await gateway.listTools(scope, {
         includeDisabled: scope === null,
         ...(only === null ? {} : { only: only.id }),
       });
+      const waiting = new Map<string, WaitingTools>();
+      for (const entry of held) {
+        if (!entry.enabled) continue;
+        if (only !== null && entry.connection.id !== only.id) continue;
+        const group = waiting.get(entry.connection.id) ?? {
+          connection: entry.connection.slug,
+          name: entry.connection.name,
+          tools: [],
+        };
+        group.tools.push(entry.tool);
+        waiting.set(entry.connection.id, group);
+      }
       return {
+        ...(scope === null && only !== null
+          ? { changes: changesOf(only) }
+          : {}),
+        ...(waiting.size === 0 ? {} : { waiting: [...waiting.values()] }),
         tools: tools
           .filter((entry) => only === null || entry.connection.id === only.id)
           .map((entry) => ({
