@@ -34,7 +34,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Scope } from "../access.js";
-import { NeedsSignInError } from "../oauth/errors.js";
+import { CredentialsRefusedError, NeedsSignInError } from "../oauth/errors.js";
 import type { SignInNeed, SignInSubject } from "../oauth/errors.js";
 import type { Resolve } from "../oauth/guard.js";
 import type { SecretBox } from "../secrets.js";
@@ -1764,6 +1764,8 @@ export function createGateway(options: GatewayOptions): Gateway {
           refused,
         );
       }
+      if (error instanceof CredentialsRefusedError)
+        return failed(error.message);
       if (!(error instanceof NeedsSignInError)) throw error;
       const { threadId } = principal;
       if (options.askSignIn === undefined || threadId === null) {

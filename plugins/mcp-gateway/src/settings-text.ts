@@ -83,6 +83,27 @@ export interface MachineSummary {
   clientId: string;
   kind: "secret" | "key";
   setAt: number;
+  refusedAt?: number | null;
+  hasToken?: boolean;
+}
+
+export type MachineSetupState = "signed_in" | "refused" | "no_token" | "failed";
+
+export function machineSetupProblem(
+  name: string,
+  result: { state: MachineSetupState; error: string | null },
+): string | null {
+  const said = result.error ?? "no answer";
+  switch (result.state) {
+    case "signed_in":
+      return null;
+    case "refused":
+      return `Stored, but ${name} did not accept them: ${said}`;
+    case "no_token":
+      return `Stored, but ${result.error ?? "bb has no token yet. bb will try again on the next call."}`;
+    case "failed":
+      return `Stored, and bb got a token, but ${name} did not answer: ${said}`;
+  }
 }
 
 function when(at: number): string {
@@ -93,7 +114,11 @@ function when(at: number): string {
 }
 
 export function machineLabel(machine: MachineSummary): string {
-  return `As bb (client ${machine.clientId}) · ${machine.kind === "key" ? "private key" : "client secret"} stored ${when(machine.setAt)}`;
+  const noToken =
+    machine.hasToken === false && (machine.refusedAt ?? null) === null
+      ? " · no token yet"
+      : "";
+  return `As bb (client ${machine.clientId}) · ${machine.kind === "key" ? "private key" : "client secret"} stored ${when(machine.setAt)}${noToken}`;
 }
 
 export function credentialsRefusedText(refusedAt: number): string {

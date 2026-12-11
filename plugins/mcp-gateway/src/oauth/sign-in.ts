@@ -50,6 +50,7 @@ export type ClientCredentialsInput = z.infer<
 export const clientCredentialsResultSchema = z.strictObject({
   connection: z.string(),
   ok: z.boolean(),
+  state: z.enum(["signed_in", "refused", "no_token", "failed"]),
   error: z.string().nullable(),
 });
 export type ClientCredentialsResult = z.infer<
@@ -180,12 +181,20 @@ export function createSignInService(deps: {
       await deps.gateway().forget(connection.id);
       const probe = await deps.gateway().probe(deps.target(connection));
       const error = probe.ok ? null : probe.error;
+      const machine = oauth.machines().get(connection.id);
+      const state = probe.ok
+        ? "signed_in"
+        : (machine?.refusedAt ?? null) !== null
+          ? "refused"
+          : machine?.hasToken === true
+            ? "failed"
+            : "no_token";
       deps.changed({
         connectionId: connection.id,
         outcome: probe.ok ? "signed_in" : "failed",
         message: error,
       });
-      return { connection: connection.id, ok: probe.ok, error };
+      return { connection: connection.id, ok: probe.ok, state, error };
     },
     async signOut(reference) {
       const connection = resolve(reference);

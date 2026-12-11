@@ -35,6 +35,16 @@ export class CredentialsRefusedError extends UnauthorizedError {
   }
 }
 
+export class MachineTokenError extends UnauthorizedError {
+  constructor(
+    readonly connection: SignInSubject,
+    message: string,
+  ) {
+    super(message);
+    this.name = "MachineTokenError";
+  }
+}
+
 export type SignInFailure =
   | "not_offered"
   | "unsafe_server"
