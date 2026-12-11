@@ -1005,8 +1005,7 @@ describe("Settings: signing in", () => {
   const SERVER_B = "https://login.example/tenants/notes";
   const choose = {
     status: "choose_server",
-    message:
-      "Notes API lists 2 authorization servers. Choose where to sign in.",
+    message: "Notes lists 2 authorization servers. Choose where to sign in.",
     options: [
       { url: SERVER_A, label: SERVER_A },
       { url: `${SERVER_B}/`, label: SERVER_B },

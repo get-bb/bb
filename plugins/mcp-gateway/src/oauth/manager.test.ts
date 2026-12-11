@@ -1292,6 +1292,26 @@ describe("choosing between authorization servers", () => {
     expect(made.auth.requests).toEqual([]);
   });
 
+  it("names the connection, not the server's resource_name, in every message that asks to choose", async () => {
+    const { made } = twoServers({ protect: { resourceName: "Notes Cloud" } });
+    const messages = [(await chosen(made.begin())).message];
+    await made.finish(
+      await made.visit(
+        await made.begin({ authorizationServer: made.auth.issuer }),
+      ),
+    );
+    made.server.pointAt([OTHER]);
+    messages.push((await chosen(made.begin())).message);
+    made.server.pointAt([OTHER, "http://third-auth.localhost"]);
+    messages.push((await chosen(made.begin())).message);
+    expect(messages).toEqual([
+      "Notes lists 2 authorization servers. Choose where to sign in.",
+      "Notes now signs in at http://other-auth.localhost instead of http://auth.localhost.",
+      "Notes no longer signs in at http://auth.localhost. Choose where to sign in.",
+    ]);
+    expect(messages.join(" ")).not.toContain("Notes Cloud");
+  });
+
   it("asks again when the chosen server leaves the list, even when only one is left", async () => {
     const made = rig();
     await made.signIn();
