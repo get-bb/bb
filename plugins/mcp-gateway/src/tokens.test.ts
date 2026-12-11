@@ -241,6 +241,18 @@ describe("a thread's stored token", () => {
 describe("tokens the CLI prints", () => {
   const HOSTLESS = { threadId: null, projectId: null, hostId: null };
 
+  it("never get an id the CLI would read as an option", () => {
+    const tokens = createSessionTokens(createSecretBox(randomBytes(32)), {
+      db: database(),
+    });
+    const ids = Array.from(
+      { length: 2000 },
+      () => tokens.mint({ ...HOSTLESS, ttlMs: 600_000 }).id,
+    );
+    expect(ids.filter((id) => id.startsWith("-"))).toEqual([]);
+    expect(new Set(ids.map((id) => id.slice(0, 1))).size).toBeGreaterThan(50);
+  });
+
   it("are stored as a hash only, listed without their secret, and revoked at once", () => {
     let now = 5_000_000;
     const db = database();
