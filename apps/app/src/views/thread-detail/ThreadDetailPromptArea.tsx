@@ -26,6 +26,8 @@ import type {
   PermissionMode,
   ReasoningLevel,
   ServiceTier,
+  SessionOptionSelections,
+  SessionOptionValue,
   PendingInteraction,
   PromptInput,
   ThreadQueuedMessage,
@@ -49,6 +51,7 @@ import type { ComposerSubmitExtras } from "@get-bb/plugin-sdk/internal/composer-
 import {
   readExecutionSelection,
   resolveComposerSelectionDeadline,
+  sessionOptionChanges,
   useCommittedComposerState,
   waitForSettledComposerState,
   waitUntilComposerStateSettled,
@@ -189,6 +192,7 @@ export interface ThreadDetailSentMessageEdit {
 }
 
 const NO_SESSION_OPTION_SELECTIONS: SessionOptionChoices = {};
+const NO_SESSION_OPTIONS: readonly ThreadTimelineSessionOption[] = [];
 const EMPTY_QUEUED_MESSAGES: readonly ThreadQueuedMessage[] = [];
 const NO_INLINE_EDITOR_SELECTION: ExperimentalComposerSelection = {};
 
@@ -315,9 +319,12 @@ interface ThreadComposerSelectionState extends CommittedComposerState {
   serviceTier: ServiceTier | undefined;
   supportsServiceTier: boolean;
   permissionMode: PermissionMode;
+  sessionOptions: SessionOptionSelections;
+  availableSessionOptions: readonly ThreadTimelineSessionOption[];
   providerIds: readonly string[];
   isHandoffSelection: boolean;
   changeProvider: (providerId: string) => void;
+  changeSessionOption: (optionId: string, value: SessionOptionValue) => void;
   changeModel: (model: string) => void;
   handoffSelect: (selection: ModelReasoningPickerHandoffSelection) => void;
   changeReasoning: (level: ReasoningLevel) => void;
@@ -429,6 +436,17 @@ async function applyThreadComposerSelection(
   const providerMatches =
     selection.providerId === undefined ||
     state.selectedProviderId === selection.providerId;
+  if (providerMatches && selection.experimental_sessionOptions) {
+    await ensureSettled();
+    for (const [optionId, value] of sessionOptionChanges(
+      state.availableSessionOptions,
+      state.sessionOptions,
+      selection.experimental_sessionOptions,
+    )) {
+      state.changeSessionOption(optionId, value);
+      await settle(false);
+    }
+  }
   if (providerMatches && selection.model !== undefined) {
     await ensureSettled();
     if (state.isHandoffSelection) {
@@ -761,6 +779,9 @@ export function ThreadDetailPromptArea({
           ),
     [isHandoffSelection, sessionOptionChoices.choices, sessionOptions],
   );
+  const selectableSessionOptions = isHandoffSelection
+    ? NO_SESSION_OPTIONS
+    : (sessionOptions ?? NO_SESSION_OPTIONS);
   const pickerSessionOptionSections = useMemo(
     () =>
       buildSessionOptionMenuSections(
@@ -1200,9 +1221,12 @@ export function ThreadDetailPromptArea({
       serviceTier,
       supportsServiceTier,
       permissionMode,
+      sessionOptions: liveSessionOptionSelections,
+      availableSessionOptions: selectableSessionOptions,
       providerIds,
       isHandoffSelection,
       changeProvider: handleProviderChange,
+      changeSessionOption: sessionOptionChoices.choose,
       changeModel: handleModelChange,
       handoffSelect: handleHandoffSelect,
       changeReasoning: setReasoningLevel,
@@ -1218,9 +1242,11 @@ export function ThreadDetailPromptArea({
         serviceTier,
         supportsServiceTier,
         permissionMode,
+        sessionOptions: liveSessionOptionSelections,
       }),
     [
       effectiveSelectedModel,
+      liveSessionOptionSelections,
       permissionMode,
       reasoningLevel,
       selectedProviderId,
@@ -1964,6 +1990,7 @@ export function ThreadDetailPromptArea({
             serviceTier: inlineEditingQueuedMessage.serviceTier,
             supportsServiceTier,
             permissionMode: inlineEditingQueuedMessage.permissionMode,
+            sessionOptions: NO_SESSION_OPTION_SELECTIONS,
           })
         : NO_INLINE_EDITOR_SELECTION,
     [inlineEditingQueuedMessage, supportsServiceTier, thread.providerId],
@@ -2118,6 +2145,7 @@ export function ThreadDetailPromptArea({
         serviceTier,
         supportsServiceTier,
         permissionMode,
+        sessionOptions: NO_SESSION_OPTION_SELECTIONS,
       }),
     [
       effectiveSelectedModel,

@@ -2016,6 +2016,75 @@ describe("ThreadDetailPromptArea", () => {
     expect(mocks.setPermissionMode).toHaveBeenCalledWith("full");
   });
 
+  it("reads and applies both picker and mode-category session options via setSelection and omits them in handoff", async () => {
+    const sessionOptions: ThreadTimelineSessionOption[] = [
+      {
+        type: "boolean",
+        id: "daybreak",
+        label: "Daybreak",
+        description: null,
+        category: null,
+        value: false,
+        pendingValue: null,
+      },
+      {
+        type: "select",
+        id: "mode",
+        label: "Mode",
+        description: null,
+        category: "mode",
+        value: "agent",
+        pendingValue: null,
+        values: [
+          { id: "agent", label: "Agent", description: null, group: null },
+          { id: "plan", label: "Plan", description: null, group: null },
+        ],
+      },
+    ];
+    renderPromptArea({ sessionOptions });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Capture plugin host" }),
+    );
+    const host = mocks.pluginComposerHost!;
+    expect(host.getSelection?.()).toMatchObject({
+      experimental_sessionOptions: { daybreak: false, mode: "agent" },
+    });
+
+    const updated = await settledSelection(
+      host.setSelection!({
+        experimental_sessionOptions: {
+          daybreak: true,
+          mode: "plan",
+          unknown: true,
+        },
+      }),
+    );
+
+    expect(updated.experimental_sessionOptions).toEqual({
+      daybreak: true,
+      mode: "plan",
+    });
+    expect(mocks.updateThreadMutate).toHaveBeenCalledWith(
+      { id: "thr_1", sessionOptions: { daybreak: true } },
+      expect.objectContaining({ onError: expect.any(Function) }),
+    );
+    expect(mocks.updateThreadMutate).toHaveBeenCalledWith(
+      { id: "thr_1", sessionOptions: { mode: "plan" } },
+      expect.objectContaining({ onError: expect.any(Function) }),
+    );
+
+    mocks.updateThreadMutate.mockClear();
+    const handoff = await settledSelection(
+      host.setSelection!({
+        providerId: "claude-code",
+        model: "claude-opus-5",
+        experimental_sessionOptions: { daybreak: false, mode: "agent" },
+      }),
+    );
+    expect(handoff.experimental_sessionOptions).toBeUndefined();
+    expect(mocks.updateThreadMutate).not.toHaveBeenCalled();
+  });
+
   it("creates a new thread with a changed model from the same provider", async () => {
     mocks.promptDraft.text = "Keep going";
     mocks.createThreadMutateAsync.mockResolvedValue({

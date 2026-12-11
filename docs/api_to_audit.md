@@ -3736,14 +3736,20 @@ Docs: `frontend-renderer-slots.md`, `frontend-components.md`.
 ## `experimental_ProviderModelPicker` (`@get-bb/plugin-sdk/app`)
 
 bb's execution picker as a controlled
-`{ providerId, model, reasoningLevel, serviceTier? }` component. It has
-optional host/environment `routing`, `allowProviderChange`, `align`,
-`disabled` and `mixed`, and the composer's catalog and normalization policy.
-`mixed` (SDK 0.6.227) shows "Mixed" with no model checked and hides
-reasoning and speed until the user picks a model, for a picker that stands
-for several threads with different settings; the picker reports nothing
-until that pick. Bulk reply is the caller; core's `ModelReasoningPicker`
-takes the same flag.
+`{ providerId, model, reasoningLevel, serviceTier?, sessionOptions? }`
+component. It has optional host/environment/project `routing`,
+`allowProviderChange`, `align`, `disabled`, `mixed` and `showSessionOptions`,
+and the composer's catalog and normalization policy. `mixed` (SDK 0.6.227)
+shows "Mixed" with no model checked and hides reasoning, speed and agent
+options until the user picks a model, for a picker that stands for several
+threads with different settings; the picker reports nothing until that pick.
+Bulk reply is the caller; core's `ModelReasoningPicker` takes the same flag.
+`showSessionOptions` (defaults to `false`) opts in to showing the selected
+model's picker-placed agent options (such as Codex Daybreak); emitted values
+then carry their effective values on `sessionOptions` when the provider
+declares any, and a provider switch resets them to the target provider's
+defaults. No bundled plugin opts in yet; external model-preset plugins are
+the target callers.
 
 Docs: `frontend-components.md`.
 
@@ -3775,6 +3781,12 @@ Docs: `frontend-components.md`.
 6. **Mixed.** One flag stands for "these threads' model, reasoning or speed
    differ". Confirm a caller never needs to keep a shared model while only
    reasoning differs, which this cannot express.
+7. **Agent options opt-in.** `showSessionOptions` defaults to `false` so
+   callers that do not persist `sessionOptions` (Tasks, Automations, Bulk
+   reply) do not show controls whose values would be discarded. Decide
+   whether those plugins should opt in and whether showing them should become
+   the default. Confirm that emitting every shown option's effective value,
+   rather than only the ones the user changed, is what callers want to store.
 
 ## `experimental_PermissionModePicker` (`@get-bb/plugin-sdk/app`)
 
@@ -5526,6 +5538,35 @@ Docs: `frontend-hooks-and-ui.md` (`setSelection` and the `selection` read).
    should distinguish them.
 7. **Selection read.** Audit snapshot identity across provider catalog
    reconciliation and off-screen composer lifetimes.
+
+## `ComposerSelection.experimental_sessionOptions`
+
+All session options the composer offers for the selected provider and model,
+keyed by option id, matching `NewThreadRequest.sessionOptions` — both
+picker-placed options (such as Codex's Daybreak toggle) and footer
+`mode`-category options (such as ACP session modes). The `selection` read
+reports every offered option's effective value and omits the field when the
+composer offers none. Queued-message and sent-message editors omit it.
+`setSelection` applies each entry after the provider and before the model,
+only when the composer ends up on the requested provider. It goes through
+the same `setSessionOption` / session-option `choose` handlers the composer's
+picker and footer mode controls call in `NewThreadComposer` and
+`ThreadDetailPromptArea`, one settled change at a time. Unknown option ids
+and values the option does not accept are ignored. A thread composer in a
+provider handoff shows no session options and applies none. No bundled plugin
+calls it yet; external model-preset plugins are the target callers.
+
+Docs: `frontend-hooks-and-ui.md` (`selection`, `setSelection`).
+
+**Audit before stabilizing.**
+
+1. **Silent drops.** Ignored ids and values are only visible by comparing the
+   returned selection. Decide whether `setSelection` should report them.
+2. **Handoff.** Options are not carried into a cross-provider handoff. Confirm
+   that plugins do not expect them to apply to the handoff's next turn.
+3. **Value contract.** Values reuse `SessionOptionSelections` from
+   `@bb/domain`. Confirm that type is stable enough to expose before the
+   prefix drops.
 
 ## Desktop browser control
 

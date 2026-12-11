@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ThreadTimelineSessionOption } from "@bb/server-contract";
 import {
   createCommittedStateObserver,
   readExecutionSelection,
+  sessionOptionChanges,
 } from "./composer-selection-settle";
 
 interface State {
@@ -40,6 +42,7 @@ describe("readExecutionSelection", () => {
         serviceTier: "fast",
         supportsServiceTier: false,
         permissionMode: "auto",
+        sessionOptions: {},
       }),
     ).toEqual({ reasoningLevel: "medium", permissionMode: "auto" });
     expect(
@@ -50,6 +53,7 @@ describe("readExecutionSelection", () => {
         serviceTier: "fast",
         supportsServiceTier: true,
         permissionMode: "full",
+        sessionOptions: { daybreak: true, mode: "plan" },
       }),
     ).toEqual({
       providerId: "codex",
@@ -57,6 +61,57 @@ describe("readExecutionSelection", () => {
       reasoningLevel: "high",
       serviceTier: "fast",
       permissionMode: "full",
+      experimental_sessionOptions: { daybreak: true, mode: "plan" },
     });
+  });
+});
+
+describe("sessionOptionChanges", () => {
+  const base = {
+    label: "Option",
+    description: null,
+    category: null,
+    pendingValue: null,
+  };
+  const options: ThreadTimelineSessionOption[] = [
+    { ...base, id: "daybreak", type: "boolean", value: false },
+    {
+      ...base,
+      id: "mode",
+      category: "mode",
+      type: "select",
+      value: "build",
+      values: [
+        { id: "build", label: "Build", description: null, group: null },
+        { id: "plan", label: "Plan", description: null, group: null },
+      ],
+    },
+  ];
+
+  it("keeps only offered options (including mode-category) whose requested value is accepted and differs", () => {
+    expect(
+      sessionOptionChanges(
+        options,
+        { daybreak: false, mode: "build" },
+        { daybreak: true, mode: "build", unknown: true },
+      ),
+    ).toEqual([["daybreak", true]]);
+    expect(
+      sessionOptionChanges(
+        options,
+        { daybreak: false, mode: "build" },
+        { daybreak: "yes", mode: "missing" },
+      ),
+    ).toEqual([]);
+    expect(
+      sessionOptionChanges(
+        options,
+        { daybreak: true, mode: "build" },
+        { daybreak: false, mode: "plan" },
+      ),
+    ).toEqual([
+      ["daybreak", false],
+      ["mode", "plan"],
+    ]);
   });
 });

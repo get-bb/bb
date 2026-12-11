@@ -5690,9 +5690,12 @@ export interface PluginComposerApi {
    *
    * In the new-thread composer the project is switched first and awaited
    * (attachments are copied to the new project), then the environment and
-   * machine are applied to the new project, then provider, model, reasoning
-   * level, service tier and permission mode. A provider change reloads the
-   * model catalog before the model and reasoning level are applied to it.
+   * machine are applied to the new project, then provider, session options,
+   * model, reasoning level, service tier and permission mode. A provider
+   * change reloads the model catalog before the session options, model and
+   * reasoning level are applied to it. Session options are applied before the
+   * model so a model that only runs with one value of an option (a Daybreak
+   * model, for example) is not switched away from.
    * Because the project switch remounts plugin surfaces, the returned
    * promise is owned by the composer and still resolves after the calling
    * component has unmounted.
@@ -5762,6 +5765,22 @@ export interface ComposerSelection {
    */
   serviceTier?: ServiceTier;
   permissionMode?: PermissionMode;
+  /**
+   * Session options the composer offers for the selected provider and model,
+   * keyed by option id (`{ daybreak: true }` for Codex Daybreak, `{ mode:
+   * "plan" }` for an agent's session mode), in the shape
+   * `NewThreadRequest.sessionOptions` takes. Includes both options shown in
+   * the model picker and `mode`-category options shown in the composer footer.
+   *
+   * Read, it holds the effective value of every such option and is absent
+   * when the composer offers none, in queued-message and sent-message editors,
+   * and during a cross-provider handoff. Passed to `setSelection`, each entry
+   * is applied as if chosen by hand, after provider settlement and before
+   * `model`, and only once the composer is on the requested provider; an
+   * option that provider does not offer and a value its option does not accept
+   * are ignored, and options left out keep their current value.
+   */
+  experimental_sessionOptions?: SessionOptionSelections;
 }
 
 /** What `submit` adds to pressing Enter. Every field combines with the others. */
@@ -5857,6 +5876,14 @@ export interface ExperimentalProviderModelPickerValue {
    * id the provider declares; `"default"` when the selected model offers none.
    */
   serviceTier?: ServiceTier;
+  /**
+   * Effective values of the picker-placed agent options the selected model
+   * declares (such as `{ daybreak: true }` for Codex Daybreak), keyed by
+   * option id in the shape `NewThreadRequest.sessionOptions` takes. Present
+   * only when `showSessionOptions` is true and the selected provider/model
+   * declares at least one picker-placed option.
+   */
+  sessionOptions?: SessionOptionSelections;
 }
 
 /**
@@ -5895,6 +5922,14 @@ export interface ExperimentalProviderModelPickerProps {
    * `onChange` reports that pick.
    */
   mixed?: boolean;
+  /**
+   * Show the selected model's picker-placed agent options (such as Codex's
+   * Daybreak toggle) and report their effective values on `value.sessionOptions`
+   * in `onChange`. Defaults to false so callers that do not persist
+   * `sessionOptions` do not show controls whose values would be discarded.
+   * Provider switches reset them to the target provider's defaults.
+   */
+  showSessionOptions?: boolean;
   className?: string;
 }
 

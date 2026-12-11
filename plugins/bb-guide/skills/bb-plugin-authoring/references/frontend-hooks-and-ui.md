@@ -92,7 +92,13 @@ Hooks:
   - Selection: `selection` is the current picker snapshot and updates reactively
     when the user or `setSelection` changes it. It contains the provider, model,
     reasoning level, service tier, and permission mode where available, plus
-    project and environment in a new-thread composer. Queued-message and
+    project and environment in a new-thread composer.
+    `experimental_sessionOptions` holds the effective values of all session
+    options the composer offers for the selected provider and model—both
+    picker-placed options (such as `{ daybreak: true }` for Codex Daybreak)
+    and footer `mode`-category options (such as `{ mode: "plan" }`), matching
+    `NewThreadRequest.sessionOptions`—and is absent when the composer offers
+    none or is in a cross-provider handoff. Queued-message and
     sent-message editors report their read-only pickers: the thread's provider
     with the queued message's or the thread composer's settings. Missing keys
     mean the corresponding picker has no selected value; `null` means this
@@ -126,9 +132,13 @@ Hooks:
     shows its usual error toast. The queued-message and sent-message editors
     reject.
   - `setSelection({ projectId?, environment?, providerId?, model?,
-    reasoningLevel?, serviceTier?, permissionMode? })` sets the pickers as if
-    picked by hand and resolves with the settled selection; omitted fields keep
-    their current values. It rejects in a
+    reasoningLevel?, serviceTier?, permissionMode?,
+    experimental_sessionOptions? })` sets the pickers as if picked by hand and
+    resolves with the settled selection; omitted fields keep their current
+    values. Session options apply after the provider and before the model, only
+    when the composer ends up on the requested provider; an option it does not
+    offer, or a value that option does not accept, is ignored, and options left
+    out keep their value. It rejects in a
     queued-message editor. `onSubmitted(listener)` observes successful local
     submissions.
   - Lifetime: a handle writes to its own composer's draft. Thread and

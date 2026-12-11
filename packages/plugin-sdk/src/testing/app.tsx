@@ -1,4 +1,5 @@
 import { experimental_PluginRpcCallError } from "../rpc-contract.js";
+import type { SessionOptionSelections } from "@bb/domain";
 import { invalidateTags, pluginTagScope } from "@bb/query-tags";
 import { QueryClient } from "@tanstack/react-query";
 import {
@@ -1291,6 +1292,25 @@ function TestFollowUpComposer({
   );
 }
 
+function formatTestSessionOptions(options: SessionOptionSelections): string {
+  return Object.entries(options)
+    .map(([id, value]) => `${id}=${String(value)}`)
+    .join(",");
+}
+
+function parseTestSessionOptions(text: string): SessionOptionSelections {
+  const options: SessionOptionSelections = {};
+  for (const assignment of text.split(",")) {
+    const separator = assignment.indexOf("=");
+    if (separator <= 0) continue;
+    const id = assignment.slice(0, separator).trim();
+    if (id.length === 0) continue;
+    const raw = assignment.slice(separator + 1).trim();
+    options[id] = raw === "true" ? true : raw === "false" ? false : raw;
+  }
+  return options;
+}
+
 function TestProviderModelPicker({
   value,
   onChange,
@@ -1299,20 +1319,26 @@ function TestProviderModelPicker({
   align = "start",
   disabled,
   mixed,
+  showSessionOptions = false,
   className,
 }: ExperimentalProviderModelPickerProps) {
   const [draft, setDraft] = useState(value);
   const { providerId, model, reasoningLevel, serviceTier } = value;
-  useEffect(
-    () =>
-      setDraft({
-        providerId,
-        model,
-        reasoningLevel,
-        ...(serviceTier === undefined ? {} : { serviceTier }),
-      }),
-    [providerId, model, reasoningLevel, serviceTier],
-  );
+  const sessionOptionsText =
+    showSessionOptions && value.sessionOptions !== undefined
+      ? formatTestSessionOptions(value.sessionOptions)
+      : "";
+  const [draftSessionOptionsText, setDraftSessionOptionsText] =
+    useState(sessionOptionsText);
+  useEffect(() => {
+    setDraft({
+      providerId,
+      model,
+      reasoningLevel,
+      ...(serviceTier === undefined ? {} : { serviceTier }),
+    });
+    setDraftSessionOptionsText(sessionOptionsText);
+  }, [providerId, model, reasoningLevel, serviceTier, sessionOptionsText]);
   const reasoningLevels = [
     "none",
     "low",
@@ -1340,6 +1366,7 @@ function TestProviderModelPicker({
       data-disabled={disabled ? "true" : "false"}
       data-provider-change-allowed={allowProviderChange ? "true" : "false"}
       data-mixed={mixed ? "true" : "false"}
+      data-show-session-options={showSessionOptions ? "true" : "false"}
       data-align={align}
       className={className}
     >
@@ -1392,7 +1419,33 @@ function TestProviderModelPicker({
           <option value="default">Default</option>
           <option value="fast">Fast</option>
         </select>
-        <button type="button" onClick={() => onChange(draft)}>
+        {showSessionOptions ? (
+          <input
+            aria-label="Agent options"
+            value={draftSessionOptionsText}
+            onChange={(event) => setDraftSessionOptionsText(event.target.value)}
+          />
+        ) : null}
+        <button
+          type="button"
+          onClick={() => {
+            const parsedSessionOptions = showSessionOptions
+              ? parseTestSessionOptions(draftSessionOptionsText)
+              : {};
+            onChange({
+              providerId: draft.providerId,
+              model: draft.model,
+              reasoningLevel: draft.reasoningLevel,
+              ...(draft.serviceTier === undefined
+                ? {}
+                : { serviceTier: draft.serviceTier }),
+              ...(showSessionOptions &&
+              Object.keys(parsedSessionOptions).length > 0
+                ? { sessionOptions: parsedSessionOptions }
+                : {}),
+            });
+          }}
+        >
           Apply execution selection
         </button>
       </fieldset>
@@ -3829,7 +3882,18 @@ export function renderSlot<
       const accepted: ComposerSelection =
         composerScope.kind === "thread" ? rest : { ...selection };
       composerLog.selections.push(accepted);
-      composerSelection = { ...composerSelection, ...accepted };
+      composerSelection = {
+        ...composerSelection,
+        ...accepted,
+        ...(accepted.experimental_sessionOptions === undefined
+          ? {}
+          : {
+              experimental_sessionOptions: {
+                ...composerSelection?.experimental_sessionOptions,
+                ...accepted.experimental_sessionOptions,
+              },
+            }),
+      };
       notifyComposerListeners();
       return composerSelection;
     },

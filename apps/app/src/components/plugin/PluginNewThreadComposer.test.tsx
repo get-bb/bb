@@ -131,6 +131,9 @@ const mocks = vi.hoisted(() => ({
   modelsLoadingListeners: new Set<() => void>(),
   permissionCeiling: undefined as "accept-edits" | "auto" | "full" | undefined,
   modelSessionOptions: undefined as ThreadSessionOption[] | undefined,
+  modelSessionOptionsByModel: undefined as
+    | Record<string, ThreadSessionOption[]>
+    | undefined,
   openCreateDialogThen: vi.fn(),
   serverPlacedProviderOffered: false,
 }));
@@ -412,7 +415,9 @@ vi.mock("@/hooks/queries/system-queries", () => ({
                 model: "gpt-5.6",
                 displayName: "GPT-5.6",
                 isDefault: true,
-                sessionOptions: mocks.modelSessionOptions,
+                sessionOptions:
+                  mocks.modelSessionOptionsByModel?.["gpt-5.6"] ??
+                  mocks.modelSessionOptions,
                 reasoningDiscovery: "known" as const,
                 supportedReasoningEfforts: mocks.unknownReasoning
                   ? []
@@ -426,7 +431,9 @@ vi.mock("@/hooks/queries/system-queries", () => ({
                 model: "gpt-5.6-sol",
                 displayName: "GPT-5.6 Sol",
                 isDefault: false,
-                sessionOptions: mocks.modelSessionOptions,
+                sessionOptions:
+                  mocks.modelSessionOptionsByModel?.["gpt-5.6-sol"] ??
+                  mocks.modelSessionOptions,
                 reasoningDiscovery: "known" as const,
                 supportedReasoningEfforts: mocks.unknownReasoning
                   ? []
@@ -3386,6 +3393,8 @@ describe("NewThreadComposer setSelection", () => {
     mocks.machineProviders = [];
     mocks.modelsLoading = false;
     mocks.permissionCeiling = undefined;
+    mocks.modelSessionOptions = undefined;
+    mocks.modelSessionOptionsByModel = undefined;
     mocks.environmentProviders = [
       CHECKOUT_PROVIDER,
       MANAGED_WORKTREE_SUGAR_PROVIDER,
@@ -3405,6 +3414,8 @@ describe("NewThreadComposer setSelection", () => {
 
   afterEach(() => {
     cleanup();
+    mocks.modelSessionOptions = undefined;
+    mocks.modelSessionOptionsByModel = undefined;
     setComposerSelectionSettleTimeoutForTest(null);
     vi.restoreAllMocks();
   });
@@ -3810,6 +3821,107 @@ describe("NewThreadComposer setSelection", () => {
     expect(
       window.localStorage.getItem("bb.promptbox.permission-mode"),
     ).toBeNull();
+  });
+
+  it("reads and applies both picker and mode-category session options via setSelection", async () => {
+    mocks.modelSessionOptions = [
+      { type: "boolean", id: "daybreak", label: "Daybreak", value: false },
+      {
+        type: "select",
+        id: "mode",
+        label: "Mode",
+        category: "mode",
+        value: "agent",
+        values: [
+          { id: "agent", label: "Agent" },
+          { id: "plan", label: "Plan" },
+        ],
+      },
+    ];
+    render(rootLikeElement("proj_1"));
+
+    expect(currentHost().getSelection?.()).toMatchObject({
+      experimental_sessionOptions: {
+        daybreak: false,
+        mode: "agent",
+      },
+    });
+
+    const updated = await settled(
+      currentHost().setSelection!({
+        experimental_sessionOptions: {
+          daybreak: true,
+          mode: "plan",
+          unknown: true,
+        },
+      }),
+    );
+
+    expect(updated.experimental_sessionOptions).toEqual({
+      daybreak: true,
+      mode: "plan",
+    });
+    expect(currentHost().getSelection?.()?.experimental_sessionOptions).toEqual(
+      {
+        daybreak: true,
+        mode: "plan",
+      },
+    );
+
+    const partial = await settled(
+      currentHost().setSelection!({
+        experimental_sessionOptions: {
+          daybreak: false,
+          mode: "invalid-mode",
+        },
+      }),
+    );
+
+    expect(partial.experimental_sessionOptions).toEqual({
+      daybreak: false,
+      mode: "plan",
+    });
+  });
+
+  it("applies session options before model so an option-gated model stays selected", async () => {
+    mocks.modelSessionOptionsByModel = {
+      "gpt-5.6": [
+        {
+          type: "boolean",
+          id: "daybreak",
+          label: "Daybreak",
+          value: false,
+          fixed: true,
+        },
+      ],
+      "gpt-5.6-sol": [
+        {
+          type: "boolean",
+          id: "daybreak",
+          label: "Daybreak",
+          value: true,
+          fixed: true,
+        },
+      ],
+    };
+    render(rootLikeElement("proj_1"));
+
+    expect(currentHost().getSelection?.()).toMatchObject({
+      model: "gpt-5.6",
+      experimental_sessionOptions: { daybreak: false },
+    });
+
+    const switched = await settled(
+      currentHost().setSelection!({
+        model: "gpt-5.6-sol",
+        experimental_sessionOptions: { daybreak: true },
+      }),
+    );
+
+    expect(switched).toMatchObject({
+      model: "gpt-5.6-sol",
+      experimental_sessionOptions: { daybreak: true },
+    });
   });
 });
 

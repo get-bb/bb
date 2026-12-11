@@ -31,8 +31,8 @@ Host components:
   do not proxy thread data through your own RPC or rebuild the composer.
 - `experimental_ProviderModelPicker` — bb's controlled provider, model, and
   reasoning picker. Props:
-  `{ value: { providerId, model, reasoningLevel, serviceTier? }, onChange,
-  routing?, allowProviderChange?, align?, disabled?, mixed?, className? }`, where `routing` is
+  `{ value: { providerId, model, reasoningLevel, serviceTier?, sessionOptions? }, onChange,
+  routing?, allowProviderChange?, align?, disabled?, mixed?, showSessionOptions?, className? }`, where `routing` is
   `{ kind: "host", hostId }`, `{ kind: "environment", environmentId }`, or
   `{ kind: "project", projectId }`.
   It uses the same live catalog, defaults, capability
@@ -44,6 +44,12 @@ Host components:
   (`"default"`, `"fast"`, Codex `"ultrafast"`); the picker offers the tiers
   the selected model reports and emits `"default"` when the value names a tier
   that model does not offer.
+  Set `showSessionOptions` to also show the selected model's picker-placed
+  agent options, such as Codex's Daybreak toggle. Emitted values then carry
+  their effective values on `sessionOptions` keyed by option id whenever the
+  provider declares any (omitted when it declares none), and a provider switch
+  resets them to that provider's defaults. Leave `showSessionOptions` off
+  (default) when the caller does not persist `sessionOptions`.
   Failed or empty catalogs leave `value` unchanged. Alias it on import for JSX:
 
   ```tsx

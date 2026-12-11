@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { useEffect, useState } from "react";
-import { cleanup, fireEvent, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   PluginAppSlots,
@@ -22,6 +22,7 @@ installTestPluginRuntime();
 const {
   definePluginApp,
   experimental_FileLink: FileLink,
+  experimental_ProviderModelPicker: ProviderModelPicker,
   UrlLink: UrlLink,
   experimental_useAppPanel,
   experimental_useFixedTabTarget,
@@ -97,6 +98,80 @@ function FixedTabProbe() {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+describe("experimental_ProviderModelPicker test runtime", () => {
+  it("hides and omits agent options unless showSessionOptions is true", () => {
+    const onChange = vi.fn();
+    const picker = render(
+      <ProviderModelPicker
+        value={{
+          providerId: "codex",
+          model: "gpt-5.5",
+          reasoningLevel: "medium",
+          serviceTier: "default",
+          sessionOptions: { daybreak: true },
+        }}
+        onChange={onChange}
+      />,
+    );
+
+    expect(picker.queryByRole("textbox", { name: "Agent options" })).toBeNull();
+    fireEvent.click(
+      picker.getByRole("button", { name: "Apply execution selection" }),
+    );
+    expect(onChange).toHaveBeenCalledWith({
+      providerId: "codex",
+      model: "gpt-5.5",
+      reasoningLevel: "medium",
+      serviceTier: "default",
+    });
+  });
+
+  it("shows and emits agent options when showSessionOptions is true", () => {
+    const onChange = vi.fn();
+    const picker = render(
+      <ProviderModelPicker
+        value={{
+          providerId: "codex",
+          model: "gpt-5.5",
+          reasoningLevel: "medium",
+          serviceTier: "default",
+        }}
+        showSessionOptions
+        onChange={onChange}
+      />,
+    );
+
+    const input = picker.getByRole("textbox", { name: "Agent options" });
+    if (!(input instanceof HTMLInputElement)) {
+      throw new Error("Expected Agent options input");
+    }
+    expect(input.value).toBe("");
+    fireEvent.change(input, { target: { value: "daybreak=true, depth=deep" } });
+    fireEvent.click(
+      picker.getByRole("button", { name: "Apply execution selection" }),
+    );
+
+    expect(onChange).toHaveBeenCalledWith({
+      providerId: "codex",
+      model: "gpt-5.5",
+      reasoningLevel: "medium",
+      serviceTier: "default",
+      sessionOptions: { daybreak: true, depth: "deep" },
+    });
+
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.click(
+      picker.getByRole("button", { name: "Apply execution selection" }),
+    );
+    expect(onChange).toHaveBeenLastCalledWith({
+      providerId: "codex",
+      model: "gpt-5.5",
+      reasoningLevel: "medium",
+      serviceTier: "default",
+    });
+  });
 });
 
 function Panel({ subPath }: PluginNavPanelProps) {
@@ -1589,6 +1664,24 @@ describe("renderSlot", () => {
       model: "gpt-5",
       reasoningLevel: "high",
       permissionMode: "full",
+    });
+    await expect(
+      setSelection({ experimental_sessionOptions: { daybreak: true } }),
+    ).resolves.toEqual({
+      providerId: "codex",
+      model: "gpt-5",
+      reasoningLevel: "high",
+      permissionMode: "full",
+      experimental_sessionOptions: { daybreak: true },
+    });
+    await expect(
+      setSelection({ experimental_sessionOptions: { mode: "plan" } }),
+    ).resolves.toEqual({
+      providerId: "codex",
+      model: "gpt-5",
+      reasoningLevel: "high",
+      permissionMode: "full",
+      experimental_sessionOptions: { daybreak: true, mode: "plan" },
     });
     expect(
       threadSlot.getByTestId("listed-composer-selection").textContent,

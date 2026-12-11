@@ -41,6 +41,8 @@ import {
   type ProjectExecutionDefaults,
   type ReasoningLevel,
   type ServiceTier,
+  type SessionOptionSelections,
+  type SessionOptionValue,
 } from "@bb/domain";
 import type {
   ExperimentalComposerSelection,
@@ -53,6 +55,7 @@ import type {
   SystemEnvironmentProvider,
   SystemExecutionOptionsModelLoadError,
   RecordTelemetryEventRequest,
+  ThreadTimelineSessionOption,
 } from "@bb/server-contract";
 import type { ProjectSelectorCreateProjectConfig } from "@/components/pickers/ProjectSelector";
 import {
@@ -68,6 +71,7 @@ import {
   buildSessionOptionMenuSections,
   declaredSessionOptionViews,
   SessionOptionsMenu,
+  sessionOptionViewSelections,
   splitSessionOptionsByPlacement,
   type SessionOptionChoices,
 } from "@/components/pickers/SessionOptionsMenu";
@@ -87,6 +91,7 @@ import type { ComposerSubmitExtras } from "@get-bb/plugin-sdk/internal/composer-
 import {
   readExecutionSelection,
   resolveComposerSelectionDeadline,
+  sessionOptionChanges,
   useCommittedComposerState,
   waitForSettledComposerState,
   waitUntilComposerStateSettled,
@@ -189,6 +194,8 @@ interface NewThreadComposerSelectionState extends CommittedComposerState {
   serviceTier: ServiceTier | undefined;
   supportsServiceTier: boolean;
   permissionMode: PermissionMode;
+  sessionOptions: SessionOptionSelections;
+  availableSessionOptions: readonly ThreadTimelineSessionOption[];
   submissionEnvironment: NewThreadRequest["environment"] | null;
   providerIds: readonly string[];
   changeProject: (nextProjectId: string) => Promise<ProjectChangeOutcome>;
@@ -197,6 +204,7 @@ interface NewThreadComposerSelectionState extends CommittedComposerState {
     providerMachine: EnvironmentMachineSelection | null,
   ) => void;
   changeProvider: (providerId: string) => void;
+  changeSessionOption: (optionId: string, value: SessionOptionValue) => void;
   changeModel: (model: string) => void;
   changeReasoning: (level: ReasoningLevel) => void;
   changeServiceTier: (tier: ServiceTier | undefined) => void;
@@ -606,6 +614,17 @@ async function applyNewThreadComposerSelection(
   const providerMatches =
     selection.providerId === undefined ||
     state.selectedProviderId === selection.providerId;
+  if (providerMatches && selection.experimental_sessionOptions) {
+    await ensureSettled();
+    for (const [optionId, value] of sessionOptionChanges(
+      state.availableSessionOptions,
+      state.sessionOptions,
+      selection.experimental_sessionOptions,
+    )) {
+      state.changeSessionOption(optionId, value);
+      await settle(false);
+    }
+  }
   if (providerMatches && selection.model !== undefined) {
     await ensureSettled();
     state.changeModel(selection.model);
@@ -1280,20 +1299,30 @@ export function NewThreadComposer({
     setSelectedReuseEnvironmentId(currentReuseEnvironmentId);
   }
   const selectedThreadModel = activeModel?.model ?? selectedModel;
-  const placedSessionOptions = useMemo(
+  const sessionOptionViews = useMemo(
     () =>
-      splitSessionOptionsByPlacement(
-        declaredSessionOptionViews(
-          declaredSessionOptions,
-          sessionOptionSelections,
-          activeModel?.sessionOptions ?? [],
-        ),
+      declaredSessionOptionViews(
+        declaredSessionOptions,
+        sessionOptionSelections,
+        activeModel?.sessionOptions ?? [],
       ),
     [
       activeModel?.sessionOptions,
       declaredSessionOptions,
       sessionOptionSelections,
     ],
+  );
+  const placedSessionOptions = useMemo(
+    () => splitSessionOptionsByPlacement(sessionOptionViews),
+    [sessionOptionViews],
+  );
+  const sessionOptionValues = useMemo(
+    () =>
+      sessionOptionViewSelections(
+        sessionOptionViews,
+        NO_SESSION_OPTION_CHOICES,
+      ),
+    [sessionOptionViews],
   );
   const pickerSessionOptionSections = useMemo(
     () =>
@@ -2108,11 +2137,14 @@ export function NewThreadComposer({
       serviceTier,
       supportsServiceTier,
       permissionMode,
+      sessionOptions: sessionOptionValues,
+      availableSessionOptions: sessionOptionViews,
       submissionEnvironment,
       providerIds,
       changeProject,
       changeEnvironment,
       changeProvider: handleProviderChange,
+      changeSessionOption: setSessionOption,
       changeModel: handleModelChange,
       changeReasoning: handleReasoningChange,
       changeServiceTier: handleServiceTierChange,
@@ -2131,6 +2163,7 @@ export function NewThreadComposer({
         serviceTier,
         supportsServiceTier,
         permissionMode,
+        sessionOptions: sessionOptionValues,
       }),
     }),
     [
@@ -2140,6 +2173,7 @@ export function NewThreadComposer({
       selectedProviderId,
       selectedThreadModel,
       serviceTier,
+      sessionOptionValues,
       submissionEnvironment,
       supportsServiceTier,
     ],

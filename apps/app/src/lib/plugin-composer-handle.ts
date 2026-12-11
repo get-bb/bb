@@ -19,6 +19,7 @@ import {
   permissionModeSchema,
   reasoningLevelSchema,
   serviceTierSchema,
+  sessionOptionSelectionsSchema,
 } from "@bb/domain";
 import { createThreadEnvironmentArgsSchema } from "@bb/server-contract";
 import {
@@ -60,6 +61,7 @@ const composerSelectionSchema = z.object({
   reasoningLevel: reasoningLevelSchema.optional(),
   serviceTier: serviceTierSchema.optional(),
   permissionMode: permissionModeSchema.optional(),
+  experimental_sessionOptions: sessionOptionSelectionsSchema.optional(),
 });
 
 const COMPOSER_SELECTION_FIELD_LABELS: Record<keyof ComposerSelection, string> =
@@ -71,6 +73,7 @@ const COMPOSER_SELECTION_FIELD_LABELS: Record<keyof ComposerSelection, string> =
     reasoningLevel: "reasoning level",
     serviceTier: "service tier",
     permissionMode: "permission mode",
+    experimental_sessionOptions: "session options",
   };
 
 export function parseComposerSelection(selection: unknown): ComposerSelection {

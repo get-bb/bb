@@ -135,68 +135,103 @@ afterEach(() => {
 });
 
 describe("PluginProviderModelPicker", () => {
-  it("resolves provider, default model, reasoning, and service tier atomically", async () => {
-    const { queryClient, wrapper } = createQueryClientTestHarness();
-    const hostId = "host-remote";
-    cacheCatalog(
-      queryClient,
-      "codex",
-      executionOptions([
-        model("gpt-5.5", "OpenAI GPT-5.5", ["medium", "high"], true),
-      ]),
-      hostId,
-    );
-    cacheCatalog(
-      queryClient,
-      "acp-grok",
-      executionOptions([
-        model("grok-4.7", "Grok Agent", ["medium", "high"], true),
-      ]),
-      hostId,
-    );
-    const onChange = vi.fn();
-
-    function ControlledPicker() {
-      const [value, setValue] = useState<ExperimentalProviderModelPickerValue>({
-        providerId: "codex",
-        model: "gpt-5.5",
-        reasoningLevel: "high",
-        serviceTier: "fast",
-      });
-      return (
-        <PluginProviderModelPicker
-          value={value}
-          routing={{ kind: "host", hostId }}
-          className="plugin-picker"
-          onChange={(next) => {
-            onChange(next);
-            setValue(next);
-          }}
-        />
+  it.each([
+    { showSessionOptions: false, optionDefault: false },
+    { showSessionOptions: true, optionDefault: false },
+    { showSessionOptions: true, optionDefault: true },
+  ])(
+    "resolves provider defaults atomically (showSessionOptions=$showSessionOptions, optionDefault=$optionDefault)",
+    async ({ showSessionOptions, optionDefault }) => {
+      const { queryClient, wrapper } = createQueryClientTestHarness();
+      const hostId = "host-remote";
+      cacheCatalog(
+        queryClient,
+        "codex",
+        executionOptions([
+          {
+            ...model("gpt-5.5", "OpenAI GPT-5.5", ["medium", "high"], true),
+            sessionOptions: [
+              {
+                id: "source-option",
+                label: "Source option",
+                type: "boolean",
+                value: true,
+              },
+            ],
+          },
+        ]),
+        hostId,
       );
-    }
+      cacheCatalog(
+        queryClient,
+        "acp-grok",
+        executionOptions([
+          {
+            ...model("grok-4.7", "Grok Agent", ["medium", "high"], true),
+            sessionOptions: [
+              {
+                id: "target-option",
+                label: "Target option",
+                type: "boolean",
+                value: optionDefault,
+              },
+            ],
+          },
+        ]),
+        hostId,
+      );
+      const onChange = vi.fn();
 
-    render(<ControlledPicker />, { wrapper });
-    const trigger = screen.getByRole("button", {
-      name: "Provider, model and reasoning",
-    });
-    expect(trigger.classList.contains("plugin-picker")).toBe(true);
-    expect(trigger.getAttribute("aria-keyshortcuts")).toBeNull();
-    fireEvent.click(trigger);
-    fireEvent.click(screen.getByTitle("Grok Build"));
+      function ControlledPicker() {
+        const [value, setValue] =
+          useState<ExperimentalProviderModelPickerValue>({
+            providerId: "codex",
+            model: "gpt-5.5",
+            reasoningLevel: "high",
+            serviceTier: "fast",
+            ...(showSessionOptions
+              ? { sessionOptions: { "source-option": true } }
+              : {}),
+          });
+        return (
+          <PluginProviderModelPicker
+            value={value}
+            routing={{ kind: "host", hostId }}
+            showSessionOptions={showSessionOptions}
+            className="plugin-picker"
+            onChange={(next) => {
+              onChange(next);
+              setValue(next);
+            }}
+          />
+        );
+      }
 
-    await waitFor(() => {
-      expect(onChange).toHaveBeenCalledTimes(1);
-      expect(onChange).toHaveBeenLastCalledWith({
-        providerId: "acp-grok",
-        model: "grok-4.7",
-        reasoningLevel: "high",
-        serviceTier: "fast",
+      render(<ControlledPicker />, { wrapper });
+      const trigger = screen.getByRole("button", {
+        name: "Provider, model and reasoning",
       });
-    });
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByRole("button", { name: "Agent" })).toBeDefined();
-  });
+      expect(trigger.classList.contains("plugin-picker")).toBe(true);
+      expect(trigger.getAttribute("aria-keyshortcuts")).toBeNull();
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByTitle("Grok Build"));
+
+      await waitFor(() => {
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenLastCalledWith({
+          providerId: "acp-grok",
+          model: "grok-4.7",
+          reasoningLevel: "high",
+          serviceTier: "fast",
+          ...(showSessionOptions
+            ? { sessionOptions: { "target-option": optionDefault } }
+            : {}),
+        });
+      });
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByRole("button", { name: "Agent" })).toBeDefined();
+    },
+  );
 
   it("emits a reconciled tier in the first provider change", async () => {
     const { queryClient, wrapper } = createQueryClientTestHarness();
@@ -593,6 +628,203 @@ describe("PluginProviderModelPicker", () => {
       providerId: "codex",
       model: "gpt-light",
       reasoningLevel: "low",
+    });
+  });
+
+  it("hides agent options when showSessionOptions is omitted even if value carries sessionOptions", () => {
+    const { queryClient, wrapper } = createQueryClientTestHarness();
+    cacheCatalog(
+      queryClient,
+      "codex",
+      executionOptions([
+        {
+          ...model("gpt-5.5", "OpenAI GPT-5.5", ["medium"], true),
+          sessionOptions: [
+            {
+              id: "daybreak",
+              label: "Daybreak",
+              type: "boolean",
+              value: false,
+            },
+          ],
+        },
+        model("gpt-light", "OpenAI GPT Light", ["low"]),
+      ]),
+    );
+    const onChange = vi.fn();
+
+    render(
+      <PluginProviderModelPicker
+        value={{
+          providerId: "codex",
+          model: "gpt-5.5",
+          reasoningLevel: "medium",
+          serviceTier: "default",
+          sessionOptions: { daybreak: true },
+        }}
+        onChange={onChange}
+      />,
+      { wrapper },
+    );
+
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Provider, model and reasoning" }),
+    );
+    expect(screen.queryByRole("switch", { name: "Daybreak" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "GPT Light" }));
+    expect(onChange).toHaveBeenCalledWith({
+      providerId: "codex",
+      model: "gpt-light",
+      reasoningLevel: "low",
+      serviceTier: "default",
+    });
+  });
+
+  it("shows and toggles picker agent options when showSessionOptions is true and omits them for optionless providers", async () => {
+    const { queryClient, wrapper } = createQueryClientTestHarness();
+    cacheCatalog(
+      queryClient,
+      "codex",
+      executionOptions([
+        {
+          ...model("gpt-5.5", "OpenAI GPT-5.5", ["medium", "high"], true),
+          sessionOptions: [
+            {
+              id: "daybreak",
+              label: "Daybreak",
+              type: "boolean",
+              value: false,
+            },
+            {
+              id: "mode",
+              label: "Mode",
+              category: "mode",
+              type: "select",
+              value: "agent",
+              values: [
+                { id: "agent", label: "Agent" },
+                { id: "plan", label: "Plan" },
+              ],
+            },
+          ],
+        },
+      ]),
+    );
+    cacheCatalog(
+      queryClient,
+      "claude-code",
+      executionOptions([model("claude-opus", "Claude Opus", ["high"], true)]),
+    );
+    const onChange = vi.fn();
+
+    function ControlledPicker() {
+      const [value, setValue] = useState<ExperimentalProviderModelPickerValue>({
+        providerId: "codex",
+        model: "gpt-5.5",
+        reasoningLevel: "high",
+        serviceTier: "default",
+      });
+      return (
+        <PluginProviderModelPicker
+          value={value}
+          showSessionOptions
+          onChange={(next) => {
+            onChange(next);
+            setValue(next);
+          }}
+        />
+      );
+    }
+
+    render(<ControlledPicker />, { wrapper });
+
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith({
+        providerId: "codex",
+        model: "gpt-5.5",
+        reasoningLevel: "high",
+        serviceTier: "default",
+        sessionOptions: { daybreak: false },
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Provider, model and reasoning" }),
+    );
+    const toggle = screen.getByRole("switch", { name: "Daybreak" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith({
+        providerId: "codex",
+        model: "gpt-5.5",
+        reasoningLevel: "high",
+        serviceTier: "default",
+        sessionOptions: { daybreak: true },
+      }),
+    );
+
+    fireEvent.click(screen.getByTitle("Claude Code"));
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith({
+        providerId: "claude-code",
+        model: "claude-opus",
+        reasoningLevel: "high",
+      }),
+    );
+  });
+
+  it("hides agent options while mixed is true even when showSessionOptions is true", () => {
+    const { queryClient, wrapper } = createQueryClientTestHarness();
+    cacheCatalog(
+      queryClient,
+      "codex",
+      executionOptions([
+        {
+          ...model("gpt-5.5", "OpenAI GPT-5.5", ["medium"], true),
+          sessionOptions: [
+            {
+              id: "daybreak",
+              label: "Daybreak",
+              type: "boolean",
+              value: false,
+            },
+          ],
+        },
+      ]),
+    );
+    const onChange = vi.fn();
+
+    render(
+      <PluginProviderModelPicker
+        value={{
+          providerId: "codex",
+          model: "gpt-5.5",
+          reasoningLevel: "medium",
+          serviceTier: "default",
+        }}
+        showSessionOptions
+        mixed
+        onChange={onChange}
+      />,
+      { wrapper },
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Provider, model and reasoning" }),
+    );
+    expect(screen.queryByRole("switch", { name: "Daybreak" })).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "GPT-5.5" }));
+    expect(onChange).toHaveBeenCalledWith({
+      providerId: "codex",
+      model: "gpt-5.5",
+      reasoningLevel: "medium",
+      serviceTier: "default",
+      sessionOptions: { daybreak: false },
     });
   });
 });

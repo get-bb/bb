@@ -14,6 +14,7 @@ import {
   type ProviderOptionDescriptor,
   type ReasoningLevel,
   type ServiceTier,
+  type SessionOptionSelections,
 } from "@bb/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -82,9 +83,12 @@ import {
   nextCycleValue,
   previousCycleValue,
 } from "./modelPickerCycle";
-import type {
-  SessionOptionChoice,
-  SessionOptionMenuSection,
+import {
+  declaredSessionOptionViews,
+  sessionOptionViewSelections,
+  splitSessionOptionsByPlacement,
+  type SessionOptionChoice,
+  type SessionOptionMenuSection,
 } from "./SessionOptionsMenu";
 import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 
@@ -98,6 +102,7 @@ interface ResolvedProviderPreview {
   reasoningLevel: ReasoningLevel;
   supportsServiceTier: boolean;
   serviceTierOptions: readonly ProviderOptionDescriptor[];
+  sessionOptions: SessionOptionSelections;
 }
 
 export interface ModelReasoningPickerHandoffSelection {
@@ -559,12 +564,20 @@ export function ModelReasoningPicker({
     const provider = previewQuery.data?.providers.find(
       (candidate) => candidate.id === previewProviderId,
     );
+    const { picker } = splitSessionOptionsByPlacement(
+      declaredSessionOptionViews(
+        previewSelection.declaredSessionOptions,
+        previewSelection.sessionOptionSelections,
+        previewSelection.activeModel?.sessionOptions ?? [],
+      ),
+    );
     onProviderPreviewResolved?.({
       providerId: previewProviderId,
       model: previewSelection.selectedModel,
       reasoningLevel: previewSelection.reasoningLevel,
       supportsServiceTier: provider?.capabilities.supportsServiceTier ?? false,
       serviceTierOptions: previewServiceTierOptions,
+      sessionOptions: sessionOptionViewSelections(picker, {}),
     });
   }, [
     onProviderPreviewResolved,
@@ -1225,7 +1238,9 @@ export function ModelReasoningPicker({
           }
           serviceTierValue={serviceTierValue}
           onServiceTierChange={onServiceTierChange}
-          agentSections={isPreviewing ? NO_AGENT_SECTIONS : agentSections}
+          agentSections={
+            isPreviewing || mixed ? NO_AGENT_SECTIONS : agentSections
+          }
           onAgentOptionChange={onAgentOptionChange}
           onStartHandoff={
             handoff !== undefined && !handoffMode && providerOptions.length > 0

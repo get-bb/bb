@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { PermissionMode, ReasoningLevel, ServiceTier } from "@bb/domain";
+import type {
+  PermissionMode,
+  ReasoningLevel,
+  ServiceTier,
+  SessionOptionSelections,
+  SessionOptionValue,
+} from "@bb/domain";
+import type { ThreadTimelineSessionOption } from "@bb/server-contract";
 import type { ExperimentalComposerSelection } from "@get-bb/plugin-sdk";
 
 const COMPOSER_SELECTION_SETTLE_TIMEOUT_MS = 15_000;
@@ -132,6 +139,7 @@ export interface ExecutionSelectionState {
   serviceTier: ServiceTier | undefined;
   supportsServiceTier: boolean;
   permissionMode: PermissionMode;
+  sessionOptions: SessionOptionSelections;
 }
 
 export function readExecutionSelection(
@@ -147,5 +155,32 @@ export function readExecutionSelection(
       ? { serviceTier: state.serviceTier }
       : {}),
     permissionMode: state.permissionMode,
+    ...(Object.keys(state.sessionOptions).length === 0
+      ? {}
+      : { experimental_sessionOptions: state.sessionOptions }),
   };
+}
+
+function sessionOptionAccepts(
+  option: ThreadTimelineSessionOption,
+  value: SessionOptionValue,
+): boolean {
+  return option.type === "boolean"
+    ? typeof value === "boolean"
+    : typeof value === "string" &&
+        option.values.some((candidate) => candidate.id === value);
+}
+
+export function sessionOptionChanges(
+  options: readonly ThreadTimelineSessionOption[],
+  current: SessionOptionSelections,
+  requested: SessionOptionSelections,
+): [string, SessionOptionValue][] {
+  return options.flatMap((option): [string, SessionOptionValue][] => {
+    if (!Object.hasOwn(requested, option.id)) return [];
+    const value = requested[option.id];
+    return sessionOptionAccepts(option, value) && current[option.id] !== value
+      ? [[option.id, value]]
+      : [];
+  });
 }
