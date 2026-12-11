@@ -25,18 +25,24 @@ const Listed = z
   })
   .loose();
 
-function toolNames(reply: unknown): string[] {
-  const parsed = z
-    .object({
-      result: z.object({ tools: z.array(z.object({ name: z.string() })) }),
-    })
-    .safeParse(reply);
-  return parsed.success
-    ? parsed.data.result.tools.map((tool) => tool.name)
-    : [];
+type Agent = Awaited<
+  ReturnType<Awaited<ReturnType<typeof startGatewayRig>>["startNativeAgent"]>
+>;
+
+async function listOf(agent: Agent): Promise<string> {
+  return JSON.stringify(await agent.request("tools/list", {}));
 }
 
-it("a connection set to On demand leaves a running thread's tool list as it was, is left out of a new thread's list but still answers a call by name, and its calls are counted per thread", async ({
+async function echo(agent: Agent, text: string): Promise<string> {
+  return JSON.stringify(
+    await agent.request("tools/call", {
+      name: "notes__echo",
+      arguments: { text },
+    }),
+  );
+}
+
+it("a running native thread keeps a byte-identical tool list and instructions while its calls are counted and the exposure is switched; a new thread gets the connection on demand, calls it by name, and bb harness finds it with bb_mcp_search_tools and calls it", async ({
   onTestFinished,
 }) => {
   const rig = await startGatewayRig(onTestFinished);
@@ -44,59 +50,59 @@ it("a connection set to On demand leaves a running thread's tool list as it was,
   const connectionId = z
     .object({ connection: z.object({ id: z.string() }).loose() })
     .parse(added).connection.id;
+  const setExposure = (exposure: string) =>
+    rig.rpc("usage.setExposure", { connection: "notes", exposure });
 
   const first = await rig.startNativeAgent();
-  const before = toolNames(await first.request("tools/list", {}));
-  expect(before).toContain("notes__echo");
-  expect(
-    JSON.stringify(
-      await first.request("tools/call", {
-        name: "notes__echo",
-        arguments: { text: "listed" },
-      }),
-    ),
-  ).toContain("echo(modern): listed");
+  const listed = await listOf(first);
+  const instructions = (await first.server()).instructions;
+  expect(listed).toContain('"name":"notes__echo"');
+  expect(await echo(first, "one")).toContain("echo(modern): one");
+  expect(await echo(first, "two")).toContain("echo(modern): two");
+  expect(await listOf(first)).toBe(listed);
 
-  expect(
-    await rig.rpc("usage.setExposure", {
-      connection: "notes",
-      exposure: "on_demand",
-    }),
-  ).toEqual({ exposure: "on_demand" });
-
-  expect(toolNames(await first.request("tools/list", {}))).toEqual(before);
+  expect(await setExposure("on_demand")).toEqual({ exposure: "on_demand" });
+  expect(await listOf(first)).toBe(listed);
+  expect(await echo(first, "three")).toContain("echo(modern): three");
+  expect(await listOf(first)).toBe(listed);
+  expect((await first.server()).instructions).toBe(instructions);
 
   const second = await rig.startNativeAgent();
-  const later = toolNames(await second.request("tools/list", {}));
-  expect(later).not.toContain("notes__echo");
-  expect(
-    JSON.stringify(
-      await second.request("tools/call", {
-        name: "notes__echo",
-        arguments: { text: "on demand" },
-      }),
-    ),
-  ).toContain("echo(modern): on demand");
+  const onDemand = await listOf(second);
+  expect(onDemand).not.toContain('"name":"notes__echo"');
+  expect(await echo(second, "by name")).toContain("echo(modern): by name");
+  expect(await listOf(second)).toBe(onDemand);
+
+  const harness = await rig.runHarnessScript(
+    'const found = await tools.bb_mcp_search_tools({ query: "echo" }); const called = await tools.bb_mcp_call_tool({ name: "notes__echo", arguments: { text: "found by search" } }); return JSON.stringify({ found, called });',
+  );
+  expect(harness.answer).toContain("notes__echo");
+  expect(harness.answer).toContain("echo(modern): found by search");
+
+  expect(await setExposure("listed")).toEqual({ exposure: "listed" });
+  expect(await listOf(first)).toBe(listed);
+  expect(await listOf(second)).toBe(onDemand);
+  const third = await rig.startNativeAgent();
+  expect(await listOf(third)).toContain('"name":"notes__echo"');
 
   await expect
     .poll(
       async () =>
         Usage.parse(await rig.rpc("usage.get", { connection: "notes" })),
-      {
-        timeout: 10000,
-      },
+      { timeout: 10000 },
     )
     .toMatchObject({
-      exposure: "on_demand",
-      usage: {
-        calls: 2,
-        outcomes: { ok: 2 },
-        threads: { listed: 1, onDemand: 1, called: 2 },
-      },
+      exposure: "listed",
+      usage: { calls: 5, outcomes: { ok: 5 }, threads: { called: 3 } },
     });
+  const usage = Usage.parse(
+    await rig.rpc("usage.get", { connection: "notes" }),
+  ).usage;
+  expect(usage.threads.listed).toBeGreaterThanOrEqual(2);
+  expect(usage.threads.onDemand).toBeGreaterThanOrEqual(1);
   expect(
     Listed.parse(await rig.rpc("usage.list", {})).connections.map(
       (line) => line.connectionId,
     ),
   ).toContain(connectionId);
-});
+}, 120000);
