@@ -112,6 +112,11 @@ import type {
   UpstreamInfo,
   UpstreamTarget,
 } from "./upstream.js";
+import {
+  paramHeaderMismatch,
+  paramHeaderRejection,
+  toolCallOf,
+} from "./param-headers.js";
 
 export type View = { kind: "aggregate" } | { kind: "connection"; slug: string };
 
@@ -2017,7 +2022,10 @@ export function createGateway(options: GatewayOptions): Gateway {
                 requestState,
               },
             }
-          : {}),
+          : request.inputResponses !== undefined &&
+              hasKeys(request.inputResponses)
+            ? { unsolicited: request.inputResponses }
+            : {}),
       };
     };
     let sessionLevel: LoggingLevel | undefined;
@@ -2522,6 +2530,37 @@ export function createGateway(options: GatewayOptions): Gateway {
     return info === null ? null : { kind: "connection", upstream, info };
   }
 
+  async function checkParamHeaders(
+    request: Request,
+    upstream: Upstream,
+  ): Promise<Response | null> {
+    const call = toolCallOf(
+      await request
+        .clone()
+        .json()
+        .catch(() => null),
+    );
+    if (call === null || isToolOff(upstream.target.id, call.params.name)) {
+      return null;
+    }
+    const tool = (await upstreamTools(upstream)).find(
+      (candidate) => candidate.name === call.params.name,
+    );
+    if (tool === undefined) return null;
+    const mismatch = paramHeaderMismatch(
+      tool.inputSchema,
+      call.params.arguments,
+      request.headers,
+    );
+    if (mismatch === null) return null;
+    log("param-header-rejected", {
+      connection: upstream.target.slug,
+      tool: call.params.name,
+      cell: mismatch.cell,
+    });
+    return paramHeaderRejection(call.id, mismatch);
+  }
+
   const modern = createMcpHandler(
     async (context) => {
       const { view, principal } = requestContextSchema.parse(
@@ -2641,13 +2680,18 @@ export function createGateway(options: GatewayOptions): Gateway {
         if (request.method !== "POST" || (await isLegacyRequest(request))) {
           return await handleLegacy(request, view, principal);
         }
-        if (
-          view.kind === "connection" &&
-          (await resolveView(view, principal)) === null
-        ) {
+        const resolved =
+          view.kind === "connection"
+            ? await resolveView(view, principal)
+            : null;
+        if (view.kind === "connection" && resolved === null) {
           return jsonRpcError(404, -32001, "Connection not found");
         }
         const method = request.headers.get("mcp-method");
+        if (resolved?.kind === "connection" && method === "tools/call") {
+          const rejected = await checkParamHeaders(request, resolved.upstream);
+          if (rejected !== null) return rejected;
+        }
         const listening =
           method === "subscriptions/listen"
             ? await listenScope(request, view, principal)

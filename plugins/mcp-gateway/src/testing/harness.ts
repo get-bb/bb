@@ -242,6 +242,8 @@ export async function modernRequest(
     elicitation?: boolean | "url";
     extensions?: Record<string, Record<string, unknown>>;
     logLevel?: string;
+    capabilities?: Record<string, unknown>;
+    headers?: Record<string, string>;
   },
 ): Promise<
   z.infer<typeof rpcReplySchema> & { status: number; messages: unknown[] }
@@ -256,6 +258,7 @@ export async function modernRequest(
         ? { elicitation: { form: {}, url: {} } }
         : { elicitation: { form: {} } }),
     ...(input.extensions === undefined ? {} : { extensions: input.extensions }),
+    ...input.capabilities,
   };
   const response = await gateway.handle(
     new Request("http://gateway.test/mcp", {
@@ -266,6 +269,7 @@ export async function modernRequest(
         "mcp-protocol-version": "2026-07-28",
         "mcp-method": input.method,
         ...name,
+        ...input.headers,
       },
       body: JSON.stringify({
         jsonrpc: "2.0",

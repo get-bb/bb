@@ -1,7 +1,2 @@
-server:
-  - server-stateless:sep-2575-http-server-no-independent-requests-on-stream
-  - server-stateless:sep-2575-server-no-log-without-loglevel
-  - server-stateless:sep-2575-server-sends-prompts-list-changed-on-subscription
-  - server-stateless:sep-2575-server-sends-tools-list-changed-on-subscription
-  - input-required-result-ignore-extra-params:sep-2322-ignore-unexpected-params
+server: []
 client: []
