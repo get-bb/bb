@@ -487,7 +487,7 @@ describe("signing in as a machine", () => {
     );
     expect(unreachable.exitCode).not.toBe(0);
     expect(unreachable.stdout).toMatch(
-      /^Stored, but bb couldn't reach 127\.0\.0\.1:9 to get a token: connect ECONNREFUSED 127\.0\.0\.1:9\. bb will try again on the next call\.$/u,
+      /^Stored, but bb couldn't reach the sign-in server http:\/\/127\.0\.0\.1:9 to get a token: connect ECONNREFUSED 127\.0\.0\.1:9\. bb will try again on the next call\.$/u,
     );
     expect(unreachable.stdout).not.toContain("did not accept");
     const listed = (await made.cli("list")).stdout;
