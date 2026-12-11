@@ -187,6 +187,85 @@ describe("threads a connection is on in", () => {
   });
 });
 
+describe("naming the threads a connection is on in", () => {
+  it("names a side chat without a title after the thread it came from, as bb does", async () => {
+    const { host, cli, rpc } = load();
+    const threads: Record<string, Record<string, unknown>> = {
+      thr_main: { title: null, titleFallback: "Fix the login" },
+      thr_side: {
+        title: null,
+        titleFallback: null,
+        sourceThreadId: "thr_main",
+        parentThreadId: "thr_main",
+        originKind: "fork",
+        originPluginId: "side-chat",
+        visibility: "hidden",
+      },
+      thr_orphan: {
+        title: null,
+        sourceThreadId: "thr_gone",
+        originKind: "fork",
+        originPluginId: "side-chat",
+        visibility: "hidden",
+      },
+      thr_named: {
+        title: "Check the copy",
+        sourceThreadId: "thr_main",
+        originKind: "fork",
+        originPluginId: "side-chat",
+        visibility: "hidden",
+      },
+      thr_fork: {
+        title: null,
+        sourceThreadId: "thr_main",
+        originKind: "fork",
+        originPluginId: null,
+        visibility: "visible",
+      },
+    };
+    host.harness.sdk.stub("threads.get", (input: unknown) => {
+      const { threadId } = z.object({ threadId: z.string() }).parse(input);
+      const thread = threads[threadId];
+      if (thread === undefined) throw new Error("not found");
+      return {
+        id: threadId,
+        projectId: "proj_a",
+        archivedAt: null,
+        ...thread,
+      };
+    });
+    const url = await listen();
+    await cli("add", url, "--slug", "optin", "--off");
+    for (const threadId of [
+      "thr_side",
+      "thr_orphan",
+      "thr_named",
+      "thr_fork",
+    ]) {
+      await rpc("access.setThread", {
+        threadId,
+        connection: "optin",
+        override: "on",
+      });
+    }
+    const listing = z
+      .object({
+        threadsOn: z.record(
+          z.string(),
+          z.array(z.object({ id: z.string(), title: z.string() })),
+        ),
+      })
+      .parse(await rpc("connections.list", null));
+    expect(Object.values(listing.threadsOn)[0]).toEqual([
+      { id: "thr_fork", title: "Untitled thread" },
+      { id: "thr_named", title: "Check the copy" },
+      { id: "thr_orphan", title: "Side chat" },
+      { id: "thr_side", title: "Side chat in Fix the login" },
+    ]);
+    expect((await cli("list")).stdout).toContain("Side chat in Fix the login");
+  });
+});
+
 describe("who can use a connection", () => {
   it("resolves thread over project over the connection's default, inside its home", () => {
     const db = new Database(":memory:");
