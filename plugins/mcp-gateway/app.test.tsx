@@ -379,6 +379,82 @@ describe("Settings: connections", () => {
     );
   });
 
+  it("says a local command's machine is offline, and shows the real state once it is back", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const local = {
+        ...linear,
+        id: "mcpc_local",
+        slug: "local",
+        name: "Local tools",
+        transport: "stdio" as const,
+        url: "",
+        command: {
+          hostId: "host_bee",
+          command: "node",
+          args: ["server.mjs"],
+          cwd: null,
+          env: [],
+        },
+        headerNames: [],
+        launch: {
+          digest: "d".repeat(64),
+          approved: true,
+          approvedBy: "user:settings",
+          approvedAt: 1,
+          missingValues: [],
+          running: 1,
+          startedAt: 1,
+          lastExit: null,
+          retryAt: null,
+        },
+      };
+      let status: "connected" | "disconnected" = "disconnected";
+      let lists = 0;
+      let asked = 0;
+      const slot = renderSlot(
+        section(),
+        {},
+        {
+          rpc: {
+            "connections.list": () => {
+              lists += 1;
+              return { connections: [local], projects: [] };
+            },
+            "imports.machines": () => {
+              asked += 1;
+              return {
+                machines: [{ id: "host_bee", name: "bee", status }],
+                defaultId: "host_bee",
+              };
+            },
+          },
+        },
+      );
+      await slot.findByText("Machine offline");
+      expect(slot.queryByText("Running")).toBeNull();
+      fireEvent.click(slot.getByRole("button", { name: "Open Local tools" }));
+      await slot.findByText(
+        "bee is offline. bb starts the command when the machine is back.",
+      );
+      const listedBefore = lists;
+      const askedBefore = asked;
+
+      status = "connected";
+      vi.advanceTimersByTime(15_000);
+      await slot.findByText("Running");
+      expect(slot.queryByText("Machine offline")).toBeNull();
+      expect(asked).toBeGreaterThan(askedBefore);
+      await waitFor(() => expect(lists).toBeGreaterThan(listedBefore));
+
+      const settled = asked;
+      vi.advanceTimersByTime(60_000);
+      expect(asked).toBe(settled);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("adds a server with a sealed header and opens its page", async () => {
     const added: unknown[] = [];
     const slot = renderSlot(
