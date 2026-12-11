@@ -139,18 +139,6 @@ const appViewSchema = z.strictObject({
   result: z.unknown(),
 });
 
-const appToolAnswerSchema = z.discriminatedUnion("status", [
-  z.strictObject({ status: z.literal("done"), result: z.unknown() }),
-  z.strictObject({
-    status: z.literal("ask"),
-    tool: z.strictObject({
-      name: z.string(),
-      title: z.string().nullable(),
-      description: z.string().nullable(),
-    }),
-  }),
-]);
-
 export const rpcContract = defineRpcContract({
   "connections.list": {
     input: z.null(),
@@ -260,9 +248,8 @@ export const rpcContract = defineRpcContract({
       appId: z.string(),
       name: z.string().min(1).max(256),
       arguments: z.record(z.string(), z.unknown()),
-      confirmed: z.boolean(),
     }),
-    output: appToolAnswerSchema,
+    output: z.strictObject({ result: z.unknown() }),
   },
   "apps.readResource": {
     input: z.strictObject({
@@ -729,20 +716,11 @@ export function setUpGateway(
     },
     "apps.callTool": (input) =>
       refusing(async () => {
-        const answer = await apps.callTool({
+        const result = await apps.callTool({
           ...input,
           signal: AbortSignal.timeout(APP_CALL_TIMEOUT_MS),
         });
-        return answer.status === "done"
-          ? answer
-          : {
-              status: "ask" as const,
-              tool: {
-                name: answer.tool.name,
-                title: answer.tool.title ?? null,
-                description: answer.tool.description ?? null,
-              },
-            };
+        return { result };
       }),
     "apps.readResource": (input) =>
       refusing(async () => ({

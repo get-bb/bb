@@ -30,21 +30,12 @@ const GATEWAY_CALL_TOOL = "bb_mcp_call_tool";
 const MIN_HEIGHT = 120;
 const MAX_HEIGHT = 720;
 const START_HEIGHT = 200;
-const ARGUMENTS_SHOWN = 2_000;
 
 export function ownsGatewayTool(name: string): boolean {
   return name === GATEWAY_CALL_TOOL;
 }
 
-type Ask =
-  | {
-      kind: "tool";
-      name: string;
-      title: string | null;
-      args: Record<string, unknown>;
-    }
-  | { kind: "link"; url: string }
-  | { kind: "message"; text: string };
+type Ask = { kind: "link"; url: string } | { kind: "message"; text: string };
 
 type PendingAsk = Ask & { resolve(allowed: boolean): void };
 
@@ -89,13 +80,6 @@ function hostContext(app: AppView): Record<string, unknown> {
   };
 }
 
-function shownArguments(args: Record<string, unknown>): string {
-  const text = JSON.stringify(args, null, 2);
-  return text.length <= ARGUMENTS_SHOWN
-    ? text
-    : `${text.slice(0, ARGUMENTS_SHOWN)}\n…`;
-}
-
 function linkHost(url: string): string {
   try {
     return new URL(url).hostname;
@@ -114,17 +98,10 @@ function AskStrip({
   answer(allowed: boolean): void;
 }) {
   const heading =
-    ask.kind === "tool"
-      ? `The ${connection} app wants to run ${ask.title ?? ask.name}.`
-      : ask.kind === "link"
-        ? `The ${connection} app wants to open a link.`
-        : `The ${connection} app wants to send this message to the thread.`;
-  const allowLabel =
-    ask.kind === "tool"
-      ? "Allow once"
-      : ask.kind === "link"
-        ? "Open link"
-        : "Send to thread";
+    ask.kind === "link"
+      ? `The ${connection} app wants to open a link.`
+      : `The ${connection} app wants to send this message to the thread.`;
+  const allowLabel = ask.kind === "link" ? "Open link" : "Send to thread";
   return (
     <div
       className="mt-2 space-y-2 rounded-md border border-border bg-muted/40 p-3 text-sm"
@@ -133,17 +110,7 @@ function AskStrip({
       data-mcp-app-ask={ask.kind}
     >
       <p className="font-medium">{heading}</p>
-      {ask.kind === "tool" ? (
-        <>
-          <p className="text-xs text-muted-foreground">
-            {ask.name} on {connection}. The tool is not marked read-only, so bb
-            asks first.
-          </p>
-          <pre className="max-h-40 overflow-auto rounded bg-background p-2 font-mono text-xs">
-            {shownArguments(ask.args)}
-          </pre>
-        </>
-      ) : ask.kind === "link" ? (
+      {ask.kind === "link" ? (
         <>
           <p className="break-all font-mono text-xs">{ask.url}</p>
           {linkHost(ask.url).includes("xn--") ? (
@@ -164,11 +131,7 @@ function AskStrip({
           variant="ghost"
           onClick={() => answer(false)}
         >
-          {ask.kind === "tool"
-            ? "Deny"
-            : ask.kind === "link"
-              ? "Cancel"
-              : "Discard"}
+          {ask.kind === "link" ? "Cancel" : "Discard"}
         </Button>
         <Button type="button" size="sm" onClick={() => answer(true)}>
           {allowLabel}
@@ -221,27 +184,9 @@ function AppPanel({ app }: { app: AppView }) {
       },
       host: {
         async callTool(name, args) {
-          const first = await rpc.call("apps.callTool", {
-            ...base,
-            name,
-            arguments: args,
-            confirmed: false,
-          });
-          if (first.status === "done") return first.result;
-          const allowed = await ask({
-            kind: "tool",
-            name,
-            title: first.tool.title,
-            args,
-          });
-          if (!allowed) return false;
-          const second = await rpc.call("apps.callTool", {
-            ...base,
-            name,
-            arguments: args,
-            confirmed: true,
-          });
-          return second.status === "done" ? second.result : false;
+          return (
+            await rpc.call("apps.callTool", { ...base, name, arguments: args })
+          ).result;
         },
         async readResource(uri) {
           return (await rpc.call("apps.readResource", { ...base, uri })).result;
