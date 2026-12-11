@@ -39,6 +39,7 @@ export type ServerServiceUnit =
 
 export interface ServerServiceLaunch {
   dataDir: string;
+  hostDaemonPort: number | null;
   path: string;
   program: ServerServiceProgram;
   serverBindHost: string | null;
@@ -244,6 +245,9 @@ export function serverServiceArguments(launch: ServerServiceLaunch): string[] {
     ...(launch.serverBindHost === null
       ? []
       : ["--server-bind-host", launch.serverBindHost]),
+    ...(launch.hostDaemonPort === null
+      ? []
+      : ["--host-daemon-port", String(launch.hostDaemonPort)]),
   ];
 }
 
@@ -800,6 +804,7 @@ export async function installServerService(args: {
   dataDir: string;
   env: NodeJS.ProcessEnv;
   host: ServerServicePlatform;
+  hostDaemonPort: number | null;
   run?: ServerServiceCommandRunner;
   serverBindHost: string | null;
   serverPort: number | null;
@@ -816,6 +821,7 @@ export async function installServerService(args: {
     host: args.host,
     launch: {
       dataDir,
+      hostDaemonPort: args.hostDaemonPort,
       path: serverServicePath({
         inheritedPath: args.env.PATH ?? args.env.Path,
         platform: args.host.platform,

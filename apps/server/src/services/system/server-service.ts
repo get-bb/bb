@@ -26,6 +26,7 @@ export interface CreateServerServiceServiceArgs {
   dataDir: string;
   detectHost?: () => Promise<ServerServicePlatform>;
   env: NodeJS.ProcessEnv;
+  hostDaemonPort: number;
   launcherPid: number;
   run?: ServerServiceCommandRunner;
   serverBindHost: string;
@@ -67,6 +68,7 @@ export function createServerServiceService(
           dataDir: args.dataDir,
           env: args.env,
           host,
+          hostDaemonPort: args.hostDaemonPort,
           ...runner,
           serverBindHost: isLoopbackHostname(args.serverBindHost)
             ? null

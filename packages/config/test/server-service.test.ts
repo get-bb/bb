@@ -67,6 +67,7 @@ const PROGRAM = {
 function launch(dataDir: string): ServerServiceLaunch {
   return {
     dataDir,
+    hostDaemonPort: null,
     path: "/opt/node 24/bin:/usr/bin",
     program: PROGRAM,
     serverBindHost: null,
@@ -285,6 +286,7 @@ describe("install, find, and remove", () => {
         [SERVER_SERVICE_PROGRAM_ENV_NAME]: formatServerServiceProgram(PROGRAM),
       },
       host: platform,
+      hostDaemonPort: 39123,
       run: runner.run,
       serverBindHost: null,
       serverPort: 38886,
@@ -294,8 +296,10 @@ describe("install, find, and remove", () => {
       `launchctl bootout gui/501 ${result.unit.file}`,
       `launchctl bootstrap gui/501 ${result.unit.file}`,
     ]);
-    expect(await readFile(result.unit.file, "utf8")).toContain(
-      "<string>--service</string>",
+    const plist = await readFile(result.unit.file, "utf8");
+    expect(plist).toContain("<string>--service</string>");
+    expect(plist).toContain(
+      "<string>--host-daemon-port</string>\n    <string>39123</string>",
     );
     expect(await findServerServiceUnit(dataDir, platform)).toEqual(result.unit);
     expect(
@@ -327,6 +331,7 @@ describe("install, find, and remove", () => {
         [SERVER_SERVICE_PROGRAM_ENV_NAME]: formatServerServiceProgram(PROGRAM),
       },
       host: platform,
+      hostDaemonPort: null,
       run: runner.run,
       serverBindHost: null,
       serverPort: null,
@@ -342,9 +347,9 @@ describe("install, find, and remove", () => {
       "loginctl enable-linger ada",
     ]);
     expect(result.lingerEnabled).toBe(true);
-    expect(await readFile(result.unit.file, "utf8")).not.toContain(
-      "--server-port",
-    );
+    const unitText = await readFile(result.unit.file, "utf8");
+    expect(unitText).not.toContain("--server-port");
+    expect(unitText).not.toContain("--host-daemon-port");
   });
 
   it("reports why a bb without an installed program cannot install", async () => {
@@ -356,6 +361,7 @@ describe("install, find, and remove", () => {
         dataDir,
         env: {},
         host: platform,
+        hostDaemonPort: null,
         run: runner.run,
         serverBindHost: null,
         serverPort: null,
@@ -397,6 +403,7 @@ describe("failed installs", () => {
             formatServerServiceProgram(PROGRAM),
         },
         host: platform,
+        hostDaemonPort: null,
         run,
         serverBindHost: null,
         serverPort: null,

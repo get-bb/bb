@@ -102,26 +102,29 @@ describe("bb server install-service", () => {
     await expect(listTree(fixture.dataDir)).resolves.toEqual([]);
   });
 
-  it("rejects an invalid port before touching the system", async () => {
-    const fixture = await createFixture();
+  it.each(["--server-port", "--host-daemon-port"])(
+    "rejects an invalid %s before touching the system",
+    async (flag) => {
+      const fixture = await createFixture();
 
-    await expect(
-      runCommand(
-        [
-          "server",
-          "install-service",
-          "--data-dir",
-          fixture.dataDir,
-          "--server-port",
-          "70000",
-          "--yes",
-        ],
-        register,
-      ),
-    ).rejects.toThrow("process.exit:2");
+      await expect(
+        runCommand(
+          [
+            "server",
+            "install-service",
+            "--data-dir",
+            fixture.dataDir,
+            flag,
+            "70000",
+            "--yes",
+          ],
+          register,
+        ),
+      ).rejects.toThrow("process.exit:2");
 
-    await expect(listTree(fixture.homeDir)).resolves.toEqual([]);
-  });
+      await expect(listTree(fixture.homeDir)).resolves.toEqual([]);
+    },
+  );
 });
 
 describe("bb server service-status and uninstall-service", () => {

@@ -80,18 +80,19 @@ interface LocalServerCommandOptions extends JsonCommandOptions {
 }
 
 interface InstallServiceCommandOptions extends LocalServerCommandOptions {
+  hostDaemonPort?: string;
   serverBindHost?: string;
   serverPort?: string;
 }
 
-function parseServicePort(value: string | undefined): number | null {
+function parseServicePort(
+  flag: string,
+  value: string | undefined,
+): number | null {
   if (value === undefined) return null;
   const port = Number(value);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-    throw new CliExitError(
-      `--server-port must be a port number, got ${value}.`,
-      2,
-    );
+    throw new CliExitError(`${flag} must be a port number, got ${value}.`, 2);
   }
   return port;
 }
@@ -622,6 +623,10 @@ export function registerServerCommands(
       "--server-bind-host <host>",
       "Listener host: 127.0.0.1 (default) or 0.0.0.0",
     )
+    .option(
+      "--host-daemon-port <port>",
+      "Port the service's host daemon listens on (default: BB_HOST_DAEMON_PORT, else bb's default)",
+    )
     .option("--yes", "Skip the confirmation prompt")
     .option("--json", "Print machine-readable JSON output")
     .action(
@@ -635,7 +640,14 @@ export function registerServerCommands(
           env: process.env,
           report: (line) => console.error(line),
           serverBindHost: parseServiceBindHost(opts.serverBindHost),
-          serverPort: parseServicePort(opts.serverPort),
+          hostDaemonPort:
+            opts.hostDaemonPort === undefined
+              ? parseServicePort(
+                  "BB_HOST_DAEMON_PORT",
+                  process.env.BB_HOST_DAEMON_PORT,
+                )
+              : parseServicePort("--host-daemon-port", opts.hostDaemonPort),
+          serverPort: parseServicePort("--server-port", opts.serverPort),
         });
         if (result === null) return;
         const lines = result.started

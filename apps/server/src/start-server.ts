@@ -398,6 +398,7 @@ export async function runServer(serverConfig: ServerConfig): Promise<void> {
   const serverService = createServerServiceService({
     dataDir: runtimeConfig.dataDir,
     env: process.env,
+    hostDaemonPort: serverConfig.BB_HOST_DAEMON_PORT,
     launcherPid: process.ppid,
     serverBindHost: serverConfig.BB_SERVER_BIND_HOST,
     serverPort: serverConfig.BB_SERVER_PORT,

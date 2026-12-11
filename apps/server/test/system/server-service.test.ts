@@ -73,6 +73,7 @@ async function createFixture(args: { runtimePid: number | null }) {
       dataDir,
       detectHost: () => Promise.resolve(platform),
       env: overrides.env ?? env,
+      hostDaemonPort: 39123,
       launcherPid: LAUNCHER_PID,
       run,
       serverBindHost: "127.0.0.1",
@@ -97,6 +98,9 @@ describe("server service", () => {
     const plist = await readFile(serviceFile!, "utf8");
     expect(plist).toContain("<string>--service</string>");
     expect(plist).not.toContain("--server-bind-host");
+    expect(plist).toContain(
+      "<string>--host-daemon-port</string>\n    <string>39123</string>",
+    );
     expect(fixture.calls).toContain(
       `launchctl bootstrap gui/501 ${serviceFile!}`,
     );

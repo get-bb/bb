@@ -27,6 +27,7 @@ export interface InstallServerServiceArgs {
   dataDir: string;
   detectHost?: () => Promise<ServerServicePlatform>;
   env: NodeJS.ProcessEnv;
+  hostDaemonPort: number | null;
   report(line: string): void;
   serverBindHost: string | null;
   serverPort: number | null;
@@ -147,6 +148,7 @@ export async function installServerService(
     dataDir,
     env: args.env,
     host,
+    hostDaemonPort: args.hostDaemonPort,
     serverBindHost: args.serverBindHost,
     serverPort: args.serverPort ?? runtimePort(runtime),
   });

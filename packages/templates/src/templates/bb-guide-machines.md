@@ -428,6 +428,8 @@ codes or sign devices out.
     --server-port <port>                  Port to listen on (default: the running bb's
                                           port, else bb's configured port)
     --server-bind-host <host>             127.0.0.1 (default) or 0.0.0.0
+    --host-daemon-port <port>             Port for the host daemon (default:
+                                          BB_HOST_DAEMON_PORT, else bb's default)
     --yes                                 Skip the confirmation
     --json                                Print the result as JSON
   bb server service-status                Show the service, its state, and the server address

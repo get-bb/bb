@@ -420,6 +420,7 @@ export async function createTestAppHarness(
             userName: "test",
           }),
         env: {},
+        hostDaemonPort: 38887,
         launcherPid: -1,
         run: () => Promise.reject(new Error("no service manager in tests")),
         serverBindHost: "127.0.0.1",
