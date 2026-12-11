@@ -59,6 +59,8 @@ export interface FakeServer {
 
   subscriptions: { subscribed: string[]; unsubscribed: string[] };
 
+  heldSubscriptions(): number;
+
   openListens(): number;
   close(): Promise<void>;
 }
@@ -933,6 +935,11 @@ export function createFakeServer(input: {
     started,
     tasks: taskStore,
     subscriptions: subscriptionLog,
+    heldSubscriptions() {
+      let held = 0;
+      for (const subscribed of subscribedBy.values()) held += subscribed.size;
+      return held;
+    },
     updateResource(uri) {
       modern.notify.resourceUpdated(uri);
       for (const [server, subscribed] of subscribedBy) {
