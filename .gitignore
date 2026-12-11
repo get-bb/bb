@@ -111,3 +111,7 @@ provider-recordings/raw/
 
 .ci-health/
 .test-durations/
+
+# Voice eval output and private recordings.
+/scripts/voice-eval/.cache/
+/scripts/voice-eval/manifest.local.json

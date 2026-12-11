@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "sampleRate": 16000,
+  "silenceMs": { "lead": 300, "between": 350, "tail": 300 },
+  "voices": {
+    "ko": "Yuna",
+    "en": "Samantha"
+  },
+  "terms": ["Codex", "Devin", "Whisper", "OpenRouter"],
+  "thresholds": {
+    "hangulCer": 0.15,
+    "latinWer": 0.35
+  },
+  "clips": [
+    {
+      "id": "code-switching-plan",
+      "tags": ["code-switching"],
+      "segments": [
+        {
+          "lang": "ko",
+          "text": "이번 스레드에서는 보이스 인식 성능을 재현 가능한 테스트로 정의하려고 해."
+        },
+        {
+          "lang": "en",
+          "text": "Before that, I compared the transcription quality with Codex and Devin."
+        },
+        {
+          "lang": "ko",
+          "text": "근데 bb에서는 특히 한국어랑 영어를 섞어서 말할 때 인식률이 너무 떨어져."
+        },
+        {
+          "lang": "en",
+          "text": "So the plan is to build a benchmark corpus and run it against every voice provider."
+        },
+        {
+          "lang": "ko",
+          "text": "그리고 마지막으로 오픈소스에 풀 리퀘스트로 반영하는 거지."
+        }
+      ]
+    },
+    {
+      "id": "code-switching-debug",
+      "tags": ["code-switching", "terms"],
+      "segments": [
+        {
+          "lang": "ko",
+          "text": "지금 마이크 입력이 자꾸 문장을 통째로 빠뜨리는 것 같아."
+        },
+        {
+          "lang": "en",
+          "text": "The gateway tries Whisper before it tries a better provider."
+        },
+        {
+          "lang": "ko",
+          "text": "그래서 카탈로그에서 더 나은 모델을 먼저 시도하도록 바꾸자."
+        },
+        {
+          "lang": "en",
+          "text": "Let us measure the baseline before and after the change on OpenRouter."
+        }
+      ]
+    },
+    {
+      "id": "korean-control",
+      "tags": ["korean"],
+      "segments": [
+        {
+          "lang": "ko",
+          "text": "음성 인식 결과를 문장 단위로 비교하면 문제가 더 분명하게 보인다."
+        },
+        {
+          "lang": "ko",
+          "text": "한국어만 말할 때는 두 서비스 모두 비슷한 정확도를 보여 준다."
+        },
+        {
+          "lang": "ko",
+          "text": "그러니 원인은 언어를 섞는 순간에 있다고 봐야 한다."
+        }
+      ]
+    },
+    {
+      "id": "english-control",
+      "tags": ["english"],
+      "segments": [
+        {
+          "lang": "en",
+          "text": "The recorder sends compressed audio to the configured voice service."
+        },
+        {
+          "lang": "en",
+          "text": "Each service returns one transcript for the whole recording."
+        },
+        {
+          "lang": "en",
+          "text": "A model that handles only one language will drop the other one."
+        }
+      ]
+    }
+  ]
+}
