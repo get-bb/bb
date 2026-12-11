@@ -395,6 +395,7 @@ export function createLaunchService(deps: LaunchDependencies): LaunchService {
         process: {
           key: JSON.stringify([digest, Object.entries(connection.env).sort()]),
           open: () => open({ ...connection, command: spec }, digest),
+          running: () => (runtimes.get(connection.id)?.live.size ?? 0) > 0,
         },
       };
     },

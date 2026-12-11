@@ -304,7 +304,8 @@ export function setUpGateway(
     timeoutMs: SIGN_IN_TIMEOUT_MS,
   });
   const snapshots = createToolSnapshots({
-    list: async (scope) => (await gateway.listTools(scope)).tools,
+    list: async (scope) =>
+      (await gateway.listTools(scope, { startNothing: true })).tools,
     log,
   });
   const gateway = createGateway({

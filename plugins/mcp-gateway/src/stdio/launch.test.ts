@@ -363,6 +363,28 @@ describe("local-command connections", () => {
     expect(rig.runtime.sessions()).toEqual([]);
   });
 
+  it("lists an approved command's tools for an agent's instructions only while it runs", async () => {
+    const rig = createRig();
+    const command = spec();
+    const { connection } = await rig.service.addCommand(
+      { name: "Files", slug: "files", command },
+      null,
+    );
+    await rig.service.approveLaunch(
+      connection.id,
+      launchDigest(command),
+      "user:settings",
+    );
+    await until(() => running(rig) === 0);
+    const idle = await rig.gateway.listTools(null, { startNothing: true });
+    expect(idle.tools).toEqual([]);
+    expect(running(rig)).toBe(0);
+    await rig.call("files__echo", { text: "one" });
+    const warm = await rig.gateway.listTools(null, { startNothing: true });
+    expect(warm.tools.map((entry) => entry.name)).toContain("files__echo");
+    expect(running(rig)).toBe(1);
+  });
+
   it("runs one process for callers that cannot be asked anything, after the probe's has stopped", async () => {
     const rig = createRig();
     const command = spec();

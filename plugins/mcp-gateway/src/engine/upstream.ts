@@ -35,6 +35,7 @@ export interface UpstreamTarget {
 export interface UpstreamProcess {
   key: string;
   open(): Promise<Transport>;
+  running(): boolean;
 }
 
 export interface CallScope {

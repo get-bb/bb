@@ -207,7 +207,11 @@ export interface Gateway {
 
   listTools(
     scope: Scope | null,
-    options?: { includeDisabled?: boolean; only?: string },
+    options?: {
+      includeDisabled?: boolean;
+      only?: string;
+      startNothing?: boolean;
+    },
   ): Promise<{
     tools: CatalogTool[];
     failed: CatalogFailure[];
@@ -1008,10 +1012,17 @@ export function createGateway(options: GatewayOptions): Gateway {
     scope: Scope | null,
     fetchOne: (upstream: Upstream, target: UpstreamTarget) => Promise<T[]>,
     only?: string,
+    startNothing = false,
   ): Promise<{ items: T[]; failed: CatalogFailure[] }> {
     const targets = options
       .connections(scope)
-      .filter((target) => only === undefined || target.id === only);
+      .filter((target) => only === undefined || target.id === only)
+      .filter(
+        (target) =>
+          !startNothing ||
+          target.process === undefined ||
+          target.process.running(),
+      );
     const settled = await Promise.allSettled(
       targets.map((target) => fetchOne(upstreamFor(target), target)),
     );
@@ -1034,7 +1045,11 @@ export function createGateway(options: GatewayOptions): Gateway {
 
   async function listTools(
     scope: Scope | null,
-    listOptions: { includeDisabled?: boolean; only?: string } = {},
+    listOptions: {
+      includeDisabled?: boolean;
+      only?: string;
+      startNothing?: boolean;
+    } = {},
   ): ReturnType<Gateway["listTools"]> {
     const off = disabledTools(
       options.connections(scope).map((target) => target.id),
@@ -1056,6 +1071,7 @@ export function createGateway(options: GatewayOptions): Gateway {
           );
       },
       listOptions.only,
+      listOptions.startNothing,
     );
     return { tools: items, failed };
   }
