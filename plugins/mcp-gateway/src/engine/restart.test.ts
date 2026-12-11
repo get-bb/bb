@@ -350,6 +350,52 @@ describe("a restart of bb", () => {
     await reader.cancel();
   });
 
+  it("never re-creates the session of a revoked token after a restart", async () => {
+    rig = createTestRig({ servers: { fake: "legacy" } });
+    const current = rig;
+    const revoked = await legacySession(current);
+    const other = { ...ALICE, tokenId: "bob" };
+    const kept = await current.gateway.handle(
+      new Request("http://gateway.test/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-11-25",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-11-25",
+            capabilities: {},
+            clientInfo: { name: "bob", version: "1" },
+          },
+        }),
+      }),
+      { kind: "aggregate" },
+      other,
+    );
+    await kept.text();
+    expect(current.legacySessions.size()).toBe(2);
+    expect(await current.gateway.endToken(ALICE.tokenId)).toBeGreaterThan(0);
+    expect(current.legacySessions.size()).toBe(1);
+    current.restart();
+    const gone = await legacyPost(
+      current,
+      { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
+      revoked,
+    );
+    expect(gone.status).toBe(404);
+    expect(await gone.json()).toMatchObject({ error: { code: -32001 } });
+    expect(
+      current.events.filter(
+        (entry) => entry.event === "legacy-session-recreated",
+      ),
+    ).toHaveLength(0);
+  });
+
   it("never re-creates a session that was closed, belongs to another token or view, or was idle too long", async () => {
     let at = 1_800_000_000_000;
     rig = createTestRig({
