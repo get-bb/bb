@@ -276,6 +276,7 @@ export function createFakeServer(input: {
         );
       },
     );
+  }
 
   function registerApps(server: McpServer, apps: FakeAppOptions): void {
     const board = () => ({

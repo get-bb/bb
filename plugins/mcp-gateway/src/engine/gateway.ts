@@ -3384,7 +3384,6 @@ export function createGateway(options: GatewayOptions): Gateway {
             directCaller(principal, signal),
             () => NO_EXTENSIONS,
             null,
-            { granted: confirmed },
           );
           if (isCreatedTask(answer)) {
             return toolError(
