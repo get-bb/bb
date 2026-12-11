@@ -17,6 +17,7 @@ import {
 } from "./connections.js";
 import { createGateway } from "./engine/gateway.js";
 import { createToolSnapshots } from "./projected.js";
+import { registerToolSource } from "./tool-source.js";
 import type { ImportService } from "./import/contract.js";
 import { createManage } from "./manage.js";
 import type { AskLaunch, Gateway, View } from "./engine/gateway.js";
@@ -554,6 +555,7 @@ export function setUpGateway(
 
   registerAgentTools(bb, { service, gateway, manage, snapshots, skills });
   registerSkillMentions(bb, skills);
+  registerToolSource(bb, { service, gateway, snapshots });
 
   bb.cli.register(
     createCli({
