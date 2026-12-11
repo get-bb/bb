@@ -93,7 +93,12 @@ export async function startGatewayRig(cleanup: Cleanup) {
 
   async function startFakeUpstream(
     name: string,
-    options: { mode?: FakeServerMode; notes?: boolean; skills?: boolean } = {},
+    options: {
+      mode?: FakeServerMode;
+      notes?: boolean;
+      skills?: boolean;
+      toolsOnly?: boolean;
+    } = {},
   ) {
     const socket = await listen();
     cleanup(async () => {
@@ -104,6 +109,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
       name: name.toLowerCase(),
       notes: options.notes,
       skills: options.skills,
+      toolsOnly: options.toolsOnly,
     });
     cleanup(async () => {
       await upstream.close();
@@ -114,7 +120,12 @@ export async function startGatewayRig(cleanup: Cleanup) {
 
   async function addFakeServer(
     name: string,
-    options: { mode?: FakeServerMode; notes?: boolean; skills?: boolean } = {},
+    options: {
+      mode?: FakeServerMode;
+      notes?: boolean;
+      skills?: boolean;
+      toolsOnly?: boolean;
+    } = {},
   ) {
     const { upstream, url } = await startFakeUpstream(name, options);
     const added = await gateway.rpc("connections.add", { name, url });
