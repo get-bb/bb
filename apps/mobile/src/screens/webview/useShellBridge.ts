@@ -1,14 +1,21 @@
 import { openApplicationUrl } from "@/lib/shell/application-url";
 import {
   buildBridgeEventScript,
-  parsePageToShellMessage,
+  type ActionSheet,
   type BridgeResponse,
+  type ChromeSnapshot,
   type NativeScreen,
   type PageCapability,
   type PageToShellMessage,
   type ShellToPageEvent,
 } from "@bb/mobile-bridge";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { Linking, Platform, Share } from "react-native";
 import type { WebView, WebViewMessageEvent } from "react-native-webview";
 import { describeError } from "@/lib/describe-error";
@@ -20,6 +27,7 @@ import {
 } from "@/lib/shell";
 import { updateAppBadgeCount } from "@/notifications/AppBadgeSync";
 import { ShellVoiceRecorder } from "@/lib/shell/voice-recorder";
+import { receivePageMessage } from "./receive-page-message";
 
 export interface ShellBridgeCallbacks {
   voiceServerUrl: string | null;
@@ -28,6 +36,8 @@ export interface ShellBridgeCallbacks {
   onCapabilities(capabilities: readonly PageCapability[]): void;
   onOpenNative(screen: NativeScreen): void;
   onSwitchServer(id: string): void;
+  onChrome(snapshot: ChromeSnapshot): void;
+  onActionSheet(sheet: ActionSheet): void;
   onRenewSession(): Promise<boolean>;
   onAdoptDevice(code: string): Promise<boolean>;
 }
@@ -40,6 +50,7 @@ export interface ShellBridge {
 
 export function useShellBridge(
   webViewRef: React.RefObject<WebView | null>,
+  serverUrl: string | null,
   callbacks: ShellBridgeCallbacks,
 ): ShellBridge {
   const voice = useMemo(() => new ShellVoiceRecorder(), []);
@@ -52,7 +63,9 @@ export function useShellBridge(
   }, [voice]);
   useEffect(() => resetVoice, [resetVoice, callbacks.voiceServerUrl]);
   const callbacksRef = useRef(callbacks);
-  callbacksRef.current = callbacks;
+  useLayoutEffect(() => {
+    callbacksRef.current = callbacks;
+  });
 
   const send = useCallback(
     (event: ShellToPageEvent) => {
@@ -91,6 +104,12 @@ export function useShellBridge(
           return;
         case "switch-server":
           callbacksRef.current.onSwitchServer(message.id);
+          return;
+        case "chrome":
+          callbacksRef.current.onChrome(message.snapshot);
+          return;
+        case "action-sheet":
+          callbacksRef.current.onActionSheet(message.sheet);
           return;
         case "open-external": {
           if (!isExternallyOpenable(message.url)) return;
@@ -183,7 +202,19 @@ export function useShellBridge(
 
   const onMessage = useCallback(
     (event: WebViewMessageEvent) => {
-      const parsed = parsePageToShellMessage(event.nativeEvent.data);
+      const parsed = receivePageMessage(event.nativeEvent, serverUrl);
+      if (!parsed.ok && "refused" in parsed) {
+        const refused = parsed.refused;
+        if (refused.type === "chrome") {
+          callbacksRef.current.onChrome({ ...refused.snapshot, items: [] });
+        } else if (refused.type === "action-sheet") {
+          send({
+            type: "action-sheet-result",
+            id: refused.sheet.id,
+            entryId: null,
+          });
+        }
+      }
       if (!parsed.ok) {
         if (__DEV__)
           console.warn("shell bridge dropped a message", parsed.reason);
@@ -192,7 +223,7 @@ export function useShellBridge(
       if (__DEV__) console.log("shell bridge", JSON.stringify(parsed.message));
       void handle(parsed.message, event.nativeEvent.url);
     },
-    [handle],
+    [handle, send, serverUrl],
   );
 
   return useMemo(

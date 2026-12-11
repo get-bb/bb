@@ -20,14 +20,34 @@ export {
   parsePageToShellMessage,
   type BridgeSharePayload,
   type PageToShellMessage,
+  type ParsedPageMessage,
 } from "./messages.js";
 export {
-  parseShellToPageEvent,
+  parseShellToPageCoreEvent,
   type BridgeResponse,
-  type ShellToPageEvent,
+  type ShellToPageCoreEvent,
 } from "./events.js";
+export {
+  parseShellToPageEvent,
+  type ShellToPageEvent,
+} from "./chrome-events.js";
 export {
   buildBridgeEventScript,
   buildBridgeInjectionScript,
   type NativeShellApi,
 } from "./inject.js";
+export {
+  CHROME_MENU_NODE_LIMIT,
+  CHROME_ITEM_LIMIT,
+  CHROME_SNAPSHOT_NODE_LIMIT,
+  chromeFrameSchema,
+  chromeItemSchema,
+  chromeSnapshotSchema,
+  countChromeMenuNodes,
+  type ActionSheet,
+  type ChromeFrame,
+  type ChromeItem,
+  type ChromeMenuEntry,
+  type ChromeMenuSection,
+  type ChromeSnapshot,
+} from "./chrome.js";

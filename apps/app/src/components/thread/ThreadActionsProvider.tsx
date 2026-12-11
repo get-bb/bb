@@ -9,6 +9,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import {
+  presentNativeDeleteSheet,
+  useNativeGlassChrome,
+} from "@/lib/native-chrome";
 import { useLocation } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom, useStore } from "jotai";
@@ -53,6 +57,7 @@ import { getThreadReadToggleAction } from "@bb/client-core";
 import {
   getRootComposeRoutePath,
   getThreadLocationPath,
+  getThreadRouteThreadId,
 } from "@/lib/route-paths";
 import { getDesktopBrowserApi } from "@/lib/bb-desktop";
 import { useRouteNavigate } from "@/components/ui/app-route-anchor";
@@ -250,6 +255,9 @@ export function ThreadActionsProvider({
   const deleteDialog = useDialogState<DeleteDialogRequest>();
   const archiveDialog = useDialogState<ArchiveDialogRequest>();
 
+  const presentsNativeSheet =
+    useNativeGlassChrome() &&
+    getThreadRouteThreadId(location.pathname) !== null;
   const [deleteSettlements] = useState(createDialogSettlements);
   const [archiveSettlements] = useState(createDialogSettlements);
   const {
@@ -406,17 +414,38 @@ export function ThreadActionsProvider({
       const plan = await claimSelectionPlan(threads, "delete");
       if (plan === null) return;
       const settled = deleteSettlements.begin();
-      openDeleteDialog({
+      const target: DeleteDialogRequest = {
         threads,
         roots: plan.roots,
         cascadeThreadIdsByRootId: plan.cascadeThreadIdsByRootId,
         ...(plan.childThreadCount > 0
           ? { childThreadCount: plan.childThreadCount }
           : {}),
-      });
+      };
+      const confirmed = presentsNativeSheet
+        ? await presentNativeDeleteSheet({
+            threadCount: threads.length,
+            childThreadCount: plan.childThreadCount,
+          })
+        : null;
+      if (confirmed === null) {
+        openDeleteDialog(target);
+        await settled;
+        return;
+      }
+      if (confirmed) {
+        await deleteSettlements.perform(() => performDeleteThreads(target));
+      }
+      deleteSettlements.closed();
       await settled;
     },
-    [claimSelectionPlan, deleteSettlements, openDeleteDialog],
+    [
+      claimSelectionPlan,
+      deleteSettlements,
+      openDeleteDialog,
+      performDeleteThreads,
+      presentsNativeSheet,
+    ],
   );
 
   const requestDeleteThreads = useCallback(

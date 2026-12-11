@@ -57,6 +57,13 @@ import {
 import { AppCommandShortcutHint } from "@/components/commands/AppCommandShortcutHint";
 import { CHROME_SUBTLE_ICON_BUTTON_FOREGROUND_CLASS } from "@bb/shared-ui/chrome-style-tokens";
 import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
+import {
+  NATIVE_CHROME_PLACEHOLDER_CLASS,
+  NATIVE_CHROME_PLACEHOLDER_PROPS,
+  useNativeChromeSlot,
+  useNativeGlassChrome,
+} from "@/lib/native-chrome";
+import { resolveSfSymbol } from "@/lib/native-chrome/sf-symbols";
 import { dimInactiveSplitsAtom } from "@/lib/split-layout/atoms";
 import {
   CONTEXT_INACTIVE_TEXT_CLASS,
@@ -110,6 +117,8 @@ function isInteractiveTitleTarget(event: ReactPointerEvent): boolean {
   return interactive !== null && event.currentTarget.contains(interactive);
 }
 
+const NATIVE_GLASS_HEADER_ACTION_LIMIT = 4;
+
 export interface ThreadDetailHeaderActionsMenuArgs {
   includeResponsiveActions: boolean;
   headerActions: readonly PluginThreadActionEntry[];
@@ -143,6 +152,7 @@ export function ThreadDetailHeader({
   contextCardButton,
 }: ThreadDetailHeaderProps) {
   const isCompactViewport = useIsCompactViewport();
+  const usesNativeGlassChrome = useNativeGlassChrome();
   const threadId = thread.id;
   const headerActions = useThreadHeaderActionEntries(thread);
   const pluginTitle = usePluginThreadHeaderTitle();
@@ -234,6 +244,18 @@ export function ThreadDetailHeader({
     isSecondaryPanelOpen && showRightPanelToggle
       ? "Hide right panel"
       : "Show right panel";
+  const { active: rightPanelGlass, attach: attachRightPanelSlot } =
+    useNativeChromeSlot<HTMLButtonElement>(
+      "right-panel-toggle",
+      mountRightPanelToggle && showRightPanelToggle
+        ? {
+            label: rightPanelLabel,
+            symbol: "sidebar.right",
+            order: 40,
+            target: `thread:${threadId}`,
+          }
+        : null,
+    );
 
   const center = (
     <>
@@ -289,7 +311,9 @@ export function ThreadDetailHeader({
         >
           {actionsMenu({
             includeResponsiveActions: usesResponsiveActionOverflow,
-            headerActions,
+            headerActions: usesNativeGlassChrome
+              ? headerActions.slice(NATIVE_GLASS_HEADER_ACTION_LIMIT)
+              : headerActions,
             requestRename: startEditingFromMenu,
             onCloseAutoFocus,
           })}
@@ -305,6 +329,18 @@ export function ThreadDetailHeader({
         data-thread-header-workflow-actions=""
       >
         {pluginActions}
+        {usesNativeGlassChrome
+          ? headerActions
+              .slice(0, NATIVE_GLASS_HEADER_ACTION_LIMIT)
+              .map((entry, index) => (
+                <NativeGlassHeaderActionButton
+                  key={entry.key}
+                  entry={entry}
+                  order={20 + index}
+                  target={`thread:${threadId}`}
+                />
+              ))
+          : null}
         {!usesResponsiveActionOverflow && workspaceOpenButton ? (
           <span className="inline-flex" data-thread-header-responsive-action="">
             {workspaceOpenButton}
@@ -383,6 +419,8 @@ export function ThreadDetailHeader({
         {contextCardButton}
         {mountRightPanelToggle ? (
           <Button
+            ref={attachRightPanelSlot}
+            {...(rightPanelGlass ? NATIVE_CHROME_PLACEHOLDER_PROPS : {})}
             type="button"
             variant="ghost"
             size="icon"
@@ -394,6 +432,7 @@ export function ThreadDetailHeader({
                 isSidebarFramed &&
                 MACOS_TITLE_BAR_TRAILING_TOGGLE_CLASS,
               !showRightPanelToggle && "hidden",
+              rightPanelGlass && NATIVE_CHROME_PLACEHOLDER_CLASS,
             )}
             inert={!showRightPanelToggle}
             aria-label={
@@ -437,7 +476,47 @@ export function ThreadDetailHeader({
       actions={actions}
       isWindowDragRegion={isTopRow}
       ownsWindowTopLeft={ownsWindowTopLeft}
-      className={beginPaneDrag ? "z-[21]" : undefined}
+      className={cn(
+        beginPaneDrag && "z-[21]",
+        usesNativeGlassChrome && "border-b-transparent bg-transparent",
+      )}
     />
+  );
+}
+
+function NativeGlassHeaderActionButton({
+  entry,
+  order,
+  target,
+}: {
+  entry: PluginThreadActionEntry;
+  order: number;
+  target: string;
+}) {
+  const { action } = entry;
+  const { attach } = useNativeChromeSlot<HTMLButtonElement>(
+    `header-action:${entry.key}`,
+    {
+      label: action.label,
+      symbol: resolveSfSymbol(action.icon, action.experimental_sfSymbol),
+      order,
+      target,
+      ...(action.disabled ? { disabled: true } : {}),
+    },
+  );
+  return (
+    <Button
+      ref={attach}
+      {...NATIVE_CHROME_PLACEHOLDER_PROPS}
+      type="button"
+      variant="ghost"
+      size="icon"
+      className={cn(HEADER_ICON_BUTTON_CLASS, NATIVE_CHROME_PLACEHOLDER_CLASS)}
+      aria-label={action.label}
+      disabled={action.disabled}
+      onClick={() => void action.run()}
+    >
+      <Icon name={action.icon} aria-hidden="true" />
+    </Button>
   );
 }

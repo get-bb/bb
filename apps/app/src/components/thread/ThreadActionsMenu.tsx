@@ -33,7 +33,7 @@ import { useIsCompactViewport } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { CompactLongPressMenu } from "@bb/shared-ui/compact-long-press-menu";
 import {
   ThreadActionMenuRows,
-  useThreadActionMenuGroups,
+  useThreadActionMenuModel,
   useThreadBulkActionMenuGroups,
   type ThreadActionMenuSurface,
 } from "./ThreadActionMenuItems";
@@ -57,10 +57,14 @@ function ThreadActionsMenuItems({
   drawerStep: string | null;
   onDrawerStepChange: (key: string | null) => void;
 }) {
-  const groups = useThreadActionMenuGroups({ thread, inline, requestRename });
+  const { sections } = useThreadActionMenuModel({
+    thread,
+    inline,
+    requestRename,
+  });
   return (
     <ThreadActionMenuRows
-      groups={groups}
+      groups={sections}
       surface={surface}
       isDrawer={isDrawer}
       drawerStep={drawerStep}

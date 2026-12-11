@@ -309,7 +309,28 @@
     "to 1049.0 / 286.7. Boot gained 0.5 KB raw (the slot reveal signal in",
     "PluginSlotMount). The limits did not change; the new splitBoundaries",
     "keep the moved modules out of PluginFrontend and the pages that do not",
-    "render them."
+    "render them.",
+    "",
+    "On 2026-12-08 the iPhone shell's native Liquid Glass chrome (#8630)",
+    "would have added 4.9 KB brotli to boot on e2445b0, 2.2 KB over the",
+    "limit: its slot store, the bridge's chrome snapshot schemas and the SF",
+    "Symbol map. All but the SF Symbol map, which loads with the thread page",
+    "code, now loads in a lazy chunk (native-chrome-store.ts",
+    "and native-chrome-runtime.ts) that the app entry preloads only when the",
+    "shell advertises glass-chrome: the slot store and registration, menu text",
+    "measurement, the layer observer, chrome publishing, the delete action",
+    "sheet, the thread-document classifier and the chrome-activate and",
+    "action-sheet-result event schemas. Boot keeps a stub that renders hidden",
+    "placeholders while the chunk loads and the web controls if it fails, the",
+    "placeholder props and the core shell event parser. The classifier's",
+    "module (shell-routes.ts) gets its own small chunk so the runtime never",
+    "waits for the thread-detail chunk.",
+    "Measured on main de26886: 1,528,215 raw / 387,173 brotli bytes without",
+    "#8630, 1,531,076 / 388,792 with it (+2,861 raw, +1,619 brotli). The limits",
+    "stay, leaving 40,359 bytes (9.4%) of boot brotli headroom. The",
+    "NativeChromeRuntime route closure (13,760 raw / 5,107 brotli) measures",
+    "that chunk and shell-routes, so a static import of a page chunk from the",
+    "runtime fails the budget."
   ],
   "maxBootBytes": 1722436,
   "maxBootBrotliBytes": 429151,
@@ -362,6 +383,19 @@
     "src/components/dialogs/RemotePathBrowser.tsx": ["boot"],
     "src/lib/plugin-sdk-hooks.ts": ["boot"],
     "src/lib/plugin-sidebar-hooks.ts": ["boot"],
+    "src/lib/native-chrome/native-chrome-runtime.ts": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/lib/native-chrome/native-chrome-store.ts": [
+      "boot",
+      "ThreadPage",
+      "NewThreadPage",
+      "PluginFrontend"
+    ],
+    "src/lib/native-chrome/sf-symbols.ts": ["boot"],
     "src/components/promptbox/MicrophonePreferences.tsx": [
       "boot",
       "ThreadPage",
@@ -679,6 +713,11 @@
     "rehype-sanitize": "src/components/ui/markdown-html.tsx"
   },
   "routeClosures": {
+    "NativeChromeRuntime": {
+      "maxBytes": 20480,
+      "maxBrotliBytes": 8192,
+      "forbiddenPackages": []
+    },
     "PluginFrontend": {
       "maxBytes": 987175,
       "maxBrotliBytes": 260094,

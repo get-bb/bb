@@ -14,7 +14,7 @@ const appPathSchema = z
     "path must start with a single /",
   );
 
-export const shellToPageEventSchema = z.discriminatedUnion("type", [
+export const shellToPageCoreEventSchema = z.discriminatedUnion("type", [
   z
     .object({ type: z.literal("safe-area"), safeArea: safeAreaInsetsSchema })
     .strict(),
@@ -35,10 +35,12 @@ export const shellToPageEventSchema = z.discriminatedUnion("type", [
     .strict(),
 ]);
 
-export type ShellToPageEvent = z.infer<typeof shellToPageEventSchema>;
+export type ShellToPageCoreEvent = z.infer<typeof shellToPageCoreEventSchema>;
 export type BridgeResponse = z.infer<typeof bridgeResponseSchema>;
 
-export function parseShellToPageEvent(value: unknown): ShellToPageEvent | null {
-  const parsed = shellToPageEventSchema.safeParse(value);
+export function parseShellToPageCoreEvent(
+  value: unknown,
+): ShellToPageCoreEvent | null {
+  const parsed = shellToPageCoreEventSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }

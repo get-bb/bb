@@ -4,7 +4,7 @@ import {
   NATIVE_BRIDGE_GLOBAL,
   parseBridgeServers,
   parseNativeShellHandshake,
-  parseShellToPageEvent,
+  parseShellToPageCoreEvent,
   safeAreaInsetsSchema,
   type BridgeServer,
   type NativeScreen,
@@ -12,7 +12,7 @@ import {
   type NativeShellHandshake,
   type PageCapability,
   type SafeAreaInsets,
-  type ShellToPageEvent,
+  type ShellToPageCoreEvent,
 } from "@bb/mobile-bridge";
 
 interface NativeBridgeGlobal {
@@ -34,7 +34,8 @@ export interface NativeShell {
   request(kind: string, payload: unknown): Promise<unknown>;
   copyTextAndImage?(text: string, imageUrl: string): Promise<unknown>;
   copyRichText?(text: string, html: string): Promise<unknown>;
-  subscribe(listener: (event: ShellToPageEvent) => void): () => void;
+  subscribe(listener: (event: ShellToPageCoreEvent) => void): () => void;
+  subscribeRaw(listener: (event: unknown) => void): () => void;
 }
 
 function readBridgeGlobal(): NativeBridgeGlobal | null {
@@ -101,9 +102,10 @@ function buildNativeShell(): NativeShell | null {
         : undefined,
     subscribe: (listener) =>
       bridge.subscribe((event) => {
-        const parsed = parseShellToPageEvent(event);
+        const parsed = parseShellToPageCoreEvent(event);
         if (parsed !== null) listener(parsed);
       }),
+    subscribeRaw: (listener) => bridge.subscribe(listener),
   };
 }
 
@@ -159,4 +161,9 @@ export function shellSetBadge(count: number): void {
   const shell = getNativeShell();
   if (shell === null || !shell.has("badge")) return;
   shell.post({ type: "badge", count });
+}
+
+export function shellSupportsGlassChrome(): boolean {
+  const shell = getNativeShell();
+  return shell !== null && shell.has("glass-chrome");
 }

@@ -10,6 +10,7 @@ vi.mock("react", async (importOriginal) => {
     ...react,
     useCallback: <T>(callback: T) => callback,
     useEffect: () => {},
+    useLayoutEffect: () => {},
     useMemo: <T>(factory: () => T) => factory(),
     useRef: <T>(current: T) => ({ current }),
   };
@@ -47,6 +48,8 @@ function bridgeInputs() {
     onCapabilities: vi.fn(),
     onOpenNative: vi.fn(),
     onSwitchServer: vi.fn(),
+    onChrome: vi.fn(),
+    onActionSheet: vi.fn(),
     onRenewSession: vi.fn(),
     onAdoptDevice: vi.fn(),
   };
@@ -84,7 +87,7 @@ beforeEach(() => {
 
 it("answers a recording request from another page with an error instead of leaving it waiting", async () => {
   const { injectJavaScript, webViewRef, callbacks } = bridgeInputs();
-  const bridge = useShellBridge(webViewRef, callbacks);
+  const bridge = useShellBridge(webViewRef, SERVER_URL, callbacks);
   const scripts = await startRecording(
     bridge,
     injectJavaScript,
@@ -98,7 +101,7 @@ it("answers a recording request from another page with an error instead of leavi
 
 it("starts recording for the configured server's page", async () => {
   const { injectJavaScript, webViewRef, callbacks } = bridgeInputs();
-  const bridge = useShellBridge(webViewRef, callbacks);
+  const bridge = useShellBridge(webViewRef, SERVER_URL, callbacks);
   const scripts = await startRecording(
     bridge,
     injectJavaScript,

@@ -12,6 +12,7 @@ const ALLOWED_FILES = new Set([
   "src/ui/Icon.ios.tsx",
   "src/ui/sf-symbol-map.ts",
   "src/ui/platform-neutrality.test.ts",
+  "src/screens/webview/NativeChromeOverlay.contract.test.ts",
 ]);
 
 const IOS_ONLY_PATTERNS: readonly { label: string; regex: RegExp }[] = [

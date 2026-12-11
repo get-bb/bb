@@ -54,6 +54,11 @@ export const sharedViteConfig = {
               priority: 1,
               minSize: 12 * 1024,
             },
+            {
+              name: "shell-routes",
+              test: /\/packages\/client-core\/src\/routes\/shell-routes\.ts$/,
+              priority: 1,
+            },
             ...journeyChunkGroups(appDir, [
               {
                 name: "workspace-route",
