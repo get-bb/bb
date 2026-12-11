@@ -722,7 +722,7 @@ describe("choosing between authorization servers", () => {
     ).toEqual({
       status: "choose_server",
       message:
-        "Notes lets you sign in at 2 authorization servers. Choose where to sign in.",
+        "Notes API lists 2 authorization servers. Choose where to sign in.",
       options,
       current: null,
       previous: null,
