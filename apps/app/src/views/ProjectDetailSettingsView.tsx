@@ -4,7 +4,7 @@ import {
 } from "@/components/settings/MachineEnvironmentSettings";
 import { getSettingsSectionLabel } from "@/components/settings/settings-sections";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import "@bb/shared-ui/icon-extended";
 import {
   findLocalPathProjectSourceForHost,
@@ -23,6 +23,10 @@ import {
   ProjectDeleteDialog,
   type ProjectDeleteDialogTarget,
 } from "@/components/dialogs/ProjectDeleteDialog";
+import {
+  ProjectGitRemoteDialog,
+  type ProjectGitRemoteDialogTarget,
+} from "@/components/dialogs/ProjectGitRemoteDialog";
 import {
   ProjectMachineSetupDialog,
   type ProjectMachineSetupDialogTarget,
@@ -77,6 +81,7 @@ import {
   useLocalPathPicker,
   type LocalPathSubmitParams,
 } from "@/hooks/useLocalPathPicker";
+import { getMutationErrorMessage } from "@/lib/mutation-errors";
 import { PERMISSION_MODE_OPTIONS } from "@/lib/permission-mode-options";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { getSettingsTargetPath } from "@/components/settings/settings-sections";
@@ -333,6 +338,7 @@ export function ProjectDetailSettingsView() {
   const systemConfig = useSystemConfig();
   const defaultsQuery = useProjectDefaultExecutionOptions({ projectId });
   const updateProject = useUpdateProject();
+  const updateGitRemote = useUpdateProject({ showErrorToast: false });
   const deleteProject = useDeleteProject();
   const addLocalSource = useAddLocalProjectSource();
   const updateLocalSource = useUpdateLocalProjectSource();
@@ -342,6 +348,11 @@ export function ProjectDetailSettingsView() {
 
   const [renameTarget, setRenameTarget] =
     useState<ProjectRenameDialogTarget | null>(null);
+  const locationKey = useLocation().key;
+  const [gitRemoteDialogState, setGitRemoteDialogState] = useState<{
+    locationKey: string;
+    target: ProjectGitRemoteDialogTarget;
+  } | null>(null);
   const [deleteTarget, setDeleteTarget] =
     useState<ProjectDeleteDialogTarget | null>(null);
   const [sourceDeleteTarget, setSourceDeleteTarget] =
@@ -671,12 +682,30 @@ export function ProjectDetailSettingsView() {
           <SettingsRowList>
             <SettingsDetailRow label="Git remote">
               {project.gitRemoteUrl === null ? (
-                <span>None detected</span>
+                <span>None</span>
               ) : (
                 <span className="min-w-0 truncate font-mono text-xs">
                   {project.gitRemoteUrl}
                 </span>
               )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="Edit Git remote"
+                onClick={() => {
+                  updateGitRemote.reset();
+                  setGitRemoteDialogState({
+                    locationKey,
+                    target: {
+                      id: project.id,
+                      currentGitRemoteUrl: project.gitRemoteUrl,
+                    },
+                  });
+                }}
+              >
+                Edit
+              </Button>
             </SettingsDetailRow>
             <SettingsDetailRow label="Project ID">
               <span className="font-mono text-xs">{project.id}</span>
@@ -759,6 +788,38 @@ export function ProjectDetailSettingsView() {
           updateProject.mutate(
             { id, name },
             { onSuccess: () => setRenameTarget(null) },
+          )
+        }
+      />
+
+      <ProjectGitRemoteDialog
+        target={
+          gitRemoteDialogState !== null &&
+          gitRemoteDialogState.locationKey === locationKey &&
+          gitRemoteDialogState.target.id === project.id
+            ? gitRemoteDialogState.target
+            : null
+        }
+        pending={updateGitRemote.isPending}
+        errorMessage={
+          updateGitRemote.isError &&
+          gitRemoteDialogState?.target.id === project.id
+            ? getMutationErrorMessage({
+                error: updateGitRemote.error,
+                fallbackMessage: "Couldn't update the Git remote.",
+              })
+            : null
+        }
+        onOpenChange={(open) => {
+          if (!open) setGitRemoteDialogState(null);
+        }}
+        onEdit={() => {
+          if (updateGitRemote.isError) updateGitRemote.reset();
+        }}
+        onSave={(id, gitRemoteUrl) =>
+          updateGitRemote.mutate(
+            { id, gitRemoteUrl },
+            { onSuccess: () => setGitRemoteDialogState(null) },
           )
         }
       />

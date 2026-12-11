@@ -11,6 +11,7 @@ import type {
   CreateProjectSourceRequest,
   HostDiscoveredRepo,
   ProjectResponse,
+  UpdateProjectRequest,
   UpdateProjectSourceRequest,
 } from "@bb/server-contract";
 import { action } from "../action.js";
@@ -80,6 +81,8 @@ function addProjectWorkspaceRoutingOptions(command: Command): Command {
 
 interface ProjectUpdateCommandOptions {
   name?: string;
+  gitRemoteUrl?: string;
+  clearGitRemoteUrl?: boolean;
   json?: boolean;
 }
 
@@ -133,6 +136,50 @@ interface ProjectSourceInputOptions {
 }
 
 type ProjectSource = ProjectResponse["sources"][number];
+
+function buildProjectUpdateRequest(
+  opts: ProjectUpdateCommandOptions,
+): UpdateProjectRequest {
+  if (opts.gitRemoteUrl !== undefined && opts.clearGitRemoteUrl) {
+    throw new Error(
+      "Cannot combine --git-remote-url with --clear-git-remote-url.",
+    );
+  }
+  const request: UpdateProjectRequest = {
+    ...(opts.name !== undefined ? { name: opts.name } : {}),
+    ...(opts.gitRemoteUrl !== undefined
+      ? { gitRemoteUrl: opts.gitRemoteUrl }
+      : {}),
+    ...(opts.clearGitRemoteUrl ? { gitRemoteUrl: null } : {}),
+  };
+  if (request.name === undefined && request.gitRemoteUrl === undefined) {
+    throw new Error(
+      "No changes requested. Provide --name, --git-remote-url, or --clear-git-remote-url.",
+    );
+  }
+  return request;
+}
+
+function redactGitRemoteUrlForDisplay(gitRemoteUrl: string): string {
+  if (!/^https?:\/\//iu.test(gitRemoteUrl)) {
+    return gitRemoteUrl;
+  }
+  try {
+    const parsed = new URL(gitRemoteUrl);
+    if (parsed.username === "" && parsed.password === "") {
+      return gitRemoteUrl;
+    }
+    return gitRemoteUrl.replace(/^(https?:\/\/)[^/@]+@/iu, "$1***@");
+  } catch {
+    return gitRemoteUrl;
+  }
+}
+
+function formatGitRemoteUrl(gitRemoteUrl: string | null): string {
+  return gitRemoteUrl === null
+    ? "(none)"
+    : redactGitRemoteUrlForDisplay(gitRemoteUrl);
+}
 
 function validateProjectSourceAddOptions(
   args: ProjectSourceAddCommandOptions,
@@ -609,19 +656,33 @@ export function registerProjectCommands(
     .command("update <id>")
     .description("Update a project")
     .option("--name <name>", "Set the project name")
+    .option(
+      "--git-remote-url <url>",
+      "Set the project's Git remote URL (local checkouts are not changed)",
+    )
+    .option("--clear-git-remote-url", "Remove the project's Git remote URL")
     .option("--json", "Print machine-readable JSON output")
     .action(
       action(async (id: string, opts: ProjectUpdateCommandOptions) => {
-        if (!opts.name) {
-          throw new Error("No changes requested. Provide --name.");
-        }
+        const request = buildProjectUpdateRequest(opts);
         const sdk = createCliBbSdk(getUrl());
+        const previous =
+          request.gitRemoteUrl !== undefined && !opts.json
+            ? await sdk.projects.get({ projectId: id })
+            : null;
         const updated = await sdk.projects.update({
           projectId: id,
-          name: opts.name,
+          ...request,
         });
         if (outputJson(opts, updated)) return;
         console.log(`Project ${updated.id} updated`);
+        if (previous !== null) {
+          console.log(
+            previous.gitRemoteUrl === updated.gitRemoteUrl
+              ? `Git remote: ${formatGitRemoteUrl(updated.gitRemoteUrl)} (unchanged)`
+              : `Git remote: ${formatGitRemoteUrl(previous.gitRemoteUrl)} -> ${formatGitRemoteUrl(updated.gitRemoteUrl)}`,
+          );
+        }
         printProject(updated);
       }),
     );
@@ -931,6 +992,7 @@ function printProject(project: ProjectResponse): void {
   console.log("");
   console.log(`  ID:       ${project.id}`);
   console.log(`  Name:     ${project.name}`);
+  console.log(`  Remote:   ${formatGitRemoteUrl(project.gitRemoteUrl)}`);
   console.log(`  Created:  ${new Date(project.createdAt).toLocaleString()}`);
   console.log(`  Updated:  ${new Date(project.updatedAt).toLocaleString()}`);
   if (project.sources.length > 0) {

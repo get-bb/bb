@@ -94,6 +94,9 @@ the most-parsed commands ends with the same shape.
   bb project show <id> --json
     {id, kind, name, gitRemoteUrl, sources}
 
+  bb project update <id> --name <name> --json
+    {id, kind, name, gitRemoteUrl, sources}    (the updated project)
+
   bb machine list --json
     [{id, name, type, status, lifecycle, maxPermissionMode, lastSeenAt}]    (bare array)
 

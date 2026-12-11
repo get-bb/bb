@@ -276,6 +276,7 @@ export function ensurePersonalProject(db: DbConnection) {
 
 export interface UpdateProjectInput {
   name?: string;
+  gitRemoteUrl?: string | null;
 }
 
 export function setProjectGitRemoteUrlIfMissing(
@@ -310,7 +311,13 @@ export function updateProject(
   const now = Date.now();
   const updated = db
     .update(projects)
-    .set({ ...input, updatedAt: now })
+    .set({
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.gitRemoteUrl !== undefined
+        ? { gitRemoteUrl: input.gitRemoteUrl }
+        : {}),
+      updatedAt: now,
+    })
     .where(eq(projects.id, id))
     .returning()
     .get();

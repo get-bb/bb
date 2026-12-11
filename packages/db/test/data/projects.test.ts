@@ -15,6 +15,7 @@ import {
 } from "../../src/data/projects.js";
 import type { DbNotifier } from "../../src/notifier.js";
 import { upsertHost } from "../../src/data/hosts.js";
+import { listProjectSourcesByProjectIds } from "../../src/data/project-sources.js";
 import { createMigratedConnection } from "../../src/testing.js";
 
 function setup() {
@@ -96,6 +97,62 @@ describe("projects", () => {
     expect(getProject(db, project.id)?.name).toBe("after");
     expect(updateProject(db, notifier, "missing-project", { name: "x" })).toBeNull();
     expect(notified).toEqual([project.id]);
+  });
+
+  it("sets, replaces, and clears a git remote without touching the name or sources", () => {
+    const { db, host } = setup();
+    const { project, source } = createProject(db, noopNotifier, {
+      name: "remote-project",
+      source: {
+        type: "local_path",
+        hostId: host.id,
+        path: "/tmp/remote-project",
+      },
+    });
+    const notified: string[] = [];
+    const notifier: DbNotifier = {
+      ...noopNotifier,
+      notifyProject: (id) => notified.push(id),
+    };
+
+    expect(project.gitRemoteUrl).toBeNull();
+    expect(
+      updateProject(db, notifier, project.id, {
+        gitRemoteUrl: "git@github.com:me/repo.git",
+      }),
+    ).toMatchObject({
+      id: project.id,
+      name: "remote-project",
+      gitRemoteUrl: "git@github.com:me/repo.git",
+    });
+    expect(
+      updateProject(db, notifier, project.id, {
+        gitRemoteUrl: "git@github.com:org/repo.git",
+      })?.gitRemoteUrl,
+    ).toBe("git@github.com:org/repo.git");
+    expect(
+      updateProject(db, notifier, project.id, { name: "renamed" }),
+    ).toMatchObject({
+      name: "renamed",
+      gitRemoteUrl: "git@github.com:org/repo.git",
+    });
+    expect(
+      updateProject(db, notifier, project.id, { gitRemoteUrl: null }),
+    ).toMatchObject({ name: "renamed", gitRemoteUrl: null });
+
+    expect(getProject(db, project.id)).toMatchObject({
+      id: project.id,
+      name: "renamed",
+      gitRemoteUrl: null,
+      createdAt: project.createdAt,
+    });
+    expect(listProjectSourcesByProjectIds(db, [project.id])).toEqual([source]);
+    expect(notified).toEqual([
+      project.id,
+      project.id,
+      project.id,
+      project.id,
+    ]);
   });
 
   it("sets a git remote anchor only while it is missing", () => {

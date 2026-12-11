@@ -434,6 +434,65 @@ describe("@bb/sdk", () => {
     );
   });
 
+  it("sends only the project fields being updated, including null to clear the Git remote", async () => {
+    const project = {
+      id: "proj_remote",
+      kind: "standard",
+      name: "Remote",
+      gitRemoteUrl: "git@github.com:example-org/example-repo.git",
+      createdAt: 1,
+      updatedAt: 2,
+      sources: [],
+    };
+    const queue = createFetchQueue([
+      { body: project },
+      { body: { ...project, gitRemoteUrl: null } },
+      { body: { ...project, name: "Renamed" } },
+    ]);
+    const sdk = createBbSdk({
+      transport: createHttpTransport({
+        baseUrl: "http://bb.test",
+        fetch: queue.fetch,
+        runtime: "node",
+      }),
+    });
+
+    await expect(
+      sdk.projects.update({
+        projectId: "proj_remote",
+        gitRemoteUrl: "git@github.com:example-org/example-repo.git",
+      }),
+    ).resolves.toEqual(project);
+    await expect(
+      sdk.projects.update({ projectId: "proj_remote", gitRemoteUrl: null }),
+    ).resolves.toMatchObject({ gitRemoteUrl: null });
+    await sdk.projects.update({ projectId: "proj_remote", name: "Renamed" });
+
+    expect(
+      queue.requests.map(({ method, url, bodyText }) => ({
+        method,
+        url,
+        body: bodyText === undefined ? undefined : JSON.parse(bodyText),
+      })),
+    ).toEqual([
+      {
+        method: "PATCH",
+        url: "http://bb.test/api/v1/projects/proj_remote",
+        body: { gitRemoteUrl: "git@github.com:example-org/example-repo.git" },
+      },
+      {
+        method: "PATCH",
+        url: "http://bb.test/api/v1/projects/proj_remote",
+        body: { gitRemoteUrl: null },
+      },
+      {
+        method: "PATCH",
+        url: "http://bb.test/api/v1/projects/proj_remote",
+        body: { name: "Renamed" },
+      },
+    ]);
+  });
+
   it("passes a custom sidebar page size to bootstrap and continuation requests", async () => {
     const queue = createFetchQueue([
       { body: {} },

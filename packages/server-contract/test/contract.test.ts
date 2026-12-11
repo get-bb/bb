@@ -463,8 +463,9 @@ const OPTIONAL_SERVER_FIELD_GROUPS: readonly OptionalServerFieldGroup[] = [
   },
   {
     reason:
-      "Project and project-source PATCH requests omit fields that should be left unchanged.",
+      "Project and project-source PATCH requests omit fields that should be left unchanged; null explicitly clears a project's Git remote URL.",
     fields: [
+      "updateProjectRequestSchema.gitRemoteUrl",
       "updateProjectRequestSchema.name",
       "updateProjectSourceRequestSchema.isDefault",
       "updateProjectSourceRequestSchema.path",
@@ -2200,5 +2201,38 @@ describe("environment provider contracts", () => {
         hostId: "host_1",
       }),
     ).toEqual({ projectId: "proj_1", hostId: "host_1" });
+  });
+});
+
+describe("project update contract", () => {
+  it("accepts a trimmed Git remote URL, null to clear it, or a name", () => {
+    expect(
+      contract.updateProjectRequestSchema.parse({
+        gitRemoteUrl: "  git@github.com:example-org/example-repo.git  ",
+      }),
+    ).toEqual({ gitRemoteUrl: "git@github.com:example-org/example-repo.git" });
+    expect(
+      contract.updateProjectRequestSchema.parse({ gitRemoteUrl: null }),
+    ).toEqual({ gitRemoteUrl: null });
+    expect(
+      contract.updateProjectRequestSchema.parse({ name: "Renamed" }),
+    ).toEqual({ name: "Renamed" });
+  });
+
+  it.each([
+    [{}, "At least one field must be provided"],
+    [{ gitRemoteUrl: "" }, "Git remote URL cannot be empty."],
+    [
+      { gitRemoteUrl: "--upload-pack=evil" },
+      'Git remote URL cannot start with "-".',
+    ],
+    [
+      { name: "Renamed", gitRemoteUrl: "https://github.com/org/repo\n.git" },
+      "Git remote URL cannot contain spaces, line breaks, or control characters.",
+    ],
+  ])("rejects %j", (request, message) => {
+    const result = contract.updateProjectRequestSchema.safeParse(request);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe(message);
   });
 });

@@ -476,6 +476,7 @@ Returns: `{ id: string; projectId: string; isDefault: boolean; createdAt: number
 
 ```ts
 {
+  gitRemoteUrl?: string | null;
   name?: string;
   projectId: string;
 }
@@ -666,6 +667,7 @@ Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUr
 
 ```ts
 {
+  gitRemoteUrl?: string | null;
   name?: string;
   projectId: string;
 }

@@ -613,6 +613,277 @@ describe("bb project command output", () => {
     expect(resolveLocalHostIdMock).not.toHaveBeenCalled();
   });
 
+  describe("bb project update git remote", () => {
+    const projectResponse = {
+      id: "proj-1",
+      kind: "standard",
+      name: "Alpha",
+      gitRemoteUrl: "git@github.com:example-user/alpha.git",
+      createdAt: 1,
+      updatedAt: 2,
+      sources: [],
+    };
+
+    it("sets the remote and reports the old and new values", async () => {
+      const get = vi.fn(async () => projectResponse);
+      const patch = vi.fn(async () => ({
+        ...projectResponse,
+        gitRemoteUrl: "git@github.com:example-org/alpha.git",
+        updatedAt: 3,
+      }));
+      stubServerApi({
+        "v1.projects.:id.$get": get,
+        "v1.projects.:id.$patch": patch,
+      });
+
+      await runCommand(
+        [
+          "project",
+          "update",
+          "proj-1",
+          "--git-remote-url",
+          "git@github.com:example-org/alpha.git",
+        ],
+        register,
+      );
+
+      expect(patch).toHaveBeenCalledTimes(1);
+      expect(patch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          param: { id: "proj-1" },
+          json: { gitRemoteUrl: "git@github.com:example-org/alpha.git" },
+        }),
+      );
+      const lines = collectLogLines(vi.mocked(console.log));
+      expect(lines).toContain("Project proj-1 updated");
+      expect(lines).toContain(
+        "Git remote: git@github.com:example-user/alpha.git -> git@github.com:example-org/alpha.git",
+      );
+      expect(lines).toContain(
+        "  Remote:   git@github.com:example-org/alpha.git",
+      );
+    });
+
+    it("clears the remote and prints the updated project as JSON", async () => {
+      const get = vi.fn(async () => projectResponse);
+      const cleared = { ...projectResponse, gitRemoteUrl: null, updatedAt: 3 };
+      const patch = vi.fn(async () => cleared);
+      stubServerApi({
+        "v1.projects.:id.$get": get,
+        "v1.projects.:id.$patch": patch,
+      });
+
+      await runCommand(
+        ["project", "update", "proj-1", "--clear-git-remote-url", "--json"],
+        register,
+      );
+
+      expect(get).not.toHaveBeenCalled();
+      expect(patch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          param: { id: "proj-1" },
+          json: { gitRemoteUrl: null },
+        }),
+      );
+      expect(vi.mocked(console.log)).toHaveBeenCalledTimes(1);
+      expect(
+        JSON.parse(String(vi.mocked(console.log).mock.calls[0]?.[0])),
+      ).toEqual(cleared);
+    });
+
+    it("reports a cleared remote in text output", async () => {
+      stubServerApi({
+        "v1.projects.:id.$get": vi.fn(async () => projectResponse),
+        "v1.projects.:id.$patch": vi.fn(async () => ({
+          ...projectResponse,
+          gitRemoteUrl: null,
+        })),
+      });
+
+      await runCommand(
+        ["project", "update", "proj-1", "--clear-git-remote-url"],
+        register,
+      );
+
+      const lines = collectLogLines(vi.mocked(console.log));
+      expect(lines).toContain(
+        "Git remote: git@github.com:example-user/alpha.git -> (none)",
+      );
+      expect(lines).toContain("  Remote:   (none)");
+    });
+
+    it("sends a name and a remote in one request", async () => {
+      const patch = vi.fn(async () => ({
+        ...projectResponse,
+        name: "Beta",
+        gitRemoteUrl: "https://github.com/example-org/beta.git",
+      }));
+      stubServerApi({ "v1.projects.:id.$patch": patch });
+
+      await runCommand(
+        [
+          "project",
+          "update",
+          "proj-1",
+          "--name",
+          "Beta",
+          "--git-remote-url",
+          "https://github.com/example-org/beta.git",
+          "--json",
+        ],
+        register,
+      );
+
+      expect(patch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          json: {
+            name: "Beta",
+            gitRemoteUrl: "https://github.com/example-org/beta.git",
+          },
+        }),
+      );
+    });
+
+    it.each([
+      [
+        "conflicting remote flags",
+        [
+          "--git-remote-url",
+          "git@github.com:example-org/alpha.git",
+          "--clear-git-remote-url",
+        ],
+        "Error: Cannot combine --git-remote-url with --clear-git-remote-url.",
+      ],
+      [
+        "no update flags",
+        [],
+        "Error: No changes requested. Provide --name, --git-remote-url, or --clear-git-remote-url.",
+      ],
+    ])("rejects %s before calling the server", async (_label, flags, error) => {
+      const patch = vi.fn();
+      const get = vi.fn();
+      stubServerApi({
+        "v1.projects.:id.$get": get,
+        "v1.projects.:id.$patch": patch,
+      });
+
+      await expect(
+        runCommand(["project", "update", "proj-1", ...flags], register),
+      ).rejects.toThrow("process.exit:1");
+
+      expect(console.error).toHaveBeenCalledWith(error);
+      expect(get).not.toHaveBeenCalled();
+      expect(patch).not.toHaveBeenCalled();
+    });
+
+    it("redacts embedded HTTP(S) credentials in text output", async () => {
+      stubServerApi({
+        "v1.projects.:id.$get": vi.fn(async () => ({
+          ...projectResponse,
+          gitRemoteUrl: "https://ghp_secret@github.com/example-user/alpha.git",
+        })),
+        "v1.projects.:id.$patch": vi.fn(async () => ({
+          ...projectResponse,
+          gitRemoteUrl: "https://user:pw@github.com/example-org/alpha.git",
+        })),
+      });
+
+      await runCommand(
+        ["project", "update", "proj-1", "--clear-git-remote-url"],
+        register,
+      );
+
+      const lines = collectLogLines(vi.mocked(console.log));
+      expect(lines).toContain(
+        "Git remote: https://***@github.com/example-user/alpha.git -> https://***@github.com/example-org/alpha.git",
+      );
+      expect(lines).toContain(
+        "  Remote:   https://***@github.com/example-org/alpha.git",
+      );
+      expect(lines.join("\n")).not.toContain("ghp_secret");
+      expect(lines.join("\n")).not.toContain("user:pw");
+    });
+
+    it("forwards an empty --name so combined edits fail atomically", async () => {
+      const patch = vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              code: "invalid_request",
+              message: "Invalid name",
+            }),
+            { status: 400, headers: { "content-type": "application/json" } },
+          ),
+      );
+      stubServerApi({ "v1.projects.:id.$patch": patch });
+
+      await expect(
+        runCommand(
+          [
+            "project",
+            "update",
+            "proj-1",
+            "--name",
+            "",
+            "--clear-git-remote-url",
+            "--json",
+          ],
+          register,
+        ),
+      ).rejects.toThrow("process.exit:1");
+
+      expect(patch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          json: { name: "", gitRemoteUrl: null },
+        }),
+      );
+    });
+
+    it("prints the server's validation error as a JSON envelope", async () => {
+      const patch = vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              code: "invalid_request",
+              message: 'Git remote URL cannot start with "-".',
+            }),
+            { status: 400, headers: { "content-type": "application/json" } },
+          ),
+      );
+      stubServerApi({ "v1.projects.:id.$patch": patch });
+
+      await expect(
+        runCommand(
+          [
+            "project",
+            "update",
+            "proj-1",
+            "--git-remote-url=--upload-pack=evil",
+            "--json",
+          ],
+          register,
+        ),
+      ).rejects.toThrow("process.exit:1");
+
+      expect(patch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          json: { gitRemoteUrl: "--upload-pack=evil" },
+        }),
+      );
+      expect(
+        JSON.parse(String(vi.mocked(console.log).mock.calls.at(-1)?.[0])),
+      ).toMatchObject({
+        ok: false,
+        error: {
+          code: "invalid_request",
+          message: expect.stringContaining(
+            'Git remote URL cannot start with "-".',
+          ),
+        },
+      });
+    });
+  });
+
   it("bb project source update patches the existing source type", async () => {
     const get = vi.fn(async () => ({
       createdAt: 1,

@@ -31,6 +31,23 @@ A project maps to a code repository. All threads belong to a project.
     Accepts proj_personal to inspect Personal.
   bb project update <id>                  Update a project
     --name <name>                         New name
+    --git-remote-url <url>                New Git remote URL
+    --clear-git-remote-url                Remove the Git remote URL
+
+  The Git remote URL is the repository that `project source add --clone` and
+  environment providers clone, and it appears in `project show` as
+  gitRemoteUrl. Change it after a repository is renamed or moved to another
+  account or organization. The update does not change the project's ID,
+  threads, environments, or sources. bb edits only its own record and does not
+  touch local checkouts or their `origin` remotes; update those with
+  `git remote set-url`. bb accepts lowercase https://, http://, ssh://, git://,
+  git+ssh://, ssh+git://, and file:// URLs and SCP-style remotes such as
+  git@github.com:org/repo.git. It trims surrounding whitespace and rejects URLs
+  that start with "-", contain spaces or control characters, or embed HTTP(S)
+  credentials or passwords. When a
+  project source is added or updated while the remote is empty, bb fills the
+  remote from that checkout's `origin`. The personal project has no Git
+  remote.
 
   bb project delete <id>                  Delete project and all threads
     --yes                                 Skip confirmation

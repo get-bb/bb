@@ -9,6 +9,7 @@ import {
   promptHistoryEntrySchema,
   threadListEntrySchema,
   gitBranchNameSchema,
+  gitRemoteUrlInputSchema,
   projectSourceCheckoutSchema,
 } from "@bb/domain";
 import {
@@ -265,10 +266,11 @@ export type ProjectAttachmentUploadForm = Record<"file", Blob>;
 export const updateProjectRequestSchema = z
   .object({
     name: z.string().min(1),
+    gitRemoteUrl: gitRemoteUrlInputSchema.nullable(),
   })
   .partial()
   .refine(
-    (value) => value.name !== undefined,
+    (value) => value.name !== undefined || value.gitRemoteUrl !== undefined,
     "At least one field must be provided",
   );
 export type UpdateProjectRequest = z.infer<typeof updateProjectRequestSchema>;
