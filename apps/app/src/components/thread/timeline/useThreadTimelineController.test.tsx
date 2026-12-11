@@ -923,6 +923,56 @@ describe("useThreadTimelineController", () => {
     ]);
   });
 
+  it("advances scrollback past a large older page while pinned to the latest rows", async () => {
+    const olderRows = Array.from({ length: 201 }, (_, index) =>
+      makeUserRow(`older-${index}`, index + 2),
+    );
+    const latestRow = makeUserRow("latest", 203);
+    vi.mocked(sdk.threads.timeline)
+      .mockResolvedValueOnce(
+        makeTimelineResponse({
+          rows: [latestRow],
+          maxSeq: 203,
+          timelinePage: {
+            olderCursor: { anchorId: latestRow.id, anchorSeq: 203 },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeTimelineResponse({
+          rows: olderRows,
+          maxSeq: 203,
+          timelinePage: {
+            olderCursor: { anchorId: "older-0", anchorSeq: 2 },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeTimelineResponse({ rows: [newestLoadedRow], maxSeq: 203 }),
+      );
+    const { wrapper } = createQueryClientTestHarness();
+    const { result } = renderHook(
+      () => useThreadTimelineController({ threadId: "thread-1" }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.hasOlderTimelineRows).toBe(true));
+
+    await act(() => result.current.loadOlderTimelineRows());
+    act(() => result.current.releaseRowsAboveLatestWindow());
+    await act(() => result.current.loadOlderTimelineRows());
+
+    expect(vi.mocked(sdk.threads.timeline).mock.calls[2]?.[0]).toMatchObject({
+      beforeAnchorId: "older-0",
+      beforeAnchorSeq: "2",
+    });
+    expect(result.current.hasOlderTimelineRows).toBe(false);
+    expect(rowIds(result.current)).toEqual([
+      newestLoadedRow.id,
+      ...olderRows.map((row) => row.id),
+      latestRow.id,
+    ]);
+  });
+
   it("loads older history for a message link and reports a removed message as not found", async () => {
     const toastSpy = vi.spyOn(appToast, "message").mockReturnValue("toast-1");
     onTestFinished(() => toastSpy.mockRestore());

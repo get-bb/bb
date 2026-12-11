@@ -193,6 +193,10 @@ async function loadOlderTimelinePage({
           loadedRows: current.rows,
           olderRows,
         }),
+        scrollbackBoundarySeq: Math.max(
+          current.scrollbackBoundarySeq ?? 0,
+          nextOlderCursor.anchorSeq,
+        ),
       };
     });
   } catch (error) {

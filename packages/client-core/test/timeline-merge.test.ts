@@ -166,6 +166,7 @@ function makeLoadedTimelineState(
     latestWindowEndSequence,
     rows,
     olderCursor,
+    scrollbackBoundarySeq: null,
     surfaceKey: "thread-1:default",
   };
 }
@@ -1316,5 +1317,31 @@ describe("releasing rows above the latest window", () => {
         surfaceKey: behind.surfaceKey,
       }),
     ).toBe(behind);
+  });
+
+  it("releases scrollback once the live backlog alone exceeds the limit", () => {
+    const scrollbackBoundarySeq = 251;
+    const atLimit = streamedView(
+      MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW + scrollbackBoundarySeq - 1,
+    );
+    const retained = { ...atLimit.current, scrollbackBoundarySeq };
+    expect(
+      releaseLoadedRowsAboveLatestWindow({
+        current: retained,
+        latestTimeline: atLimit.latestTimeline,
+        surfaceKey: retained.surfaceKey,
+      }),
+    ).toBe(retained);
+
+    const overLimit = streamedView(
+      MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW + scrollbackBoundarySeq,
+    );
+    const released = releaseLoadedRowsAboveLatestWindow({
+      current: { ...overLimit.current, scrollbackBoundarySeq },
+      latestTimeline: overLimit.latestTimeline,
+      surfaceKey: overLimit.current.surfaceKey,
+    });
+    expect(released.rows).toBe(overLimit.latestTimeline.rows);
+    expect(released.scrollbackBoundarySeq).toBeNull();
   });
 });

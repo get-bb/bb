@@ -12,6 +12,7 @@ export interface LoadedTimelineState {
   latestWindowEndSequence: number | null;
   olderCursor: NullableTimelinePaginationCursor;
   rows: TimelineRow[];
+  scrollbackBoundarySeq: number | null;
   surfaceKey: string;
 }
 
@@ -104,6 +105,7 @@ export function buildLoadedTimelineState({
     latestWindowEndSequence,
     olderCursor,
     rows: latestRows,
+    scrollbackBoundarySeq: null,
     surfaceKey,
   };
 }
@@ -424,13 +426,13 @@ function loadedTimelineStateFromLatest(
   latestTimeline: ThreadTimelineResponse,
   surfaceKey: string,
 ): LoadedTimelineState {
-  return {
+  return buildLoadedTimelineState({
     historySnapshot: latestTimeline.timelinePage.historySnapshot,
     latestWindowEndSequence: latestTimeline.maxSeq,
+    latestRows: latestTimeline.rows,
     olderCursor: latestTimeline.timelinePage.olderCursor,
-    rows: latestTimeline.rows,
     surfaceKey,
-  };
+  });
 }
 
 export function mergeLoadedTimelineWithLatest({
@@ -497,6 +499,21 @@ export function releaseLoadedRowsAboveLatestWindow({
   ) {
     return current;
   }
+
+  const { scrollbackBoundarySeq } = current;
+  if (scrollbackBoundarySeq !== null) {
+    const liveRowCount = current.rows.reduce(
+      (count, row) => count + Number(row.sourceSeqEnd >= scrollbackBoundarySeq),
+      0,
+    );
+    if (
+      liveRowCount - latestTimeline.rows.length <=
+      MAX_LOADED_ROWS_ABOVE_LATEST_WINDOW
+    ) {
+      return current;
+    }
+  }
+
   return loadedTimelineStateFromLatest(latestTimeline, surfaceKey);
 }
 
