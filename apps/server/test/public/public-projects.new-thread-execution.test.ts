@@ -1,6 +1,7 @@
 import {
   getAppSettings,
   setAppSettings,
+  updateProject,
   upsertProjectExecutionDefaults,
 } from "@bb/db";
 import { describe, expect, it } from "vitest";
@@ -241,6 +242,47 @@ describe("GET /projects/:id/new-thread-execution", () => {
       await expect(readJson(response)).resolves.toEqual({
         providerId: "claude-code",
         model: "claude-provider-default",
+      });
+    });
+  });
+
+  it("uses the project's saved default model over last-used, unless it left the catalog", async () => {
+    await withTestHarness(async (harness) => {
+      const { project } = setUpProject(harness);
+      upsertProjectExecutionDefaults(harness.db, {
+        projectId: project.id,
+        providerId: "codex",
+        model: "gpt-5-mini",
+        reasoningLevel: "medium",
+        permissionMode: "full",
+        serviceTier: "default",
+      });
+      updateProject(harness.db, harness.deps.hub, project.id, {
+        defaultModel: {
+          providerId: "claude-code",
+          model: "claude-provider-default",
+          reasoningLevel: "low",
+        },
+      });
+
+      const offered = await requestNewThreadExecution(harness, project.id);
+      await expect(readJson(offered)).resolves.toEqual({
+        providerId: "claude-code",
+        model: "claude-provider-default",
+      });
+
+      updateProject(harness.db, harness.deps.hub, project.id, {
+        defaultModel: {
+          providerId: "claude-code",
+          model: "claude-retired",
+          reasoningLevel: "low",
+        },
+      });
+
+      const retired = await requestNewThreadExecution(harness, project.id);
+      await expect(readJson(retired)).resolves.toEqual({
+        providerId: "codex",
+        model: "gpt-5-mini",
       });
     });
   });
