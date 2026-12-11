@@ -2410,6 +2410,7 @@ function createFakePluginHostInternal(
         return toolSource.execute(name, input, {
           threadId: ctx?.threadId ?? "thread-test",
           projectId: ctx?.projectId ?? "project-test",
+          callId: ctx?.callId ?? "call-test",
           signal: ctx?.signal ?? new AbortController().signal,
         });
       }

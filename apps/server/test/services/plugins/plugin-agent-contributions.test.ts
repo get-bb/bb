@@ -566,6 +566,7 @@ describe("plugin agent contributions reach thread runtime config", () => {
         ctx: {
           threadId: thread.id,
           projectId: project.id,
+          callId: "call-test",
           signal: new AbortController().signal,
         },
       }),
@@ -595,6 +596,7 @@ describe("plugin agent contributions reach thread runtime config", () => {
         ctx: {
           threadId: thread.id,
           projectId: project.id,
+          callId: "call-test",
           signal: new AbortController().signal,
         },
       }),
