@@ -33,6 +33,8 @@ import { installStaleChunkRecovery } from "./lib/stale-chunk-recovery";
 import { moveStylesheetPropertiesToRegistry } from "./lib/stylesheet-property-registry";
 import { installTouchSelectionPassthrough } from "./lib/touch-selection-passthrough";
 import "./app.css";
+import { setGestureCommitFeedback } from "@bb/shared-ui/lib/gesture-commit-feedback";
+import { playGestureCommitHaptic } from "./lib/native-shell/gesture-haptic";
 
 installStaleChunkRecovery();
 installForeignDomMutationGuard();
@@ -74,6 +76,8 @@ applyAppFrameGeometry(document.documentElement, getBbDesktopInfo());
 if (typeof CSS.registerProperty === "function") {
   moveStylesheetPropertiesToRegistry(document.styleSheets, CSS);
 }
+
+setGestureCommitFeedback(document, playGestureCommitHaptic);
 
 createRoot(document.getElementById("root")!, {
   onUncaughtError: (error, errorInfo) => {

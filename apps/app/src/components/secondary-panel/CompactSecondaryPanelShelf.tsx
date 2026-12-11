@@ -4,13 +4,22 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { GESTURE_SETTLE_EASING } from "@bb/shared-ui/lib/gesture-physics";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { usePersistentOverlayFocus } from "@bb/shared-ui/responsive-overlay";
 import { APP_OVERLAY_LAYER } from "@/components/ui/app-overlay-layers";
 import { hasTextSelectionWithin } from "@/components/ui/gesture-dom";
+import {
+  claimPageGesture,
+  isPageHeldBy,
+  ownsPageGesture,
+  writePageMotion,
+  type PageGestureToken,
+} from "@/components/ui/page-gesture-owner";
 import { useHorizontalDismissDrag } from "@/components/ui/use-horizontal-dismiss-drag";
 import {
   setCompactSecondaryPanelPresentation,
@@ -19,10 +28,21 @@ import {
 import { isCompactSidebarDrawerShowing } from "@/components/ui/sidebar-mobile-drawer-visibility";
 
 const SHELF_TRANSITION_CLASS =
-  "[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1),width_220ms_cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none!";
+  "[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1)] data-[state=closed]:[transition:translate_220ms_cubic-bezier(0.32,0.72,0,1),visibility_0s_linear_220ms] motion-reduce:transition-none!";
 const SHELF_SETTLE_MS = 220;
-const SHELF_DRAG_SETTLE_TRANSITION =
-  "translate 220ms cubic-bezier(0.32, 0.72, 0, 1)";
+
+const PAGE_AT_REST = { translate: "", transition: "" };
+
+function findPage(document: Document | undefined): HTMLElement | null {
+  const page = document?.querySelector('[data-sidebar="inset"]');
+  return page instanceof HTMLElement ? page : null;
+}
+
+function shelfDragTransition(settleMs: number | null): string {
+  return settleMs === null
+    ? "none"
+    : `translate ${settleMs}ms ${GESTURE_SETTLE_EASING}`;
+}
 
 interface CompactSecondaryPanelShelfProps {
   children: ReactNode;
@@ -44,6 +64,8 @@ export function CompactSecondaryPanelShelf({
   const labelId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const draggedInsetRef = useRef<HTMLElement | null>(null);
+  const draggedInsetTokenRef = useRef<PageGestureToken | null>(null);
+  const ownCommitTokenRef = useRef<PageGestureToken | null>(null);
   const state = open ? "full" : "closed";
   const onCloseRef = useRef(onClose);
   useLayoutEffect(() => {
@@ -57,66 +79,97 @@ export function CompactSecondaryPanelShelf({
   const openDraggedInsetRef = useRef<HTMLElement | null>(null);
   const canSwipeOpen = onOpen !== undefined && !open;
 
-  const clearDragStyles = useCallback(() => {
-    const inset = draggedInsetRef.current;
-    if (inset !== null) {
-      inset.style.translate = "";
-      inset.style.transition = "";
-      draggedInsetRef.current = null;
+  const clearDragStyles = useCallback((token: PageGestureToken | null) => {
+    if (token !== null && ownsPageGesture(token)) {
+      writePageMotion(token, draggedInsetRef.current, PAGE_AT_REST);
+    } else if (isPageHeldBy("secondary-panel")) {
+      return;
+    }
+    draggedInsetRef.current = null;
+    draggedInsetTokenRef.current = null;
+    const panel = panelRef.current;
+    if (panel !== null) {
+      panel.style.translate = "";
+      panel.style.transition = "";
+      panel.style.visibility = "";
+      panel.style.zIndex = "";
     }
   }, []);
 
   const applyDragProgress = useCallback(
     ({
       progress,
+      settleMs,
+      token,
       width,
-      settling,
     }: {
       progress: number;
+      settleMs: number | null;
+      token: PageGestureToken;
       width: number;
-      settling: boolean;
     }) => {
       const panel = panelRef.current;
-      if (panel === null) {
+      if (panel === null || !ownsPageGesture(token)) {
         return;
       }
-      const inset = panel.ownerDocument.querySelector('[data-sidebar="inset"]');
-      if (inset instanceof HTMLElement) {
-        draggedInsetRef.current = inset;
-        inset.style.translate = `${-width * progress}px`;
-        inset.style.transition = settling
-          ? SHELF_DRAG_SETTLE_TRANSITION
-          : "none";
-      }
+      const transition = shelfDragTransition(settleMs);
+      panel.style.translate = `${width * (1 - progress)}px`;
+      panel.style.transition = transition;
+      panel.style.visibility = "visible";
+      panel.style.zIndex = String(APP_OVERLAY_LAYER.secondaryPanelFullPage);
+      const inset = findPage(panel.ownerDocument);
+      draggedInsetRef.current = inset;
+      draggedInsetTokenRef.current = token;
+      writePageMotion(token, inset, {
+        translate: `${-width * progress}px`,
+        transition,
+      });
     },
     [],
   );
-  const { beginPointerDrag, beginTouchDrag } = useHorizontalDismissDrag({
+
+  const commitClose = useCallback(
+    (token: PageGestureToken) => {
+      ownCommitTokenRef.current = token;
+      requestClose();
+    },
+    [requestClose],
+  );
+
+  const {
+    beginPointerDrag,
+    beginTouchDrag,
+    retireSettle: retireCloseSettle,
+  } = useHorizontalDismissDrag({
     direction: "right",
     dismissTiming: "immediate",
     enabled: open,
     getWidth: () => panelRef.current?.clientWidth ?? 0,
     onClear: clearDragStyles,
-    onDismiss: requestClose,
+    onDismiss: commitClose,
     onProgress: applyDragProgress,
     resetKey: state,
+    rubberband: false,
     shouldBeginDrag: () => true,
     suppressClick: false,
+    surface: "secondary-panel",
   });
 
-  const clearOpenDragStyles = useCallback(() => {
-    setCompactSecondaryPanelSwipeOpening(false);
-    const inset = openDraggedInsetRef.current;
-    if (inset === null) {
+  const clearOpenDragStyles = useCallback((token: PageGestureToken | null) => {
+    if (token !== null && ownsPageGesture(token)) {
+      writePageMotion(token, openDraggedInsetRef.current, PAGE_AT_REST);
+    } else if (isPageHeldBy("secondary-panel")) {
       return;
     }
-    inset.style.translate = "";
-    inset.style.transition = "";
+    setCompactSecondaryPanelSwipeOpening(false);
+    if (openDraggedInsetRef.current === null) {
+      return;
+    }
     openDraggedInsetRef.current = null;
     const panel = panelRef.current;
     if (panel !== null) {
       panel.style.visibility = "";
-      panel.style.width = "";
+      panel.style.translate = "";
       panel.style.transition = "";
     }
   }, []);
@@ -124,63 +177,111 @@ export function CompactSecondaryPanelShelf({
   const applyOpenDragProgress = useCallback(
     ({
       progress,
+      settleMs,
+      token,
       width,
-      settling,
     }: {
       progress: number;
+      settleMs: number | null;
+      token: PageGestureToken;
       width: number;
-      settling: boolean;
     }) => {
       const panel = panelRef.current;
-      if (panel === null) {
+      const inset = findPage(panel?.ownerDocument);
+      if (panel === null || inset === null || !ownsPageGesture(token)) {
         return;
       }
-      const inset = panel.ownerDocument.querySelector('[data-sidebar="inset"]');
-      if (!(inset instanceof HTMLElement)) {
-        return;
+      if (openDraggedInsetRef.current === null) {
+        retireCloseSettle();
+        clearDragStyles(token);
       }
       openDraggedInsetRef.current = inset;
       setCompactSecondaryPanelSwipeOpening(true);
-      inset.style.translate = `${-width * (1 - progress)}px`;
-      inset.style.transition = settling ? SHELF_DRAG_SETTLE_TRANSITION : "none";
+      writePageMotion(token, inset, {
+        translate: `${-width * (1 - progress)}px`,
+        transition: shelfDragTransition(settleMs),
+      });
       panel.style.visibility = "visible";
-      panel.style.width = "100%";
+      panel.style.translate = "0px";
       panel.style.transition = "none";
     },
-    [],
+    [clearDragStyles, retireCloseSettle],
   );
 
   const canBeginOpenDrag = useCallback(() => {
-    const inset = panelRef.current?.ownerDocument.querySelector(
-      '[data-sidebar="inset"]',
-    );
+    const inset = findPage(panelRef.current?.ownerDocument);
     return (
       !isCompactSidebarDrawerShowing() &&
       inset?.getAttribute("data-sidebar-shelf") !== "open"
     );
   }, []);
 
-  const requestOpen = useCallback(() => {
-    flushSync(() => onOpenRef.current?.());
-    clearOpenDragStyles();
-  }, [clearOpenDragStyles]);
+  const readInterruptedOpenProgress = useCallback(() => {
+    const inset = draggedInsetRef.current;
+    const token = draggedInsetTokenRef.current;
+    if (inset === null || token === null || !ownsPageGesture(token)) {
+      return null;
+    }
+    const width = inset.ownerDocument.documentElement.clientWidth;
+    const offset = Number.parseFloat(getComputedStyle(inset).translate);
+    return width > 0 && Number.isFinite(offset) ? 1 + offset / width : null;
+  }, []);
+
+  const commitOpen = useCallback(
+    (token: PageGestureToken) => {
+      ownCommitTokenRef.current = token;
+      flushSync(() => onOpenRef.current?.());
+      clearOpenDragStyles(token);
+    },
+    [clearOpenDragStyles],
+  );
 
   const {
     beginNativePointerDrag: beginOpenPointerDrag,
     beginNativeTouchDrag: beginOpenTouchDrag,
+    retireSettle: retireOpenSettle,
   } = useHorizontalDismissDrag({
     direction: "left",
     dismissTiming: "settled",
     enabled: canSwipeOpen,
+    getInterruptedProgress: readInterruptedOpenProgress,
     getWidth: () =>
       panelRef.current?.ownerDocument.documentElement.clientWidth ?? 0,
     onClear: clearOpenDragStyles,
-    onDismiss: requestOpen,
+    onDismiss: commitOpen,
     onProgress: applyOpenDragProgress,
     resetKey: state,
+    rubberband: false,
     shouldBeginDrag: canBeginOpenDrag,
     suppressClick: true,
+    surface: "secondary-panel",
   });
+
+  const renderedOpenRef = useRef(open);
+  useLayoutEffect(() => {
+    if (renderedOpenRef.current === open) return;
+    renderedOpenRef.current = open;
+    const ownCommit = ownCommitTokenRef.current;
+    ownCommitTokenRef.current = null;
+    if (ownCommit !== null && ownsPageGesture(ownCommit)) return;
+    if (isCompactSidebarDrawerShowing()) return;
+    const token = claimPageGesture("secondary-panel");
+    retireCloseSettle();
+    retireOpenSettle();
+    clearDragStyles(token);
+    clearOpenDragStyles(token);
+    writePageMotion(
+      token,
+      findPage(panelRef.current?.ownerDocument),
+      PAGE_AT_REST,
+    );
+  }, [
+    clearDragStyles,
+    clearOpenDragStyles,
+    open,
+    retireCloseSettle,
+    retireOpenSettle,
+  ]);
 
   const portalTarget = document.body;
 
@@ -212,10 +313,15 @@ export function CompactSecondaryPanelShelf({
     };
   }, [beginOpenPointerDrag, beginOpenTouchDrag, canSwipeOpen, portalTarget]);
 
+  const requestEscapeClose = useCallback(() => {
+    claimPageGesture("secondary-panel");
+    requestClose();
+  }, [requestClose]);
+
   usePersistentOverlayFocus({
     open,
     panelRef,
-    requestClose,
+    requestClose: requestEscapeClose,
   });
 
   useLayoutEffect(() => {
@@ -252,17 +358,19 @@ export function CompactSecondaryPanelShelf({
       inert={!open}
       data-testid="secondary-panel-shelf"
       data-state={state}
-      style={{
-        zIndex:
-          state === "full"
-            ? APP_OVERLAY_LAYER.secondaryPanelFullPage
-            : APP_OVERLAY_LAYER.secondaryPanel,
-      }}
+      style={
+        {
+          "--secondary-panel-shelf-layer":
+            state === "full"
+              ? APP_OVERLAY_LAYER.secondaryPanelFullPage
+              : APP_OVERLAY_LAYER.secondaryPanel,
+        } as CSSProperties
+      }
       className={cn(
-        "fixed inset-y-0 right-0 flex h-(--bb-shell-height) flex-col overflow-hidden border-l border-border-seam bg-sidebar pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[var(--bb-safe-area-bottom,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] outline-none",
-        "w-(--secondary-panel-width-mobile) data-[state=full]:w-full data-[state=full]:border-l-0",
+        "fixed inset-y-0 right-0 z-(--secondary-panel-shelf-layer) flex h-(--bb-shell-height) flex-col overflow-hidden border-l border-border-seam bg-sidebar pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[var(--bb-safe-area-bottom,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] outline-none",
+        "w-full data-[state=closed]:translate-x-[calc(100%-var(--secondary-panel-width-mobile))] data-[state=full]:border-l-0",
         SHELF_TRANSITION_CLASS,
-        "data-[state=closed]:invisible data-[state=closed]:[transition:visibility_0s_linear_220ms]",
+        "data-[state=closed]:invisible",
       )}
       onPointerDown={beginPointerDrag}
       onTouchStart={beginTouchDrag}

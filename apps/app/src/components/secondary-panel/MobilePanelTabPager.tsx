@@ -1,6 +1,22 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { playGestureCommitHaptic } from "@/lib/native-shell/gesture-haptic";
+import type * as React from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
+import {
+  createVelocityTracker,
+  GESTURE_SETTLE_EASING,
+  prefersReducedMotion,
+  rubberbandClamp,
+  settleGestureRelease,
+  type VelocityTracker,
+} from "@bb/shared-ui/lib/gesture-physics";
 import { observeSharedResize } from "@bb/shared-ui/lib/shared-resize-observer";
 import { TabPill } from "@/components/ui/tab-pill";
 import { MACOS_APP_REGION_NO_DRAG_CLASS } from "@/lib/bb-desktop";
@@ -8,6 +24,42 @@ import { PANEL_TAB_CONTROL_CLASS } from "./panelChromeClasses";
 
 const MAX_TAB_WIDTH_PX = 144;
 const TAB_GAP_PX = 4;
+const PAGE_INTENT_PX = 10;
+const PAGE_SETTLE_MS = 220;
+const CLICK_SUPPRESSION_MS = 500;
+
+type PageStep = { previous: number | null; next: number | null };
+
+type PageDrag = {
+  id: number;
+  startX: number;
+  startY: number;
+  baseOffset: number;
+  deltaX: number;
+  interruptsSettle: boolean;
+  paging: boolean;
+  step: PageStep;
+  velocity: VelocityTracker;
+};
+
+function readTranslateX(element: HTMLElement): number {
+  const transform = getComputedStyle(element).transform;
+  const matrix = /matrix\(([^)]+)\)/.exec(transform);
+  if (matrix !== null) return Number(matrix[1]!.split(",")[4] ?? 0);
+  const translate = /translateX\((-?[\d.]+)px\)/.exec(transform);
+  return translate === null ? 0 : Number(translate[1]);
+}
+
+function trackedTouch(
+  touches: ArrayLike<Touch | React.Touch>,
+  id: number,
+): Touch | React.Touch | null {
+  for (let index = 0; index < touches.length; index += 1) {
+    const touch = touches[index];
+    if (touch?.identifier === id) return touch;
+  }
+  return null;
+}
 
 interface MobilePanelTab {
   id: string;
@@ -31,7 +83,9 @@ export function MobilePanelTabPager({
   tabs,
   newTabControl,
 }: MobilePanelTabPagerProps) {
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const pageDrag = useRef<PageDrag | null>(null);
+  const settleTimer = useRef<number | null>(null);
+  const [isPaging, setIsPaging] = useState(false);
   const suppressClickUntil = useRef(0);
   const navigationRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -54,10 +108,145 @@ export function MobilePanelTabPager({
   });
   const previousTab = tabs[displayedIndex - 1];
   const nextTab = tabs[displayedIndex + 1];
+  const restingTransform = `translateX(-${visible.offset}px)`;
+
+  const pageStep = (): PageStep => {
+    const children = contentRef.current?.children;
+    const widthAt = (index: number) => {
+      const width = children?.item(index)?.getBoundingClientRect().width ?? 0;
+      return (width > 0 ? width : MAX_TAB_WIDTH_PX) + TAB_GAP_PX;
+    };
+    return {
+      previous: previousTab === undefined ? null : widthAt(displayedIndex - 1),
+      next: nextTab === undefined ? null : widthAt(displayedIndex),
+    };
+  };
+
+  const trackPage = (drag: PageDrag) => {
+    const content = contentRef.current;
+    if (content === null) return;
+    const min = -(drag.step.next ?? 0);
+    const max = drag.step.previous ?? 0;
+    const offset = rubberbandClamp(
+      drag.baseOffset + drag.deltaX,
+      min,
+      max,
+      Math.max(visible.available, 1),
+    );
+    content.style.transition = "none";
+    content.style.transform = `translateX(${offset - visible.offset}px)`;
+  };
+
+  const moveDrag = (clientX: number, clientY: number, timeStamp: number) => {
+    const drag = pageDrag.current;
+    if (drag === null) return;
+    drag.deltaX = clientX - drag.startX;
+    drag.velocity.add(timeStamp, clientX);
+    if (!drag.paging) {
+      const deltaY = clientY - drag.startY;
+      if (
+        Math.abs(deltaY) > PAGE_INTENT_PX &&
+        Math.abs(deltaY) > Math.abs(drag.deltaX)
+      ) {
+        abandonDrag();
+        return;
+      }
+      if (
+        Math.abs(drag.deltaX) < PAGE_INTENT_PX ||
+        Math.abs(drag.deltaX) <= Math.abs(deltaY)
+      ) {
+        return;
+      }
+      drag.paging = true;
+      setIsPaging(true);
+    }
+    trackPage(drag);
+  };
+
+  const beginDrag = (touch: React.Touch, timeStamp: number) => {
+    const content = contentRef.current;
+    let baseOffset = 0;
+    const interruptsSettle = settleTimer.current !== null;
+    if (settleTimer.current !== null && content !== null) {
+      window.clearTimeout(settleTimer.current);
+      settleTimer.current = null;
+      baseOffset = readTranslateX(content) + visible.offset;
+      content.style.transition = "none";
+      content.style.transform = `translateX(${baseOffset - visible.offset}px)`;
+    }
+    pageDrag.current = {
+      id: touch.identifier,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      baseOffset,
+      deltaX: 0,
+      interruptsSettle,
+      paging: false,
+      step: pageStep(),
+      velocity: createVelocityTracker(timeStamp, touch.clientX),
+    };
+  };
+
+  const abandonDrag = () => {
+    const drag = pageDrag.current;
+    pageDrag.current = null;
+    if (drag !== null && (drag.paging || drag.interruptsSettle)) {
+      settlePage(PAGE_SETTLE_MS);
+    }
+  };
+
+  const settlePage = (settleMs: number) => {
+    const content = contentRef.current;
+    if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+    if (content !== null) {
+      content.style.transition = prefersReducedMotion()
+        ? "none"
+        : `transform ${settleMs}ms ${GESTURE_SETTLE_EASING}`;
+      content.style.transform = restingTransform;
+    }
+    settleTimer.current = window.setTimeout(() => {
+      settleTimer.current = null;
+      if (contentRef.current !== null) contentRef.current.style.transition = "";
+      setIsPaging(false);
+    }, settleMs);
+  };
+
+  const finishDrag = (clientX: number, clientY: number, timeStamp: number) => {
+    moveDrag(clientX, clientY, timeStamp);
+    const drag = pageDrag.current;
+    if (drag === null || !drag.paging) {
+      abandonDrag();
+      return;
+    }
+    pageDrag.current = null;
+    suppressClickUntil.current = Date.now() + CLICK_SUPPRESSION_MS;
+    const { step } = drag;
+    const targets: [number, ...number[]] = [0];
+    if (step.previous !== null) targets.push(step.previous);
+    if (step.next !== null) targets.push(-step.next);
+    const release = settleGestureRelease({
+      position: drag.baseOffset + drag.deltaX,
+      velocityPxPerSec: drag.velocity.velocityPxPerSec(),
+      targets,
+      maxDurationMs: PAGE_SETTLE_MS,
+    });
+    settlePage(release.durationMs);
+    if (release.target === 0) return;
+    playGestureCommitHaptic();
+    (release.target < 0 ? nextTab : previousTab)?.onSelect();
+  };
 
   if (activeContentTabId !== null && activeContentTabId !== lastContentTabId) {
     setLastContentTabId(activeContentTabId);
   }
+
+  useEffect(
+    () => () => {
+      if (settleTimer.current !== null)
+        window.clearTimeout(settleTimer.current);
+    },
+    [],
+  );
 
   useLayoutEffect(() => {
     const navigation = navigationRef.current;
@@ -176,24 +365,32 @@ export function MobilePanelTabPager({
           onTouchStartCapture={(event) => {
             suppressClickUntil.current = 0;
             const touch = event.touches[0];
-            touchStart.current =
-              event.touches.length === 1 && touch
-                ? { x: touch.clientX, y: touch.clientY }
-                : null;
+            if (event.touches.length !== 1 || touch === undefined) {
+              abandonDrag();
+              return;
+            }
+            beginDrag(touch, event.timeStamp);
           }}
-          onTouchCancelCapture={() => {
-            touchStart.current = null;
+          onTouchMoveCapture={(event) => {
+            const drag = pageDrag.current;
+            const touch =
+              drag === null ? null : trackedTouch(event.touches, drag.id);
+            if (touch !== null) {
+              moveDrag(touch.clientX, touch.clientY, event.timeStamp);
+            }
           }}
+          onTouchCancelCapture={abandonDrag}
           onTouchEndCapture={(event) => {
-            const start = touchStart.current;
-            touchStart.current = null;
-            const touch = event.changedTouches[0];
-            if (!start || !touch) return;
-            const dx = touch.clientX - start.x;
-            const dy = touch.clientY - start.y;
-            if (Math.abs(dx) < 30 || Math.abs(dx) <= Math.abs(dy)) return;
-            suppressClickUntil.current = Date.now() + 500;
-            (dx < 0 ? nextTab : previousTab)?.onSelect();
+            const drag = pageDrag.current;
+            const touch =
+              drag === null
+                ? null
+                : trackedTouch(event.changedTouches, drag.id);
+            if (touch === null) {
+              abandonDrag();
+              return;
+            }
+            finishDrag(touch.clientX, touch.clientY, event.timeStamp);
           }}
           onClickCapture={(event) => {
             if (Date.now() >= suppressClickUntil.current) return;
@@ -205,7 +402,7 @@ export function MobilePanelTabPager({
           <div
             ref={contentRef}
             className="flex w-max items-center gap-1"
-            style={{ transform: `translateX(-${visible.offset}px)` }}
+            style={{ transform: restingTransform }}
           >
             {tabs.map((displayedTab, index) => (
               <div
@@ -215,7 +412,8 @@ export function MobilePanelTabPager({
                 style={{
                   maxWidth: Math.min(MAX_TAB_WIDTH_PX, visible.available),
                   visibility:
-                    index >= visible.start && index < visible.end
+                    index >= visible.start - (isPaging ? 1 : 0) &&
+                    index < visible.end + (isPaging ? 1 : 0)
                       ? undefined
                       : "hidden",
                 }}
