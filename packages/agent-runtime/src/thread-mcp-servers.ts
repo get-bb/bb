@@ -32,6 +32,7 @@ export function resolveThreadMcpServers(
         url: server.url,
         headers: { ...server.headers },
       });
+      plugins.add(server.source.plugin);
       continue;
     }
     const { serverPath } = server.url;
