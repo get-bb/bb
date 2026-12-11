@@ -101,6 +101,26 @@ function load(
       environment: { hostId: "host_bee", path: "/work/alpha" },
     };
   });
+  const waiting: (() => void)[] = [];
+  const wake = () => {
+    for (const resolve of waiting.splice(0)) resolve();
+  };
+  const requestInput = host.bb.ui.requestInput.bind(host.bb.ui);
+  host.bb.ui.requestInput = (...args: Parameters<typeof requestInput>) => {
+    const answer = requestInput(...args);
+    wake();
+    return answer;
+  };
+  const running = new Set<Promise<unknown>>();
+  const track = <T>(work: Promise<T>): Promise<T> => {
+    running.add(work);
+    const settled = () => {
+      running.delete(work);
+      wake();
+    };
+    work.then(settled, settled);
+    return work;
+  };
   setUpGateway(host.bb, {
     ...(options.imports === undefined
       ? {}
@@ -110,28 +130,33 @@ function load(
       : { signInPrompt: () => options.signInPrompt ?? null }),
   });
   const agentTool = (threadId: string, name: string, input: unknown) =>
-    host.harness.behavior.callAgentTool(name, input, {
-      threadId,
-      projectId: THREADS[threadId] ?? "proj_none",
-    });
+    track(
+      host.harness.behavior.callAgentTool(name, input, {
+        threadId,
+        projectId: THREADS[threadId] ?? "proj_none",
+      }),
+    );
   const cli = (argv: string[], threadId?: string) =>
-    host.harness.behavior.runCli(
-      argv,
-      threadId === undefined
-        ? {}
-        : { threadId, projectId: THREADS[threadId] ?? "proj_none" },
+    track(
+      host.harness.behavior.runCli(
+        argv,
+        threadId === undefined
+          ? {}
+          : { threadId, projectId: THREADS[threadId] ?? "proj_none" },
+      ),
     );
   const pending = () => host.harness.inspection.pendingInteractions;
   const card = async (rendererId: string, skip = 0) => {
-    for (let attempt = 0; attempt < 300; attempt += 1) {
+    for (;;) {
       const found = pending().filter(
         (entry) => entry.rendererId === rendererId,
       );
       const entry = found[skip];
       if (entry !== undefined) return entry;
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      if (running.size === 0)
+        throw new Error(`no ${rendererId} card, and no call is still running`);
+      await new Promise<void>((resolve) => waiting.push(resolve));
     }
-    throw new Error(`no ${rendererId} card`);
   };
   const approval = async (skip = 0) => {
     const entry = await card("approval", skip);
@@ -148,6 +173,7 @@ function load(
     agentTool,
     cli,
     pending,
+    card,
     approval,
     secret,
     submit,
@@ -708,18 +734,13 @@ describe("an agent asks the person to sign in", () => {
 
   it("shows bb's own sign-in card in the thread", async () => {
     const url = await listen();
-    const { host, agentTool, cli, pending } = load();
+    const { host, agentTool, cli, card: shown } = load();
     await cli(["add", url, "--name", "Docs"]);
     const call = agentTool("thr_a1", "bb_mcp_sign_in", {
       connection: "docs",
       reason: "To file the issue.",
     });
-    let card = pending().find((entry) => entry.rendererId === "sign-in");
-    for (let attempt = 0; card === undefined && attempt < 300; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      card = pending().find((entry) => entry.rendererId === "sign-in");
-    }
-    if (card === undefined) throw new Error("no sign-in card");
+    const card = await shown("sign-in");
     expect(card.threadId).toBe("thr_a1");
     host.harness.behavior.cancelInteraction(card.id);
     expect(parsed(await call)).toMatchObject({ status: "declined" });
