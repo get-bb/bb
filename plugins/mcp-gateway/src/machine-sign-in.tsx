@@ -73,7 +73,7 @@ export function MachineSignIn({
           ...found,
           message:
             found.previous === null
-              ? `${connection.name} lets bb sign in at ${found.options.length} authorization servers. Choose one for the machine sign-in.`
+              ? `${connection.name} lists ${found.options.length} authorization servers. Choose one for the machine sign-in.`
               : found.options.length === 1 && only !== undefined
                 ? `${connection.name} now signs in at ${only.label} instead of ${found.previous.label}.`
                 : `${connection.name} no longer signs in at ${found.previous.label}. Choose where bb signs in.`,

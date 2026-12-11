@@ -193,7 +193,7 @@ export function SignInRow({
             </Button>
           ) : (
             <>
-              {wantsSignIn ? (
+              {wantsSignIn && choice === null ? (
                 <Button
                   type="button"
                   size="sm"
@@ -250,6 +250,35 @@ export function SignInRow({
             disabled={busy}
             onChange={setPicked}
           />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={
+                busy || (ownApp && clientId.trim() === "") || picked === null
+              }
+              onClick={() => void start()}
+            >
+              {phase.kind === "starting"
+                ? "Opening…"
+                : signIn === null
+                  ? `Sign in to ${connection.name}`
+                  : "Sign in again"}
+              <Icon name="ExternalLink" className="size-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setChoice(null);
+                setPicked(null);
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
         </div>
       ) : null}
 
