@@ -31,7 +31,12 @@ import {
 } from "./access-text.js";
 import type { Audience, AudiencePlan, ProjectName } from "./access-text.js";
 import { Avatar } from "./avatar.js";
-import { AddCommand, CommandRows, launchStatus } from "./command-settings.js";
+import {
+  AddCommand,
+  CommandOutput,
+  CommandRows,
+  launchStatus,
+} from "./command-settings.js";
 import { commandLine } from "./stdio/spec.js";
 import { ImportHeaders } from "./import/headers.js";
 import { ImportTab } from "./import/tab.js";
@@ -769,7 +774,11 @@ function ConnectionPage({
           <ActivityTab connectionId={connection.id} />
         </TabsContent>
         <TabsContent value="logs">
-          <LogsTab connectionId={connection.id} />
+          <LogsTab connectionId={connection.id}>
+            {connection.command === null ? null : (
+              <CommandOutput connection={connection} />
+            )}
+          </LogsTab>
         </TabsContent>
       </Tabs>
 
