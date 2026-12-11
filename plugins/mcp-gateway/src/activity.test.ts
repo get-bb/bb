@@ -112,6 +112,30 @@ describe("the activity store", () => {
     expect(activity.logs("c1")).toEqual([]);
     await expect.poll(() => published).toEqual(["c1", "c1"]);
   });
+
+  it("publishes nothing once closed, and stops when publishing fails", async () => {
+    const db = new Database(":memory:");
+    for (const statement of ACTIVITY_MIGRATIONS) db.exec(statement);
+    let calls = 0;
+    const failing = createActivity(db, {
+      publish: () => {
+        calls += 1;
+        throw new Error("stale");
+      },
+      publishAfterMs: 0,
+    });
+    failing.recordCall(call());
+    await expect.poll(() => calls).toBe(1);
+    failing.recordCall(call({ connectionId: "c2" }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toBe(1);
+    const { activity, published } = store();
+    activity.recordCall(call());
+    activity.close();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(published).toEqual([]);
+    expect(activity.calls("c1")).toHaveLength(1);
+  });
 });
 
 describe("activity words", () => {
