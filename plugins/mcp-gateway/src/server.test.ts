@@ -353,6 +353,9 @@ describe("the gateway plugin", () => {
       `Token ${cursor.id} was already revoked.`,
     );
     expect((await cli("revoke-token", "nope")).exitCode).not.toBe(0);
+    expect(
+      (await cli("revoke-token", "--", "-nope", "--json")).stdout,
+    ).not.toContain("unknown_option");
   });
 
   it("offers the same operations over RPC", async () => {
