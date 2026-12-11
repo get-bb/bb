@@ -172,6 +172,10 @@ const REFUSED_GRANT_CODES = new Set([
 ]);
 const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 const ID_JAG_PROFILE = "urn:ietf:params:oauth:grant-profile:id-jag";
+const PREFLIGHT_TIMEOUT_MS = 5_000;
+const PREFLIGHT_READ_BYTES = 8_192;
+const CLIENT_UNKNOWN =
+  /invalid_client|unknown (application|client)|client (is )?(not registered|not found|unknown|does not exist)|not a registered client|client_id[^.]{0,40}(invalid|unknown|not found|not registered)/iu;
 const UNKNOWN_CALLBACK =
   "This sign-in link is not valid any more. Start the sign-in again from bb.";
 
@@ -201,6 +205,7 @@ interface Draft {
   metadata?: ServerMetadata;
   client?: StoredClient;
   clientSource?: ClientSource;
+  reused?: boolean;
   codeVerifier?: string;
   resource?: string;
   authorizationUrl?: URL;
@@ -1045,6 +1050,8 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
         const code = failureCode(error);
         log("oauth-refresh-failed", { slug: connection.slug, error: code });
         if (REFUSED_GRANT_CODES.has(code)) {
+          if (code === "invalid_client")
+            forgetRegistration(connection, current.issuer, "refresh");
           dropAndLapse(connection);
           throw new NeedsSignInError(connection);
         }
@@ -1181,7 +1188,41 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
     }
   }
 
-  return {
+  const registeringAgain = new Set<string>();
+
+  function forgetRegistration(
+    connection: OAuthConnection,
+    issuer: string,
+    where: string,
+  ): boolean {
+    if (store.client(connection.id, issuer)?.source !== "registered")
+      return false;
+    store.dropClient(connection.id, issuer);
+    log("oauth-client-forgotten", { slug: connection.slug, issuer, where });
+    return true;
+  }
+
+  async function clientUnknown(
+    guard: AddressGuard,
+    authorizationUrl: URL,
+  ): Promise<boolean> {
+    try {
+      const response = await guard.fetch(authorizationUrl, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(PREFLIGHT_TIMEOUT_MS),
+      });
+      if (response.status !== 400 && response.status !== 401) {
+        await response.body?.cancel();
+        return false;
+      }
+      const text = await response.text();
+      return CLIENT_UNKNOWN.test(text.slice(0, PREFLIGHT_READ_BYTES));
+    } catch {
+      return false;
+    }
+  }
+
+  const manager: OAuthManager = {
     wasChallenged: (connectionId) => challenges.has(connectionId),
 
     authorize(connection, sendsAuthorization) {
@@ -1366,6 +1407,7 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
                   ? known.client.client_id === request.clientDocumentUrl
                   : known.client.redirect_uri === request.redirectUri));
             if (usableStill) {
+              draft.reused = known.source === "registered";
               draft.clientSource = known.source;
               draft.client = known.client;
               return { ...known.client, issuer };
@@ -1486,6 +1528,19 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
         authorizationUrl.searchParams.set("resource", resource);
       const requestedScope =
         authorizationUrl.searchParams.get("scope") ?? undefined;
+      if (
+        draft.reused === true &&
+        !registeringAgain.has(connection.id) &&
+        (await clientUnknown(guard, authorizationUrl)) &&
+        forgetRegistration(connection, issuer, "authorize")
+      ) {
+        registeringAgain.add(connection.id);
+        try {
+          return await manager.begin(connection, request);
+        } finally {
+          registeringAgain.delete(connection.id);
+        }
+      }
       const expiresAt = now() + PENDING_TTL_MS;
       if (clientSource === "registered")
         store.saveClient(connection.id, issuer, clientSource, client);
@@ -1830,6 +1885,7 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       return ended;
     },
   };
+  return manager;
 
   async function complete(
     pending: PendingSignIn,
@@ -1863,6 +1919,16 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
     const refusal = query.get("error");
     if (refusal !== null) {
       log("oauth-sign-in-denied", { slug: connection.slug });
+      if (
+        (refusal === "invalid_client" || refusal === "unauthorized_client") &&
+        secrets.clientSource === "registered" &&
+        forgetRegistration(connection, pending.issuer, "callback")
+      ) {
+        throw new SignInError(
+          "denied",
+          `${hostOf(pending.issuer)} no longer knows bb's registration. bb registers again: start the sign-in again.`,
+        );
+      }
       throw new SignInError(
         "denied",
         /^[a-z_]{1,40}$/u.test(refusal)
@@ -1890,6 +1956,16 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
         slug: connection.slug,
         error: failureCode(error),
       });
+      if (
+        failureCode(error) === "invalid_client" &&
+        secrets.clientSource === "registered" &&
+        forgetRegistration(connection, pending.issuer, "token")
+      ) {
+        throw new SignInError(
+          "exchange_failed",
+          `${hostOf(pending.issuer)} no longer knows bb's registration. bb registers again: start the sign-in again.`,
+        );
+      }
       throw new SignInError(
         "exchange_failed",
         `${hostOf(pending.issuer)} did not finish the sign-in: ${failureReason(error, [code, secrets.codeVerifier, secrets.client.client_secret])}`,
