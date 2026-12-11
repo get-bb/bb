@@ -15,6 +15,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { rpcContract } from "./server.js";
+import { ServerChoice, firstPick } from "./server-choice.js";
+import type { ServerChoiceView } from "./server-choice.js";
 import {
   pastedCallbackUrl,
   signInCallbackOrigin,
@@ -60,6 +62,8 @@ export function SignInRow({
   const [clientSecret, setClientSecret] = useState("");
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
+  const [choice, setChoice] = useState<ServerChoiceView | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
 
   useRealtime("sign-in", (payload) => {
     const event = signInEvent(payload);
@@ -70,6 +74,8 @@ export function SignInRow({
     setPasted("");
     setError(event.outcome === "failed" ? event.message : null);
     if (event.outcome === "signed_in") {
+      setChoice(null);
+      setPicked(null);
       setAsked(null);
       setOwnApp(false);
       setClientId("");
@@ -78,7 +84,7 @@ export function SignInRow({
     onChanged();
   });
 
-  const start = async (): Promise<void> => {
+  const start = async (again = false): Promise<void> => {
     setPhase({ kind: "starting" });
     setError(null);
     const origin = signInCallbackOrigin(window.location.origin);
@@ -86,6 +92,11 @@ export function SignInRow({
       const started = await rpc.call("connections.signIn", {
         connection: connection.id,
         ...(origin === undefined ? {} : { origin }),
+        ...(again
+          ? { chooseAgain: true }
+          : choice !== null && picked !== null
+            ? { authorizationServer: picked }
+            : {}),
         ...(ownApp && clientId.trim() !== ""
           ? {
               clientId: clientId.trim(),
@@ -93,6 +104,12 @@ export function SignInRow({
             }
           : {}),
       });
+      if (started.status === "choose_server") {
+        setChoice(started);
+        setPicked(firstPick(started));
+        setPhase({ kind: "idle" });
+        return;
+      }
       if (started.status === "needs_client") {
         setAsked({
           message: started.message,
@@ -152,7 +169,10 @@ export function SignInRow({
 
   const { signIn } = connection;
   if (connection.machine !== null) return null;
-  const wantsSignIn = needsSignIn || signIn?.needsMoreAccess === true;
+  const wantsSignIn =
+    needsSignIn || signIn?.needsMoreAccess === true || choice !== null;
+  const at = connection.authorizationServer;
+  const canChange = signIn !== null && at !== null && at.listed > 1;
   if (
     signIn === null &&
     !needsSignIn &&
@@ -175,6 +195,7 @@ export function SignInRow({
                 signIn,
                 needsSignIn,
                 connection.signInEndedAt !== null,
+                at === null || at.listed < 2 ? null : at.label,
               )}
         </span>
         <div className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-3">
@@ -197,7 +218,11 @@ export function SignInRow({
                 <Button
                   type="button"
                   size="sm"
-                  disabled={busy || (ownApp && clientId.trim() === "")}
+                  disabled={
+                    busy ||
+                    (ownApp && clientId.trim() === "") ||
+                    (choice !== null && picked === null)
+                  }
                   onClick={() => void start()}
                 >
                   {phase.kind === "starting"
@@ -206,6 +231,17 @@ export function SignInRow({
                       ? `Sign in to ${connection.name}`
                       : "Sign in again"}
                   <Icon name="ExternalLink" className="size-3.5" />
+                </Button>
+              ) : null}
+              {canChange && choice === null ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void start(true)}
+                >
+                  Change server
                 </Button>
               ) : null}
               {signIn === null ? null : (
@@ -223,6 +259,20 @@ export function SignInRow({
           )}
         </div>
       </div>
+
+      {choice !== null &&
+      phase.kind !== "waiting" &&
+      phase.kind !== "finishing" ? (
+        <div className="mt-3 sm:pl-[9.75rem]">
+          <ServerChoice
+            id={`mcp-sign-in-server-${connection.id}`}
+            choice={choice}
+            value={picked}
+            disabled={busy}
+            onChange={setPicked}
+          />
+        </div>
+      ) : null}
 
       {phase.kind === "waiting" || phase.kind === "finishing" ? (
         <div className="mt-2 space-y-2 pl-[9.75rem] text-xs text-muted-foreground">

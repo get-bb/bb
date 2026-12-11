@@ -731,6 +731,7 @@ export interface ProtectedServer {
 
   authorizations: (string | null)[];
   pointAt(authorizationServers: string[]): void;
+  trust(other: Pick<FakeAuthServer, "check">): void;
 }
 
 const toolCallSchema = z.object({
@@ -745,11 +746,13 @@ export function protectServer(
     scopes?: string[];
     challengeScope?: string;
     toolScopes?: Record<string, string>;
+    resourceName?: string;
   } = {},
 ): ProtectedServer {
   const url = new URL(server.url);
   const metadataUrl = `${url.origin}/.well-known/oauth-protected-resource${url.pathname}`;
   let authorizationServers = [auth.issuer];
+  const trusted: Pick<FakeAuthServer, "check">[] = [auth];
   const authorizations: (string | null)[] = [];
   const challenge = (status: number, parts: string[]): Response =>
     new Response(null, {
@@ -765,12 +768,18 @@ export function protectServer(
     pointAt(next) {
       authorizationServers = next;
     },
+    trust(other) {
+      trusted.push(other);
+    },
     async fetch(resource, init) {
       const request = new Request(resource, init);
       if (request.url === metadataUrl) {
         return Response.json({
           resource: server.url,
           authorization_servers: authorizationServers,
+          ...(options.resourceName === undefined
+            ? {}
+            : { resource_name: options.resourceName }),
           ...(options.scopes === undefined
             ? {}
             : { scopes_supported: options.scopes }),
@@ -780,7 +789,10 @@ export function protectServer(
       authorizations.push(header);
       const presented =
         header?.startsWith("Bearer ") === true ? header.slice(7) : "";
-      const checked = auth.check(presented, server.url);
+      const checked =
+        trusted
+          .map((each) => each.check(presented, server.url))
+          .find((result) => result.ok) ?? auth.check(presented, server.url);
       if (!checked.ok) {
         return challenge(401, [
           ...(presented === "" ? [] : ['error="invalid_token"']),
