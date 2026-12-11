@@ -31,12 +31,18 @@ import {
 } from "./access-text.js";
 import type { Audience, AudiencePlan, ProjectName } from "./access-text.js";
 import { Avatar } from "./avatar.js";
-import { AddCommand, CommandRows, launchStatus } from "./command-settings.js";
+import {
+  AddCommand,
+  CommandOutput,
+  CommandRows,
+  launchStatus,
+} from "./command-settings.js";
 import { commandLine } from "./stdio/spec.js";
 import { ImportHeaders } from "./import/headers.js";
 import { ImportTab } from "./import/tab.js";
 import { ProjectAccessView } from "./project-access.js";
 import type { rpcContract } from "./server.js";
+import { ActivityTab, LogsTab } from "./activity-tab.js";
 import { addressLabel, nameFromAddress } from "./settings-text.js";
 import { SignInRow } from "./sign-in-row.js";
 import { SkillsTab } from "./skills-tab.js";
@@ -597,6 +603,8 @@ function ConnectionPage({
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="tools">Tools</TabsTrigger>
           <TabsTrigger value="skills">Skills</TabsTrigger>
+          <TabsTrigger value="activity">Activity</TabsTrigger>
+          <TabsTrigger value="logs">Logs</TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
           <div>
@@ -761,6 +769,16 @@ function ConnectionPage({
         </TabsContent>
         <TabsContent value="skills">
           <SkillsTab connectionId={connection.id} />
+        </TabsContent>
+        <TabsContent value="activity">
+          <ActivityTab connectionId={connection.id} />
+        </TabsContent>
+        <TabsContent value="logs">
+          <LogsTab connectionId={connection.id}>
+            {connection.command === null ? null : (
+              <CommandOutput connection={connection} />
+            )}
+          </LogsTab>
         </TabsContent>
       </Tabs>
 

@@ -89,9 +89,8 @@ function messageOf(event: string): LogMessage | null {
   }
 }
 
-export function relayLogs(
-  route: LogRoute,
-  slug: string,
+export function watchLogs(
+  onMessage: (message: LogMessage) => void,
 ): TransformStream<Uint8Array, Uint8Array> {
   const decoder = new TextDecoder();
   let pending = "";
@@ -102,10 +101,18 @@ export function relayLogs(
       pending = events.pop() ?? "";
       for (const event of events) {
         const message = messageOf(event);
-        if (message !== null && allows(message.level, route.threshold))
-          route.send(message, slug);
+        if (message !== null) onMessage(message);
       }
       controller.enqueue(chunk);
     },
+  });
+}
+
+export function relayLogs(
+  route: LogRoute,
+  slug: string,
+): TransformStream<Uint8Array, Uint8Array> {
+  return watchLogs((message) => {
+    if (allows(message.level, route.threshold)) route.send(message, slug);
   });
 }

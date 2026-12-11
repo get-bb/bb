@@ -60,6 +60,8 @@ export function createTestRig(input: {
       | "taskHoldMs"
       | "toolsPageSize"
       | "listPageSize"
+      | "onToolCall"
+      | "onServerLog"
     >
   >;
 
