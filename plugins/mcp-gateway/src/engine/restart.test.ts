@@ -1,0 +1,277 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { createTestRig, firstText, modernRequest } from "../testing/harness.js";
+import type { TestRig } from "../testing/harness.js";
+import type { Principal } from "../tokens.js";
+import type { View } from "./gateway.js";
+
+let rig: TestRig | null = null;
+afterEach(async () => {
+  await rig?.close();
+  rig = null;
+});
+
+const ERAS = ["modern", "legacy"] as const;
+const ALICE: Principal = {
+  tokenId: "alice",
+  threadId: null,
+  projectId: null,
+  hostId: null,
+};
+const RESTART_WORDING = /interrupted by a restart of bb/u;
+const VIEWS: { label: string; view: View; name: string; uri: string }[] = [
+  {
+    label: "aggregate",
+    view: { kind: "aggregate" },
+    name: "fake__ask_color",
+    uri: "fake+fixture://greeting",
+  },
+  {
+    label: "one-connection",
+    view: { kind: "connection", slug: "fake" },
+    name: "ask_color",
+    uri: "fixture://greeting",
+  },
+];
+
+function legacyPost(
+  current: TestRig,
+  body: unknown,
+  sessionId?: string,
+): Promise<Response> {
+  return current.gateway.handle(
+    new Request("http://gateway.test/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-11-25",
+        ...(sessionId === undefined ? {} : { "mcp-session-id": sessionId }),
+      },
+      body: JSON.stringify(body),
+    }),
+    { kind: "aggregate" },
+    ALICE,
+  );
+}
+
+async function legacySession(current: TestRig): Promise<string> {
+  const reply = await legacyPost(current, {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-11-25",
+      capabilities: { elicitation: { form: {} } },
+      clientInfo: { name: "restart-test", version: "1.0.0" },
+    },
+  });
+  const sessionId = reply.headers.get("mcp-session-id");
+  await reply.text();
+  if (sessionId === null) throw new Error("no session");
+  await legacyPost(
+    current,
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    sessionId,
+  );
+  return sessionId;
+}
+
+async function readToEnd(body: ReadableStream<Uint8Array>): Promise<string> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) return text;
+    text += decoder.decode(chunk.value);
+  }
+}
+
+describe("a restart of bb", () => {
+  describe.each(VIEWS)("$label view", ({ view, name, uri }) => {
+    it("ends a call parked on a legacy server: the retry says so in bb's words, and a new call asks again", async () => {
+      rig = createTestRig({ servers: { fake: "legacy" } });
+      const first = await modernRequest(rig.gateway, {
+        view,
+        principal: ALICE,
+        method: "tools/call",
+        params: { name, arguments: {} },
+      });
+      expect(first.result?.resultType).toBe("input_required");
+      const callsBefore = rig.servers.fake?.received.filter(
+        (request) => request.rpcMethod === "tools/call",
+      ).length;
+      rig.restart();
+      const retried = await modernRequest(rig.gateway, {
+        view,
+        principal: ALICE,
+        method: "tools/call",
+        params: {
+          name,
+          arguments: {},
+          requestState: String(first.result?.requestState),
+          inputResponses: {
+            question: { action: "accept", content: { color: "teal" } },
+          },
+        },
+      });
+      expect(retried.result?.isError).toBe(true);
+      expect(JSON.stringify(retried.result?.content)).toMatch(RESTART_WORDING);
+      expect(
+        rig.servers.fake?.received.filter(
+          (request) => request.rpcMethod === "tools/call",
+        ).length,
+      ).toBe(callsBefore);
+      const again = await modernRequest(rig.gateway, {
+        view,
+        principal: ALICE,
+        method: "tools/call",
+        params: { name, arguments: {} },
+      });
+      expect(again.result?.resultType).toBe("input_required");
+    });
+
+    it.each(ERAS)(
+      "ends a modern client's resource subscription and lets go of the %s server's, and listening again subscribes anew",
+      async (serverEra) => {
+        rig = createTestRig({
+          servers: { fake: serverEra },
+          subscriptions: ["fake"],
+        });
+        const server = rig.servers.fake;
+        if (server === undefined) throw new Error("no server");
+        const before = await rig.connect({ era: "modern", view });
+        const seenBefore: string[] = [];
+        before.setNotificationHandler(
+          "notifications/resources/updated",
+          (notification) => {
+            seenBefore.push(notification.params.uri);
+          },
+        );
+        await before.listen({ resourceSubscriptions: [uri] });
+        await expect
+          .poll(() =>
+            serverEra === "legacy"
+              ? server.subscriptions.subscribed.length
+              : server.openListens(),
+          )
+          .toBeGreaterThan(0);
+        rig.restart();
+        if (serverEra === "legacy") {
+          await expect
+            .poll(() => server.subscriptions.unsubscribed)
+            .toEqual(["fixture://greeting"]);
+        } else {
+          await expect.poll(() => server.openListens()).toBe(0);
+        }
+        const after = await rig.connect({ era: "modern", view });
+        const seenAfter: string[] = [];
+        after.setNotificationHandler(
+          "notifications/resources/updated",
+          (notification) => {
+            seenAfter.push(notification.params.uri);
+          },
+        );
+        await after.listen({ resourceSubscriptions: [uri] });
+        if (serverEra === "legacy") {
+          expect(server.subscriptions.subscribed).toEqual([
+            "fixture://greeting",
+            "fixture://greeting",
+          ]);
+        }
+        server.updateResource("fixture://greeting");
+        await expect.poll(() => seenAfter).toEqual([uri]);
+        expect(seenBefore).toEqual([]);
+      },
+    );
+  });
+
+  it("refuses a requestState whose time ran out as not valid, not as a restart", async () => {
+    let clock = 1_000_000;
+    rig = createTestRig({
+      servers: { fake: "legacy" },
+      gateway: { parkTtlMs: 1_000, now: () => clock },
+    });
+    const ask = { name: "fake__ask_color", arguments: {} };
+    const first = await modernRequest(rig.gateway, {
+      view: { kind: "aggregate" },
+      principal: ALICE,
+      method: "tools/call",
+      params: ask,
+    });
+    clock += 5_000;
+    rig.restart();
+    const late = await modernRequest(rig.gateway, {
+      view: { kind: "aggregate" },
+      principal: ALICE,
+      method: "tools/call",
+      params: {
+        ...ask,
+        requestState: String(first.result?.requestState),
+        inputResponses: {
+          question: { action: "accept", content: { color: "teal" } },
+        },
+      },
+    });
+    expect(late.error?.code).toBe(-32602);
+    expect(late.error?.message).toMatch(/requestState is not valid/u);
+  });
+
+  it("ends a legacy client's session: the next request is answered 404 and a new session works", async () => {
+    rig = createTestRig({ servers: { fake: "legacy" } });
+    const sessionId = await legacySession(rig);
+    rig.restart();
+    const stale = await legacyPost(
+      rig,
+      { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
+      sessionId,
+    );
+    expect(stale.status).toBe(404);
+    expect(await stale.json()).toMatchObject({ error: { code: -32001 } });
+    const client = await rig.connect({
+      era: "legacy",
+      view: { kind: "aggregate" },
+    });
+    const result = await client.callTool({
+      name: "fake__echo",
+      arguments: { text: "back" },
+    });
+    expect(firstText(result)).toBe("echo(legacy): back");
+  });
+
+  it("ends a legacy client's call that waits for its answer: the stream closes and the server is told the call was cancelled", async () => {
+    rig = createTestRig({ servers: { fake: "legacy" } });
+    const sessionId = await legacySession(rig);
+    const call = await legacyPost(
+      rig,
+      {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "fake__ask_color", arguments: {} },
+      },
+      sessionId,
+    );
+    if (call.body === null) throw new Error("no stream");
+    const reader = call.body.getReader();
+    let seen = "";
+    const decoder = new TextDecoder();
+    while (!seen.includes("elicitation/create")) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new Error("the stream ended before the question");
+      seen += decoder.decode(chunk.value);
+    }
+    reader.releaseLock();
+    rig.restart();
+    const rest = await readToEnd(call.body);
+    expect(rest).not.toContain('"id":2');
+    await expect
+      .poll(
+        () =>
+          rig?.servers.fake?.received.filter(
+            (request) => request.rpcMethod === "notifications/cancelled",
+          ).length,
+      )
+      .toBe(1);
+  });
+});
