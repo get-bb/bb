@@ -820,6 +820,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     ),
     machineEnrollments: deps.machineEnrollments ?? null,
     settingsChanged: notifyPluginsChanged,
+    syncCliSkill,
   });
 
   let managedValidateInstallDir!: (

@@ -9,6 +9,24 @@ The authoritative contracts are the exported declarations in
 [`src/app-contract.ts`](src/app-contract.ts). Keep author-facing guidance in
 the built-in `bb-plugin-authoring` skill synchronized with those declarations.
 
+## Server Context preview
+
+The `/next` path marks the preview; its APIs use plain names without an
+`experimental_` prefix. Opt in per server entry with `definePlugin` from
+`@get-bb/plugin-sdk/next` (minimum SDK 0.6.263). Existing server factories,
+app bundles and host entries do not need to change. See the
+[authoring guide](https://github.com/get-bb/bb/blob/main/plugins/bb-guide/skills/bb-plugin-authoring/references/backend-foundation.md#server-context-preview)
+for required and optional dependencies, cleanup, and test doubles.
+
+From the bb repository, run `pnpm plugin-sdk:migration-report` or
+`pnpm --silent plugin-sdk:migration-report --json` for first-party entries
+and the Plugin Guide catalog. It recognizes direct default exports of the named
+helper (including import aliases) and checks for `.legacy` in that file.
+Wrappers, re-exports and indirect legacy calls need manual review. The report
+doesn't measure how much core functionality is implemented by services.
+Provider Retry owns the decision contract. Automations keeps a checked copy
+until that contract can be installed independently by both plugin forks.
+
 ## Composer customization
 
 Composer UI extensions register through `app.composer.customize(...)`. A

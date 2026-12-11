@@ -10,7 +10,8 @@ import {
   type FakePluginHost,
 } from "@get-bb/plugin-sdk/testing";
 import { createScriptRunScope } from "./script-runner.js";
-import plugin from "./server.js";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+import entry from "./server.js";
 import { createAutomationService } from "./service.js";
 import {
   automationListResponseSchema,
@@ -21,6 +22,8 @@ import {
   automationRunRpcResponseSchema,
   type AutomationRunResponse,
 } from "./rpc-types.js";
+
+const plugin = testFactory(entry);
 
 function observeCompletedRun(host: FakePluginHost, automationId: string) {
   const { harness } = host;
@@ -166,6 +169,7 @@ async function bootAutomationsPlugin(
   ],
   routedPermissionModes?: Array<"accept-edits" | "auto" | "full">,
   loopbackBaseUrl?: string,
+  mount = plugin,
 ): Promise<FakePluginHost> {
   const host = createFakePluginHost({
     pluginId: "automations",
@@ -262,7 +266,7 @@ async function bootAutomationsPlugin(
       },
     },
   });
-  await plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+  await mount(host.bb as unknown as Parameters<typeof plugin>[0]);
   return host;
 }
 
@@ -2353,6 +2357,81 @@ describe("automations server plugin harness", () => {
         );
         expect(after.nextRunAt).toBe(Date.parse("2026-01-01T02:00:00.000Z"));
       }
+      await harness.dispose();
+    },
+  );
+
+  it("reads the live local retry service without RPC, then falls back when withdrawn", async () => {
+    const getDecision = vi.fn(async () => null);
+    const services: Parameters<typeof testFactory>[1] = {
+      "provider-retry:decisions": { getDecision },
+    };
+    const { harness } = await bootAutomationsPlugin(
+      undefined,
+      undefined,
+      undefined,
+      testFactory(entry, services),
+    );
+    const automation = await failScheduledRun(harness);
+    stubFailedThread(harness, {
+      status: "error",
+      queuedRetryReason: null,
+      latestRequest: { requestId: FAILED_REQUEST_ID },
+      providerRetry: { decidedRequestId: FAILED_REQUEST_ID },
+    });
+    await sweepAt(harness, "2026-01-01T01:00:40.000Z", async () => {
+      expect(getDecision).toHaveBeenCalledWith("thr_spawned");
+    });
+    expect(
+      harness.sdk.callsTo("plugins.experimental_discoverRpc"),
+    ).toHaveLength(0);
+    expect(harness.sdk.callsTo("plugins.callRpc")).toHaveLength(0);
+    expect(await listRuns(harness, automation.id)).toHaveLength(1);
+    delete services["provider-retry:decisions"];
+    await sweepAt(harness, "2026-01-01T01:00:50.000Z", async () => {
+      expect(await listRuns(harness, automation.id)).toHaveLength(2);
+    });
+    expect(harness.sdk.callsTo("plugins.callRpc")).toHaveLength(1);
+    await harness.dispose();
+  });
+
+  it.each(["error", "timeout"])(
+    "keeps the failed-run grace period on local %s without a second RPC read",
+    async (failure) => {
+      const getDecision = vi.fn(async () => {
+        if (failure === "error") throw new Error("read failed");
+        return new Promise<never>(() => {});
+      });
+      const { harness } = await bootAutomationsPlugin(
+        undefined,
+        undefined,
+        undefined,
+        testFactory(entry, {
+          "provider-retry:decisions": { getDecision },
+        }),
+      );
+      const automation = await failScheduledRun(harness);
+      stubFailedThread(harness, {
+        status: "error",
+        queuedRetryReason: null,
+        latestRequest: { requestId: FAILED_REQUEST_ID },
+        providerRetry: { decidedRequestId: FAILED_REQUEST_ID },
+      });
+      for (const [i, at] of ["01:00:40", "01:01:10"].entries()) {
+        vi.setSystemTime(new Date("2026-01-01T" + at + ".000Z"));
+        const sweep = harness.runService("automation-sweep");
+        await vi.waitFor(() =>
+          expect(getDecision).toHaveBeenCalledTimes(i + 1),
+        );
+        if (failure === "timeout") await vi.advanceTimersByTimeAsync(5_000);
+        sweep.controller.abort();
+        await sweep.done;
+        expect(await listRuns(harness, automation.id)).toHaveLength(i + 1);
+      }
+      expect(harness.sdk.callsTo("plugins.callRpc")).toHaveLength(0);
+      expect(
+        harness.sdk.callsTo("plugins.experimental_discoverRpc"),
+      ).toHaveLength(0);
       await harness.dispose();
     },
   );
