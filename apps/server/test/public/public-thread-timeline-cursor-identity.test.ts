@@ -4,6 +4,7 @@ import { environments, updateThread } from "@bb/db";
 import { defaultFeatureFlags, turnScope } from "@bb/domain";
 import {
   threadTimelineResponseSchema,
+  timelineTurnSummaryDetailsResponseSchema,
   type ThreadTimelineResponse,
   type TimelinePaginationCursor,
 } from "@bb/server-contract";
@@ -88,7 +89,9 @@ async function olderCursorOf(
   return cursor!;
 }
 
-function editedPath(timeline: ThreadTimelineResponse | null): string | null {
+function editedPath(
+  timeline: Pick<ThreadTimelineResponse, "rows"> | null,
+): string | null {
   for (const row of timeline?.rows ?? []) {
     const rows = row.kind === "turn" ? (row.children ?? []) : [row];
     for (const child of rows) {
@@ -141,6 +144,93 @@ describe("timeline cursors follow the thread, not its name or workspace", () => 
       expect(after.timeline?.rows).toEqual(before.timeline?.rows);
       const latestAfter = await readPage(harness, threadId, null);
       expect(editedPath(latestAfter.timeline)).toBe(`${WORKSPACE}/src/a.ts`);
+    });
+  });
+
+  it("keeps a turn-details cursor valid after a rename or workspace move, and renders the new path", async () => {
+    await withTestHarness(async (harness) => {
+      const { environment, thread } = seedThreadFixture(harness, {
+        thread: { providerId: "codex" },
+      });
+      const items: Record<string, unknown>[] = Array.from(
+        { length: 205 },
+        (_, index) => ({
+          type: "commandExecution",
+          id: `command-${index}`,
+          command: `echo ${index}`,
+          cwd: "/tmp",
+          status: "completed",
+          approvalStatus: null,
+          aggregatedOutput: `${index}\n`,
+          exitCode: 0,
+          durationMs: 1,
+        }),
+      );
+      items.push({
+        type: "fileChange",
+        id: "edit",
+        status: "completed",
+        approvalStatus: null,
+        changes: [{ path: `${WORKSPACE}/src/a.ts`, kind: "update", diff: "" }],
+      });
+      const events: [Parameters<typeof seedEvent>[1]["type"], object][] = [
+        ["turn/started", {}],
+        ...items.map(
+          (item) => ["item/completed", { item }] as ["item/completed", object],
+        ),
+        ["turn/completed", { status: "completed" }],
+      ];
+      events.forEach(([type, data], index) =>
+        seedEvent(harness.deps, {
+          threadId: thread.id,
+          environmentId: environment.id,
+          providerThreadId: "p1",
+          scope: turnScope("turn-1"),
+          sequence: index + 1,
+          type,
+          data,
+        }),
+      );
+      const readDetails = async (beforeCursor: string | null) => {
+        const query = new URLSearchParams({
+          turnId: "turn-1",
+          sourceSeqStart: "1",
+          sourceSeqEnd: String(events.length),
+        });
+        if (beforeCursor !== null) query.set("beforeCursor", beforeCursor);
+        const response = await harness.app.request(
+          `/api/v1/threads/${thread.id}/timeline/turn-summary-details?${query}`,
+        );
+        return {
+          status: response.status,
+          details:
+            response.status === 200
+              ? timelineTurnSummaryDetailsResponseSchema.parse(
+                  await readJson(response),
+                )
+              : null,
+        };
+      };
+
+      const latest = await readDetails(null);
+      expect(editedPath(latest.details)).toBe("src/a.ts");
+      const cursor = latest.details?.olderCursor ?? null;
+      expect(cursor).not.toBeNull();
+      const older = await readDetails(cursor);
+      expect(older.status).toBe(200);
+
+      updateThread(harness.db, harness.hub, thread.id, { title: "Renamed" });
+      harness.db
+        .update(environments)
+        .set({ path: "/tmp/moved-environment" })
+        .where(eq(environments.id, environment.id))
+        .run();
+
+      const olderAfter = await readDetails(cursor);
+      expect(olderAfter.status).toBe(200);
+      expect(olderAfter.details?.rows).toEqual(older.details?.rows);
+      const latestAfter = await readDetails(null);
+      expect(editedPath(latestAfter.details)).toBe(`${WORKSPACE}/src/a.ts`);
     });
   });
 
