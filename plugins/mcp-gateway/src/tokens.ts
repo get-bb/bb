@@ -215,11 +215,17 @@ export function createSessionTokens(
     const claims = claimsSchema.safeParse(json);
     return claims.success ? claims.data : null;
   };
+  const nonceOf = (): string => {
+    for (;;) {
+      const nonce = randomBytes(9).toString("base64url");
+      if (!nonce.startsWith("-")) return nonce;
+    }
+  };
   const create = (
     subject: TokenSubject,
     ttlMs: number,
   ): { token: string; nonce: string; expiresAt: number } => {
-    const nonce = randomBytes(9).toString("base64url");
+    const nonce = nonceOf();
     const expiresAt = now() + ttlMs;
     const payload = Buffer.from(
       JSON.stringify({
