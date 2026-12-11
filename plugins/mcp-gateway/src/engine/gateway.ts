@@ -3479,6 +3479,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       for (const [id, session] of sessions) {
         if (session.tokenId !== tokenId) continue;
         sessions.delete(id);
+        options.legacySessions?.drop(id);
         closing.push(session.transport.close().catch(() => undefined));
         ended += 1;
       }
