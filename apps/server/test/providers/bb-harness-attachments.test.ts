@@ -1,12 +1,22 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import {
+  cp,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { environments } from "@bb/db";
 import { PERSONAL_PROJECT_ID, type PromptInput } from "@bb/domain";
 import {
+  BB_HARNESS_PLUGIN_ID,
+  BB_HARNESS_PLUGIN_ROOT,
   completedItems,
   connectMachine,
   endNaps,
@@ -59,6 +69,38 @@ function png(size: number): Uint8Array {
   const bytes = randomBytes(size);
   bytes.set(PNG_SIGNATURE, 0);
   return bytes;
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+  const check = Buffer.alloc(4);
+  check.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, check]);
+}
+
+function photoPng(width: number, height: number): Uint8Array {
+  const row = width * 3 + 1;
+  const raw = Buffer.alloc(row * height);
+  let seed = 5;
+  for (let y = 0; y < height; y++) {
+    for (let x = 1; x < row; x++) {
+      seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff;
+      raw[y * row + x] = (seed >>> 16) & 255;
+    }
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  return Buffer.concat([
+    Buffer.from(PNG_SIGNATURE),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(raw)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
 }
 
 function sha(bytes: Uint8Array): string {
@@ -253,7 +295,71 @@ describe("pictures and files sent to bb harness", () => {
     expect(completedTurns(harness, threadId)).toEqual(["completed"]);
   }, 60_000);
 
-  it("I1: a picture over 3.5 MB and a ninth picture in one message are not shown, and the model and the person are told of each", async () => {
+  it("I1: a photo over 3.5 MB is made smaller, the smaller copy is kept with the thread's attachments, and the model sees that copy", async () => {
+    const photo = photoPng(1400, 1000);
+    expect(photo.length).toBeGreaterThan(3_538_944);
+    const large = await upload("photo.png", photo, "image/png");
+    const threadId = await start([text("/content"), attached(large)]);
+    await turns(threadId, 1);
+
+    const [request] = sent(threadId);
+    const [shown] = images(request ?? []);
+    expect(images(request ?? [])).toHaveLength(1);
+    expect(shown).toMatchObject({ type: "image", mimeType: "image/jpeg" });
+    expect(shown?.bytes).toBeLessThanOrEqual(3_538_944);
+    const said = texts(request ?? []);
+    expect(said).toContain(
+      `photo.png (image/png, ${(photo.length / 1_000_000).toFixed(1)} MB), id ${large.path}: shown above as a picture, made smaller to `,
+    );
+    expect(said).toMatch(
+      /made smaller to \d+x\d+ \(image\/jpeg, [\d.]+ (KB|MB)\)\./u,
+    );
+    expect(warnings(threadId)).toEqual([]);
+    const kept = await filesNamed(
+      join(harness.config.dataDir, "attachments"),
+      "photo-smaller",
+    );
+    expect(kept).toHaveLength(1);
+    expect(sha(await readFile(kept[0] ?? ""))).toBe(shown?.sha256);
+  }, 90_000);
+
+  it.skipIf(process.platform === "win32")(
+    "I1: the built plugin makes a photo over 3.5 MB smaller in the picture worker it carries",
+    async () => {
+      const bundle = join(directory, "bundle");
+      await cp(join(BB_HARNESS_PLUGIN_ROOT, ".bundled-runtime"), bundle, {
+        recursive: true,
+      });
+      expect(existsSync(join(bundle, "dist", "picture-worker.js"))).toBe(true);
+      const manifestPath = join(bundle, "package.json");
+      const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {
+        name: string;
+      };
+      manifest.name = "bb-plugin-harness-bundle-copy";
+      await writeFile(manifestPath, JSON.stringify(manifest));
+      await harness.pluginService.setEnabled(BB_HARNESS_PLUGIN_ID, false);
+      const entry = await harness.pluginService.installPath(bundle);
+      expect(entry.statusDetail ?? entry.status).toBe("running");
+      expect(entry.rootDir).toBe(bundle);
+
+      const photo = photoPng(1400, 1000);
+      const large = await upload("photo.png", photo, "image/png");
+      const threadId = await start([text("/content"), attached(large)]);
+      await turns(threadId, 1);
+
+      const [request] = sent(threadId);
+      const [shown] = images(request ?? []);
+      expect(shown).toMatchObject({ type: "image", mimeType: "image/jpeg" });
+      expect(shown?.bytes).toBeLessThanOrEqual(3_538_944);
+      expect(texts(request ?? [])).toContain(
+        `id ${large.path}: shown above as a picture, made smaller to `,
+      );
+      expect(warnings(threadId)).toEqual([]);
+    },
+    120_000,
+  );
+
+  it("I1: a picture over 3.5 MB that cannot be made smaller and a ninth picture in one message are not shown, and the model and the person are told of each", async () => {
     const large = await upload("large.png", png(3_600_000), "image/png");
     const small: Uploaded[] = [];
     for (let index = 1; index <= 9; index++) {
@@ -270,7 +376,7 @@ describe("pictures and files sent to bb harness", () => {
     expect(images(request ?? [])).toHaveLength(8);
     const said = texts(request ?? []);
     expect(said).toContain(
-      `large.png (image/png, 3.6 MB), id ${large.path}: a picture, not shown, because it is over 3.5 MB.`,
+      `large.png (image/png, 3.6 MB), id ${large.path}: a picture, not shown, because it is over 3.5 MB and it could not be decoded and made small enough; the file may be damaged.`,
     );
     expect(said).toContain(
       `small-9.png (image/png, 2.0 KB), id ${small[8]?.path}: a picture, not shown, because a message shows at most 8.`,
