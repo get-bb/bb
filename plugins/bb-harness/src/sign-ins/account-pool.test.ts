@@ -174,9 +174,14 @@ function poolModels(
   const directory = mkdtempSync(join(tmpdir(), "bb-harness-account-pool-"));
   cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
   const store = createSignInStore({ directory, now });
-  const provider = accountPoolProviders(ask, now).find(
-    (candidate) => candidate.id === id,
-  );
+  const provider = accountPoolProviders({
+    ask,
+    now,
+    codexClientVersion: async () => "0.177.1",
+    fetch: async () => {
+      throw new Error("No model list in this test.");
+    },
+  }).find((candidate) => candidate.id === id);
   if (provider === undefined) throw new Error(`No ${id} provider.`);
   const { models } = createAgentModels({
     echo: createEchoModels().models,
@@ -228,7 +233,7 @@ describe("Account Pooler sign-in", () => {
   it("keeps the cache lifetime of the same model signed in directly", () => {
     const direct = {
       [CLAUDE]: withExtraModels(anthropicProvider()),
-      [CODEX]: withExtraModels(openaiCodexProvider()),
+      [CODEX]: openaiCodexProvider(),
     };
     for (const [id, upstream] of Object.entries(direct)) {
       const { provider } = poolModels(id, async () => ({ kind: "absent" }));

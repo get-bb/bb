@@ -84,6 +84,17 @@ function jwtClaims(token: string): Record<string, unknown> | undefined {
   }
 }
 
+export function chatgptAccountIdOf(token: string): string | undefined {
+  const auth = jwtClaims(token)?.["https://api.openai.com/auth"];
+  const accountId =
+    typeof auth === "object" && auth !== null && "chatgpt_account_id" in auth
+      ? auth.chatgpt_account_id
+      : undefined;
+  return typeof accountId === "string" && accountId !== ""
+    ? accountId
+    : undefined;
+}
+
 function emailIn(value: unknown): string | undefined {
   return typeof value === "string" && /^[^\s@]+@[^\s@]+$/u.test(value)
     ? value

@@ -5,6 +5,7 @@ import type {
   Credential,
   Model,
   ModelThinkingLevel,
+  ModelsStore,
 } from "@earendil-works/pi-ai";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@earendil-works/pi-ai/models";
 import type { ModelRef } from "@earendil-works/pi-durable";
 import { askingLongestCache, type PayloadHook } from "./cache-lifetimes.js";
+import type { CatalogRefreshResult } from "./catalog-refresh.js";
 import {
   ECHO_CONTEXT_WINDOW,
   ECHO_MODEL_ID,
@@ -103,6 +105,7 @@ export interface AgentModels {
   readonly models: Models;
   list(): OfferedModel[];
   listCatalog(): OfferedModelCatalog;
+  refreshCatalog(signal?: AbortSignal): Promise<CatalogRefreshResult>;
   refFor(model: string | null | undefined): ModelRef;
   settingsFor(options: ModelChoices, current?: ModelRef): AgentSettings;
   accountOptionsFor(model: ModelRef): AccountOption[];
@@ -118,6 +121,7 @@ export interface AgentModelsArgs {
   offerEcho: () => boolean;
   providers: () => readonly Provider[];
   store: SignInStore;
+  catalogs?: ModelsStore | undefined;
 }
 
 function windowWords(contextWindow: number): string {
@@ -157,6 +161,7 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
   const inner = createModels({
     credentials: args.store,
     authContext: NO_ENVIRONMENT,
+    ...(args.catalogs === undefined ? {} : { modelsStore: args.catalogs }),
   });
   for (const provider of args.echo.getProviders()) {
     inner.setProvider(provider);
@@ -458,6 +463,19 @@ export function createAgentModels(args: AgentModelsArgs): AgentModels {
     },
 
     listCatalog,
+
+    async refreshCatalog(signal) {
+      sync();
+      const before = JSON.stringify(listCatalog());
+      const result = await inner.refresh({
+        allowNetwork: true,
+        ...(signal === undefined ? {} : { signal }),
+      });
+      return {
+        changed: JSON.stringify(listCatalog()) !== before,
+        errors: result.errors,
+      };
+    },
 
     refFor,
 

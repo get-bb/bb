@@ -105,6 +105,22 @@ asked for again every ten minutes. From the CLI:
 `{"provider":"account-pool-claude","kind":"subscription"}` or
 `{"provider":"account-pool-codex","kind":"subscription"}`.
 
+### ChatGPT's model list
+
+The ChatGPT models, signed in directly or through the Account Pooler, are the
+ones ChatGPT lists for the Codex CLI, not only the ones pi-ai's catalog knows.
+The plugin asks ChatGPT's `codex/models` (through the pool's `/v1/models` for a
+pooled sign-in) when it starts, every 15 minutes and after a sign-in changes,
+and tells the model pickers when the list changed
+(`src/sign-ins/codex-catalog.ts`). It asks as the newest Codex CLI release on
+npm, since ChatGPT lists a model only to clients new enough for it
+(`src/sign-ins/codex-client-version.ts`). A model pi-ai already knows keeps its
+prices and limits; a new one is copied from the newest model of its family
+(GPT-6.3 Astra from GPT-6.2 Astra), with the context window, reasoning efforts
+and image input ChatGPT gives for it. Models ChatGPT hides are not offered. The
+last list is kept in `model-catalogs.json` in the plugin's data directory, so
+a restart or a failed check keeps it.
+
 ## Tool modes
 
 The plugin setting "How the agent calls tools" (a change applies from a

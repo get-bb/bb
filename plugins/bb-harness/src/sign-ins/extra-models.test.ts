@@ -6,27 +6,31 @@ import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.l
 import { createProvider, isModelType } from "@earendil-works/pi-ai/models";
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
-import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { afterEach, describe, expect, it } from "vitest";
 import { cacheLifetimeOf } from "../cache-lifetimes.js";
 import { createEchoModels } from "../echo-model.js";
-import { partitionOfferedModels } from "../model-order.js";
 import { createAgentModels } from "../models.js";
-import { accountPoolProviders } from "./account-pool.js";
 import { withExtraModels } from "./extra-models.js";
 import { modelProviders } from "./providers.js";
 import { createSignInStore } from "./store.js";
 
 const cleanups: Array<() => void> = [];
 
+const NO_LIVE_MODELS = {
+  codexClientVersion: async () => "0.177.1",
+  fetch: async (): Promise<Response> => {
+    throw new Error("No model list in this test.");
+  },
+};
+
 afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()?.();
 });
 
 describe("bb harness extra models", () => {
-  it("adds GPT-6.3 Astra to OpenAI, Codex, Account Pooler Codex, OpenRouter, and Vercel AI Gateway", () => {
+  it("adds GPT-6.3 Astra to OpenAI, OpenRouter, and Vercel AI Gateway", () => {
     const byId = new Map(
-      modelProviders().map((provider) => [provider.id, provider]),
+      modelProviders(NO_LIVE_MODELS).map((provider) => [provider.id, provider]),
     );
 
     const expected: Array<{
@@ -42,13 +46,6 @@ describe("bb harness extra models", () => {
         displayName: "GPT-6.3 Astra",
         contextWindow: 272_000,
         cacheRoute: "openai-explicit",
-      },
-      {
-        providerId: "openai-codex",
-        modelId: "gpt-6.3-astra",
-        displayName: "GPT-6.3 Astra",
-        contextWindow: 272_000,
-        cacheRoute: "chatgpt-subscription",
       },
       {
         providerId: "openrouter",
@@ -92,33 +89,15 @@ describe("bb harness extra models", () => {
         );
       }
     }
-
-    const codexPool = accountPoolProviders(async () => ({
-      kind: "absent",
-    })).find((provider) => provider.id === "account-pool-codex");
-    const pooledAstra = codexPool
-      ?.getModels()
-      .find((entry) => entry.id === "gpt-6.3-astra");
-    expect(pooledAstra).toMatchObject({
-      id: "gpt-6.3-astra",
-      name: "GPT-6.3 Astra",
-      provider: "account-pool-codex",
-      api: "openai-codex-responses",
-      contextWindow: 272_000,
-      compat: expect.objectContaining({ pooledSubscription: true }),
-    });
   });
 
-  it("ranks GPT-6.3 Astra first for OpenAI and Codex providers and exposes it through AgentModels", async () => {
+  it("ranks GPT-6.3 Astra first for OpenAI and exposes it through AgentModels", async () => {
     const directory = mkdtempSync(join(tmpdir(), "bb-harness-extra-models-"));
     cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
     const store = createSignInStore({ directory });
     await store.put("openai", { type: "api_key", key: "sk-test" });
 
-    const providers = [
-      withExtraModels(openaiProvider()),
-      withExtraModels(openaiCodexProvider()),
-    ];
+    const providers = [withExtraModels(openaiProvider())];
     const agentModels = createAgentModels({
       echo: createEchoModels().models,
       offerEcho: () => false,
@@ -148,16 +127,6 @@ describe("bb harness extra models", () => {
       model: { provider: "openai", modelId: "gpt-6.3-astra" },
       thinkingLevel: "xhigh",
     });
-
-    const codexIds = partitionOfferedModels(
-      withExtraModels(openaiCodexProvider()).getModels(),
-    ).primary.map((model) => model.id);
-    expect(codexIds.slice(0, 4)).toEqual([
-      "gpt-6.3-astra",
-      "gpt-6.2-sol",
-      "gpt-6.1-terra",
-      "gpt-6-luna",
-    ]);
   });
 
   it("does not duplicate a model once the upstream provider ships it, and leaves other providers untouched", () => {

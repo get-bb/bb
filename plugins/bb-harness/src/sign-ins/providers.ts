@@ -1,5 +1,7 @@
+import { openAICodexResponsesApi } from "@earendil-works/pi-ai/api/openai-codex-responses.lazy";
 import { registerBunOAuthFlows } from "@earendil-works/pi-ai/bun-oauth";
 import {
+  createProvider,
   getSupportedThinkingLevels,
   type Provider,
 } from "@earendil-works/pi-ai/models";
@@ -48,6 +50,12 @@ import { zaiProvider } from "@earendil-works/pi-ai/providers/zai";
 import { zaiCodingCnProvider } from "@earendil-works/pi-ai/providers/zai-coding-cn";
 
 import { ACCOUNT_POOL_PROVIDERS } from "./account-pool.js";
+import {
+  fetchCodexModels,
+  isCodexModel,
+  signedInRequest,
+} from "./codex-catalog.js";
+import type { CodexClientVersion } from "./codex-client-version.js";
 import { withExtraModels } from "./extra-models.js";
 
 registerBunOAuthFlows();
@@ -70,11 +78,35 @@ const FEATURED = [
   "xai",
 ] as const;
 
-export function modelProviders(): Provider[] {
+export interface ModelProvidersArgs {
+  codexClientVersion: CodexClientVersion;
+  fetch: typeof fetch;
+}
+
+function liveOpenAICodexProvider(args: ModelProvidersArgs): Provider {
+  const upstream = openaiCodexProvider();
+  const models = upstream.getModels();
+  return createProvider({
+    id: upstream.id,
+    name: upstream.name,
+    ...(upstream.baseUrl === undefined ? {} : { baseUrl: upstream.baseUrl }),
+    auth: upstream.auth,
+    models,
+    fetchModels: fetchCodexModels({
+      known: () => models.filter(isCodexModel),
+      request: signedInRequest,
+      clientVersion: args.codexClientVersion,
+      fetch: args.fetch,
+    }),
+    api: openAICodexResponsesApi(),
+  });
+}
+
+export function modelProviders(args: ModelProvidersArgs): Provider[] {
   const first = [
     anthropicProvider(),
     openaiProvider(),
-    openaiCodexProvider(),
+    liveOpenAICodexProvider(args),
     githubCopilotProvider(),
     openrouterProvider(),
     googleProvider(),
