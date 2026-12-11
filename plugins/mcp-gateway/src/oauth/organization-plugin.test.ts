@@ -332,4 +332,69 @@ describe("signing in through the organization, end to end", () => {
     );
     expect(made.everythingShown()).not.toContain(IDP_SECRET.slice(4));
   });
+
+  it("lets the person choose a browser or the organization from the CLI, never an agent", async () => {
+    const made = await world();
+    await made.rpc("organization.set", {
+      issuer: made.idpOrigin,
+      clientId: "bb-at-idp",
+      clientSecret: IDP_SECRET,
+      origin: BB,
+    });
+    const org = z
+      .object({ authorizationUrl: z.string() })
+      .parse(await made.rpc("organization.signIn", { origin: BB }));
+    await made.browse(org.authorizationUrl);
+    const client = [
+      "--origin",
+      BB,
+      "--client-id",
+      "bb-at-notes",
+      "--client-secret",
+      AS_SECRET,
+    ];
+
+    const both = await made.cli([
+      "sign-in",
+      "notes",
+      "--browser",
+      "--organization",
+      ...client,
+    ]);
+    expect(both.exitCode).not.toBe(0);
+    expect(both.stderr).toContain("choose --browser or --organization");
+    const fromThread = await made.cli(
+      ["sign-in", "notes", "--organization", ...client],
+      THREAD,
+    );
+    expect(fromThread.exitCode).not.toBe(0);
+    expect(fromThread.stderr).toContain(
+      "chosen by the person, not in a thread",
+    );
+    expect(made.idp.exchanges).toHaveLength(0);
+
+    const browser = await made.cli([
+      "sign-in",
+      "notes",
+      "--browser",
+      ...client,
+    ]);
+    expect(browser.exitCode).toBe(0);
+    const address = browser.stdout
+      .split("\n")
+      .find((line) => line.startsWith("http"));
+    expect(new URL(address ?? "http://none").origin).toBe(made.auth.issuer);
+    expect(made.idp.exchanges).toHaveLength(0);
+
+    const through = await made.cli([
+      "sign-in",
+      "notes",
+      "--organization",
+      ...client,
+    ]);
+    expect(through.exitCode).toBe(0);
+    expect(through.stdout).toContain("Signed in through your organization.");
+    expect(made.idp.exchanges).toHaveLength(1);
+    expect(made.everythingShown()).not.toContain(AS_SECRET);
+  });
 });
