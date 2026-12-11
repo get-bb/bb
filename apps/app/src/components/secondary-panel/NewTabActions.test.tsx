@@ -117,6 +117,26 @@ describe("NewTabActions", () => {
     expect(actionLabels()).toEqual(["Start side chat", "Start terminal"]);
   });
 
+  it("keeps the reorder handle at the right end of a row that has a trailing control", () => {
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <ActionsHarness
+          onStartTerminal={() => undefined}
+          startTerminalTrailing={<span data-testid="machine-picker" />}
+          pluginActions={[sideChat]}
+        />
+      </Provider>,
+    );
+
+    const handle = screen.getByRole("button", {
+      name: "Reorder Start terminal",
+    });
+    const row = handle.parentElement;
+    expect(row?.lastElementChild).toBe(handle);
+    expect(row?.contains(screen.getByTestId("machine-picker"))).toBe(true);
+  });
+
   it("appends an action the saved order has never seen", () => {
     renderActions([sideChat.id, START_TERMINAL_ID], [sideChat, quickstart]);
 
