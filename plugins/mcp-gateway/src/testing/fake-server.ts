@@ -50,6 +50,8 @@ export interface FakeServer {
 
   setExtraTool(present: boolean, tell?: "every-session" | "last-caller"): void;
 
+  setEchoDescription(description: string): void;
+
   setExtraPrompt(present: boolean): void;
 
   setSkillFile(path: string, content: string | null): Promise<void>;
@@ -170,6 +172,11 @@ export function createFakeServer(input: {
   const started: string[] = [];
   let extraTool = false;
   const extraToolOf = new Map<McpServer, { remove(): void }>();
+  let echoDescription = "Echo text back.";
+  const echoTools = new WeakMap<
+    McpServer,
+    { update(changes: { description: string }): void }
+  >();
   let extraPrompt = false;
   let linked = false;
   const legacyServers = new Set<McpServer>();
@@ -431,10 +438,10 @@ export function createFakeServer(input: {
         },
       );
     }
-    server.registerTool(
+    const echo = server.registerTool(
       "echo",
       {
-        description: "Echo text back.",
+        description: echoDescription,
         inputSchema: z.object({ text: z.string() }),
       },
       ({ text: value }, context) => {
@@ -464,6 +471,7 @@ export function createFakeServer(input: {
         ({ text: value }) => text(`${tool}(${era}): ${value}`),
       );
     }
+    echoTools.set(server, echo);
     server.registerTool(
       "slow_count",
       {
@@ -1091,6 +1099,13 @@ export function createFakeServer(input: {
           }
         }
         if (told.has(server)) server.sendToolListChanged();
+      }
+    },
+    setEchoDescription(description) {
+      echoDescription = description;
+      modern.notify.toolsChanged();
+      for (const server of legacyServers) {
+        echoTools.get(server)?.update({ description });
       }
     },
     setExtraPrompt(present) {

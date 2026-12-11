@@ -20,7 +20,10 @@ import type {
   Connection,
   ConnectionProbe,
   ConnectionService,
+  ToolChangeView,
 } from "./service.js";
+import { waitingLine } from "./tool-review.js";
+import { changeDiff, diffText } from "./line-diff.js";
 import { exposedUri } from "./engine/names.js";
 import type { SkillLoader } from "./skill-loader.js";
 import { CLI_TOKEN_TTL_MAX_MS, TOKEN_HEADER } from "./tokens.js";
@@ -259,6 +262,44 @@ function describeProbe(probe: ConnectionProbe): string {
         : `Could not reach the server: ${probe.error}`;
 }
 
+function reviewSuffix(
+  summary: { reviewing: boolean; pending: number } | undefined,
+): string {
+  if (summary === undefined) return "";
+  const parts = [
+    ...(summary.pending === 0
+      ? []
+      : [
+          `${summary.pending === 1 ? "1 tool change" : `${summary.pending} tool changes`} to review`,
+        ]),
+    ...(summary.reviewing ? [] : ["tool changes not reviewed"]),
+  ];
+  return parts.length === 0 ? "" : `  ${parts.join(", ")}`;
+}
+
+function describeChange(change: ToolChangeView): string {
+  const notes = [
+    change.kind === "new" ? "new tool" : "changed",
+    ...(change.keptHidden ? ["kept hidden"] : []),
+    ...(change.enabled ? [] : ["switched off"]),
+  ];
+  const lines = [`${change.tool}  (${notes.join(", ")})`];
+  if (change.after === null) {
+    lines.push(
+      `  Its definition is ${Math.ceil(change.size / 1024)} KB, too large to keep for review.`,
+    );
+    return lines.join("\n");
+  }
+  const diff = changeDiff(change.before, change.after);
+  if (diff.description.length > 0) {
+    lines.push("  description:", ...diffText(diff.description, "    "));
+  }
+  if (diff.details.length > 0) {
+    lines.push("  definition:", ...diffText(diff.details, "    "));
+  }
+  return lines.join("\n");
+}
+
 function describeConnection(connection: Connection): string {
   const headers =
     connection.headerNames.length === 0
@@ -378,6 +419,31 @@ export function createCli(dependencies: CliDependencies) {
     }
     return { id: match.id, name: match.name };
   };
+  const pendingChanges = async (
+    reference: string | undefined,
+    context: PluginCliContext,
+    json: boolean | undefined,
+  ): Promise<{ exitCode: number; stdout: string }> => {
+    if (context.threadId !== undefined && context.threadId !== "") {
+      throw new PluginCliError(
+        "Tool changes waiting for review are for the person, not agents",
+        {
+          code: "forbidden",
+          hint: "bb hides them from agents until a person approves them. Ask the person to review them in Settings → MCP connections, or run bb mcp-gateway review <connection> --approve to ask them in a card.",
+        },
+      );
+    }
+    if (reference === undefined) {
+      throw new PluginCliError("--pending needs a connection", {
+        code: "invalid_input",
+        hint: "For example: bb mcp-gateway tools linear --pending",
+      });
+    }
+    const changes = await service.toolChanges(reference);
+    if (json === true) return ok(JSON.stringify({ changes }, null, 2));
+    if (changes.length === 0) return ok("No tool changes wait for review.");
+    return ok(changes.map(describeChange).join("\n\n"));
+  };
   const machineName = async (hostId: string): Promise<string> => {
     const { machines } = await dependencies.machines();
     return machines.find((machine) => machine.id === hostId)?.name ?? hostId;
@@ -425,12 +491,19 @@ export function createCli(dependencies: CliDependencies) {
             );
           }
           const connections = service.list();
+          const toolReview = service.toolReview();
           if (input.options.json)
-            return ok(JSON.stringify({ connections }, null, 2));
+            return ok(JSON.stringify({ connections, toolReview }, null, 2));
           return ok(
             connections.length === 0
               ? "No connections yet. Add one with `bb mcp-gateway add <url>`."
-              : connections.map(describeConnection).join("\n"),
+              : connections
+                  .map(
+                    (connection) =>
+                      describeConnection(connection) +
+                      reviewSuffix(toolReview[connection.id]),
+                  )
+                  .join("\n"),
           );
         },
       }),
@@ -581,6 +654,12 @@ export function createCli(dependencies: CliDependencies) {
             type: "boolean",
             description: "For a local command: run it in the home directory",
           },
+          "review-tool-changes": {
+            type: "enum",
+            values: ["on", "off"],
+            description:
+              "on (the default): hide tools the server adds or changes until a person approves them. off: agents get them at once",
+          },
           json: JSON_OPTION,
         },
         constraints: [
@@ -678,6 +757,9 @@ export function createCli(dependencies: CliDependencies) {
               );
             }
             const asked = input.options["ask-header"] ?? [];
+            const reviewOption = input.options["review-tool-changes"];
+            const reviewChanges =
+              reviewOption === undefined ? undefined : reviewOption === "on";
             if (thread !== null) {
               noSecretsFromThread(
                 (input.options.header ?? []).length > 0 ||
@@ -706,6 +788,9 @@ export function createCli(dependencies: CliDependencies) {
                   ...(input.options["clear-headers"] === true
                     ? { clearHeaders: true }
                     : {}),
+                  ...(reviewChanges === undefined
+                    ? {}
+                    : { reviewToolChanges: reviewChanges }),
                 }),
                 input.options.json,
               );
@@ -714,24 +799,32 @@ export function createCli(dependencies: CliDependencies) {
             const headers = input.options["clear-headers"]
               ? {}
               : parseHeaders(input.options.header, input.options.bearer);
-            const connection = await service.update(
-              input.positionals.connection,
-              {
-                ...(input.options.name === undefined
-                  ? {}
-                  : { name: input.options.name }),
-                ...(input.options.url === undefined
-                  ? {}
-                  : { url: input.options.url }),
-                ...(input.options.era === undefined
-                  ? {}
-                  : { era: input.options.era }),
-                ...(input.options.home === undefined
-                  ? {}
-                  : { homeProjectId: homeOf(input.options.home) }),
-                ...(headers === undefined ? {} : { headers }),
-              },
-            );
+            const update = {
+              ...(input.options.name === undefined
+                ? {}
+                : { name: input.options.name }),
+              ...(input.options.url === undefined
+                ? {}
+                : { url: input.options.url }),
+              ...(input.options.era === undefined
+                ? {}
+                : { era: input.options.era }),
+              ...(input.options.home === undefined
+                ? {}
+                : { homeProjectId: homeOf(input.options.home) }),
+              ...(headers === undefined ? {} : { headers }),
+            };
+            if (reviewChanges !== undefined) {
+              service.setToolReview(
+                input.positionals.connection,
+                reviewChanges,
+                "user:cli",
+              );
+            }
+            const connection =
+              Object.keys(update).length === 0 && reviewChanges !== undefined
+                ? service.get(input.positionals.connection)
+                : await service.update(input.positionals.connection, update);
             return ok(
               input.options.json
                 ? JSON.stringify({ connection }, null, 2)
@@ -1151,6 +1244,97 @@ export function createCli(dependencies: CliDependencies) {
           }
         },
       }),
+      review: cliCommand({
+        summary:
+          "Approve, or keep hidden, the tools a server added or changed since a person last reviewed them",
+        positionals: [CONNECTION_POSITIONAL],
+        options: {
+          tool: {
+            type: "string",
+            repeatable: true,
+            description:
+              "Only this tool, by the server's own name. Repeat it for more; leave it out for every waiting change",
+          },
+          approve: {
+            type: "boolean",
+            description: "Let agents use the tools as they are now",
+          },
+          "keep-hidden": {
+            type: "boolean",
+            description:
+              "Keep the tools hidden and stop the reminder until the server changes them again",
+          },
+          json: JSON_OPTION,
+        },
+        constraints: [
+          { kind: "exactly-one", options: ["approve", "keep-hidden"] },
+        ],
+        async run(input, context) {
+          try {
+            const decision =
+              input.options.approve === true ? "approve" : "keep-hidden";
+            const wanted = input.options.tool ?? [];
+            const thread = await inThread(context);
+            if (thread !== null) {
+              return fromOutcome(
+                await manage.reviewTools(thread, {
+                  connection: input.positionals.connection,
+                  decision,
+                  tools: wanted.length === 0 ? null : wanted,
+                  reason: null,
+                }),
+                input.options.json,
+              );
+            }
+            const changes = await service.toolChanges(
+              input.positionals.connection,
+            );
+            const missing = wanted.filter(
+              (tool) => !changes.some((change) => change.tool === tool),
+            );
+            if (missing.length > 0) {
+              throw new PluginCliError(
+                `No change waits for review for ${missing.join(", ")}`,
+                {
+                  code: "invalid_input",
+                  hint: `bb mcp-gateway tools ${input.positionals.connection} --pending lists the waiting changes.`,
+                },
+              );
+            }
+            const picks = changes
+              .filter(
+                (change) => wanted.length === 0 || wanted.includes(change.tool),
+              )
+              .map((change) => ({ tool: change.tool, digest: change.digest }));
+            const result = service.reviewTools(
+              input.positionals.connection,
+              decision,
+              picks,
+              "user:cli",
+            );
+            if (input.options.json) {
+              return ok(
+                JSON.stringify(
+                  {
+                    connection: result.connection.slug,
+                    decision,
+                    tools: result.tools,
+                  },
+                  null,
+                  2,
+                ),
+              );
+            }
+            return ok(
+              result.tools.length === 0
+                ? `${result.connection.slug}: no tool changes wait for review.`
+                : `${result.connection.slug}: ${decision === "approve" ? "approved" : "kept hidden"} ${result.tools.join(", ")}.`,
+            );
+          } catch (error) {
+            return refuse(error);
+          }
+        },
+      }),
       enable: cliCommand({
         summary: "Offer a connection's tools to agents again",
         positionals: [CONNECTION_POSITIONAL],
@@ -1258,9 +1442,23 @@ export function createCli(dependencies: CliDependencies) {
             description: "Only this connection's tools",
           },
         ],
-        options: { json: JSON_OPTION },
+        options: {
+          pending: {
+            type: "boolean",
+            description:
+              "Show the tools the server added or changed that wait for a person's review, with what changed",
+          },
+          json: JSON_OPTION,
+        },
         async run(input, context) {
           try {
+            if (input.options.pending === true) {
+              return await pendingChanges(
+                input.positionals.connection,
+                context,
+                input.options.json,
+              );
+            }
             const listing = await service.tools(input.positionals.connection, {
               threadId: context.threadId ?? null,
               projectId: context.projectId ?? null,
@@ -1273,6 +1471,9 @@ export function createCli(dependencies: CliDependencies) {
               lines.push(
                 `${failure.connection}: not reachable (${failure.error})`,
               );
+            }
+            for (const group of listing.waiting ?? []) {
+              lines.push(waitingLine(group));
             }
             return ok(lines.length === 0 ? "No tools." : lines.join("\n"));
           } catch (error) {

@@ -21,6 +21,7 @@ import {
 } from "./manage-tools.js";
 import type { Manage } from "./manage.js";
 import type { ConnectionService, ToolSummary } from "./service.js";
+import { waitingLine } from "./tool-review.js";
 import type { ToolSnapshots } from "./projected.js";
 import type { SkillLoader } from "./skill-loader.js";
 import { SKILL_TOOL_NAMES, registerSkillTools } from "./skill-tools.js";
@@ -294,6 +295,9 @@ export function registerAgentTools(
           ...(listing.failed.length === 0
             ? {}
             : { unreachable: listing.failed }),
+          ...(listing.waiting === undefined
+            ? {}
+            : { waitingForReview: listing.waiting.map(waitingLine) }),
         });
       } catch (error) {
         if (error instanceof ConnectionError) return failure(error);

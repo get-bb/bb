@@ -10,13 +10,17 @@ import type {
   ElicitResult,
   Root,
 } from "@modelcontextprotocol/client";
+import Database from "better-sqlite3";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { createGateway } from "../engine/gateway.js";
 import type { Gateway, GatewayOptions, View } from "../engine/gateway.js";
 import type { UpstreamTarget } from "../engine/upstream.js";
 import { createSecretBox } from "../secrets.js";
+import { MIGRATIONS } from "../connections.js";
 import type { Principal } from "../tokens.js";
+import { TOOL_REVIEW_MIGRATIONS, createToolReview } from "../tool-review.js";
+import type { HeldKind, ToolReview } from "../tool-review.js";
 import { createFakeServer } from "./fake-server.js";
 import type { FakeServer, FakeServerMode } from "./fake-server.js";
 import { setFlagsFromString } from "node:v8";
@@ -26,6 +30,8 @@ export interface TestRig {
   gateway: Gateway;
   servers: Record<string, FakeServer>;
   events: { event: string; detail?: Record<string, unknown> }[];
+  review: ToolReview | null;
+  heldCalls: { threadId: string | null; tool: string; kind: HeldKind }[];
 
   connect(input: {
     era: "modern" | "legacy";
@@ -91,6 +97,8 @@ export function createTestRig(input: {
 
   relayTools?: boolean;
 
+  review?: boolean;
+
   headers?: Record<string, Record<string, string>>;
   requireHeader?: Record<string, { name: string; value: string }>;
 
@@ -147,6 +155,19 @@ export function createTestRig(input: {
     });
   };
   const events: TestRig["events"] = [];
+  const heldCalls: TestRig["heldCalls"] = [];
+  const log = (event: string, detail?: Record<string, unknown>): void => {
+    events.push(detail === undefined ? { event } : { event, detail });
+  };
+  const review =
+    input.review === true
+      ? (() => {
+          const db = new Database(":memory:");
+          for (const statement of [...MIGRATIONS, ...TOOL_REVIEW_MIGRATIONS])
+            db.exec(statement);
+          return createToolReview({ db, log });
+        })()
+      : null;
   const box = createSecretBox(randomBytes(32));
   const legacySessions = createMemoryLegacySessionStore();
   const start = (): Gateway =>
@@ -155,9 +176,16 @@ export function createTestRig(input: {
       connections: () => targets,
       box,
       version: "0.0.0-test",
-      log: (event, detail) => {
-        events.push(detail === undefined ? { event } : { event, detail });
-      },
+      log,
+      ...(review === null
+        ? {}
+        : {
+            reviewTools: (target, tools, complete) =>
+              review.observe(target, tools, complete),
+            onHeldCall: ({ threadId, tool, kind }) => {
+              heldCalls.push({ threadId, tool, kind });
+            },
+          }),
       fetch: route,
       resolve: async () => ["127.0.0.1"],
       ...input.gateway,
@@ -170,6 +198,8 @@ export function createTestRig(input: {
     },
     servers,
     events,
+    review,
+    heldCalls,
     legacySessions,
     async connect({
       era,

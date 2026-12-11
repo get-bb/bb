@@ -205,6 +205,20 @@ Today the snapshot only feeds the connections line of the thread instructions, w
 
 A legacy server may send its question on its own stream instead of the call's. The SDK client opens that stream right after connecting without waiting for it, so the gateway waits for it (2 seconds at most) before the first call on a new legacy session; otherwise a question asked at once is lost.
 
+## Reviewing tool changes
+
+A server can change its tools at any time: add a tool, or rewrite a description or an input schema so that it tells agents to do something else (a "rug pull"). bb hides every tool a server added or changed since a person last approved its tools, until a person reviews it. `src/tool-review.ts` holds the store; the engine asks it at each full tool listing (`GatewayOptions.reviewTools`).
+
+- **What is approved.** `tool_reviews` keeps, per connection and tool, a SHA-256 digest of the canonical JSON (keys sorted) of what a model reads or relies on: name, title, description, inputSchema, outputSchema, annotations and execution. Icons and `_meta` are left out. The definition is kept too (up to 64 KB) so a change can be shown as a diff; a larger one is held for review without it.
+- **The baseline.** A new connection, by any add path, gets every tool approved at its first successful full listing (`tool-review-baseline`, reason `add`). Connections that existed before this shipped are baselined the same way at their first listing after the upgrade (reason `upgrade`). A new address or a new command starts again (reason `address`).
+- **When bb compares.** At every full listing: a new session or restart, after the server's `tools/list_changed`, the Tools tab, Test. There is no polling: a server that changes without saying so is caught at its next session. A new held change is logged (`tool-change-pending`), refreshes Settings and announces `tools/list_changed` to agents.
+- **What agents see.** A held tool, new or changed, is missing from the aggregate and one-connection `tools/list`, from `bb_mcp_search_tools` and from projected tools; calling it by name returns a tool error that says the server added or changed it and a person must review it in Settings → MCP connections → <connection> → Tools. bb does not serve the old definition of a changed tool: the call would run against inputs and behaviour nobody approved. `bb_mcp_search_tools` adds one line per connection naming its tools that wait. A one-connection page the gateway relays (`cursor` set) is filtered after a full check, so a page can come back shorter but keeps its `nextCursor`. A tool that comes back unchanged after being removed needs no review; one the server reverts to its approved form shows again at once.
+- **Who decides.** Only the person. Settings shows a warning on the connection's row ("Review 2 tool changes") and a "Changes to review" block on its Tools tab with a line diff of the description and of the other fields, and Approve, Approve all and Keep hidden. An approval names each tool's digest, so a server that changed again meanwhile is not approved by it. Keep hidden leaves the tool hidden and drops the row warning until the server changes it again. From a thread, `bb mcp-gateway review <connection> --approve|--keep-hidden` puts the same decision on the approval card; agents never see a held definition (`tools --pending` refuses from a thread).
+- **In the thread.** When an agent calls a held tool, the thread gets one card per connection and change (`tool_change_notices`), naming the tools with a link to Settings and a Dismiss. It approves nothing. It uses `bb.ui.requestInput`, so it sits in the composer until dismissed or a day passes.
+- **Switching it off.** The connection's Advanced section has "Review tool changes" (`update --review-tool-changes on|off`). Off approves whatever waits and every later change at once (`tool-change-auto-approved`); it suits a server you control. Turning it off from a thread needs the card; turning it back on does not.
+- **A switched-off tool** (`tool_overrides`) still collects held changes, but no warning is shown for it.
+- **What it does not cover.** It reviews definitions, not behaviour: a server can still change what a tool does without changing how it describes it. It does not check tools a server never lists. Resources and prompts are not reviewed.
+
 ## When an agent changes connections
 
 `src/manage.ts` holds every change an agent can ask for. The agent tools and the CLI run from inside a thread both go through it; the Settings page, the RPC and the CLI run from a terminal do not (they are the person).
@@ -220,6 +234,7 @@ A legacy server may send its question on its own stream instead of the call's. T
 | A new address, name, protocol, headers (new keys or clearing them), home        | always            |
 | Sign in                                                                         | bb's sign-in card |
 | Add a local command, or change what it runs                                     | always            |
+| Approve or keep hidden a tool change, turn off reviewing tool changes           | always            |
 | Start a local command nobody has approved (on first use)                        | the launch card   |
 
 A change with both kinds of parts applies the narrowing parts at once and puts the rest on one card. A request that would change nothing shows no card.
