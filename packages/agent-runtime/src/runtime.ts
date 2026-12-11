@@ -76,6 +76,7 @@ import {
   type ResolvedThreadEnvironmentEntry,
 } from "./thread-shell-environment.js";
 import {
+  localAccessEnvironment,
   resolveThreadMcpServers,
   type DroppedThreadMcpServer,
 } from "./thread-mcp-servers.js";
@@ -1277,7 +1278,11 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       );
       return { servers: [], dropped: [] };
     }
-    return resolveThreadMcpServers(args.mcpServers, options.shellEnv);
+    return resolveThreadMcpServers(
+      args.mcpServers,
+      options.shellEnv,
+      currentLocalAccessToken() !== null,
+    );
   }
 
   function emitDroppedMcpServers(args: {
@@ -1299,7 +1304,13 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     }
   }
 
+  function currentLocalAccessToken(): string | null {
+    return options.localAccessToken?.() ?? null;
+  }
+
   function resolveRuntimeThreadEnvironment(args: {
+    adapter: { acceptsHttpMcpServers: boolean };
+    mcpServers: readonly AgentRuntimeMcpServer[];
     contributedEnv: readonly AgentRuntimeContributedEnvEntry[];
     environmentId: string;
     projectId?: string;
@@ -1309,7 +1320,7 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     envVars: Record<string, string>;
     entries: ResolvedThreadEnvironmentEntry[];
   } {
-    return resolveThreadEnvironment({
+    const resolved = resolveThreadEnvironment({
       baseShellEnv: options.shellEnv,
       contributedEnv: args.contributedEnv,
       environmentId: args.environmentId,
@@ -1320,6 +1331,18 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       }),
       threadId: args.threadId,
     });
+    if (!args.adapter.acceptsHttpMcpServers) return resolved;
+    return {
+      ...resolved,
+      envVars: {
+        ...resolved.envVars,
+        ...localAccessEnvironment({
+          mcpServers: args.mcpServers,
+          baseShellEnv: options.shellEnv,
+          localAccessToken: currentLocalAccessToken(),
+        }),
+      },
+    };
   }
 
   function emitTranslatedEvents(args: EmitTranslatedEventsArgs): void {
@@ -1663,6 +1686,8 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             providerId,
           });
           const resolvedEnvironment = resolveRuntimeThreadEnvironment({
+            adapter: proc.adapter,
+            mcpServers: mcpServers,
             contributedEnv,
             environmentId,
             projectId,
@@ -1866,6 +1891,8 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
           let providerThreadIdForCleanup: string | undefined;
           try {
             const resolvedEnvironment = resolveRuntimeThreadEnvironment({
+              adapter: proc.adapter,
+              mcpServers: mcpServers,
               contributedEnv,
               environmentId,
               projectId,
@@ -2036,6 +2063,8 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
             );
           }
           const resolvedEnvironment = resolveRuntimeThreadEnvironment({
+            adapter: proc.adapter,
+            mcpServers: mcpServers,
             contributedEnv,
             environmentId,
             projectId,
@@ -2179,6 +2208,8 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
           const resolvedContributedEnv =
             contributedEnv ?? currentConfig.contributedEnv;
           const resolvedEnvironment = resolveRuntimeThreadEnvironment({
+            adapter: proc.adapter,
+            mcpServers: currentConfig.mcpServers,
             contributedEnv: resolvedContributedEnv,
             environmentId: currentConfig.environmentId,
             projectId: currentConfig.projectId,
@@ -2340,6 +2371,8 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
           const resolvedContributedEnv =
             contributedEnv ?? currentConfig.contributedEnv;
           const resolvedEnvironment = resolveRuntimeThreadEnvironment({
+            adapter: proc.adapter,
+            mcpServers: currentConfig.mcpServers,
             contributedEnv: resolvedContributedEnv,
             environmentId: currentConfig.environmentId,
             projectId: currentConfig.projectId,

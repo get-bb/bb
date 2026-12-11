@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThreadEvent } from "@bb/domain";
 import { promptTextInput } from "./test/prompt-input.js";
+import type { AgentRuntimeMcpServer } from "./types.js";
 import {
   createScriptedEchoLaunch,
   createScriptedEchoRequestRecord,
@@ -25,6 +26,7 @@ interface CreateContractRuntimeArgs {
   onEvent?: (event: ThreadEvent) => void;
   onStderr?: (line: string) => void;
   shellEnv?: Record<string, string>;
+  localAccessToken?: () => string | null;
 }
 
 interface ContractRuntime {
@@ -63,6 +65,9 @@ describe("createAgentRuntime command contracts", () => {
         onEvent: args.onEvent ?? (() => {}),
         ...(args.onStderr !== undefined ? { onStderr: args.onStderr } : {}),
         ...(args.shellEnv !== undefined ? { shellEnv: args.shellEnv } : {}),
+        ...(args.localAccessToken !== undefined
+          ? { localAccessToken: args.localAccessToken }
+          : {}),
         onToolCall: async () => ({
           contentItems: [{ type: "inputText", text: "ok" }],
           success: true,
@@ -323,6 +328,161 @@ describe("createAgentRuntime command contracts", () => {
       ).toEqual([]);
     } finally {
       await runtime.shutdown();
+    }
+  });
+
+  it("lets a plugin route's MCP server reach the server as its owner, by reference, only on a machine that shares the server's data dir", async () => {
+    const mcpServers: AgentRuntimeMcpServer[] = [
+      {
+        name: "bb",
+        url: { serverPath: "/api/v1/plugins/gateway/http/mcp" },
+        headers: { "x-gateway-token": "token-1" },
+        source: { plugin: "gateway" },
+      },
+      {
+        name: "docs",
+        url: "https://docs.example/mcp",
+        headers: {},
+        source: { plugin: "docs" },
+      },
+      {
+        name: "signed",
+        url: { serverPath: "/api/v1/plugins/signed/http/mcp" },
+        headers: { authorization: "Bearer plugin-own" },
+        source: { plugin: "signed" },
+      },
+    ];
+    const unkeyed = [
+      {
+        type: "http",
+        name: "bb",
+        url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+        headers: { "x-gateway-token": "token-1" },
+      },
+      {
+        type: "http",
+        name: "docs",
+        url: "https://docs.example/mcp",
+        headers: {},
+      },
+      {
+        type: "http",
+        name: "signed",
+        url: "http://127.0.0.1:4100/api/v1/plugins/signed/http/mcp",
+        headers: { authorization: "Bearer plugin-own" },
+      },
+    ];
+    const events: ThreadEvent[] = [];
+    const local = createContractRuntime({
+      env: scriptedEchoProcessEnv({ acceptsHttpMcpServers: true }),
+      onEvent: (event) => events.push(event),
+      shellEnv: { BB_SERVER_URL: "http://127.0.0.1:4100" },
+      localAccessToken: () => "bbl_local-secret",
+    });
+    try {
+      await local.runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-local",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        mcpServers,
+      });
+      await local.runtime.runTurn({
+        additionalDirectories: [],
+        additionalWorkspaceWriteRoots: [],
+        clientRequestId: "creq_222222226t",
+        threadId: "t-local",
+        input: [promptTextInput({ text: "hello" })],
+        options: fullRuntimeOptions,
+      });
+      await local.runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-local-remote-only",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        mcpServers: [mcpServers[1]!],
+      });
+
+      const starts = local.record
+        .read()
+        .filter((entry) => entry.method === "thread/start");
+      expect(starts[0]?.params).toMatchObject({
+        threadId: "t-local",
+        mcpServers: [
+          {
+            ...unkeyed[0],
+            headers: {
+              "x-gateway-token": "token-1",
+              Authorization: "Bearer ${BB_LOCAL_ACCESS_TOKEN}",
+            },
+          },
+          unkeyed[1],
+          unkeyed[2],
+        ],
+        options: { envVars: { BB_LOCAL_ACCESS_TOKEN: "bbl_local-secret" } },
+      });
+      expect(local.record.last("turn/start")?.params).toMatchObject({
+        threadId: "t-local",
+        options: { envVars: { BB_LOCAL_ACCESS_TOKEN: "bbl_local-secret" } },
+      });
+      expect(JSON.stringify(starts[1]?.params)).not.toContain(
+        "BB_LOCAL_ACCESS_TOKEN",
+      );
+      expect(JSON.stringify(starts[0]?.params?.mcpServers)).not.toContain(
+        "bbl_local-secret",
+      );
+      expect(
+        events.some((event) => event.type === "provider.env-resolved"),
+      ).toBe(true);
+      expect(JSON.stringify(events)).not.toContain("BB_LOCAL_ACCESS_TOKEN");
+      expect(JSON.stringify(events)).not.toContain("bbl_local-secret");
+    } finally {
+      await local.runtime.shutdown();
+    }
+
+    const remote = createContractRuntime({
+      env: scriptedEchoProcessEnv({ acceptsHttpMcpServers: true }),
+      shellEnv: { BB_SERVER_URL: "http://127.0.0.1:4100" },
+    });
+    try {
+      await remote.runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-remote",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        mcpServers,
+      });
+      expect(remote.record.last("thread/start")?.params).toMatchObject({
+        mcpServers: unkeyed,
+      });
+      expect(
+        JSON.stringify(remote.record.last("thread/start")?.params),
+      ).not.toContain("BB_LOCAL_ACCESS_TOKEN");
+    } finally {
+      await remote.runtime.shutdown();
+    }
+
+    const silent = createContractRuntime({
+      shellEnv: { BB_SERVER_URL: "http://127.0.0.1:4100" },
+      localAccessToken: () => "bbl_local-secret",
+    });
+    try {
+      await silent.runtime.startThread({
+        environmentId: "env-1",
+        threadId: "t-silent",
+        projectId: "p1",
+        providerId: "fake",
+        options: fullRuntimeOptions,
+        mcpServers,
+      });
+      expect(
+        JSON.stringify(silent.record.last("thread/start")?.params),
+      ).not.toContain("bbl_local-secret");
+    } finally {
+      await silent.runtime.shutdown();
     }
   });
 

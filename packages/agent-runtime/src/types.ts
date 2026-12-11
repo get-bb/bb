@@ -77,6 +77,8 @@ export interface AgentRuntimeOptions {
 
   shellEnv?: AgentRuntimeShellEnvironment;
 
+  localAccessToken?: () => string | null;
+
   threadStorageRootPath?: string;
 
   bridgeBundleDir?: string;

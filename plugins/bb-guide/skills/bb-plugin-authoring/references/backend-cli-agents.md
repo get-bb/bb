@@ -298,8 +298,16 @@ is kept, so `"/mcp?view=one"` works); the path must already be registered
 with `bb.http.route` when the callback runs. On a remote machine the request
 arrives through that machine's authenticated connection to the server, so it
 passes `auth: "local"`; bb sets `Authorization` and `Host` on the way, and a
-`route` server may not set them. A `url` is an absolute `http` or `https`
-address without credentials, used as written, and may carry any header.
+`route` server may not set them. On bb's own machine (a host daemon that
+shares the server's data directory) the agent gets
+`Authorization: Bearer ${BB_LOCAL_ACCESS_TOKEN}` and the server's local access
+key in its environment as `BB_LOCAL_ACCESS_TOKEN`, never in its MCP config.
+Claude Code expands the reference, and Codex reads the variable with
+`bearer_token_env_var` and keeps it out of its tool shells. The request then
+arrives as the owner and passes `auth: "local"` also when Require sign-in is on.
+An agent that sends the reference as written reaches the route unsigned, which
+passes only while sign-in is optional. A `url` is an absolute `http` or
+`https` address without credentials, used as written, and may carry any header.
 
 The callback gets the context `configure` gets, is synchronous, may be
 registered once per factory execution, and runs where `configure` runs. The

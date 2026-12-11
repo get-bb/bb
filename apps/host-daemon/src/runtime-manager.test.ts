@@ -451,6 +451,40 @@ describe("RuntimeManager", () => {
     ]);
   });
 
+  it("hands a workspace runtime the local access token only when it was given one", async () => {
+    const dataDir = await makeTempDir("bb-runtime-manager-local-access-");
+    const localAccessToken = () => "bbl_local";
+    const runtimeOptions: RuntimeOptionsRef = { current: null };
+    const shared = new RuntimeManager({
+      dataDir,
+      provisionWorkspace: createProvisionWorkspaceMock("/tmp/env-local"),
+      localAccessToken,
+      createRuntime: (options) => {
+        runtimeOptions.current = options;
+        return createFakeRuntime();
+      },
+    });
+    await shared.ensureEnvironment({
+      environmentId: "env-local",
+      workspacePath: "/tmp/env-local",
+    });
+    expect(runtimeOptions.current?.localAccessToken).toBe(localAccessToken);
+
+    const remote = new RuntimeManager({
+      dataDir,
+      provisionWorkspace: createProvisionWorkspaceMock("/tmp/env-remote"),
+      createRuntime: (options) => {
+        runtimeOptions.current = options;
+        return createFakeRuntime();
+      },
+    });
+    await remote.ensureEnvironment({
+      environmentId: "env-remote",
+      workspacePath: "/tmp/env-remote",
+    });
+    expect(runtimeOptions.current).not.toHaveProperty("localAccessToken");
+  });
+
   it("loads a thread command's skill catalog while that command retains an idle runtime", async () => {
     const dataDir = await makeTempDir("bb-runtime-manager-command-skills-");
     const source = await writeInjectedSkillSource({

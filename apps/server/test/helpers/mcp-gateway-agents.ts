@@ -134,7 +134,10 @@ export async function startGatewayRig(cleanup: Cleanup) {
   }
 
   async function startNativeAgent(
-    options: { capabilities?: Record<string, unknown> } = {},
+    options: {
+      capabilities?: Record<string, unknown>;
+      localDaemon?: boolean;
+    } = {},
   ): Promise<NativeAgent> {
     const { server } = gateway;
     const cwd = await mkdtemp(join(tmpdir(), "bb-mcp-agent-"));
@@ -192,6 +195,12 @@ export async function startGatewayRig(cleanup: Cleanup) {
     const runtime = createAgentRuntime({
       workspacePath: cwd,
       shellEnv: { BB_SERVER_URL: server.baseUrl },
+      ...(options.localDaemon === true
+        ? {
+            localAccessToken: () =>
+              server.localAuthorization.slice("Bearer ".length),
+          }
+        : {}),
       env: {
         HOME: cwd,
         USERPROFILE: cwd,

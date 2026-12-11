@@ -483,6 +483,36 @@ describe("contributed MCP servers", () => {
     expect(CONTRIBUTED_MCP_TOOL_TIMEOUT_SEC).toBeGreaterThan(600);
     expect(buildCodexMcpServersConfig(undefined)).toEqual({});
   });
+
+  it("read a header that names an environment variable from Codex's environment, so its value never enters the config, and keep that variable out of Codex's tool shells", () => {
+    expect(
+      buildCodexMcpServersConfig([
+        {
+          type: "http",
+          name: "bb",
+          url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+          headers: {
+            "x-gateway-token": "token-1",
+            Authorization: "Bearer ${BB_LOCAL_ACCESS_TOKEN}",
+            "x-key": "${DOCS_KEY}",
+            "x-mixed": "prefix ${DOCS_KEY}",
+          },
+        },
+      ]),
+    ).toEqual({
+      "mcp_servers.bb": {
+        url: "http://127.0.0.1:4100/api/v1/plugins/gateway/http/mcp",
+        http_headers: {
+          "x-gateway-token": "token-1",
+          "x-mixed": "prefix ${DOCS_KEY}",
+        },
+        env_http_headers: { "x-key": "DOCS_KEY" },
+        bearer_token_env_var: "BB_LOCAL_ACCESS_TOKEN",
+        tool_timeout_sec: CONTRIBUTED_MCP_TOOL_TIMEOUT_SEC,
+      },
+      "shell_environment_policy.exclude": ["BB_LOCAL_ACCESS_TOKEN", "DOCS_KEY"],
+    });
+  });
 });
 
 describe("codex permission settings", () => {
