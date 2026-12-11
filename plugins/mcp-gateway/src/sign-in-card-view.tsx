@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { rpcContract } from "./server.js";
-import { signInEvent } from "./settings-text.js";
+import { reasonSentence, signInEvent } from "./settings-text.js";
 import { ServerChoice, firstPick } from "./server-choice.js";
 import type { ServerChoiceView } from "./server-choice.js";
 import { signInCardPayloadSchema } from "./sign-in-card.js";
@@ -173,7 +173,9 @@ export function SignInCard({
       <div className="space-y-1">
         <p className="font-medium text-foreground">{title}</p>
         <p className="text-muted-foreground">
-          {payload.reason === null ? "" : `${payload.reason} `}
+          {reasonSentence(payload.reason) === ""
+            ? ""
+            : `${reasonSentence(payload.reason)} `}
           bb keeps the token; the agent never sees it.
         </p>
       </div>
