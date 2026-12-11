@@ -20,7 +20,7 @@ const clientCredentialsSchema = z
   .optional()
   .describe(
     "For a server that signs bb in as a machine (OAuth client credentials, no person signs in): after approving, the person types a client ID and a client secret (secret) or private key (private_key) into a masked form. " +
-      "A machine sign-in acts for bb, not a person, so every agent allowed to use the connection acts with it. Never put a value here.",
+      "A machine sign-in acts for bb, not for a person: every agent that can use this connection (see Who can use it) acts with these credentials. Never put a value here.",
   );
 const REASON_DESCRIPTION =
   "One sentence for the person on why, shown on the card.";

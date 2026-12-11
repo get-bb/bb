@@ -1192,7 +1192,7 @@ describe("client credentials from a thread", () => {
       value:
         "A client ID and private key (machine sign-in), which you enter next",
       detail:
-        "bb signs in as itself, not as you: every agent allowed to use this connection acts with this sign-in.",
+        "A machine sign-in acts for bb, not for a person: every agent that can use this connection (see Who can use it) acts with these credentials.",
     });
     submit(card.entry.id, {
       decision: "approve",
