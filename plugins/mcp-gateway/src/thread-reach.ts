@@ -8,14 +8,32 @@ export const threadOnSchema = z.strictObject({
 });
 export type ThreadOn = z.infer<typeof threadOnSchema>;
 
+const SIDE_CHAT_PLUGIN_ID = "side-chat";
+
 const threadSchema = z.looseObject({
   projectId: z.string(),
   title: z.string().nullable().optional(),
   titleFallback: z.string().nullable().optional(),
   archivedAt: z.number().nullable().optional(),
+  sourceThreadId: z.string().nullable().optional(),
+  originKind: z.string().nullable().optional(),
+  originPluginId: z.string().nullable().optional(),
+  visibility: z.string().nullable().optional(),
 });
 
 type LiveThread = z.infer<typeof threadSchema>;
+
+function ownTitle(thread: LiveThread): string | null {
+  return thread.title?.trim() || thread.titleFallback?.trim() || null;
+}
+
+function isSideChat(thread: LiveThread): boolean {
+  return (
+    thread.originKind === "fork" &&
+    thread.originPluginId === SIDE_CHAT_PLUGIN_ID &&
+    thread.visibility === "hidden"
+  );
+}
 
 export async function threadsOn(input: {
   switches: Pick<AccessStore, "overrides" | "rows">;
@@ -23,7 +41,7 @@ export async function threadsOn(input: {
   thread(threadId: string): Promise<unknown>;
 }): Promise<Record<string, ThreadOn[]>> {
   const read = new Map<string, Promise<LiveThread | null>>();
-  const live = (threadId: string): Promise<LiveThread | null> => {
+  const fetched = (threadId: string): Promise<LiveThread | null> => {
     const known = read.get(threadId);
     if (known !== undefined) return known;
     const found = Promise.resolve()
@@ -31,14 +49,27 @@ export async function threadsOn(input: {
       .then(
         (value) => {
           const parsed = threadSchema.safeParse(value);
-          return parsed.success && parsed.data.archivedAt == null
-            ? parsed.data
-            : null;
+          return parsed.success ? parsed.data : null;
         },
         () => null,
       );
     read.set(threadId, found);
     return found;
+  };
+  const live = async (threadId: string): Promise<LiveThread | null> => {
+    const thread = await fetched(threadId);
+    return thread !== null && thread.archivedAt == null ? thread : null;
+  };
+  const nameOf = async (thread: LiveThread): Promise<string> => {
+    const own = ownTitle(thread);
+    if (own !== null) return own;
+    if (!isSideChat(thread)) return "Untitled thread";
+    const source =
+      thread.sourceThreadId == null
+        ? null
+        : await fetched(thread.sourceThreadId);
+    const sourceTitle = source === null ? null : ownTitle(source);
+    return sourceTitle === null ? "Side chat" : `Side chat in ${sourceTitle}`;
   };
   const result: Record<string, ThreadOn[]> = {};
   for (const connectionId of input.connectionIds) {
@@ -59,10 +90,7 @@ export async function threadsOn(input: {
       ) {
         continue;
       }
-      listed.push({
-        id: threadId,
-        title: thread.title ?? thread.titleFallback ?? "Untitled thread",
-      });
+      listed.push({ id: threadId, title: await nameOf(thread) });
     }
     if (listed.length > 0) result[connectionId] = listed;
   }
