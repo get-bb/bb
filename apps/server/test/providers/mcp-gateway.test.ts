@@ -18,6 +18,7 @@ import {
 } from "../../src/services/threads/thread-commands.js";
 import { startGatewayServer } from "../helpers/mcp-gateway.js";
 import { textInput } from "../helpers/prompt-input.js";
+import { startLocalPluginRoutes } from "../helpers/local-plugin-routes.js";
 import { seedPrimaryHost, seedThreadFixture } from "../helpers/seed.js";
 
 it("adds and signs in to a protected MCP server, then withdraws it twice from a running Claude session", async ({
@@ -61,6 +62,8 @@ it("adds and signs in to a protected MCP server, then withdraws it twice from a 
     thread: { providerId: "claude-code" },
   });
   seedPrimaryHost(server.deps, host.id);
+  const pluginRoutes = await startLocalPluginRoutes(server, host.id);
+  onTestFinished(() => pluginRoutes.close());
   const command = await buildThreadStartCommand(server.deps, {
     environment,
     thread,
@@ -81,6 +84,7 @@ it("adds and signs in to a protected MCP server, then withdraws it twice from a 
   const runtime = createAgentRuntime({
     workspacePath: cwd,
     shellEnv: { BB_SERVER_URL: server.baseUrl },
+    pluginRouteProxy: pluginRoutes,
     env: {
       HOME: cwd,
       USERPROFILE: cwd,

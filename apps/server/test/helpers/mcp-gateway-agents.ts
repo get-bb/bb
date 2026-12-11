@@ -22,6 +22,7 @@ import {
   lastAnswer,
   scriptLine,
 } from "./bb-harness.js";
+import { startLocalPluginRoutes } from "./local-plugin-routes.js";
 import { startGatewayServer } from "./mcp-gateway.js";
 import { textInput } from "./prompt-input.js";
 import {
@@ -70,6 +71,7 @@ export type AgentReply = z.infer<typeof Reply>;
 
 export interface NativeAgent {
   threadId: string;
+  pluginRouteUrl: string;
   request(
     method: string,
     params?: Record<string, unknown>,
@@ -146,8 +148,6 @@ export async function startGatewayRig(cleanup: Cleanup) {
         retryDelay: 100,
       });
     });
-    // Every agent's thread is on bb's own machine (the primary host), as with
-    // a local daemon, so each thread's token is accepted from the owner.
     let seeded: ReturnType<typeof seedThreadFixture>;
     if (primary === null) {
       seeded = seedThreadFixture(server, {
@@ -170,6 +170,8 @@ export async function startGatewayRig(cleanup: Cleanup) {
       seeded = { ...primary, environment, thread };
     }
     const { project, environment, thread } = seeded;
+    const pluginRoutes = await startLocalPluginRoutes(server, seeded.host.id);
+    cleanup(() => pluginRoutes.close());
     const startCommand = async () =>
       buildThreadStartCommand(gateway.server.deps, {
         environment,
@@ -192,6 +194,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
     const runtime = createAgentRuntime({
       workspacePath: cwd,
       shellEnv: { BB_SERVER_URL: server.baseUrl },
+      pluginRouteProxy: pluginRoutes,
       env: {
         HOME: cwd,
         USERPROFILE: cwd,
@@ -260,6 +263,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
     }
     return {
       threadId: thread.id,
+      pluginRouteUrl: pluginRoutes.url,
       request,
       async result(method, params) {
         const reply = await request(method, params);
@@ -275,7 +279,12 @@ export async function startGatewayRig(cleanup: Cleanup) {
               url:
                 typeof server.url === "string"
                   ? server.url
-                  : new URL(server.url.serverPath, gateway.server.baseUrl).href,
+                  : new URL(
+                      server.url.serverPath,
+                      pluginRoutes.admit(server.url.serverPath)
+                        ? pluginRoutes.url
+                        : gateway.server.baseUrl,
+                    ).href,
               headers: server.headers,
             },
           ]),
