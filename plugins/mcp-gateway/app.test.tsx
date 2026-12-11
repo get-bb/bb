@@ -891,7 +891,9 @@ describe("Settings: signing in", () => {
     fireEvent.click(slot.getByRole("button", { name: "Open Notes" }));
     await slot.findByText(/^The sign-in ended on .+\. Sign in again\.$/u);
     await slot.findByText("The sign-in ended. Sign in again.");
-    await slot.findByRole("button", { name: "Sign in to Notes" });
+    const again = await slot.findByRole("button", { name: "Sign in to Notes" });
+    expect(again.className).toContain("whitespace-normal");
+    expect(again.className).toContain("max-w-full");
   });
 
   it("stops showing a sign-in the server no longer accepts", async () => {
@@ -2611,9 +2613,12 @@ describe("Settings: the organization sign-in", () => {
     );
     fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
     await slot.findByText("Signs in through your organization (acme.okta.com)");
-    fireEvent.click(
-      slot.getByRole("button", { name: "Sign in through acme.okta.com" }),
-    );
+    const through = slot.getByRole("button", {
+      name: "Sign in through acme.okta.com",
+    });
+    expect(through.className).toContain("whitespace-normal");
+    expect(through.className).toContain("max-w-full");
+    fireEvent.click(through);
     await slot.findByText("· via acme.okta.com", { exact: false });
     expect(
       slot
