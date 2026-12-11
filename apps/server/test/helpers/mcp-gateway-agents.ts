@@ -134,7 +134,12 @@ export async function startGatewayRig(cleanup: Cleanup) {
     const { server } = gateway;
     const cwd = await mkdtemp(join(tmpdir(), "bb-mcp-agent-"));
     cleanup(async () => {
-      await rm(cwd, { recursive: true, force: true });
+      await rm(cwd, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      });
     });
     // Every agent's thread is on bb's own machine (the primary host), as with
     // a local daemon, so each thread's token is accepted from the owner.
