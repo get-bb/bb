@@ -1,5 +1,8 @@
 import { serve } from "@hono/node-server";
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  makePluginAgentConfigurationContext,
+} from "@get-bb/plugin-sdk/testing";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -41,6 +44,7 @@ async function load(mode: "modern" | "legacy" = "modern") {
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: "http://127.0.0.1:4000",
     experiments: [EXPERIMENT_KEY],
+    agentSkillIds: ["mcp-gateway"],
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => []);
@@ -183,9 +187,14 @@ describe("connection skills for agents", () => {
 
   it("names a connection's skills in the thread instructions once bb has seen them", async () => {
     const { host } = await load();
-    const instructions = (): string =>
-      host.harness.registrations.instructionProvider?.(THREAD) ?? "";
-    expect(instructions()).not.toContain("skills");
+    const context = makePluginAgentConfigurationContext({
+      thread: { id: THREAD.threadId },
+      project: { id: THREAD.projectId },
+    });
+    const instructions = async (): Promise<string> =>
+      (await host.harness.behavior.resolveAgentConfiguration(context))
+        .instructions ?? "";
+    expect(await instructions()).not.toContain("skills");
     await expect
       .poll(instructions)
       .toContain(
