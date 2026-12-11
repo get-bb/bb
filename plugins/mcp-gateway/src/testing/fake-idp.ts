@@ -112,7 +112,6 @@ export function createFakeIdp(options: FakeIdpOptions): FakeIdp {
   const refreshTokens = new Map<string, { clientId: string }>();
   const requests: FakeIdpRequest[] = [];
   const exchanges: FakeIdpExchange[] = [];
-  let ended = false;
   let rule: ((exchange: FakeIdpExchange) => string | null) | null = null;
   let failWith: number | null = null;
 
@@ -223,7 +222,7 @@ export function createFakeIdp(options: FakeIdpOptions): FakeIdp {
     }
     if (params.grant_type === "refresh_token") {
       const held = refreshTokens.get(params.refresh_token ?? "");
-      if (ended || held === undefined || held.clientId !== client.clientId)
+      if (held === undefined || held.clientId !== client.clientId)
         return oauthError(400, "invalid_grant", "the session ended");
       if (options.refresh === "rotate" || options.refresh === undefined)
         refreshTokens.delete(params.refresh_token ?? "");
@@ -250,7 +249,6 @@ export function createFakeIdp(options: FakeIdpOptions): FakeIdp {
         );
       const subject = idTokens.get(params.subject_token ?? "");
       if (
-        ended ||
         subject === undefined ||
         subject.clientId !== client.clientId ||
         subject.expiresAt <= now()
@@ -351,7 +349,8 @@ export function createFakeIdp(options: FakeIdpOptions): FakeIdp {
       for (const held of idTokens.values()) held.expiresAt = 0;
     },
     endSessions() {
-      ended = true;
+      refreshTokens.clear();
+      idTokens.clear();
     },
     deny(next) {
       rule = next;
