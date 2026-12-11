@@ -22,7 +22,6 @@ it("a native client that declares sampling and roots gets a legacy server's requ
   await rig.addFakeServer("Legacy", { mode: "legacy", relayTools: true });
   const agent = await rig.startNativeAgent({
     capabilities: { sampling: {}, roots: {} },
-    waitForTool: "legacy__ask_model",
   });
 
   const sampled = await agent.result("tools/call", {
