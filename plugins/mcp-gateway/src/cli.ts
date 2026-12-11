@@ -23,7 +23,7 @@ import type {
   ToolChangeView,
 } from "./service.js";
 import { waitingLine } from "./tool-review.js";
-import { changeDiff, diffText } from "./line-diff.js";
+import { changeDiff, diffText, hasChanges } from "./line-diff.js";
 import { exposedUri } from "./engine/names.js";
 import type { SkillLoader } from "./skill-loader.js";
 import { CLI_TOKEN_TTL_MAX_MS, TOKEN_HEADER } from "./tokens.js";
@@ -291,11 +291,14 @@ function describeChange(change: ToolChangeView): string {
     return lines.join("\n");
   }
   const diff = changeDiff(change.before, change.after);
-  if (diff.description.length > 0) {
-    lines.push("  description:", ...diffText(diff.description, "    "));
-  }
-  if (diff.details.length > 0) {
-    lines.push("  definition:", ...diffText(diff.details, "    "));
+  for (const [label, parts] of [
+    ["description", diff.description],
+    ["definition", diff.details],
+  ] as const) {
+    if (parts.length === 0) continue;
+    if (hasChanges(parts))
+      lines.push(`  ${label}:`, ...diffText(parts, "    "));
+    else lines.push(`  ${label}: unchanged`);
   }
   return lines.join("\n");
 }

@@ -5,7 +5,7 @@ import {
   type StandardSchemaV1InferOutput,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
-import { changeDiff } from "./line-diff.js";
+import { changeDiff, hasChanges } from "./line-diff.js";
 import type { DiffPart } from "./line-diff.js";
 import type { rpcContract } from "./server.js";
 
@@ -25,6 +25,9 @@ const LINE_TONE = {
 
 function DiffBlock({ label, parts }: { label: string; parts: DiffPart[] }) {
   if (parts.length === 0) return null;
+  if (!hasChanges(parts)) {
+    return <p className="text-xs text-muted-foreground">{label}: unchanged</p>;
+  }
   return (
     <div className="min-w-0">
       <p className="mb-1 text-xs font-medium text-muted-foreground">{label}</p>
