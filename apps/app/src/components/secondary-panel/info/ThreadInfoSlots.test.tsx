@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExperimentalThreadInfoProps } from "@get-bb/plugin-sdk";
+import { CORE_PLUGIN_ID } from "@bb/domain";
 import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
 import { DetailRow } from "@/components/ui/detail-card";
 import {
@@ -95,6 +96,7 @@ async function renderInfo() {
 
 afterEach(() => {
   cleanup();
+  removePluginSlotRegistrations(CORE_PLUGIN_ID);
   removePluginSlotRegistrations("alpha");
   removePluginSlotRegistrations("demo");
   resetAllCrashedPluginSlotsForTest();
@@ -217,6 +219,74 @@ describe("thread Info slots", () => {
       "Pull request: env_1",
       "Git: env_1",
       "Lifecycle: env_1",
+    ]);
+  });
+
+  it("leaves out only bb's own Environment row when asked to", async () => {
+    setPluginSlotRegistrations(
+      CORE_PLUGIN_ID,
+      makePluginRegistrationSet({
+        threadInfoRows: [
+          {
+            id: "environment",
+            group: "2_environment",
+            order: 10,
+            component: row("Environment"),
+          },
+          {
+            id: "directory",
+            group: "2_environment",
+            order: 30,
+            component: row("Directory"),
+          },
+        ],
+      }),
+    );
+    setPluginSlotRegistrations(
+      "demo",
+      makePluginRegistrationSet({
+        threadInfoRows: [
+          {
+            id: "environment",
+            group: "3_git",
+            component: row("Plugin environment"),
+          },
+        ],
+      }),
+    );
+    const { wrapper: Wrapper } = createQueryClientTestHarness();
+    render(
+      <Wrapper>
+        <MemoryRouter>
+          <dl data-testid="omitted">
+            <ThreadInfoEnvironmentRows
+              threadId="thr_1"
+              projectId="proj_1"
+              environment={{ id: "env_2" }}
+              omitEnvironmentRow
+            />
+          </dl>
+          <dl data-testid="kept">
+            <ThreadInfoEnvironmentRows
+              threadId="thr_1"
+              projectId="proj_1"
+              environment={{ id: "env_2" }}
+            />
+          </dl>
+        </MemoryRouter>
+      </Wrapper>,
+    );
+    await settleLazyModules();
+
+    const termsIn = (testId: string) =>
+      [...screen.getByTestId(testId).querySelectorAll("dt")].map(
+        (term) => term.textContent,
+      );
+    expect(termsIn("omitted")).toEqual(["Directory", "Plugin environment"]);
+    expect(termsIn("kept")).toEqual([
+      "Environment",
+      "Directory",
+      "Plugin environment",
     ]);
   });
 

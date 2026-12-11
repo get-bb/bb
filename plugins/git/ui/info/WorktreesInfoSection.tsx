@@ -11,6 +11,7 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import {
   ResumeMachineButton,
   ThreadWorktrees,
+  WorktreeIcon,
   WorktreeLabel,
   WorktreeState,
   spansMachines,
@@ -78,16 +79,23 @@ function WorktreeRow({
         title={worktreeTitle(worktree)}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          "-mx-1 flex h-6 w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-7",
+          "group/worktree -mx-1 flex h-6 w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-7",
           openable && "hover:bg-state-hover",
         )}
       >
-        <span className={INFO_LIST_LEADING_CLASS}>
+        <span className={cn(INFO_LIST_LEADING_CLASS, "relative")}>
+          <WorktreeIcon
+            worktree={worktree}
+            className={cn(
+              openable &&
+                "group-hover/worktree:opacity-0 group-focus-visible/worktree:opacity-0",
+            )}
+          />
           {openable ? (
             <Icon
               name="ChevronDown"
               className={cn(
-                "size-3 shrink-0 text-subtle-foreground transition-transform",
+                "absolute size-3 shrink-0 text-subtle-foreground opacity-0 transition-transform group-hover/worktree:opacity-100 group-focus-visible/worktree:opacity-100",
                 !open && "-rotate-90",
               )}
               aria-hidden="true"
@@ -110,6 +118,7 @@ function WorktreeRow({
             threadId={threadId}
             projectId={projectId}
             environment={{ id: worktree.id }}
+            omitEnvironmentRow
           />
           <WorktreeActions worktree={worktree} onShowDiff={onShowDiff} />
         </div>
@@ -136,16 +145,21 @@ function Section({
     ),
   ).size;
   const showMachine = spansMachines(worktrees);
+  const machineName = !showMachine
+    ? (worktrees[0]?.host?.name ?? null)
+    : machines > 1
+      ? `${machines} machines`
+      : null;
   return (
     <InfoSection
       label="Worktrees"
       count={worktrees.length}
       trailing={
-        machines > 1 ? (
-          <span className="text-xs text-muted-foreground">
-            on {machines} machines
+        machineName === null ? undefined : (
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
+            on {machineName}
           </span>
-        ) : undefined
+        )
       }
     >
       <ul className="m-0 p-0">

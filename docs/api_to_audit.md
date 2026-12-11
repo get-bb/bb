@@ -4651,12 +4651,16 @@ only when no row and no section rendered anything (a CSS `:has` check on `dt`
 and `[data-info-section]`, so emptiness follows what rendered, never core
 fields). `experimental_ThreadInfoEnvironmentRows` (props
 `ExperimentalThreadInfoProps`) draws only the rows in the `environment`,
-`pullRequest` and `git` groups, for the `environment` it is given.
+`pullRequest` and `git` groups, for the `environment` it is given
+(props `ExperimentalThreadInfoEnvironmentRowsProps`). With
+`omitEnvironmentRow` it leaves out bb's own Environment row (the environment
+and its machine), for a caller that names both above the rows.
 `ThreadInfoRows` draws it between the rows of lower and higher groups, so a
 custom group that sorts between those three sorts around the block, not inside
 it. The Info tab draws the thread's own environment with it, and the Git
 plugin's Worktrees section draws each worktree of a thread without an
-environment with it. Open question: whether the block should be a flag on a
+environment with it, without the Environment row, since each worktree's
+heading names it and the section heading names the machine. Open question: whether the block should be a flag on a
 group rather than three named groups. The four other components are the Info
 tab's own building blocks:
 `experimental_InfoSection` (heading, count pill, collapse),

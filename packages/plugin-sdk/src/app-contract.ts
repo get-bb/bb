@@ -2096,6 +2096,16 @@ export interface ExperimentalThreadInfoProps {
   environment: ExperimentalThreadEnvironment | null;
 }
 
+/** Props of {@link PluginSdkApp.experimental_ThreadInfoEnvironmentRows}. */
+export interface ExperimentalThreadInfoEnvironmentRowsProps extends ExperimentalThreadInfoProps {
+  /**
+   * Leave out bb's Environment and Machine rows, for a caller that already
+   * names the environment and its machine above the rows, as the Git plugin's
+   * Worktrees section does in each worktree's heading. Default false.
+   */
+  omitEnvironmentRow?: boolean;
+}
+
 /**
  * A thread as {@link PluginSdkApp.experimental_useThread} reports it: the
  * fields `useSdk().threads.get` returns, without `activeBackgroundAgentCount`,
@@ -7615,10 +7625,11 @@ export interface PluginSdkApp {
    * Render it with another environment the thread works in to show that
    * environment exactly as a thread running in it would, as the Git plugin's
    * Worktrees section does for each worktree a thread without an environment
-   * made. It draws the rows alone: put it in a column, as the details block
-   * does. Experimental: see docs/api_to_audit.md.
+   * made, with `omitEnvironmentRow` since each worktree's heading names it and
+   * its machine. It draws the rows alone: put it in a column, as the details
+   * block does. Experimental: see docs/api_to_audit.md.
    */
-  experimental_ThreadInfoEnvironmentRows: ComponentType<ExperimentalThreadInfoProps>;
+  experimental_ThreadInfoEnvironmentRows: ComponentType<ExperimentalThreadInfoEnvironmentRowsProps>;
   /**
    * bb's collapsible card for the stack above a thread's composer (see
    * {@link ExperimentalCollapsibleStackCardProps}). Render it from a

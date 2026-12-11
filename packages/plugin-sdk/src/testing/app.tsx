@@ -132,7 +132,7 @@ import {
   type ExperimentalPanelTabs,
   type ExperimentalInfoSectionProps,
   type ExperimentalThreadTabProps,
-  type ExperimentalThreadInfoProps,
+  type ExperimentalThreadInfoEnvironmentRowsProps,
   type ExperimentalSearchPickerOptionsArgs,
   type ExperimentalDetailRowProps,
   type ExperimentalInfoListProps,
@@ -1778,11 +1778,13 @@ function TestThreadInfo({ threadId }: ExperimentalThreadTabProps) {
 /** Stand-in for bb's environment Info rows; marks the environment it was given. */
 function TestThreadInfoEnvironmentRows({
   environment,
-}: ExperimentalThreadInfoProps) {
+  omitEnvironmentRow = false,
+}: ExperimentalThreadInfoEnvironmentRowsProps) {
   return (
     <div
       data-testid="bb-thread-info-environment-rows"
       data-environment-id={environment?.id ?? ""}
+      data-omit-environment-row={String(omitEnvironmentRow)}
     />
   );
 }

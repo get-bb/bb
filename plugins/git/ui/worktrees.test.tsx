@@ -448,7 +448,14 @@ describe("the Worktrees section of the Info tab", () => {
       ...document.querySelectorAll(
         "[data-testid=bb-thread-info-environment-rows]",
       ),
-    ].map((rows) => rows.getAttribute("data-environment-id") ?? "");
+    ].map(
+      (rows) =>
+        `${rows.getAttribute("data-environment-id") ?? ""}${
+          rows.getAttribute("data-omit-environment-row") === "true"
+            ? ""
+            : " with its Environment row"
+        }`,
+    );
   }
 
   it("names each worktree's machine when they span machines, opens one into its environment's own Info rows, and resumes a paused machine only when asked", async () => {
@@ -505,6 +512,7 @@ describe("the Worktrees section of the Info tab", () => {
     await waitFor(() =>
       expect(rows()).toEqual(["Auth UI3 files +48 -6", "clean"]),
     );
+    expect(screen.getByText("on bee")).toBeTruthy();
     expect(details()).toEqual([]);
 
     fireEvent.click(screen.getByRole("button", { name: /Auth UI/ }));

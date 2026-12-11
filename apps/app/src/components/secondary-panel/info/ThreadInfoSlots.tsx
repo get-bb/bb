@@ -1,6 +1,8 @@
 import { useMemo } from "react";
+import { CORE_PLUGIN_ID } from "@bb/domain";
 import {
   experimental_THREAD_INFO_ROW_GROUPS as ROW_GROUPS,
+  type ExperimentalThreadInfoEnvironmentRowsProps,
   type ExperimentalThreadInfoProps,
 } from "@get-bb/plugin-sdk";
 import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
@@ -16,6 +18,12 @@ type ThreadInfoRegistration =
   | PluginSlotSnapshot["threadInfoSections"][number];
 
 type RowPart = "before" | "environment" | "after";
+
+const ENVIRONMENT_ROW_ID = "environment";
+
+function isEnvironmentRow(entry: ThreadInfoRegistration): boolean {
+  return entry.pluginId === CORE_PLUGIN_ID && entry.id === ENVIRONMENT_ROW_ID;
+}
 
 const ENVIRONMENT_ROW_GROUPS: ReadonlySet<string> = new Set([
   ROW_GROUPS.environment,
@@ -43,12 +51,18 @@ function useRevealedThreadInfoEntries<Entry extends ThreadInfoRegistration>(
 
 function ThreadInfoRowPart({
   part,
+  omitEnvironmentRow = false,
   ...props
-}: ExperimentalThreadInfoProps & { part: RowPart }) {
+}: ExperimentalThreadInfoEnvironmentRowsProps & { part: RowPart }) {
   const registrations = usePluginSlotKind("threadInfoRows");
   const inPart = useMemo(
-    () => registrations.filter((entry) => rowPart(entry.group) === part),
-    [part, registrations],
+    () =>
+      registrations.filter(
+        (entry) =>
+          rowPart(entry.group) === part &&
+          !(omitEnvironmentRow && isEnvironmentRow(entry)),
+      ),
+    [omitEnvironmentRow, part, registrations],
   );
   const { entries, pending } = useRevealedThreadInfoEntries(inPart);
   const instanceId =
@@ -74,7 +88,9 @@ function ThreadInfoRowPart({
   );
 }
 
-export function ThreadInfoEnvironmentRows(props: ExperimentalThreadInfoProps) {
+export function ThreadInfoEnvironmentRows(
+  props: ExperimentalThreadInfoEnvironmentRowsProps,
+) {
   return <ThreadInfoRowPart {...props} part="environment" />;
 }
 
