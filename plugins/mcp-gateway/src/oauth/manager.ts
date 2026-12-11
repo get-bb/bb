@@ -144,6 +144,14 @@ export function canonicalResource(serverUrl: string): string {
   return url.pathname === "/" && url.search === "" ? url.origin : url.href;
 }
 
+function originOf(address: string): string {
+  try {
+    return new URL(address).origin;
+  } catch {
+    return address;
+  }
+}
+
 function hostOf(address: string): string {
   try {
     return new URL(address).host;
@@ -497,17 +505,17 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       if (REFUSED_GRANT_CODES.has(code)) refuse(connection);
       if (error instanceof SignInError)
         throw new MachineTokenError(connection, error.message);
-      const host = hostOf(
-        found.metadata?.token_endpoint ??
-          found.metadata?.issuer ??
-          connection.url,
-      );
+      const endpoint = found.metadata?.token_endpoint;
+      const server =
+        endpoint === undefined
+          ? `${connection.name}'s sign-in server`
+          : `the sign-in server ${originOf(endpoint)}`;
       const secrets = [credentials.secret];
       throw new MachineTokenError(
         connection,
         OAuthError.isInstance(error)
-          ? `bb couldn't get a token from ${host}: ${failureReason(error, secrets)}. bb will try again on the next call.`
-          : `bb couldn't reach ${host} to get a token: ${networkReason(error, secrets)}. bb will try again on the next call.`,
+          ? `bb couldn't get a token from ${server}: ${failureReason(error, secrets)}. bb will try again on the next call.`
+          : `bb couldn't reach ${server} to get a token: ${networkReason(error, secrets)}. bb will try again on the next call.`,
       );
     }
     const { metadata, tokens } = found;
