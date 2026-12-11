@@ -13,6 +13,7 @@ import { formatWorkspaceCheckoutDisplay } from "@bb/shared-ui/lib/workspace-chec
 import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
 import { useMergeBase, type MergeBaseState } from "../merge-base.js";
 import { useGitStatus } from "../queries.js";
+import { useOpenWorktreeDiff } from "../worktrees.js";
 import type { WorkspaceResolutionFailure } from "bb-environment-provider-host/git-types";
 import type { WorkspaceStatus } from "../../contract.js";
 
@@ -166,15 +167,21 @@ export function formatBranchComparison({
   return `Even with ${baseBranch}`;
 }
 
-export function GitStatusInfoRow(props: ExperimentalThreadInfoProps) {
-  const { workspace, failure, errorMessage } = useGitStatus(
-    props.environment?.id ?? null,
-  );
+export function GitStatusInfoRow({
+  threadId,
+  environment,
+}: ExperimentalThreadInfoProps) {
+  const environmentId = environment?.id ?? null;
+  const { workspace, failure, errorMessage } = useGitStatus(environmentId);
+  const openDiff = useOpenWorktreeDiff(threadId);
   return (
     <GitStatusRowView
       workspace={workspace}
       failure={failure}
       errorMessage={errorMessage}
+      onShowDiff={
+        environmentId === null ? undefined : () => openDiff(environmentId)
+      }
     />
   );
 }
@@ -183,10 +190,12 @@ export function GitStatusRowView({
   workspace,
   failure,
   errorMessage,
+  onShowDiff,
 }: {
   workspace: WorkspaceStatus | undefined;
   failure: WorkspaceResolutionFailure | undefined;
   errorMessage: string | null;
+  onShowDiff?: () => void;
 }) {
   if (
     workspace === undefined &&
@@ -205,7 +214,7 @@ export function GitStatusRowView({
       : null;
     return (
       <DetailRow icon="FileDiff" label="Git status">
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex w-full min-w-0 items-center gap-1.5">
           <span className="block min-w-0 truncate text-foreground">
             {formatBranchComparison({
               aheadCount: mergeBase.aheadCount,
@@ -232,6 +241,15 @@ export function GitStatusRowView({
             </Tooltip>
           ) : null}
           {!mergeBase.squashMergeCheckComplete ? <SquashMergeInfo /> : null}
+          {onShowDiff === undefined ? null : (
+            <button
+              type="button"
+              onClick={onShowDiff}
+              className="ml-auto shrink-0 rounded px-1 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              Show diff
+            </button>
+          )}
         </span>
       </DetailRow>
     );

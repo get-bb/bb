@@ -4,7 +4,6 @@ import {
   experimental_ThreadInfoEnvironmentRows as ThreadInfoEnvironmentRows,
   type ExperimentalThreadInfoProps,
 } from "@get-bb/plugin-sdk/app";
-import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
 import { INFO_LIST_LEADING_CLASS } from "@bb/shared-ui/info-list-row";
 import { cn } from "@bb/shared-ui/lib/utils";
@@ -14,39 +13,17 @@ import {
   WorktreeIcon,
   WorktreeLabel,
   WorktreeState,
-  spansMachines,
-  useOpenWorktreeDiff,
   useWorktreeTallies,
   worktreeTitle,
   type ChangeTally,
   type Worktree,
 } from "../worktrees.js";
 
-function WorktreeActions({
-  worktree,
-  onShowDiff,
-}: {
-  worktree: Worktree;
-  onShowDiff: (environmentId: string) => void;
-}) {
-  const pausedHost =
-    worktree.unavailable === "Paused" ? (worktree.host?.id ?? null) : null;
-  if (worktree.unavailable !== null && pausedHost === null) return null;
+function ResumeAction({ worktree }: { worktree: Worktree }) {
+  if (worktree.unavailable !== "Paused" || worktree.host === null) return null;
   return (
-    <div className="flex items-center gap-1.5">
-      {worktree.unavailable === null ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-6 gap-1 px-2 text-xs"
-          onClick={() => onShowDiff(worktree.id)}
-        >
-          <Icon name="FileDiff" className="size-3" aria-hidden="true" />
-          Show diff
-        </Button>
-      ) : null}
-      {pausedHost === null ? null : <ResumeMachineButton hostId={pausedHost} />}
+    <div className="flex items-center">
+      <ResumeMachineButton hostId={worktree.host.id} />
     </div>
   );
 }
@@ -56,17 +33,13 @@ function WorktreeRow({
   projectId,
   worktree,
   tally,
-  showMachine,
   defaultOpen,
-  onShowDiff,
 }: {
   threadId: string;
   projectId: string;
   worktree: Worktree;
   tally: ChangeTally | undefined;
-  showMachine: boolean;
   defaultOpen: boolean;
-  onShowDiff: (environmentId: string) => void;
 }) {
   const openable = worktree.unavailable !== "Removed";
   const [open, setOpen] = useState(defaultOpen && openable);
@@ -102,16 +75,12 @@ function WorktreeRow({
             />
           ) : null}
         </span>
-        <WorktreeLabel
-          worktree={worktree}
-          showMachine={showMachine}
-          className="flex-1"
-        />
+        <WorktreeLabel worktree={worktree} showMachine className="flex-1" />
         <WorktreeState worktree={worktree} tally={tally} showFiles />
       </button>
       {open ? (
         <div
-          className="flex min-w-0 flex-col gap-1.5 pt-1.5 pb-2.5 pl-[18px]"
+          className="mt-1 mb-2 ml-[5px] flex min-w-0 flex-col gap-1.5 border-l border-border py-0.5 pl-3"
           data-worktree-details={worktree.id}
         >
           <ThreadInfoEnvironmentRows
@@ -120,7 +89,7 @@ function WorktreeRow({
             environment={{ id: worktree.id }}
             omitEnvironmentRow
           />
-          <WorktreeActions worktree={worktree} onShowDiff={onShowDiff} />
+          <ResumeAction worktree={worktree} />
         </div>
       ) : null}
     </li>
@@ -137,31 +106,9 @@ function Section({
   worktrees: readonly Worktree[];
 }) {
   const tallies = useWorktreeTallies(worktrees);
-  const openDiff = useOpenWorktreeDiff(threadId);
   if (worktrees.length === 0) return null;
-  const machines = new Set(
-    worktrees.flatMap((worktree) =>
-      worktree.host === null ? [] : [worktree.host.id],
-    ),
-  ).size;
-  const showMachine = spansMachines(worktrees);
-  const machineName = !showMachine
-    ? (worktrees[0]?.host?.name ?? null)
-    : machines > 1
-      ? `${machines} machines`
-      : null;
   return (
-    <InfoSection
-      label="Worktrees"
-      count={worktrees.length}
-      trailing={
-        machineName === null ? undefined : (
-          <span className="min-w-0 truncate text-xs text-muted-foreground">
-            on {machineName}
-          </span>
-        )
-      }
-    >
+    <InfoSection label="Worktrees" count={worktrees.length}>
       <ul className="m-0 p-0">
         {worktrees.map((worktree) => (
           <WorktreeRow
@@ -170,9 +117,7 @@ function Section({
             projectId={projectId}
             worktree={worktree}
             tally={tallies.get(worktree.id)}
-            showMachine={showMachine}
             defaultOpen={worktrees.length === 1}
-            onShowDiff={openDiff}
           />
         ))}
       </ul>

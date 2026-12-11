@@ -458,7 +458,7 @@ describe("the Worktrees section of the Info tab", () => {
     );
   }
 
-  it("names each worktree's machine when they span machines, opens one into its environment's own Info rows, and resumes a paused machine only when asked", async () => {
+  it("names each worktree's machine, opens one into its environment's own Info rows, and resumes a paused machine only when asked", async () => {
     const rendered = renderSlot(
       { component: WorktreesInfoSection },
       { threadId: THREAD_ID, projectId: "proj-1", environment: null },
@@ -480,7 +480,6 @@ describe("the Worktrees section of the Info tab", () => {
         "auth · macbookOffline",
       ]),
     );
-    expect(screen.getByText("on 4 machines")).toBeTruthy();
     expect(details()).toEqual([]);
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull();
 
@@ -494,33 +493,28 @@ describe("the Worktrees section of the Info tab", () => {
     expect(resume).toHaveBeenCalledWith({ hostId: "host-xmimea" });
   });
 
-  it("opens a lone worktree on its own, and shows a worktree's environment rows and Show diff only once it is opened", async () => {
+  it("opens a lone worktree on its own, and names the machine even when every worktree is on it", async () => {
     renderSlot(
       { component: WorktreesInfoSection },
       { threadId: THREAD_ID, projectId: "proj-1", environment: null },
       options(["env-ui"]),
     );
     await waitFor(() => expect(details()).toEqual(["env-ui"]));
-    expect(rows()[0]?.startsWith("Auth UI3 files +48 -6")).toBe(true);
+    expect(rows()[0]?.startsWith("Auth UI · bee3 files +48 -6")).toBe(true);
     cleanup();
 
-    const rendered = renderSlot(
+    renderSlot(
       { component: WorktreesInfoSection },
       { threadId: THREAD_ID, projectId: "proj-1", environment: null },
       options(["env-ui", "env-clean"]),
     );
     await waitFor(() =>
-      expect(rows()).toEqual(["Auth UI3 files +48 -6", "clean"]),
+      expect(rows()).toEqual(["Auth UI · bee3 files +48 -6", "clean · bee"]),
     );
-    expect(screen.getByText("on bee")).toBeTruthy();
     expect(details()).toEqual([]);
 
     fireEvent.click(screen.getByRole("button", { name: /Auth UI/ }));
     expect(details()).toEqual(["env-ui"]);
-    fireEvent.click(screen.getByRole("button", { name: /Show diff/ }));
-    expect(rendered.experimental_panelCalls).toMatchObject([
-      { method: "openTab", options: { tab: { id: GIT_DIFF_TAB_ID } } },
-    ]);
   });
 });
 
