@@ -2139,6 +2139,9 @@ function browse(rpc: Record<string, (input: unknown) => unknown> = {}) {
 async function openBrowse(slot: ReturnType<typeof browse>["slot"]) {
   fireEvent.click(await slot.findByRole("button", { name: "Add connection" }));
   const tab = slot.getByRole("tab", { name: "Browse" });
+  const list = slot.getByRole("tablist");
+  expect(list.className).toContain("w-max");
+  expect(list.parentElement?.className).toContain("overflow-x-auto");
   fireEvent.mouseDown(tab);
   fireEvent.click(tab);
   return slot.findByRole("region", {

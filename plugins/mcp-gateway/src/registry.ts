@@ -21,6 +21,7 @@ const TITLE_MAX = 100;
 const LIST_MAX = 5;
 const HEADER_NAME = /^[A-Za-z0-9!#$%&'*+.^_|~-]{1,64}$/u;
 const PLACEHOLDER = /\{([A-Za-z_][A-Za-z0-9_]*)\}/gu;
+export const REGISTRY_TOOL_NAMES = ["bb_mcp_search_registry"] as const;
 export const AGENT_QUERY = /^[A-Za-z0-9._/-]{3,64}$/u;
 
 export const REGISTRY_MIGRATIONS = [
@@ -578,7 +579,7 @@ export function registerRegistryTool(
   registry: Registry,
 ): void {
   bb.agents.registerTool({
-    name: "bb_mcp_search_registry",
+    name: REGISTRY_TOOL_NAMES[0],
     description:
       "Search the MCP registry bb is set to for remote MCP servers by name. " +
       "Results are the publishers' own descriptions, not checked by bb. " +

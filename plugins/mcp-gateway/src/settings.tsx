@@ -974,18 +974,20 @@ export function ConnectionsSettings() {
           Add connection
         </h3>
         <Tabs key={view.prefill?.pick ?? 0} defaultValue={view.tab}>
-          <TabsList className="h-auto max-w-full flex-wrap justify-start">
-            <TabsTrigger disabled={importBusy} value="remote">
-              Remote server
-            </TabsTrigger>
-            <TabsTrigger disabled={importBusy} value="command">
-              Local command
-            </TabsTrigger>
-            <TabsTrigger value="import">Import</TabsTrigger>
-            <TabsTrigger disabled={importBusy} value="browse">
-              Browse
-            </TabsTrigger>
-          </TabsList>
+          <div className="max-w-full overflow-x-auto">
+            <TabsList className="w-max">
+              <TabsTrigger disabled={importBusy} value="remote">
+                Remote server
+              </TabsTrigger>
+              <TabsTrigger disabled={importBusy} value="command">
+                Local command
+              </TabsTrigger>
+              <TabsTrigger value="import">Import</TabsTrigger>
+              <TabsTrigger disabled={importBusy} value="browse">
+                Browse
+              </TabsTrigger>
+            </TabsList>
+          </div>
           <TabsContent value="browse">
             <BrowseRegistry
               onPick={(prefill) =>
