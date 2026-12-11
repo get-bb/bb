@@ -107,6 +107,7 @@ async function subscribeUpstream(
     );
   }
   if (info.era === "legacy") {
+    await upstream.notificationsReady();
     await client.subscribeResource({ uri });
     return async () => {
       await client.unsubscribeResource({ uri });

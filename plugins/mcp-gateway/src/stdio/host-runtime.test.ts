@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -186,7 +186,7 @@ describe("stdio host runtime", () => {
       arguments: {},
     });
     expect(answer.result).toMatchObject({
-      content: [{ type: "text", text: elsewhere }],
+      content: [{ type: "text", text: realpathSync(elsewhere) }],
     });
   });
 

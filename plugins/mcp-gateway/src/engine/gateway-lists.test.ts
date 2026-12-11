@@ -5,7 +5,12 @@ import {
 import type { Client } from "@modelcontextprotocol/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { ANONYMOUS, createTestRig, modernRequest } from "../testing/harness.js";
+import {
+  ANONYMOUS,
+  collectGarbage,
+  createTestRig,
+  modernRequest,
+} from "../testing/harness.js";
 import type { TestRig } from "../testing/harness.js";
 import type { View } from "./gateway.js";
 import { exposedUri } from "./names.js";
@@ -352,6 +357,42 @@ describe("resource subscriptions", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(server.subscriptions.unsubscribed).toEqual([]);
     await stops[2]?.();
+    await expect
+      .poll(() => server.subscriptions.unsubscribed)
+      .toEqual([GREETING]);
+  });
+
+  it("answers a subscribe to a legacy server only once that server can send the change", async () => {
+    rig = createTestRig({
+      servers: { fake: "legacy" },
+      subscriptions: ["fake"],
+      standaloneStreamDelayMs: 300,
+    });
+    const server = rig.servers.fake;
+    if (server === undefined) throw new Error("no server");
+    const client = await rig.connect({ era: "modern", view: aggregate });
+    const seen = updates(client);
+    await subscribe(client, "modern", exposedUri("fake", GREETING));
+    server.updateResource(GREETING);
+    await expect.poll(() => seen).toEqual([exposedUri("fake", GREETING)]);
+  });
+
+  it("lets go upstream when a modern client stops listening, also after a garbage collection", async () => {
+    rig = createTestRig({
+      servers: { fake: "legacy" },
+      subscriptions: ["fake"],
+    });
+    const server = rig.servers.fake;
+    if (server === undefined) throw new Error("no server");
+    const client = await rig.connect({ era: "modern", view: aggregate });
+    const stop = await subscribe(
+      client,
+      "modern",
+      exposedUri("fake", GREETING),
+    );
+    expect(server.subscriptions.subscribed).toEqual([GREETING]);
+    await collectGarbage();
+    await stop();
     await expect
       .poll(() => server.subscriptions.unsubscribed)
       .toEqual([GREETING]);

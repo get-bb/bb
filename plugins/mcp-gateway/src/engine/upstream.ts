@@ -143,12 +143,16 @@ export class Upstream {
     return attempt;
   }
 
+  async notificationsReady(): Promise<void> {
+    if (this.#info?.era === "legacy") await this.#standaloneStream;
+  }
+
   async call<T>(
     scope: CallScope,
     run: (client: Client) => Promise<T>,
   ): Promise<T> {
     const client = await this.client();
-    if (this.#info?.era === "legacy") await this.#standaloneStream;
+    await this.notificationsReady();
     this.#running.add(scope);
     this.#lastUsed = Date.now();
     try {
