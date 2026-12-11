@@ -5,7 +5,11 @@ import { createServer } from "node:http";
 import { createInterface } from "node:readline";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { ResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import {
+  CreateMessageRequestSchema,
+  ListRootsRequestSchema,
+  ResultSchema,
+} from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
 const capabilities = z
@@ -15,6 +19,18 @@ const client = new Client(
   { name: "fake-agent", version: "1" },
   { capabilities },
 );
+if (capabilities.sampling !== undefined) {
+  client.setRequestHandler(CreateMessageRequestSchema, async () => ({
+    role: "assistant",
+    content: { type: "text", text: "Hello from the fake agent" },
+    model: "fake-agent-model",
+  }));
+}
+if (capabilities.roots !== undefined) {
+  client.setRequestHandler(ListRootsRequestSchema, async () => ({
+    roots: [{ uri: "file:///fake-agent/root", name: "root" }],
+  }));
+}
 const notifications = [];
 client.fallbackNotificationHandler = async (notification) => {
   notifications.push(notification);
