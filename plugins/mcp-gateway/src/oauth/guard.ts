@@ -302,6 +302,7 @@ export function createAddressGuard(input: {
   serverUrl: string;
   resolve: Resolve;
   fetch?: typeof fetch;
+  publicOnly?: boolean;
 }): AddressGuard {
   let serverKind: Promise<AddressKind> | null = null;
   let agents: Agents | null = null;
@@ -328,7 +329,8 @@ export function createAddressGuard(input: {
     ]);
     if (
       target.kind === "blocked" ||
-      (target.kind !== "public" && server === "public")
+      (target.kind !== "public" &&
+        (server === "public" || input.publicOnly === true))
     ) {
       throw new SignInError(
         "unsafe_server",
