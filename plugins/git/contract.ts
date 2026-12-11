@@ -158,6 +158,24 @@ export const GIT_DIFF_MAX_FILE_LIST_BYTES = 256 * 1024;
 export const GIT_SNAPSHOT_MAX_FILE_LISTS = 16;
 export const DIFF_FILES_INLINE_PATCH_MAX_FILES = 10;
 
+function formatChangeTotals(totals: WorkspaceChangeTotals): string {
+  if (totals.fileCount === 0) return "none";
+  const files = `${totals.fileCount} ${totals.fileCount === 1 ? "file" : "files"}`;
+  return totals.lineStatsComplete
+    ? `${files}, +${totals.insertions} -${totals.deletions}`
+    : `${files}, line counts unavailable for untracked files`;
+}
+
+export function describeWorkspaceChanges(workspace: WorkspaceStatus): {
+  allChanges: string;
+  uncommitted: string;
+} {
+  return {
+    allChanges: formatChangeTotals(workspace.allChanges),
+    uncommitted: formatChangeTotals(workspace.workingTree),
+  };
+}
+
 export function gitStatusTag(environmentId: string): string {
   return `status:${environmentId}`;
 }
