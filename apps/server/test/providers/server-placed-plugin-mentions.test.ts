@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { threads } from "@bb/db";
 import { PERSONAL_PROJECT_ID, type PromptInput } from "@bb/domain";
 import {
   api,
@@ -68,7 +69,7 @@ function mentionInput(text: string, itemId: string): PromptInput[] {
             kind: "plugin",
             pluginId: "mentions",
             itemId,
-            label: text,
+            label: text.slice(1),
           },
         },
       ],
@@ -117,7 +118,7 @@ describe("plugin mentions in a thread placed in the bb server", () => {
     await harness.cleanup();
   });
 
-  it("gives the agent the mentioned item's context in the first message and in a follow-up", async () => {
+  it("gives the agent the mentioned item's context, under the trigger it was typed with, in the first message and in a follow-up, and names the thread after the person's text only", async () => {
     const thread = await api<ThreadBody>(harness, "POST", "/threads", {
       origin: "app",
       projectId: PERSONAL_PROJECT_ID,
@@ -131,7 +132,7 @@ describe("plugin mentions in a thread placed in the bb server", () => {
     await waitForStatus(harness, thread.id, "idle");
 
     await api(harness, "POST", `/threads/${thread.id}/send`, {
-      input: mentionInput("@Second issue", "issues:ISS-2"),
+      input: mentionInput("$Second issue", "issues:ISS-2"),
       mode: "auto",
     });
     await waitFor("the follow-up turn", async () =>
@@ -140,8 +141,17 @@ describe("plugin mentions in a thread placed in the bb server", () => {
 
     const [first, second] = promptsSeen(thread.id);
     expect(first).toContain("@First issue");
+    expect(first).toContain("Context for @First issue");
     expect(first).toContain("Issue ISS-1 details");
-    expect(second).toContain("@Second issue");
+    expect(second).toContain("$Second issue");
+    expect(second).toContain("Context for $Second issue");
     expect(second).toContain("Issue ISS-2 details");
+    expect(
+      harness.db
+        .select()
+        .from(threads)
+        .all()
+        .find((row) => row.id === thread.id)?.titleFallback,
+    ).toBe("@First issue");
   });
 });
