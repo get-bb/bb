@@ -9,6 +9,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { createInterface } from "node:readline";
 
 let threadCounter = 0;
@@ -16,6 +17,8 @@ let turnCounter = 0;
 const openTurnIdsByThreadId = new Map();
 const pendingStartTurnIdsByThreadId = new Map();
 let interruptAttempts = 0;
+const mcpRuntimeStatusByServer = new Map();
+let mcpLoginCounter = 0;
 const processInstanceId = `${process.pid}-${Date.now()}-${Math.random()}`;
 
 function send(message) {
@@ -215,6 +218,9 @@ function scriptPathFromArgs(args) {
 const scriptPath = scriptPathFromArgs(process.argv.slice(2));
 const script = scriptPath ? JSON.parse(readFileSync(scriptPath, "utf8")) : null;
 const scriptedTurns = script?.turns ?? null;
+for (const registration of script?.mcpConnected ?? []) {
+  mcpRuntimeStatusByServer.set(registration, "connected");
+}
 const requestLogPath = script?.requestLogPath ?? null;
 const responseLogPath = script?.responseLogPath ?? null;
 const modelListFailOnceMarkerPath = script?.modelListFailOnceMarkerPath ?? null;
@@ -543,6 +549,15 @@ async function handleRequest(message) {
         notify("thread/goal/updated", {
           threadId,
           goal: setFakeGoalStatus(threadId, script.initialGoalStatus),
+        });
+      }
+      for (const registration of script?.mcpStartupSignInFailures ?? []) {
+        notify("mcpServer/startupStatus/updated", {
+          name: registration.name,
+          environmentId: registration.environmentId,
+          status: "failed",
+          error: `MCP client for \`${registration.name}\` failed to start: Auth required`,
+          failureReason: "reauthenticationRequired",
         });
       }
       return;
@@ -946,6 +961,71 @@ async function handleRequest(message) {
         respond(id, script?.goalClearResult ?? { cleared: true });
       }
       return;
+    case "mcpServerStatus/list": {
+      const registrations = script?.mcpRegistrations ?? [
+        { name: params.serverName, environmentId: null },
+      ];
+      const matching = registrations.filter(
+        (registration) =>
+          registration.name === params.serverName &&
+          (params.environmentId === undefined ||
+            script?.mcpListIgnoresEnvironment === true ||
+            registration.environmentId === params.environmentId),
+      );
+      const connected = (registration) =>
+        mcpRuntimeStatusByServer.get(
+          `${registration.environmentId ?? ""}:${registration.name}`,
+        ) === "connected";
+      respond(id, {
+        data: matching.map((registration) => ({
+          name: registration.name,
+          environmentId: registration.environmentId,
+          runtimeStatus: connected(registration)
+            ? "connected"
+            : "authenticationRequired",
+        })),
+        nextCursor: null,
+      });
+      return;
+    }
+    case "mcpServer/oauth/login": {
+      mcpLoginCounter += 1;
+      const loginId = `login-${mcpLoginCounter}`;
+      const state = `fake-state-${mcpLoginCounter}`;
+      const registrationKey = `${params.environmentId ?? ""}:${params.name}`;
+      const listener = createServer((request, response) => {
+        const url = new URL(request.url ?? "/", "http://127.0.0.1");
+        if (
+          url.pathname !== "/callback" ||
+          url.searchParams.get("state") !== state
+        ) {
+          response.writeHead(400).end();
+          return;
+        }
+        const success = url.searchParams.get("code") === "ok";
+        response.writeHead(200).end("done");
+        listener.close();
+        if (success) {
+          mcpRuntimeStatusByServer.set(registrationKey, "connected");
+        }
+        notify("mcpServer/oauthLogin/completed", {
+          name: params.name,
+          threadId: params.threadId ?? null,
+          loginId,
+          success,
+          ...(success ? {} : { error: "access_denied" }),
+        });
+      });
+      listener.listen(0, "127.0.0.1", () => {
+        const { port } = listener.address();
+        const redirectUri = `http://127.0.0.1:${port}/callback`;
+        respond(id, {
+          authorizationUrl: `https://auth.example/authorize?client_id=fake&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}`,
+          loginId,
+        });
+      });
+      return;
+    }
     default:
       respondError(id, -32601, `Unknown method "${method}"`);
   }

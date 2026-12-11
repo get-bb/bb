@@ -1082,6 +1082,7 @@ export const codexHandledEventSchema = z.discriminatedUnion("method", [
       .object({
         threadId: z.string().nullable().optional(),
         name: z.string().min(1),
+        environmentId: z.string().min(1).nullable().optional(),
         status: z.enum(["starting", "ready", "failed", "cancelled"]),
         error: z.string().nullable().optional(),
         failureReason: z.string().nullable().optional(),

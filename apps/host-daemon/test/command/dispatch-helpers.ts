@@ -299,6 +299,12 @@ export function createFakeRuntime() {
     async stopBackgroundTask() {
       return { stopped: true };
     },
+    async startMcpSignIn() {
+      return { authorizationUrl: null };
+    },
+    async completeMcpSignIn() {
+      return { signedIn: true };
+    },
     async renameThread(args) {
       state.renamedTitle = args.title;
     },

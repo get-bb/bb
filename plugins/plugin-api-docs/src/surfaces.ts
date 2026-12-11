@@ -1673,6 +1673,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         ],
         reference: [
           "Forward an MCP server's elicitation with experimental_normalizeMcpElicitation, which builds the form, link, or unsupported-request payload the registry's mcp-elicitation-form renders, then turn the user's answer into the MCP result with experimental_buildMcpElicitationResult. It rejects answers that break the form's rules.",
+          "Advertise the mcpSignIn capability to run MCP OAuth sign-in from bb: answer thread/mcpSignIn/start with the provider's sign-in page (experimental_readOAuthSignInTarget keeps its redirect URI and state), and thread/mcpSignIn/complete with the result. A pasted address goes through experimental_validateLoopbackOAuthCallbackUrl, which accepts only this sign-in's loopback redirect.",
           "Use @get-bb/plugin-sdk/process for hostToolchain executable and environment discovery, or spawnHostProcess, forkHostProcess and execHostFile (all experimental_ exports). Core uses these same launch paths; ENOENT or exit 127 starts a background discovery refresh without replaying side effects, and launches never wait for discovery. Explicit cwd and env are preserved, Windows shims are quoted, and workers recover a replaced Node runtime only when its native-module ABI matches. Node launches that carry --use-env-proxy keep it only when the child's HTTP(S)_PROXY values are http(s) URLs, and then bypass the proxy for loopback.",
         ],
         apiSymbols: [
@@ -1708,6 +1709,9 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "experimental_unansweredInteractionErrorMessage",
           "experimental_normalizeMcpElicitation",
           "experimental_buildMcpElicitationResult",
+          "experimental_readOAuthSignInTarget",
+          "experimental_validateLoopbackOAuthCallbackUrl",
+          "experimental_OAuthCallbackUrlError",
           "experimental_mcpElicitationSchema",
           "experimental_mcpElicitationResponseSchema",
           "McpElicitationRequest",

@@ -2479,6 +2479,58 @@ stopped turn.
    should pick the provider answer too (it cannot without knowing each
    protocol) or keep only the warning and the message.
 
+## MCP OAuth sign-in (`bb.sdk.threads.experimental_mcpSignIn`, `experimental_readOAuthSignInTarget`, `experimental_validateLoopbackOAuthCallbackUrl`, `experimental_OAuthCallbackUrlError`)
+
+`threads.experimental_mcpSignIn.start({ threadId, server, scope? })`
+(`POST /threads/:id/mcp-sign-in/start`) sends the daemon command
+`thread.mcp_sign_in.start`, which resumes a reaped runtime the way Goal clear
+does, then the bridge request `thread/mcpSignIn/start`. It returns the
+provider's sign-in page, or `authorizationUrl: null` when the server is
+already signed in. `scope` is the notice's registration scope (Codex's
+`environmentId` when a server name is registered in more than one environment);
+omitted means the default registration. `complete({ threadId, server, scope?, callbackUrl? })`
+(`POST /threads/:id/mcp-sign-in/complete`, daemon `thread.mcp_sign_in.complete`,
+bridge `thread/mcpSignIn/complete`) finishes it with the address a browser on
+another device ended on, or without `callbackUrl` reports `{ signedIn }` for a
+sign-in a browser on the thread's machine finished. Complete never resumes a
+session: the flow lives in the provider process that started it. The callback
+URL is never stored or logged. The bridge recorder writes every sign-in frame,
+on both the runtime and provider sides, as a stub with its method, id and
+outcome but no payload. The drawer checks once more at five minutes, then stops
+polling and offers Restart sign-in when the sign-in is still pending; the
+Claude Code bridge gives up on its side after the same time. The notice offers
+Sign in only when the warning carries `mcpSignIn.bbSignIn`: Claude Code 2.1.63
+or later (the first CLI with the `mcp_authenticate` and `mcp_oauth_callback_url`
+control handlers, read from the CLI's reported version) with an SDK that has the
+sign-in calls, and Codex 0.171.0 or later (login ids,
+scoped status and login, runtime status). Older agents keep the manual notice.
+A scoped notice names its environment on the button and in the drawer.
+Bridges opt in with the `mcpSignIn` handshake
+capability; a runtime without it refuses with `mcp_sign_in_unsupported`.
+
+The bridge kit helpers read the redirect URI and state from a sign-in page and
+accept a pasted address only when it is this sign-in's loopback redirect with
+one `code` or `error`; `OAuthCallbackUrlError.reason` says whether the address
+was off-machine or from another sign-in. Core callers: the Claude Code bridge
+(`mcpAuthenticate`, `mcpSubmitOAuthCallbackUrl`, then `reconnectMcpServer`)
+and the Codex bridge (`mcpServer/oauth/login`, a loopback GET to Codex's
+listener, then `mcpServer/oauthLogin/completed`); the sign-in notice's Sign in
+drawer and `bb thread mcp-sign-in`.
+
+Docs: `backend-sdk.md`, [provider-bridge-protocol.md](provider-bridge-protocol.md).
+
+**Audit before stabilizing.**
+
+1. **Typed Claude calls.** The Claude Agent SDK exposes `mcpAuthenticate` and
+   `mcpSubmitOAuthCallbackUrl` on `Query` at runtime but not in `sdk.d.ts`; the
+   bridge feature-detects them. Stabilize after the SDK types them.
+2. **Completion signal.** The drawer polls `complete` without `callbackUrl`
+   every 2 seconds while open. Decide whether a pushed thread delta should
+   replace the poll once providers report MCP status changes.
+3. **Relayed redirect.** Claude Code accepts a host-supplied `redirectUri`;
+   a bb-relayed callback would remove the paste on phones. Decide whether
+   `start` grows a redirect option before the shape freezes.
+
 ## MCP elicitation forms (`@get-bb/plugin-sdk/provider-bridge`, `@get-bb/plugin-sdk/app`)
 
 A provider bridge passes an MCP server's elicitation request (server name,

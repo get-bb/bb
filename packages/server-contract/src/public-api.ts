@@ -262,6 +262,10 @@ import {
   type ThreadListResponse,
   type ThreadConversationOutlineQuery,
   type ThreadConversationOutlineResponse,
+  type ThreadMcpSignInCompleteRequest,
+  type ThreadMcpSignInCompleteResponse,
+  type ThreadMcpSignInStartRequest,
+  type ThreadMcpSignInStartResponse,
   type ThreadOpenRequest,
   type ThreadOpenResponse,
   type ThreadPaneActionRequest,
@@ -399,6 +403,8 @@ import {
   threadListQuerySchema,
   sidebarBootstrapQuerySchema,
   sidebarThreadPageQuerySchema,
+  threadMcpSignInCompleteRequestSchema,
+  threadMcpSignInStartRequestSchema,
   threadOpenRequestSchema,
   threadPaneActionRequestSchema,
   threadSearchQuerySchema,
@@ -1828,6 +1834,22 @@ export const publicApiRoutes = {
       method: "post",
       request: noRequest<PathId>(),
       response: jsonResponse<OperationResponse>(),
+    }),
+    mcpSignInStart: defineRoute({
+      path: "/threads/:id/mcp-sign-in/start",
+      method: "post",
+      request: jsonRequest<PathId, ThreadMcpSignInStartRequest>(
+        threadMcpSignInStartRequestSchema,
+      ),
+      response: jsonResponse<ThreadMcpSignInStartResponse>(),
+    }),
+    mcpSignInComplete: defineRoute({
+      path: "/threads/:id/mcp-sign-in/complete",
+      method: "post",
+      request: jsonRequest<PathId, ThreadMcpSignInCompleteRequest>(
+        threadMcpSignInCompleteRequestSchema,
+      ),
+      response: jsonResponse<ThreadMcpSignInCompleteResponse>(),
     }),
     backgroundTasks: defineRoute({
       path: "/threads/:id/background-tasks",

@@ -133,6 +133,21 @@ export type AdapterCommand =
       providerThreadId: string;
     }
   | {
+      type: "thread/mcpSignIn/start";
+      threadId: string;
+      providerThreadId: string;
+      server: string;
+      scope: string | null;
+    }
+  | {
+      type: "thread/mcpSignIn/complete";
+      threadId: string;
+      providerThreadId: string;
+      server: string;
+      scope: string | null;
+      callbackUrl: string | null;
+    }
+  | {
       type: "thread/backgroundTask/stop";
       threadId: string;
       providerThreadId: string;

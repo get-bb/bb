@@ -514,6 +514,10 @@ const SETTLED_RESPONSE_RESULT_FIXTURES: SettledResponseResultFixtures = {
   "thread.goal.clear": { cleared: true },
   "thread.plan.cancel": { cancelled: true },
   "thread.background_task.stop": { stopped: true },
+  "thread.mcp_sign_in.start": {
+    authorizationUrl: "https://auth.example/authorize?state=s",
+  },
+  "thread.mcp_sign_in.complete": { signedIn: true },
   "thread.rename": {},
   "thread.archive": {},
   "thread.unarchive": {},
@@ -671,6 +675,8 @@ const INTENTIONAL_OPTIONAL_HOST_DAEMON_FIELDS: Record<string, string> = {
     "as dynamicTools.mcpFallback: set only on a plugin tool source's tool, absent on every other tool.",
   "hostDaemonCommandSchema.resumeContext.dynamicTools.namespace":
     "as dynamicTools.namespace: stripped by the server for machine commands, absent in practice.",
+  "hostDaemonCommandSchema.callbackUrl":
+    "thread.mcp_sign_in.complete carries a callback URL only when the user pasted the address their browser reached; absence asks whether a sign-in finished on the thread's machine.",
   "hostDaemonCommandSchema.dynamicTools.presentation":
     "a dynamic tool declares a row presentation only when its plugin wrote one; absence means bb renders the call with the standard tool name and the plugin's branding glyph.",
   "hostDaemonCommandSchema.dynamicTools.presentation.badge":
@@ -1201,7 +1207,8 @@ describe("host-daemon command schemas", () => {
     expect(contract.isCompatibleHostDaemonProtocolVersion(294)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(295)).toBe(false);
     expect(contract.isCompatibleHostDaemonProtocolVersion(296)).toBe(false);
-    expect(contract.isCompatibleHostDaemonProtocolVersion(297)).toBe(true);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(297)).toBe(false);
+    expect(contract.isCompatibleHostDaemonProtocolVersion(298)).toBe(true);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(247)).toBe(false);
     expect(contract.hostDaemonSupportsDesktopBrokerProof(248)).toBe(true);
   });

@@ -223,6 +223,7 @@ function assertPinnedThreadOrderResult(
 
 /** Transport re-sends arrive within seconds; this only has to outlast them. */
 const SEND_REPLAY_WINDOW_MS = 60_000;
+const MCP_SIGN_IN_COMMAND_TIMEOUT_MS = 120_000;
 
 export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
   const { post, patch, del } = typedRoutes<PublicApiSchema>(app, {
@@ -618,6 +619,65 @@ export function registerThreadActionRoutes(app: Hono, deps: AppDeps): void {
       );
     }
     return context.json(operationComplete());
+  });
+
+  post(routes.mcpSignInStart, async (context, payload) => {
+    const thread = requirePublicThread(deps.db, context.req.param("id"));
+    const environment = await requireThreadCommandEnvironment(deps, {
+      thread,
+    });
+    requireConnectedHostSession(deps, environment.hostId);
+    const execution = await buildExecutionOptions(
+      deps,
+      {},
+      { threadId: thread.id },
+    );
+    const preparedRuntimeCommand = await prepareTurnSubmitCommandPayload(deps, {
+      environment,
+      execution,
+      input: [],
+      permissionEscalation: "deny",
+      target: { mode: "auto", expectedTurnId: null, interrupt: true },
+      thread,
+    });
+    const result = await runLiveHostCommand(deps, {
+      command: {
+        type: "thread.mcp_sign_in.start",
+        environmentId: environment.id,
+        threadId: thread.id,
+        server: payload.server,
+        scope: payload.scope,
+        options: preparedRuntimeCommand.options,
+        resumeContext: preparedRuntimeCommand.resumeContext,
+        bridgeLaunch: preparedRuntimeCommand.bridgeLaunch,
+      },
+      hostId: environment.hostId,
+      timeoutMs: MCP_SIGN_IN_COMMAND_TIMEOUT_MS,
+    });
+    return context.json({ authorizationUrl: result.authorizationUrl });
+  });
+
+  post(routes.mcpSignInComplete, async (context, payload) => {
+    const thread = requirePublicThread(deps.db, context.req.param("id"));
+    const environment = await requireThreadCommandEnvironment(deps, {
+      thread,
+    });
+    requireConnectedHostSession(deps, environment.hostId);
+    const result = await runLiveHostCommand(deps, {
+      command: {
+        type: "thread.mcp_sign_in.complete",
+        environmentId: environment.id,
+        threadId: thread.id,
+        server: payload.server,
+        scope: payload.scope,
+        ...(payload.callbackUrl === undefined
+          ? {}
+          : { callbackUrl: payload.callbackUrl }),
+      },
+      hostId: environment.hostId,
+      timeoutMs: MCP_SIGN_IN_COMMAND_TIMEOUT_MS,
+    });
+    return context.json({ signedIn: result.signedIn });
   });
 
   post(routes.open, (context, payload) => {
