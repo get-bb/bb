@@ -148,6 +148,23 @@ describe.each(VIEWS)("tasks through the $label view", ({ view, name }) => {
     expect(current.servers.fake?.tasks.gets).toContain(upstreamIds[0]);
   });
 
+  it("keeps a task handle valid across a restart of bb, since the server holds the task", async () => {
+    const current = start();
+    const created = await call(current, view, THREAD, name("long_job"), {
+      delayMs: 200,
+    });
+    const { taskId } = taskSchema.parse(created.result);
+    current.restart();
+    const done = await until(current, view, THREAD, taskId, terminal);
+    expect(done).toMatchObject({
+      taskId,
+      status: "completed",
+      result: {
+        content: [{ type: "text", text: "long job done after 200ms" }],
+      },
+    });
+  });
+
   it("refuses a task id that was changed, or that belongs to another thread", async () => {
     const current = start();
     const created = await call(current, view, THREAD, name("long_job"), {

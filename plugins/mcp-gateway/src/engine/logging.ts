@@ -56,11 +56,14 @@ export function allows(
 
 export function logLevelMeta(
   era: "modern" | "legacy" | undefined,
-): { _meta: Record<string, LoggingLevel> } | Record<string, never> {
+  forwarded: Record<string, unknown> = {},
+): { _meta: Record<string, unknown> } | Record<string, never> {
   const level = routes.getStore()?.upstreamLevel;
-  return era === "modern" && level !== undefined
-    ? { _meta: { [LOG_LEVEL_KEY]: level } }
-    : {};
+  const meta =
+    era === "modern" && level !== undefined
+      ? { ...forwarded, [LOG_LEVEL_KEY]: level }
+      : forwarded;
+  return Object.keys(meta).length === 0 ? {} : { _meta: meta };
 }
 
 export function prefixedLogger(

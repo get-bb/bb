@@ -87,6 +87,7 @@ export interface UpstreamInfo {
 
 const MODERN_VERSION = "2026-07-28";
 const STANDALONE_STREAM_WAIT_MS = 2_000;
+const SESSION_END_WAIT_MS = 2_000;
 const CAPTURED_TASK_TTL_MS = 10 * 60_000;
 
 function rpcMethodOf(body: unknown): string | null {
@@ -181,7 +182,20 @@ export class Upstream {
     this.#connecting = null;
     if (connecting === null) return;
     try {
-      await (await connecting).close();
+      const client = await connecting;
+      const { transport } = client;
+      if (
+        transport instanceof StreamableHTTPClientTransport &&
+        client.getProtocolEra() === "legacy"
+      ) {
+        await Promise.race([
+          transport.terminateSession().catch(() => undefined),
+          new Promise((resolve) =>
+            setTimeout(resolve, SESSION_END_WAIT_MS).unref(),
+          ),
+        ]);
+      }
+      await client.close();
     } catch {}
   }
 
