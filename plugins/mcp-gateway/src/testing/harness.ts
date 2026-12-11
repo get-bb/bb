@@ -88,6 +88,7 @@ export function createTestRig(input: {
       | "listPageSize"
       | "onToolCall"
       | "onServerLog"
+      | "sessionIdleMs"
     >
   >;
 
@@ -112,6 +113,7 @@ export function createTestRig(input: {
   standaloneStreamDelayMs?: number;
 
   apps?: Record<string, FakeAppOptions>;
+  extraTools?: Record<string, number>;
 }): TestRig {
   const servers: Record<string, FakeServer> = {};
   const targets: UpstreamTarget[] = [];
@@ -133,6 +135,9 @@ export function createTestRig(input: {
         : { pageSize: input.pageSize[slug] }),
       ...(required === undefined ? {} : { requireHeader: required }),
       ...(input.apps?.[slug] === undefined ? {} : { apps: input.apps[slug] }),
+      ...(input.extraTools?.[slug] === undefined
+        ? {}
+        : { extraTools: input.extraTools[slug] }),
     });
     servers[slug] = server;
     targets.push({

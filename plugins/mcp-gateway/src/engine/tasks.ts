@@ -10,6 +10,7 @@ import type {
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { TASKS_EXTENSION, jsonObjectSchema } from "./extensions.js";
+import { createEventSplitter } from "./sse.js";
 import type { JsonObject } from "./extensions.js";
 import type { ElicitParams } from "./interact.js";
 
@@ -153,7 +154,7 @@ function rewrittenEvent(
   event: string,
   stash: (task: JsonObject) => string,
 ): string {
-  const lines = event.split(/\r?\n/u);
+  const lines = event.split(/\r\n|\r|\n/u);
   const data = lines
     .filter((line) => line.startsWith("data:"))
     .map((line) => line.slice(5).replace(/^ /u, ""))
@@ -176,6 +177,7 @@ function rewrittenEvent(
 export async function captureTasks(
   response: Response,
   stash: (task: JsonObject) => string,
+  serverName: string,
 ): Promise<Response> {
   const type = response.headers.get("content-type") ?? "";
   if (response.body === null) return response;
@@ -203,25 +205,22 @@ export async function captureTasks(
   if (!type.includes("text/event-stream")) return response;
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
-  let pending = "";
+  const splitter = createEventSplitter(serverName);
   return new Response(
     response.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, controller) {
-          pending += decoder.decode(chunk, { stream: true });
-          const parts = pending.split(/(\r?\n\r?\n)/u);
-          pending = parts.pop() ?? "";
           let out = "";
-          for (let index = 0; index < parts.length; index += 2) {
-            out +=
-              rewrittenEvent(parts[index] ?? "", stash) +
-              (parts[index + 1] ?? "");
+          for (const event of splitter.push(
+            decoder.decode(chunk, { stream: true }),
+          )) {
+            out += rewrittenEvent(event.text, stash) + event.end;
           }
           if (out !== "") controller.enqueue(encoder.encode(out));
         },
         flush(controller) {
-          pending += decoder.decode();
-          if (pending !== "") controller.enqueue(encoder.encode(pending));
+          const rest = splitter.rest() + decoder.decode();
+          if (rest !== "") controller.enqueue(encoder.encode(rest));
         },
       }),
     ),

@@ -185,6 +185,7 @@ export function createFakeServer(input: {
   requireHeader?: { name: string; value: string };
 
   apps?: FakeAppOptions;
+  extraTools?: number;
 }): FakeServer {
   const name = input.name ?? "fake";
   const url = `http://${name}.test/mcp`;
@@ -197,6 +198,7 @@ export function createFakeServer(input: {
     McpServer,
     { update(changes: { description: string }): void }
   >();
+  const extraToolOf = new Map<McpServer, { remove(): void }>();
   let extraPrompt = false;
   let linked = false;
   const legacyServers = new Set<McpServer>();
@@ -581,6 +583,17 @@ export function createFakeServer(input: {
       },
     );
     echoTools.set(server, echo);
+    for (let index = 0; index < (input.extraTools ?? 0); index += 1) {
+      const tool = `tool_${String(index).padStart(3, "0")}`;
+      server.registerTool(
+        tool,
+        {
+          description: `Load-test tool ${index} of ${name}; echoes its text.`,
+          inputSchema: z.object({ text: z.string() }),
+        },
+        ({ text: value }) => text(`${tool}(${era}): ${value}`),
+      );
+    }
     server.registerTool(
       "slow_count",
       {
@@ -737,7 +750,7 @@ export function createFakeServer(input: {
       ({ region }) => text(`region: ${region}`),
     );
     if (extraTool) {
-      server.registerTool(
+      const registered = server.registerTool(
         "extra_tool",
         {
           description: "Present only after the tool list changed.",
@@ -745,6 +758,7 @@ export function createFakeServer(input: {
         },
         () => text("extra tool ran"),
       );
+      if (era === "legacy") extraToolOf.set(server, registered);
     }
     server.registerTool(
       "link_note",
@@ -1188,15 +1202,29 @@ export function createFakeServer(input: {
         if (present) {
           const announce = server.sendToolListChanged.bind(server);
           if (!told.has(server)) server.sendToolListChanged = () => undefined;
-          server.registerTool(
-            "extra_tool",
-            {
-              description: "Present only after the tool list changed.",
-              inputSchema: z.object({}),
-            },
-            () => text("extra tool ran"),
-          );
+          if (!extraToolOf.has(server)) {
+            extraToolOf.set(
+              server,
+              server.registerTool(
+                "extra_tool",
+                {
+                  description: "Present only after the tool list changed.",
+                  inputSchema: z.object({}),
+                },
+                () => text("extra tool ran"),
+              ),
+            );
+          }
           server.sendToolListChanged = announce;
+        } else {
+          const registered = extraToolOf.get(server);
+          extraToolOf.delete(server);
+          if (registered !== undefined) {
+            const announce = server.sendToolListChanged.bind(server);
+            server.sendToolListChanged = () => undefined;
+            registered.remove();
+            server.sendToolListChanged = announce;
+          }
         }
         if (told.has(server)) server.sendToolListChanged();
       }
