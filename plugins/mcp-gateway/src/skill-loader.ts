@@ -4,7 +4,6 @@ import {
 } from "@modelcontextprotocol/client/ext/skills";
 import type { Skill, SkillFile } from "@modelcontextprotocol/client/ext/skills";
 import { z } from "zod";
-import type { Scope } from "./access.js";
 import type {
   CatalogConnection,
   CatalogFailure,
@@ -14,7 +13,6 @@ import { exposedUri, parseExposedUri } from "./engine/names.js";
 import type { Principal } from "./tokens.js";
 
 const TEXT_MAX = 60_000;
-const LISTING_TTL_MS = 5 * 60_000;
 
 export interface SkillSummary {
   skill: string;
@@ -63,7 +61,6 @@ export interface SkillLoader {
     input: { skill: string; file: string },
     signal: AbortSignal,
   ): Promise<SkillFile>;
-  known(scope: Scope, connections: readonly CatalogConnection[]): string[];
   ofConnection(connection: CatalogConnection): Promise<ConnectionSkills>;
   forgetThread(threadId: string): void;
 }
@@ -107,37 +104,16 @@ function allowedTools(skill: Skill): string | null {
 
 export function createSkillLoader(deps: {
   gateway: Gateway;
-  now?: () => number;
   log(event: string, detail?: Record<string, unknown>): void;
 }): SkillLoader {
   const { gateway } = deps;
-  const now = deps.now ?? Date.now;
   const held = new Map<string, Map<string, Held>>();
-  const names = new Map<string, { at: number; names: string[] }>();
-  let refreshing: Promise<unknown> | null = null;
-
-  const remember = (
-    connections: readonly CatalogConnection[],
-    skills: { connection: CatalogConnection; item: Skill }[],
-  ): void => {
-    for (const connection of connections) {
-      names.set(connection.id, {
-        at: now(),
-        names: skills
-          .filter((entry) => entry.connection.id === connection.id)
-          .map((entry) => entry.item.frontmatter.name),
-      });
-    }
-  };
 
   const summaries = async (
     principal: Principal,
     signal?: AbortSignal,
   ): Promise<{ skills: SkillSummary[]; failed: CatalogFailure[] }> => {
     const { skills, failed } = await gateway.listSkills(principal, signal);
-    const seen = new Map<string, CatalogConnection>();
-    for (const entry of skills) seen.set(entry.connection.id, entry.connection);
-    remember([...seen.values()], skills);
     return {
       skills: skills.map(({ connection, item }) => ({
         skill: exposedUri(connection.slug, item.uri),
@@ -262,31 +238,6 @@ export function createSkillLoader(deps: {
         }
         throw error;
       }
-    },
-    known(scope, connections) {
-      const stale = connections.filter((connection) => {
-        const cached = names.get(connection.id);
-        return cached === undefined || now() - cached.at > LISTING_TTL_MS;
-      });
-      if (stale.length > 0 && refreshing === null) {
-        refreshing = gateway
-          .listSkills({
-            tokenId: "bb-skills",
-            threadId: scope.threadId,
-            projectId: scope.projectId,
-            hostId: null,
-          })
-          .then(({ skills }) => remember(stale, skills))
-          .catch(() => undefined)
-          .finally(() => {
-            refreshing = null;
-          });
-      }
-      return connections.flatMap((connection) =>
-        (names.get(connection.id)?.names ?? []).map(
-          (name) => `${connection.slug}/${name}`,
-        ),
-      );
     },
     async ofConnection(connection) {
       try {
