@@ -261,6 +261,54 @@ describe("pull request row metadata", () => {
     ]);
   });
 
+  it("draws two PRs of a thread with none, then +N for the rest, marked with the worst of them and listed on hover", async () => {
+    const numbers = [7001, 7002, 7003, 7004];
+    const ready: Partial<PullRequest> = {
+      attention: "ready_to_merge",
+      checks: passingChecks,
+    };
+    const failing: Partial<PullRequest> = {
+      attention: "checks_failed",
+      checks: { ...passingChecks, state: "failing", failedCount: 1 },
+    };
+    const environments = numbers.map((number) => `env_${number}`);
+    const harness = thread(null, "thr_harness", environments);
+    const view = renderRow(
+      { thread: harness },
+      Object.fromEntries(
+        numbers.map((number, index) => [
+          `env_${number}`,
+          {
+            outcome: "available",
+            pullRequest: pullRequest({
+              number,
+              title: `Change ${number}`,
+              url: `https://github.com/get-bb/bb/pull/${number}`,
+              ...(index === 3 ? failing : ready),
+            }),
+          },
+        ]),
+      ),
+    );
+    const badges = await view.findAllByRole("img", { name: /Pull request #/ });
+    expect(badges.map((badge) => badge.textContent)).toEqual([
+      "#7001",
+      "#7002",
+    ]);
+    const more = view.getByRole("img", {
+      name: "2 more pull requests, one needs action",
+    });
+    expect(more.textContent).toBe("+2");
+    expect(more.querySelector('[data-icon="X"]')).not.toBeNull();
+    fireEvent.pointerEnter(more);
+    fireEvent.pointerMove(
+      view.getByRole("img", { name: "2 more pull requests, one needs action" }),
+    );
+    expect(await view.findAllByText("#7003 Change 7003")).not.toHaveLength(0);
+    expect(await view.findAllByText("#7004 Change 7004")).not.toHaveLength(0);
+    expect(view.queryAllByText("#7001 Change 7001")).toHaveLength(0);
+  });
+
   it("ignores the environments a thread with its own environment works in", async () => {
     const view = renderRow(
       { thread: thread("env_row", "thr_row", ["env_made"]) },

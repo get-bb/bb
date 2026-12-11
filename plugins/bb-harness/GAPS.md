@@ -116,9 +116,9 @@ Agreed as later work, in rough order of value.
   worktree picked at the top of the new tab when there are several (Start terminal says
   which), a terminal tab opened from it is titled with the worktree's tag
   (`machine:folder/branch`) and a file tab carries it after the file's name, and a file link
-  in the timeline opens in the worktree that holds its path. Not done: the sidebar's pull
-  request badge and the header's Commit button do not cover them; Open in editor is not
-  offered for their files; nothing attaches an environment by itself, so the project's own
+  in the timeline opens in the worktree that holds its path. The sidebar's pull request badge
+  draws the first two and then `+N`. Not done: the header's Commit button does not cover
+  them; Open in editor is not offered for their files; nothing attaches an environment by itself, so the project's own
   checkout a thread ran commands in is listed only once it is attached; one pull request per
   environment, and a stack is told from the branches alone (GitHub's own stacks are not
   read).
