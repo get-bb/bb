@@ -44,6 +44,7 @@ const linear = {
   needsSignIn: false,
   signInEndedAt: null as number | null,
   machine: null,
+  authorizationServer: null,
   projects: [] as { projectId: string; enabled: boolean }[],
 };
 const figma = {
@@ -710,6 +711,56 @@ describe("Settings: signing in as a machine", () => {
     );
   });
 
+  it("asks which authorization server the machine sign-in is for when the server lists two", async () => {
+    const A = "https://auth.notes.example";
+    const B = "https://login.example/tenants/notes";
+    const { slot } = machineWorld(null, {
+      "connections.authorizationServers": () => ({
+        options: [
+          { url: A, label: A },
+          { url: B, label: B },
+        ],
+        current: null,
+        previous: null,
+        resourceName: null,
+      }),
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(await slot.findByRole("button", { name: "Set up" }));
+    await slot.findByText(
+      "Notes lists 2 authorization servers. Choose one for the machine sign-in.",
+    );
+    fireEvent.change(slot.getByLabelText("Client ID"), {
+      target: { value: "bb-machine" },
+    });
+    fireEvent.change(
+      slot.getByLabelText("Client secret", { selector: "input" }),
+      { target: { value: "s3cret" } },
+    );
+    const save = slot.getByRole("button", { name: "Save and sign in" });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      slot
+        .getAllByRole("radio", { name: /^https/u })
+        .map((radio) => radio.getAttribute("aria-checked")),
+    ).toEqual(["false", "false"]);
+    fireEvent.click(slot.getByRole("radio", { name: B }));
+    expect((save as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(
+        slot.rpcCalls.find(
+          (call) => call.method === "connections.setClientCredentials",
+        )?.input,
+      ).toEqual({
+        connection: notes.id,
+        clientId: "bb-machine",
+        secret: "s3cret",
+        authorizationServer: B,
+      }),
+    );
+  });
+
   it("says when bb could not reach the token endpoint, and shows that there is no token yet", async () => {
     const { slot } = machineWorld(
       { ...machine, hasToken: false },
@@ -911,6 +962,152 @@ describe("Settings: signing in", () => {
       slot.rpcCalls.find((call) => call.method === "connections.signOut")
         ?.input,
     ).toEqual({ connection: "mcpc_notes" });
+  });
+
+  const SERVER_A = "https://auth.notes.example";
+  const SERVER_B = "https://login.example/tenants/notes";
+  const choose = {
+    status: "choose_server",
+    message: "Notes lists 2 authorization servers. Choose where to sign in.",
+    options: [
+      { url: SERVER_A, label: SERVER_A },
+      { url: `${SERVER_B}/`, label: SERVER_B },
+    ],
+    current: null,
+    previous: null,
+    resourceName: "Notes API",
+  };
+  const opened = {
+    status: "open",
+    authorizationUrl: AUTHORIZE,
+    expiresAt: 2_000_000_000_000,
+  };
+  const signInInputs = (slot: ReturnType<typeof signInWorld>["slot"]) =>
+    slot.rpcCalls
+      .filter((call) => call.method === "connections.signIn")
+      .map((call) => call.input);
+
+  it("asks which authorization server to sign in at, and signs in only where the person clicked", async () => {
+    const { slot } = signInWorld({
+      "connections.signIn": (input) =>
+        (input as { authorizationServer?: string }).authorizationServer ===
+        undefined
+          ? choose
+          : opened,
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in to Notes" }),
+    );
+    await slot.findByText(choose.message);
+    expect(slot.navigateCalls).toEqual([]);
+    expect(
+      slot
+        .getAllByRole("radio")
+        .map((radio) => radio.getAttribute("aria-checked")),
+    ).toEqual(["false", "false"]);
+    const button = slot.getByRole("button", { name: "Sign in to Notes" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      slot.getAllByRole("radio")[1]?.compareDocumentPosition(button) ?? 0,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(slot.getByRole("radio", { name: SERVER_B }));
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(button);
+    await slot.findByText("Finish signing in in the tab that opened.");
+    expect(signInInputs(slot)).toEqual([
+      { connection: "mcpc_notes", origin: window.location.origin },
+      {
+        connection: "mcpc_notes",
+        origin: window.location.origin,
+        authorizationServer: `${SERVER_B}/`,
+      },
+    ]);
+    expect(slot.navigateCalls).toEqual([{ method: "openUrl", url: AUTHORIZE }]);
+  });
+
+  it("says when the server moved to another authorization server, and signs in there only after the person confirms", async () => {
+    const moved = {
+      ...choose,
+      message: `Notes now signs in at ${SERVER_B} instead of ${SERVER_A}.`,
+      options: [{ url: SERVER_B, label: SERVER_B }],
+      previous: { url: SERVER_A, label: SERVER_A },
+      resourceName: null,
+    };
+    const { slot } = signInWorld({
+      "connections.signIn": (input) =>
+        (input as { authorizationServer?: string }).authorizationServer ===
+        undefined
+          ? moved
+          : opened,
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Sign in to Notes" }),
+    );
+    await slot.findByText(moved.message);
+    expect(slot.navigateCalls).toEqual([]);
+    expect(
+      slot.getByRole("radio", { name: SERVER_B }).getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.click(slot.getByRole("button", { name: "Sign in to Notes" }));
+    await slot.findByText("Finish signing in in the tab that opened.");
+    expect(signInInputs(slot).at(-1)).toEqual({
+      connection: "mcpc_notes",
+      origin: window.location.origin,
+      authorizationServer: SERVER_B,
+    });
+  });
+
+  it("shows where it is signed in, and Change server lets the person pick another one", async () => {
+    const { slot } = signInWorld(
+      {
+        "connections.list": () => ({
+          connections: [
+            {
+              ...notes,
+              signIn: signedIn,
+              authorizationServer: {
+                authorizationServer: `${SERVER_B}/`,
+                label: SERVER_B,
+                listed: 2,
+              },
+            },
+          ],
+          projects: [],
+        }),
+        "connections.test": () => reached,
+        "connections.signIn": (input) =>
+          (input as { chooseAgain?: boolean }).chooseAgain === true
+            ? { ...choose, current: `${SERVER_B}/` }
+            : opened,
+      },
+      { signedIn: true, signIn: signedIn },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    await slot.findByText(`Signed in at ${SERVER_B} · renews by itself`);
+    fireEvent.click(slot.getByRole("button", { name: "Change server" }));
+    await slot.findByText(choose.message);
+    expect(
+      slot
+        .getByRole("radio", { name: /tenants\/notes\s*· in use$/u })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.click(slot.getByRole("radio", { name: SERVER_A }));
+    fireEvent.click(slot.getByRole("button", { name: "Sign in again" }));
+    await slot.findByText("Finish signing in in the tab that opened.");
+    expect(signInInputs(slot)).toEqual([
+      {
+        connection: "mcpc_notes",
+        origin: window.location.origin,
+        chooseAgain: true,
+      },
+      {
+        connection: "mcpc_notes",
+        origin: window.location.origin,
+        authorizationServer: SERVER_A,
+      },
+    ]);
   });
 
   it("shows why a sign-in did not finish", async () => {
@@ -2130,6 +2327,7 @@ describe.each([
       signedIn: false,
       needsSignIn: false,
       credentialsRefused: false,
+      machineNoToken: false,
     };
   }
 
@@ -2163,6 +2361,22 @@ describe.each([
       ? renderSlot(threadSection(), props, options)
       : renderSlot(threadInfoSection(), props, options);
   }
+
+  it("says No token yet, not Can't reach, for a machine sign-in that has no token yet", async () => {
+    const slot = threadWorld(
+      () => [{ ...threadEntry(linear, true), machineNoToken: true }],
+      {
+        "connections.test": () => ({
+          ok: false,
+          reason: "unreachable",
+          error:
+            "bb couldn't reach the sign-in server https://auth.linear.example to get a token: fetch failed. bb will try again on the next call.",
+        }),
+      },
+    );
+    await slot.findByText("No token yet");
+    expect(slot.queryByText("Can't reach")).toBeNull();
+  });
 
   it("says so when a server refused bb's client credentials", async () => {
     const slot = threadWorld(() => [
