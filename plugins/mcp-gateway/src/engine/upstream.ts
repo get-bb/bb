@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import {
   Client,
   ProtocolError,
@@ -13,7 +14,8 @@ import type {
 } from "@modelcontextprotocol/client";
 import { createAddressGuard, systemResolve } from "../oauth/guard.js";
 import type { Resolve } from "../oauth/guard.js";
-import type { Extensions } from "./extensions.js";
+import type { Extensions, JsonObject } from "./extensions.js";
+import { captureTasks, placeholderNonce } from "./tasks.js";
 
 export type ProtocolEra = "modern" | "legacy";
 
@@ -69,6 +71,22 @@ export interface UpstreamInfo {
 
 const MODERN_VERSION = "2026-07-28";
 const STANDALONE_STREAM_WAIT_MS = 2_000;
+const CAPTURED_TASK_TTL_MS = 10 * 60_000;
+
+function rpcMethodOf(body: unknown): string | null {
+  if (typeof body !== "string") return null;
+  try {
+    const message: unknown = JSON.parse(body);
+    return typeof message === "object" &&
+      message !== null &&
+      "method" in message &&
+      typeof message.method === "string"
+      ? message.method
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 export class Upstream {
   readonly #options: UpstreamOptions;
@@ -77,6 +95,8 @@ export class Upstream {
   readonly #requestScopes = new Map<string, CallScope>();
 
   readonly #running = new Set<CallScope>();
+
+  readonly #tasks = new Map<string, JsonObject>();
   #lastUsed = Date.now();
   #connecting: Promise<Client> | null = null;
   #info: UpstreamInfo | null = null;
@@ -121,6 +141,14 @@ export class Upstream {
       this.#running.delete(scope);
       this.#lastUsed = Date.now();
     }
+  }
+
+  takeTask(result: unknown): JsonObject | null {
+    const nonce = placeholderNonce(result);
+    if (nonce === null) return null;
+    const task = this.#tasks.get(nonce);
+    this.#tasks.delete(nonce);
+    return task ?? null;
   }
 
   get idleSince(): number {
@@ -279,7 +307,11 @@ export class Upstream {
           this.#standaloneStreamOpened();
         }
       }
-      const response = await send(input, init);
+      const sent = await send(input, init);
+      const response =
+        rpcMethodOf(init?.body) === "tools/call"
+          ? await captureTasks(sent, (task) => this.#stashTask(task))
+          : sent;
       const type = response.headers.get("content-type") ?? "";
       if (
         scope === undefined ||
@@ -294,6 +326,13 @@ export class Upstream {
         headers: response.headers,
       });
     };
+  }
+
+  #stashTask(task: JsonObject): string {
+    const nonce = randomUUID();
+    this.#tasks.set(nonce, task);
+    setTimeout(() => this.#tasks.delete(nonce), CAPTURED_TASK_TTL_MS).unref();
+    return nonce;
   }
 
   #tagStream(scope: CallScope): TransformStream<Uint8Array, Uint8Array> {

@@ -187,7 +187,10 @@ export function setUpGateway(
   const switches = createAccessStore(db);
   const tokens = createSessionTokens(box, { db });
   for (const event of ["thread.archived", "thread.deleted"] as const) {
-    bb.events.on(event, ({ thread }) => tokens.revokeThread(thread.id));
+    bb.events.on(event, ({ thread }) => {
+      tokens.revokeThread(thread.id);
+      void gateway.threadEnded(thread.id);
+    });
   }
   const log = (event: string, detail?: Record<string, unknown>): void =>
     bb.log.info(

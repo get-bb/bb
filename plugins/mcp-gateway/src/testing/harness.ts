@@ -53,6 +53,7 @@ export function createTestRig(input: {
       | "extensions"
       | "now"
       | "parkTtlMs"
+      | "taskHoldMs"
     >
   >;
 
@@ -60,6 +61,7 @@ export function createTestRig(input: {
 
   skills?: string[];
   toolsOnly?: string[];
+  tasks?: string[];
 
   headers?: Record<string, Record<string, string>>;
   requireHeader?: Record<string, { name: string; value: string }>;
@@ -76,6 +78,7 @@ export function createTestRig(input: {
       notes: input.notes?.includes(slug) === true,
       skills: input.skills?.includes(slug) === true,
       toolsOnly: input.toolsOnly?.includes(slug) === true,
+      tasks: input.tasks?.includes(slug) === true,
       ...(required === undefined ? {} : { requireHeader: required }),
     });
     servers[slug] = server;
@@ -203,12 +206,16 @@ export async function modernRequest(
     method: string;
     params: Record<string, unknown>;
     elicitation?: boolean;
+    extensions?: Record<string, Record<string, unknown>>;
   },
 ): Promise<z.infer<typeof rpcReplySchema> & { status: number }> {
+  const named = input.params.name ?? input.params.taskId ?? input.params.uri;
   const name: Record<string, string> =
-    typeof input.params.name === "string"
-      ? { "mcp-name": input.params.name }
-      : {};
+    typeof named === "string" ? { "mcp-name": named } : {};
+  const capabilities = {
+    ...(input.elicitation === false ? {} : { elicitation: { form: {} } }),
+    ...(input.extensions === undefined ? {} : { extensions: input.extensions }),
+  };
   const response = await gateway.handle(
     new Request("http://gateway.test/mcp", {
       method: "POST",
@@ -231,8 +238,7 @@ export async function modernRequest(
               name: "raw",
               version: "1.0.0",
             },
-            "io.modelcontextprotocol/clientCapabilities":
-              input.elicitation === false ? {} : { elicitation: { form: {} } },
+            "io.modelcontextprotocol/clientCapabilities": capabilities,
           },
         },
       }),
