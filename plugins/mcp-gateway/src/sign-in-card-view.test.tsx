@@ -57,6 +57,21 @@ function render(
 }
 
 describe("the sign-in card", () => {
+  it.each([
+    ["to read the notes", "to read the notes. bb keeps"],
+    ["  to read the notes  ", "to read the notes. bb keeps"],
+    ["Is this fine?", "Is this fine? bb keeps"],
+    ['It said "read the notes."', 'It said "read the notes." bb keeps'],
+    ["   ", "bb keeps"],
+  ])("ends the agent's reason %j as a sentence", (reason, start) => {
+    const slot = render({}, [], { count: 0 }, { ...payload, reason });
+    const line = slot.getByText(
+      /bb keeps the token; the agent never sees it\./u,
+    );
+    expect(line.textContent?.trim().startsWith(start)).toBe(true);
+    expect(line.textContent).not.toMatch(/\.\. |\?\. /u);
+  });
+
   it("opens the sign-in page and answers once the sign-in comes back", async () => {
     const answers: unknown[] = [];
     const slot = render(
