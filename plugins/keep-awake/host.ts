@@ -1,8 +1,10 @@
 import { experimental_spawnHostProcess as spawn } from "@get-bb/plugin-sdk/process";
 import {
-  experimental_defineHostEntry,
-  type ExperimentalHostWorkerLease,
-} from "@get-bb/plugin-sdk/host";
+  defineHostPlugin,
+  type HostContext,
+  type HostHandlers,
+  type HostWorkerLease,
+} from "@get-bb/plugin-sdk/next";
 import { keepAwakeHostContract } from "./contract.js";
 
 const CAFFEINATE_COMMAND = "/usr/bin/caffeinate";
@@ -58,13 +60,15 @@ interface KeepAwakeHostDependencies {
   ): KeepAwakeChild;
 }
 
-export function createKeepAwakeHostEntry(deps: KeepAwakeHostDependencies) {
+export function keepAwakeHost(
+  ctx: HostContext,
+  deps: KeepAwakeHostDependencies,
+): HostHandlers<typeof keepAwakeHostContract> {
   let child: KeepAwakeChild | null = null;
-  let lifecycleSignal: AbortSignal | null = null;
   let desiredEnabled = false;
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
   let restartDelayMs = RESTART_DELAY_MS;
-  let workerLease: ExperimentalHostWorkerLease | null = null;
+  let workerLease: HostWorkerLease | null = null;
   const command = keepAwakeCommand(deps.platform, deps.pid);
   const now = deps.now ?? Date.now;
 
@@ -87,11 +91,7 @@ export function createKeepAwakeHostEntry(deps: KeepAwakeHostDependencies) {
   }
 
   function scheduleRestart(): void {
-    if (
-      restartTimer !== null ||
-      !desiredEnabled ||
-      lifecycleSignal?.aborted === true
-    ) {
+    if (restartTimer !== null || !desiredEnabled || ctx.signal.aborted) {
       return;
     }
     const delayMs = restartDelayMs;
@@ -108,7 +108,7 @@ export function createKeepAwakeHostEntry(deps: KeepAwakeHostDependencies) {
       restartTimer !== null ||
       !desiredEnabled ||
       command === null ||
-      lifecycleSignal?.aborted === true
+      ctx.signal.aborted
     ) {
       return;
     }
@@ -140,44 +140,37 @@ export function createKeepAwakeHostEntry(deps: KeepAwakeHostDependencies) {
     releaseWorkerLease();
   }
 
-  function bindLifecycle(signal: AbortSignal): void {
-    if (lifecycleSignal === signal) return;
-    lifecycleSignal = signal;
-    signal.addEventListener("abort", disposeState, { once: true });
-  }
+  ctx.effect(() => disposeState);
 
   function status(): { enabled: boolean; supported: boolean } {
     return { enabled: child !== null, supported: command !== null };
   }
 
-  return experimental_defineHostEntry({
-    contract: keepAwakeHostContract,
-    handlers: {
-      setEnabled(input, context) {
-        bindLifecycle(context.lifecycle.signal);
-        desiredEnabled = command !== null && input.enabled;
-        if (!desiredEnabled) {
-          restartDelayMs = RESTART_DELAY_MS;
-          clearRestart();
-          stop();
-          releaseWorkerLease();
-          return status();
-        }
-        workerLease ??= context.experimental_retainWorker();
-        start();
+  return {
+    setEnabled(input, call) {
+      desiredEnabled = command !== null && input.enabled;
+      if (!desiredEnabled) {
+        restartDelayMs = RESTART_DELAY_MS;
+        clearRestart();
+        stop();
+        releaseWorkerLease();
         return status();
-      },
+      }
+      workerLease ??= call.retainWorker();
+      start();
+      return status();
     },
-    dispose() {
-      disposeState();
-    },
-  });
+  };
 }
 
-export default createKeepAwakeHostEntry({
-  pid: process.pid,
-  platform: process.platform,
-  spawn(command, args, options) {
-    return spawn(command, [...args], options);
-  },
+export default defineHostPlugin({
+  contract: keepAwakeHostContract,
+  apply: (ctx) =>
+    keepAwakeHost(ctx, {
+      pid: process.pid,
+      platform: process.platform,
+      spawn(command, args, options) {
+        return spawn(command, [...args], options);
+      },
+    }),
 });
