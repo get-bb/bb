@@ -2618,6 +2618,15 @@ describe("Settings: a connection's activity and logs", () => {
     fireEvent.click(tab);
   }
 
+  it("scrolls the connection's tab bar on its own, so a phone's page does not scroll sideways", async () => {
+    const slot = activityWorld({ "activity.calls": () => ({ calls: [] }) });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+    const list = await slot.findByRole("tablist");
+    expect(list.className).toContain("w-max");
+    expect(list.parentElement?.className).toContain("overflow-x-auto");
+    expect(list.parentElement?.className).toContain("max-w-full");
+  });
+
   it("lists each call with its thread, tool, outcome and time, and never what was sent", async () => {
     const asked: unknown[] = [];
     const slot = activityWorld({

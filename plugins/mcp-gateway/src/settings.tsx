@@ -749,23 +749,25 @@ function ConnectionPage({
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="tools">
-            Tools
-            {review.pending === 0 ? null : (
-              <span
-                aria-label={changesLabel(review.pending)}
-                className="ml-1.5 rounded-full bg-warning/25 px-1.5 text-xs text-warning-text"
-              >
-                {review.pending}
-              </span>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="skills">Skills</TabsTrigger>
-          <TabsTrigger value="activity">Activity</TabsTrigger>
-          <TabsTrigger value="logs">Logs</TabsTrigger>
-        </TabsList>
+        <div className="max-w-full overflow-x-auto">
+          <TabsList className="w-max">
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="tools">
+              Tools
+              {review.pending === 0 ? null : (
+                <span
+                  aria-label={changesLabel(review.pending)}
+                  className="ml-1.5 rounded-full bg-warning/25 px-1.5 text-xs text-warning-text"
+                >
+                  {review.pending}
+                </span>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="skills">Skills</TabsTrigger>
+            <TabsTrigger value="activity">Activity</TabsTrigger>
+            <TabsTrigger value="logs">Logs</TabsTrigger>
+          </TabsList>
+        </div>
         <TabsContent value="overview">
           <div>
             <Detail label="Status">
