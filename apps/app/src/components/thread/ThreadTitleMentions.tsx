@@ -1067,7 +1067,10 @@ function ThreadTitleMentionsContent({
         threadId={segment.unresolvedThreadId}
       />
     ) : segment.resource === null || segment.serializedText === null ? (
-      <span key={`${index}:text`} className="truncate whitespace-pre">
+      <span
+        key={`${index}:text`}
+        className="overflow-hidden text-ellipsis whitespace-pre"
+      >
         {highlightedText(segment.text, segmentOffset, highlightRanges)}
       </span>
     ) : (
