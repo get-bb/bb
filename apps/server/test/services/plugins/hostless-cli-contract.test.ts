@@ -129,6 +129,9 @@ const EXEMPT: Record<string, string> = {
     "where a scheduled script runs; script automations run on the bb server's machine, and the option says so",
   "mcp-gateway:project-path":
     "an absolute path read on the same --machine as mcp-gateway:host, covered in plugins/mcp-gateway/src/import/plugin.test.ts",
+  "mcp-gateway:cwd":
+    "the absolute working directory of a local MCP command on the connection's machine; never read as a local file",
+  "mcp-gateway:home-dir": "a boolean (run the command in the home directory)",
   "automations:output": "not a path",
   "mcp-gateway:host":
     "covered in plugins/mcp-gateway/src/import/plugin.test.ts; its server pulls a module Node cannot type-strip under node_modules",
