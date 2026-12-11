@@ -1961,6 +1961,40 @@ describe("Thread: the connections chip above the composer", () => {
     });
   });
 
+  it("lets a tap anywhere on a row flip its switch, with touch-sized targets only on a coarse pointer", async () => {
+    const set: unknown[] = [];
+    const slot = row(() => [entry(linear, true), entry(figma, false)], {
+      "access.setThread": (input) => {
+        set.push(input);
+        return { connection: figma };
+      },
+    });
+    const chip = await slot.findByRole("button", {
+      name: "MCP connections: 1 connection",
+    });
+    expect(chip.parentElement?.className).toContain(
+      "max-md:pointer-coarse:[&>button]:min-h-10",
+    );
+    fireEvent.click(chip);
+    const figmaSwitch = await slot.findByRole("switch", {
+      name: "Figma in this thread",
+    });
+    const label = slot.getByText("Figma").closest("label");
+    expect(label?.getAttribute("for")).toBe(figmaSwitch.id);
+    const rowElement = label?.closest("li");
+    expect(rowElement?.className).toContain("h-6");
+    expect(rowElement?.className).toContain("max-md:pointer-coarse:h-10");
+    fireEvent.click(slot.getByText("Figma"));
+    await waitFor(() =>
+      expect(set).toEqual([
+        { threadId: "thr_chip", connection: figma.id, override: "on" },
+      ]),
+    );
+    expect(slot.getByRole("button", { name: "Manage" }).className).toContain(
+      "max-md:pointer-coarse:min-h-10",
+    );
+  });
+
   it("stays while every connection is switched off, so one can be turned back on", async () => {
     const slot = row(() => [entry(linear, false)]);
     await slot.findByRole("button", {
