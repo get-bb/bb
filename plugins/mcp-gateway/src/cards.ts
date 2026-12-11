@@ -58,6 +58,7 @@ export const approvalPayloadSchema = z.strictObject({
   reason: z.string().nullable(),
   approveLabel: z.string(),
   destructive: z.boolean(),
+  cardAddress: z.string().optional(),
 });
 export type ApprovalPayload = z.infer<typeof approvalPayloadSchema>;
 

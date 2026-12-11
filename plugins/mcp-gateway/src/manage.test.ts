@@ -216,6 +216,7 @@ describe("an agent adds a connection", () => {
     expect(entry.threadId).toBe("thr_a1");
     expect(payload.title).toBe("Add Docs?");
     expect(payload.digest).toMatch(/^[0-9a-f]{64}$/u);
+    expect(payload.cardAddress).toBe(url);
     expect(payload.rows.map((row) => [row.label, row.value])).toEqual([
       ["Address", url],
       ["Sign-in", "None, or a sign-in if the server asks for one"],

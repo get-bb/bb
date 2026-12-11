@@ -17,6 +17,7 @@ import {
   type ThreadsChoice,
 } from "./cards.js";
 import { KeyArea, KeyField, keyProblem } from "./key-field.js";
+import { ShowServerCard } from "./server-card-view.js";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -230,6 +231,9 @@ export function ApprovalCard({
             </li>
           ))}
         </ul>
+      )}
+      {payload.cardAddress === undefined ? null : (
+        <ShowServerCard address={payload.cardAddress} />
       )}
       <p className="text-xs text-muted-foreground">
         {payload.requestedBy}
