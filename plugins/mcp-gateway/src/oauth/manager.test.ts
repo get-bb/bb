@@ -1141,7 +1141,7 @@ describe("signing in as a machine with client credentials", () => {
       secret: SECRET,
     });
     const unreachable =
-      "bb couldn't reach down.localhost to get a token: fetch failed. bb will try again on the next call.";
+      "bb couldn't reach the sign-in server http://down.localhost to get a token: fetch failed. bb will try again on the next call.";
     expect(await made.gateway.probe(made.target)).toEqual({
       ok: false,
       error: unreachable,
@@ -1158,7 +1158,7 @@ describe("signing in as a machine with client credentials", () => {
     made.auth.moveTokenEndpoint(null);
     made.auth.failTokenRequests(503);
     expect(await made.echo("y")).toMatch(
-      /^bb couldn't get a token from auth\.localhost: .+\. bb will try again on the next call\.$/u,
+      /^bb couldn't get a token from the sign-in server http:\/\/auth\.localhost: .+\. bb will try again on the next call\.$/u,
     );
     expect(made.manager.machines().get(made.connection.id)).toMatchObject({
       refusedAt: null,
