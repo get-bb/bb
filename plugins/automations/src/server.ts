@@ -1,4 +1,4 @@
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { experimental_definePlugin } from "@get-bb/plugin-sdk/next";
 import { listRunningAutomationRuns, migrations } from "./data.js";
 import { ingestLegacyImport } from "./legacy-import.js";
 import { pluginDataDirFromDb } from "./path.js";
@@ -13,54 +13,58 @@ import { createScriptRunScope } from "./script-runner.js";
 import { createAutomationService } from "./service.js";
 import { sleep, sweepDueAutomations, SWEEP_INTERVAL_MS } from "./sweep.js";
 
-export default async function plugin(bb: BbPluginApi) {
-  const db = bb.storage.database();
-  bb.storage.migrate(db, migrations);
-  const pluginDataDir = pluginDataDirFromDb(db);
-  await ingestLegacyImport({ bb, db, pluginDataDir });
-  const scriptRuns = createScriptRunScope();
-  bb.onDispose(() => scriptRuns.stop());
+export default experimental_definePlugin({
+  async apply(ctx) {
+    const bb = ctx.legacy;
+    const db = ctx.storage.database();
+    ctx.storage.migrate(db, migrations);
+    const pluginDataDir = pluginDataDirFromDb(db);
+    await ingestLegacyImport({ bb, db, pluginDataDir });
+    const scriptRuns = createScriptRunScope();
+    ctx.effect(() => () => scriptRuns.stop());
 
-  const service = createAutomationService({
-    bb,
-    db,
-    pluginDataDir,
-    scriptRuns,
-  });
+    const service = createAutomationService({
+      bb,
+      db,
+      pluginDataDir,
+      scriptRuns,
+    });
 
-  bb.rpc.register(automationRpcContract, createRpcHandlers(service));
-  registerAutomationCli({ bb, service });
+    bb.rpc.register(automationRpcContract, createRpcHandlers(service));
+    registerAutomationCli({ bb, service });
 
-  bb.events.on("experimental_thread.settled", (event) => {
-    settleAutomationRunsForThread(bb, db, event);
-  });
+    ctx.on("experimental_thread.settled", (event) => {
+      settleAutomationRunsForThread(bb, db, event);
+    });
 
-  bb.background.service("automation-sweep", {
-    async start(signal) {
-      let uncheckedRuns: ReadonlySet<string> = new Set(
-        listRunningAutomationRuns(db).map((run) => run.id),
-      );
-      let serverHostId: string | null = null;
-      while (!signal.aborted) {
-        try {
-          if (uncheckedRuns.size > 0) {
-            uncheckedRuns = await reconcileRunningAutomationRuns(
-              bb,
-              db,
-              uncheckedRuns,
-            );
+    bb.background.service("automation-sweep", {
+      async start(signal) {
+        let uncheckedRuns: ReadonlySet<string> = new Set(
+          listRunningAutomationRuns(db).map((run) => run.id),
+        );
+        let serverHostId: string | null = null;
+        while (!signal.aborted) {
+          try {
+            if (uncheckedRuns.size > 0) {
+              uncheckedRuns = await reconcileRunningAutomationRuns(
+                bb,
+                db,
+                uncheckedRuns,
+              );
+            }
+            serverHostId ??= (await bb.sdk.system.config()).primaryHostId;
+            await sweepDueAutomations(bb, db, {
+              getRetryDecisions: () => ctx.get("provider-retry:decisions"),
+              pluginDataDir,
+              serverHostId,
+              scriptRuns,
+            });
+          } catch (error) {
+            ctx.logger.error(`Automation sweep failed: ${errorMessage(error)}`);
           }
-          serverHostId ??= (await bb.sdk.system.config()).primaryHostId;
-          await sweepDueAutomations(bb, db, {
-            pluginDataDir,
-            serverHostId,
-            scriptRuns,
-          });
-        } catch (error) {
-          bb.log.error(`Automation sweep failed: ${errorMessage(error)}`);
+          await sleep(SWEEP_INTERVAL_MS, signal);
         }
-        await sleep(SWEEP_INTERVAL_MS, signal);
-      }
-    },
-  });
-}
+      },
+    });
+  },
+});

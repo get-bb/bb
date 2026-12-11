@@ -61,12 +61,15 @@ import { sweepDueAutomations } from "./sweep.js";
 import { createAutomationService } from "./service.js";
 import { registerAutomationCli } from "./cli.js";
 import { automationScriptDir, scriptsRoot } from "./script-files.js";
-import plugin from "./server.js";
+import { experimental_testFactory } from "@get-bb/plugin-sdk/next";
+import entry from "./server.js";
 import {
   automationDetailResponseSchema,
   automationRunListResponseSchema,
   automationRunRpcResponseSchema,
 } from "./rpc-types.js";
+
+const plugin = experimental_testFactory(entry);
 
 const BASH_SCRIPT_RUNS_ARE_POSIX_ONLY =
   "script automations spawn `bash` by name, which Windows does not provide";

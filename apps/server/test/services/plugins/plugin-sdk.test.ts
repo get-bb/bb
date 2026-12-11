@@ -439,6 +439,66 @@ describe("plugin bb.sdk bind gate", () => {
       expect(service.getApi("observer")).toBeDefined();
     });
 
+    it("keeps the forkable Automations contract in sync with Provider Retry", async () => {
+      const source = (path: string) =>
+        readFile(
+          new URL("../../../../../plugins/" + path, import.meta.url),
+          "utf8",
+        );
+      expect(
+        await source("automations/src/provider-retry-contract.ts"),
+      ).toEqual(await source("provider-retry/src/service-contract.ts"));
+    });
+
+    it("serves the same stored Provider Retry decision through Context, the legacy RPC and CLI", async () => {
+      const id = "provider-retry";
+      expect(await service.installOfficialPlugin(id)).toMatchObject({
+        status: "running",
+      });
+      const diagnostic = {
+        requestId: "request",
+        observedAt: 123,
+        availability: { kind: "not-routed" },
+        decision: { kind: "decline", reason: "not-retryable" },
+      };
+      await requireApi(service, id).storage.kv.set(
+        "decision:thread",
+        diagnostic,
+      );
+      expect(
+        await install(
+          "local-reader",
+          next(`
+        trace.push((await ctx.get("provider-retry:decisions").getDecision("thread")).requestId)
+      `),
+        ),
+      ).toMatchObject({ status: "running" });
+      expect(trace).toEqual(["request"]);
+      const rpc = service.getRpcHandler(id, "decision.get");
+      if (rpc.outcome !== "found") throw new Error("Missing decision.get");
+      expect(
+        await service.invokeRpcHandler(
+          rpc.owner,
+          "decision.get",
+          rpc.value,
+          { threadId: "thread" },
+          { kind: "plugin", pluginId: "workflows" },
+          { id: getOwnerUserId(db) },
+          null,
+        ),
+      ).toEqual({ ok: true, result: diagnostic });
+      const result = await service.runCliCommand(
+        id,
+        ["explain", "thread", "--json"],
+        {},
+      );
+      expect(result.exitCode).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({
+        threadId: "thread",
+        diagnostic,
+      });
+    });
+
     it("rejects cycles and foreign namespaces, and never restarts a disabled waiter", async () => {
       await install("reader", reader);
       expect(
