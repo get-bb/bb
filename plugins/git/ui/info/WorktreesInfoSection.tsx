@@ -73,17 +73,18 @@ function WorktreeRow({
   worktree,
   tally,
   grouped,
-  defaultOpen,
+  open,
+  onToggle,
 }: {
   threadId: string;
   projectId: string;
   worktree: Worktree;
   tally: ChangeTally | undefined;
   grouped: boolean;
-  defaultOpen: boolean;
+  open: boolean;
+  onToggle: (environmentId: string) => void;
 }) {
   const openable = worktree.unavailable !== "Removed";
-  const [open, setOpen] = useState(defaultOpen && openable);
   return (
     <li className="list-none" data-worktree={worktree.id}>
       <button
@@ -91,7 +92,7 @@ function WorktreeRow({
         aria-expanded={openable ? open : undefined}
         disabled={!openable}
         title={worktreeTitle(worktree)}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => onToggle(worktree.id)}
         className={cn(
           "group/worktree -mx-1 flex h-6 w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-7",
           openable && "hover:bg-state-hover",
@@ -173,16 +174,27 @@ function MachineHeading({ group }: { group: MachineGroup }) {
   );
 }
 
+const NO_TOGGLES: ReadonlyMap<string, boolean> = new Map();
+
 function Section({
   threadId,
   projectId,
   worktrees,
+  loading,
 }: {
   threadId: string;
   projectId: string;
   worktrees: readonly Worktree[];
+  loading: boolean;
 }) {
   const tallies = useWorktreeTallies(worktrees);
+  const [toggled, setToggled] = useState(NO_TOGGLES);
+  const openByDefault = !loading && worktrees.length === 1;
+  const isOpen = (id: string) => toggled.get(id) ?? openByDefault;
+  const toggle = (id: string) =>
+    setToggled((current) =>
+      new Map(current).set(id, !(current.get(id) ?? openByDefault)),
+    );
   if (worktrees.length === 0) return null;
   const rowFor = (worktree: Worktree, grouped: boolean) => (
     <WorktreeRow
@@ -192,7 +204,8 @@ function Section({
       worktree={worktree}
       tally={tallies.get(worktree.id)}
       grouped={grouped}
-      defaultOpen={worktrees.length === 1}
+      open={worktree.unavailable !== "Removed" && isOpen(worktree.id)}
+      onToggle={toggle}
     />
   );
   return (
@@ -226,11 +239,12 @@ export function WorktreesInfoSection({
   return (
     <ThreadWorktrees
       threadId={threadId}
-      render={(worktrees) => (
+      render={(worktrees, loading) => (
         <Section
           threadId={threadId}
           projectId={projectId}
           worktrees={worktrees}
+          loading={loading}
         />
       )}
     />

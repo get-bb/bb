@@ -501,6 +501,23 @@ describe("the Worktrees section of the Info tab", () => {
     expect(resume).toHaveBeenCalledWith({ hostId: "host-xmimea" });
   });
 
+  it("opens none of several worktrees, even while the others are still loading", async () => {
+    const base = options(["env-ui", "env-pending"]);
+    renderSlot(
+      { component: WorktreesInfoSection },
+      { threadId: THREAD_ID, projectId: "proj-1", environment: null },
+      {
+        ...base,
+        environments: {
+          ...base.environments,
+          "env-pending": { status: "loading", environment: null },
+        },
+      },
+    );
+    await waitFor(() => expect(rows()).toEqual(["Auth UI3 files +48 -6"]));
+    expect(details()).toEqual([]);
+  });
+
   it("lists worktrees on one machine without machine headings, keeps their Machine row, and opens a lone worktree on its own", async () => {
     renderSlot(
       { component: WorktreesInfoSection },
