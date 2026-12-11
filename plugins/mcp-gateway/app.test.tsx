@@ -2773,3 +2773,236 @@ describe("Settings: the organization sign-in", () => {
     ).toBe("false");
   });
 });
+
+const cardPreview = {
+  name: "app.linear/mcp",
+  title: "Linear",
+  version: "2.0.0",
+  description: "Issues, projects and cycles.",
+  icon: null,
+  website: "https://linear.app/",
+  repository: null,
+  keyHeaders: ["Authorization"],
+  remotes: [],
+  cardUrl: "https://mcp.linear.app/mcp/server-card",
+  publishedBy: "cards.linear.app",
+  source: "address" as const,
+};
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function approvalSlot(payload: unknown, preview: (input: unknown) => unknown) {
+  const registration = app.pendingInteractions.find(
+    (candidate) => candidate.id === "approval",
+  );
+  if (registration === undefined) throw new Error("no approval renderer");
+  return renderSlot(
+    registration,
+    {
+      interaction: {
+        id: "pint_card",
+        threadId: "thr_test",
+        title: "card",
+        payload: payload as never,
+        createdAt: 0,
+        expiresAt: null,
+      },
+      submit: async () => undefined,
+      cancel: async () => undefined,
+    },
+    { rpc: { "connections.preview": preview as never } },
+  );
+}
+
+describe("Server Cards", () => {
+  it("Settings shows the server's own card under the address once the field is left", async () => {
+    const asked: unknown[] = [];
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [], projects: [] }),
+          "connections.preview": (input) => {
+            asked.push(input);
+            return { preview: cardPreview, skipped: null };
+          },
+        },
+      },
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    const field = slot.getByLabelText("Server address");
+    fireEvent.change(field, {
+      target: { value: "https://mcp.linear.app/mcp" },
+    });
+    fireEvent.blur(field);
+    const card = await slot.findByRole("region", { name: "Server card" });
+    expect(card.textContent).toContain(
+      "From the server's own card — bb has not checked it.",
+    );
+    expect(card.textContent).toContain("Published by cards.linear.app.");
+    expect(card.textContent).toContain("Asks for a key in Authorization");
+    expect(card.textContent).toContain("Website: linear.app");
+    await pause(700);
+    expect(asked).toEqual([
+      { url: "https://mcp.linear.app/mcp", reach: "person" },
+    ]);
+  });
+
+  it("Settings reads after a pause in typing, never while the address is invalid, and shows nothing without a card", async () => {
+    const asked: unknown[] = [];
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [], projects: [] }),
+          "connections.preview": (input) => {
+            asked.push(input);
+            return { preview: null, skipped: null };
+          },
+        },
+      },
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    const field = slot.getByLabelText("Server address");
+    fireEvent.change(field, { target: { value: "mcp.example.com" } });
+    fireEvent.blur(field);
+    await pause(700);
+    expect(asked).toEqual([]);
+    fireEvent.change(field, {
+      target: { value: "https://mcp.example.com/mcp" },
+    });
+    await pause(300);
+    expect(asked).toEqual([]);
+    await waitFor(() =>
+      expect(asked).toEqual([
+        { url: "https://mcp.example.com/mcp", reach: "person" },
+      ]),
+    );
+    expect(slot.queryByRole("region", { name: "Server card" })).toBeNull();
+  });
+
+  it("Settings drops a card that arrives after the address changed", async () => {
+    let answerFirst: (value: unknown) => void = () => undefined;
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [], projects: [] }),
+          "connections.preview": (input) =>
+            JSON.stringify(input).includes("slow.example")
+              ? new Promise((resolve) => {
+                  answerFirst = resolve;
+                })
+              : {
+                  preview: { ...cardPreview, title: "Second" },
+                  skipped: null,
+                },
+        },
+      },
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    const field = slot.getByLabelText("Server address");
+    fireEvent.change(field, { target: { value: "https://slow.example/mcp" } });
+    fireEvent.blur(field);
+    fireEvent.change(field, { target: { value: "https://fast.example/mcp" } });
+    fireEvent.blur(field);
+    await slot.findByText("Second");
+    answerFirst({ preview: { ...cardPreview, title: "First" }, skipped: null });
+    await pause(50);
+    expect(slot.queryByText("First")).toBeNull();
+    slot.getByText("Second");
+  });
+
+  it("Settings says when the server calls itself something else than its card", async () => {
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({ connections: [], projects: [] }),
+          "connections.preview": () => ({
+            preview: cardPreview,
+            skipped: null,
+          }),
+          "connections.add": () => ({ connection: linear, probe: reached }),
+          "tools.list": () => ({ tools: [], failed: [] }),
+        },
+      },
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Add connection" }),
+    );
+    const field = slot.getByLabelText("Server address");
+    fireEvent.change(field, {
+      target: { value: "https://mcp.linear.app/mcp" },
+    });
+    fireEvent.blur(field);
+    await slot.findByRole("region", { name: "Server card" });
+    fireEvent.click(slot.getByRole("button", { name: "Add connection" }));
+    await slot.findByText(
+      "The server calls itself linear-mcp; its card said Linear.",
+    );
+  });
+
+  it("an agent's add card reads the server's card only when the person asks", async () => {
+    const asked: unknown[] = [];
+    const slot = approvalSlot(
+      { ...addCard, cardAddress: "https://mcp.stripe.com/mcp" },
+      (input) => {
+        asked.push(input);
+        return { preview: cardPreview, skipped: null };
+      },
+    );
+    slot.getByText(
+      "bb asks mcp.stripe.com for it. Nothing is sent until you press it.",
+    );
+    await pause(700);
+    expect(asked).toEqual([]);
+    fireEvent.click(
+      slot.getByRole("button", { name: "Show the server's card" }),
+    );
+    const card = await slot.findByRole("region", { name: "Server card" });
+    expect(card.textContent).toContain(
+      "From the server's own card — bb has not checked it.",
+    );
+    expect(asked).toEqual([
+      { url: "https://mcp.stripe.com/mcp", reach: "agent" },
+    ]);
+  });
+
+  it("an agent's add card says why it shows no card", async () => {
+    const slot = approvalSlot(
+      { ...addCard, cardAddress: "http://10.0.0.5/mcp" },
+      () => ({ preview: null, skipped: "not_public" }),
+    );
+    fireEvent.click(
+      slot.getByRole("button", { name: "Show the server's card" }),
+    );
+    await slot.findByText(
+      "bb reads the card for an agent's proposal only from a public address, and this one is not public.",
+    );
+    cleanup();
+    const none = approvalSlot(
+      { ...addCard, cardAddress: "https://mcp.stripe.com/mcp" },
+      () => ({ preview: null, skipped: null }),
+    );
+    fireEvent.click(
+      none.getByRole("button", { name: "Show the server's card" }),
+    );
+    await none.findByText("bb could not find a card for this server.");
+    cleanup();
+    const other = interactionSlot("approval", addCard);
+    expect(
+      other.queryByRole("button", { name: "Show the server's card" }),
+    ).toBeNull();
+  });
+});
