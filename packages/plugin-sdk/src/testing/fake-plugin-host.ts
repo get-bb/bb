@@ -507,8 +507,8 @@ export interface FakePluginBehaviorDrivers {
    * Call a registered agent tool the way a provider tool-call would:
    * arguments go through the tool's parse step (zod-validated for zod
    * registrations; a parse failure throws), then execute. `ctx` fields
-   * default to "thread-test"/"project-test" and a fresh signal. A name that
-   * is no registered tool goes to the tool source when the last
+   * default to "thread-test"/"project-test"/"call-test" and a fresh signal.
+   * A name that is no registered tool goes to the tool source when the last
    * `experimental_resolveToolSource` listed it, as bb routes it.
    */
   callAgentTool(
@@ -2425,6 +2425,7 @@ function createFakePluginHostInternal(
       return record.execute(parsed.value, {
         threadId: ctx?.threadId ?? "thread-test",
         projectId: ctx?.projectId ?? "project-test",
+        callId: ctx?.callId ?? "call-test",
         signal: ctx?.signal ?? new AbortController().signal,
       });
     },

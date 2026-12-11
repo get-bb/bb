@@ -3802,6 +3802,9 @@ renderers before stabilization.
 Registers `{ kind, component }` to render the expanded body of the plugin's
 own extension rows (`"<pluginId>/<name>"`), of `"tool"` rows from its
 providers, or of a `requestInput` form's history (`"<pluginId>/<rendererId>"`).
+`{ kind: "tool", ownsTool, component }` renders the rows of the plugin's own
+agent tools in any provider's thread (added for MCP Apps, BB-76); the row
+carries `callId`, the same id the tool's `execute` gets as `ctx.callId`.
 The row header stays host-rendered, and a crash falls back to the declarative
 base.
 
@@ -3832,6 +3835,12 @@ Docs: `frontend-renderer-slots.md`, `backend-cli-agents.md` (form rows),
    relies on a web-only upgrade.
 6. **Form rows.** Decide whether form and extension rows need distinct `kind`
    values.
+7. **Agent tool ownership is a claim.** `ownsTool` is answered by the
+   plugin's own frontend code; bb does not check the name against the
+   tools the plugin registered, because tool-source names are per thread and
+   the app has no list of them. A wrong claim only changes which body renders
+   (the first plugin by id wins). Decide whether rows should carry their
+   owning plugin from the server before stabilizing.
 
 ## `experimental_NewThreadComposer` (`@get-bb/plugin-sdk/app`)
 

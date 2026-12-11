@@ -213,7 +213,7 @@ export function resolveTimelineRenderer(
   target:
     | { kind: "extension"; extensionKind: string }
     | { kind: "form"; pluginId: string; rendererId: string }
-    | { kind: "tool"; providerPluginId: string | null },
+    | { kind: "tool"; providerPluginId: string | null; toolName: string },
 ): PluginTimelineRendererSlot | null {
   if (target.kind === "extension") {
     return (
@@ -232,6 +232,18 @@ export function resolveTimelineRenderer(
       ) ?? null
     );
   }
+  const agentToolName = bbAgentToolName(target.toolName);
+  const owner =
+    agentToolName === null
+      ? undefined
+      : registrations.find(
+          (registration) =>
+            registration.kind === "tool" &&
+            claimsAgentTool(registration, agentToolName),
+        );
+  if (owner !== undefined) {
+    return owner;
+  }
   if (target.providerPluginId === null) {
     return null;
   }
@@ -239,9 +251,33 @@ export function resolveTimelineRenderer(
     registrations.find(
       (registration) =>
         registration.kind === "tool" &&
+        registration.ownsTool === undefined &&
         registration.pluginId === target.providerPluginId,
     ) ?? null
   );
+}
+
+const BB_TOOL_SERVER_PREFIX = "bb:";
+
+export function bbAgentToolName(toolName: string): string | null {
+  if (toolName.startsWith(BB_TOOL_SERVER_PREFIX)) {
+    return toolName.slice(BB_TOOL_SERVER_PREFIX.length);
+  }
+  return toolName.includes(":") ? null : toolName;
+}
+
+function claimsAgentTool(
+  registration: PluginTimelineRendererSlot,
+  toolName: string,
+): boolean {
+  if (registration.ownsTool === undefined) {
+    return false;
+  }
+  try {
+    return registration.ownsTool(toolName) === true;
+  } catch {
+    return false;
+  }
 }
 
 export type ResolvedMessageDirective =

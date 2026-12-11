@@ -1733,9 +1733,22 @@ export function collectPluginAppRegistrations(
       experimental_timelineRenderer(registration) {
         const kind = "slots.experimental_timelineRenderer";
         const itemKind = requireTimelineRendererKind(kind, registration?.kind);
-        requireUniqueId(kind, seenIds.timelineRenderer, itemKind);
+        const ownsTool = optionalFunction(
+          kind,
+          "ownsTool",
+          registration.ownsTool,
+        );
+        if (ownsTool !== undefined && itemKind !== "tool") {
+          throw new Error(`${kind}: "ownsTool" is only for kind "tool"`);
+        }
+        requireUniqueId(
+          kind,
+          seenIds.timelineRenderer,
+          ownsTool === undefined ? itemKind : `${itemKind}:ownsTool`,
+        );
         collected.timelineRenderers.push({
           kind: itemKind,
+          ...(ownsTool === undefined ? {} : { ownsTool }),
           component: requireComponent(kind, registration.component),
         });
       },

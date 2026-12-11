@@ -36,6 +36,7 @@ export function runThreadPluginToolCall(
         ctx: {
           threadId: thread.id,
           projectId: thread.projectId,
+          callId: args.callId,
           signal,
         },
       }),
