@@ -274,7 +274,7 @@ export function ThreadContextWindowIndicator({
         sideOffset={8}
         {...contentHoverProps}
         mobileTitle={titleLabel}
-        className="w-auto border-0 bg-transparent p-0 shadow-none max-md:p-0"
+        className="w-auto overflow-visible border-0 bg-transparent p-0 shadow-none max-md:p-0"
       >
         <ThreadContextWindowCard
           usage={usage}

@@ -235,6 +235,36 @@ describe("resolveDesktopBrowserAppCommand", () => {
     ).toBe("browser.focusLocation");
   });
 
+  it("matches macOS Russian Mod+Alt+S when Option produces ASCII z on KeyS", () => {
+    const modAltSBinding: AppKeybindings[number] = {
+      command: "browser.reload",
+      desktopOnly: true,
+      shortcut: {
+        key: "s",
+        mod: true,
+        meta: false,
+        control: false,
+        alt: true,
+        shift: false,
+      },
+      when: { all: ["mainSurface", "browserFocus"], none: [] },
+    };
+    expect(
+      resolveDesktopBrowserAppCommand({
+        input: {
+          altKey: true,
+          ctrlKey: false,
+          code: "KeyS",
+          key: "z",
+          metaKey: true,
+          shiftKey: false,
+        },
+        platform: "darwin",
+        keybindings: [modAltSBinding],
+      }),
+    ).toBe("browser.reload");
+  });
+
   it("uses last-binding precedence and normalizes shifted punctuation", () => {
     const reloadBinding: AppKeybindings[number] = {
       command: "browser.reload",

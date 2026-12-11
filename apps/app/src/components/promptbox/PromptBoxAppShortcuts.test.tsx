@@ -215,4 +215,27 @@ describe("prompt editor app shortcuts", () => {
     expect(testState.calls).toEqual([]);
     expect(event.defaultPrevented).toBe(false);
   });
+
+  it("matches macOS Russian - PC Cmd+Option+S in the composer instead of letting Undo run", () => {
+    vi.spyOn(window.navigator, "platform", "get").mockReturnValue("MacIntel");
+    testState.sidebarShortcut = {
+      key: "s",
+      mod: true,
+      meta: false,
+      control: false,
+      alt: true,
+      shift: false,
+    };
+    const editor = renderComposer();
+
+    const event = pressInEditor(editor, {
+      code: "KeyS",
+      key: "z",
+      metaKey: true,
+      altKey: true,
+    });
+
+    expect(testState.calls).toEqual(["sidebar.toggle"]);
+    expect(event.defaultPrevented).toBe(true);
+  });
 });

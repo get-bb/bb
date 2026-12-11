@@ -181,7 +181,11 @@ import {
   type SourceCodeProps,
   type JsonValue,
 } from "@get-bb/plugin-sdk";
-import { matchesAppShortcutKey, pluginIdSchema } from "@bb/domain";
+import {
+  isMacKeyboardPlatform,
+  matchesAppShortcutKey,
+  pluginIdSchema,
+} from "@bb/domain";
 import {
   assertTestMessageSeq,
   assertTestSettingsTarget,
@@ -2167,7 +2171,12 @@ const testPluginSdkApp = {
       ] ?? null
     );
   },
-  experimental_matchesShortcutKey: matchesAppShortcutKey,
+  experimental_matchesShortcutKey: (event, key) =>
+    matchesAppShortcutKey(
+      event,
+      key,
+      isMacKeyboardPlatform(globalThis.navigator?.platform ?? ""),
+    ),
   experimental_sliceUtf16Head: sliceUtf16Head,
   experimental_searchPickerOptions: testSearchPickerOptions,
   experimental_ImageLightbox: TestImageLightbox,
