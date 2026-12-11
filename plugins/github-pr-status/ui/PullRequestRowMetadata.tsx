@@ -23,6 +23,7 @@ import {
   type GithubCheckStatus,
   type PullRequestMark,
 } from "./display";
+import { listPullRequestLines } from "./pull-request-list";
 import { useRefetchOnShowAndFocus } from "./refetch-on-show";
 
 function checkCounts(pullRequest: PullRequest): string | null {
@@ -162,8 +163,11 @@ export function PullRequestRowMetadata({
     return [row.pullRequest];
   });
   if (pullRequests.length === 0) return null;
-  const shown = pullRequests.slice(0, SHOWN_BADGES);
-  const more = pullRequests.slice(SHOWN_BADGES);
+  const ordered = listPullRequestLines(
+    pullRequests.map((pullRequest) => ({ pullRequest })),
+  ).map((line) => line.entry.pullRequest);
+  const shown = ordered.slice(0, SHOWN_BADGES);
+  const more = ordered.slice(SHOWN_BADGES);
   return (
     <>
       {shown.map((pullRequest) => (

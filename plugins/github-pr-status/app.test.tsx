@@ -309,6 +309,59 @@ describe("pull request row metadata", () => {
     expect(view.queryAllByText("#7001 Change 7001")).toHaveLength(0);
   });
 
+  it("orders a thread's PRs as its card does: by number, a stacked one right after its base", async () => {
+    const base = pullRequest({
+      number: 9434,
+      headRefName: "bb/base",
+      url: "https://github.com/get-bb/bb/pull/9434",
+    });
+    const stacked = pullRequest({
+      number: 9458,
+      baseRefName: "bb/base",
+      headRefName: "bb/stacked",
+      url: "https://github.com/get-bb/bb/pull/9458",
+    });
+    const later = pullRequest({
+      number: 9440,
+      url: "https://github.com/get-bb/bb/pull/9440",
+    });
+    const earlier = pullRequest({
+      number: 9274,
+      url: "https://github.com/get-bb/bb/pull/9274",
+    });
+    const harness = thread(null, "thr_harness", [
+      "env_stacked",
+      "env_later",
+      "env_base",
+      "env_earlier",
+    ]);
+    const view = renderRow(
+      { thread: harness },
+      {
+        env_stacked: { outcome: "available", pullRequest: stacked },
+        env_later: { outcome: "available", pullRequest: later },
+        env_base: { outcome: "available", pullRequest: base },
+        env_earlier: { outcome: "available", pullRequest: earlier },
+      },
+    );
+    const badges = await view.findAllByRole("img", { name: /Pull request #/ });
+    expect(badges.map((badge) => badge.textContent)).toEqual([
+      "#9274",
+      "#9434",
+    ]);
+    fireEvent.pointerEnter(
+      view.getByRole("img", { name: /2 more pull requests/ }),
+    );
+    fireEvent.pointerMove(
+      view.getByRole("img", { name: /2 more pull requests/ }),
+    );
+    const listed = await view.findAllByText(/^#94(58|40) /);
+    expect(listed.map((line) => line.textContent?.slice(0, 5))).toEqual(
+      expect.arrayContaining(["#9458", "#9440"]),
+    );
+    expect(listed[0]?.textContent?.startsWith("#9458")).toBe(true);
+  });
+
   it("ignores the environments a thread with its own environment works in", async () => {
     const view = renderRow(
       { thread: thread("env_row", "thr_row", ["env_made"]) },
