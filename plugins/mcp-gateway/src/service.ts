@@ -46,6 +46,7 @@ export const signInSummarySchema = z.strictObject({
   renews: z.boolean(),
   signedInAt: z.number(),
   needsMoreAccess: z.boolean(),
+  organization: z.boolean(),
 });
 export const launchStateSchema = z.strictObject({
   digest: z.string(),
@@ -88,6 +89,9 @@ export const connectionSchema = storedConnectionSchema.extend({
       label: z.string(),
       listed: z.number(),
     })
+    .nullable(),
+  organization: z
+    .strictObject({ use: z.boolean(), label: z.string() })
     .nullable(),
   projects: z.array(
     z.strictObject({ projectId: z.string(), enabled: z.boolean() }),
@@ -322,8 +326,14 @@ export interface ConnectionAccess {
   target(connection: ResolvedConnection): UpstreamTarget;
   oauth: Pick<
     OAuthManager,
-    "forget" | "summaries" | "needsSignIn" | "machines" | "choices"
+    | "forget"
+    | "summaries"
+    | "needsSignIn"
+    | "machines"
+    | "choices"
+    | "organizationUse"
   >;
+  organization?: { label(): string | null };
   switches: AccessStore;
   launch?: LaunchService;
 
@@ -446,8 +456,17 @@ export function createConnectionService(
       retryAt: state?.retryAt ?? null,
     };
   };
+  const organizationOf = (
+    connection: StoredConnection,
+  ): Connection["organization"] => {
+    const label = access.organization?.label() ?? null;
+    return connection.command !== null || label === null
+      ? null
+      : { use: access.oauth.organizationUse(connection.id), label };
+  };
   const view = (connection: StoredConnection): Connection => ({
     ...connection,
+    organization: organizationOf(connection),
     launch: launchOf(connection),
     signIn: access.oauth.summaries().get(connection.id) ?? null,
     ...signInNeeds(access.oauth.needsSignIn(), connection.id),
@@ -490,6 +509,7 @@ export function createConnectionService(
     const chosen = access.oauth.choices();
     return store.list().map((connection) => ({
       ...connection,
+      organization: organizationOf(connection),
       launch: launchOf(connection),
       signIn: signIns.get(connection.id) ?? null,
       ...signInNeeds(needs, connection.id),

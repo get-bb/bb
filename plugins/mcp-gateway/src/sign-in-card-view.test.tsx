@@ -231,3 +231,65 @@ describe("the sign-in card", () => {
     expect(answers).toEqual([]);
   });
 });
+
+describe("the organization sign-in card", () => {
+  const organizationPayload = {
+    ...payload,
+    need: "organization",
+    reason:
+      "The sign-in to your organization (acme.okta.com) ended. Sign in again so agents in this thread can keep using Notes and the other connections that sign in through it.",
+    organization: { label: "acme.okta.com", covers: 3 },
+  };
+
+  it("signs in to the organization, not the server, and answers once that sign-in comes back", async () => {
+    const answers: unknown[] = [];
+    const slot = render(
+      {
+        "organization.status": () => ({ signedIn: false }),
+        "organization.signIn": () => ({
+          authorizationUrl: "https://acme.okta.com/authorize?x=1",
+          expiresAt: 1,
+        }),
+      },
+      answers,
+      { count: 0 },
+      organizationPayload,
+    );
+    slot.getByText("Sign in to your organization (acme.okta.com)", {
+      selector: "p",
+    });
+    slot.getByText(/One sign-in covers 3 connections\./u);
+    fireEvent.click(
+      slot.getByRole("button", { name: /Sign in with acme\.okta\.com/u }),
+    );
+    await slot.findByText("Finish signing in in the tab that opened.");
+    expect(
+      slot.inspection.rpcCalls.some(
+        (call) => call.method === "connections.signIn",
+      ),
+    ).toBe(false);
+    await slot.emitRealtime("sign-in", {
+      connectionId: "mcpc_notes",
+      outcome: "signed_in",
+      message: null,
+    });
+    expect(answers).toEqual([]);
+    await slot.emitRealtime("sign-in", {
+      connectionId: "@organization",
+      outcome: "signed_in",
+      message: null,
+    });
+    await waitFor(() => expect(answers).toEqual([{ signedIn: true }]));
+  });
+
+  it("answers at once when the organization is already signed in", async () => {
+    const answers: unknown[] = [];
+    render(
+      { "organization.status": () => ({ signedIn: true }) },
+      answers,
+      { count: 0 },
+      organizationPayload,
+    );
+    await waitFor(() => expect(answers).toEqual([{ signedIn: true }]));
+  });
+});

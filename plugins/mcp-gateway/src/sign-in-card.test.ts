@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import plugin, { EXPERIMENT_KEY } from "./server.js";
 import { createSignInPrompt } from "./sign-in-card.js";
+import type { PluginInteractionResult } from "@get-bb/plugin-sdk";
 import {
   createFakeAuthServer,
   protectServer,
@@ -211,6 +212,7 @@ describe("createSignInPrompt", () => {
         url: "https://notes.test/mcp",
       }),
       isSignedIn: () => signedIn,
+      organization: () => null,
       timeoutMs: 1_000,
     });
     const controller = new AbortController();
@@ -229,5 +231,76 @@ describe("createSignInPrompt", () => {
       await prompt.ask({ threadId: "t", connectionId: "c", reason: null }),
     ).toBe("signed_in");
     expect(requests).toHaveLength(1);
+  });
+
+  it("shows one organization card per thread however many connections need it, and answers once the organization is signed in", async () => {
+    let ready = false;
+    const requests: { threadId: string; title: string; payload: unknown }[] =
+      [];
+    const answers: ((value: PluginInteractionResult) => void)[] = [];
+    const prompt = createSignInPrompt({
+      ui: {
+        requestInput: (request) => {
+          requests.push({
+            threadId: request.threadId,
+            title: request.title,
+            payload: request.payload,
+          });
+          return new Promise((resolve) => {
+            answers.push(resolve);
+          });
+        },
+      },
+      connection: (id) => ({ id, name: id, url: `https://${id}.test/mcp` }),
+      isSignedIn: () => false,
+      organization: () => ({ label: "acme.okta.com", covers: 2, ready }),
+      timeoutMs: 1_000,
+    });
+    const asks = [
+      prompt.ask({
+        threadId: "t1",
+        connectionId: "Notes",
+        reason: null,
+        need: "organization",
+      }),
+      prompt.ask({
+        threadId: "t1",
+        connectionId: "Docs",
+        reason: null,
+        need: "organization",
+      }),
+      prompt.ask({
+        threadId: "t2",
+        connectionId: "Docs",
+        reason: null,
+        need: "organization",
+      }),
+    ];
+    await expect.poll(() => requests.length).toBe(2);
+    expect(requests.map((request) => request.threadId)).toEqual(["t1", "t2"]);
+    expect(requests[0]).toMatchObject({
+      title: "Sign in to your organization (acme.okta.com)",
+      payload: {
+        need: "organization",
+        organization: { label: "acme.okta.com", covers: 2 },
+      },
+    });
+    ready = true;
+    for (const answer of answers)
+      answer({ outcome: "submitted", value: { signedIn: true } });
+    expect(await Promise.all(asks)).toEqual([
+      "signed_in",
+      "signed_in",
+      "signed_in",
+    ]);
+    expect(
+      await prompt.ask({
+        threadId: "t3",
+        connectionId: "Notes",
+        reason: null,
+        need: "organization",
+      }),
+    ).toBe("signed_in");
+    expect(requests).toHaveLength(2);
   });
 });

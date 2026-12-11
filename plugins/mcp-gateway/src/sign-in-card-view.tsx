@@ -14,6 +14,7 @@ import { reasonSentence, signInEvent } from "./settings-text.js";
 import { ServerChoice, firstPick } from "./server-choice.js";
 import type { ServerChoiceView } from "./server-choice.js";
 import { signInCardPayloadSchema } from "./sign-in-card.js";
+import { ORGANIZATION_ID } from "./oauth/sign-in-ids.js";
 
 type Contract = typeof rpcContract;
 
@@ -63,14 +64,28 @@ export function SignInCard({
 
   useRealtime("sign-in", (event) => {
     const parsedEvent = signInEvent(event);
-    if (parsedEvent === null || parsedEvent.connectionId !== connectionId)
-      return;
+    const watched = need === "organization" ? ORGANIZATION_ID : connectionId;
+    if (parsedEvent === null || parsedEvent.connectionId !== watched) return;
     if (parsedEvent.outcome === "signed_in") void done();
     else if (parsedEvent.outcome === "failed") {
       setError(parsedEvent.message);
       setPhase("idle");
     }
   });
+
+  useEffect(() => {
+    if (need !== "organization") return;
+    let current = true;
+    void rpc
+      .call("organization.status", {})
+      .then((status) => {
+        if (current && status.signedIn) void finish.current();
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [need, rpc]);
 
   useEffect(() => {
     if (connectionId === null || need !== "sign_in") return;
@@ -113,6 +128,15 @@ export function SignInCard({
     setPhase("starting");
     setError(null);
     try {
+      if (payload.need === "organization") {
+        const opened = await rpc.call("organization.signIn", {
+          origin: window.location.origin,
+        });
+        setUrl(opened.authorizationUrl);
+        navigate.openUrl(opened.authorizationUrl);
+        setPhase("waiting");
+        return;
+      }
       const started = await rpc.call("connections.signIn", {
         connection: payload.connectionId,
         origin: window.location.origin,
@@ -129,6 +153,10 @@ export function SignInCard({
       if (started.status === "needs_client") {
         setNeedsClient(started.message);
         setPhase("idle");
+        return;
+      }
+      if (started.status === "signed_in") {
+        await done();
         return;
       }
       setUrl(started.authorizationUrl);
@@ -156,10 +184,13 @@ export function SignInCard({
   const waiting = phase === "waiting" || phase === "finishing";
   const busy =
     phase === "starting" || phase === "finishing" || phase === "done";
+  const organization = payload.organization ?? null;
   const title =
     payload.need === "more_access"
       ? `${payload.name} needs more access`
-      : `Sign in to ${payload.name}`;
+      : organization !== null
+        ? `Sign in to your organization (${organization.label})`
+        : `Sign in to ${payload.name}`;
 
   return (
     <div className="space-y-3 text-sm">
@@ -176,7 +207,9 @@ export function SignInCard({
           {reasonSentence(payload.reason) === ""
             ? ""
             : `${reasonSentence(payload.reason)} `}
-          bb keeps the token; the agent never sees it.
+          {organization === null
+            ? "bb keeps the token; the agent never sees it."
+            : `One sign-in covers ${organization.covers === 1 ? "this connection" : `${organization.covers} connections`}. bb keeps what it gets; the agent never sees it.`}
         </p>
       </div>
 
@@ -287,7 +320,9 @@ export function SignInCard({
                 ? "Start again"
                 : payload.need === "more_access"
                   ? "Sign in again"
-                  : `Sign in to ${payload.name}`}
+                  : organization !== null
+                    ? `Sign in with ${organization.label}`
+                    : `Sign in to ${payload.name}`}
           <Icon name="ExternalLink" className="size-3.5" />
         </Button>
       </div>

@@ -5,6 +5,7 @@ import {
   RegistrationRejectedError,
   auth,
   computeScopeUnion,
+  discoverAuthorizationServerMetadata,
   createPrivateKeyJwtAuth,
   discoverOAuthProtectedResourceMetadata,
   discoverOAuthServerInfo,
@@ -30,11 +31,16 @@ import {
   CredentialsRefusedError,
   MachineTokenError,
   NeedsSignInError,
+  OrganizationDeniedError,
+  OrganizationNeededError,
+  OrganizationPolicyError,
+  OrganizationTokenError,
   SignInError,
 } from "./errors.js";
 import type { ServerOption } from "./errors.js";
 import { createAddressGuard, systemResolve } from "./guard.js";
 import type { AddressGuard, Resolve } from "./guard.js";
+import type { Organization } from "./org.js";
 import { clientSchema, serverMetadataSchema } from "./store.js";
 import type {
   ClientSource,
@@ -114,6 +120,16 @@ export interface OAuthManager {
   serverOptions(connection: OAuthConnection): Promise<ServerOptions>;
   choices(): Map<string, ChosenServer>;
   machines(): Map<string, MachineState>;
+  organizationUse(connectionId: string): boolean;
+  signInThroughOrganization(
+    connection: OAuthConnection,
+    request: ServerRequest & { client?: { id: string; secret?: string } },
+  ): Promise<"signed_in" | "not_supported">;
+  useOrganization(connection: OAuthConnection, use: boolean): void;
+  annotate(
+    connection: OAuthConnection,
+    options: ServerOption[],
+  ): Promise<ServerOption[]>;
   renewDue(
     connections: readonly OAuthConnection[],
     plan: { aheadMs: number; renews(connectionId: string): boolean },
@@ -122,6 +138,7 @@ export interface OAuthManager {
 
 export interface SignInState extends SignInSummary {
   needsMoreAccess: boolean;
+  organization: boolean;
 }
 
 export type MachineInput =
@@ -140,6 +157,8 @@ export interface OAuthManagerOptions {
   resolve?: Resolve;
   now?: () => number;
   onLapsed?(connection: OAuthConnection): void;
+  organization?: Organization;
+  clientDocument?: () => Promise<string | null>;
 }
 
 export const PENDING_TTL_MS = 10 * 60_000;
@@ -151,6 +170,8 @@ const REFUSED_GRANT_CODES = new Set([
   "invalid_client",
   "unauthorized_client",
 ]);
+const JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+const ID_JAG_PROFILE = "urn:ietf:params:oauth:grant-profile:id-jag";
 const UNKNOWN_CALLBACK =
   "This sign-in link is not valid any more. Start the sign-in again from bb.";
 
@@ -296,6 +317,31 @@ function clientMetadata(redirectUri: string): OAuthClientMetadata {
   };
 }
 
+export function supportsIdJag(metadata: {
+  grant_types_supported?: string[] | undefined;
+  authorization_grant_profiles_supported?: string[] | undefined;
+}): boolean {
+  return (
+    metadata.authorization_grant_profiles_supported?.includes(
+      ID_JAG_PROFILE,
+    ) === true || metadata.grant_types_supported?.includes(JWT_BEARER) === true
+  );
+}
+
+class NotEnterpriseError extends Error {
+  constructor() {
+    super("the authorization server does not take organization grants");
+    this.name = "NotEnterpriseError";
+  }
+}
+
+class GrantRefusedError extends Error {
+  constructor() {
+    super("the authorization server refused the grant");
+    this.name = "GrantRefusedError";
+  }
+}
+
 function isReplayable(init: RequestInit | undefined): boolean {
   const body = init?.body;
   return (
@@ -316,6 +362,25 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
   const refreshing = new Map<string, Promise<StoredGrant>>();
   const lapsed = new Map<string, number>();
   const refused = new Map<string, number>();
+  const org = options.organization;
+  const notEnterprise = new Map<string, number>();
+  const idJagSupport = new Map<string, { supported: boolean; until: number }>();
+
+  function organizationUse(connectionId: string): boolean {
+    if (org === undefined || !org.configured()) return false;
+    if (store.machine(connectionId) !== null) return false;
+    const row = store.enterprise(connectionId);
+    if (row !== null) return row;
+    return store.grant(connectionId) === null;
+  }
+
+  function throughOrganization(connectionId: string): boolean {
+    return (
+      organizationUse(connectionId) &&
+      store.enterprise(connectionId) === true &&
+      store.grant(connectionId) !== null
+    );
+  }
 
   function lapse(connection: OAuthConnection): void {
     if (lapsed.has(connection.id)) return;
@@ -729,6 +794,209 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
     return renewed;
   }
 
+  async function enterpriseGrant(
+    connection: OAuthConnection,
+    staleToken: string | null,
+    request: ServerRequest & { client?: { id: string; secret?: string } } = {},
+  ): Promise<StoredGrant> {
+    if (org === undefined || !org.configured()) throw new NotEnterpriseError();
+    const current = held(connection);
+    if (
+      current !== null &&
+      staleToken !== null &&
+      current.grant.accessToken !== staleToken
+    )
+      return current;
+    const guard = guardFor(connection);
+    const challenge = challenges.get(connection.id);
+    const listed = await listing(connection);
+    const chosen = pick(connection, listed, request);
+    const label = org.label() ?? "your organization";
+    const found: {
+      metadata?: ServerMetadata;
+      resource?: string;
+      scope?: string;
+      tokens?: OAuthTokens;
+      client?: StoredClient;
+    } = {};
+    const provider: OAuthClientProvider = {
+      get redirectUrl() {
+        return undefined;
+      },
+      get clientMetadata() {
+        return {
+          client_name: "bb",
+          redirect_uris: [],
+          grant_types: [JWT_BEARER],
+        };
+      },
+      saveDiscoveryState(state) {
+        const metadata = serverMetadataSchema.safeParse(
+          state.authorizationServerMetadata,
+        );
+        const supported = metadata.success && supportsIdJag(metadata.data);
+        idJagSupport.set(state.authorizationServerUrl, {
+          supported,
+          until: now() + NO_SIGN_IN_TTL_MS,
+        });
+        if (!metadata.success || !supported) throw new NotEnterpriseError();
+        found.metadata = metadata.data;
+      },
+      discoveryState: () => discoveryFor(listed, chosen),
+      saveResourceUrl(resource) {
+        found.resource = resource;
+      },
+      async clientInformation(context) {
+        const issuer = context?.issuer ?? found.metadata?.issuer;
+        if (issuer === undefined) return undefined;
+        if (request.client !== undefined) {
+          found.client = {
+            client_id: request.client.id,
+            ...(request.client.secret === undefined
+              ? {}
+              : { client_secret: request.client.secret }),
+          };
+          store.saveClient(
+            connection.id,
+            issuer,
+            "preregistered",
+            found.client,
+          );
+          return { ...found.client, issuer };
+        }
+        const known = store.client(connection.id, issuer);
+        if (known !== null && known.source === "preregistered") {
+          found.client = known.client;
+          return { ...known.client, issuer };
+        }
+        const document =
+          found.metadata?.client_id_metadata_document_supported === true
+            ? ((await options.clientDocument?.()) ?? null)
+            : null;
+        if (document !== null) {
+          found.client = { client_id: document };
+          return { client_id: document, issuer };
+        }
+        throw new SignInError(
+          "needs_client",
+          `${connection.name} signs in through your organization (${label}), but bb has no client at ${hostOf(issuer)}. Give bb the client ID your organization set up for ${hostOf(issuer)}.`,
+        );
+      },
+      tokens: () => undefined,
+      saveTokens(tokens) {
+        found.tokens = tokens;
+      },
+      redirectToAuthorization() {
+        throw new Error("an organization sign-in never opens a browser here");
+      },
+      saveCodeVerifier() {},
+      codeVerifier() {
+        throw new Error("an organization sign-in has no code verifier");
+      },
+      invalidateCredentials() {
+        throw new GrantRefusedError();
+      },
+      async prepareTokenRequest(scope) {
+        if (scope !== undefined) found.scope = scope;
+        const metadata = found.metadata;
+        if (metadata === undefined) throw new NotEnterpriseError();
+        const assertion = await org.exchange({
+          audience: metadata.issuer,
+          resource: found.resource ?? canonicalResource(connection.url),
+          ...(scope === undefined ? {} : { scope }),
+        });
+        const params = new URLSearchParams({
+          grant_type: JWT_BEARER,
+          assertion,
+        });
+        if (scope !== undefined) params.set("scope", scope);
+        return params;
+      },
+    };
+    const wasEnterprise = store.enterprise(connection.id) === true;
+    const expired =
+      current === null ||
+      (current.expiresAt !== null && current.expiresAt <= now());
+    try {
+      await auth(provider, {
+        serverUrl: connection.url,
+        ...(challenge?.scope === undefined ? {} : { scope: challenge.scope }),
+        ...(challenge?.resourceMetadataUrl === undefined
+          ? {}
+          : { resourceMetadataUrl: new URL(challenge.resourceMetadataUrl) }),
+        fetchFn: guard.fetch,
+      });
+    } catch (error) {
+      if (error instanceof NotEnterpriseError) {
+        notEnterprise.set(connection.id, now() + NO_SIGN_IN_TTL_MS);
+        throw error;
+      }
+      if (error instanceof OrganizationNeededError) {
+        log("oauth-organization-needed", { slug: connection.slug });
+        if (wasEnterprise && expired) dropAndLapse(connection);
+        throw new NeedsSignInError(connection, "organization", org.label());
+      }
+      if (error instanceof OrganizationPolicyError) {
+        log("oauth-organization-denied", { slug: connection.slug });
+        throw new OrganizationDeniedError(
+          connection,
+          error.organization,
+          error.reason,
+        );
+      }
+      if (error instanceof SignInError) throw error;
+      const code = failureCode(error);
+      log("oauth-organization-token-failed", {
+        slug: connection.slug,
+        error: code,
+      });
+      const issuer = found.metadata?.issuer;
+      const server =
+        issuer === undefined
+          ? `${connection.name}'s sign-in server`
+          : hostOf(issuer);
+      const secrets = [found.client?.client_secret, request.client?.secret];
+      if (error instanceof GrantRefusedError || REFUSED_GRANT_CODES.has(code))
+        throw new OrganizationTokenError(
+          connection,
+          `${server} did not accept the grant from your organization (${label}). Check that your organization maps bb's client ${found.client?.client_id ?? ""} at ${server}.`,
+        );
+      throw new OrganizationTokenError(
+        connection,
+        OAuthError.isInstance(error)
+          ? `bb couldn't get a token from ${server} with your organization's grant: ${failureReason(error, secrets)}`
+          : `bb couldn't get a token for ${connection.name} through your organization (${label}): ${networkReason(error, secrets)}`,
+      );
+    }
+    const { metadata, tokens } = found;
+    if (metadata === undefined || tokens === undefined)
+      throw new Error(`bb could not get a token for ${connection.name}`);
+    const kept: OAuthTokens = { ...tokens };
+    delete kept.refresh_token;
+    saveTokens(connection, metadata.issuer, kept, {
+      resource: found.resource ?? canonicalResource(connection.url),
+      requestedScope: found.scope,
+      metadata,
+      fresh: current === null,
+    });
+    lapsed.delete(connection.id);
+    notEnterprise.delete(connection.id);
+    if (!wasEnterprise) store.saveEnterprise(connection.id, true);
+    if (
+      chosen !== undefined &&
+      store.choice(connection.id)?.authorizationServer !== chosen
+    )
+      store.saveChoice(connection.id, chosen, listed.servers.length);
+    log("oauth-organization-token", {
+      slug: connection.slug,
+      issuer: metadata.issuer,
+    });
+    const renewed = held(connection);
+    if (renewed === null)
+      throw new Error(`bb could not get a token for ${connection.name}`);
+    return renewed;
+  }
+
   function refresh(
     connection: OAuthConnection,
     staleToken: string,
@@ -738,6 +1006,18 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
     const attempt = (async (): Promise<StoredGrant> => {
       if (store.machine(connection.id) !== null)
         return machineGrant(connection, staleToken);
+      if (organizationUse(connection.id)) {
+        try {
+          return await enterpriseGrant(connection, staleToken);
+        } catch (error) {
+          if (
+            error instanceof SignInError ||
+            error instanceof NotEnterpriseError
+          )
+            throw new NeedsSignInError(connection);
+          throw error;
+        }
+      }
       const current = held(connection);
       if (current === null) throw new NeedsSignInError(connection);
       if (current.grant.accessToken !== staleToken) return current;
@@ -805,6 +1085,23 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           stored.expiresAt === null ||
           stored.expiresAt <= now() ||
           error instanceof CredentialsRefusedError
+        )
+          throw error;
+        return stored;
+      }
+    }
+    if (stored !== null && organizationUse(connection.id)) {
+      if (
+        stored.expiresAt === null ||
+        stored.expiresAt - REFRESH_EARLY_MS > now()
+      )
+        return stored;
+      try {
+        return await refresh(connection, stored.grant.accessToken);
+      } catch (error) {
+        if (
+          stored.expiresAt <= now() ||
+          error instanceof OrganizationDeniedError
         )
           throw error;
         return stored;
@@ -910,7 +1207,8 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           if (
             response.status !== 403 ||
             grant === null ||
-            store.machine(connection.id) !== null
+            store.machine(connection.id) !== null ||
+            throughOrganization(connection.id)
           )
             return response;
           const challenge = extractWWWAuthenticateParams(response);
@@ -957,6 +1255,21 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           }
           remember();
           await response.body?.cancel();
+          if (
+            organizationUse(connection.id) &&
+            (notEnterprise.get(connection.id) ?? 0) <= now() &&
+            isReplayable(init)
+          ) {
+            const next = await refresh(connection, "");
+            response = await send(next);
+            if (response.status !== 401) return stepUp(response, next);
+            await response.body?.cancel();
+            if (held(connection)?.grant.accessToken === next.grant.accessToken)
+              store.dropGrants(connection.id);
+            throw new Error(
+              `${connection.name} turned away a fresh token it got through your organization`,
+            );
+          }
           throw new NeedsSignInError(connection);
         }
         remember();
@@ -968,7 +1281,9 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           if (response.status !== 401) return stepUp(response, next);
           rejected = next;
         }
-        const machine = store.machine(connection.id) !== null;
+        const machine =
+          store.machine(connection.id) !== null ||
+          organizationUse(connection.id);
         if (
           held(connection)?.grant.accessToken === rejected.grant.accessToken
         ) {
@@ -1234,6 +1549,8 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           );
       }
       const machine = store.machine(connection.id) !== null;
+      if (store.enterprise(connection.id) === true)
+        store.saveEnterprise(connection.id, false);
       store.dropGrants(connection.id);
       store.dropPending(connection.id);
       store.dropMachine(connection.id);
@@ -1256,6 +1573,72 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       refreshing.delete(connectionId);
       lapsed.delete(connectionId);
       refused.delete(connectionId);
+      notEnterprise.delete(connectionId);
+    },
+
+    organizationUse,
+
+    async signInThroughOrganization(connection, request) {
+      if (org === undefined || !org.configured()) return "not_supported";
+      if (request.chooseAgain === true) {
+        const listed = await listing(connection);
+        pick(connection, listed, request);
+      }
+      try {
+        await enterpriseGrant(connection, null, request);
+      } catch (error) {
+        if (error instanceof NotEnterpriseError) return "not_supported";
+        throw error;
+      }
+      challenges.delete(connection.id);
+      moreAccess.delete(connection.id);
+      return "signed_in";
+    },
+
+    useOrganization(connection, use) {
+      const was = store.enterprise(connection.id);
+      if (use) {
+        if (was !== true) {
+          store.dropGrants(connection.id);
+          store.dropPending(connection.id);
+        }
+        store.saveEnterprise(connection.id, true);
+        notEnterprise.delete(connection.id);
+      } else {
+        if (was === true) store.dropGrants(connection.id);
+        store.saveEnterprise(connection.id, false);
+      }
+      lapsed.delete(connection.id);
+      refreshing.delete(connection.id);
+      log("oauth-organization-use", { slug: connection.slug, use });
+    },
+
+    async annotate(connection, serverOptions) {
+      if (org === undefined || !org.configured()) return serverOptions;
+      return Promise.all(
+        serverOptions.map(async (option) => {
+          const known = idJagSupport.get(option.url);
+          let supported =
+            known !== undefined && known.until > now() ? known.supported : null;
+          if (supported === null) {
+            supported = false;
+            try {
+              const metadata = await discoverAuthorizationServerMetadata(
+                option.url,
+                {
+                  fetchFn: guardFor(connection).fetch,
+                },
+              );
+              supported = metadata !== undefined && supportsIdJag(metadata);
+            } catch {}
+            idJagSupport.set(option.url, {
+              supported,
+              until: now() + NO_SIGN_IN_TTL_MS,
+            });
+          }
+          return supported ? { ...option, organization: true } : option;
+        }),
+      );
     },
 
     async chooseServer(connection, request) {
@@ -1267,7 +1650,11 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
     },
 
     async serverOptions(connection) {
-      return optionsOf(connection.id, await listing(connection));
+      const found = optionsOf(connection.id, await listing(connection));
+      return {
+        ...found,
+        options: await this.annotate(connection, found.options),
+      };
     },
 
     choices: () =>
@@ -1331,7 +1718,14 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       new Map(
         [...store.summaries()].map(([connectionId, summary]) => [
           connectionId,
-          { ...summary, needsMoreAccess: moreAccess.has(connectionId) },
+          {
+            ...summary,
+            ...(throughOrganization(connectionId) && org?.ready() === true
+              ? { renews: true }
+              : {}),
+            needsMoreAccess: moreAccess.has(connectionId),
+            organization: throughOrganization(connectionId),
+          },
         ]),
       ),
 
@@ -1341,6 +1735,8 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       const machines = store.machineSummaries();
       for (const [connectionId, summary] of summaries) {
         if (machines.has(connectionId)) continue;
+        if (throughOrganization(connectionId) && org?.ready() === true)
+          continue;
         if (
           !summary.renews &&
           summary.expiresAt !== null &&
@@ -1362,6 +1758,31 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       const ended: OAuthConnection[] = [];
       for (const connection of connections) {
         const stored = held(connection);
+        if (stored !== null && organizationUse(connection.id)) {
+          if (
+            stored.expiresAt === null ||
+            stored.expiresAt - plan.aheadMs > now() ||
+            lapsed.has(connection.id) ||
+            !plan.renews(connection.id)
+          )
+            continue;
+          try {
+            await refresh(connection, stored.grant.accessToken);
+          } catch (error) {
+            if (
+              error instanceof NeedsSignInError &&
+              error.need === "organization"
+            )
+              lapse(connection);
+            if (lapsed.has(connection.id)) ended.push(connection);
+            else
+              log("oauth-renew-failed", {
+                slug: connection.slug,
+                error: failureCode(error),
+              });
+          }
+          continue;
+        }
         if (store.machine(connection.id) !== null) {
           if (
             stored === null ||
@@ -1492,6 +1913,8 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
         secrets.authorizationServer,
         secrets.listed ?? 1,
       );
+    if (store.enterprise(connection.id) !== null)
+      store.saveEnterprise(connection.id, false);
     challenges.delete(connection.id);
     moreAccess.delete(connection.id);
     log("oauth-signed-in", {
