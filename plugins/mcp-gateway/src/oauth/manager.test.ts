@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import type { KeyObject } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { NeedsSignInError, SignInError } from "./errors.js";
+import { ChooseServerError, NeedsSignInError, SignInError } from "./errors.js";
 import { PENDING_TTL_MS } from "./manager.js";
 import { hashState } from "./store.js";
 import { createFakeAuthServer } from "../testing/fake-auth-server.js";
@@ -179,7 +179,15 @@ describe("signing in to a server", () => {
     });
     made.hosts["http://other-auth.localhost"] = other.fetch;
     made.server.pointAt([other.issuer]);
-    const refused = await failure(made.begin());
+    const moved = await failure(made.begin());
+    expect(moved.code).toBe("choose_server");
+    expect(moved.message).toBe(
+      "Notes now signs in at http://other-auth.localhost instead of http://auth.localhost.",
+    );
+    expect(other.requests).toEqual([]);
+    const refused = await failure(
+      made.begin({ authorizationServer: other.issuer }),
+    );
     expect(refused.code).toBe("client_mismatch");
     expect(refused.message).toContain("other-auth.localhost");
     expect(JSON.stringify(other.requests)).not.toContain("my-app");
@@ -1143,8 +1151,8 @@ describe("signing in as a machine with client credentials", () => {
     made.hosts[new URL(other.issuer).origin] = other.fetch;
     made.server.pointAt([other.issuer]);
     made.auth.expireAccessTokens();
-    expect(await made.echo("moved")).toContain(
-      "gets its tokens from another authorization server",
+    expect(await made.echo("moved")).toBe(
+      "Notes now lists http://other-auth.localhost instead of http://auth.localhost, where bb's client credentials were set up. bb did not send them there: enter them again in Settings → MCP connections to choose where bb signs in.",
     );
     expect(
       other.requests.filter((request) => request.path === "/token"),
@@ -1185,5 +1193,261 @@ describe("signing in as a machine with client credentials", () => {
       expect(secret.length).toBeGreaterThan(8);
       expect(shown).not.toContain(secret);
     }
+  });
+});
+
+describe("choosing between authorization servers", () => {
+  const OTHER = "http://other-auth.localhost";
+  const SECRET = "machine-secret-value-5678";
+  const twoServers = (
+    input: Parameters<typeof createOAuthRig>[0] = {},
+    machines: { clientId: string; clientSecret: string }[] = [],
+  ) => {
+    const made = rig(input);
+    const other = createFakeAuthServer({
+      issuer: OTHER,
+      resource: made.server.url,
+      now: () => made.clock.now,
+      machines,
+    });
+    made.hosts[OTHER] = other.fetch;
+    made.server.trust(other);
+    made.server.pointAt([made.auth.issuer, OTHER]);
+    return { made, other };
+  };
+  const chosen = async (run: Promise<unknown>): Promise<ChooseServerError> => {
+    const error = await failure(run);
+    if (!(error instanceof ChooseServerError)) throw error;
+    return error;
+  };
+  const signedInAt = (made: OAuthRig) =>
+    made.manager.summaries().get(made.connection.id)?.issuer;
+
+  it("asks the person to choose when the server lists two, before asking either of them anything", async () => {
+    const { made, other } = twoServers();
+    const asked = await chosen(made.begin());
+    expect(asked.code).toBe("choose_server");
+    expect(asked.message).toBe(
+      "Notes lets you sign in at 2 authorization servers. Choose where to sign in.",
+    );
+    expect(asked.options).toEqual([
+      { url: "http://auth.localhost", label: "http://auth.localhost" },
+      { url: OTHER, label: OTHER },
+    ]);
+    expect(asked.current).toBeNull();
+    expect(asked.previous).toBeNull();
+    expect(made.auth.requests).toEqual([]);
+    expect(other.requests).toEqual([]);
+    expect(rows(made, "oauth_pending")).toBe("[]");
+  });
+
+  it("signs in only at the chosen server, and stays there when the list changes order", async () => {
+    const { made, other } = twoServers();
+    const url = await made.begin({ authorizationServer: OTHER });
+    expect(url.origin).toBe(OTHER);
+    await made.finish(await made.visit(url));
+    await made.gateway.forget(made.connection.id);
+    expect(await made.echo("b")).toBe("echo(modern): b");
+    expect(signedInAt(made)).toBe(OTHER);
+    expect(made.manager.choices().get(made.connection.id)).toEqual({
+      authorizationServer: OTHER,
+      listed: 2,
+      label: OTHER,
+    });
+
+    made.server.pointAt([OTHER, made.auth.issuer]);
+    expect((await made.begin()).origin).toBe(OTHER);
+    made.server.pointAt([made.auth.issuer, OTHER]);
+    expect((await made.begin()).origin).toBe(OTHER);
+
+    other.expireAccessTokens();
+    expect(await made.echo("renewed")).toBe("echo(modern): renewed");
+    expect(other.tokenRequests("refresh_token")).toHaveLength(1);
+    expect(made.auth.requests).toEqual([]);
+  });
+
+  it("asks again when the chosen server leaves the list, even when only one is left", async () => {
+    const made = rig();
+    await made.signIn();
+    expect(made.manager.choices().get(made.connection.id)).toMatchObject({
+      authorizationServer: made.auth.issuer,
+      listed: 1,
+    });
+    const other = createFakeAuthServer({
+      issuer: OTHER,
+      resource: made.server.url,
+      now: () => made.clock.now,
+    });
+    made.hosts[OTHER] = other.fetch;
+    made.server.trust(other);
+    made.server.pointAt([OTHER]);
+
+    const asked = await chosen(made.begin());
+    expect(asked.message).toBe(
+      "Notes now signs in at http://other-auth.localhost instead of http://auth.localhost.",
+    );
+    expect(asked.previous).toEqual({
+      url: made.auth.issuer,
+      label: made.auth.issuer,
+    });
+    expect(asked.options).toEqual([{ url: OTHER, label: OTHER }]);
+    expect(other.requests).toEqual([]);
+
+    made.server.pointAt([OTHER, "http://third-auth.localhost"]);
+    expect((await chosen(made.begin())).message).toBe(
+      "Notes no longer signs in at http://auth.localhost. Choose where to sign in.",
+    );
+
+    made.server.pointAt([OTHER]);
+    const url = await made.begin({ authorizationServer: OTHER });
+    await made.finish(await made.visit(url));
+    expect(signedInAt(made)).toBe(OTHER);
+    expect(made.manager.choices().get(made.connection.id)).toMatchObject({
+      authorizationServer: OTHER,
+      listed: 1,
+    });
+  });
+
+  it("remembers the server of a sign-in from before the choice was stored", async () => {
+    const made = rig();
+    await made.signIn();
+    made.database.prepare("DELETE FROM oauth_choice").run();
+    const other = createFakeAuthServer({
+      issuer: OTHER,
+      resource: made.server.url,
+    });
+    made.hosts[OTHER] = other.fetch;
+    made.server.pointAt([OTHER, made.auth.issuer]);
+    expect((await made.begin()).origin).toBe(made.auth.issuer);
+    expect(other.requests).toEqual([]);
+  });
+
+  it("refuses a server the connection does not list", async () => {
+    const { made } = twoServers();
+    const refused = await failure(
+      made.begin({ authorizationServer: "http://evil.test" }),
+    );
+    expect(refused.code).toBe("bad_input");
+    expect(refused.message).toBe(
+      "http://evil.test is not one of the authorization servers Notes lists: http://auth.localhost, http://other-auth.localhost",
+    );
+    expect(made.outbound.some((line) => line.includes("evil.test"))).toBe(
+      false,
+    );
+  });
+
+  it("chooses again on request; the new sign-in replaces the token but keeps the other server's client", async () => {
+    const { made, other } = twoServers();
+    await made.finish(
+      await made.visit(
+        await made.begin({ authorizationServer: made.auth.issuer }),
+      ),
+    );
+    const again = await chosen(made.begin({ chooseAgain: true }));
+    expect(again.current).toBe(made.auth.issuer);
+    const url = await made.begin({ authorizationServer: OTHER });
+    await made.gateway.forget(made.connection.id);
+    expect(await made.echo("still a")).toBe("echo(modern): still a");
+    expect(signedInAt(made)).toBe(made.auth.issuer);
+    await made.finish(await made.visit(url));
+    await made.gateway.forget(made.connection.id);
+    expect(signedInAt(made)).toBe(OTHER);
+    expect(await made.echo("now b")).toBe("echo(modern): now b");
+    expect(rows(made, "oauth_tokens")).not.toContain(made.auth.issuer);
+    expect(rows(made, "oauth_clients")).toContain(made.auth.issuer);
+    expect(rows(made, "oauth_clients")).toContain(OTHER);
+    expect(other.tokenRequests("authorization_code")).toHaveLength(1);
+  });
+
+  it("forgets the choice on sign-out", async () => {
+    const { made } = twoServers();
+    await made.finish(
+      await made.visit(await made.begin({ authorizationServer: OTHER })),
+    );
+    await made.manager.signOut(made.connection);
+    expect(made.manager.choices().size).toBe(0);
+    expect((await chosen(made.begin())).current).toBeNull();
+  });
+
+  it("binds machine credentials to the chosen server and never sends them to the other", async () => {
+    const { made, other } = twoServers({}, [
+      { clientId: "bb-machine", clientSecret: SECRET },
+    ]);
+    const choice = await made.manager.chooseServer(made.connection, {
+      authorizationServer: OTHER,
+    });
+    expect(choice).toEqual({ authorizationServer: OTHER, listed: 2 });
+    made.manager.setMachine(
+      made.connection,
+      { clientId: "bb-machine", secret: SECRET },
+      choice,
+    );
+    expect(await made.echo("machine")).toBe("echo(modern): machine");
+    expect(other.tokenRequests("client_credentials")).toHaveLength(1);
+    expect(made.store.machine(made.connection.id)?.issuer).toBe(OTHER);
+
+    made.server.pointAt([made.auth.issuer]);
+    other.expireAccessTokens();
+    expect(await made.echo("moved")).toBe(
+      "Notes now lists http://auth.localhost instead of http://other-auth.localhost, where bb's client credentials were set up. bb did not send them there: enter them again in Settings → MCP connections to choose where bb signs in.",
+    );
+    expect(made.auth.requests).toEqual([]);
+  });
+
+  it("gives an agent's sign-in tool no way to pick the server: only the card asks, with nothing from its arguments", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const { made, other } = twoServers({
+      gateway: {
+        askSignIn: async (input) => {
+          asked.push({ ...input });
+          return false;
+        },
+      },
+    });
+    await modernRequest(made.gateway, {
+      view: { kind: "aggregate" },
+      principal: {
+        tokenId: "token-thread",
+        threadId: "thr_a",
+        projectId: "proj_a",
+        hostId: null,
+      },
+      method: "tools/call",
+      params: {
+        name: "notes__sign_in",
+        arguments: { authorizationServer: OTHER },
+      },
+    });
+    expect(asked).toHaveLength(1);
+    expect(Object.keys(asked[0] ?? {}).sort()).toEqual([
+      "connection",
+      "need",
+      "threadId",
+      "tool",
+    ]);
+    expect(JSON.stringify(asked)).not.toContain(OTHER);
+    expect(other.requests).toEqual([]);
+    expect(made.manager.choices().size).toBe(0);
+  });
+
+  it("does not guess for machine credentials when the server lists two and none was chosen", async () => {
+    const { made, other } = twoServers({}, [
+      { clientId: "bb-machine", clientSecret: SECRET },
+    ]);
+    await expect(
+      made.manager.chooseServer(made.connection, {}),
+    ).rejects.toBeInstanceOf(ChooseServerError);
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    expect(await made.echo("x")).toBe(
+      "Notes lists several authorization servers (http://auth.localhost, http://other-auth.localhost). Choose one for the machine sign-in in Settings → MCP connections.",
+    );
+    expect(made.auth.requests).toEqual([]);
+    expect(other.requests).toEqual([]);
+    expect(
+      made.manager.machines().get(made.connection.id)?.refusedAt,
+    ).toBeNull();
   });
 });

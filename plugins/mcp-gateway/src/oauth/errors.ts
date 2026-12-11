@@ -56,6 +56,7 @@ export type SignInFailure =
   | "bad_callback"
   | "issuer_mismatch"
   | "denied"
+  | "choose_server"
   | "exchange_failed"
   | "failed";
 
@@ -68,5 +69,23 @@ export class SignInError extends Error {
   ) {
     super(message);
     this.name = "SignInError";
+  }
+}
+
+export interface ServerOption {
+  url: string;
+  label: string;
+}
+
+export class ChooseServerError extends SignInError {
+  constructor(
+    message: string,
+    readonly options: ServerOption[],
+    readonly current: string | null,
+    readonly previous: ServerOption | null,
+    readonly resourceName: string | null,
+  ) {
+    super("choose_server", message);
+    this.name = "ChooseServerError";
   }
 }

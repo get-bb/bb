@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { KeyArea, KeyField } from "./key-field.js";
+import { ServerChoice, firstPick } from "./server-choice.js";
+import type { ServerChoiceView } from "./server-choice.js";
 import type { rpcContract } from "./server.js";
 import { machineLabel, machineSetupProblem } from "./settings-text.js";
 
@@ -40,6 +42,8 @@ export function MachineSignIn({
   const [privateKey, setPrivateKey] = useState("");
   const [busy, setBusy] = useState<"saving" | "forgetting" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [choice, setChoice] = useState<ServerChoiceView | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
 
   if (machine === null && !offered && !editing) return null;
 
@@ -57,11 +61,34 @@ export function MachineSignIn({
     setSecret("");
     setPrivateKey("");
     setError(null);
+    setChoice(null);
+    setPicked(null);
     setEditing(true);
+    void rpc
+      .call("connections.authorizationServers", { connection: connection.id })
+      .then((found) => {
+        const [only] = found.options;
+        if (found.options.length < 2 && found.previous === null) return;
+        const view: ServerChoiceView = {
+          ...found,
+          message:
+            found.previous === null
+              ? `${connection.name} lets bb sign in at ${found.options.length} authorization servers. Choose one for the machine sign-in.`
+              : found.options.length === 1 && only !== undefined
+                ? `${connection.name} now signs in at ${only.label} instead of ${found.previous.label}.`
+                : `${connection.name} no longer signs in at ${found.previous.label}. Choose where bb signs in.`,
+        };
+        setChoice(view);
+        setPicked(firstPick(view));
+      })
+      .catch(() => undefined);
   };
 
   const value = kind === "secret" ? secret : privateKey;
-  const ready = clientId.trim() !== "" && value.trim() !== "";
+  const ready =
+    clientId.trim() !== "" &&
+    value.trim() !== "" &&
+    (choice === null || picked !== null);
 
   const save = async (): Promise<void> => {
     setBusy("saving");
@@ -71,6 +98,9 @@ export function MachineSignIn({
         connection: connection.id,
         clientId: clientId.trim(),
         ...(kind === "secret" ? { secret } : { privateKey }),
+        ...(choice !== null && picked !== null
+          ? { authorizationServer: picked }
+          : {}),
       });
       close();
       setError(machineSetupProblem(connection.name, result));
@@ -195,6 +225,15 @@ export function MachineSignIn({
               value={privateKey}
               disabled={busy !== null}
               onChange={setPrivateKey}
+            />
+          )}
+          {choice === null ? null : (
+            <ServerChoice
+              id={`mcp-machine-server-${connection.id}`}
+              choice={choice}
+              value={picked}
+              disabled={busy !== null}
+              onChange={setPicked}
             />
           )}
           <p className="text-xs text-muted-foreground">

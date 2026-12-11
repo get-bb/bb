@@ -3,8 +3,8 @@ import { ConnectionError } from "../connections.js";
 import type { ConnectionStore, ResolvedConnection } from "../connections.js";
 import type { Gateway } from "../engine/gateway.js";
 import type { UpstreamTarget } from "../engine/upstream.js";
-import { SignInError } from "./errors.js";
-import type { OAuthConnection, OAuthManager } from "./manager.js";
+import { ChooseServerError, SignInError } from "./errors.js";
+import type { OAuthConnection, OAuthManager, ServerChoice } from "./manager.js";
 import type { Origins } from "./origins.js";
 
 export const SIGN_IN_CHANNEL = "sign-in";
@@ -14,8 +14,22 @@ export const signInInputSchema = z.strictObject({
   origin: z.string().max(2048).optional(),
   clientId: z.string().trim().min(1).max(2048).optional(),
   clientSecret: z.string().min(1).max(8192).optional(),
+  authorizationServer: z.string().max(2048).optional(),
+  chooseAgain: z.boolean().optional(),
 });
 export type SignInInput = z.infer<typeof signInInputSchema>;
+
+export const serverOptionSchema = z.strictObject({
+  url: z.string(),
+  label: z.string(),
+});
+
+export const serverOptionsSchema = z.strictObject({
+  options: z.array(serverOptionSchema),
+  current: z.string().nullable(),
+  previous: serverOptionSchema.nullable(),
+  resourceName: z.string().nullable(),
+});
 
 export const signInStartSchema = z.discriminatedUnion("status", [
   z.strictObject({
@@ -28,6 +42,14 @@ export const signInStartSchema = z.discriminatedUnion("status", [
     message: z.string(),
     redirectUri: z.string(),
   }),
+  z.strictObject({
+    status: z.literal("choose_server"),
+    message: z.string(),
+    options: z.array(serverOptionSchema),
+    current: z.string().nullable(),
+    previous: serverOptionSchema.nullable(),
+    resourceName: z.string().nullable(),
+  }),
 ]);
 export type SignInStart = z.infer<typeof signInStartSchema>;
 
@@ -37,6 +59,7 @@ export const clientCredentialsInputSchema = z
     clientId: z.string().trim().min(1).max(2048),
     secret: z.string().min(1).max(8192).optional(),
     privateKey: z.string().min(1).max(16384).optional(),
+    authorizationServer: z.string().max(2048).optional(),
   })
   .refine(
     (input) =>
@@ -78,6 +101,9 @@ export interface SignInService {
   setClientCredentials(
     input: ClientCredentialsInput,
   ): Promise<ClientCredentialsResult>;
+  serverOptions(
+    reference: string,
+  ): Promise<z.infer<typeof serverOptionsSchema>>;
 }
 
 const ASKS_FOR_CLIENT = new Set([
@@ -118,6 +144,10 @@ export function createSignInService(deps: {
       try {
         const started = await oauth.begin(connection, {
           redirectUri,
+          ...(input.authorizationServer === undefined
+            ? {}
+            : { authorizationServer: input.authorizationServer }),
+          ...(input.chooseAgain === true ? { chooseAgain: true } : {}),
           clientDocumentUrl: await origins.reachableClientDocument(origin),
           ...(input.clientId === undefined
             ? {}
@@ -132,6 +162,15 @@ export function createSignInService(deps: {
         });
         return { status: "open", ...started };
       } catch (error) {
+        if (error instanceof ChooseServerError)
+          return {
+            status: "choose_server",
+            message: error.message,
+            options: error.options,
+            current: error.current,
+            previous: error.previous,
+            resourceName: error.resourceName,
+          };
         if (error instanceof SignInError && ASKS_FOR_CLIENT.has(error.code))
           return {
             status: "needs_client",
@@ -172,11 +211,27 @@ export function createSignInService(deps: {
           `${connection.name} is a local command; client credentials are for remote servers`,
         );
       }
+      let choice: ServerChoice | null;
+      try {
+        choice = await oauth.chooseServer(
+          connection,
+          input.authorizationServer === undefined
+            ? {}
+            : { authorizationServer: input.authorizationServer },
+        );
+      } catch (error) {
+        if (!(error instanceof ChooseServerError)) throw error;
+        throw new SignInError(
+          "bad_input",
+          `${error.message} bb stored nothing. The choices: ${error.options.map((option) => option.url).join(", ")}`,
+        );
+      }
       oauth.setMachine(
         connection,
         input.privateKey === undefined
           ? { clientId: input.clientId, secret: input.secret ?? "" }
           : { clientId: input.clientId, privateKey: input.privateKey },
+        choice,
       );
       await deps.gateway().forget(connection.id);
       const probe = await deps.gateway().probe(deps.target(connection));
@@ -195,6 +250,12 @@ export function createSignInService(deps: {
         message: error,
       });
       return { connection: connection.id, ok: probe.ok, state, error };
+    },
+    async serverOptions(reference) {
+      const connection = resolve(reference);
+      if (!oauth.wasChallenged(connection.id))
+        await deps.gateway().probe(deps.target(connection));
+      return oauth.serverOptions(connection);
     },
     async signOut(reference) {
       const connection = resolve(reference);
