@@ -31,7 +31,11 @@ import {
 import { contributeNativeMcpServer } from "./native.js";
 import { setUpSignIn } from "./oauth/plugin.js";
 import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
-import { MACHINE_MIGRATIONS, OAUTH_MIGRATIONS } from "./oauth/store.js";
+import {
+  CHOICE_MIGRATIONS,
+  MACHINE_MIGRATIONS,
+  OAUTH_MIGRATIONS,
+} from "./oauth/store.js";
 import { loadSecretBox } from "./secrets.js";
 import {
   createServerCards,
@@ -265,6 +269,7 @@ export function setUpGateway(
     ...CLI_TOKEN_MIGRATIONS,
     ...LEGACY_SESSION_MIGRATIONS,
     ...MACHINE_MIGRATIONS,
+    ...CHOICE_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
