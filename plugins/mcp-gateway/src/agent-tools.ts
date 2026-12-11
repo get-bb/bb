@@ -43,7 +43,6 @@ const SEARCH_LIMIT_MAX = 25;
 const RESULT_TEXT_MAX = 60_000;
 const LIST_LIMIT_DEFAULT = 20;
 const LIST_LIMIT_MAX = 100;
-const SKILLS_NAMED_MAX = 20;
 
 function json(value: unknown): string {
   return JSON.stringify(value, null, 2);
@@ -566,14 +565,11 @@ export function registerAgentTools(
   const connectionsInstructions = (scope: Scope): string | null => {
     const enabled = service.visible(scope);
     if (enabled.length === 0) return null;
-    const skills = deps.skills.known(scope, enabled);
     return (
       `bb is connected to these MCP servers: ${connectionsLine(enabled)}. ` +
       "Find their tools with bb_mcp_search_tools and call one with bb_mcp_call_tool; their resources and prompts with bb_mcp_list_resources." +
       " A connection that needs a sign-in shows no tools until the person signs in; bb_mcp_sign_in asks them." +
-      (skills.length === 0
-        ? ""
-        : ` Their skills (load one with bb_mcp_load_skill before its kind of task): ${skills.slice(0, SKILLS_NAMED_MAX).join(", ")}${skills.length > SKILLS_NAMED_MAX ? ", … (bb_mcp_list_skills)" : ""}.`)
+      " Some serve skills: bb_mcp_list_skills lists them; load one with bb_mcp_load_skill before its kind of task."
     );
   };
 

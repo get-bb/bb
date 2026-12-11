@@ -185,7 +185,7 @@ describe("connection skills for agents", () => {
     await expect(rpc("skills.list", { connection: "docs" })).rejects.toThrow();
   });
 
-  it("names a connection's skills in the thread instructions once bb has seen them", async () => {
+  it("keeps the thread instructions the same once bb has seen a connection's skills", async () => {
     const { host } = await load();
     const context = makePluginAgentConfigurationContext({
       thread: { id: THREAD.threadId },
@@ -194,12 +194,19 @@ describe("connection skills for agents", () => {
     const instructions = async (): Promise<string> =>
       (await host.harness.behavior.resolveAgentConfiguration(context))
         .instructions ?? "";
-    expect(await instructions()).not.toContain("skills");
-    await expect
-      .poll(instructions)
-      .toContain(
-        "Their skills (load one with bb_mcp_load_skill before its kind of task): docs/refunds, docs/git-workflow.",
-      );
+    const first = await instructions();
+    expect(first).toContain(
+      "Some serve skills: bb_mcp_list_skills lists them; load one with bb_mcp_load_skill before its kind of task.",
+    );
+    expect(
+      await host.harness.behavior.callRpc("skills.list", {
+        connection: "docs",
+      }),
+    ).toMatchObject({
+      skills: [{ name: "refunds" }, { name: "git-workflow" }],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await instructions()).toBe(first);
   });
 
   it("lets the person attach a skill with $", async () => {

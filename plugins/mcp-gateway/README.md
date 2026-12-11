@@ -188,7 +188,7 @@ A skill of a connection that is on for the thread loads without a card, so a per
 
 Picking a skill in the composer's `$` menu ("MCP skills") loads it when the message is sent, and its text reaches the agent with the message, for every provider (bb harness included).
 
-When some connection serves skills, the thread instructions get one short line naming at most 20 of them, from a listing kept for 5 minutes and refreshed in the background. With no skills there is no line.
+The thread instructions do not name skills: they always carry one fixed sentence pointing to `bb_mcp_list_skills` and `bb_mcp_load_skill`, so they stay the same when a server's skills change or bb first lists them (`src/skills.test.ts`).
 
 Skills appear neither on bb's Skills page nor in bb harness's own skill tool: that would need a core change ("virtual skill sources").
 
