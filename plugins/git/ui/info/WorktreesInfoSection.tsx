@@ -11,7 +11,6 @@ import { cn } from "@bb/shared-ui/lib/utils";
 import {
   ResumeMachineButton,
   ThreadWorktrees,
-  WorktreeIcon,
   WorktreeLabel,
   WorktreeState,
   machineState,
@@ -94,23 +93,16 @@ function WorktreeRow({
         title={worktreeTitle(worktree)}
         onClick={() => onToggle(worktree.id)}
         className={cn(
-          "group/worktree -mx-1 flex h-6 w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-7",
+          "-mx-1 flex h-6 w-[calc(100%+0.5rem)] min-w-0 items-center gap-1.5 rounded px-1 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:h-7",
           openable && "hover:bg-state-hover",
         )}
       >
-        <span className={cn(INFO_LIST_LEADING_CLASS, "relative")}>
-          <WorktreeIcon
-            worktree={worktree}
-            className={cn(
-              openable &&
-                "group-hover/worktree:opacity-0 group-focus-visible/worktree:opacity-0",
-            )}
-          />
+        <span className={INFO_LIST_LEADING_CLASS}>
           {openable ? (
             <Icon
               name="ChevronDown"
               className={cn(
-                "absolute size-3 shrink-0 text-subtle-foreground opacity-0 transition-transform group-hover/worktree:opacity-100 group-focus-visible/worktree:opacity-100",
+                "size-3 shrink-0 text-subtle-foreground transition-transform",
                 !open && "-rotate-90",
               )}
               aria-hidden="true"
@@ -127,7 +119,7 @@ function WorktreeRow({
       </button>
       {open ? (
         <div
-          className="mt-1 mb-2 ml-[5px] flex min-w-0 flex-col gap-1.5 border-l border-border py-0.5 pl-3"
+          className="mt-1.5 ml-[5px] flex min-w-0 flex-col gap-1.5 border-l border-border py-0.5 pl-3"
           data-worktree-details={worktree.id}
         >
           <ThreadInfoEnvironmentRows
@@ -211,18 +203,18 @@ function Section({
   return (
     <InfoSection label="Worktrees" count={worktrees.length}>
       {spansMachines(worktrees) ? (
-        <ul className="m-0 flex flex-col gap-1 p-0">
+        <ul className="m-0 flex flex-col gap-1.5 p-0">
           {groupByMachine(worktrees).map((group) => (
             <li key={group.id} className="list-none">
               <MachineHeading group={group} />
-              <ul className="m-0 mt-0.5 ml-[5px] border-l border-border p-0 pl-3">
+              <ul className="m-0 mt-1.5 ml-[5px] flex flex-col gap-1.5 border-l border-border p-0 pl-3">
                 {group.worktrees.map((worktree) => rowFor(worktree, true))}
               </ul>
             </li>
           ))}
         </ul>
       ) : (
-        <ul className="m-0 p-0">
+        <ul className="m-0 flex flex-col gap-1.5 p-0">
           {worktrees.map((worktree) => rowFor(worktree, false))}
         </ul>
       )}
