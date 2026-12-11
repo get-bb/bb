@@ -4,7 +4,10 @@ import {
   makeHostResponse,
 } from "@get-bb/plugin-sdk/testing";
 import { describe, expect, it, vi } from "vitest";
-import plugin from "./server.js";
+import { testFactory } from "@get-bb/plugin-sdk/next";
+import entry from "./server.js";
+
+const plugin = testFactory(entry);
 
 type HostChangedSubscription = Extract<
   Parameters<BbPluginApi["sdk"]["subscribe"]>[0],

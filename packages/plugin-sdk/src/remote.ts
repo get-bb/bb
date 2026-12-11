@@ -1,5 +1,9 @@
 import type {
   BbPluginApi,
+  ExperimentalHostCallOptions,
+  ExperimentalHostClient,
+  ExperimentalHostSignals,
+  StandardSchemaV1InferInput,
   PluginRpcContract,
   PluginRpcCallArgs,
   PluginRpcResult,
@@ -50,7 +54,25 @@ type Client<D extends Descriptor> = { readonly pluginId: string } & {
   ) => Promise<PluginRpcResult<Schema<D, K>>>;
 };
 
+type HostClient<
+  C extends PluginRpcContract,
+  S extends ExperimentalHostSignals,
+> = {
+  readonly [K in keyof C]: (
+    input: StandardSchemaV1InferInput<C[K]["input"]>,
+    options: ExperimentalHostCallOptions,
+  ) => Promise<PluginRpcResult<C[K]>>;
+} & {
+  onWorkerExit: ExperimentalHostClient<C, S>["experimental_onWorkerExit"];
+  onSignal: ExperimentalHostClient<C, S>["experimental_onSignal"];
+};
+
 export interface Remote {
+  /** Bind this plugin's host contract. Each call selects a machine; binding doesn't start a worker. */
+  host<C extends PluginRpcContract, S extends ExperimentalHostSignals = {}>(
+    contract: C,
+    signals?: S,
+  ): HostClient<C, S>;
   /** Address a known plugin. A missing method fails on call, not at activation. */
   connect<D extends Descriptor>(pluginId: string, service: D): Client<D>;
   /** Find currently published implementations of one wire method. Other methods can still fail independently. */
@@ -121,7 +143,46 @@ export function createRemote(bb: BbPluginApi, lifetime: AbortSignal): Remote {
       pluginId,
     }) as Client<D>;
   }
+  function host<
+    C extends PluginRpcContract,
+    S extends ExperimentalHostSignals = {},
+  >(contract: C, signals?: S): HostClient<C, S> {
+    lifetime.throwIfAborted();
+    const client = bb.hosts.experimental_client<C, S>({
+      contract,
+      ...(signals === undefined ? {} : { experimental_signals: signals }),
+    });
+    const methods = Object.keys(contract).map((method) => {
+      if (
+        method === "onWorkerExit" ||
+        method === "onSignal" ||
+        method === "then"
+      )
+        throw new Error("Reserved host method: " + method);
+      return [
+        method,
+        async (
+          input: StandardSchemaV1InferInput<C[typeof method]["input"]>,
+          options: ExperimentalHostCallOptions,
+        ) => {
+          const signal = scope(options);
+          const output = await client.call(method, input, {
+            ...options,
+            signal,
+          });
+          signal.throwIfAborted();
+          return output;
+        },
+      ];
+    });
+    return Object.freeze({
+      ...Object.fromEntries(methods),
+      onWorkerExit: client.experimental_onWorkerExit,
+      onSignal: client.experimental_onSignal,
+    }) as HostClient<C, S>;
+  }
   return {
+    host,
     connect,
     async discover(service, by, options) {
       const signal = scope(options);
