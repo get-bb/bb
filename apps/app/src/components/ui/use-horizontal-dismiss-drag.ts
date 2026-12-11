@@ -324,12 +324,15 @@ export function useHorizontalDismissDrag(options: Options) {
       ) {
         return;
       }
-      if (sessionRef.current !== null) {
-        if (sessionRef.current.input !== "pointer") return;
-        clearSession();
-      }
       const touch = event.touches.item(0);
       if (touch === null) return;
+      // A single-touch start is a new contact. It takes over from a
+      // tentative pointer or a drag that never received its end event.
+      const previous = sessionRef.current;
+      if (previous !== null) {
+        clearSession();
+        if (previous.dragging) optionsRef.current.onClear();
+      }
       start(
         "touch",
         touch.identifier,
