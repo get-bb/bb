@@ -18,6 +18,8 @@ import { MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools.js";
 import type { Manage } from "./manage.js";
 import type { ConnectionService, ToolSummary } from "./service.js";
 import type { ToolSnapshots } from "./projected.js";
+import type { SkillLoader } from "./skill-loader.js";
+import { SKILL_TOOL_NAMES, registerSkillTools } from "./skill-tools.js";
 import type { Principal } from "./tokens.js";
 
 export const AGENT_TOOL_NAMES = [
@@ -28,6 +30,7 @@ export const AGENT_TOOL_NAMES = [
   "bb_mcp_list_resources",
   "bb_mcp_read_resource",
   "bb_mcp_get_prompt",
+  ...SKILL_TOOL_NAMES,
   ...MANAGE_TOOL_NAMES,
 ] as const;
 
@@ -36,6 +39,7 @@ const SEARCH_LIMIT_MAX = 25;
 const RESULT_TEXT_MAX = 60_000;
 const LIST_LIMIT_DEFAULT = 20;
 const LIST_LIMIT_MAX = 100;
+const SKILLS_NAMED_MAX = 20;
 
 function json(value: unknown): string {
   return JSON.stringify(value, null, 2);
@@ -212,6 +216,7 @@ export function registerAgentTools(
     gateway: Gateway;
     manage: Manage;
     snapshots?: ToolSnapshots;
+    skills: SkillLoader;
   },
 ): void {
   const { service, gateway } = deps;
@@ -543,6 +548,7 @@ export function registerAgentTools(
     },
   });
 
+  registerSkillTools(bb, deps.skills);
   registerManageTools(bb, deps.manage);
 
   bb.agents.configure(() => ({
@@ -555,9 +561,13 @@ export function registerAgentTools(
     const enabled = service.visible(scope);
     if (enabled.length === 0) return null;
     const names = connectionsLine(enabled, deps.snapshots?.get(scope) ?? null);
+    const skills = deps.skills.known(scope, enabled);
     return (
       `bb is connected to these MCP servers: ${names}. ` +
-      "Find their tools with bb_mcp_search_tools and call one with bb_mcp_call_tool; their resources and prompts with bb_mcp_list_resources."
+      "Find their tools with bb_mcp_search_tools and call one with bb_mcp_call_tool; their resources and prompts with bb_mcp_list_resources." +
+      (skills.length === 0
+        ? ""
+        : ` Their skills (load one with bb_mcp_load_skill before its kind of task): ${skills.slice(0, SKILLS_NAMED_MAX).join(", ")}${skills.length > SKILLS_NAMED_MAX ? ", … (bb_mcp_list_skills)" : ""}.`)
     );
   });
 }

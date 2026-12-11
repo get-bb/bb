@@ -37,6 +37,7 @@ import { ProjectAccessView } from "./project-access.js";
 import type { rpcContract } from "./server.js";
 import { addressLabel, nameFromAddress } from "./settings-text.js";
 import { SignInRow } from "./sign-in-row.js";
+import { SkillsTab } from "./skills-tab.js";
 import { ToolsTab } from "./tools-tab.js";
 import { WhoCanUse } from "./who-can-use.js";
 
@@ -574,6 +575,7 @@ function ConnectionPage({
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="tools">Tools</TabsTrigger>
+          <TabsTrigger value="skills">Skills</TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
           <div>
@@ -721,6 +723,9 @@ function ConnectionPage({
               )
             }
           />
+        </TabsContent>
+        <TabsContent value="skills">
+          <SkillsTab connectionId={connection.id} />
         </TabsContent>
       </Tabs>
 

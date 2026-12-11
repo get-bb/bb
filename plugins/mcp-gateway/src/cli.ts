@@ -20,6 +20,8 @@ import type {
   ConnectionProbe,
   ConnectionService,
 } from "./service.js";
+import { exposedUri } from "./engine/names.js";
+import type { SkillLoader } from "./skill-loader.js";
 import { TOKEN_HEADER } from "./tokens.js";
 import type { SessionTokens } from "./tokens.js";
 
@@ -168,6 +170,7 @@ export interface CliDependencies {
   tokens: SessionTokens;
   signIn: SignInService;
   manage: Manage;
+  skills: SkillLoader;
 
   endpoint(): string;
   projectOfThread(threadId: string): Promise<string>;
@@ -252,7 +255,14 @@ function describeAccess(entry: AccessEntry): string {
 }
 
 export function createCli(dependencies: CliDependencies) {
-  const { service, gateway, tokens, manage } = dependencies;
+  const { service, gateway, tokens, manage, skills } = dependencies;
+  const refusing = <T>(run: () => T): T => {
+    try {
+      return run();
+    } catch (error) {
+      return refuse(error);
+    }
+  };
   const inThread = async (
     context: PluginCliContext,
   ): Promise<ManageContext | null> => {
@@ -905,6 +915,84 @@ export function createCli(dependencies: CliDependencies) {
           return ok(
             lines.length === 0 ? "No resources or prompts." : lines.join("\n"),
           );
+        },
+      }),
+      skills: cliCommand({
+        summary: "List the skills of the connections, or of one connection",
+        positionals: [
+          {
+            ...CONNECTION_POSITIONAL,
+            required: false,
+            description: "Only this connection's",
+          },
+        ],
+        options: { json: JSON_OPTION },
+        async run(input, context) {
+          const only = input.positionals.connection;
+          if (only !== undefined) {
+            const connection = refusing(() => service.get(only));
+            const listed = await skills.ofConnection({
+              id: connection.id,
+              slug: connection.slug,
+              name: connection.name,
+            });
+            if (input.options.json) return ok(JSON.stringify(listed, null, 2));
+            const lines = listed.skills.map((skill) =>
+              `${exposedUri(connection.slug, skill.uri)}  ${skill.description.split("\n")[0] ?? ""}`.trimEnd(),
+            );
+            if (listed.error !== null) {
+              lines.push(`${connection.slug}: not reachable (${listed.error})`);
+            }
+            return ok(lines.length === 0 ? "No skills." : lines.join("\n"));
+          }
+          const threadId = context.threadId ?? null;
+          const { skills: listed, failed } = await skills.list({
+            tokenId: threadId === null ? "cli" : `thread:${threadId}`,
+            threadId,
+            projectId: context.projectId ?? null,
+            hostId: null,
+          });
+          if (input.options.json) {
+            return ok(JSON.stringify({ skills: listed, failed }, null, 2));
+          }
+          const lines = [
+            ...listed.map((skill) =>
+              `${skill.skill}  ${skill.description.split("\n")[0] ?? ""}`.trimEnd(),
+            ),
+            ...failed.map(
+              (entry) => `${entry.slug}: not reachable (${entry.error})`,
+            ),
+          ];
+          return ok(lines.length === 0 ? "No skills." : lines.join("\n"));
+        },
+      }),
+      "load-skill": cliCommand({
+        summary: "Print a connection's skill",
+        positionals: [
+          {
+            name: "skill",
+            description:
+              "The skill's address from `bb mcp-gateway skills`, such as skill://docs/refunds/SKILL.md",
+            required: true,
+          },
+        ],
+        async run(input, context) {
+          const outcome = await skills.load(
+            {
+              threadId: context.threadId ?? null,
+              projectId: context.projectId ?? null,
+              via: "command",
+            },
+            { skill: input.positionals.skill },
+            context.signal ?? new AbortController().signal,
+          );
+          if (outcome.status !== "loaded") {
+            throw new PluginCliError(outcome.message, {
+              code: "skill_not_loaded",
+              hint: "Run `bb mcp-gateway skills` for the addresses.",
+            });
+          }
+          return ok(outcome.text);
         },
       }),
       read: cliCommand({
