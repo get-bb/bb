@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   experimental_Icon as Icon,
@@ -58,6 +58,65 @@ function useMachines(): Machines | null {
   return machines;
 }
 
+const MACHINE_POLL_MS = 15_000;
+
+export const MachinesContext = createContext<Machines | null>(null);
+
+function offlineIn(list: Machines | null, watched: string): string {
+  const hosts = new Set(watched.split(" "));
+  return (list?.machines ?? [])
+    .filter(
+      (machine) => machine.status !== "connected" && hosts.has(machine.id),
+    )
+    .map((machine) => machine.id)
+    .sort()
+    .join(" ");
+}
+
+export function useMachineStatus(
+  hostIds: readonly string[],
+  onBack: () => void,
+): Machines | null {
+  const rpc = useRpc<Contract>();
+  const [machines, setMachines] = useState<Machines | null>(null);
+  const back = useRef(onBack);
+  const before = useRef("");
+  const watched = [...new Set(hostIds)].sort().join(" ");
+  const down = offlineIn(machines, watched);
+  useEffect(() => {
+    back.current = onBack;
+  });
+  useEffect(() => {
+    const was = before.current.split(" ").filter(Boolean);
+    before.current = down;
+    if (was.some((id) => !down.split(" ").includes(id))) back.current();
+  }, [down]);
+  useEffect(() => {
+    if (watched === "") return;
+    let active = true;
+    const load = (): void => {
+      void rpc
+        .call("imports.machines", null)
+        .then((list) => {
+          if (active) setMachines(list);
+        })
+        .catch(() => undefined);
+    };
+    if (down === "") {
+      load();
+      return () => {
+        active = false;
+      };
+    }
+    const timer = setInterval(load, MACHINE_POLL_MS);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [rpc, watched, down]);
+  return machines;
+}
+
 export function machineNameOf(
   machines: Machines | null,
   hostId: string,
@@ -70,6 +129,7 @@ export function machineNameOf(
 export function launchStatus(
   connection: Connection,
   probe: Probe | undefined,
+  machines: Machines | null = null,
 ): { tone: string; text: string; detail: string } {
   const launch = connection.launch;
   if (launch === null) {
@@ -87,6 +147,16 @@ export function launchStatus(
       tone: "bg-warning",
       text: "Needs values",
       detail: `Enter ${launch.missingValues.join(", ")} before it can start.`,
+    };
+  }
+  const machine = machines?.machines.find(
+    (candidate) => candidate.id === connection.command?.hostId,
+  );
+  if (machine !== undefined && machine.status !== "connected") {
+    return {
+      tone: "bg-warning",
+      text: "Machine offline",
+      detail: `${machine.name} is offline. bb starts the command when the machine is back.`,
     };
   }
   if (probe !== undefined && !probe.ok) {
@@ -661,7 +731,9 @@ export function CommandRows({
   onChanged(connection: Connection): void;
 }) {
   const rpc = useRpc<Contract>();
-  const machines = useMachines();
+  const known = useContext(MachinesContext);
+  const fetched = useMachines();
+  const machines = known ?? fetched;
   const [confirming, setConfirming] = useState(false);
   const [entering, setEntering] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
