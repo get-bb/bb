@@ -19,6 +19,7 @@ import { z } from "zod";
 import { createAddressGuard, systemResolve } from "../oauth/guard.js";
 import type { Resolve } from "../oauth/guard.js";
 import { relayToScope } from "./deprecated-relay.js";
+import { TASKS_EXTENSION } from "./extensions.js";
 import type { Extensions, JsonObject } from "./extensions.js";
 import { currentLogRoute, relayLogs } from "./logging.js";
 import {
@@ -27,6 +28,7 @@ import {
   eventData,
   normalizedEvents,
 } from "./sse.js";
+import { LateAnswer } from "./late-answer.js";
 import { captureTasks, placeholderNonce } from "./tasks.js";
 
 export type ProtocolEra = "modern" | "legacy";
@@ -89,6 +91,7 @@ export interface UpstreamOptions {
   log(event: string, detail?: Record<string, unknown>): void;
   fetch?: typeof fetch;
   resolve?: Resolve;
+  lateAnswerMs?: number;
 }
 
 export interface UpstreamInfo {
@@ -103,6 +106,7 @@ const MODERN_VERSION = "2026-07-28";
 const STANDALONE_STREAM_WAIT_MS = 2_000;
 const SESSION_END_WAIT_MS = 2_000;
 const CAPTURED_TASK_TTL_MS = 10 * 60_000;
+const LATE_ANSWER_MS = 5_000;
 const RELISTEN_WAITS_MS = [0, 250, 1_000, 4_000];
 const RELISTEN_STABLE_MS = 5_000;
 const RELISTEN_QUICK_LOSSES = 3;
@@ -484,21 +488,30 @@ export class Upstream {
           this.#standaloneStreamOpened();
         }
       }
+      const isCall = rpcMethodOf(init?.body) === "tools/call";
+      const late = isCall ? this.#lateAnswerFor(init?.signal) : null;
       const sent = await cappedJson(
-        guardedEvents(await this.#deliver(send, input, init), this.target.name),
+        guardedEvents(
+          await this.#deliver(
+            send,
+            input,
+            late === null ? init : { ...init, signal: late.signal },
+          ),
+          this.target.name,
+        ),
         requestOf(init?.body),
         this.target.name,
       );
       const withdrawn = cancelledRequestOf(init?.body);
       if (withdrawn !== null) this.#openReplies.get(withdrawn)?.();
-      const response =
-        rpcMethodOf(init?.body) === "tools/call"
-          ? await captureTasks(
-              sent,
-              (task) => this.#stashTask(task),
-              this.target.name,
-            )
-          : sent;
+      const captured = isCall
+        ? await captureTasks(
+            sent,
+            (task) => this.#stashTask(task, late),
+            this.target.name,
+          )
+        : sent;
+      const response = late === null ? captured : late.watch(captured);
       const type = response.headers.get("content-type") ?? "";
       if (response.body === null || !type.includes("text/event-stream")) {
         return response;
@@ -738,11 +751,56 @@ export class Upstream {
     };
   }
 
-  #stashTask(task: JsonObject): string {
+  #stashTask(task: JsonObject, late: LateAnswer | null): string {
     const nonce = randomUUID();
+    if (late?.stopped === true) {
+      this.#cancelTask(task);
+      return nonce;
+    }
     this.#tasks.set(nonce, task);
     setTimeout(() => this.#tasks.delete(nonce), CAPTURED_TASK_TTL_MS).unref();
+    late?.stashed(nonce);
     return nonce;
+  }
+
+  #lateAnswerFor(signal: AbortSignal | null | undefined): LateAnswer | null {
+    if (
+      signal === null ||
+      signal === undefined ||
+      signal.aborted ||
+      this.#options.extensions[TASKS_EXTENSION] === undefined
+    )
+      return null;
+    return new LateAnswer(
+      signal,
+      this.#options.lateAnswerMs ?? LATE_ANSWER_MS,
+      (nonce) => {
+        const task = this.#tasks.get(nonce);
+        if (task === undefined) return;
+        this.#tasks.delete(nonce);
+        this.#cancelTask(task);
+      },
+      () =>
+        this.#options.log("tool-call-stopped-before-answer", {
+          slug: this.target.slug,
+        }),
+    );
+  }
+
+  #cancelTask(task: JsonObject): void {
+    const { taskId } = task;
+    if (typeof taskId !== "string") return;
+    this.#options.log("task-cancelled-after-stop", { slug: this.target.slug });
+    const timeout = this.#options.requestTimeoutMs;
+    void this.client()
+      .then((client) =>
+        client.request(
+          { method: "tasks/cancel", params: { taskId } },
+          z.looseObject({}),
+          { timeout, signal: AbortSignal.timeout(timeout) },
+        ),
+      )
+      .catch(() => undefined);
   }
 
   #tagStream(scope: CallScope): TransformStream<Uint8Array, Uint8Array> {

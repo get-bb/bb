@@ -59,6 +59,57 @@ export const ANONYMOUS: Principal = {
   hostId: null,
 };
 
+function rpcMethodOf(body: unknown): string | null {
+  if (typeof body !== "string") return null;
+  try {
+    const parsed = z.object({ method: z.string() }).safeParse(JSON.parse(body));
+    return parsed.success ? parsed.data.method : null;
+  } catch {
+    return null;
+  }
+}
+
+function heldAnswer(
+  answer: Promise<Response>,
+  until: Promise<void>,
+  signal: AbortSignal | undefined,
+  stats: { open: number; aborted: number } | undefined,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    if (stats !== undefined) stats.open += 1;
+    const close = (): void => {
+      if (stats !== undefined) stats.open -= 1;
+    };
+    const abort = (): void => {
+      close();
+      if (stats !== undefined) stats.aborted += 1;
+      reject(
+        signal?.reason ??
+          new DOMException("The request was aborted", "AbortError"),
+      );
+    };
+    if (signal?.aborted === true) {
+      abort();
+      return;
+    }
+    signal?.addEventListener("abort", abort, { once: true });
+    void Promise.all([answer, until]).then(
+      ([response]) => {
+        if (signal?.aborted === true) return;
+        signal?.removeEventListener("abort", abort);
+        close();
+        resolve(response);
+      },
+      (error: unknown) => {
+        if (signal?.aborted === true) return;
+        signal?.removeEventListener("abort", abort);
+        close();
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+  });
+}
+
 export function createTestRig(input: {
   servers: Record<string, FakeServerMode>;
   gateway?: Partial<
@@ -72,6 +123,7 @@ export function createTestRig(input: {
       | "onCatalogChanged"
       | "parkTtlMs"
       | "taskHoldMs"
+      | "lateAnswerMs"
       | "toolsPageSize"
       | "listPageSize"
       | "sessionIdleMs"
@@ -96,6 +148,12 @@ export function createTestRig(input: {
   requireHeader?: Record<string, { name: string; value: string }>;
 
   standaloneStreamDelayMs?: number;
+
+  holdAnswers?: {
+    method: string;
+    until: Promise<void>;
+    stats?: { open: number; aborted: number };
+  };
 
   extraTools?: Record<string, number>;
 }): TestRig {
@@ -141,6 +199,19 @@ export function createTestRig(input: {
     );
     if (server === undefined)
       return Promise.reject(new Error(`no fake server at ${request.url}`));
+    const held = input.holdAnswers;
+    if (
+      held !== undefined &&
+      request.method === "POST" &&
+      rpcMethodOf(init?.body) === held.method
+    ) {
+      return heldAnswer(
+        server.fetch(resource, init),
+        held.until,
+        init?.signal ?? undefined,
+        held.stats,
+      );
+    }
     const delayMs =
       request.method === "GET" ? (input.standaloneStreamDelayMs ?? 0) : 0;
     if (delayMs === 0) return server.fetch(resource, init);
