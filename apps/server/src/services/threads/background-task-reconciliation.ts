@@ -82,10 +82,8 @@ export function settleDanglingBackgroundTasks(
   deps: SettleDanglingBackgroundTasksDeps,
   args: SettleDanglingBackgroundTasksArgs,
 ): void {
-  settleBackgroundTaskRows(
-    deps,
-    args,
-    listOpenBackgroundTaskItemRowsForHost(deps.db, { hostId: args.hostId }),
+  settleBackgroundTaskRows(deps, args, (db) =>
+    listOpenBackgroundTaskItemRowsForHost(db, { hostId: args.hostId }),
   );
 }
 
@@ -100,31 +98,43 @@ export function settleBackgroundTasksTheDaemonNoLongerRuns(
   settleBackgroundTaskRows(
     deps,
     { hostId: args.hostId, reason: "host-daemon-no-longer-runs-task" },
-    listOpenBackgroundTaskItemRowsForHost(deps.db, {
-      hostId: args.hostId,
-    }).filter(
-      (row) =>
-        !args.unsettledThreadIds.has(row.threadId) &&
-        !args.openItemIdsByThreadId.get(row.threadId)?.has(row.itemId),
-    ),
+    (db) =>
+      listOpenBackgroundTaskItemRowsForHost(db, {
+        hostId: args.hostId,
+      }).filter(
+        (row) =>
+          !args.unsettledThreadIds.has(row.threadId) &&
+          !args.openItemIdsByThreadId.get(row.threadId)?.has(row.itemId),
+      ),
+  );
+}
+
+export function settleBackgroundTaskTheDaemonNoLongerRuns(
+  deps: SettleDanglingBackgroundTasksDeps,
+  args: { hostId: string; threadId: string; itemId: string },
+): void {
+  settleBackgroundTaskRows(
+    deps,
+    { hostId: args.hostId, reason: "host-daemon-no-longer-runs-task" },
+    (db) =>
+      listOpenBackgroundTaskItemRowsForThread(db, {
+        threadId: args.threadId,
+        itemId: args.itemId,
+      }),
   );
 }
 
 function settleBackgroundTaskRows(
   deps: SettleDanglingBackgroundTasksDeps,
   args: SettleDanglingBackgroundTasksArgs,
-  rows: readonly OpenBackgroundTaskItemRow[],
+  loadRows: (db: DbTransaction) => readonly OpenBackgroundTaskItemRow[],
 ): void {
-  if (rows.length === 0) {
-    return;
-  }
-
   const settledThreadIds = new Set<string>();
   deps.db.transaction(
     (tx) => {
       for (const threadId of appendDanglingBackgroundTaskCompletions(
         { db: tx, logger: deps.logger },
-        { ownerStopped: true, rows },
+        { ownerStopped: true, rows: loadRows(tx) },
       )) {
         settledThreadIds.add(threadId);
       }
@@ -156,12 +166,6 @@ function settleBackgroundTaskRows(
 export function settleDanglingBackgroundTasksForStoppedThreadInTransaction(
   deps: SettleDanglingBackgroundTasksTransactionDeps,
   args: {
-    /**
-     * A background script is run by its provider and outlives the turn that
-     * started it: stopping the thread's turn is not stopping the script, and
-     * a provider that answered the stop settles the task itself when the
-     * script ends or is stopped. Without that provider nothing ever would.
-     */
     keepScripts: boolean;
     threadId: string;
   },

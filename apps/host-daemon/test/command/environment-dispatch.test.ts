@@ -175,6 +175,7 @@ describe("environment command dispatch", () => {
       makeDispatchOptions({
         runtimeManager: harness.manager,
         eventSink: {
+          listUndeliveredThreadIds: () => [],
           emit: (event) => {
             emittedEvents.push(event);
           },
@@ -254,6 +255,7 @@ describe("environment command dispatch", () => {
       makeDispatchOptions({
         runtimeManager: manager,
         eventSink: {
+          listUndeliveredThreadIds: () => [],
           emit: (event) => {
             emittedEvents.push(event);
           },
@@ -311,6 +313,7 @@ describe("environment command dispatch", () => {
         makeDispatchOptions({
           runtimeManager: manager,
           eventSink: {
+            listUndeliveredThreadIds: () => [],
             emit: (event) => {
               emittedEvents.push(event);
             },
@@ -359,6 +362,7 @@ describe("environment command dispatch", () => {
       makeDispatchOptions({
         runtimeManager: harness.manager,
         eventSink: {
+          listUndeliveredThreadIds: () => [],
           emit: (event) => {
             emittedEvents.push(event);
           },

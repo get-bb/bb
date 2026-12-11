@@ -1,5 +1,6 @@
 import { threadScope, turnScope } from "@bb/domain";
 import type { ThreadEventBackgroundTaskItem } from "@bb/domain";
+import { listEvents } from "@bb/db/testing";
 import { describe, expect, it } from "vitest";
 import { registerHostRpcResponder } from "../helpers/host-rpc.js";
 import { readJson } from "../helpers/json.js";
@@ -214,7 +215,7 @@ describe("public thread background tasks", () => {
     },
   );
 
-  it("reports a task the host no longer runs as not running", async () => {
+  it("settles a stale task when the host no longer runs it", async () => {
     await withTestHarness(async (harness) => {
       const fixture = seedBackgroundTaskFixture(harness);
       registerHostRpcResponder(harness, {
@@ -225,7 +226,68 @@ describe("public thread background tasks", () => {
 
       const response = await stopRequest(harness, fixture, "bg-dev-server");
 
-      expect(response.status).toBe(404);
+      expect(response.status).toBe(200);
+      await expect(readJson(response)).resolves.toEqual({
+        ok: true,
+        progress: "complete",
+      });
+      const list = await harness.app.request(
+        `/api/v1/threads/${fixture.threadId}/background-tasks`,
+      );
+      expect(await readJson(list)).toEqual({
+        backgroundTasks: [
+          {
+            itemId: "bg-watcher",
+            taskType: "local_bash",
+            description: "Watch CI",
+            taskStatus: "running",
+            stoppable: false,
+          },
+        ],
+      });
+    });
+  });
+
+  it("keeps a real completion that arrives while stopping", async () => {
+    await withTestHarness(async (harness) => {
+      const fixture = seedBackgroundTaskFixture(harness);
+      registerHostRpcResponder(harness, {
+        hostId: fixture.hostId,
+        sessionId: fixture.sessionId,
+        handle: () => {
+          seedEvent(harness.deps, {
+            threadId: fixture.threadId,
+            environmentId: fixture.environmentId,
+            providerThreadId: "provider-thread-1",
+            sequence: 5,
+            type: "item/backgroundTask/completed",
+            scope: threadScope(),
+            data: {
+              providerThreadId: "provider-thread-1",
+              item: {
+                ...backgroundTaskItem({
+                  id: "bg-dev-server",
+                  description: "Run the dev server",
+                  stoppable: true,
+                }),
+                status: "completed",
+                taskStatus: "completed",
+              },
+            },
+          });
+          return { ok: true, result: { stopped: false } };
+        },
+      });
+      const response = await stopRequest(harness, fixture, "bg-dev-server");
+      expect(response.status).toBe(200);
+      const completions = listEvents(harness.deps.db, {
+        threadId: fixture.threadId,
+      }).filter(
+        (event) =>
+          event.type === "item/backgroundTask/completed" &&
+          event.itemId === "bg-dev-server",
+      );
+      expect(completions).toHaveLength(1);
     });
   });
 });

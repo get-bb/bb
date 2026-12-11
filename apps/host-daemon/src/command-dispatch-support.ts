@@ -57,7 +57,7 @@ export interface CommandDispatchOptions {
   fetchPluginHostArtifact?: FetchPluginHostArtifact;
   pluginHost?: Pick<PluginHostManager, "call" | "cancel">;
   runtimeManager: RuntimeManager;
-  eventSink: Pick<EventSink, "emit" | "flush">;
+  eventSink: Pick<EventSink, "emit" | "flush" | "listUndeliveredThreadIds">;
   listModels: (args: {
     providerId: string;
     bridgeLaunch: AgentRuntimeBridgeLaunch;

@@ -529,6 +529,15 @@ const commandHandlers: CommandHandlerMap = {
         return result;
       }
     }
+    await options.eventSink.flush();
+    if (
+      options.eventSink.listUndeliveredThreadIds().includes(command.threadId)
+    ) {
+      throw new ExpectedCommandDispatchError(
+        "thread_events_pending",
+        `Cannot confirm background task ${command.itemId} while thread events are undelivered`,
+      );
+    }
     return { stopped: false };
   },
   "thread.rename": async (command, options) => {

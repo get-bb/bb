@@ -21,6 +21,7 @@ import type { FetchProjectAttachment } from "../../src/project-attachments.js";
 
 const execFileAsync = promisify(execFile);
 export const noopEventSink: CommandDispatchOptions["eventSink"] = {
+  listUndeliveredThreadIds: () => [],
   emit: () => undefined,
   flush: async () => undefined,
 };

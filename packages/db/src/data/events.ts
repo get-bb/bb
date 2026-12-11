@@ -1640,6 +1640,7 @@ export interface OwnerStoppedBackgroundTaskRow {
 
 export interface ListOpenBackgroundTaskItemRowsForThreadArgs {
   threadId: string;
+  itemId?: string;
 }
 
 export interface OpenBackgroundTaskItemRow {
@@ -5829,6 +5830,7 @@ export function listOpenBackgroundTaskItemRowsForThread(
     .where(
       and(
         eq(events.threadId, args.threadId),
+        args.itemId === undefined ? undefined : eq(events.itemId, args.itemId),
         sql`${events.itemKind} = 'backgroundTask'`,
         inArray(events.type, [startedType, progressType]),
         isNotNull(events.itemId),

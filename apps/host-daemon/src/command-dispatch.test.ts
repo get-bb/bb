@@ -377,6 +377,7 @@ async function runSuccessfulClaudeCodeUpdateVerification(args: {
       dataDir,
       logger: silentLogger,
       eventSink: {
+        listUndeliveredThreadIds: () => [],
         emit: vi.fn(),
         flush: vi.fn(async () => undefined),
       },
@@ -415,6 +416,46 @@ async function runSuccessfulClaudeCodeUpdateVerification(args: {
 }
 
 describe("dispatchCommand", () => {
+  it("only reports an untracked background task after its queued events are delivered", async () => {
+    const runtime = createRuntime();
+    vi.spyOn(runtime, "stopBackgroundTask").mockResolvedValue({
+      stopped: false,
+    });
+    const manager = new RuntimeManager({
+      createRuntime: () => runtime,
+      provisionWorkspace: async () => createWorkspace(),
+    });
+    await manager.ensureEnvironment({
+      environmentId: "env-1",
+      workspacePath: WORKSPACE_PATH,
+    });
+    runtime.setIdle("thread-1");
+    const sink = {
+      emit: vi.fn(),
+      flush: vi.fn(async () => undefined),
+      listUndeliveredThreadIds: vi.fn(() => ["thread-1"]),
+    };
+    const options = makeDispatchOptions({
+      runtimeManager: manager,
+      eventSink: sink,
+    });
+    const command = {
+      type: "thread.background_task.stop" as const,
+      environmentId: "env-1",
+      threadId: "thread-1",
+      itemId: "task-1",
+    };
+
+    await expect(dispatchCommand(command, options)).rejects.toThrow(
+      "thread events are undelivered",
+    );
+    sink.listUndeliveredThreadIds.mockReturnValue([]);
+    await expect(dispatchCommand(command, options)).resolves.toEqual({
+      stopped: false,
+    });
+    expect(sink.flush).toHaveBeenCalledTimes(2);
+  });
+
   it("probes projectless commands in a stable empty directory and preserves selected workspaces", async () => {
     const dataDir = await makeTempDir("bb-command-catalog-");
     const workspace = path.join(dataDir, "workspace");
@@ -482,7 +523,11 @@ describe("dispatchCommand", () => {
       {
         dataDir: "/tmp/bb-data",
         logger: silentLogger,
-        eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+        eventSink: {
+          listUndeliveredThreadIds: () => [],
+          emit: vi.fn(),
+          flush: vi.fn(async () => undefined),
+        },
         fetchProjectAttachment: async () => {
           throw new Error("Unexpected project attachment fetch");
         },
@@ -527,7 +572,11 @@ describe("dispatchCommand", () => {
       {
         dataDir: "/tmp/bb-data",
         logger: silentLogger,
-        eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+        eventSink: {
+          listUndeliveredThreadIds: () => [],
+          emit: vi.fn(),
+          flush: vi.fn(async () => undefined),
+        },
         fetchProjectAttachment: async () => {
           throw new Error("Unexpected project attachment fetch");
         },
@@ -565,7 +614,11 @@ describe("dispatchCommand", () => {
       {
         dataDir: "/tmp/bb-data",
         logger: silentLogger,
-        eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+        eventSink: {
+          listUndeliveredThreadIds: () => [],
+          emit: vi.fn(),
+          flush: vi.fn(async () => undefined),
+        },
         fetchProjectAttachment: async () => {
           throw new Error("Unexpected project attachment fetch");
         },
@@ -604,7 +657,11 @@ describe("dispatchCommand", () => {
         {
           dataDir: "/tmp/bb-data",
           logger: silentLogger,
-          eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+          eventSink: {
+            listUndeliveredThreadIds: () => [],
+            emit: vi.fn(),
+            flush: vi.fn(async () => undefined),
+          },
           fetchProjectAttachment: async () => {
             throw new Error("Unexpected project attachment fetch");
           },
@@ -645,10 +702,7 @@ describe("dispatchCommand", () => {
     const dispatchPromise = dispatchCommand(command, {
       dataDir: "/tmp/bb-data",
       logger: silentLogger,
-      eventSink: {
-        emit: vi.fn(),
-        flush,
-      },
+      eventSink: { listUndeliveredThreadIds: () => [], emit: vi.fn(), flush },
       fetchProjectAttachment: async () => {
         throw new Error("Unexpected project attachment fetch");
       },
@@ -699,7 +753,7 @@ describe("dispatchCommand", () => {
       {
         dataDir: "/tmp/bb-data",
         logger: silentLogger,
-        eventSink: { emit: vi.fn(), flush },
+        eventSink: { listUndeliveredThreadIds: () => [], emit: vi.fn(), flush },
         fetchProjectAttachment: async () => {
           throw new Error("Unexpected project attachment fetch");
         },
@@ -738,7 +792,7 @@ describe("dispatchCommand", () => {
       {
         dataDir: "/tmp/bb-data",
         logger: silentLogger,
-        eventSink: { emit: vi.fn(), flush },
+        eventSink: { listUndeliveredThreadIds: () => [], emit: vi.fn(), flush },
         fetchProjectAttachment: async () => {
           throw new Error("Unexpected project attachment fetch");
         },
@@ -777,7 +831,7 @@ describe("dispatchCommand", () => {
       {
         dataDir: "/tmp/bb-data",
         logger: silentLogger,
-        eventSink: { emit: vi.fn(), flush },
+        eventSink: { listUndeliveredThreadIds: () => [], emit: vi.fn(), flush },
         fetchProjectAttachment: async () => {
           throw new Error("Unexpected project attachment fetch");
         },
@@ -838,7 +892,7 @@ describe("dispatchCommand", () => {
     const result = await dispatchCommand(command, {
       dataDir: "/tmp/bb-data",
       logger: silentLogger,
-      eventSink: { emit: vi.fn(), flush },
+      eventSink: { listUndeliveredThreadIds: () => [], emit: vi.fn(), flush },
       fetchProjectAttachment: async () => {
         throw new Error("Unexpected project attachment fetch");
       },
@@ -920,6 +974,7 @@ describe("dispatchCommand", () => {
       dataDir: "/tmp/bb-data",
       logger: silentLogger,
       eventSink: {
+        listUndeliveredThreadIds: () => [],
         emit: vi.fn(),
         flush: vi.fn(async () => undefined),
       },
@@ -983,7 +1038,7 @@ describe("dispatchCommand", () => {
     const result = await dispatchCommand(command, {
       dataDir: "/tmp/bb-data",
       logger: silentLogger,
-      eventSink: { emit: vi.fn(), flush },
+      eventSink: { listUndeliveredThreadIds: () => [], emit: vi.fn(), flush },
       fetchProjectAttachment: async () => {
         throw new Error("Unexpected project attachment fetch");
       },
@@ -1015,7 +1070,11 @@ describe("dispatchCommand", () => {
     const options = {
       dataDir: "/tmp/bb-data",
       logger: silentLogger,
-      eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+      eventSink: {
+        listUndeliveredThreadIds: () => [],
+        emit: vi.fn(),
+        flush: vi.fn(async () => undefined),
+      },
       fetchProjectAttachment: async () => {
         throw new Error("Unexpected project attachment fetch");
       },
@@ -1068,7 +1127,11 @@ describe("dispatchCommand", () => {
     const options = {
       dataDir: "/tmp/bb-data",
       logger: silentLogger,
-      eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+      eventSink: {
+        listUndeliveredThreadIds: () => [],
+        emit: vi.fn(),
+        flush: vi.fn(async () => undefined),
+      },
       fetchProjectAttachment: async () => {
         throw new Error("Unexpected project attachment fetch");
       },
@@ -1129,7 +1192,11 @@ describe("dispatchCommand", () => {
       dispatchCommand(command, {
         dataDir: "/tmp/bb-data",
         logger: silentLogger,
-        eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+        eventSink: {
+          listUndeliveredThreadIds: () => [],
+          emit: vi.fn(),
+          flush: vi.fn(async () => undefined),
+        },
         fetchProjectAttachment: async () => {
           throw new Error("Unexpected project attachment fetch");
         },
@@ -1163,7 +1230,11 @@ describe("dispatchCommand", () => {
     const result = await dispatchCommand(command, {
       dataDir: "/tmp/bb-data",
       logger: silentLogger,
-      eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+      eventSink: {
+        listUndeliveredThreadIds: () => [],
+        emit: vi.fn(),
+        flush: vi.fn(async () => undefined),
+      },
       fetchProjectAttachment: async () => {
         throw new Error("Unexpected project attachment fetch");
       },
@@ -1201,7 +1272,11 @@ describe("dispatchCommand", () => {
     const result = await dispatchCommand(command, {
       dataDir: "/tmp/bb-data",
       logger: silentLogger,
-      eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+      eventSink: {
+        listUndeliveredThreadIds: () => [],
+        emit: vi.fn(),
+        flush: vi.fn(async () => undefined),
+      },
       fetchProjectAttachment: async () => {
         throw new Error("Unexpected project attachment fetch");
       },
@@ -1246,7 +1321,11 @@ describe("dispatchCommand", () => {
     const result = await dispatchCommand(command, {
       dataDir: "/tmp/bb-data",
       logger: silentLogger,
-      eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+      eventSink: {
+        listUndeliveredThreadIds: () => [],
+        emit: vi.fn(),
+        flush: vi.fn(async () => undefined),
+      },
       fetchProjectAttachment: async () => {
         throw new Error("Unexpected project attachment fetch");
       },
@@ -1320,7 +1399,11 @@ describe("dispatchCommand", () => {
       dispatchCommand(command, {
         dataDir: "/tmp/bb-data",
         logger: silentLogger,
-        eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+        eventSink: {
+          listUndeliveredThreadIds: () => [],
+          emit: vi.fn(),
+          flush: vi.fn(async () => undefined),
+        },
         fetchProjectAttachment: async () => {
           throw new Error("Unexpected project attachment fetch");
         },
@@ -1351,6 +1434,7 @@ describe("dispatchCommand", () => {
       dataDir: "/tmp/bb-data",
       logger: silentLogger,
       eventSink: {
+        listUndeliveredThreadIds: () => [],
         emit: vi.fn(),
         flush: vi.fn(async () => undefined),
       },
@@ -1435,6 +1519,7 @@ describe("dispatchCommand", () => {
         dataDir: "/tmp/bb-data",
         logger: silentLogger,
         eventSink: {
+          listUndeliveredThreadIds: () => [],
           emit: vi.fn(),
           flush: vi.fn(async () => undefined),
         },
@@ -1498,6 +1583,7 @@ describe("dispatchCommand", () => {
       dataDir: "/tmp/bb-data",
       logger: silentLogger,
       eventSink: {
+        listUndeliveredThreadIds: () => [],
         emit: vi.fn(),
         flush: vi.fn(async () => undefined),
       },
@@ -1581,6 +1667,7 @@ describe("dispatchCommand", () => {
         dataDir: "/tmp/bb-data",
         logger: silentLogger,
         eventSink: {
+          listUndeliveredThreadIds: () => [],
           emit: vi.fn(),
           flush: vi.fn(async () => undefined),
         },
@@ -1616,6 +1703,7 @@ describe("dispatchCommand", () => {
           dataDir: "/tmp/bb-data",
           logger: silentLogger,
           eventSink: {
+            listUndeliveredThreadIds: () => [],
             emit: vi.fn(),
             flush: vi.fn(async () => undefined),
           },
@@ -1650,6 +1738,7 @@ describe("dispatchCommand", () => {
           dataDir: "/tmp/bb-data",
           logger: silentLogger,
           eventSink: {
+            listUndeliveredThreadIds: () => [],
             emit: vi.fn(),
             flush: vi.fn(async () => undefined),
           },
@@ -1986,6 +2075,7 @@ describe("dispatchCommand", () => {
         dataDir,
         logger: silentLogger,
         eventSink: {
+          listUndeliveredThreadIds: () => [],
           emit: vi.fn(),
           flush: vi.fn(async () => undefined),
         },
@@ -2088,6 +2178,7 @@ describe("dispatchCommand", () => {
           dataDir,
           logger: silentLogger,
           eventSink: {
+            listUndeliveredThreadIds: () => [],
             emit: vi.fn(),
             flush: vi.fn(async () => undefined),
           },
@@ -2151,6 +2242,7 @@ describe("dispatchCommand", () => {
         dataDir,
         logger: silentLogger,
         eventSink: {
+          listUndeliveredThreadIds: () => [],
           emit: vi.fn(),
           flush: vi.fn(async () => undefined),
         },
@@ -2239,6 +2331,7 @@ describe("dispatchCommand", () => {
         dataDir,
         logger: silentLogger,
         eventSink: {
+          listUndeliveredThreadIds: () => [],
           emit: vi.fn(),
           flush: vi.fn(async () => undefined),
         },
@@ -2356,6 +2449,7 @@ describe("dispatchCommand", () => {
       dataDir: fixture.dataDir,
       logger: silentLogger,
       eventSink: {
+        listUndeliveredThreadIds: () => [],
         emit: vi.fn(),
         flush: vi.fn(async () => undefined),
       },
@@ -2443,6 +2537,7 @@ describe("dispatchCommand", () => {
       dataDir: fixture.dataDir,
       logger: silentLogger,
       eventSink: {
+        listUndeliveredThreadIds: () => [],
         emit: vi.fn(),
         flush: vi.fn(async () => undefined),
       },
@@ -2476,7 +2571,11 @@ describe("dispatchCommand", () => {
     const options = {
       dataDir: "/tmp/bb-test-data",
       logger: silentLogger,
-      eventSink: { emit: vi.fn(), flush: vi.fn(async () => undefined) },
+      eventSink: {
+        listUndeliveredThreadIds: () => [],
+        emit: vi.fn(),
+        flush: vi.fn(async () => undefined),
+      },
       fetchProjectAttachment: async () => {
         throw new Error("Unexpected project attachment fetch");
       },

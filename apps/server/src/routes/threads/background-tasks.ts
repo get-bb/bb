@@ -13,7 +13,10 @@ import {
   operationComplete,
   operationInProgress,
 } from "../../services/lib/operation-response.js";
-import { listOpenThreadBackgroundTasks } from "../../services/threads/background-task-reconciliation.js";
+import {
+  listOpenThreadBackgroundTasks,
+  settleBackgroundTaskTheDaemonNoLongerRuns,
+} from "../../services/threads/background-task-reconciliation.js";
 import {
   isServerPlacedProvider,
   serverBridgeForProvider,
@@ -77,8 +80,6 @@ export function registerThreadBackgroundTaskRoutes(
       );
     }
     if (isServerPlacedProvider(deps, thread.providerId)) {
-      // A server-placed thread has no host environment: its provider runs in
-      // this process and stops its own background script.
       const stopped =
         task.script === undefined
           ? null
@@ -123,11 +124,12 @@ export function registerThreadBackgroundTaskRoutes(
       timeoutMs: LIVE_DAEMON_COMMAND_TIMEOUT_MS,
     });
     if (!result.stopped) {
-      throw new ApiError(
-        404,
-        "background_task_not_running",
-        `Background task ${itemId} is not running in thread ${thread.id}`,
-      );
+      settleBackgroundTaskTheDaemonNoLongerRuns(deps, {
+        hostId: environment.hostId,
+        threadId: thread.id,
+        itemId,
+      });
+      return context.json(operationComplete());
     }
     const stillOpen = listOpenThreadBackgroundTasks(deps.db, {
       threadId: thread.id,
