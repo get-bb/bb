@@ -330,7 +330,7 @@ describe("handing the gateway to agents", () => {
     expect(output.join("")).not.toContain(token);
   }, 60_000);
 
-  it("accepts only the machine named in a token; hostless CLI tokens are for the owner", async () => {
+  it("accepts only the machine named in a token, also from the owner; hostless CLI tokens are for the owner", async () => {
     const host = loadPlugin();
     await host.harness.behavior.runCli([
       "add",
@@ -345,6 +345,7 @@ describe("handing the gateway to agents", () => {
       { kind: "machine", hostId: null },
       { kind: "owner", serverHostId: null },
       { kind: "owner", serverHostId: "another-host" },
+      { kind: "owner", serverHostId: machine.hostId },
       { kind: "other" },
     ] as const) {
       const refused = await initialize(host, token, caller);
@@ -353,14 +354,7 @@ describe("handing the gateway to agents", () => {
         error: { message: expect.stringContaining("calling machine") },
       });
     }
-    expect(
-      (
-        await initialize(host, token, {
-          kind: "owner",
-          serverHostId: machine.hostId,
-        })
-      ).status,
-    ).toBe(200);
+    expect((await initialize(host, token, machine)).status).toBe(200);
     expect((await initialize(host, manual, { kind: "other" })).status).toBe(
       401,
     );
@@ -390,6 +384,44 @@ describe("handing the gateway to agents", () => {
         })
       ).status,
     ).toBe(404);
+  });
+
+  it("lets the owner use a token bound to the server's own host only if it was minted before machine-only checks began", async () => {
+    const host = loadPlugin();
+    await host.harness.behavior.runCli([
+      "add",
+      await listenFakeServer(),
+      "--slug",
+      "fake",
+    ]);
+    const owner = { kind: "owner", serverHostId: machine.hostId } as const;
+    const token = await nativeToken(host, "a");
+    expect((await initialize(host, token, owner)).status).toBe(401);
+    expect((await initialize(host, token, machine)).status).toBe(200);
+
+    const db = host.bb.storage.database();
+    const { since } = z
+      .object({ since: z.number() })
+      .parse(db.prepare("SELECT since FROM machine_only").get());
+    db.prepare(
+      "UPDATE session_tokens SET created_at = ? WHERE thread_id = ?",
+    ).run(since - 1, "a");
+    expect((await initialize(host, token, owner)).status).toBe(200);
+    expect(
+      (
+        await initialize(host, token, {
+          kind: "owner",
+          serverHostId: "another-host",
+        })
+      ).status,
+    ).toBe(401);
+
+    const restarted = await host.harness.lifecycle.reload(plugin);
+    cleanups.push(() => restarted.harness.lifecycle.dispose());
+    expect(await nativeToken(restarted, "a")).toBe(token);
+    expect((await initialize(restarted, token, owner)).status).toBe(200);
+    const later = await nativeToken(restarted, "b");
+    expect((await initialize(restarted, later, owner)).status).toBe(401);
   });
 
   it("reopens the same sealed token and enforces the rotation grace on HTTP requests", async () => {
