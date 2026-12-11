@@ -24,9 +24,8 @@ snapshots are unaffected. The last saved definition applies to new launches.
 The override is stored by this plugin and survives reloads; reset uses the bundled
 Dockerfile from the installed plugin version.
 
-`--file` resolves relative to the invoking CLI directory. In a BB thread it reads
-from that thread's host; without thread context it reads on the server's primary
-host. Remote callers without thread context can use the typed RPC with file text.
+`--file` is read on the machine the `bb` command runs on, and a relative path
+resolves from the CLI directory. Remote callers can use the typed RPC with file text.
 All commands accept `--json` as the final flag. `image.definition`, `image.set`
 (input `{dockerfile}`), and `image.reset` are available through `modalRpcContract`
 and `sdk.plugins.callRpc`. They return `{dockerfile, customized}`. Definitions

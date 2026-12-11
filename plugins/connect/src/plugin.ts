@@ -142,8 +142,8 @@ export function createConnectPlugin(options: ConnectPluginOptions = {}) {
       if (!recent) return null;
       return (
         `The user is currently viewing this bb remotely at ${status.url}. ` +
-        "Port shares work from a thread on any enrolled host: when you start an HTTP server they should see, run `bb connect expose <port>` from a host thread, or `bb connect expose <port> --host <machine>` from a thread without an environment. " +
-        "For `bb connect shares`, `unexpose`, and `unexpose-all`, also pass `--host <machine>` from a thread without an environment. The command returns the public URL for that machine; give it to them as a markdown link because a localhost URL will not work remotely."
+        "Port shares work on any enrolled host: when you start an HTTP server they should see, run `bb connect expose <port>` on the machine running it. " +
+        "The command returns the public URL for that machine; give it to them as a markdown link because a localhost URL will not work remotely."
       );
     });
 

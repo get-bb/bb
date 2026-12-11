@@ -74,7 +74,11 @@ import {
 } from "./thread-commands.js";
 import { ensureHostSessionReadyForWork } from "../hosts/host-lifecycle.js";
 import { ApiError } from "../../errors.js";
-import { isHostUnavailableApiError } from "../hosts/online-rpc.js";
+import {
+  callHostOnlineRpc,
+  isHostUnavailableApiError,
+} from "../hosts/online-rpc.js";
+import { resolvePrimaryHostId } from "../hosts/primary-host.js";
 import {
   HOST_CONNECTION_LOST_ERROR_CODE,
   LIVE_DAEMON_COMMAND_TIMEOUT_MS,
@@ -546,6 +550,9 @@ export function requestThreadStorageDeletion(
   ) {
     markThreadStorageDeleted(deps.db, { threadId: thread.id });
     finalizeStoppedThread(deps, { fence: false, threadId: thread.id });
+    if (thread.environmentId === null) {
+      deleteHostlessThreadStorage(deps, thread.id);
+    }
     return;
   }
   if (environment === null) {
@@ -566,6 +573,38 @@ export function requestThreadStorageDeletion(
     }),
   ).finally(() => {
     threadStorageDeletesInFlight.delete(thread.id);
+  });
+}
+
+function deleteHostlessThreadStorage(
+  deps: CommandResultSideEffectsDeps,
+  threadId: string,
+): void {
+  const hostId = resolvePrimaryHostId(deps);
+  const session =
+    hostId === null ? null : getLatestSessionForHost(deps.db, { hostId });
+  if (hostId === null || session === null) return;
+  const rootPath = joinHostPathSegments(session.dataDir, "thread-storage");
+  const storagePath = joinHostPathSegments(rootPath, threadId);
+  void withThreadStorageDeleteSlot(hostId, async () => {
+    try {
+      await preservePathPluginsInside(deps.db, storagePath);
+      await callHostOnlineRpc(deps, {
+        command: {
+          type: "host.remove_path",
+          path: storagePath,
+          recursive: true,
+          rootPath,
+        },
+        hostId,
+        timeoutMs: LIVE_DAEMON_COMMAND_TIMEOUT_MS,
+      });
+    } catch (error) {
+      deps.logger.warn(
+        { err: error, threadId },
+        "Hostless thread storage deletion failed",
+      );
+    }
   });
 }
 

@@ -1,5 +1,6 @@
 import {
   experimental_normalizeHostPath as normalizeHostPath,
+  experimental_resolveCliPath as resolveCliPath,
   experimental_resolveHostPath as resolvePath,
   experimental_joinHostPath as joinPath,
   experimental_getHostPathDirname as getHostPathDirname,
@@ -94,10 +95,10 @@ const VAULT_OPTION = {
 
 const WORKSPACE_HOST_OPTION = {
   type: "string",
-  placeholder: "id",
+  placeholder: "machine",
   aliases: ["host", "host-id"],
   description:
-    "Host holding the local directory; required for file operations from a thread without an environment",
+    "Machine holding the local files (default: the machine this command runs on)",
 } as const;
 
 const JSON_OPTION = {
@@ -1855,28 +1856,24 @@ export default async function plugin(
 
   routeRpc("/list", docsRpcContract.listNotes.input, handlers.listNotes);
 
-  function resolveHostPath(rootPath: string, candidate: string): string {
-    const resolved = resolvePath({ rootPath, path: candidate });
-    if (resolved === null)
-      throw new CliUsageError(`Invalid host path: ${candidate}`);
-    return resolved;
-  }
-
-  async function resolveWorkspaceHostId(
+  async function resolveLocalPath(
     args: SyncCliArgs,
     context: PluginCliContext,
-  ): Promise<string | undefined> {
-    if (args.workspaceHostId) return args.workspaceHostId;
-    if (!context.threadId) return undefined;
-    const thread = await bb.sdk.threads.get({ threadId: context.threadId });
-    if (!thread.environmentId)
+    candidate: string,
+  ): Promise<{ hostId: string; path: string }> {
+    try {
+      return await resolveCliPath({
+        sdk: bb.sdk,
+        ctx: context,
+        path: candidate,
+        host: args.workspaceHostId,
+        flag: "--workspace-host",
+      });
+    } catch (error) {
       throw new CliUsageError(
-        "This thread has no environment for local files; pass --host <machine>.",
+        error instanceof Error ? error.message : String(error),
       );
-    const environment = await bb.sdk.environments.get({
-      environmentId: thread.environmentId,
-    });
-    return environment.hostId;
+    }
   }
 
   async function readWorkspaceFile(
@@ -2044,12 +2041,11 @@ export default async function plugin(
   async function runPull(args: SyncCliArgs, context: PluginCliContext) {
     const scope = parsePullScope(args);
     const snapshot = await syncSnapshot(args.vaultId, scope);
-    const cwd = context.cwd ?? process.cwd();
-    const rootPath = resolveHostPath(
-      cwd,
+    const { hostId, path: rootPath } = await resolveLocalPath(
+      args,
+      context,
       args.into ?? `docs-${snapshot.vault.id}`,
     );
-    const hostId = await resolveWorkspaceHostId(args, context);
     const existing = await readSyncState(rootPath, hostId);
     if (
       existing &&
@@ -2241,16 +2237,15 @@ export default async function plugin(
     context: PluginCliContext,
     apply: boolean,
   ) {
-    const cwd = context.cwd ?? process.cwd();
     const defaultVault = getVault(args.vaultId);
-    const rootPath = resolveHostPath(
-      cwd,
-      args.positionals[0] ?? args.into ?? `docs-${defaultVault.id}`,
-    );
     if (args.positionals.length > 1) {
       throw new Error("push/status accepts only one directory");
     }
-    const hostId = await resolveWorkspaceHostId(args, context);
+    const { hostId, path: rootPath } = await resolveLocalPath(
+      args,
+      context,
+      args.positionals[0] ?? args.into ?? `docs-${defaultVault.id}`,
+    );
     const existing = await readSyncState(rootPath, hostId);
     if (!existing) {
       throw new Error(
@@ -2755,11 +2750,7 @@ export default async function plugin(
             "workspace-host": WORKSPACE_HOST_OPTION,
           },
           run: async (input, context) => {
-            const candidatePath = resolveHostPath(
-              context.cwd ?? process.cwd(),
-              input.options.file,
-            );
-            const hostId = await resolveWorkspaceHostId(
+            const { hostId, path: candidatePath } = await resolveLocalPath(
               workspaceArgs({
                 positionals: [],
                 vaultId: input.options.vault,
@@ -2767,6 +2758,7 @@ export default async function plugin(
                 workspaceHostId: input.options["workspace-host"],
               }),
               context,
+              input.options.file,
             );
             const file = await bb.sdk.files.read({
               ...hostIdArgs(hostId),

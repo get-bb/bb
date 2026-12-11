@@ -119,8 +119,10 @@ bb plugin list --json
 bb skill list --json  # add --environment <id> when the thread has one
 ```
 
-A server-placed bb harness thread has no `BB_ENVIRONMENT_ID` or `BB_THREAD_STORAGE`.
-Use a named environment or machine for environment-specific commands.
+A server-placed bb harness thread has no `BB_ENVIRONMENT_ID`. Its thread storage
+is on the bb server's machine, so `BB_THREAD_STORAGE` is set only in `bash`
+calls there. Use a named environment for environment-specific commands; local
+files and ports in other `bb` commands mean the machine the command runs on.
 
 ## Completion
 

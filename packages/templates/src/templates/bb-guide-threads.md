@@ -143,6 +143,12 @@ Spawning:
   so do the project and environment pickers of the app's New thread composer:
   there the no-project option reads "Agent chooses" for such a provider and
   sends no hint.
+  Such a thread still has thread storage, on the bb server's machine;
+  commands its agent runs on that machine see it as $BB_THREAD_STORAGE. Local files, ports and paths in bb commands always mean
+  the machine the command runs on, not the thread's environment, so commands
+  such as `bb file read`, `bb connect expose`, `bb modal image set --file`
+  and `bb workflows run --file` work the same from such a thread; pass
+  `--host` (or the command's machine flag) only for another machine.
   Before selecting a provider, run `bb environment providers --project <id>
   --machine <id-or-name>` to see whether it is available, needs setup, or is
   unavailable and why. The first-party providers are Project checkout,

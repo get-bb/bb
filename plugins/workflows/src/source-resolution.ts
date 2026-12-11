@@ -23,6 +23,7 @@ interface WorkflowSourceEnvironment {
 
 export interface WorkflowSourceResolverDependencies {
   getThreadEnvironmentId(threadId: string): Promise<string | null>;
+  readInvocationFile?(path: string): Promise<{ path: string; content: string }>;
   getEnvironment(environmentId: string): Promise<WorkflowSourceEnvironment>;
   readFile(input: { hostId: string; path: string; rootPath: string }): Promise<{
     content: string;
@@ -33,11 +34,11 @@ export interface WorkflowSourceResolverDependencies {
 
 export type WorkflowSourceContext =
   | { projectId: string; threadId: string }
-  | { projectId: string; environmentId: string };
+  | { projectId: string; environmentId: string | null };
 
 export interface ResolvedWorkflowSource {
   source: string;
-  environmentId: string;
+  environmentId: string | null;
   origin:
     | { kind: "script" }
     | { kind: "scriptPath"; path: string }
@@ -157,6 +158,38 @@ async function readWorkflowFile(
   return file.content;
 }
 
+async function resolveFolderlessWorkflowSource(
+  mode:
+    | { kind: "scriptPath"; scriptPath: string; scriptPathBase: string | null }
+    | { kind: "name"; name: string },
+  dependencies: WorkflowSourceResolverDependencies,
+): Promise<ResolvedWorkflowSource> {
+  if (mode.kind === "name") {
+    throw new Error(
+      `Workflow ${mode.name} would resolve under .bb/workflows in the origin thread's folder, and this thread has none; pass the workflow inline as script, or run bb workflows run --file <path> in a shell`,
+    );
+  }
+  if (dependencies.readInvocationFile === undefined) {
+    throw new Error(
+      "scriptPath resolves inside the origin thread's folder, and this thread has none; pass the workflow inline as script, or run bb workflows run --file <path> in a shell",
+    );
+  }
+  const file = await dependencies.readInvocationFile(mode.scriptPath);
+  if (
+    new TextEncoder().encode(file.content).byteLength >
+    MAX_WORKFLOW_SOURCE_BYTES
+  ) {
+    throw new Error(
+      `Workflow source exceeds ${MAX_WORKFLOW_SOURCE_BYTES} bytes: ${file.path}`,
+    );
+  }
+  return {
+    source: file.content,
+    environmentId: null,
+    origin: { kind: "scriptPath", path: file.path },
+  };
+}
+
 export async function resolveWorkflowSource(
   input: WorkflowSourceInput,
   context: WorkflowSourceContext,
@@ -167,15 +200,15 @@ export async function resolveWorkflowSource(
     "environmentId" in context
       ? context.environmentId
       : await dependencies.getThreadEnvironmentId(context.threadId);
-  if (environmentId === null) {
-    throw new Error("Workflow origin thread has no environment");
-  }
   if (mode.kind === "script") {
     return {
       source: mode.source,
       environmentId,
       origin: { kind: "script" },
     };
+  }
+  if (environmentId === null) {
+    return resolveFolderlessWorkflowSource(mode, dependencies);
   }
   const environment = await dependencies.getEnvironment(environmentId);
   if (environment.projectId !== context.projectId) {

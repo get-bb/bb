@@ -5,6 +5,7 @@ import {
 } from "./context-env.js";
 import { getGlobalDispatcher, type Dispatcher } from "undici";
 import { cliFetch } from "./client.js";
+import { findLocalHostId } from "./daemon.js";
 
 export interface PluginCliContributionEntry {
   pluginId: string;
@@ -399,6 +400,7 @@ export async function runPluginCliCommand(
   }
   const threadId = resolveContextThreadId();
   const projectId = resolveContextProjectId();
+  const hostId = await findLocalHostId();
   const response = await cliFetch(
     `${baseUrl}/api/v1/plugins/${encodeURIComponent(pluginId)}/cli`,
     {
@@ -407,6 +409,7 @@ export async function runPluginCliCommand(
       body: JSON.stringify({
         argv: resolvedArgv,
         cwd: process.cwd(),
+        ...(hostId ? { hostId } : {}),
         ...(threadId ? { threadId } : {}),
         ...(projectId ? { projectId } : {}),
       }),

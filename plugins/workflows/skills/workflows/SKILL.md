@@ -96,8 +96,13 @@ After a successful agent-tool call, copy its previewDirective into the
 assistant response as one standalone line. Do not edit or repeat it.
 
 Use bb workflows status for compact progress. Redirect bounded history pages
-into a file on a selected machine before inspection because history can
-contain full prompts and results. Hostless threads have no BB_THREAD_STORAGE.
+into a file under $BB_THREAD_STORAGE before inspection because history can
+contain full prompts and results.
+
+A thread without a folder (bb harness) can run workflows too: pass the script
+inline, or use `bb workflows run --file <path>` from its shell, which reads the
+file on the machine the command runs on. Its workers use the project's default
+placement instead of sharing the origin's folder.
 
 ## Quality check
 

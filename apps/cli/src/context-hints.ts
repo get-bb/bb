@@ -26,7 +26,10 @@ export function createContextHostIdResolver(
 ): ResolveContextHostId {
   return async () => {
     const environmentId = contextEnvironmentId();
-    if (environmentId === null) return null;
+    if (environmentId === null) {
+      const { findLocalHostId } = await import("./daemon.js");
+      return findLocalHostId();
+    }
     try {
       const { createCliBbSdk } = await import("./client.js");
       const lookup = createCliBbSdk(getUrl())
@@ -71,7 +74,7 @@ export async function missingHostHint(
   const hostId = await resolveHostId();
   return hostId === null
     ? "List machine IDs with `bb machine list`."
-    : `This thread runs on ${hostId}; add ${flag} ${hostId}.`;
+    : `This command runs on ${hostId}; add ${flag} ${hostId}.`;
 }
 
 export function missingThreadIdHint(): string {

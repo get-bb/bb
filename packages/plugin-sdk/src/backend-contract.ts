@@ -1117,7 +1117,17 @@ export interface PluginCliCommandInfo {
 
 /** Context forwarded from the invoking CLI when known; all fields optional. */
 export interface PluginCliContext {
+  /** The CLI's working directory: a path on the machine `experimental_hostId` names. */
   cwd?: string;
+  /**
+   * The machine the `bb` command runs on, as its host daemon reports it.
+   * A local file or port in a bb command means one on this machine, whether
+   * or not the calling thread has an environment. Absent from CLIs that
+   * predate it and where no host daemon answers. Resolve hosts and paths
+   * through `experimental_resolveCliHost` / `experimental_resolveCliPath`.
+   * Experimental: see docs/api_to_audit.md.
+   */
+  experimental_hostId?: string;
   threadId?: string;
   projectId?: string;
   /**

@@ -31,12 +31,9 @@ default without adding a composer chip; multiple choices share one chip. Agents
 can run
 `bb modal image show > Dockerfile`, edit the file, then run `bb modal image set
 --file ./Dockerfile`. `bb modal image reset` restores the bundled default.
-Append `--json` for structured output. File paths resolve from the CLI directory
-on the current thread's host, or the server machine without thread context.
-A bb harness thread has no environment for `bb modal image set --file`;
-use the Settings editor or the typed `image.set({dockerfile})` RPC with
-explicit inline Dockerfile content instead. Do not run `--file` from a
-hostless thread. Typed RPCs `image.definition`, `image.set({dockerfile})`, and `image.reset`
+Append `--json` for structured output. `--file` is read on the machine the
+`bb` command runs on (any thread, with or without an environment); a relative
+path resolves from the CLI directory. Typed RPCs `image.definition`, `image.set({dockerfile})`, and `image.reset`
 return `{dockerfile, customized}` through `sdk.plugins.callRpc`.
 
 Only one FROM followed by RUN, ENV, WORKDIR, and USER is supported. Comments and

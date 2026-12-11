@@ -1,7 +1,6 @@
 import {
   experimental_BbHttpError,
-  experimental_resolveHostPath as resolveHostPath,
-  experimental_normalizeHostPath as normalizeHostPath,
+  experimental_resolveCliPath,
   PluginCliError,
   cliCommand,
   defineRpcContract,
@@ -57,9 +56,6 @@ const fileReadResultSchema = z.object({
   content: z.string(),
   contentEncoding: z.enum(["utf8", "base64"]),
   sha256: z.string(),
-});
-const threadHostSchema = z.object({
-  host: z.object({ id: z.string() }).nullable().optional(),
 });
 const fileWriteResultSchema = z.discriminatedUnion("outcome", [
   z.object({ outcome: z.literal("written") }),
@@ -217,51 +213,24 @@ async function runRequest(
 ): Promise<PluginCliResult> {
   if (!ctx.threadId)
     cliError("bb secret request must run from a bb thread.", "missing_thread");
-  if (!ctx.cwd && !parsed.host) {
+  let destination: { hostId: string; path: string };
+  try {
+    destination = await experimental_resolveCliPath({
+      sdk: bb.sdk,
+      ctx,
+      path: parsed.writeEnv,
+      host: parsed.host,
+    });
+  } catch (error) {
     cliError(
-      "bb secret request requires the invoking working directory.",
-      "missing_cwd",
+      error instanceof Error ? error.message : String(error),
+      "invalid_destination",
     );
   }
-  const thread = threadHostSchema.parse(
-    await bb.sdk.threads.get({
-      threadId: ctx.threadId,
-      include: "host",
-    }),
-  );
-  const threadHost = thread.host;
-  if (!threadHost?.id && !parsed.host)
-    cliError(
-      "This thread has no machine; pass --host <machine> and an absolute --write-env <path>.",
-      "missing_host",
-    );
-  if (
-    !threadHost?.id &&
-    parsed.host &&
-    normalizeHostPath(parsed.writeEnv) === null
-  )
-    cliError(
-      "A thread without a host requires an absolute --write-env path.",
-      "invalid_write_env",
-    );
-  const hosts = parsed.host
-    ? z
-        .array(z.object({ id: z.string(), name: z.string() }).passthrough())
-        .parse(await bb.sdk.hosts.list())
-    : [];
+  const { hostId, path: destinationPath } = destination;
   const selected = parsed.host
-    ? hosts.find((host) => host.id === parsed.host || host.name === parsed.host)
+    ? (await bb.sdk.hosts.list()).find((host) => host.id === hostId)
     : undefined;
-  if (parsed.host && !selected)
-    cliError(`Unknown machine: ${parsed.host}.`, "unknown_host");
-  const hostId = selected?.id ?? threadHost?.id;
-  if (!hostId) cliError("No destination machine was selected.", "missing_host");
-  const destinationPath = resolveHostPath({
-    rootPath: ctx.cwd ?? "",
-    path: parsed.writeEnv,
-  });
-  if (destinationPath === null)
-    cliError("Invalid host path for --write-env.", "invalid_write_env");
   const fileArgs = { hostId, path: destinationPath };
   let snapshot = await readSnapshot(bb, fileArgs);
   assertNoDuplicateAssignments(snapshot.content, parsed.names);
@@ -395,7 +364,7 @@ export default function plugin(bb: BbPluginApi) {
       request: cliCommand({
         summary: "Request one or more secrets in a secure user form.",
         description:
-          "Batch every currently known variable into one request. For a thread without a host pass --host <machine> and an absolute --write-env path. Host threads retain their current default.",
+          "Batch every currently known variable into one request. --write-env names a file on the machine this bb command runs on; a relative path resolves from the CLI working directory. Pass --host <machine> and an absolute --write-env path to write on another machine.",
         positionals: [
           {
             name: "name",
@@ -411,7 +380,7 @@ export default function plugin(bb: BbPluginApi) {
             placeholder: "MACHINE",
             aliases: ["machine"],
             description:
-              "Destination machine name or ID (required for a thread without a host)",
+              "Destination machine name or ID; defaults to the machine this bb command runs on",
           },
           "write-env": {
             type: "string",

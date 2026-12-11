@@ -128,7 +128,7 @@ function bash(
   answer: (call: Call) => unknown,
   more: Pick<
     MachineToolsArgs,
-    "threadOf" | "projectOf" | "scriptDeadline"
+    "threadOf" | "projectOf" | "scriptDeadline" | "storageOf"
   > = {},
 ) {
   const calls: Call[] = [];
@@ -347,6 +347,33 @@ describe("what a script gets back from a command", () => {
       }),
     ]);
   });
+
+  it.each([
+    ["on the machine that holds it", "host_1", true],
+    ["only on that machine", "host_2", false],
+  ])(
+    "tells the command its thread storage %s",
+    async (_how, storageHostId, told) => {
+      const { run, started } = bash(ended({}), {
+        threadOf: async () => "thr_1",
+        storageOf: async () => ({
+          hostId: storageHostId,
+          storageRootPath: "/data/thread-storage/thr_1",
+        }),
+      });
+      await run({ command: "ls" });
+      expect(started()).toEqual([
+        expect.objectContaining({
+          env: {
+            BB_THREAD_ID: "thr_1",
+            ...(told
+              ? { BB_THREAD_STORAGE: "/data/thread-storage/thr_1" }
+              : {}),
+          },
+        }),
+      ]);
+    },
+  );
 
   it("still runs the command, told its thread only, when the thread's project cannot be read", async () => {
     const { run, started, logs } = bash(ended({}), {

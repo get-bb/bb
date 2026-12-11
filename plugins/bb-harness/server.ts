@@ -206,6 +206,7 @@ export default function plugin(bb: BbPluginApi): void {
     threadOf: (conversationId) => threadOf(conversationId),
     projectOf: async (threadId) =>
       (await bb.sdk.threads.get({ threadId })).projectId,
+    storageOf: (threadId) => bb.sdk.threads.storageLocation({ threadId }),
     made: {
       machines: (threadId) =>
         bb.sdk.hosts.list({ ownerThreadId: threadId, includeCreating: true }),

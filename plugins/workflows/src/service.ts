@@ -590,9 +590,6 @@ export function createWorkflowService(
 
   async function resolveOrigin(input: StartWorkflowInput) {
     const thread = await bb.sdk.threads.get({ threadId: input.originThreadId });
-    if (thread.environmentId === null) {
-      throw new Error("Workflow origin thread has no environment");
-    }
     const defaults = executionValuesSchema.parse(
       await bb.sdk.threads.defaultExecutionOptions({
         threadId: input.originThreadId,
@@ -749,9 +746,9 @@ export function createWorkflowService(
       model: run.originModel,
       reasoningLevel: run.originReasoningLevel,
     };
-    const providers = await bb.sdk.providers.list({
-      environmentId: run.environmentId,
-    });
+    const providers = await bb.sdk.providers.list(
+      run.environmentId === null ? {} : { environmentId: run.environmentId },
+    );
     throwIfCancelled(signal);
     const provider = providers.find(
       (candidate) => candidate.id === requested.provider && candidate.available,
@@ -762,7 +759,9 @@ export function createWorkflowService(
       );
     }
     const catalog = await bb.sdk.providers.models({
-      environmentId: run.environmentId,
+      ...(run.environmentId === null
+        ? { projectId: run.projectId }
+        : { environmentId: run.environmentId }),
       providerId: requested.provider,
       selectedModel: requested.model,
       signal,
@@ -973,7 +972,10 @@ export function createWorkflowService(
             originThreadId: run.originThreadId,
           },
           projectId: run.projectId,
-          environment: { type: "reuse", environmentId: run.environmentId },
+          environment:
+            run.environmentId === null
+              ? { type: "project-default" }
+              : { type: "reuse", environmentId: run.environmentId },
           prompt: childPrompt(run, prompt, options),
           title: options.title ?? `${run.name} · ${callIndex + 1}`,
           providerId: selection.providerId,

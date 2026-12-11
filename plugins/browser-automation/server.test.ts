@@ -156,7 +156,7 @@ it.each([
     }));
     const result = await h.harness.behavior.runCli(
       ["run", session.id, "--script-file", file, "--script-host", "local-host"],
-      { threadId: "thread-test", cwd },
+      { threadId: "thread-test", experimental_hostId: "local-host", cwd },
     );
     if (expected === null) {
       expect(result.exitCode).toBe(1);
@@ -167,6 +167,28 @@ it.each([
         [expect.objectContaining({ hostId: "local-host", path: expected })],
       ]);
     }
+  } finally {
+    await h.harness.lifecycle.dispose();
+  }
+});
+
+it("reads a relative script file on the machine the command runs on, from a thread without an environment", async () => {
+  const h = await setup();
+  try {
+    const session = await h.open();
+    h.harness.sdk.stub("files.read", async () => ({
+      content: "return 1",
+      contentEncoding: "utf8",
+    }));
+    const result = await h.harness.behavior.runCli(
+      ["run", session.id, "--script-file", "check.js"],
+      { threadId: "thread-test", experimental_hostId: "host_inv", cwd: "/w" },
+    );
+    expect(result.stderr).toBe("");
+    expect(result.exitCode).toBe(0);
+    expect(h.harness.sdk.callsTo("files.read")).toEqual([
+      [expect.objectContaining({ hostId: "host_inv", path: "/w/check.js" })],
+    ]);
   } finally {
     await h.harness.lifecycle.dispose();
   }

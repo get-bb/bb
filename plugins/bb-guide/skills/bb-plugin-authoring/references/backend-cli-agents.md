@@ -22,7 +22,7 @@ bb.cli.register({
   ],
   async run(argv, ctx) {
     // argv EXCLUDES the command name: `bb weather today sf` → argv = ["today", "sf"]
-    // ctx: { cwd?, threadId?, projectId?, signal }
+    // ctx: { cwd?, experimental_hostId?, threadId?, projectId?, signal }
     return { exitCode: 0, stdout: "sunny" }; // { exitCode, stdout?, stderr? }
   },
 });
@@ -118,17 +118,46 @@ loopback, so `bb` CLI calls (including plugin commands) work sandboxed;
 Linux and other provider sandboxes may still block loopback, in which case
 those calls need escalation approval.
 
-**Multi-machine rule: `run` executes on the server, so a path argument names
-a file on the INVOKING machine, not on `run`'s filesystem.** Never open a
-`ctx.cwd`-relative or user-supplied path with `node:fs` — on an enrolled
-remote machine that silently reads or writes the wrong host's disk. Instead
-resolve the invoking host (`ctx.threadId` → `bb.sdk.threads.get` →
-`environmentId` → `bb.sdk.environments.get(...).hostId`, with an explicit
-`--machine`-style flag as the no-thread escape hatch) and do all such file I/O
-through `bb.sdk.files` with that `hostId`. An omitted SDK `hostId` targets the
-server machine (`primaryHostId`), which can be an enrolled remote machine. Reference
-implementations: the docs plugin's pull/push sync and the
-tasks plugin's attachment commands. `node:fs` remains correct for genuinely
+**Multi-machine rule: `run` executes on the server, so a path, port or
+"local" anything in a command means the machine the `bb` command runs on,
+not `run`'s filesystem and not the calling thread's environment.** The CLI
+sends that machine as `ctx.experimental_hostId` (with `ctx.cwd`, a path on
+it); it is set for hostless (bb harness) threads and plain terminals too.
+Never open a `ctx.cwd`-relative or user-supplied path with `node:fs`, and
+never default `ctx.cwd ?? process.cwd()`. Use the helpers from
+`@get-bb/plugin-sdk`, which apply one precedence (explicit flag → invocation
+host → the thread environment's host for older CLIs → an error naming the
+flag; never silently the server's machine):
+
+```ts
+import {
+  experimental_readCliTextFile,
+  experimental_resolveCliHost,
+  experimental_writeCliFile,
+} from "@get-bb/plugin-sdk";
+
+// --file may be relative to the caller's cwd; --host is an optional override.
+const { hostId, path, content } = await experimental_readCliTextFile({
+  sdk: bb.sdk,
+  ctx,
+  path: input.options.file,
+  host: input.options.host,
+});
+await experimental_writeCliFile({
+  sdk: bb.sdk,
+  ctx,
+  path: "out.json",
+  content,
+});
+const machine = await experimental_resolveCliHost({ sdk: bb.sdk, ctx }); // e.g. a port's machine
+```
+
+A relative path with a `--host` naming another machine is an error (cwd is
+on the invoking machine). Agent tools have no invoking machine: take an
+optional `machine` argument and resolve it with
+`experimental_resolveToolHost({ sdk: bb.sdk, ctx, machine })` (explicit →
+the thread's environment host → its single attached work environment → an
+error naming the argument). `node:fs` remains correct for genuinely
 server-local data such as files under the plugin's own data directory.
 
 ### bb.ui.requestInput — show a form in the thread composer

@@ -84,7 +84,8 @@ substitute for `screenshot` when you need to see the page.
 
 `pages` lists persistent pages. Runs serialize within a session. Scripts are
 trusted JavaScript with Puppeteer-style DevBrowser APIs, not a sandbox.
-`--script-file` requires `--script-host <host-id>` naming the source host explicitly. Browser file
+`--script-file` is read on the machine the `bb` command runs on; pass
+`--script-host <host>` only for a file on another machine. Browser file
 operations and `localhost` refer to the browser host. Transfer files explicitly.
 
 Stop cancels running and queued work and releases desktop control. Cancellation

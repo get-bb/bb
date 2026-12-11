@@ -12,6 +12,7 @@ import type {
   PluginCliExecutionResult,
 } from "@get-bb/plugin-sdk";
 import type { ServerRuntimeConfig } from "../types.js";
+import { getNonDestroyedHost } from "@bb/db";
 import { ApiError } from "../errors.js";
 import {
   browserRequestProblem,
@@ -584,6 +585,7 @@ export function registerPluginRoutes(
     const body = (await context.req.json().catch(() => null)) as {
       argv?: unknown;
       cwd?: unknown;
+      hostId?: unknown;
       threadId?: unknown;
       projectId?: unknown;
     } | null;
@@ -596,11 +598,18 @@ export function registerPluginRoutes(
     }
     const ctx: {
       cwd?: string;
+      experimental_hostId?: string;
       threadId?: string;
       projectId?: string;
       signal?: AbortSignal;
     } = {};
     if (typeof body?.cwd === "string") ctx.cwd = body.cwd;
+    if (
+      typeof body?.hostId === "string" &&
+      getNonDestroyedHost(deps.db, body.hostId) !== null
+    ) {
+      ctx.experimental_hostId = body.hostId;
+    }
     if (typeof body?.threadId === "string") ctx.threadId = body.threadId;
     if (typeof body?.projectId === "string") ctx.projectId = body.projectId;
     ctx.signal = context.req.raw.signal;

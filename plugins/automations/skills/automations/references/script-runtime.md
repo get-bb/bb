@@ -4,12 +4,9 @@ Read this file before you use a script file or depend on the script runtime.
 
 ## Stored script files
 
-`--script-file` reads a file through the host file API. A relative path starts
-at the current directory.
-
-Inside a thread, the command reads from the thread environment host. Outside a
-thread, it reads from the server host. Use `--host <name-or-id>` for another
-machine.
+`--script-file` reads the file on the machine the `bb` command runs on. A
+relative path starts at the current directory. Use `--host <name-or-id>` with
+an absolute path to read from another machine.
 
 The plugin stores a private copy under
 `<data dir>/plugins/automations/scripts/<automationId>/`. Runs use this copy.

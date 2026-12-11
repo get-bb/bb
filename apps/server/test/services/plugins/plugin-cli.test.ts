@@ -6,6 +6,7 @@ import {
   generatedSkillsRootPath,
   pluginCommandsSkillDir,
 } from "../../../src/services/plugins/plugin-commands-skill.js";
+import { seedHost } from "../../helpers/seed.js";
 import { resolveSkillCatalogEntries } from "../../../src/services/skills/injected-skills.js";
 import {
   createTestAppHarness,
@@ -159,6 +160,30 @@ describe("plugin CLI commands (bb.cli.register + endpoints + skill + logs)", () 
       },
       signalAborted: false,
     });
+  });
+
+  it("passes the invoking machine to the plugin only when it is a known host", async () => {
+    const host = seedHost(harness.deps, { id: "host_invoker" });
+    const parse = async (response: Response) =>
+      JSON.parse(((await response.json()) as { stdout: string }).stdout) as {
+        ctx: Record<string, unknown>;
+      };
+    const known = await parse(
+      await runCli(harness, "acme", {
+        argv: ["issues"],
+        cwd: "/w",
+        hostId: host.id,
+      }),
+    );
+    expect(known.ctx).toEqual({ cwd: "/w", experimental_hostId: host.id });
+    const unknown = await parse(
+      await runCli(harness, "acme", {
+        argv: ["issues"],
+        cwd: "/w",
+        hostId: "host_from_another_server",
+      }),
+    );
+    expect(unknown.ctx).toEqual({ cwd: "/w" });
   });
 
   it("accepts output through the shared byte ceiling and rejects larger output atomically", async () => {

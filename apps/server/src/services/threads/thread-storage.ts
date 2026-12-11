@@ -2,6 +2,7 @@ import { getLatestSessionForHost } from "@bb/db";
 import { ApiError } from "../../errors.js";
 import { joinHostPathSegments } from "../lib/host-path.js";
 import type { WorkSessionDeps } from "../../types.js";
+import { requirePrimaryHostId } from "../hosts/primary-host.js";
 import {
   requireConnectedHostSession,
   requireEnvironment,
@@ -59,11 +60,21 @@ export function requireThreadEnvironmentHostId(
   return requireEnvironment(deps.db, thread.environmentId).hostId;
 }
 
+export function requireThreadStorageHostId(
+  deps: Pick<WorkSessionDeps, "config" | "db" | "hub">,
+  threadId: string,
+): string {
+  const thread = requirePublicThread(deps.db, threadId);
+  return thread.environmentId === null
+    ? requirePrimaryHostId(deps)
+    : requireEnvironment(deps.db, thread.environmentId).hostId;
+}
+
 export async function requireThreadStorageTarget(
   deps: WorkSessionDeps,
   threadId: string,
 ): Promise<ThreadStorageTarget> {
-  const hostId = requireThreadEnvironmentHostId(deps, threadId);
+  const hostId = requireThreadStorageHostId(deps, threadId);
   return {
     hostId,
     storagePath: await requireThreadStoragePath(deps, { hostId, threadId }),

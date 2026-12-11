@@ -1,7 +1,8 @@
 import { isAbsolute } from "node:path";
 import {
-  experimental_resolveHostPath as resolveHostPath,
   experimental_getHostPathBasename as getHostPathBasename,
+  experimental_resolveCliHost as resolveCliHost,
+  experimental_resolveCliPath as resolveCliPath,
   PluginCliError,
   cliCommand,
   defineCli,
@@ -9,6 +10,11 @@ import {
   type PluginCliContext,
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
+
+type CliHostContext = Pick<
+  PluginCliContext,
+  "cwd" | "experimental_hostId" | "threadId"
+>;
 import type { AutomationService } from "./service.js";
 import type {
   AgentEnvironment,
@@ -151,7 +157,7 @@ const AGENT_OPTIONS = {
     type: "string",
     placeholder: "id-or-path",
     description:
-      "Existing environment id, or a folder path on the calling thread's machine (hostless threads must pass --host)",
+      "Existing environment id, or a folder path on the machine this command runs on (or --host)",
   },
   "new-environment": {
     type: "enum",
@@ -181,7 +187,7 @@ const SCRIPT_OPTIONS = {
     type: "string",
     placeholder: "name-or-id",
     description:
-      "Host holding --script-file or a new/path environment; required when the calling thread has no environment",
+      "Machine holding --script-file or a new/path environment (default: the machine this command runs on)",
   },
   interpreter: {
     type: "enum",
@@ -442,32 +448,23 @@ function looksLikePath(value: string): boolean {
 
 async function resolveAgentHostId(
   bb: Pick<BbPluginApi, "sdk">,
-  ctx: Pick<PluginCliContext, "threadId">,
+  ctx: CliHostContext,
   override: string | undefined,
 ): Promise<string> {
-  if (override !== undefined)
-    return (await resolveScriptFileHostId(bb, ctx, override))!;
-  const threadHostId =
-    ctx.threadId === undefined
-      ? null
-      : await readThreadHostId(bb, ctx.threadId);
-  if (threadHostId !== null) return threadHostId;
-  if (ctx.threadId !== undefined)
+  try {
+    return await resolveCliHost({ sdk: bb.sdk, ctx, host: override });
+  } catch (error) {
     throw cliError(
-      "This thread has no environment for automation placement; pass --host <machine>.",
-      "missing_host",
+      error instanceof Error ? error.message : String(error),
+      override === undefined ? "missing_host" : "invalid_value",
     );
-  const { primaryHostId } = await bb.sdk.system.config();
-  if (primaryHostId === null) {
-    throw cliError("No primary host is available.", "no_connected_host");
   }
-  return primaryHostId;
 }
 
 async function buildAgentEnvironment(
   bb: Pick<BbPluginApi, "sdk">,
   options: AgentOptionValues & { host: string | undefined },
-  ctx: Pick<PluginCliContext, "threadId">,
+  ctx: CliHostContext,
 ): Promise<AgentEnvironment> {
   const environment = options.environment?.trim();
   const newEnvironment = options["new-environment"];
@@ -513,81 +510,18 @@ async function buildAgentEnvironment(
   return { type: "reuse", environmentId: environment };
 }
 
-const scriptFileHostListSchema = z.array(
-  z.object({ id: z.string().min(1), name: z.string().min(1) }).passthrough(),
-);
-const threadEnvironmentHostSchema = z
-  .object({
-    environment: z
-      .object({ hostId: z.string().min(1) })
-      .passthrough()
-      .nullable()
-      .optional(),
-  })
-  .passthrough();
-
-async function readThreadHostId(
-  bb: Pick<BbPluginApi, "sdk">,
-  threadId: string,
-): Promise<string | null> {
-  const thread = threadEnvironmentHostSchema.parse(
-    await bb.sdk.threads.get({ threadId, include: "environment" }),
-  );
-  return thread.environment?.hostId ?? null;
-}
-
-async function resolveScriptFileHostId(
-  bb: Pick<BbPluginApi, "sdk">,
-  ctx: Pick<PluginCliContext, "threadId">,
-  override: string | undefined,
-): Promise<string | undefined> {
-  if (override !== undefined) {
-    const query = override.trim();
-    if (query.length === 0) {
-      throw cliError("--host requires a name or id.", "invalid_value");
-    }
-    const hosts = scriptFileHostListSchema.parse(await bb.sdk.hosts.list());
-    const idMatch = hosts.find((host) => host.id === query);
-    if (idMatch) return idMatch.id;
-    const nameMatches = hosts.filter(
-      (host) => host.name.toLocaleLowerCase() === query.toLocaleLowerCase(),
-    );
-    if (nameMatches.length === 1) return nameMatches[0]!.id;
-    if (nameMatches.length > 1) {
-      throw cliError(
-        `Host name "${query}" is ambiguous; pass one of these ids: ${nameMatches
-          .map((host) => host.id)
-          .join(", ")}`,
-        "invalid_value",
-      );
-    }
-    throw cliError(
-      `Unknown host "${query}"; run \`bb machine list\` to list hosts.`,
-      "invalid_value",
-    );
-  }
-  if (ctx.threadId === undefined) return undefined;
-  const hostId = await readThreadHostId(bb, ctx.threadId);
-  if (hostId === null) {
-    throw cliError(
-      `Thread ${ctx.threadId} has no environment, so the --script-file host cannot be resolved; pass --host <name-or-id>.`,
-      "invalid_value",
-    );
-  }
-  return hostId;
-}
-
 type ScriptFileSource = {
   path: string;
   fileName: string;
-  hostId: string | undefined;
+  hostId: string;
+  hostFlag: string | undefined;
   content: string;
 };
 
 async function loadScriptFileSource(
   bb: Pick<BbPluginApi, "sdk">,
   options: ScriptOptionValues,
-  ctx: Pick<PluginCliContext, "cwd" | "threadId">,
+  ctx: CliHostContext,
 ): Promise<ScriptFileSource | undefined> {
   const scriptFile = options["script-file"];
   const hostOverride = options.host;
@@ -597,26 +531,36 @@ async function loadScriptFileSource(
     }
     return undefined;
   }
-  const path = resolveHostPath({ rootPath: ctx.cwd ?? "", path: scriptFile });
-  if (path === null) {
+  let target: { hostId: string; path: string };
+  try {
+    target = await resolveCliPath({
+      sdk: bb.sdk,
+      ctx,
+      path: scriptFile,
+      host: hostOverride,
+    });
+  } catch (error) {
     throw cliError(
-      "Invalid --script-file path; relative paths need the invoking CLI cwd.",
+      `--script-file: ${error instanceof Error ? error.message : String(error)}`,
       "invalid_value",
     );
   }
+  const { hostId, path } = target;
   const fileName = getHostPathBasename(path);
   if (!fileName) {
     throw cliError(`--script-file must name a file: ${path}`, "invalid_value");
   }
-  const hostId = await resolveScriptFileHostId(bb, ctx, hostOverride);
-  const file = await bb.sdk.files.read({
-    ...(hostId !== undefined ? { hostId } : {}),
-    path,
-  });
+  const file = await bb.sdk.files.read({ hostId, path });
   if (file.contentEncoding !== "utf8") {
     throw cliError(`--script-file is not UTF-8 text: ${path}`, "invalid_value");
   }
-  return { path, fileName, hostId, content: file.content };
+  return {
+    path,
+    fileName,
+    hostId,
+    hostFlag: hostOverride,
+    content: file.content,
+  };
 }
 
 type BuiltExecution = {
@@ -627,7 +571,7 @@ type BuiltExecution = {
 async function resolveAgentExecutionSelection(
   bb: Pick<BbPluginApi, "sdk">,
   options: AgentOptionValues,
-  ctx: Pick<PluginCliContext, "threadId">,
+  ctx: CliHostContext,
   projectId: string,
   routing: ReturnType<typeof providerRoutingForEnvironment>,
 ): Promise<{ providerId: string; model: string }> {
@@ -654,7 +598,7 @@ async function resolveAgentExecutionSelection(
 async function buildExecution(
   bb: Pick<BbPluginApi, "sdk">,
   options: ExecutionOptionValues,
-  ctx: Pick<PluginCliContext, "cwd" | "threadId">,
+  ctx: CliHostContext,
   projectId: string,
 ): Promise<BuiltExecution> {
   const prompt = options.prompt;
@@ -799,7 +743,7 @@ function hasAgentOptions(options: AgentOptionValues): boolean {
 async function buildScriptExecutionUpdate(
   bb: Pick<BbPluginApi, "sdk">,
   options: ScriptOptionValues,
-  ctx: Pick<PluginCliContext, "cwd" | "threadId">,
+  ctx: CliHostContext,
 ): Promise<{ update: ScriptExecutionUpdate; scriptSource?: ScriptFileSource }> {
   if (options.script !== undefined && options["script-file"] !== undefined) {
     throw cliError(
@@ -836,7 +780,7 @@ async function buildScriptExecutionUpdate(
 async function buildAgentExecutionUpdate(
   bb: Pick<BbPluginApi, "sdk">,
   options: AgentOptionValues & { host: string | undefined },
-  ctx: Pick<PluginCliContext, "threadId">,
+  ctx: CliHostContext,
 ): Promise<AgentExecutionUpdate | undefined> {
   if (!hasAgentOptions(options)) return undefined;
 
@@ -885,7 +829,7 @@ async function buildUpdateRequest(
   service: Pick<AutomationService, "get">,
   options: UpdateOptionValues,
   automationId: string,
-  ctx: Pick<PluginCliContext, "cwd" | "projectId" | "threadId">,
+  ctx: CliHostContext & Pick<PluginCliContext, "projectId">,
 ): Promise<{
   request: UpdateAutomationInput;
   scriptSource?: ScriptFileSource;
@@ -1027,7 +971,7 @@ function refreshScriptFileCommand(
     "--script-file",
     source.path,
   ];
-  if (source.hostId !== undefined) argv.push("--host", source.hostId);
+  if (source.hostFlag !== undefined) argv.push("--host", source.hostFlag);
   return argv.map(shellQuote).join(" ");
 }
 
@@ -1043,7 +987,7 @@ function printScriptFileSnapshotNote(
     return "";
   }
   return [
-    `Copied ${source.path}${source.hostId !== undefined ? ` (host ${source.hostId})` : ""}`,
+    `Copied ${source.path} (host ${source.hostId})`,
     `    to ${automation.execution.storedScriptPath}`,
     "The automation runs this stored copy, a snapshot of the source file.",
     "Edits to the source file do not apply until you run:",

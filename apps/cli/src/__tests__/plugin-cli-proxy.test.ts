@@ -20,6 +20,10 @@ import {
   type PluginCliContributionEntry,
 } from "../plugin-cli-proxy.js";
 
+vi.mock("../daemon.js", () => ({
+  findLocalHostId: vi.fn(async () => "host_invoker"),
+}));
+
 describe("reserved bb CLI command names", () => {
   it("matches the complete core command-group registry plus help", () => {
     expect([...RESERVED_BB_CLI_COMMANDS].sort()).toEqual(
@@ -456,6 +460,32 @@ describe("findPluginCliCommand", () => {
 describe("runPluginCliCommand", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("sends the machine the command runs on alongside its cwd", async () => {
+    const fetchMock = vi.fn(
+      async (_url: string, _init: RequestInit) =>
+        new Response(JSON.stringify({ exitCode: 0 }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const sink = () =>
+      new Writable({
+        write(_chunk, _encoding, callback) {
+          callback();
+        },
+      });
+
+    await runPluginCliCommand("http://localhost", "fixture", ["x"], {
+      stdout: sink(),
+      stderr: sink(),
+    });
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body).toMatchObject({
+      argv: ["x"],
+      cwd: process.cwd(),
+      hostId: "host_invoker",
+    });
   });
 
   it("waits for output larger than 64 KiB to flush before returning", async () => {

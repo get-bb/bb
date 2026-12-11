@@ -12,6 +12,8 @@ import {
 import { cliFetch } from "../client.js";
 import { runPluginCliCommand } from "../plugin-cli-proxy.js";
 
+vi.mock("../daemon.js", () => ({ findLocalHostId: async () => null }));
+
 afterEach(() => {
   vi.unstubAllEnvs();
 });

@@ -1,4 +1,6 @@
 import {
+  experimental_normalizeHostPath as normalizeHostPath,
+  experimental_resolveCliHost as resolveCliHost,
   experimental_resolveHostPath as resolveHostPath,
   experimental_getHostPathBasename as getHostPathBasename,
   PluginCliError,
@@ -67,7 +69,7 @@ const MACHINE_OPTION = {
   type: "string",
   placeholder: "id-or-name",
   description:
-    "Enrolled machine that owns the file paths; defaults to the invoking thread's machine, otherwise the server's",
+    "Enrolled machine that owns the file paths; defaults to the machine this command runs on",
 } as const;
 
 const PROJECT_OPTION = {
@@ -152,18 +154,13 @@ async function resolveClientHostId(
   domain: TasksDomain,
   machine: string | undefined,
   ctx: PluginCliContext,
-): Promise<string | undefined> {
+): Promise<string> {
   if (machine !== undefined) return resolveMachineId(domain, machine);
-  if (!ctx.threadId) return undefined;
-  const thread = await bb.sdk.threads.get({ threadId: ctx.threadId });
-  if (!thread.environmentId)
-    throw new CliError(
-      "This thread has no environment for file operations; pass --machine <name-or-id>.",
-    );
-  const environment = await bb.sdk.environments.get({
-    environmentId: thread.environmentId,
-  });
-  return environment.hostId;
+  try {
+    return await resolveCliHost({ sdk: bb.sdk, ctx, flag: "--machine" });
+  } catch (error) {
+    throw new CliError(errorMessage(error));
+  }
 }
 
 function isMissingClientFileError(error: unknown): boolean {
@@ -221,8 +218,13 @@ async function writeClientFile(
   });
 }
 
-function resolveClientPath(rootPath: string, path: string): string {
-  const resolved = resolveHostPath({ rootPath, path });
+function resolveClientPath(ctx: PluginCliContext, path: string): string {
+  if (ctx.cwd === undefined && normalizeHostPath(path) === null) {
+    throw new CliError(
+      `${path} is relative, but this bb command sent no working directory; pass an absolute path`,
+    );
+  }
+  const resolved = resolveHostPath({ rootPath: ctx.cwd ?? "", path });
   if (resolved === null) throw new CliError(`Invalid host path: ${path}`);
   return resolved;
 }
@@ -239,7 +241,7 @@ async function readTextOption(
   file: string | undefined,
 ): Promise<string | undefined> {
   if (file === undefined) return inline;
-  const path = resolveClientPath(ctx.cwd ?? process.cwd(), file);
+  const path = resolveClientPath(ctx, file);
   try {
     const { text } = await readClientFile(bb, hostId, path);
     if (text === null) {
@@ -1218,7 +1220,7 @@ export function registerTasksCli(
           run(input, ctx) {
             return guard(async () => {
               const attachPaths = input.options.attach.map((path) =>
-                resolveClientPath(ctx.cwd ?? process.cwd(), path),
+                resolveClientPath(ctx, path),
               );
               const descriptionFile = input.options["description-file"];
               const usesClientFiles =
@@ -2034,7 +2036,7 @@ export function registerTasksCli(
         "attachment add": cliCommand({
           summary: "Attach a file to a task or comment",
           description:
-            "File paths are read from the invoking machine: the thread's machine inside an agent thread, otherwise the server's.",
+            "File paths are read on the machine this command runs on, or --machine.",
           positionals: [
             {
               name: "key-or-comment-id",
@@ -2061,10 +2063,7 @@ export function registerTasksCli(
           run(input, ctx) {
             return guard(async () => {
               const ownerAddress = input.positionals["key-or-comment-id"];
-              const sourcePath = resolveClientPath(
-                ctx.cwd ?? process.cwd(),
-                input.options.file,
-              );
+              const sourcePath = resolveClientPath(ctx, input.options.file);
               const normalizedOwner = ownerAddress.trim().toUpperCase();
               const comment = ULID_PATTERN.test(normalizedOwner)
                 ? store.tasks.getComment(normalizedOwner)
@@ -2110,7 +2109,7 @@ export function registerTasksCli(
         "attachment get": cliCommand({
           summary: "Download an attachment to a path",
           description:
-            "The file is written on the invoking machine: the thread's machine inside an agent thread, otherwise the server's.",
+            "The file is written on the machine this command runs on, or --machine.",
           positionals: [
             {
               name: "attachment-id",
@@ -2133,10 +2132,7 @@ export function registerTasksCli(
           },
           run(input, ctx) {
             return guard(async () => {
-              const outPath = resolveClientPath(
-                ctx.cwd ?? process.cwd(),
-                input.options.out,
-              );
+              const outPath = resolveClientPath(ctx, input.options.out);
               const clientHostId = await resolveClientHostId(
                 bb,
                 domain,

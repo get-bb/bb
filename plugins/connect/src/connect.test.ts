@@ -31,6 +31,7 @@ import { FakeAccount, TEST_ACCOUNT } from "./testing/fake-account.js";
 const SERVER_HOST_ID = "host-server";
 const SERVER_HOST_NAME = "Server";
 const REMOTE_HOST_ID = "host-air";
+const ON_SERVER_MACHINE = { experimental_hostId: SERVER_HOST_ID };
 const REMOTE_HOST_NAME = "Sawyer Air";
 
 function createConnectFakeHost(options?: {
@@ -1454,9 +1455,8 @@ describe("connect plugin", () => {
           threadId: "thr_test",
           projectId: "proj_test",
         });
-      expect(instructions()).toContain(
-        "bb connect expose <port> --host <machine>",
-      );
+      expect(instructions()).toContain("bb connect expose <port>");
+      expect(instructions()).not.toContain("without an environment");
       await harness.behavior.setSettings({ sendRemoteInstructions: false });
       expect(instructions()).toBeNull();
       await harness.behavior.setSettings({ sendRemoteInstructions: true });
@@ -2543,11 +2543,11 @@ describe("connect CLI", () => {
     const { harness } = current;
 
     const shareUrl = "http://sawyer--8000.localhost:59331";
-    const exposed = await harness.runCli(["expose", "8000"]);
+    const exposed = await harness.runCli(["expose", "8000"], ON_SERVER_MACHINE);
     expect(exposed.exitCode).toBe(0);
     expect(exposed.stdout).toContain(shareUrl);
 
-    const shares = await harness.runCli(["shares"]);
+    const shares = await harness.runCli(["shares"], ON_SERVER_MACHINE);
     expect(shares.exitCode).toBe(0);
     expect(shares.stdout).toContain("8000");
     expect(shares.stdout).toContain(shareUrl);
@@ -2556,53 +2556,81 @@ describe("connect CLI", () => {
     expect(status.stdout).toContain("shares:");
     expect(status.stdout).toContain("8000");
 
-    const unexpose = await harness.runCli(["unexpose", "8000"]);
+    const unexpose = await harness.runCli(
+      ["unexpose", "8000"],
+      ON_SERVER_MACHINE,
+    );
     expect(unexpose.exitCode).toBe(0);
     expect(unexpose.stdout).toContain("Stopped sharing port 8000");
 
-    const again = await harness.runCli(["unexpose", "8000"]);
+    const again = await harness.runCli(["unexpose", "8000"], ON_SERVER_MACHINE);
     expect(again.exitCode).toBe(0);
     expect(again.stdout).toContain("was not shared");
 
-    const empty = await harness.runCli(["shares"]);
+    const empty = await harness.runCli(["shares"], ON_SERVER_MACHINE);
     expect(empty.stdout).toContain("No shared ports");
   });
 
-  it("resolves the thread host, honors --host, and defaults no-context calls to the server host", async () => {
+  it("acts on the machine the command runs on, honors --host, falls back to the thread's environment for older CLIs, and never guesses the server", async () => {
     const current = await loadCli({
       remoteIdentity: { label: "sawyer-air", baseDomain: "getbb.app" },
     });
     current.harness.sdk.stub(
       "threads.get",
-      async () => ({ environment: { hostId: REMOTE_HOST_ID } }) as never,
+      async ({ threadId }: { threadId: string }) =>
+        ({
+          environmentId: threadId === "thread-air" ? "env-air" : null,
+        }) as never,
+    );
+    current.harness.sdk.stub(
+      "environments.get",
+      async () => ({ hostId: REMOTE_HOST_ID }) as never,
     );
     await signIn(current, {
       serverUrl: "http://sawyer.localhost:59336",
       serverLabel: "sawyer",
     });
 
-    const fromThread = await current.harness.runCli(["expose", "3000"], {
+    const hostless = await current.harness.runCli(["expose", "3000"], {
+      threadId: "thread-hostless",
+      experimental_hostId: REMOTE_HOST_ID,
+    });
+    expect(hostless).toMatchObject({
+      exitCode: 0,
+      stdout: "https://sawyer-air--3000.getbb.app\n",
+    });
+
+    const fromOlderCli = await current.harness.runCli(["expose", "3000"], {
       threadId: "thread-air",
     });
-    expect(fromThread).toMatchObject({
+    expect(fromOlderCli).toMatchObject({
       exitCode: 0,
       stdout: "https://sawyer-air--3000.getbb.app\n",
     });
 
     const overridden = await current.harness.runCli(
       ["expose", "3000", "--host", SERVER_HOST_NAME],
-      { threadId: "thread-air" },
+      { threadId: "thread-hostless", experimental_hostId: REMOTE_HOST_ID },
     );
     expect(overridden).toMatchObject({
       exitCode: 0,
       stdout: "http://sawyer--3000.localhost:59336\n",
     });
 
-    const noContext = await current.harness.runCli(["expose", "3001"]);
-    expect(noContext).toMatchObject({
+    const onServer = await current.harness.runCli(
+      ["expose", "3001"],
+      ON_SERVER_MACHINE,
+    );
+    expect(onServer).toMatchObject({
       exitCode: 0,
       stdout: "http://sawyer--3001.localhost:59336\n",
     });
+
+    const unknownMachine = await current.harness.runCli(["expose", "3002"], {
+      threadId: "thread-hostless",
+    });
+    expect(unknownMachine.exitCode).toBe(1);
+    expect(unknownMachine.stderr).toContain("pass --host <machine>");
 
     const threadShares = await current.harness.runCli(["shares", "--json"], {
       threadId: "thread-air",
@@ -2623,7 +2651,10 @@ describe("connect CLI", () => {
         },
       ],
     });
-    const serverShares = await current.harness.runCli(["shares"]);
+    const serverShares = await current.harness.runCli(
+      ["shares"],
+      ON_SERVER_MACHINE,
+    );
     expect(serverShares.stdout).toContain(
       `${SERVER_HOST_NAME} (${SERVER_HOST_ID})  3000`,
     );

@@ -28,6 +28,7 @@ export interface ImportFromThread {
 export function importCommand(
   imports: ImportService,
   machines: () => Promise<ImportMachines>,
+  invocationHost: (context: PluginCliContext) => Promise<string>,
   needsValues: (connection: string) => string[],
   fromThread?: ImportFromThread,
 ) {
@@ -45,7 +46,7 @@ export function importCommand(
       machine: {
         type: "string",
         description:
-          "Machine name or id (defaults to the server, or first online machine)",
+          "Machine name or id (defaults to the machine this bb command runs on)",
       },
       "project-path": {
         type: "string",
@@ -113,15 +114,12 @@ export function importCommand(
       );
       const hostId =
         machine === undefined
-          ? list.defaultId
+          ? await invocationHost(context).catch((error: unknown) =>
+              invalid(error instanceof Error ? error.message : String(error)),
+            )
           : (list.machines.find((m) => m.id === machine)?.id ??
             (matches.length === 1 ? matches[0]?.id : null));
-      if (!hostId)
-        invalid(
-          machine
-            ? "No unique machine matches; pass its id."
-            : "No machine is online.",
-        );
+      if (!hostId) invalid("No unique machine matches; pass its id.");
       if (
         !list.machines.some((m) => m.id === hostId && m.status === "connected")
       )

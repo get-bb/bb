@@ -191,7 +191,6 @@ export function createBrowserAutomationCli(deps: {
         positionals: [SESSION_POSITIONAL],
         constraints: [
           { kind: "exactly-one", options: ["script", "script-file"] },
-          { kind: "requires", option: "script-file", needs: ["script-host"] },
           { kind: "requires", option: "script-host", needs: ["script-file"] },
           { kind: "at-most-one", options: ["timeout", "timeout-ms"] },
         ],
@@ -204,12 +203,14 @@ export function createBrowserAutomationCli(deps: {
           "script-file": {
             type: "string",
             placeholder: "path",
-            description: "File holding the script, read from --script-host",
+            description:
+              "File holding the script, read on the machine this bb command runs on (or --script-host)",
           },
           "script-host": {
             type: "string",
             placeholder: "host-id",
-            description: "Host that holds --script-file",
+            description:
+              "Machine that holds --script-file, when not the one this bb command runs on",
           },
           "timeout-ms": {
             type: "integer",

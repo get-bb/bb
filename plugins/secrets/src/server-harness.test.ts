@@ -10,9 +10,12 @@ describe("secrets plugin server", () => {
       sdk: {
         threads: {
           async get() {
-            return {
-              host: { id: "host-test" },
-            };
+            return { environmentId: "env-test" };
+          },
+        },
+        environments: {
+          async get() {
+            return { hostId: "host-test" };
           },
         },
         files: {
@@ -83,30 +86,75 @@ describe("secrets plugin server", () => {
     });
   });
 
-  it("requires an explicit machine and absolute path for a hostless thread", async () => {
+  it("writes a relative destination on the machine the command runs on, from a thread without an environment", async () => {
     const host = createFakePluginHost({
       pluginId: "secrets",
       sdk: {
         threads: {
           async get() {
-            return { host: null };
+            return { environmentId: null };
+          },
+        },
+        files: {
+          async read() {
+            return { content: "", contentEncoding: "utf8", sha256: "before" };
+          },
+          async write() {
+            return { outcome: "written" };
           },
         },
       },
     });
     plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
-    const missing = await host.harness.runCli(
+    const command = host.harness.runCli(
+      ["request", "DUMMY", "--write-env", ".env"],
+      { threadId: "thr-hostless", experimental_hostId: "host_inv", cwd: "/w" },
+    );
+    await vi.waitFor(() =>
+      expect(host.harness.pendingInteractions).toHaveLength(1),
+    );
+    host.harness.submitInteraction(host.harness.pendingInteractions[0]!.id, {
+      values: { DUMMY: "dummy-only" },
+    });
+    const result = await command;
+    expect(result.exitCode).toBe(0);
+    expect(host.harness.sdk.callsTo("files.write")[0]?.[0]).toMatchObject({
+      hostId: "host_inv",
+      path: "/w/.env",
+    });
+  });
+
+  it("refuses to guess a machine, and a relative path on another machine", async () => {
+    const host = createFakePluginHost({
+      pluginId: "secrets",
+      sdk: {
+        threads: {
+          async get() {
+            return { environmentId: null };
+          },
+        },
+        hosts: {
+          async list() {
+            return [{ id: "host-bee", name: "bee" }];
+          },
+        },
+      },
+    });
+    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    const unknown = await host.harness.runCli(
       ["request", "DUMMY", "--write-env", "/tmp/dummy/.env"],
       { threadId: "thr-test", cwd: "/workspace" },
     );
-    expect(missing.stderr).toContain(
-      "pass --host <machine> and an absolute --write-env",
-    );
+    expect(unknown.stderr).toContain("pass --host <machine>");
     const relative = await host.harness.runCli(
       ["request", "DUMMY", "--host", "bee", "--write-env", ".env"],
-      { threadId: "thr-test", cwd: "/workspace" },
+      {
+        threadId: "thr-test",
+        experimental_hostId: "host_inv",
+        cwd: "/workspace",
+      },
     );
-    expect(relative.stderr).toContain("absolute --write-env path");
+    expect(relative.stderr).toContain("pass an absolute path");
     expect(host.harness.pendingInteractions).toEqual([]);
     expect(host.harness.sdk.callsTo("files.read")).toEqual([]);
   });
@@ -117,7 +165,7 @@ describe("secrets plugin server", () => {
       sdk: {
         threads: {
           async get() {
-            return { host: null };
+            return { environmentId: null };
           },
         },
         hosts: {
@@ -160,7 +208,7 @@ describe("secrets plugin server", () => {
       sdk: {
         threads: {
           async get() {
-            return { host: null };
+            return { environmentId: null };
           },
         },
         hosts: {
@@ -215,7 +263,7 @@ describe("secrets plugin server", () => {
       sdk: {
         threads: {
           async get() {
-            return { host: null };
+            return { environmentId: null };
           },
         },
         hosts: {
@@ -275,7 +323,12 @@ describe("secrets plugin server", () => {
         sdk: {
           threads: {
             async get() {
-              return { host: { id: "host-test" } };
+              return { environmentId: "env-test" };
+            },
+          },
+          environments: {
+            async get() {
+              return { hostId: "host-test" };
             },
           },
           files: {
@@ -320,7 +373,12 @@ describe("secrets plugin server", () => {
         sdk: {
           threads: {
             async get() {
-              return { host: { id: "host-test" } };
+              return { environmentId: "env-test" };
+            },
+          },
+          environments: {
+            async get() {
+              return { hostId: "host-test" };
             },
           },
         },
@@ -331,7 +389,7 @@ describe("secrets plugin server", () => {
         { threadId: "thr-test", cwd: "C:\\workspace" },
       );
       expect(result.exitCode).toBe(1);
-      expect(result.stderr).toContain("Invalid host path");
+      expect(result.stderr).toContain("Invalid path");
       expect(host.harness.sdk.callsTo("files.read")).toEqual([]);
       expect(host.harness.pendingInteractions).toEqual([]);
       await host.harness.lifecycle.dispose();
@@ -346,7 +404,12 @@ describe("secrets plugin server", () => {
       sdk: {
         threads: {
           async get() {
-            return { host: { id: "host-test" } };
+            return { environmentId: "env-test" };
+          },
+        },
+        environments: {
+          async get() {
+            return { hostId: "host-test" };
           },
         },
         files: {

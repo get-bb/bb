@@ -6,9 +6,8 @@ description: "Expose a local HTTP server through BB Connect and give the user it
 # Share local server links via bb connect
 
 When you start an HTTP server the user should open, give them a connect share
-URL — not a localhost URL. Shares work from threads running on any enrolled
-host. For host threads the command resolves the thread's host automatically;
-threads without an environment must name the machine running the server.
+URL — not a localhost URL. Shares work on any enrolled host. The commands act
+on the machine the `bb` command runs on, with or without a thread environment.
 
 1. Check remote access: run `bb connect status --json`. If `paired` is
    false, give the localhost URL and mention that remote URLs work once this
@@ -16,19 +15,18 @@ threads without an environment must name the machine running the server.
    false, the user turned remote access off with `bb connect off`; give the
    localhost URL and mention `bb connect on`. Don't turn it on or sign in
    yourself unless the user asks.
-2. From the thread that started the HTTP server, run `bb connect expose
-   <port>`. It prints that host's share URL. Use `--host <name-or-id>` only
-   for a thread without an environment, or when you intentionally need another enrolled host; outside a thread,
-   sharing defaults to the machine running the bb server.
+2. On the machine running the HTTP server, run `bb connect expose <port>`.
+   It prints that host's share URL. Use `--host <name-or-id>` only when you
+   intentionally need another enrolled host.
 3. Give the returned URL to the user as a markdown link. It works for viewers
    who have the owner's getbb.app session; it is not a public internet link.
-4. When the server stops, run `bb connect unexpose <port>` from the same
-   thread (with the same `--host` for a hostless thread) so the share is cleaned up. Use
+4. When the server stops, run `bb connect unexpose <port>` on the same
+   machine (with the same `--host` if you passed one) so the share is cleaned up. Use
    `bb connect shares [--host <name-or-id>]` to inspect that host's shares.
 
 Use `bb connect unexpose-all [--host <id>] [--json]` to revoke all shared ports
-on one machine, including an unavailable machine. It defaults to the host thread's
-machine; a hostless thread must pass `--host`, or the server machine outside a thread, and keeps machine pairing intact.
+on one machine, including an unavailable machine. It defaults to the machine
+the command runs on and keeps machine pairing intact.
 Each collapsible machine group in settings offers **Revoke all** for that machine.
 The typed plugin RPC is `unexposeAll` with `{ hostId: string }` input and a
 `{ removed: number }` result. Bulk revocation attempts every share on that

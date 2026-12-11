@@ -77,6 +77,35 @@ Docs: Plugin Guide, The bb SDK (`plugins/plugin-api-docs/src/surfaces.ts`).
 Before stabilization, audit drive/UNC ambiguity, separator and case rules,
 relative escapes, and whether more callers need resolution rather than joining.
 
+## Invocation host (`PluginCliContext.experimental_hostId`, CLI/tool host helpers, `@get-bb/plugin-sdk`)
+
+`PluginCliContext.experimental_hostId` is the machine the `bb` command runs
+on, as its host daemon reports it; `cwd` is a path on it. The CLI sends it on
+every plugin CLI call and the server keeps it only when it names a known,
+non-destroyed host. "Local" in a plugin command (a file, a port, an `--out`
+destination) means this machine, also for hostless (bb harness) threads and
+plain terminals.
+`experimental_resolveCliHost({ sdk, ctx, host?, flag? })` applies one
+precedence: explicit flag (machine id or unique name) → `experimental_hostId`
+→ the calling thread's environment host (CLIs that predate the field) → an
+error naming the flag. It never falls back to the server's machine.
+`experimental_resolveCliPath` adds path handling: absolute paths stay as
+given, relative paths resolve against `ctx.cwd` and are refused without one
+or when the explicit flag names another machine.
+`experimental_readCliTextFile` / `experimental_writeCliFile` wrap
+`bb.sdk.files` with that target. `experimental_resolveToolHost({ sdk, ctx,
+machine? })` is the agent-tool rule: explicit `machine` → the thread's
+environment host → the host of its single attached work environment → an
+error naming the argument.
+Callers: modal, connect, secrets, browser-automation, mcp-gateway import,
+automations, docs, tasks, workflows. Core CLI commands follow the same rule
+through the CLI's local daemon lookup (`bb file`, `bb thread spawn`).
+
+Docs: `backend-cli-agents.md` (Multi-machine rule). Before stabilization,
+decide whether the helpers should become `defineCli` path/host option types,
+and whether agent-tool contexts should carry the environment instead of
+re-reading the thread.
+
 ## SDK HTTP errors (`experimental_BbHttpError`, `@get-bb/plugin-sdk`)
 
 `experimental_BbHttpError` re-exports `BbHttpError` from `@bb/sdk/http-error`,

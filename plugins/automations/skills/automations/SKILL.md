@@ -62,7 +62,6 @@ accepted values, and rules. Unknown commands, unknown options, and stray
 arguments are rejected rather than ignored, and a failure under `--json` also
 prints a `{"ok":false,"error":{"code","message","hint"}}` envelope on stdout.
 
-For a bb harness thread without an environment, pass `--host <machine>` when
-creating or updating an agent automation with `--new-environment worktree` or
-a path-valued `--environment`; also pass it for `--script-file`. An existing
-environment ID requires no host override.
+`--script-file`, a path-valued `--environment`, and `--new-environment
+worktree` use the machine the `bb` command runs on; pass `--host <machine>` only
+to choose another one.

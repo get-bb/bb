@@ -1746,10 +1746,17 @@ describe("automation CLI --script-file", () => {
       },
       threads: {
         ...serviceBb.sdk.threads,
-        get: async ({ threadId }: { threadId: string }) =>
-          threadId === "thr_env"
-            ? { id: threadId, environment: { hostId: "host_laptop" } }
-            : { id: threadId, environment: null },
+        get: async ({ threadId }: { threadId: string }) => ({
+          id: threadId,
+          environmentId: threadId === "thr_env" ? "env_laptop" : null,
+          workEnvironmentIds: [],
+        }),
+      },
+      environments: {
+        get: async ({ environmentId }: { environmentId: string }) => ({
+          id: environmentId,
+          hostId: "host_laptop",
+        }),
       },
       files: {
         read: async ({ hostId, path }: { hostId?: string; path: string }) => {
@@ -1897,11 +1904,11 @@ describe("automation CLI --script-file", () => {
           "--script-file",
           "./hello.sh",
         ],
-        { cwd: t.srcDir },
+        { cwd: t.srcDir, experimental_hostId: "host_server" },
       );
       expect(created.exitCode).toBe(0);
       const automationId = idFrom(created.stdout);
-      expect(t.reads).toEqual([{ hostId: undefined, path: sourcePath }]);
+      expect(t.reads).toEqual([{ hostId: "host_server", path: sourcePath }]);
       const storedPath = join(
         automationScriptDir(t.pluginDataDir, automationId),
         "hello.sh",
@@ -1916,7 +1923,7 @@ describe("automation CLI --script-file", () => {
 
       const shown = await t.cli.run(
         ["show", automationId, "--project", "proj_test"],
-        {},
+        { experimental_hostId: "host_server" },
       );
       expect(shown.stdout).toContain(`Script:    ${storedPath}`);
       expect(shown.stdout).toContain("Working dir: /server/project");
@@ -1976,13 +1983,13 @@ describe("automation CLI --script-file", () => {
           "--script-file",
           "hello.sh",
         ],
-        { cwd: t.srcDir },
+        { cwd: t.srcDir, experimental_hostId: "host_server" },
       );
       expect(updated.exitCode).toBe(0);
       expect(updated.stdout).toContain(`Copied ${sourcePath}`);
       const updatedJson = await t.cli.run(
         ["show", automationId, "--project", "proj_test", "--json"],
-        {},
+        { experimental_hostId: "host_server" },
       );
       const refreshedPath: unknown = JSON.parse(updatedJson.stdout ?? "")
         .execution.storedScriptPath;
@@ -2006,7 +2013,7 @@ describe("automation CLI --script-file", () => {
     }
   });
 
-  it("reads the file on the thread's environment host or the --host override", async () => {
+  it("reads the file on the invoking machine, the --host override, or the thread's host for older CLIs", async () => {
     const t = await setup();
     const sourcePath = join(t.srcDir, "hello.sh");
     await writeFile(sourcePath, "echo hi\n");
@@ -2034,7 +2041,7 @@ describe("automation CLI --script-file", () => {
         `Copied ${sourcePath} (host host_laptop)`,
       );
       expect(inThread.stdout).toContain(
-        `--script-file ${pastedShellArg(sourcePath)} --host host_laptop\n`,
+        `--script-file ${pastedShellArg(sourcePath)}\n`,
       );
 
       const byName = await t.cli.run(
@@ -2074,7 +2081,32 @@ describe("automation CLI --script-file", () => {
         { threadId: "thr_bare" },
       );
       expect(noEnv.exitCode).toBe(1);
-      expect(noEnv.stderr).toContain("pass --host <name-or-id>");
+      expect(noEnv.stderr).toContain("pass --host <machine>");
+      expect(t.reads).toHaveLength(2);
+
+      const hostless = await t.cli.run(
+        [
+          "create",
+          "--project",
+          "proj_test",
+          "--name",
+          "hostless",
+          "--in",
+          "30m",
+          "--script-file",
+          "hello.sh",
+        ],
+        {
+          threadId: "thr_bare",
+          experimental_hostId: "host_laptop",
+          cwd: t.srcDir,
+        },
+      );
+      expect(hostless.exitCode).toBe(0);
+      expect(t.reads.at(-1)).toEqual({
+        hostId: "host_laptop",
+        path: sourcePath,
+      });
 
       const hostOnly = await t.cli.run(
         [
@@ -2124,7 +2156,7 @@ describe("automation CLI --script-file", () => {
           "--working-directory",
           "automation-storage",
         ],
-        {},
+        { experimental_hostId: "host_server" },
       );
       expect(created.exitCode).toBe(0);
       const automationId = idFrom(created.stdout);
@@ -2143,7 +2175,7 @@ describe("automation CLI --script-file", () => {
           sourcePath,
           "--json",
         ],
-        {},
+        { experimental_hostId: "host_server" },
       );
       expect(refreshed.exitCode).toBe(0);
       const { execution } = JSON.parse(refreshed.stdout ?? "");

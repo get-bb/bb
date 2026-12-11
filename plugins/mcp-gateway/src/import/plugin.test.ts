@@ -6,6 +6,57 @@ import plugin, { EXPERIMENT_KEY } from "../server.js";
 import { importScanSchema } from "./contract.js";
 import { importRpcMethods } from "./plugin.js";
 
+it("scans the machine the command runs on, even from a thread without an environment, and never guesses the server's", async () => {
+  const { bb, harness } = createFakePluginHost({
+    pluginId: "bb--mcp-gateway",
+    experiments: [EXPERIMENT_KEY],
+  });
+  const server = { id: "host_srv", name: "Server", status: "connected" };
+  const invoker = { id: "host_inv", name: "Laptop", status: "connected" };
+  harness.sdk.stub("system.config", () => ({ primaryHostId: server.id }));
+  harness.sdk.stub("hosts.list", () => [server, invoker]);
+  harness.sdk.stub("hosts.get", (raw: unknown) =>
+    z.object({ hostId: z.string() }).parse(raw).hostId === invoker.id
+      ? invoker
+      : server,
+  );
+  harness.sdk.stub("hosts.directory", () => ({ directory: "/fake-home" }));
+  harness.sdk.stub("threads.get", () => ({ environmentId: null }));
+  harness.sdk.stub("files.read", () => {
+    throw new experimental_BbHttpError({
+      code: null,
+      status: 404,
+      message: "not found",
+      body: null,
+    });
+  });
+  try {
+    plugin(bb);
+    const scanned = await harness.behavior.runCli(["import", "--json"], {
+      threadId: "thr_hostless",
+      experimental_hostId: invoker.id,
+      cwd: "/w",
+    });
+    expect(scanned.exitCode, scanned.stderr).toBe(0);
+    expect(
+      new Set(
+        harness.sdk
+          .callsTo("files.read")
+          .map(
+            (call) => z.object({ hostId: z.string() }).parse(call[0]).hostId,
+          ),
+      ),
+    ).toEqual(new Set([invoker.id]));
+    const unknown = await harness.behavior.runCli(["import"], {
+      threadId: "thr_hostless",
+    });
+    expect(unknown.exitCode).not.toBe(0);
+    expect(unknown.stderr).toContain("pass --machine <machine>");
+  } finally {
+    await harness.lifecycle.dispose();
+  }
+});
+
 it("lists on the chosen machine, re-reads approved keys and imports without a probe, a file write or a copied credential", async () => {
   const { bb, harness } = createFakePluginHost({
     pluginId: "bb--mcp-gateway",
@@ -56,12 +107,10 @@ it("lists on the chosen machine, re-reads approved keys and imports without a pr
     expect(scan.unreadable).toEqual([]);
     const keys = scan.found.map((e) => e.key);
     const cli = (...argv: string[]) =>
-      harness.behavior.runCli([
-        "import",
-        "--project-path",
-        "/project",
-        ...argv,
-      ]);
+      harness.behavior.runCli(
+        ["import", "--project-path", "/project", ...argv],
+        { experimental_hostId: primary.id },
+      );
     const listing = await cli("--machine", "Test machine", "--json");
     expect(listing.exitCode, listing.stderr).toBe(0);
     expect(importScanSchema.parse(JSON.parse(listing.stdout ?? ""))).toEqual(

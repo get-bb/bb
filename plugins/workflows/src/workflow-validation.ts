@@ -22,9 +22,9 @@ interface ModelCatalog {
 }
 
 export interface WorkflowCatalogDependencies {
-  listProviders(environmentId: string): Promise<CatalogProvider[]>;
+  listProviders(environmentId: string | null): Promise<CatalogProvider[]>;
   loadModels(
-    environmentId: string,
+    environmentId: string | null,
     providerId: string,
     selectedModel: string,
   ): Promise<ModelCatalog>;
@@ -43,7 +43,7 @@ function tupleDescription(selection: LiteralAgentSelection): string {
 
 export async function validateWorkflowSource(
   source: string,
-  environmentId: string,
+  environmentId: string | null,
   catalog: WorkflowCatalogDependencies,
 ): Promise<WorkflowValidationSummary> {
   const inspected = inspectWorkflowSource(source);

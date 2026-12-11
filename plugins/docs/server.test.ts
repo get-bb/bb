@@ -778,16 +778,45 @@ describe("Docs vault operations", () => {
     expect(harness.sdk.callsTo("files.move")).toEqual([]);
   });
 
-  it("refuses hostless workspace sync without --workspace-host", async () => {
-    const { harness } = await loadVirtualSyncVault({});
+  it("syncs a hostless thread's workspace on the invoking machine, never the server's", async () => {
+    const { harness, files } = await loadVirtualSyncVault({
+      "/vault/plan.md": {
+        content: "# Plan\n",
+        contentEncoding: "utf8",
+        modifiedAtMs: 1,
+      },
+    });
     harness.sdk.stub("threads.get", () => ({ environmentId: null }));
-    const result = await harness.runCli(["pull", "--all", "--into", "sync"], {
+    const unknown = await harness.runCli(["pull", "--all", "--into", "sync"], {
       threadId: "thr-hostless",
       cwd: "/work",
     });
-    expect(result.exitCode).not.toBe(0);
-    expect(result.stderr).toContain("pass --host <machine>");
-    expect(harness.sdk.callsTo("files.read")).toEqual([]);
+    expect(unknown.exitCode).not.toBe(0);
+    expect(unknown.stderr).toContain("pass --workspace-host <machine>");
+    expect(unknown.stderr).not.toContain("has no environment");
+    expect(
+      harness.sdk
+        .callsTo("files.read")
+        .filter(([args]) => JSON.stringify(args).includes("/work")),
+    ).toEqual([]);
+
+    const pulled = await harness.runCli(["pull", "--all", "--into", "sync"], {
+      threadId: "thr-hostless",
+      experimental_hostId: "host_inv",
+      cwd: "/work",
+    });
+    expect(pulled.exitCode, pulled.stderr).toBe(0);
+    expect(files.get("/work/sync/plan.md")?.content).toBe("# Plan\n");
+    expect(harness.sdk.callsTo("files.write")).toEqual(
+      expect.arrayContaining([
+        [
+          expect.objectContaining({
+            hostId: "host_inv",
+            path: "/work/sync/plan.md",
+          }),
+        ],
+      ]),
+    );
   });
 
   it("round-trips a folder edit through pull and push without changing binary assets", async () => {
@@ -806,7 +835,7 @@ describe("Docs vault operations", () => {
 
     const pulled = await harness.runCli(
       ["pull", "plans", "--folder", "--into", "sync", "--json"],
-      { cwd: "/work" },
+      { cwd: "/work", experimental_hostId: "host_local" },
     );
     expect(pulled).toMatchObject({ exitCode: 0 });
     expect(files.get("/work/sync/plans/image.bin")).toMatchObject({
@@ -818,7 +847,7 @@ describe("Docs vault operations", () => {
     setUtf8("/work/sync/plans/plan.md", "# Plan\n\nEdited locally\n");
     const status = await harness.runCli(
       ["status", "sync", "--diff", "--json"],
-      { cwd: "/work" },
+      { cwd: "/work", experimental_hostId: "host_local" },
     );
     expect(status.exitCode).toBe(4);
     expect(JSON.parse(status.stdout ?? "{}")).toMatchObject({
@@ -828,6 +857,7 @@ describe("Docs vault operations", () => {
 
     const pushed = await harness.runCli(["push", "sync", "--json"], {
       cwd: "/work",
+      experimental_hostId: "host_local",
     });
     expect(pushed.exitCode).toBe(0);
     expect(files.get("/vault/plans/plan.md")?.content).toBe(
@@ -846,12 +876,13 @@ describe("Docs vault operations", () => {
     });
     await harness.runCli(
       ["pull", "plans", "--folder", "--into", "sync", "--json"],
-      { cwd: "/work" },
+      { cwd: "/work", experimental_hostId: "host_local" },
     );
     setUtf8("/work/sync/plans/new.md", "created locally");
 
     const pushed = await harness.runCli(["push", "sync", "--json"], {
       cwd: "/work",
+      experimental_hostId: "host_local",
     });
 
     expect(pushed.exitCode).toBe(0);
@@ -874,13 +905,13 @@ describe("Docs vault operations", () => {
     directories.add("/vault/folder/local-gone");
     await harness.runCli(
       ["pull", "folder", "--folder", "--into", "sync", "--json"],
-      { cwd: "/work" },
+      { cwd: "/work", experimental_hostId: "host_local" },
     );
 
     directories.delete("/vault/folder/remote-gone");
     const refreshed = await harness.runCli(
       ["pull", "folder", "--folder", "--into", "sync", "--json"],
-      { cwd: "/work" },
+      { cwd: "/work", experimental_hostId: "host_local" },
     );
     expect(refreshed.exitCode).toBe(0);
     expect(JSON.parse(refreshed.stdout ?? "{}")).toMatchObject({
@@ -891,6 +922,7 @@ describe("Docs vault operations", () => {
     directories.delete("/work/sync/folder/local-gone");
     const safePush = await harness.runCli(["push", "sync", "--json"], {
       cwd: "/work",
+      experimental_hostId: "host_local",
     });
     expect(safePush.exitCode).toBe(0);
     expect(directories.has("/vault/folder/local-gone")).toBe(true);
@@ -900,7 +932,7 @@ describe("Docs vault operations", () => {
 
     const deletingPush = await harness.runCli(
       ["push", "sync", "--delete", "--json"],
-      { cwd: "/work" },
+      { cwd: "/work", experimental_hostId: "host_local" },
     );
     expect(deletingPush.exitCode).toBe(0);
     expect(directories.has("/vault/folder/local-gone")).toBe(false);
@@ -917,7 +949,7 @@ describe("Docs vault operations", () => {
     });
     const pulled = await harness.runCli(
       ["pull", "plan.md", "--dir", "sync", "--json"],
-      { cwd: "/work" },
+      { cwd: "/work", experimental_hostId: "host_local" },
     );
     expect(pulled.exitCode).toBe(0);
     setUtf8("/work/sync/plan.md", "local edit");
@@ -925,6 +957,7 @@ describe("Docs vault operations", () => {
 
     const pushed = await harness.runCli(["push", "sync", "--json"], {
       cwd: "/work",
+      experimental_hostId: "host_local",
     });
     expect(pushed.exitCode).toBe(3);
     expect(JSON.parse(pushed.stdout ?? "{}")).toMatchObject({
@@ -947,12 +980,14 @@ describe("Docs vault operations", () => {
       });
     await harness.runCli(["pull", "plan.md", "--into", "sync"], {
       cwd: "/work",
+      experimental_hostId: "host_local",
     });
     setUtf8("/work/sync/plan.md", "local edit");
     conflictNextWrite("/vault/plan.md", "raced remote edit");
 
     const pushed = await harness.runCli(["push", "sync", "--json"], {
       cwd: "/work",
+      experimental_hostId: "host_local",
     });
 
     expect(pushed.exitCode).toBe(3);
@@ -1026,11 +1061,13 @@ describe("Docs vault operations", () => {
     });
     await harness.runCli(["pull", "archive", "--folder", "--into", "sync"], {
       cwd: "/work",
+      experimental_hostId: "host_local",
     });
     files.delete("/work/sync/archive/old.md");
 
     const safePush = await harness.runCli(["push", "sync", "--json"], {
       cwd: "/work",
+      experimental_hostId: "host_local",
     });
     expect(safePush.exitCode).toBe(0);
     expect(files.has("/vault/archive/old.md")).toBe(true);
@@ -1040,7 +1077,7 @@ describe("Docs vault operations", () => {
 
     const deletingPush = await harness.runCli(
       ["push", "sync", "--delete", "--json"],
-      { cwd: "/work" },
+      { cwd: "/work", experimental_hostId: "host_local" },
     );
     expect(deletingPush.exitCode).toBe(0);
     expect(files.has("/vault/archive/old.md")).toBe(false);
@@ -1058,6 +1095,7 @@ describe("Docs vault operations", () => {
 
     const result = await harness.runCli(["push", "sync", "--json"], {
       cwd: "/work",
+      experimental_hostId: "host_local",
     });
     expect(result.exitCode).toBe(1);
     expect(JSON.parse(result.stdout ?? "{}")).toMatchObject({
@@ -1084,20 +1122,30 @@ describe("Docs vault operations", () => {
       },
     });
     await expect(
-      harness.runCli(["pull", "a.md", "--into", "one"], { cwd: "/work" }),
+      harness.runCli(["pull", "a.md", "--into", "one"], {
+        cwd: "/work",
+        experimental_hostId: "host_local",
+      }),
     ).resolves.toMatchObject({ exitCode: 0 });
     expect(files.has("/work/one/a.md")).toBe(true);
     expect(files.has("/work/one/nested/b.md")).toBe(false);
     await expect(
       harness.runCli(["pull", "nested/b.md", "--into", "nested-one"], {
         cwd: "/work",
+        experimental_hostId: "host_local",
       }),
     ).resolves.toMatchObject({ exitCode: 0 });
     await expect(
-      harness.runCli(["status", "nested-one"], { cwd: "/work" }),
+      harness.runCli(["status", "nested-one"], {
+        cwd: "/work",
+        experimental_hostId: "host_local",
+      }),
     ).resolves.toMatchObject({ exitCode: 0 });
     await expect(
-      harness.runCli(["pull", "--all", "--into", "all"], { cwd: "/work" }),
+      harness.runCli(["pull", "--all", "--into", "all"], {
+        cwd: "/work",
+        experimental_hostId: "host_local",
+      }),
     ).resolves.toMatchObject({ exitCode: 0 });
     expect(files.has("/work/all/nested/b.md")).toBe(true);
 
@@ -1134,7 +1182,7 @@ describe("Docs vault operations", () => {
 
     const unsafePull = await harness.runCli(
       ["pull", "plan.md", "--into", "sync", "--dry-run", "--json"],
-      { cwd: "/work" },
+      { cwd: "/work", experimental_hostId: "host_local" },
     );
     expect(unsafePull.exitCode).toBe(2);
     expect(JSON.parse(unsafePull.stdout ?? "{}")).toMatchObject({
@@ -1178,7 +1226,7 @@ describe("Docs vault operations", () => {
 
     const combined = await harness.runCli(
       ["pull", "--all", "--folder", "--into", "sync"],
-      { cwd: "/work" },
+      { cwd: "/work", experimental_hostId: "host_local" },
     );
     expect(combined.exitCode).toBe(2);
     expect(combined.stderr).toContain("--all and --folder cannot be combined");
@@ -2014,17 +2062,20 @@ describe("Docs proposals", () => {
         modifiedAtMs: 1,
       },
     });
-    const result = await harness.behavior.runCli([
-      "propose",
-      "letter.md",
-      "--file",
-      "/work/candidate.md",
-      "--expected-sha256",
-      virtualSha(files.get("/vault/letter.md")!),
-      "--version",
-      "none",
-      "--json",
-    ]);
+    const result = await harness.behavior.runCli(
+      [
+        "propose",
+        "letter.md",
+        "--file",
+        "/work/candidate.md",
+        "--expected-sha256",
+        virtualSha(files.get("/vault/letter.md")!),
+        "--version",
+        "none",
+        "--json",
+      ],
+      { experimental_hostId: "host_local" },
+    );
     expect(result.exitCode).toBe(0);
     expect(JSON.parse(result.stdout ?? "")).toMatchObject({
       content: "Proposed",

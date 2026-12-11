@@ -70,6 +70,27 @@ export const RULES = [
       "Import dialogs and drawers from @bb/shared-ui. Raw Radix/vaul modals add inert/aria-hidden to the app root; compact slide-outs, pickers and popovers use the shared persistent responsive drawer (@bb/shared-ui/responsive-drawer).",
   },
   {
+    id: "no-server-cwd-fallback",
+    files: (rel) =>
+      rel.startsWith("plugins/") &&
+      /\.[cm]?[jt]sx?$/u.test(rel) &&
+      !TEST_FILE.test(rel),
+    pattern: /\b(?:ctx|context)\.cwd\s*\?\?\s*process\.cwd\(\)/gu,
+    message:
+      "A plugin's process.cwd() is the bb server's directory, not the caller's. Resolve CLI paths with experimental_resolveCliPath / experimental_readCliTextFile from @get-bb/plugin-sdk, which refuse a relative path when the CLI sent no cwd.",
+  },
+  {
+    id: "no-thread-environment-host-guess",
+    files: (rel) =>
+      rel.startsWith("plugins/") &&
+      /\.[cm]?[jt]sx?$/u.test(rel) &&
+      !TEST_FILE.test(rel),
+    pattern:
+      /has no environment[^"'`\n]*pass --(?:host|machine)|no machine folder|origin thread has no environment/gu,
+    message:
+      "A local file or port in a bb command is on the machine the command runs on, not the thread's environment. Resolve it with experimental_resolveCliHost / experimental_resolveCliPath (CLI) or experimental_resolveToolHost (agent tools) from @get-bb/plugin-sdk instead of refusing hostless threads.",
+  },
+  {
     id: "vitest-shared-worker-projects",
     files: (rel) =>
       /^(apps|packages|tests)\/.*\/vitest\.config\.[cm]?[jt]s$/u.test(rel) &&

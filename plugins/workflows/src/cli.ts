@@ -289,7 +289,14 @@ const SOURCE_OPTIONS = {
     placeholder: "path",
     aliases: ["script-file", "path"],
     description:
-      "Workflow file inside the origin folder; relative paths resolve from the CLI working directory",
+      "Workflow file; relative paths resolve from the CLI working directory. In a thread with a folder it must stay inside that folder; otherwise it is read on the machine the command runs on",
+  },
+  host: {
+    type: "string",
+    placeholder: "machine",
+    aliases: ["machine"],
+    description:
+      "Machine that holds --file when the thread has no folder; defaults to the machine this command runs on",
   },
   name: {
     type: "string",
@@ -340,6 +347,7 @@ export function registerWorkflowCli(
               bb,
               context,
               sourceInput(input.options, ctx.cwd),
+              { ctx, host: input.options.host },
             );
             const run = await service.start({
               projectId: context.projectId,
@@ -368,6 +376,7 @@ export function registerWorkflowCli(
               bb,
               context,
               sourceInput(input.options, ctx.cwd),
+              { ctx, host: input.options.host },
             );
             return success({
               ...prepared.validation,

@@ -11,10 +11,10 @@ import {
   PluginCliError,
   cliCommand,
   defineCli,
+  experimental_readCliTextFile,
   type BbPluginApi,
   type PluginCliContext,
 } from "@get-bb/plugin-sdk";
-import path from "node:path";
 import { z } from "zod";
 import { dockerfileSchema, type ImageDefinition } from "./image-definition.js";
 import {
@@ -89,28 +89,12 @@ export function registerRpcAndCli(
     "launch.options.set": launchOptions.set,
   });
   async function readDockerfile(file: string, context: PluginCliContext) {
-    let hostId: string | undefined;
-    if (context.threadId) {
-      const thread = await bb.sdk.threads.get({ threadId: context.threadId });
-      if (!thread.environmentId)
-        throw new Error("The current thread has no machine folder");
-      const environment = await bb.sdk.environments.get({
-        environmentId: thread.environmentId,
-      });
-      if (!environment.hostId)
-        throw new Error("The current thread has no machine folder");
-      hostId = environment.hostId;
-    }
-    if (!path.isAbsolute(file) && !context.cwd)
-      throw new Error("A relative --file requires the CLI working directory");
-    const result = await bb.sdk.files.read({
-      hostId,
-      path: path.resolve(context.cwd ?? "/", file),
-      signal: context.signal,
+    const { content } = await experimental_readCliTextFile({
+      sdk: bb.sdk,
+      ctx: context,
+      path: file,
     });
-    if (result.contentEncoding !== "utf8")
-      throw new Error("Dockerfile must be UTF-8 text");
-    return dockerfileSchema.parse(result.content);
+    return dockerfileSchema.parse(content);
   }
   const jsonOption = {
     json: {
@@ -259,7 +243,7 @@ export function registerRpcAndCli(
               placeholder: "PATH",
               aliases: ["dockerfile", "path"],
               description:
-                "Dockerfile to save; a relative path resolves from the CLI working directory on the thread's host",
+                "Dockerfile to save, read on the machine the command runs on; a relative path resolves from the CLI working directory",
             },
             ...jsonOption,
           },

@@ -1007,6 +1007,29 @@ it("reads CLI Dockerfiles on the invoking thread's host and leaves a saved overr
   ).toMatchObject({ dockerfile });
 });
 
+it("reads a relative CLI Dockerfile on the machine the command runs on, even from a thread without an environment", async () => {
+  const test = await setup();
+  const dockerfile = "FROM node:22\n";
+  const threadsGet = vi.fn(async () => ({ environmentId: null }));
+  test.harness.sdk.stub("threads.get", threadsGet);
+  const read = vi.fn(async () => ({
+    content: dockerfile,
+    contentEncoding: "utf8",
+    sizeBytes: dockerfile.length,
+  }));
+  test.harness.sdk.stub("files.read", read);
+  const result = await test.harness.behavior.runCli(
+    ["image", "set", "--file", "Dockerfile"],
+    { threadId: "thr_hostless", experimental_hostId: "host_inv", cwd: "/w" },
+  );
+  expect(result).toMatchObject({ exitCode: 0 });
+  expect(result.stderr).not.toMatch(/no machine folder|has no environment/u);
+  expect(read).toHaveBeenCalledWith(
+    expect.objectContaining({ hostId: "host_inv", path: "/w/Dockerfile" }),
+  );
+  expect(threadsGet).not.toHaveBeenCalled();
+});
+
 it("builds without enrollment and runs a bounded debug sandbox with no runtime secrets", async () => {
   const test = await setup();
   const built = await test.harness.behavior.runCli([
