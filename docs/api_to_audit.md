@@ -699,7 +699,8 @@ panes need the focused pane's page or every pane's.
 `key`, compared the way bb compares keys for its own and plugins' keybindings.
 The caller checks modifiers. Letter, digit and punctuation keys match by
 physical position (`event.code`) when the layout types a non-Latin character
-there (or, with Alt held, anything but an ASCII letter or digit); otherwise
+there (or, with Alt held, anything but an ASCII letter or digit; on macOS,
+any key with Option held, because Option remaps the character); otherwise
 they match the typed character with Shift removed from US punctuation, so
 Latin layouts such as Dvorak and AZERTY keep their own letters. Without Alt,
 the typed character also matches, which keeps shortcuts saved under a

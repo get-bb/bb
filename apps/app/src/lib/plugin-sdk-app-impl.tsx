@@ -3,7 +3,8 @@ import { lazyComponent } from "./lazy-component";
 import { useTimelineViewport } from "@/lib/timeline-viewport";
 import { applicationLinkApprovals } from "./application-url";
 import { appendQuoteToComposerDraft } from "@get-bb/plugin-sdk/internal/composer-handle";
-import { matchesAppShortcutKey } from "@bb/domain";
+import { isMacKeyboardPlatform, matchesAppShortcutKey } from "@bb/domain";
+import { browserPlatform } from "./app-keybindings";
 import { sliceUtf16Head } from "@bb/text-utils";
 import { searchPickerOptions } from "@bb/fuzzy-match";
 import {
@@ -214,7 +215,8 @@ export const pluginSdkAppImplementation = {
   experimental_FailedVoiceRecordings: FailedVoiceRecordings,
   experimental_ShortcutHint: AppCommandShortcutHint,
   experimental_useCommandShortcut: useExperimentalCommandShortcut,
-  experimental_matchesShortcutKey: matchesAppShortcutKey,
+  experimental_matchesShortcutKey: (event, key) =>
+    matchesAppShortcutKey(event, key, isMacKeyboardPlatform(browserPlatform())),
   experimental_sliceUtf16Head: sliceUtf16Head,
   experimental_searchPickerOptions: searchPickerOptions,
   experimental_ImageLightbox: LazyImageLightbox,

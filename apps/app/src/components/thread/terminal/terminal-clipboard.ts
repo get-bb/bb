@@ -1,4 +1,5 @@
-import { matchesAppShortcutKey } from "@bb/domain";
+import { isMacKeyboardPlatform, matchesAppShortcutKey } from "@bb/domain";
+import { browserPlatform } from "@/lib/app-keybindings";
 import { isImeComposing } from "@bb/shared-ui/lib/ime-keyboard";
 import type { Terminal } from "@xterm/xterm";
 
@@ -21,9 +22,10 @@ export function createTerminalClipboardKeyHandler({
       return true;
     }
 
-    const key = matchesAppShortcutKey(event, "c")
+    const isMac = isMacKeyboardPlatform(browserPlatform());
+    const key = matchesAppShortcutKey(event, "c", isMac)
       ? "c"
-      : matchesAppShortcutKey(event, "v")
+      : matchesAppShortcutKey(event, "v", isMac)
         ? "v"
         : null;
     if (key === null) {

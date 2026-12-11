@@ -248,10 +248,13 @@ function layoutAppShortcutKey(input: AppShortcutKeyInput): string {
 
 export function normalizeAppShortcutInputKey(
   input: AppShortcutKeyInput,
+  isMac: boolean,
 ): string {
   if (/^Digit[0-9]$/u.test(input.code)) return input.code.slice(5);
+  // macOS Option remaps the typed character, sometimes to an unrelated ASCII
+  // letter (Russian - PC types "z" on KeyS), so Option chords match by position.
   const usePhysicalKey = input.altKey
-    ? !isAsciiAlphanumeric(input.key)
+    ? isMac || !isAsciiAlphanumeric(input.key)
     : isNonLatinCharacter(input.key);
   if (usePhysicalKey) {
     const fromCode = baseKeyFromCode(input.code);
@@ -263,10 +266,11 @@ export function normalizeAppShortcutInputKey(
 export function matchesAppShortcutKey(
   input: AppShortcutKeyInput,
   key: string,
+  isMac: boolean,
 ): boolean {
   const expected = key.toLowerCase();
   return (
-    normalizeAppShortcutInputKey(input).toLowerCase() === expected ||
+    normalizeAppShortcutInputKey(input, isMac).toLowerCase() === expected ||
     (!input.altKey && layoutAppShortcutKey(input).toLowerCase() === expected)
   );
 }
@@ -308,12 +312,12 @@ export function isMacKeyboardPlatform(platform: string): boolean {
 export function matchesAppShortcut(
   input: AppShortcutInput,
   shortcut: AppShortcut,
-  useMetaForMod: boolean,
+  isMac: boolean,
 ): boolean {
-  const expectedMeta = shortcut.meta || (shortcut.mod && useMetaForMod);
-  const expectedControl = shortcut.control || (shortcut.mod && !useMetaForMod);
+  const expectedMeta = shortcut.meta || (shortcut.mod && isMac);
+  const expectedControl = shortcut.control || (shortcut.mod && !isMac);
   return (
-    matchesAppShortcutKey(input, shortcut.key) &&
+    matchesAppShortcutKey(input, shortcut.key, isMac) &&
     input.metaKey === expectedMeta &&
     input.ctrlKey === expectedControl &&
     input.altKey === shortcut.alt &&

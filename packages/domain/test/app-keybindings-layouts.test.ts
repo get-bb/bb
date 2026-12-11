@@ -71,7 +71,7 @@ describe("app shortcut keys across keyboard layouts", () => {
     { layout: "QWERTZ", input: press("ü", "BracketLeft", ctrl), key: "ü" },
     { layout: "Turkish", input: press("ı", "KeyI", ctrl), key: "ı" },
   ])("$layout $input.key on $input.code is $key", ({ input, key }) => {
-    expect(normalizeAppShortcutInputKey(input).toLowerCase()).toBe(key);
+    expect(normalizeAppShortcutInputKey(input, false).toLowerCase()).toBe(key);
   });
 
   it.each([
@@ -100,7 +100,7 @@ describe("app shortcut keys across keyboard layouts", () => {
             useMetaForMod,
           ),
         ).toBe(true);
-        expect(normalizeAppShortcutInputKey(input)).toBe(digit);
+        expect(normalizeAppShortcutInputKey(input, useMetaForMod)).toBe(digit);
         expect(
           matchesAppShortcut(
             input,
@@ -188,7 +188,7 @@ describe("app shortcut keys across keyboard layouts", () => {
   ])(
     "does not turn Windows AltGr text on $layout into Ctrl or Alt shortcuts",
     ({ input }) => {
-      const physical = normalizeAppShortcutInputKey(input);
+      const physical = normalizeAppShortcutInputKey(input, false);
       for (const modifiers of [
         { mod: true },
         { alt: true },
@@ -216,5 +216,63 @@ describe("app shortcut keys across keyboard layouts", () => {
         true,
       ),
     ).toBe(false);
+  });
+
+  it("matches macOS Russian - PC Cmd+Option+S, which types z on KeyS", () => {
+    const cmdOptS = press("z", "KeyS", { metaKey: true, altKey: true });
+
+    expect(
+      matchesAppShortcut(
+        cmdOptS,
+        shortcut("s", { mod: true, alt: true }),
+        true,
+      ),
+    ).toBe(true);
+    expect(
+      matchesAppShortcut(
+        cmdOptS,
+        shortcut("z", { mod: true, alt: true }),
+        true,
+      ),
+    ).toBe(false);
+    expect(
+      matchesAppShortcut(
+        press("Z", "KeyS", { metaKey: true, altKey: true, shiftKey: true }),
+        shortcut("s", { mod: true, alt: true, shift: true }),
+        true,
+      ),
+    ).toBe(true);
+    expect(normalizeAppShortcutInputKey(cmdOptS, true)).toBe("s");
+  });
+
+  it.each([
+    { layout: "QWERTY", input: press("\u00df", "KeyS"), key: "s" },
+    { layout: "Dvorak", input: press("\u02da", "KeyV"), key: "v" },
+    { layout: "Dvorak - QWERTY Command", input: press("s", "KeyS"), key: "s" },
+    { layout: "AZERTY", input: press("\u00e6", "KeyQ"), key: "q" },
+    { layout: "Colemak", input: press("Dead", "KeyK"), key: "k" },
+    { layout: "Russian", input: press("\u0444", "KeyA"), key: "a" },
+    { layout: "US", input: press("\u201c", "BracketLeft"), key: "[" },
+  ])(
+    "matches macOS $layout Option chords on $input.code by physical key",
+    ({ input, key }) => {
+      const optionInput = { ...input, metaKey: true, altKey: true };
+      expect(
+        matchesAppShortcut(
+          optionInput,
+          shortcut(key, { mod: true, alt: true }),
+          true,
+        ),
+      ).toBe(true);
+    },
+  );
+
+  it("keeps the typed Latin letter for Alt chords off macOS", () => {
+    const dvorakCtrlAltK = press("k", "KeyV", { ctrlKey: true, altKey: true });
+    const kShortcut = shortcut("k", { mod: true, alt: true });
+    const vShortcut = shortcut("v", { mod: true, alt: true });
+
+    expect(matchesAppShortcut(dvorakCtrlAltK, kShortcut, false)).toBe(true);
+    expect(matchesAppShortcut(dvorakCtrlAltK, vShortcut, false)).toBe(false);
   });
 });
