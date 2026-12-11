@@ -25,6 +25,16 @@ describe("secret box", () => {
     ).toBeNull();
   });
 
+  it("refuses a shortened authentication tag", () => {
+    const box = createSecretBox(randomBytes(32));
+    const [version, iv, body, tag = ""] = box.seal("secret", "p").split(".");
+    for (const keep of [6, 11, 16, 21]) {
+      expect(
+        box.open([version, iv, body, tag.slice(0, keep)].join("."), "p"),
+      ).toBeNull();
+    }
+  });
+
   it("refuses text that was changed", () => {
     const box = createSecretBox(randomBytes(32));
     const parts = box.seal("secret", "p").split(".");

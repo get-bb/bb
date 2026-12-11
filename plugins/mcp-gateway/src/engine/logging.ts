@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { LoggingLevel } from "@modelcontextprotocol/client";
 import { z } from "zod";
+import { createEventSplitter, eventData } from "./sse.js";
 
 export const LOG_LEVEL_KEY = "io.modelcontextprotocol/logLevel";
 
@@ -78,11 +79,7 @@ export function prefixedLogger(
 }
 
 function messageOf(event: string): LogMessage | null {
-  const data = event
-    .split(/\r?\n/u)
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.slice(5).trimStart())
-    .join("\n");
+  const data = eventData(event);
   if (data === "") return null;
   try {
     const parsed = messageSchema.safeParse(JSON.parse(data));
@@ -97,13 +94,11 @@ export function relayLogs(
   slug: string,
 ): TransformStream<Uint8Array, Uint8Array> {
   const decoder = new TextDecoder();
-  let pending = "";
+  const splitter = createEventSplitter(slug);
   return new TransformStream({
     transform(chunk, controller) {
-      pending += decoder.decode(chunk, { stream: true });
-      const events = pending.split(/\r?\n\r?\n/u);
-      pending = events.pop() ?? "";
-      for (const event of events) {
+      const events = splitter.push(decoder.decode(chunk, { stream: true }));
+      for (const { text: event } of events) {
         const message = messageOf(event);
         if (message !== null && allows(message.level, route.threshold))
           route.send(message, slug);

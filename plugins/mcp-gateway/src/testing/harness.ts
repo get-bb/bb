@@ -72,6 +72,7 @@ export function createTestRig(input: {
       | "taskHoldMs"
       | "toolsPageSize"
       | "listPageSize"
+      | "sessionIdleMs"
     >
   >;
 
@@ -92,6 +93,8 @@ export function createTestRig(input: {
   requireHeader?: Record<string, { name: string; value: string }>;
 
   standaloneStreamDelayMs?: number;
+
+  extraTools?: Record<string, number>;
 }): TestRig {
   const servers: Record<string, FakeServer> = {};
   const targets: UpstreamTarget[] = [];
@@ -112,6 +115,9 @@ export function createTestRig(input: {
         ? {}
         : { pageSize: input.pageSize[slug] }),
       ...(required === undefined ? {} : { requireHeader: required }),
+      ...(input.extraTools?.[slug] === undefined
+        ? {}
+        : { extraTools: input.extraTools[slug] }),
     });
     servers[slug] = server;
     targets.push({

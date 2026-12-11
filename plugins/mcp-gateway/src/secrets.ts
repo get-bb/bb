@@ -10,6 +10,7 @@ import { join } from "node:path";
 const KEY_FILE = "master.key";
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
+const TAG_BYTES = 16;
 const VERSION = "v1";
 
 export interface SecretBox {
@@ -53,14 +54,17 @@ export function createSecretBox(masterKey: Buffer): SecretBox {
       if (iv === undefined || body === undefined || tag === undefined) {
         return null;
       }
+      const authTag = Buffer.from(tag, "base64url");
+      if (authTag.length !== TAG_BYTES) return null;
       try {
         const decipher = createDecipheriv(
           "aes-256-gcm",
           sealingKey,
           Buffer.from(iv, "base64url"),
+          { authTagLength: TAG_BYTES },
         );
         decipher.setAAD(Buffer.from(purpose, "utf8"));
-        decipher.setAuthTag(Buffer.from(tag, "base64url"));
+        decipher.setAuthTag(authTag);
         return Buffer.concat([
           decipher.update(Buffer.from(body, "base64url")),
           decipher.final(),

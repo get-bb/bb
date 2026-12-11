@@ -299,6 +299,7 @@ const RESERVED_META_PREFIX = "io.modelcontextprotocol/";
 const LEGACY_RESOURCE_NOT_FOUND = -32002;
 const TASK_QUESTIONS_MAX_AGE_MS = 24 * 60 * 60_000;
 const TASKS_PER_THREAD = 256;
+export const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
 const NO_QUESTIONS: CallScope = {
   elicit: async () => ({ action: "cancel" }),
 };
@@ -573,6 +574,30 @@ interface LegacySession {
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+async function withinRequestCap(request: Request): Promise<boolean> {
+  if (request.body === null) return true;
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (declared > MAX_REQUEST_BYTES) {
+    await request.body.cancel().catch(() => undefined);
+    return false;
+  }
+  const copy = request.clone().body;
+  if (copy === null) return true;
+  const reader = copy.getReader();
+  let size = 0;
+  for (;;) {
+    const next = await reader.read();
+    if (next.done) return true;
+    size += next.value.byteLength;
+    if (size > MAX_REQUEST_BYTES) break;
+  }
+  await Promise.all([
+    reader.cancel().catch(() => undefined),
+    request.body.cancel().catch(() => undefined),
+  ]);
+  return false;
 }
 
 function jsonRpcError(status: number, code: number, message: string): Response {
@@ -2828,6 +2853,14 @@ export function createGateway(options: GatewayOptions): Gateway {
   return {
     async handle(request, view, principal) {
       try {
+        if (!(await withinRequestCap(request))) {
+          log("downstream-request-too-large", {});
+          return jsonRpcError(
+            413,
+            ProtocolErrorCode.InvalidRequest,
+            "The request is larger than 8 MB",
+          );
+        }
         if (request.method !== "POST" || (await isLegacyRequest(request))) {
           return await handleLegacy(request, view, principal);
         }

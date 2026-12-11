@@ -31,7 +31,8 @@
     "lint": "oxlint --ignore-pattern node_modules --ignore-pattern dist .",
     "prepare:bundled": "bb-plugin-build prepare-bundled",
     "secret-scan": "node --import tsx scripts/secret-scan.ts",
-    "conformance": "pnpm --filter @get-bb/plugin-sdk run build && node --conditions=source --import tsx conformance/run.ts"
+    "conformance": "pnpm --filter @get-bb/plugin-sdk run build && node --conditions=source --import tsx conformance/run.ts",
+    "load": "node --conditions=source --import tsx src/testing/load-run.ts"
   },
   "dependencies": {
     "@bb/shared-ui": "workspace:*",

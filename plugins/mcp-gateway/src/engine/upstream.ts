@@ -19,6 +19,12 @@ import type { Resolve } from "../oauth/guard.js";
 import { relayToScope } from "./deprecated-relay.js";
 import type { Extensions, JsonObject } from "./extensions.js";
 import { currentLogRoute, relayLogs } from "./logging.js";
+import {
+  EventTooLargeError,
+  createEventSplitter,
+  eventData,
+  normalizedEvents,
+} from "./sse.js";
 import { captureTasks, placeholderNonce } from "./tasks.js";
 
 export type ProtocolEra = "modern" | "legacy";
@@ -120,6 +126,8 @@ export class Upstream {
   readonly #running = new Set<CallScope>();
 
   readonly #tasks = new Map<string, JsonObject>();
+
+  readonly #openReplies = new Map<string, () => void>();
   #lastUsed = Date.now();
   #connecting: Promise<Client> | null = null;
   #info: UpstreamInfo | null = null;
@@ -379,27 +387,39 @@ export class Upstream {
       const logs = currentLogRoute();
       if ((init?.method ?? "GET").toUpperCase() === "GET") {
         try {
-          return await send(input, init);
+          return guardedEvents(await send(input, init), this.target.name);
         } finally {
           this.#standaloneStreamOpened();
         }
       }
-      const sent = await send(input, init);
+      const sent = await cappedJson(
+        guardedEvents(await send(input, init), this.target.name),
+        requestOf(init?.body),
+        this.target.name,
+      );
+      const withdrawn = cancelledRequestOf(init?.body);
+      if (withdrawn !== null) this.#openReplies.get(withdrawn)?.();
       const response =
         rpcMethodOf(init?.body) === "tools/call"
-          ? await captureTasks(sent, (task) => this.#stashTask(task))
+          ? await captureTasks(
+              sent,
+              (task) => this.#stashTask(task),
+              this.target.name,
+            )
           : sent;
       const type = response.headers.get("content-type") ?? "";
       if (response.body === null || !type.includes("text/event-stream")) {
         return response;
       }
-      const asked = modernRequestId(init?.body);
+      const asked = requestOf(init?.body);
       if (scope === undefined && logs === undefined && asked === null) {
         return response;
       }
       let body: ReadableStream<Uint8Array> = response.body;
       if (asked !== null)
-        body = answeredOrFailed(body, asked, this.target.name);
+        body = answeredOrFailed(body, asked, this.target.name, (stop) =>
+          this.#trackReply(String(asked.id), stop),
+        );
       if (scope !== undefined) body = body.pipeThrough(this.#tagStream(scope));
       if (logs !== undefined)
         body = body.pipeThrough(relayLogs(logs, this.target.slug));
@@ -408,6 +428,13 @@ export class Upstream {
         statusText: response.statusText,
         headers: response.headers,
       });
+    };
+  }
+
+  #trackReply(id: string, stop: () => void): () => void {
+    this.#openReplies.set(id, stop);
+    return () => {
+      if (this.#openReplies.get(id) === stop) this.#openReplies.delete(id);
     };
   }
 
@@ -420,13 +447,11 @@ export class Upstream {
 
   #tagStream(scope: CallScope): TransformStream<Uint8Array, Uint8Array> {
     const decoder = new TextDecoder();
-    let pending = "";
+    const splitter = createEventSplitter(this.target.name);
     return new TransformStream({
       transform: (chunk, controller) => {
-        pending += decoder.decode(chunk, { stream: true });
-        const events = pending.split(/\r?\n\r?\n/u);
-        pending = events.pop() ?? "";
-        for (const event of events) {
+        const events = splitter.push(decoder.decode(chunk, { stream: true }));
+        for (const { text: event } of events) {
           const id = serverRequestId(event);
           if (id !== null) this.#requestScopes.set(id, scope);
         }
@@ -437,21 +462,26 @@ export class Upstream {
   }
 }
 
-const modernRequestSchema = z.looseObject({
+const requestSchema = z.looseObject({
   id: z.union([z.string(), z.number()]),
   method: z.string(),
-  params: z.looseObject({
-    _meta: z.looseObject({
-      "io.modelcontextprotocol/protocolVersion": z.string(),
-    }),
-  }),
+  params: z
+    .looseObject({
+      _meta: z
+        .looseObject({
+          "io.modelcontextprotocol/protocolVersion": z.string().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
 });
 
-const answerSchema = z.looseObject({
-  id: z.union([z.string(), z.number()]),
+const cancelledSchema = z.looseObject({
+  method: z.literal("notifications/cancelled"),
+  params: z.looseObject({ requestId: z.union([z.string(), z.number()]) }),
 });
 
-function modernRequestId(body: unknown): string | number | null {
+function cancelledRequestOf(body: unknown): string | null {
   if (typeof body !== "string") return null;
   let message: unknown;
   try {
@@ -459,18 +489,105 @@ function modernRequestId(body: unknown): string | number | null {
   } catch {
     return null;
   }
-  const request = modernRequestSchema.safeParse(message);
-  return request.success && request.data.method !== "subscriptions/listen"
-    ? request.data.id
-    : null;
+  const cancelled = cancelledSchema.safeParse(message);
+  return cancelled.success ? String(cancelled.data.params.requestId) : null;
+}
+
+const MAX_REPLY_BYTES = 8 * 1024 * 1024;
+
+interface AskedRequest {
+  id: string | number;
+  modern: boolean;
+}
+
+const answerSchema = z.looseObject({
+  id: z.union([z.string(), z.number()]),
+});
+
+function requestOf(body: unknown): AskedRequest | null {
+  if (typeof body !== "string") return null;
+  let message: unknown;
+  try {
+    message = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const request = requestSchema.safeParse(message);
+  if (!request.success || request.data.method === "subscriptions/listen") {
+    return null;
+  }
+  return {
+    id: request.data.id,
+    modern:
+      request.data.params?._meta?.[
+        "io.modelcontextprotocol/protocolVersion"
+      ] !== undefined,
+  };
+}
+
+async function cappedJson(
+  response: Response,
+  asked: AskedRequest | null,
+  serverName: string,
+): Promise<Response> {
+  const type = response.headers.get("content-type") ?? "";
+  if (response.body === null || !type.includes("application/json")) {
+    return response;
+  }
+  const declared = Number(response.headers.get("content-length") ?? "0");
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (declared <= MAX_REPLY_BYTES) {
+    const reader = response.body.getReader();
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) {
+        const body = new Uint8Array(size);
+        let at = 0;
+        for (const chunk of chunks) {
+          body.set(chunk, at);
+          at += chunk.byteLength;
+        }
+        return new Response(body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        });
+      }
+      size += next.value.byteLength;
+      if (size > MAX_REPLY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        break;
+      }
+      chunks.push(next.value);
+    }
+  } else {
+    await response.body.cancel().catch(() => undefined);
+  }
+  return Response.json({
+    jsonrpc: "2.0",
+    id: asked?.id ?? null,
+    error: {
+      code: ProtocolErrorCode.InternalError,
+      message: `${serverName} sent a reply larger than 8 MB, so bb stopped reading it`,
+    },
+  });
+}
+
+function guardedEvents(response: Response, serverName: string): Response {
+  const type = response.headers.get("content-type") ?? "";
+  if (response.body === null || !type.includes("text/event-stream")) {
+    return response;
+  }
+  return new Response(response.body.pipeThrough(normalizedEvents(serverName)), {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
 }
 
 function eventAnswers(event: string, id: string | number): boolean {
-  const data = event
-    .split(/\r?\n/u)
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.slice(5).trimStart())
-    .join("\n");
+  const data = eventData(event);
   if (data === "") return false;
   try {
     const message = answerSchema.safeParse(JSON.parse(data));
@@ -482,62 +599,96 @@ function eventAnswers(event: string, id: string | number): boolean {
 
 function answeredOrFailed(
   body: ReadableStream<Uint8Array>,
-  id: string | number,
+  { id, modern }: AskedRequest,
   serverName: string,
+  track: (stop: () => void) => () => void,
 ): ReadableStream<Uint8Array> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  let pending = "";
+  const splitter = createEventSplitter(serverName);
   let answered = false;
-  const failure = (): Uint8Array =>
+  let finished = false;
+  let untrack = (): void => undefined;
+  const failure = (reason: unknown): Uint8Array =>
     new TextEncoder().encode(
       `\n\nevent: message\ndata: ${JSON.stringify({
         jsonrpc: "2.0",
         id,
         error: {
           code: ProtocolErrorCode.InternalError,
-          message: `${serverName} ended its reply without answering the request`,
+          message:
+            reason instanceof EventTooLargeError
+              ? reason.message
+              : `${serverName} ended its reply without answering the request`,
         },
       })}\n\n`,
     );
+  const finish = (
+    controller: ReadableStreamDefaultController<Uint8Array>,
+    last: Uint8Array | null,
+  ): void => {
+    if (finished) return;
+    finished = true;
+    untrack();
+    if (last !== null) controller.enqueue(last);
+    controller.close();
+  };
   return new ReadableStream<Uint8Array>({
+    start(controller) {
+      untrack = track(() => {
+        finish(controller, null);
+        void reader.cancel().catch(() => undefined);
+      });
+    },
     async pull(controller) {
+      if (finished) return;
       let next: ReadableStreamReadResult<Uint8Array>;
       try {
         next = await reader.read();
-      } catch {
-        if (!answered) controller.enqueue(failure());
-        controller.close();
+      } catch (error) {
+        if (finished) return;
+        if (!modern && !(error instanceof EventTooLargeError)) {
+          finished = true;
+          untrack();
+          controller.error(error);
+          return;
+        }
+        finish(controller, answered ? null : failure(error));
         return;
       }
+      if (finished) return;
       if (next.done) {
-        if (!answered && !eventAnswers(pending, id)) {
-          controller.enqueue(failure());
-        }
-        controller.close();
+        finish(
+          controller,
+          modern && !answered && !eventAnswers(splitter.rest(), id)
+            ? failure(null)
+            : null,
+        );
         return;
       }
       if (!answered) {
-        pending += decoder.decode(next.value, { stream: true });
-        const events = pending.split(/\r?\n\r?\n/u);
-        pending = events.pop() ?? "";
-        answered = events.some((event) => eventAnswers(event, id));
-        if (answered) pending = "";
+        try {
+          answered = splitter
+            .push(decoder.decode(next.value, { stream: true }))
+            .some((event) => eventAnswers(event.text, id));
+        } catch (error) {
+          finish(controller, failure(error));
+          await reader.cancel(error).catch(() => undefined);
+          return;
+        }
       }
       controller.enqueue(next.value);
     },
     cancel(reason) {
+      finished = true;
+      untrack();
       return reader.cancel(reason);
     },
   });
 }
 
 function serverRequestId(event: string): string | null {
-  const data = event
-    .split(/\r?\n/u)
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.slice(5).trimStart())
-    .join("\n");
+  const data = eventData(event);
   if (data === "") return null;
   let message: unknown;
   try {
