@@ -165,7 +165,7 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
       className="rounded-lg border border-border bg-card px-4 py-3 text-sm"
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="min-w-0 grow basis-60 space-y-0.5">
           <h4
             id="mcp-organization-title"
             className="font-medium text-foreground"
