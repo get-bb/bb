@@ -107,7 +107,7 @@ Returns: `{ commands: { name: string; source: "command" | "skill"; origin: "proj
 }
 ```
 
-Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUrl: string | null; createdAt: number; updatedAt: number; sources: { id: string; projectId: string; isDefault: boolean; createdAt: number; updatedAt: number; type: "local_path"; hostId: string; path: string; }[]; }`
+Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUrl: string | null; defaultModel: { providerId: string; model: string; reasoningLevel: string; } | null; defaultPermissionMode: "accept-edits" | "auto" | "full" | null; defaultEnvironment: { environmentProviderId: string; inputs: J…`
 
 ## projects.defaultExecutionOptions
 
@@ -201,7 +201,7 @@ Returns: `{ files: { path: string; name: string; }[]; truncated: boolean; }`
 }
 ```
 
-Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUrl: string | null; createdAt: number; updatedAt: number; sources: { id: string; projectId: string; isDefault: boolean; createdAt: number; updatedAt: number; type: "local_path"; hostId: string; path: string; }[]; }`
+Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUrl: string | null; defaultModel: { providerId: string; model: string; reasoningLevel: string; } | null; defaultPermissionMode: "accept-edits" | "auto" | "full" | null; defaultEnvironment: { environmentProviderId: string; inputs: J…`
 
 ## projects.list
 
@@ -214,7 +214,7 @@ Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUr
 }
 ```
 
-Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUrl: string | null; createdAt: number; updatedAt: number; sources: { id: string; projectId: string; isDefault: boolean; createdAt: number; updatedAt: number; type: "local_path"; hostId: string; path: string; }[]; }[] | { id: string…`
+Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUrl: string | null; defaultModel: { providerId: string; model: string; reasoningLevel: string; } | null; defaultPermissionMode: "accept-edits" | "auto" | "full" | null; defaultEnvironment: { environmentProviderId: string; inputs: J…`
 
 ## projects.machineEnvironment
 
@@ -315,7 +315,7 @@ Returns: `{ id: string; createdAt: number; input: ({ type: "text"; text: string;
 }
 ```
 
-Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUrl: string | null; createdAt: number; updatedAt: number; sources: { id: string; projectId: string; isDefault: boolean; createdAt: number; updatedAt: number; type: "local_path"; hostId: string; path: string; }[]; }[]`
+Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUrl: string | null; defaultModel: { providerId: string; model: string; reasoningLevel: string; } | null; defaultPermissionMode: "accept-edits" | "auto" | "full" | null; defaultEnvironment: { environmentProviderId: string; inputs: J…`
 
 ## projects.replaceMachineEnvironment
 
@@ -362,7 +362,7 @@ Returns: `{ builtInGit: { status: "logged in" | "not logged in" | "overridden" |
 }
 ```
 
-Returns: `{ sections: { id: string; name: string; createdAt: number; updatedAt: number; }[]; projects: { id: string; kind: "personal" | "standard"; name: string; gitRemoteUrl: string | null; createdAt: number; updatedAt: number; sources: { id: string; projectId: string; isDefault: boolean; createdAt: number;…`
+Returns: `{ sections: { id: string; name: string; createdAt: number; updatedAt: number; }[]; projects: { id: string; kind: "personal" | "standard"; name: string; gitRemoteUrl: string | null; defaultModel: { providerId: string; model: string; reasoningLevel: string; } | null; defaultPermissionMode: "accept-ed…`
 
 ## projects.sources.add
 
@@ -476,12 +476,22 @@ Returns: `{ id: string; projectId: string; isDefault: boolean; createdAt: number
 
 ```ts
 {
+  defaultEnvironment?: {
+    environmentProviderId: string;
+    inputs: unknown;
+  } | null;
+  defaultModel?: {
+    model: string;
+    providerId: string;
+    reasoningLevel: string;
+  } | null;
+  defaultPermissionMode?: "accept-edits" | "auto" | "full" | null;
   name?: string;
   projectId: string;
 }
 ```
 
-Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUrl: string | null; createdAt: number; updatedAt: number; sources: { id: string; projectId: string; isDefault: boolean; createdAt: number; updatedAt: number; type: "local_path"; hostId: string; path: string; }[]; }`
+Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUrl: string | null; defaultModel: { providerId: string; model: string; reasoningLevel: string; } | null; defaultPermissionMode: "accept-edits" | "auto" | "full" | null; defaultEnvironment: { environmentProviderId: string; inputs: J…`
 
 ## Types named above
 
@@ -666,6 +676,16 @@ Returns: `{ id: string; kind: "personal" | "standard"; name: string; gitRemoteUr
 
 ```ts
 {
+  defaultEnvironment?: {
+    environmentProviderId: string;
+    inputs: unknown;
+  } | null;
+  defaultModel?: {
+    model: string;
+    providerId: string;
+    reasoningLevel: string;
+  } | null;
+  defaultPermissionMode?: "accept-edits" | "auto" | "full" | null;
   name?: string;
   projectId: string;
 }
