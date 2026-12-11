@@ -3247,7 +3247,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     },
     async describeTool(name, scope) {
       const found = await resolveExposed(name, scope);
-      return found === null
+      return found === null || found.tool === null
         ? null
         : { connection: connectionOf(found.upstream.target), tool: found.tool };
     },
