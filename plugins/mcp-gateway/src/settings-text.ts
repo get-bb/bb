@@ -73,6 +73,52 @@ export function signInEndedText(endedAt: number): string {
   return `The sign-in ended on ${time}. Sign in again.`;
 }
 
+export interface MachineSummary {
+  clientId: string;
+  kind: "secret" | "key";
+  setAt: number;
+  refusedAt?: number | null;
+  hasToken?: boolean;
+}
+
+export type MachineSetupState = "signed_in" | "refused" | "no_token" | "failed";
+
+export function machineSetupProblem(
+  name: string,
+  result: { state: MachineSetupState; error: string | null },
+): string | null {
+  const said = result.error ?? "no answer";
+  switch (result.state) {
+    case "signed_in":
+      return null;
+    case "refused":
+      return `Stored, but ${name} did not accept them: ${said}`;
+    case "no_token":
+      return `Stored, but ${result.error ?? "bb has no token yet. bb will try again on the next call."}`;
+    case "failed":
+      return `Stored, and bb got a token, but ${name} did not answer: ${said}`;
+  }
+}
+
+function when(at: number): string {
+  return new Date(at).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+export function machineLabel(machine: MachineSummary): string {
+  const noToken =
+    machine.hasToken === false && (machine.refusedAt ?? null) === null
+      ? " · no token yet"
+      : "";
+  return `As bb (client ${machine.clientId}) · ${machine.kind === "key" ? "private key" : "client secret"} stored ${when(machine.setAt)}${noToken}`;
+}
+
+export function credentialsRefusedText(refusedAt: number): string {
+  return `The server refused bb's client credentials on ${when(refusedAt)}. Enter new ones.`;
+}
+
 export interface SignInEvent {
   connectionId: string;
   outcome: "signed_in" | "signed_out" | "failed" | "ended";

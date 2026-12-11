@@ -22,6 +22,29 @@ export class NeedsSignInError extends UnauthorizedError {
   }
 }
 
+export class CredentialsRefusedError extends UnauthorizedError {
+  constructor(
+    readonly connection: SignInSubject,
+    detail?: string,
+  ) {
+    super(
+      detail ??
+        `${connection.name} refused bb's client credentials: update them in Settings → MCP connections`,
+    );
+    this.name = "CredentialsRefusedError";
+  }
+}
+
+export class MachineTokenError extends UnauthorizedError {
+  constructor(
+    readonly connection: SignInSubject,
+    message: string,
+  ) {
+    super(message);
+    this.name = "MachineTokenError";
+  }
+}
+
 export type SignInFailure =
   | "not_offered"
   | "unsafe_server"

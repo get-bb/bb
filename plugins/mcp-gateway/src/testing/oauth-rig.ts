@@ -6,7 +6,11 @@ import type { UpstreamTarget } from "../engine/upstream.js";
 import { createOAuthManager } from "../oauth/manager.js";
 import type { OAuthConnection, OAuthManager } from "../oauth/manager.js";
 import { withSignIn } from "../oauth/plugin.js";
-import { OAUTH_MIGRATIONS, createOAuthStore } from "../oauth/store.js";
+import {
+  MACHINE_MIGRATIONS,
+  OAUTH_MIGRATIONS,
+  createOAuthStore,
+} from "../oauth/store.js";
 import type { OAuthStore } from "../oauth/store.js";
 import { createSecretBox } from "../secrets.js";
 import type { SecretBox } from "../secrets.js";
@@ -93,7 +97,10 @@ export function createOAuthRig(
 
   const host = createFakePluginHost({ pluginId: "bb--mcp-gateway" });
   const database = host.bb.storage.database();
-  host.bb.storage.migrate(database, OAUTH_MIGRATIONS);
+  host.bb.storage.migrate(database, [
+    ...OAUTH_MIGRATIONS,
+    ...MACHINE_MIGRATIONS,
+  ]);
   const box = createSecretBox(randomBytes(32));
   const store = createOAuthStore(database, box, now);
   const events: OAuthRig["events"] = [];

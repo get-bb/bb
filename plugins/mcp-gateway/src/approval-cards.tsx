@@ -4,6 +4,7 @@ import {
   type PluginPendingInteractionProps,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -15,7 +16,7 @@ import {
   type ProjectsChoice,
   type ThreadsChoice,
 } from "./cards.js";
-import { KeyField, keyProblem } from "./key-field.js";
+import { KeyArea, KeyField, keyProblem } from "./key-field.js";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -284,7 +285,11 @@ export function SecretCard({
   const payload = parsed.data;
   const save = async () => {
     for (const field of payload.fields) {
-      const problem = keyProblem(field.name, values[field.name] ?? "");
+      const problem = keyProblem(
+        field.name,
+        values[field.name] ?? "",
+        field.display,
+      );
       if (problem !== null) {
         setError(problem);
         return;
@@ -320,21 +325,50 @@ export function SecretCard({
         </h3>
         <p className="text-xs text-muted-foreground">{payload.description}</p>
       </div>
-      {payload.fields.map((field) => (
-        <KeyField
-          key={field.name}
-          id={`mcp-secret-${interaction.id}-${field.name}`}
-          name={field.name}
-          hideLabel={payload.fields.length === 1}
-          description={field.description}
-          placeholder={field.placeholder}
-          value={values[field.name] ?? ""}
-          disabled={busy}
-          onChange={(value) =>
-            setValues((current) => ({ ...current, [field.name]: value }))
-          }
-        />
-      ))}
+      {payload.fields.map((field) => {
+        const id = `mcp-secret-${interaction.id}-${field.name}`;
+        const change = (value: string): void =>
+          setValues((current) => ({ ...current, [field.name]: value }));
+        const shared = {
+          id,
+          name: field.name,
+          hideLabel: payload.fields.length === 1,
+          description: field.description,
+          placeholder: field.placeholder,
+          value: values[field.name] ?? "",
+          disabled: busy,
+          onChange: change,
+        };
+        if (field.display === "area")
+          return <KeyArea key={field.name} {...shared} />;
+        if (field.display === "plain")
+          return (
+            <div key={field.name} className="min-w-0 space-y-1.5">
+              <Label htmlFor={id} className="font-mono text-xs font-semibold">
+                {field.name}
+              </Label>
+              {field.description === null ? null : (
+                <p className="text-xs text-muted-foreground">
+                  {field.description}
+                </p>
+              )}
+              <Input
+                id={id}
+                name={field.name}
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder={field.placeholder ?? undefined}
+                className="font-mono"
+                value={shared.value}
+                disabled={busy}
+                onChange={(event) => change(event.target.value)}
+              />
+            </div>
+          );
+        return <KeyField key={field.name} {...shared} />;
+      })}
       {error === null ? null : (
         <p className="text-xs text-destructive-text" role="alert">
           {error}

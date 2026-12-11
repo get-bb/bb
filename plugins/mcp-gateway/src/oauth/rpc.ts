@@ -3,6 +3,8 @@ import { z } from "zod";
 import { ConnectionError } from "../connections.js";
 import { SignInError } from "./errors.js";
 import {
+  clientCredentialsInputSchema,
+  clientCredentialsResultSchema,
   finishSignInInputSchema,
   signInInputSchema,
   signInStartSchema,
@@ -17,6 +19,10 @@ export const signInRpcMethods = {
   "connections.finishSignIn": {
     input: finishSignInInputSchema,
     output: z.strictObject({ connection: z.string() }),
+  },
+  "connections.setClientCredentials": {
+    input: clientCredentialsInputSchema,
+    output: clientCredentialsResultSchema,
   },
   "connections.signOut": {
     input: z.strictObject({ connection: z.string() }),
@@ -63,6 +69,9 @@ export function signInRpcHandlers(signIn: SignInService) {
       refusing(async () => ({
         connection: (await signIn.finish(new URL(callbackUrl).searchParams)).id,
       })),
+    "connections.setClientCredentials": (
+      input: z.infer<typeof clientCredentialsInputSchema>,
+    ) => refusing(() => signIn.setClientCredentials(input)),
     "connections.signOut": ({ connection }: { connection: string }) =>
       refusing(async () => {
         const result = await signIn.signOut(connection);

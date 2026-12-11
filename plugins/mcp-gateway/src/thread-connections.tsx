@@ -68,6 +68,7 @@ function errorMessage(error: unknown): string {
 }
 
 function statusWord(entry: Entry, probe: Probe | undefined): string | null {
+  if (entry.credentialsRefused) return "Credentials refused";
   if (entry.needsSignIn) return "Needs sign-in";
   if (probe === undefined || probe.ok) return null;
   return probe.reason === "needs_sign_in" ? "Needs sign-in" : "Can't reach";
