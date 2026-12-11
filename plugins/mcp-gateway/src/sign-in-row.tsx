@@ -259,6 +259,7 @@ export function SignInRow({
                 <Button
                   type="button"
                   size="sm"
+                  className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
                   disabled={
                     busy ||
                     (ownApp && clientId.trim() === "") ||
@@ -347,6 +348,7 @@ export function SignInRow({
             <Button
               type="button"
               size="sm"
+              className="h-auto min-h-8 max-w-full whitespace-normal py-1.5 text-left"
               disabled={
                 busy || (ownApp && clientId.trim() === "") || picked === null
               }
