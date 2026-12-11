@@ -37,7 +37,7 @@ export const finishSignInInputSchema = z.strictObject({
 
 export const signInEventSchema = z.strictObject({
   connectionId: z.string(),
-  outcome: z.enum(["signed_in", "signed_out", "failed"]),
+  outcome: z.enum(["signed_in", "signed_out", "failed", "ended"]),
   message: z.string().nullable(),
 });
 export type SignInEvent = z.infer<typeof signInEventSchema>;

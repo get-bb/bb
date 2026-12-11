@@ -46,6 +46,7 @@ import {
 } from "./engine/legacy-sessions.js";
 import type { MachineInfo } from "./stdio/launch.js";
 import { createSignInPrompt } from "./sign-in-card.js";
+import { createSignInWatch } from "./oauth/watch.js";
 import { connectionSkillsSchema, createSkillLoader } from "./skill-loader.js";
 import { registerSkillMentions } from "./skill-tools.js";
 import type { SignInPrompt } from "./sign-in-card.js";
@@ -92,6 +93,9 @@ export const ACCESS_CHANNEL = "access";
 const threadProjectSchema = z.looseObject({
   id: z.string(),
   projectId: z.string(),
+});
+const threadStateSchema = threadProjectSchema.extend({
+  archivedAt: z.number().nullable().optional(),
 });
 const threadPlaceSchema = z.looseObject({
   host: z.looseObject({ id: z.string() }).nullable().optional(),
@@ -315,7 +319,11 @@ export function setUpGateway(
     connection: (id) => store.find(id),
     isSignedIn: (id) => {
       const summary = access.oauth.summaries().get(id);
-      return summary !== undefined && !summary.needsMoreAccess;
+      return (
+        summary !== undefined &&
+        !summary.needsMoreAccess &&
+        !access.oauth.needsSignIn().has(id)
+      );
     },
     onSignedIn: (listener) =>
       access.onChanged((event) => {
@@ -323,6 +331,39 @@ export function setUpGateway(
       }),
     timeoutMs: SIGN_IN_TIMEOUT_MS,
   });
+  const watch = createSignInWatch({
+    oauth: access.oauth,
+    connections: () =>
+      store
+        .list()
+        .filter((connection) => connection.command === null)
+        .map(({ id, slug, name, url }) => ({ id, slug, name, url })),
+    reachable: async (threadId, connectionId) => {
+      const thread = threadStateSchema.parse(
+        await bb.sdk.threads.get({ threadId }),
+      );
+      return (
+        (thread.archivedAt ?? null) === null &&
+        switches
+          .visible({ threadId, projectId: thread.projectId })
+          .has(connectionId)
+      );
+    },
+    ended: (connection, threadIds) => {
+      void gateway.forget(connection.id).catch(() => undefined);
+      for (const threadId of threadIds) {
+        void signInPrompt
+          .ask({
+            threadId,
+            connectionId: connection.id,
+            reason: `The sign-in to ${connection.name} ended and bb could not renew it. Sign in again so agents in this thread can keep using it.`,
+          })
+          .catch(() => undefined);
+      }
+    },
+    log,
+  });
+  bb.onDispose(() => watch.close());
   const snapshots = createToolSnapshots({
     list: async (scope) =>
       (await gateway.listTools(scope, { startNothing: true })).tools,
@@ -348,15 +389,20 @@ export function setUpGateway(
         threadId,
         connectionId: connection.id,
         need,
-        reason: `An agent in this thread wants to use ${tool}.`,
+        reason:
+          tool === `${connection.slug}__sign_in`
+            ? `An agent in this thread asked to sign in to ${connection.name}.`
+            : `An agent in this thread wants to use ${tool}.`,
       })) === "signed_in",
     log,
     onCatalogChanged: () => snapshots.invalidate(),
+    onUse: (threadId, connectionId) => watch.used(threadId, connectionId),
   });
   bb.onDispose(() => gateway.close());
   for (const event of ["thread.archived", "thread.deleted"] as const) {
     bb.events.on(event, ({ thread }) => {
       gateway.stopThread(thread.id);
+      watch.forgetThread(thread.id);
     });
   }
   const changed = (): void => {

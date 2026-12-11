@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import type { rpcContract } from "./server.js";
 import {
   pastedCallbackUrl,
+  reasonSentence,
   signInCallbackOrigin,
   signInEvent,
 } from "./settings-text.js";
@@ -177,7 +178,9 @@ export function SignInCard({
       <div className="space-y-1">
         <p className="font-medium text-foreground">{title}</p>
         <p className="text-muted-foreground">
-          {payload.reason === null ? "" : `${payload.reason} `}
+          {reasonSentence(payload.reason) === ""
+            ? ""
+            : `${reasonSentence(payload.reason)} `}
           bb keeps the token; the agent never sees it.
         </p>
       </div>
