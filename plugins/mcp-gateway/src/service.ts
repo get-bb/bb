@@ -562,6 +562,7 @@ export function createConnectionService(
       const only = reference === undefined ? null : get(reference);
       const { tools, failed } = await gateway.listTools(scope, {
         includeDisabled: scope === null,
+        includeAppOnly: scope === null,
         ...(only === null ? {} : { only: only.id }),
       });
       return {
