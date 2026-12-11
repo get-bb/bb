@@ -82,6 +82,7 @@ import {
   listThreadsWithPendingInteractionStateForProjects,
   listUnarchivedAssignedChildThreads,
   markThreadDeleted,
+  markProjectThreadsDeleted,
   markThreadStorageDeleted,
   pinThread,
   reorderPinnedThread,
@@ -1012,6 +1013,16 @@ const THREAD_LIFECYCLE_CASES: readonly QueryCostCase<ThreadsSeed>[] = [
     name: `${THREADS}#listDeletedThreadsAwaitingPurgeOnHost`,
     run: (db, _fixture, seed) =>
       listDeletedThreadsAwaitingPurgeOnHost(db, { hostId: seed.busiestHostId }),
+  },
+  {
+    name: `${THREADS}#markProjectThreadsDeleted`,
+    growsWith: {
+      history: "Tombstones every thread filed in the project being deleted",
+    },
+    run: (db, _fixture, seed) =>
+      db.transaction((tx) =>
+        markProjectThreadsDeleted(tx, noopNotifier, seed.busiestProjectId),
+      ),
   },
   {
     name: `${THREADS}#listProjectDeletionThreads`,

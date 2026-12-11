@@ -32,8 +32,12 @@ A project maps to a code repository. All threads belong to a project.
   bb project update <id>                  Update a project
     --name <name>                         New name
 
-  bb project delete <id>                  Delete project and all threads
+  bb project delete <id>                  Delete the project and its threads
     --yes                                 Skip confirmation
+
+  bb keeps threads filed in other projects intact, including hidden helpers,
+  and clears any parent or lifecycle owner link pointing into the deleted
+  project (list detached hidden helpers with --include-hidden).
 
 Global prompt history:
 

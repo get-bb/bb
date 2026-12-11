@@ -12,10 +12,9 @@ import {
   listEnvironments,
   listProjectDeletionThreads,
   markProjectDeleted,
-  markThreadDeleted,
+  markProjectThreadsDeleted,
   type ProjectDeletionThreadRow,
 } from "@bb/db";
-import type { Thread } from "@bb/domain";
 import type {
   AppDeps,
   LoggedPendingInteractionWorkSessionDeps,
@@ -27,7 +26,10 @@ import {
   requestThreadStorageDeletion,
 } from "../threads/thread-lifecycle.js";
 import { NotificationBuffer } from "../lib/notification-buffer.js";
-import { emitPluginThreadDeleted } from "../plugins/plugin-thread-events.js";
+import {
+  emitPluginThreadDeleted,
+  emitPluginThreadParentChanged,
+} from "../plugins/plugin-thread-events.js";
 
 interface ProjectDeletionArgs {
   projectId: string;
@@ -46,7 +48,7 @@ function isProjectDeletionActive(
 function tombstoneProjectThreadsForDeletion(
   deps: ProjectDeletionDeps,
   args: ProjectDeletionArgs,
-): { deletedThreads: Thread[]; projectThreads: ProjectDeletionThreadRow[] } {
+): ProjectDeletionThreadRow[] {
   const notificationBuffer = new NotificationBuffer();
   const result = deps.db.transaction(
     (tx) => {
@@ -54,26 +56,30 @@ function tombstoneProjectThreadsForDeletion(
         projectId: args.projectId,
       });
 
-      const deletedThreads: Thread[] = [];
-      const threadsForDeletion = listProjectDeletionThreads(tx, args);
-      for (const thread of threadsForDeletion) {
-        if (thread.deletedAt === null) {
-          const deletedThread = markThreadDeleted(tx, notificationBuffer, {
-            threadId: thread.id,
-          });
-          if (deletedThread) deletedThreads.push(deletedThread);
-        }
-      }
-      return { deletedThreads, projectThreads: threadsForDeletion };
+      const { deleted, detachedParents } = markProjectThreadsDeleted(
+        tx,
+        notificationBuffer,
+        args.projectId,
+      );
+      return {
+        deletedThreads: deleted,
+        detachedParents,
+        projectThreads: listProjectDeletionThreads(tx, args),
+      };
     },
     { behavior: "immediate" },
   );
   notificationBuffer.flushInto(deps.hub);
+  for (const detached of result.detachedParents) {
+    emitPluginThreadParentChanged(
+      detached.thread,
+      detached.previousParentThreadId,
+    );
+  }
   for (const thread of result.deletedThreads) {
     emitPluginThreadDeleted(thread);
-    cancelAbandonedProviderCreations(deps, thread.id);
   }
-  return result;
+  return result.projectThreads;
 }
 
 export function beginProjectDeletion(
@@ -90,8 +96,9 @@ export function beginProjectDeletion(
   const environmentsById = new Map(
     projectEnvironments.map((environment) => [environment.id, environment]),
   );
-  const { projectThreads } = tombstoneProjectThreadsForDeletion(deps, args);
+  const projectThreads = tombstoneProjectThreadsForDeletion(deps, args);
   for (const thread of projectThreads) {
+    cancelAbandonedProviderCreations(deps, thread.id);
     const environment = thread.environmentId
       ? (environmentsById.get(thread.environmentId) ??
         getEnvironment(deps.db, thread.environmentId))
@@ -147,21 +154,13 @@ export async function advanceProjectDeletion(
   const environmentsById = new Map(
     projectEnvironments.map((environment) => [environment.id, environment]),
   );
-  const projectThreads = listProjectDeletionThreads(deps.db, {
-    projectId: args.projectId,
-  });
+  const projectThreads = tombstoneProjectThreadsForDeletion(deps, args);
   for (const thread of projectThreads) {
     const environment = thread.environmentId
       ? (environmentsById.get(thread.environmentId) ??
         getEnvironment(deps.db, thread.environmentId))
       : null;
 
-    if (thread.deletedAt === null) {
-      const deletedThread = markThreadDeleted(deps.db, deps.hub, {
-        threadId: thread.id,
-      });
-      if (deletedThread) emitPluginThreadDeleted(deletedThread);
-    }
     cancelAbandonedProviderCreations(deps, thread.id);
     deps.terminalSessions.closeDeletedThreadTerminals({ threadId: thread.id });
     requestProjectThreadStorageDeletion(deps, thread, environment);

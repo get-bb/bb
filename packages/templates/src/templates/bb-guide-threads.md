@@ -226,7 +226,8 @@ Lifecycle ownership:
   spawn and fork accept --lifecycle-owner-thread <id> (SDK
   lifecycleOwnerThreadId, also returned in thread responses, null if
   independent). The owner must be live; projects, hosts and environments may
-  differ. Ownership is immutable. Archiving the owner archives and stops its
-  dependents; deleting it deletes them. Unarchive the owner before explicitly
-  restoring a dependent. Stop does not cascade. Sidebar parents and ordinary
-  forks keep their own policies.
+  differ. You cannot reassign a lifecycle owner. Archiving the owner archives
+  and stops its dependents; deleting the owner thread deletes them. Deleting
+  the owner's project instead clears ownership for dependents filed elsewhere.
+  Unarchive the owner before explicitly restoring a dependent. Stop does not
+  cascade. Sidebar parents and ordinary forks keep their own policies.

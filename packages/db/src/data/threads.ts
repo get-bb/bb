@@ -2719,21 +2719,11 @@ function lifecycleThreadTreeIdsForThread(threadId: string): SQL {
   return lifecycleThreadTreeIds(sql`SELECT ${threadId}`);
 }
 
-function deletionThreadTreeIds(seed: SQL): SQL {
+function deletionThreadTreeIdsForThread(threadId: string): SQL {
   return sql`(WITH RECURSIVE descendants(id) AS (
-    ${seed} UNION SELECT t.id FROM threads t JOIN descendants
+    SELECT ${threadId} UNION SELECT t.id FROM threads t JOIN descendants
       ON t.lifecycle_owner_thread_id = descendants.id OR t.parent_thread_id = descendants.id
   ) SELECT id FROM descendants)`;
-}
-
-function deletionThreadTreeIdsForThread(threadId: string): SQL {
-  return deletionThreadTreeIds(sql`SELECT ${threadId}`);
-}
-
-function deletionThreadTreeIdsForProject(projectId: string): SQL {
-  return deletionThreadTreeIds(
-    sql`SELECT id FROM threads WHERE project_id = ${projectId}`,
-  );
 }
 
 const prepareLifecycleThreadDependents = (db: DbQueryConnection) =>
@@ -2758,23 +2748,20 @@ export function listThreadDeletionTree(db: DbQueryConnection, id: string) {
     .all();
 }
 
-export function markThreadDeleted(
+function markThreadsDeleted(
   db: ThreadWriteConnection,
   notifier: DbNotifier,
-  args: MarkThreadDeletedArgs,
+  scope: SQL,
+  deletedAt: number,
+  updatedAt = Date.now(),
 ) {
   const updated = db
     .update(threads)
     .set({
-      deletedAt: args.deletedAt ?? Date.now(),
-      updatedAt: Date.now(),
+      deletedAt,
+      updatedAt,
     })
-    .where(
-      and(
-        inArray(threads.id, deletionThreadTreeIdsForThread(args.threadId)),
-        isNull(threads.deletedAt),
-      ),
-    )
+    .where(and(scope, isNull(threads.deletedAt)))
     .returning()
     .all();
   for (const thread of updated) {
@@ -2783,6 +2770,20 @@ export function markThreadDeleted(
     });
     notifier.notifyProject(thread.projectId, ["threads-changed"]);
   }
+  return updated;
+}
+
+export function markThreadDeleted(
+  db: ThreadWriteConnection,
+  notifier: DbNotifier,
+  args: MarkThreadDeletedArgs,
+) {
+  const updated = markThreadsDeleted(
+    db,
+    notifier,
+    inArray(threads.id, deletionThreadTreeIdsForThread(args.threadId)),
+    args.deletedAt ?? Date.now(),
+  );
   return (
     updated.find((thread) => thread.id === args.threadId) ??
     getThread(db, args.threadId)
@@ -3221,6 +3222,85 @@ export interface ProjectDeletionThreadRow {
   storageDeletedAt: number | null;
 }
 
+export interface DetachedParentThread {
+  previousParentThreadId: string;
+  thread: typeof threads.$inferSelect;
+}
+
+export interface MarkProjectThreadsDeletedResult {
+  deleted: (typeof threads.$inferSelect)[];
+  detachedParents: DetachedParentThread[];
+}
+
+export function markProjectThreadsDeleted(
+  tx: DbTransaction,
+  notifier: DbNotifier,
+  projectId: string,
+): MarkProjectThreadsDeletedResult {
+  const now = Date.now();
+  const previousParentRows = tx.all<{
+    id: string;
+    previousParentThreadId: string;
+  }>(sql`
+    WITH project_threads(id) AS (SELECT id FROM threads WHERE project_id = ${projectId})
+    SELECT id, parent_thread_id AS previousParentThreadId
+    FROM threads
+    WHERE project_id != ${projectId}
+      AND parent_thread_id IN project_threads
+  `);
+  const detached = tx.all<{ id: string; projectId: string }>(sql`
+    WITH project_threads(id) AS (SELECT id FROM threads WHERE project_id = ${projectId})
+    UPDATE threads SET
+      parent_thread_id = CASE WHEN parent_thread_id IN project_threads THEN NULL ELSE parent_thread_id END,
+      lifecycle_owner_thread_id = CASE WHEN lifecycle_owner_thread_id IN project_threads THEN NULL ELSE lifecycle_owner_thread_id END,
+      updated_at = ${now}
+    WHERE project_id != ${projectId}
+      AND (parent_thread_id IN project_threads OR lifecycle_owner_thread_id IN project_threads)
+    RETURNING id, project_id AS projectId
+  `);
+  const detachedParents: DetachedParentThread[] = [];
+  if (previousParentRows.length > 0) {
+    const updatedParentThreads = new Map(
+      tx
+        .select()
+        .from(threads)
+        .where(
+          inArray(
+            threads.id,
+            previousParentRows.map((row) => row.id),
+          ),
+        )
+        .all()
+        .map((thread) => [thread.id, thread]),
+    );
+    for (const row of previousParentRows) {
+      const thread = updatedParentThreads.get(row.id);
+      if (thread) {
+        detachedParents.push({
+          previousParentThreadId: row.previousParentThreadId,
+          thread,
+        });
+      }
+    }
+  }
+  for (const thread of detached) {
+    notifier.notifyThread(thread.id, ["parent-changed"], {
+      projectId: thread.projectId,
+    });
+  }
+  for (const id of new Set(detached.map((thread) => thread.projectId))) {
+    notifier.notifyProject(id, ["threads-changed"]);
+  }
+  const deleted = markThreadsDeleted(
+    tx,
+    notifier,
+    eq(threads.projectId, projectId),
+    now,
+    now,
+  );
+  return { deleted, detachedParents };
+}
+
 export function listProjectDeletionThreads(
   db: DbQueryConnection,
   args: { projectId: string },
@@ -3236,7 +3316,7 @@ export function listProjectDeletionThreads(
     })
     .from(threads)
     .leftJoin(threadPurges, eq(threadPurges.threadId, threads.id))
-    .where(inArray(threads.id, deletionThreadTreeIdsForProject(args.projectId)))
+    .where(eq(threads.projectId, args.projectId))
     .all();
 }
 

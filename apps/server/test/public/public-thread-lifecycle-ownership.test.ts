@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { archiveEnvironmentThreads } from "../../src/services/threads/thread-archive.js";
 import {
   beginProjectDeletion,
@@ -8,11 +9,15 @@ import {
   markThreadDeleted,
   getThread,
   getProject,
+  threads,
+  nextThreadPurge,
 } from "@bb/db";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setPluginThreadEventEmitter } from "../../src/services/plugins/plugin-thread-events.js";
 import { reconcileDaemonReportedThreads } from "../../src/services/threads/thread-lifecycle.js";
 import { runThreadLifecycleSweep } from "../../src/services/system/periodic-sweeps.js";
 import {
+  listQueuedThreadCommands,
   reportQueuedCommandError,
   reportQueuedCommandSuccess,
   waitForQueuedCommand,
@@ -179,9 +184,13 @@ describe("lifecycle ownership deletion", () => {
   );
 });
 
+afterEach(() => {
+  setPluginThreadEventEmitter(undefined);
+});
+
 describe("cross-project lifecycle ownership", () => {
   it.each(["owner", "dependent"] as const)(
-    "deleting the %s project follows ownership only downward",
+    "deleting the %s project purges only threads filed there",
     async (target) => {
       await withTestHarness(async (harness) => {
         const { host } = seedHostSession(harness.deps);
@@ -202,27 +211,88 @@ describe("cross-project lifecycle ownership", () => {
           projectId: ownerProject.id,
           lifecycleOwnerThreadId: child.id,
         });
-        const independent = seedThread(harness.deps, {
+        const grandchild = seedThread(harness.deps, {
           projectId: dependentProject.id,
+          parentThreadId: child.id,
+        });
+        const sidebarChild = seedThread(harness.deps, {
+          projectId: dependentProject.id,
+          parentThreadId: owner.id,
         });
         const projectId =
           target === "owner" ? ownerProject.id : dependentProject.id;
+        const parentChanges: Array<{
+          threadId: string;
+          parentThreadId: string | null;
+          previousParentThreadId: string | null;
+        }> = [];
+        const ignore = () => {};
+        setPluginThreadEventEmitter({
+          emitThreadEvents: ignore,
+          emitTerminalInput: ignore,
+          emitHostDeleted: ignore,
+          emitEnvironmentRemoved: ignore,
+          emitThreadCreated: ignore,
+          emitThreadActive: ignore,
+          emitThreadIdle: ignore,
+          emitThreadFailed: ignore,
+          emitThreadArchived: ignore,
+          emitThreadUnarchived: ignore,
+          emitThreadParentChanged: (thread, previousParentThreadId) => {
+            parentChanges.push({
+              threadId: thread.id,
+              parentThreadId: thread.parentThreadId,
+              previousParentThreadId,
+            });
+          },
+          emitThreadDeleted: ignore,
+          emitThreadRead: ignore,
+          emitInteractionPending: ignore,
+          emitMessageQueued: ignore,
+          emitMessageDispatched: ignore,
+          emitMessageCancelled: ignore,
+          emitTurnFailed: ignore,
+        });
         beginProjectDeletion(harness.deps, { projectId });
-        for (let i = 0; i < 3; i++) {
-          await runThreadLifecycleSweep(harness.deps);
-          await runThreadPurges(harness.deps);
-          await advanceProjectDeletion(harness.deps, { projectId });
+        for (const thread of [owner, child, nested, grandchild, sidebarChild]) {
+          expect(getThread(harness.db, thread.id)?.deletedAt).toEqual(
+            thread.projectId === projectId ? expect.any(Number) : null,
+          );
         }
+        await runThreadPurges(harness.deps);
+        expect(await advanceProjectDeletion(harness.deps, { projectId })).toBe(
+          true,
+        );
         expect(getProject(harness.db, projectId)).toBeNull();
-        expect(getThread(harness.db, child.id)).toBeNull();
-        expect(getThread(harness.db, nested.id)).toBeNull();
         if (target === "owner") {
+          expect(parentChanges).toEqual([
+            {
+              threadId: sidebarChild.id,
+              parentThreadId: null,
+              previousParentThreadId: owner.id,
+            },
+          ]);
           expect(getThread(harness.db, owner.id)).toBeNull();
-          expect(getThread(harness.db, independent.id)?.deletedAt).toBeNull();
+          expect(getThread(harness.db, nested.id)).toBeNull();
+          expect(
+            getThread(harness.db, child.id)?.lifecycleOwnerThreadId,
+          ).toBeNull();
+          expect(
+            getThread(harness.db, sidebarChild.id)?.parentThreadId,
+          ).toBeNull();
+          expect(getThread(harness.db, grandchild.id)?.parentThreadId).toBe(
+            child.id,
+          );
           expect(
             getProject(harness.db, dependentProject.id)?.deletedAt,
           ).toBeNull();
         } else {
+          expect(parentChanges).toEqual([]);
+          for (const thread of [child, grandchild, sidebarChild])
+            expect(getThread(harness.db, thread.id)).toBeNull();
+          expect(
+            getThread(harness.db, nested.id)?.lifecycleOwnerThreadId,
+          ).toBeNull();
           expect(getThread(harness.db, owner.id)?.deletedAt).toBeNull();
           expect(getProject(harness.db, ownerProject.id)?.deletedAt).toBeNull();
         }
@@ -392,7 +462,7 @@ it("recovers archived active threads through the periodic sweep", async () => {
   });
 });
 
-it("keeps an owning project pending while cross-project host cleanup fails and completes after reconnect", async () => {
+it("detaches late links on advance without requesting storage cleanup on the dependent host", async () => {
   await withTestHarness(async (harness) => {
     const { host } = seedHostSession(harness.deps);
     const remote = seedHostSession(harness.deps).host;
@@ -419,49 +489,32 @@ it("keeps an owning project pending while cross-project host cleanup fails and c
       environmentId: environment.id,
       providerThreadId: "project-cleanup",
     });
-    beginProjectDeletion(harness.deps, { projectId: ownerProject.id });
-    const command = await waitForQueuedCommand(
-      harness,
-      ({ command }) =>
-        command.type === "thread.storage.delete" &&
-        command.threadId === child.id,
-    );
-    await reportQueuedCommandError(harness, command, {
-      errorCode: "temporary_failure",
-      errorMessage: "Host disconnected",
-    });
-    expect(getProject(harness.db, ownerProject.id)?.deletedAt).toEqual(
-      expect.any(Number),
-    );
-    expect(getThread(harness.db, owner.id)?.deletedAt).toEqual(
-      expect.any(Number),
-    );
+    const args = { projectId: ownerProject.id };
+    beginProjectDeletion(harness.deps, args);
+    expect(getThread(harness.db, child.id)?.lifecycleOwnerThreadId).toBeNull();
+    harness.db
+      .update(threads)
+      .set({ lifecycleOwnerThreadId: owner.id, parentThreadId: owner.id })
+      .where(eq(threads.id, child.id))
+      .run();
+    const nextPurge = () =>
+      nextThreadPurge(harness.db, { excludedThreadIds: new Set() });
+    expect(nextPurge()).toBeNull();
+    expect(await advanceProjectDeletion(harness.deps, args)).toBe(false);
+    expect(nextPurge()?.threadId).toBe(owner.id);
+    await runThreadPurges(harness.deps);
+    expect(await advanceProjectDeletion(harness.deps, args)).toBe(true);
+    expect(getProject(harness.db, ownerProject.id)).toBeNull();
     expect(getThread(harness.db, child.id)).toMatchObject({
-      lifecycleOwnerThreadId: owner.id,
-      deletedAt: expect.any(Number),
+      status: "active",
+      parentThreadId: null,
+      lifecycleOwnerThreadId: null,
+      deletedAt: null,
       storageDeletedAt: null,
     });
-    await reconcileDaemonReportedThreads(harness.deps, {
-      hostId: remote.id,
-      activeThreadIds: [child.id],
-      turnCommandThreadIds: [],
-      undeliveredEventThreadIds: [],
-      sameDaemonInstance: false,
-    });
-    const retry = await waitForQueuedCommand(
-      harness,
-      ({ command }) =>
-        command.type === "thread.storage.delete" &&
-        command.threadId === child.id,
-    );
-    await reportQueuedCommandSuccess(harness, retry, {
-      providerCheckpointId: null,
-    });
-    await runThreadLifecycleSweep(harness.deps);
-    await runThreadPurges(harness.deps);
-    await advanceProjectDeletion(harness.deps, { projectId: ownerProject.id });
-    expect(getProject(harness.db, ownerProject.id)).toBeNull();
-    expect(getThread(harness.db, child.id)).toBeNull();
+    expect(
+      listQueuedThreadCommands(harness, "thread.storage.delete", child.id),
+    ).toEqual([]);
     expect(getProject(harness.db, dependentProject.id)?.deletedAt).toBeNull();
   });
 });

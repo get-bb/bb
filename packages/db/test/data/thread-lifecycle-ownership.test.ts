@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { threads } from "../../src/schema.js";
 import { noopNotifier as hub } from "../../src/notifier.js";
@@ -10,6 +10,8 @@ import {
   archiveThread,
   unarchiveThread,
   markThreadDeleted,
+  markProjectThreadsDeleted,
+  listProjectDeletionThreads,
   deleteThread,
   getThread,
 } from "../../src/data/threads.js";
@@ -91,6 +93,97 @@ describe("lifecycle ownership", () => {
     expect(getThread(db, dependent.id)?.archivedAt).toEqual(expect.any(Number));
     markThreadDeleted(db, hub, { threadId: live.id });
     expect(getThread(db, dependent.id)?.deletedAt).toEqual(expect.any(Number));
+  });
+
+  it("cuts only links into the deleted project, including on hidden threads", () => {
+    const { db, spawn, project, host } = setup();
+    const owner = spawn();
+    const other = createProject(db, hub, {
+      name: "other",
+      source: { type: "local_path", hostId: host.id, path: "/tmp/other" },
+    }).project;
+    const createOther = (
+      parentThreadId?: string,
+      lifecycleOwnerThreadId?: string,
+    ) =>
+      createThread(db, hub, {
+        createdByUserId: getOwnerUserId(db),
+        projectId: other.id,
+        providerId: "test",
+        visibility: "hidden",
+        parentThreadId,
+        lifecycleOwnerThreadId,
+        sourceThreadId: owner.id,
+      });
+    const root = createOther();
+    const parentOnly = createOther(owner.id, root.id);
+    const ownerOnly = createOther(root.id, owner.id);
+    const both = createOther(owner.id, owner.id);
+    const pendingPurge = createOther(undefined, owner.id);
+    markThreadDeleted(db, hub, { threadId: pendingPurge.id, deletedAt: 100 });
+    const notifier = { ...hub, notifyThread: vi.fn(), notifyProject: vi.fn() };
+    const mark = () =>
+      db.transaction((tx) =>
+        markProjectThreadsDeleted(tx, notifier, project.id),
+      );
+    expect(
+      listProjectDeletionThreads(db, { projectId: project.id }).map(
+        (t) => t.id,
+      ),
+    ).toEqual([owner.id]);
+    const first = mark();
+    expect(first.deleted.map((t) => t.id)).toEqual([owner.id]);
+    expect(
+      first.detachedParents.map((entry) => ({
+        id: entry.thread.id,
+        parentThreadId: entry.thread.parentThreadId,
+        previousParentThreadId: entry.previousParentThreadId,
+      })),
+    ).toEqual(
+      expect.arrayContaining([
+        {
+          id: parentOnly.id,
+          parentThreadId: null,
+          previousParentThreadId: owner.id,
+        },
+        {
+          id: both.id,
+          parentThreadId: null,
+          previousParentThreadId: owner.id,
+        },
+      ]),
+    );
+    expect(first.detachedParents).toHaveLength(2);
+    for (const [thread, parentThreadId, lifecycleOwnerThreadId, deletedAt] of [
+      [parentOnly, null, root.id, null],
+      [ownerOnly, root.id, null, null],
+      [both, null, null, null],
+      [pendingPurge, null, null, 100],
+    ] as const) {
+      expect(getThread(db, thread.id)).toMatchObject({
+        parentThreadId,
+        lifecycleOwnerThreadId,
+        sourceThreadId: owner.id,
+        visibility: "hidden",
+        deletedAt,
+      });
+      expect(notifier.notifyThread).toHaveBeenCalledWith(
+        thread.id,
+        ["parent-changed"],
+        { projectId: other.id },
+      );
+    }
+    expect(notifier.notifyThread).toHaveBeenCalledTimes(5);
+    expect(notifier.notifyProject).toHaveBeenCalledWith(other.id, [
+      "threads-changed",
+    ]);
+    notifier.notifyThread.mockClear();
+    notifier.notifyProject.mockClear();
+    expect(mark()).toEqual({ deleted: [], detachedParents: [] });
+    expect(notifier.notifyThread).not.toHaveBeenCalled();
+    expect(notifier.notifyProject).not.toHaveBeenCalled();
+    expect(deleteThread(db, hub, owner.id)).toBe(true);
+    expect(getThread(db, both.id)?.sourceThreadId).toBeNull();
   });
 
   it("preserves earlier archive/delete timestamps and skips deleted rows during archive", () => {
