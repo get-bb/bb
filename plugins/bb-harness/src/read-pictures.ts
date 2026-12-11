@@ -16,6 +16,7 @@ import {
   IMAGE_MAX_PIXELS,
   type ImageLimits,
 } from "./pictures.js";
+import { PICTURE_NAMES_DETAIL } from "./shown-pictures.js";
 
 export const READ_TOOL = "read";
 export const PICTURE_DETAIL = "picture";
@@ -53,6 +54,8 @@ interface ShownPicture {
   label: string;
   data: string;
   mimeType: string;
+
+  name: string | null;
 }
 
 export function pictureSight(
@@ -162,8 +165,12 @@ export function pictureResult(args: {
             label: pictureNote(picture, machineName, sight, false),
             data: shown.data,
             mimeType: shown.mimeType,
+            name: picture.path,
           },
         }
+      : {}),
+    ...(shown !== null && !nested
+      ? { [PICTURE_NAMES_DETAIL]: [picture.path] }
       : {}),
   };
   return {
@@ -198,11 +205,11 @@ function shownPictureOf(details: unknown): ShownPicture | undefined {
   if (typeof picture !== "object" || picture === null) {
     return undefined;
   }
-  const { label, data, mimeType } = picture as Record<string, unknown>;
+  const { label, data, mimeType, name } = picture as Record<string, unknown>;
   return typeof label === "string" &&
     typeof data === "string" &&
     typeof mimeType === "string"
-    ? { label, data, mimeType }
+    ? { label, data, mimeType, name: typeof name === "string" ? name : null }
     : undefined;
 }
 
@@ -261,8 +268,19 @@ export async function withScriptPictures(
   }
   const shown = pictures.slice(0, PICTURES_PER_MESSAGE);
   const left = pictures.length - shown.length;
+  const details = result.details;
   return {
     ...result,
+    ...(typeof details === "object" &&
+    details !== null &&
+    !Array.isArray(details)
+      ? {
+          details: {
+            ...details,
+            [PICTURE_NAMES_DETAIL]: shown.map((picture) => picture.name ?? ""),
+          },
+        }
+      : {}),
     output: [
       ...(result.output ?? []),
       ...shown.flatMap((picture) => [

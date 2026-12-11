@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 // oxlint-disable-next-line no-restricted-imports
 import { renameSync } from "node:fs";
 import { createFileStreamResponse } from "../files/file-stream-response.js";
 import { createLocalFileSource } from "../files/local-file-source.js";
 import {
+  acquireProjectAttachmentOwnership,
   claimUnreadyProjectAttachmentDeletion,
   getProjectAttachment,
   getProjectAttachmentBackfill,
@@ -311,6 +313,50 @@ export async function storeAttachment(
     mimeType: file.type || undefined,
     sizeBytes: file.size,
   };
+}
+
+const AGENT_ATTACHMENT_DIRECTORY = "agent";
+const AGENT_ATTACHMENT_DIGEST_LENGTH = 32;
+
+export interface ThreadAttachmentWrite {
+  projectId: string;
+  threadId: string;
+  name: string;
+  mimeType: string | null;
+  bytes: Uint8Array;
+}
+
+export async function storeThreadAttachment(
+  db: DbConnection,
+  dataDir: string,
+  write: ThreadAttachmentWrite,
+): Promise<{ path: string }> {
+  if (write.bytes.length > PROMPT_ATTACHMENT_MAX_BYTES) {
+    throw new ApiError(
+      400,
+      "invalid_request",
+      `${write.name} is ${formatMegabytes(write.bytes.length)}MB, over the ${formatMegabytes(
+        PROMPT_ATTACHMENT_MAX_BYTES,
+      )}MB attachment limit`,
+    );
+  }
+  const digest = createHash("sha256")
+    .update(write.bytes)
+    .digest("hex")
+    .slice(0, AGENT_ATTACHMENT_DIGEST_LENGTH);
+  const name = portableFilename(write.name, "");
+  const storedPath = `${AGENT_ATTACHMENT_DIRECTORY}/${digest}/${name}`;
+  await writeInventoriedAttachment(
+    db,
+    dataDir,
+    write.projectId,
+    storedPath,
+    Buffer.from(write.bytes.buffer, write.bytes.byteOffset, write.bytes.length),
+    name,
+    write.mimeType,
+  );
+  acquireProjectAttachmentOwnership(db, write.threadId, [storedPath]);
+  return { path: storedPath };
 }
 
 interface StoredAttachmentContent {
