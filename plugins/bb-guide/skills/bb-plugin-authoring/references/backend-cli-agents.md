@@ -294,10 +294,14 @@ bb.agents.experimental_contributeMcpServers((context) => {
 Each server has exactly one of `route` and `url`. With `route`, bb builds the
 address the agent's machine uses to reach this plugin's route (a query string
 is kept, so `"/mcp?view=one"` works); the path must already be registered
-with `bb.http.route` when the callback runs. On a remote machine the request
-arrives through that machine's authenticated connection to the server, so it
-passes `auth: "local"`; bb sets `Authorization` and `Host` on the way, and a
-`route` server may not set them. A `url` is an absolute `http` or `https`
+with `bb.http.route` when the callback runs. The request arrives signed as
+the agent's machine, so it passes `auth: "local"` and
+`bb.http.experimental_caller` reports `{ kind: "machine", hostId }`. On a
+remote machine it comes through that machine's authenticated connection to the
+server. On the server's own machine it comes through a loopback proxy of the
+host daemon that forwards only the routes handed out this way, so it also
+passes when Require sign-in is on. bb sets `Authorization` and `Host` on the
+way, and a `route` server may not set them. A `url` is an absolute `http` or `https`
 address without credentials, used as written, and may carry any header.
 
 The callback gets the context `configure` gets, is synchronous, may be

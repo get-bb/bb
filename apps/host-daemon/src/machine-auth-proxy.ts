@@ -18,6 +18,7 @@ export interface MachineAuthProxyTarget {
 interface StartMachineAuthProxyOptions {
   target: () => MachineAuthProxyTarget;
   port?: number;
+  allowPath?: (pathname: string) => boolean;
 }
 
 interface ResolvedProxyTarget {
@@ -51,6 +52,16 @@ class UpstreamNotReadyError extends Error {
   }
 }
 
+export function hostKeySignedTarget(
+  hostKey: string,
+  target: MachineAuthProxyTarget,
+): MachineAuthProxyTarget {
+  return {
+    url: target.url,
+    headers: { authorization: `Bearer ${hostKey}`, ...target.headers },
+  };
+}
+
 export function signedMachineProxyTarget(args: {
   hostKey: string;
   target: MachineAuthProxyTarget;
@@ -63,9 +74,39 @@ export function signedMachineProxyTarget(args: {
   ) {
     return args.target;
   }
+  return hostKeySignedTarget(args.hostKey, args.target);
+}
+
+export interface PluginRouteAllowlist {
+  admit(serverPath: string): boolean;
+  allows(pathname: string): boolean;
+}
+
+const PLUGIN_ROUTE_PATHNAME = /^\/api\/v1\/plugins\/[^/?#]+\/http\/[^?#]+$/u;
+const DOT_SEGMENT = /^(?:\.|%2e){1,2}$/iu;
+
+function requestPathname(target: string): string {
+  return target.split("?", 1)[0] ?? target;
+}
+
+export function createPluginRouteAllowlist(): PluginRouteAllowlist {
+  const admitted = new Set<string>();
   return {
-    url: args.target.url,
-    headers: { authorization: `Bearer ${args.hostKey}`, ...args.target.headers },
+    admit(serverPath) {
+      const pathname = requestPathname(serverPath);
+      if (
+        !PLUGIN_ROUTE_PATHNAME.test(pathname) ||
+        pathname
+          .split("/")
+          .slice(1)
+          .some((segment) => segment === "" || DOT_SEGMENT.test(segment))
+      ) {
+        return false;
+      }
+      admitted.add(pathname);
+      return true;
+    },
+    allows: (pathname) => admitted.has(pathname),
   };
 }
 
@@ -141,6 +182,7 @@ function writeRejectedSocket(
 function rejectedProxyStatus(
   request: IncomingMessage,
   boundPort: number | null,
+  allowPath: ((pathname: string) => boolean) | undefined,
 ): Extract<RejectedSocketStatus, 400 | 403> | null {
   if (
     boundPort === null ||
@@ -151,6 +193,9 @@ function rejectedProxyStatus(
   }
   if (!isOriginFormTarget(request.url)) {
     return 400;
+  }
+  if (allowPath !== undefined && !allowPath(requestPathname(request.url))) {
+    return 403;
   }
   return null;
 }
@@ -207,12 +252,17 @@ function shouldRetryUpstream(error: Error, attempt: number): boolean {
 }
 
 function proxyRequest(args: {
+  allowPath: ((pathname: string) => boolean) | undefined;
   boundPort: number | null;
   request: IncomingMessage;
   response: ServerResponse;
   target: ResolvedProxyTarget | null;
 }): void {
-  const rejectedStatus = rejectedProxyStatus(args.request, args.boundPort);
+  const rejectedStatus = rejectedProxyStatus(
+    args.request,
+    args.boundPort,
+    args.allowPath,
+  );
   if (rejectedStatus !== null) {
     args.response.writeHead(rejectedStatus).end();
     return;
@@ -236,6 +286,7 @@ function proxyRequest(args: {
         upstreamResponse.statusMessage,
         upstreamResponse.headers,
       );
+      args.response.flushHeaders();
       upstreamResponse.on("error", () => args.response.destroy());
       upstreamResponse.on("close", () => {
         if (!upstreamResponse.complete) args.response.destroy();
@@ -262,13 +313,18 @@ function proxyRequest(args: {
 }
 
 function proxyUpgrade(args: {
+  allowPath: ((pathname: string) => boolean) | undefined;
   boundPort: number | null;
   clientSocket: Duplex;
   head: Buffer;
   request: IncomingMessage;
   target: ResolvedProxyTarget | null;
 }): void {
-  const rejectedStatus = rejectedProxyStatus(args.request, args.boundPort);
+  const rejectedStatus = rejectedProxyStatus(
+    args.request,
+    args.boundPort,
+    args.allowPath,
+  );
   if (rejectedStatus !== null) {
     writeRejectedSocket(args.clientSocket, rejectedStatus);
     return;
@@ -331,6 +387,7 @@ export async function startMachineAuthProxy(
   let boundPort: number | null = null;
   const server = http.createServer((request, response) =>
     proxyRequest({
+      allowPath: options.allowPath,
       boundPort,
       request,
       response,
@@ -340,6 +397,7 @@ export async function startMachineAuthProxy(
   server.on("connect", (_request, socket) => writeRejectedSocket(socket, 405));
   server.on("upgrade", (request, socket, head) =>
     proxyUpgrade({
+      allowPath: options.allowPath,
       boundPort,
       clientSocket: socket,
       head,

@@ -27,6 +27,11 @@ import type { RuntimeOpenBackgroundWork } from "./runtime-background-work-state.
 
 export type AgentRuntimeShellEnvironment = Record<string, string>;
 
+export interface AgentRuntimePluginRouteProxy {
+  url: string;
+  admit(serverPath: string): boolean;
+}
+
 export interface AgentRuntimeContributedEnvEntry {
   name: string;
   value: string | { serverPath: string };
@@ -76,6 +81,8 @@ export interface AgentRuntimeOptions {
   env?: Record<string, string>;
 
   shellEnv?: AgentRuntimeShellEnvironment;
+
+  pluginRouteProxy?: AgentRuntimePluginRouteProxy;
 
   threadStorageRootPath?: string;
 
