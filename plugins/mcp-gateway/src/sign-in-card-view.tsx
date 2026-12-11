@@ -12,10 +12,14 @@ import { Label } from "@/components/ui/label";
 import type { rpcContract } from "./server.js";
 import {
   pastedCallbackUrl,
+  reasonSentence,
   signInCallbackOrigin,
   signInEvent,
 } from "./settings-text.js";
+import { ServerChoice, firstPick } from "./server-choice.js";
+import type { ServerChoiceView } from "./server-choice.js";
 import { signInCardPayloadSchema } from "./sign-in-card.js";
+import { ORGANIZATION_ID } from "./oauth/sign-in-ids.js";
 
 type Contract = typeof rpcContract;
 
@@ -43,6 +47,8 @@ export function SignInCard({
   const [needsPaste, setNeedsPaste] = useState(false);
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
+  const [choice, setChoice] = useState<ServerChoiceView | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const payload = parsed.success ? parsed.data : null;
   const connectionId = payload?.connectionId ?? null;
 
@@ -64,8 +70,8 @@ export function SignInCard({
 
   useRealtime("sign-in", (event) => {
     const parsedEvent = signInEvent(event);
-    if (parsedEvent === null || parsedEvent.connectionId !== connectionId)
-      return;
+    const watched = need === "organization" ? ORGANIZATION_ID : connectionId;
+    if (parsedEvent === null || parsedEvent.connectionId !== watched) return;
     if (parsedEvent.outcome === "signed_in") void done();
     else if (parsedEvent.outcome === "failed") {
       setError(parsedEvent.message);
@@ -74,6 +80,20 @@ export function SignInCard({
       setPhase("idle");
     }
   });
+
+  useEffect(() => {
+    if (need !== "organization") return;
+    let current = true;
+    void rpc
+      .call("organization.status", {})
+      .then((status) => {
+        if (current && status.signedIn) void finish.current();
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [need, rpc]);
 
   useEffect(() => {
     if (connectionId === null || need !== "sign_in") return;
@@ -117,13 +137,38 @@ export function SignInCard({
     setError(null);
     const origin = signInCallbackOrigin(window.location.origin);
     try {
+      if (payload.need === "organization") {
+        const opened = await rpc.call(
+          "organization.signIn",
+          origin === undefined ? {} : { origin },
+        );
+        setUrl(opened.authorizationUrl);
+        setNeedsPaste(origin === undefined);
+        setPasting(origin === undefined);
+        navigate.openUrl(opened.authorizationUrl);
+        setPhase("waiting");
+        return;
+      }
       const started = await rpc.call("connections.signIn", {
         connection: payload.connectionId,
         ...(origin === undefined ? {} : { origin }),
+        ...(choice !== null && picked !== null
+          ? { authorizationServer: picked }
+          : {}),
       });
+      if (started.status === "choose_server") {
+        setChoice(started);
+        setPicked(firstPick(started));
+        setPhase("idle");
+        return;
+      }
       if (started.status === "needs_client") {
         setNeedsClient(started.message);
         setPhase("idle");
+        return;
+      }
+      if (started.status === "signed_in") {
+        await done();
         return;
       }
       setUrl(started.authorizationUrl);
@@ -160,10 +205,13 @@ export function SignInCard({
   const waiting = phase === "waiting" || phase === "finishing";
   const busy =
     phase === "starting" || phase === "finishing" || phase === "done";
+  const organization = payload.organization ?? null;
   const title =
     payload.need === "more_access"
       ? `${payload.name} needs more access`
-      : `Sign in to ${payload.name}`;
+      : organization !== null
+        ? `Sign in to your organization (${organization.label})`
+        : `Sign in to ${payload.name}`;
 
   return (
     <div className="space-y-3 text-sm">
@@ -177,8 +225,12 @@ export function SignInCard({
       <div className="space-y-1">
         <p className="font-medium text-foreground">{title}</p>
         <p className="text-muted-foreground">
-          {payload.reason === null ? "" : `${payload.reason} `}
-          bb keeps the token; the agent never sees it.
+          {reasonSentence(payload.reason) === ""
+            ? ""
+            : `${reasonSentence(payload.reason)} `}
+          {organization === null
+            ? "bb keeps the token; the agent never sees it."
+            : `One sign-in covers ${organization.covers === 1 ? "this connection" : `${organization.covers} connections`}. bb keeps what it gets; the agent never sees it.`}
         </p>
       </div>
 
@@ -240,6 +292,16 @@ export function SignInCard({
         </div>
       ) : null}
 
+      {choice === null || waiting ? null : (
+        <ServerChoice
+          id={`mcp-sign-in-card-server-${interaction.id}`}
+          choice={choice}
+          value={picked}
+          disabled={busy}
+          onChange={setPicked}
+        />
+      )}
+
       {needsClient === null ? null : (
         <div className="space-y-1 text-xs text-muted-foreground">
           <p className="break-words">{needsClient}</p>
@@ -272,7 +334,7 @@ export function SignInCard({
         <Button
           type="button"
           size="sm"
-          disabled={busy}
+          disabled={busy || (choice !== null && picked === null && !waiting)}
           onClick={() => void start()}
         >
           {phase === "starting"
@@ -283,7 +345,9 @@ export function SignInCard({
                 ? "Start again"
                 : payload.need === "more_access"
                   ? "Sign in again"
-                  : `Sign in to ${payload.name}`}
+                  : organization !== null
+                    ? `Sign in with ${organization.label}`
+                    : `Sign in to ${payload.name}`}
           <Icon name="ExternalLink" className="size-3.5" />
         </Button>
       </div>

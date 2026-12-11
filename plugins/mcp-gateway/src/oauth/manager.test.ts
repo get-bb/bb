@@ -1,16 +1,19 @@
+import { generateKeyPairSync } from "node:crypto";
+import type { KeyObject } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { NeedsSignInError, SignInError } from "./errors.js";
+import { ChooseServerError, NeedsSignInError, SignInError } from "./errors.js";
 import { PENDING_TTL_MS } from "./manager.js";
 import { hashState } from "./store.js";
 import { createFakeAuthServer } from "../testing/fake-auth-server.js";
-import { ANONYMOUS } from "../testing/harness.js";
+import { ANONYMOUS, modernRequest } from "../testing/harness.js";
 import {
   CLIENT_DOCUMENT_URL,
   REDIRECT_URI,
   createOAuthRig,
 } from "../testing/oauth-rig.js";
 import type { OAuthRig } from "../testing/oauth-rig.js";
+import type { Principal } from "../tokens.js";
 
 const NEEDS_SIGN_IN = "Notes needs you to sign in: Settings → MCP connections";
 
@@ -293,7 +296,15 @@ describe("signing in to a server", () => {
     });
     made.hosts["http://other-auth.localhost"] = other.fetch;
     made.server.pointAt([other.issuer]);
-    const refused = await failure(made.begin());
+    const moved = await failure(made.begin());
+    expect(moved.code).toBe("choose_server");
+    expect(moved.message).toBe(
+      "Notes now signs in at http://other-auth.localhost instead of http://auth.localhost.",
+    );
+    expect(other.requests).toEqual([]);
+    const refused = await failure(
+      made.begin({ authorizationServer: other.issuer }),
+    );
     expect(refused.code).toBe("client_mismatch");
     expect(refused.message).toContain("other-auth.localhost");
     expect(JSON.stringify(other.requests)).not.toContain("my-app");
@@ -514,6 +525,7 @@ describe("keeping a sign-in alive", () => {
     made.auth.expireAccessTokens();
     made.auth.expireRefreshTokens();
     expect(await made.echo("late")).toBe(NEEDS_SIGN_IN);
+    expect(made.lapsed).toEqual(["notes"]);
     expect(made.manager.summaries().size).toBe(0);
     expect(rows(made, "oauth_tokens")).toBe("[]");
     expect(await made.gateway.probe(made.target)).toMatchObject({
@@ -730,7 +742,6 @@ describe("what is kept and what is shown", () => {
   it("answers a native MCP caller with the fix when a tool's server needs a sign-in", async () => {
     const made = rig();
     await made.signIn();
-    const { modernRequest } = await import("../testing/harness.js");
     const call = () =>
       modernRequest(made.gateway, {
         view: { kind: "aggregate" },
@@ -742,5 +753,838 @@ describe("what is kept and what is shown", () => {
     made.auth.expireAccessTokens();
     made.auth.expireRefreshTokens();
     expect(JSON.stringify(await call())).toContain(NEEDS_SIGN_IN);
+  });
+});
+
+describe("a sign-in that ends while nobody calls", () => {
+  const ahead = (renews: boolean) => ({
+    aheadMs: 120_000,
+    renews: () => renews,
+  });
+
+  it("renews ahead of expiry only for a connection in use", async () => {
+    const made = rig({ auth: { accessTokenTtlSeconds: 300 } });
+    await made.signIn();
+    made.clock.now += 170_000;
+    expect(await made.manager.renewDue([made.connection], ahead(true))).toEqual(
+      [],
+    );
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(0);
+
+    made.clock.now += 20_000;
+    await made.manager.renewDue([made.connection], ahead(false));
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(0);
+    expect(await made.manager.renewDue([made.connection], ahead(true))).toEqual(
+      [],
+    );
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(1);
+    expect(made.manager.needsSignIn().size).toBe(0);
+    expect(await made.echo("on")).toBe("echo(modern): on");
+  });
+
+  it("ends the sign-in once when a renewal is refused, until the person signs in again", async () => {
+    const made = rig({ auth: { accessTokenTtlSeconds: 300 } });
+    await made.signIn();
+    made.auth.expireRefreshTokens();
+    made.clock.now += 250_000;
+    const endedAt = made.clock.now;
+
+    const ended = await made.manager.renewDue([made.connection], ahead(true));
+    expect(ended.map((connection) => connection.slug)).toEqual(["notes"]);
+    expect(made.lapsed).toEqual(["notes"]);
+    expect(made.manager.summaries().size).toBe(0);
+    expect(made.manager.needsSignIn()).toEqual(
+      new Map([[made.connection.id, endedAt]]),
+    );
+
+    made.clock.now += 60_000;
+    expect(await made.manager.renewDue([made.connection], ahead(true))).toEqual(
+      [],
+    );
+    expect(await made.echo("late")).toBe(NEEDS_SIGN_IN);
+    expect(made.lapsed).toEqual(["notes"]);
+    expect(made.manager.needsSignIn().get(made.connection.id)).toBe(endedAt);
+
+    await made.signIn();
+    expect(made.manager.needsSignIn().size).toBe(0);
+    expect(await made.echo("back")).toBe("echo(modern): back");
+  });
+
+  it("ends a sign-in that cannot renew at its expiry, without a call", async () => {
+    const made = rig({
+      auth: { accessTokenTtlSeconds: 300, refresh: "none" },
+    });
+    await made.signIn();
+    const expiresAt = made.manager
+      .summaries()
+      .get(made.connection.id)?.expiresAt;
+    made.clock.now += 290_000;
+    expect(
+      await made.manager.renewDue([made.connection], ahead(false)),
+    ).toEqual([]);
+    expect(made.manager.needsSignIn().size).toBe(0);
+
+    made.clock.now += 10_000;
+    const ended = await made.manager.renewDue([made.connection], ahead(false));
+    expect(ended.map((connection) => connection.slug)).toEqual(["notes"]);
+    expect(made.manager.needsSignIn()).toEqual(
+      new Map([[made.connection.id, expiresAt]]),
+    );
+    expect(
+      await made.manager.renewDue([made.connection], ahead(false)),
+    ).toEqual([]);
+    expect(made.lapsed).toEqual(["notes"]);
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(0);
+  });
+
+  it("knows a server that asked for a sign-in nobody has done yet", async () => {
+    const made = rig();
+    expect(made.manager.needsSignIn().size).toBe(0);
+    expect(await made.echo("hi")).toBe(NEEDS_SIGN_IN);
+    expect(made.manager.needsSignIn()).toEqual(
+      new Map([[made.connection.id, null]]),
+    );
+    expect(made.lapsed).toEqual([]);
+    await made.signIn();
+    expect(made.manager.needsSignIn().size).toBe(0);
+  });
+});
+
+describe("a connection nobody signed in to, seen by a native MCP client", () => {
+  const THREAD: Principal = {
+    tokenId: "token-thread",
+    threadId: "thr_a",
+    projectId: "proj_a",
+    hostId: null,
+  };
+  const listedSchema = z.object({
+    result: z.object({
+      tools: z.array(
+        z.object({
+          name: z.string(),
+          title: z.string().optional(),
+          description: z.string().optional(),
+          inputSchema: z.unknown(),
+        }),
+      ),
+    }),
+  });
+  const listed = async (made: OAuthRig) =>
+    listedSchema.parse(
+      await modernRequest(made.gateway, {
+        view: { kind: "aggregate" },
+        principal: ANONYMOUS,
+        method: "tools/list",
+        params: {},
+      }),
+    ).result.tools;
+  const call = (made: OAuthRig, principal: Principal) =>
+    modernRequest(made.gateway, {
+      view: { kind: "aggregate" },
+      principal,
+      method: "tools/call",
+      params: { name: "notes__sign_in", arguments: {} },
+    });
+
+  it("lists one sign-in tool in place of its tools, and its tools after the sign-in", async () => {
+    const made = rig();
+    expect(await listed(made)).toEqual([
+      {
+        name: "notes__sign_in",
+        title: "Notes: sign in",
+        description:
+          "Notes needs a sign-in before bb can list its tools. Calling this asks the person to sign in; its tools appear once they have.",
+        inputSchema: { type: "object", properties: {} },
+      },
+    ]);
+    await made.signIn();
+    const names = (await listed(made)).map((tool) => tool.name);
+    expect(names).toContain("notes__echo");
+    expect(names).not.toContain("notes__sign_in");
+  });
+
+  it("asks the person in the thread when an agent calls it, then says the tools are there", async () => {
+    const asked: unknown[] = [];
+    const made: OAuthRig = rig({
+      gateway: {
+        askSignIn: async (input) => {
+          asked.push(input);
+          await made.signIn();
+          return true;
+        },
+      },
+    });
+    expect(JSON.stringify(await call(made, THREAD))).toContain(
+      "Signed in to Notes. Its tools are listed now.",
+    );
+    expect(asked).toEqual([
+      expect.objectContaining({ threadId: "thr_a", tool: "notes__sign_in" }),
+    ]);
+    expect(JSON.stringify(await call(made, THREAD))).toContain(
+      "Signed in to Notes. Its tools are listed now.",
+    );
+    expect(asked).toHaveLength(1);
+  });
+
+  it("tells a caller outside a thread where to sign in", async () => {
+    const made = rig();
+    const reply = JSON.stringify(await call(made, ANONYMOUS));
+    expect(reply).toContain(NEEDS_SIGN_IN);
+    expect(reply).toContain('"isError":true');
+  });
+});
+
+describe("signing in as a machine with client credentials", () => {
+  const SECRET = "machine-secret-value-1234";
+  const REFUSED =
+    "Notes refused bb's client credentials: update them in Settings → MCP connections";
+  const withSecret = (
+    auth: Parameters<typeof createOAuthRig>[0] extends infer I
+      ? I extends { auth?: infer A }
+        ? A
+        : never
+      : never = {},
+  ) =>
+    rig({
+      auth: {
+        machines: [{ clientId: "bb-machine", clientSecret: SECRET }],
+        ...auth,
+      },
+    });
+  const pemOf = (key: KeyObject): string =>
+    key.export({ type: "pkcs8", format: "pem" }).toString();
+
+  it("gets a token with a client secret, sent the way the server asks, then calls a tool", async () => {
+    for (const method of [
+      "client_secret_basic",
+      "client_secret_post",
+    ] as const) {
+      const made = withSecret({ machineMethods: [method] });
+      made.manager.setMachine(made.connection, {
+        clientId: "bb-machine",
+        secret: SECRET,
+      });
+      expect(await made.echo("hi")).toBe("echo(modern): hi");
+      expect(made.auth.machineLogins).toEqual([
+        { clientId: "bb-machine", method, scope: expect.any(Array) },
+      ]);
+      expect(
+        made.auth.tokenRequests("client_credentials")[0]?.params.resource,
+      ).toBe("http://notes.test/mcp");
+      expect(made.manager.machines().get(made.connection.id)).toEqual({
+        clientId: "bb-machine",
+        kind: "secret",
+        issuer: made.auth.issuer,
+        setAt: made.clock.now,
+        refusedAt: null,
+        hasToken: true,
+      });
+      expect(made.manager.needsSignIn().size).toBe(0);
+      expect(made.manager.summaries().get(made.connection.id)?.renews).toBe(
+        false,
+      );
+    }
+  });
+
+  it("signs an assertion with the private key, naming the issuer as its audience", async () => {
+    for (const [type, algorithm] of [
+      ["ec", "ES256"],
+      ["rsa", "PS256"],
+    ] as const) {
+      const pair =
+        type === "ec"
+          ? generateKeyPairSync("ec", { namedCurve: "P-256" })
+          : generateKeyPairSync("rsa", { modulusLength: 2048 });
+      const made = rig({
+        auth: {
+          machines: [{ clientId: "bb-machine", publicKey: pair.publicKey }],
+          machineMethods: ["private_key_jwt"],
+          signingAlgorithms: [algorithm],
+        },
+      });
+      made.manager.setMachine(made.connection, {
+        clientId: "bb-machine",
+        privateKey: pemOf(pair.privateKey),
+      });
+      expect(await made.echo("hi")).toBe("echo(modern): hi");
+      expect(made.auth.machineLogins.map((login) => login.method)).toEqual([
+        "private_key_jwt",
+      ]);
+      const [request] = made.auth.tokenRequests("client_credentials");
+      expect(request?.params.client_id).toBeUndefined();
+      expect(request?.authorization).toBeNull();
+      const [header, payload] = (request?.params.client_assertion ?? "").split(
+        ".",
+      );
+      expect(
+        JSON.parse(Buffer.from(header ?? "", "base64url").toString()),
+      ).toMatchObject({ alg: algorithm });
+      expect(
+        JSON.parse(Buffer.from(payload ?? "", "base64url").toString()),
+      ).toMatchObject({
+        iss: "bb-machine",
+        sub: "bb-machine",
+        aud: made.auth.issuer,
+      });
+    }
+  });
+
+  it("refuses a private key it cannot use before storing anything", async () => {
+    const made = withSecret();
+    expect(() =>
+      made.manager.setMachine(made.connection, {
+        clientId: "bb-machine",
+        privateKey: "not a key",
+      }),
+    ).toThrow(SignInError);
+    const ed = generateKeyPairSync("ed25519");
+    expect(() =>
+      made.manager.setMachine(made.connection, {
+        clientId: "bb-machine",
+        privateKey: pemOf(ed.privateKey),
+      }),
+    ).toThrow("PKCS#8");
+    expect(made.manager.machines().size).toBe(0);
+  });
+
+  it("gets a new token near expiry and after a 401, once for many calls", async () => {
+    const made = withSecret({ accessTokenTtlSeconds: 300, tokenDelayMs: 20 });
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    expect(await made.echo("warm")).toBe("echo(modern): warm");
+    expect(made.auth.tokenRequests("client_credentials")).toHaveLength(1);
+
+    made.clock.now += 300_000;
+    const late = await Promise.all(
+      ["a", "b", "c", "d", "e"].map((text) => made.echo(text)),
+    );
+    expect(late).toEqual(
+      ["a", "b", "c", "d", "e"].map((text) => `echo(modern): ${text}`),
+    );
+    expect(made.auth.tokenRequests("client_credentials")).toHaveLength(2);
+
+    made.auth.expireAccessTokens();
+    const turnedAway = await Promise.all(
+      ["f", "g", "h", "i"].map((text) => made.echo(text)),
+    );
+    expect(turnedAway).toEqual(
+      ["f", "g", "h", "i"].map((text) => `echo(modern): ${text}`),
+    );
+    expect(made.auth.tokenRequests("client_credentials")).toHaveLength(3);
+    expect(made.auth.tokenRequests("refresh_token")).toHaveLength(0);
+  });
+
+  it("renews ahead in the background for a connection in use, and never ends it for a person", async () => {
+    const made = withSecret({ accessTokenTtlSeconds: 300 });
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    await made.echo("warm");
+    made.clock.now += 250_000;
+    const plan = { aheadMs: 120_000, renews: () => true };
+    expect(await made.manager.renewDue([made.connection], plan)).toEqual([]);
+    expect(made.auth.tokenRequests("client_credentials")).toHaveLength(2);
+    made.auth.refuseMachines();
+    made.clock.now += 250_000;
+    expect(await made.manager.renewDue([made.connection], plan)).toEqual([]);
+    expect(made.manager.needsSignIn().size).toBe(0);
+    expect(made.manager.machines().get(made.connection.id)?.refusedAt).toBe(
+      made.clock.now,
+    );
+  });
+
+  it("says the credentials were refused, once, and asks no person to sign in", async () => {
+    const asked: unknown[] = [];
+    const made = rig({
+      auth: {
+        machines: [{ clientId: "bb-machine", clientSecret: SECRET }],
+        accessTokenTtlSeconds: 300,
+      },
+      gateway: {
+        askSignIn: async (input) => {
+          asked.push(input);
+          return false;
+        },
+      },
+    });
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    expect(await made.echo("warm")).toBe("echo(modern): warm");
+    made.auth.refuseMachines();
+    made.clock.now += 300_000;
+    expect(await made.echo("late")).toBe(REFUSED);
+    expect(made.lapsed).toEqual(["notes"]);
+    expect(made.manager.summaries().size).toBe(0);
+    expect(made.manager.needsSignIn().size).toBe(0);
+    const requests = made.auth.tokenRequests("client_credentials").length;
+    expect(await made.echo("again")).toBe(REFUSED);
+    expect(made.auth.tokenRequests("client_credentials")).toHaveLength(
+      requests,
+    );
+    expect(await made.gateway.probe(made.target)).toMatchObject({
+      ok: false,
+      needsSignIn: false,
+    });
+    expect(asked).toEqual([]);
+
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    expect(
+      made.manager.machines().get(made.connection.id)?.refusedAt,
+    ).toBeNull();
+  });
+
+  it("says it could not reach the token endpoint, keeps the credentials and gets a token on the next call", async () => {
+    const made = withSecret();
+    made.auth.moveTokenEndpoint("http://down.localhost/token");
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    const unreachable =
+      "bb couldn't reach the sign-in server http://down.localhost to get a token: fetch failed. bb will try again on the next call.";
+    expect(await made.gateway.probe(made.target)).toEqual({
+      ok: false,
+      error: unreachable,
+      needsSignIn: false,
+      needsApproval: false,
+    });
+    expect(await made.echo("x")).toBe(unreachable);
+    expect(made.manager.machines().get(made.connection.id)).toMatchObject({
+      refusedAt: null,
+      hasToken: false,
+    });
+    expect(made.lapsed).toEqual([]);
+
+    made.auth.moveTokenEndpoint(null);
+    made.auth.failTokenRequests(503);
+    expect(await made.echo("y")).toMatch(
+      /^bb couldn't get a token from the sign-in server http:\/\/auth\.localhost: .+\. bb will try again on the next call\.$/u,
+    );
+    expect(made.manager.machines().get(made.connection.id)).toMatchObject({
+      refusedAt: null,
+      hasToken: false,
+    });
+
+    made.auth.failTokenRequests(null);
+    expect(await made.echo("z")).toBe("echo(modern): z");
+    expect(made.manager.machines().get(made.connection.id)).toMatchObject({
+      refusedAt: null,
+      hasToken: true,
+    });
+  });
+
+  it("answers a native MCP caller with an error result when the credentials are refused, as for a needed sign-in", async () => {
+    const made = withSecret();
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    const call = () =>
+      modernRequest(made.gateway, {
+        view: { kind: "aggregate" },
+        principal: ANONYMOUS,
+        method: "tools/call",
+        params: { name: "notes__echo", arguments: { text: "hi" } },
+      });
+    expect(JSON.stringify(await call())).toContain("echo(modern): hi");
+    made.auth.refuseMachines();
+    made.auth.expireAccessTokens();
+    const refused = await call();
+    expect(refused.error).toBeUndefined();
+    expect(refused.result).toMatchObject({
+      isError: true,
+      content: [{ type: "text", text: REFUSED }],
+    });
+  });
+
+  it("forgets the credentials and the token on sign-out and when the connection goes", async () => {
+    const made = withSecret();
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    await made.echo("warm");
+    expect(await made.manager.signOut(made.connection)).toMatchObject({
+      wasSignedIn: true,
+    });
+    expect(made.manager.machines().size).toBe(0);
+    expect(made.manager.summaries().size).toBe(0);
+    expect(rows(made, "oauth_machine")).toBe("[]");
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    await made.echo("again");
+    made.manager.forget(made.connection.id);
+    expect(made.manager.machines().size).toBe(0);
+    expect(made.manager.summaries().size).toBe(0);
+    expect(rows(made, "oauth_machine")).toBe("[]");
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    expect(await made.manager.signOut(made.connection)).toEqual({
+      wasSignedIn: true,
+      revoked: false,
+    });
+    expect(made.manager.machines().size).toBe(0);
+  });
+
+  it("keeps the token when getting a new one fails for a passing reason", async () => {
+    const made = withSecret({ accessTokenTtlSeconds: 300 });
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    await made.echo("warm");
+    made.clock.now += 250_000;
+    made.auth.failTokenRequests(503);
+    expect(await made.echo("still")).toBe("echo(modern): still");
+    expect(
+      made.manager.machines().get(made.connection.id)?.refusedAt,
+    ).toBeNull();
+  });
+
+  it("never sends the credentials to an authorization server it was not used with", async () => {
+    const made = withSecret();
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    await made.echo("warm");
+    const other = createFakeAuthServer({
+      issuer: "http://other-auth.localhost",
+      resource: made.server.url,
+      machines: [{ clientId: "bb-machine", clientSecret: SECRET }],
+    });
+    made.hosts[new URL(other.issuer).origin] = other.fetch;
+    made.server.pointAt([other.issuer]);
+    made.auth.expireAccessTokens();
+    expect(await made.echo("moved")).toBe(
+      "Notes now lists http://other-auth.localhost instead of http://auth.localhost, where bb's client credentials were set up. bb did not send them there: enter them again in Settings → MCP connections to choose where bb signs in.",
+    );
+    expect(
+      other.requests.filter((request) => request.path === "/token"),
+    ).toEqual([]);
+  });
+
+  it("puts no secret, key, assertion or token in a log line, a summary or an error", async () => {
+    const pair = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const pem = pemOf(pair.privateKey);
+    const made = rig({
+      auth: {
+        machines: [{ clientId: "bb-machine", publicKey: pair.publicKey }],
+        machineMethods: ["private_key_jwt"],
+      },
+    });
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      privateKey: pem,
+    });
+    await made.echo("warm");
+    made.auth.refuseMachines();
+    made.auth.expireAccessTokens();
+    const refused = await made.echo("late");
+    const shown = JSON.stringify({
+      events: made.events,
+      summaries: [...made.manager.summaries()],
+      machines: [...made.manager.machines()],
+      refused,
+      rows: rows(made, "oauth_machine"),
+    });
+    const [request] = made.auth.tokenRequests("client_credentials");
+    for (const secret of [
+      pem,
+      pem.split("\n")[1] ?? "",
+      request?.params.client_assertion ?? "",
+      ...made.auth.issuedSecrets(),
+    ]) {
+      expect(secret.length).toBeGreaterThan(8);
+      expect(shown).not.toContain(secret);
+    }
+  });
+});
+
+describe("choosing between authorization servers", () => {
+  const OTHER = "http://other-auth.localhost";
+  const SECRET = "machine-secret-value-5678";
+  const twoServers = (
+    input: Parameters<typeof createOAuthRig>[0] = {},
+    machines: { clientId: string; clientSecret: string }[] = [],
+  ) => {
+    const made = rig(input);
+    const other = createFakeAuthServer({
+      issuer: OTHER,
+      resource: made.server.url,
+      now: () => made.clock.now,
+      machines,
+    });
+    made.hosts[OTHER] = other.fetch;
+    made.server.trust(other);
+    made.server.pointAt([made.auth.issuer, OTHER]);
+    return { made, other };
+  };
+  const chosen = async (run: Promise<unknown>): Promise<ChooseServerError> => {
+    const error = await failure(run);
+    if (!(error instanceof ChooseServerError)) throw error;
+    return error;
+  };
+  const signedInAt = (made: OAuthRig) =>
+    made.manager.summaries().get(made.connection.id)?.issuer;
+
+  it("asks the person to choose when the server lists two, before asking either of them anything", async () => {
+    const { made, other } = twoServers();
+    const asked = await chosen(made.begin());
+    expect(asked.code).toBe("choose_server");
+    expect(asked.message).toBe(
+      "Notes lists 2 authorization servers. Choose where to sign in.",
+    );
+    expect(asked.options).toEqual([
+      { url: "http://auth.localhost", label: "http://auth.localhost" },
+      { url: OTHER, label: OTHER },
+    ]);
+    expect(asked.current).toBeNull();
+    expect(asked.previous).toBeNull();
+    expect(made.auth.requests).toEqual([]);
+    expect(other.requests).toEqual([]);
+    expect(rows(made, "oauth_pending")).toBe("[]");
+  });
+
+  it("signs in only at the chosen server, and stays there when the list changes order", async () => {
+    const { made, other } = twoServers();
+    const url = await made.begin({ authorizationServer: OTHER });
+    expect(url.origin).toBe(OTHER);
+    await made.finish(await made.visit(url));
+    await made.gateway.forget(made.connection.id);
+    expect(await made.echo("b")).toBe("echo(modern): b");
+    expect(signedInAt(made)).toBe(OTHER);
+    expect(made.manager.choices().get(made.connection.id)).toEqual({
+      authorizationServer: OTHER,
+      listed: 2,
+      label: OTHER,
+    });
+
+    made.server.pointAt([OTHER, made.auth.issuer]);
+    expect((await made.begin()).origin).toBe(OTHER);
+    made.server.pointAt([made.auth.issuer, OTHER]);
+    expect((await made.begin()).origin).toBe(OTHER);
+
+    other.expireAccessTokens();
+    expect(await made.echo("renewed")).toBe("echo(modern): renewed");
+    expect(other.tokenRequests("refresh_token")).toHaveLength(1);
+    expect(made.auth.requests).toEqual([]);
+  });
+
+  it("names the connection, not the server's resource_name, in every message that asks to choose", async () => {
+    const { made } = twoServers({ protect: { resourceName: "Notes Cloud" } });
+    const messages = [(await chosen(made.begin())).message];
+    await made.finish(
+      await made.visit(
+        await made.begin({ authorizationServer: made.auth.issuer }),
+      ),
+    );
+    made.server.pointAt([OTHER]);
+    messages.push((await chosen(made.begin())).message);
+    made.server.pointAt([OTHER, "http://third-auth.localhost"]);
+    messages.push((await chosen(made.begin())).message);
+    expect(messages).toEqual([
+      "Notes lists 2 authorization servers. Choose where to sign in.",
+      "Notes now signs in at http://other-auth.localhost instead of http://auth.localhost.",
+      "Notes no longer signs in at http://auth.localhost. Choose where to sign in.",
+    ]);
+    expect(messages.join(" ")).not.toContain("Notes Cloud");
+  });
+
+  it("asks again when the chosen server leaves the list, even when only one is left", async () => {
+    const made = rig();
+    await made.signIn();
+    expect(made.manager.choices().get(made.connection.id)).toMatchObject({
+      authorizationServer: made.auth.issuer,
+      listed: 1,
+    });
+    const other = createFakeAuthServer({
+      issuer: OTHER,
+      resource: made.server.url,
+      now: () => made.clock.now,
+    });
+    made.hosts[OTHER] = other.fetch;
+    made.server.trust(other);
+    made.server.pointAt([OTHER]);
+
+    const asked = await chosen(made.begin());
+    expect(asked.message).toBe(
+      "Notes now signs in at http://other-auth.localhost instead of http://auth.localhost.",
+    );
+    expect(asked.previous).toEqual({
+      url: made.auth.issuer,
+      label: made.auth.issuer,
+    });
+    expect(asked.options).toEqual([{ url: OTHER, label: OTHER }]);
+    expect(other.requests).toEqual([]);
+
+    made.server.pointAt([OTHER, "http://third-auth.localhost"]);
+    expect((await chosen(made.begin())).message).toBe(
+      "Notes no longer signs in at http://auth.localhost. Choose where to sign in.",
+    );
+
+    made.server.pointAt([OTHER]);
+    const url = await made.begin({ authorizationServer: OTHER });
+    await made.finish(await made.visit(url));
+    expect(signedInAt(made)).toBe(OTHER);
+    expect(made.manager.choices().get(made.connection.id)).toMatchObject({
+      authorizationServer: OTHER,
+      listed: 1,
+    });
+  });
+
+  it("remembers the server of a sign-in from before the choice was stored", async () => {
+    const made = rig();
+    await made.signIn();
+    made.database.prepare("DELETE FROM oauth_choice").run();
+    const other = createFakeAuthServer({
+      issuer: OTHER,
+      resource: made.server.url,
+    });
+    made.hosts[OTHER] = other.fetch;
+    made.server.pointAt([OTHER, made.auth.issuer]);
+    expect((await made.begin()).origin).toBe(made.auth.issuer);
+    expect(other.requests).toEqual([]);
+  });
+
+  it("refuses a server the connection does not list", async () => {
+    const { made } = twoServers();
+    const refused = await failure(
+      made.begin({ authorizationServer: "http://evil.test" }),
+    );
+    expect(refused.code).toBe("bad_input");
+    expect(refused.message).toBe(
+      "http://evil.test is not one of the authorization servers Notes lists: http://auth.localhost, http://other-auth.localhost",
+    );
+    expect(made.outbound.some((line) => line.includes("evil.test"))).toBe(
+      false,
+    );
+  });
+
+  it("chooses again on request; the new sign-in replaces the token but keeps the other server's client", async () => {
+    const { made, other } = twoServers();
+    await made.finish(
+      await made.visit(
+        await made.begin({ authorizationServer: made.auth.issuer }),
+      ),
+    );
+    const again = await chosen(made.begin({ chooseAgain: true }));
+    expect(again.current).toBe(made.auth.issuer);
+    const url = await made.begin({ authorizationServer: OTHER });
+    await made.gateway.forget(made.connection.id);
+    expect(await made.echo("still a")).toBe("echo(modern): still a");
+    expect(signedInAt(made)).toBe(made.auth.issuer);
+    await made.finish(await made.visit(url));
+    await made.gateway.forget(made.connection.id);
+    expect(signedInAt(made)).toBe(OTHER);
+    expect(await made.echo("now b")).toBe("echo(modern): now b");
+    expect(rows(made, "oauth_tokens")).not.toContain(made.auth.issuer);
+    expect(rows(made, "oauth_clients")).toContain(made.auth.issuer);
+    expect(rows(made, "oauth_clients")).toContain(OTHER);
+    expect(other.tokenRequests("authorization_code")).toHaveLength(1);
+  });
+
+  it("forgets the choice on sign-out", async () => {
+    const { made } = twoServers();
+    await made.finish(
+      await made.visit(await made.begin({ authorizationServer: OTHER })),
+    );
+    await made.manager.signOut(made.connection);
+    expect(made.manager.choices().size).toBe(0);
+    expect((await chosen(made.begin())).current).toBeNull();
+  });
+
+  it("binds machine credentials to the chosen server and never sends them to the other", async () => {
+    const { made, other } = twoServers({}, [
+      { clientId: "bb-machine", clientSecret: SECRET },
+    ]);
+    const choice = await made.manager.chooseServer(made.connection, {
+      authorizationServer: OTHER,
+    });
+    expect(choice).toEqual({ authorizationServer: OTHER, listed: 2 });
+    made.manager.setMachine(
+      made.connection,
+      { clientId: "bb-machine", secret: SECRET },
+      choice,
+    );
+    expect(await made.echo("machine")).toBe("echo(modern): machine");
+    expect(other.tokenRequests("client_credentials")).toHaveLength(1);
+    expect(made.store.machine(made.connection.id)?.issuer).toBe(OTHER);
+
+    made.server.pointAt([made.auth.issuer]);
+    other.expireAccessTokens();
+    expect(await made.echo("moved")).toBe(
+      "Notes now lists http://auth.localhost instead of http://other-auth.localhost, where bb's client credentials were set up. bb did not send them there: enter them again in Settings → MCP connections to choose where bb signs in.",
+    );
+    expect(made.auth.requests).toEqual([]);
+  });
+
+  it("gives an agent's sign-in tool no way to pick the server: only the card asks, with nothing from its arguments", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const { made, other } = twoServers({
+      gateway: {
+        askSignIn: async (input) => {
+          asked.push({ ...input });
+          return false;
+        },
+      },
+    });
+    await modernRequest(made.gateway, {
+      view: { kind: "aggregate" },
+      principal: {
+        tokenId: "token-thread",
+        threadId: "thr_a",
+        projectId: "proj_a",
+        hostId: null,
+      },
+      method: "tools/call",
+      params: {
+        name: "notes__sign_in",
+        arguments: { authorizationServer: OTHER },
+      },
+    });
+    expect(asked).toHaveLength(1);
+    expect(Object.keys(asked[0] ?? {}).sort()).toEqual([
+      "connection",
+      "need",
+      "threadId",
+      "tool",
+    ]);
+    expect(JSON.stringify(asked)).not.toContain(OTHER);
+    expect(other.requests).toEqual([]);
+    expect(made.manager.choices().size).toBe(0);
+  });
+
+  it("does not guess for machine credentials when the server lists two and none was chosen", async () => {
+    const { made, other } = twoServers({}, [
+      { clientId: "bb-machine", clientSecret: SECRET },
+    ]);
+    await expect(
+      made.manager.chooseServer(made.connection, {}),
+    ).rejects.toBeInstanceOf(ChooseServerError);
+    made.manager.setMachine(made.connection, {
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    expect(await made.echo("x")).toBe(
+      "Notes lists several authorization servers (http://auth.localhost, http://other-auth.localhost). Choose one for the machine sign-in in Settings → MCP connections.",
+    );
+    expect(made.auth.requests).toEqual([]);
+    expect(other.requests).toEqual([]);
+    expect(
+      made.manager.machines().get(made.connection.id)?.refusedAt,
+    ).toBeNull();
   });
 });

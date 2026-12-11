@@ -31,9 +31,27 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function statusWord(probe: Probe | undefined): string | null {
+function statusWord(entry: Entry, probe: Probe | undefined): string | null {
+  if (entry.credentialsRefused) return "Credentials refused";
+  if (entry.needsSignIn) return "Needs sign-in";
   if (probe === undefined || probe.ok) return null;
+  if (entry.machineNoToken) return "No token yet";
   return probe.reason === "needs_sign_in" ? "Needs sign-in" : "Can't reach";
+}
+
+function signInNote(waiting: readonly Entry[]) {
+  if (waiting.length === 0) return null;
+  const names = waiting.map((entry) => entry.name);
+  const listed =
+    names.length === 1
+      ? names[0]
+      : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return (
+    <p className="px-2 pt-1 text-xs text-muted-foreground">
+      {listed} {names.length === 1 ? "needs" : "need"} a sign-in. Sign in from
+      Manage, or when an agent asks.
+    </p>
+  );
 }
 
 type Place = "card" | "info";
@@ -209,6 +227,10 @@ function ThreadConnections({
   const state = useThreadConnections(threadId);
   if (state === null || state.connections.length === 0) return null;
   const { connections, count, probes, busy, error, flip } = state;
+  const waiting = connections.filter(
+    (entry) =>
+      entry.on && statusWord(entry, probes[entry.id]) === "Needs sign-in",
+  );
 
   return (
     <InfoSection
@@ -232,12 +254,13 @@ function ThreadConnections({
           <ConnectionRow
             place={place}
             entry={entry}
-            word={entry.on ? statusWord(probes[entry.id]) : null}
+            word={entry.on ? statusWord(entry, probes[entry.id]) : null}
             busy={busy === entry.id}
             onFlip={(on) => void flip(entry, on)}
           />
         )}
       />
+      {signInNote(waiting)}
       {error === null ? null : (
         <p className="px-2 pt-1 text-xs text-destructive" role="alert">
           {error}

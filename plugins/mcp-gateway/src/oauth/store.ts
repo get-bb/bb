@@ -35,6 +35,150 @@ export const OAUTH_MIGRATIONS = [
   ) STRICT`,
 ];
 
+export const MACHINE_MIGRATIONS = [
+  `CREATE TABLE oauth_machine (
+    connection_id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    issuer TEXT,
+    sealed TEXT NOT NULL,
+    set_at INTEGER NOT NULL
+  ) STRICT`,
+];
+
+export const CHOICE_MIGRATIONS = [
+  `CREATE TABLE oauth_choice (
+    connection_id TEXT PRIMARY KEY,
+    authorization_server TEXT NOT NULL,
+    listed INTEGER NOT NULL,
+    set_at INTEGER NOT NULL
+  ) STRICT`,
+];
+
+export const IDP_MIGRATIONS = [
+  `CREATE TABLE oauth_idp (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    issuer TEXT NOT NULL,
+    client_id TEXT NOT NULL,
+    sealed TEXT NOT NULL,
+    session TEXT,
+    subject TEXT,
+    email TEXT,
+    signed_in_at INTEGER,
+    ended_at INTEGER,
+    set_at INTEGER NOT NULL
+  ) STRICT`,
+  `CREATE TABLE oauth_idp_pending (
+    state_hash TEXT PRIMARY KEY,
+    sealed TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) STRICT`,
+  `CREATE TABLE oauth_enterprise (
+    connection_id TEXT PRIMARY KEY,
+    use INTEGER NOT NULL,
+    set_at INTEGER NOT NULL
+  ) STRICT`,
+];
+
+export const idpMetadataSchema = z.object({
+  issuer: z.string(),
+  authorization_endpoint: z.string(),
+  token_endpoint: z.string(),
+  scopes_supported: z.array(z.string()).optional(),
+  grant_types_supported: z.array(z.string()).optional(),
+  code_challenge_methods_supported: z.array(z.string()).optional(),
+  token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
+  authorization_response_iss_parameter_supported: z.boolean().optional(),
+});
+export type IdpMetadata = z.infer<typeof idpMetadataSchema>;
+
+const idpConfigSchema = z.object({
+  clientSecret: z.string().optional(),
+  metadata: idpMetadataSchema,
+});
+export type IdpConfig = z.infer<typeof idpConfigSchema>;
+
+const idpSessionSchema = z.object({
+  refreshToken: z.string().optional(),
+  idToken: z.string(),
+  idTokenExpiresAt: z.number(),
+});
+export type IdpSession = z.infer<typeof idpSessionSchema>;
+
+const idpPendingSchema = z.object({
+  codeVerifier: z.string().min(1),
+  nonce: z.string().min(1),
+  redirectUri: z.string(),
+  issuer: z.string(),
+  clientId: z.string(),
+});
+export type IdpPending = z.infer<typeof idpPendingSchema>;
+
+const idpRowSchema = z.object({
+  issuer: z.string(),
+  client_id: z.string(),
+  sealed: z.string(),
+  session: z.string().nullable(),
+  subject: z.string().nullable(),
+  email: z.string().nullable(),
+  signed_in_at: z.number().nullable(),
+  ended_at: z.number().nullable(),
+  set_at: z.number(),
+});
+
+export interface IdpSummary {
+  issuer: string;
+  clientId: string;
+  hasSecret: boolean;
+  signedIn: boolean;
+  subject: string | null;
+  email: string | null;
+  signedInAt: number | null;
+  endedAt: number | null;
+  setAt: number;
+}
+
+export interface StoredIdp extends IdpSummary {
+  config: IdpConfig;
+  session: IdpSession | null;
+}
+
+export interface ServerChoiceRow {
+  authorizationServer: string;
+  listed: number;
+  setAt: number;
+}
+
+const choiceRowSchema = z.object({
+  connection_id: z.string(),
+  authorization_server: z.string(),
+  listed: z.number(),
+  set_at: z.number(),
+});
+
+export const machineKindSchema = z.enum(["secret", "key"]);
+export type MachineKind = z.infer<typeof machineKindSchema>;
+
+export interface MachineSummary {
+  clientId: string;
+  kind: MachineKind;
+  issuer: string | null;
+  setAt: number;
+}
+
+export interface MachineCredentials extends MachineSummary {
+  secret: string;
+}
+
+const machineRowSchema = z.object({
+  connection_id: z.string(),
+  client_id: z.string(),
+  kind: machineKindSchema,
+  issuer: z.string().nullable(),
+  sealed: z.string(),
+  set_at: z.number(),
+});
+
 export const clientSourceSchema = z.enum([
   "preregistered",
   "document",
@@ -62,8 +206,12 @@ export const serverMetadataSchema = z.object({
   grant_types_supported: z.array(z.string()).optional(),
   code_challenge_methods_supported: z.array(z.string()).optional(),
   token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
+  token_endpoint_auth_signing_alg_values_supported: z
+    .array(z.string())
+    .optional(),
   authorization_response_iss_parameter_supported: z.boolean().optional(),
   client_id_metadata_document_supported: z.boolean().optional(),
+  authorization_grant_profiles_supported: z.array(z.string()).optional(),
 });
 export type ServerMetadata = z.infer<typeof serverMetadataSchema>;
 
@@ -86,6 +234,8 @@ const pendingSchema = z.object({
   metadata: serverMetadataSchema,
   client: clientSchema,
   clientSource: clientSourceSchema,
+  authorizationServer: z.string().optional(),
+  listed: z.number().optional(),
 });
 export type PendingSecrets = z.infer<typeof pendingSchema>;
 
@@ -161,6 +311,41 @@ export interface OAuthStore {
   savePending(state: string, pending: PendingSignIn, expiresAt: number): void;
   takePending(state: string): PendingSignIn | null;
   dropPending(connectionId: string): void;
+
+  machine(connectionId: string): MachineCredentials | null;
+  machineSummaries(): Map<string, MachineSummary>;
+  saveMachine(
+    connectionId: string,
+    credentials: { clientId: string; kind: MachineKind; secret: string },
+  ): void;
+  bindMachine(connectionId: string, issuer: string): void;
+  dropMachine(connectionId: string): void;
+
+  choice(connectionId: string): ServerChoiceRow | null;
+  choices(): Map<string, ServerChoiceRow>;
+  saveChoice(
+    connectionId: string,
+    authorizationServer: string,
+    listed: number,
+  ): void;
+  dropChoice(connectionId: string): void;
+
+  idp(): StoredIdp | null;
+  saveIdp(input: { issuer: string; clientId: string; config: IdpConfig }): void;
+  saveIdpSession(
+    session: IdpSession,
+    facts: { subject?: string; email?: string | null; fresh: boolean },
+  ): void;
+  endIdpSession(): void;
+  dropIdpSession(): void;
+  dropIdp(): void;
+  saveIdpPending(state: string, pending: IdpPending, expiresAt: number): void;
+  takeIdpPending(state: string): IdpPending | null;
+
+  enterprise(connectionId: string): boolean | null;
+  enterprises(): Map<string, boolean>;
+  saveEnterprise(connectionId: string, use: boolean): void;
+  dropEnterprise(connectionId: string): void;
 
   forget(connectionId: string): void;
 }
@@ -357,12 +542,285 @@ export function createOAuthStore(
       );
     },
 
+    machine(connectionId) {
+      const raw: unknown = db
+        .prepare("SELECT * FROM oauth_machine WHERE connection_id = ?")
+        .get(connectionId);
+      if (raw === undefined) return null;
+      const row = machineRowSchema.parse(raw);
+      const secret = box.open(
+        row.sealed,
+        purpose(`machine-${row.kind}`, connectionId, row.client_id),
+      );
+      return secret === null
+        ? null
+        : {
+            clientId: row.client_id,
+            kind: row.kind,
+            issuer: row.issuer,
+            setAt: row.set_at,
+            secret,
+          };
+    },
+    machineSummaries() {
+      const rows = z
+        .array(machineRowSchema)
+        .parse(db.prepare("SELECT * FROM oauth_machine").all());
+      return new Map(
+        rows.map((row) => [
+          row.connection_id,
+          {
+            clientId: row.client_id,
+            kind: row.kind,
+            issuer: row.issuer,
+            setAt: row.set_at,
+          },
+        ]),
+      );
+    },
+    saveMachine(connectionId, credentials) {
+      db.prepare(
+        `INSERT INTO oauth_machine (connection_id, client_id, kind, issuer, sealed, set_at) VALUES (?, ?, ?, NULL, ?, ?)
+         ON CONFLICT (connection_id) DO UPDATE SET client_id = excluded.client_id, kind = excluded.kind,
+           issuer = NULL, sealed = excluded.sealed, set_at = excluded.set_at`,
+      ).run(
+        connectionId,
+        credentials.clientId,
+        credentials.kind,
+        box.seal(
+          credentials.secret,
+          purpose(
+            `machine-${credentials.kind}`,
+            connectionId,
+            credentials.clientId,
+          ),
+        ),
+        now(),
+      );
+    },
+    bindMachine(connectionId, issuer) {
+      db.prepare(
+        "UPDATE oauth_machine SET issuer = ? WHERE connection_id = ? AND issuer IS NULL",
+      ).run(issuer, connectionId);
+    },
+    dropMachine(connectionId) {
+      db.prepare("DELETE FROM oauth_machine WHERE connection_id = ?").run(
+        connectionId,
+      );
+    },
+
+    choice(connectionId) {
+      const raw: unknown = db
+        .prepare("SELECT * FROM oauth_choice WHERE connection_id = ?")
+        .get(connectionId);
+      if (raw === undefined) return null;
+      const row = choiceRowSchema.parse(raw);
+      return {
+        authorizationServer: row.authorization_server,
+        listed: row.listed,
+        setAt: row.set_at,
+      };
+    },
+    choices() {
+      const rows = z
+        .array(choiceRowSchema)
+        .parse(db.prepare("SELECT * FROM oauth_choice").all());
+      return new Map(
+        rows.map((row) => [
+          row.connection_id,
+          {
+            authorizationServer: row.authorization_server,
+            listed: row.listed,
+            setAt: row.set_at,
+          },
+        ]),
+      );
+    },
+    saveChoice(connectionId, authorizationServer, listed) {
+      db.prepare(
+        `INSERT INTO oauth_choice (connection_id, authorization_server, listed, set_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (connection_id) DO UPDATE SET authorization_server = excluded.authorization_server,
+           listed = excluded.listed, set_at = excluded.set_at`,
+      ).run(connectionId, authorizationServer, listed, now());
+    },
+    dropChoice(connectionId) {
+      db.prepare("DELETE FROM oauth_choice WHERE connection_id = ?").run(
+        connectionId,
+      );
+    },
+
+    idp() {
+      const raw: unknown = db
+        .prepare("SELECT * FROM oauth_idp WHERE id = 1")
+        .get();
+      if (raw === undefined) return null;
+      const row = idpRowSchema.parse(raw);
+      const config = open(
+        idpConfigSchema,
+        row.sealed,
+        purpose("idp-config", row.issuer, row.client_id),
+      );
+      if (config === null) return null;
+      const session =
+        row.session === null
+          ? null
+          : open(
+              idpSessionSchema,
+              row.session,
+              purpose("idp-session", row.issuer, row.client_id),
+            );
+      return {
+        issuer: row.issuer,
+        clientId: row.client_id,
+        hasSecret: config.clientSecret !== undefined,
+        signedIn: session !== null && row.ended_at === null,
+        subject: row.subject,
+        email: row.email,
+        signedInAt: row.signed_in_at,
+        endedAt: row.ended_at,
+        setAt: row.set_at,
+        config,
+        session,
+      };
+    },
+    saveIdp({ issuer, clientId, config }) {
+      db.transaction(() => {
+        db.prepare("DELETE FROM oauth_idp_pending").run();
+        db.prepare(
+          `INSERT INTO oauth_idp (id, issuer, client_id, sealed, session, subject, email, signed_in_at, ended_at, set_at)
+           VALUES (1, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, ?)
+           ON CONFLICT (id) DO UPDATE SET issuer = excluded.issuer, client_id = excluded.client_id,
+             sealed = excluded.sealed, session = NULL, subject = NULL, email = NULL,
+             signed_in_at = NULL, ended_at = NULL, set_at = excluded.set_at`,
+        ).run(
+          issuer,
+          clientId,
+          box.seal(
+            JSON.stringify(idpConfigSchema.parse(config)),
+            purpose("idp-config", issuer, clientId),
+          ),
+          now(),
+        );
+      })();
+    },
+    saveIdpSession(session, facts) {
+      const raw: unknown = db
+        .prepare("SELECT issuer, client_id FROM oauth_idp WHERE id = 1")
+        .get();
+      if (raw === undefined) return;
+      const row = z
+        .object({ issuer: z.string(), client_id: z.string() })
+        .parse(raw);
+      const at = now();
+      db.prepare(
+        `UPDATE oauth_idp SET session = ?, ended_at = NULL,
+           subject = COALESCE(?, subject), email = CASE WHEN ? = 1 THEN ? ELSE email END,
+           signed_in_at = CASE WHEN ? = 1 THEN ? ELSE signed_in_at END WHERE id = 1`,
+      ).run(
+        box.seal(
+          JSON.stringify(idpSessionSchema.parse(session)),
+          purpose("idp-session", row.issuer, row.client_id),
+        ),
+        facts.subject ?? null,
+        facts.email === undefined ? 0 : 1,
+        facts.email ?? null,
+        facts.fresh ? 1 : 0,
+        at,
+      );
+    },
+    endIdpSession() {
+      db.prepare(
+        "UPDATE oauth_idp SET session = NULL, ended_at = ? WHERE id = 1",
+      ).run(now());
+    },
+    dropIdpSession() {
+      db.transaction(() => {
+        db.prepare("DELETE FROM oauth_idp_pending").run();
+        db.prepare(
+          "UPDATE oauth_idp SET session = NULL, subject = NULL, email = NULL, signed_in_at = NULL, ended_at = NULL WHERE id = 1",
+        ).run();
+      })();
+    },
+    dropIdp() {
+      db.transaction(() => {
+        db.prepare("DELETE FROM oauth_idp_pending").run();
+        db.prepare("DELETE FROM oauth_idp").run();
+      })();
+    },
+    saveIdpPending(state, pending, expiresAt) {
+      const stateHash = hashState(state);
+      db.transaction(() => {
+        db.prepare("DELETE FROM oauth_idp_pending WHERE expires_at <= ?").run(
+          now(),
+        );
+        db.prepare(
+          "INSERT INTO oauth_idp_pending (state_hash, sealed, expires_at) VALUES (?, ?, ?)",
+        ).run(
+          stateHash,
+          box.seal(
+            JSON.stringify(idpPendingSchema.parse(pending)),
+            `oauth-idp-pending:${stateHash}`,
+          ),
+          expiresAt,
+        );
+      })();
+    },
+    takeIdpPending(state) {
+      const stateHash = hashState(state);
+      const raw: unknown = db
+        .prepare(
+          "DELETE FROM oauth_idp_pending WHERE state_hash = ? RETURNING *",
+        )
+        .get(stateHash);
+      if (raw === undefined) return null;
+      const row = z
+        .object({ sealed: z.string(), expires_at: z.number() })
+        .parse(raw);
+      if (row.expires_at <= now()) return null;
+      return open(
+        idpPendingSchema,
+        row.sealed,
+        `oauth-idp-pending:${stateHash}`,
+      );
+    },
+
+    enterprise(connectionId) {
+      const raw: unknown = db
+        .prepare("SELECT use FROM oauth_enterprise WHERE connection_id = ?")
+        .get(connectionId);
+      return raw === undefined
+        ? null
+        : z.object({ use: z.number() }).parse(raw).use === 1;
+    },
+    enterprises() {
+      const rows = z
+        .array(z.object({ connection_id: z.string(), use: z.number() }))
+        .parse(
+          db.prepare("SELECT connection_id, use FROM oauth_enterprise").all(),
+        );
+      return new Map(rows.map((row) => [row.connection_id, row.use === 1]));
+    },
+    saveEnterprise(connectionId, use) {
+      db.prepare(
+        `INSERT INTO oauth_enterprise (connection_id, use, set_at) VALUES (?, ?, ?)
+         ON CONFLICT (connection_id) DO UPDATE SET use = excluded.use, set_at = excluded.set_at`,
+      ).run(connectionId, use ? 1 : 0, now());
+    },
+    dropEnterprise(connectionId) {
+      db.prepare("DELETE FROM oauth_enterprise WHERE connection_id = ?").run(
+        connectionId,
+      );
+    },
+
     forget(connectionId) {
       db.transaction(() => {
         for (const table of [
           "oauth_clients",
           "oauth_tokens",
           "oauth_pending",
+          "oauth_machine",
+          "oauth_choice",
+          "oauth_enterprise",
         ]) {
           db.prepare(`DELETE FROM ${table} WHERE connection_id = ?`).run(
             connectionId,

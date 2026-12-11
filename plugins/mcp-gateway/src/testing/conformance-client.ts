@@ -7,11 +7,18 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { createGateway } from "../engine/gateway.js";
 import type { View } from "../engine/gateway.js";
-import { SignInError } from "../oauth/errors.js";
+import { ChooseServerError, SignInError } from "../oauth/errors.js";
 import { createOAuthManager } from "../oauth/manager.js";
 import type { OAuthConnection } from "../oauth/manager.js";
+import { createOrganization } from "../oauth/org.js";
 import { withSignIn } from "../oauth/plugin.js";
-import { OAUTH_MIGRATIONS, createOAuthStore } from "../oauth/store.js";
+import {
+  CHOICE_MIGRATIONS,
+  IDP_MIGRATIONS,
+  MACHINE_MIGRATIONS,
+  OAUTH_MIGRATIONS,
+  createOAuthStore,
+} from "../oauth/store.js";
 import { createSecretBox } from "../secrets.js";
 import type { Principal } from "../tokens.js";
 import { modernRequest } from "./harness.js";
@@ -25,6 +32,10 @@ const MAX_SIGN_INS = 3;
 const contextSchema = z.looseObject({
   client_id: z.string().optional(),
   client_secret: z.string().optional(),
+  private_key_pem: z.string().optional(),
+  idp_issuer: z.string().optional(),
+  idp_client_id: z.string().optional(),
+  idp_id_token: z.string().optional(),
   toolCalls: z
     .array(
       z.object({
@@ -64,14 +75,19 @@ async function main(): Promise<void> {
   say(`${scenario} against ${serverUrl} as a ${era} caller`);
 
   const database = new Database(":memory:");
-  for (const statement of OAUTH_MIGRATIONS) database.exec(statement);
+  for (const statement of [
+    ...OAUTH_MIGRATIONS,
+    ...MACHINE_MIGRATIONS,
+    ...CHOICE_MIGRATIONS,
+    ...IDP_MIGRATIONS,
+  ])
+    database.exec(statement);
   const box = createSecretBox(randomBytes(32));
   const log = (event: string, detail?: Record<string, unknown>): void =>
     say(detail === undefined ? event : `${event} ${JSON.stringify(detail)}`);
-  const oauth = createOAuthManager({
-    store: createOAuthStore(database, box),
-    log,
-  });
+  const store = createOAuthStore(database, box);
+  const organization = createOrganization({ store, log });
+  const oauth = createOAuthManager({ store, log, organization });
   const connection: OAuthConnection = {
     id: "mcpc_conformance",
     slug: "conformance",
@@ -93,24 +109,93 @@ async function main(): Promise<void> {
     hostId: null,
   };
 
+  const machine = scenario.startsWith("auth/client-credentials-");
+  if (machine) {
+    if (context.client_id === undefined)
+      throw new Error("the scenario gave no client_id");
+    oauth.setMachine(
+      connection,
+      context.private_key_pem === undefined
+        ? { clientId: context.client_id, secret: context.client_secret ?? "" }
+        : { clientId: context.client_id, privateKey: context.private_key_pem },
+    );
+  }
+
+  const enterprise = scenario === "auth/enterprise-managed-authorization";
+  if (enterprise) {
+    const { idp_issuer, idp_client_id, idp_id_token, client_id } = context;
+    if (
+      idp_issuer === undefined ||
+      idp_client_id === undefined ||
+      idp_id_token === undefined ||
+      client_id === undefined
+    )
+      throw new Error("the scenario gave no organization sign-in");
+    await organization.configure({
+      issuer: idp_issuer,
+      clientId: idp_client_id,
+    });
+    const claims = z
+      .object({
+        sub: z.string(),
+        exp: z.number(),
+        email: z.string().optional(),
+      })
+      .parse(
+        JSON.parse(
+          Buffer.from(idp_id_token.split(".")[1] ?? "", "base64url").toString(
+            "utf8",
+          ),
+        ),
+      );
+    store.saveIdpSession(
+      { idToken: idp_id_token, idTokenExpiresAt: claims.exp * 1000 },
+      { subject: claims.sub, email: claims.email ?? null, fresh: true },
+    );
+    say("the person signed in to the organization; bb has its ID token");
+    const outcome = await oauth.signInThroughOrganization(connection, {
+      client: {
+        id: client_id,
+        ...(context.client_secret === undefined
+          ? {}
+          : { secret: context.client_secret }),
+      },
+    });
+    say(`sign-in through the organization: ${outcome}`);
+  }
+
   let signIns = 0;
   const signIn = async (): Promise<void> => {
+    if (machine) throw new Error("the server refused bb's client credentials");
+    if (enterprise)
+      throw new Error(
+        "the server still asks for a sign-in after the organization's",
+      );
     signIns += 1;
     if (signIns > MAX_SIGN_INS)
       throw new Error("the server kept asking for another sign-in");
-    const started = await oauth.begin(connection, {
-      redirectUri: REDIRECT_URI,
-      clientDocumentUrl: CLIENT_DOCUMENT_URL,
-      ...(context.client_id === undefined
-        ? {}
-        : {
-            client: {
-              id: context.client_id,
-              ...(context.client_secret === undefined
-                ? {}
-                : { secret: context.client_secret }),
-            },
-          }),
+    const begin = (authorizationServer?: string) =>
+      oauth.begin(connection, {
+        ...(authorizationServer === undefined ? {} : { authorizationServer }),
+        redirectUri: REDIRECT_URI,
+        clientDocumentUrl: CLIENT_DOCUMENT_URL,
+        ...(context.client_id === undefined
+          ? {}
+          : {
+              client: {
+                id: context.client_id,
+                ...(context.client_secret === undefined
+                  ? {}
+                  : { secret: context.client_secret }),
+              },
+            }),
+      });
+    const started = await begin().catch(async (error: unknown) => {
+      if (!(error instanceof ChooseServerError)) throw error;
+      const [first] = error.options;
+      if (first === undefined) throw error;
+      say(`asked to choose: ${error.message} The person picks ${first.url}.`);
+      return begin(first.url);
     });
     const response = await fetch(started.authorizationUrl, {
       redirect: "manual",

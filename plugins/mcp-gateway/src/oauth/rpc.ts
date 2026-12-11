@@ -3,7 +3,13 @@ import { z } from "zod";
 import { ConnectionError } from "../connections.js";
 import { SignInError } from "./errors.js";
 import {
+  clientCredentialsInputSchema,
+  clientCredentialsResultSchema,
+  serverOptionsSchema,
   finishSignInInputSchema,
+  organizationInputSchema,
+  organizationSignInSchema,
+  organizationStatusSchema,
   signInInputSchema,
   signInStartSchema,
 } from "./sign-in.js";
@@ -17,6 +23,36 @@ export const signInRpcMethods = {
   "connections.finishSignIn": {
     input: finishSignInInputSchema,
     output: z.strictObject({ connection: z.string() }),
+  },
+  "connections.setClientCredentials": {
+    input: clientCredentialsInputSchema,
+    output: clientCredentialsResultSchema,
+  },
+  "connections.authorizationServers": {
+    input: z.strictObject({ connection: z.string() }),
+    output: serverOptionsSchema,
+  },
+  "organization.status": {
+    input: z.strictObject({ origin: z.string().max(2048).optional() }),
+    output: organizationStatusSchema,
+  },
+  "organization.set": {
+    input: organizationInputSchema.extend({
+      origin: z.string().max(2048).optional(),
+    }),
+    output: organizationStatusSchema,
+  },
+  "organization.signIn": {
+    input: z.strictObject({ origin: z.string().max(2048).optional() }),
+    output: organizationSignInSchema,
+  },
+  "organization.signOut": {
+    input: z.strictObject({ origin: z.string().max(2048).optional() }),
+    output: organizationStatusSchema,
+  },
+  "organization.forget": {
+    input: z.strictObject({ origin: z.string().max(2048).optional() }),
+    output: organizationStatusSchema,
   },
   "connections.signOut": {
     input: z.strictObject({ connection: z.string() }),
@@ -63,6 +99,27 @@ export function signInRpcHandlers(signIn: SignInService) {
       refusing(async () => ({
         connection: (await signIn.finish(new URL(callbackUrl).searchParams)).id,
       })),
+    "connections.setClientCredentials": (
+      input: z.infer<typeof clientCredentialsInputSchema>,
+    ) => refusing(() => signIn.setClientCredentials(input)),
+    "connections.authorizationServers": ({
+      connection,
+    }: {
+      connection: string;
+    }) => refusing(() => signIn.serverOptions(connection)),
+    "organization.status": ({ origin }: { origin?: string }) =>
+      refusing(() => signIn.organizationStatus(origin)),
+    "organization.set": ({
+      origin,
+      ...input
+    }: z.infer<typeof organizationInputSchema> & { origin?: string }) =>
+      refusing(() => signIn.setOrganization(input, origin)),
+    "organization.signIn": ({ origin }: { origin?: string }) =>
+      refusing(() => signIn.signInToOrganization(origin)),
+    "organization.signOut": ({ origin }: { origin?: string }) =>
+      refusing(() => signIn.signOutOfOrganization(origin)),
+    "organization.forget": ({ origin }: { origin?: string }) =>
+      refusing(() => signIn.forgetOrganization(origin)),
     "connections.signOut": ({ connection }: { connection: string }) =>
       refusing(async () => {
         const result = await signIn.signOut(connection);

@@ -43,6 +43,7 @@ export const signInSummarySchema = z.strictObject({
   renews: z.boolean(),
   signedInAt: z.number(),
   needsMoreAccess: z.boolean(),
+  organization: z.boolean(),
 });
 export const launchStateSchema = z.strictObject({
   digest: z.string(),
@@ -67,6 +68,28 @@ export type LaunchStateView = z.infer<typeof launchStateSchema>;
 export const connectionSchema = storedConnectionSchema.extend({
   launch: launchStateSchema.nullable(),
   signIn: signInSummarySchema.nullable(),
+  needsSignIn: z.boolean(),
+  signInEndedAt: z.number().nullable(),
+  machine: z
+    .strictObject({
+      clientId: z.string(),
+      kind: z.enum(["secret", "key"]),
+      issuer: z.string().nullable(),
+      setAt: z.number(),
+      refusedAt: z.number().nullable(),
+      hasToken: z.boolean(),
+    })
+    .nullable(),
+  authorizationServer: z
+    .strictObject({
+      authorizationServer: z.string(),
+      label: z.string(),
+      listed: z.number(),
+    })
+    .nullable(),
+  organization: z
+    .strictObject({ use: z.boolean(), label: z.string() })
+    .nullable(),
   projects: z.array(
     z.strictObject({ projectId: z.string(), enabled: z.boolean() }),
   ),
@@ -160,6 +183,9 @@ export const accessEntrySchema = z.strictObject({
   override: overrideSchema,
   on: z.boolean(),
   signedIn: z.boolean(),
+  needsSignIn: z.boolean(),
+  credentialsRefused: z.boolean(),
+  machineNoToken: z.boolean(),
 });
 export type AccessEntry = z.infer<typeof accessEntrySchema>;
 
@@ -236,7 +262,16 @@ function toProbe(result: ProbeResult): ConnectionProbe {
 
 export interface ConnectionAccess {
   target(connection: ResolvedConnection): UpstreamTarget;
-  oauth: Pick<OAuthManager, "forget" | "summaries">;
+  oauth: Pick<
+    OAuthManager,
+    | "forget"
+    | "summaries"
+    | "needsSignIn"
+    | "machines"
+    | "choices"
+    | "organizationUse"
+  >;
+  organization?: { label(): string | null };
   switches: AccessStore;
   launch?: LaunchService;
 
@@ -299,6 +334,16 @@ export interface ConnectionService {
   ): Promise<z.infer<typeof toolListSchema>>;
 }
 
+function signInNeeds(
+  needs: ReadonlyMap<string, number | null>,
+  connectionId: string,
+): { needsSignIn: boolean; signInEndedAt: number | null } {
+  return {
+    needsSignIn: needs.has(connectionId),
+    signInEndedAt: needs.get(connectionId) ?? null,
+  };
+}
+
 export function createConnectionService(
   store: ConnectionStore,
   gateway: Gateway,
@@ -325,10 +370,22 @@ export function createConnectionService(
       retryAt: state?.retryAt ?? null,
     };
   };
+  const organizationOf = (
+    connection: StoredConnection,
+  ): Connection["organization"] => {
+    const label = access.organization?.label() ?? null;
+    return connection.command !== null || label === null
+      ? null
+      : { use: access.oauth.organizationUse(connection.id), label };
+  };
   const view = (connection: StoredConnection): Connection => ({
     ...connection,
+    organization: organizationOf(connection),
     launch: launchOf(connection),
     signIn: access.oauth.summaries().get(connection.id) ?? null,
+    ...signInNeeds(access.oauth.needsSignIn(), connection.id),
+    machine: access.oauth.machines().get(connection.id) ?? null,
+    authorizationServer: access.oauth.choices().get(connection.id) ?? null,
     projects: switches.overrides(connection.id).projects,
   });
   const launchService = (): LaunchService => {
@@ -361,10 +418,17 @@ export function createConnectionService(
   };
   const list = (): Connection[] => {
     const signIns = access.oauth.summaries();
+    const needs = access.oauth.needsSignIn();
+    const machines = access.oauth.machines();
+    const chosen = access.oauth.choices();
     return store.list().map((connection) => ({
       ...connection,
+      organization: organizationOf(connection),
       launch: launchOf(connection),
       signIn: signIns.get(connection.id) ?? null,
+      ...signInNeeds(needs, connection.id),
+      machine: machines.get(connection.id) ?? null,
+      authorizationServer: chosen.get(connection.id) ?? null,
       projects: switches.overrides(connection.id).projects,
     }));
   };
@@ -379,6 +443,8 @@ export function createConnectionService(
         switches.rows(scope).map((row) => [row.connectionId, row]),
       );
       const signIns = access.oauth.summaries();
+      const needs = access.oauth.needsSignIn();
+      const machines = access.oauth.machines();
       const ordered = store
         .list()
         .sort(
@@ -405,6 +471,13 @@ export function createConnectionService(
             override,
             on: isOn(row, scope),
             signedIn: signIns.has(connection.id),
+            needsSignIn: needs.has(connection.id),
+            credentialsRefused:
+              (machines.get(connection.id)?.refusedAt ?? null) !== null,
+            machineNoToken:
+              machines.get(connection.id) !== undefined &&
+              (machines.get(connection.id)?.refusedAt ?? null) === null &&
+              machines.get(connection.id)?.hasToken !== true,
           },
         ];
       });

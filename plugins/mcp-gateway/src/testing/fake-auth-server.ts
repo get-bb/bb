@@ -1,4 +1,5 @@
-import { createHash, randomBytes } from "node:crypto";
+import { constants, createHash, randomBytes, verify } from "node:crypto";
+import type { KeyObject } from "node:crypto";
 import { z } from "zod";
 
 export interface FakeAuthClient {
@@ -6,6 +7,17 @@ export interface FakeAuthClient {
   clientSecret?: string;
   redirectUris: string[];
 }
+
+export interface FakeMachineClient {
+  clientId: string;
+  clientSecret?: string;
+  publicKey?: KeyObject;
+}
+
+export type MachineMethod =
+  | "client_secret_basic"
+  | "client_secret_post"
+  | "private_key_jwt";
 
 export interface FakeAuthServerOptions {
   issuer: string;
@@ -31,8 +43,16 @@ export interface FakeAuthServerOptions {
 
   tokenRedirect?: string;
   clients?: FakeAuthClient[];
+  machines?: FakeMachineClient[];
+  machineMethods?: MachineMethod[];
+  signingAlgorithms?: string[];
   approve?: "auto" | "page";
   fetchClientDocument?: typeof fetch;
+  idJag?: {
+    issuer: string;
+    publicKey: KeyObject;
+    advertise?: "profile" | "grant";
+  };
   now?: () => number;
 }
 
@@ -63,6 +83,11 @@ export interface FakeAuthServer {
   failTokenRequests(status: number | null): void;
   forgetRegistrations(always?: boolean): void;
   forgetClient(clientId: string): void;
+  moveTokenEndpoint(url: string | null): void;
+  machineLogins: { clientId: string; method: MachineMethod; scope: string[] }[];
+  refuseMachines(): void;
+  acceptMachines(): void;
+  idJagLogins: { clientId: string; subject: string; scope: string[] }[];
 }
 
 interface Grant {
@@ -150,6 +175,211 @@ export function createFakeAuthServer(
   const requests: FakeAuthRequest[] = [];
   const revoked: string[] = [];
   let failWith: number | null = null;
+  let movedTokenEndpoint: string | null = null;
+  const machines = new Map(
+    (options.machines ?? []).map((machine) => [machine.clientId, machine]),
+  );
+  const machineMethods: MachineMethod[] = options.machineMethods ?? [
+    "client_secret_basic",
+    "client_secret_post",
+    "private_key_jwt",
+  ];
+  const machineLogins: FakeAuthServer["machineLogins"] = [];
+  const idJagLogins: FakeAuthServer["idJagLogins"] = [];
+  const seenAssertions = new Set<string>();
+  let machinesRefused = false;
+  for (const machine of options.machines ?? []) {
+    if (machine.clientSecret !== undefined) issued.add(machine.clientSecret);
+  }
+
+  function assertionClient(assertion: string): string | null {
+    const [header, payload, signature] = assertion.split(".");
+    if (
+      header === undefined ||
+      payload === undefined ||
+      signature === undefined
+    )
+      return null;
+    const claims = z
+      .object({
+        iss: z.string(),
+        sub: z.string(),
+        aud: z.union([z.string(), z.array(z.string())]),
+        exp: z.number(),
+        jti: z.string(),
+      })
+      .safeParse(
+        JSON.parse(Buffer.from(payload, "base64url").toString("utf8")),
+      );
+    const alg = z
+      .object({ alg: z.string() })
+      .safeParse(JSON.parse(Buffer.from(header, "base64url").toString("utf8")));
+    if (!claims.success || !alg.success) return null;
+    const machine = machines.get(claims.data.sub);
+    if (machine?.publicKey === undefined || claims.data.iss !== claims.data.sub)
+      return null;
+    const audiences = [claims.data.aud].flat();
+    if (!audiences.includes(issuer)) return null;
+    if (claims.data.exp * 1000 <= Date.now()) return null;
+    const allowed = options.signingAlgorithms;
+    if (allowed !== undefined && !allowed.includes(alg.data.alg)) return null;
+    const digest = `sha${alg.data.alg.slice(2)}`;
+    const valid = verify(
+      digest,
+      Buffer.from(`${header}.${payload}`),
+      alg.data.alg.startsWith("ES")
+        ? { key: machine.publicKey, dsaEncoding: "ieee-p1363" }
+        : alg.data.alg.startsWith("PS")
+          ? {
+              key: machine.publicKey,
+              padding: constants.RSA_PKCS1_PSS_PADDING,
+              saltLength: Number(alg.data.alg.slice(2)) / 8,
+            }
+          : machine.publicKey,
+      Buffer.from(signature, "base64url"),
+    );
+    return valid ? machine.clientId : null;
+  }
+
+  function machineToken(request: FakeAuthRequest): Response {
+    const { params } = request;
+    let clientId: string | null = null;
+    let method: MachineMethod | null = null;
+    if (params.client_assertion !== undefined) {
+      if (
+        params.client_assertion_type !==
+        "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+      )
+        return oauthError(401, "invalid_client", "wrong assertion type");
+      clientId = assertionClient(params.client_assertion);
+      method = "private_key_jwt";
+    } else {
+      const presented = authenticate(request);
+      const machine =
+        presented === null ? undefined : machines.get(presented.clientId);
+      if (
+        presented !== null &&
+        machine?.clientSecret !== undefined &&
+        machine.clientSecret === presented.clientSecret
+      ) {
+        clientId = machine.clientId;
+        method = request.authorization?.startsWith("Basic ")
+          ? "client_secret_basic"
+          : "client_secret_post";
+      }
+    }
+    if (
+      machinesRefused ||
+      clientId === null ||
+      method === null ||
+      !machineMethods.includes(method)
+    )
+      return oauthError(401, "invalid_client", "unknown client or bad proof");
+    if (params.resource === undefined)
+      return oauthError(400, "invalid_target", "resource is missing");
+    const scope = (params.scope ?? "").split(" ").filter(Boolean);
+    machineLogins.push({ clientId, method, scope });
+    const accessToken = secret("at");
+    issued.add(accessToken);
+    accessTokens.set(accessToken, {
+      clientId,
+      scope,
+      audience: params.resource,
+      expiresAt: now() + ttlMs,
+    });
+    return Response.json(
+      {
+        access_token: accessToken,
+        token_type: "Bearer",
+        expires_in: ttlMs / 1000,
+        scope: scope.join(" "),
+      },
+      { headers: { "cache-control": "no-store" } },
+    );
+  }
+
+  function idJagToken(
+    request: FakeAuthRequest,
+    client: FakeAuthClient,
+  ): Response {
+    const trust = options.idJag;
+    if (trust === undefined)
+      return oauthError(400, "unsupported_grant_type", "no ID-JAG here");
+    const assertion = request.params.assertion ?? "";
+    const [header, payload, signature] = assertion.split(".");
+    if (
+      header === undefined ||
+      payload === undefined ||
+      signature === undefined
+    )
+      return oauthError(400, "invalid_grant", "not a JWT");
+    const head = z
+      .object({ alg: z.literal("ES256"), typ: z.literal("oauth-id-jag+jwt") })
+      .safeParse(JSON.parse(Buffer.from(header, "base64url").toString("utf8")));
+    const claims = z
+      .object({
+        iss: z.string(),
+        sub: z.string(),
+        aud: z.union([z.string(), z.array(z.string())]),
+        resource: z.string().optional(),
+        client_id: z.string(),
+        exp: z.number(),
+        jti: z.string(),
+        scope: z.string().optional(),
+      })
+      .safeParse(
+        JSON.parse(Buffer.from(payload, "base64url").toString("utf8")),
+      );
+    if (!head.success || !claims.success)
+      return oauthError(400, "invalid_grant", "not an ID-JAG");
+    const valid = verify(
+      "sha256",
+      Buffer.from(`${header}.${payload}`),
+      { key: trust.publicKey, dsaEncoding: "ieee-p1363" },
+      Buffer.from(signature, "base64url"),
+    );
+    const found = claims.data;
+    if (
+      !valid ||
+      found.iss !== trust.issuer ||
+      ![found.aud].flat().includes(issuer) ||
+      found.exp * 1000 <= now() ||
+      seenAssertions.has(found.jti)
+    )
+      return oauthError(400, "invalid_grant", "the ID-JAG is not valid here");
+    if (found.client_id !== client.clientId)
+      return oauthError(
+        400,
+        "invalid_grant",
+        "the ID-JAG is for another client",
+      );
+    if (found.resource !== undefined && found.resource !== options.resource)
+      return oauthError(
+        400,
+        "invalid_target",
+        "the ID-JAG is for another resource",
+      );
+    seenAssertions.add(found.jti);
+    const scope = (found.scope ?? "").split(" ").filter(Boolean);
+    idJagLogins.push({ clientId: client.clientId, subject: found.sub, scope });
+    const accessToken = secret("at");
+    issued.add(accessToken);
+    accessTokens.set(accessToken, {
+      clientId: client.clientId,
+      scope,
+      audience: found.resource ?? options.resource,
+      expiresAt: now() + ttlMs,
+    });
+    return Response.json(
+      {
+        access_token: accessToken,
+        token_type: "Bearer",
+        expires_in: ttlMs / 1000,
+        scope: scope.join(" "),
+      },
+      { headers: { "cache-control": "no-store" } },
+    );
+  }
 
   function issue(grant: Grant): Response {
     const accessToken = secret("at");
@@ -307,6 +537,8 @@ export function createFakeAuthServer(
         "server_error",
         "the fake is failing on purpose",
       );
+    if (request.params.grant_type === "client_credentials")
+      return machineToken(request);
     const presented = authenticate(request);
     if (presented === null)
       return oauthError(401, "invalid_client", "no client was named");
@@ -323,6 +555,8 @@ export function createFakeAuthServer(
       );
     }
     const { params } = request;
+    if (params.grant_type === "urn:ietf:params:oauth:grant-type:jwt-bearer")
+      return idJagToken(request, client);
     if (params.grant_type === "authorization_code") {
       const grant = codes.get(params.code ?? "");
       codes.delete(params.code ?? "");
@@ -481,6 +715,17 @@ export function createFakeAuthServer(
     forgetClient(clientId) {
       clients.delete(clientId);
     },
+    moveTokenEndpoint(url) {
+      movedTokenEndpoint = url;
+    },
+    machineLogins,
+    idJagLogins,
+    refuseMachines() {
+      machinesRefused = true;
+    },
+    acceptMachines() {
+      machinesRefused = false;
+    },
     async fetch(resource, init) {
       const request = new Request(resource, init);
       const url = new URL(request.url);
@@ -510,14 +755,34 @@ export function createFakeAuthServer(
         return Response.json({
           issuer: options.metadataIssuer ?? issuer,
           authorization_endpoint: endpoint("/authorize"),
-          token_endpoint: endpoint("/token"),
+          token_endpoint: movedTokenEndpoint ?? endpoint("/token"),
           response_types_supported: ["code"],
-          grant_types_supported: ["authorization_code", "refresh_token"],
-          token_endpoint_auth_methods_supported: [
-            "none",
-            "client_secret_basic",
-            "client_secret_post",
+          grant_types_supported: [
+            "authorization_code",
+            "refresh_token",
+            ...(machines.size > 0 ? ["client_credentials"] : []),
+            ...(options.idJag !== undefined &&
+            options.idJag.advertise !== "profile"
+              ? ["urn:ietf:params:oauth:grant-type:jwt-bearer"]
+              : []),
           ],
+          ...(options.idJag !== undefined && options.idJag.advertise !== "grant"
+            ? {
+                authorization_grant_profiles_supported: [
+                  "urn:ietf:params:oauth:grant-profile:id-jag",
+                ],
+              }
+            : {}),
+          token_endpoint_auth_methods_supported:
+            machines.size > 0
+              ? machineMethods
+              : ["none", "client_secret_basic", "client_secret_post"],
+          ...(options.signingAlgorithms === undefined
+            ? {}
+            : {
+                token_endpoint_auth_signing_alg_values_supported:
+                  options.signingAlgorithms,
+              }),
           scopes_supported: advertise.scopes,
           ...(advertise.pkce
             ? { code_challenge_methods_supported: ["S256"] }
@@ -571,6 +836,7 @@ export interface ProtectedServer {
 
   authorizations: (string | null)[];
   pointAt(authorizationServers: string[]): void;
+  trust(other: Pick<FakeAuthServer, "check">): void;
 }
 
 const toolCallSchema = z.object({
@@ -585,11 +851,13 @@ export function protectServer(
     scopes?: string[];
     challengeScope?: string;
     toolScopes?: Record<string, string>;
+    resourceName?: string;
   } = {},
 ): ProtectedServer {
   const url = new URL(server.url);
   const metadataUrl = `${url.origin}/.well-known/oauth-protected-resource${url.pathname}`;
   let authorizationServers = [auth.issuer];
+  const trusted: Pick<FakeAuthServer, "check">[] = [auth];
   const authorizations: (string | null)[] = [];
   const challenge = (status: number, parts: string[]): Response =>
     new Response(null, {
@@ -605,12 +873,18 @@ export function protectServer(
     pointAt(next) {
       authorizationServers = next;
     },
+    trust(other) {
+      trusted.push(other);
+    },
     async fetch(resource, init) {
       const request = new Request(resource, init);
       if (request.url === metadataUrl) {
         return Response.json({
           resource: server.url,
           authorization_servers: authorizationServers,
+          ...(options.resourceName === undefined
+            ? {}
+            : { resource_name: options.resourceName }),
           ...(options.scopes === undefined
             ? {}
             : { scopes_supported: options.scopes }),
@@ -620,7 +894,10 @@ export function protectServer(
       authorizations.push(header);
       const presented =
         header?.startsWith("Bearer ") === true ? header.slice(7) : "";
-      const checked = auth.check(presented, server.url);
+      const checked =
+        trusted
+          .map((each) => each.check(presented, server.url))
+          .find((result) => result.ok) ?? auth.check(presented, server.url);
       if (!checked.ok) {
         return challenge(401, [
           ...(presented === "" ? [] : ['error="invalid_token"']),

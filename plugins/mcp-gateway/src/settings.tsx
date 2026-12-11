@@ -48,7 +48,15 @@ import {
   cardNameWarning,
   useServerCardPreview,
 } from "./server-card-view.js";
-import { addressLabel, nameFromAddress } from "./settings-text.js";
+import {
+  addressLabel,
+  credentialsRefusedText,
+  nameFromAddress,
+  signInEndedText,
+  signInEvent,
+} from "./settings-text.js";
+import { MachineSignIn } from "./machine-sign-in.js";
+import { OrganizationSignIn } from "./organization-settings.js";
 import { SignInRow } from "./sign-in-row.js";
 import { SkillsTab } from "./skills-tab.js";
 import { ToolsTab } from "./tools-tab.js";
@@ -116,16 +124,25 @@ function Status({
   const [tone, text] =
     launch !== null
       ? ([launch.tone, launch.text] as const)
-      : probe === undefined
-        ? ([
-            "bg-muted-foreground/40",
-            imported ? "Not tested" : "Checking…",
-          ] as const)
-        : probe.ok
-          ? (["bg-success", "Connected"] as const)
-          : probe.reason === "needs_sign_in"
-            ? (["bg-warning", "Needs sign-in"] as const)
-            : (["bg-warning", "Can't reach"] as const);
+      : (connection?.machine?.refusedAt ?? null) !== null
+        ? (["bg-destructive", "Credentials refused"] as const)
+        : connection?.needsSignIn === true
+          ? (["bg-warning", "Needs sign-in"] as const)
+          : connection?.machine != null &&
+              !connection.machine.hasToken &&
+              probe !== undefined &&
+              !probe.ok
+            ? (["bg-warning", "No token yet"] as const)
+            : probe === undefined
+              ? ([
+                  "bg-muted-foreground/40",
+                  imported ? "Not tested" : "Checking…",
+                ] as const)
+              : probe.ok
+                ? (["bg-success", "Connected"] as const)
+                : probe.reason === "needs_sign_in"
+                  ? (["bg-warning", "Needs sign-in"] as const)
+                  : (["bg-warning", "Can't reach"] as const);
   return (
     <span
       id={id}
@@ -636,7 +653,13 @@ function ConnectionPage({
                     ? launchStatus(connection, probe, machines).detail
                     : connection.importedFrom !== null && probe === undefined
                       ? "Use Test to check this server."
-                      : probeDetail(probe)}
+                      : connection.machine?.refusedAt != null
+                        ? credentialsRefusedText(connection.machine.refusedAt)
+                        : connection.needsSignIn
+                          ? connection.signInEndedAt === null
+                            ? "The server asks you to sign in."
+                            : signInEndedText(connection.signInEndedAt)
+                          : probeDetail(probe)}
                 </p>
               </div>
               <span />
@@ -652,7 +675,17 @@ function ConnectionPage({
                 <SignInRow
                   connection={connection}
                   needsSignIn={
-                    probe?.ok === false && probe.reason === "needs_sign_in"
+                    connection.needsSignIn ||
+                    (probe?.ok === false && probe.reason === "needs_sign_in")
+                  }
+                  onChanged={onSignInChanged}
+                />
+                <MachineSignIn
+                  connection={connection}
+                  offered={
+                    connection.signIn === null &&
+                    (connection.needsSignIn ||
+                      (probe?.ok === false && probe.reason === "needs_sign_in"))
                   }
                   onChanged={onSignInChanged}
                 />
@@ -966,6 +999,16 @@ export function ConnectionsSettings() {
     ),
     () => void refresh(),
   );
+  useRealtime("sign-in", (payload) => {
+    const event = signInEvent(payload);
+    if (event?.outcome !== "ended") return;
+    void refresh().then((listed) => {
+      const ended = listed?.find(
+        (connection) => connection.id === event.connectionId,
+      );
+      if (ended !== undefined) void test(ended);
+    });
+  });
 
   if (view.kind === "add") {
     const leave = (): void =>
@@ -1181,6 +1224,7 @@ export function ConnectionsSettings() {
             </ul>
           </div>
         )}
+        <OrganizationSignIn onChanged={load} />
       </div>
     </MachinesContext.Provider>
   );

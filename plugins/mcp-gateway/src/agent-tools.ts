@@ -192,7 +192,12 @@ export async function callThroughGateway(
 }
 
 export function connectionsLine(
-  enabled: readonly { slug: string; name: string }[],
+  enabled: readonly {
+    slug: string;
+    name: string;
+    needsSignIn?: boolean;
+    machine?: { refusedAt: number | null } | null;
+  }[],
   tools: readonly CatalogTool[] | null,
 ): string {
   const counts = new Map<string, number>();
@@ -205,6 +210,10 @@ export function connectionsLine(
   }
   return enabled
     .map((connection) => {
+      if ((connection.machine?.refusedAt ?? null) !== null)
+        return `${connection.slug} (${connection.name}, credentials refused)`;
+      if (connection.needsSignIn === true)
+        return `${connection.slug} (${connection.name}, needs sign-in)`;
       const count = counts.get(connection.slug);
       return tools === null || count === undefined
         ? `${connection.slug} (${connection.name})`
@@ -586,6 +595,14 @@ export function registerAgentTools(
     return (
       `bb is connected to these MCP servers: ${names}. ` +
       "Find their tools with bb_mcp_search_tools and call one with bb_mcp_call_tool; their resources and prompts with bb_mcp_list_resources." +
+      (enabled.some((connection) => connection.needsSignIn)
+        ? " One that needs sign-in shows no tools until the person signs in; bb_mcp_sign_in asks them."
+        : "") +
+      (enabled.some(
+        (connection) => (connection.machine?.refusedAt ?? null) !== null,
+      )
+        ? " One whose credentials were refused signs bb in as a machine; the person enters new ones in Settings → MCP connections, or bb_mcp_update_connection with clientCredentials asks them."
+        : "") +
       (skills.length === 0
         ? ""
         : ` Their skills (load one with bb_mcp_load_skill before its kind of task): ${skills.slice(0, SKILLS_NAMED_MAX).join(", ")}${skills.length > SKILLS_NAMED_MAX ? ", … (bb_mcp_list_skills)" : ""}.`)
