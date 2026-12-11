@@ -47,7 +47,9 @@ export class ResourceSubscriptions {
       held = {
         connectionId,
         uri,
-        opening: subscribeUpstream(upstream, uri),
+        opening: subscribeUpstream(upstream, uri, () =>
+          this.updated(connectionId, uri),
+        ),
         watchers: new Set(),
       };
       this.#held.set(key, held);
@@ -97,6 +99,7 @@ export class ResourceSubscriptions {
 async function subscribeUpstream(
   upstream: Upstream,
   uri: string,
+  renewed: () => void,
 ): Promise<() => Promise<void>> {
   const client = await upstream.client();
   const { info } = upstream;
@@ -113,8 +116,5 @@ async function subscribeUpstream(
       await client.unsubscribeResource({ uri });
     };
   }
-  const subscription = await client.listen({ resourceSubscriptions: [uri] });
-  return async () => {
-    await subscription.close();
-  };
+  return upstream.listenKept({ resourceSubscriptions: [uri] }, renewed, client);
 }

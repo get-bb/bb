@@ -84,6 +84,7 @@ export function createTestRig(input: {
   toolsOnly?: string[];
   tasks?: string[];
   subscriptions?: string[];
+  resumable?: string[];
   logging?: string[];
   pageSize?: Record<string, number>;
 
@@ -113,6 +114,7 @@ export function createTestRig(input: {
       relayTools: input.relayTools === true,
       subscriptions: input.subscriptions?.includes(slug) === true,
       logging: input.logging?.includes(slug) === true,
+      resumable: input.resumable?.includes(slug) === true,
       ...(input.pageSize?.[slug] === undefined
         ? {}
         : { pageSize: input.pageSize[slug] }),
