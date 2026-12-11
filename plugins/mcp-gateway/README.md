@@ -110,7 +110,7 @@ Toward clients, `isLegacyRequest` decides per request. Legacy requests go to a t
 
 Toward servers, the SDK client probes with `server/discover` and falls back to `initialize`. The stream for list changes (`subscriptions/listen`) opens in the background: a server that answers it slowly or wrongly must not hold up the first call.
 
-A server is told only what the caller of a call can really do. Each connection has one client that declares nothing (it lists the catalog and serves callers who cannot be asked), and further clients are opened as needed, one per set of capabilities (elicitation, sampling, roots) for a modern server, and one per caller and set of capabilities for a legacy server, because of the next section.
+A server is told only what the caller of a call can really do. Each connection has one client that declares nothing (it lists the catalog and serves callers who cannot be asked), and further clients are opened as needed, one per set of capabilities (elicitation, sampling, roots) for a modern server, and one per caller and set of capabilities for a legacy server, because of the next section. A list change a legacy server reports on any of these sessions marks that connection's lists for refreshing and is announced once: reports within 50 ms are merged, so many sessions cause one announcement and one fresh listing. Session-scoped tool lists are not modelled: bb shows every caller the shared catalog.
 
 ## Who a legacy server's question belongs to
 

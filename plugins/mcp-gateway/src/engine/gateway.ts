@@ -288,6 +288,7 @@ const CLIENT_NAME = "bb-mcp-gateway";
 const CLIENT_CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities";
 const MAX_LEGACY_SESSIONS = 256;
 const KEEP_ALIVE_MS = 20_000;
+const CATALOG_CHANGE_SETTLE_MS = 50;
 const MAX_UPSTREAM_SESSIONS = 64;
 const RESERVED_META_PREFIX = "io.modelcontextprotocol/";
 const LEGACY_RESOURCE_NOT_FOUND = -32002;
@@ -790,6 +791,18 @@ export function createGateway(options: GatewayOptions): Gateway {
   };
   const sessions = new Map<string, LegacySession>();
 
+  const announcing = new Map<CatalogKind, ReturnType<typeof setTimeout>>();
+  const catalogChanged = (connectionId: string, kind: CatalogKind): void => {
+    stale[kind].add(connectionId);
+    if (announcing.has(kind)) return;
+    const timer = setTimeout(() => {
+      announcing.delete(kind);
+      announce(kind);
+    }, CATALOG_CHANGE_SETTLE_MS);
+    timer.unref?.();
+    announcing.set(kind, timer);
+  };
+
   const markStale = (connectionId: string): void => {
     for (const kind of CATALOG_KINDS) stale[kind].add(connectionId);
   };
@@ -828,10 +841,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       extensions: NO_EXTENSIONS,
       watchCatalog: true,
       requestTimeoutMs: connectTimeoutMs,
-      onCatalogChanged: (kind) => {
-        stale[kind].add(target.id);
-        announce(kind);
-      },
+      onCatalogChanged: (kind) => catalogChanged(target.id, kind),
       onResourceUpdated: (uri) => resourceSubscriptions.updated(target.id, uri),
       onClosed: () => {
         markStale(target.id);
@@ -923,7 +933,7 @@ export function createGateway(options: GatewayOptions): Gateway {
           extensions,
           watchCatalog: false,
           requestTimeoutMs: connectTimeoutMs,
-          onCatalogChanged: () => undefined,
+          onCatalogChanged: (kind) => catalogChanged(target.id, kind),
           onClosed: () => undefined,
           log,
           ...transportOptions,
@@ -2945,6 +2955,8 @@ export function createGateway(options: GatewayOptions): Gateway {
       await Promise.allSettled(cancels);
     },
     async close() {
+      for (const timer of announcing.values()) clearTimeout(timer);
+      announcing.clear();
       taskQuestions.close();
       toolCalls.close();
       resourceReads.close();

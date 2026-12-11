@@ -330,22 +330,23 @@ function addLegacyTwins(mcpServer: McpServer) {
     async (args: { region: string }) => text('region: ' + args.region)
   );
 
-  // The 2026-07-28 face tells every open listen stream; the twin tells every
-  // open session, as a server whose list changed for everyone would.
+  // The 2026-07-28 face tells every open listen stream. The twin tells only
+  // the session the trigger was called on, the least a 2025-11-25 server may
+  // do, so run C needs bb to hear a change on any of its sessions.
   tool(
     'test_trigger_tool_change',
-    'Sends notifications/tools/list_changed on every session (twin)',
+    'Sends notifications/tools/list_changed on this session (twin)',
     async () => {
-      for (const server of legacyServers) server.sendToolListChanged();
+      mcpServer.sendToolListChanged();
       return text('Mutation triggered');
     }
   );
 
   tool(
     'test_trigger_prompt_change',
-    'Sends notifications/prompts/list_changed on every session (twin)',
+    'Sends notifications/prompts/list_changed on this session (twin)',
     async () => {
-      for (const server of legacyServers) server.sendPromptListChanged();
+      mcpServer.sendPromptListChanged();
       return text('Mutation triggered');
     }
   );
@@ -424,7 +425,6 @@ function withUriInReadErrors(mcpServer: McpServer) {
 }
 
 const legacyTransports = new Map<string, StreamableHTTPServerTransport>();
-const legacyServers = new Set<McpServer>();
 
 async function legacyFace(req: Request, res: Response) {
   const sessionId = req.headers['mcp-session-id'] as string | undefined;
@@ -451,14 +451,12 @@ async function legacyFace(req: Request, res: Response) {
       retryInterval: 5000,
       onsessioninitialized: (id) => {
         legacyTransports.set(id, transport);
-        legacyServers.add(mcpServer);
       }
     });
   transport.onclose = () => {
     const id = transport.sessionId;
     if (id !== undefined && legacyTransports.get(id) === transport) {
       legacyTransports.delete(id);
-      legacyServers.delete(mcpServer);
       void mcpServer.close();
     }
   };

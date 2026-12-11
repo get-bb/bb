@@ -56,6 +56,7 @@ export function createTestRig(input: {
       | "earlyHeadAfterMs"
       | "extensions"
       | "now"
+      | "onCatalogChanged"
       | "parkTtlMs"
       | "taskHoldMs"
       | "toolsPageSize"

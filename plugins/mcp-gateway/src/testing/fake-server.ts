@@ -48,7 +48,7 @@ export interface FakeServer {
   cancelled: string[];
   started: string[];
 
-  setExtraTool(present: boolean): void;
+  setExtraTool(present: boolean, tell?: "every-session" | "last-caller"): void;
 
   setExtraPrompt(present: boolean): void;
 
@@ -824,6 +824,8 @@ export function createFakeServer(input: {
     bus: countedBus,
   });
   const sessions = new Map<string, WebStandardStreamableHTTPServerTransport>();
+  const serverOfSession = new Map<string, McpServer>();
+  let lastCallSession: string | null = null;
 
   async function legacy(request: Request): Promise<Response> {
     const sessionId = request.headers.get("mcp-session-id");
@@ -846,10 +848,12 @@ export function createFakeServer(input: {
       sessionIdGenerator: () => randomUUID(),
       onsessioninitialized: (id) => {
         sessions.set(id, transport);
+        serverOfSession.set(id, server);
         legacyServers.add(server);
       },
       onsessionclosed: (id) => {
         sessions.delete(id);
+        serverOfSession.delete(id);
         legacyServers.delete(server);
         subscribedBy.delete(server);
       },
@@ -872,6 +876,8 @@ export function createFakeServer(input: {
         .catch(() => null);
     }
     const rpcMethod = z.object({ method: z.string() }).safeParse(body);
+    if (rpcMethod.success && rpcMethod.data.method === "tools/call")
+      lastCallSession = request.headers.get("mcp-session-id");
     received.push({
       method: request.method,
       headers,
@@ -923,12 +929,22 @@ export function createFakeServer(input: {
     openListens() {
       return listens.size;
     },
-    setExtraTool(present) {
+    setExtraTool(present, tell = "every-session") {
       if (extraTool === present) return;
       extraTool = present;
       modern.notify.toolsChanged();
+      const told =
+        tell === "every-session"
+          ? legacyServers
+          : new Set(
+              [serverOfSession.get(lastCallSession ?? "")].filter(
+                (server) => server !== undefined,
+              ),
+            );
       for (const server of legacyServers) {
         if (present) {
+          const announce = server.sendToolListChanged.bind(server);
+          if (!told.has(server)) server.sendToolListChanged = () => undefined;
           server.registerTool(
             "extra_tool",
             {
@@ -937,8 +953,9 @@ export function createFakeServer(input: {
             },
             () => text("extra tool ran"),
           );
+          server.sendToolListChanged = announce;
         }
-        server.sendToolListChanged();
+        if (told.has(server)) server.sendToolListChanged();
       }
     },
     setExtraPrompt(present) {
