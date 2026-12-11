@@ -26,6 +26,10 @@ import {
   type TimelineWorkRowFullOutputState,
 } from "./useTimelineWorkRowFullOutput.js";
 import { buildThreadHostFileContentUrl } from "@/lib/file-content-urls";
+import {
+  recallMarkdownImageSize,
+  rememberMarkdownImageSize,
+} from "../../ui/markdown-image-sizes.js";
 import type { ThreadTimelineImageViewSrcResolver } from "./types.js";
 
 interface WorkRowBodyProps {
@@ -86,6 +90,17 @@ function ImageWorkRowBody({ resolveImageViewSrc, row }: ImageWorkRowBodyProps) {
   const imageName = row.path ? fileNameFromPath(row.path) : "";
   const imageAlt = `${row.workKind === "image-generation" ? "Generated" : "Viewed"} image: ${imageName}`;
 
+  const [learnedSize, setLearnedSize] = useState<{
+    size: { height: number; width: number } | null;
+    src: string;
+  } | null>(null);
+  const size =
+    learnedSize !== null && learnedSize.src === imageSrc
+      ? learnedSize.size
+      : imageSrc === null
+        ? null
+        : recallMarkdownImageSize(imageSrc);
+
   const [resetKey, setResetKey] = useState({
     completedAt: row.completedAt,
     imageSrc,
@@ -126,8 +141,24 @@ function ImageWorkRowBody({ resolveImageViewSrc, row }: ImageWorkRowBodyProps) {
           src={imageSrc}
           alt=""
           className="block h-auto w-full object-contain"
-          loading="lazy"
+          height={size?.height}
+          width={size?.width}
+          loading={size === null ? "eager" : "lazy"}
           decoding="async"
+          onLoad={(event) => {
+            const { naturalHeight, naturalWidth } = event.currentTarget;
+            if (naturalWidth === 0 || naturalHeight === 0) return;
+            rememberMarkdownImageSize(imageSrc, {
+              height: naturalHeight,
+              width: naturalWidth,
+            });
+            if (size?.width !== naturalWidth || size.height !== naturalHeight) {
+              setLearnedSize({
+                size: { height: naturalHeight, width: naturalWidth },
+                src: imageSrc,
+              });
+            }
+          }}
           onError={() => setLoadError(true)}
         />
       </button>

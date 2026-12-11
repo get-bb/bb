@@ -805,6 +805,39 @@ describe("MarkdownPreview", () => {
     expect(resolveSrc).toHaveBeenCalledTimes(2);
   });
 
+  it("reserves image dimensions after the first load and only then lazy-loads", () => {
+    const src = "https://example.com/unmeasured-shot.png";
+    const { container } = render(
+      <MarkdownPreview content={`![shot](${src})`} />,
+    );
+    const image = container.querySelector("img");
+    expect(image?.getAttribute("loading")).toBe("eager");
+    expect(image?.getAttribute("width")).toBeNull();
+    expect(image?.getAttribute("height")).toBeNull();
+
+    Object.defineProperty(image!, "naturalWidth", {
+      configurable: true,
+      value: 1600,
+    });
+    Object.defineProperty(image!, "naturalHeight", {
+      configurable: true,
+      value: 900,
+    });
+    act(() => {
+      fireEvent.load(image!);
+    });
+
+    expect(image?.getAttribute("loading")).toBe("lazy");
+    expect(image?.getAttribute("width")).toBe("1600");
+    expect(image?.getAttribute("height")).toBe("900");
+
+    const second = render(<MarkdownPreview content={`![shot](${src})`} />);
+    const remembered = second.container.querySelector("img");
+    expect(remembered?.getAttribute("loading")).toBe("lazy");
+    expect(remembered?.getAttribute("width")).toBe("1600");
+    expect(remembered?.getAttribute("height")).toBe("900");
+  });
+
   it("keeps absolute app-origin URLs on the app-route path", () => {
     const onOpenLink = vi.fn(() => true);
     const href = `${window.location.origin}/threads/thr_localhost`;

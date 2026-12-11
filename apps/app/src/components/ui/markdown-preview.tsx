@@ -1195,10 +1195,10 @@ function MarkdownRenderedImage({
     learnedHere === null
       ? recallMarkdownImageSize(sourceUrl)
       : learnedHere.size;
+  const hasExplicitDimension =
+    imageAttributes.width !== undefined || imageAttributes.height !== undefined;
   const authorSized =
-    imageAttributes.width !== undefined ||
-    imageAttributes.height !== undefined ||
-    imageAttributes.style !== undefined;
+    hasExplicitDimension || imageAttributes.style !== undefined;
   const reservedStyle: ReservedMarkdownImageStyle | null =
     size === null || authorSized
       ? null
@@ -1207,20 +1207,27 @@ function MarkdownRenderedImage({
           "--markdown-image-height": String(size.height),
         };
   const awaitingSize = !authorSized && size === null && learnedHere === null;
+  const dimensionAttributes =
+    size !== null && reservedStyle !== null
+      ? { height: size.height, width: size.width }
+      : null;
   if (!imageUrl) return null;
   return (
     <img
       {...imageAttributes}
+      {...dimensionAttributes}
       src={imageUrl}
       alt={typeof alt === "string" ? alt : "Image"}
       className={cn(
-        "my-2 max-h-[max(384px,50vh)] max-w-full cursor-zoom-in object-contain",
+        "my-2 h-auto max-h-[max(384px,50vh)] max-w-full cursor-zoom-in object-contain",
         reservedStyle !== null &&
           "aspect-[var(--markdown-image-width)/var(--markdown-image-height)] [contain-intrinsic-size:calc(var(--markdown-image-width)*1px)_calc(var(--markdown-image-height)*1px)] [contain:size]",
         awaitingSize && "[contain-intrinsic-size:0_0] [contain:size]",
       )}
       style={reservedStyle ?? imageAttributes.style}
-      loading="lazy"
+      loading={
+        reservedStyle !== null || hasExplicitDimension ? "lazy" : "eager"
+      }
       data-markdown-image=""
       data-markdown-image-offset={sourceOffset}
       onLoad={(event) => {
