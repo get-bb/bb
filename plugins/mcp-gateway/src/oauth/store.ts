@@ -46,6 +46,28 @@ export const MACHINE_MIGRATIONS = [
   ) STRICT`,
 ];
 
+export const CHOICE_MIGRATIONS = [
+  `CREATE TABLE oauth_choice (
+    connection_id TEXT PRIMARY KEY,
+    authorization_server TEXT NOT NULL,
+    listed INTEGER NOT NULL,
+    set_at INTEGER NOT NULL
+  ) STRICT`,
+];
+
+export interface ServerChoiceRow {
+  authorizationServer: string;
+  listed: number;
+  setAt: number;
+}
+
+const choiceRowSchema = z.object({
+  connection_id: z.string(),
+  authorization_server: z.string(),
+  listed: z.number(),
+  set_at: z.number(),
+});
+
 export const machineKindSchema = z.enum(["secret", "key"]);
 export type MachineKind = z.infer<typeof machineKindSchema>;
 
@@ -123,6 +145,8 @@ const pendingSchema = z.object({
   metadata: serverMetadataSchema,
   client: clientSchema,
   clientSource: clientSourceSchema,
+  authorizationServer: z.string().optional(),
+  listed: z.number().optional(),
 });
 export type PendingSecrets = z.infer<typeof pendingSchema>;
 
@@ -207,6 +231,15 @@ export interface OAuthStore {
   ): void;
   bindMachine(connectionId: string, issuer: string): void;
   dropMachine(connectionId: string): void;
+
+  choice(connectionId: string): ServerChoiceRow | null;
+  choices(): Map<string, ServerChoiceRow>;
+  saveChoice(
+    connectionId: string,
+    authorizationServer: string,
+    listed: number,
+  ): void;
+  dropChoice(connectionId: string): void;
 
   forget(connectionId: string): void;
 }
@@ -470,6 +503,46 @@ export function createOAuthStore(
       );
     },
 
+    choice(connectionId) {
+      const raw: unknown = db
+        .prepare("SELECT * FROM oauth_choice WHERE connection_id = ?")
+        .get(connectionId);
+      if (raw === undefined) return null;
+      const row = choiceRowSchema.parse(raw);
+      return {
+        authorizationServer: row.authorization_server,
+        listed: row.listed,
+        setAt: row.set_at,
+      };
+    },
+    choices() {
+      const rows = z
+        .array(choiceRowSchema)
+        .parse(db.prepare("SELECT * FROM oauth_choice").all());
+      return new Map(
+        rows.map((row) => [
+          row.connection_id,
+          {
+            authorizationServer: row.authorization_server,
+            listed: row.listed,
+            setAt: row.set_at,
+          },
+        ]),
+      );
+    },
+    saveChoice(connectionId, authorizationServer, listed) {
+      db.prepare(
+        `INSERT INTO oauth_choice (connection_id, authorization_server, listed, set_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (connection_id) DO UPDATE SET authorization_server = excluded.authorization_server,
+           listed = excluded.listed, set_at = excluded.set_at`,
+      ).run(connectionId, authorizationServer, listed, now());
+    },
+    dropChoice(connectionId) {
+      db.prepare("DELETE FROM oauth_choice WHERE connection_id = ?").run(
+        connectionId,
+      );
+    },
+
     forget(connectionId) {
       db.transaction(() => {
         for (const table of [
@@ -477,6 +550,7 @@ export function createOAuthStore(
           "oauth_tokens",
           "oauth_pending",
           "oauth_machine",
+          "oauth_choice",
         ]) {
           db.prepare(`DELETE FROM ${table} WHERE connection_id = ?`).run(
             connectionId,

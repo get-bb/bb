@@ -151,4 +151,68 @@ describe("the sign-in card", () => {
     const slot = render({}, [], { count: 0 }, { nope: true });
     slot.getByText("This sign-in request is invalid.");
   });
+
+  it("lets the person, not the agent, choose the authorization server", async () => {
+    const answers: unknown[] = [];
+    const B = "https://login.example/tenants/notes";
+    const slot = render(
+      {
+        "connections.signIn": (input) =>
+          (input as { authorizationServer?: string }).authorizationServer ===
+          undefined
+            ? {
+                status: "choose_server",
+                message:
+                  "Notes lists 2 authorization servers. Choose where to sign in.",
+                options: [
+                  {
+                    url: "https://auth.notes.example",
+                    label: "https://auth.notes.example",
+                  },
+                  { url: B, label: B },
+                ],
+                current: null,
+                previous: null,
+                resourceName: null,
+              }
+            : {
+                status: "open",
+                authorizationUrl: "https://login.example/authorize?x=1",
+                expiresAt: 1,
+              },
+      },
+      answers,
+    );
+    fireEvent.click(slot.getByRole("button", { name: /Sign in to Notes/u }));
+    await slot.findByText(
+      "Notes lists 2 authorization servers. Choose where to sign in.",
+    );
+    expect(slot.inspection.navigateCalls).toEqual([]);
+    expect(
+      slot
+        .getAllByRole("radio")
+        .map((radio) => radio.getAttribute("aria-checked")),
+    ).toEqual(["false", "false"]);
+    const button = slot.getByRole("button", { name: /Sign in to Notes/u });
+    expect(
+      slot.getAllByRole("radio")[1]?.compareDocumentPosition(button) ?? 0,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(slot.getByRole("radio", { name: B }));
+    fireEvent.click(button);
+    await slot.findByText("Finish signing in in the tab that opened.");
+    expect(
+      slot.inspection.rpcCalls
+        .filter((call) => call.method === "connections.signIn")
+        .map((call) => call.input),
+    ).toEqual([
+      { connection: "mcpc_notes", origin: window.location.origin },
+      {
+        connection: "mcpc_notes",
+        origin: window.location.origin,
+        authorizationServer: B,
+      },
+    ]);
+    expect(answers).toEqual([]);
+  });
 });

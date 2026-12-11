@@ -13,6 +13,11 @@ const JSON_OPTION = {
   type: "boolean",
   description: "Emit machine-readable JSON",
 } as const;
+const AUTHORIZATION_SERVER_OPTION = {
+  type: "string",
+  description:
+    "Which of the server's authorization servers to sign in at, when it lists more than one. Only the person chooses: refused inside a thread",
+} as const;
 const CONNECTION_POSITIONAL = {
   name: "connection",
   description: "A connection's short name or id, from `bb mcp-gateway list`",
@@ -61,9 +66,28 @@ export function signInCommands(signIn: SignInService) {
           description:
             "That OAuth app's client secret, if it has one. Pipe it with --client-secret-stdin to keep it out of the process list",
         },
+        "authorization-server": AUTHORIZATION_SERVER_OPTION,
+        "choose-again": {
+          type: "boolean",
+          description:
+            "List the server's authorization servers again even though one was chosen before",
+        },
         json: JSON_OPTION,
       },
-      async run(input) {
+      async run(input, context) {
+        if (
+          input.options["authorization-server"] !== undefined &&
+          context.threadId !== undefined &&
+          context.threadId !== null
+        ) {
+          throw new PluginCliError(
+            "the authorization server is chosen by the person, not in a thread",
+            {
+              code: "person_only",
+              hint: "Ask the person: bb_mcp_sign_in shows them a card where they choose, or they use Settings → MCP connections.",
+            },
+          );
+        }
         try {
           const started = await signIn.begin({
             connection: input.positionals.connection,
@@ -76,11 +100,30 @@ export function signInCommands(signIn: SignInService) {
             ...(input.options["client-secret"] === undefined
               ? {}
               : { clientSecret: input.options["client-secret"] }),
+            ...(input.options["authorization-server"] === undefined
+              ? {}
+              : { authorizationServer: input.options["authorization-server"] }),
+            ...(input.options["choose-again"] === true
+              ? { chooseAgain: true }
+              : {}),
           });
           if (input.options.json) {
             return {
               exitCode: started.status === "open" ? 0 : 1,
               stdout: JSON.stringify(started, null, 2),
+            };
+          }
+          if (started.status === "choose_server") {
+            return {
+              exitCode: 1,
+              stdout: [
+                started.message,
+                ...started.options.map(
+                  (option) =>
+                    `  ${option.url}${option.url === started.current ? "  (now)" : ""}`,
+                ),
+                "Run this command again with --authorization-server <one of these> to sign in there.",
+              ].join("\n"),
             };
           }
           if (started.status === "needs_client") {
@@ -133,6 +176,7 @@ export function signInCommands(signIn: SignInService) {
           description:
             "The client's private key, an unencrypted PKCS#8 PEM, for signed assertions (private_key_jwt). Pipe it with --private-key-stdin",
         },
+        "authorization-server": AUTHORIZATION_SERVER_OPTION,
         json: JSON_OPTION,
       },
       async run(input, context) {
@@ -150,6 +194,7 @@ export function signInCommands(signIn: SignInService) {
           clientId: input.options["client-id"],
           secret: input.options["client-secret"],
           privateKey: input.options["private-key"],
+          authorizationServer: input.options["authorization-server"],
         });
         if (!parsed.success) {
           throw new PluginCliError(

@@ -5,6 +5,7 @@ import { SignInError } from "./errors.js";
 import {
   clientCredentialsInputSchema,
   clientCredentialsResultSchema,
+  serverOptionsSchema,
   finishSignInInputSchema,
   signInInputSchema,
   signInStartSchema,
@@ -23,6 +24,10 @@ export const signInRpcMethods = {
   "connections.setClientCredentials": {
     input: clientCredentialsInputSchema,
     output: clientCredentialsResultSchema,
+  },
+  "connections.authorizationServers": {
+    input: z.strictObject({ connection: z.string() }),
+    output: serverOptionsSchema,
   },
   "connections.signOut": {
     input: z.strictObject({ connection: z.string() }),
@@ -72,6 +77,11 @@ export function signInRpcHandlers(signIn: SignInService) {
     "connections.setClientCredentials": (
       input: z.infer<typeof clientCredentialsInputSchema>,
     ) => refusing(() => signIn.setClientCredentials(input)),
+    "connections.authorizationServers": ({
+      connection,
+    }: {
+      connection: string;
+    }) => refusing(() => signIn.serverOptions(connection)),
     "connections.signOut": ({ connection }: { connection: string }) =>
       refusing(async () => {
         const result = await signIn.signOut(connection);
