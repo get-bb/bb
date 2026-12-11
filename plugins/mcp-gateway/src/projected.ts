@@ -1,3 +1,4 @@
+import type { PluginAgentConfigurationContext } from "@get-bb/plugin-sdk";
 import type { Tool } from "@modelcontextprotocol/client";
 import type { Scope } from "./access.js";
 import type { CatalogTool } from "./engine/gateway.js";
@@ -6,17 +7,19 @@ export const PROJECTION_LIMITS = {
   toolsPerConnection: 40,
   tools: 64,
   bytes: 16_384,
+  namespacedTools: 128,
 };
 
 export type ProjectionLimits = typeof PROJECTION_LIMITS;
 
 export type ProjectionMode = "listed" | "namespaced";
 
+export const NAMESPACE_DESCRIPTION_MAX = 120;
+
 export interface ProjectedTool {
   name: string;
   description: string;
   inputSchema: Tool["inputSchema"];
-  namespace: { name: string; description: string };
   connection: string;
   tool: string;
 }
@@ -24,10 +27,30 @@ export interface ProjectedTool {
 export interface Projection {
   tools: ProjectedTool[];
   onDemand: { connection: string; count: number }[];
+  dropped: string[];
 }
 
 const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/u;
 const DESCRIPTION_MAX = 1_024;
+const NAMESPACE_PREFIX = "Tools of the MCP connection ";
+
+export function projectionModeOf(
+  context: Pick<PluginAgentConfigurationContext, "environment" | "host">,
+): ProjectionMode {
+  return context.environment === null && context.host === null
+    ? "namespaced"
+    : "listed";
+}
+
+export function namespaceDescription(name: string): string {
+  const line = name.replace(/\s+/gu, " ").trim();
+  const room = NAMESPACE_DESCRIPTION_MAX - NAMESPACE_PREFIX.length - 1;
+  return `${NAMESPACE_PREFIX}${line.length <= room ? line : `${line.slice(0, room - 1).trimEnd()}…`}.`;
+}
+
+function compare(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
 
 function describe(entry: CatalogTool): string {
   const text = entry.tool.description ?? entry.tool.title ?? entry.tool.name;
@@ -42,10 +65,6 @@ function project(entry: CatalogTool): ProjectedTool {
     name: entry.name,
     description: describe(entry),
     inputSchema: entry.tool.inputSchema,
-    namespace: {
-      name: entry.connection.slug,
-      description: `Tools of the MCP connection ${entry.connection.name}, through bb.`,
-    },
     connection: entry.connection.slug,
     tool: entry.tool.name,
   };
@@ -68,43 +87,37 @@ export function projectTools(
     byConnection.set(entry.connection.slug, list);
   }
   const tools: ProjectedTool[] = [];
-  const onDemand = new Map<string, number>();
-  const defer = (slug: string): void => {
-    onDemand.set(slug, (onDemand.get(slug) ?? 0) + 1);
-  };
+  const onDemand: { connection: string; count: number }[] = [];
+  const dropped: string[] = [];
   let bytes = 0;
   for (const [slug, list] of [...byConnection].sort(([a], [b]) =>
-    a < b ? -1 : a > b ? 1 : 0,
+    compare(a, b),
   )) {
-    const listed =
-      mode === "namespaced" || list.length <= limits.toolsPerConnection;
-    for (const entry of [...list].sort((a, b) =>
-      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-    )) {
-      if (!listed || !TOOL_NAME.test(entry.name)) {
-        defer(slug);
-        continue;
-      }
-      const projected = project(entry);
-      const size = sizeOf(projected);
-      if (
-        mode === "listed" &&
-        (tools.length >= limits.tools || bytes + size > limits.bytes)
-      ) {
-        defer(slug);
-        continue;
-      }
-      bytes += size;
-      tools.push(projected);
+    const sorted = [...list].sort((a, b) => compare(a.name, b.name));
+    const named = sorted.filter((entry) => TOOL_NAME.test(entry.name));
+    const projected = named.map(project);
+    const size = projected.reduce((sum, tool) => sum + sizeOf(tool), 0);
+    const fits =
+      mode === "namespaced"
+        ? tools.length + projected.length <= limits.namespacedTools
+        : projected.length <= limits.toolsPerConnection &&
+          tools.length + projected.length <= limits.tools &&
+          bytes + size <= limits.bytes;
+    if (!fits) {
+      dropped.push(slug);
+      onDemand.push({ connection: slug, count: sorted.length });
+      continue;
+    }
+    tools.push(...projected);
+    bytes += size;
+    if (named.length < sorted.length) {
+      onDemand.push({
+        connection: slug,
+        count: sorted.length - named.length,
+      });
     }
   }
-  return {
-    tools,
-    onDemand: [...onDemand].map(([connection, count]) => ({
-      connection,
-      count,
-    })),
-  };
+  return { tools, onDemand, dropped };
 }
 
 export interface ToolSnapshots {
