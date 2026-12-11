@@ -120,6 +120,89 @@ describe("the sign-in card in the thread", () => {
     expect(made.cards()).toEqual([]);
   });
 
+  it("closes the card and answers the waiting calls when the person signs in somewhere else, with nobody looking at the thread", async () => {
+    const made = await world();
+    const first = made.callFromThread("one");
+    const second = made.callFromThread("two");
+    await expect.poll(() => made.cards().length).toBe(1);
+
+    await made.signIn();
+    expect(await first).toEqual({
+      content: [{ type: "text", text: "echo(modern): one" }],
+    });
+    expect(await second).toEqual({
+      content: [{ type: "text", text: "echo(modern): two" }],
+    });
+    expect(made.cards()).toHaveLength(1);
+    made.host.harness.behavior.submitInteraction(made.cards()[0]?.id ?? "", {
+      signedIn: true,
+    });
+    expect(made.cards()).toEqual([]);
+
+    const again = await made.callFromThread("three");
+    expect(again).toEqual({
+      content: [{ type: "text", text: "echo(modern): three" }],
+    });
+    expect(made.cards()).toEqual([]);
+  });
+
+  it("keeps waiting for another connection's sign-in, answers on its own, and closes the card after a grace period", async () => {
+    const signedIn = new Set<string>();
+    const listeners = new Set<(id: string) => void>();
+    const requests: { signal: AbortSignal | undefined }[] = [];
+    let answer: (value: {
+      outcome: "cancelled";
+      reason: "user";
+    }) => void = () => undefined;
+    const prompt = createSignInPrompt({
+      ui: {
+        requestInput: (_request, options) => {
+          requests.push({ signal: options?.signal });
+          return new Promise((resolve) => {
+            answer = resolve;
+            options?.signal?.addEventListener("abort", () =>
+              resolve({ outcome: "cancelled", reason: "request-aborted" }),
+            );
+          });
+        },
+      },
+      connection: (id) => ({ id, name: "Notes", url: "https://n.example" }),
+      isSignedIn: (id) => signedIn.has(id),
+      onSignedIn: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      timeoutMs: 1000,
+      closeAfterMs: 20,
+    });
+    const asked = prompt.ask({
+      threadId: "thr_1",
+      connectionId: "mcpc_notes",
+      reason: null,
+    });
+    await expect.poll(() => requests.length).toBe(1);
+    signedIn.add("mcpc_other");
+    for (const listener of listeners) listener("mcpc_other");
+    for (const listener of listeners) listener("mcpc_notes");
+    expect(requests[0]?.signal?.aborted).toBe(false);
+    signedIn.add("mcpc_notes");
+    for (const listener of listeners) listener("mcpc_notes");
+    expect(await asked).toBe("signed_in");
+    expect(requests[0]?.signal?.aborted).toBe(false);
+    await expect.poll(() => requests[0]?.signal?.aborted).toBe(true);
+    expect(listeners.size).toBe(0);
+
+    const declined = prompt.ask({
+      threadId: "thr_1",
+      connectionId: "mcpc_third",
+      reason: null,
+    });
+    await expect.poll(() => requests.length).toBe(2);
+    answer({ outcome: "cancelled", reason: "user" });
+    expect(await declined).toBe("declined");
+    expect(listeners.size).toBe(0);
+  });
+
   it("ends the call with a clear error when the person says not now, or answers without signing in", async () => {
     const made = await world();
     const dismissed = made.callFromThread("x");

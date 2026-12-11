@@ -27,6 +27,7 @@ export interface SignInWiring {
   oauth: OAuthManager;
   organization: Organization;
   signIn: SignInService;
+  onChanged(listener: (event: SignInEvent) => void): () => void;
   target(connection: ResolvedConnection): UpstreamTarget;
 }
 
@@ -97,6 +98,7 @@ export function setUpSignIn(
         message: null,
       } satisfies SignInEvent),
   });
+  const listeners = new Set<(event: SignInEvent) => void>();
   const target = (connection: ResolvedConnection): UpstreamTarget =>
     withSignIn(deps.toTarget(connection), oauth);
   const signIn = createSignInService({
@@ -106,7 +108,10 @@ export function setUpSignIn(
     origins,
     gateway: deps.gateway,
     target,
-    changed: (event) => bb.realtime.publish(SIGN_IN_CHANNEL, event),
+    changed: (event) => {
+      bb.realtime.publish(SIGN_IN_CHANNEL, event);
+      for (const listener of [...listeners]) listener(event);
+    },
   });
 
   bb.http.route(
@@ -158,5 +163,16 @@ export function setUpSignIn(
     { auth: "none" },
   );
 
-  return { oauth, organization, signIn, target };
+  return {
+    oauth,
+    organization,
+    signIn,
+    target,
+    onChanged: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }

@@ -481,6 +481,10 @@ export function setUpGateway(
           ).length,
       };
     },
+    onSignedIn: (listener) =>
+      access.onChanged((event) => {
+        if (event.outcome === "signed_in") listener(event.connectionId);
+      }),
     timeoutMs: SIGN_IN_TIMEOUT_MS,
   });
   const watch = createSignInWatch({
