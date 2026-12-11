@@ -138,10 +138,13 @@ export function SignInCard({
     const origin = signInCallbackOrigin(window.location.origin);
     try {
       if (payload.need === "organization") {
-        const opened = await rpc.call("organization.signIn", {
-          origin: window.location.origin,
-        });
+        const opened = await rpc.call(
+          "organization.signIn",
+          origin === undefined ? {} : { origin },
+        );
         setUrl(opened.authorizationUrl);
+        setNeedsPaste(origin === undefined);
+        setPasting(origin === undefined);
         navigate.openUrl(opened.authorizationUrl);
         setPhase("waiting");
         return;

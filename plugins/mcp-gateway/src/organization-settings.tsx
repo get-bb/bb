@@ -11,7 +11,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ORGANIZATION_ID } from "./oauth/sign-in-ids.js";
 import type { rpcContract } from "./server.js";
-import { signInEvent } from "./settings-text.js";
+import {
+  pastedCallbackUrl,
+  signInCallbackOrigin,
+  signInEvent,
+} from "./settings-text.js";
 
 type Contract = typeof rpcContract;
 type Status = StandardSchemaV1InferOutput<
@@ -22,9 +26,15 @@ type Phase =
   | { kind: "idle" }
   | { kind: "saving" }
   | { kind: "starting" }
-  | { kind: "waiting"; url: string }
+  | { kind: "waiting"; url: string; needsPaste: boolean }
+  | { kind: "finishing"; url: string; needsPaste: boolean }
   | { kind: "signing-out" }
   | { kind: "forgetting" };
+
+function callbackOrigin(): { origin?: string } {
+  const origin = signInCallbackOrigin(window.location.origin);
+  return origin === undefined ? {} : { origin };
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -57,13 +67,12 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
   const [secret, setSecret] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
+  const [pasted, setPasted] = useState("");
   const active = useRef(true);
 
   const refresh = useCallback(async (): Promise<void> => {
     try {
-      const next = await rpc.call("organization.status", {
-        origin: window.location.origin,
-      });
+      const next = await rpc.call("organization.status", callbackOrigin());
       if (active.current) setStatus(next);
     } catch (statusError) {
       if (active.current) setError(errorMessage(statusError));
@@ -72,16 +81,14 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
 
   useEffect(() => {
     active.current = true;
-    void rpc
-      .call("organization.status", { origin: window.location.origin })
-      .then(
-        (next) => {
-          if (active.current) setStatus(next);
-        },
-        (statusError: unknown) => {
-          if (active.current) setError(errorMessage(statusError));
-        },
-      );
+    void rpc.call("organization.status", callbackOrigin()).then(
+      (next) => {
+        if (active.current) setStatus(next);
+      },
+      (statusError: unknown) => {
+        if (active.current) setError(errorMessage(statusError));
+      },
+    );
     return () => {
       active.current = false;
     };
@@ -91,6 +98,7 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
     const event = signInEvent(payload);
     if (event === null || event.connectionId !== ORGANIZATION_ID) return;
     setPhase({ kind: "idle" });
+    setPasted("");
     setError(event.outcome === "failed" ? event.message : null);
     void refresh();
     if (event.outcome === "signed_in") onChanged();
@@ -98,6 +106,7 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
 
   if (status === null) return null;
   const busy = phase.kind !== "idle" && phase.kind !== "waiting";
+  const inTab = phase.kind === "waiting" || phase.kind === "finishing";
   const label = status.label ?? "";
 
   const open = (): void => {
@@ -112,14 +121,42 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
     setPhase({ kind: "starting" });
     setError(null);
     try {
-      const started = await rpc.call("organization.signIn", {
-        origin: window.location.origin,
-      });
+      const asked = callbackOrigin();
+      const started = await rpc.call("organization.signIn", asked);
       navigate.openUrl(started.authorizationUrl);
-      setPhase({ kind: "waiting", url: started.authorizationUrl });
+      setPasted("");
+      setPhase({
+        kind: "waiting",
+        url: started.authorizationUrl,
+        needsPaste: asked.origin === undefined,
+      });
     } catch (startError) {
       setError(errorMessage(startError));
       setPhase({ kind: "idle" });
+    }
+  };
+
+  const finish = async (): Promise<void> => {
+    if (phase.kind !== "waiting") return;
+    const callbackUrl = pastedCallbackUrl(pasted);
+    if (callbackUrl === null) {
+      setError(
+        "Copy the whole address from the browser's address bar, starting with http.",
+      );
+      return;
+    }
+    const { url, needsPaste } = phase;
+    setPhase({ kind: "finishing", url, needsPaste });
+    setError(null);
+    try {
+      await rpc.call("connections.finishSignIn", { callbackUrl });
+    } catch (finishError) {
+      setError(errorMessage(finishError));
+      setPhase((current) =>
+        current.kind === "finishing"
+          ? { kind: "waiting", url, needsPaste }
+          : current,
+      );
     }
   };
 
@@ -131,7 +168,7 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
         issuer: issuer.trim(),
         clientId: clientId.trim(),
         ...(secret === "" ? {} : { clientSecret: secret }),
-        origin: window.location.origin,
+        ...callbackOrigin(),
       });
       setStatus(next);
       setEditing(false);
@@ -149,7 +186,7 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
     try {
       const next = await rpc.call(
         kind === "forgetting" ? "organization.forget" : "organization.signOut",
-        { origin: window.location.origin },
+        callbackOrigin(),
       );
       setStatus(next);
       onChanged();
@@ -173,8 +210,10 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
             Organization sign-in
           </h4>
           <p className="break-words text-foreground">
-            {phase.kind === "waiting"
-              ? "Finish signing in in the tab that opened."
+            {inTab
+              ? phase.needsPaste
+                ? "Finish signing in in the tab that opened, then paste the address it ends on below."
+                : "Finish signing in in the tab that opened."
               : organizationState(status)}
           </p>
           <p className="text-xs text-muted-foreground">
@@ -185,11 +224,12 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
         </div>
         {editing ? null : (
           <div className="flex flex-wrap items-center gap-2">
-            {phase.kind === "waiting" ? (
+            {inTab ? (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
+                disabled={phase.kind === "finishing"}
                 onClick={() => setPhase({ kind: "idle" })}
               >
                 Cancel
@@ -242,17 +282,49 @@ export function OrganizationSignIn({ onChanged }: { onChanged(): void }) {
         )}
       </div>
 
-      {phase.kind === "waiting" ? (
-        <p className="mt-2 text-xs text-muted-foreground">
-          <a
-            className="text-foreground underline underline-offset-2"
-            href={phase.url}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open the sign-in page again
-          </a>
-        </p>
+      {inTab ? (
+        <div className="mt-2 space-y-2 text-xs text-muted-foreground">
+          <p>
+            <a
+              className="text-foreground underline underline-offset-2"
+              href={phase.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Open the sign-in page again
+            </a>
+          </p>
+          {phase.needsPaste ? (
+            <form
+              className="flex items-end gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void finish();
+              }}
+            >
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Label htmlFor="mcp-organization-pasted">
+                  Paste the address the browser ended on
+                </Label>
+                <Input
+                  id="mcp-organization-pasted"
+                  spellCheck={false}
+                  autoComplete="off"
+                  className="font-mono"
+                  value={pasted}
+                  onChange={(event) => setPasted(event.target.value)}
+                />
+              </div>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={phase.kind === "finishing" || pasted.trim() === ""}
+              >
+                {phase.kind === "finishing" ? "Finishing…" : "Finish"}
+              </Button>
+            </form>
+          ) : null}
+        </div>
       ) : null}
 
       {editing ? (
