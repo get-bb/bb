@@ -25,6 +25,8 @@ import { exposedUri } from "./engine/names.js";
 import type { SkillLoader } from "./skill-loader.js";
 import { CLI_TOKEN_TTL_MAX_MS, TOKEN_HEADER } from "./tokens.js";
 import type { CliToken, SessionTokens } from "./tokens.js";
+import { onInThreads } from "./access-text.js";
+import type { ThreadOn } from "./thread-reach.js";
 
 const JSON_OPTION = {
   type: "boolean",
@@ -197,6 +199,9 @@ export interface CliDependencies {
 
   endpoint(): string;
   projectOfThread(threadId: string): Promise<string>;
+  threadsOn(
+    connectionIds: readonly string[],
+  ): Promise<Record<string, readonly ThreadOn[]>>;
 }
 
 function ok(stdout: string): { exitCode: number; stdout: string } {
@@ -259,7 +264,10 @@ function describeProbe(probe: ConnectionProbe): string {
         : `Could not reach the server: ${probe.error}`;
 }
 
-function describeConnection(connection: Connection): string {
+function describeConnection(
+  connection: Connection,
+  threads: readonly ThreadOn[] = [],
+): string {
   const headers =
     connection.headerNames.length === 0
       ? ""
@@ -274,7 +282,11 @@ function describeConnection(connection: Connection): string {
     connection.command === null
       ? (connection.url ?? "")
       : `${commandLine(connection.command)}  ${launchStatus(connection)}`;
-  return `${connection.slug}  ${connection.enabled ? "on " : "off"}  ${connection.name}  ${target}${headers}${signIn}`;
+  const inThreads =
+    threads.length === 0
+      ? ""
+      : `  ${onInThreads(threads.length).toLowerCase()}: ${threads.map((thread) => thread.title).join(", ")}`;
+  return `${connection.slug}  ${connection.enabled ? "on " : "off"}  ${connection.name}  ${target}${headers}${signIn}${inThreads}`;
 }
 
 function launchStatus(connection: Connection): string {
@@ -425,12 +437,19 @@ export function createCli(dependencies: CliDependencies) {
             );
           }
           const connections = service.list();
+          const threadsOn = await dependencies.threadsOn(
+            connections.map((connection) => connection.id),
+          );
           if (input.options.json)
-            return ok(JSON.stringify({ connections }, null, 2));
+            return ok(JSON.stringify({ connections, threadsOn }, null, 2));
           return ok(
             connections.length === 0
               ? "No connections yet. Add one with `bb mcp-gateway add <url>`."
-              : connections.map(describeConnection).join("\n"),
+              : connections
+                  .map((connection) =>
+                    describeConnection(connection, threadsOn[connection.id]),
+                  )
+                  .join("\n"),
           );
         },
       }),
