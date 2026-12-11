@@ -19,7 +19,7 @@ export function runThreadPluginToolCall(
   deps: LoggedPendingInteractionWorkSessionDeps,
   args: RunThreadPluginToolCallArgs,
 ): Promise<ToolCallResponse> | null {
-  const pluginTool = findPluginAgentTool(args.tool);
+  const pluginTool = findPluginAgentTool(args.tool, args.thread.id);
   if (!pluginTool) {
     return null;
   }

@@ -78,6 +78,7 @@ import {
 import {
   localAccessEnvironment,
   resolveThreadMcpServers,
+  toolsForSession,
   type DroppedThreadMcpServer,
 } from "./thread-mcp-servers.js";
 import {
@@ -1269,14 +1270,14 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
     threadId: string;
   }): ReturnType<typeof resolveThreadMcpServers> {
     if (args.mcpServers.length === 0) {
-      return { servers: [], dropped: [] };
+      return { servers: [], dropped: [], plugins: new Set() };
     }
     if (!args.adapter.acceptsHttpMcpServers) {
       options.onStderr?.(
         `Provider "${args.providerId}" does not accept HTTP MCP servers; not attaching ${args.mcpServers.map((server) => `"${server.name}"`).join(", ")}.`,
         args.threadId,
       );
-      return { servers: [], dropped: [] };
+      return { servers: [], dropped: [], plugins: new Set() };
     }
     return resolveThreadMcpServers(
       args.mcpServers,
@@ -1744,7 +1745,10 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
                     }
                   : {}),
                 options: providerExecutionContext,
-                dynamicTools,
+                dynamicTools: toolsForSession(
+                  dynamicTools,
+                  sessionMcpServers.plugins,
+                ),
                 mcpServers: sessionMcpServers.servers,
                 instructionMode,
               }
@@ -1753,7 +1757,10 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
                 threadId,
                 cwd: options.workspacePath,
                 options: providerExecutionContext,
-                dynamicTools,
+                dynamicTools: toolsForSession(
+                  dynamicTools,
+                  sessionMcpServers.plugins,
+                ),
                 mcpServers: sessionMcpServers.servers,
                 instructionMode,
               };
@@ -1898,6 +1905,12 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
               projectId,
               threadId,
             });
+            const rewindMcpServers = resolveSessionMcpServers({
+              adapter: proc.adapter,
+              mcpServers,
+              providerId,
+              threadId,
+            });
             const adapterCommand: AdapterCommand = {
               type: "thread/fork",
               threadId: stagingThreadId,
@@ -1911,13 +1924,11 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
                 execOpts,
                 instructions,
               }),
-              dynamicTools,
-              mcpServers: resolveSessionMcpServers({
-                adapter: proc.adapter,
-                mcpServers,
-                providerId,
-                threadId,
-              }).servers,
+              dynamicTools: toolsForSession(
+                dynamicTools,
+                rewindMcpServers.plugins,
+              ),
+              mcpServers: rewindMcpServers.servers,
               instructionMode,
             };
             const command = requireProviderRequestPlan({
@@ -2118,7 +2129,10 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
               execOpts,
               instructions,
             }),
-            dynamicTools,
+            dynamicTools: toolsForSession(
+              dynamicTools,
+              sessionMcpServers.plugins,
+            ),
             mcpServers: sessionMcpServers.servers,
             instructionMode,
           };

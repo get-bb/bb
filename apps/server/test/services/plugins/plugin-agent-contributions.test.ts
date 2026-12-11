@@ -471,6 +471,136 @@ describe("plugin agent contributions reach thread runtime config", () => {
     ]);
   });
 
+  it("offers a tool source's tools per thread without a namespace on a machine, and routes a call by thread", async () => {
+    const root = await writePlugin(pluginsDir, {
+      name: "bb-plugin-tool-source",
+      serverSource: `
+        export default function plugin(bb) {
+          bb.agents.registerTool({
+            name: "taken",
+            description: "A registered tool.",
+            parameters: { type: "object", properties: {} },
+            execute: () => "registered",
+          });
+          bb.agents.experimental_registerToolSource({
+            list: (context) =>
+              context.thread.title === "none"
+                ? null
+                : [
+                    {
+                      name: "docs__echo",
+                      description: "Echo text.",
+                      inputSchema: { type: "object", properties: { text: { type: "string" } } },
+                      namespace: { name: "docs", description: "The docs server." },
+                    },
+                    { name: "taken", description: "Clashes.", inputSchema: { type: "object" } },
+                    { name: "bad name", description: "Bad.", inputSchema: { type: "object" } },
+                    { name: "no_schema", description: "Bad.", inputSchema: { type: "string" } },
+                  ],
+            execute: (name, params, ctx) =>
+              name + " " + JSON.stringify(params) + " " + ctx.threadId,
+          });
+        }
+      `,
+    });
+    await harness.pluginService.installPath(root);
+
+    const { host } = seedHostSession(harness.deps, { id: "host-tool-source" });
+    const { project } = seedProjectWithSource(harness.deps, {
+      hostId: host.id,
+    });
+    const environment = seedEnvironment(harness.deps, {
+      hostId: host.id,
+      projectId: project.id,
+      path: join(harness.config.dataDir, "tool-source-workspace"),
+    });
+    const thread = seedThread(harness.deps, {
+      projectId: project.id,
+      environmentId: environment.id,
+      providerId: "codex",
+    });
+    const quiet = seedThread(harness.deps, {
+      projectId: project.id,
+      environmentId: environment.id,
+      providerId: "codex",
+      title: "none",
+    });
+    const execution = await buildExecutionOptions(
+      harness.deps,
+      { model: "gpt-5" },
+      { threadId: thread.id },
+    );
+    const startCommand = async (target: typeof thread) =>
+      buildThreadStartCommand(harness.deps, {
+        environment,
+        execution,
+        fork: null,
+        permissionEscalation: "ask",
+        input: textInput("hello"),
+        projectId: project.id,
+        providerId: "codex",
+        requestId: encodeClientTurnRequestIdNumber({ value: 50 }),
+        syncGeneratedTitle: false,
+        thread: target,
+      });
+
+    const tools = (await startCommand(thread)).dynamicTools;
+    expect(tools.filter((tool) => tool.name === "taken")).toHaveLength(1);
+    expect(tools.find((tool) => tool.name === "docs__echo")).toEqual({
+      name: "docs__echo",
+      description: "Echo text.",
+      inputSchema: { type: "object", properties: { text: { type: "string" } } },
+      presentation: expect.any(Object),
+      mcpFallback: { plugin: "tool-source" },
+    });
+    expect(tools.map((tool) => tool.name)).not.toContain("no_schema");
+
+    const routed = harness.pluginService.findAgentTool("docs__echo", thread.id);
+    expect(routed?.pluginId).toBe("tool-source");
+    expect(harness.pluginService.findAgentTool("docs__echo")).toBeUndefined();
+    await expect(
+      harness.pluginService.invokeAgentTool({
+        pluginId: "tool-source",
+        record: routed!.record,
+        input: { text: "hi" },
+        ctx: {
+          threadId: thread.id,
+          projectId: project.id,
+          signal: new AbortController().signal,
+        },
+      }),
+    ).resolves.toEqual({
+      success: true,
+      contentItems: [
+        {
+          type: "inputText",
+          text: `docs__echo {"text":"hi"} ${thread.id}`,
+        },
+      ],
+    });
+
+    expect(
+      (await startCommand(quiet)).dynamicTools.map((tool) => tool.name),
+    ).not.toContain("docs__echo");
+    expect(
+      harness.pluginService.findAgentTool("docs__echo", quiet.id),
+    ).toBeUndefined();
+
+    await harness.pluginService.setEnabled("tool-source", false);
+    await expect(
+      harness.pluginService.invokeAgentTool({
+        pluginId: "tool-source",
+        record: routed!.record,
+        input: {},
+        ctx: {
+          threadId: thread.id,
+          projectId: project.id,
+          signal: new AbortController().signal,
+        },
+      }),
+    ).resolves.toMatchObject({ success: false });
+  });
+
   it("resolves provider environment per command, keeps the first plugin on conflicts and carries recordValue", async () => {
     const firstRoot = await writePlugin(pluginsDir, {
       name: "bb-plugin-env-first",
