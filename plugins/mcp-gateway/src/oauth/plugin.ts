@@ -69,6 +69,12 @@ export function setUpSignIn(
   const oauth = createOAuthManager({
     store: createOAuthStore(deps.db, deps.box),
     log: deps.log,
+    onLapsed: (connection) =>
+      bb.realtime.publish(SIGN_IN_CHANNEL, {
+        connectionId: connection.id,
+        outcome: "ended",
+        message: null,
+      } satisfies SignInEvent),
   });
   const origins = createOrigins(bb);
   const listeners = new Set<(event: SignInEvent) => void>();
