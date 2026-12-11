@@ -392,7 +392,7 @@ The client document is served by the plugin at `…/http/oauth/client.json` with
 
 The page it answers with is static HTML with no script, `Content-Security-Policy: default-src 'none'`, `no-store` and `no-referrer`. It shows the connection's name and bb's own sentences, never a value from the query. The Settings page learns the outcome from a realtime event on the `sign-in` channel.
 
-The redirect address is built from the origin the person is using bb from (`origin` in the RPC, `--origin` in the CLI). It must be one of bb's own addresses (the app URL, a route or server-access address from the system config) or this machine, and must be https unless it is this machine.
+The redirect address is built from the origin the person is using bb from (`origin` in the RPC, `--origin` in the CLI). It must be one of bb's own addresses (the app URL, a route or server-access address from the system config) or this machine, and must be https unless it is this machine. When the browser opens bb over plain http on another address (such as a LAN or VPN IP), Settings and the sign-in card omit `origin` so bb falls back to its https address or loopback (`loopbackBaseUrl`) and open the paste-callback field right away.
 
 ### What a sign-in or a connection may make bb fetch
 

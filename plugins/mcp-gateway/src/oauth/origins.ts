@@ -10,7 +10,7 @@ export const CLIENT_DOCUMENT_PATH = "/oauth/client.json";
 const DOCUMENT_CHECK_TIMEOUT_MS = 5_000;
 const DOCUMENT_REACHABLE_TTL_MS = 10 * 60_000;
 const DOCUMENT_UNREACHABLE_TTL_MS = 60_000;
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 
 export const clientDocumentSchema = z.object({
   client_id: z.string(),
@@ -48,7 +48,10 @@ function originOf(address: string | null | undefined): string | null {
 
 export function isLoopbackOrigin(origin: string): boolean {
   const url = new URL(origin);
-  return url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname);
+  return (
+    url.protocol === "http:" &&
+    (LOOPBACK_HOSTS.has(url.hostname) || url.hostname.endsWith(".localhost"))
+  );
 }
 
 export function createOrigins(
@@ -99,12 +102,14 @@ export function createOrigins(
     clientDocument,
     async pick(requested) {
       const all = await known();
-      if (requested === undefined) {
-        return (
-          all.find((origin) => origin.startsWith("https://")) ??
-          new URL(bb.server.loopbackBaseUrl).origin
-        );
-      }
+      const usable = all.filter(
+        (candidate) =>
+          candidate.startsWith("https://") || isLoopbackOrigin(candidate),
+      );
+      const fallback =
+        usable.find((candidate) => candidate.startsWith("https://")) ??
+        new URL(bb.server.loopbackBaseUrl).origin;
+      if (requested === undefined) return fallback;
       const origin = originOf(requested);
       if (
         origin === null ||
@@ -113,13 +118,16 @@ export function createOrigins(
       ) {
         throw new SignInError(
           "bad_origin",
-          `bb does not answer at ${requested}. Use one of: ${all.join(", ")}`,
+          `bb does not answer at ${requested}. Use one of: ${usable.join(", ")}`,
         );
       }
       if (!origin.startsWith("https://") && !isLoopbackOrigin(origin)) {
+        const hint = fallback.startsWith("https://")
+          ? `Leave the origin out to use ${fallback}, or open bb over https.`
+          : `Leave the origin out to use ${fallback} and paste the final address back into bb, or open bb over https.`;
         throw new SignInError(
           "bad_origin",
-          `A sign-in can only come back to an https address or to this machine, and ${origin} is neither. Open bb over https or on the machine that runs it.`,
+          `A sign-in can only come back to an https address or to this machine, and ${origin} is neither. ${hint}`,
         );
       }
       return origin;

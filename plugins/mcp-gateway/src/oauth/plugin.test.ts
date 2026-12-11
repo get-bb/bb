@@ -303,6 +303,32 @@ describe("signing in through the plugin", () => {
     expect((await made.cli("list")).stdout).not.toContain("signed in");
   });
 
+  it("signs in on a local LAN server without bb connect using loopback and finishSignIn", async () => {
+    const made = await world({}, { appUrl: "http://10.0.0.11:38886" });
+    await made.cli("add", made.url, "--name", "Notes");
+    await expect(
+      made.rpc("connections.signIn", {
+        connection: "notes",
+        origin: "http://10.0.0.11:38886",
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+
+    const started = startSchema.parse(
+      await made.rpc("connections.signIn", { connection: "notes" }),
+    );
+    expect(
+      new URL(started.authorizationUrl).searchParams.get("redirect_uri"),
+    ).toBe(CALLBACK);
+
+    const location = await made.approve(started.authorizationUrl);
+    await made.rpc("connections.finishSignIn", { callbackUrl: location });
+    expect((await made.cli("test", "notes")).exitCode).toBe(0);
+    expect(
+      (await made.cli("call", "notes__echo", "--args", '{"text":"lan"}'))
+        .stdout,
+    ).toBe("echo(modern): lan");
+  });
+
   it("serves bb's client document only at an address bb answers at", async () => {
     const made = await world({}, { appUrl: "https://bb.example" });
     const known = await made.host.harness.behavior.fetchHttp(
