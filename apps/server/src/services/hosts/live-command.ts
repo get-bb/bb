@@ -20,6 +20,7 @@ import { handleLiveCommandResultSideEffects } from "../../internal/command-resul
 import { NotificationBuffer } from "../lib/notification-buffer.js";
 import {
   callHostOnlineRpcForWork,
+  HostRpcResponseError,
   isHostUnavailableApiError,
 } from "./online-rpc.js";
 import {
@@ -165,6 +166,7 @@ export function buildLiveHostCommandFailureReport<
     type: args.command.type,
     completedAt: args.completedAt,
     ok: false,
+    hostReported: args.error instanceof HostRpcResponseError,
     errorCode: commandFailureCode(args.error),
     errorMessage: args.error.message,
   };

@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { removeTree } from "bb-environment-provider-host/remove-tree";
 import type { AgentRuntimeBridgeLaunch } from "@bb/agent-runtime";
 import { flattenPromptInputGroups } from "@bb/domain";
 import { killProcessesWithCwdUnder } from "@bb/process-utils";
@@ -69,7 +70,7 @@ export async function deleteThreadStorage(
     "Thread storage path escapes the storage root",
   );
   await killProcessesWithCwdUnder({ directories: [storagePath] });
-  await fs.rm(storagePath, { recursive: true, force: true });
+  await removeTree(storagePath);
 }
 
 type ThreadStartRuntimeCommand =

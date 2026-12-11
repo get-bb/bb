@@ -31,6 +31,8 @@ import { isHostDisconnectHidden } from "./host-disconnect-display.js";
 import { LEASE_TIMEOUT_MS } from "../../constants.js";
 import { traceTurnRpc } from "../system/turn-trace.js";
 
+export class HostRpcResponseError extends ApiError {}
+
 const HOST_DAEMON_REGISTRATION_WAIT_MS = 1_000;
 const HOST_DAEMON_RECONNECT_WAIT_MS = 5_000;
 
@@ -311,18 +313,23 @@ async function callHostOnlineRpcWithRetry(
     });
   });
 
-  if (!response.ok) {
-    if (response.errorCode === "provider_process_exited") {
-      reportProviderBridgeExit(deps, args, response.errorMessage);
-    }
-    throw new ApiError(502, response.errorCode, response.errorMessage, false);
-  }
-
   if (response.commandType !== args.command.type) {
     throw new ApiError(
       500,
       "command_result_type_mismatch",
       `Host RPC ${response.requestId} completed with unexpected type ${response.commandType}`,
+    );
+  }
+
+  if (!response.ok) {
+    if (response.errorCode === "provider_process_exited") {
+      reportProviderBridgeExit(deps, args, response.errorMessage);
+    }
+    throw new HostRpcResponseError(
+      502,
+      response.errorCode,
+      response.errorMessage,
+      false,
     );
   }
 

@@ -26,6 +26,12 @@ it.for(["thread deletion", "orphan removal"] as const)(
     const receipt = path.join(root, "terminated.json");
     await fs.mkdir(checkout, { recursive: true });
     await fs.mkdir(neighbor, { recursive: true });
+    const locked = path.join(checkout, "Resources");
+    await fs.mkdir(locked);
+    await fs.writeFile(path.join(locked, "asset"), "contents", { mode: 0o400 });
+    await fs.symlink(neighbor, path.join(locked, "neighbor"));
+    await fs.chmod(neighbor, 0o500);
+    await fs.chmod(locked, 0o500);
     const child = spawn(
       process.execPath,
       [
@@ -90,7 +96,7 @@ it.for(["thread deletion", "orphan removal"] as const)(
       await expect(fs.readFile(receipt, "utf8")).resolves.toBe("true");
       expect(sibling.exitCode).toBeNull();
       expect(sibling.signalCode).toBeNull();
-      await expect(fs.stat(neighbor)).resolves.toMatchObject({});
+      expect((await fs.stat(neighbor)).mode & 0o777).toBe(0o500);
     } finally {
       await Promise.all(
         [child, sibling].map(async (running) => {
@@ -100,6 +106,7 @@ it.for(["thread deletion", "orphan removal"] as const)(
           await exited;
         }),
       );
+      await fs.chmod(locked, 0o700).catch(() => {});
       await fs.rm(root, { recursive: true, force: true });
     }
   },

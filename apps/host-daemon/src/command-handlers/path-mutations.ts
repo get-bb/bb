@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { removeTree } from "bb-environment-provider-host/remove-tree";
 import type { HostDaemonOnlineRpcResult } from "@bb/host-daemon-contract";
 import {
   isPathWithinDirectory,
@@ -133,11 +134,11 @@ export async function removeHostPath(
   const targetInfo = await fs.lstat(target);
   if (targetInfo.isDirectory() && command.recursive) {
     await killProcessesWithCwdUnder({ directories: [target] });
-  }
-  if (targetInfo.isDirectory() && !command.recursive) {
+    await removeTree(target);
+  } else if (targetInfo.isDirectory()) {
     await fs.rmdir(target);
   } else {
-    await fs.rm(target, { recursive: command.recursive, force: false });
+    await fs.rm(target);
   }
   return { ok: true };
 }

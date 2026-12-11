@@ -180,12 +180,14 @@ interface StopEnvironment {
 const AWAITED_THREAD_STOP_TIMEOUT_MS = 60_000;
 const MAX_EXPLICIT_THREAD_STOP_ROUNDS = 4;
 const MAX_THREAD_STORAGE_DELETES_PER_HOST = 4;
+const MAX_THREAD_STORAGE_DELETE_FAILURES = 5;
 const SEND_STOP_SKIPPED: ReadonlySet<"send-stop"> = new Set(["send-stop"]);
 
 export const TURN_START_DEADLINE_MS = 5 * 60_000;
 export const TURN_START_DEADLINE_RECONNECT_GRACE_MS = 60_000;
 
 const threadStorageDeletesInFlight = new Set<string>();
+const threadStorageDeleteFailures = new Map<string, number>();
 const threadStorageDeleteSlotsByHostId = new Map<
   string,
   { running: number; waiting: (() => void)[] }
@@ -487,21 +489,48 @@ export function settleThreadStorageDeleteCommandResult(
     "thread.storage.delete"
   >,
 ): CommandResultSideEffectsResult {
+  const { threadId } = args.command;
   if (!args.report.ok) {
-    return emptyCommandResultSideEffects();
+    if (
+      !args.report.hostReported ||
+      args.report.errorCode === "invalid_command"
+    ) {
+      return emptyCommandResultSideEffects();
+    }
+    const failures = (threadStorageDeleteFailures.get(threadId) ?? 0) + 1;
+    threadStorageDeleteFailures.set(threadId, failures);
+    if (failures < MAX_THREAD_STORAGE_DELETE_FAILURES)
+      return emptyCommandResultSideEffects();
+
+    const { hostId } = args.execution;
+    const session = getLatestSessionForHost(args.deps.db, { hostId });
+    args.deps.logger.warn(
+      {
+        hostId,
+        threadId,
+        storagePath: session
+          ? joinHostPathSegments(session.dataDir, "thread-storage", threadId)
+          : `thread-storage/${threadId}`,
+        failures,
+        errorCode: args.report.errorCode,
+        errorMessage: args.report.errorMessage,
+      },
+      "Giving up thread storage deletion; files may remain on the host",
+    );
   }
+  threadStorageDeleteFailures.delete(threadId);
   settleDanglingBackgroundTasksForStoppedThreadInTransaction(args.deps, {
     keepScripts: false,
-    threadId: args.command.threadId,
+    threadId,
   });
-  markThreadStorageDeleted(args.deps.db, {
-    threadId: args.command.threadId,
-  });
+  markThreadStorageDeleted(args.deps.db, { threadId });
   return lifecycleSideEffects(
     finalizeStoppedThreadInTransaction(args.deps, {
-      providerCheckpointId: args.report.result.providerCheckpointId,
+      providerCheckpointId: args.report.ok
+        ? args.report.result.providerCheckpointId
+        : null,
       fence: false,
-      threadId: args.command.threadId,
+      threadId,
     }),
   );
 }
@@ -544,6 +573,7 @@ export function requestThreadStorageDeletion(
     thread.environmentId === null ||
     (host !== null && host.destroyedAt !== null)
   ) {
+    threadStorageDeleteFailures.delete(thread.id);
     markThreadStorageDeleted(deps.db, { threadId: thread.id });
     finalizeStoppedThread(deps, { fence: false, threadId: thread.id });
     return;
@@ -576,13 +606,12 @@ async function deleteThreadStorageKeepingPlugins(
   const session = getLatestSessionForHost(deps.db, {
     hostId: args.environment.hostId,
   });
+  if (session === null) return;
   try {
-    if (session !== null) {
-      await preservePathPluginsInside(
-        deps.db,
-        joinHostPathSegments(session.dataDir, "thread-storage", args.threadId),
-      );
-    }
+    await preservePathPluginsInside(
+      deps.db,
+      joinHostPathSegments(session.dataDir, "thread-storage", args.threadId),
+    );
   } catch (error) {
     deps.logger.warn(
       { err: error, threadId: args.threadId },
