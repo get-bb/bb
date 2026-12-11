@@ -21,6 +21,7 @@ import {
   registerManageTools,
   toToolResult,
 } from "./manage-tools.js";
+import { REGISTRY_TOOL_NAMES } from "./registry.js";
 import type { Manage } from "./manage.js";
 import type { ConnectionService, ToolSummary } from "./service.js";
 import { waitingLine } from "./tool-review.js";
@@ -40,6 +41,7 @@ export const AGENT_TOOL_NAMES = [
   "bb_mcp_get_prompt",
   ...SKILL_TOOL_NAMES,
   ...MANAGE_TOOL_NAMES,
+  ...REGISTRY_TOOL_NAMES,
 ] as const;
 
 const SEARCH_LIMIT_DEFAULT = 8;

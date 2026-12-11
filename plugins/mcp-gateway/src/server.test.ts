@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import {
   createFakePluginHost,
+  makePluginAgentConfigurationContext,
   makeThreadResponse,
 } from "@get-bb/plugin-sdk/testing";
 import {
@@ -54,6 +55,7 @@ function load(experiments: readonly string[] = [EXPERIMENT_KEY]) {
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: "http://127.0.0.1:4000",
     experiments,
+    agentSkillIds: ["mcp-gateway"],
   });
   cleanups.push(() => host.harness.lifecycle.dispose());
   host.harness.sdk.stub("projects.list", () => []);
@@ -431,6 +433,13 @@ describe("the gateway plugin", () => {
       "bb_mcp_remove_connection",
       "bb_mcp_search_registry",
     ]);
+    const configured = await host.harness.resolveAgentConfiguration(
+      makePluginAgentConfigurationContext(),
+    );
+    expect(configured.tools.map((tool) => tool.name)).toEqual(
+      host.harness.inspection.registrations.agentTools.map((tool) => tool.name),
+    );
+    expect(configured.skills).toEqual(["mcp-gateway"]);
     expect(String(await call("bb_mcp_list_connections", {}))).toContain(
       '"connection": "fake"',
     );
