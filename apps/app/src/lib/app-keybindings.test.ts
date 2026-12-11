@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   matchesAppShortcut,
   type AppCommandContext,
@@ -6,12 +6,8 @@ import {
   type AppShortcut,
 } from "@bb/domain";
 import {
-  appShortcutKeyOptions,
   appShortcutMatchesQuery,
-  getCachedKeyboardLayoutMap,
   matchesAppCommandContext,
-  refreshKeyboardLayoutMap,
-  resetKeyboardLayoutMapCache,
 } from "./app-keybindings";
 
 const MOD_N: AppShortcut = {
@@ -315,74 +311,5 @@ describe("app keybindings", () => {
     expect(appShortcutMatchesQuery(modShiftO, "Win32", "ctrl+shift+p")).toBe(
       false,
     );
-  });
-});
-
-describe("keyboard layout map cache", () => {
-  afterEach(() => {
-    resetKeyboardLayoutMapCache();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
-  it("caches navigator.keyboard.getLayoutMap and updates on refresh", async () => {
-    let currentMap = new Map([["KeyS", "s"]]);
-    const getLayoutMap = vi.fn(async () => currentMap);
-    vi.stubGlobal("navigator", {
-      platform: "MacIntel",
-      keyboard: { getLayoutMap },
-    });
-
-    await refreshKeyboardLayoutMap();
-    expect(getCachedKeyboardLayoutMap()).toBe(currentMap);
-    expect(appShortcutKeyOptions()).toEqual({
-      isMac: true,
-      layoutMap: currentMap,
-    });
-
-    currentMap = new Map([["KeyV", "k"]]);
-    await refreshKeyboardLayoutMap();
-    expect(getCachedKeyboardLayoutMap()).toBe(currentMap);
-    expect(
-      matchesAppShortcut(
-        {
-          key: "\u02da",
-          code: "KeyV",
-          metaKey: true,
-          ctrlKey: false,
-          altKey: true,
-          shiftKey: false,
-        },
-        {
-          key: "k",
-          mod: true,
-          meta: false,
-          control: false,
-          alt: true,
-          shift: false,
-        },
-        true,
-        appShortcutKeyOptions(),
-      ),
-    ).toBe(true);
-  });
-
-  it("invalidates cached layout when navigator.keyboard is replaced", async () => {
-    const firstMap = new Map([["KeyS", "s"]]);
-    vi.stubGlobal("navigator", {
-      platform: "MacIntel",
-      keyboard: { getLayoutMap: async () => firstMap },
-    });
-    await refreshKeyboardLayoutMap();
-    expect(getCachedKeyboardLayoutMap()).toBe(firstMap);
-
-    const secondMap = new Map([["KeyQ", "a"]]);
-    vi.stubGlobal("navigator", {
-      platform: "MacIntel",
-      keyboard: { getLayoutMap: async () => secondMap },
-    });
-    expect(getCachedKeyboardLayoutMap()).toBeUndefined();
-    await refreshKeyboardLayoutMap();
-    expect(getCachedKeyboardLayoutMap()).toBe(secondMap);
   });
 });

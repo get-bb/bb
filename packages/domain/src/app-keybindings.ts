@@ -237,15 +237,6 @@ type AppShortcutKeyInput = Pick<
   "altKey" | "code" | "key" | "shiftKey"
 >;
 
-export interface AppShortcutLayoutMap {
-  get(code: string): string | undefined;
-}
-
-export interface AppShortcutKeyOptions {
-  isMac?: boolean;
-  layoutMap?: AppShortcutLayoutMap | null;
-}
-
 function layoutAppShortcutKey(input: AppShortcutKeyInput): string {
   if (input.key === " " || input.key === "Spacebar") {
     return "Space";
@@ -255,55 +246,19 @@ function layoutAppShortcutKey(input: AppShortcutKeyInput): string {
     : input.key;
 }
 
-function usableLayoutKey(
-  layoutMap: AppShortcutLayoutMap | null | undefined,
-  code: string,
-): string | null {
-  const raw = layoutMap?.get(code);
-  if (
-    raw === undefined ||
-    raw.length === 0 ||
-    raw === "Dead" ||
-    raw === "Unidentified"
-  ) {
-    return null;
-  }
-  return raw === " " || raw === "Spacebar" ? "Space" : raw;
-}
-
 export function normalizeAppShortcutInputKey(
   input: AppShortcutKeyInput,
-  options?: AppShortcutKeyOptions,
+  isMac: boolean,
 ): string {
   if (/^Digit[0-9]$/u.test(input.code)) return input.code.slice(5);
-  if (!input.altKey) {
-    if (isNonLatinCharacter(input.key)) {
-      const fromCode = baseKeyFromCode(input.code);
-      if (fromCode !== null) return fromCode;
-    }
-    return layoutAppShortcutKey(input);
-  }
-  const fromCode = baseKeyFromCode(input.code);
-  const layoutKey = usableLayoutKey(options?.layoutMap, input.code);
-  if (options?.isMac) {
-    if (fromCode === null) return layoutAppShortcutKey(input);
-    if (input.key.toLowerCase() === fromCode) return fromCode;
-    if (layoutKey !== null && !isNonLatinCharacter(layoutKey)) {
-      return layoutKey;
-    }
-    return fromCode;
-  }
-  if (layoutKey !== null) {
-    if (isNonLatinCharacter(layoutKey)) {
-      return fromCode ?? layoutAppShortcutKey(input);
-    }
-    if (isAsciiAlphanumeric(input.key)) {
-      return layoutAppShortcutKey(input);
-    }
-    return layoutKey;
-  }
-  if (!isAsciiAlphanumeric(input.key) && fromCode !== null) {
-    return fromCode;
+  // macOS Option remaps the typed character, sometimes to an unrelated ASCII
+  // letter (Russian - PC types "z" on KeyS), so Option chords match by position.
+  const usePhysicalKey = input.altKey
+    ? isMac || !isAsciiAlphanumeric(input.key)
+    : isNonLatinCharacter(input.key);
+  if (usePhysicalKey) {
+    const fromCode = baseKeyFromCode(input.code);
+    if (fromCode !== null) return fromCode;
   }
   return layoutAppShortcutKey(input);
 }
@@ -311,11 +266,11 @@ export function normalizeAppShortcutInputKey(
 export function matchesAppShortcutKey(
   input: AppShortcutKeyInput,
   key: string,
-  options?: AppShortcutKeyOptions,
+  isMac: boolean,
 ): boolean {
   const expected = key.toLowerCase();
   return (
-    normalizeAppShortcutInputKey(input, options).toLowerCase() === expected ||
+    normalizeAppShortcutInputKey(input, isMac).toLowerCase() === expected ||
     (!input.altKey && layoutAppShortcutKey(input).toLowerCase() === expected)
   );
 }
@@ -357,16 +312,12 @@ export function isMacKeyboardPlatform(platform: string): boolean {
 export function matchesAppShortcut(
   input: AppShortcutInput,
   shortcut: AppShortcut,
-  useMetaForMod: boolean,
-  options?: AppShortcutKeyOptions,
+  isMac: boolean,
 ): boolean {
-  const expectedMeta = shortcut.meta || (shortcut.mod && useMetaForMod);
-  const expectedControl = shortcut.control || (shortcut.mod && !useMetaForMod);
+  const expectedMeta = shortcut.meta || (shortcut.mod && isMac);
+  const expectedControl = shortcut.control || (shortcut.mod && !isMac);
   return (
-    matchesAppShortcutKey(input, shortcut.key, {
-      isMac: options?.isMac ?? useMetaForMod,
-      layoutMap: options?.layoutMap,
-    }) &&
+    matchesAppShortcutKey(input, shortcut.key, isMac) &&
     input.metaKey === expectedMeta &&
     input.ctrlKey === expectedControl &&
     input.altKey === shortcut.alt &&
