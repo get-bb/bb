@@ -62,9 +62,10 @@ import type {
   JsonObject,
 } from "./extensions.js";
 import {
+  CallEndedError,
   Interactor,
   InterruptedByRestartError,
-  ThreadStoppedError,
+  TokenRevokedError,
   UnanswerableError,
 } from "./interact.js";
 import {
@@ -237,6 +238,8 @@ export interface Gateway {
   catalogChanged(): void;
 
   stopThread(threadId: string): number;
+
+  endToken(tokenId: string): Promise<number>;
 
   listSkills(
     principal: Principal | null,
@@ -1439,7 +1442,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       }
       if (
         error instanceof InterruptedByRestartError ||
-        error instanceof ThreadStoppedError
+        error instanceof CallEndedError
       ) {
         return toolError(error.message);
       }
@@ -2130,7 +2133,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         }
         if (
           error instanceof InterruptedByRestartError ||
-          error instanceof ThreadStoppedError
+          error instanceof CallEndedError
         ) {
           throw new ProtocolError(
             ProtocolErrorCode.InvalidParams,
@@ -2655,6 +2658,63 @@ export function createGateway(options: GatewayOptions): Gateway {
     }
   }
 
+  const tokenStreams = new Map<string, Set<() => void>>();
+
+  function endable(tokenId: string, response: Response): Response {
+    const source = response.body;
+    if (source === null || !isEventStream(response)) return response;
+    const reader = source.getReader();
+    const owned = tokenStreams.get(tokenId) ?? new Set<() => void>();
+    tokenStreams.set(tokenId, owned);
+    let finished = false;
+    let end = (): void => undefined;
+    const finish = (): void => {
+      finished = true;
+      owned.delete(end);
+      if (owned.size === 0 && tokenStreams.get(tokenId) === owned) {
+        tokenStreams.delete(tokenId);
+      }
+    };
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        end = () => {
+          if (finished) return;
+          finish();
+          void reader.cancel(new TokenRevokedError()).catch(() => undefined);
+          controller.close();
+        };
+        owned.add(end);
+      },
+      async pull(controller) {
+        let chunk: ReadableStreamReadResult<Uint8Array>;
+        try {
+          chunk = await reader.read();
+        } catch (error) {
+          if (finished) return;
+          finish();
+          controller.error(error);
+          return;
+        }
+        if (finished) return;
+        if (chunk.done) {
+          finish();
+          controller.close();
+          return;
+        }
+        controller.enqueue(chunk.value);
+      },
+      cancel(reason) {
+        finish();
+        return reader.cancel(reason);
+      },
+    });
+    return new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+  }
+
   function sweepSessions(): void {
     const cutoff = now() - sessionIdleMs;
     for (const [id, session] of sessions) {
@@ -2778,9 +2838,12 @@ export function createGateway(options: GatewayOptions): Gateway {
           method === null || CORE_METHODS.has(method)
             ? fetched
             : fetched.then(withMethodNotFoundStatus);
-        return acceptsEventStream(request)
-          ? await withEarlyHead(answer, earlyHeadAfterMs)
-          : await answer;
+        return endable(
+          principal.tokenId,
+          acceptsEventStream(request)
+            ? await withEarlyHead(answer, earlyHeadAfterMs)
+            : await answer,
+        );
       } catch (error) {
         log("downstream-request-failed", { error: errorText(error) });
         return jsonRpcError(
@@ -2803,6 +2866,33 @@ export function createGateway(options: GatewayOptions): Gateway {
         promptGets.stopThread(threadId);
       if (stopped > 0) log("thread-calls-stopped", { threadId, stopped });
       return stopped;
+    },
+    async endToken(tokenId) {
+      let ended =
+        toolCalls.stopToken(tokenId) +
+        resourceReads.stopToken(tokenId) +
+        promptGets.stopToken(tokenId);
+      for (const end of [...(tokenStreams.get(tokenId) ?? [])]) {
+        end();
+        ended += 1;
+      }
+      const closing: Promise<void>[] = [];
+      for (const [id, session] of sessions) {
+        if (session.tokenId !== tokenId) continue;
+        sessions.delete(id);
+        closing.push(session.transport.close().catch(() => undefined));
+        ended += 1;
+      }
+      for (const sessionsOfConnection of callerSessions.values()) {
+        for (const [key, session] of sessionsOfConnection) {
+          if (!key.startsWith(`${tokenId}|`)) continue;
+          sessionsOfConnection.delete(key);
+          closing.push(session.close().catch(() => undefined));
+        }
+      }
+      await Promise.all(closing);
+      if (ended > 0) log("token-ended", { tokenId, ended });
+      return ended;
     },
     async callTool({ name, arguments: args, principal, signal }) {
       try {

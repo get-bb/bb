@@ -93,11 +93,25 @@ export class InterruptedByRestartError extends Error {
   }
 }
 
-export class ThreadStoppedError extends Error {
+export class CallEndedError extends Error {}
+
+export class ThreadStoppedError extends CallEndedError {
   constructor() {
     super("The call was cancelled because its thread was stopped.");
     this.name = "ThreadStoppedError";
   }
+}
+
+export class TokenRevokedError extends CallEndedError {
+  constructor() {
+    super("The call was cancelled because its gateway token was revoked.");
+    this.name = "TokenRevokedError";
+  }
+}
+
+interface CallOwner {
+  threadId: string | null;
+  tokenId: string;
 }
 
 export interface UpstreamRetry {
@@ -155,6 +169,7 @@ interface Parked<R> {
   call: RunningCall<R>;
   request: InputRequest;
   threadId: string | null;
+  tokenId: string;
   answer(response: unknown): void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -216,7 +231,7 @@ export class Interactor<R> {
   readonly #options: InteractorOptions;
   readonly #bootId: string;
   readonly #parked = new Map<string, Parked<R>>();
-  readonly #running = new Map<RunningCall<R>, string | null>();
+  readonly #running = new Map<RunningCall<R>, CallOwner>();
   readonly #settling = new Set<Promise<void>>();
 
   constructor(options: InteractorOptions) {
@@ -284,11 +299,7 @@ export class Interactor<R> {
         }
         parked.answer(response);
         try {
-          return await this.#settle(
-            parked.call,
-            seal,
-            caller.principal.threadId,
-          );
+          return await this.#settle(parked.call, seal, caller.principal);
         } finally {
           caller.signal.removeEventListener("abort", onRetryAbort);
         }
@@ -310,7 +321,7 @@ export class Interactor<R> {
     const route = this.#route(caller);
     const call = this.#start(upstream, operation, caller, route, first);
     if (route === "return") {
-      return this.#settle(call, seal, caller.principal.threadId);
+      return this.#settle(call, seal, caller.principal);
     }
     const step = await call.next();
     if (step.kind === "failed") throw step.error;
@@ -323,6 +334,7 @@ export class Interactor<R> {
           call,
           request: step.request,
           threadId: caller.principal.threadId,
+          tokenId: caller.principal.tokenId,
           answer: step.answer,
         },
         seal,
@@ -351,18 +363,35 @@ export class Interactor<R> {
   }
 
   stopThread(threadId: string): number {
+    return this.#stop(
+      (owner) => owner.threadId === threadId,
+      () => new ThreadStoppedError(),
+    );
+  }
+
+  stopToken(tokenId: string): number {
+    return this.#stop(
+      (owner) => owner.tokenId === tokenId,
+      () => new TokenRevokedError(),
+    );
+  }
+
+  #stop(
+    owns: (owner: CallOwner) => boolean,
+    reason: () => CallEndedError,
+  ): number {
     let stopped = 0;
     for (const [id, parked] of this.#parked) {
-      if (parked.threadId !== threadId) continue;
+      if (!owns(parked)) continue;
       clearTimeout(parked.timer);
       this.#parked.delete(id);
       parked.answer(undefined);
-      parked.call.abort(new ThreadStoppedError());
+      parked.call.abort(reason());
       stopped += 1;
     }
     for (const [call, owner] of this.#running) {
-      if (owner !== threadId) continue;
-      call.abort(new ThreadStoppedError());
+      if (!owns(owner)) continue;
+      call.abort(reason());
       stopped += 1;
     }
     return stopped;
@@ -437,14 +466,20 @@ export class Interactor<R> {
   async #settle(
     call: RunningCall<R>,
     seal: (state: GatewayState) => string,
-    threadId: string | null,
+    owner: CallOwner,
   ): Promise<R | InputRequiredResult> {
     const step = await call.next();
     if (step.kind === "failed") throw step.error;
     if (step.kind === "done") return step.result;
     return this.#ask(
       randomUUID(),
-      { call, request: step.request, threadId, answer: step.answer },
+      {
+        call,
+        request: step.request,
+        threadId: owner.threadId,
+        tokenId: owner.tokenId,
+        answer: step.answer,
+      },
       seal,
     );
   }
@@ -745,7 +780,10 @@ export class Interactor<R> {
       },
       abort: (reason?: unknown) => abort.abort(reason),
     };
-    this.#running.set(call, caller.principal.threadId);
+    this.#running.set(call, {
+      threadId: caller.principal.threadId,
+      tokenId: caller.principal.tokenId,
+    });
     const settled = work()
       .then(
         (result) => {
@@ -759,7 +797,7 @@ export class Interactor<R> {
             kind: "failed",
             error: unanswerable
               ? new UnanswerableError(target.name)
-              : abort.signal.reason instanceof ThreadStoppedError ||
+              : abort.signal.reason instanceof CallEndedError ||
                   abort.signal.reason instanceof InterruptedByRestartError
                 ? abort.signal.reason
                 : missing !== null

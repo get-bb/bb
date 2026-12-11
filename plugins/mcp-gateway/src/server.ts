@@ -65,6 +65,7 @@ import {
 } from "./service.js";
 import type { ConnectionService, ProjectSummary } from "./service.js";
 import {
+  CLI_TOKEN_MIGRATIONS,
   TOKEN_HEADER,
   TOKEN_MIGRATIONS,
   createSessionTokens,
@@ -244,6 +245,7 @@ export function setUpGateway(
     ...TOKEN_MIGRATIONS,
     ...IMPORT_MIGRATIONS,
     ...STDIO_MIGRATIONS,
+    ...CLI_TOKEN_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
