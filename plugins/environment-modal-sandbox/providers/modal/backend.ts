@@ -204,6 +204,7 @@ export function createModalSandboxBackend(
       runtimeName: "Modal",
       icon: "./modal-logo.svg",
       ephemeral: true,
+      reachableServerRouteKinds: ["relay", "custom"],
       inputs: modalMachineInputsSchema,
     },
     parseInputs(value) {

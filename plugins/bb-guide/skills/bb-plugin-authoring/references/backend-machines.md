@@ -16,6 +16,13 @@ attached environment's retirement policy. The default is false, so manually
 enrolled machines and provider-managed machines intended to persist are never
 removed automatically.
 
+Set `reachableServerRouteKinds` when the provider's machines cannot reach every
+server route kind, for example `["relay", "custom"]` for cloud sandboxes that
+are off the user's network and tailnet. Core then installs those machines only
+on routes of these kinds, in the user's order, and sends their daemons only
+those routes. Omit it when the machines can reach every kind; manually enrolled
+machines always can.
+
 ```ts
 import type { BbPluginApi, MachineExecutor } from "@get-bb/plugin-sdk";
 import { z } from "zod";

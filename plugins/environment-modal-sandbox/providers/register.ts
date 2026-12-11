@@ -42,6 +42,7 @@ export function registerSandboxBackend<
     description: definition.description,
     icon: definition.icon,
     ephemeral: definition.ephemeral,
+    reachableServerRouteKinds: definition.reachableServerRouteKinds,
     inputs: definition.inputs,
     validate({ inputs }) {
       return backend.validate(backend.parseInputs(inputs));

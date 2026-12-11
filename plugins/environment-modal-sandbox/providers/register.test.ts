@@ -29,6 +29,7 @@ it("registers a non-Modal backend through the shared extension point", async () 
       runtimeName: "Example",
       icon: "Box",
       ephemeral: true,
+      reachableServerRouteKinds: ["relay", "custom"],
       inputs: inputsSchema,
     },
     parseInputs: (value) => inputsSchema.parse(value),
@@ -63,7 +64,7 @@ it("registers a non-Modal backend through the shared extension point", async () 
   });
 
   const machine = harness.registrations.machineProviders.get("example-sandbox");
-  expect(machine).toBeDefined();
+  expect(machine?.reachableServerRouteKinds).toEqual(["relay", "custom"]);
   expect(
     harness.registrations.environmentCompositions.get("example-sandbox"),
   ).toMatchObject({

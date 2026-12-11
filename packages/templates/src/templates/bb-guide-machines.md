@@ -332,7 +332,9 @@ or is unavailable is skipped. While `serverRoutes` is off, the rest follow
 plugin install order with Manual last. With it on, the default order is local
 network, private overlay (for example Tailscale), relay (bb connect), then
 custom. A new machine is installed with the first working route in that order,
-and with Local network only when nothing else works; each
+and with Local network only when nothing else works. A machine provider can
+limit its machines to the route kinds they can reach (Modal sandboxes use only
+relay and custom, never Local network or Tailscale); each
 connected machine then receives every route with its own credentials when its
 session opens, and is shown "via <route>" in Settings → Machines and the Route
 column of `bb machine list`. Each time a machine connects it probes every route
