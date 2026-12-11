@@ -139,6 +139,14 @@ describe("session tokens", () => {
 });
 
 describe("a thread's stored token", () => {
+  const altered = (sealed: string) => {
+    const parts = sealed.split(".");
+    const body = Buffer.from(parts[2] ?? "", "base64url");
+    body[0] = (body[0] ?? 0) ^ 1;
+    parts[2] = body.toString("base64url");
+    return parts.join(".");
+  };
+
   const stored = (db: Database.Database, threadId: string) =>
     z
       .object({ nonce: z.string(), sealed: z.string() })
@@ -187,13 +195,18 @@ describe("a thread's stored token", () => {
     const tokens = createSessionTokens(createSecretBox(randomBytes(32)), {
       db,
     });
-    const first = tokens.forThread({ ...SUBJECT, ttlMs: 600_000 });
-    const { sealed } = stored(db, SUBJECT.threadId);
-    const flipped = sealed.slice(0, -2) + (sealed.endsWith("A") ? "BB" : "AA");
-    db.prepare("UPDATE session_tokens SET sealed = ?").run(flipped);
-    const next = tokens.forThread({ ...SUBJECT, ttlMs: 600_000 });
-    expect(next).not.toBe(first);
-    expect(tokens.verify(next)).toMatchObject(SUBJECT);
+    for (let index = 0; index < 1_000; index += 1) {
+      const subject = { ...SUBJECT, threadId: `thr_${index}` };
+      const first = tokens.forThread({ ...subject, ttlMs: 600_000 });
+      const { nonce, sealed } = stored(db, subject.threadId);
+      db.prepare("UPDATE session_tokens SET sealed = ? WHERE nonce = ?").run(
+        altered(sealed),
+        nonce,
+      );
+      const next = tokens.forThread({ ...subject, ttlMs: 600_000 });
+      expect(next).not.toBe(first);
+      expect(tokens.verify(next)).toMatchObject(subject);
+    }
   });
 
   it("keeps a token sealed before it named the thread, and seals it again for the thread", () => {
