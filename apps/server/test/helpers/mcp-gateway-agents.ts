@@ -24,7 +24,12 @@ import {
 } from "./bb-harness.js";
 import { startGatewayServer } from "./mcp-gateway.js";
 import { textInput } from "./prompt-input.js";
-import { seedPrimaryHost, seedThreadFixture } from "./seed.js";
+import {
+  seedEnvironment,
+  seedPrimaryHost,
+  seedThread,
+  seedThreadFixture,
+} from "./seed.js";
 import {
   createServerPlacedThread,
   send,
@@ -89,7 +94,7 @@ export async function startGatewayRig(cleanup: Cleanup) {
     await gateway.server.close();
   });
   let harnessInstalled = false;
-  let primaryHostSeeded = false;
+  let primary: ReturnType<typeof seedThreadFixture> | null = null;
 
   async function startFakeUpstream(
     name: string,
@@ -143,14 +148,30 @@ export async function startGatewayRig(cleanup: Cleanup) {
     cleanup(async () => {
       await rm(cwd, { recursive: true, force: true });
     });
-    const { host, project, environment, thread } = seedThreadFixture(server, {
-      environment: { path: cwd },
-      thread: { providerId: "claude-code" },
-    });
-    if (!primaryHostSeeded) {
-      seedPrimaryHost(server.deps, host.id);
-      primaryHostSeeded = true;
+    // Every agent's thread is on bb's own machine (the primary host), as with
+    // a local daemon, so each thread's token is accepted from the owner.
+    let seeded: ReturnType<typeof seedThreadFixture>;
+    if (primary === null) {
+      seeded = seedThreadFixture(server, {
+        environment: { path: cwd },
+        thread: { providerId: "claude-code" },
+      });
+      seedPrimaryHost(server.deps, seeded.host.id);
+      primary = seeded;
+    } else {
+      const environment = seedEnvironment(server.deps, {
+        hostId: primary.host.id,
+        projectId: primary.project.id,
+        path: cwd,
+      });
+      const thread = seedThread(server.deps, {
+        projectId: primary.project.id,
+        environmentId: environment.id,
+        providerId: "claude-code",
+      });
+      seeded = { ...primary, environment, thread };
     }
+    const { project, environment, thread } = seeded;
     const command = await buildThreadStartCommand(server.deps, {
       environment,
       thread,
