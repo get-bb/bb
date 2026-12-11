@@ -13,7 +13,14 @@
   "compatibility_date": "2026-06-11",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": false,
-  "observability": { "enabled": true },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false,
+      "head_sampling_rate": 1,
+    },
+  },
   "vars": {
     "TELEMETRY_BACKEND": "posthog",
     "POSTHOG_HOST": "https://us.i.posthog.com",

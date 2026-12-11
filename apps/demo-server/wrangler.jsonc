@@ -32,7 +32,14 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": true,
   },
-  "observability": { "enabled": true },
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false,
+      "head_sampling_rate": 1,
+    },
+  },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DemoStateDO"] }],
   "durable_objects": {
     "bindings": [{ "name": "DEMO_STATE", "class_name": "DemoStateDO" }],
