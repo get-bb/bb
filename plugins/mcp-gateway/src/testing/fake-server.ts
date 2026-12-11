@@ -1,6 +1,7 @@
 import {
   McpServer,
   ProtocolError,
+  InMemoryServerEventBus,
   ProtocolErrorCode,
   ResourceTemplate,
   UrlElicitationRequiredError,
@@ -52,7 +53,39 @@ export interface FakeServer {
 
   setSkillFile(path: string, content: string | null): Promise<void>;
   tasks: FakeTaskStore;
+
+  updateResource(uri: string): void;
+
+  subscriptions: { subscribed: string[]; unsubscribed: string[] };
+
+  openListens(): number;
   close(): Promise<void>;
+}
+
+const PAGED_LISTS: Readonly<Record<string, string>> = {
+  "tools/list": "tools",
+  "resources/list": "resources",
+  "resources/templates/list": "resourceTemplates",
+  "prompts/list": "prompts",
+};
+
+const pagedRequestSchema = z.looseObject({
+  method: z.string(),
+  params: z.looseObject({ cursor: z.string().optional() }).optional(),
+});
+
+const replySchema = z.looseObject({
+  result: z.record(z.string(), z.unknown()).optional(),
+});
+
+function lastMessage(body: string): unknown {
+  const data = body
+    .split(/\r?\n/u)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trim())
+    .filter((line) => line !== "")
+    .at(-1);
+  return JSON.parse(data ?? body);
 }
 
 const colorSchema = z.object({
@@ -90,6 +123,12 @@ export function createFakeServer(input: {
   toolsOnly?: boolean;
   tasks?: boolean;
 
+  pageSize?: number;
+
+  subscriptions?: boolean;
+
+  logging?: boolean;
+
   requireHeader?: { name: string; value: string };
 }): FakeServer {
   const name = input.name ?? "fake";
@@ -111,6 +150,11 @@ export function createFakeServer(input: {
       : null;
   let skills: SkillCatalog | null = null;
   const taskStore = createFakeTaskStore();
+  const subscribedBy = new Map<McpServer, Set<string>>();
+  const subscriptionLog = {
+    subscribed: [] as string[],
+    unsubscribed: [] as string[],
+  };
 
   function registerBridgeTools(
     server: McpServer,
@@ -200,10 +244,27 @@ export function createFakeServer(input: {
     const server = new McpServer(
       { name, version: "1.0.0" },
       {
-        capabilities: { tools: { listChanged: true } },
+        capabilities: {
+          tools: { listChanged: true },
+          ...(input.logging === true ? { logging: {} } : {}),
+        },
         instructions: `Instructions of ${name}.`,
       },
     );
+    if (input.logging === true) {
+      server.registerTool(
+        "log_steps",
+        {
+          description: "Logs one message at each of three levels.",
+          inputSchema: z.object({}),
+        },
+        async (_args, context) => {
+          for (const level of ["debug", "info", "warning"] as const)
+            await context.mcpReq.log(level, `step at ${level}`, "steps");
+          return text("logged");
+        },
+      );
+    }
     server.registerTool(
       "echo",
       {
@@ -471,6 +532,7 @@ export function createFakeServer(input: {
     if (extraPrompt) registerExtraPrompt(server);
     if (skills !== null) skills.attach(server);
     if (input.tasks === true && era === "modern") registerTaskTools(server);
+    if (input.subscriptions === true) registerSubscriptions(server, era);
     if (input.notes === true) {
       server.server.registerCapabilities({
         extensions: { [NOTES_EXTENSION]: { revision: "1" } },
@@ -581,6 +643,78 @@ export function createFakeServer(input: {
     );
   }
 
+  function registerSubscriptions(
+    server: McpServer,
+    era: "legacy" | "modern",
+  ): void {
+    server.server.registerCapabilities({
+      resources: { listChanged: true, subscribe: true },
+    });
+    if (era === "modern") return;
+    const subscribed = new Set<string>();
+    subscribedBy.set(server, subscribed);
+    server.server.setRequestHandler("resources/subscribe", (request) => {
+      subscribed.add(request.params.uri);
+      subscriptionLog.subscribed.push(request.params.uri);
+      return {};
+    });
+    server.server.setRequestHandler("resources/unsubscribe", (request) => {
+      subscribed.delete(request.params.uri);
+      subscriptionLog.unsubscribed.push(request.params.uri);
+      return {};
+    });
+  }
+
+  async function paged(
+    request: Request,
+    body: unknown,
+    size: number,
+  ): Promise<Response | null> {
+    const parsed = pagedRequestSchema.safeParse(body);
+    if (!parsed.success) return null;
+    const list = PAGED_LISTS[parsed.data.method];
+    if (list === undefined) return null;
+    const cursor = parsed.data.params?.cursor;
+    const offset = cursor === undefined ? 0 : Number(cursor);
+    const { cursor: _dropped, ...params } = parsed.data.params ?? {};
+    const forwarded = new Headers(request.headers);
+    forwarded.delete("content-length");
+    const inner = await dispatch(
+      new Request(request.url, {
+        method: "POST",
+        headers: forwarded,
+        body: JSON.stringify({ ...parsed.data, params }),
+      }),
+    );
+    const message = replySchema.parse(lastMessage(await inner.text()));
+    const headers = new Headers(inner.headers);
+    headers.set("content-type", "application/json");
+    headers.delete("content-length");
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      const { result: _result, ...rest } = message;
+      return new Response(
+        JSON.stringify({
+          ...rest,
+          error: { code: -32602, message: "Invalid cursor" },
+        }),
+        { status: inner.status, headers },
+      );
+    }
+    const items = z.array(z.unknown()).catch([]).parse(message.result?.[list]);
+    const end = offset + size;
+    return new Response(
+      JSON.stringify({
+        ...message,
+        result: {
+          ...message.result,
+          [list]: items.slice(offset, end),
+          ...(end < items.length ? { nextCursor: String(end) } : {}),
+        },
+      }),
+      { status: inner.status, headers },
+    );
+  }
+
   function registerExtraPrompt(server: McpServer): void {
     server.registerPrompt(
       "extra_prompt",
@@ -593,8 +727,23 @@ export function createFakeServer(input: {
     );
   }
 
+  const bus = new InMemoryServerEventBus();
+  const listens = new Set<() => void>();
+  const countedBus = {
+    publish: (event: Parameters<typeof bus.publish>[0]) => bus.publish(event),
+    subscribe: (listener: Parameters<typeof bus.subscribe>[0]) => {
+      const off = bus.subscribe(listener);
+      const entry = (): void => off();
+      listens.add(entry);
+      return () => {
+        listens.delete(entry);
+        off();
+      };
+    },
+  };
   const modern = createMcpHandler(() => build("modern"), {
     legacy: "reject",
+    bus: countedBus,
   });
   const sessions = new Map<string, WebStandardStreamableHTTPServerTransport>();
 
@@ -624,6 +773,7 @@ export function createFakeServer(input: {
       onsessionclosed: (id) => {
         sessions.delete(id);
         legacyServers.delete(server);
+        subscribedBy.delete(server);
       },
     });
     await server.connect(transport);
@@ -657,6 +807,14 @@ export function createFakeServer(input: {
     ) {
       return new Response("unauthorized", { status: 401 });
     }
+    if (input.pageSize !== undefined && request.method === "POST") {
+      const answer = await paged(request, body, input.pageSize);
+      if (answer !== null) return answer;
+    }
+    return dispatch(request);
+  }
+
+  async function dispatch(request: Request): Promise<Response> {
     if (input.mode === "legacy") return legacy(request);
     if (
       input.mode === "dual" &&
@@ -674,6 +832,19 @@ export function createFakeServer(input: {
     cancelled,
     started,
     tasks: taskStore,
+    subscriptions: subscriptionLog,
+    updateResource(uri) {
+      modern.notify.resourceUpdated(uri);
+      for (const [server, subscribed] of subscribedBy) {
+        if (subscribed.has(uri))
+          void server.server
+            .sendResourceUpdated({ uri })
+            .catch(() => undefined);
+      }
+    },
+    openListens() {
+      return listens.size;
+    },
     setExtraTool(present) {
       if (extraTool === present) return;
       extraTool = present;

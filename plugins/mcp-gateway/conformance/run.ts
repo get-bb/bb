@@ -67,7 +67,12 @@ async function tasksLeg(url: string, output: string) {
   console.table(results);
 }
 
-async function suite(leg: "server" | "client", args: string[], output: string) {
+async function suite(
+  leg: "server" | "client",
+  args: string[],
+  output: string,
+  revision: "2026-07-28" | "2025-11-25" = "2026-07-28",
+) {
   const cli = fileURLToPath(
     import.meta.resolve("@modelcontextprotocol/conformance/dist/index.js"),
   );
@@ -79,11 +84,13 @@ async function suite(leg: "server" | "client", args: string[], output: string) {
       leg,
       ...args,
       "--requirements",
-      "2026-07-28",
+      revision,
       "--expected-failures",
-      "conformance/expected-failures.yaml",
+      revision === "2026-07-28"
+        ? "conformance/expected-failures.yaml"
+        : `conformance/expected-failures-${revision}.yaml`,
       "--output-dir",
-      join(output, leg),
+      join(output, leg, revision),
     ],
     { stdio: "inherit" },
   );
@@ -125,6 +132,12 @@ async function serverLeg(output: string) {
       url: upstream.origin + "/mcp",
     });
     await rpc("connections.add", {
+      name: "Everything, 2025-11-25",
+      slug: "legacy",
+      era: "legacy",
+      url: upstream.origin + "/mcp",
+    });
+    await rpc("connections.add", {
       name: "Tasks",
       slug: "tasks",
       era: "modern",
@@ -137,7 +150,7 @@ async function serverLeg(output: string) {
       .object({ token: z.string(), header: z.string(), url: z.url() })
       .parse(JSON.parse(result.stdout));
     const targets = new Map(
-      ["everything", "tasks"].map((slug) => {
+      ["everything", "legacy", "tasks"].map((slug) => {
         const target = new URL(url);
         target.searchParams.set("connection", slug);
         return ["/" + slug + "/mcp", target] as const;
@@ -175,6 +188,12 @@ async function serverLeg(output: string) {
       }),
     );
     await suite("server", ["--url", proxy.origin + "/mcp"], output);
+    await suite(
+      "server",
+      ["--url", proxy.origin + "/legacy/mcp"],
+      output,
+      "2025-11-25",
+    );
     await tasksLeg(proxy.origin + "/tasks/mcp", output);
   } finally {
     await server.close();

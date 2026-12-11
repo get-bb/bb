@@ -24,9 +24,13 @@ import {
   isLegacyRequest,
 } from "@modelcontextprotocol/server";
 import type {
+  LoggingLevel,
   ServerCapabilities,
   ServerContext,
+  ServerEvent,
+  ServerEventBus,
 } from "@modelcontextprotocol/server";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Scope } from "../access.js";
@@ -58,6 +62,14 @@ import {
   ThreadStoppedError,
   UnanswerableError,
 } from "./interact.js";
+import {
+  LOG_LEVEL_KEY,
+  logLevelMeta,
+  logLevelSchema,
+  prefixedLogger,
+  withLogRoute,
+} from "./logging.js";
+import type { LogRoute } from "./logging.js";
 import type { AskUser, Caller } from "./interact.js";
 import {
   exposedName,
@@ -67,7 +79,9 @@ import {
   slugOfExposedName,
 } from "./names.js";
 import type { ConnectionNames } from "./names.js";
+import { createPager } from "./pages.js";
 import { createRequestStateCodec } from "./request-state.js";
+import { ResourceSubscriptions } from "./subscriptions.js";
 import {
   TASK_METHODS,
   TaskQuestions,
@@ -127,6 +141,10 @@ export interface GatewayOptions {
   earlyHeadAfterMs?: number;
 
   taskHoldMs?: number;
+
+  toolsPageSize?: number;
+
+  listPageSize?: number;
   extensions?: readonly ExtensionHandler[];
   fetch?: typeof fetch;
   resolve?: Resolve;
@@ -614,13 +632,18 @@ const pageSchema = z.looseObject({
   ttlMs: z.number().min(0).optional().catch(undefined),
 });
 
-function rejectCursor(cursor: string | undefined): void {
-  if (cursor !== undefined) {
-    throw new ProtocolError(
-      ProtocolErrorCode.InvalidParams,
-      "bb returns every item in one page; this cursor names no page",
-    );
-  }
+const listenFilterSchema = z.looseObject({
+  params: z.looseObject({
+    notifications: z.looseObject({
+      resourceSubscriptions: z.array(z.string()).optional().catch(undefined),
+    }),
+  }),
+});
+
+interface ListenScope {
+  watch(listener: (event: ServerEvent) => void): void;
+  release(): void;
+  readonly bound: boolean;
 }
 
 function directCaller(principal: Principal, signal: AbortSignal): Caller {
@@ -652,6 +675,35 @@ export function createGateway(options: GatewayOptions): Gateway {
     now,
   });
   const threadTasks = new ThreadTasks({ maxPerThread: TASKS_PER_THREAD });
+  const toolsPageSize = options.toolsPageSize ?? 1000;
+  const listPageSize = options.listPageSize ?? 100;
+  const pager = createPager(
+    options.box.deriveKey("bb-mcp-gateway/cursors"),
+    (list) => (list === "tools/list" ? toolsPageSize : listPageSize),
+  );
+  const resourceSubscriptions = new ResourceSubscriptions(log);
+  const listenScopes = new AsyncLocalStorage<ListenScope>();
+  const listeners = new Set<(event: ServerEvent) => void>();
+  const bus: ServerEventBus = {
+    publish(event) {
+      for (const listener of listeners) {
+        try {
+          listener(event);
+        } catch (error) {
+          log("downstream-listen-failed", { error: errorText(error) });
+        }
+      }
+    },
+    subscribe(listener) {
+      const scope = listenScopes.getStore();
+      listeners.add(listener);
+      scope?.watch(listener);
+      return () => {
+        listeners.delete(listener);
+        scope?.release();
+      };
+    },
+  };
   const handlers = options.extensions ?? BUILT_IN_EXTENSIONS;
   const clientInfo: Implementation = {
     name: CLIENT_NAME,
@@ -721,6 +773,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (held !== undefined) {
       void held.upstream.close();
       closeCallerSessions(target.id);
+      resourceSubscriptions.forget(target.id);
     }
     const upstream = new Upstream(target, {
       clientInfo,
@@ -732,7 +785,11 @@ export function createGateway(options: GatewayOptions): Gateway {
         stale[kind].add(target.id);
         announce(kind);
       },
-      onClosed: () => markStale(target.id),
+      onResourceUpdated: (uri) => resourceSubscriptions.updated(target.id, uri),
+      onClosed: () => {
+        markStale(target.id);
+        resourceSubscriptions.forget(target.id);
+      },
       log,
       ...transportOptions,
     });
@@ -1192,7 +1249,12 @@ export function createGateway(options: GatewayOptions): Gateway {
           params: { name: tool.name, arguments: args },
           run: (client, retry, requestOptions) =>
             client.callTool(
-              { name: tool.name, arguments: args, ...retry },
+              {
+                name: tool.name,
+                arguments: args,
+                ...retry,
+                ...logLevelMeta(client.getProtocolEra()),
+              },
               {
                 ...requestOptions,
                 allowInputRequired: true,
@@ -1352,7 +1414,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         params: { uri },
         run: (client, retry, requestOptions) =>
           client.readResource(
-            { uri, ...retry },
+            { uri, ...retry, ...logLevelMeta(client.getProtocolEra()) },
             {
               ...requestOptions,
               allowInputRequired: true,
@@ -1386,6 +1448,7 @@ export function createGateway(options: GatewayOptions): Gateway {
               name,
               ...(args === undefined ? {} : { arguments: args }),
               ...retry,
+              ...logLevelMeta(client.getProtocolEra()),
             },
             { ...requestOptions, allowInputRequired: true },
           ),
@@ -1475,7 +1538,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     };
     const { route } = spec;
     if (route.kind === "every") {
-      rejectCursor(typeof sent.cursor === "string" ? sent.cursor : undefined);
+      const { cursor: requested, ...unpaged } = sent;
       const targets = options.connections(scope);
       const ttls: number[] = [];
       const settled = await Promise.allSettled(
@@ -1489,7 +1552,7 @@ export function createGateway(options: GatewayOptions): Gateway {
             const result = pageSchema.parse(
               await send(
                 upstream,
-                cursor === undefined ? sent : { ...sent, cursor },
+                cursor === undefined ? unpaged : { ...unpaged, cursor },
               ),
             );
             const listed = z
@@ -1516,10 +1579,18 @@ export function createGateway(options: GatewayOptions): Gateway {
           });
         }
       });
-      return {
-        [route.list]: settled.flatMap((result) =>
+      const page = pager.page(
+        method,
+        settled.flatMap((result) =>
           result.status === "fulfilled" ? result.value : [],
         ),
+        typeof requested === "string" ? requested : undefined,
+      );
+      return {
+        [route.list]: page.items,
+        ...(page.nextCursor === undefined
+          ? {}
+          : { nextCursor: page.nextCursor }),
         ttlMs: ttls.length === 0 ? 0 : Math.min(...ttls),
         cacheScope: "private",
       };
@@ -1553,6 +1624,82 @@ export function createGateway(options: GatewayOptions): Gateway {
       : renamed;
   }
 
+  async function watchTarget(
+    resolved: Resolved,
+    uri: string,
+    scope: Scope,
+  ): Promise<{
+    upstream: Upstream;
+    uri: string;
+    names: ConnectionNames | null;
+  }> {
+    if (resolved.kind === "connection")
+      return { upstream: resolved.upstream, uri, names: null };
+    const found = await resolveUri(uri, scope);
+    if (found === null) {
+      throw new ProtocolError(
+        ProtocolErrorCode.InvalidParams,
+        `Resource not found: ${uri}`,
+        { uri },
+      );
+    }
+    return found;
+  }
+
+  async function listenScope(
+    request: Request,
+    view: View,
+    principal: Principal,
+  ): Promise<ListenScope | null> {
+    const body = listenFilterSchema.safeParse(
+      await request
+        .clone()
+        .json()
+        .catch(() => null),
+    );
+    const uris = body.success
+      ? (body.data.params.notifications.resourceSubscriptions ?? [])
+      : [];
+    if (uris.length === 0) return null;
+    const resolved = await resolveView(view, principal);
+    if (resolved === null) return null;
+    let listener: ((event: ServerEvent) => void) | null = null;
+    const releases: (() => void)[] = [];
+    const settled = await Promise.allSettled(
+      [...new Set(uris)].map(async (uri) => {
+        const found = await watchTarget(resolved, uri, scopeOf(principal));
+        releases.push(
+          await resourceSubscriptions.watch(found.upstream, found.uri, {
+            deliver: (updated) => {
+              if (updated === found.uri)
+                listener?.({ kind: "resource_updated", uri });
+            },
+          }),
+        );
+      }),
+    );
+    for (const result of settled) {
+      if (result.status === "rejected") {
+        log("listen-subscribe-failed", { error: errorText(result.reason) });
+      }
+    }
+    let released = false;
+    return {
+      get bound() {
+        return listener !== null;
+      },
+      watch(next) {
+        listener = next;
+      },
+      release() {
+        if (released) return;
+        released = true;
+        listener = null;
+        for (const release of releases) release();
+      },
+    };
+  }
+
   async function capabilitiesFor(
     resolved: Resolved,
     principal: Principal,
@@ -1566,11 +1713,19 @@ export function createGateway(options: GatewayOptions): Gateway {
           : { tools: { listChanged: true } }),
         ...(offered.resources === undefined
           ? {}
-          : { resources: { listChanged: true } }),
+          : {
+              resources: {
+                listChanged: true,
+                ...(offered.resources.subscribe === true
+                  ? { subscribe: true }
+                  : {}),
+              },
+            }),
         ...(offered.prompts === undefined
           ? {}
           : { prompts: { listChanged: true } }),
         ...(mayComplete(offered) ? { completions: {} } : {}),
+        ...(offered.logging === undefined ? {} : { logging: {} }),
         ...(offered.extensions === undefined || !hasKeys(offered.extensions)
           ? {}
           : { extensions: offered.extensions }),
@@ -1578,9 +1733,10 @@ export function createGateway(options: GatewayOptions): Gateway {
     }
     const always: ServerCapabilities = {
       tools: { listChanged: true },
-      resources: { listChanged: true },
+      resources: { listChanged: true, subscribe: true },
       prompts: { listChanged: true },
       completions: {},
+      logging: {},
     };
     if (!exact) return always;
     const settled = await Promise.allSettled(
@@ -1680,6 +1836,37 @@ export function createGateway(options: GatewayOptions): Gateway {
           : {}),
       };
     };
+    let sessionLevel: LoggingLevel | undefined;
+    const logRouteOf = (context: ServerContext): LogRoute | null => {
+      if (capabilities.logging === undefined) return null;
+      let threshold: LoggingLevel | undefined = sessionLevel;
+      if (era === "modern") {
+        const asked = z
+          .looseObject({ [LOG_LEVEL_KEY]: logLevelSchema })
+          .safeParse(context.mcpReq.envelope);
+        if (!asked.success) return null;
+        threshold = asked.data[LOG_LEVEL_KEY];
+      }
+      const { notify } = context.mcpReq;
+      return {
+        threshold,
+        upstreamLevel: threshold,
+        send: (message, slug) =>
+          void notify({
+            method: "notifications/message",
+            params: prefixedLogger(
+              message,
+              resolved.kind === "aggregate" ? slug : null,
+            ),
+          }).catch(() => undefined),
+      };
+    };
+    if (era === "legacy" && capabilities.logging !== undefined) {
+      server.setRequestHandler("logging/setLevel", (request) => {
+        sessionLevel = request.params.level;
+        return {};
+      });
+    }
     const missingElicitation = (error: UnanswerableError): ProtocolError =>
       new ProtocolError(
         ProtocolErrorCode.MissingRequiredClientCapability,
@@ -1688,9 +1875,12 @@ export function createGateway(options: GatewayOptions): Gateway {
           requiredCapabilities: { elicitation: {} },
         },
       );
-    const guard = async <T>(run: () => Promise<T>): Promise<T> => {
+    const guard = async <T>(
+      context: ServerContext,
+      run: () => Promise<T>,
+    ): Promise<T> => {
       try {
-        return await run();
+        return await withLogRoute(logRouteOf(context), run);
       } catch (error) {
         if (error instanceof UnanswerableError) throw missingElicitation(error);
         if (
@@ -1722,12 +1912,16 @@ export function createGateway(options: GatewayOptions): Gateway {
       server.setRequestHandler("tools/list", async (request, context) => {
         if (resolved.kind === "aggregate") {
           const { tools } = await listTools(scope);
+          const page = pager.page("tools/list", tools, request.params?.cursor);
           return {
-            tools: tools.map(({ name, connection, tool }) => ({
+            tools: page.items.map(({ name, connection, tool }) => ({
               ...withoutHeaderAnnotations(tool),
               name,
               title: tool.title ?? `${connection.name}: ${tool.name}`,
             })),
+            ...(page.nextCursor === undefined
+              ? {}
+              : { nextCursor: page.nextCursor }),
           };
         }
         const client = await relayClient(
@@ -1749,7 +1943,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       server.setRequestHandler("tools/call", (request, context) => {
         const args = request.params.arguments ?? {};
         const caller = callerOf(context);
-        return guard(() =>
+        return guard(context, () =>
           withSignIn(
             principal,
             caller.signal,
@@ -1803,22 +1997,40 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (capabilities.resources !== undefined) {
       if (resolved.kind === "aggregate") {
         server.setRequestHandler("resources/list", async (request) => {
-          rejectCursor(request.params?.cursor);
           const { resources } = await listResources(scope);
-          return { resources: resources.map((entry) => entry.item) };
+          const page = pager.page(
+            "resources/list",
+            resources.map((entry) => entry.item),
+            request.params?.cursor,
+          );
+          return {
+            resources: page.items,
+            ...(page.nextCursor === undefined
+              ? {}
+              : { nextCursor: page.nextCursor }),
+          };
         });
         server.setRequestHandler(
           "resources/templates/list",
           async (request) => {
-            rejectCursor(request.params?.cursor);
             const { templates } = await listResources(scope);
-            return { resourceTemplates: templates.map((entry) => entry.item) };
+            const page = pager.page(
+              "resources/templates/list",
+              templates.map((entry) => entry.item),
+              request.params?.cursor,
+            );
+            return {
+              resourceTemplates: page.items,
+              ...(page.nextCursor === undefined
+                ? {}
+                : { nextCursor: page.nextCursor }),
+            };
           },
         );
         server.setRequestHandler("resources/read", (request, context) => {
           const caller = callerOf(context);
           const { uri } = request.params;
-          return guard(() =>
+          return guard(context, () =>
             withSignIn(
               principal,
               caller.signal,
@@ -1866,7 +2078,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         );
         server.setRequestHandler("resources/read", (request, context) => {
           const caller = callerOf(context);
-          return guard(() =>
+          return guard(context, () =>
             readThrough(
               upstream,
               request.params.uri,
@@ -1878,17 +2090,60 @@ export function createGateway(options: GatewayOptions): Gateway {
       }
     }
 
+    if (era === "legacy" && capabilities.resources?.subscribe === true) {
+      const watching = new Map<string, () => void>();
+      server.setRequestHandler("resources/subscribe", async (request) => {
+        const { uri } = request.params;
+        if (watching.has(uri)) return {};
+        const found = await watchTarget(resolved, uri, scope);
+        const release = await resourceSubscriptions.watch(
+          found.upstream,
+          found.uri,
+          {
+            deliver: (updated) =>
+              void server
+                .sendResourceUpdated({
+                  uri:
+                    found.names === null ? updated : found.names.uri(updated),
+                })
+                .catch(() => undefined),
+          },
+        );
+        if (watching.has(uri)) release();
+        else watching.set(uri, release);
+        return {};
+      });
+      server.setRequestHandler("resources/unsubscribe", (request) => {
+        watching.get(request.params.uri)?.();
+        watching.delete(request.params.uri);
+        return {};
+      });
+      server.onclose = () => {
+        for (const release of watching.values()) release();
+        watching.clear();
+      };
+    }
+
     if (capabilities.prompts !== undefined) {
       if (resolved.kind === "aggregate") {
         server.setRequestHandler("prompts/list", async (request) => {
-          rejectCursor(request.params?.cursor);
           const { prompts } = await listPrompts(scope);
-          return { prompts: prompts.map((entry) => entry.item) };
+          const page = pager.page(
+            "prompts/list",
+            prompts.map((entry) => entry.item),
+            request.params?.cursor,
+          );
+          return {
+            prompts: page.items,
+            ...(page.nextCursor === undefined
+              ? {}
+              : { nextCursor: page.nextCursor }),
+          };
         });
         server.setRequestHandler("prompts/get", (request, context) => {
           const caller = callerOf(context);
           const { name } = request.params;
-          return guard(() =>
+          return guard(context, () =>
             withSignIn(
               principal,
               caller.signal,
@@ -1925,7 +2180,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         );
         server.setRequestHandler("prompts/get", (request, context) => {
           const caller = callerOf(context);
-          return guard(() =>
+          return guard(context, () =>
             promptThrough(
               upstream,
               request.params.name,
@@ -2099,6 +2354,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     },
     {
       legacy: "reject",
+      bus,
       keepAliveMs: KEEP_ALIVE_MS,
       onerror: (error) => log("downstream-error", { error: error.message }),
     },
@@ -2206,16 +2462,34 @@ export function createGateway(options: GatewayOptions): Gateway {
           return jsonRpcError(404, -32001, "Connection not found");
         }
         const method = request.headers.get("mcp-method");
-        const fetched = modern.fetch(request, {
-          authInfo: {
-            token: principal.tokenId,
-            clientId: "bb",
-            scopes: [],
-            extra: { view, principal } satisfies z.infer<
-              typeof requestContextSchema
-            >,
-          },
-        });
+        const listening =
+          method === "subscriptions/listen"
+            ? await listenScope(request, view, principal)
+            : null;
+        const serve = (): Promise<Response> =>
+          modern.fetch(request, {
+            authInfo: {
+              token: principal.tokenId,
+              clientId: "bb",
+              scopes: [],
+              extra: { view, principal } satisfies z.infer<
+                typeof requestContextSchema
+              >,
+            },
+          });
+        const fetched =
+          listening === null
+            ? serve()
+            : listenScopes.run(listening, serve).then(
+                (response) => {
+                  if (!listening.bound) listening.release();
+                  return response;
+                },
+                (error: unknown) => {
+                  listening.release();
+                  throw error;
+                },
+              );
         const answer =
           method === null || CORE_METHODS.has(method)
             ? fetched
@@ -2376,6 +2650,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       upstreams.delete(connectionId);
       for (const kind of CATALOG_KINDS) stale[kind].delete(connectionId);
       closeCallerSessions(connectionId);
+      resourceSubscriptions.forget(connectionId);
       if (held !== undefined) await held.upstream.close();
       for (const kind of CATALOG_KINDS) announce(kind);
     },

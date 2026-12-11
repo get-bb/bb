@@ -58,6 +58,8 @@ export function createTestRig(input: {
       | "now"
       | "parkTtlMs"
       | "taskHoldMs"
+      | "toolsPageSize"
+      | "listPageSize"
     >
   >;
 
@@ -66,6 +68,9 @@ export function createTestRig(input: {
   skills?: string[];
   toolsOnly?: string[];
   tasks?: string[];
+  subscriptions?: string[];
+  logging?: string[];
+  pageSize?: Record<string, number>;
 
   bridgeTools?: boolean;
 
@@ -86,6 +91,11 @@ export function createTestRig(input: {
       toolsOnly: input.toolsOnly?.includes(slug) === true,
       tasks: input.tasks?.includes(slug) === true,
       bridgeTools: input.bridgeTools === true,
+      subscriptions: input.subscriptions?.includes(slug) === true,
+      logging: input.logging?.includes(slug) === true,
+      ...(input.pageSize?.[slug] === undefined
+        ? {}
+        : { pageSize: input.pageSize[slug] }),
       ...(required === undefined ? {} : { requireHeader: required }),
     });
     servers[slug] = server;
@@ -231,8 +241,11 @@ export async function modernRequest(
     params: Record<string, unknown>;
     elicitation?: boolean | "url";
     extensions?: Record<string, Record<string, unknown>>;
+    logLevel?: string;
   },
-): Promise<z.infer<typeof rpcReplySchema> & { status: number }> {
+): Promise<
+  z.infer<typeof rpcReplySchema> & { status: number; messages: unknown[] }
+> {
   const named = input.params.name ?? input.params.taskId ?? input.params.uri;
   const name: Record<string, string> =
     typeof named === "string" ? { "mcp-name": named } : {};
@@ -267,6 +280,9 @@ export async function modernRequest(
               version: "1.0.0",
             },
             "io.modelcontextprotocol/clientCapabilities": capabilities,
+            ...(input.logLevel === undefined
+              ? {}
+              : { "io.modelcontextprotocol/logLevel": input.logLevel }),
           },
         },
       }),
@@ -275,15 +291,16 @@ export async function modernRequest(
     input.principal,
   );
   const body = await response.text();
-  const data = body
+  const lines = body
     .split(/\r?\n/u)
     .filter((line) => line.startsWith("data:"))
     .map((line) => line.slice(5).trim())
-    .filter((line) => line !== "")
-    .at(-1);
+    .filter((line) => line !== "");
+  const data = lines.at(-1);
   return {
     ...rpcReplySchema.parse(JSON.parse(data ?? body)),
     status: response.status,
+    messages: lines.slice(0, -1).map((line): unknown => JSON.parse(line)),
   };
 }
 
