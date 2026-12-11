@@ -158,11 +158,15 @@ it("a machine sign-in set from a terminal serves a native agent and bb harness, 
     machine: { clientId: "bb-machine", kind: "secret", refusedAt: null },
   });
 
-  const agent = await rig.startNativeAgent({ waitForTool: "notes__echo" });
-  const listed = Tools.parse(await agent.result("tools/list")).tools.map(
-    (tool) => tool.name,
-  );
-  expect(listed).toContain("notes__echo");
+  const agent = await rig.startNativeAgent();
+  const toolNames = async (): Promise<string[]> =>
+    Tools.parse(await agent.result("tools/list")).tools.map(
+      (tool) => tool.name,
+    );
+  await expect
+    .poll(toolNames, { timeout: 20000, interval: 200 })
+    .toContain("notes__echo");
+  const listed = await toolNames();
   expect(listed).not.toContain("notes__sign_in");
   expect(
     JSON.stringify(
