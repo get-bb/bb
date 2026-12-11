@@ -5,6 +5,8 @@ server:
   # The suite wants the inputRequests key "user_name". A 2025-11-25 server asks
   # with elicitation/create, which has no key, so bb names it ("question").
   # ignore-extra-params sends "user_name" without asking first, so bb asks.
+  # That is a WARNING, not a failure: the summary line shows "1 passed, 0
+  # failed", but the baseline check counts a warning as unexpected.
   - input-required-result-basic-elicitation
   - input-required-result-ignore-extra-params
   # The twin asks for a name, a greeting and the roots at once. bb asks a
