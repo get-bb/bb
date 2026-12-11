@@ -158,7 +158,7 @@ export function SecondaryPanelTabStrip({
   } = useDragClickSuppression();
   const dragDisabled = tabs.length < 2;
   const mouseSensor = useSensor(MouseSensor, {
-    activationConstraint: { distance: PANEL_TAB_DRAG_DISTANCE_PX },
+    activationConstraint: { distance: { x: PANEL_TAB_DRAG_DISTANCE_PX } },
   });
   const touchSensor = useSensor(
     isPanelOpen && !dragDisabled ? TouchSensor : InertTouchSensor,

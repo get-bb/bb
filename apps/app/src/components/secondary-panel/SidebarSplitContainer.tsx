@@ -546,10 +546,7 @@ export function SidebarSplitContainer({
           const dy = y - startY;
           if (Math.hypot(dx, dy) <= PANEL_TAB_DRAG_DISTANCE_PX) return false;
           return (
-            Math.abs(dy) > Math.abs(dx) ||
-            chromeRect === null ||
-            y < chromeRect.top ||
-            y > chromeRect.bottom
+            chromeRect === null || y < chromeRect.top || y > chromeRect.bottom
           );
         },
         decide: (targetPaneId, zone) => {
