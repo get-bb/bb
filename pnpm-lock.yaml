@@ -1458,6 +1458,9 @@ importers:
       '@bb/client-core':
         specifier: workspace:*
         version: link:../../packages/client-core
+      '@bb/host-daemon':
+        specifier: workspace:*
+        version: link:../host-daemon
       '@bb/scripts':
         specifier: workspace:*
         version: link:../../packages/scripts

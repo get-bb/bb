@@ -1278,7 +1278,11 @@ export function createAgentRuntime(options: AgentRuntimeOptions): AgentRuntime {
       );
       return { servers: [], dropped: [], plugins: new Set() };
     }
-    return resolveThreadMcpServers(args.mcpServers, options.shellEnv);
+    return resolveThreadMcpServers(
+      args.mcpServers,
+      options.shellEnv,
+      options.pluginRouteProxy,
+    );
   }
 
   function emitDroppedMcpServers(args: {

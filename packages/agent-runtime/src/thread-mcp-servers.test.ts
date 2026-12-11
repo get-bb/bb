@@ -43,6 +43,60 @@ describe("resolveThreadMcpServers", () => {
     });
   });
 
+  it("addresses an admitted plugin route through the plugin route proxy and leaves BB_SERVER_URL to the rest", () => {
+    const admitted: string[] = [];
+    const otherRoute = {
+      name: "other",
+      url: { serverPath: "/api/v1/plugins/other/http/mcp" },
+      headers: {},
+      source: { plugin: "other" },
+    };
+    expect(
+      resolveThreadMcpServers(
+        [routeServer, otherRoute, remoteServer],
+        { BB_SERVER_URL: "http://127.0.0.1:4100" },
+        {
+          url: "http://127.0.0.1:4200",
+          admit: (serverPath) => {
+            admitted.push(serverPath);
+            return serverPath.startsWith("/api/v1/plugins/gateway/");
+          },
+        },
+      ).servers.map((server) => server.url),
+    ).toEqual([
+      "http://127.0.0.1:4200/api/v1/plugins/gateway/http/mcp",
+      "http://127.0.0.1:4100/api/v1/plugins/other/http/mcp",
+      "https://docs.example/mcp",
+    ]);
+    expect(admitted).toEqual([
+      "/api/v1/plugins/gateway/http/mcp",
+      "/api/v1/plugins/other/http/mcp",
+    ]);
+  });
+
+  it("keeps an admitted plugin route when the machine has no server URL", () => {
+    expect(
+      resolveThreadMcpServers(
+        [routeServer],
+        {},
+        {
+          url: "http://127.0.0.1:4200",
+          admit: () => true,
+        },
+      ),
+    ).toEqual({
+      servers: [
+        {
+          type: "http",
+          name: "bb",
+          url: "http://127.0.0.1:4200/api/v1/plugins/gateway/http/mcp",
+          headers: { "x-gateway-token": "token-1" },
+        },
+      ],
+      dropped: [],
+    });
+  });
+
   it("drops a plugin route when the machine has no server URL, and keeps the rest", () => {
     expect(resolveThreadMcpServers([routeServer, remoteServer], {})).toEqual({
       servers: [

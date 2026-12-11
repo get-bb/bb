@@ -4,6 +4,7 @@ export type {
   AgentRuntime,
   AgentRuntimeBridgeLaunch,
   AgentRuntimeOptions,
+  AgentRuntimePluginRouteProxy,
   AgentRuntimeProcessExitInfo,
   AgentRuntimeProviderSession,
   AgentRuntimeSkillRoot,
