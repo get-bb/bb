@@ -39,7 +39,6 @@
   "apps/desktop/src/desktop-dialog-window.ts",
   "apps/host-daemon/src/command-handlers/discover-repos.test.ts",
   "apps/host-daemon/src/enroll.test.ts",
-  "apps/host-daemon/src/machine-auth-proxy.ts",
   "apps/host-daemon/src/workspace-resolution.ts",
   "apps/mobile/src/data/notifications/push-contract.ts",
   "apps/mobile/src/theme/theme.native.ts",
