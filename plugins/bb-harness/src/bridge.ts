@@ -39,6 +39,7 @@ import {
 import type { StopLedger } from "./machine-tools.js";
 import type { NestedCalls } from "./nested-calls.js";
 import type { PluginTools } from "./plugin-tools.js";
+import { attachEnvironmentUpdate } from "./prompt-sections.js";
 import { jobViewDeltas } from "./job-view.js";
 import {
   scriptJobTaskIds,
@@ -108,7 +109,11 @@ export interface PiBridgeArgs {
   agent?: AgentChoices;
   nested?: NestedCalls;
   pluginTools?: PluginTools;
-  agentChange?(turn: TurnAgentInput): Promise<AgentChange>;
+  restorePrompt?(
+    harness: Harness,
+    conversationId: ConversationId,
+  ): Promise<void>;
+  agentChange?(turn: TurnAgentInput): Promise<TurnAgentChange>;
   messageFor?(params: TurnStartParams, model: ModelRef): Promise<MessageOf>;
   idle?: Pick<IdleCompaction, "start" | "forget" | "dispose">;
   jobs?: Pick<ScriptJobs, "sweep" | "stopAll" | "list" | "stop" | "show">;
@@ -116,8 +121,14 @@ export interface PiBridgeArgs {
 }
 
 export interface TurnAgentInput {
+  conversation: Conversation;
+  model: ModelRef;
   pluginToolExtensions: readonly Extension[];
   instructions: string;
+}
+
+export interface TurnAgentChange extends AgentChange {
+  environmentUpdate?: string | undefined;
 }
 
 export interface AgentChoices {
@@ -357,12 +368,17 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
     ];
   }
 
-  async function piInputFor(params: TurnStartParams, model: ModelRef) {
+  async function piInputFor(
+    params: TurnStartParams,
+    model: ModelRef,
+    environmentUpdate?: string,
+  ) {
     const message = await args.messageFor?.(params, model);
+    const base = message?.content ?? promptText(params.input);
     return {
       input: {
         type: "input" as const,
-        content: message?.content ?? promptText(params.input),
+        content: attachEnvironmentUpdate(base, environmentUpdate),
         requestId: params.clientRequestId,
       },
       warnings: message?.warnings ?? [],
@@ -567,6 +583,7 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       return false;
     }
     await args.pluginTools?.restore(harness, conversation.id);
+    await args.restorePrompt?.(harness, conversation.id);
     const agent = await conversation.agent(PI_CONTEXT);
     await args.nested?.preload(harness, conversation.id);
     track(threadId, {
@@ -887,19 +904,23 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
       const { model } = settings;
       args.stops?.clear(conversation.id);
       args.nested?.clear(conversation.id);
+      const change = await args.agentChange?.({
+        conversation,
+        model,
+        pluginToolExtensions:
+          args.pluginTools?.use(conversation.id, params.dynamicTools) ?? [],
+        instructions: params.options.instructions ?? "",
+      });
+      const { environmentUpdate, ...agentPatch } = change ?? {};
       await conversation.configure(
         {
           ...settings,
-          ...(await args.agentChange?.({
-            pluginToolExtensions:
-              args.pluginTools?.use(conversation.id, params.dynamicTools) ?? [],
-            instructions: params.options.instructions ?? "",
-          })),
+          ...agentPatch,
         },
         PI_CONTEXT,
       );
       await args.pluginTools?.remember(await server.current(), conversation);
-      const message = await piInputFor(params, model);
+      const message = await piInputFor(params, model, environmentUpdate);
       const submission = await conversation.submit(
         {
           ...message.input,

@@ -10,6 +10,7 @@ import {
   type Harness,
   type JsonObject,
   type ToolExecutionResult,
+  type ToolNamespace,
   type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import type {
@@ -21,7 +22,9 @@ import { DEFAULT_TOOL_PRESENTER, type ToolPresenter } from "./translate.js";
 
 export type OfferedPluginTool = Parameters<
   experimental_PluginServerBridge["turnStart"]
->[0]["dynamicTools"][number];
+>[0]["dynamicTools"][number] & {
+  namespace?: ToolNamespace;
+};
 
 type CallTool = experimental_PluginServerBridgeHost["callTool"];
 type ToolCallResponse = Awaited<ReturnType<CallTool>>;
@@ -67,9 +70,37 @@ function parametersOf(tool: OfferedPluginTool): object {
     : { type: "object", properties: {} };
 }
 
+function compareStrings(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+export function namespaceNameOf(tool: OfferedPluginTool): string {
+  return tool.namespace?.name ?? PLUGIN_TOOLS_NAMESPACE.name;
+}
+
+export function sortOfferedPluginTools(
+  tools: readonly OfferedPluginTool[],
+): OfferedPluginTool[] {
+  return [...tools].sort((left, right) => {
+    const byNamespace = compareStrings(
+      namespaceNameOf(left),
+      namespaceNameOf(right),
+    );
+    return byNamespace !== 0
+      ? byNamespace
+      : compareStrings(left.name, right.name);
+  });
+}
+
 export function pluginToolExtensionName(tool: OfferedPluginTool): string {
   const digest = createHash("sha256")
-    .update(JSON.stringify([tool.description, tool.inputSchema ?? null]))
+    .update(
+      JSON.stringify(
+        tool.namespace === undefined
+          ? [tool.description, tool.inputSchema ?? null]
+          : [tool.description, tool.inputSchema ?? null, tool.namespace],
+      ),
+    )
     .digest("hex")
     .slice(0, 16);
   return `${EXTENSION_PREFIX}/${tool.name}/${digest}`;
@@ -164,7 +195,7 @@ export function createPluginTools(args: PluginToolsArgs): PluginTools {
     };
     const extension = defineExtension({
       name,
-      namespace: PLUGIN_TOOLS_NAMESPACE,
+      namespace: offered.namespace ?? PLUGIN_TOOLS_NAMESPACE,
       tools: [tool],
       hooks: [
         hook(ToolTask, {
@@ -220,7 +251,7 @@ export function createPluginTools(args: PluginToolsArgs): PluginTools {
       names.add(tool.name);
       kept.push(storable(tool));
     }
-    return kept;
+    return sortOfferedPluginTools(kept);
   }
 
   function set(

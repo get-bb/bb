@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { BB_SKILL_NAME } from "./bb-tool.js";
 import {
   JOB_TIMEOUT_MAX_MS,
@@ -77,8 +78,97 @@ const HOW = `Work the way a careful engineer would: look before you change somet
 
 export interface PromptAdditions {
   webSearch?: boolean;
-  pluginTools?: boolean;
   more?: string;
+}
+
+export interface InstructionSection {
+  readonly key: string;
+  readonly content: string;
+}
+
+export const PREAMBLE_SECTION_KEY = "bb_instructions_preamble";
+
+const SAFE_KEY_SEGMENT = /^[a-z0-9-]+$/u;
+const PLUGIN_TOOL_HEADER =
+  /^The following instructions come from the BB plugin "([^"]+)" for its tool "([^"]+)":$/u;
+const PLUGIN_HEADER =
+  /^The following (dynamic )?instructions come from the BB plugin "([^"]+)":$/u;
+const USER_INSTRUCTIONS_HEADER =
+  /^The following user instructions come from ([^:\n]+):$/u;
+const FOLDER_INSTRUCTIONS_HEADER =
+  /^The following folder instructions come from ([^:\n]+):$/u;
+
+function keySegment(value: string): string {
+  if (SAFE_KEY_SEGMENT.test(value)) {
+    return value;
+  }
+  const cleaned = value
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/gu, "_")
+    .replace(/^_+|_+$/gu, "");
+  const hash = createHash("sha256").update(value).digest("hex").slice(0, 8);
+  return cleaned.length > 0 ? `${cleaned}_${hash}` : `k_${hash}`;
+}
+
+function sectionKeyForHeader(line: string): string | undefined {
+  const toolMatch = PLUGIN_TOOL_HEADER.exec(line);
+  if (toolMatch?.[1] !== undefined && toolMatch[2] !== undefined) {
+    return `plugin_${keySegment(toolMatch[1])}_tool_${keySegment(toolMatch[2])}`;
+  }
+  const pluginMatch = PLUGIN_HEADER.exec(line);
+  if (pluginMatch?.[2] !== undefined) {
+    return pluginMatch[1] !== undefined
+      ? `plugin_${keySegment(pluginMatch[2])}_dynamic`
+      : `plugin_${keySegment(pluginMatch[2])}`;
+  }
+  const userMatch = USER_INSTRUCTIONS_HEADER.exec(line);
+  if (userMatch?.[1] !== undefined) {
+    return `user_instructions_${keySegment(userMatch[1])}`;
+  }
+  const folderMatch = FOLDER_INSTRUCTIONS_HEADER.exec(line);
+  if (folderMatch?.[1] !== undefined) {
+    return `folder_instructions_${keySegment(folderMatch[1])}`;
+  }
+  return undefined;
+}
+
+export function splitInstructionSections(more: string): InstructionSection[] {
+  const trimmed = more.trim();
+  if (trimmed.length === 0) {
+    return [];
+  }
+  const lines = trimmed.split(/\r?\n/u);
+  const raw: { key: string; lines: string[] }[] = [];
+  const seenKeys = new Map<string, number>();
+
+  const uniqueKey = (base: string): string => {
+    const count = (seenKeys.get(base) ?? 0) + 1;
+    seenKeys.set(base, count);
+    return count === 1 ? base : `${base}_${count}`;
+  };
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    const previousBlank = index === 0 || (lines[index - 1] ?? "").trim() === "";
+    const headerKey = previousBlank ? sectionKeyForHeader(line) : undefined;
+    if (headerKey !== undefined) {
+      raw.push({ key: uniqueKey(headerKey), lines: [line] });
+      continue;
+    }
+    const current = raw.at(-1);
+    if (current === undefined) {
+      raw.push({ key: uniqueKey(PREAMBLE_SECTION_KEY), lines: [line] });
+    } else {
+      current.lines.push(line);
+    }
+  }
+
+  return raw
+    .map((entry) => ({
+      key: entry.key,
+      content: entry.lines.join("\n").trim(),
+    }))
+    .filter((entry) => entry.content.length > 0);
 }
 
 export function systemPromptFor(
@@ -96,7 +186,7 @@ export function systemPromptFor(
     SKILLS,
     mode === "direct" ? BB_COMMAND : `${BB_COMMAND} ${BB_COMMAND_OR_TOOL}`,
     additions.webSearch === true ? WEB : null,
-    additions.pluginTools === true ? PLUGIN_TOOLS : null,
+    PLUGIN_TOOLS,
     HOW,
     more.length > 0 ? more : null,
   ]

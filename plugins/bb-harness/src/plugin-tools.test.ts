@@ -45,10 +45,10 @@ describe("the tools other plugins add to bb harness", () => {
     const first = tools.use(ONE, [offered("note"), offered("ask")]);
     const second = tools.use(TWO, [offered("note")]);
     expect(first.map((extension) => extension.name)).toEqual([
-      pluginToolExtensionName(offered("note")),
       pluginToolExtensionName(offered("ask")),
+      pluginToolExtensionName(offered("note")),
     ]);
-    expect(second[0]).toBe(first[0]);
+    expect(second[0]).toBe(first[1]);
     expect(installed).toHaveLength(2);
   });
 
