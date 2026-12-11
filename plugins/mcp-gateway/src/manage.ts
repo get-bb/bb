@@ -879,7 +879,7 @@ export function createManage(deps: ManageDependencies): Manage {
     const entered = await askSecrets(context, proposal, {
       connectionName: input.connectionName,
       title: `Client credentials for ${input.connectionName}`,
-      description: `bb signs in to ${hostOf(input.url)} as itself with these, not as you: every agent allowed to use ${input.connectionName} acts with this sign-in. The agent never sees them.`,
+      description: `bb signs in to ${hostOf(input.url)} as itself with these, not as you. A machine sign-in acts for bb, not for a person: every agent that can use this connection (see Who can use it) acts with these credentials. The agent never sees them.`,
       specs: [
         {
           name: "Client ID",
@@ -949,7 +949,7 @@ export function createManage(deps: ManageDependencies): Manage {
         : "A client ID and private key (machine sign-in), which you enter next",
       {
         detail:
-          "bb signs in as itself, not as you: every agent allowed to use this connection acts with this sign-in.",
+          "A machine sign-in acts for bb, not for a person: every agent that can use this connection (see Who can use it) acts with these credentials.",
       },
     );
 
