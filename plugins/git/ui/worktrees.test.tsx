@@ -16,13 +16,19 @@ import {
 } from "@bb/test-helpers/domain-fixtures";
 import {
   GIT_DIFF_TAB_ID,
+  GIT_SHOW_CHANGES_SETTING,
   type DiffFileEntry,
   type GitDiffRepo,
   type GitStatusRow,
 } from "../contract.js";
 import { gitRpcContract } from "../rpc-contract.js";
 import { countOtherRepoChanges } from "../server/other-repo-changes.js";
-import { makeWorkspaceStatus, makeWorkspaceWorkingTree } from "../testing.js";
+import {
+  makeWorkspaceMergeBase,
+  makeWorkspaceStatus,
+  makeWorkspaceWorkingTree,
+} from "../testing.js";
+import { GitChangesContextCardRow } from "./context-card/GitChangesContextCardRow.js";
 import { WorktreesContextCardSection } from "./context-card/WorktreesContextCardSection.js";
 import { DiffTab } from "./diff/DiffTab.js";
 import { useDiffTabVisible } from "./diff/diff-tab-visible.js";
@@ -111,6 +117,29 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
     machine: "chinamax",
     name: "bb/flaky",
     status: { outcome: "available", workspace: dirty(4, 12, 4) },
+  },
+  "env-pr": {
+    machine: "bee",
+    name: "bb/pr-follow-up",
+    status: {
+      outcome: "available",
+      workspace: {
+        ...dirty(4, 217, 33),
+        mergeBase: makeWorkspaceMergeBase({
+          hasCommittedUnmergedChanges: true,
+          aheadCount: 1,
+          fileCount: 3,
+          insertions: 223,
+          deletions: 3,
+        }),
+        allChanges: {
+          insertions: 407,
+          deletions: 3,
+          lineStatsComplete: true,
+          fileCount: 4,
+        },
+      },
+    },
   },
   "env-clean": {
     machine: "bee",
@@ -309,7 +338,7 @@ function renderDiff(workEnvironmentIds: readonly string[]) {
 }
 
 describe("the Worktrees section of the thread context card", () => {
-  it("lists usable worktrees first by name, with their machine when they span machines, and their uncommitted lines or the state that stops bb reading them", async () => {
+  it("lists usable worktrees first by name, with their machine when they span machines, and their changed lines or the state that stops bb reading them", async () => {
     const rendered = renderCard([
       "env-paused",
       "env-ui",
@@ -330,6 +359,27 @@ describe("the Worktrees section of the thread context card", () => {
     expect(screen.getByText("Worktrees")).toBeTruthy();
     expect(callsAbout(rendered, "env-paused")).toEqual([]);
     expect(callsAbout(rendered, "env-setup")).toEqual([]);
+  });
+
+  it("counts a worktree's commits and uncommitted edits together, as the Changes row above it does", async () => {
+    renderSlot(
+      {
+        component: (props) => (
+          <>
+            <GitChangesContextCardRow {...props} />
+            <WorktreesContextCardSection {...props} />
+          </>
+        ),
+      },
+      { threadId: THREAD_ID, projectId: "proj-1", environment: null },
+      {
+        ...options(["env-pr"]),
+        settings: { [GIT_SHOW_CHANGES_SETTING]: true },
+      },
+    );
+
+    await waitFor(() => expect(rows()).toEqual(["pr-follow-up+407 -3"]));
+    expect(screen.getByTitle("All changes: 4 files, +407 -3")).toBeTruthy();
   });
 
   it("opens the Diff tab on the worktree whose row is clicked", async () => {

@@ -24,7 +24,6 @@ import {
 import { useGitOtherRepoChanges, useGitWorkspaces } from "./queries.js";
 import {
   formatChangeSummary,
-  selectWorkspaceChangedFilesSection,
   toChangeTally,
 } from "./workspace-change-summary.js";
 
@@ -259,12 +258,8 @@ export function worktreeChangeTally(
   otherRepos: readonly GitRepoChanges[] | null,
 ): ChangeTally | null {
   if (workspace === undefined && otherRepos === null) return null;
-  const section =
-    workspace === undefined
-      ? null
-      : selectWorkspaceChangedFilesSection(workspace);
   return addTallies(
-    section === null ? NO_CHANGES : toChangeTally(section.stats),
+    workspace === undefined ? NO_CHANGES : toChangeTally(workspace.allChanges),
     sumRepoChanges(otherRepos),
   );
 }

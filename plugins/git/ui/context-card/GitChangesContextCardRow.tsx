@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import {
   experimental_ThreadContextCardRow as ThreadContextCardRow,
   experimental_useAppPanel as useAppPanel,
@@ -10,18 +9,12 @@ import {
   toChangeTally,
 } from "../workspace-change-summary.js";
 import { GIT_DIFF_TAB_ID } from "../../contract.js";
+import { useGitStatus, useShowGitChanges } from "../queries.js";
 import {
-  useGitStatus,
-  useGitWorkspaces,
-  useShowGitChanges,
-} from "../queries.js";
-import {
-  addTallies,
-  NO_CHANGES,
   pickWorktree,
-  sumRepoChanges,
   sumWorktreeChanges,
   ThreadWorktrees,
+  useWorktreeTallies,
   type ChangeTally,
   type Worktree,
 } from "../worktrees.js";
@@ -70,22 +63,12 @@ function WorktreesChangesTotal({
   threadId: string;
   worktrees: readonly Worktree[];
 }) {
-  const usable = useMemo(
-    () => worktrees.filter((worktree) => worktree.unavailable === null),
-    [worktrees],
-  );
-  const workspaces = useGitWorkspaces(
-    useMemo(() => usable.map((worktree) => worktree.id), [usable]),
-  );
-  const changed = usable.flatMap((worktree) => {
-    const workspace = workspaces.get(worktree.id);
-    const tally = addTallies(
-      workspace === undefined
-        ? NO_CHANGES
-        : toChangeTally(workspace.allChanges),
-      sumRepoChanges(worktree.otherRepos),
-    );
-    return tally.filesCount === 0 ? [] : [{ worktree, tally }];
+  const tallies = useWorktreeTallies(worktrees);
+  const changed = worktrees.flatMap((worktree) => {
+    const tally = tallies.get(worktree.id);
+    return tally === undefined || tally.filesCount === 0
+      ? []
+      : [{ worktree, tally }];
   });
   const [first] = changed;
   if (first === undefined) return null;
