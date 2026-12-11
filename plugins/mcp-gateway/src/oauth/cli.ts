@@ -1,6 +1,7 @@
 import { PluginCliError, cliCommand } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { ConnectionError } from "../connections.js";
+import { machineSetupProblem } from "../settings-text.js";
 import { SignInError } from "./errors.js";
 import {
   clientCredentialsInputSchema,
@@ -169,9 +170,9 @@ export function signInCommands(signIn: SignInService) {
           }
           return {
             exitCode: result.ok ? 0 : 1,
-            stdout: result.ok
-              ? "Stored. bb got a token with them; the secret is never printed."
-              : `Stored, but the server did not accept them: ${result.error ?? "no answer"}`,
+            stdout:
+              machineSetupProblem(parsed.data.connection, result) ??
+              "Stored. bb got a token with them; the secret is never printed.",
           };
         } catch (error) {
           return refuse(error);

@@ -551,6 +551,7 @@ describe("Settings: signing in as a machine", () => {
     issuer: "https://auth.notes.example",
     setAt: 1_900_000_000_000,
     refusedAt: null as number | null,
+    hasToken: true,
   };
 
   function machineWorld(
@@ -592,7 +593,12 @@ describe("Settings: signing in as a machine", () => {
               clientId: given.clientId,
               kind: given.privateKey === undefined ? "secret" : "key",
             } as typeof machine;
-            return { connection: notes.id, ok: true, error: null };
+            return {
+              connection: notes.id,
+              ok: true,
+              state: "signed_in",
+              error: null,
+            };
           },
           "connections.signOut": () => {
             state.machine = null;
@@ -671,6 +677,7 @@ describe("Settings: signing in as a machine", () => {
       "connections.setClientCredentials": () => ({
         connection: notes.id,
         ok: false,
+        state: "refused",
         error: "unknown client or wrong secret",
       }),
     });
@@ -687,6 +694,39 @@ describe("Settings: signing in as a machine", () => {
     expect((await slot.findByRole("alert")).textContent).toBe(
       "Stored, but Notes did not accept them: unknown client or wrong secret",
     );
+  });
+
+  it("says when bb could not reach the token endpoint, and shows that there is no token yet", async () => {
+    const { slot } = machineWorld(
+      { ...machine, hasToken: false },
+      {
+        "connections.setClientCredentials": () => ({
+          connection: notes.id,
+          ok: false,
+          state: "no_token",
+          error:
+            "bb couldn't reach auth.notes.example to get a token: connect ECONNREFUSED 203.0.113.7:443. bb will try again on the next call.",
+        }),
+      },
+    );
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    await slot.findByText(
+      /^As bb \(client bb-machine\) · client secret stored .+ · no token yet$/u,
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Change credentials" }));
+    fireEvent.change(slot.getByLabelText("Client ID"), {
+      target: { value: "bb-machine" },
+    });
+    fireEvent.change(
+      slot.getByLabelText("Client secret", { selector: "input" }),
+      { target: { value: "right" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Save and sign in" }));
+    const alert = (await slot.findByRole("alert")).textContent ?? "";
+    expect(alert).toBe(
+      "Stored, but bb couldn't reach auth.notes.example to get a token: connect ECONNREFUSED 203.0.113.7:443. bb will try again on the next call.",
+    );
+    expect(alert).not.toContain("did not accept");
   });
 
   it("shows refused credentials in the list and on the page, and forgets them", async () => {

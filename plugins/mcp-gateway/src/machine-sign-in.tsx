@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { KeyArea, KeyField } from "./key-field.js";
 import type { rpcContract } from "./server.js";
-import { machineLabel } from "./settings-text.js";
+import { machineLabel, machineSetupProblem } from "./settings-text.js";
 
 type Contract = typeof rpcContract;
 type Connection = StandardSchemaV1InferOutput<
@@ -73,10 +73,7 @@ export function MachineSignIn({
         ...(kind === "secret" ? { secret } : { privateKey }),
       });
       close();
-      if (!result.ok)
-        setError(
-          `Stored, but ${connection.name} did not accept them: ${result.error ?? "no answer"}`,
-        );
+      setError(machineSetupProblem(connection.name, result));
     } catch (saveError) {
       setError(errorMessage(saveError));
     }
