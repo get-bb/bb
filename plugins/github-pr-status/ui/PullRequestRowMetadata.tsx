@@ -21,6 +21,7 @@ import {
   getPullRequestMark,
   getPullRequestNextStep,
   type GithubCheckStatus,
+  type PullRequestMark,
 } from "./display";
 import { useRefetchOnShowAndFocus } from "./refetch-on-show";
 
@@ -161,11 +162,70 @@ export function PullRequestRowMetadata({
     return [row.pullRequest];
   });
   if (pullRequests.length === 0) return null;
+  const shown = pullRequests.slice(0, SHOWN_BADGES);
+  const more = pullRequests.slice(SHOWN_BADGES);
   return (
     <>
-      {pullRequests.map((pullRequest) => (
+      {shown.map((pullRequest) => (
         <PullRequestBadge key={pullRequest.url} pullRequest={pullRequest} />
       ))}
+      {more.length === 0 ? null : <MorePullRequestsBadge pullRequests={more} />}
     </>
+  );
+}
+
+const SHOWN_BADGES = 2;
+
+function worstMark(
+  pullRequests: readonly PullRequest[],
+): PullRequestMark | null {
+  const marks = pullRequests.map(getPullRequestMark);
+  if (marks.includes("blocked")) return "blocked";
+  return marks.includes("running") ? "running" : null;
+}
+
+function MorePullRequestsBadge({
+  pullRequests,
+}: {
+  pullRequests: readonly PullRequest[];
+}) {
+  const [hovered, setHovered] = useState(false);
+  const glyph = worstMark(pullRequests);
+  const label = [
+    `${pullRequests.length} more pull ${pullRequests.length === 1 ? "request" : "requests"}`,
+    glyph === "blocked" ? "one needs action" : null,
+    glyph === "running" ? "checks running" : null,
+  ]
+    .filter((part) => part !== null)
+    .join(", ");
+  const badge = (
+    <span
+      role="img"
+      aria-label={label}
+      data-more-pull-requests={pullRequests.length}
+      className="flex shrink-0 items-center gap-1 text-xs leading-3.5 tabular-nums"
+      onPointerEnter={hovered ? undefined : () => setHovered(true)}
+    >
+      <span className="text-subtle-foreground">+{pullRequests.length}</span>
+      {glyph === null ? null : <AttentionGlyph kind={glyph} />}
+    </span>
+  );
+  if (!hovered) return badge;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{badge}</TooltipTrigger>
+      <TooltipContent side="top" className="flex max-w-72 flex-col gap-1">
+        {pullRequests.map((pullRequest) => (
+          <div key={pullRequest.url} className="min-w-0">
+            <div className="truncate">
+              #{pullRequest.number} {pullRequest.title}
+            </div>
+            <div className="text-primary-foreground/75">
+              {describePullRequestStatus(pullRequest)}
+            </div>
+          </div>
+        ))}
+      </TooltipContent>
+    </Tooltip>
   );
 }
