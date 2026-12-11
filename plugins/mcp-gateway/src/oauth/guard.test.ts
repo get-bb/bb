@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { collectGarbage } from "../testing/harness.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { SignInError } from "./errors.js";
 import { addressKind, classifyAddress, createAddressGuard } from "./guard.js";
@@ -217,5 +218,38 @@ describe("the addresses a sign-in may reach", () => {
         body: "grant_type=authorization_code",
       },
     ]);
+  });
+
+  it("still aborts a streamed request after its response arrived and memory was collected", async () => {
+    let closed = false;
+    const server = createServer((req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("data: first\n\n");
+      req.socket.on("close", () => {
+        closed = true;
+      });
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const addr = server.address();
+    if (addr === null || typeof addr === "string") {
+      throw new Error("expected tcp server address");
+    }
+    const guard = createAddressGuard({
+      serverUrl: "http://127.0.0.1:3000/mcp",
+      resolve: at({}),
+    });
+    const abort = new AbortController();
+    const response = await guard.send(`http://127.0.0.1:${addr.port}/mcp`, {
+      method: "POST",
+      body: "{}",
+      signal: abort.signal,
+    });
+    expect(response.status).toBe(200);
+    await collectGarbage();
+    abort.abort();
+    await expect.poll(() => closed).toBe(true);
   });
 });
