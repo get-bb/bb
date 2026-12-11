@@ -2,16 +2,23 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { CompactViewportOverrideProvider } from "@bb/shared-ui/hooks/use-compact-viewport";
 import { CompactSecondaryPanelShelf } from "./CompactSecondaryPanelShelf";
 import { MobilePanelTabPager } from "./MobilePanelTabPager";
 import {
   getCompactSecondaryPanelPresentation,
   isCompactSecondaryPanelSwipeOpening,
 } from "@/components/ui/secondary-panel-shelf-visibility";
+import {
+  preloadSidebarMobile,
+  Sidebar,
+  SidebarInset,
+  SidebarProvider,
+} from "@/components/ui/sidebar";
 
-function createTouch(clientX: number, clientY: number): Touch {
-  return { identifier: 1, clientX, clientY } as Touch;
+function createTouch(clientX: number, clientY: number, identifier = 1): Touch {
+  return { identifier, clientX, clientY } as Touch;
 }
 
 function createTouchList(...touches: Touch[]): TouchList {
@@ -40,7 +47,70 @@ function fireTouch(
   fireEvent(target, event);
 }
 
+function firePointer(
+  target: Element | Window,
+  type: "pointerdown" | "pointermove" | "pointerup",
+  clientX: number,
+  clientY: number,
+  pointerId = 1,
+) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperties(event, {
+    pointerId: { value: pointerId },
+    pointerType: { value: "touch" },
+    isPrimary: { value: true },
+    button: { value: 0 },
+    clientX: { value: clientX },
+    clientY: { value: clientY },
+  });
+  fireEvent(target, event);
+}
+
+function renderSwipeOpenShelfBesideSidebar() {
+  Object.defineProperty(document.documentElement, "clientWidth", {
+    configurable: true,
+    value: 400,
+  });
+  const onOpen = vi.fn();
+  render(
+    <CompactViewportOverrideProvider isCompactViewport>
+      <SidebarProvider>
+        <Sidebar>Sidebar content</Sidebar>
+        <SidebarInset>
+          <div data-testid="main-body" />
+        </SidebarInset>
+        <CompactSecondaryPanelShelf
+          open={false}
+          onClose={vi.fn()}
+          onOpen={onOpen}
+          srLabel="Right panel"
+        >
+          <div data-testid="panel-body" />
+        </CompactSecondaryPanelShelf>
+      </SidebarProvider>
+    </CompactViewportOverrideProvider>,
+  );
+  const inset = document.querySelector<HTMLElement>('[data-sidebar="inset"]');
+  if (inset === null) throw new Error("missing inset");
+  return {
+    body: screen.getByTestId("main-body"),
+    inset,
+    onOpen,
+    shelf: screen.getByTestId("secondary-panel-shelf"),
+    sidebarState: () =>
+      document.querySelector<HTMLElement>('[data-sidebar="panel"]')?.dataset
+        .state,
+  };
+}
+
+beforeAll(async () => {
+  await preloadSidebarMobile();
+});
+
 afterEach(() => {
+  Reflect.deleteProperty(document.documentElement, "clientWidth");
+  if (vi.isFakeTimers()) vi.runOnlyPendingTimers();
+  vi.useRealTimers();
   cleanup();
   window.getSelection()?.removeAllRanges();
   vi.restoreAllMocks();
@@ -140,6 +210,81 @@ describe("CompactSecondaryPanelShelf", () => {
       Reflect.deleteProperty(document.documentElement, "clientWidth");
     }
   });
+
+  it("releases an opening drag whose pointerup never arrives so the left sidebar still swipes open", () => {
+    const { body, inset, shelf, sidebarState } =
+      renderSwipeOpenShelfBesideSidebar();
+
+    firePointer(body, "pointerdown", 300, 160);
+    firePointer(window, "pointermove", 100, 162);
+    expect(isCompactSecondaryPanelSwipeOpening()).toBe(true);
+
+    fireTouch(body, "touchstart", createTouch(120, 160, 2));
+    expect(isCompactSecondaryPanelSwipeOpening()).toBe(false);
+    expect(inset.style.translate).toBe("");
+    expect(shelf.style.visibility).toBe("");
+
+    fireTouch(window, "touchmove", createTouch(260, 164, 2));
+    expect(sidebarState()).toBe("open");
+  });
+
+  it("recovers both swipes after an opening drag misses its touchend", () => {
+    vi.useFakeTimers();
+    const { body, inset, onOpen, sidebarState } =
+      renderSwipeOpenShelfBesideSidebar();
+
+    fireTouch(body, "touchstart", createTouch(300, 160, 1));
+    fireTouch(window, "touchmove", createTouch(200, 162, 1));
+    expect(isCompactSecondaryPanelSwipeOpening()).toBe(true);
+
+    fireTouch(body, "touchstart", createTouch(300, 160, 2));
+    expect(isCompactSecondaryPanelSwipeOpening()).toBe(false);
+    expect(inset.style.translate).toBe("");
+    fireTouch(window, "touchmove", createTouch(100, 162, 2));
+    expect(Number.parseFloat(inset.style.translate)).toBeCloseTo(-200);
+    fireTouch(window, "touchend", createTouch(100, 162, 2));
+    vi.advanceTimersByTime(250);
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(isCompactSecondaryPanelSwipeOpening()).toBe(false);
+
+    fireTouch(body, "touchstart", createTouch(120, 160, 3));
+    fireTouch(window, "touchmove", createTouch(260, 164, 3));
+    expect(sidebarState()).toBe("open");
+  });
+
+  it("recovers the opening swipe after a pointer session misses its pointerup", () => {
+    vi.useFakeTimers();
+    const { body, onOpen } = renderSwipeOpenShelfBesideSidebar();
+
+    firePointer(body, "pointerdown", 100, 160, 1);
+
+    firePointer(body, "pointerdown", 300, 160, 2);
+    firePointer(window, "pointermove", 100, 162, 2);
+    firePointer(window, "pointerup", 100, 162, 2);
+    vi.advanceTimersByTime(250);
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it.each(["blur", "visibilitychange"])(
+    "releases an opening drag when %s interrupts it",
+    (interruption) => {
+      const { body, inset, shelf } = renderSwipeOpenShelfBesideSidebar();
+
+      fireTouch(body, "touchstart", createTouch(300, 160));
+      fireTouch(window, "touchmove", createTouch(100, 162));
+      expect(isCompactSecondaryPanelSwipeOpening()).toBe(true);
+
+      if (interruption === "blur") {
+        fireEvent.blur(window);
+      } else {
+        vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        fireEvent(document, new Event("visibilitychange"));
+      }
+      expect(isCompactSecondaryPanelSwipeOpening()).toBe(false);
+      expect(inset.style.translate).toBe("");
+      expect(shelf.style.visibility).toBe("");
+    },
+  );
 
   it("finishes an opening swipe whose touched node remounts mid-drag", () => {
     vi.useFakeTimers();
