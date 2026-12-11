@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BbPluginApi, PluginCliContext } from "@get-bb/plugin-sdk";
+import { testFactory } from "@get-bb/plugin-sdk/next";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -195,16 +196,28 @@ async function loadPlugin(plugin: string) {
   });
   const module = z
     .object({
-      default: z.custom<(bb: BbPluginApi) => Promise<void> | void>(
-        (value) => typeof value === "function",
-      ),
+      default: z.union([
+        z.custom<(bb: BbPluginApi) => Promise<void> | void>(
+          (value) => typeof value === "function",
+        ),
+        z.custom<Parameters<typeof testFactory>[0]>(
+          (value) =>
+            typeof value === "object" &&
+            value !== null &&
+            "apiVersion" in value,
+        ),
+      ]),
     })
     .parse(
       await import(
         new URL(join(PLUGINS_ROOT, plugin, manifest.bb.server), "file://").href
       ),
     );
-  await module.default(fake.bb);
+  const start =
+    typeof module.default === "function"
+      ? module.default
+      : testFactory(module.default);
+  await start(fake.bb);
   return fake;
 }
 
