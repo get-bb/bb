@@ -236,6 +236,7 @@ function proxyRequest(args: {
         upstreamResponse.statusMessage,
         upstreamResponse.headers,
       );
+      args.response.flushHeaders();
       upstreamResponse.on("error", () => args.response.destroy());
       upstreamResponse.on("close", () => {
         if (!upstreamResponse.complete) args.response.destroy();
