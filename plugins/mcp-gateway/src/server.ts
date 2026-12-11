@@ -367,6 +367,7 @@ export function setUpGateway(
     onServerLog: (message) => activity.recordLog(message),
   });
   bb.onDispose(() => gateway.close());
+  bb.onDispose(() => activity.close());
   for (const event of ["thread.archived", "thread.deleted"] as const) {
     bb.events.on(event, ({ thread }) => {
       gateway.stopThread(thread.id);

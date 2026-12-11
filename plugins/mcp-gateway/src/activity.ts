@@ -79,6 +79,7 @@ export interface Activity {
   calls(connectionId: string, limit?: number): ToolCall[];
   logs(connectionId: string): ServerLog[];
   forget(connectionId: string): void;
+  close(): void;
 }
 
 export function createActivity(
@@ -105,15 +106,24 @@ export function createActivity(
   const logs = new Map<string, { next: number; entries: ServerLog[] }>();
   const pending = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let closed = false;
 
   const changed = (connectionId: string): void => {
+    if (closed) return;
     pending.add(connectionId);
     if (timer !== null) return;
     timer = setTimeout(() => {
       timer = null;
       const ids = [...pending];
       pending.clear();
-      for (const id of ids) options.publish(id);
+      for (const id of ids) {
+        try {
+          options.publish(id);
+        } catch {
+          closed = true;
+          return;
+        }
+      }
     }, publishAfterMs);
     timer.unref?.();
   };
@@ -171,6 +181,12 @@ export function createActivity(
       remove.run(connectionId);
       logs.delete(connectionId);
       changed(connectionId);
+    },
+    close() {
+      closed = true;
+      pending.clear();
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
     },
   };
 }
