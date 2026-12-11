@@ -1,8 +1,26 @@
+import type { DbConnection } from "@bb/db";
 import { z } from "zod";
 import { startTestServer } from "./test-app.js";
 
-export async function startGatewayServer(seedFirstPartyProviders: boolean) {
-  const server = await startTestServer({ seedFirstPartyProviders });
+export interface GatewayRestart {
+  dataDir: string;
+  db: DbConnection;
+  port: number;
+}
+
+export async function startGatewayServer(
+  seedFirstPartyProviders: boolean,
+  restart?: GatewayRestart,
+) {
+  const server = await startTestServer({
+    seedFirstPartyProviders,
+    ...(restart === undefined
+      ? {}
+      : {
+          restartOn: { dataDir: restart.dataDir, db: restart.db },
+          listenPort: restart.port,
+        }),
+  });
   server.pluginService.bindSdk({ baseUrl: server.baseUrl });
   const base = "/api/v1/plugins/bb--mcp-gateway";
   async function send(
@@ -26,11 +44,20 @@ export async function startGatewayServer(seedFirstPartyProviders: boolean) {
   }
   try {
     await send("/api/v1/settings/experiments", { mcpGateway: true }, "PUT");
-    const entry = await server.pluginService.install("builtin:mcp-gateway", {
-      kind: "root",
-    });
-    if (entry.status !== "running")
-      throw new Error(entry.statusDetail ?? entry.status);
+    if (restart === undefined) {
+      const entry = await server.pluginService.install("builtin:mcp-gateway", {
+        kind: "root",
+      });
+      if (entry.status !== "running")
+        throw new Error(entry.statusDetail ?? entry.status);
+    } else {
+      await server.pluginService.reload();
+      const entry = server.pluginService
+        .list()
+        .find((plugin) => plugin.id === "bb--mcp-gateway");
+      if (entry?.status !== "running")
+        throw new Error(entry?.statusDetail ?? "the gateway did not start");
+    }
     return {
       server,
       cli: (argv: string[]) => send(base + "/cli", { argv }),
