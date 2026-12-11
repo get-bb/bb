@@ -35,6 +35,40 @@ export const OAUTH_MIGRATIONS = [
   ) STRICT`,
 ];
 
+export const MACHINE_MIGRATIONS = [
+  `CREATE TABLE oauth_machine (
+    connection_id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    issuer TEXT,
+    sealed TEXT NOT NULL,
+    set_at INTEGER NOT NULL
+  ) STRICT`,
+];
+
+export const machineKindSchema = z.enum(["secret", "key"]);
+export type MachineKind = z.infer<typeof machineKindSchema>;
+
+export interface MachineSummary {
+  clientId: string;
+  kind: MachineKind;
+  issuer: string | null;
+  setAt: number;
+}
+
+export interface MachineCredentials extends MachineSummary {
+  secret: string;
+}
+
+const machineRowSchema = z.object({
+  connection_id: z.string(),
+  client_id: z.string(),
+  kind: machineKindSchema,
+  issuer: z.string().nullable(),
+  sealed: z.string(),
+  set_at: z.number(),
+});
+
 export const clientSourceSchema = z.enum([
   "preregistered",
   "document",
@@ -62,6 +96,9 @@ export const serverMetadataSchema = z.object({
   grant_types_supported: z.array(z.string()).optional(),
   code_challenge_methods_supported: z.array(z.string()).optional(),
   token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
+  token_endpoint_auth_signing_alg_values_supported: z
+    .array(z.string())
+    .optional(),
   authorization_response_iss_parameter_supported: z.boolean().optional(),
   client_id_metadata_document_supported: z.boolean().optional(),
 });
@@ -161,6 +198,15 @@ export interface OAuthStore {
   savePending(state: string, pending: PendingSignIn, expiresAt: number): void;
   takePending(state: string): PendingSignIn | null;
   dropPending(connectionId: string): void;
+
+  machine(connectionId: string): MachineCredentials | null;
+  machineSummaries(): Map<string, MachineSummary>;
+  saveMachine(
+    connectionId: string,
+    credentials: { clientId: string; kind: MachineKind; secret: string },
+  ): void;
+  bindMachine(connectionId: string, issuer: string): void;
+  dropMachine(connectionId: string): void;
 
   forget(connectionId: string): void;
 }
@@ -357,12 +403,80 @@ export function createOAuthStore(
       );
     },
 
+    machine(connectionId) {
+      const raw: unknown = db
+        .prepare("SELECT * FROM oauth_machine WHERE connection_id = ?")
+        .get(connectionId);
+      if (raw === undefined) return null;
+      const row = machineRowSchema.parse(raw);
+      const secret = box.open(
+        row.sealed,
+        purpose(`machine-${row.kind}`, connectionId, row.client_id),
+      );
+      return secret === null
+        ? null
+        : {
+            clientId: row.client_id,
+            kind: row.kind,
+            issuer: row.issuer,
+            setAt: row.set_at,
+            secret,
+          };
+    },
+    machineSummaries() {
+      const rows = z
+        .array(machineRowSchema)
+        .parse(db.prepare("SELECT * FROM oauth_machine").all());
+      return new Map(
+        rows.map((row) => [
+          row.connection_id,
+          {
+            clientId: row.client_id,
+            kind: row.kind,
+            issuer: row.issuer,
+            setAt: row.set_at,
+          },
+        ]),
+      );
+    },
+    saveMachine(connectionId, credentials) {
+      db.prepare(
+        `INSERT INTO oauth_machine (connection_id, client_id, kind, issuer, sealed, set_at) VALUES (?, ?, ?, NULL, ?, ?)
+         ON CONFLICT (connection_id) DO UPDATE SET client_id = excluded.client_id, kind = excluded.kind,
+           issuer = NULL, sealed = excluded.sealed, set_at = excluded.set_at`,
+      ).run(
+        connectionId,
+        credentials.clientId,
+        credentials.kind,
+        box.seal(
+          credentials.secret,
+          purpose(
+            `machine-${credentials.kind}`,
+            connectionId,
+            credentials.clientId,
+          ),
+        ),
+        now(),
+      );
+    },
+    bindMachine(connectionId, issuer) {
+      db.prepare(
+        "UPDATE oauth_machine SET issuer = ? WHERE connection_id = ? AND issuer IS NULL",
+      ).run(issuer, connectionId);
+    },
+    dropMachine(connectionId) {
+      db.prepare("DELETE FROM oauth_machine WHERE connection_id = ?").run(
+        connectionId,
+      );
+    },
+
     forget(connectionId) {
       db.transaction(() => {
         for (const table of [
           "oauth_clients",
           "oauth_tokens",
           "oauth_pending",
+          "oauth_machine",
         ]) {
           db.prepare(`DELETE FROM ${table} WHERE connection_id = ?`).run(
             connectionId,
