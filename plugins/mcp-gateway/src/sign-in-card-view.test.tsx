@@ -282,7 +282,7 @@ describe("the sign-in card", () => {
             ? {
                 status: "choose_server",
                 message:
-                  "Notes lets you sign in at 2 authorization servers. Choose where to sign in.",
+                  "Notes lists 2 authorization servers. Choose where to sign in.",
                 options: [
                   {
                     url: "https://auth.notes.example",
@@ -304,10 +304,18 @@ describe("the sign-in card", () => {
     );
     fireEvent.click(slot.getByRole("button", { name: /Sign in to Notes/u }));
     await slot.findByText(
-      "Notes lets you sign in at 2 authorization servers. Choose where to sign in.",
+      "Notes lists 2 authorization servers. Choose where to sign in.",
     );
     expect(slot.inspection.navigateCalls).toEqual([]);
+    expect(
+      slot
+        .getAllByRole("radio")
+        .map((radio) => radio.getAttribute("aria-checked")),
+    ).toEqual(["false", "false"]);
     const button = slot.getByRole("button", { name: /Sign in to Notes/u });
+    expect(
+      slot.getAllByRole("radio")[1]?.compareDocumentPosition(button) ?? 0,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect((button as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(slot.getByRole("radio", { name: B }));
     fireEvent.click(button);
