@@ -40,9 +40,9 @@ const PREFERENCES_TAG = "preferences";
 
 export const threadListRpcContract = defineRpcContract({
   listPreferences: {
+    tags: () => [PREFERENCES_TAG],
     input: z.null(),
     output: z.object({ preferences: preferenceValuesSchema }).strict(),
-    tags: () => [PREFERENCES_TAG],
   },
   setPreference: {
     input: z
@@ -173,6 +173,7 @@ export async function migrateFromUiPreferences(
     migrated.push(key);
   }
   await bb.storage.kv.set(MIGRATION_KV_KEY, true);
+  if (migrated.length > 0) bb.rpc.experimental_invalidate([PREFERENCES_TAG]);
   return { migrated };
 }
 
