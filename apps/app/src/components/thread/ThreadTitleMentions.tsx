@@ -1067,9 +1067,6 @@ function ThreadTitleMentionsContent({
         threadId={segment.unresolvedThreadId}
       />
     ) : segment.resource === null || segment.serializedText === null ? (
-      // Not `truncate whitespace-pre`: plugin stylesheets (e.g. the sidebar's
-      // thread list) ship their own scoped `.truncate` after the host CSS, so
-      // its `white-space: nowrap` wins and drops the space before a pill.
       <span
         key={`${index}:text`}
         className="overflow-hidden text-ellipsis whitespace-pre"
