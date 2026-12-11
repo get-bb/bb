@@ -79,6 +79,7 @@ const hostDaemonWatchSetWorkspaceTargetSchema = z
     environmentId: z.string().min(1),
     workspaceContext: workspaceContextSchema,
     mergeBaseBranch: z.string().min(1).nullable(),
+    extraFolderPaths: z.array(z.string().min(1)),
   })
   .strict();
 export type HostDaemonWatchSetWorkspaceTarget = z.infer<

@@ -42,11 +42,23 @@ interface WorkspaceWatchState {
   processing: Promise<void> | null;
 }
 
-interface WorkspaceWatchEntry {
+/**
+ * One watched folder of an environment: its main folder, or one of the extra
+ * folders the project or the environment adds. Each folder may be its own Git
+ * repository, so each keeps its own workspace and change fingerprints.
+ */
+interface FolderWatch {
+  main: boolean;
+  path: string;
   stopWatchingStatus: StopWatching;
-  target: HostDaemonWatchSetWorkspaceTarget;
   watchState: WorkspaceWatchState;
   workspace: HostWorkspace;
+}
+
+interface WorkspaceWatchEntry {
+  /** The main folder first, then the extra folders that could be watched. */
+  folders: FolderWatch[];
+  target: HostDaemonWatchSetWorkspaceTarget;
 }
 
 interface ThreadStorageWatchEntry {
@@ -104,8 +116,30 @@ function sameWorkspaceTarget(
   return (
     current.environmentId === next.environmentId &&
     current.workspaceContext.workspacePath ===
-      next.workspaceContext.workspacePath
+      next.workspaceContext.workspacePath &&
+    current.extraFolderPaths.length === next.extraFolderPaths.length &&
+    current.extraFolderPaths.every(
+      (folderPath, index) => folderPath === next.extraFolderPaths[index],
+    )
   );
+}
+
+function createWorkspaceWatchState(): WorkspaceWatchState {
+  return {
+    lastBranchName: undefined,
+    lastDefaultBranch: undefined,
+    lastLocalFingerprint: null,
+    lastSharedRefsFingerprint: null,
+    lastBranchNamesFingerprint: null,
+    pendingKinds: new Set(),
+    processing: null,
+  };
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error
+    ? toErrorMessage(error)
+    : "Unknown folder watch error";
 }
 
 export class WatchManager {
@@ -190,10 +224,14 @@ export class WatchManager {
         nextTargets.delete(environmentId);
         if (entry.target.mergeBaseBranch !== nextTarget.mergeBaseBranch) {
           entry.target = nextTarget;
-          this.queueWorkspaceWatchChange({
-            changeKinds: ["shared-git-refs-changed"],
-            entry,
-          });
+          const mainFolder = entry.folders.find((folder) => folder.main);
+          if (mainFolder) {
+            this.queueWorkspaceWatchChange({
+              changeKinds: ["shared-git-refs-changed"],
+              entry,
+              folder: mainFolder,
+            });
+          }
         }
         continue;
       }
@@ -255,38 +293,93 @@ export class WatchManager {
       return;
     }
 
+    const entry: WorkspaceWatchEntry = { folders: [], target };
     try {
       const workspace = await this.provisionWorkspace({
         path: target.workspaceContext.workspacePath,
       });
-      const entry: WorkspaceWatchEntry = {
-        stopWatchingStatus: STOP_WATCHING,
-        target,
-        watchState: {
-          lastBranchName: undefined,
-          lastDefaultBranch: undefined,
-          lastLocalFingerprint: null,
-          lastSharedRefsFingerprint: null,
-          lastBranchNamesFingerprint: null,
-          pendingKinds: new Set(),
-          processing: null,
-        },
-        workspace,
-      };
       this.workspaceEntries.set(target.environmentId, entry);
-      entry.stopWatchingStatus = this.hostWatcher.watchWorkspace({
+      this.startFolderWatch(entry, {
+        main: true,
+        path: target.workspaceContext.workspacePath,
+        workspace,
+      });
+    } catch (error) {
+      this.workspaceEntries.delete(target.environmentId);
+      this.reportFolderWatchError({
         environmentId: target.environmentId,
-        workspacePath: workspace.path,
+        error,
+        rootPath: target.workspaceContext.workspacePath,
+      });
+      return;
+    }
+
+    const extraFolders = await Promise.all(
+      target.extraFolderPaths.map(async (folderPath) => {
+        try {
+          return {
+            path: folderPath,
+            workspace: await this.provisionWorkspace({ path: folderPath }),
+          };
+        } catch (error) {
+          this.reportFolderWatchError({
+            environmentId: target.environmentId,
+            error,
+            rootPath: folderPath,
+          });
+          return null;
+        }
+      }),
+    );
+    if (this.workspaceEntries.get(target.environmentId) !== entry) {
+      return;
+    }
+    for (const extraFolder of extraFolders) {
+      if (extraFolder === null) continue;
+      try {
+        this.startFolderWatch(entry, { main: false, ...extraFolder });
+      } catch (error) {
+        this.reportFolderWatchError({
+          environmentId: target.environmentId,
+          error,
+          rootPath: extraFolder.path,
+        });
+      }
+    }
+  }
+
+  private startFolderWatch(
+    entry: WorkspaceWatchEntry,
+    args: { main: boolean; path: string; workspace: HostWorkspace },
+  ): void {
+    const hostWatcher = this.hostWatcher;
+    if (!hostWatcher) {
+      return;
+    }
+    const folder: FolderWatch = {
+      main: args.main,
+      path: args.path,
+      stopWatchingStatus: STOP_WATCHING,
+      watchState: createWorkspaceWatchState(),
+      workspace: args.workspace,
+    };
+    entry.folders.push(folder);
+    try {
+      folder.stopWatchingStatus = hostWatcher.watchWorkspace({
+        environmentId: entry.target.environmentId,
+        workspacePath: folder.workspace.path,
         onChange: (event) => {
           this.queueWorkspaceWatchChange({
             changeKinds: event.changeKinds,
             entry,
+            folder,
           });
         },
         onReady: () => {
           this.queueWorkspaceWatchChange({
             changeKinds: ["workspace-content-changed"],
             entry,
+            folder,
           });
         },
         onWatchError: (error) => {
@@ -294,28 +387,39 @@ export class WatchManager {
         },
       });
     } catch (error) {
-      this.workspaceEntries.delete(target.environmentId);
-      this.options.onWorkspaceStatusWatchError?.({
-        error: {
-          environmentId: target.environmentId,
-          kind: "workspace-watch-error",
-          message:
-            error instanceof Error
-              ? toErrorMessage(error)
-              : "Unknown folder watch error",
-          rootPath: target.workspaceContext.workspacePath,
-        },
-      });
+      entry.folders.splice(entry.folders.indexOf(folder), 1);
+      throw error;
     }
+  }
+
+  private isLiveFolder(entry: WorkspaceWatchEntry, folder: FolderWatch) {
+    return (
+      this.workspaceEntries.get(entry.target.environmentId) === entry &&
+      entry.folders.includes(folder)
+    );
+  }
+
+  private reportFolderWatchError(args: {
+    environmentId: string;
+    error: unknown;
+    rootPath: string;
+  }): void {
+    this.options.onWorkspaceStatusWatchError?.({
+      error: {
+        environmentId: args.environmentId,
+        kind: "workspace-watch-error",
+        message: errorMessage(args.error),
+        rootPath: args.rootPath,
+      },
+    });
   }
 
   private queueWorkspaceWatchChange(args: {
     changeKinds: readonly WorkspaceStatusWatchChangeKind[];
     entry: WorkspaceWatchEntry;
+    folder: FolderWatch;
   }): void {
-    if (
-      this.workspaceEntries.get(args.entry.target.environmentId) !== args.entry
-    ) {
+    if (!this.isLiveFolder(args.entry, args.folder)) {
       return;
     }
     if (args.changeKinds.includes("workspace-content-changed")) {
@@ -325,9 +429,9 @@ export class WatchManager {
       });
     }
     for (const changeKind of args.changeKinds) {
-      args.entry.watchState.pendingKinds.add(changeKind);
+      args.folder.watchState.pendingKinds.add(changeKind);
     }
-    if (args.entry.watchState.processing) {
+    if (args.folder.watchState.processing) {
       return;
     }
     this.flushWorkspaceWatchChanges(args);
@@ -335,195 +439,183 @@ export class WatchManager {
 
   private flushWorkspaceWatchChanges(args: {
     entry: WorkspaceWatchEntry;
+    folder: FolderWatch;
   }): void {
+    const { watchState } = args.folder;
     const processing = this.processWorkspaceWatchChanges(args).finally(() => {
-      if (args.entry.watchState.processing === processing) {
-        args.entry.watchState.processing = null;
+      if (watchState.processing === processing) {
+        watchState.processing = null;
       }
-      if (args.entry.watchState.pendingKinds.size > 0) {
+      if (watchState.pendingKinds.size > 0) {
         this.flushWorkspaceWatchChanges(args);
       }
     });
-    args.entry.watchState.processing = processing;
+    watchState.processing = processing;
   }
 
   private async processWorkspaceWatchChanges(args: {
     entry: WorkspaceWatchEntry;
+    folder: FolderWatch;
   }): Promise<void> {
-    const pendingKinds = Array.from(args.entry.watchState.pendingKinds);
-    args.entry.watchState.pendingKinds.clear();
+    const { entry, folder } = args;
+    const { watchState } = folder;
+    const pendingKinds = Array.from(watchState.pendingKinds);
+    watchState.pendingKinds.clear();
+    // The merge base belongs to the main folder; extra folders compare their
+    // refs without one.
+    const mergeBaseBranch = () =>
+      folder.main ? entry.target.mergeBaseBranch : null;
 
     try {
       const changeKinds: HostDaemonEnvironmentChange[] = [];
       let localState: LocalStateSnapshot | undefined;
       let sharedRefs: SharedGitRefsSnapshot | undefined;
       if (
-        args.entry.workspace.isGitRepo &&
-        args.entry.watchState.lastBranchName === undefined
+        folder.workspace.isGitRepo &&
+        watchState.lastBranchName === undefined
       ) {
         [localState, sharedRefs] = await Promise.all([
-          args.entry.workspace.getLocalStateSnapshot(),
-          this.readSharedGitRefs(args.entry.workspace),
+          folder.workspace.getLocalStateSnapshot(),
+          this.readSharedGitRefs(folder.workspace),
         ]);
-        if (
-          this.workspaceEntries.get(args.entry.target.environmentId) !==
-          args.entry
-        )
-          return;
-        args.entry.watchState.lastLocalFingerprint = localState.fingerprint;
-        args.entry.watchState.lastSharedRefsFingerprint =
-          sharedRefs.fingerprintFor({
-            branchName: localState.branchName,
-            mergeBaseBranch: args.entry.target.mergeBaseBranch,
-          });
-        args.entry.watchState.lastBranchNamesFingerprint =
+        if (!this.isLiveFolder(entry, folder)) return;
+        watchState.lastLocalFingerprint = localState.fingerprint;
+        watchState.lastSharedRefsFingerprint = sharedRefs.fingerprintFor({
+          branchName: localState.branchName,
+          mergeBaseBranch: mergeBaseBranch(),
+        });
+        watchState.lastBranchNamesFingerprint =
           sharedRefs.branchNamesFingerprint;
       }
       if (workspaceWatchKindsIncludeLocalState(pendingKinds)) {
         if (
           pendingKinds.includes("workspace-git-repository-created") &&
-          !args.entry.workspace.isGitRepo
+          !folder.workspace.isGitRepo
         ) {
-          await this.refreshGitWorkspaceMetadata(args.entry);
+          await this.refreshGitWorkspaceMetadata(entry, folder);
         }
         const workspaceContentChanged = pendingKinds.includes(
           "workspace-content-changed",
         );
-        if (args.entry.workspace.isGitRepo && !workspaceContentChanged) {
-          localState ??= await args.entry.workspace.getLocalStateSnapshot();
+        if (folder.workspace.isGitRepo && !workspaceContentChanged) {
+          localState ??= await folder.workspace.getLocalStateSnapshot();
           const nextLocalFingerprint = localState.fingerprint;
-          if (
-            args.entry.watchState.lastLocalFingerprint !== nextLocalFingerprint
-          ) {
-            args.entry.watchState.lastLocalFingerprint = nextLocalFingerprint;
+          if (watchState.lastLocalFingerprint !== nextLocalFingerprint) {
+            watchState.lastLocalFingerprint = nextLocalFingerprint;
             changeKinds.push("work-status-changed");
           }
         }
       }
       if (
-        args.entry.workspace.isGitRepo &&
+        folder.workspace.isGitRepo &&
         pendingKinds.includes("shared-git-refs-changed")
       ) {
-        sharedRefs ??= await this.readSharedGitRefs(args.entry.workspace);
+        sharedRefs ??= await this.readSharedGitRefs(folder.workspace);
         const nextSharedRefsFingerprint = sharedRefs.fingerprintFor({
           branchName:
-            localState?.branchName ??
-            args.entry.watchState.lastBranchName ??
-            null,
-          mergeBaseBranch: args.entry.target.mergeBaseBranch,
+            localState?.branchName ?? watchState.lastBranchName ?? null,
+          mergeBaseBranch: mergeBaseBranch(),
         });
         if (
-          args.entry.watchState.lastSharedRefsFingerprint !==
-          nextSharedRefsFingerprint
+          watchState.lastSharedRefsFingerprint !== nextSharedRefsFingerprint
         ) {
-          args.entry.watchState.lastSharedRefsFingerprint =
-            nextSharedRefsFingerprint;
+          watchState.lastSharedRefsFingerprint = nextSharedRefsFingerprint;
           changeKinds.push("git-refs-changed");
         }
         if (
-          args.entry.watchState.lastBranchNamesFingerprint !==
+          watchState.lastBranchNamesFingerprint !==
           sharedRefs.branchNamesFingerprint
         ) {
-          args.entry.watchState.lastBranchNamesFingerprint =
+          watchState.lastBranchNamesFingerprint =
             sharedRefs.branchNamesFingerprint;
           changeKinds.push("git-branches-changed");
         }
       }
-      if (
-        this.workspaceEntries.get(args.entry.target.environmentId) !==
-        args.entry
-      )
-        return;
+      if (!this.isLiveFolder(entry, folder)) return;
       if (changeKinds.length > 0) {
         this.options.onWorkspaceStatusChanged?.({
           changeKinds,
-          environmentId: args.entry.target.environmentId,
+          environmentId: entry.target.environmentId,
         });
       }
       if (
-        args.entry.workspace.isGitRepo &&
-        (args.entry.watchState.lastBranchName === undefined ||
+        folder.workspace.isGitRepo &&
+        (watchState.lastBranchName === undefined ||
           pendingKinds.includes("workspace-git-changed") ||
           pendingKinds.includes("shared-git-refs-changed"))
       ) {
         await this.reportCurrentBranch(
-          args.entry,
+          entry,
+          folder,
           pendingKinds.includes("workspace-git-changed"),
           sharedRefs,
           localState,
         );
       }
     } catch (error) {
-      this.reportWorkspaceWatchError(args.entry, error);
+      this.reportFolderWatchError({
+        environmentId: entry.target.environmentId,
+        error,
+        rootPath: folder.path,
+      });
     }
   }
 
   private async reportCurrentBranch(
     entry: WorkspaceWatchEntry,
+    folder: FolderWatch,
     localGitChanged: boolean,
     sharedRefs: SharedGitRefsSnapshot | undefined,
     localState: LocalStateSnapshot | undefined,
   ): Promise<void> {
+    const { watchState, workspace } = folder;
     const [branchName, resolvedDefaultBranch] = await Promise.all([
       localState !== undefined
         ? localState.branchName
-        : localGitChanged || entry.watchState.lastBranchName === undefined
-          ? entry.workspace.getCurrentBranch()
-          : entry.watchState.lastBranchName,
+        : localGitChanged || watchState.lastBranchName === undefined
+          ? workspace.getCurrentBranch()
+          : watchState.lastBranchName,
       sharedRefs === undefined
-        ? entry.workspace.getDefaultBranch()
+        ? workspace.getDefaultBranch()
         : sharedRefs.defaultBranch,
     ]);
     const defaultBranch = resolvedDefaultBranch ?? branchName;
     if (
-      this.workspaceEntries.get(entry.target.environmentId) !== entry ||
-      (entry.watchState.lastBranchName === branchName &&
-        entry.watchState.lastDefaultBranch === defaultBranch)
+      !this.isLiveFolder(entry, folder) ||
+      (watchState.lastBranchName === branchName &&
+        watchState.lastDefaultBranch === defaultBranch)
     )
       return;
-    entry.watchState.lastBranchName = branchName;
-    entry.watchState.lastDefaultBranch = defaultBranch;
+    watchState.lastBranchName = branchName;
+    watchState.lastDefaultBranch = defaultBranch;
+    // The environment's branch is its main folder's branch.
+    if (!folder.main) return;
     this.options.onWorkspaceMetadataChanged?.({
       environmentId: entry.target.environmentId,
       workspace: {
-        path: entry.workspace.path,
+        path: workspace.path,
         isGitRepo: true,
-        isWorktree: entry.workspace.isWorktree,
+        isWorktree: workspace.isWorktree,
         branchName,
         defaultBranch,
       },
     });
   }
 
-  private reportWorkspaceWatchError(
-    entry: WorkspaceWatchEntry,
-    error: unknown,
-  ): void {
-    this.options.onWorkspaceStatusWatchError?.({
-      error: {
-        environmentId: entry.target.environmentId,
-        kind: "workspace-watch-error",
-        message:
-          error instanceof Error
-            ? toErrorMessage(error)
-            : "Unknown folder watch error",
-        rootPath: entry.target.workspaceContext.workspacePath,
-      },
-    });
-  }
-
   private async refreshGitWorkspaceMetadata(
     entry: WorkspaceWatchEntry,
+    folder: FolderWatch,
   ): Promise<void> {
-    if (entry.workspace.isGitRepo) {
+    if (folder.workspace.isGitRepo) {
       return;
     }
-    const provision = { path: entry.target.workspaceContext.workspacePath };
-    const workspace = await this.refreshWorkspace({
-      environmentId: entry.target.environmentId,
-      provision,
-      workspacePath: entry.target.workspaceContext.workspacePath,
-    });
+    const workspace = folder.main
+      ? await this.refreshWorkspace({
+          environmentId: entry.target.environmentId,
+          provision: { path: folder.path },
+          workspacePath: folder.path,
+        })
+      : await this.provisionWorkspace({ path: folder.path });
     if (!workspace.isGitRepo) {
       return;
     }
@@ -533,16 +625,17 @@ export class WatchManager {
       workspace.getDefaultBranch(),
       this.readSharedGitRefs(workspace),
     ]);
-    if (this.workspaceEntries.get(entry.target.environmentId) !== entry) return;
-    entry.workspace = workspace;
-    entry.watchState.lastBranchName = branchName;
-    entry.watchState.lastDefaultBranch = resolvedDefaultBranch ?? branchName;
-    entry.watchState.lastSharedRefsFingerprint = sharedRefs.fingerprintFor({
+    if (!this.isLiveFolder(entry, folder)) return;
+    folder.workspace = workspace;
+    folder.watchState.lastBranchName = branchName;
+    folder.watchState.lastDefaultBranch = resolvedDefaultBranch ?? branchName;
+    folder.watchState.lastSharedRefsFingerprint = sharedRefs.fingerprintFor({
       branchName,
-      mergeBaseBranch: entry.target.mergeBaseBranch,
+      mergeBaseBranch: folder.main ? entry.target.mergeBaseBranch : null,
     });
-    entry.watchState.lastBranchNamesFingerprint =
+    folder.watchState.lastBranchNamesFingerprint =
       sharedRefs.branchNamesFingerprint;
+    if (!folder.main) return;
     this.options.onWorkspaceMetadataChanged?.({
       environmentId: entry.target.environmentId,
       workspace: {
@@ -581,9 +674,13 @@ export class WatchManager {
   }
 
   private async stopWorkspaceWatch(entry: WorkspaceWatchEntry): Promise<void> {
-    const stopWatchingStatus = entry.stopWatchingStatus;
-    entry.stopWatchingStatus = STOP_WATCHING;
-    await stopWatchingStatus();
+    await Promise.all(
+      entry.folders.map(async (folder) => {
+        const stopWatchingStatus = folder.stopWatchingStatus;
+        folder.stopWatchingStatus = STOP_WATCHING;
+        await stopWatchingStatus();
+      }),
+    );
   }
 
   private startThreadStorageWatch(
