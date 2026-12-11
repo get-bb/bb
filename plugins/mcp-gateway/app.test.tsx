@@ -41,6 +41,8 @@ const linear = {
   createdAt: 1,
   updatedAt: 1,
   signIn: null,
+  needsSignIn: false,
+  signInEndedAt: null as number | null,
   projects: [] as { projectId: string; enabled: boolean }[],
 };
 const figma = {
@@ -587,6 +589,51 @@ describe("Settings: signing in", () => {
     const { slot } = signInWorld();
     await slot.findByText("Needs sign-in");
     expect(slot.queryByText("Can't reach")).toBeNull();
+  });
+
+  it("shows a sign-in that ended before any call, in the list and on the page", async () => {
+    const state = { ended: false };
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({
+            connections: [
+              {
+                ...notes,
+                signIn: state.ended ? null : signedIn,
+                needsSignIn: state.ended,
+                signInEndedAt: state.ended ? 1_900_000_360_000 : null,
+              },
+            ],
+            projects: [],
+          }),
+          "connections.test": () => reached,
+          "tools.list": () => ({ tools: [], failed: [] }),
+        },
+        openUrl: () => true,
+      },
+    );
+    await slot.findByText("Connected");
+    state.ended = true;
+    await slot.emitRealtime("sign-in", {
+      connectionId: notes.id,
+      outcome: "ended",
+      message: null,
+    });
+    await slot.findByText("Needs sign-in");
+    expect(slot.queryByText("Connected")).toBeNull();
+    await waitFor(() =>
+      expect(
+        slot.rpcCalls.filter((call) => call.method === "connections.test"),
+      ).toHaveLength(2),
+    );
+
+    fireEvent.click(slot.getByRole("button", { name: "Open Notes" }));
+    await slot.findByText(/^The sign-in ended on .+\. Sign in again\.$/u);
+    await slot.findByText("The sign-in ended. Sign in again.");
+    await slot.findByRole("button", { name: "Sign in to Notes" });
   });
 
   it("stops showing a sign-in the server no longer accepts", async () => {
@@ -1667,6 +1714,7 @@ describe("Settings: a project's connections", () => {
         (overrides.get(connection.id) ??
           (connection.enabled ? "on" : "off")) === "on",
       signedIn: false,
+      needsSignIn: false,
     });
     return scopedWorld({
       "access.project": (input) => {
@@ -1823,6 +1871,7 @@ describe.each([
       override: null,
       on,
       signedIn: false,
+      needsSignIn: false,
     };
   }
 
@@ -1856,6 +1905,17 @@ describe.each([
       ? renderSlot(threadSection(), props, options)
       : renderSlot(threadInfoSection(), props, options);
   }
+
+  it("notes a connection whose sign-in ended without waiting for a test", async () => {
+    const slot = threadWorld(() => [
+      { ...threadEntry(linear, true), needsSignIn: true },
+      threadEntry(figma, false),
+    ]);
+    await slot.findByText("Needs sign-in");
+    await slot.findByText(
+      "Linear needs a sign-in. Sign in from Manage, or when an agent asks.",
+    );
+  });
 
   it("counts the connections on in the thread and switches one for this thread only", async () => {
     const set: unknown[] = [];
