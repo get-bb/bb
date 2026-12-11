@@ -2,6 +2,7 @@ import * as React from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 
 import { cn } from "../../lib/utils";
+import { useNavigationGestureBlocker } from "../../hooks/useNavigationGestureBlocker";
 import { usePortalScopeProps } from "../../lib/portal-scope";
 import {
   type ResponsiveOverlayContextValue,
@@ -138,6 +139,7 @@ const PopoverContent = React.forwardRef<
     ref,
   ) => {
     const { isCompactViewport, open, onOpenChange } = useResponsivePopover();
+    useNavigationGestureBlocker(open && !isCompactViewport);
     const isPointerCoarse = usePointerCoarse();
     const scopeProps = usePortalScopeProps();
 

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "create-window-counter",
+  "type": "registry:hook",
+  "title": "create-window-counter",
+  "description": "BB hook \"create-window-counter\" — vendored from the BB app's own source (version-matched to this BB release).",
+  "files": [
+    {
+      "path": "registry/hooks/createWindowCounter.ts",
+      "content": "import { useLayoutEffect, useSyncExternalStore } from \"react\";\n\nexport interface WindowCounter {\n  useCount(active: boolean): void;\n  useIsCounted(): boolean;\n}\n\nexport function createWindowCounter(\n  countKey: symbol,\n  changeEvent: string,\n): WindowCounter {\n  function readCount(): number {\n    const count: unknown = Reflect.get(window, countKey);\n    return typeof count === \"number\" ? count : 0;\n  }\n\n  function changeCount(delta: number): void {\n    Reflect.set(window, countKey, readCount() + delta);\n    window.dispatchEvent(new Event(changeEvent));\n  }\n\n  function isCounted(): boolean {\n    return readCount() > 0;\n  }\n\n  function subscribe(listener: () => void): () => void {\n    window.addEventListener(changeEvent, listener);\n    return () => window.removeEventListener(changeEvent, listener);\n  }\n\n  return {\n    useCount(active) {\n      useLayoutEffect(() => {\n        if (!active) return;\n        changeCount(1);\n        return () => changeCount(-1);\n      }, [active]);\n    },\n    useIsCounted() {\n      return useSyncExternalStore(subscribe, isCounted, () => false);\n    },\n  };\n}\n",
+      "type": "registry:hook",
+      "target": "hooks/createWindowCounter.ts"
+    }
+  ]
+}

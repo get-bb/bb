@@ -59,6 +59,16 @@ export function findForwardTargetIndex(
   return null;
 }
 
+export function hasDistinctPreviousEntry(state: AppRouteHistoryState): boolean {
+  const current = state.entries[state.index];
+  const previous = state.entries[state.index - 1];
+  return (
+    current !== undefined &&
+    previous !== undefined &&
+    previous.url !== current.url
+  );
+}
+
 export function reduceHistory(
   state: AppRouteHistoryState,
   navigationType: AppRouteNavigationType,
@@ -123,6 +133,14 @@ export function resetAppRouteHistoryForTest(): void {
   lastRecordedLocation = null;
 }
 
+export function useAppRouteHistoryState(): AppRouteHistoryState {
+  return useSyncExternalStore(
+    subscribeToHistory,
+    () => historyState,
+    () => historyState,
+  );
+}
+
 export function useRouteStateHistoryNavigation(): AppRouteHistoryNavigation {
   const location = useLocation();
   const navigationType = useNavigationType();
@@ -132,11 +150,7 @@ export function useRouteStateHistoryNavigation(): AppRouteHistoryNavigation {
     recordLocation(location, navigationType);
   }, [location, navigationType]);
 
-  const state = useSyncExternalStore(
-    subscribeToHistory,
-    () => historyState,
-    () => historyState,
-  );
+  const state = useAppRouteHistoryState();
 
   const goBack = useCallback(
     (onTraversed?: () => void) => {

@@ -49,6 +49,7 @@ function bridgeInputs() {
     onSwitchServer: vi.fn(),
     onRenewSession: vi.fn(),
     onAdoptDevice: vi.fn(),
+    onBackGesture: vi.fn(),
   };
   return { injectJavaScript, webViewRef, callbacks };
 }

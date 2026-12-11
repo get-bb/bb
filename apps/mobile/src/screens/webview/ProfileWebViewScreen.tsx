@@ -37,6 +37,7 @@ import { describeThisDevice } from "@/lib/device-label";
 import { createMobileFetch } from "@/lib/sdk/mobile-fetch";
 import {
   allowsSubframeLoad,
+  backGestureHandshakeFields,
   bridgeServersForProfiles,
   buildShellUrl,
   canSwitchToProfile,
@@ -62,6 +63,7 @@ import { useTheme } from "@/theme";
 import { Button, EmptyStatePanel, Spinner, Text, toast } from "@/ui";
 import { describeError } from "@/lib/describe-error";
 import { Linking } from "react-native";
+import { useShellBackGesture } from "./useShellBackGesture";
 import { useShellBridge } from "./useShellBridge";
 import { getActiveProfileConnector } from "@/app-shell/connector";
 import {
@@ -72,6 +74,8 @@ import {
 const APP_VERSION =
   nativeApplicationVersion ?? String(Constants.expoConfig?.version ?? "0.0.0");
 const ANDROID_VERSION_CODE = Number(nativeBuildVersion);
+const SHELL_PLATFORM: NativeShellHandshake["platform"] =
+  Platform.OS === "android" ? "android" : "ios";
 
 const IDLE_SESSION = { status: "idle" } as const;
 
@@ -114,6 +118,8 @@ export function ProfileWebViewScreen() {
     canGoBack.current = false;
     pageNavigates.current = false;
   }, [loadScope, reloadKey]);
+  const pageScope = `${loadScope ?? ""}#${reloadKey}`;
+  const backGesture = useShellBackGesture(SHELL_PLATFORM, pageScope);
 
   useFocusEffect(
     useCallback(() => {
@@ -206,6 +212,7 @@ export function ProfileWebViewScreen() {
         });
       });
     },
+    onBackGesture: backGesture.onBackGesture,
   });
 
   const openRequest = useEffectEvent(
@@ -319,7 +326,7 @@ export function ProfileWebViewScreen() {
       ANDROID_VERSION_CODE > 0
         ? { androidVersionCode: ANDROID_VERSION_CODE }
         : {}),
-      platform: Platform.OS === "android" ? "android" : "ios",
+      platform: SHELL_PLATFORM,
       profileMode: profile.mode,
       secureContext: sourceUrl.startsWith("https://"),
       safeArea,
@@ -338,6 +345,7 @@ export function ProfileWebViewScreen() {
       ...(SHELL_NATIVE_DOWNLOADS_SUPPORTED
         ? { nativeDownloads: true as const }
         : {}),
+      ...backGestureHandshakeFields(SHELL_PLATFORM),
     };
   }, [profile, safeArea, sourceUrl, voiceServerUrl]);
 
@@ -436,7 +444,7 @@ export function ProfileWebViewScreen() {
       testID="shell-webview"
     >
       <ShellWebView
-        key={`${loadScope}#${reloadKey}`}
+        key={pageScope}
         ref={webViewRef}
         initialUrl={sourceUrl}
         style={{ backgroundColor: tokens.background }}
@@ -448,7 +456,7 @@ export function ProfileWebViewScreen() {
         mediaPlaybackRequiresUserAction={false}
         mediaCapturePermissionGrantType="grant"
         hideKeyboardAccessoryView
-        allowsBackForwardNavigationGestures={false}
+        {...backGesture.webViewProps}
         bounces={false}
         setBuiltInZoomControls={false}
         pullToRefreshEnabled={false}
@@ -514,6 +522,7 @@ export function ProfileWebViewScreen() {
         onLoadStart={() => {
           pageNavigates.current = false;
           bridge.resetVoice();
+          backGesture.onLoadStart();
         }}
         onNavigationStateChange={(state) => {
           canGoBack.current = state.canGoBack;

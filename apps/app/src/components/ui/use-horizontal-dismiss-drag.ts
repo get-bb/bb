@@ -259,12 +259,12 @@ export function useHorizontalDismissDrag(options: Options) {
     ) => {
       if (hasTextSelectionWithin(boundary)) return;
       const view = boundary.ownerDocument.defaultView;
-      const edgeGuardPx = browserNavigationEdgeGuardPx();
       if (
         (optionsRef.current.direction === "left" &&
           view !== null &&
-          x > view.innerWidth - edgeGuardPx) ||
-        (optionsRef.current.direction === "right" && x < edgeGuardPx)
+          x > view.innerWidth - browserNavigationEdgeGuardPx("right")) ||
+        (optionsRef.current.direction === "right" &&
+          x < browserNavigationEdgeGuardPx("left"))
       ) {
         return;
       }

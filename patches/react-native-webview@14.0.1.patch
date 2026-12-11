@@ -659,6 +659,20 @@ index aba5f56..7ee0a5e 100644
    <external-path
      name="shared"
      path="." />
+diff --git a/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java b/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
+index fa8efb8..f7a19aa 100644
+--- a/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
++++ b/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewManager.java
+@@ -345,6 +345,9 @@ public class RNCWebViewManager extends ViewGroupManager<RNCWebViewWrapper>
+     @Override
+     public void setAllowsBackForwardNavigationGestures(RNCWebViewWrapper view, boolean value) {}
+ 
++    @Override
++    public void setBackForwardNavigationGesturesEnabled(RNCWebViewWrapper view, boolean value) {}
++
+     @Override
+     public void setAllowsInlineMediaPlayback(RNCWebViewWrapper view, boolean value) {}
+ 
 diff --git a/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewModule.java b/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewModule.java
 index ca9ff96..81715d6 100644
 --- a/android/src/newarch/com/reactnativecommunity/webview/RNCWebViewModule.java
@@ -692,10 +706,18 @@ index 07f2eee..f344031 100644
      public void shouldStartLoadWithLockIdentifier(boolean shouldStart, double lockIdentifier) {
          mRNCWebViewModuleImpl.shouldStartLoadWithLockIdentifier(shouldStart, lockIdentifier);
 diff --git a/apple/RNCWebView.mm b/apple/RNCWebView.mm
-index 2be7877..41f656c 100644
+index 2be7877..47696d6 100644
 --- a/apple/RNCWebView.mm
 +++ b/apple/RNCWebView.mm
-@@ -430,7 +430,9 @@ static inline std::string nullSafeStringWithLength(id value) {
+@@ -308,6 +308,7 @@ static inline std::string nullSafeStringWithLength(id value) {
+     REMAP_WEBVIEW_PROP(autoManageStatusBarEnabled)
+     REMAP_WEBVIEW_PROP(hideKeyboardAccessoryView)
+     REMAP_WEBVIEW_PROP(allowsBackForwardNavigationGestures)
++    REMAP_WEBVIEW_PROP(backForwardNavigationGesturesEnabled)
+     REMAP_WEBVIEW_PROP(incognito)
+     REMAP_WEBVIEW_PROP(pagingEnabled)
+     REMAP_WEBVIEW_STRING_PROP(applicationNameForUserAgent)
+@@ -430,7 +431,9 @@ static inline std::string nullSafeStringWithLength(id value) {
                  if (_eventEmitter) {
                      auto webViewEventEmitter = std::static_pointer_cast<RNCWebViewEventEmitter const>(_eventEmitter);
                      facebook::react::RNCWebViewEventEmitter::OnFileDownload data = {
@@ -706,8 +728,20 @@ index 2be7877..41f656c 100644
                      };
                      webViewEventEmitter->onFileDownload(data);
                  }
+diff --git a/apple/RNCWebViewImpl.h b/apple/RNCWebViewImpl.h
+index 1f637c1..e4a84b4 100644
+--- a/apple/RNCWebViewImpl.h
++++ b/apple/RNCWebViewImpl.h
+@@ -91,6 +91,7 @@ shouldStartLoadForRequest:(NSMutableDictionary<NSString *, id> *)request
+ @property (nonatomic, assign) BOOL hideKeyboardAccessoryView;
+ @property (nonatomic, assign) BOOL removeIosKeyboardObserver;
+ @property (nonatomic, assign) BOOL allowsBackForwardNavigationGestures;
++@property (nonatomic, assign) BOOL backForwardNavigationGesturesEnabled;
+ @property (nonatomic, assign) BOOL incognito;
+ @property (nonatomic, assign) BOOL useSharedProcessPool;
+ @property (nonatomic, copy) NSString * _Nullable userAgent;
 diff --git a/apple/RNCWebViewImpl.m b/apple/RNCWebViewImpl.m
-index 3890426..7a8ba15 100644
+index 3890426..a8cf27a 100644
 --- a/apple/RNCWebViewImpl.m
 +++ b/apple/RNCWebViewImpl.m
 @@ -118,6 +118,7 @@ NSString *const CUSTOM_SELECTOR = @"_CUSTOM_SELECTOR_";
@@ -718,17 +752,73 @@ index 3890426..7a8ba15 100644
  #endif // !TARGET_OS_OSX
  RCTAutoInsetsProtocol>
  
-@@ -126,6 +127,9 @@ RCTAutoInsetsProtocol>
+@@ -126,6 +127,12 @@ RCTAutoInsetsProtocol>
  @property (nonatomic, strong) WKUserScript *injectedObjectJsonScript;
  @property (nonatomic, strong) WKUserScript *atStartScript;
  @property (nonatomic, strong) WKUserScript *atEndScript;
 +#if TARGET_OS_IOS
 +@property (nonatomic, strong) NSMapTable<WKDownload *, NSURL *> *fileDownloads;
 +#endif
++#if !TARGET_OS_OSX
++@property (nonatomic, strong) NSHashTable<UIGestureRecognizer *> *disabledBackForwardNavigationGestures;
++#endif
  @end
  
  @implementation RNCWebViewImpl
-@@ -627,6 +631,9 @@ RCTAutoInsetsProtocol>
+@@ -167,6 +174,7 @@ RCTAutoInsetsProtocol>
+     _showsHorizontalScrollIndicator = YES;
+     _javaScriptEnabled = YES;
+     _allowsLinkPreview = YES;
++    _backForwardNavigationGesturesEnabled = YES;
+     _showsVerticalScrollIndicator = YES;
+     _directionalLockEnabled = YES;
+     _useSharedProcessPool = YES;
+@@ -563,6 +571,7 @@ RCTAutoInsetsProtocol>
+     _webView.allowsLinkPreview = _allowsLinkPreview;
+     [_webView addObserver:self forKeyPath:@"estimatedProgress" options:NSKeyValueObservingOptionOld | NSKeyValueObservingOptionNew context:nil];
+     _webView.allowsBackForwardNavigationGestures = _allowsBackForwardNavigationGestures;
++    [self applyBackForwardNavigationGesturesEnabled];
+ 
+     _webView.customUserAgent = _userAgent;
+ 
+@@ -609,6 +618,36 @@ RCTAutoInsetsProtocol>
+ - (void)setAllowsBackForwardNavigationGestures:(BOOL)allowsBackForwardNavigationGestures {
+   _allowsBackForwardNavigationGestures = allowsBackForwardNavigationGestures;
+   _webView.allowsBackForwardNavigationGestures = _allowsBackForwardNavigationGestures;
++  [self applyBackForwardNavigationGesturesEnabled];
++}
++
++- (void)setBackForwardNavigationGesturesEnabled:(BOOL)backForwardNavigationGesturesEnabled {
++  _backForwardNavigationGesturesEnabled = backForwardNavigationGesturesEnabled;
++  [self applyBackForwardNavigationGesturesEnabled];
++}
++
++- (void)applyBackForwardNavigationGesturesEnabled {
++#if !TARGET_OS_OSX
++  if (_webView == nil) {
++    return;
++  }
++  if (_disabledBackForwardNavigationGestures == nil) {
++    _disabledBackForwardNavigationGestures = [NSHashTable weakObjectsHashTable];
++  }
++  if (_backForwardNavigationGesturesEnabled) {
++    for (UIGestureRecognizer *recognizer in _disabledBackForwardNavigationGestures) {
++      recognizer.enabled = YES;
++    }
++    [_disabledBackForwardNavigationGestures removeAllObjects];
++    return;
++  }
++  for (UIGestureRecognizer *recognizer in _webView.gestureRecognizers) {
++    if ([recognizer isKindOfClass:[UIScreenEdgePanGestureRecognizer class]] && recognizer.enabled) {
++      recognizer.enabled = NO;
++      [_disabledBackForwardNavigationGestures addObject:recognizer];
++    }
++  }
++#endif // !TARGET_OS_OSX
+ }
+ 
+ #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 130300 || \
+@@ -627,6 +666,9 @@ RCTAutoInsetsProtocol>
  - (void)removeFromSuperview
  #endif
  {
@@ -738,7 +828,7 @@ index 3890426..7a8ba15 100644
    if (_webView) {
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:HistoryShimName];
      [_webView.configuration.userContentController removeScriptMessageHandlerForName:MessageHandlerName];
-@@ -1362,6 +1369,16 @@ RCTAutoInsetsProtocol>
+@@ -1362,6 +1404,16 @@ RCTAutoInsetsProtocol>
      BOOL isTopFrame = [request.URL isEqual:request.mainDocumentURL];
      BOOL hasTargetFrame = navigationAction.targetFrame != nil;
  
@@ -755,7 +845,7 @@ index 3890426..7a8ba15 100644
      if (_onOpenWindow && !hasTargetFrame) {
        // When OnOpenWindow should be called, we want to prevent the navigation
        // If not prevented, the `decisionHandler` is called first and after that `createWebViewWithConfiguration` is called
-@@ -1434,6 +1451,115 @@ RCTAutoInsetsProtocol>
+@@ -1434,6 +1486,115 @@ RCTAutoInsetsProtocol>
      decisionHandler(WKNavigationActionPolicyAllow);
  }
  
@@ -871,7 +961,7 @@ index 3890426..7a8ba15 100644
  /**
   * Called when the web view's content process is terminated.
   * @see https://developer.apple.com/documentation/webkit/wknavigationdelegate/1455639-webviewwebcontentprocessdidtermi?language=objc
-@@ -1459,6 +1585,24 @@ RCTAutoInsetsProtocol>
+@@ -1459,6 +1620,24 @@ RCTAutoInsetsProtocol>
    if ([navigationResponse.response isKindOfClass:[NSHTTPURLResponse class]]) {
      NSHTTPURLResponse *response = (NSHTTPURLResponse *)navigationResponse.response;
      NSInteger statusCode = response.statusCode;
@@ -896,7 +986,7 @@ index 3890426..7a8ba15 100644
      if (_onHttpError && navigationResponse.forMainFrame) {
        if (statusCode >= 400) {
          NSMutableDictionary<NSString *, id> *httpErrorEvent = [self baseEvent];
-@@ -1470,11 +1614,6 @@ RCTAutoInsetsProtocol>
+@@ -1470,11 +1649,6 @@ RCTAutoInsetsProtocol>
          _onHttpError(httpErrorEvent);
        }
      }
@@ -908,6 +998,18 @@ index 3890426..7a8ba15 100644
      if (isAttachment || !navigationResponse.canShowMIMEType) {
        if (_onFileDownload) {
          policy = WKNavigationResponsePolicyCancel;
+diff --git a/apple/RNCWebViewManager.mm b/apple/RNCWebViewManager.mm
+index a510ffd..54462d0 100644
+--- a/apple/RNCWebViewManager.mm
++++ b/apple/RNCWebViewManager.mm
+@@ -73,6 +73,7 @@ RCT_EXPORT_VIEW_PROPERTY(autoManageStatusBarEnabled, BOOL)
+ RCT_EXPORT_VIEW_PROPERTY(hideKeyboardAccessoryView, BOOL)
+ RCT_EXPORT_VIEW_PROPERTY(removeIosKeyboardObserver, BOOL)
+ RCT_EXPORT_VIEW_PROPERTY(allowsBackForwardNavigationGestures, BOOL)
++RCT_EXPORT_VIEW_PROPERTY(backForwardNavigationGesturesEnabled, BOOL)
+ RCT_EXPORT_VIEW_PROPERTY(incognito, BOOL)
+ RCT_EXPORT_VIEW_PROPERTY(pagingEnabled, BOOL)
+ RCT_EXPORT_VIEW_PROPERTY(applicationNameForUserAgent, NSString)
 diff --git a/apple/RNCWebViewModule.mm b/apple/RNCWebViewModule.mm
 index 547b95f..3aa9583 100644
 --- a/apple/RNCWebViewModule.mm
@@ -952,8 +1054,20 @@ index ae60768..7674ded 100644
      shouldStartLoadWithLockIdentifier(shouldStart: boolean, lockIdentifier: Double): void;
  }
  declare const _default: Spec;
+diff --git a/lib/RNCWebViewNativeComponent.d.ts b/lib/RNCWebViewNativeComponent.d.ts
+index 6b789f9..9b5e72d 100644
+--- a/lib/RNCWebViewNativeComponent.d.ts
++++ b/lib/RNCWebViewNativeComponent.d.ts
+@@ -140,6 +140,7 @@ export interface NativeProps extends ViewProps {
+     hasOnScroll?: boolean;
+     allowingReadAccessToURL?: string;
+     allowsBackForwardNavigationGestures?: boolean;
++    backForwardNavigationGesturesEnabled?: WithDefault<boolean, true>;
+     allowsInlineMediaPlayback?: boolean;
+     allowsPictureInPictureMediaPlayback?: boolean;
+     allowsAirPlayForMediaPlayback?: boolean;
 diff --git a/lib/WebViewTypes.d.ts b/lib/WebViewTypes.d.ts
-index f666e81..50cf4b4 100644
+index f666e81..9c548e9 100644
 --- a/lib/WebViewTypes.d.ts
 +++ b/lib/WebViewTypes.d.ts
 @@ -64,6 +64,8 @@ export interface ShouldStartLoadRequest extends WebViewNavigation {
@@ -965,6 +1079,20 @@ index f666e81..50cf4b4 100644
  }
  export type DecelerationRateConstant = 'normal' | 'fast';
  export interface WebViewMessage extends WebViewNativeEvent {
+@@ -407,6 +409,13 @@ export interface IOSWebViewProps extends WebViewSharedProps {
+      * back-forward list navigations.
+      */
+     allowsBackForwardNavigationGestures?: boolean;
++    /**
++     * Turns the edge swipes installed by `allowsBackForwardNavigationGestures`
++     * on or off without removing them, so WebKit keeps recording the
++     * back-forward snapshots its swipe preview shows. Defaults to true.
++     * @platform ios
++     */
++    backForwardNavigationGesturesEnabled?: boolean;
+     /**
+      * A Boolean value indicating whether WebKit WebView should be created using a shared
+      * process pool, enabling WebViews to share cookies and localStorage between each other.
 diff --git a/src/NativeRNCWebViewModule.ts b/src/NativeRNCWebViewModule.ts
 index 146bdf3..a7d72ea 100644
 --- a/src/NativeRNCWebViewModule.ts
@@ -978,7 +1106,7 @@ index 146bdf3..a7d72ea 100644
  }
  
 diff --git a/src/RNCWebViewNativeComponent.ts b/src/RNCWebViewNativeComponent.ts
-index ca3af15..868d278 100644
+index ca3af15..7726a30 100644
 --- a/src/RNCWebViewNativeComponent.ts
 +++ b/src/RNCWebViewNativeComponent.ts
 @@ -126,6 +126,8 @@ type WebViewRenderProcessGoneEvent = Readonly<{
@@ -990,8 +1118,16 @@ index ca3af15..868d278 100644
  }>;
  
  // type MenuItem = Readonly<{label: string, key: string}>;
+@@ -166,6 +168,7 @@ export interface NativeProps extends ViewProps {
+   // iOS only
+   allowingReadAccessToURL?: string;
+   allowsBackForwardNavigationGestures?: boolean;
++  backForwardNavigationGesturesEnabled?: WithDefault<boolean, true>;
+   allowsInlineMediaPlayback?: boolean;
+   allowsPictureInPictureMediaPlayback?: boolean;
+   allowsAirPlayForMediaPlayback?: boolean;
 diff --git a/src/WebViewTypes.ts b/src/WebViewTypes.ts
-index 4e7247f..e612f23 100644
+index 4e7247f..4a4e52f 100644
 --- a/src/WebViewTypes.ts
 +++ b/src/WebViewTypes.ts
 @@ -99,6 +99,8 @@ export interface ShouldStartLoadRequest extends WebViewNavigation {
@@ -1003,3 +1139,17 @@ index 4e7247f..e612f23 100644
  }
  
  export type DecelerationRateConstant = 'normal' | 'fast';
+@@ -533,6 +535,13 @@ export interface IOSWebViewProps extends WebViewSharedProps {
+    * back-forward list navigations.
+    */
+   allowsBackForwardNavigationGestures?: boolean;
++  /**
++   * Turns the edge swipes installed by `allowsBackForwardNavigationGestures`
++   * on or off without removing them, so WebKit keeps recording the
++   * back-forward snapshots its swipe preview shows. Defaults to true.
++   * @platform ios
++   */
++  backForwardNavigationGesturesEnabled?: boolean;
+   /**
+    * A Boolean value indicating whether WebKit WebView should be created using a shared
+    * process pool, enabling WebViews to share cookies and localStorage between each other.
