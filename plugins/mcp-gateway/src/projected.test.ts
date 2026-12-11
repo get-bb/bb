@@ -203,15 +203,14 @@ describe("the connections line in the thread instructions", () => {
     ).toBe("docs (Docs), jobs (Jobs)");
   });
 
-  it("says a connection needs a sign-in instead of counting its tools", () => {
-    expect(
-      connectionsLine(
-        [
-          { slug: "docs", name: "Docs", needsSignIn: true },
-          { slug: "jobs", name: "Jobs", needsSignIn: false },
-        ],
-        [tool("jobs", "a")],
-      ),
-    ).toBe("docs (Docs, needs sign-in), jobs (Jobs, 1 tool)");
+  it("says nothing about a connection's sign-in", () => {
+    const connections = [
+      { slug: "docs", name: "Docs", needsSignIn: true },
+      { slug: "jobs", name: "Jobs", machine: { refusedAt: 1 } },
+      { slug: "logs", name: "Logs", needsSignIn: false },
+    ];
+    expect(connectionsLine(connections)).toBe(
+      "docs (Docs), jobs (Jobs), logs (Logs)",
+    );
   });
 });

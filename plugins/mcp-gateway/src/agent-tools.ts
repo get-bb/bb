@@ -233,7 +233,7 @@ export function registerAgentTools(
   bb.agents.registerTool({
     name: "bb_mcp_list_connections",
     description:
-      "List the MCP servers connected to bb (its MCP connections) that this thread can see: short name, name, address and whether each is on for this thread.",
+      "List the MCP servers connected to bb (its MCP connections) that this thread can see: short name, name, address, whether each is on for this thread, and whether it needs a sign-in or refused bb's credentials.",
     parameters: z.strictObject({}),
     presentation: {
       label: {
@@ -251,6 +251,11 @@ export function registerAgentTools(
             : { command: entry.command }),
           on: entry.on,
           home: entry.homeProjectId === null ? "all projects" : "this project",
+          ...(entry.credentialsRefused
+            ? { signIn: "credentials refused" }
+            : entry.needsSignIn
+              ? { signIn: "needs sign-in" }
+              : {}),
         })),
       ),
   });
@@ -589,14 +594,7 @@ export function registerAgentTools(
     return (
       `bb is connected to these MCP servers: ${connectionsLine(enabled)}. ` +
       "Find their tools with bb_mcp_search_tools and call one with bb_mcp_call_tool; their resources and prompts with bb_mcp_list_resources." +
-      (enabled.some((connection) => connection.needsSignIn)
-        ? " One that needs sign-in shows no tools until the person signs in; bb_mcp_sign_in asks them."
-        : "") +
-      (enabled.some(
-        (connection) => (connection.machine?.refusedAt ?? null) !== null,
-      )
-        ? " One whose credentials were refused signs bb in as a machine; the person enters new ones in Settings → MCP connections, or bb_mcp_update_connection with clientCredentials asks them."
-        : "") +
+      " A connection that needs a sign-in shows no tools until the person signs in; bb_mcp_sign_in asks them." +
       (skills.length === 0
         ? ""
         : ` Their skills (load one with bb_mcp_load_skill before its kind of task): ${skills.slice(0, SKILLS_NAMED_MAX).join(", ")}${skills.length > SKILLS_NAMED_MAX ? ", … (bb_mcp_list_skills)" : ""}.`)
