@@ -137,6 +137,7 @@ export const connectionUsageSchema = z.strictObject({
     listed: countSchema,
     onDemand: countSchema,
     called: countSchema,
+    onDemandCalled: countSchema,
   }),
 });
 export type ConnectionUsage = z.infer<typeof connectionUsageSchema>;
@@ -487,7 +488,7 @@ export function createUsage(
         };
       }
     }
-    const threads = { listed: 0, onDemand: 0, called: 0 };
+    const threads = { listed: 0, onDemand: 0, called: 0, onDemandCalled: 0 };
     for (const raw of db
       .prepare(
         "SELECT exposure, used FROM thread_connections WHERE connection_id = ? AND at >= ?",
@@ -500,7 +501,10 @@ export function createUsage(
       const fixed = exposureOf(parsed.data.exposure);
       if (fixed === "listed") threads.listed += 1;
       if (fixed === "on_demand") threads.onDemand += 1;
-      if (usedOf(parsed.data.used).length > 0) threads.called += 1;
+      if (usedOf(parsed.data.used).length > 0) {
+        threads.called += 1;
+        if (fixed === "on_demand") threads.onDemandCalled += 1;
+      }
     }
     return {
       days: USAGE_DAYS_SHOWN,

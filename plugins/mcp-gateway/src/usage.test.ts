@@ -238,6 +238,7 @@ describe("the usage store", () => {
       listed: 1,
       onDemand: 1,
       called: 1,
+      onDemandCalled: 1,
     });
   });
 
@@ -410,7 +411,7 @@ describe("usage and exposure through the plugin", () => {
         calls: 32,
         outcomes: { ok: 32 },
         toolsUsed: 1,
-        threads: { listed: 1, onDemand: 1, called: 2 },
+        threads: { listed: 1, onDemand: 1, called: 2, onDemandCalled: 1 },
       },
     });
     expect(JSON.stringify(got)).not.toContain("argument-value");
@@ -423,5 +424,52 @@ describe("usage and exposure through the plugin", () => {
     expect(await host.harness.behavior.callRpc("usage.list", {})).toEqual({
       connections: [],
     });
+  });
+
+  it("suggests listing an on-demand connection most threads call; dismissing hides it; applying it leaves running threads as they were", async () => {
+    const { host, tokenOf, native } = await start();
+    await host.harness.behavior.callRpc("usage.setExposure", {
+      connection: "fake",
+      exposure: "on_demand",
+    });
+    const tokens: string[] = [];
+    for (let index = 0; index < 5; index += 1) {
+      const token = await tokenOf("thr_" + String(index));
+      tokens.push(token);
+      await native(token, "tools/list", {});
+      if (index < 3) {
+        await native(token, "tools/call", {
+          name: "fake__echo",
+          arguments: { text: "x" },
+        });
+      }
+    }
+    const [first] = tokens;
+    if (first === undefined) throw new Error("no thread");
+    const before = await native(first, "tools/list", {});
+    const got = await host.harness.behavior.callRpc("usage.get", {
+      connection: "fake",
+    });
+    expect(got).toMatchObject({
+      suggestion: { kind: "listed", called: 3, threads: 5 },
+    });
+    await host.harness.behavior.callRpc("usage.dismiss", {
+      connection: "fake",
+      kind: "listed",
+    });
+    expect(
+      await host.harness.behavior.callRpc("usage.get", { connection: "fake" }),
+    ).toMatchObject({ suggestion: null });
+
+    await host.harness.behavior.callRpc("usage.setExposure", {
+      connection: "fake",
+      exposure: "listed",
+    });
+    expect((await native(first, "tools/list", {})).text).toBe(before.text);
+    expect(before.text).not.toContain("fake__echo");
+    const fresh = await tokenOf("thr_after");
+    expect((await native(fresh, "tools/list", {})).text).toContain(
+      "fake__echo",
+    );
   });
 });

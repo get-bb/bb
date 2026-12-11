@@ -30,6 +30,38 @@ const ERROR_WORDS: readonly [string, string][] = [
   ["task", "tasks started"],
 ];
 
+export type SuggestionView =
+  | { kind: "on_demand"; used: number; tools: number; threads: number }
+  | { kind: "listed"; called: number; threads: number };
+
+export function suggestionText(suggestion: SuggestionView): {
+  text: string;
+  apply: string;
+} {
+  if (suggestion.kind === "on_demand") {
+    return {
+      text:
+        "Agents used " +
+        String(suggestion.used) +
+        " of its " +
+        String(suggestion.tools) +
+        " tools in " +
+        String(suggestion.threads) +
+        " threads that had them listed. Keep its tools on demand in new threads? They stay callable through bb_mcp_search_tools.",
+      apply: "Keep on demand",
+    };
+  }
+  return {
+    text:
+      "Agents called it from " +
+      String(suggestion.called) +
+      " of " +
+      String(suggestion.threads) +
+      " threads where its tools were on demand. List its tools in new threads?",
+    apply: "List in new threads",
+  };
+}
+
 export function countLabel(count: number): string {
   if (count < 1_000) return String(count);
   if (count < 10_000)

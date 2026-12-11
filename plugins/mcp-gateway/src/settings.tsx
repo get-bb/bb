@@ -828,7 +828,11 @@ function ConnectionPage({
               <CommandRows connection={connection} onChanged={onChanged} />
             )}
           </div>
-          <UsageSection reply={usage.reply} />
+          <UsageSection
+            reply={usage.reply}
+            onApply={(exposure) => void usage.setExposure(exposure)}
+            onDismiss={(exposure) => void usage.dismiss(exposure)}
+          />
           <Collapsible
             open={advanced}
             onOpenChange={setAdvanced}

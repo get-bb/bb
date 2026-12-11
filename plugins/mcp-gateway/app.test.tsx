@@ -3449,7 +3449,7 @@ describe("Settings: a connection's usage", () => {
       resources: { count: 3, bytes: 900 },
       prompts: null,
     },
-    threads: { listed: 9, onDemand: 2, called: 7 },
+    threads: { listed: 9, onDemand: 2, called: 7, onDemandCalled: 1 },
   };
 
   function usageWorld(rpc: Record<string, (input: unknown) => unknown> = {}) {
@@ -3469,7 +3469,7 @@ describe("Settings: a connection's usage", () => {
               { connectionId: "mcpc_linear", calls: 1_234, errors: 36 },
             ],
           }),
-          "usage.get": () => ({ usage, exposure: "auto" }),
+          "usage.get": () => ({ usage, exposure: "auto", suggestion: null }),
           ...rpc,
         },
       },
@@ -3516,9 +3516,10 @@ describe("Settings: a connection's usage", () => {
           signInFailures: [],
           toolsUsed: 0,
           lists: { tools: null, resources: null, prompts: null },
-          threads: { listed: 0, onDemand: 0, called: 0 },
+          threads: { listed: 0, onDemand: 0, called: 0, onDemandCalled: 0 },
         },
         exposure: "auto",
+        suggestion: null,
       }),
     });
     fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
@@ -3548,6 +3549,68 @@ describe("Settings: a connection's usage", () => {
       ]),
     );
     await waitFor(() => expect(select.value).toBe("on_demand"));
+  });
+
+  it("offers a suggestion from usage that the person applies or puts off", async () => {
+    const calls: { method: string; input: unknown }[] = [];
+    let suggestion: unknown = {
+      kind: "on_demand",
+      used: 3,
+      tools: 47,
+      threads: 12,
+    };
+    const slot = usageWorld({
+      "usage.get": () => ({ usage, exposure: "auto", suggestion }),
+      "usage.setExposure": (input) => {
+        calls.push({ method: "setExposure", input });
+        suggestion = null;
+        return { exposure: "on_demand" };
+      },
+      "usage.dismiss": (input) => {
+        calls.push({ method: "dismiss", input });
+        return {};
+      },
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+    await slot.findByText(
+      /Agents used 3 of its 47 tools in 12 threads that had them listed/u,
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Not now" }));
+    await waitFor(() =>
+      expect(slot.queryByRole("note", { name: "Suggestion" })).toBeNull(),
+    );
+    expect(calls).toEqual([
+      {
+        method: "dismiss",
+        input: { connection: "mcpc_linear", kind: "on_demand" },
+      },
+    ]);
+  });
+
+  it("applies a suggestion as the exposure for new threads", async () => {
+    const calls: unknown[] = [];
+    let suggestion: unknown = { kind: "listed", called: 7, threads: 9 };
+    const slot = usageWorld({
+      "usage.get": () => ({ usage, exposure: "on_demand", suggestion }),
+      "usage.setExposure": (input) => {
+        calls.push(input);
+        suggestion = null;
+        return { exposure: "listed" };
+      },
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+    await slot.findByText(
+      /Agents called it from 7 of 9 threads where its tools were on demand/u,
+    );
+    fireEvent.click(slot.getByRole("button", { name: "List in new threads" }));
+    await waitFor(() =>
+      expect(calls).toEqual([
+        { connection: "mcpc_linear", exposure: "listed" },
+      ]),
+    );
+    await waitFor(() =>
+      expect(slot.queryByRole("note", { name: "Suggestion" })).toBeNull(),
+    );
   });
 });
 
