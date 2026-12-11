@@ -1,12 +1,12 @@
 {
   "acp-grok/approval-allow": {
-    "events": 76,
+    "events": 77,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
   },
   "acp-grok/approval-deny": {
-    "events": 39,
+    "events": 40,
     "rows": 3,
     "unhandled": 0,
     "grammarDrops": 0
@@ -18,43 +18,43 @@
     "grammarDrops": 0
   },
   "acp-grok/resume": {
-    "events": 32,
+    "events": 34,
     "rows": 4,
     "unhandled": 0,
     "grammarDrops": 0
   },
   "acp-grok/steer": {
-    "events": 227,
+    "events": 229,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
   },
   "acp-grok/stop-interrupt": {
-    "events": 85,
+    "events": 87,
     "rows": 5,
     "unhandled": 0,
     "grammarDrops": 0
   },
   "acp-grok/subagent": {
-    "events": 104,
+    "events": 105,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
   },
   "acp-grok/turn-tools": {
-    "events": 68,
+    "events": 69,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
   },
   "acp-grok/user-question": {
-    "events": 57,
+    "events": 58,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
   },
   "acp-grok/web-search": {
-    "events": 81,
+    "events": 82,
     "rows": 2,
     "unhandled": 0,
     "grammarDrops": 0
