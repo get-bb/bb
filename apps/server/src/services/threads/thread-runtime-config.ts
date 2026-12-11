@@ -7,6 +7,7 @@ import { getEnvironment, getHost, getProject } from "@bb/db";
 import { PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS } from "@get-bb/plugin-sdk/internal/host-policy";
 import type {
   DynamicTool,
+  DynamicToolNamespace,
   InstructionMode,
   PermissionEscalation,
   Thread,
@@ -166,7 +167,7 @@ export async function resolveServerPlacedRuntimeConfig(
   Pick<
     ResolvedThreadRuntimeCommandConfig,
     "dynamicTools" | "instructionMode" | "instructions"
-  >
+  > & { dynamicToolNamespaces: DynamicToolNamespace[] }
 > {
   const { thread } = args;
   const project = getProject(deps.db, thread.projectId);
@@ -245,6 +246,7 @@ export async function resolveServerPlacedRuntimeConfig(
   }
   return {
     dynamicTools: configuration.tools.map((contribution) => contribution.tool),
+    dynamicToolNamespaces: configuration.toolNamespaces,
     instructionMode: "append",
     instructions: instructionSections.join("\n\n"),
   };

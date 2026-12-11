@@ -26,6 +26,7 @@ import {
   type SystemChangeKind,
   type ThreadEventItemPresentation,
   type ToolCallResponse,
+  type DynamicToolNamespace,
 } from "@bb/domain";
 import {
   type ExperimentalPluginWebSocketContext,
@@ -559,6 +560,10 @@ const DEFAULT_STABILIZATION_WINDOW_MS = 30_000;
 const DEFAULT_ARTIFACT_RETENTION_MS = 7 * 24 * 60 * 60_000;
 const SCHEDULE_SWEEP_BATCH_SIZE = 100;
 const SOURCE_ROUTE_THREADS_MAX = 1024;
+
+function compareCodePoints(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
 
 class PluginRpcBoundaryError extends Error {
   constructor(readonly rpcError: PluginRpcError) {
@@ -2648,10 +2653,14 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       const configuringPluginIds = plugins
         .filter(({ provider }) => provider !== null)
         .map(({ pluginId }) => pluginId);
-      const sourcePlugins = plugins.flatMap(({ pluginId, plugin }) => {
-        const source = plugin.handle.toolSource;
-        return source === null ? [] : [{ pluginId, plugin, source }];
-      });
+      const sourcePlugins = plugins
+        .flatMap(({ pluginId, plugin }) => {
+          const source = plugin.handle.toolSource;
+          return source === null ? [] : [{ pluginId, plugin, source }];
+        })
+        .sort((left, right) =>
+          compareCodePoints(left.pluginId, right.pluginId),
+        );
       const metadataByPluginId = readThreadPluginMetadata(context.thread.id, [
         ...new Set([
           ...configuringPluginIds,
@@ -2724,6 +2733,8 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         string,
         { pluginId: string; record: PluginAgentToolRecord }
       >();
+      const toolNamespaces = new Map<string, DynamicToolNamespace>();
+      const sourceTools: PluginAgentToolContribution[] = [];
       for (const { pluginId, plugin, source } of sourcePlugins) {
         const outcome = await invokeWrapped(plugin, "agent tool source", () =>
           normalizePluginSourceTools(
@@ -2737,7 +2748,21 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         );
         if (!outcome.ok) continue;
         const problems = [...outcome.value.problems];
+        const ownNamespaces = new Map<string, DynamicToolNamespace>();
+        for (const namespace of outcome.value.namespaces) {
+          if (toolNamespaces.has(namespace.name)) {
+            problems.push(
+              `tool source namespace "${namespace.name}" is left out with its tools: another plugin's source has that namespace`,
+            );
+            continue;
+          }
+          toolNamespaces.set(namespace.name, namespace);
+          ownNamespaces.set(namespace.name, namespace);
+        }
         for (const tool of outcome.value.tools) {
+          const namespace =
+            tool.namespace === null ? null : ownNamespaces.get(tool.namespace);
+          if (namespace === undefined) continue;
           if (takenNames.has(tool.name)) {
             problems.push(
               `tool source tool "${tool.name}" is left out: another tool has that name`,
@@ -2748,11 +2773,11 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           const record = sourceToolRecord(source, tool);
           routes.set(tool.name, { pluginId, record });
           const contribution = toToolContribution(pluginId, record);
-          tools.push({
+          sourceTools.push({
             ...contribution,
             tool: {
               ...contribution.tool,
-              ...(tool.namespace === null ? {} : { namespace: tool.namespace }),
+              ...(namespace === null ? {} : { namespace }),
               mcpFallback: { plugin: pluginId },
             },
           });
@@ -2765,8 +2790,24 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         }
       }
       setSourceRoutes(context.thread.id, routes);
+      tools.push(
+        ...sourceTools.sort(
+          (left, right) =>
+            compareCodePoints(
+              left.tool.namespace?.name ?? "",
+              right.tool.namespace?.name ?? "",
+            ) || compareCodePoints(left.tool.name, right.tool.name),
+        ),
+      );
 
-      return { tools, selectedSkillIdsByPlugin, dynamicInstructions };
+      return {
+        tools,
+        toolNamespaces: [...toolNamespaces.values()].sort((left, right) =>
+          compareCodePoints(left.name, right.name),
+        ),
+        selectedSkillIdsByPlugin,
+        dynamicInstructions,
+      };
     },
 
     async resolveAgentMcpServers({ context }) {

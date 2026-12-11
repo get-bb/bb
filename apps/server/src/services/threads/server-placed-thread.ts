@@ -176,6 +176,7 @@ async function submitServerPlacedTurn(
     const turn = {
       clientRequestId: args.requestId,
       dynamicTools: config.dynamicTools,
+      dynamicToolNamespaces: config.dynamicToolNamespaces,
       input: args.input,
       instructionMode: config.instructionMode,
       instructions: config.instructions,
