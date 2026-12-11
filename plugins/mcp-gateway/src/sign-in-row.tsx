@@ -33,12 +33,12 @@ type Connection = StandardSchemaV1InferOutput<
 type Phase =
   | { kind: "idle" }
   | { kind: "starting" }
-  | { kind: "waiting"; url: string; organization: boolean; needsPaste: boolean }
+  | { kind: "waiting"; url: string; needsPaste: boolean; organization: boolean }
   | {
       kind: "finishing";
       url: string;
-      organization: boolean;
       needsPaste: boolean;
+      organization: boolean;
     }
   | { kind: "signing-out" };
 
@@ -82,7 +82,8 @@ export function SignInRow({
     const ours =
       event.connectionId === connection.id ||
       (event.connectionId === ORGANIZATION_ID &&
-        current.current.kind === "waiting" &&
+        (current.current.kind === "waiting" ||
+          current.current.kind === "finishing") &&
         current.current.organization);
     if (!ours || event.outcome === "ended") return;
     setPhase({ kind: "idle" });
@@ -154,8 +155,8 @@ export function SignInRow({
       setPhase({
         kind: "waiting",
         url: started.authorizationUrl,
-        organization: started.organization === true,
         needsPaste,
+        organization: started.organization === true,
       });
     } catch (startError) {
       setError(errorMessage(startError));
@@ -172,8 +173,8 @@ export function SignInRow({
       );
       return;
     }
-    const { url, organization, needsPaste } = phase;
-    setPhase({ kind: "finishing", url, organization, needsPaste });
+    const { url, needsPaste, organization } = phase;
+    setPhase({ kind: "finishing", url, needsPaste, organization });
     setError(null);
     try {
       await rpc.call("connections.finishSignIn", { callbackUrl });
@@ -181,7 +182,7 @@ export function SignInRow({
       setError(errorMessage(finishError));
       setPhase((current) =>
         current.kind === "finishing"
-          ? { kind: "waiting", url, organization, needsPaste }
+          ? { kind: "waiting", url, needsPaste, organization }
           : current,
       );
     }
@@ -209,23 +210,21 @@ export function SignInRow({
   const viaOrg = org !== null && signIn?.organization === true;
   const orgFirst = org !== null && org.use && signIn === null;
   const offerOrg = org !== null && !viaOrg && !orgFirst;
+  const inTab =
+    phase.kind === "waiting" || phase.kind === "finishing" ? phase : null;
   const label =
-    phase.kind === "waiting" && phase.organization
-      ? `Finish signing in to your organization (${org?.label ?? ""}) in the tab that opened${phase.needsPaste ? ", then paste the address it ends on below" : ""}.`
-      : phase.kind === "waiting" || phase.kind === "finishing"
-        ? phase.needsPaste
-          ? "Finish signing in in the tab that opened, then paste the address it ends on below."
-          : "Finish signing in in the tab that opened."
-        : viaOrg && !needsSignIn
-          ? `Signed in through your organization (${org.label})${signIn.renews ? " · renews by itself" : ""}`
-          : orgFirst
-            ? `Signs in through your organization (${org.label})`
-            : signInLabel(
-                signIn,
-                needsSignIn,
-                connection.signInEndedAt !== null,
-                at === null || at.listed < 2 ? null : at.label,
-              );
+    inTab !== null
+      ? `Finish signing in${inTab.organization ? ` to your organization (${org?.label ?? ""})` : ""} in the tab that opened${inTab.needsPaste ? ", then paste the address it ends on below" : ""}.`
+      : viaOrg && !needsSignIn
+        ? `Signed in through your organization (${org.label})${signIn.renews ? " · renews by itself" : ""}`
+        : orgFirst
+          ? `Signs in through your organization (${org.label})`
+          : signInLabel(
+              signIn,
+              needsSignIn,
+              connection.signInEndedAt !== null,
+              at === null || at.listed < 2 ? null : at.label,
+            );
   if (
     signIn === null &&
     !needsSignIn &&
