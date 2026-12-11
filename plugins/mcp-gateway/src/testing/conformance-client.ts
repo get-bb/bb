@@ -11,7 +11,11 @@ import { SignInError } from "../oauth/errors.js";
 import { createOAuthManager } from "../oauth/manager.js";
 import type { OAuthConnection } from "../oauth/manager.js";
 import { withSignIn } from "../oauth/plugin.js";
-import { OAUTH_MIGRATIONS, createOAuthStore } from "../oauth/store.js";
+import {
+  MACHINE_MIGRATIONS,
+  OAUTH_MIGRATIONS,
+  createOAuthStore,
+} from "../oauth/store.js";
 import { createSecretBox } from "../secrets.js";
 import type { Principal } from "../tokens.js";
 import { modernRequest } from "./harness.js";
@@ -25,6 +29,7 @@ const MAX_SIGN_INS = 3;
 const contextSchema = z.looseObject({
   client_id: z.string().optional(),
   client_secret: z.string().optional(),
+  private_key_pem: z.string().optional(),
   toolCalls: z
     .array(
       z.object({
@@ -64,7 +69,8 @@ async function main(): Promise<void> {
   say(`${scenario} against ${serverUrl} as a ${era} caller`);
 
   const database = new Database(":memory:");
-  for (const statement of OAUTH_MIGRATIONS) database.exec(statement);
+  for (const statement of [...OAUTH_MIGRATIONS, ...MACHINE_MIGRATIONS])
+    database.exec(statement);
   const box = createSecretBox(randomBytes(32));
   const log = (event: string, detail?: Record<string, unknown>): void =>
     say(detail === undefined ? event : `${event} ${JSON.stringify(detail)}`);
@@ -93,8 +99,21 @@ async function main(): Promise<void> {
     hostId: null,
   };
 
+  const machine = scenario.startsWith("auth/client-credentials-");
+  if (machine) {
+    if (context.client_id === undefined)
+      throw new Error("the scenario gave no client_id");
+    oauth.setMachine(
+      connection,
+      context.private_key_pem === undefined
+        ? { clientId: context.client_id, secret: context.client_secret ?? "" }
+        : { clientId: context.client_id, privateKey: context.private_key_pem },
+    );
+  }
+
   let signIns = 0;
   const signIn = async (): Promise<void> => {
+    if (machine) throw new Error("the server refused bb's client credentials");
     signIns += 1;
     if (signIns > MAX_SIGN_INS)
       throw new Error("the server kept asking for another sign-in");

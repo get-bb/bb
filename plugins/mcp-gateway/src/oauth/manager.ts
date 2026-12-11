@@ -1,9 +1,11 @@
 import {
+  AuthorizationServerMismatchError,
   IssuerMismatchError,
   OAuthError,
   RegistrationRejectedError,
   auth,
   computeScopeUnion,
+  createPrivateKeyJwtAuth,
   discoverOAuthServerInfo,
   exchangeAuthorization,
   extractWWWAuthenticateParams,
@@ -17,14 +19,21 @@ import type {
   OAuthClientProvider,
   OAuthTokens,
 } from "@modelcontextprotocol/client";
-import { randomBytes } from "node:crypto";
+import { createPrivateKey, randomBytes } from "node:crypto";
 import { z } from "zod";
-import { NeedsSignInError, SignInError } from "./errors.js";
+import {
+  CredentialsRefusedError,
+  MachineTokenError,
+  NeedsSignInError,
+  SignInError,
+} from "./errors.js";
 import { createAddressGuard, systemResolve } from "./guard.js";
 import type { AddressGuard, Resolve } from "./guard.js";
 import { clientSchema, serverMetadataSchema } from "./store.js";
 import type {
   ClientSource,
+  MachineKind,
+  MachineSummary,
   OAuthStore,
   PendingSignIn,
   ServerMetadata,
@@ -66,6 +75,8 @@ export interface OAuthManager {
   forget(connectionId: string): void;
   summaries(): Map<string, SignInState>;
   needsSignIn(): Map<string, number | null>;
+  setMachine(connection: OAuthConnection, input: MachineInput): void;
+  machines(): Map<string, MachineState>;
   renewDue(
     connections: readonly OAuthConnection[],
     plan: { aheadMs: number; renews(connectionId: string): boolean },
@@ -74,6 +85,15 @@ export interface OAuthManager {
 
 export interface SignInState extends SignInSummary {
   needsMoreAccess: boolean;
+}
+
+export type MachineInput =
+  | { clientId: string; secret: string }
+  | { clientId: string; privateKey: string };
+
+export interface MachineState extends MachineSummary {
+  refusedAt: number | null;
+  hasToken: boolean;
 }
 
 export interface OAuthManagerOptions {
@@ -129,6 +149,14 @@ export function canonicalResource(serverUrl: string): string {
   return url.pathname === "/" && url.search === "" ? url.origin : url.href;
 }
 
+function originOf(address: string): string {
+  try {
+    return new URL(address).origin;
+  } catch {
+    return address;
+  }
+}
+
 function hostOf(address: string): string {
   try {
     return new URL(address).host;
@@ -172,6 +200,46 @@ function failureReason(
   );
 }
 
+function networkReason(
+  error: unknown,
+  secrets: (string | undefined)[],
+): string {
+  return failureReason(
+    error instanceof Error && error.cause instanceof Error
+      ? error.cause
+      : error,
+    secrets,
+  );
+}
+
+const CURVE_ALGORITHMS: Record<string, string> = {
+  prime256v1: "ES256",
+  secp384r1: "ES384",
+  secp521r1: "ES512",
+};
+const RSA_ALGORITHMS = ["RS256", "PS256", "RS384", "PS384", "RS512", "PS512"];
+const KEY_PROBLEM =
+  "The private key must be an unencrypted PKCS#8 PEM (-----BEGIN PRIVATE KEY-----) for an EC P-256, P-384 or P-521 key or an RSA key";
+
+function keyAlgorithms(pem: string): string[] {
+  if (!pem.includes("-----BEGIN PRIVATE KEY-----")) return [];
+  let key;
+  try {
+    key = createPrivateKey(pem);
+  } catch {
+    return [];
+  }
+  if (key.asymmetricKeyType === "rsa") return RSA_ALGORITHMS;
+  if (key.asymmetricKeyType === "rsa-pss")
+    return RSA_ALGORITHMS.filter((algorithm) => algorithm.startsWith("PS"));
+  const curve = key.asymmetricKeyDetails?.namedCurve;
+  const algorithm =
+    key.asymmetricKeyType === "ec" && curve !== undefined
+      ? CURVE_ALGORITHMS[curve]
+      : undefined;
+  return algorithm === undefined ? [] : [algorithm];
+}
+
 function clientMetadata(redirectUri: string): OAuthClientMetadata {
   return {
     client_name: "bb",
@@ -200,6 +268,7 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
   const offers = new Map<string, { offered: boolean; until: number }>();
   const refreshing = new Map<string, Promise<StoredGrant>>();
   const lapsed = new Map<string, number>();
+  const refused = new Map<string, number>();
 
   function lapse(connection: OAuthConnection): void {
     if (lapsed.has(connection.id)) return;
@@ -287,6 +356,200 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       : null;
   }
 
+  function refuse(connection: OAuthConnection, detail?: string): never {
+    store.dropGrants(connection.id);
+    if (!refused.has(connection.id)) {
+      refused.set(connection.id, now());
+      log("oauth-machine-refused", { slug: connection.slug });
+      options.onLapsed?.(connection);
+    }
+    throw new CredentialsRefusedError(connection, detail);
+  }
+
+  async function machineGrant(
+    connection: OAuthConnection,
+    staleToken: string | null,
+  ): Promise<StoredGrant> {
+    const current = held(connection);
+    if (
+      current !== null &&
+      staleToken !== null &&
+      current.grant.accessToken !== staleToken
+    )
+      return current;
+    const credentials = store.machine(connection.id);
+    if (credentials === null) throw new NeedsSignInError(connection);
+    if (refused.has(connection.id))
+      throw new CredentialsRefusedError(connection);
+    const guard = guardFor(connection);
+    const challenge = challenges.get(connection.id);
+    const found: {
+      metadata?: ServerMetadata;
+      resource?: string;
+      scope?: string;
+      tokens?: OAuthTokens;
+    } = {};
+    const signWith = (offered: readonly string[] | undefined): string => {
+      const usable = keyAlgorithms(credentials.secret);
+      const algorithm =
+        offered === undefined || offered.length === 0
+          ? usable[0]
+          : usable.find((candidate) => offered.includes(candidate));
+      if (algorithm === undefined)
+        refuse(
+          connection,
+          `${connection.name}'s authorization server accepts no signature the private key bb has can make (it accepts ${(offered ?? []).join(", ")}). Enter another key in Settings → MCP connections`,
+        );
+      return algorithm;
+    };
+    const provider: OAuthClientProvider = {
+      get redirectUrl() {
+        return undefined;
+      },
+      get clientMetadata() {
+        return {
+          client_name: "bb",
+          redirect_uris: [],
+          grant_types: ["client_credentials"],
+        };
+      },
+      saveDiscoveryState(state) {
+        const metadata = serverMetadataSchema.safeParse(
+          state.authorizationServerMetadata,
+        );
+        if (!metadata.success) {
+          throw new SignInError(
+            "not_offered",
+            `${connection.name} does not offer a sign-in bb can use (${hostOf(state.authorizationServerUrl)} publishes no authorization server metadata)`,
+          );
+        }
+        const methods = metadata.data.token_endpoint_auth_methods_supported;
+        const accepts =
+          methods === undefined ||
+          (credentials.kind === "key"
+            ? methods.includes("private_key_jwt")
+            : methods.includes("client_secret_basic") ||
+              methods.includes("client_secret_post"));
+        if (!accepts) {
+          refuse(
+            connection,
+            `${hostOf(metadata.data.issuer)} does not accept a ${credentials.kind === "key" ? "signed assertion" : "client secret"} (it accepts ${(methods ?? []).join(", ")}). Enter other client credentials in Settings → MCP connections`,
+          );
+        }
+        found.metadata = metadata.data;
+      },
+      discoveryState: () => undefined,
+      saveResourceUrl(resource) {
+        found.resource = resource;
+      },
+      clientInformation(context) {
+        const issuer = credentials.issuer ?? context?.issuer;
+        return {
+          client_id: credentials.clientId,
+          ...(credentials.kind === "secret"
+            ? { client_secret: credentials.secret }
+            : {}),
+          ...(issuer === undefined ? {} : { issuer }),
+        };
+      },
+      tokens: () => undefined,
+      saveTokens(tokens) {
+        found.tokens = tokens;
+      },
+      redirectToAuthorization() {
+        throw new Error("a machine sign-in never opens a browser");
+      },
+      saveCodeVerifier() {},
+      codeVerifier() {
+        throw new Error("a machine sign-in has no code verifier");
+      },
+      invalidateCredentials() {
+        refuse(connection);
+      },
+      prepareTokenRequest(scope) {
+        if (scope !== undefined) found.scope = scope;
+        const params = new URLSearchParams({
+          grant_type: "client_credentials",
+        });
+        if (scope !== undefined) params.set("scope", scope);
+        return params;
+      },
+      ...(credentials.kind === "key"
+        ? {
+            addClientAuthentication: (headers, params, url, metadata) =>
+              createPrivateKeyJwtAuth({
+                issuer: credentials.clientId,
+                subject: credentials.clientId,
+                privateKey: credentials.secret,
+                alg: signWith(
+                  metadata?.token_endpoint_auth_signing_alg_values_supported,
+                ),
+              })(headers, params, url, metadata),
+          }
+        : {}),
+    };
+    try {
+      await auth(provider, {
+        serverUrl: connection.url,
+        ...(challenge?.scope === undefined ? {} : { scope: challenge.scope }),
+        ...(challenge?.resourceMetadataUrl === undefined
+          ? {}
+          : { resourceMetadataUrl: new URL(challenge.resourceMetadataUrl) }),
+        fetchFn: guard.fetch,
+      });
+    } catch (error) {
+      if (error instanceof CredentialsRefusedError) throw error;
+      const code = failureCode(error);
+      log("oauth-machine-token-failed", { slug: connection.slug, error: code });
+      if (AuthorizationServerMismatchError.isInstance(error)) {
+        refuse(
+          connection,
+          `${connection.name} now gets its tokens from another authorization server than the one bb's client credentials were used with, so bb did not send them there. Enter them again in Settings → MCP connections to trust it`,
+        );
+      }
+      if (REFUSED_GRANT_CODES.has(code)) refuse(connection);
+      if (error instanceof SignInError)
+        throw new MachineTokenError(connection, error.message);
+      const endpoint = found.metadata?.token_endpoint;
+      const server =
+        endpoint === undefined
+          ? `${connection.name}'s sign-in server`
+          : `the sign-in server ${originOf(endpoint)}`;
+      const secrets = [credentials.secret];
+      throw new MachineTokenError(
+        connection,
+        OAuthError.isInstance(error)
+          ? `bb couldn't get a token from ${server}: ${failureReason(error, secrets)}. bb will try again on the next call.`
+          : `bb couldn't reach ${server} to get a token: ${networkReason(error, secrets)}. bb will try again on the next call.`,
+      );
+    }
+    const { metadata, tokens } = found;
+    if (metadata === undefined || tokens === undefined)
+      throw new Error(`bb could not get a token for ${connection.name}`);
+    saveTokens(connection, metadata.issuer, tokens, {
+      resource: found.resource ?? canonicalResource(connection.url),
+      requestedScope: found.scope,
+      metadata,
+      fresh: current === null,
+    });
+    store.bindMachine(connection.id, metadata.issuer);
+    log("oauth-machine-token", {
+      slug: connection.slug,
+      issuer: metadata.issuer,
+      method:
+        credentials.kind === "key"
+          ? "private_key_jwt"
+          : selectClientAuthMethod(
+              { client_id: credentials.clientId, client_secret: "x" },
+              metadata.token_endpoint_auth_methods_supported ?? [],
+            ),
+    });
+    const renewed = held(connection);
+    if (renewed === null)
+      throw new Error(`bb could not get a token for ${connection.name}`);
+    return renewed;
+  }
+
   function refresh(
     connection: OAuthConnection,
     staleToken: string,
@@ -294,6 +557,8 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
     const running = refreshing.get(connection.id);
     if (running !== undefined) return running;
     const attempt = (async (): Promise<StoredGrant> => {
+      if (store.machine(connection.id) !== null)
+        return machineGrant(connection, staleToken);
       const current = held(connection);
       if (current === null) throw new NeedsSignInError(connection);
       if (current.grant.accessToken !== staleToken) return current;
@@ -348,6 +613,26 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
     connection: OAuthConnection,
   ): Promise<StoredGrant | null> {
     const stored = held(connection);
+    if (store.machine(connection.id) !== null) {
+      if (
+        stored !== null &&
+        (stored.expiresAt === null ||
+          stored.expiresAt - REFRESH_EARLY_MS > now())
+      )
+        return stored;
+      try {
+        return await refresh(connection, stored?.grant.accessToken ?? "");
+      } catch (error) {
+        if (
+          stored === null ||
+          stored.expiresAt === null ||
+          stored.expiresAt <= now() ||
+          error instanceof CredentialsRefusedError
+        )
+          throw error;
+        return stored;
+      }
+    }
     if (
       stored === null ||
       stored.expiresAt === null ||
@@ -479,7 +764,12 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           response: Response,
           grant: StoredGrant | null,
         ): Promise<Response> => {
-          if (response.status !== 403 || grant === null) return response;
+          if (
+            response.status !== 403 ||
+            grant === null ||
+            store.machine(connection.id) !== null
+          )
+            return response;
           const challenge = extractWWWAuthenticateParams(response);
           if (challenge.error !== "insufficient_scope") return response;
           const had = computeScopeUnion(
@@ -535,12 +825,18 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           if (response.status !== 401) return stepUp(response, next);
           rejected = next;
         }
+        const machine = store.machine(connection.id) !== null;
         if (
           held(connection)?.grant.accessToken === rejected.grant.accessToken
         ) {
-          dropAndLapse(connection);
+          if (machine) store.dropGrants(connection.id);
+          else dropAndLapse(connection);
         }
         await response.body?.cancel();
+        if (machine)
+          throw new Error(
+            `${connection.name} turned away a fresh token from its own authorization server`,
+          );
         throw new NeedsSignInError(connection);
       };
     },
@@ -803,14 +1099,18 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
             endpoint,
           );
       }
+      const machine = store.machine(connection.id) !== null;
       store.dropGrants(connection.id);
       store.dropPending(connection.id);
+      store.dropMachine(connection.id);
       challenges.delete(connection.id);
       moreAccess.delete(connection.id);
       lapsed.delete(connection.id);
+      refused.delete(connection.id);
+      if (machine) log("oauth-machine-forgotten", { slug: connection.slug });
       if (stored !== null)
         log("oauth-signed-out", { slug: connection.slug, revoked });
-      return { wasSignedIn: stored !== null, revoked };
+      return { wasSignedIn: stored !== null || machine, revoked };
     },
 
     forget(connectionId) {
@@ -820,7 +1120,45 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       offers.delete(connectionId);
       refreshing.delete(connectionId);
       lapsed.delete(connectionId);
+      refused.delete(connectionId);
     },
+
+    setMachine(connection, input) {
+      const clientId = input.clientId.trim();
+      if (clientId === "")
+        throw new SignInError("bad_input", "Enter the client ID");
+      const kind: MachineKind = "privateKey" in input ? "key" : "secret";
+      const secret =
+        "privateKey" in input ? input.privateKey.trim() : input.secret;
+      if (secret.trim() === "")
+        throw new SignInError(
+          "bad_input",
+          kind === "key" ? "Paste the private key" : "Enter the client secret",
+        );
+      if (kind === "key" && keyAlgorithms(secret).length === 0)
+        throw new SignInError("bad_input", KEY_PROBLEM);
+      store.dropGrants(connection.id);
+      store.dropPending(connection.id);
+      store.saveMachine(connection.id, { clientId, kind, secret });
+      challenges.delete(connection.id);
+      moreAccess.delete(connection.id);
+      lapsed.delete(connection.id);
+      refused.delete(connection.id);
+      refreshing.delete(connection.id);
+      log("oauth-machine-set", { slug: connection.slug, kind });
+    },
+
+    machines: () =>
+      new Map(
+        [...store.machineSummaries()].map(([connectionId, summary]) => [
+          connectionId,
+          {
+            ...summary,
+            refusedAt: refused.get(connectionId) ?? null,
+            hasToken: store.grant(connectionId) !== null,
+          },
+        ]),
+      ),
 
     summaries: () =>
       new Map(
@@ -833,7 +1171,9 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
     needsSignIn() {
       const needs = new Map<string, number | null>();
       const summaries = store.summaries();
+      const machines = store.machineSummaries();
       for (const [connectionId, summary] of summaries) {
+        if (machines.has(connectionId)) continue;
         if (
           !summary.renews &&
           summary.expiresAt !== null &&
@@ -842,7 +1182,8 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
           needs.set(connectionId, summary.expiresAt);
       }
       for (const connectionId of challenges.keys()) {
-        if (!summaries.has(connectionId)) needs.set(connectionId, null);
+        if (!summaries.has(connectionId) && !machines.has(connectionId))
+          needs.set(connectionId, null);
       }
       for (const [connectionId, at] of lapsed) {
         if (!summaries.has(connectionId)) needs.set(connectionId, at);
@@ -854,6 +1195,24 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
       const ended: OAuthConnection[] = [];
       for (const connection of connections) {
         const stored = held(connection);
+        if (store.machine(connection.id) !== null) {
+          if (
+            stored === null ||
+            stored.expiresAt === null ||
+            stored.expiresAt - plan.aheadMs > now() ||
+            !plan.renews(connection.id)
+          )
+            continue;
+          try {
+            await refresh(connection, stored.grant.accessToken);
+          } catch (error) {
+            log("oauth-renew-failed", {
+              slug: connection.slug,
+              error: failureCode(error),
+            });
+          }
+          continue;
+        }
         if (
           stored === null ||
           stored.expiresAt === null ||
