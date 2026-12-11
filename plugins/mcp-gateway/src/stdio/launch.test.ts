@@ -142,6 +142,7 @@ function createRig(
       forget: () => undefined,
       summaries: () => new Map(),
       needsSignIn: () => new Map(),
+      machines: () => new Map(),
     },
     switches,
     launch,

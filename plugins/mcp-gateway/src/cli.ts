@@ -243,11 +243,15 @@ function describeConnection(connection: Connection): string {
       ? ""
       : `  headers: ${connection.headerNames.join(", ")}`;
   const signIn =
-    connection.signIn === null
-      ? ""
-      : connection.signIn.needsMoreAccess
-        ? "  signed in, needs more access"
-        : "  signed in";
+    connection.machine !== null
+      ? connection.machine.refusedAt !== null
+        ? `  credentials refused (client ${connection.machine.clientId})`
+        : `  signed in as a machine (client ${connection.machine.clientId})`
+      : connection.signIn === null
+        ? ""
+        : connection.signIn.needsMoreAccess
+          ? "  signed in, needs more access"
+          : "  signed in";
   const target =
     connection.command === null
       ? (connection.url ?? "")

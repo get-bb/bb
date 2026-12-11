@@ -31,7 +31,7 @@ import {
 import { contributeNativeMcpServer } from "./native.js";
 import { setUpSignIn } from "./oauth/plugin.js";
 import { signInRpcHandlers, signInRpcMethods } from "./oauth/rpc.js";
-import { OAUTH_MIGRATIONS } from "./oauth/store.js";
+import { MACHINE_MIGRATIONS, OAUTH_MIGRATIONS } from "./oauth/store.js";
 import { loadSecretBox } from "./secrets.js";
 import { stdioHostContract } from "./stdio/contract.js";
 import { STDIO_MIGRATIONS, createLaunchService } from "./stdio/launch.js";
@@ -248,6 +248,7 @@ export function setUpGateway(
     ...TOKEN_MIGRATIONS,
     ...IMPORT_MIGRATIONS,
     ...STDIO_MIGRATIONS,
+    ...MACHINE_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
@@ -580,6 +581,7 @@ export function setUpGateway(
     imports: options.imports?.({ service }) ?? imports,
     importMachines: machines,
     signInPrompt: options.signInPrompt?.({ service }) ?? signInPrompt,
+    clientCredentials: (input) => access.signIn.setClientCredentials(input),
     machineName: async (hostId) => (await machine(hostId))?.name ?? null,
   });
 

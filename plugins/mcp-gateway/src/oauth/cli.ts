@@ -2,7 +2,10 @@ import { PluginCliError, cliCommand } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { ConnectionError } from "../connections.js";
 import { SignInError } from "./errors.js";
-import { finishSignInInputSchema } from "./sign-in.js";
+import {
+  clientCredentialsInputSchema,
+  finishSignInInputSchema,
+} from "./sign-in.js";
 import type { SignInService } from "./sign-in.js";
 
 const JSON_OPTION = {
@@ -101,6 +104,74 @@ export function signInCommands(signIn: SignInService) {
               `It works for ${minutes} minutes. bb keeps the token; it is never printed.`,
               "If the browser cannot reach bb afterwards, copy the address it ends on and run `bb mcp-gateway finish-sign-in <address>`.",
             ].join("\n"),
+          };
+        } catch (error) {
+          return refuse(error);
+        }
+      },
+    }),
+    "client-credentials": cliCommand({
+      summary:
+        "Sign bb in to a connection's server as a machine, with a client ID and a client secret or private key (OAuth client credentials)",
+      positionals: [CONNECTION_POSITIONAL],
+      options: {
+        "client-id": {
+          type: "string",
+          description:
+            "The client ID the server's authorization service gave you for bb",
+        },
+        "client-secret": {
+          type: "string",
+          stdin: true,
+          description:
+            "The client's secret. Pipe it with --client-secret-stdin to keep it out of the process list",
+        },
+        "private-key": {
+          type: "string",
+          stdin: true,
+          description:
+            "The client's private key, an unencrypted PKCS#8 PEM, for signed assertions (private_key_jwt). Pipe it with --private-key-stdin",
+        },
+        json: JSON_OPTION,
+      },
+      async run(input, context) {
+        if (context.threadId !== undefined && context.threadId !== null) {
+          throw new PluginCliError(
+            "client credentials are entered by the person, not in a thread",
+            {
+              code: "person_only",
+              hint: "Ask the person: bb_mcp_update_connection with clientCredentials shows them a card to type them into, or they use Settings → MCP connections.",
+            },
+          );
+        }
+        const parsed = clientCredentialsInputSchema.safeParse({
+          connection: input.positionals.connection,
+          clientId: input.options["client-id"],
+          secret: input.options["client-secret"],
+          privateKey: input.options["private-key"],
+        });
+        if (!parsed.success) {
+          throw new PluginCliError(
+            "give --client-id and either --client-secret-stdin or --private-key-stdin",
+            {
+              code: "invalid_input",
+              hint: 'For example: printf %s "$SECRET" | bb mcp-gateway client-credentials <connection> --client-id <id> --client-secret-stdin',
+            },
+          );
+        }
+        try {
+          const result = await signIn.setClientCredentials(parsed.data);
+          if (input.options.json) {
+            return {
+              exitCode: result.ok ? 0 : 1,
+              stdout: JSON.stringify(result, null, 2),
+            };
+          }
+          return {
+            exitCode: result.ok ? 0 : 1,
+            stdout: result.ok
+              ? "Stored. bb got a token with them; the secret is never printed."
+              : `Stored, but the server did not accept them: ${result.error ?? "no answer"}`,
           };
         } catch (error) {
           return refuse(error);

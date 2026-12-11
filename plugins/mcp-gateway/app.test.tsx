@@ -36,6 +36,7 @@ const linear = {
   signIn: null,
   needsSignIn: false,
   signInEndedAt: null as number | null,
+  machine: null,
   projects: [] as { projectId: string; enabled: boolean }[],
 };
 const figma = {
@@ -542,6 +543,170 @@ const needsSignIn = {
 };
 const AUTHORIZE =
   "https://auth.notes.example/authorize?state=abc&code_challenge=xyz";
+
+describe("Settings: signing in as a machine", () => {
+  const machine = {
+    clientId: "bb-machine",
+    kind: "secret" as const,
+    issuer: "https://auth.notes.example",
+    setAt: 1_900_000_000_000,
+    refusedAt: null as number | null,
+  };
+
+  function machineWorld(
+    initial: typeof machine | null,
+    extra: Record<string, (input: unknown) => unknown> = {},
+  ) {
+    const state = { machine: initial };
+    const slot = renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({
+            connections: [
+              {
+                ...notes,
+                signIn: null,
+                needsSignIn: state.machine === null,
+                machine: state.machine,
+              },
+            ],
+            projects: [],
+          }),
+          "connections.test": () =>
+            state.machine === null
+              ? needsSignIn
+              : state.machine.refusedAt === null
+                ? reached
+                : {
+                    ok: false,
+                    reason: "unreachable",
+                    error: "Notes refused bb's client credentials",
+                  },
+          "tools.list": () => ({ tools: [], failed: [] }),
+          "connections.setClientCredentials": (input) => {
+            const given = input as { clientId: string; privateKey?: string };
+            state.machine = {
+              ...machine,
+              clientId: given.clientId,
+              kind: given.privateKey === undefined ? "secret" : "key",
+            } as typeof machine;
+            return { connection: notes.id, ok: true, error: null };
+          },
+          "connections.signOut": () => {
+            state.machine = null;
+            return { connection: notes.id, wasSignedIn: true, revoked: false };
+          },
+          ...extra,
+        },
+        openUrl: () => true,
+      },
+    );
+    return { slot, state };
+  }
+
+  it("signs in with a client ID and secret, then shows only what was stored", async () => {
+    const { slot } = machineWorld(null);
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    await slot.findByText("Not set up");
+    fireEvent.click(slot.getByRole("button", { name: "Set up" }));
+    slot.getByText(/acts for bb, not for a person/u);
+    const save = slot.getByRole("button", { name: "Save and sign in" });
+    expect(save).toHaveProperty("disabled", true);
+    fireEvent.change(slot.getByLabelText("Client ID"), {
+      target: { value: " bb-machine " },
+    });
+    const secret = slot.getByLabelText("Client secret", { selector: "input" });
+    expect(secret.getAttribute("type")).toBe("password");
+    fireEvent.change(secret, { target: { value: "s3cret-value-123" } });
+    fireEvent.click(save);
+    await slot.findByText(
+      /^As bb \(client bb-machine\) · client secret stored .+$/u,
+    );
+    expect(
+      slot.rpcCalls.find(
+        (call) => call.method === "connections.setClientCredentials",
+      )?.input,
+    ).toEqual({
+      connection: notes.id,
+      clientId: "bb-machine",
+      secret: "s3cret-value-123",
+    });
+    await slot.findByText("Connected");
+    expect(slot.queryByRole("button", { name: "Sign in to Notes" })).toBeNull();
+    expect(document.body.innerHTML).not.toContain("s3cret-value-123");
+  });
+
+  it("takes a private key in a masked field", async () => {
+    const pem =
+      "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgE\n-----END PRIVATE KEY-----";
+    const { slot } = machineWorld(null);
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(await slot.findByRole("button", { name: "Set up" }));
+    fireEvent.change(slot.getByLabelText("Client ID"), {
+      target: { value: "bb-machine" },
+    });
+    fireEvent.click(slot.getByRole("radio", { name: "Private key" }));
+    const key = slot.getByLabelText("Private key", { selector: "textarea" });
+    expect(key.getAttribute("data-masked")).toBe("true");
+    fireEvent.click(slot.getByRole("button", { name: "Show Private key" }));
+    expect(key.getAttribute("data-masked")).toBeNull();
+    fireEvent.change(key, { target: { value: pem } });
+    fireEvent.click(slot.getByRole("button", { name: "Save and sign in" }));
+    await slot.findByText(/· private key stored /u);
+    expect(
+      slot.rpcCalls.find(
+        (call) => call.method === "connections.setClientCredentials",
+      )?.input,
+    ).toEqual({
+      connection: notes.id,
+      clientId: "bb-machine",
+      privateKey: pem,
+    });
+  });
+
+  it("says when the server did not accept what was stored", async () => {
+    const { slot } = machineWorld(null, {
+      "connections.setClientCredentials": () => ({
+        connection: notes.id,
+        ok: false,
+        error: "unknown client or wrong secret",
+      }),
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Notes" }));
+    fireEvent.click(await slot.findByRole("button", { name: "Set up" }));
+    fireEvent.change(slot.getByLabelText("Client ID"), {
+      target: { value: "bb-machine" },
+    });
+    fireEvent.change(
+      slot.getByLabelText("Client secret", { selector: "input" }),
+      { target: { value: "wrong" } },
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Save and sign in" }));
+    expect((await slot.findByRole("alert")).textContent).toBe(
+      "Stored, but Notes did not accept them: unknown client or wrong secret",
+    );
+  });
+
+  it("shows refused credentials in the list and on the page, and forgets them", async () => {
+    const { slot } = machineWorld({ ...machine, refusedAt: 1_900_000_360_000 });
+    await slot.findByText("Credentials refused");
+    fireEvent.click(slot.getByRole("button", { name: "Open Notes" }));
+    const refused = await slot.findAllByText(
+      /^The server refused bb's client credentials on .+\. Enter new ones\.$/u,
+    );
+    expect(refused).toHaveLength(1);
+    slot.getByText(/^As bb \(client bb-machine\) · client secret stored /u);
+    slot.getByRole("button", { name: "Change credentials" });
+    fireEvent.click(slot.getByRole("button", { name: "Forget" }));
+    await slot.findByText("Not set up");
+    expect(
+      slot.rpcCalls.find((call) => call.method === "connections.signOut")
+        ?.input,
+    ).toEqual({ connection: notes.id });
+  });
+});
 
 describe("Settings: signing in", () => {
   function signInWorld(
@@ -1168,6 +1333,48 @@ describe("the card for a key", () => {
     });
   });
 
+  it("takes a client ID in plain text and a private key in a masked box that keeps its lines", async () => {
+    const submit = vi.fn(async (_value: unknown) => undefined);
+    const pem =
+      "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49\n-----END PRIVATE KEY-----";
+    const slot = interactionSlot(
+      "secret",
+      {
+        ...keyCard,
+        title: "Client credentials for Ledger",
+        fields: [
+          {
+            name: "Client ID",
+            description: "The client ID.",
+            placeholder: null,
+            display: "plain",
+          },
+          {
+            name: "Private key",
+            description: "A PKCS#8 PEM.",
+            placeholder: "-----BEGIN PRIVATE KEY-----",
+            display: "area",
+          },
+        ],
+      },
+      { submit },
+    );
+    const clientId = slot.getByLabelText("Client ID");
+    expect(clientId.getAttribute("type")).toBeNull();
+    const key = slot.getByLabelText("Private key");
+    expect(key.tagName).toBe("TEXTAREA");
+    expect(key.getAttribute("data-masked")).toBe("true");
+    fireEvent.change(clientId, { target: { value: "ledger-bot" } });
+    fireEvent.change(key, { target: { value: pem } });
+    fireEvent.click(slot.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]?.[0]).toEqual({
+      proposalId: "mprop_1",
+      digest: DIGEST,
+      values: { "Client ID": "ledger-bot", "Private key": pem },
+    });
+  });
+
   it("cancels without sending anything", () => {
     const submit = vi.fn(async (_value: unknown) => undefined);
     const cancel = vi.fn(async () => undefined);
@@ -1569,6 +1776,7 @@ describe("Settings: a project's connections", () => {
           (connection.enabled ? "on" : "off")) === "on",
       signedIn: false,
       needsSignIn: false,
+      credentialsRefused: false,
     });
     return scopedWorld({
       "access.project": (input) => {
@@ -1726,6 +1934,7 @@ describe.each([
       on,
       signedIn: false,
       needsSignIn: false,
+      credentialsRefused: false,
     };
   }
 
@@ -1759,6 +1968,14 @@ describe.each([
       ? renderSlot(threadSection(), props, options)
       : renderSlot(threadInfoSection(), props, options);
   }
+
+  it("says so when a server refused bb's client credentials", async () => {
+    const slot = threadWorld(() => [
+      { ...threadEntry(linear, true), credentialsRefused: true },
+    ]);
+    await slot.findByText("Credentials refused");
+    expect(slot.queryByText(/needs a sign-in/u)).toBeNull();
+  });
 
   it("notes a connection whose sign-in ended without waiting for a test", async () => {
     const slot = threadWorld(() => [
