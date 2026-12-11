@@ -6,6 +6,13 @@ function parse(address: string): URL | null {
   }
 }
 
+export function serverLabel(address: string): string {
+  const url = parse(address);
+  if (url === null) return address;
+  const path = url.pathname.replace(/\/+$/u, "");
+  return `${url.origin}${path}`;
+}
+
 export function addressLabel(address: string): string {
   const url = parse(address);
   if (url === null) return address;
@@ -69,7 +76,20 @@ export function signInLabel(
   signIn: SignInSummary | null,
   needsSignIn: boolean,
   ended = false,
+  at: string | null = null,
   now: number = Date.now(),
+): string {
+  const label = signInLabelWithout(signIn, needsSignIn, ended, now);
+  return at === null || signIn === null || !label.startsWith("Signed in")
+    ? label
+    : `Signed in at ${at}${label.slice("Signed in".length)}`;
+}
+
+function signInLabelWithout(
+  signIn: SignInSummary | null,
+  needsSignIn: boolean,
+  ended: boolean,
+  now: number,
 ): string {
   if (signIn === null) {
     if (ended) return "The sign-in ended. Sign in again.";

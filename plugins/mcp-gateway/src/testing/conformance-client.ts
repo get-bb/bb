@@ -7,11 +7,12 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { createGateway } from "../engine/gateway.js";
 import type { View } from "../engine/gateway.js";
-import { SignInError } from "../oauth/errors.js";
+import { ChooseServerError, SignInError } from "../oauth/errors.js";
 import { createOAuthManager } from "../oauth/manager.js";
 import type { OAuthConnection } from "../oauth/manager.js";
 import { withSignIn } from "../oauth/plugin.js";
 import {
+  CHOICE_MIGRATIONS,
   MACHINE_MIGRATIONS,
   OAUTH_MIGRATIONS,
   createOAuthStore,
@@ -69,7 +70,11 @@ async function main(): Promise<void> {
   say(`${scenario} against ${serverUrl} as a ${era} caller`);
 
   const database = new Database(":memory:");
-  for (const statement of [...OAUTH_MIGRATIONS, ...MACHINE_MIGRATIONS])
+  for (const statement of [
+    ...OAUTH_MIGRATIONS,
+    ...MACHINE_MIGRATIONS,
+    ...CHOICE_MIGRATIONS,
+  ])
     database.exec(statement);
   const box = createSecretBox(randomBytes(32));
   const log = (event: string, detail?: Record<string, unknown>): void =>
@@ -117,19 +122,28 @@ async function main(): Promise<void> {
     signIns += 1;
     if (signIns > MAX_SIGN_INS)
       throw new Error("the server kept asking for another sign-in");
-    const started = await oauth.begin(connection, {
-      redirectUri: REDIRECT_URI,
-      clientDocumentUrl: CLIENT_DOCUMENT_URL,
-      ...(context.client_id === undefined
-        ? {}
-        : {
-            client: {
-              id: context.client_id,
-              ...(context.client_secret === undefined
-                ? {}
-                : { secret: context.client_secret }),
-            },
-          }),
+    const begin = (authorizationServer?: string) =>
+      oauth.begin(connection, {
+        ...(authorizationServer === undefined ? {} : { authorizationServer }),
+        redirectUri: REDIRECT_URI,
+        clientDocumentUrl: CLIENT_DOCUMENT_URL,
+        ...(context.client_id === undefined
+          ? {}
+          : {
+              client: {
+                id: context.client_id,
+                ...(context.client_secret === undefined
+                  ? {}
+                  : { secret: context.client_secret }),
+              },
+            }),
+      });
+    const started = await begin().catch(async (error: unknown) => {
+      if (!(error instanceof ChooseServerError)) throw error;
+      const [first] = error.options;
+      if (first === undefined) throw error;
+      say(`asked to choose: ${error.message} The person picks ${first.url}.`);
+      return begin(first.url);
     });
     const response = await fetch(started.authorizationUrl, {
       redirect: "manual",
