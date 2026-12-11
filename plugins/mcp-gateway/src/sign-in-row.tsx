@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   experimental_Icon as Icon,
   useBbNavigate,
@@ -23,6 +23,7 @@ import {
   signInEvent,
   signInLabel,
 } from "./settings-text.js";
+import { ORGANIZATION_ID } from "./oauth/sign-in-ids.js";
 
 type Contract = typeof rpcContract;
 type Connection = StandardSchemaV1InferOutput<
@@ -32,8 +33,13 @@ type Connection = StandardSchemaV1InferOutput<
 type Phase =
   | { kind: "idle" }
   | { kind: "starting" }
-  | { kind: "waiting"; url: string; needsPaste: boolean }
-  | { kind: "finishing"; url: string; needsPaste: boolean }
+  | { kind: "waiting"; url: string; needsPaste: boolean; organization: boolean }
+  | {
+      kind: "finishing";
+      url: string;
+      needsPaste: boolean;
+      organization: boolean;
+    }
   | { kind: "signing-out" };
 
 function errorMessage(error: unknown): string {
@@ -65,10 +71,21 @@ export function SignInRow({
   const [choice, setChoice] = useState<ServerChoiceView | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
 
+  const current = useRef(phase);
+  useEffect(() => {
+    current.current = phase;
+  });
+
   useRealtime("sign-in", (payload) => {
     const event = signInEvent(payload);
-    if (event === null || event.connectionId !== connection.id) return;
-    if (event.outcome === "ended") return;
+    if (event === null) return;
+    const ours =
+      event.connectionId === connection.id ||
+      (event.connectionId === ORGANIZATION_ID &&
+        (current.current.kind === "waiting" ||
+          current.current.kind === "finishing") &&
+        current.current.organization);
+    if (!ours || event.outcome === "ended") return;
     setPhase({ kind: "idle" });
     setPasting(false);
     setPasted("");
@@ -84,7 +101,10 @@ export function SignInRow({
     onChanged();
   });
 
-  const start = async (again = false): Promise<void> => {
+  const start = async ({
+    again = false,
+    organization,
+  }: { again?: boolean; organization?: boolean } = {}): Promise<void> => {
     setPhase({ kind: "starting" });
     setError(null);
     const origin = signInCallbackOrigin(window.location.origin);
@@ -92,6 +112,7 @@ export function SignInRow({
       const started = await rpc.call("connections.signIn", {
         connection: connection.id,
         ...(origin === undefined ? {} : { origin }),
+        ...(organization === undefined ? {} : { organization }),
         ...(again
           ? { chooseAgain: true }
           : choice !== null && picked !== null
@@ -131,7 +152,12 @@ export function SignInRow({
       navigate.openUrl(started.authorizationUrl);
       const needsPaste = origin === undefined;
       setPasting(needsPaste);
-      setPhase({ kind: "waiting", url: started.authorizationUrl, needsPaste });
+      setPhase({
+        kind: "waiting",
+        url: started.authorizationUrl,
+        needsPaste,
+        organization: started.organization === true,
+      });
     } catch (startError) {
       setError(errorMessage(startError));
       setPhase({ kind: "idle" });
@@ -147,8 +173,8 @@ export function SignInRow({
       );
       return;
     }
-    const { url, needsPaste } = phase;
-    setPhase({ kind: "finishing", url, needsPaste });
+    const { url, needsPaste, organization } = phase;
+    setPhase({ kind: "finishing", url, needsPaste, organization });
     setError(null);
     try {
       await rpc.call("connections.finishSignIn", { callbackUrl });
@@ -156,7 +182,7 @@ export function SignInRow({
       setError(errorMessage(finishError));
       setPhase((current) =>
         current.kind === "finishing"
-          ? { kind: "waiting", url, needsPaste }
+          ? { kind: "waiting", url, needsPaste, organization }
           : current,
       );
     }
@@ -180,6 +206,25 @@ export function SignInRow({
     needsSignIn || signIn?.needsMoreAccess === true || choice !== null;
   const at = connection.authorizationServer;
   const canChange = signIn !== null && at !== null && at.listed > 1;
+  const org = connection.organization ?? null;
+  const viaOrg = org !== null && signIn?.organization === true;
+  const orgFirst = org !== null && org.use && signIn === null;
+  const offerOrg = org !== null && !viaOrg && !orgFirst;
+  const inTab =
+    phase.kind === "waiting" || phase.kind === "finishing" ? phase : null;
+  const label =
+    inTab !== null
+      ? `Finish signing in${inTab.organization ? ` to your organization (${org?.label ?? ""})` : ""} in the tab that opened${inTab.needsPaste ? ", then paste the address it ends on below" : ""}.`
+      : viaOrg && !needsSignIn
+        ? `Signed in through your organization (${org.label})${signIn.renews ? " · renews by itself" : ""}`
+        : orgFirst
+          ? `Signs in through your organization (${org.label})`
+          : signInLabel(
+              signIn,
+              needsSignIn,
+              connection.signInEndedAt !== null,
+              at === null || at.listed < 2 ? null : at.label,
+            );
   if (
     signIn === null &&
     !needsSignIn &&
@@ -193,18 +238,7 @@ export function SignInRow({
     <div className="border-b border-border py-3 text-sm last:border-b-0">
       <div className="grid grid-cols-[9rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:grid-cols-[9rem_minmax(0,1fr)_auto]">
         <span className="text-muted-foreground">Sign-in</span>
-        <span className="min-w-0 break-words text-foreground">
-          {phase.kind === "waiting" || phase.kind === "finishing"
-            ? phase.needsPaste
-              ? "Finish signing in in the tab that opened, then paste the address it ends on below."
-              : "Finish signing in in the tab that opened."
-            : signInLabel(
-                signIn,
-                needsSignIn,
-                connection.signInEndedAt !== null,
-                at === null || at.listed < 2 ? null : at.label,
-              )}
-        </span>
+        <span className="min-w-0 break-words text-foreground">{label}</span>
         <div className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-3">
           {phase.kind === "waiting" || phase.kind === "finishing" ? (
             <Button
@@ -234,9 +268,11 @@ export function SignInRow({
                 >
                   {phase.kind === "starting"
                     ? "Opening…"
-                    : signIn === null
-                      ? `Sign in to ${connection.name}`
-                      : "Sign in again"}
+                    : orgFirst
+                      ? `Sign in through ${org.label}`
+                      : signIn === null
+                        ? `Sign in to ${connection.name}`
+                        : "Sign in again"}
                   <Icon name="ExternalLink" className="size-3.5" />
                 </Button>
               ) : null}
@@ -246,9 +282,35 @@ export function SignInRow({
                   variant="outline"
                   size="sm"
                   disabled={busy}
-                  onClick={() => void start(true)}
+                  onClick={() => void start({ again: true })}
                 >
                   Change server
+                </Button>
+              ) : null}
+              {offerOrg &&
+              choice === null &&
+              (signIn !== null || wantsSignIn) ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void start({ organization: true })}
+                >
+                  Sign in through your organization instead
+                </Button>
+              ) : null}
+              {(viaOrg || orgFirst) &&
+              choice === null &&
+              (signIn !== null || wantsSignIn) ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void start({ organization: false })}
+                >
+                  Sign in in a browser instead
                 </Button>
               ) : null}
               {signIn === null ? null : (
@@ -277,6 +339,7 @@ export function SignInRow({
             value={picked}
             disabled={busy}
             onChange={setPicked}
+            organization={org?.label ?? null}
           />
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button

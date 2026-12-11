@@ -439,15 +439,17 @@ export function createOrganization(options: OrganizationOptions): Organization {
         );
       await guard.check(new URL(found.authorization_endpoint));
       const before = store.idp();
-      const secret =
-        setup.clientSecret === undefined || setup.clientSecret === ""
-          ? undefined
-          : setup.clientSecret;
-      const kept =
+      const same =
         before !== null &&
         sameIssuer(before.issuer, found.issuer) &&
-        before.clientId === clientId &&
-        before.config.clientSecret === secret;
+        before.clientId === clientId;
+      const secret =
+        setup.clientSecret === undefined || setup.clientSecret === ""
+          ? same
+            ? before.config.clientSecret
+            : undefined
+          : setup.clientSecret;
+      const kept = same && before.config.clientSecret === secret;
       if (kept && before.session !== null) {
         store.saveIdp({
           issuer: found.issuer,

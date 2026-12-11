@@ -14,8 +14,9 @@ import {
 import type { OAuthConnection, OAuthManager, ServerChoice } from "./manager.js";
 import type { Organization, OrganizationStatus } from "./org.js";
 import type { Origins } from "./origins.js";
+import { ORGANIZATION_ID } from "./sign-in-ids.js";
 
-export const ORGANIZATION_ID = "@organization";
+export { ORGANIZATION_ID } from "./sign-in-ids.js";
 
 export const SIGN_IN_CHANNEL = "sign-in";
 
