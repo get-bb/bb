@@ -85,7 +85,6 @@ it.each([
     }
     expect(isCompactSecondaryPanelSwipeOpening()).toBe(true);
 
-    // No end or cancel arrives before a different finger starts a new gesture.
     const [from, to] = panel === "sidebar" ? [48, 240] : [300, 100];
     touch(target, "touchstart", 2, from);
     touch(target, "touchmove", 2, to);
