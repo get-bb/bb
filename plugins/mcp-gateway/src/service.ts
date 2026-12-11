@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { managementSchema } from "./thread-policy.js";
 import { isOn, overrideSchema } from "./access.js";
 import type { AccessStore, Override, Scope } from "./access.js";
 import {
@@ -179,6 +180,19 @@ export const setThreadAccessInputSchema = z.strictObject({
   connection: z.string(),
   override: overrideSchema,
 });
+export const setManagementInputSchema = z.strictObject({
+  threadId: z.string().min(1),
+  management: managementSchema,
+});
+export const askFirstSchema = z.strictObject({
+  connection: z.boolean(),
+  tools: z.array(z.string()),
+});
+export const setAskFirstInputSchema = z.strictObject({
+  connection: z.string(),
+  tool: z.string().min(1).nullable(),
+  on: z.boolean(),
+});
 export const setToolInputSchema = z.strictObject({
   connection: z.string(),
   tool: z.string().min(1),
@@ -241,6 +255,7 @@ export interface ConnectionAccess {
   launch?: LaunchService;
 
   changed(): void;
+  removed?(connectionId: string): void;
 }
 
 export interface ApprovalSource {
@@ -460,6 +475,7 @@ export function createConnectionService(
       const connection = get(reference);
       store.remove(connection.id);
       switches.forget(connection.id);
+      access.removed?.(connection.id);
       access.oauth.forget(connection.id);
       await gateway.forget(connection.id);
       if (connection.command !== null)

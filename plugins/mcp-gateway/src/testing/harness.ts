@@ -115,6 +115,7 @@ export function createTestRig(input: {
   gateway?: Partial<
     Pick<
       GatewayOptions,
+      | "approveCall"
       | "askUser"
       | "callTimeoutMs"
       | "earlyHeadAfterMs"

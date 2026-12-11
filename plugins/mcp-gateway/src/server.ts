@@ -45,6 +45,9 @@ import { connectionSkillsSchema, createSkillLoader } from "./skill-loader.js";
 import { registerSkillMentions } from "./skill-tools.js";
 import type { SignInPrompt } from "./sign-in-card.js";
 import {
+  askFirstSchema,
+  setAskFirstInputSchema,
+  setManagementInputSchema,
   accessEntrySchema,
   addCommandInputSchema,
   addConnectionInputSchema,
@@ -74,6 +77,13 @@ import {
   TOKEN_MIGRATIONS,
   createSessionTokens,
 } from "./tokens.js";
+import {
+  createPolicyControls,
+  createThreadPolicy,
+  managementSchema,
+  POLICY_MIGRATIONS,
+} from "./thread-policy.js";
+import { createToolApprover } from "./tool-approval.js";
 
 export const EXPERIMENT_KEY = "mcpGateway";
 const VERSION = "0.1.0";
@@ -191,7 +201,20 @@ export const rpcContract = defineRpcContract({
       threadId: z.string(),
       projectId: z.string(),
       connections: z.array(accessEntrySchema),
+      management: managementSchema,
     }),
+  },
+  "access.setManagement": {
+    input: setManagementInputSchema,
+    output: z.strictObject({ management: managementSchema }),
+  },
+  "tools.askFirst": {
+    input: connectionReferenceSchema,
+    output: askFirstSchema,
+  },
+  "tools.setAskFirst": {
+    input: setAskFirstInputSchema,
+    output: askFirstSchema,
   },
   "access.setThread": {
     input: setThreadAccessInputSchema,
@@ -251,9 +274,11 @@ export function setUpGateway(
     ...STDIO_MIGRATIONS,
     ...CLI_TOKEN_MIGRATIONS,
     ...LEGACY_SESSION_MIGRATIONS,
+    ...POLICY_MIGRATIONS,
   ]);
   const store = createConnectionStore(db, box);
   const switches = createAccessStore(db);
+  const policy = createThreadPolicy(db);
   const tokens = createSessionTokens(box, { db });
   for (const event of ["thread.archived", "thread.deleted"] as const) {
     bb.events.on(event, ({ thread }) => {
@@ -334,6 +359,7 @@ export function setUpGateway(
     version: VERSION,
     askUser: createAskUser(bb.ui, { timeoutMs: QUESTION_TIMEOUT_MS }),
     askLaunch: (input) => askLaunch(input),
+    approveCall: createToolApprover({ policy, ui: bb.ui }),
     askSignIn: async ({ threadId, connection, need, tool }) =>
       (await signInPrompt.ask({
         threadId,
@@ -348,6 +374,7 @@ export function setUpGateway(
   for (const event of ["thread.archived", "thread.deleted"] as const) {
     bb.events.on(event, ({ thread }) => {
       gateway.stopThread(thread.id);
+      policy.forgetThread(thread.id);
     });
   }
   const changed = (): void => {
@@ -364,6 +391,12 @@ export function setUpGateway(
     launch,
     switches,
     changed,
+    removed: (id) => policy.forgetConnection(id),
+  });
+  const controls = createPolicyControls({
+    policy,
+    connectionId: (reference) => service.get(reference).id,
+    changed: () => bb.realtime.publish(ACCESS_CHANNEL, { at: Date.now() }),
   });
   const { imports, machines, needsValues } = setUpImport(
     bb,
@@ -498,8 +531,16 @@ export function setUpGateway(
         threadId,
         projectId,
         connections: service.access({ threadId, projectId }),
+        management: controls.management(threadId),
       };
     },
+    "access.setManagement": ({ threadId, management }) => ({
+      management: controls.setManagement(threadId, management),
+    }),
+    "tools.askFirst": ({ connection }) =>
+      refusing(() => controls.askFirst(connection)),
+    "tools.setAskFirst": ({ connection, tool, on }) =>
+      refusing(() => controls.setAskFirst(connection, tool, on)),
     "access.setThread": ({ threadId, connection, override }) =>
       refusing(() => ({
         connection: service.setAccess(
@@ -547,12 +588,20 @@ export function setUpGateway(
     importMachines: machines,
     signInPrompt: options.signInPrompt?.({ service }) ?? signInPrompt,
     machineName: async (hostId) => (await machine(hostId))?.name ?? null,
+    management: (threadId) => policy.management(threadId),
   });
 
   askLaunch = ({ threadId, connection, signal }) =>
     manage.askLaunch({ threadId, connectionId: connection.id, signal });
 
-  registerAgentTools(bb, { service, gateway, manage, snapshots, skills });
+  registerAgentTools(bb, {
+    service,
+    gateway,
+    manage,
+    snapshots,
+    skills,
+    management: (threadId) => policy.management(threadId),
+  });
   registerSkillMentions(bb, skills);
 
   bb.cli.register(
@@ -566,6 +615,7 @@ export function setUpGateway(
       signIn: access.signIn,
       manage,
       skills,
+      controls,
       endpoint: () =>
         `${bb.server.loopbackBaseUrl}/api/v1/plugins/${bb.pluginId}/http${ROUTE_PATH}`,
       projectOfThread,
