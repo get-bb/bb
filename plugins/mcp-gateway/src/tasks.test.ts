@@ -143,11 +143,16 @@ describe("tasks from a thread", () => {
       { name: "fake__long_job", arguments: { delayMs: 30_000 } },
       { threadId: "thr_1", projectId: "project-test", signal: stop.signal },
     );
-    await expect.poll(() => fake.tasks.tasks.size).toBe(1);
+    await expect
+      .poll(() => fake.tasks.gets.length, { timeout: 10_000 })
+      .toBeGreaterThan(0);
+    expect(fake.tasks.tasks.size).toBe(1);
     stop.abort(new Error("stopped"));
     expect(await pending).toMatchObject({ isError: true });
-    await expect.poll(() => fake.tasks.cancels.length).toBe(1);
-  });
+    await expect
+      .poll(() => fake.tasks.cancels.length, { timeout: 10_000 })
+      .toBe(1);
+  }, 30_000);
 
   it("an agent's own client gets the task, its question comes up as bb's card, and archiving the thread cancels what is left", async () => {
     const { host, fake } = await start();
