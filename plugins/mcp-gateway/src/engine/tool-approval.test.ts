@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { ANONYMOUS, createTestRig, firstText } from "../testing/harness.js";
+import {
+  ANONYMOUS,
+  createTestRig,
+  firstText,
+  modernRequest,
+} from "../testing/harness.js";
 import type { TestRig } from "../testing/harness.js";
 import type { Principal } from "../tokens.js";
 import type { ApproveCall } from "./gateway.js";
@@ -136,5 +141,33 @@ describe("asking before a tool call", () => {
     expect(result).toEqual({
       content: [{ type: "text", text: "The person declined the call." }],
     });
+  });
+  it("still asks when a first call brings input responses without a request state", async () => {
+    const refused = approver("The person declined the call.");
+    rig = createTestRig({
+      servers: { docs: "modern" },
+      gateway: { approveCall: refused.approveCall },
+    });
+    const reply = await modernRequest(rig.gateway, {
+      view: { kind: "connection", slug: "docs" },
+      principal: THREAD,
+      method: "tools/call",
+      params: {
+        name: "ask_color",
+        arguments: {},
+        inputResponses: {
+          color: { action: "accept", content: { color: "red" } },
+        },
+      },
+    });
+    expect(JSON.stringify(reply.result)).toContain(
+      "The person declined the call.",
+    );
+    expect(refused.asked).toHaveLength(1);
+    expect(
+      rig.servers.docs?.received.filter(
+        (request) => request.rpcMethod === "tools/call",
+      ),
+    ).toEqual([]);
   });
 });
