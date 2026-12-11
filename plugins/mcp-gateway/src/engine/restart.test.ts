@@ -158,9 +158,7 @@ describe("a restart of bb", () => {
           .toBeGreaterThan(0);
         rig.restart();
         if (serverEra === "legacy") {
-          await expect
-            .poll(() => server.subscriptions.unsubscribed)
-            .toEqual(["fixture://greeting"]);
+          await expect.poll(() => server.heldSubscriptions()).toBe(0);
         } else {
           await expect.poll(() => server.openListens()).toBe(0);
         }
@@ -184,6 +182,34 @@ describe("a restart of bb", () => {
         expect(seenBefore).toEqual([]);
       },
     );
+  });
+
+  it("ends each of its sessions on a legacy server with DELETE", async () => {
+    rig = createTestRig({ servers: { fake: "legacy" } });
+    const result = await modernRequest(rig.gateway, {
+      view: { kind: "aggregate" },
+      principal: ALICE,
+      method: "tools/call",
+      params: { name: "fake__echo", arguments: { text: "hi" } },
+    });
+    expect(result.result?.isError).not.toBe(true);
+    const server = rig.servers.fake;
+    if (server === undefined) throw new Error("no server");
+    const opened = server.received.filter(
+      (request) => request.rpcMethod === "initialize",
+    ).length;
+    expect(opened).toBeGreaterThan(0);
+    rig.restart();
+    await expect
+      .poll(
+        () =>
+          new Set(
+            server.received
+              .filter((request) => request.method === "DELETE")
+              .map((request) => request.headers["mcp-session-id"]),
+          ).size,
+      )
+      .toBe(opened);
   });
 
   it("refuses a requestState whose time ran out as not valid, not as a restart", async () => {
