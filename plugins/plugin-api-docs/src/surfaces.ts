@@ -1415,13 +1415,14 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
       },
       {
         id: "server-context",
-        tagline: "Share a local service between server plugins",
+        tagline: "Share local services and call remote plugins",
         title: "Server Context preview",
         summary:
           "Opt a server entry into @get-bb/plugin-sdk/next without changing its app or host. A plugin can:",
         bullets: [
           "Provide async methods under its own plugin id and publish their TypeScript contract",
           "Wait for required services or look up optional integrations at the point of use",
+          "Discover typed RPC clients, or address a known plugin and reuse the same descriptors in app queries",
           "Register cleanup and keep using existing APIs through ctx.legacy",
         ],
         apiSymbols: [
@@ -1430,6 +1431,11 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Context.effect",
           "Context.get",
           "Context.provide",
+          "defineRemote",
+          "Context.remote",
+          "Remote",
+          "Remote.connect",
+          "Remote.discover",
           "Context.on",
           "Context.storage.directory",
           "Context.settings.define",
@@ -1437,7 +1443,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Services",
           "testFactory",
         ],
-        firstParty: ["Provider retry", "Automations"],
+        firstParty: ["Provider retry", "Automations", "Provider usage", "Git"],
         experimental: true,
       },
       {

@@ -1,3 +1,5 @@
+import { createRemote, type Remote } from "./remote.js";
+export { defineRemote, type Remote } from "./remote.js";
 import type {
   BbPluginApi,
   PluginSettingDescriptor,
@@ -77,6 +79,7 @@ function defineSettings<D extends Descriptors>(
 
 export interface Context {
   readonly signal: AbortSignal;
+  readonly remote: Remote;
   readonly logger: BbPluginApi["log"];
   readonly settings: {
     define<D extends Descriptors>(
@@ -133,6 +136,7 @@ export function definePlugin<const I extends Imports = {}>(options: {
       const ctx: Context = {
         signal,
         logger: bb.log,
+        remote: createRemote(bb, signal),
         storage: {
           kv: bb.storage.kv,
           database: () => bb.storage.database(),
