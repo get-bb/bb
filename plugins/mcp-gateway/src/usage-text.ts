@@ -6,13 +6,13 @@ export const EXPOSURE_CHOICES: readonly {
   value: ExposureName;
   label: string;
 }[] = [
-  { value: "auto", label: "Automatic: listed up to 40 tools" },
+  { value: "auto", label: "Automatic" },
   { value: "listed", label: "Always listed" },
-  { value: "on_demand", label: "On demand: found with search" },
+  { value: "on_demand", label: "On demand" },
 ];
 
 export const EXPOSURE_NOTE =
-  "A change reaches threads that start after it. A running thread keeps what it started with, so its tool list never changes in the middle of a conversation. Tools on demand are not listed but still callable: agents find them with bb_mcp_search_tools.";
+  "Automatic lists a connection's tools when it has at most 40, and keeps them on demand above that. A change reaches threads that start after it. A running thread keeps what it started with, so its tool list never changes in the middle of a conversation. Tools on demand are not listed but still callable: agents find them with bb_mcp_search_tools.";
 
 const SIGN_IN_WORDS: Record<string, string> = {
   refused: "refused",
