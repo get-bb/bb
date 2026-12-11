@@ -1,0 +1,319 @@
+{
+  "servers": [
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "ac.compare/air-conditioners",
+        "description": "US space heaters, air purifiers, humidifiers, dehumidifiers and ACs in stock, with dated prices.",
+        "title": "compare.ac: US space heaters, air purifiers, humidifiers, dehumidifiers and air conditioners",
+        "version": "1.1.0",
+        "websiteUrl": "https://compare.ac/ai-assistants",
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://compare.ac/api/mcp"
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-11-30T02:53:33.592743Z",
+          "publishedAt": "2026-11-30T02:53:33.592743Z",
+          "updatedAt": "2026-11-30T02:53:33.592743Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "ac.mizan/registry",
+        "description": "Player ban records from 560+ game community ban lists, with Steam's own bans. Reads need no key.",
+        "title": "Mizan",
+        "version": "1.2.0",
+        "websiteUrl": "https://mizan.ac/capabilities",
+        "icons": [
+          {
+            "src": "https://mizan.ac/icon-512.png",
+            "mimeType": "image/png",
+            "sizes": ["512x512"]
+          }
+        ],
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://mizan.ac/mcp"
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-11-05T23:35:33.188176Z",
+          "publishedAt": "2026-11-05T23:35:33.188176Z",
+          "updatedAt": "2026-11-05T23:35:33.188176Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "academy.apexai/apex-ai-academy",
+        "description": "Co-Learn with your Agent: fact-checked AI lessons with Human and Agent views.",
+        "title": "Apex AI Academy",
+        "repository": {
+          "url": "https://github.com/ApexAI-Academy/sample-agents",
+          "source": "github"
+        },
+        "version": "1.0.2",
+        "websiteUrl": "https://apexai.academy/developers/",
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://apexai.academy/mcp",
+            "headers": [
+              {
+                "description": "Optional: Bearer <personal apex_ key> for Premium tools. Public tools need no key.",
+                "isSecret": true,
+                "name": "Authorization"
+              }
+            ]
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-10-17T03:25:05.205722Z",
+          "publishedAt": "2026-10-17T03:25:05.205722Z",
+          "updatedAt": "2026-10-17T03:25:05.205722Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "ae.easyvoice/tts",
+        "description": "Hosted text-to-speech MCP server: 66 voices in 9 languages, long-form narration, podcasts.",
+        "title": "EasyVoice text to speech",
+        "version": "1.0.0",
+        "websiteUrl": "https://easyvoice.ae/tts-mcp-server",
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://easyvoice.ae/api/mcp",
+            "headers": [
+              {
+                "description": "Bearer <your EasyVoice API key> (free key at https://easyvoice.ae/account/keys)",
+                "isRequired": true,
+                "isSecret": true,
+                "name": "Authorization"
+              }
+            ]
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-10-11T18:47:52.634428Z",
+          "publishedAt": "2026-10-11T18:47:52.634428Z",
+          "updatedAt": "2026-10-11T18:47:52.634428Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "ai.autorfp/mcp",
+        "description": "Search AutoRFP.ai projects, requirements, content library, and tags for Q&A and analytics.",
+        "title": "AutoRFP.ai",
+        "repository": {
+          "url": "https://github.com/AutoRFP/mcp",
+          "source": "github"
+        },
+        "version": "1.0.0",
+        "websiteUrl": "https://autorfp.ai",
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://{api_host}/mcp",
+            "variables": {
+              "api_host": {
+                "description": "AutoRFP.ai API host for your data-residency region.",
+                "isRequired": true,
+                "choices": [
+                  "api.autorfp.ai",
+                  "api.eu.autorfp.ai",
+                  "api.us.autorfp.ai"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-05-18T01:09:10.259215Z",
+          "publishedAt": "2026-05-18T01:09:10.259215Z",
+          "updatedAt": "2026-05-18T01:09:10.259215Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "agency.extremely/agency",
+        "description": "Your agency of AI agents in your AI app: what agents did, approvals, requests, jobs and reports.",
+        "title": "EXTREMELY agency",
+        "repository": {
+          "url": "https://github.com/maxkxd/extremely-autonomous-agents",
+          "source": "github",
+          "subfolder": "packages/agency-mcp"
+        },
+        "version": "0.1.1",
+        "websiteUrl": "https://extremely.agency",
+        "packages": [
+          {
+            "registryType": "npm",
+            "identifier": "@extremely-agency/mcp",
+            "version": "0.1.1",
+            "transport": {
+              "type": "stdio"
+            }
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-11-05T13:13:18.17912Z",
+          "publishedAt": "2026-11-05T13:13:18.17912Z",
+          "updatedAt": "2026-11-05T13:13:18.17912Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "ai.agentgates/mcp",
+        "description": "An agent wallet over MCP: balances, and sends, swaps and earn moves its owner approves.",
+        "title": "Agentgates Wallet",
+        "repository": {
+          "url": "https://github.com/agentgates-ai/agentgates",
+          "source": "github"
+        },
+        "version": "1.0.2",
+        "websiteUrl": "https://agentgates.ai",
+        "icons": [
+          {
+            "src": "https://agentgates.ai/brand/icon-512.png",
+            "mimeType": "image/png",
+            "sizes": ["512x512"]
+          },
+          {
+            "src": "https://agentgates.ai/brand/icon.svg",
+            "mimeType": "image/svg+xml",
+            "sizes": ["any"]
+          }
+        ],
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://mcp.agentgates.ai/api/mcp"
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "deprecated",
+          "statusChangedAt": "2026-11-16T19:34:09.473134Z",
+          "statusMessage": "The Agentgates MCP server for agents is ai.agentgates/compute (https://mcp.agentgates.ai/compute).",
+          "publishedAt": "2026-11-03T05:11:06.221525Z",
+          "updatedAt": "2026-11-16T19:34:09.473134Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.0200project/base-transaction-decoder",
+        "description": "Decode Base txs: plain English, strict JSON, risk flags, no LLM. 50 free/24h per IPv4 or /64, $0.02.",
+        "title": "Base Transaction Decoder",
+        "version": "0.1.5",
+        "websiteUrl": "https://0200project.com/",
+        "icons": [
+          {
+            "src": "https://0200project.com/assets/logo-512.png",
+            "mimeType": "image/png",
+            "sizes": ["512x512"]
+          }
+        ],
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://api.0200project.com/mcp?ref=mcp-registry"
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "active",
+          "statusChangedAt": "2026-11-01T23:06:42.986513Z",
+          "publishedAt": "2026-11-01T23:06:42.986513Z",
+          "updatedAt": "2026-11-01T23:06:42.986513Z",
+          "isLatest": true
+        }
+      }
+    },
+    {
+      "server": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "ai.axad/removed-example",
+        "description": "AI language tutor: lessons, flash cards with spaced review, voice, Dutch inburgering practice.",
+        "title": "Axad",
+        "repository": {
+          "url": "https://github.com/axad-ai/plugins",
+          "source": "github"
+        },
+        "version": "1.0.0",
+        "websiteUrl": "https://axad.ai/developers",
+        "icons": [
+          {
+            "src": "https://axad.ai/mascot/chunkx-mark.svg",
+            "mimeType": "image/svg+xml",
+            "sizes": ["any"]
+          }
+        ],
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://mcp.axad.ai/mcp"
+          }
+        ]
+      },
+      "_meta": {
+        "io.modelcontextprotocol.registry/official": {
+          "status": "deleted",
+          "statusChangedAt": "2026-11-21T13:20:09.137786Z",
+          "statusMessage": "Renamed to ai.axad/language-tutor: use that entry.",
+          "publishedAt": "2026-11-21T09:52:57.855172Z",
+          "updatedAt": "2026-11-21T13:20:09.137786Z",
+          "isLatest": true
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "nextCursor": "ai.agentgates/mcp:1.0.0",
+    "count": 9
+  }
+}

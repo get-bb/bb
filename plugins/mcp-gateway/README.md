@@ -590,9 +590,24 @@ A [Server Card](https://github.com/modelcontextprotocol/ext-server-card) is a JS
 - **What it shows.** Icon, title or name, version, description (cut at 200 characters), website and source links, and "Asks for a key in `<header>`" for a required secret header. It is labelled "From the server's own card — bb has not checked it", and "Published by <host>" when the card is on another host. If the server, once added, calls itself something else, the connection's page says so.
 - **What bb never takes from a card.** Sign-in still comes only from the server's own 401 and its metadata. bb ignores `extensionsInfo` and `_meta`, never fills in or sends a header value or default, never replaces the typed address with one from `remotes`, and leaves the protocol version to the era probe.
 - **Caching.** In memory, by reach and card address, so an agent's card never sees what was read under the person's rules. `max-age` is honoured up to an hour (5 minutes without one, nothing with `no-store`) and then revalidated with the ETag. "No card" is kept 10 minutes; a timeout or a cancelled read is not kept. 64 entries.
-- **AI Catalog.** `readCatalog` reads `/.well-known/ai-catalog.json` and up to 20 Server Card entries, by `url` (read under the same rules) or inline `data`. Nothing shows it yet; choosing a server from a domain is for registry browsing.
+- **AI Catalog.** `readCatalog` reads `/.well-known/ai-catalog.json` and up to 20 Server Card entries, by `url` (read under the same rules) or inline `data`. The Browse tab's "From a domain" shows it (see Registry browse).
 
 No card is the usual case: a missing, slow, large or malformed card means no preview and one debug log line, and adding works as before.
+
+## Registry browse
+
+The add form's Browse tab lists remote servers from an [MCP registry](https://registry.modelcontextprotocol.io/docs) (API `v0.1`), the official one unless the person sets another. All of it is in `src/registry.ts` and `src/registry-browse.tsx`; nothing from a registry is applied until the person presses Add in the Remote server form.
+
+- **Requests.** From the bb server, through `guard.ts` with the registry's address as the server address (an org's registry on the local network works; a public one cannot lead to a private address), https for a public one. No cookies, no `Authorization`, no redirects followed, 5 seconds, 1 MB, JSON only. `GET /v0.1/servers?limit=30&version=latest` with `search` (a name substring, at least 3 characters) and `cursor` for "Show more"; an opened entry reads `/v0.1/servers/<name>/versions/latest`. The registry sees bb's IP address, the search text and the cursor; the tab says searches are sent to it.
+- **What is listed.** Entries with a `streamable-http` or `sse` remote whose address is http or https without credentials. Package-only entries are counted ("N more run as a command on a machine"), not listed. Deleted entries are dropped; deprecated ones carry a badge and the publisher's message. Text is cut (title 100, description 300 characters), links are http or https only, and the icon is read only when an entry is opened, under the Server Card icon rules.
+- **Labels.** "Listed in <host> — the publisher's description; bb has not checked the server." Only for the official registry it adds "The registry checked that the publisher controls <domain or GitHub account>", the one thing that registry verifies. Another registry never gets that sentence.
+- **Add.** Fills the Remote server form with the address, a name, and the header name of a required secret header; never a header value, default or command. The form does not read the server's card on its own for that address (the entry offers "Show the server's card" under an agent's rules). An address with `{placeholders}` keeps Add off until each is filled with a host-like value (`[A-Za-z0-9._-]`, 1 to 63); the publisher's description and choices are hints, defaults are never used.
+- **From a domain.** Reads the domain's AI catalog (`readCatalog`) and lists its servers the same way.
+- **Caching.** In memory: a page for 5 minutes, an entry for 10, 64 of each, keyed by registry address.
+- **Settings.** "Registry address" (https only, no query) and "Agents can search the registry" (off by default), stored in `registry_settings`. They are set only by the Settings RPC, with no CLI command; as with every RPC method, bb cannot tell the person from an agent that calls it directly (see "Who answers a card").
+- **Agents.** `bb_mcp_search_registry` takes a name query of 3 to 64 characters from `[A-Za-z0-9._/-]`, so an agent cannot send other text to the registry, and refuses while the setting is off. Its results carry the same label and never the "checked" sentence. Adding still goes through `bb_mcp_add_connection` and the person's card.
+
+`src/registry.test.ts` uses entries copied from the official registry (`src/testing/registry/servers.json`; the deleted one is a copy with its status changed).
 
 ## Not here yet
 
