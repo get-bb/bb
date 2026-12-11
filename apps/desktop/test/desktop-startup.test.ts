@@ -76,7 +76,8 @@ vi.mock("../src/desktop-update-check.js", () => ({
     subscribe() {},
   }),
 }));
-vi.mock("../src/desktop-auto-update.js", () => ({
+vi.mock("../src/desktop-auto-update.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/desktop-auto-update.js")>()),
   createDesktopAutoUpdateService: () => ({ start() {}, subscribe() {} }),
   createElectronAutoUpdaterAdapter() {},
 }));
