@@ -22,7 +22,7 @@ import {
 } from "./manage-tools.js";
 import type { Manage } from "./manage.js";
 import type { ConnectionService, ToolSummary } from "./service.js";
-import type { ToolSnapshots } from "./projected.js";
+import { projectionModeOf } from "./projected.js";
 import type { SkillLoader } from "./skill-loader.js";
 import { SKILL_TOOL_NAMES, registerSkillTools } from "./skill-tools.js";
 import type { Principal } from "./tokens.js";
@@ -44,7 +44,6 @@ const SEARCH_LIMIT_MAX = 25;
 const RESULT_TEXT_MAX = 60_000;
 const LIST_LIMIT_DEFAULT = 20;
 const LIST_LIMIT_MAX = 100;
-const SKILLS_NAMED_MAX = 20;
 
 function json(value: unknown): string {
   return JSON.stringify(value, null, 2);
@@ -209,33 +208,10 @@ export async function callThroughGateway(
 }
 
 export function connectionsLine(
-  enabled: readonly {
-    slug: string;
-    name: string;
-    needsSignIn?: boolean;
-    machine?: { refusedAt: number | null } | null;
-  }[],
-  tools: readonly CatalogTool[] | null,
+  enabled: readonly { slug: string; name: string }[],
 ): string {
-  const counts = new Map<string, number>();
-  for (const entry of tools ?? []) {
-    if (!entry.enabled) continue;
-    counts.set(
-      entry.connection.slug,
-      (counts.get(entry.connection.slug) ?? 0) + 1,
-    );
-  }
   return enabled
-    .map((connection) => {
-      if ((connection.machine?.refusedAt ?? null) !== null)
-        return `${connection.slug} (${connection.name}, credentials refused)`;
-      if (connection.needsSignIn === true)
-        return `${connection.slug} (${connection.name}, needs sign-in)`;
-      const count = counts.get(connection.slug);
-      return tools === null || count === undefined
-        ? `${connection.slug} (${connection.name})`
-        : `${connection.slug} (${connection.name}, ${count} ${count === 1 ? "tool" : "tools"})`;
-    })
+    .map((connection) => `${connection.slug} (${connection.name})`)
     .join(", ");
 }
 
@@ -245,8 +221,8 @@ export function registerAgentTools(
     service: ConnectionService;
     gateway: Gateway;
     manage: Manage;
-    snapshots?: ToolSnapshots;
     skills: SkillLoader;
+    namespacedTools?: boolean;
     apps?: AppsService;
   },
 ): void {
@@ -256,7 +232,7 @@ export function registerAgentTools(
   bb.agents.registerTool({
     name: "bb_mcp_list_connections",
     description:
-      "List the MCP servers connected to bb (its MCP connections) that this thread can see: short name, name, address and whether each is on for this thread.",
+      "List the MCP servers connected to bb (its MCP connections) that this thread can see: short name, name, address, whether each is on for this thread, and whether it needs a sign-in or refused bb's credentials.",
     parameters: z.strictObject({}),
     presentation: {
       label: {
@@ -274,6 +250,11 @@ export function registerAgentTools(
             : { command: entry.command }),
           on: entry.on,
           home: entry.homeProjectId === null ? "all projects" : "this project",
+          ...(entry.credentialsRefused
+            ? { signIn: "credentials refused" }
+            : entry.needsSignIn
+              ? { signIn: "needs sign-in" }
+              : {}),
         })),
       ),
   });
@@ -605,31 +586,30 @@ export function registerAgentTools(
   registerSkillTools(bb, deps.skills);
   registerManageTools(bb, deps.manage);
 
-  bb.agents.configure(() => ({
-    tools: [...AGENT_TOOL_NAMES],
-    skills: ["mcp-gateway"],
-  }));
-
-  bb.agents.contributeInstructions((context) => {
-    const scope = scopeOf(context);
+  const connectionsInstructions = (scope: Scope): string | null => {
     const enabled = service.visible(scope);
     if (enabled.length === 0) return null;
-    const names = connectionsLine(enabled, deps.snapshots?.get(scope) ?? null);
-    const skills = deps.skills.known(scope, enabled);
     return (
-      `bb is connected to these MCP servers: ${names}. ` +
+      `bb is connected to these MCP servers: ${connectionsLine(enabled)}. ` +
       "Find their tools with bb_mcp_search_tools and call one with bb_mcp_call_tool; their resources and prompts with bb_mcp_list_resources." +
-      (enabled.some((connection) => connection.needsSignIn)
-        ? " One that needs sign-in shows no tools until the person signs in; bb_mcp_sign_in asks them."
-        : "") +
-      (enabled.some(
-        (connection) => (connection.machine?.refusedAt ?? null) !== null,
-      )
-        ? " One whose credentials were refused signs bb in as a machine; the person enters new ones in Settings → MCP connections, or bb_mcp_update_connection with clientCredentials asks them."
-        : "") +
-      (skills.length === 0
-        ? ""
-        : ` Their skills (load one with bb_mcp_load_skill before its kind of task): ${skills.slice(0, SKILLS_NAMED_MAX).join(", ")}${skills.length > SKILLS_NAMED_MAX ? ", … (bb_mcp_list_skills)" : ""}.`)
+      " A connection that needs a sign-in shows no tools until the person signs in; bb_mcp_sign_in asks them." +
+      " Some serve skills: bb_mcp_list_skills lists them; load one with bb_mcp_load_skill before its kind of task."
     );
+  };
+
+  bb.agents.configure((context) => {
+    const instructions =
+      deps.namespacedTools === true &&
+      projectionModeOf(context) === "namespaced"
+        ? null
+        : connectionsInstructions({
+            threadId: context.thread.id,
+            projectId: context.project.id,
+          });
+    return {
+      tools: [...AGENT_TOOL_NAMES],
+      skills: ["mcp-gateway"],
+      ...(instructions === null ? {} : { instructions }),
+    };
   });
 }
