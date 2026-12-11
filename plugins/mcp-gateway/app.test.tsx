@@ -586,7 +586,14 @@ describe("Settings: signing in as a machine", () => {
             state.machine === null
               ? needsSignIn
               : state.machine.refusedAt === null
-                ? reached
+                ? state.machine.hasToken
+                  ? reached
+                  : {
+                      ok: false,
+                      reason: "unreachable",
+                      error:
+                        "bb couldn't reach the sign-in server https://auth.notes.example to get a token: connect ECONNREFUSED 203.0.113.7:443. bb will try again on the next call.",
+                    }
                 : {
                     ok: false,
                     reason: "unreachable",
@@ -712,7 +719,7 @@ describe("Settings: signing in as a machine", () => {
           ok: false,
           state: "no_token",
           error:
-            "bb couldn't reach auth.notes.example to get a token: connect ECONNREFUSED 203.0.113.7:443. bb will try again on the next call.",
+            "bb couldn't reach the sign-in server https://auth.notes.example to get a token: connect ECONNREFUSED 203.0.113.7:443. bb will try again on the next call.",
         }),
       },
     );
@@ -720,6 +727,8 @@ describe("Settings: signing in as a machine", () => {
     await slot.findByText(
       /^As bb \(client bb-machine\) · client secret stored .+ · no token yet$/u,
     );
+    await slot.findByText("No token yet");
+    expect(slot.queryByText("Can't reach")).toBeNull();
     fireEvent.click(slot.getByRole("button", { name: "Change credentials" }));
     fireEvent.change(slot.getByLabelText("Client ID"), {
       target: { value: "bb-machine" },
@@ -731,7 +740,7 @@ describe("Settings: signing in as a machine", () => {
     fireEvent.click(slot.getByRole("button", { name: "Save and sign in" }));
     const alert = (await slot.findByRole("alert")).textContent ?? "";
     expect(alert).toBe(
-      "Stored, but bb couldn't reach auth.notes.example to get a token: connect ECONNREFUSED 203.0.113.7:443. bb will try again on the next call.",
+      "Stored, but bb couldn't reach the sign-in server https://auth.notes.example to get a token: connect ECONNREFUSED 203.0.113.7:443. bb will try again on the next call.",
     );
     expect(alert).not.toContain("did not accept");
   });
