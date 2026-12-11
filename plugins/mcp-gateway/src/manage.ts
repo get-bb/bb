@@ -48,6 +48,7 @@ import type {
   ConnectionService,
 } from "./service.js";
 import { keyHeaderValue } from "./service.js";
+import type { MachineSetupState } from "./settings-text.js";
 
 export type { SignInPrompt };
 
@@ -867,7 +868,12 @@ export function createManage(deps: ManageDependencies): Manage {
       digest: string;
     },
   ): Promise<
-    | { ok: true; signedIn: boolean; error: string | null; hidden: string[] }
+    | {
+        ok: true;
+        state: MachineSetupState;
+        error: string | null;
+        hidden: string[];
+      }
     | { ok: false; outcome: ManageOutcome }
   > => {
     const setCredentials = deps.clientCredentials;
@@ -920,7 +926,7 @@ export function createManage(deps: ManageDependencies): Manage {
       });
       return {
         ok: true,
-        signedIn: result.ok,
+        state: result.state,
         error: result.error,
         hidden: entered.hidden,
       };
@@ -939,11 +945,19 @@ export function createManage(deps: ManageDependencies): Manage {
 
   const machineNote = (
     name: string,
-    result: { signedIn: boolean; error: string | null },
-  ): string =>
-    result.signedIn
-      ? ` bb signed in to ${name} as a machine.`
-      : ` bb stored the client credentials, but ${name} did not accept them${result.error === null ? "" : `: ${result.error}`}. The person can enter new ones in Settings → MCP connections.`;
+    result: { state: MachineSetupState; error: string | null },
+  ): string => {
+    switch (result.state) {
+      case "signed_in":
+        return ` bb signed in to ${name} as a machine.`;
+      case "refused":
+        return ` bb stored the client credentials, but ${name} did not accept them${result.error === null ? "" : `: ${result.error}`}. The person can enter new ones in Settings → MCP connections.`;
+      case "no_token":
+        return ` bb stored the client credentials, but ${result.error ?? "bb has no token yet. bb will try again on the next call."}`;
+      case "failed":
+        return ` bb stored the client credentials and got a token, but ${name} did not answer${result.error === null ? "" : `: ${result.error}`}.`;
+    }
+  };
 
   const machineRow = (kind: ClientCredentialsKind): CardRow =>
     row(
