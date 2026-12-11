@@ -13,6 +13,13 @@ import {
   useRpc,
   type StandardSchemaV1InferOutput,
 } from "@get-bb/plugin-sdk/app";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { rpcContract } from "./server.js";
 
@@ -21,6 +28,35 @@ type ThreadAccess = StandardSchemaV1InferOutput<
   Contract["access.thread"]["output"]
 >;
 type Entry = ThreadAccess["connections"][number];
+type Management = ThreadAccess["management"];
+
+const MANAGEMENT_CHOICES: readonly {
+  value: Management;
+  label: string;
+  detail: string;
+}[] = [
+  {
+    value: "off",
+    label: "Off",
+    detail: "Agents can't add, change or remove connections here.",
+  },
+  {
+    value: "ask",
+    label: "Ask first",
+    detail:
+      "Agents ask on a card before each change. That catches mistakes; it does not stop an agent that goes around its tools.",
+  },
+  {
+    value: "allow",
+    label: "Allow in this project",
+    detail:
+      "Agents add and remove this project's connections without a card. Keys, sign-ins and wider changes still ask.",
+  },
+];
+
+function isManagement(value: string): value is Management {
+  return MANAGEMENT_CHOICES.some((choice) => choice.value === value);
+}
 type Probe = StandardSchemaV1InferOutput<
   Contract["connections.test"]["output"]
 >;
@@ -44,7 +80,9 @@ interface ThreadConnectionsState {
   probes: Readonly<Record<string, Probe>>;
   busy: string | null;
   error: string | null;
+  management: Management;
   flip(entry: Entry, on: boolean): Promise<void>;
+  setManagement(next: Management): Promise<void>;
 }
 
 function useThreadConnections(threadId: string): ThreadConnectionsState | null {
@@ -124,13 +162,31 @@ function useThreadConnections(threadId: string): ThreadConnectionsState | null {
     }
   };
 
+  const setManagement = async (next: Management): Promise<void> => {
+    setBusy("management");
+    setError(null);
+    setAccess((known) =>
+      known === null ? null : { ...known, management: next },
+    );
+    try {
+      await rpc.call("access.setManagement", { threadId, management: next });
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(null);
+      load();
+    }
+  };
+
   return {
     connections,
     count: connections.filter((entry) => entry.on).length,
     probes,
     busy,
     error,
+    management: access.management,
     flip,
+    setManagement,
   };
 }
 
@@ -207,8 +263,25 @@ function ThreadConnections({
 }) {
   const navigate = useBbNavigate();
   const state = useThreadConnections(threadId);
-  if (state === null || state.connections.length === 0) return null;
-  const { connections, count, probes, busy, error, flip } = state;
+  if (
+    state === null ||
+    (state.connections.length === 0 && state.management === "ask")
+  ) {
+    return null;
+  }
+  const {
+    connections,
+    count,
+    probes,
+    busy,
+    error,
+    management,
+    flip,
+    setManagement,
+  } = state;
+  const chosen = MANAGEMENT_CHOICES.find(
+    (choice) => choice.value === management,
+  );
 
   return (
     <InfoSection
@@ -238,6 +311,40 @@ function ThreadConnections({
           />
         )}
       />
+      <div className="flex flex-col gap-1 px-2 pt-2">
+        <div className="flex items-center justify-between gap-2">
+          <span
+            id={`mcp-management-${threadId}`}
+            className="text-xs text-muted-foreground"
+          >
+            Agent changes
+          </span>
+          <Select
+            value={management}
+            disabled={busy === "management"}
+            onValueChange={(next) => {
+              if (isManagement(next)) void setManagement(next);
+            }}
+          >
+            <SelectTrigger
+              aria-labelledby={`mcp-management-${threadId}`}
+              className="h-7 w-auto gap-1.5 text-xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {MANAGEMENT_CHOICES.map((choice) => (
+                <SelectItem key={choice.value} value={choice.value}>
+                  {choice.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {chosen === undefined ? null : (
+          <p className="text-2xs text-subtle-foreground">{chosen.detail}</p>
+        )}
+      </div>
       {error === null ? null : (
         <p className="px-2 pt-1 text-xs text-destructive" role="alert">
           {error}

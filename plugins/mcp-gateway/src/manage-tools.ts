@@ -11,6 +11,12 @@ export const MANAGE_TOOL_NAMES = [
   "bb_mcp_remove_connection",
 ] as const;
 
+const MANAGE_TOOLS: ReadonlySet<string> = new Set(MANAGE_TOOL_NAMES);
+
+export function isManageToolName(name: string): boolean {
+  return MANAGE_TOOLS.has(name);
+}
+
 const SECRETS_DESCRIPTION =
   "Headers whose values the person types into a masked form after approving, for example " +
   '[{ "kind": "header", "name": "Authorization", "description": "Linear API key" }]. ' +

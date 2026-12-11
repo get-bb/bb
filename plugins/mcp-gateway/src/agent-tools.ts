@@ -15,6 +15,7 @@ import type { Scope } from "./access.js";
 import { ConnectionError } from "./connections.js";
 import type { CatalogTool, Gateway } from "./engine/gateway.js";
 import {
+  isManageToolName,
   MANAGE_TOOL_NAMES,
   registerManageTools,
   toToolResult,
@@ -24,6 +25,7 @@ import type { ConnectionService, ToolSummary } from "./service.js";
 import type { ToolSnapshots } from "./projected.js";
 import type { SkillLoader } from "./skill-loader.js";
 import { SKILL_TOOL_NAMES, registerSkillTools } from "./skill-tools.js";
+import type { Management } from "./thread-policy.js";
 import type { Principal } from "./tokens.js";
 
 export const AGENT_TOOL_NAMES = [
@@ -221,6 +223,7 @@ export function registerAgentTools(
     manage: Manage;
     snapshots?: ToolSnapshots;
     skills: SkillLoader;
+    management?(threadId: string): Management;
   },
 ): void {
   const { service, gateway } = deps;
@@ -572,8 +575,11 @@ export function registerAgentTools(
   registerSkillTools(bb, deps.skills);
   registerManageTools(bb, deps.manage);
 
-  bb.agents.configure(() => ({
-    tools: [...AGENT_TOOL_NAMES],
+  bb.agents.configure((context) => ({
+    tools:
+      deps.management?.(context.thread.id) === "off"
+        ? AGENT_TOOL_NAMES.filter((name) => !isManageToolName(name))
+        : [...AGENT_TOOL_NAMES],
     skills: ["mcp-gateway"],
   }));
 

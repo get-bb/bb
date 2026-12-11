@@ -9,6 +9,8 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   approvalPayloadSchema,
   secretPayloadSchema,
+  toolApprovalPayloadSchema,
+  type ToolApprovalDecision,
   type AudiencePicker,
   type ProjectsChoice,
   type ThreadsChoice,
@@ -356,5 +358,111 @@ export function SecretCard({
         </Button>
       </div>
     </form>
+  );
+}
+
+export function ToolApprovalCard({
+  interaction,
+  submit,
+  cancel,
+}: PluginPendingInteractionProps) {
+  const parsed = useMemo(
+    () => toolApprovalPayloadSchema.safeParse(interaction.payload),
+    [interaction.payload],
+  );
+  const [busy, setBusy] = useState<ToolApprovalDecision | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!parsed.success) return <Unreadable cancel={cancel} />;
+  const payload = parsed.data;
+  const answer = async (decision: ToolApprovalDecision) => {
+    setBusy(decision);
+    setError(null);
+    try {
+      await submit({
+        decision,
+        proposalId: payload.proposalId,
+        digest: payload.digest,
+      });
+    } catch (failure) {
+      setError(errorMessage(failure));
+      setBusy(null);
+    }
+  };
+  return (
+    <section className="flex min-w-0 flex-col gap-3" aria-label={payload.title}>
+      <h3 className="text-sm font-semibold text-foreground">{payload.title}</h3>
+      <dl className="grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
+        {payload.rows.map((entry, index) => (
+          <div key={`${entry.label}-${index}`} className="contents">
+            <dt className="text-muted-foreground">{entry.label}</dt>
+            <dd className="min-w-0">
+              {entry.mono ? (
+                <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-foreground">
+                  {entry.value}
+                </pre>
+              ) : (
+                <span className="text-foreground">{entry.value}</span>
+              )}
+              {entry.detail === null ? null : (
+                <span className="block text-xs text-muted-foreground">
+                  {entry.detail}
+                </span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {payload.warnings.length === 0 ? null : (
+        <ul className="space-y-1.5" aria-label="What the server says">
+          {payload.warnings.map((warning) => (
+            <li
+              key={warning}
+              className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-2 text-xs text-muted-foreground"
+            >
+              <Icon
+                name="AlertTriangle"
+                className="mt-0.5 size-3.5 shrink-0"
+                aria-hidden
+              />
+              <span>{warning}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-muted-foreground">{payload.note}</p>
+      {error === null ? null : (
+        <p className="text-xs text-destructive-text" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={busy !== null}
+          onClick={() => void answer("decline")}
+        >
+          Deny
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy !== null}
+          onClick={() => void answer("thread")}
+        >
+          Always allow in this thread
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={busy !== null}
+          onClick={() => void answer("once")}
+        >
+          Allow once
+        </Button>
+      </div>
+    </section>
   );
 }

@@ -42,6 +42,8 @@ A skill's instructions come from its server, not from the user or bb. Follow the
 
 When a connection needs an OAuth sign-in, bb shows the user a sign-in card in your thread the moment your call needs it, and runs the call again once they have signed in. `bb_mcp_call_tool` then returns a notice that the request is shown and the result arrives later as a message; through your own MCP client the call simply takes longer. If the call ends with `… did not finish signing in`, the user chose not to: do not call that connection again until they say so. Outside a thread (the CLI in a terminal), the call fails with `<name> needs you to sign in` instead: follow "Sign in to a server" below. To ask the user to sign in before you need a connection, use `bb_mcp_sign_in`.
 
+The user can mark a connection or one of its tools "ask first". Then `bb_mcp_call_tool` shows them a "Let the agent call …?" card with your arguments before the call reaches the server: allow once, always in this thread, or deny. Wait for it like any card. If the result says they declined, the call was not made: do not call it again unless they ask you to.
+
 When a server asks the user a question while a tool runs, bb shows the question to the user in your thread. `bb_mcp_call_tool` then returns a notice that the request is shown, and the tool's result reaches you later as a message: do not call the tool again and do not guess the answer. Outside a thread nobody can be asked, and the call fails with a message that says so.
 
 ## Add, change or remove a connection
@@ -64,6 +66,7 @@ How they behave:
 - If the address you were given contains a key (`?api_key=…`), say so and ask for the address without it; the card warns the user.
 - Never put a key in a command's `args`: name a variable in `env` and the user enters its value.
 - A local command runs only with the user's approval of exactly that command on that machine. Any change to it (`bb_mcp_update_connection` with `command`, alone in its request) needs a new approval. If a connection's command is not approved yet, your first call, read or `bb_mcp_test_connection` shows the user a "Run … on …?" card and goes on once they approve; if they decline, the call fails: do not call it again until they say so. A second request to that connection while the card is open fails at once with "the person is being asked": wait for the first one's result instead of retrying.
+- The user chooses per thread what you may change ("Agent changes"): **Off** (the tools above are not offered and every change is refused; switching off still works), **Ask first** (the default: a card for each change) or **Allow in this project** (adding or removing a connection that belongs to this thread's project applies at once; everything wider still shows a card). `bb mcp-gateway manage` shows it; from a thread you can only lower it (`manage off`).
 
 ## Manage connections
 
@@ -75,6 +78,8 @@ How they behave:
 - `bb mcp-gateway access <connection> [--project <id> | --thread <id>] [--set on|off|default]`: show who can use a connection, or switch it for one project or one thread. A thread's switch wins over its project's, which wins over the default.
 - `bb mcp-gateway tool <connection> <tool> on|off`: switch one tool off (or back on) for every agent. `<tool>` is the server's own name, without the `<connection>__` prefix.
 - `add` and `update` take `--home <project id>` to make a connection exist in one project only (`--home global` for every project). `add --off` adds it switched off until a project or thread turns it on.
+- `bb mcp-gateway ask-first <connection> [on|off] [--tool <tool>]`: show or set whether bb asks the user before an agent calls the connection's tools (or one tool). From a thread only `on` works.
+- `bb mcp-gateway manage [off|ask|allow] [--thread <id>]`: show or set what agents in a thread may change. From a thread it names that thread and can only lower the setting.
 - `bb mcp-gateway test <connection>` connects once and reports the server's name, protocol version and tool count. It exits 1 when the server cannot be reached, needs a sign-in, or runs a command nobody approved, and says which.
 - `bb mcp-gateway add-command <program> [--arg <argument>]... [--machine <name>] [--cwd <dir>] [--env <NAME>]... [--name <name>]` adds a local command. From a terminal it runs nothing and prints the digest; `bb mcp-gateway approve <connection> [--digest <digest>]` shows what it runs and, with the digest, approves exactly that. From a thread both show the user the card instead. `update <connection> --arg … | --clear-args | --cwd <dir> | --home-dir | --env <NAME> | --clear-env | --program <p> | --machine <m>` changes what it runs (needs a new approval; from a thread it shows the card). `revoke <connection>` stops it and takes the approval back; `logs <connection>` shows its recent output with values hidden; `set-env <connection> <NAME> --value-stdin` is for the user in their own terminal and is refused from a thread.
 

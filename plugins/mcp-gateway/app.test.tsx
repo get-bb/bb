@@ -1083,6 +1083,65 @@ describe("the card that asks to approve a change", () => {
   });
 });
 
+describe("the card that asks before a tool call", () => {
+  const toolCard = {
+    proposalId: "mcall_1",
+    digest: DIGEST,
+    title: "Let the agent call delete_issue?",
+    rows: [
+      {
+        label: "Tool",
+        value: "delete_issue",
+        mono: true,
+        detail: "Deletes an issue.",
+      },
+      { label: "Connection", value: "Linear", mono: false, detail: null },
+      {
+        label: "Arguments",
+        value: '{\n  "id": "ISS-1"\n}',
+        mono: true,
+        detail: null,
+      },
+    ],
+    warnings: ["Linear marks this tool as one that can delete or overwrite."],
+    note: "You asked bb to ask before every call to delete_issue.",
+  };
+
+  it.each([
+    ["Allow once", "once"],
+    ["Always allow in this thread", "thread"],
+    ["Deny", "decline"],
+  ])(
+    "shows the call and answers %s with the card's digest",
+    async (label, decision) => {
+      const submit = vi.fn(async (_value: unknown) => undefined);
+      const slot = interactionSlot("tool-approval", toolCard, { submit });
+      slot.getByText("Let the agent call delete_issue?");
+      slot.getByText("Deletes an issue.");
+      slot.getByText(/"id": "ISS-1"/u);
+      slot.getByText(
+        "Linear marks this tool as one that can delete or overwrite.",
+      );
+      slot.getByText("You asked bb to ask before every call to delete_issue.");
+      fireEvent.click(slot.getByRole("button", { name: label }));
+      await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+      expect(submit.mock.calls[0]?.[0]).toEqual({
+        decision,
+        proposalId: "mcall_1",
+        digest: DIGEST,
+      });
+    },
+  );
+
+  it("closes a request it cannot read", () => {
+    const cancel = vi.fn(async () => undefined);
+    const slot = interactionSlot("tool-approval", { title: 1 }, { cancel });
+    slot.getByText("This request could not be displayed.");
+    fireEvent.click(slot.getByRole("button", { name: "Close" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the card for a key", () => {
   const keyCard = {
     proposalId: "mprop_1",
@@ -1229,6 +1288,7 @@ function scopedWorld(
         "connections.list": () => ({ connections, projects }),
         "connections.test": () => reached,
         "tools.list": () => ({ tools: [], failed: [] }),
+        "tools.askFirst": () => ({ connection: false, tools: [] }),
         ...extra,
       },
     },
@@ -1470,6 +1530,57 @@ describe("Settings: a connection's tools", () => {
     expect(list.getAttribute("aria-checked")).toBe("false");
   });
 
+  it("asks first before one tool, or before every call, and shows which", async () => {
+    const asked: unknown[] = [];
+    let state = { connection: false, tools: [] as string[] };
+    const slot = scopedWorld({
+      "tools.list": () => ({
+        tools: [toolNamed("list_issues"), toolNamed("delete_issue")],
+        failed: [],
+      }),
+      "tools.askFirst": () => state,
+      "tools.setAskFirst": (input) => {
+        asked.push(input);
+        const { tool, on } = input as { tool: string | null; on: boolean };
+        state =
+          tool === null
+            ? { ...state, connection: on }
+            : {
+                ...state,
+                tools: on
+                  ? [...state.tools, tool]
+                  : state.tools.filter((name) => name !== tool),
+              };
+        return state;
+      },
+    });
+    await openTools(slot);
+    const deleteAsk = await slot.findByRole("button", {
+      name: "Ask before calling delete_issue",
+    });
+    expect(deleteAsk.getAttribute("aria-pressed")).toBe("false");
+    expect(deleteAsk.textContent).toBe("Ask first");
+    fireEvent.click(deleteAsk);
+    await waitFor(() =>
+      expect(deleteAsk.getAttribute("aria-pressed")).toBe("true"),
+    );
+    expect(deleteAsk.textContent).toBe("Asks first");
+    const every = slot.getByRole("switch", { name: "Ask before every call" });
+    fireEvent.click(every);
+    await waitFor(() =>
+      expect(every.getAttribute("aria-checked")).toBe("true"),
+    );
+    const listAsk = slot.getByRole("button", {
+      name: "Ask before calling list_issues",
+    });
+    expect(listAsk.getAttribute("aria-pressed")).toBe("true");
+    expect(listAsk.hasAttribute("disabled")).toBe(true);
+    expect(asked).toEqual([
+      { connection: "mcpc_linear", tool: "delete_issue", on: true },
+      { connection: "mcpc_linear", tool: null, on: true },
+    ]);
+  });
+
   it("puts a switch back when the server refuses", async () => {
     const slot = scopedWorld({
       "tools.list": () => ({ tools: [toolNamed("list_issues")], failed: [] }),
@@ -1498,10 +1609,12 @@ describe("Settings: a connection's tools", () => {
     });
     await openTools(slot);
     await slot.findByText("tool_0");
-    expect(slot.getAllByRole("switch")).toHaveLength(6);
+    const toolSwitches = () =>
+      slot.getAllByRole("switch", { name: / on for agents$/u });
+    expect(toolSwitches()).toHaveLength(6);
     slot.getByText(/6 of 23 tools/u);
     fireEvent.click(slot.getByRole("button", { name: "Show all" }));
-    expect(slot.getAllByRole("switch")).toHaveLength(23);
+    expect(toolSwitches()).toHaveLength(23);
   });
 });
 
@@ -1697,6 +1810,7 @@ describe.each([
         "access.thread": (input: unknown) => ({
           threadId: (input as { threadId: string }).threadId,
           projectId: "proj_bb",
+          management: "ask",
           connections: entries(),
         }),
         "connections.test": (input: unknown) =>
@@ -1782,6 +1896,51 @@ describe.each([
           .getAttribute("aria-checked"),
       ).toBe("true"),
     );
+  });
+
+  it("sets what agents may change in this thread, and explains the choice", async () => {
+    const set: unknown[] = [];
+    let management = "ask";
+    const slot = threadWorld(() => [threadEntry(linear, true)], {
+      "access.thread": (input: unknown) => ({
+        threadId: (input as { threadId: string }).threadId,
+        projectId: "proj_bb",
+        management,
+        connections: [threadEntry(linear, true)],
+      }),
+      "access.setManagement": (input) => {
+        set.push(input);
+        management = (input as { management: string }).management;
+        return { management };
+      },
+    });
+    const select = await slot.findByRole("combobox", { name: "Agent changes" });
+    expect(select.textContent).toBe("Ask first");
+    slot.getByText(/Agents ask on a card before each change/u);
+    fireEvent.click(select);
+    fireEvent.click(await slot.findByRole("option", { name: "Off" }));
+    await waitFor(() =>
+      expect(set).toEqual([{ threadId: "thr_one", management: "off" }]),
+    );
+    await waitFor(() =>
+      expect(
+        slot.getByRole("combobox", { name: "Agent changes" }).textContent,
+      ).toBe("Off"),
+    );
+    slot.getByText("Agents can't add, change or remove connections here.");
+  });
+
+  it("stays visible with no connections once the setting is not the default", async () => {
+    const slot = threadWorld(() => [], {
+      "access.thread": (input: unknown) => ({
+        threadId: (input as { threadId: string }).threadId,
+        projectId: "proj_bb",
+        management: "off",
+        connections: [],
+      }),
+    });
+    const select = await slot.findByRole("combobox", { name: "Agent changes" });
+    expect(select.textContent).toBe("Off");
   });
 
   it("is hidden when the thread has no connections, or the experiment is off", async () => {
