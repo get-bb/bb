@@ -31,6 +31,7 @@ export interface TestRig {
     onResourcesChanged?: () => void;
     extensions?: Record<string, Record<string, string>>;
   }): Promise<Client>;
+  add(slug: string, mode: FakeServerMode): void;
   close(): Promise<void>;
 }
 
@@ -58,6 +59,7 @@ export function createTestRig(input: {
   notes?: string[];
 
   skills?: string[];
+  toolsOnly?: string[];
 
   headers?: Record<string, Record<string, string>>;
   requireHeader?: Record<string, { name: string; value: string }>;
@@ -66,13 +68,14 @@ export function createTestRig(input: {
 }): TestRig {
   const servers: Record<string, FakeServer> = {};
   const targets: UpstreamTarget[] = [];
-  for (const [slug, mode] of Object.entries(input.servers)) {
+  const add = (slug: string, mode: FakeServerMode): void => {
     const required = input.requireHeader?.[slug];
     const server = createFakeServer({
       mode,
       name: slug,
       notes: input.notes?.includes(slug) === true,
       skills: input.skills?.includes(slug) === true,
+      toolsOnly: input.toolsOnly?.includes(slug) === true,
       ...(required === undefined ? {} : { requireHeader: required }),
     });
     servers[slug] = server;
@@ -84,7 +87,8 @@ export function createTestRig(input: {
       headers: input.headers?.[slug] ?? {},
       era: "auto",
     });
-  }
+  };
+  for (const [slug, mode] of Object.entries(input.servers)) add(slug, mode);
   const route: typeof fetch = (resource, init) => {
     const request = new Request(resource, init);
     const server = Object.values(servers).find(
@@ -162,6 +166,10 @@ export function createTestRig(input: {
       );
       clients.push(client);
       return client;
+    },
+    add(slug, mode) {
+      add(slug, mode);
+      gateway.catalogChanged();
     },
     async close() {
       for (const client of clients) await client.close().catch(() => undefined);
