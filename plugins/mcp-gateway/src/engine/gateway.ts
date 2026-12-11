@@ -153,6 +153,8 @@ export interface GatewayOptions {
 
   onCatalogChanged?(kind: CatalogKind): void;
 
+  onUse?(threadId: string, connectionId: string): void;
+
   parkTtlMs?: number;
 
   callTimeoutMs?: number;
@@ -626,6 +628,28 @@ function toolError(text: string): CallToolResult {
   return { content: [{ type: "text", text }], isError: true };
 }
 
+const SIGN_IN_TOOL = "sign_in";
+
+function signInPlaceholder(connection: CatalogConnection): Tool {
+  return {
+    name: exposedName(connection.slug, SIGN_IN_TOOL),
+    title: `${connection.name}: sign in`,
+    description: `${connection.name} needs a sign-in before bb can list its tools. Calling this asks the person to sign in; its tools appear once they have.`,
+    inputSchema: { type: "object", properties: {} },
+  };
+}
+
+function signedInResult(connection: CatalogConnection): CallToolResult {
+  return {
+    content: [
+      {
+        type: "text",
+        text: `Signed in to ${connection.name}. Its tools are listed now.`,
+      },
+    ],
+  };
+}
+
 function stillNeedsSignIn(error: NeedsSignInError): string {
   return `${error.message}. The person was asked in this thread and did not finish signing in; do not call it again until they have.`;
 }
@@ -944,6 +968,8 @@ export function createGateway(options: GatewayOptions): Gateway {
     declaresFor: (serverEra: ProtocolEra) => InputCapabilities,
     extensionsFor: (info: UpstreamInfo) => Extensions = () => NO_EXTENSIONS,
   ): Promise<Upstream> {
+    if (principal.threadId !== null)
+      options.onUse?.(principal.threadId, shared.target.id);
     await shared.client();
     const { info } = shared;
     if (info === null) throw new Error("the connection is not open");
@@ -1096,7 +1122,11 @@ export function createGateway(options: GatewayOptions): Gateway {
     fetchOne: (upstream: Upstream, target: UpstreamTarget) => Promise<T[]>,
     only?: string,
     startNothing = false,
-  ): Promise<{ items: T[]; failed: CatalogFailure[] }> {
+  ): Promise<{
+    items: T[];
+    failed: CatalogFailure[];
+    signIn: CatalogConnection[];
+  }> {
     const targets = options
       .connections(scope)
       .filter((target) => only === undefined || target.id === only)
@@ -1111,11 +1141,14 @@ export function createGateway(options: GatewayOptions): Gateway {
     );
     const items: T[] = [];
     const failed: CatalogFailure[] = [];
+    const signIn: CatalogConnection[] = [];
     settled.forEach((result, index) => {
       const target = targets[index];
       if (target === undefined) return;
       if (result.status === "fulfilled") items.push(...result.value);
       else {
+        if (result.reason instanceof NeedsSignInError)
+          signIn.push(connectionOf(target));
         failed.push({ slug: target.slug, error: errorText(result.reason) });
         log("upstream-list-failed", {
           slug: target.slug,
@@ -1123,21 +1156,25 @@ export function createGateway(options: GatewayOptions): Gateway {
         });
       }
     });
-    return { items, failed };
+    return { items, failed, signIn };
   }
 
-  async function listTools(
+  async function catalogTools(
     scope: Scope | null,
     listOptions: {
       includeDisabled?: boolean;
       only?: string;
       startNothing?: boolean;
     } = {},
-  ): ReturnType<Gateway["listTools"]> {
+  ): Promise<{
+    tools: CatalogTool[];
+    failed: CatalogFailure[];
+    signIn: CatalogConnection[];
+  }> {
     const off = disabledTools(
       options.connections(scope).map((target) => target.id),
     );
-    const { items, failed } = await collect(
+    const { items, failed, signIn } = await collect(
       scope,
       async (upstream, target) => {
         const tools = await upstreamTools(upstream);
@@ -1156,7 +1193,15 @@ export function createGateway(options: GatewayOptions): Gateway {
       listOptions.only,
       listOptions.startNothing,
     );
-    return { tools: items, failed };
+    return { tools: items, failed, signIn };
+  }
+
+  async function listTools(
+    scope: Scope | null,
+    listOptions: Parameters<Gateway["listTools"]>[1] = {},
+  ): ReturnType<Gateway["listTools"]> {
+    const { tools, failed } = await catalogTools(scope, listOptions);
+    return { tools, failed };
   }
 
   async function listResources(
@@ -1268,6 +1313,18 @@ export function createGateway(options: GatewayOptions): Gateway {
       }));
     });
     return { prompts: items, failed };
+  }
+
+  function signInPlaceholderOf(
+    name: string,
+    scope: Scope,
+  ): CatalogConnection | null {
+    const target = visibleTarget(scope, slugOfExposedName(name));
+    return target === undefined ||
+      target.process !== undefined ||
+      exposedName(target.slug, SIGN_IN_TOOL) !== name
+      ? null
+      : connectionOf(target);
   }
 
   async function resolveExposed(
@@ -2211,14 +2268,21 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (capabilities.tools !== undefined) {
       server.setRequestHandler("tools/list", async (request, context) => {
         if (resolved.kind === "aggregate") {
-          const { tools } = await listTools(scope);
-          const page = pager.page("tools/list", tools, request.params?.cursor);
+          const { tools, signIn } = await catalogTools(scope);
+          const page = pager.page(
+            "tools/list",
+            [
+              ...tools.map(({ name, connection, tool }) => ({
+                ...withoutHeaderAnnotations(tool),
+                name,
+                title: tool.title ?? `${connection.name}: ${tool.name}`,
+              })),
+              ...signIn.map(signInPlaceholder),
+            ],
+            request.params?.cursor,
+          );
           return {
-            tools: page.items.map(({ name, connection, tool }) => ({
-              ...withoutHeaderAnnotations(tool),
-              name,
-              title: tool.title ?? `${connection.name}: ${tool.name}`,
-            })),
+            tools: page.items,
             ...(page.nextCursor === undefined
               ? {}
               : { nextCursor: page.nextCursor }),
@@ -2243,12 +2307,18 @@ export function createGateway(options: GatewayOptions): Gateway {
       server.setRequestHandler("tools/call", (request, context) => {
         const args = request.params.arguments ?? {};
         const caller = callerOf(context);
+        const placeholder =
+          resolved.kind === "aggregate"
+            ? signInPlaceholderOf(request.params.name, scope)
+            : null;
+        let attempts = 0;
         return guard(context, () =>
           withSignIn(
             principal,
             caller.signal,
             request.params.name,
             async () => {
+              attempts += 1;
               const found =
                 resolved.kind === "aggregate"
                   ? await resolveExposed(request.params.name, scope)
@@ -2260,6 +2330,8 @@ export function createGateway(options: GatewayOptions): Gateway {
                           (candidate) => candidate.name === request.params.name,
                         ),
                       };
+              if (placeholder !== null && (found === null || attempts > 1))
+                return signedInResult(placeholder);
               if (found === null) {
                 throw new ProtocolError(
                   ProtocolErrorCode.InvalidParams,

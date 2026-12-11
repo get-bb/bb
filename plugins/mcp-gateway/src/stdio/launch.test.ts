@@ -138,7 +138,11 @@ function createRig(
   cleanups.push(() => gateway.close());
   const service = createConnectionService(store, gateway, {
     target: targetOf,
-    oauth: { forget: () => undefined, summaries: () => new Map() },
+    oauth: {
+      forget: () => undefined,
+      summaries: () => new Map(),
+      needsSignIn: () => new Map(),
+    },
     switches,
     launch,
     changed: () => gateway.catalogChanged(),

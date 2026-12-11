@@ -44,9 +44,11 @@ export interface SignInSummary {
 export function signInLabel(
   signIn: SignInSummary | null,
   needsSignIn: boolean,
+  ended = false,
   now: number = Date.now(),
 ): string {
   if (signIn === null) {
+    if (ended) return "The sign-in ended. Sign in again.";
     return needsSignIn
       ? "bb signs in and keeps the token. Agents never see it."
       : "Not signed in";
@@ -63,9 +65,17 @@ export function signInLabel(
   return `Signed in · until ${time}`;
 }
 
+export function signInEndedText(endedAt: number): string {
+  const time = new Date(endedAt).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  return `The sign-in ended on ${time}. Sign in again.`;
+}
+
 export interface SignInEvent {
   connectionId: string;
-  outcome: "signed_in" | "signed_out" | "failed";
+  outcome: "signed_in" | "signed_out" | "failed" | "ended";
   message: string | null;
 }
 
@@ -77,7 +87,8 @@ export function signInEvent(payload: unknown): SignInEvent | null {
   if (
     outcome !== "signed_in" &&
     outcome !== "signed_out" &&
-    outcome !== "failed"
+    outcome !== "failed" &&
+    outcome !== "ended"
   )
     return null;
   const message =
