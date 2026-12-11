@@ -1,3 +1,4 @@
+import { ProtocolErrorCode } from "@modelcontextprotocol/client";
 import type { Tool } from "@modelcontextprotocol/client";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
@@ -148,6 +149,67 @@ describe("reviewing the tools a server adds or changes", () => {
       current.servers.fake?.setEchoDescription("Echo text back.");
       await expect.poll(() => names(current)).toContain("fake__echo");
       expect(current.review?.changes("mcpc_fake")).toEqual([]);
+    },
+  );
+
+  it.each(ERAS)(
+    "refuses a tool a %s server never listed while review is on, and relays it as before when review is off",
+    async (era) => {
+      const current = createTestRig({ servers: { fake: era }, review: true });
+      rig = current;
+      await names(current);
+      const relayed = () =>
+        current.servers.fake?.received.filter(
+          (request) =>
+            request.rpcMethod === "tools/call" &&
+            JSON.stringify(request.body).includes("secret_tool"),
+        ).length ?? 0;
+      const refusal =
+        "fake server never listed the tool secret_tool; bb only calls tools a person approved. Use a tool from its list.";
+
+      for (const clientEra of ERAS) {
+        const aggregate = await current.connect({
+          era: clientEra,
+          view: { kind: "aggregate" },
+        });
+        await expect(
+          aggregate.callTool({ name: "fake__secret_tool", arguments: {} }),
+        ).rejects.toMatchObject({
+          code: ProtocolErrorCode.InvalidParams,
+          message: expect.stringContaining(refusal),
+        });
+        const one = await current.connect({
+          era: clientEra,
+          view: { kind: "connection", slug: "fake" },
+        });
+        await expect(
+          one.callTool({ name: "secret_tool", arguments: {} }),
+        ).rejects.toMatchObject({
+          code: ProtocolErrorCode.InvalidParams,
+          message: expect.stringContaining(refusal),
+        });
+      }
+      const direct = () =>
+        current.gateway.callTool({
+          name: "fake__secret_tool",
+          arguments: {},
+          principal: withThread("thr_1"),
+          signal: new AbortController().signal,
+        });
+      expect(firstText(await direct())).toBe(refusal);
+      expect(relayed()).toBe(0);
+      expect(current.heldCalls).toEqual([]);
+
+      current.review?.setReviewing("mcpc_fake", false, "user:test");
+      const one = await current.connect({
+        era,
+        view: { kind: "connection", slug: "fake" },
+      });
+      await one
+        .callTool({ name: "secret_tool", arguments: {} })
+        .catch(() => undefined);
+      expect(relayed()).toBe(1);
+      expect(firstText(await direct())).toBe("Unknown tool: fake__secret_tool");
     },
   );
 

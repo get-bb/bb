@@ -172,6 +172,8 @@ export function createTestRig(input: {
         : {
             reviewTools: (target, tools, complete) =>
               review.observe(target, tools, complete),
+            mayCallUnlisted: (target, tool) =>
+              review.mayCallUnlisted(target.id, tool),
             onHeldCall: ({ threadId, tool, kind }) => {
               heldCalls.push({ threadId, tool, kind });
             },

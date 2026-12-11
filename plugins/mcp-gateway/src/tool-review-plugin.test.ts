@@ -175,6 +175,16 @@ describe("reviewing tool changes through the plugin", () => {
     await agentTool("thr_a2", "bb_mcp_call_tool", { name: "docs__echo" });
     await expect.poll(() => cards("tool-change").length).toBe(2);
 
+    const unlisted = JSON.stringify(
+      await agentTool("thr_a1", "bb_mcp_call_tool", {
+        name: "docs__secret_tool",
+      }),
+    );
+    expect(unlisted).toContain(
+      "Docs never listed the tool secret_tool; bb only calls tools a person approved.",
+    );
+    expect(cards("tool-change")).toHaveLength(2);
+
     const search = JSON.stringify(
       await agentTool("thr_a1", "bb_mcp_search_tools", {}),
     );
