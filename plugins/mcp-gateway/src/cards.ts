@@ -83,10 +83,26 @@ export const secretValueSchema = z
   .max(SECRET_VALUE_MAX_LENGTH, "the value is too long")
   .refine((value) => !/[\r\n\0]/u.test(value), "the value must be one line");
 
+export const SECRET_AREA_MAX_LENGTH = 16384;
+export const secretAreaValueSchema = z
+  .string()
+  .trim()
+  .min(1, "enter a value")
+  .max(SECRET_AREA_MAX_LENGTH, "the value is too long")
+  .refine((value) => !value.includes("\0"), "the value has a null byte");
+
+export const secretDisplaySchema = z.enum(["masked", "plain", "area"]);
+export type SecretDisplay = z.infer<typeof secretDisplaySchema>;
+
+export function secretValueSchemaFor(display: SecretDisplay | undefined) {
+  return display === "area" ? secretAreaValueSchema : secretValueSchema;
+}
+
 export const secretFieldSchema = z.strictObject({
   name: z.string(),
   description: z.string().nullable(),
   placeholder: z.string().nullable(),
+  display: secretDisplaySchema.optional(),
 });
 export type SecretField = z.infer<typeof secretFieldSchema>;
 
@@ -103,7 +119,7 @@ export type SecretPayload = z.infer<typeof secretPayloadSchema>;
 export const secretResponseSchema = z.strictObject({
   proposalId: proposalIdSchema,
   digest: digestSchema,
-  values: z.record(z.string(), secretValueSchema),
+  values: z.record(z.string(), z.string().max(SECRET_AREA_MAX_LENGTH)),
 });
 export type SecretResponse = z.infer<typeof secretResponseSchema>;
 
