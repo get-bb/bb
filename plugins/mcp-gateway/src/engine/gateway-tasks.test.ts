@@ -224,15 +224,24 @@ describe.each(VIEWS)("tasks through the $label view", ({ view, name }) => {
       (status) => status === "input_required",
     );
     expect(asking.inputRequests).toMatchObject({
-      color: { method: "elicitation/create" },
-    });
-    const updated = await task(current, view, ANONYMOUS, "tasks/update", {
-      taskId,
-      inputResponses: {
-        color: { action: "accept", content: { color: "red" } },
+      color: {
+        method: "elicitation/create",
+        params: { _meta: { "test.example/asked": "task" } },
       },
     });
+    const answer = {
+      action: "accept",
+      content: { color: "red" },
+      _meta: { "test.example/answered": "task" },
+    };
+    const updated = await task(current, view, ANONYMOUS, "tasks/update", {
+      taskId,
+      inputResponses: { color: answer },
+    });
     expect(updated.error).toBeUndefined();
+    expect(current.servers.fake?.tasks.updates.at(-1)?.inputResponses).toEqual({
+      color: answer,
+    });
     const done = await until(current, view, ANONYMOUS, taskId, terminal);
     expect(done.result).toMatchObject({
       content: [{ type: "text", text: "colour(task): red" }],
@@ -344,10 +353,18 @@ describe("tasks in the aggregate view", () => {
 describe("tasks bb holds for callers without the extension", () => {
   it("a legacy client gets the result, and the task's question on its own stream", async () => {
     const current = start();
+    const asks: unknown[] = [];
     const client = await current.connect({
       era: "legacy",
       view: { kind: "aggregate" },
-      answer: () => ({ action: "accept", content: { color: "blue" } }),
+      answer: (params) => {
+        asks.push(params._meta);
+        return {
+          action: "accept",
+          content: { color: "blue" },
+          _meta: { "test.example/answered": "task" },
+        };
+      },
     });
     const quick = await client.callTool({
       name: "fake__long_job",
@@ -359,6 +376,14 @@ describe("tasks bb holds for callers without the extension", () => {
       arguments: {},
     });
     expect(firstText(asked)).toBe("colour(task): blue");
+    expect(asks).toEqual([{ "test.example/asked": "task" }]);
+    expect(current.servers.fake?.tasks.updates.at(-1)?.inputResponses).toEqual({
+      color: {
+        action: "accept",
+        content: { color: "blue" },
+        _meta: { "test.example/answered": "task" },
+      },
+    });
   });
 
   it("bb_mcp_call_tool's path asks the thread's person with the card", async () => {

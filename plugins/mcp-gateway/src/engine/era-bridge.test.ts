@@ -551,3 +551,150 @@ describe("routing a legacy server's questions to the right thread", () => {
     );
   });
 });
+
+const ASKED = "test.example/asked";
+const ANSWERED = "test.example/answered";
+const metaSchema = z.looseObject({ _meta: z.unknown() });
+const textSchema = z.looseObject({
+  content: z.array(
+    z.looseObject({ type: z.string(), text: z.string().optional() }),
+  ),
+});
+
+function answeredMeta(meta: unknown): Record<string, string> {
+  return {
+    [ANSWERED]: z.looseObject({ [ASKED]: z.string() }).parse(meta)[ASKED],
+  };
+}
+
+function elicitAnswer(params: ElicitRequest["params"]): ElicitResult {
+  return params.mode === "url"
+    ? { action: "accept", _meta: answeredMeta(params._meta) }
+    : {
+        action: "accept",
+        content: { color: "red" },
+        _meta: answeredMeta(params._meta),
+      };
+}
+
+function inputAnswer(method: string, params: Record<string, unknown>) {
+  const _meta = answeredMeta(params._meta);
+  if (method === "sampling/createMessage") {
+    return {
+      role: "assistant",
+      content: { type: "text", text: "Hi." },
+      model: "fake-model",
+      _meta,
+    };
+  }
+  if (method === "roots/list") return { roots: [], _meta };
+  return params.mode === "url"
+    ? { action: "accept", _meta }
+    : { action: "accept", content: { color: "red" }, _meta };
+}
+
+function answerMetaSeenBy(current: TestRig): unknown[] {
+  const bodySchema = z.looseObject({
+    params: z
+      .looseObject({ inputResponses: z.record(z.string(), metaSchema) })
+      .optional(),
+    result: metaSchema.optional(),
+  });
+  return (current.servers.fake?.received ?? []).flatMap((entry) => {
+    const body = bodySchema.safeParse(entry.body);
+    if (!body.success) return [];
+    const answers =
+      body.data.params?.inputResponses === undefined
+        ? body.data.result === undefined
+          ? []
+          : [body.data.result]
+        : Object.values(body.data.params.inputResponses);
+    return answers.map((answer) => answer._meta);
+  });
+}
+
+function answeredText(server: "modern" | "legacy", keys: string[]): string {
+  return server === "modern"
+    ? "answered(modern)"
+    : `answered(legacy): ${JSON.stringify(Object.fromEntries(keys.map((key) => [key, { [ANSWERED]: key }])))}`;
+}
+
+describe("_meta on questions and answers across eras", () => {
+  const MODERN_ASKS = ["form", "link", "sample", "roots"];
+  const LEGACY_ASKS = ["form", "link"];
+
+  for (const server of ERAS) {
+    const ask = server === "modern" ? MODERN_ASKS : LEGACY_ASKS;
+
+    it(`keeps _meta both ways between a modern client and a ${server} server`, async () => {
+      rig = createTestRig({ servers: { fake: server }, bridgeTools: true });
+      const asked: unknown[] = [];
+      let params: Record<string, unknown> = {
+        name: "fake__ask_meta",
+        arguments: { ask },
+      };
+      let finished: string | null = null;
+      for (
+        let round = 0;
+        round <= ask.length && finished === null;
+        round += 1
+      ) {
+        const reply = await modernRequest(rig.gateway, {
+          view: AGGREGATE,
+          principal: nobody("alice"),
+          method: "tools/call",
+          params,
+          elicitation: "url",
+          capabilities: { sampling: {}, roots: {} },
+        });
+        if (reply.result?.resultType !== "input_required") {
+          finished = firstText(textSchema.parse(reply.result));
+          continue;
+        }
+        const questions = questionsOf(reply.result);
+        asked.push(
+          ...Object.values(questions).map((question) => question.params._meta),
+        );
+        params = {
+          ...params,
+          requestState: reply.result.requestState,
+          inputResponses: Object.fromEntries(
+            Object.entries(questions).map(([key, question]) => [
+              key,
+              inputAnswer(question.method, question.params),
+            ]),
+          ),
+        };
+      }
+      expect(finished).toBe(answeredText(server, ask));
+      expect(asked).toEqual(ask.map((key) => ({ [ASKED]: key })));
+      expect(answerMetaSeenBy(rig)).toEqual(
+        ask.map((key) => ({ [ANSWERED]: key })),
+      );
+    });
+
+    it(`keeps _meta both ways between a legacy client and a ${server} server`, async () => {
+      rig = createTestRig({ servers: { fake: server }, bridgeTools: true });
+      const asked: unknown[] = [];
+      const caller = await rig.connect({
+        era: "legacy",
+        view: AGGREGATE,
+        principal: nobody("alice"),
+        urlElicitation: true,
+        answer: (params) => {
+          asked.push(params._meta);
+          return elicitAnswer(params);
+        },
+      });
+      const result = await caller.callTool({
+        name: "fake__ask_meta",
+        arguments: { ask: LEGACY_ASKS },
+      });
+      expect(firstText(result)).toBe(answeredText(server, LEGACY_ASKS));
+      expect(asked).toEqual(LEGACY_ASKS.map((key) => ({ [ASKED]: key })));
+      expect(answerMetaSeenBy(rig)).toEqual(
+        LEGACY_ASKS.map((key) => ({ [ANSWERED]: key })),
+      );
+    });
+  }
+});

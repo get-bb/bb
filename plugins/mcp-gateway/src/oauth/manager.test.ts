@@ -141,6 +141,32 @@ describe("signing in to a server", () => {
     expect(await made.echo("doc")).toBe("echo(modern): doc");
   });
 
+  it("refuses a code that comes back with another issuer's name after a client document sign-in", async () => {
+    const made = rig({
+      auth: {
+        advertise: { clientDocuments: true },
+        issOnRedirect: "http://evil.test",
+      },
+    });
+    const url = await made.begin({ document: true });
+    expect(url.searchParams.get("client_id")).toBe(CLIENT_DOCUMENT_URL);
+    const refused = await failure(made.finish(await made.visit(url)));
+    expect(refused.code).toBe("issuer_mismatch");
+    expect(made.auth.tokenRequests("authorization_code")).toEqual([]);
+  });
+
+  it("still signs in with a client document when an older server sends no issuer and did not promise one", async () => {
+    const made = rig({
+      auth: { advertise: { clientDocuments: true, issParameter: false } },
+    });
+    const url = await made.begin({ document: true });
+    expect(url.searchParams.get("client_id")).toBe(CLIENT_DOCUMENT_URL);
+    const back = await made.visit(url);
+    expect(back.get("iss")).toBeNull();
+    await made.finish(back);
+    expect(made.auth.tokenRequests("authorization_code")).toHaveLength(1);
+  });
+
   it("uses the person's own OAuth app first and never takes its secret to another issuer", async () => {
     const made = rig({
       auth: {

@@ -315,7 +315,9 @@ describe("signing in through the plugin", () => {
       client_id: `https://bb.example${BASE}/oauth/client.json`,
       redirect_uris: [`https://bb.example${BASE}/oauth/callback`],
       token_endpoint_auth_method: "none",
+      token_endpoint_auth_methods_supported: ["none"],
     });
+    expect(known.headers.get("content-type")).toContain("application/json");
     const unknown = await made.host.harness.behavior.fetchHttp(
       "GET",
       "/oauth/client.json",

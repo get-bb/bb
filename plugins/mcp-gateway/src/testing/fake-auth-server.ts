@@ -78,6 +78,8 @@ interface PendingApproval {
 const clientDocumentSchema = z.object({
   client_id: z.string(),
   redirect_uris: z.array(z.string()),
+  token_endpoint_auth_method: z.string().optional(),
+  token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
 });
 
 const registrationSchema = z.object({
@@ -184,6 +186,14 @@ export function createFakeAuthServer(
     if (!response.ok) return null;
     const document = clientDocumentSchema.safeParse(await response.json());
     if (!document.success || document.data.client_id !== clientId) return null;
+    const {
+      token_endpoint_auth_method: one,
+      token_endpoint_auth_methods_supported: all,
+    } = document.data;
+    const methods = all ?? (one === undefined ? ["none"] : [one]);
+    if (!methods.includes("none")) return null;
+    if (one !== undefined && all !== undefined && !all.includes(one))
+      return null;
     return { clientId, redirectUris: document.data.redirect_uris };
   }
 
