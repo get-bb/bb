@@ -68,6 +68,10 @@ describe("thread-list preferences rpc", () => {
       preferences: { organizationMode: string };
     };
     expect(listed.preferences.organizationMode).toBe("machine");
+    expect(harness.experimental_rpcInvalidations).toEqual([
+      ["preferences"],
+      ["preferences"],
+    ]);
     expect(harness.realtimeSignals).toEqual([
       {
         channel: "preferences",
@@ -128,6 +132,9 @@ describe("thread-list preferences rpc", () => {
     await expect(
       bb.storage.kv.get("preference:hiddenGroups"),
     ).resolves.toBeUndefined();
+    expect(harness.experimental_rpcInvalidations.at(-1)).toEqual([
+      "preferences",
+    ]);
   });
 
   it("defaults row actions to archive, migrates bare ids, dedupes them, and rejects malformed or too many keys", async () => {

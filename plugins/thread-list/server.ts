@@ -36,10 +36,14 @@ const preferenceValuesSchema = z.object(
   },
 );
 
+/** Every preference read carries this tag, so a write refreshes reads in this and other plugins. */
+const PREFERENCES_TAG = "preferences";
+
 export const threadListRpcContract = defineRpcContract({
   listPreferences: {
     input: z.null(),
     output: z.object({ preferences: preferenceValuesSchema }).strict(),
+    tags: () => [PREFERENCES_TAG],
   },
   setPreference: {
     input: z
@@ -100,6 +104,7 @@ export function createPreferenceStore(bb: BbPluginApi) {
       value: parsed.value,
       origin,
     });
+    bb.rpc.experimental_invalidate([PREFERENCES_TAG]);
     return parsed.value;
   }
 
@@ -113,6 +118,7 @@ export function createPreferenceStore(bb: BbPluginApi) {
       value,
       origin: null,
     });
+    bb.rpc.experimental_invalidate([PREFERENCES_TAG]);
     return value;
   }
 
