@@ -4,6 +4,7 @@ import {
   createPluginTools,
   PLUGIN_TOOLS_NAMESPACE,
   pluginToolExtensionName,
+  pluginToolNamespaceExtensionName,
   toolResultOf,
   type OfferedPluginTool,
 } from "./plugin-tools.js";
@@ -75,7 +76,7 @@ describe("the tools other plugins add to bb harness", () => {
   it("groups a tool under the namespace it was sent with, and the rest under plugins", () => {
     const { tools } = make();
     const docs = { name: "docs", description: "The docs server." };
-    const [plain, grouped] = tools.use(ONE, [
+    const [grouped, plain] = tools.use(ONE, [
       offered("note"),
       offered("docs__echo", { namespace: docs }),
     ]);
@@ -88,6 +89,37 @@ describe("the tools other plugins add to bb harness", () => {
     ]);
     expect(regrouped).not.toBe(grouped);
     expect(pluginToolExtensionName(offered("note"))).toBe(plain?.name);
+  });
+
+  it("keeps a namespace that has no tool right now, and lets a tool take its place", () => {
+    const { installed, tools } = make();
+    const docs = { name: "docs", description: "The docs server." };
+    const notes = { name: "notes", description: "The notes server." };
+    const empty = tools.use(ONE, [offered("note")], [notes, docs, notes]);
+    expect(empty.map((extension) => extension.namespace?.name)).toEqual([
+      "plugins",
+      "docs",
+      "notes",
+    ]);
+    expect(empty[1]?.tools ?? []).toEqual([]);
+    expect(empty[1]?.name).toBe(pluginToolNamespaceExtensionName(docs));
+    const filled = tools.use(
+      ONE,
+      [offered("note"), offered("docs__echo", { namespace: docs })],
+      [docs, notes],
+    );
+    expect(filled.map((extension) => extension.namespace?.name)).toEqual([
+      "docs",
+      "plugins",
+      "notes",
+    ]);
+    expect(tools.use(TWO, [], [notes])[0]).toBe(empty[2]);
+    expect(
+      tools
+        .use(TWO, [], [PLUGIN_TOOLS_NAMESPACE, notes])
+        .map((extension) => extension.name),
+    ).toEqual([pluginToolNamespaceExtensionName(notes)]);
+    expect(installed).toHaveLength(4);
   });
 
   it("leaves out a tool named like one of the agent's own, and one sent twice, and reports each once", () => {

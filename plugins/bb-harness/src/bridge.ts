@@ -908,7 +908,11 @@ export function createPiBridge(args: PiBridgeArgs): PiBridge {
         conversation,
         model,
         pluginToolExtensions:
-          args.pluginTools?.use(conversation.id, params.dynamicTools) ?? [],
+          args.pluginTools?.use(
+            conversation.id,
+            params.dynamicTools,
+            params.dynamicToolNamespaces,
+          ) ?? [],
         instructions: params.options.instructions ?? "",
       });
       const { environmentUpdate, ...agentPatch } = change ?? {};

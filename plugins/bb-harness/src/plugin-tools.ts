@@ -39,6 +39,7 @@ export const PLUGIN_TOOLS_NAMESPACE = {
 export const RESTART_CUT_CODE = "interrupted_by_restart";
 const HARNESS_CUT_CODE = "interrupted";
 const EXTENSION_PREFIX = "bb.plugin-tool";
+const NAMESPACE_EXTENSION_PREFIX = "bb.plugin-tool-namespace";
 const DATA_URL = /^data:([^;,]+);base64,(.*)$/su;
 
 export function restartCutText(toolName: string): string {
@@ -49,7 +50,10 @@ export function toolItemIdOf(callId: string): string {
   return `tool:${callId}`;
 }
 
-const PluginToolsDoc = defineDoc<{ tools: JsonObject[] }>({
+const PluginToolsDoc = defineDoc<{
+  tools: JsonObject[];
+  namespaces?: JsonObject[];
+}>({
   kind: "bb.plugin-tools",
   version: 1,
   scope: "conversation",
@@ -106,6 +110,16 @@ export function pluginToolExtensionName(tool: OfferedPluginTool): string {
   return `${EXTENSION_PREFIX}/${tool.name}/${digest}`;
 }
 
+export function pluginToolNamespaceExtensionName(
+  namespace: ToolNamespace,
+): string {
+  const digest = createHash("sha256")
+    .update(JSON.stringify([namespace.name, namespace.description]))
+    .digest("hex")
+    .slice(0, 16);
+  return `${NAMESPACE_EXTENSION_PREFIX}/${namespace.name}/${digest}`;
+}
+
 export function toolResultOf(response: ToolCallResponse): ToolExecutionResult {
   const output: ToolOutput = response.contentItems.map((item) => {
     if (item.type === "inputText") {
@@ -131,6 +145,7 @@ export interface PluginTools {
   use(
     conversationId: ConversationId,
     offered: readonly OfferedPluginTool[],
+    namespaces?: readonly ToolNamespace[],
   ): readonly Extension[];
   remember(harness: Harness, conversation: Conversation): Promise<void>;
   restore(harness: Harness, conversationId: ConversationId): Promise<void>;
@@ -143,6 +158,7 @@ export interface PluginTools {
 
 interface UsedTools {
   tools: OfferedPluginTool[];
+  namespaces: ToolNamespace[];
   extensions: Extension[];
   stored: string | null;
 }
@@ -228,6 +244,39 @@ export function createPluginTools(args: PluginToolsArgs): PluginTools {
     return extension;
   }
 
+  function namespaceExtensionFor(namespace: ToolNamespace): Extension {
+    const name = pluginToolNamespaceExtensionName(namespace);
+    const known = installed.get(name);
+    if (known !== undefined) {
+      return known;
+    }
+    const extension = defineExtension({ name, namespace });
+    installed.set(name, extension);
+    args.install(extension);
+    return extension;
+  }
+
+  function acceptedNamespaces(
+    namespaces: readonly ToolNamespace[],
+  ): ToolNamespace[] {
+    const byName = new Map<string, ToolNamespace>();
+    for (const namespace of namespaces) {
+      if (
+        namespace.name === PLUGIN_TOOLS_NAMESPACE.name ||
+        byName.has(namespace.name)
+      ) {
+        continue;
+      }
+      byName.set(namespace.name, {
+        name: namespace.name,
+        description: namespace.description,
+      });
+    }
+    return [...byName.values()].sort((left, right) =>
+      compareStrings(left.name, right.name),
+    );
+  }
+
   function accepted(
     offered: readonly OfferedPluginTool[],
   ): OfferedPluginTool[] {
@@ -257,11 +306,19 @@ export function createPluginTools(args: PluginToolsArgs): PluginTools {
   function set(
     conversationId: ConversationId,
     tools: OfferedPluginTool[],
+    namespaces: ToolNamespace[],
     stored: string | null,
   ): UsedTools {
+    const grouped = new Set(tools.map(namespaceNameOf));
     const entry: UsedTools = {
       tools,
-      extensions: tools.map(extensionFor),
+      namespaces,
+      extensions: [
+        ...tools.map(extensionFor),
+        ...namespaces
+          .filter((namespace) => !grouped.has(namespace.name))
+          .map(namespaceExtensionFor),
+      ],
       stored,
     };
     used.set(conversationId, entry);
@@ -269,10 +326,11 @@ export function createPluginTools(args: PluginToolsArgs): PluginTools {
   }
 
   return {
-    use(conversationId, offered) {
+    use(conversationId, offered, namespaces = []) {
       return set(
         conversationId,
         accepted(offered),
+        acceptedNamespaces(namespaces),
         used.get(conversationId)?.stored ?? null,
       ).extensions;
     },
@@ -282,7 +340,7 @@ export function createPluginTools(args: PluginToolsArgs): PluginTools {
       if (entry === undefined) {
         return;
       }
-      const wanted = JSON.stringify(entry.tools);
+      const wanted = JSON.stringify([entry.tools, entry.namespaces]);
       if (entry.stored === wanted) {
         return;
       }
@@ -291,10 +349,14 @@ export function createPluginTools(args: PluginToolsArgs): PluginTools {
         conversation.id,
         PI_CONTEXT,
       );
-      if (JSON.stringify(stored?.tools ?? []) !== wanted) {
+      if (
+        JSON.stringify([stored?.tools ?? [], stored?.namespaces ?? []]) !==
+        wanted
+      ) {
         await conversation.commit(async (tx) => {
-          (await tx.doc(PluginToolsDoc, conversation.id)).tools =
-            entry.tools as unknown as JsonObject[];
+          const doc = await tx.doc(PluginToolsDoc, conversation.id);
+          doc.tools = entry.tools as unknown as JsonObject[];
+          doc.namespaces = entry.namespaces as unknown as JsonObject[];
         }, PI_CONTEXT);
       }
       entry.stored = wanted;
@@ -312,7 +374,15 @@ export function createPluginTools(args: PluginToolsArgs): PluginTools {
       const tools = accepted(
         (stored?.tools ?? []) as unknown as OfferedPluginTool[],
       );
-      set(conversationId, tools, JSON.stringify(tools));
+      const namespaces = acceptedNamespaces(
+        (stored?.namespaces ?? []) as unknown as ToolNamespace[],
+      );
+      set(
+        conversationId,
+        tools,
+        namespaces,
+        JSON.stringify([tools, namespaces]),
+      );
     },
 
     presenterFor(conversationId, toolName) {
