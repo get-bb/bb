@@ -192,3 +192,32 @@ it("a token bb mcp-gateway token prints is listed, used by an outside MCP client
     `Token ${cursor.id} was already revoked.`,
   );
 }, 180000);
+
+it("token ids printed by bb mcp-gateway token never start with '-', and revoke-token takes an id after '--'", async ({
+  onTestFinished,
+}) => {
+  const rig = await startGatewayRig(onTestFinished);
+  await rig.addFakeServer("Notes");
+  const minted: z.infer<typeof Minted>[] = [];
+  for (let index = 0; index < 64; index += 1) minted.push(await mint(rig));
+  expect(minted.filter((token) => token.id.startsWith("-"))).toEqual([]);
+  const [target, other] = minted;
+  if (target === undefined || other === undefined) throw new Error("no tokens");
+  expect(await outsideClient(target).open()).toBe(200);
+
+  const done = await cli(rig, ["revoke-token", "--json", "--", target.id]);
+  expect(done.exitCode).toBe(0);
+  expect(JSON.parse(done.stdout ?? "")).toMatchObject({
+    id: target.id,
+    outcome: "revoked",
+  });
+  expect(await outsideClient(target).open()).toBe(401);
+  expect(await outsideClient(other).open()).toBe(200);
+
+  const dashed = await cli(rig, ["revoke-token", "--", "-nope"]);
+  expect(JSON.stringify(dashed)).not.toContain("unknown_option");
+  expect(dashed.exitCode).not.toBe(0);
+  expect(
+    (await listed(rig)).filter((token) => token.revokedAt !== null),
+  ).toHaveLength(1);
+}, 180000);
