@@ -29,7 +29,12 @@ function tool(
   };
 }
 
-const LIMITS = { toolsPerConnection: 3, tools: 4, bytes: 10_000 };
+const LIMITS = {
+  toolsPerConnection: 3,
+  tools: 4,
+  bytes: 10_000,
+  namespacedTools: 4,
+};
 
 describe("projecting a thread's tools", () => {
   it("projects the real catalog of two servers, each tool under its connection", async () => {
@@ -37,32 +42,33 @@ describe("projecting a thread's tools", () => {
     const { tools } = await rig.gateway.listTools(EVERYWHERE);
     const projection = projectTools(tools, "namespaced");
     expect(projection.onDemand).toEqual([]);
+    expect(projection.dropped).toEqual([]);
     expect(projection.tools.map((entry) => entry.name)).toEqual(
       tools.map((entry) => entry.name).sort(),
     );
     const echo = projection.tools.find((entry) => entry.name === "two__echo");
     expect(echo).toMatchObject({
       description: "two server: Echo text back.",
-      namespace: { name: "two" },
       connection: "two",
       tool: "echo",
       inputSchema: { type: "object" },
     });
   });
 
-  it("lists a connection with many tools only on demand, and keeps to the thread's budget", () => {
+  it("lists a connection with many tools only on demand, and leaves out a whole connection that does not fit the thread's budget", () => {
     const projection = projectTools(
       [
+        tool("tiny", "c"),
         tool("big", "a"),
         tool("big", "b"),
         tool("big", "c"),
         tool("big", "d"),
-        tool("small", "a"),
         tool("small", "b"),
+        tool("small", "a"),
         tool("small", "off", { enabled: false }),
         tool("tiny", "a"),
         tool("tiny", "b"),
-        tool("tiny", "c"),
+        tool("zed", "a"),
       ],
       "listed",
       LIMITS,
@@ -70,27 +76,29 @@ describe("projecting a thread's tools", () => {
     expect(projection.tools.map((entry) => entry.name)).toEqual([
       "small__a",
       "small__b",
-      "tiny__a",
-      "tiny__b",
+      "zed__a",
     ]);
+    expect(projection.dropped).toEqual(["big", "tiny"]);
     expect(projection.onDemand).toEqual([
       { connection: "big", count: 4 },
-      { connection: "tiny", count: 1 },
+      { connection: "tiny", count: 3 },
     ]);
   });
 
-  it("keeps the size of what it lists under the byte budget", () => {
+  it("leaves out a whole connection that does not fit the byte budget, never part of one", () => {
     const long = "x".repeat(600);
     const projection = projectTools(
       [
         tool("docs", "a", { description: long }),
         tool("docs", "b", { description: long }),
+        tool("jobs", "a"),
       ],
       "listed",
-      { toolsPerConnection: 40, tools: 64, bytes: 1_000 },
+      { ...LIMITS, toolsPerConnection: 40, tools: 64, bytes: 1_000 },
     );
-    expect(projection.tools.map((entry) => entry.name)).toEqual(["docs__a"]);
-    expect(projection.onDemand).toEqual([{ connection: "docs", count: 1 }]);
+    expect(projection.tools.map((entry) => entry.name)).toEqual(["jobs__a"]);
+    expect(projection.dropped).toEqual(["docs"]);
+    expect(projection.onDemand).toEqual([{ connection: "docs", count: 2 }]);
   });
 
   it("leaves a tool whose name no model accepts to the search tools", () => {
@@ -110,9 +118,32 @@ describe("projecting a thread's tools", () => {
     const many = Array.from({ length: 50 }, (_, index) =>
       tool("big", `t${String(index).padStart(2, "0")}`),
     );
-    const projection = projectTools(many, "namespaced", LIMITS);
+    const projection = projectTools(many, "namespaced");
     expect(projection.tools).toHaveLength(50);
     expect(projection.onDemand).toEqual([]);
+  });
+
+  it("keeps code mode to its tool limit by leaving out whole connections, in name order", () => {
+    const entries = [
+      tool("cc", "a"),
+      tool("bb", "a"),
+      tool("aa", "b"),
+      tool("bb", "b"),
+      tool("aa", "a"),
+      tool("bb", "c"),
+    ];
+    const projection = projectTools(entries, "namespaced", LIMITS);
+    expect(projection.tools.map((entry) => entry.name)).toEqual([
+      "aa__a",
+      "aa__b",
+      "cc__a",
+    ]);
+    expect(projection.dropped).toEqual(["bb"]);
+    expect(
+      JSON.stringify(
+        projectTools([...entries].reverse(), "namespaced", LIMITS),
+      ),
+    ).toBe(JSON.stringify(projection));
   });
 });
 
@@ -163,19 +194,12 @@ describe("the tool snapshot behind a turn", () => {
 });
 
 describe("the connections line in the thread instructions", () => {
-  it("names how many tools each connection has once bb knows", () => {
-    const enabled = [
-      { slug: "docs", name: "Docs" },
-      { slug: "jobs", name: "Jobs" },
-    ];
-    expect(connectionsLine(enabled, null)).toBe("docs (Docs), jobs (Jobs)");
+  it("names each connection and never how many tools it has", () => {
     expect(
-      connectionsLine(enabled, [
-        tool("docs", "a"),
-        tool("docs", "b"),
-        tool("docs", "c", { enabled: false }),
-        tool("jobs", "a"),
+      connectionsLine([
+        { slug: "docs", name: "Docs" },
+        { slug: "jobs", name: "Jobs" },
       ]),
-    ).toBe("docs (Docs, 2 tools), jobs (Jobs, 1 tool)");
+    ).toBe("docs (Docs), jobs (Jobs)");
   });
 });
