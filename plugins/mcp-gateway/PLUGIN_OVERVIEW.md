@@ -9,7 +9,7 @@ This plugin is in early access: it is on for early adopters (Settings → Experi
 - Sign-in for servers that use OAuth: you sign in once in your browser, and bb keeps the token, renews it and never shows it to you or to an agent.
 - A choice of who can use each connection: every project, some projects, one project only, or nobody until you turn it on for a project or a thread. Each tool can be switched off. A thread's context popover and Info tab show its connections and switch them for that thread only.
 - Tools for every agent to find and call a connection's tools. A server added mid-conversation works at once.
-- Tools a server adds or changes stay hidden from agents until you approve them on the connection's Tools tab.
+- Tools a server adds or changes stay hidden from agents until you approve them in its Tools tab.
 - A server's question shown to you as a card in the thread that caused it, with the server's name on it.
 - A sign-in card in the thread when an agent's call needs a sign-in you have not done yet. Once you sign in, bb runs the call again and the agent gets its result.
 - Agents can ask to add, import, change or remove a connection. A card in the thread says exactly what will happen; nothing changes until you approve. On the card you can narrow a new connection to this project or to this thread only. Keys go into a masked field the agent never sees. An agent can switch a connection or a tool off for itself without asking. Per thread you choose what agents may change, and bb can ask before a tool call.
@@ -30,7 +30,7 @@ Running a command on the thread's own machine. You can also point any MCP client
 - `bb mcp-gateway update|enable|disable|remove <connection>`: change a connection.
 - `bb mcp-gateway access <connection> --project <id> --set on|off|default`: choose which projects (or, with `--thread`, which threads) can use it.
 - `bb mcp-gateway tool <connection> <tool> on|off`: switch one tool off for every agent.
-- `bb mcp-gateway review <connection> --approve`: approve tools a server added or changed (`tools <connection> --pending` shows them).
+- `bb mcp-gateway review <connection> --approve`: approve a server's new or changed tools (`tools <connection> --pending` lists them).
 - `bb mcp-gateway sign-in <connection>`: print the address to open in a browser to sign in. `sign-out <connection>` signs out.
 - `bb mcp-gateway token`: print the MCP address and a short-lived token for it.
 

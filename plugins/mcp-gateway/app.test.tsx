@@ -2915,7 +2915,14 @@ describe("Settings: tool changes to review", () => {
       name: "Review tool changes",
     });
     expect(toggle.getAttribute("aria-checked")).toBe("true");
-    slot.getByText(/Turn this off only for a server you control/u);
+    const explained = slot.getByText(
+      /Turn this off only for a server you control/u,
+    );
+    const row = explained.parentElement;
+    expect(row?.className).toContain("max-sm:grid-cols-[minmax(0,1fr)_auto]");
+    expect(
+      within(row as HTMLElement).getByText("Review tool changes").className,
+    ).toContain("max-sm:col-span-2");
     fireEvent.click(toggle);
     await waitFor(() =>
       expect(switched).toEqual([

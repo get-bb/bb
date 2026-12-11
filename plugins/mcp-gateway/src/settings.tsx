@@ -578,8 +578,10 @@ function ToolReviewRow({
   };
   return (
     <div className="border-b border-border py-3 text-sm last:border-b-0">
-      <div className="grid grid-cols-[9rem_minmax(0,1fr)_auto] items-start gap-3">
-        <span className="text-muted-foreground">Review tool changes</span>
+      <div className="grid grid-cols-[9rem_minmax(0,1fr)_auto] items-start gap-3 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-y-1">
+        <span className="text-muted-foreground max-sm:col-span-2">
+          Review tool changes
+        </span>
         <p
           id={`mcp-tool-review-${connection.id}`}
           className="min-w-0 text-xs text-muted-foreground"
