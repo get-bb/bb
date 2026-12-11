@@ -498,3 +498,27 @@ that event instead, as the Git plugin does for git status on
 Contract `invalidates(input, output)` is retired. It fired only when the write
 came through that RPC method. Existing plugins keep working, and
 `bb plugin build` warns with this replacement.
+
+To read another plugin's data live, pass its id as `pluginId` with a contract
+of your own for the methods you call. The client tags each read from the
+contract you pass, so declare the same `tags` or `keyTags` the owning plugin
+invalidates. Without them, the owner's invalidations never refresh your read. For example,
+the sidebar's thread-list plugin invalidates `preferences` whenever a sidebar
+preference changes:
+
+```ts
+const sidebarPreferences = defineRpcContract({
+  listPreferences: {
+    input: z.null(),
+    output: z.object({ preferences: z.looseObject({}) }),
+    tags: () => ["preferences"],
+  },
+});
+
+experimental_useRpcQuery({
+  pluginId: "thread-list",
+  contract: sidebarPreferences,
+  method: "listPreferences",
+  input: null,
+});
+```
