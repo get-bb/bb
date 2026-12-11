@@ -173,6 +173,30 @@ describe("plugin load that fails after the factory ran", () => {
     await expectNoTicksAfterStop();
   });
 
+  it("keeps a legacy factory live when an unsupported Context generation replaces it", async () => {
+    await writePlugin(false);
+    expect(await service.installPath(root)).toMatchObject({
+      status: "running",
+    });
+    await writeFile(
+      join(root, "server.ts"),
+      `
+      export default {
+        experimental_apiVersion: "context-preview.999",
+        apply() { globalThis.__failedLoadProbe.generation++ }
+      }
+    `,
+    );
+    expect(await service.reload("failedload")).toMatchObject({ ok: false });
+    expect(probe.generation).toBe(1);
+    expect(
+      await service.runCliCommand("failedload", ["generation"], {}),
+    ).toMatchObject({ stdout: "1" });
+    expect(probe.disposed).toEqual([]);
+    await expectNoTicksAfterStop();
+    expect(probe.disposed).toEqual(disposedInLifoOrder(1));
+  });
+
   it("runs a failed reload's dispose hooks and keeps the previous instance serving until its own disposal", async () => {
     await writePlugin(false);
     expect(await service.installPath(root)).toMatchObject({
