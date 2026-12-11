@@ -41,6 +41,8 @@ function call(overrides: Partial<ToolCallRecord> = {}): ToolCallRecord {
     outcome: "ok",
     durationMs: 8400,
     at: 1_000_000,
+    requestBytes: 0,
+    resultBytes: 0,
     ...overrides,
   };
 }

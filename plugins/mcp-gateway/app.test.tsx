@@ -1964,3 +1964,128 @@ describe("Settings: a connection's activity and logs", () => {
     slot.getByText(/hides tokens and header values/u);
   });
 });
+
+describe("Settings: a connection's usage", () => {
+  const usage = {
+    days: 30,
+    calls: 1_234,
+    outcomes: {
+      ok: 1_190,
+      error: 12,
+      failed: 20,
+      timed_out: 4,
+      stopped: 8,
+      task: 0,
+    },
+    p50Ms: 250,
+    p95Ms: 2_500,
+    requestBytes: 120 * 1_024,
+    resultBytes: 3.4 * 1_024 * 1_024,
+    signInFailures: [{ kind: "refresh_failed", count: 2 }],
+    toolsUsed: 12,
+    lists: {
+      tools: { count: 47, bytes: 31 * 1_024 },
+      resources: { count: 3, bytes: 900 },
+      prompts: null,
+    },
+    threads: { listed: 9, onDemand: 2, called: 7 },
+  };
+
+  function usageWorld(rpc: Record<string, (input: unknown) => unknown> = {}) {
+    return renderSlot(
+      section(),
+      {},
+      {
+        rpc: {
+          "connections.list": () => ({
+            connections: [linear, figma],
+            projects: [],
+          }),
+          "connections.test": () => reached,
+          "tools.list": () => ({ tools: [], failed: [] }),
+          "usage.list": () => ({
+            connections: [
+              { connectionId: "mcpc_linear", calls: 1_234, errors: 36 },
+            ],
+          }),
+          "usage.get": () => ({ usage, exposure: "auto" }),
+          ...rpc,
+        },
+      },
+    );
+  }
+
+  it("puts a line of calls and errors under a connection that was used", async () => {
+    const slot = usageWorld();
+    await slot.findByText("1.2k calls · 3% errors · 30 days");
+    expect(slot.queryAllByText(/calls · /u)).toHaveLength(1);
+  });
+
+  it("shows calls, errors by kind, response times, data, tools used and sign-in failures on the Overview", async () => {
+    const slot = usageWorld();
+    fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+    await slot.findByText("Usage · last 30 days");
+    slot.getByText("1.2k · 3% errors");
+    slot.getByText("12 tool errors · 20 failed · 4 timed out · 8 stopped");
+    slot.getByText("p50 250 ms · p95 2.5 s");
+    slot.getByText("Sent 120 KB · received 3.4 MB");
+    slot.getByText("12 of 47");
+    slot.getByText("Threads: listed in 9, on demand in 2, called from 7");
+    slot.getByText("47 tools (31 KB) · 3 resources");
+    slot.getByText("2 failed: 2 renewal failed");
+    slot.getByText(/never what was sent or returned/u);
+  });
+
+  it("says so when nothing was called", async () => {
+    const slot = usageWorld({
+      "usage.get": () => ({
+        usage: {
+          ...usage,
+          calls: 0,
+          outcomes: {
+            ok: 0,
+            error: 0,
+            failed: 0,
+            timed_out: 0,
+            stopped: 0,
+            task: 0,
+          },
+          p50Ms: null,
+          p95Ms: null,
+          signInFailures: [],
+          toolsUsed: 0,
+          lists: { tools: null, resources: null, prompts: null },
+          threads: { listed: 0, onDemand: 0, called: 0 },
+        },
+        exposure: "auto",
+      }),
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+    await slot.findByText("No calls in the last 30 days.");
+  });
+
+  it("sets how tools reach agents, for threads that start after the change", async () => {
+    const set: unknown[] = [];
+    const slot = usageWorld({
+      "usage.setExposure": (input) => {
+        set.push(input);
+        return { exposure: "on_demand" };
+      },
+    });
+    fireEvent.click(await slot.findByRole("button", { name: "Open Linear" }));
+    await slot.findByText("Usage · last 30 days");
+    fireEvent.click(slot.getByText("Advanced"));
+    const select = (await slot.findByLabelText(
+      "Tools for agents",
+    )) as HTMLSelectElement;
+    expect(select.value).toBe("auto");
+    slot.getByText(/never changes in the middle of a conversation/u);
+    fireEvent.change(select, { target: { value: "on_demand" } });
+    await waitFor(() =>
+      expect(set).toEqual([
+        { connection: "mcpc_linear", exposure: "on_demand" },
+      ]),
+    );
+    await waitFor(() => expect(select.value).toBe("on_demand"));
+  });
+});

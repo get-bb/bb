@@ -15,6 +15,14 @@ import {
   toolCallSchema,
 } from "./activity.js";
 import { registerAgentTools } from "./agent-tools.js";
+import {
+  USAGE_MIGRATIONS,
+  connectionUsageSchema,
+  createUsage,
+  exposureModeSchema,
+  usageLineSchema,
+} from "./usage.js";
+import type { SignInFailure } from "./usage.js";
 import { createAskUser } from "./ask-user.js";
 import { createCli } from "./cli.js";
 import {
@@ -107,6 +115,14 @@ const projectListSchema = z.array(
   z.looseObject({ id: z.string(), name: z.string() }),
 );
 
+const SIGN_IN_FAILURES: Partial<Record<string, SignInFailure>> = {
+  "oauth-sign-in-refused": "refused",
+  "oauth-sign-in-denied": "denied",
+  "oauth-issuer-mismatch": "issuer_mismatch",
+  "oauth-exchange-failed": "exchange_failed",
+  "oauth-refresh-failed": "refresh_failed",
+};
+
 export const rpcContract = defineRpcContract({
   "connections.list": {
     input: z.null(),
@@ -184,6 +200,24 @@ export const rpcContract = defineRpcContract({
     input: connectionReferenceSchema,
     output: z.strictObject({ messages: z.array(serverLogSchema) }),
   },
+  "usage.get": {
+    input: connectionReferenceSchema,
+    output: z.strictObject({
+      usage: connectionUsageSchema,
+      exposure: exposureModeSchema,
+    }),
+  },
+  "usage.list": {
+    input: z.strictObject({}),
+    output: z.strictObject({ connections: z.array(usageLineSchema) }),
+  },
+  "usage.setExposure": {
+    input: z.strictObject({
+      connection: z.string(),
+      exposure: exposureModeSchema,
+    }),
+    output: z.strictObject({ exposure: exposureModeSchema }),
+  },
   "access.project": {
     input: projectAccessInputSchema,
     output: z.strictObject({
@@ -260,7 +294,9 @@ export function setUpGateway(
     ...IMPORT_MIGRATIONS,
     ...STDIO_MIGRATIONS,
     ...ACTIVITY_MIGRATIONS,
+    ...USAGE_MIGRATIONS,
   ]);
+  const usage = createUsage(db);
   const activity = createActivity(db, {
     publish: (connectionId) =>
       bb.realtime.publish(ACTIVITY_CHANNEL, { connectionId }),
@@ -284,7 +320,18 @@ export function setUpGateway(
     connections: store,
     gateway: (): Gateway => gateway,
     toTarget,
-    log,
+    log: (event, detail) => {
+      const kind = SIGN_IN_FAILURES[event];
+      const slug = detail?.slug;
+      const connection =
+        kind === undefined || typeof slug !== "string"
+          ? null
+          : store.find(slug);
+      if (kind !== undefined && connection !== null) {
+        usage.recordSignInFailure(connection.id, kind);
+      }
+      log(event, detail);
+    },
   });
   const machine = async (hostId: string): Promise<MachineInfo | null> => {
     let host: z.infer<typeof machineSchema>;
@@ -351,14 +398,23 @@ export function setUpGateway(
       })) === "signed_in",
     log,
     onCatalogChanged: () => snapshots.invalidate(),
-    onToolCall: (call) => activity.recordCall(call),
+    onToolCall: (call) => {
+      activity.recordCall(call);
+      usage.recordCall(call);
+    },
     onServerLog: (message) => activity.recordLog(message),
+    onListed: (connectionId, kind, count, bytes) =>
+      usage.recordList(connectionId, kind, count, bytes),
+    exposure: (principal, connections) =>
+      usage.exposureFor(principal.threadId, connections),
   });
   bb.onDispose(() => gateway.close());
   bb.onDispose(() => activity.close());
+  bb.onDispose(() => usage.close());
   for (const event of ["thread.archived", "thread.deleted"] as const) {
     bb.events.on(event, ({ thread }) => {
       gateway.stopThread(thread.id);
+      usage.forgetThread(thread.id);
     });
   }
   const changed = (): void => {
@@ -375,7 +431,10 @@ export function setUpGateway(
     launch,
     switches,
     changed,
-    removed: (connectionId) => activity.forget(connectionId),
+    removed: (connectionId) => {
+      activity.forget(connectionId);
+      usage.forget(connectionId);
+    },
   });
   const { imports, machines, needsValues } = setUpImport(
     bb,
@@ -489,6 +548,19 @@ export function setUpGateway(
       refusing(() => ({
         messages: activity.logs(service.get(connection).id),
       })),
+    "usage.get": ({ connection }) =>
+      refusing(() => {
+        const { id } = service.get(connection);
+        return { usage: usage.summary(id), exposure: usage.exposureMode(id) };
+      }),
+    "usage.list": () => refusing(() => ({ connections: usage.summaries() })),
+    "usage.setExposure": ({ connection, exposure }) =>
+      refusing(() => {
+        const { id } = service.get(connection);
+        usage.setExposureMode(id, exposure);
+        log("exposure-changed", { connection: id, exposure });
+        return { exposure: usage.exposureMode(id) };
+      }),
     "access.project": async ({ projectId }) => {
       const project = (await projects()).find(
         (candidate) => candidate.id === projectId,
