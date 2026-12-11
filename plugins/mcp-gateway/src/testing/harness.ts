@@ -62,6 +62,7 @@ export function createTestRig(input: {
       | "listPageSize"
       | "onToolCall"
       | "onServerLog"
+      | "exposure"
     >
   >;
 

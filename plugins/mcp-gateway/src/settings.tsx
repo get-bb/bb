@@ -47,6 +47,9 @@ import { addressLabel, nameFromAddress } from "./settings-text.js";
 import { SignInRow } from "./sign-in-row.js";
 import { SkillsTab } from "./skills-tab.js";
 import { ToolsTab } from "./tools-tab.js";
+import { ACTIVITY_CHANNEL } from "./activity-text.js";
+import { usageLine } from "./usage-text.js";
+import { ExposureRow, UsageSection, useUsage } from "./usage-view.js";
 import { WhoCanUse } from "./who-can-use.js";
 
 type Contract = typeof rpcContract;
@@ -502,6 +505,7 @@ function ConnectionPage({
   const [replacing, setReplacing] = useState(false);
   const [headerName, setHeaderName] = useState("Authorization");
   const [headerValue, setHeaderValue] = useState("");
+  const usage = useUsage(connection.id);
 
   useRealtime("access", () => setRevision((current) => current + 1));
 
@@ -651,6 +655,7 @@ function ConnectionPage({
               <CommandRows connection={connection} onChanged={onChanged} />
             )}
           </div>
+          <UsageSection reply={usage.reply} />
           <Collapsible
             open={advanced}
             onOpenChange={setAdvanced}
@@ -664,6 +669,11 @@ function ConnectionPage({
               Advanced
             </CollapsibleTrigger>
             <CollapsibleContent className="mt-1">
+              <ExposureRow
+                reply={usage.reply}
+                error={usage.error}
+                onChange={(exposure) => void usage.setExposure(exposure)}
+              />
               {connection.command !== null ? null : (
                 <Detail label="Request headers">
                   <span className="min-w-0 break-words font-mono text-xs text-foreground">
@@ -821,11 +831,13 @@ function ConnectionRow({
   connection,
   probe,
   projects,
+  usage,
   onOpen,
 }: {
   connection: Connection;
   probe: Probe | undefined;
   projects: readonly ProjectName[];
+  usage: string | null;
   onOpen(): void;
 }) {
   const statusId = `mcp-row-status-${connection.id}`;
@@ -849,6 +861,11 @@ function ConnectionRow({
           <span className="block truncate font-mono text-xs text-muted-foreground">
             {subtitleOf(connection)}
           </span>
+          {usage === null ? null : (
+            <span className="block truncate text-xs text-muted-foreground">
+              {usage}
+            </span>
+          )}
         </span>
         <span className="col-start-2 flex flex-wrap items-center gap-x-3 @min-[34rem]/connections:contents">
           <Status
@@ -954,6 +971,26 @@ export function ConnectionsSettings() {
   }, [load]);
 
   useRealtime("access", () => void refresh());
+
+  const [usageLines, setUsageLines] = useState<Record<string, string>>({});
+  const loadUsage = useCallback((): void => {
+    rpc.call("usage.list", {}).then(
+      (listed) => {
+        if (!active.current) return;
+        const lines: Record<string, string> = {};
+        for (const entry of listed.connections) {
+          const line = usageLine(entry.calls, entry.errors);
+          if (line !== null) lines[entry.connectionId] = line;
+        }
+        setUsageLines(lines);
+      },
+      () => undefined,
+    );
+  }, [rpc]);
+  useEffect(() => {
+    loadUsage();
+  }, [loadUsage]);
+  useRealtime(ACTIVITY_CHANNEL, () => loadUsage());
 
   if (view.kind === "add") {
     const leave = (): void =>
@@ -1158,6 +1195,7 @@ export function ConnectionsSettings() {
                 connection={connection}
                 probe={probes[connection.id]}
                 projects={projects}
+                usage={usageLines[connection.id] ?? null}
                 onOpen={() =>
                   setView({ kind: "connection", id: connection.id })
                 }
