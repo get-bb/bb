@@ -182,7 +182,8 @@ export interface SkillContext {
 
 export type LoadOutcome =
   | { status: "loaded"; text: string }
-  | { status: "refused"; message: string };
+  | { status: "refused"; message: string }
+  | { status: "declined"; message: string };
 
 export interface SkillLoader {
   list(
@@ -320,11 +321,14 @@ export function createSkillLoader(deps: {
     uri: string,
     reason: string | null,
     signal: AbortSignal,
-  ): Promise<{ ok: true } | { ok: false; message: string }> => {
+  ): Promise<
+    { ok: true } | { ok: false; answered: boolean; message: string }
+  > => {
     const { threadId } = context;
     if (threadId === null) {
       return {
         ok: false,
+        answered: false,
         message:
           "Loading a skill from an MCP connection needs the person's approval, and there is no thread to ask in.",
       };
@@ -400,6 +404,7 @@ export function createSkillLoader(deps: {
     if (result.outcome === "cancelled") {
       return {
         ok: false,
+        answered: result.reason === "user" || result.reason === "timeout",
         message:
           result.reason === "user"
             ? `The person declined to ${summary}. Do not ask again unless they say so.`
@@ -413,12 +418,13 @@ export function createSkillLoader(deps: {
       answer.data.decision !== "approve" ||
       answer.data.digest !== digest
     ) {
+      const declined = answer.success && answer.data.decision === "decline";
       return {
         ok: false,
-        message:
-          answer.success && answer.data.decision === "decline"
-            ? `The person declined to ${summary}. Do not ask again unless they say so.`
-            : `The answer to the request to ${summary} did not match it. Nothing was loaded.`,
+        answered: declined,
+        message: declined
+          ? `The person declined to ${summary}. Do not ask again unless they say so.`
+          : `The answer to the request to ${summary} did not match it. Nothing was loaded.`,
       };
     }
     return { ok: true };
@@ -490,7 +496,12 @@ export function createSkillLoader(deps: {
           input.reason ?? null,
           signal,
         );
-        if (!asked.ok) return { status: "refused", message: asked.message };
+        if (!asked.ok) {
+          return {
+            status: asked.answered ? "declined" : "refused",
+            message: asked.message,
+          };
+        }
       }
       if (!standing && skill.resources !== "dynamic") {
         approvals.save({

@@ -996,7 +996,7 @@ export function createCli(dependencies: CliDependencies) {
             { skill: input.positionals.skill },
             context.signal ?? new AbortController().signal,
           );
-          if (outcome.status === "refused") {
+          if (outcome.status !== "loaded") {
             throw new PluginCliError(outcome.message, {
               code: "skill_not_loaded",
               hint: "Run `bb mcp-gateway skills` for the addresses.",

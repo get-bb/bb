@@ -181,9 +181,16 @@ export function registerSkillTools(
           { skill, reason: reason ?? null },
           context.signal,
         );
-        return outcome.status === "loaded"
-          ? { content: [{ type: "text", text: outcome.text }] }
-          : failure(outcome.message);
+        if (outcome.status === "refused") return failure(outcome.message);
+        return {
+          content: [
+            {
+              type: "text",
+              text:
+                outcome.status === "loaded" ? outcome.text : outcome.message,
+            },
+          ],
+        };
       } catch (error) {
         return failure(error);
       }
@@ -284,7 +291,7 @@ export function registerSkillMentions(
         { skill: picked.s, consented: true },
         AbortSignal.timeout(MENTION_LOAD_TIMEOUT_MS),
       );
-      if (outcome.status === "refused") throw new Error(outcome.message);
+      if (outcome.status !== "loaded") throw new Error(outcome.message);
       return { context: outcome.text };
     },
   });

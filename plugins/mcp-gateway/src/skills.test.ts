@@ -204,7 +204,7 @@ describe("connection skills for agents", () => {
     ).toBe("Branch from develop.\n");
   });
 
-  it("loads nothing when the person declines, and says its allowed-tools are not granted", async () => {
+  it("loads nothing when the person declines, says so as a result and not as an error, and says its allowed-tools are not granted", async () => {
     const { tool, card, answer } = await load();
     const declined = tool("bb_mcp_load_skill", { skill: REFUNDS });
     const asked = await card();
@@ -212,8 +212,10 @@ describe("connection skills for agents", () => {
       "It asks for these tools: Bash. bb does not grant them.",
     );
     answer(asked, "decline");
-    expect(await declined).toMatchObject({ isError: true });
-    expect(text(await declined)).toContain("declined");
+    expect(await declined).not.toMatchObject({ isError: true });
+    expect(text(await declined)).toBe(
+      'The person declined to load the skill "refunds" from Docs. Do not ask again unless they say so.',
+    );
     expect(
       await tool("bb_mcp_load_skill", {
         skill: "skill://git-workflow/SKILL.md",
