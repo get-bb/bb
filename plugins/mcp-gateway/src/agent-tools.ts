@@ -12,6 +12,7 @@ import type {
 import { rankByWords } from "@bb/text-utils";
 import { z } from "zod";
 import type { Scope } from "./access.js";
+import type { AppsService } from "./apps/service.js";
 import { ConnectionError } from "./connections.js";
 import type { CatalogTool, Gateway } from "./engine/gateway.js";
 import {
@@ -177,17 +178,33 @@ export function promptToAgentResult(
 export async function callThroughGateway(
   gateway: Pick<Gateway, "callTool">,
   input: { name: string; arguments: Record<string, unknown> },
-  context: { threadId: string; projectId: string; signal: AbortSignal },
+  context: {
+    threadId: string;
+    projectId: string;
+    callId?: string;
+    signal: AbortSignal;
+  },
+  apps: AppsService | null = null,
 ): Promise<PluginAgentToolResult> {
   try {
-    return toAgentResult(
-      await gateway.callTool({
-        name: input.name,
-        arguments: input.arguments,
-        principal: principalOf(context),
+    const capture = apps?.begin({
+      name: input.name,
+      arguments: input.arguments,
+      context: {
+        threadId: context.threadId,
+        projectId: context.projectId,
+        callId: typeof context.callId === "string" ? context.callId : null,
         signal: context.signal,
-      }),
-    );
+      },
+    });
+    const result = await gateway.callTool({
+      name: input.name,
+      arguments: input.arguments,
+      principal: principalOf(context),
+      signal: context.signal,
+    });
+    await capture?.settle(result).catch(() => undefined);
+    return toAgentResult(result);
   } catch (error) {
     return failure(error);
   }
@@ -226,9 +243,11 @@ export function registerAgentTools(
     snapshots?: ToolSnapshots;
     skills: SkillLoader;
     management?(threadId: string): Management;
+    apps?: AppsService;
   },
 ): void {
   const { service, gateway } = deps;
+  const apps = deps.apps ?? null;
 
   bb.agents.registerTool({
     name: "bb_mcp_list_connections",
@@ -328,7 +347,12 @@ export function registerAgentTools(
       },
     },
     execute: ({ name, arguments: args }, context) =>
-      callThroughGateway(gateway, { name, arguments: args ?? {} }, context),
+      callThroughGateway(
+        gateway,
+        { name, arguments: args ?? {} },
+        context,
+        apps,
+      ),
   });
 
   bb.agents.registerTool({

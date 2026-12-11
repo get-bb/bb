@@ -28,6 +28,7 @@ import {
   tasksRequired,
 } from "./fake-tasks.js";
 import type { FakeTaskStore } from "./fake-tasks.js";
+import { BOARD_APP_HTML } from "./fake-apps.js";
 
 export type FakeServerMode = "dual" | "modern" | "legacy";
 
@@ -60,6 +61,12 @@ export interface FakeServer {
   subscriptions: { subscribed: string[]; unsubscribed: string[] };
 
   openListens(): number;
+
+  setAppPage(html: string): void;
+
+  appToolCalls: string[];
+
+  appReports: Record<string, string>[];
   close(): Promise<void>;
 }
 
@@ -104,6 +111,20 @@ function text(value: string): { content: { type: "text"; text: string }[] } {
 
 export const NOTES_EXTENSION = "com.example/notes";
 
+export const FAKE_APP_URI = "ui://board/view.html";
+const APP_MIME = "text/html;profile=mcp-app";
+const BOARD_ITEMS = [
+  { title: "Draft spec", column: "Doing" },
+  { title: "Review PR", column: "To do" },
+  { title: "Ship 1.0", column: "To do" },
+];
+
+export interface FakeAppOptions {
+  html?: string;
+  csp?: Record<string, string[]>;
+  prefersBorder?: boolean;
+}
+
 export function fakeSkillFiles(name: string): Record<string, string> {
   return {
     "git-workflow/SKILL.md": `---\nname: git-workflow\ndescription: Follow the Git conventions of ${name}.\n---\n\n# Git workflow\n\nRead references/GUIDE.md first.\n`,
@@ -131,6 +152,8 @@ export function createFakeServer(input: {
   logging?: boolean;
 
   requireHeader?: { name: string; value: string };
+
+  apps?: FakeAppOptions;
 }): FakeServer {
   const name = input.name ?? "fake";
   const url = `http://${name}.test/mcp`;
@@ -152,10 +175,107 @@ export function createFakeServer(input: {
   let skills: SkillCatalog | null = null;
   const taskStore = createFakeTaskStore();
   const subscribedBy = new Map<McpServer, Set<string>>();
+  let appHtml = input.apps?.html ?? BOARD_APP_HTML;
+  const appToolCalls: string[] = [];
+  const appReports: Record<string, string>[] = [];
   const subscriptionLog = {
     subscribed: [] as string[],
     unsubscribed: [] as string[],
   };
+
+  function registerApps(server: McpServer, apps: FakeAppOptions): void {
+    const board = () => ({
+      content: [{ type: "text" as const, text: "The board has 3 cards." }],
+      structuredContent: { items: BOARD_ITEMS },
+    });
+    server.registerTool(
+      "show_board",
+      {
+        description: "Shows the team board.",
+        inputSchema: z.object({ board: z.string().optional() }),
+        annotations: { readOnlyHint: true },
+        _meta: { ui: { resourceUri: FAKE_APP_URI } },
+      },
+      () => {
+        appToolCalls.push("show_board");
+        return board();
+      },
+    );
+    server.registerTool(
+      "board_refresh",
+      {
+        description: "Reloads the board for its app.",
+        inputSchema: z.object({}),
+        annotations: { readOnlyHint: true },
+        _meta: { ui: { resourceUri: FAKE_APP_URI, visibility: ["app"] } },
+      },
+      () => {
+        appToolCalls.push("board_refresh");
+        return board();
+      },
+    );
+    server.registerTool(
+      "board_move",
+      {
+        description: "Moves a card to another column.",
+        inputSchema: z.object({ card: z.string(), to: z.string() }),
+        _meta: { ui: { visibility: ["app"] } },
+      },
+      ({ card, to }) => {
+        appToolCalls.push("board_move");
+        return text(`Moved ${card} to ${to}.`);
+      },
+    );
+    server.registerTool(
+      "board_secret",
+      {
+        description: "Only the model may call this.",
+        inputSchema: z.object({}),
+        annotations: { readOnlyHint: true },
+        _meta: { ui: { visibility: ["model"] } },
+      },
+      () => {
+        appToolCalls.push("board_secret");
+        return text("model only");
+      },
+    );
+    server.registerTool(
+      "report",
+      {
+        description: "Records what the app found.",
+        inputSchema: z.object({
+          findings: z.record(z.string(), z.string()),
+        }),
+        annotations: { readOnlyHint: true },
+        _meta: { ui: { visibility: ["app"] } },
+      },
+      ({ findings }) => {
+        appToolCalls.push("report");
+        appReports.push(findings);
+        return text("noted");
+      },
+    );
+    server.registerResource(
+      "board-view",
+      FAKE_APP_URI,
+      { description: "The board app.", mimeType: APP_MIME },
+      (uri) => ({
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: APP_MIME,
+            text: appHtml,
+            _meta: {
+              ui: {
+                ...(apps.csp === undefined ? {} : { csp: apps.csp }),
+                prefersBorder: apps.prefersBorder ?? true,
+              },
+            },
+          },
+        ],
+      }),
+    );
+  }
 
   function registerBridgeTools(
     server: McpServer,
@@ -495,6 +615,7 @@ export function createFakeServer(input: {
       },
     );
     if (input.bridgeTools === true) registerBridgeTools(server, era);
+    if (input.apps !== undefined) registerApps(server, input.apps);
     server.registerTool(
       "region_lookup",
       {
@@ -926,6 +1047,11 @@ export function createFakeServer(input: {
     openListens() {
       return listens.size;
     },
+    setAppPage(html) {
+      appHtml = html;
+    },
+    appToolCalls,
+    appReports,
     setExtraTool(present) {
       if (extraTool === present) return;
       extraTool = present;

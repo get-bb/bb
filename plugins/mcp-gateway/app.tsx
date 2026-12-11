@@ -3,6 +3,7 @@ import {
   experimental_THREAD_INFO_SECTION_GROUPS,
 } from "@get-bb/plugin-sdk/app";
 import { McpElicitationForm } from "@/components/ui/mcp-elicitation-form";
+import { McpAppRow, ownsGatewayTool } from "./src/apps/app-row.js";
 import {
   ApprovalCard,
   SecretCard,
@@ -42,6 +43,11 @@ export default definePluginApp((app) => {
   app.slots.pendingInteraction({
     id: TOOL_APPROVAL_RENDERER_ID,
     component: ToolApprovalCard,
+  });
+  app.slots.experimental_timelineRenderer({
+    kind: "tool",
+    ownsTool: ownsGatewayTool,
+    component: McpAppRow,
   });
   app.slots.settingsSection({
     id: "connections",
