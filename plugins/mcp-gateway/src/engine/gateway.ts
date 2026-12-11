@@ -76,6 +76,7 @@ import {
 } from "./logging.js";
 import type { LogRoute } from "./logging.js";
 import type { AskUser, Caller } from "./interact.js";
+import { MissingCapabilityError } from "./deprecated-relay.js";
 import {
   exposedName,
   namesOf,
@@ -1289,7 +1290,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       const session = await sessionFor(
         upstream,
         caller.principal,
-        (serverEra) => toolCalls.declaresFor(caller, serverEra),
+        () => toolCalls.declaresFor(caller),
         (info) => withTasks(info, forward(info)),
       );
       return session.call(NO_QUESTIONS, (client) =>
@@ -1400,7 +1401,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     const session = await sessionFor(
       upstream,
       caller.principal,
-      (serverEra) => toolCalls.declaresFor(caller, serverEra),
+      () => toolCalls.declaresFor(caller),
       (info) => withTasks(info, forward(info)),
     );
     let answer: CallToolResult | InputRequiredResult;
@@ -1429,7 +1430,11 @@ export function createGateway(options: GatewayOptions): Gateway {
         caller,
       );
     } catch (error) {
-      if (error instanceof UnanswerableError && caller.era !== "modern") {
+      if (
+        (error instanceof UnanswerableError ||
+          error instanceof MissingCapabilityError) &&
+        caller.era !== "modern"
+      ) {
         return toolError(error.message);
       }
       if (
@@ -1570,7 +1575,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         await sessionFor(
           upstream,
           caller.principal,
-          (serverEra) => resourceReads.declaresFor(caller, serverEra),
+          () => resourceReads.declaresFor(caller),
           forward,
         ),
         {
@@ -1606,7 +1611,7 @@ export function createGateway(options: GatewayOptions): Gateway {
         await sessionFor(
           upstream,
           caller.principal,
-          (serverEra) => promptGets.declaresFor(caller, serverEra),
+          () => promptGets.declaresFor(caller),
           forward,
         ),
         {
@@ -2035,6 +2040,7 @@ export function createGateway(options: GatewayOptions): Gateway {
                   { method: "elicitation/create", params },
                   { signal },
                 ),
+              send: (input, signal) => request.send(input, { signal }),
               completeElicitation: (elicitationId) =>
                 void request
                   .notify({
@@ -2115,6 +2121,13 @@ export function createGateway(options: GatewayOptions): Gateway {
         return await withLogRoute(logRouteOf(context), run);
       } catch (error) {
         if (error instanceof UnanswerableError) throw missingElicitation(error);
+        if (error instanceof MissingCapabilityError) {
+          throw new ProtocolError(
+            ProtocolErrorCode.MissingRequiredClientCapability,
+            error.message,
+            { requiredCapabilities: { [error.capability]: {} } },
+          );
+        }
         if (
           error instanceof InterruptedByRestartError ||
           error instanceof ThreadStoppedError

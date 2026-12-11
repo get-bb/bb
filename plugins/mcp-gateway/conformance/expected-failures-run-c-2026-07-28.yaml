@@ -1,21 +1,16 @@
 # Run C, 2026-07-28 suite through bb against the era twin's 2025-11-25 face
 # (conformance/upstream/era-twin.ts). Reviewed: each entry tests something a
-# 2025-11-25 server cannot express, or a deprecated feature bb does not bridge
-# across eras yet.
+# 2025-11-25 server cannot express, or a bridge bb does not build yet.
 server:
   # The suite wants the inputRequests key "user_name". A 2025-11-25 server asks
   # with elicitation/create, which has no key, so bb names it ("question").
   # ignore-extra-params sends "user_name" without asking first, so bb asks.
   - input-required-result-basic-elicitation
   - input-required-result-ignore-extra-params
-  # Sampling and roots are deprecated and not bridged across eras yet (BB-59):
-  # bb answers the server's sampling/createMessage and roots/list with -32601.
-  - input-required-result-basic-sampling
-  - input-required-result-basic-list-roots
+  # The twin asks for a name, a greeting and the roots at once. bb asks a
+  # 2026-07-28 client one question per round, so the client sees three rounds
+  # where the suite wants all three in one result. Gathering a 2025-11-25
+  # server's concurrent requests into one round is a change to the shared
+  # bridge (follow-up).
   - input-required-result-multiple-input-requests
-  - input-required-result-capability-check
-  # test_missing_capability needs sampling; with sampling not bridged (BB-59),
-  # bb cannot answer -32021 for a caller without it. The scenario's other 26
-  # checks pass.
-  - server-stateless
 client: []
