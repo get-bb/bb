@@ -1345,7 +1345,7 @@ describe("choosing between authorization servers", () => {
     const asked = await chosen(made.begin());
     expect(asked.code).toBe("choose_server");
     expect(asked.message).toBe(
-      "Notes lets you sign in at 2 authorization servers. Choose where to sign in.",
+      "Notes lists 2 authorization servers. Choose where to sign in.",
     );
     expect(asked.options).toEqual([
       { url: "http://auth.localhost", label: "http://auth.localhost" },

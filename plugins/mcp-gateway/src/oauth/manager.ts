@@ -471,7 +471,7 @@ export function createOAuthManager(options: OAuthManagerOptions): OAuthManager {
     const [only] = options.options;
     throw new ChooseServerError(
       options.previous === null
-        ? `${connection.name} lets you sign in at ${servers.length === 1 ? "one authorization server" : `${servers.length} authorization servers`}. Choose where to sign in.`
+        ? `${found.resourceName ?? connection.name} lists ${servers.length === 1 ? "one authorization server" : `${servers.length} authorization servers`}. Choose where to sign in.`
         : servers.length === 1 && only !== undefined
           ? `${connection.name} now signs in at ${only.label} instead of ${options.previous.label}.`
           : `${connection.name} no longer signs in at ${options.previous.label}. Choose where to sign in.`,
