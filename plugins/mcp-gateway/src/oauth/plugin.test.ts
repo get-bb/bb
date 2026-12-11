@@ -1,4 +1,7 @@
-import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import {
+  createFakePluginHost,
+  makePluginAgentConfigurationContext,
+} from "@get-bb/plugin-sdk/testing";
 import { generateKeyPairSync } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -31,6 +34,19 @@ const startSchema = z.object({
   authorizationUrl: z.string(),
   expiresAt: z.number(),
 });
+const ON_MACHINE = makePluginAgentConfigurationContext({
+  thread: { id: "thr_used" },
+  project: { id: "proj_a" },
+});
+const IN_BB_HARNESS = makePluginAgentConfigurationContext({
+  thread: { id: "thr_used" },
+  project: { id: "proj_a" },
+  environment: null,
+  host: null,
+});
+const SIGN_IN_SENTENCE =
+  "A connection that needs a sign-in shows no tools until the person signs in; bb_mcp_sign_in asks them.";
+
 const listSchema = z.object({
   connections: z.array(
     z.object({
@@ -80,6 +96,7 @@ async function world(
     pluginId: "bb--mcp-gateway",
     loopbackBaseUrl: BB,
     experiments: [EXPERIMENT_KEY],
+    agentSkillIds: ["mcp-gateway"],
     ...hostOptions,
   });
   cleanups.push(async () => {
@@ -398,15 +415,14 @@ describe("a sign-in that ends in the background", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const made = await world({ accessTokenTtlSeconds: 100 });
     await made.cli("add", made.url, "--name", "Notes");
-    const instructions = (): string =>
-      made.host.harness.registrations.instructionProvider?.({
-        threadId: "thr_used",
-        projectId: "proj_a",
-      }) ?? "";
-    expect(instructions()).toContain("notes (Notes, needs sign-in)");
-    expect(instructions()).toContain(
-      "One that needs sign-in shows no tools until the person signs in; bb_mcp_sign_in asks them.",
+    const instructions = async (): Promise<string | null> =>
+      (await made.host.harness.behavior.resolveAgentConfiguration(ON_MACHINE))
+        .instructions;
+    const asked = await instructions();
+    expect(asked).toContain(
+      "bb is connected to these MCP servers: notes (Notes).",
     );
+    expect(asked).toContain(SIGN_IN_SENTENCE);
     const started = startSchema.parse(
       await made.rpc("connections.signIn", { connection: "notes" }),
     );
@@ -436,7 +452,7 @@ describe("a sign-in that ends in the background", () => {
       override: "off",
     });
     archived.add("thr_archived");
-    expect(instructions()).not.toContain("needs sign-in");
+    expect(await instructions()).toBe(asked);
 
     made.auth.expireRefreshTokens();
     await vi.advanceTimersByTimeAsync(60_000);
@@ -476,7 +492,7 @@ describe("a sign-in that ends in the background", () => {
     expect(listed.connections).toEqual([
       { needsSignIn: true, signInEndedAt: expect.any(Number) },
     ]);
-    expect(instructions()).toContain("notes (Notes, needs sign-in)");
+    expect(await instructions()).toBe(asked);
 
     await vi.advanceTimersByTimeAsync(60_000);
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -485,6 +501,82 @@ describe("a sign-in that ends in the background", () => {
         (request) => request.rendererId === "sign-in",
       ),
     ).toHaveLength(1);
+  });
+});
+
+describe("the thread instructions while a connection's sign-in changes", () => {
+  it("stay byte-identical from needs sign-in to signed in to credentials refused, on a machine and in bb harness", async () => {
+    const SECRET = "cc-secret-Hn42kLp0sQ7wX9eR";
+    const made = await world({
+      machines: [{ clientId: "bb-machine", clientSecret: SECRET }],
+    });
+    await made.cli("add", made.url, "--name", "Notes");
+    const behavior = made.host.harness.behavior;
+    const seen = async () => ({
+      machine: (await behavior.resolveAgentConfiguration(ON_MACHINE))
+        .instructions,
+      harness: (await behavior.resolveAgentConfiguration(IN_BB_HARNESS))
+        .instructions,
+      namespaces: (await behavior.experimental_resolveToolSource(IN_BB_HARNESS))
+        .namespaces,
+    });
+    const state = async () =>
+      z
+        .object({
+          connections: z.array(
+            z.object({
+              needsSignIn: z.boolean(),
+              machine: z
+                .object({ refusedAt: z.number().nullable() })
+                .nullable(),
+            }),
+          ),
+        })
+        .parse(await made.rpc("connections.list", null)).connections[0];
+    const listed = async () =>
+      JSON.stringify(
+        await behavior.callAgentTool(
+          "bb_mcp_list_connections",
+          {},
+          { threadId: "thr_used", projectId: "proj_a" },
+        ),
+      );
+
+    expect(await state()).toEqual({ needsSignIn: true, machine: null });
+    expect(await listed()).toContain("needs sign-in");
+    const first = await seen();
+    expect(first.machine).toContain(
+      "bb is connected to these MCP servers: notes (Notes).",
+    );
+    expect(first.machine).toContain(SIGN_IN_SENTENCE);
+    expect(first.harness).toBeNull();
+    expect(first.namespaces).toEqual([
+      { name: "notes", description: "Tools of the MCP connection Notes." },
+    ]);
+
+    await made.rpc("connections.setClientCredentials", {
+      connection: "notes",
+      clientId: "bb-machine",
+      secret: SECRET,
+    });
+    expect(
+      (await made.cli("call", "notes__echo", "--args", '{"text":"hi"}')).stdout,
+    ).toBe("echo(modern): hi");
+    expect(await state()).toEqual({
+      needsSignIn: false,
+      machine: { refusedAt: null },
+    });
+    expect(await listed()).not.toContain("signIn");
+    expect(await seen()).toEqual(first);
+
+    made.auth.refuseMachines();
+    made.auth.expireAccessTokens();
+    expect((await made.cli("call", "notes__echo")).stdout).toBe(
+      "Notes refused bb's client credentials: update them in Settings → MCP connections",
+    );
+    expect((await state())?.machine?.refusedAt).toEqual(expect.any(Number));
+    expect(await listed()).toContain("credentials refused");
+    expect(await seen()).toEqual(first);
   });
 });
 
@@ -619,15 +711,10 @@ describe("signing in as a machine", () => {
       "credentials refused (client bb-key)",
     );
     const instructions =
-      made.host.harness.registrations.instructionProvider?.({
-        threadId: "thr_a",
-        projectId: "proj_a",
-      }) ?? "";
-    expect(instructions).toContain("notes (Notes, credentials refused)");
-    expect(instructions).toContain(
-      "bb_mcp_update_connection with clientCredentials asks them.",
-    );
-    expect(instructions).not.toContain("bb_mcp_sign_in asks them");
+      (await made.host.harness.behavior.resolveAgentConfiguration(ON_MACHINE))
+        .instructions ?? "";
+    expect(instructions).toContain("notes (Notes).");
+    expect(instructions).not.toContain("refused");
     expect(
       made.host.harness.inspection.pendingInteractions.filter(
         (request) => request.rendererId === "sign-in",
