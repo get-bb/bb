@@ -366,7 +366,10 @@ export function setUpGateway(
         threadId,
         connectionId: connection.id,
         need,
-        reason: `An agent in this thread wants to use ${tool}.`,
+        reason:
+          tool === `${connection.slug}__sign_in`
+            ? `An agent in this thread asked to sign in to ${connection.name}.`
+            : `An agent in this thread wants to use ${tool}.`,
       })) === "signed_in",
     log,
     onCatalogChanged: () => snapshots.invalidate(),
