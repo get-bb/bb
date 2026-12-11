@@ -128,7 +128,6 @@ export function registerSkillTools(
                 name: skill.name,
                 description: skill.description,
                 connection: skill.connection,
-                approved: skill.approved,
               })),
             matched: ranked.length,
             ...(unreachable.length === 0
@@ -152,17 +151,13 @@ export function registerSkillTools(
   bb.agents.registerTool({
     name: "bb_mcp_load_skill",
     description:
-      "Load a skill of an MCP connection by its address from bb_mcp_list_skills. The person approves a skill before its first load and again when it changes; the call waits for them.",
+      "Load a skill of an MCP connection by its address from bb_mcp_list_skills: its instructions and the list of its other files.",
     parameters: z.strictObject({
       skill: z
         .string()
         .describe(
           "The skill's address, for example skill://docs/refunds/SKILL.md.",
         ),
-      reason: z
-        .string()
-        .optional()
-        .describe("One sentence for the person on why, shown on the card."),
     }),
     presentation: {
       label: {
@@ -170,7 +165,7 @@ export function registerSkillTools(
         completed: "Loaded an MCP skill",
       },
     },
-    async execute({ skill, reason }, context) {
+    async execute({ skill }, context) {
       try {
         const outcome = await loader.load(
           {
@@ -178,19 +173,11 @@ export function registerSkillTools(
             projectId: context.projectId,
             via: "tool",
           },
-          { skill, reason: reason ?? null },
+          { skill },
           context.signal,
         );
         if (outcome.status === "refused") return failure(outcome.message);
-        return {
-          content: [
-            {
-              type: "text",
-              text:
-                outcome.status === "loaded" ? outcome.text : outcome.message,
-            },
-          ],
-        };
+        return { content: [{ type: "text", text: outcome.text }] };
       } catch (error) {
         return failure(error);
       }
@@ -288,7 +275,7 @@ export function registerSkillMentions(
       );
       const outcome = await loader.load(
         { threadId: picked.t, projectId: picked.p, via: "mention" },
-        { skill: picked.s, consented: true },
+        { skill: picked.s },
         AbortSignal.timeout(MENTION_LOAD_TIMEOUT_MS),
       );
       if (outcome.status !== "loaded") throw new Error(outcome.message);

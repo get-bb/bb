@@ -164,8 +164,6 @@ export interface ConnectionAccess {
   switches: AccessStore;
 
   changed(): void;
-
-  removed?(connectionId: string): void;
 }
 
 export interface ConnectionService {
@@ -321,7 +319,6 @@ export function createConnectionService(
       store.remove(connection.id);
       switches.forget(connection.id);
       access.oauth.forget(connection.id);
-      access.removed?.(connection.id);
       await gateway.forget(connection.id);
       access.changed();
       return connection;

@@ -20,7 +20,7 @@ import type {
   ConnectionProbe,
   ConnectionService,
 } from "./service.js";
-import { exposedUri, parseExposedUri } from "./engine/names.js";
+import { exposedUri } from "./engine/names.js";
 import type { SkillLoader } from "./skill-loader.js";
 import { TOKEN_HEADER } from "./tokens.js";
 import type { SessionTokens } from "./tokens.js";
@@ -155,13 +155,6 @@ function fromOutcome(
 function homeOf(value: string): string | null {
   return value === "global" ? null : value;
 }
-
-const SKILL_STATE_TEXT = {
-  approved: "approved",
-  changed: "changed since approved: asks again",
-  not_approved: "not approved yet",
-  dynamic: "generated: asks every time",
-} as const;
 
 const TOKEN_TTL_DEFAULT_MS = 60 * 60_000;
 const TOKEN_TTL_MAX_MS = 24 * 60 * 60_000;
@@ -925,8 +918,7 @@ export function createCli(dependencies: CliDependencies) {
         },
       }),
       skills: cliCommand({
-        summary:
-          "List the skills of the connections; with a connection, also which are approved",
+        summary: "List the skills of the connections, or of one connection",
         positionals: [
           {
             ...CONNECTION_POSITIONAL,
@@ -945,9 +937,8 @@ export function createCli(dependencies: CliDependencies) {
               name: connection.name,
             });
             if (input.options.json) return ok(JSON.stringify(listed, null, 2));
-            const lines = listed.skills.map(
-              (skill) =>
-                `${exposedUri(connection.slug, skill.uri)}  ${SKILL_STATE_TEXT[skill.state]}${skill.served ? "" : ", no longer served"}`,
+            const lines = listed.skills.map((skill) =>
+              `${exposedUri(connection.slug, skill.uri)}  ${skill.description.split("\n")[0] ?? ""}`.trimEnd(),
             );
             if (listed.error !== null) {
               lines.push(`${connection.slug}: not reachable (${listed.error})`);
@@ -976,8 +967,7 @@ export function createCli(dependencies: CliDependencies) {
         },
       }),
       "load-skill": cliCommand({
-        summary:
-          "Print a connection's skill; from a thread the person approves it first",
+        summary: "Print a connection's skill",
         positionals: [
           {
             name: "skill",
@@ -1003,31 +993,6 @@ export function createCli(dependencies: CliDependencies) {
             });
           }
           return ok(outcome.text);
-        },
-      }),
-      "revoke-skill": cliCommand({
-        summary: "Withdraw the approval of a connection's skill",
-        positionals: [
-          CONNECTION_POSITIONAL,
-          {
-            name: "skill",
-            description:
-              "The skill's address as `bb mcp-gateway skills <connection>` shows it",
-            required: true,
-          },
-        ],
-        run(input) {
-          const connection = refusing(() =>
-            service.get(input.positionals.connection),
-          );
-          const parsed = parseExposedUri(input.positionals.skill);
-          const uri =
-            parsed !== null && parsed.slug === connection.slug
-              ? parsed.uri
-              : input.positionals.skill;
-          return skills.revoke(connection.id, uri)
-            ? ok(`Revoked. The skill asks again before it loads.`)
-            : { exitCode: 1, stdout: "That skill had no approval." };
         },
       }),
       read: cliCommand({

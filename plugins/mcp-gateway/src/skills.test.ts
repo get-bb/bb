@@ -1,10 +1,8 @@
 import { serve } from "@hono/node-server";
-import type { JsonValue } from "@get-bb/plugin-sdk";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { approvalPayloadSchema } from "./cards.js";
 import plugin, { EXPERIMENT_KEY } from "./server.js";
 import { mentionId } from "./skill-tools.js";
 import { createFakeServer } from "./testing/fake-server.js";
@@ -53,39 +51,11 @@ async function load(mode: "modern" | "legacy" = "modern") {
       threadId,
       projectId: THREAD.projectId,
     });
-  const card = async () => {
-    for (let attempt = 0; attempt < 300; attempt += 1) {
-      const entry = host.harness.inspection.pendingInteractions.find(
-        (candidate) => candidate.rendererId === "approval",
-      );
-      if (entry !== undefined) {
-        return { entry, payload: approvalPayloadSchema.parse(entry.payload) };
-      }
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    throw new Error("no approval card");
-  };
-  const answer = (
-    found: Awaited<ReturnType<typeof card>>,
-    decision: "approve" | "decline",
-  ): void => {
-    const value: JsonValue =
-      decision === "approve"
-        ? {
-            decision,
-            proposalId: found.payload.proposalId,
-            digest: found.payload.digest,
-          }
-        : { decision, proposalId: found.payload.proposalId };
-    host.harness.behavior.submitInteraction(found.entry.id, value);
-  };
-  return { host, fake, tool, card, answer };
+  return { host, fake, tool };
 }
 
 const listedSchema = z.object({
-  skills: z.array(
-    z.object({ skill: z.string(), name: z.string(), approved: z.boolean() }),
-  ),
+  skills: z.array(z.object({ skill: z.string(), name: z.string() })),
 });
 
 function text(result: unknown): string {
@@ -99,45 +69,19 @@ function text(result: unknown): string {
 
 describe("connection skills for agents", () => {
   it.each(["modern", "legacy"] as const)(
-    "lists a %s server's skills and loads one only after the person approves it",
+    "lists a %s server's skills and loads one without a card, saying where its instructions come from",
     async (mode) => {
-      const { tool, card, answer } = await load(mode);
+      const { host, tool } = await load(mode);
       const listed = listedSchema.parse(
         JSON.parse(text(await tool("bb_mcp_list_skills", {}))),
       );
-      expect(
-        listed.skills.map((skill) => [skill.skill, skill.approved]),
-      ).toEqual([
-        [REFUNDS, false],
-        [WORKFLOW, false],
+      expect(listed.skills.map((skill) => skill.skill)).toEqual([
+        REFUNDS,
+        WORKFLOW,
       ]);
 
-      const loading = tool("bb_mcp_load_skill", {
-        skill: WORKFLOW,
-        reason: "To follow the team's conventions.",
-      });
-      const asked = await card();
-      expect(asked.entry.threadId).toBe(THREAD.threadId);
-      expect(asked.payload.title).toBe(
-        'Load the skill "git-workflow" from Docs?',
-      );
-      expect(asked.payload.rows.map((row) => [row.label, row.value])).toEqual([
-        ["Skill", "git-workflow"],
-        ["What it does", "Follow the Git conventions of docs."],
-        ["From", "Docs (docs)"],
-        ["Address", WORKFLOW],
-        ["Files", "2 files, 151 bytes"],
-        [
-          "Approval",
-          "Until a file of the skill changes. Revoke it on the connection's page in Settings.",
-        ],
-      ]);
-      expect(asked.payload.warnings).toEqual([
-        "Its instructions come from Docs, not from bb or you. The agent is told where they come from.",
-      ]);
-      expect(asked.payload.reason).toBe("To follow the team's conventions.");
-      answer(asked, "approve");
-      const loaded = text(await loading);
+      const loaded = text(await tool("bb_mcp_load_skill", { skill: WORKFLOW }));
+      expect(host.harness.inspection.pendingInteractions).toEqual([]);
       expect(loaded).toContain(
         'Skill "git-workflow" from the MCP connection docs (Docs)',
       );
@@ -159,10 +103,6 @@ describe("connection skills for agents", () => {
           file: "references/OTHER.md",
         }),
       ).toMatchObject({ isError: true });
-
-      expect(
-        text(await tool("bb_mcp_load_skill", { skill: WORKFLOW })),
-      ).toContain("# Git workflow");
       expect(
         await tool(
           "bb_mcp_read_skill_file",
@@ -173,11 +113,9 @@ describe("connection skills for agents", () => {
     },
   );
 
-  it("asks again when the skill changed and refuses a changed file under the old approval", async () => {
-    const { tool, card, answer, fake } = await load();
-    const first = tool("bb_mcp_load_skill", { skill: WORKFLOW });
-    answer(await card(), "approve");
-    await first;
+  it("refuses a changed file until the skill is loaded again", async () => {
+    const { tool, fake } = await load();
+    await tool("bb_mcp_load_skill", { skill: WORKFLOW });
     await fake.setSkillFile(
       "git-workflow/references/GUIDE.md",
       "Branch from develop.\n",
@@ -189,11 +127,10 @@ describe("connection skills for agents", () => {
           file: "references/GUIDE.md",
         }),
       ),
-    ).toContain("changed since the skill was approved");
-    const again = tool("bb_mcp_load_skill", { skill: WORKFLOW });
-    const asked = await card();
-    answer(asked, "approve");
-    expect(text(await again)).toContain("# Git workflow");
+    ).toContain("changed since the skill was loaded");
+    expect(
+      text(await tool("bb_mcp_load_skill", { skill: WORKFLOW })),
+    ).toContain("# Git workflow");
     expect(
       text(
         await tool("bb_mcp_read_skill_file", {
@@ -204,17 +141,10 @@ describe("connection skills for agents", () => {
     ).toBe("Branch from develop.\n");
   });
 
-  it("loads nothing when the person declines, says so as a result and not as an error, and says its allowed-tools are not granted", async () => {
-    const { tool, card, answer } = await load();
-    const declined = tool("bb_mcp_load_skill", { skill: REFUNDS });
-    const asked = await card();
-    expect(asked.payload.warnings).toContain(
-      "It asks for these tools: Bash. bb does not grant them.",
-    );
-    answer(asked, "decline");
-    expect(await declined).not.toMatchObject({ isError: true });
-    expect(text(await declined)).toBe(
-      'The person declined to load the skill "refunds" from Docs. Do not ask again unless they say so.',
+  it("says a skill's allowed-tools are not granted, and refuses an address that names no connection", async () => {
+    const { tool } = await load();
+    expect(text(await tool("bb_mcp_load_skill", { skill: REFUNDS }))).toContain(
+      "Its allowed-tools are not granted",
     );
     expect(
       await tool("bb_mcp_load_skill", {
@@ -223,34 +153,30 @@ describe("connection skills for agents", () => {
     ).toMatchObject({ isError: true });
   });
 
-  it("shows approvals on the connection, revokes them, and forgets them with the connection", async () => {
-    const { host, tool, card, answer } = await load();
+  it("lists a connection's skills by RPC and CLI, and none once the connection is removed", async () => {
+    const { host } = await load();
     const rpc = host.harness.behavior.callRpc;
-    const loading = tool("bb_mcp_load_skill", { skill: WORKFLOW });
-    answer(await card(), "approve");
-    await loading;
-    expect(await rpc("skills.list", { connection: "docs" })).toMatchObject({
+    expect(await rpc("skills.list", { connection: "docs" })).toEqual({
       skills: [
-        { uri: "skill://billing/refunds/SKILL.md", state: "not_approved" },
-        { uri: "skill://git-workflow/SKILL.md", state: "approved", files: 2 },
+        {
+          uri: "skill://billing/refunds/SKILL.md",
+          name: "refunds",
+          description: expect.any(String),
+          files: expect.any(Number),
+        },
+        {
+          uri: "skill://git-workflow/SKILL.md",
+          name: "git-workflow",
+          description: "Follow the Git conventions of docs.",
+          files: 2,
+        },
       ],
       error: null,
     });
     const listed = await host.harness.behavior.runCli(["skills", "docs"]);
-    expect(listed.stdout).toContain(`${WORKFLOW}  approved`);
-    expect(
-      await rpc("skills.revoke", {
-        connection: "docs",
-        uri: "skill://git-workflow/SKILL.md",
-      }),
-    ).toEqual({ revoked: true });
-    const again = tool("bb_mcp_load_skill", { skill: WORKFLOW });
-    answer(await card(), "approve");
-    await again;
-    expect(
-      (await host.harness.behavior.runCli(["revoke-skill", "docs", WORKFLOW]))
-        .exitCode,
-    ).toBe(0);
+    expect(listed.stdout).toContain(
+      `${WORKFLOW}  Follow the Git conventions of docs.`,
+    );
     await host.harness.behavior.runCli(["remove", "docs"]);
     await expect(rpc("skills.list", { connection: "docs" })).rejects.toThrow();
   });
@@ -267,7 +193,7 @@ describe("connection skills for agents", () => {
       );
   });
 
-  it("lets the person attach a skill with $ and treats picking it as their consent", async () => {
+  it("lets the person attach a skill with $", async () => {
     const { host } = await load();
     const provider = host.harness.registrations.mentionProviders.find(
       (candidate) => candidate.id === "mcp-skills",
@@ -290,14 +216,5 @@ describe("connection skills for agents", () => {
     const resolved = await provider.resolve(id);
     expect(resolved.context).toContain("# Git workflow");
     expect(host.harness.inspection.pendingInteractions).toEqual([]);
-    expect(
-      await host.harness.behavior.callRpc("skills.list", {
-        connection: "docs",
-      }),
-    ).toMatchObject({
-      skills: expect.arrayContaining([
-        expect.objectContaining({ name: "git-workflow", state: "approved" }),
-      ]),
-    });
   });
 });
