@@ -287,6 +287,69 @@ describe("a restart of bb", () => {
     );
   });
 
+  it("re-creates a legacy client's session once when its stream and a call arrive together after a restart, so later list changes reach that stream", async () => {
+    rig = createTestRig({ servers: { fake: "legacy" } });
+    const current = rig;
+    const sessionId = await legacySession(current);
+    current.restart();
+    const [stream, call] = await Promise.all([
+      current.gateway.handle(
+        new Request("http://gateway.test/mcp", {
+          method: "GET",
+          headers: {
+            accept: "text/event-stream",
+            "mcp-protocol-version": "2025-11-25",
+            "mcp-session-id": sessionId,
+          },
+        }),
+        { kind: "aggregate" },
+        ALICE,
+      ),
+      legacyPost(
+        current,
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: { name: "fake__echo", arguments: { text: "together" } },
+        },
+        sessionId,
+      ),
+    ]);
+    expect(stream.status).toBe(200);
+    expect(await call.text()).toContain("echo(legacy): together");
+    expect(
+      current.events.filter(
+        (entry) => entry.event === "legacy-session-recreated",
+      ),
+    ).toHaveLength(1);
+    if (stream.body === null) throw new Error("no stream");
+    const reader = stream.body.getReader();
+    const decoder = new TextDecoder();
+    let seen = "";
+    const changes = (): number =>
+      seen.split("notifications/tools/list_changed").length - 1;
+    while (changes() < 1) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new Error("the stream ended");
+      seen += decoder.decode(chunk.value);
+    }
+    current.add("more", "legacy");
+    const later = (async () => {
+      while (changes() < 2) {
+        const chunk = await reader.read();
+        if (chunk.done) return false;
+        seen += decoder.decode(chunk.value);
+      }
+      return true;
+    })();
+    const timeout = new Promise<false>((resolve) =>
+      setTimeout(() => resolve(false), 2_000),
+    );
+    expect(await Promise.race([later, timeout])).toBe(true);
+    await reader.cancel();
+  });
+
   it("never re-creates a session that was closed, belongs to another token or view, or was idle too long", async () => {
     let at = 1_800_000_000_000;
     rig = createTestRig({
