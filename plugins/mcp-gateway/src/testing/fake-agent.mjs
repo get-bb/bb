@@ -77,6 +77,16 @@ async function control(req, res) {
 const server = createServer((req, res) => {
   control(req, res).catch((error) => res.writeHead(500).end(String(error)));
 });
+function expandEnv(value) {
+  let expanded = "";
+  let at = 0;
+  for (const match of value.matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/gu)) {
+    expanded +=
+      value.slice(at, match.index) + (process.env[match[1]] ?? match[0]);
+    at = match.index + match[0].length;
+  }
+  return expanded + value.slice(at);
+}
 async function connect(config) {
   const { bb } = z
     .object({
@@ -90,7 +100,14 @@ async function connect(config) {
   const listening = Promise.withResolvers();
   await client.connect(
     new StreamableHTTPClientTransport(new URL(bb.url), {
-      requestInit: { headers: bb.headers },
+      requestInit: {
+        headers: Object.fromEntries(
+          Object.entries(bb.headers).map(([name, value]) => [
+            name,
+            expandEnv(value),
+          ]),
+        ),
+      },
       fetch: async (input, init) => {
         const response = await fetch(input, init);
         if (init.method === "GET" && response.ok) listening.resolve();

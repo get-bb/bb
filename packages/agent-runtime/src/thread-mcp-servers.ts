@@ -9,9 +9,40 @@ export interface DroppedThreadMcpServer {
   plugin: string;
 }
 
+export const LOCAL_ACCESS_TOKEN_ENV = "BB_LOCAL_ACCESS_TOKEN";
+
+const LOCAL_ACCESS_AUTHORIZATION = `Bearer \${${LOCAL_ACCESS_TOKEN_ENV}}`;
+
+function takesLocalAccess(
+  server: AgentRuntimeMcpServer,
+  baseShellEnv: AgentRuntimeShellEnvironment | undefined,
+): boolean {
+  return (
+    typeof server.url !== "string" &&
+    baseShellEnv?.BB_SERVER_URL !== undefined &&
+    !Object.keys(server.headers).some(
+      (name) => name.toLowerCase() === "authorization",
+    )
+  );
+}
+
+export function localAccessEnvironment(args: {
+  mcpServers: readonly AgentRuntimeMcpServer[];
+  baseShellEnv: AgentRuntimeShellEnvironment | undefined;
+  localAccessToken: string | null;
+}): Record<string, string> {
+  return args.localAccessToken !== null &&
+    args.mcpServers.some((server) =>
+      takesLocalAccess(server, args.baseShellEnv),
+    )
+    ? { [LOCAL_ACCESS_TOKEN_ENV]: args.localAccessToken }
+    : {};
+}
+
 export function resolveThreadMcpServers(
   mcpServers: readonly AgentRuntimeMcpServer[],
   baseShellEnv: AgentRuntimeShellEnvironment | undefined,
+  localAccess = false,
 ): { servers: BridgeMcpServer[]; dropped: DroppedThreadMcpServer[] } {
   const servers: BridgeMcpServer[] = [];
   const dropped: DroppedThreadMcpServer[] = [];
@@ -28,7 +59,10 @@ export function resolveThreadMcpServers(
         typeof server.url === "string"
           ? server.url
           : `${serverUrl}${server.url.serverPath}`,
-      headers: { ...server.headers },
+      headers:
+        localAccess && takesLocalAccess(server, baseShellEnv)
+          ? { ...server.headers, Authorization: LOCAL_ACCESS_AUTHORIZATION }
+          : { ...server.headers },
     });
   }
   return { servers, dropped };

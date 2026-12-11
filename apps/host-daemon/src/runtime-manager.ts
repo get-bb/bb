@@ -176,6 +176,7 @@ export interface RuntimeManagerOptions {
   ) => Promise<HostWorkspace>;
   providerMaintenanceIdleTimeoutMs?: number;
   shellEnv?: AgentRuntimeOptions["shellEnv"];
+  localAccessToken?: AgentRuntimeOptions["localAccessToken"];
   applyMachineEnvironment?: (
     shell: NonNullable<AgentRuntimeOptions["shellEnv"]>,
   ) => NonNullable<AgentRuntimeOptions["shellEnv"]>;
@@ -1316,6 +1317,9 @@ export class RuntimeManager {
     const providerProcessEnv = providerProcessEnvFromShellEnv(shellEnv);
     runtime = this.createRuntime({
       workspacePath: workspace.path,
+      ...(this.options.localAccessToken
+        ? { localAccessToken: this.options.localAccessToken }
+        : {}),
       ...(args.skillConfig ? { skillRoots: args.skillConfig.skillRoots } : {}),
       ...(providerProcessEnv ? { env: providerProcessEnv } : {}),
       shellEnv,
