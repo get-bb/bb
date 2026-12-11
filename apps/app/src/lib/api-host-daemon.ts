@@ -2,22 +2,16 @@ import {
   createHostDaemonLocalClient,
   DEFAULT_HOST_DAEMON_LOCAL_BIND_HOST,
   workspaceOpenTargetsResponseSchema,
-  type OpenInTargetRequest,
   type StatusResponse,
   type WorkspaceOpenTarget,
 } from "@bb/host-daemon-contract/local";
-import { z } from "zod";
 
 let client: ReturnType<typeof createHostDaemonLocalClient> | null = null;
 let clientPort: number | null = null;
 
 export interface HostDaemonStatusSnapshot extends StatusResponse {}
 
-const hostDaemonErrorResponseSchema = z.object({
-  message: z.string().min(1),
-});
-
-function getHostDaemonClient(port: number) {
+export function getHostDaemonClient(port: number) {
   if (!client || clientPort !== port) {
     client = createHostDaemonLocalClient(
       `http://${DEFAULT_HOST_DAEMON_LOCAL_BIND_HOST}:${port}`,
@@ -57,47 +51,4 @@ export async function fetchWorkspaceOpenTargets(
   }
   const body = await res.json();
   return workspaceOpenTargetsResponseSchema.parse(body).targets;
-}
-
-export async function openInTarget(
-  port: number,
-  request: OpenInTargetRequest,
-): Promise<void> {
-  const daemon = getHostDaemonClient(port);
-  const res = await daemon["open-in-target"].$post({
-    json: request,
-  });
-  if (!res.ok) {
-    const status = Number(res.status);
-    throw new Error(
-      await readHostDaemonErrorMessage(
-        res,
-        `Failed to open target: HTTP ${status}`,
-      ),
-    );
-  }
-}
-
-async function readHostDaemonErrorMessage(
-  response: Response,
-  fallbackMessage: string,
-): Promise<string> {
-  const text = await response.text().catch(() => "");
-  const trimmedText = text.trim();
-  if (trimmedText === "") {
-    return fallbackMessage;
-  }
-
-  try {
-    const parsed = hostDaemonErrorResponseSchema.safeParse(
-      JSON.parse(trimmedText),
-    );
-    if (parsed.success) {
-      return parsed.data.message;
-    }
-  } catch {
-    return trimmedText;
-  }
-
-  return trimmedText;
 }

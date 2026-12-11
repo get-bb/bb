@@ -82,10 +82,12 @@ const noop = () => {};
 function Harness({
   panelStateId,
   browserOnly = false,
+  confirmedPreviewTabs,
   contentFillsRegion = false,
 }: {
   panelStateId?: string;
   browserOnly?: boolean;
+  confirmedPreviewTabs?: Map<string, boolean>;
   contentFillsRegion?: boolean;
 }) {
   const documents = ["reading.md", "short.md"].map((path) =>
@@ -167,6 +169,7 @@ function Harness({
       <PanelGroup direction="horizontal">
         <ThreadSecondaryPanel
           splitPanelStateId={panelStateId}
+          confirmedPreviewTabs={confirmedPreviewTabs}
           activeTab={tabs.find((tab) => tab.tab.id === activeId)?.tab ?? null}
           fixedTabs={[]}
           tabs={tabs}
@@ -334,4 +337,19 @@ describe("Markdown reading position in open secondary-panel tabs", () => {
       expect(scrollContainer().scrollTop).toBe(0);
     },
   );
+
+  it("records whether the active tab's preview loaded its file", () => {
+    const confirmedPreviewTabs = new Map<string, boolean>();
+    loading.current = true;
+    renderHarness({ confirmedPreviewTabs });
+    expect([...confirmedPreviewTabs.values()]).toEqual([false]);
+    const [readingTabId] = [...confirmedPreviewTabs.keys()];
+
+    setLoading(false);
+    expect([...confirmedPreviewTabs.entries()]).toEqual([[readingTabId, true]]);
+
+    selectTab("short.md");
+    expect(confirmedPreviewTabs.has(readingTabId ?? "")).toBe(false);
+    expect([...confirmedPreviewTabs.values()]).toEqual([true]);
+  });
 });

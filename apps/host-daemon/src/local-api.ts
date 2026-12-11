@@ -314,7 +314,12 @@ export async function startLocalApiServer(
       );
     } catch (error) {
       if (error instanceof WorkspaceOpenTargetError) {
-        throw new HTTPException(400, { message: error.message });
+        throw new HTTPException(400, {
+          res: Response.json(
+            { code: error.code, message: error.message },
+            { status: 400 },
+          ),
+        });
       }
       throw error;
     }

@@ -9,10 +9,8 @@ import {
   localHostDaemonReachableAtom,
   localWorkspaceOpenTargetsAtom,
 } from "@/lib/system-config-atoms";
-import {
-  fetchWorkspaceOpenTargets,
-  openInTarget as daemonOpenInTarget,
-} from "@/lib/api-host-daemon";
+import { fetchWorkspaceOpenTargets } from "@/lib/api-host-daemon";
+import { openInTarget as daemonOpenInTarget } from "@/lib/api-host-daemon-open";
 import { useAsyncAtomState } from "@/lib/use-async-atom-value";
 
 const disabledLocalHostDaemonReachableAtom = atom(false);

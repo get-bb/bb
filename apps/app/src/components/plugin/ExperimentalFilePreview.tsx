@@ -49,8 +49,14 @@ export function ExperimentalFilePreview({
       ? resolveLiveFilePath(openTargets.root, normalized.path)
       : null;
   const onOpenInEditor = openTargets.canOpenExternally
-    ? () => {
-        navigation.openFileExternally({ target: normalized, location: null });
+    ? (_path: string, confirmedFile: boolean) => {
+        navigation.openFileExternally({
+          target: normalized,
+          location: null,
+          ...(confirmedFile
+            ? { openFilePreview: navigation.openFilePreview }
+            : {}),
+        });
       }
     : undefined;
 

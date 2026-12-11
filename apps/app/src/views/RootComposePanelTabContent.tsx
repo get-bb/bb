@@ -1,5 +1,5 @@
 import { PluginDetailTabContent } from "@/components/plugin/plugin-detail-navigation";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { SidebarProject } from "@/hooks/queries/project-queries";
 import { findLocalPathProjectSourceForHost } from "@bb/domain";
 import type {
@@ -23,6 +23,7 @@ import {
   LazyWorkspaceFilePreviewTabContent,
 } from "@/components/secondary-panel/lazySecondaryPanelComponents";
 import type { FileSearchSelection } from "@/components/secondary-panel/useThreadFileTabs";
+import { FilePreviewConfirmedFilesContext } from "@/components/secondary-panel/filePreviewConfirmedFilesContext";
 import {
   PluginPanelTabContent,
   type PluginPanelActionEntry,
@@ -388,22 +389,24 @@ function RootComposeFilePreviewTabContent({
   const hostFileLineNumber = getFilePreviewLineRangeStart({
     lineRange: tab.kind === "host-file-preview" ? tab.lineRange : null,
   });
+  const [confirmedPreviewTabs] = useState(() => new Map<string, boolean>());
   const onOpenInEditor =
     externalFileTarget !== null && canOpenFileExternally
-      ? () => {
+      ? (_path: string, confirmedFile: boolean) => {
           openFileExternally({
             target: externalFileTarget,
             location:
               hostFileLineNumber === null
                 ? null
                 : { kind: "line", line: hostFileLineNumber, column: null },
+            ...(confirmedFile ? { openFilePreview: () => isPanelOpen } : {}),
           });
         }
       : undefined;
 
   useAppCommandHandler("workspace.openPreferred", () => {
     if (!isFocused || onOpenInEditor === undefined) return false;
-    onOpenInEditor();
+    onOpenInEditor(tab.path, confirmedPreviewTabs.get(tab.path) === true);
     return true;
   });
 
@@ -516,6 +519,13 @@ function RootComposeFilePreviewTabContent({
       break;
     }
   }
+  original = (
+    <FilePreviewConfirmedFilesContext.Provider
+      value={{ confirmedTabs: confirmedPreviewTabs, tabId: tab.path }}
+    >
+      {original}
+    </FilePreviewConfirmedFilesContext.Provider>
+  );
 
   return pluginPanelTab === undefined ? (
     original

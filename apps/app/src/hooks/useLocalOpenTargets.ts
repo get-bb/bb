@@ -5,6 +5,7 @@ import type {
   WorkspaceOpenTargetId,
 } from "@bb/host-daemon-contract";
 import { appToast } from "@/components/ui/app-toast";
+import { OpenInTargetError } from "@/lib/api-host-daemon-open";
 import {
   resolvePreferredWorkspaceOpenFileTarget,
   resolvePreferredWorkspaceOpenTarget,
@@ -18,6 +19,7 @@ import { useHostDaemon } from "./useHostDaemon";
 import { useWorkspaceOpenTargets } from "./useWorkspaceOpenTargets";
 
 const LOCAL_OPEN_FAILURE_TITLE = "Failed to open file locally";
+const OPENED_IN_PREVIEW_TITLE = "Opened in bb instead";
 const LOCAL_DAEMON_UNAVAILABLE_OPEN_DESCRIPTION =
   "Local host daemon is unavailable.";
 const LOCAL_NO_FILE_OPEN_TARGETS_DESCRIPTION = "No local app can open files.";
@@ -45,7 +47,12 @@ interface OpenPathInFileTargetArgs extends OpenLocalPathRequest {
   targetId: WorkspaceOpenTargetId;
 }
 
+interface OpenPathInPreferredFileTargetArgs extends OpenLocalPathRequest {
+  openFilePreview: () => boolean;
+}
+
 interface OpenPathInAvailableTargetArgs extends OpenLocalPathRequest {
+  openFilePreview?: () => boolean;
   rememberTarget: boolean;
   target: WorkspaceOpenTarget;
   targetKind: OpenUnavailableTargetKind;
@@ -65,7 +72,7 @@ interface UseLocalOpenTargetsResult {
     args: OpenLocalPathRequest,
   ) => Promise<boolean>;
   openPathInPreferredFileTarget: (
-    args: OpenLocalPathRequest,
+    args: OpenPathInPreferredFileTargetArgs,
   ) => Promise<boolean>;
   preferredDirectoryTarget: WorkspaceOpenTarget | null;
   preferredFileTarget: WorkspaceOpenTarget | null;
@@ -307,6 +314,16 @@ export function useLocalOpenTargets(
         });
         return true;
       } catch (error) {
+        if (
+          error instanceof OpenInTargetError &&
+          error.code === "remote_mapping_missing" &&
+          request.openFilePreview?.()
+        ) {
+          appToast.message(OPENED_IN_PREVIEW_TITLE, {
+            description: error.message,
+          });
+          return true;
+        }
         const description = error instanceof Error ? error.message : undefined;
         dispatchOpenFailureToast({ ...(description ? { description } : {}) });
         return false;
@@ -398,7 +415,7 @@ export function useLocalOpenTargets(
     [hasDaemon, openPathInAvailableTarget, preferredDirectoryTarget],
   );
   const openPathInPreferredFileTarget = useCallback(
-    async (request: OpenLocalPathRequest) => {
+    async (request: OpenPathInPreferredFileTargetArgs) => {
       const fileTargets =
         contextKind === "local" && fetchWorkspaceOpenTargetsForPath !== null
           ? await fetchWorkspaceOpenTargetsForPath(request.path).catch(
@@ -426,6 +443,7 @@ export function useLocalOpenTargets(
       return openPathInAvailableTarget({
         columnNumber: request.columnNumber ?? null,
         lineNumber: request.lineNumber,
+        openFilePreview: request.openFilePreview,
         path: request.path,
         rememberTarget: false,
         target,

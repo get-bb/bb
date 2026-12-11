@@ -28,6 +28,10 @@ export interface AppFilePreviewIntent extends ExperimentalFileOpenOptions {
   viewer?: FileOpenerOverride;
 }
 
+export interface AppFileExternalOpenIntent extends ExperimentalFileOpenOptions {
+  openFilePreview?: (intent: AppFilePreviewIntent) => boolean;
+}
+
 export interface AppFixedTabReference {
   ownerId: string;
   tabId: string;
@@ -43,7 +47,7 @@ export interface AppTabOpenIntent {
 
 interface AppNavigationHostCapabilities {
   panel?: AppPanelController;
-  openFileExternally?: (intent: ExperimentalFileOpenOptions) => boolean;
+  openFileExternally?: (intent: AppFileExternalOpenIntent) => boolean;
   openFilePreview?: (intent: AppFilePreviewIntent) => boolean;
   openTerminal?: (session: TerminalSession) => boolean;
   openUrl?: (intent: AppUrlOpenIntent) => boolean;
@@ -51,7 +55,7 @@ interface AppNavigationHostCapabilities {
 
 export interface ResolvedAppNavigationHostCapabilities {
   panel: AppPanelController;
-  openFileExternally: (intent: ExperimentalFileOpenOptions) => boolean;
+  openFileExternally: (intent: AppFileExternalOpenIntent) => boolean;
   openFilePreview: (intent: AppFilePreviewIntent) => boolean;
   openTerminal: (session: TerminalSession) => boolean;
   openUrl: (intent: AppUrlOpenIntent) => boolean;

@@ -6,8 +6,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { ExperimentalFileOpenOptions } from "@get-bb/plugin-sdk";
-import { AppNavigationHostProvider } from "@/lib/app-navigation-host";
+import {
+  AppNavigationHostProvider,
+  type AppFileExternalOpenIntent,
+} from "@/lib/app-navigation-host";
 import { defineSplit } from "@/lib/define-split";
 
 const MAX_PENDING_EXTERNAL_FILE_INTENTS = 32;
@@ -18,7 +20,7 @@ function SettleOnLoadFailure({ onSettled }: { onSettled: () => void }) {
 }
 
 const LazyAppFileExternalNavigationDispatcher = defineSplit<{
-  intent: ExperimentalFileOpenOptions;
+  intent: AppFileExternalOpenIntent;
   onSettled: () => void;
 }>({
   id: "app-file-external-navigation-dispatcher",
@@ -33,7 +35,7 @@ const LazyAppFileExternalNavigationDispatcher = defineSplit<{
 
 interface ExternalFileIntentRequest {
   id: number;
-  intent: ExperimentalFileOpenOptions;
+  intent: AppFileExternalOpenIntent;
 }
 
 export function AppFileExternalNavigationHost({
@@ -49,7 +51,7 @@ export function AppFileExternalNavigationHost({
     setQueue(next);
   }, []);
   const openFileExternally = useCallback(
-    (intent: ExperimentalFileOpenOptions): boolean => {
+    (intent: AppFileExternalOpenIntent): boolean => {
       if (queueRef.current.length >= MAX_PENDING_EXTERNAL_FILE_INTENTS) {
         return false;
       }
