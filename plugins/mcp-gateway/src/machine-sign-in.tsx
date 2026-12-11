@@ -144,7 +144,8 @@ export function MachineSignIn({
           <p className="text-xs text-muted-foreground">
             For a server that signs in bb itself with OAuth client credentials.
             A machine sign-in acts for bb, not for a person: every agent that
-            Who can use it lets in acts with it.
+            can use this connection (see Who can use it) acts with these
+            credentials.
           </p>
           <div className="space-y-1.5">
             <Label htmlFor="mcp-machine-client-id">Client ID</Label>
