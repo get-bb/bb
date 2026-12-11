@@ -30,7 +30,12 @@ import {
   normalizeMentionProviderRegistration,
   normalizePluginAgentConfiguration,
   normalizePluginMcpServers,
+  normalizePluginSourceTools,
+  normalizePluginToolSourceRegistration,
   type NormalizedPluginMcpServer,
+  type NormalizedPluginSourceTool,
+  type NormalizedPluginSourceToolNamespace,
+  type NormalizedPluginToolSource,
   normalizeRealtimePayload,
   normalizeRpcJsonResult,
   readPluginRpcRefusal,
@@ -504,6 +509,8 @@ export interface FakePluginBehaviorDrivers {
    * arguments go through the tool's parse step (zod-validated for zod
    * registrations; a parse failure throws), then execute. `ctx` fields
    * default to "thread-test"/"project-test"/"call-test" and a fresh signal.
+   * A name that is no registered tool goes to the tool source when the last
+   * `experimental_resolveToolSource` listed it, as bb routes it.
    */
   callAgentTool(
     name: string,
@@ -529,6 +536,16 @@ export interface FakePluginBehaviorDrivers {
   experimental_resolveMcpServers(
     context: PluginAgentConfigurationContext,
   ): Promise<NormalizedPluginMcpServer[]>;
+  /** Evaluate `bb.agents.experimental_registerToolSource`'s `list` with
+   * production validation and order: entries that break a rule are left out
+   * and logged; with no source, a throw or a malformed result the answer is
+   * empty. The listed names become callable with `callAgentTool`. */
+  experimental_resolveToolSource(
+    context: PluginAgentConfigurationContext,
+  ): Promise<{
+    tools: NormalizedPluginSourceTool[];
+    namespaces: NormalizedPluginSourceToolNamespace[];
+  }>;
   resolveProviderEnv(
     providerId: string,
     context: ExperimentalPluginProviderEnvContext,
@@ -1076,6 +1093,8 @@ function createFakePluginHostInternal(
         context: PluginAgentConfigurationContext,
       ) => readonly ExperimentalPluginMcpServer[] | null)
     | null = null;
+  let toolSource: NormalizedPluginToolSource | null = null;
+  let sourceToolNames = new Set<string>();
   function registerProviderDeclaration(
     declaration: PluginProviderDeclaration,
   ): { dispose(): void } {
@@ -1184,6 +1203,17 @@ function createFakePluginHostInternal(
         );
       }
       mcpServersProvider = provider;
+    },
+    experimental_registerToolSource(source) {
+      assertLive();
+      if (toolSource !== null) {
+        throw new Error("agent tool source is already registered");
+      }
+      toolSource = normalizePluginToolSourceRegistration({
+        pluginId,
+        declaredIconNames,
+        source,
+      });
     },
     registerTool(tool: {
       name: string;
@@ -1946,6 +1976,28 @@ function createFakePluginHostInternal(
         return [];
       }
     },
+    async experimental_resolveToolSource(context) {
+      assertLive();
+      sourceToolNames = new Set();
+      if (toolSource === null) return { tools: [], namespaces: [] };
+      const pluginMetadata = deepFreezePluginMetadata(
+        validatePluginMetadata(context.pluginMetadata ?? {}),
+      );
+      try {
+        const { tools, namespaces, problems } = normalizePluginSourceTools(
+          toolSource.list({ ...context, pluginMetadata }),
+        );
+        for (const problem of problems) emitLog("warn", problem);
+        const listed = tools.filter(
+          (tool) => !agentTools.some((record) => record.name === tool.name),
+        );
+        sourceToolNames = new Set(listed.map((tool) => tool.name));
+        return { tools: listed, namespaces };
+      } catch (error) {
+        emitLog("warn", `agent tool source failed: ${errorMessage(error)}`);
+        return { tools: [], namespaces: [] };
+      }
+    },
     async resolveProviderEnv(providerId, context) {
       assertLive();
       const resolve = providerEnvResolvers.get(providerId);
@@ -2358,6 +2410,14 @@ function createFakePluginHostInternal(
 
     async callAgentTool(name, input, ctx) {
       const record = agentTools.find((tool) => tool.name === name);
+      if (!record && toolSource !== null && sourceToolNames.has(name)) {
+        return toolSource.execute(name, input, {
+          threadId: ctx?.threadId ?? "thread-test",
+          projectId: ctx?.projectId ?? "project-test",
+          callId: ctx?.callId ?? "call-test",
+          signal: ctx?.signal ?? new AbortController().signal,
+        });
+      }
       if (!record) {
         throw new Error(`no agent tool "${name}" is registered`);
       }

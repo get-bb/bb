@@ -1,4 +1,4 @@
-import type { EnvironmentRemoval } from "@bb/domain";
+import type { EnvironmentRemoval, DynamicToolNamespace } from "@bb/domain";
 import type { MachineEnrollmentService } from "../machines/machine-services.js";
 import type { AiServiceRegistry } from "../ai/ai-service-registry.js";
 import type { DbConnection, HostRow, WalCheckpointer } from "@bb/db";
@@ -192,6 +192,9 @@ export interface PluginInstructionContribution {
 
 export interface PluginResolvedAgentConfiguration {
   tools: PluginAgentToolContribution[];
+  /** Every namespace the plugins' tool sources listed, sorted by name, also
+   * those no tool in `tools` uses. */
+  toolNamespaces: DynamicToolNamespace[];
   selectedSkillIdsByPlugin: ReadonlyMap<string, ReadonlySet<string>>;
   dynamicInstructions: Array<{ pluginId: string; text: string }>;
 }

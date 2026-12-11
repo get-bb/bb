@@ -954,6 +954,46 @@ servers".
 4. Decide whether a contributed server should say how its tools are approved
    (today each agent's own permission flow applies) and how long a call may
    take (Codex gets a fixed 900 seconds).
+
+## `bb.agents.experimental_registerToolSource` (`ExperimentalPluginToolSource`)
+
+Registers one source per plugin of tools that differ per thread. `list` runs
+where `configure` runs, with the same context, and returns
+`{ tools, namespaces? }`: up to 128 `{ name, description, inputSchema,
+namespace? }` and up to 128 `{ name, description }` namespaces, where a tool's
+`namespace` names one of them; `execute(name, params, ctx)` runs a call. The
+tools join the thread's dynamic tools, and bb remembers per thread which plugin
+listed which name (a bounded map in the server), so a call reaches the plugin
+that offered it. A name a registered tool or an earlier source already uses is
+left out and logged, and so is an entry that breaks a rule, `plugins` (bb
+harness's own namespace), and a namespace an earlier source (by plugin id)
+already listed, with its tools.
+
+For prompt caching, the result is the same bytes for the same listing: bb sorts
+source tools by namespace, then name, and namespaces by name; a namespace's
+description is collapsed to one line and cut at 120 characters. Namespaces
+reach only agents in the bb server, as each tool's `namespace` and as
+`dynamicToolNamespaces` on the server bridge (also the namespaces with no tool
+right now): bb harness names each namespace in its prompt and finds its tools
+on demand, so a tool that changes inside a namespace changes no prompt text.
+Every source tool carries `mcpFallback: { plugin }` on the wire, and the
+runtime leaves it out of a session that also has that plugin's MCP server
+attached ("never both"). The gateway plugin (`plugins/mcp-gateway`) is the
+first user.
+
+**Audit before stabilizing.**
+
+1. Decide whether `list` should be asynchronous, like `contributeEnv` with a
+   timeout, so a source can fetch its catalog on the thread-start path rather
+   than from a cache.
+2. A call that arrives after a server restart and before the thread's tools are
+   resolved again fails as an unknown tool, because the routes live in memory.
+   Decide whether to persist them or resolve on demand.
+3. A machine daemon older than this field ignores `mcpFallback` and gives an
+   agent both the MCP server and the tools. Decide whether that needs a
+   protocol version.
+4. Decide whether arguments should be checked against `inputSchema` before
+   `execute`, as `registerTool` does for a zod schema.
 5. Confirm plugin-id order is the right conflict policy and whether a dropped
    server should reach the thread's timeline instead of the log.
 6. Decide whether stdio servers, or servers that need OAuth through the

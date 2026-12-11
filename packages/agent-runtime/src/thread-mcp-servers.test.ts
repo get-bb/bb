@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   localAccessEnvironment,
   resolveThreadMcpServers,
+  toolsForSession,
 } from "./thread-mcp-servers.js";
 
 const routeServer = {
@@ -39,6 +40,7 @@ describe("resolveThreadMcpServers", () => {
         },
       ],
       dropped: [],
+      plugins: new Set(["gateway", "docs"]),
     });
   });
 
@@ -53,6 +55,7 @@ describe("resolveThreadMcpServers", () => {
         },
       ],
       dropped: [{ name: "bb", plugin: "gateway" }],
+      plugins: new Set(["docs"]),
     });
   });
 
@@ -113,5 +116,29 @@ describe("resolveThreadMcpServers", () => {
         localAccessToken: "bbl_secret",
       }),
     ).toEqual({});
+  });
+});
+
+describe("toolsForSession", () => {
+  const own = { name: "own", description: "", inputSchema: {} };
+  const viaGateway = {
+    name: "docs__echo",
+    description: "",
+    inputSchema: {},
+    mcpFallback: { plugin: "gateway" },
+  };
+
+  it("leaves out a plugin's stand-in tools when that plugin's MCP server is attached", () => {
+    expect(toolsForSession([own, viaGateway], new Set(["gateway"]))).toEqual([
+      own,
+    ]);
+  });
+
+  it("keeps the stand-in tools without the marker when no server of that plugin is attached", () => {
+    expect(toolsForSession([own, viaGateway], new Set(["docs"]))).toEqual([
+      own,
+      { name: "docs__echo", description: "", inputSchema: {} },
+    ]);
+    expect(toolsForSession(undefined, new Set())).toBeUndefined();
   });
 });

@@ -32,6 +32,8 @@ import { createMachineTools, createStopLedger } from "./machine-tools.js";
 import {
   createPluginTools,
   PLUGIN_TOOLS_NAMESPACE,
+  pluginToolExtensionName,
+  pluginToolNamespaceExtensionName,
   type OfferedPluginTool,
 } from "./plugin-tools.js";
 import {
@@ -672,12 +674,17 @@ async function createWireHarness(
     label: string;
     user: string;
     offeredTools: readonly OfferedPluginTool[];
+    toolNamespaces?: readonly ToolNamespace[];
     instructions: string;
     mode?: "code-only" | "both" | "direct";
   }) {
     const mode = turn.mode ?? "code-only";
     labelRef.label = turn.label;
-    const pluginExts = pluginTools.use(conversation.id, turn.offeredTools);
+    const pluginExts = pluginTools.use(
+      conversation.id,
+      turn.offeredTools,
+      turn.toolNamespaces,
+    );
     const toolExtensions = [ownTools, ...pluginExts];
     const codeChange = codeMode.agentChange(mode, toolExtensions);
     const prompt = await promptSections.prepareTurn({
@@ -719,6 +726,7 @@ async function createWireHarness(
     resolved,
     captured,
     labelRef,
+    pluginTools,
     promptSections,
     runTurn,
     async close() {
@@ -1139,6 +1147,98 @@ describe("wire payloads on Tier 1 and Tier 2 models", () => {
   }
 });
 
+describe("MCP connection namespaces from a tool source", () => {
+  for (const ref of [
+    { provider: "anthropic", modelId: "claude-opus-5-5" },
+    { provider: "openai", modelId: "gpt-5.4" },
+    { provider: "anthropic", modelId: "claude-opus-4-7" },
+    { provider: "openai", modelId: "gpt-5.2" },
+  ] satisfies ModelRef[]) {
+    it(`${ref.provider}/${ref.modelId}: keeps a running thread's prompt byte-identical while a connection's tools are added, removed, described anew or all gone`, async () => {
+      const rig = await createWireHarness(ref);
+      try {
+        const api = rig.resolved.api;
+        const docs: ToolNamespace = {
+          name: "docs",
+          description: "Tools of the MCP connection Docs.",
+        };
+        const notes: ToolNamespace = {
+          name: "notes",
+          description: "Tools of the MCP connection Notes.",
+        };
+        const instructions = pluginInstructions({
+          guide: "Run bb status to inspect the current thread.",
+          connect: null,
+          memory: "Memory index\n- mem_1: initial fact",
+        });
+        const turns: Array<readonly OfferedPluginTool[]> = [
+          [
+            makeOffered("note"),
+            makeOffered("docs__search", { namespace: docs }),
+            makeOffered("docs__fetch", { namespace: docs }),
+          ],
+          [
+            makeOffered("docs__search", {
+              namespace: docs,
+              description: "Docs: search, described anew by the server.",
+            }),
+            makeOffered("docs__create", { namespace: docs }),
+            makeOffered("note"),
+            makeOffered("notes__add", { namespace: notes }),
+          ],
+          [
+            makeOffered("note"),
+            makeOffered("notes__add", { namespace: notes }),
+          ],
+          [makeOffered("note")],
+        ];
+        let t1System = "";
+        let t1Tools = "";
+        for (const [index, offeredTools] of turns.entries()) {
+          const turn = await rig.runTurn({
+            label: `T${index + 1}`,
+            user: `turn ${index + 1}`,
+            offeredTools,
+            toolNamespaces: [notes, docs],
+            instructions,
+          });
+          expect(turn.environmentUpdate).toBeUndefined();
+          const body = rig.captured[index]!.body;
+          if (index === 0) {
+            t1System = systemTextOf(api, body);
+            t1Tools = JSON.stringify(body.tools);
+            expect(t1System).toContain(
+              "- docs: Tools of the MCP connection Docs.",
+            );
+            expect(t1System).toContain(
+              "- notes: Tools of the MCP connection Notes.",
+            );
+            expect(t1System).not.toContain("docs__search");
+            continue;
+          }
+          expect(JSON.stringify(conversationItemsOf(api, body))).not.toContain(
+            "Updated system prompt section",
+          );
+          if (
+            api === "anthropic-messages" &&
+            typeof body.thread === "object" &&
+            body.thread !== null &&
+            (body.thread as { type?: unknown }).type === "continue"
+          ) {
+            expect(body.system).toBeUndefined();
+            expect(body.tools).toBeUndefined();
+          } else {
+            expect(systemTextOf(api, body)).toBe(t1System);
+            expect(JSON.stringify(body.tools)).toBe(t1Tools);
+          }
+        }
+      } finally {
+        await rig.close();
+      }
+    });
+  }
+});
+
 describe("wire payloads on Tier 3 models (freeze-and-append + compaction)", () => {
   for (const ref of [
     { provider: "anthropic", modelId: "claude-opus-4-7" },
@@ -1408,6 +1508,44 @@ describe("wire payloads on Tier 3 models (freeze-and-append + compaction)", () =
       expect(reinstalled.map((ext) => ext.name)).toEqual([
         "bb.prompt-section/plugin_bb-guide",
         "bb.prompt-section/plugin_memory",
+      ]);
+    } finally {
+      await rig.close();
+    }
+  });
+
+  it("restores a namespace with no tools after a restart, as the thread last had it", async () => {
+    const rig = await createWireHarness({
+      provider: "anthropic",
+      modelId: "claude-opus-5-5",
+    });
+    try {
+      const docs: ToolNamespace = {
+        name: "docs",
+        description: "Tools of the MCP connection Docs.",
+      };
+      await rig.runTurn({
+        label: "T1-before-restart",
+        user: "hello",
+        offeredTools: [makeOffered("note")],
+        toolNamespaces: [docs],
+        instructions: "",
+      });
+      await rig.pluginTools.remember(rig.harness, rig.conversation);
+      const reinstalled: Extension[] = [];
+      const fresh = createPluginTools({
+        callTool: () => Promise.resolve({ success: true, contentItems: [] }),
+        threadOf: () => Promise.resolve("thr_wire"),
+        install: (extension) => {
+          reinstalled.push(extension);
+        },
+        ownToolNames: new Set(),
+        log: () => {},
+      });
+      await fresh.restore(rig.harness, rig.conversation.id);
+      expect(reinstalled.map((extension) => extension.name)).toEqual([
+        pluginToolExtensionName(makeOffered("note")),
+        pluginToolNamespaceExtensionName(docs),
       ]);
     } finally {
       await rig.close();

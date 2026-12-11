@@ -1,4 +1,4 @@
-import type { ToolCallResponse } from "@bb/domain";
+import type { ToolCallResponse, DynamicToolNamespace } from "@bb/domain";
 import type {
   HostDaemonContributedEnvEntry,
   HostDaemonMcpServer,
@@ -59,6 +59,7 @@ export async function resolvePluginAgentConfiguration(args: {
   if (!active?.resolveAgentConfiguration) {
     return {
       tools: active?.listAgentTools() ?? [],
+      toolNamespaces: [] as DynamicToolNamespace[],
       selectedSkillIdsByPlugin: new Map<string, ReadonlySet<string>>(),
       dynamicInstructions: [] as Array<{ pluginId: string; text: string }>,
     };
@@ -122,8 +123,9 @@ export async function resolvePluginProviderEnvHealth(args: {
 
 export function findPluginAgentTool(
   name: string,
+  threadId?: string,
 ): { pluginId: string; record: PluginAgentToolRecord } | undefined {
-  return contributions?.findAgentTool(name);
+  return contributions?.findAgentTool(name, threadId);
 }
 
 export async function resolvePluginMention(args: {
