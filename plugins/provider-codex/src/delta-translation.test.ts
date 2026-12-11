@@ -644,6 +644,23 @@ describe("codex item translation", () => {
     expect(events).toEqual([]);
   });
 
+  it("ignores Codex thread read state changes", () => {
+    const harness = createHarness();
+    const events = harness.translate({
+      jsonrpc: "2.0",
+      method: "thread/readState/changed",
+      params: {
+        threadId: "t1",
+        readState: {
+          firstUnread: { type: "turn", turnId: "turn-1" },
+          revision: "b583efc9-57f1-4fd1-817e-3cffa47845e2",
+        },
+      },
+    });
+
+    expect(events).toEqual([]);
+  });
+
   it("ignores Codex raw response completions", () => {
     const harness = createHarness();
     const events = harness.translate({
