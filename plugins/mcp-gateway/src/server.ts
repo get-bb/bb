@@ -69,6 +69,7 @@ import {
   TOKEN_MIGRATIONS,
   createSessionTokens,
 } from "./tokens.js";
+import { threadOnSchema, threadsOn } from "./thread-reach.js";
 
 export const EXPERIMENT_KEY = "mcpGateway";
 const VERSION = "0.1.0";
@@ -106,6 +107,7 @@ export const rpcContract = defineRpcContract({
     output: z.strictObject({
       connections: z.array(connectionSchema),
       projects: z.array(projectSchema),
+      threadsOn: z.record(z.string(), z.array(threadOnSchema)).optional(),
     }),
   },
   "connections.add": {
@@ -364,6 +366,13 @@ export function setUpGateway(
     projectListSchema
       .parse(await bb.sdk.projects.list())
       .map((project) => ({ id: project.id, name: project.name }));
+  const threadsOnFor = (connectionIds: readonly string[]) =>
+    threadsOn({
+      switches,
+      connectionIds,
+      thread: (threadId) => bb.sdk.threads.get({ threadId }),
+    });
+
   const projectOfThread = async (threadId: string): Promise<string> =>
     threadProjectSchema.parse(await bb.sdk.threads.get({ threadId })).projectId;
 
@@ -408,10 +417,15 @@ export function setUpGateway(
   });
 
   bb.rpc.register(rpcContract, {
-    "connections.list": async () => ({
-      connections: service.list(),
-      projects: await projects(),
-    }),
+    "connections.list": async () => {
+      const connections = service.list();
+      const on = await threadsOnFor(connections.map((entry) => entry.id));
+      return {
+        connections,
+        projects: await projects(),
+        ...(Object.keys(on).length === 0 ? {} : { threadsOn: on }),
+      };
+    },
     "connections.add": (input) => refusing(() => service.add(input)),
     "connections.update": ({ connection, update }) =>
       refusing(async () => ({
@@ -557,6 +571,7 @@ export function setUpGateway(
       endpoint: () =>
         `${bb.server.loopbackBaseUrl}/api/v1/plugins/${bb.pluginId}/http${ROUTE_PATH}`,
       projectOfThread,
+      threadsOn: threadsOnFor,
     }),
   );
 }

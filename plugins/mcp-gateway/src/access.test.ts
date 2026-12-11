@@ -113,6 +113,80 @@ async function toolNames(client: Client | null): Promise<string[]> {
   return (await client.listTools()).tools.map((tool) => tool.name).sort();
 }
 
+describe("threads a connection is on in", () => {
+  it("counts live threads where only the thread's switch turns it on, in RPC and CLI", async () => {
+    const { host, cli, rpc } = load();
+    const titles: Record<string, string> = {
+      thr_a1: "Fix the login",
+      thr_a2: "Old work",
+      thr_b1: "Write the docs",
+    };
+    host.harness.sdk.stub("threads.get", (input: unknown) => {
+      const { threadId } = z.object({ threadId: z.string() }).parse(input);
+      if (threadId === "thr_gone") throw new Error("not found");
+      return {
+        id: threadId,
+        projectId: THREADS[threadId] ?? "proj_none",
+        title: titles[threadId] ?? null,
+        archivedAt: threadId === "thr_a2" ? 1 : null,
+      };
+    });
+    const url = await listen();
+    await cli("add", url, "--slug", "optin", "--off");
+    await cli("add", url, "--slug", "onlya", "--home", "proj_a", "--off");
+    await cli("add", url, "--slug", "everyone");
+    for (const threadId of ["thr_a1", "thr_a2", "thr_b1", "thr_gone"]) {
+      await rpc("access.setThread", {
+        threadId,
+        connection: "optin",
+        override: "on",
+      });
+    }
+    await rpc("access.setThread", {
+      threadId: "thr_b1",
+      connection: "onlya",
+      override: "on",
+    });
+    await rpc("access.setThread", {
+      threadId: "thr_a1",
+      connection: "everyone",
+      override: "on",
+    });
+
+    const listing = z
+      .object({
+        connections: z.array(z.object({ id: z.string(), slug: z.string() })),
+        threadsOn: z
+          .record(
+            z.string(),
+            z.array(z.object({ id: z.string(), title: z.string() })),
+          )
+          .optional(),
+      })
+      .parse(await rpc("connections.list", null));
+    const bySlug = Object.fromEntries(
+      listing.connections.map((connection) => [
+        connection.slug,
+        listing.threadsOn?.[connection.id] ?? [],
+      ]),
+    );
+    expect(bySlug).toEqual({
+      optin: [
+        { id: "thr_a1", title: "Fix the login" },
+        { id: "thr_b1", title: "Write the docs" },
+      ],
+      onlya: [],
+      everyone: [],
+    });
+
+    const listed = await cli("list");
+    expect(listed.stdout).toMatch(
+      /optin {2}off .*on in 2 threads: Fix the login, Write the docs/u,
+    );
+    expect(listed.stdout).not.toMatch(/everyone .*on in/u);
+  });
+});
+
 describe("who can use a connection", () => {
   it("resolves thread over project over the connection's default, inside its home", () => {
     const db = new Database(":memory:");
