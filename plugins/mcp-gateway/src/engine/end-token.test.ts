@@ -1,15 +1,71 @@
+import { serve } from "@hono/node-server";
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from "@modelcontextprotocol/client";
+import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Principal } from "../tokens.js";
 import { createTestRig, firstText } from "../testing/harness.js";
 import type { TestRig } from "../testing/harness.js";
-import type { View } from "./gateway.js";
+import { TOKEN_REVOKED_CODE } from "./gateway.js";
+import type { Gateway, View } from "./gateway.js";
 import { exposedUri } from "./names.js";
 
 let rig: TestRig | null = null;
+const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   await rig?.close();
   rig = null;
 });
+
+const REVOKED = "The call was cancelled because its gateway token was revoked.";
+const TEST_TOKEN_HEADER = "x-test-token";
+
+async function overHttp(gateway: Gateway): Promise<string> {
+  const server = serve({
+    fetch: (request) =>
+      gateway.handle(
+        request,
+        AGGREGATE,
+        token(request.headers.get(TEST_TOKEN_HEADER) ?? "nobody"),
+      ),
+    port: 0,
+    hostname: "127.0.0.1",
+  });
+  await new Promise((resolve) => server.once("listening", resolve));
+  cleanups.push(
+    () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        if ("closeAllConnections" in server) server.closeAllConnections();
+      }),
+  );
+  const { port } = server.address() as AddressInfo;
+  return `http://127.0.0.1:${port}/mcp`;
+}
+
+async function httpClient(
+  url: string,
+  era: "modern" | "legacy",
+  tokenId: string,
+): Promise<{ client: Client; transport: StreamableHTTPClientTransport }> {
+  const client = new Client(
+    { name: `outside-${era}`, version: "1.0.0" },
+    {
+      versionNegotiation: {
+        mode: era === "modern" ? { pin: "2026-07-28" } : "legacy",
+      },
+    },
+  );
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
+    requestInit: { headers: { [TEST_TOKEN_HEADER]: tokenId } },
+  });
+  await client.connect(transport);
+  cleanups.push(() => client.close().catch(() => undefined));
+  return { client, transport };
+}
 
 const ERAS = ["modern", "legacy"] as const;
 const AGGREGATE: View = { kind: "aggregate" };
@@ -22,79 +78,56 @@ const token = (tokenId: string): Principal => ({
   hostId: null,
 });
 
-const outcome = (
-  call: Promise<Parameters<typeof firstText>[0]>,
-): Promise<string> =>
-  call.then(
-    (result) => `result: ${firstText(result)}`,
-    (error: unknown) => `failed: ${String(error)}`,
-  );
-
 describe("ending a revoked token's work", () => {
   it.each(ERAS)(
-    "ends its calls and sessions and leaves other tokens alone (%s client)",
+    "answers its call in flight with the revocation over HTTP, ends its session, and leaves other tokens alone (%s client)",
     async (era) => {
       rig = createTestRig({ servers: { fake: "legacy" } });
-      const sessionIds: string[] = [];
-      const handle = rig.gateway.handle.bind(rig.gateway);
-      rig.gateway.handle = async (request, view, principal) => {
-        const response = await handle(request, view, principal);
-        const id = response.headers.get("mcp-session-id");
-        if (principal.tokenId === "cli-1" && id !== null) sessionIds.push(id);
-        return response;
-      };
-      const revoked = await rig.connect({
-        era,
-        view: AGGREGATE,
-        principal: token("cli-1"),
-      });
-      const kept = await rig.connect({
-        era,
-        view: AGGREGATE,
-        principal: token("cli-2"),
-      });
-      const ended = outcome(
-        revoked.callTool({
+      const url = await overHttp(rig.gateway);
+      const revoked = await httpClient(url, era, "cli-1");
+      const kept = await httpClient(url, era, "cli-2");
+      const ended = revoked.client
+        .callTool({
           name: "fake__slow_count",
           arguments: { steps: 200, delayMs: 20 },
-        }),
-      );
-      const finished = outcome(
-        kept.callTool({
-          name: "fake__slow_count",
-          arguments: { steps: 5, delayMs: 20 },
-        }),
-      );
+        })
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+      const finished = kept.client.callTool({
+        name: "fake__slow_count",
+        arguments: { steps: 5, delayMs: 20 },
+      });
       await expect.poll(() => rig?.servers.fake?.started.length).toBe(2);
 
       expect(await rig.gateway.endToken("cli-1")).toBeGreaterThan(0);
-      await revoked.close();
-      expect(await ended).toMatch(/revoked|failed/u);
-      expect(await finished).toBe("result: counted to 5");
+      expect(await ended).toMatchObject({
+        code: TOKEN_REVOKED_CODE,
+        message: expect.stringContaining(REVOKED),
+      });
+      expect(firstText(await finished)).toBe("counted to 5");
       await expect
         .poll(() => rig?.servers.fake?.cancelled)
         .toEqual(["slow_count"]);
       if (era === "legacy") {
-        const [sessionId] = sessionIds;
+        const sessionId = revoked.transport.sessionId;
         if (sessionId === undefined) throw new Error("no legacy session");
-        const stale = await handle(
-          new Request("http://gateway.test/mcp", {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              accept: "application/json, text/event-stream",
-              "mcp-session-id": sessionId,
-            },
-            body: JSON.stringify({
-              jsonrpc: "2.0",
-              id: 9,
-              method: "tools/list",
-              params: {},
-            }),
+        const stale = await fetch(url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            "mcp-session-id": sessionId,
+            [TEST_TOKEN_HEADER]: "cli-1",
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 9,
+            method: "tools/list",
+            params: {},
           }),
-          AGGREGATE,
-          token("cli-1"),
-        );
+        });
         expect(stale.status).toBe(404);
       }
       expect(await rig.gateway.endToken("cli-1")).toBe(0);
