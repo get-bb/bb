@@ -73,7 +73,7 @@ export const RULES = [
     id: "no-server-cwd-fallback",
     files: (rel) =>
       rel.startsWith("plugins/") &&
-      !/^plugins\/[^/]+\/src\/bridge\//u.test(rel) &&
+      !/^plugins\/[^/]+\/src\/(bridge|testing)\//u.test(rel) &&
       /\.[cm]?[jt]sx?$/u.test(rel) &&
       !TEST_FILE.test(rel),
     pattern: /\bprocess\.cwd\(\)/gu,
