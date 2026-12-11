@@ -1,5 +1,78 @@
 # Backend foundation
 
+## Server Context preview
+
+Keep the existing factory, or opt just `bb.server` into the preview. Install
+`@get-bb/plugin-sdk` in your plugin and set `engines.bbPluginSdk` to
+`>=0.6.263` or your newer minimum. The build bundles the /next helper.
+App and host entries do not change. This is a server-local API, not an RPC
+transport or an install dependency.
+
+Declare the service in a type module exported by the provider. Use the actual
+plugin id before the colon. Consumers import that module with `import type {}`
+to load the declarations without running the provider.
+
+```ts
+// contracts.ts in bb-plugin-greeter
+import type {} from "@get-bb/plugin-sdk/next";
+
+declare module "@get-bb/plugin-sdk/next" {
+  interface experimental_Services {
+    "greeter:greeting": { greet(name: string): Promise<string> };
+  }
+}
+```
+
+```ts
+// server.ts in bb-plugin-greeter
+import { experimental_definePlugin } from "@get-bb/plugin-sdk/next";
+import type {} from "./contracts.js";
+
+export default experimental_definePlugin({
+  apply(ctx) {
+    ctx.provide("greeter:greeting", {
+      async greet(name) {
+        return "Hello " + name;
+      },
+    });
+  },
+});
+```
+
+```ts
+// server.ts in the consumer
+import { experimental_definePlugin } from "@get-bb/plugin-sdk/next";
+import type {} from "bb-plugin-greeter/contracts";
+
+export default experimental_definePlugin({
+  inject: { greeting: "greeter:greeting" },
+  async apply(ctx) {
+    ctx.logger.info(await ctx.greeting.greet("world"));
+    ctx.on("turn.failed", ({ threadId }) => ctx.logger.warn(threadId));
+  },
+});
+```
+
+Provide a nonempty record of async methods during apply. The runtime publishes
+the methods only on commit. Declare a required dependency with an alias in
+`inject`: bb shows a missing dependency as degraded with a waiting reason,
+disposes dependent entries before their provider, and remounts them when
+the service returns. Cycles are errors. For optional integrations use
+`ctx.get("greeter:greeting")` at call time instead. It returns undefined when
+unavailable; retained handles to retired providers reject. Do not cache them.
+
+`ctx.settings`, `ctx.storage`, `ctx.logger` and `ctx.on` use the entry's
+existing identity and event semantics. `ctx.effect(() => cleanup)` runs setup
+synchronously. Return a disposer (which may be async); cleanup runs in reverse
+registration order on failed load, reload, disable or shutdown. Listen to
+`ctx.signal` for cancellation. Setup may overlap the old generation: defer
+irreversible work to a handler or background service. Use `ctx.legacy` for
+unmigrated APIs, including RPC, CLI and background registration.
+
+For a fake host, call `await experimental_testFactory(entry, doubles)(host.bb)`
+from the same /next subpath. Supply doubles keyed by service name. This tests
+one entry, not the runtime dependency graph.
+
 ## The backend factory
 
 ```ts

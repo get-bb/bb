@@ -14,6 +14,20 @@ question.
 [provider-bridge-protocol.md](provider-bridge-protocol.md). An entry without
 a "Docs:" line has no owning doc, so it keeps the essential contract itself.
 
+## Server Context preview (@get-bb/plugin-sdk/next)
+
+`experimental_definePlugin` opts one server entry into context-preview.1.
+`experimental_Context` provides signal, logger, storage, settings, on,
+effect, get, provide and legacy. Plugins augment `experimental_Services`;
+`experimental_testFactory` adapts the entry for the backend test host.
+Provider Retry and Automations exercise the local service and RPC fallback.
+
+Docs: backend-foundation.md → Server Context preview; Plugin Guide →
+Server Context preview. Before stabilization settle service versioning,
+cross-package type distribution, cancellation, child ownership, dependency
+status, and the support window for older entry and artifact versions.
+This does not promise compatibility across preview revisions.
+
 ## Navigation panel query (`experimental_search`)
 
 `BbNavigate.toPluginPanel(path, { subPath, experimental_search, replace })`

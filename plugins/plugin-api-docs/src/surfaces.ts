@@ -1166,6 +1166,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         surfaceIds: [
           "background",
           "wire",
+          "server-context",
           "thread-events",
           "dispatch-hook",
           "delete-finalize-hook",
@@ -1411,6 +1412,31 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Workflows",
           "Worktree",
         ],
+      },
+      {
+        id: "server-context",
+        tagline: "Share a local service between server plugins",
+        title: "Server Context preview",
+        summary:
+          "Opt a server entry into @get-bb/plugin-sdk/next without changing its app or host. A plugin can:",
+        bullets: [
+          "Provide async methods under its own plugin id and publish their TypeScript contract",
+          "Wait for required services or look up optional integrations at the point of use",
+          "Register cleanup and keep using existing APIs through ctx.legacy",
+        ],
+        apiSymbols: [
+          "experimental_definePlugin",
+          "experimental_Context",
+          "experimental_Context.effect",
+          "experimental_Context.get",
+          "experimental_Context.provide",
+          "experimental_Context.on",
+          "experimental_Context.legacy",
+          "experimental_Services",
+          "experimental_testFactory",
+        ],
+        firstParty: ["Provider retry", "Automations"],
+        experimental: true,
       },
       {
         id: "thread-events",

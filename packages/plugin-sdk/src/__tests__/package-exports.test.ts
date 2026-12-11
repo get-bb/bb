@@ -33,6 +33,7 @@ describe("packed plugin SDK exports", () => {
       "./provider-bridge/acp-next",
       "./environment-provider",
       "./machine-provider",
+      "./next",
       "./app",
       "./host",
       "./internal/composer-customization-validation",
