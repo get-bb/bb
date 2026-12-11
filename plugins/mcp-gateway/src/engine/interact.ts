@@ -46,6 +46,7 @@ export interface Caller {
   }) => void;
 
   retry?: { inputResponses: Record<string, unknown>; requestState: string };
+  unsolicited?: Record<string, unknown>;
 }
 
 export type AskUser = (input: {
@@ -168,6 +169,26 @@ const elicitResultSchema = z.looseObject({
     .optional(),
 });
 
+const samplingResultSchema = z.looseObject({
+  role: z.string(),
+  model: z.string(),
+  content: z.unknown(),
+});
+const rootsResultSchema = z.looseObject({ roots: z.array(z.unknown()) });
+
+function inputKindOf(response: unknown): keyof InputCapabilities | null {
+  const elicited = elicitResultSchema.safeParse(response);
+  if (elicited.success) {
+    return elicited.data.action === "accept" &&
+      elicited.data.content === undefined
+      ? "urlElicitation"
+      : "elicitation";
+  }
+  if (samplingResultSchema.safeParse(response).success) return "sampling";
+  if (rootsResultSchema.safeParse(response).success) return "roots";
+  return null;
+}
+
 const PARKED_QUESTION = "question";
 const MAX_ROUNDS = 8;
 const CANCELLED: ElicitResult = { action: "cancel" };
@@ -262,6 +283,9 @@ export class Interactor<R> {
                 ? {}
                 : { requestState: state.upstream }),
             };
+    } else if (caller.unsolicited !== undefined) {
+      const inputResponses = this.#unsolicited(caller, upstream);
+      if (inputResponses !== null) first = { inputResponses };
     }
 
     const route = this.#route(caller);
@@ -325,6 +349,32 @@ export class Interactor<R> {
       sampling: serverEra === "modern" && caller.sampling,
       roots: serverEra === "modern" && caller.roots,
     };
+  }
+
+  #unsolicited(
+    caller: Caller,
+    upstream: Upstream,
+  ): Record<string, unknown> | null {
+    const responses = caller.unsolicited ?? {};
+    const era =
+      upstream.info?.era ??
+      (upstream.target.era === "auto" ? null : upstream.target.era);
+    const declared =
+      era === "modern" && this.#route(caller) === "return"
+        ? this.declaresFor(caller, era)
+        : NO_INPUT;
+    const kept = Object.entries(responses).filter(([, response]) => {
+      const kind = inputKindOf(response);
+      return kind !== null && declared[kind];
+    });
+    const dropped = Object.keys(responses).length - kept.length;
+    if (dropped > 0) {
+      this.#options.log("input-responses-dropped", {
+        connection: upstream.target.slug,
+        dropped,
+      });
+    }
+    return kept.length === 0 ? null : Object.fromEntries(kept);
   }
 
   #route(caller: Caller): Route {

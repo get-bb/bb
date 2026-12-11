@@ -9,7 +9,15 @@ import { z } from "zod";
 import { startGatewayServer } from "../../../apps/server/test/helpers/mcp-gateway.js";
 import { getRequestListener } from "@hono/node-server";
 import { createTasksFixture } from "../src/testing/tasks-fixture.js";
-import app from "./upstream/everything-server.js";
+
+const fixture = z
+  .object({ default: z.custom<Parameters<typeof createServer>[1]>() })
+  .parse(
+    await import(
+      process.env.MCP_CONFORMANCE_FIXTURE ?? "./upstream/everything-server.js"
+    ),
+  );
+const app = fixture.default;
 
 const TASK_SCENARIOS = [
   "tasks-lifecycle",
@@ -202,18 +210,16 @@ async function serverLeg(output: string) {
 }
 
 const output = await mkdtemp(join(tmpdir(), "bb-mcp-conformance-"));
+const clientArgs = [
+  "--command",
+  "node --import tsx src/testing/conformance-client.ts",
+  "--timeout",
+  "120000",
+];
 try {
   await serverLeg(output);
-  await suite(
-    "client",
-    [
-      "--command",
-      "node --import tsx src/testing/conformance-client.ts",
-      "--timeout",
-      "120000",
-    ],
-    output,
-  );
+  await suite("client", clientArgs, output);
+  await suite("client", clientArgs, output, "2025-11-25");
 } finally {
   await rm(output, { recursive: true, force: true });
 }

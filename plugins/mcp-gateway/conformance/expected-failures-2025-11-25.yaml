@@ -1,3 +1,4 @@
 server:
+  # bb does not relay sampling between two 2025-11-25 peers yet (deprecated, pass-through only): BB-59.
   - tools-call-sampling
 client: []

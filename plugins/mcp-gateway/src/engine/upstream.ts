@@ -13,6 +13,7 @@ import type {
   ServerCapabilities,
   Transport,
 } from "@modelcontextprotocol/client";
+import { z } from "zod";
 import { createAddressGuard, systemResolve } from "../oauth/guard.js";
 import type { Resolve } from "../oauth/guard.js";
 import type { Extensions, JsonObject } from "./extensions.js";
@@ -358,14 +359,16 @@ export class Upstream {
           ? await captureTasks(sent, (task) => this.#stashTask(task))
           : sent;
       const type = response.headers.get("content-type") ?? "";
-      if (
-        (scope === undefined && logs === undefined) ||
-        response.body === null ||
-        !type.includes("text/event-stream")
-      ) {
+      if (response.body === null || !type.includes("text/event-stream")) {
+        return response;
+      }
+      const asked = modernRequestId(init?.body);
+      if (scope === undefined && logs === undefined && asked === null) {
         return response;
       }
       let body: ReadableStream<Uint8Array> = response.body;
+      if (asked !== null)
+        body = answeredOrFailed(body, asked, this.target.name);
       if (scope !== undefined) body = body.pipeThrough(this.#tagStream(scope));
       if (logs !== undefined)
         body = body.pipeThrough(relayLogs(logs, this.target.slug));
@@ -401,6 +404,101 @@ export class Upstream {
       },
     });
   }
+}
+
+const modernRequestSchema = z.looseObject({
+  id: z.union([z.string(), z.number()]),
+  method: z.string(),
+  params: z.looseObject({
+    _meta: z.looseObject({
+      "io.modelcontextprotocol/protocolVersion": z.string(),
+    }),
+  }),
+});
+
+const answerSchema = z.looseObject({
+  id: z.union([z.string(), z.number()]),
+});
+
+function modernRequestId(body: unknown): string | number | null {
+  if (typeof body !== "string") return null;
+  let message: unknown;
+  try {
+    message = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const request = modernRequestSchema.safeParse(message);
+  return request.success && request.data.method !== "subscriptions/listen"
+    ? request.data.id
+    : null;
+}
+
+function eventAnswers(event: string, id: string | number): boolean {
+  const data = event
+    .split(/\r?\n/u)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trimStart())
+    .join("\n");
+  if (data === "") return false;
+  try {
+    const message = answerSchema.safeParse(JSON.parse(data));
+    return message.success && message.data.id === id;
+  } catch {
+    return false;
+  }
+}
+
+function answeredOrFailed(
+  body: ReadableStream<Uint8Array>,
+  id: string | number,
+  serverName: string,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  let answered = false;
+  const failure = (): Uint8Array =>
+    new TextEncoder().encode(
+      `\n\nevent: message\ndata: ${JSON.stringify({
+        jsonrpc: "2.0",
+        id,
+        error: {
+          code: ProtocolErrorCode.InternalError,
+          message: `${serverName} ended its reply without answering the request`,
+        },
+      })}\n\n`,
+    );
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      let next: ReadableStreamReadResult<Uint8Array>;
+      try {
+        next = await reader.read();
+      } catch {
+        if (!answered) controller.enqueue(failure());
+        controller.close();
+        return;
+      }
+      if (next.done) {
+        if (!answered && !eventAnswers(pending, id)) {
+          controller.enqueue(failure());
+        }
+        controller.close();
+        return;
+      }
+      if (!answered) {
+        pending += decoder.decode(next.value, { stream: true });
+        const events = pending.split(/\r?\n\r?\n/u);
+        pending = events.pop() ?? "";
+        answered = events.some((event) => eventAnswers(event, id));
+        if (answered) pending = "";
+      }
+      controller.enqueue(next.value);
+    },
+    cancel(reason) {
+      return reader.cancel(reason);
+    },
+  });
 }
 
 function serverRequestId(event: string): string | null {
