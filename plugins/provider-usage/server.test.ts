@@ -19,23 +19,25 @@ it.each([{ machineIds: null }, { machineIds: ["host"] }])(
           ],
         },
         providers: {
-          list: async (input) =>
-            input?.capability === "usage" ||
-            (machineIds !== null && input?.hostId !== "host")
-              ? []
-              : [
-                  {
-                    id: "external-agent",
-                    displayName: "External Agent",
-                    logoUrl: "/external-agent.svg",
-                    icon: { glyph: "external/agent" },
-                  },
-                  {
-                    id: "unused-agent",
-                    displayName: "Unused Agent",
-                    logoUrl: null,
-                  },
-                ],
+          catalog: async () => [
+            {
+              id: "external-agent",
+              displayName: "External Agent",
+              logoUrl: "/external-agent.svg",
+              info: {
+                id: "external-agent",
+                displayName: "External Agent",
+                logoUrl: "/external-agent.svg",
+                icon: { glyph: "external/agent" },
+              },
+            },
+            {
+              id: "unused-agent",
+              displayName: "Unused Agent",
+              logoUrl: null,
+              info: null,
+            },
+          ],
         },
         plugins: {
           experimental_discoverRpc: async () => [
@@ -86,7 +88,7 @@ it.each([{ machineIds: null }, { machineIds: ["host"] }])(
 );
 
 it.each([{ machineIds: null }, { machineIds: ["primary-host"] }])(
-  "resolves installed-only provider metadata and ordering from the catalog when providers.list omits non-primary hosts for $machineIds",
+  "resolves installed-only provider metadata from the catalog for a non-primary host for $machineIds",
   async ({ machineIds }) => {
     const antigravityInfo = {
       id: "acp-antigravity",
@@ -136,13 +138,9 @@ it.each([{ machineIds: null }, { machineIds: ["primary-host"] }])(
           ],
         },
         providers: {
-          list: async (input) =>
-            input?.hostId === "remote-host"
-              ? [
-                  { id: "codex", displayName: "Codex", logoUrl: "/codex.svg" },
-                  antigravityInfo,
-                ]
-              : [{ id: "codex", displayName: "Codex", logoUrl: "/codex.svg" }],
+          list: async () => [
+            { id: "codex", displayName: "Codex", logoUrl: "/codex.svg" },
+          ],
           catalog: async () => [
             {
               id: "codex",
@@ -317,12 +315,18 @@ it("lists cheaply, fetches only the selected source/provider, preserves failed m
         ],
       },
       providers: {
-        list: async () => [
-          { id: "codex", displayName: "Codex", logoUrl: "/codex.svg" },
+        catalog: async () => [
+          {
+            id: "codex",
+            displayName: "Codex",
+            logoUrl: "/codex.svg",
+            info: null,
+          },
           {
             id: "claude-code",
             displayName: "Claude Code",
             logoUrl: "/claude.svg",
+            info: null,
           },
         ],
       },
@@ -468,7 +472,7 @@ it("keeps an unconfigured shared group without hosts or measurement requests", a
     sdk: {
       system: { config: async () => ({ primaryHostId: null }) },
       hosts: { list: async () => [] },
-      providers: { list: async () => [] },
+      providers: { catalog: async () => [] },
       plugins: {
         experimental_discoverRpc: async () => [
           { pluginId: "pool", displayName: "Pool", method: usageListMethod },
@@ -512,7 +516,7 @@ it("collapses known account observations per machine, preserves unknown identiti
           makeHostResponse({ id: "host", status: "connected" }),
         ],
       },
-      providers: { list: async () => [] },
+      providers: { catalog: async () => [] },
       plugins: {
         experimental_discoverRpc: async () => [
           { pluginId: "adapter", displayName: "Adapter" },
